@@ -94,8 +94,11 @@ impl Kernel {
             let Some(parent) = self.tree.get(event.from).map(|node| node.parent) else {
                 continue;
             };
+            // No view: from a shared container it goes up to its top,
+            // not out through a placement.
             let handlers = parent.map_or_else(Vec::new, |parent| {
-                self.tree.handlers(parent, None, handler_for(event.ty))
+                let trail = self.tree.trail(None, parent);
+                self.tree.handlers(&trail, None, handler_for(event.ty))
             });
             if bubble(&handlers, &*event.value) == Handled::No {
                 with_store(self.store, |store| store.unhandled.push(event));

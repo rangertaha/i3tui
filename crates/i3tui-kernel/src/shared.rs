@@ -1,0 +1,221 @@
+//! Shared containers: rendered once, placed with [`Mount`] in any number
+//! of spots, in one view or several. See docs/kernel/views.md.
+//!
+//! A shared container is a tree of its own under a holder node with no
+//! parent. Its path is `shared/Name#id`. A placement is a `Mount` node
+//! with no children: drawing it lays the holder out in the placement's
+//! rect and draws it there. Focus, hit tests and Tab order cross from a
+//! placement into the holder, and from the holder back out through its
+//! first placement in the view.
+
+use std::collections::HashSet;
+
+use crate::element::{Element, ElementKind};
+use crate::kernel::Kernel;
+use crate::layout::LayoutRef;
+use crate::tree::{Node, NodeId, NodeKind, Tree};
+
+/// How many placements deep drawing, measuring and hit tests go. A shared
+/// container placed inside itself stops here instead of forever.
+pub(crate) const MAX_NESTING: u8 = 8;
+
+/// A shared container, from [`Kernel::spawn`]. Numbers are never reused,
+/// so an id kept after its container went names nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SharedId(u64);
+
+/// What the tree keeps of a shared container.
+pub(crate) struct Shared {
+    pub(crate) holder: NodeId,
+    /// Spawned with [`Kernel::spawn_dropping`].
+    dropping: bool,
+    /// How many `Mount` nodes show it now.
+    placements: usize,
+}
+
+/// Places a shared container.
+pub struct Mount;
+
+impl Mount {
+    /// A placement of shared container `id`. It shows the container in
+    /// its rect, and draws nothing once the container is gone.
+    #[must_use]
+    pub fn of(id: SharedId) -> Element {
+        Element::new(ElementKind::Mount(id))
+    }
+}
+
+impl Kernel {
+    /// Mounts `el` as a shared container, to place with [`Mount::of`]. It
+    /// renders once a pass however many placements it has, and stays
+    /// until [`Kernel::despawn`].
+    ///
+    /// It sees what modules provide, but not a view's [`Viewport`], as it
+    /// may be in several views at once. Where it's drawn it learns only
+    /// from [`DrawCx::area`].
+    ///
+    /// [`Viewport`]: crate::Viewport
+    /// [`DrawCx::area`]: crate::DrawCx::area
+    pub fn spawn(&mut self, el: Element) -> SharedId {
+        self.spawn_with(el, false)
+    }
+
+    /// Like [`Kernel::spawn`], but it's despawned once its last placement
+    /// goes. Until it's first placed it stays.
+    pub fn spawn_dropping(&mut self, el: Element) -> SharedId {
+        self.spawn_with(el, true)
+    }
+
+    fn spawn_with(&mut self, el: Element, dropping: bool) -> SharedId {
+        let id = SharedId(self.tree.next_shared);
+        self.tree.next_shared += 1;
+        let holder = self.tree.add_holder();
+        self.tree.shared.insert(
+            id,
+            Shared {
+                holder,
+                dropping,
+                placements: 0,
+            },
+        );
+        // Keyed by its number, so its path is `shared/Name#id`.
+        let el = self.wrap_provides(el.key(id.0));
+        self.tree.reconcile(holder, vec![el]);
+        self.drop_removed();
+        id
+    }
+
+    /// Unmounts shared container `id`, cleanups run in tree order. Its
+    /// placements stay and draw nothing. An id that's gone does nothing.
+    pub fn despawn(&mut self, id: SharedId) {
+        self.despawn_one(id);
+        self.drop_orphans();
+    }
+
+    fn despawn_one(&mut self, id: SharedId) {
+        let Some(shared) = self.tree.shared.remove(&id) else {
+            return;
+        };
+        self.tree.remove(shared.holder);
+        self.drop_removed();
+        // Views showing it must draw again, and nothing else says so.
+        self.tree.changed();
+    }
+
+    /// Despawns the dropping shared containers that lost their last
+    /// placement and didn't get a new one.
+    pub(crate) fn drop_orphans(&mut self) {
+        loop {
+            let orphans = std::mem::take(&mut self.tree.orphans);
+            if orphans.is_empty() {
+                return;
+            }
+            for id in orphans {
+                if self.tree.shared.get(&id).is_some_and(|s| s.placements == 0) {
+                    self.despawn_one(id);
+                }
+            }
+        }
+    }
+
+    /// Every top of the tree: each view's root, then each shared
+    /// container's holder.
+    pub(crate) fn tops(&self) -> Vec<NodeId> {
+        let mut shared: Vec<_> = self.tree.shared.iter().collect();
+        shared.sort_by_key(|(id, _)| **id);
+        self.views
+            .values()
+            .map(|view| view.root)
+            .chain(shared.into_iter().map(|(_, s)| s.holder))
+            .collect()
+    }
+}
+
+impl Tree {
+    /// A holder for a shared container. Transparent, so it's never found
+    /// by path, but its path `shared` starts its container's.
+    fn add_holder(&mut self) -> NodeId {
+        let mut node = Node::new(
+            NodeKind::Container { name: "shared" },
+            None,
+            LayoutRef::stack(),
+            "shared".into(),
+            "shared".into(),
+            0,
+        );
+        node.transparent = true;
+        self.insert(node)
+    }
+
+    /// The holder of shared container `id`, `None` once it's gone.
+    pub(crate) fn holder(&self, id: SharedId) -> Option<NodeId> {
+        self.shared.get(&id).map(|shared| shared.holder)
+    }
+
+    /// Whether `id` holds a shared container.
+    pub(crate) fn is_holder(&self, id: NodeId) -> bool {
+        self.shared.values().any(|shared| shared.holder == id)
+    }
+
+    /// Counts a new placement of `id`.
+    pub(crate) fn place(&mut self, id: SharedId) {
+        if let Some(shared) = self.shared.get_mut(&id) {
+            shared.placements += 1;
+        }
+    }
+
+    /// Counts a placement of `id` gone. A dropping one left with none
+    /// waits in `orphans`.
+    pub(crate) fn unplace(&mut self, id: SharedId) {
+        if let Some(shared) = self.shared.get_mut(&id) {
+            shared.placements = shared.placements.saturating_sub(1);
+            if shared.placements == 0 && shared.dropping {
+                self.orphans.push(id);
+            }
+        }
+    }
+
+    /// Visits `id` and what's under it, parents first, children in order.
+    /// A placement is followed into its shared container the first time
+    /// that container comes up, so each node is visited once. `visit`
+    /// says whether to go under a node.
+    pub(crate) fn walk(&self, id: NodeId, mut visit: impl FnMut(NodeId, &Node) -> bool) {
+        let mut seen = HashSet::new();
+        let mut stack = vec![id];
+        while let Some(id) = stack.pop() {
+            let Some(node) = self.get(id) else {
+                continue;
+            };
+            if !visit(id, node) {
+                continue;
+            }
+            if let NodeKind::Mount(shared) = node.kind {
+                if let Some(holder) = self.holder(shared)
+                    && seen.insert(holder)
+                {
+                    stack.push(holder);
+                }
+                continue;
+            }
+            stack.extend(node.children.iter().rev());
+        }
+    }
+
+    /// The first placement of the shared container held by `holder` in
+    /// the view rooted at `root`, in tree order.
+    pub(crate) fn first_mount(&self, root: NodeId, holder: NodeId) -> Option<NodeId> {
+        let mut found = None;
+        self.walk(root, |id, node| {
+            if found.is_some() {
+                return false;
+            }
+            if let NodeKind::Mount(shared) = node.kind
+                && self.holder(shared) == Some(holder)
+            {
+                found = Some(id);
+            }
+            true
+        });
+        found
+    }
+}

@@ -2,6 +2,7 @@
 //! [`crate::reconcile`] makes and matches them from elements.
 
 use std::any::{Any, TypeId};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
@@ -14,8 +15,9 @@ use crate::component::AnyComponent;
 use crate::draw::{AnyDraw, DrawCx};
 use crate::element::{AnyProps, Attrs, Key};
 use crate::event::{Handler, KeyEvent, MouseEvent};
-use crate::kernel::Viewport;
 use crate::layout::LayoutRef;
+use crate::shared::{Shared, SharedId};
+use crate::view::Viewport;
 
 slotmap::new_key_type! {
     /// A node in the tree. Generational, so an id kept after its node went
@@ -32,6 +34,9 @@ pub(crate) enum NodeKind {
     Container {
         name: &'static str,
     },
+    /// Where a shared container is placed. It has no children of its own,
+    /// the shared container is laid out and drawn in its rect.
+    Mount(SharedId),
 }
 
 // Independent flags, each read on its own, not states of one thing.
@@ -162,6 +167,15 @@ pub(crate) struct Tree {
     /// Nodes reconciling removed since [`Tree::take_gone`], each with the
     /// sibling kept just before it, so focus can be handed on.
     gone: HashMap<NodeId, Option<NodeId>>,
+    /// Shared containers by id, each a tree of its own with no parent.
+    pub(crate) shared: HashMap<SharedId, Shared>,
+    /// The number the next shared container gets.
+    pub(crate) next_shared: u64,
+    /// Dropping shared containers whose last placement went. They're
+    /// dropped at the end of the pass if no new placement came.
+    pub(crate) orphans: Vec<SharedId>,
+    /// How many placements deep a measure is, see [`crate::shared::MAX_NESTING`].
+    pub(crate) nesting: Cell<u8>,
 }
 
 impl Tree {
@@ -191,6 +205,18 @@ impl Tree {
     /// Node `id`, `None` when it's gone.
     pub(crate) fn get_mut(&mut self, id: NodeId) -> Option<&mut Node> {
         self.nodes.get_mut(id)
+    }
+
+    /// How many times something a frame could show changed. A view drawn
+    /// at a lower count is behind.
+    pub(crate) fn changes(&self) -> u64 {
+        self.versions
+    }
+
+    /// Counts a change no node's version shows, a shared container
+    /// despawned say.
+    pub(crate) fn changed(&mut self) {
+        self.versions += 1;
     }
 
     /// Gives node `id` and its ancestors a new version, so each is
@@ -308,6 +334,9 @@ impl Tree {
     pub(crate) fn remove(&mut self, id: NodeId) {
         if let Some(node) = self.nodes.remove(id) {
             self.removed.push(id);
+            if let NodeKind::Mount(shared) = node.kind {
+                self.unplace(shared);
+            }
             for provider in node.reads {
                 self.forget_reader(provider, id);
             }
@@ -320,16 +349,39 @@ impl Tree {
     /// Draws the leaves under `id` into `buf`, later siblings over earlier.
     /// A hidden node, or one with no room, draws nothing and neither does
     /// anything under it.
-    pub(crate) fn draw(&self, id: NodeId, buf: &mut Buffer, now: Duration) {
+    ///
+    /// A placement lays its shared container out in its rect and draws it
+    /// there, so one shared container is drawn once per placement.
+    /// `nesting` counts the placements it's inside.
+    pub(crate) fn draw(
+        &mut self,
+        id: NodeId,
+        buf: &mut Buffer,
+        now: Duration,
+        viewport: Viewport,
+        nesting: u8,
+    ) {
         let node = &self.nodes[id];
         if node.hidden || node.rect.is_empty() {
             return;
         }
-        if let NodeKind::Leaf(draw) = &node.kind {
-            draw.draw(node.rect, buf, &DrawCx::new(now, node.rect));
+        let rect = node.rect;
+        match &node.kind {
+            NodeKind::Leaf(draw) => draw.draw(rect, buf, &DrawCx::new(now, rect)),
+            NodeKind::Mount(shared) => {
+                if let Some(holder) = self.holder(*shared)
+                    && nesting < crate::shared::MAX_NESTING
+                {
+                    self.layout(holder, rect, viewport);
+                    self.draw(holder, buf, now, viewport, nesting + 1);
+                }
+                return;
+            }
+            _ => {}
         }
-        for child in &node.children {
-            self.draw(*child, buf, now);
+        for at in 0..self.nodes[id].children.len() {
+            let child = self.nodes[id].children[at];
+            self.draw(child, buf, now, viewport, nesting);
         }
     }
 }

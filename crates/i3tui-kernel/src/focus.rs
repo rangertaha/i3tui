@@ -7,8 +7,9 @@ use ratatui_core::layout::Position;
 
 use crate::element::Element;
 use crate::hooks::{StoreId, with_store};
-use crate::kernel::{Kernel, View, ViewId};
-use crate::tree::{NodeId, Tree};
+use crate::kernel::{Kernel, View, ViewId, Viewport};
+use crate::shared::MAX_NESTING;
+use crate::tree::{NodeId, NodeKind, Tree};
 
 /// What [`Cx::use_focus`] gives: whether focus is here, and a way to ask
 /// for it.
@@ -84,99 +85,128 @@ pub(crate) struct ViewFocus {
 }
 
 impl Tree {
-    /// Whether `id` is `ancestor` or under it.
-    pub(crate) fn within(&self, mut id: NodeId, ancestor: NodeId) -> bool {
-        loop {
-            if id == ancestor {
-                return true;
-            }
-            match self.get(id).and_then(|node| node.parent) {
-                Some(parent) => id = parent,
-                None => return false,
-            }
+    /// The node above `id` in the view rooted at `root`: its parent, or
+    /// for a shared container's holder, its first placement in the view.
+    /// With no `root`, only parents.
+    pub(crate) fn up(&self, root: Option<NodeId>, id: NodeId) -> Option<NodeId> {
+        let node = self.get(id)?;
+        if node.parent.is_some() {
+            return node.parent;
+        }
+        match root {
+            Some(root) if root != id && self.is_holder(id) => self.first_mount(root, id),
+            _ => None,
         }
     }
 
-    /// `id` and its ancestors, nearest first.
-    fn trail(&self, id: NodeId) -> Vec<NodeId> {
+    /// Whether `id` is `ancestor` or under it, in the view rooted at
+    /// `root`.
+    pub(crate) fn within(&self, root: NodeId, id: NodeId, ancestor: NodeId) -> bool {
+        self.trail(Some(root), id).contains(&ancestor)
+    }
+
+    /// `id` and what's above it in the view rooted at `root`, nearest
+    /// first. It ends at `root` when `id` is shown in that view.
+    pub(crate) fn trail(&self, root: Option<NodeId>, id: NodeId) -> Vec<NodeId> {
         let mut trail = Vec::new();
-        let mut at = Some(id);
+        let mut at = self.get(id).map(|_| id);
         while let Some(id) = at {
+            // A shared container placed inside itself would loop here.
+            if trail.contains(&id) {
+                break;
+            }
             trail.push(id);
-            at = self.get(id).and_then(|node| node.parent);
+            at = self.up(root, id);
         }
         trail
     }
 
-    /// Whether `id` can take focus: mounted, focusable or a modal, and
-    /// neither it nor an ancestor hidden.
-    fn can_focus(&self, id: NodeId) -> bool {
-        self.get(id)
+    /// Whether `id` can take focus in the view rooted at `root`: shown
+    /// there, focusable or a modal, and neither it nor anything above it
+    /// hidden.
+    fn can_focus(&self, root: NodeId, id: NodeId) -> bool {
+        if !self
+            .get(id)
             .is_some_and(|node| node.focusable || node.modal)
-            && self
-                .trail(id)
+        {
+            return false;
+        }
+        let trail = self.trail(Some(root), id);
+        trail.last() == Some(&root)
+            && trail
                 .iter()
                 .all(|id| self.get(*id).is_some_and(|node| !node.hidden))
     }
 
     /// The focusables under `id`, `id` too, in Tab order. Hidden
-    /// subtrees are skipped.
+    /// subtrees are skipped, and a shared container counts once, at its
+    /// first placement.
     fn focusables(&self, id: NodeId) -> Vec<NodeId> {
         let mut found = Vec::new();
-        let mut stack = vec![id];
-        while let Some(id) = stack.pop() {
-            let Some(node) = self.get(id) else {
-                continue;
-            };
+        self.walk(id, |id, node| {
             if node.hidden {
-                continue;
+                return false;
             }
             if node.focusable {
                 found.push(id);
             }
-            stack.extend(node.children.iter().rev());
-        }
+            true
+        });
         found
     }
 
     /// The shown modals under `root`, in tree order.
     fn modals(&self, root: NodeId) -> Vec<NodeId> {
         let mut found = Vec::new();
-        let mut stack = vec![root];
-        while let Some(id) = stack.pop() {
-            let Some(node) = self.get(id) else {
-                continue;
-            };
+        self.walk(root, |id, node| {
             if node.hidden {
-                continue;
+                return false;
             }
             if node.modal {
                 found.push(id);
             }
-            stack.extend(node.children.iter().rev());
-        }
+            true
+        });
         found
     }
 
-    /// The deepest container under `(x, y)`, later siblings first as
-    /// they're drawn on top. Rects are the last layout's.
-    pub(crate) fn hit(&self, id: NodeId, x: u16, y: u16) -> Option<NodeId> {
+    /// What's under `(x, y)`, deepest first up to `id`, later siblings
+    /// tried first as they're drawn on top. A placement lays its shared
+    /// container out again in its own rect before looking inside, so a
+    /// click lands in the placement it's on. `nesting` counts the
+    /// placements it's inside.
+    pub(crate) fn hit(
+        &mut self,
+        id: NodeId,
+        x: u16,
+        y: u16,
+        viewport: Viewport,
+        nesting: u8,
+    ) -> Option<Vec<NodeId>> {
         let node = self.get(id)?;
         if node.hidden || !node.rect.contains(Position { x, y }) {
             return None;
         }
-        node.children
-            .iter()
-            .rev()
-            .find_map(|child| self.hit(*child, x, y))
-            .or(Some(id))
-    }
-
-    /// The deepest focusable from `id` up.
-    pub(crate) fn focusable_at(&self, id: NodeId) -> Option<NodeId> {
-        self.trail(id)
-            .into_iter()
-            .find(|id| self.get(*id).is_some_and(|node| node.focusable))
+        let mut trail = match node.kind {
+            NodeKind::Mount(shared) => {
+                let rect = node.rect;
+                self.holder(shared)
+                    .filter(|_| nesting < MAX_NESTING)
+                    .and_then(|holder| {
+                        self.layout(holder, rect, viewport);
+                        self.hit(holder, x, y, viewport, nesting + 1)
+                    })
+            }
+            _ => node
+                .children
+                .clone()
+                .into_iter()
+                .rev()
+                .find_map(|child| self.hit(child, x, y, viewport, nesting)),
+        }
+        .unwrap_or_default();
+        trail.push(id);
+        Some(trail)
     }
 
     /// Where focus goes when the focused node, whose ancestors up to the
@@ -185,7 +215,12 @@ impl Tree {
     /// focusable among its siblings' subtrees, else the next, else the
     /// same a level up. `gone` holds, for a node reconciling removed,
     /// the sibling kept just before it.
-    fn hand_off(&self, trail: &[NodeId], gone: &HashMap<NodeId, Option<NodeId>>) -> Option<NodeId> {
+    fn hand_off(
+        &self,
+        root: NodeId,
+        trail: &[NodeId],
+        gone: &HashMap<NodeId, Option<NodeId>>,
+    ) -> Option<NodeId> {
         let lost = trail
             .iter()
             .rev()
@@ -219,11 +254,11 @@ impl Tree {
             if found.is_some() {
                 return found;
             }
-            if self.can_focus(parent) {
+            if self.can_focus(root, parent) {
                 return Some(parent);
             }
             from = parent;
-            parent = self.get(parent)?.parent?;
+            parent = self.up(Some(root), parent)?;
         }
     }
 }
@@ -266,6 +301,7 @@ impl Kernel {
     /// so Tab goes into a modal even before focus is there.
     pub(crate) fn scope(&self, view: ViewId) -> NodeId {
         let view = &self.views[view];
+        let root = view.root;
         let scope = view
             .focus
             .trail
@@ -273,7 +309,7 @@ impl Kernel {
             .copied()
             .find(|id| self.tree.get(*id).is_some_and(|node| node.focus_scope));
         match (self.top_modal_of(view), scope) {
-            (Some(modal), Some(scope)) if self.tree.within(scope, modal) => scope,
+            (Some(modal), Some(scope)) if self.tree.within(root, scope, modal) => scope,
             (Some(modal), _) => modal,
             (None, scope) => scope.unwrap_or(view.root),
         }
@@ -311,10 +347,13 @@ impl Kernel {
     /// [`Focus::has`] and whose answer changed render again. A move
     /// `by_user` forgets the container waiting to get focus back.
     pub(crate) fn set_focus(&mut self, view: ViewId, node: Option<NodeId>, by_user: bool) {
-        let trail = node.map(|node| self.tree.trail(node)).unwrap_or_default();
-        let Some(focus) = self.views.get_mut(view).map(|view| &mut view.focus) else {
+        let Some(root) = self.views.get(view).map(|view| view.root) else {
             return;
         };
+        let trail = node
+            .map(|node| self.tree.trail(Some(root), node))
+            .unwrap_or_default();
+        let focus = &mut self.views[view].focus;
         if by_user {
             focus.lost = None;
         }
@@ -334,6 +373,11 @@ impl Kernel {
         for id in changed {
             self.tree.mark_dirty(id);
         }
+        self.share_focus();
+    }
+
+    /// Tells [`Focus::has`] what every view's focus trail holds now.
+    pub(crate) fn share_focus(&mut self) {
         let chain: Vec<NodeId> = self
             .views
             .values()
@@ -349,36 +393,37 @@ impl Kernel {
         })
         .unwrap_or_default();
         for node in requests {
-            let Some(view) = self.view_of(node) else {
-                continue;
-            };
-            // Nothing behind an open modal takes focus from it.
-            if self
-                .top_modal(view)
-                .is_some_and(|modal| !self.tree.within(node, modal))
-            {
-                continue;
-            }
-            // Only what can take focus now. A request for a hidden
-            // container is dropped, not kept for when it shows.
-            let target = self
-                .tree
-                .focusables(node)
-                .into_iter()
-                .find(|target| self.tree.can_focus(*target));
-            if let Some(target) = target {
-                self.set_focus(view, Some(target), true);
+            // A shared container may be shown in several views, it takes
+            // focus in each.
+            for (view, root) in self.views_showing(node) {
+                // Nothing behind an open modal takes focus from it.
+                if self
+                    .top_modal(view)
+                    .is_some_and(|modal| !self.tree.within(root, node, modal))
+                {
+                    continue;
+                }
+                // Only what can take focus now. A request for a hidden
+                // container is dropped, not kept for when it shows.
+                let target = self
+                    .tree
+                    .focusables(node)
+                    .into_iter()
+                    .find(|target| self.tree.can_focus(root, *target));
+                if let Some(target) = target {
+                    self.set_focus(view, Some(target), true);
+                }
             }
         }
     }
 
-    /// The view `node` is in.
-    fn view_of(&self, node: NodeId) -> Option<ViewId> {
-        let top = *self.tree.trail(node).last()?;
+    /// The views `node` is shown in, with their roots.
+    fn views_showing(&self, node: NodeId) -> Vec<(ViewId, NodeId)> {
         self.views
             .iter()
-            .find(|(_, view)| view.root == top)
-            .map(|(id, _)| id)
+            .map(|(id, view)| (id, view.root))
+            .filter(|(_, root)| self.tree.trail(Some(*root), node).last() == Some(root))
+            .collect()
     }
 
     /// Settles focus after a render: modals that opened or closed, then
@@ -396,13 +441,14 @@ impl Kernel {
         self.take_focus_requests();
         let gone = self.tree.take_gone();
         for view in views {
+            let root = self.views[view].root;
             let top = self.top_modal(view);
             let focus = &self.views[view].focus;
             if let Some(lost) = focus.lost {
                 if self.tree.get(lost).is_none() {
                     self.views[view].focus.lost = None;
-                } else if self.tree.can_focus(lost)
-                    && top.is_none_or(|modal| self.tree.within(lost, modal))
+                } else if self.tree.can_focus(root, lost)
+                    && top.is_none_or(|modal| self.tree.within(root, lost, modal))
                 {
                     self.set_focus(view, Some(lost), false);
                     self.views[view].focus.lost = None;
@@ -412,10 +458,10 @@ impl Kernel {
             let Some(node) = focus.node else {
                 continue;
             };
-            if self.tree.can_focus(node) {
+            if self.tree.can_focus(root, node) {
                 continue;
             }
-            let to = self.tree.hand_off(&focus.trail, &gone);
+            let to = self.tree.hand_off(root, &focus.trail, &gone);
             self.set_focus(view, to, false);
             if self.tree.get(node).is_some() {
                 self.views[view].focus.lost = Some(node);
@@ -427,7 +473,8 @@ impl Kernel {
     /// where it was before each opened, then opens the ones newly shown,
     /// each taking focus: its first focusable, else itself.
     fn sync_modals(&mut self, view: ViewId) {
-        let shown = self.tree.modals(self.views[view].root);
+        let root = self.views[view].root;
+        let shown = self.tree.modals(root);
         loop {
             let modals = &self.views[view].focus.modals;
             let Some(at) = modals.iter().rposition(|(modal, _)| !shown.contains(modal)) else {
@@ -438,7 +485,7 @@ impl Kernel {
             // Only when focus was in it. Where it can't go back, the
             // usual hand-off finds it a place.
             if (focus.node.is_none() || focus.trail.contains(&modal))
-                && let Some(back) = back.filter(|back| self.tree.can_focus(*back))
+                && let Some(back) = back.filter(|back| self.tree.can_focus(root, *back))
             {
                 self.set_focus(view, Some(back), false);
             }

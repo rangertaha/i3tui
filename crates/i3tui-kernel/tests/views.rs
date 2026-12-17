@@ -1,0 +1,506 @@
+//! Several views of one kernel, and shared containers placed in them.
+
+// A component gets its props by reference whatever their size.
+#![allow(clippy::trivially_copy_pass_by_ref)]
+
+use std::cell::{Cell, RefCell};
+
+use i3tui_kernel::{
+    Children, Cx, Draw, DrawCx, Element, Event, Handled, Kernel, KeyCode, KeyEvent, Layout, Limits,
+    Module, Mount, MouseEvent, MouseKind, Registry, SharedId, Size, Stack, State, Text, ViewId,
+    Viewport, component, leaf,
+};
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+use ratatui_core::style::Style;
+
+thread_local! {
+    static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static COUNT: Cell<Option<State<u32>>> = const { Cell::new(None) };
+    static SHOWN: Cell<Option<State<bool>>> = const { Cell::new(None) };
+    static RENDERS: Cell<usize> = const { Cell::new(0) };
+    static DRAWS: Cell<usize> = const { Cell::new(0) };
+}
+
+fn log(line: impl Into<String>) {
+    LOG.with(|log| log.borrow_mut().push(line.into()));
+}
+
+fn take_log() -> Vec<String> {
+    LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
+}
+
+fn shown() -> State<bool> {
+    SHOWN
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("the component rendered"))
+}
+
+fn count() -> State<u32> {
+    COUNT
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("the counter rendered"))
+}
+
+/// Child `i` on row `i`, as wide as the area.
+struct Lines;
+
+impl Layout for Lines {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let height = u16::try_from(children.len()).unwrap_or(u16::MAX);
+        limits.clamp(Size {
+            width: limits.max.width,
+            height,
+        })
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        for i in 0..children.len() {
+            let y = area.y + u16::try_from(i).unwrap_or(u16::MAX);
+            out.push(Rect::new(area.x, y, area.width, 1));
+        }
+    }
+}
+
+fn lines(children: impl IntoIterator<Item = Element>) -> Element {
+    let mut stack = Stack::new();
+    for child in children {
+        stack = stack.child(child);
+    }
+    Element::from(stack).layout(Lines)
+}
+
+fn viewport(width: u16, height: u16) -> Viewport {
+    Viewport::new(width, height)
+}
+
+/// Draws `view` into a buffer of its size and gives the screen as text.
+fn frame(kernel: &mut Kernel, view: ViewId, width: u16, height: u16) -> String {
+    let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
+    kernel.frame(view, &mut buf);
+    let mut rows = Vec::new();
+    for y in 0..height {
+        let mut row = String::new();
+        for x in 0..width {
+            row.push_str(buf[(x, y)].symbol());
+        }
+        rows.push(row.trim_end().to_owned());
+    }
+    rows.join("\n")
+}
+
+fn key(kernel: &mut Kernel, view: ViewId, code: KeyCode) {
+    kernel.event(view, Event::Key(KeyEvent::from(code)));
+}
+
+fn click(kernel: &mut Kernel, view: ViewId, x: u16, y: u16) {
+    for kind in [MouseKind::Down, MouseKind::Up] {
+        kernel.event(view, Event::Mouse(MouseEvent::new(kind, x, y)));
+    }
+}
+
+/// A focusable row that shows `*` while it has focus.
+fn item(cx: &mut Cx, name: &&'static str) -> Element {
+    let mark = if cx.use_focus().has() { "*" } else { " " };
+    Element::from(Text::new(format!("{mark}{name}"))).focusable(true)
+}
+
+/// Its viewport, then two items.
+fn desk(cx: &mut Cx, _: &()) -> Element {
+    let size = cx.use_context::<Viewport>().unwrap_or_default();
+    lines([
+        Text::new(format!("{}x{}", size.width, size.height)).into(),
+        component(item, "a"),
+        component(item, "b"),
+    ])
+}
+
+#[test]
+fn two_views_have_their_own_focus_and_size() {
+    let mut kernel = Kernel::new();
+    let laptop = kernel.add_view(component(desk, ()), viewport(20, 3));
+    let phone = kernel.add_view(component(desk, ()), viewport(10, 3));
+    assert_eq!(frame(&mut kernel, laptop, 20, 3), "20x3\n a\n b");
+    assert_eq!(frame(&mut kernel, phone, 10, 3), "10x3\n a\n b");
+
+    key(&mut kernel, laptop, KeyCode::Tab);
+    key(&mut kernel, laptop, KeyCode::Tab);
+    key(&mut kernel, phone, KeyCode::Tab);
+    assert_eq!(frame(&mut kernel, laptop, 20, 3), "20x3\n a\n*b");
+    assert_eq!(frame(&mut kernel, phone, 10, 3), "10x3\n*a\n b");
+
+    kernel.resize(phone, viewport(12, 3));
+    assert!(kernel.needs_frame(), "a resized view draws again");
+    assert_eq!(frame(&mut kernel, phone, 12, 3), "12x3\n*a\n b");
+    assert_eq!(frame(&mut kernel, laptop, 20, 3), "20x3\n a\n*b");
+    assert!(!kernel.needs_frame());
+
+    assert_eq!(kernel.mode(laptop), "normal");
+    kernel.set_mode(phone, "insert");
+    assert_eq!(kernel.mode(phone), "insert");
+    assert_eq!(kernel.mode(laptop), "normal");
+}
+
+fn counter(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    COUNT.with(|c| c.set(Some(n)));
+    Text::new(format!("n={}", n.get())).into()
+}
+
+#[test]
+fn a_shared_container_s_state_change_redraws_every_view_showing_it() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(component(counter, ()));
+    let a = kernel.add_view(Mount::of(shared), viewport(5, 1));
+    let b = kernel.add_view(
+        lines([Text::new("b").into(), Mount::of(shared)]),
+        viewport(5, 2),
+    );
+    assert_eq!(frame(&mut kernel, a, 5, 1), "n=0");
+    assert_eq!(frame(&mut kernel, b, 5, 2), "b\nn=0");
+    assert!(!kernel.needs_frame());
+
+    count().set(1);
+    assert!(kernel.needs_frame());
+    assert_eq!(frame(&mut kernel, a, 5, 1), "n=1");
+    assert!(kernel.needs_frame(), "view b still shows n=0");
+    assert_eq!(frame(&mut kernel, b, 5, 2), "b\nn=1");
+    assert!(!kernel.needs_frame());
+}
+
+/// Writes `@y` where it's drawn, and counts its draws.
+#[derive(Clone, PartialEq)]
+struct Counted;
+
+impl Draw for Counted {
+    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+        DRAWS.with(|d| d.set(d.get() + 1));
+        assert_eq!(area, cx.area());
+        buf.set_string(
+            area.x,
+            area.y,
+            format!("@{}", cx.area().y),
+            Style::default(),
+        );
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.clamp(Size {
+            width: 2,
+            height: 1,
+        })
+    }
+}
+
+fn counted(_cx: &mut Cx, _: &()) -> Element {
+    RENDERS.with(|r| r.set(r.get() + 1));
+    leaf(Counted)
+}
+
+#[test]
+fn a_shared_container_renders_once_and_draws_per_placement() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(component(counted, ()));
+    let view = kernel.add_view(
+        lines([Mount::of(shared), Text::new("-").into(), Mount::of(shared)]),
+        viewport(4, 3),
+    );
+    assert_eq!(frame(&mut kernel, view, 4, 3), "@0\n-\n@2");
+    assert_eq!(RENDERS.with(Cell::get), 1);
+    assert_eq!(DRAWS.with(Cell::get), 2);
+
+    // Another view, another placement: drawn again, not rendered again.
+    let other = kernel.add_view(
+        lines([Text::new("x").into(), Mount::of(shared)]),
+        viewport(4, 2),
+    );
+    assert_eq!(frame(&mut kernel, other, 4, 2), "x\n@1");
+    assert_eq!(RENDERS.with(Cell::get), 1);
+    assert_eq!(DRAWS.with(Cell::get), 3);
+}
+
+/// Shows what was typed into it, focusable.
+fn typer(cx: &mut Cx, _: &()) -> Element {
+    let typed = cx.use_state(String::new);
+    let shown = format!(">{}", typed.get());
+    Element::from(Text::new(shown))
+        .focusable(true)
+        .on_key(move |key| match key.code {
+            KeyCode::Char(c) => {
+                typed.update(|t| t.push(c));
+                Handled::Yes
+            }
+            _ => Handled::No,
+        })
+}
+
+/// The shared typer, then a local row named `name` that logs its keys.
+fn pane(_cx: &mut Cx, props: &(SharedId, &'static str)) -> Element {
+    let (shared, name) = *props;
+    let local = Element::from(Text::new(name))
+        .focusable(true)
+        .on_key(move |key| {
+            if let KeyCode::Char(c) = key.code {
+                log(format!("{name}:{c}"));
+                return Handled::Yes;
+            }
+            Handled::No
+        });
+    lines([Mount::of(shared), local])
+}
+
+#[test]
+fn a_key_in_one_view_goes_to_that_view_s_focus() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(component(typer, ()));
+    let a = kernel.add_view(component(pane, (shared, "a")), viewport(6, 2));
+    let b = kernel.add_view(component(pane, (shared, "b")), viewport(6, 2));
+    frame(&mut kernel, a, 6, 2);
+    frame(&mut kernel, b, 6, 2);
+
+    // A click goes through the placement into the shared container.
+    click(&mut kernel, a, 0, 0);
+    click(&mut kernel, b, 0, 1);
+    key(&mut kernel, a, KeyCode::Char('x'));
+    key(&mut kernel, b, KeyCode::Char('y'));
+    assert_eq!(take_log(), ["b:y"]);
+    assert_eq!(frame(&mut kernel, a, 6, 2), ">x\na");
+    assert_eq!(frame(&mut kernel, b, 6, 2), ">x\nb");
+
+    // Tab order walks into the placement, from b's row round to the typer.
+    key(&mut kernel, b, KeyCode::Tab);
+    key(&mut kernel, b, KeyCode::Char('z'));
+    assert_eq!(take_log(), [] as [String; 0]);
+    assert_eq!(frame(&mut kernel, a, 6, 2), ">xz\na");
+    assert_eq!(frame(&mut kernel, b, 6, 2), ">xz\nb");
+}
+
+fn cleaned(cx: &mut Cx, name: &&'static str) -> Element {
+    let name = *name;
+    cx.use_effect((), move |()| move || log(format!("cleanup {name}")));
+    Text::new(name).into()
+}
+
+#[test]
+fn despawn_unmounts_every_placement() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(component(cleaned, "pane"));
+    let a = kernel.add_view(Mount::of(shared), viewport(5, 1));
+    let b = kernel.add_view(
+        lines([Mount::of(shared), Mount::of(shared)]),
+        viewport(5, 2),
+    );
+    assert_eq!(frame(&mut kernel, a, 5, 1), "pane");
+    assert_eq!(frame(&mut kernel, b, 5, 2), "pane\npane");
+
+    kernel.despawn(shared);
+    assert_eq!(take_log(), ["cleanup pane"]);
+    assert!(kernel.needs_frame());
+    assert_eq!(frame(&mut kernel, a, 5, 1), "");
+    assert_eq!(frame(&mut kernel, b, 5, 2), "\n");
+    assert!(!kernel.needs_frame());
+
+    // Gone for good: a new placement of it draws nothing, a second
+    // despawn does nothing.
+    let c = kernel.add_view(Mount::of(shared), viewport(5, 1));
+    assert_eq!(frame(&mut kernel, c, 5, 1), "");
+    kernel.despawn(shared);
+    assert_eq!(take_log(), [] as [String; 0]);
+}
+
+/// The shared container while `shown` is on.
+fn maybe(cx: &mut Cx, shared: &SharedId) -> Element {
+    let shown = cx.use_state(|| true);
+    SHOWN.with(|s| s.set(Some(shown)));
+    if shown.get() {
+        Mount::of(*shared)
+    } else {
+        Text::new("off").into()
+    }
+}
+
+#[test]
+fn spawn_dropping_goes_with_its_last_placement() {
+    let mut kernel = Kernel::new();
+    let dropping = kernel.spawn_dropping(component(cleaned, "temp"));
+    let kept = kernel.spawn(component(cleaned, "kept"));
+    let a = kernel.add_view(component(maybe, dropping), viewport(5, 1));
+    let b = kernel.add_view(
+        lines([Mount::of(dropping), Mount::of(kept)]),
+        viewport(5, 2),
+    );
+    assert_eq!(frame(&mut kernel, a, 5, 1), "temp");
+    assert_eq!(frame(&mut kernel, b, 5, 2), "temp\nkept");
+
+    // View a still shows it.
+    kernel.remove_view(b);
+    assert_eq!(take_log(), [] as [String; 0]);
+    assert_eq!(frame(&mut kernel, a, 5, 1), "temp");
+
+    shown().set(false);
+    assert_eq!(frame(&mut kernel, a, 5, 1), "off");
+    assert_eq!(take_log(), ["cleanup temp"]);
+
+    // Placed nowhere now, but spawned to stay.
+    let c = kernel.add_view(Mount::of(kept), viewport(5, 1));
+    assert_eq!(frame(&mut kernel, c, 5, 1), "kept");
+    let d = kernel.add_view(Mount::of(dropping), viewport(5, 1));
+    assert_eq!(frame(&mut kernel, d, 5, 1), "");
+}
+
+#[test]
+fn remove_view_runs_its_cleanups_and_draws_nothing_after() {
+    let mut kernel = Kernel::new();
+    let a = kernel.add_view(component(cleaned, "a"), viewport(3, 1));
+    let b = kernel.add_view(component(cleaned, "b"), viewport(3, 1));
+    frame(&mut kernel, a, 3, 1);
+    frame(&mut kernel, b, 3, 1);
+    kernel.remove_view(a);
+    assert_eq!(take_log(), ["cleanup a"]);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 3, 1));
+    buf.set_string(0, 0, "old", Style::default());
+    kernel.frame(a, &mut buf);
+    assert_eq!(
+        buf[(0, 0)].symbol(),
+        "o",
+        "a view that's gone draws nothing"
+    );
+    key(&mut kernel, a, KeyCode::Tab);
+    kernel.resize(a, viewport(9, 9));
+    assert!(!kernel.needs_frame());
+    assert_eq!(frame(&mut kernel, b, 3, 1), "b");
+}
+
+#[test]
+fn a_shared_container_is_named_by_its_id() {
+    fn named(cx: &mut Cx, _: &()) -> Element {
+        Text::new(cx.path().to_owned()).into()
+    }
+    let mut kernel = Kernel::new();
+    let first = kernel.spawn(Text::new("first").into());
+    let shared = kernel.spawn(component(named, ()));
+    let view = kernel.add_view(
+        lines([Mount::of(first), Mount::of(shared)]),
+        viewport(20, 2),
+    );
+    let screen = frame(&mut kernel, view, 20, 2);
+    assert_eq!(screen, "first\nshared/named#1");
+}
+
+#[derive(Clone, PartialEq)]
+struct Theme(&'static str);
+
+struct Themed;
+
+impl Module for Themed {
+    fn name(&self) -> &'static str {
+        "themed"
+    }
+
+    fn register(&self, reg: &mut Registry) {
+        reg.provide(Theme("dark"));
+    }
+}
+
+#[test]
+fn a_shared_container_reads_module_values_but_no_viewport() {
+    fn reader(cx: &mut Cx, _: &()) -> Element {
+        let theme = cx.use_context::<Theme>().map_or("none", |t| t.0);
+        let size = cx
+            .use_context::<Viewport>()
+            .map_or("none".to_owned(), |v| format!("{}x{}", v.width, v.height));
+        Text::new(format!("{theme} {size}")).into()
+    }
+    let mut kernel = Kernel::new();
+    assert!(kernel.module(Themed).is_ok());
+    let shared = kernel.spawn(component(reader, ()));
+    let view = kernel.add_view(Mount::of(shared), viewport(12, 1));
+    assert_eq!(frame(&mut kernel, view, 12, 1), "dark none");
+}
+
+thread_local! {
+    static ITSELF: Cell<Option<SharedId>> = const { Cell::new(None) };
+}
+
+/// A row, then itself again under it.
+fn mirror(_cx: &mut Cx, _: &()) -> Element {
+    let itself = ITSELF
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("set after spawn"));
+    Element::from(
+        Stack::new()
+            .child(Text::new("m"))
+            .child(Mount::of(itself).hint(Below)),
+    )
+    .layout(Shift)
+}
+
+/// The second child one row down, so each placement shows a row more.
+#[derive(Clone, PartialEq)]
+struct Below;
+
+struct Shift;
+
+impl Layout for Shift {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        for i in 0..children.len() {
+            out.push(if children.hint::<Below>(i).is_some() {
+                Rect::new(
+                    area.x,
+                    area.y + 1,
+                    area.width,
+                    area.height.saturating_sub(1),
+                )
+            } else {
+                Rect::new(area.x, area.y, area.width, 1)
+            });
+        }
+    }
+}
+
+#[test]
+fn a_shared_container_placed_inside_itself_stops() {
+    let mut kernel = Kernel::new();
+    let mirror_id = kernel.spawn(component(mirror, ()).focusable(true));
+    ITSELF.with(|i| i.set(Some(mirror_id)));
+    let view = kernel.add_view(Mount::of(mirror_id), viewport(3, 40));
+    // It mustn't hang or overflow the stack, a few levels show and the
+    // rest is cut off.
+    let screen = frame(&mut kernel, view, 3, 40);
+    let shown = screen.lines().filter(|l| *l == "m").count();
+    assert!((2..40).contains(&shown), "{shown} levels shown");
+    key(&mut kernel, view, KeyCode::Tab);
+    click(&mut kernel, view, 0, 3);
+    frame(&mut kernel, view, 3, 40);
+}
+
+/// The shared container in the first row while `shown` is on, else in
+/// the second, each row a stack of its own.
+fn mover(cx: &mut Cx, shared: &SharedId) -> Element {
+    let first = cx.use_state(|| true);
+    SHOWN.with(|s| s.set(Some(first)));
+    let row = |here: bool| {
+        let stack = Stack::new().child(Text::new("."));
+        Element::from(if here {
+            stack.child(Mount::of(*shared))
+        } else {
+            stack
+        })
+    };
+    lines([row(first.get()), row(!first.get())])
+}
+
+#[test]
+fn a_dropping_container_moved_in_one_render_stays() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn_dropping(component(cleaned, "temp"));
+    let view = kernel.add_view(component(mover, shared), viewport(5, 2));
+    assert_eq!(frame(&mut kernel, view, 5, 2), "temp\n.");
+    shown().set(false);
+    assert_eq!(frame(&mut kernel, view, 5, 2), ".\ntemp");
+    assert_eq!(take_log(), [] as [String; 0]);
+}

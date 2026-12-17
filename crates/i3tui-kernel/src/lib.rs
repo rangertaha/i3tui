@@ -36,8 +36,10 @@ mod layout;
 mod module;
 mod reconcile;
 mod sender;
+mod shared;
 pub mod testing;
 mod tree;
+mod view;
 
 pub use bus::{Bus, BusCx};
 pub use callback::Callback;
@@ -51,10 +53,12 @@ pub use emit::Emitter;
 pub use event::{Event, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
 pub use focus::Focus;
 pub use hooks::{Dispatch, Ref, State};
-pub use kernel::{Kernel, ViewId, Viewport};
+pub use kernel::Kernel;
 pub use layout::{Children, Layout, Limits, Size};
 pub use module::{Module, ModuleError, Registry, registered};
 pub use sender::Sender;
+pub use shared::{Mount, SharedId};
+pub use view::{ViewId, Viewport};
 
 /// The last `::` segment of a type's name, its generics cut off, so
 /// `my_app::views::clock` names a container `clock`.

@@ -190,6 +190,11 @@ impl Kernel {
                 root.attrs.transparent = true;
             }
         }
+        self.wrap_provides(root)
+    }
+
+    /// `root` inside the modules' providers, the first module's outermost.
+    pub(crate) fn wrap_provides(&self, mut root: Element) -> Element {
         let provides = with_store(self.store, |store| store.provides.clone()).unwrap_or_default();
         for value in provides.iter().rev() {
             let mut wrapper = Element::new(ElementKind::Container {

@@ -15,39 +15,16 @@ use crate::cx::Cx;
 use crate::draw::Text;
 use crate::element::Element;
 use crate::event::{Handler, KeyEvent};
-use crate::focus::ViewFocus;
 use crate::hooks::{self, StoreId};
 use crate::module::Modules;
 use crate::sender::Inbox;
 use crate::tree::{NodeId, NodeKind, Tree};
+pub(crate) use crate::view::{View, ViewId, Viewport};
 
 /// How many times a container may render in one frame. One that sets its
 /// own state on every render would loop forever, so past this it shows
 /// an error instead.
 pub(crate) const MAX_PASSES: u32 = 50;
-
-slotmap::new_key_type! {
-    /// A view the kernel draws, from [`Kernel::add_view`].
-    pub struct ViewId;
-}
-
-/// The size a view is drawn at, in cells.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Viewport {
-    /// Columns.
-    pub width: u16,
-    /// Rows.
-    pub height: u16,
-}
-
-pub(crate) struct View {
-    pub(crate) root: NodeId,
-    viewport: Viewport,
-    /// Drawn at least once. A view whose root is a leaf has nothing dirty
-    /// to say it needs its first frame, so this does.
-    drawn: bool,
-    pub(crate) focus: ViewFocus,
-}
 
 /// The tree of containers and the views drawn from it.
 ///
@@ -88,8 +65,7 @@ impl Drop for Kernel {
         // still there to read. Not while unwinding, where a cleanup that
         // panics would abort.
         if !std::thread::panicking() {
-            let roots: Vec<NodeId> = self.views.values().map(|view| view.root).collect();
-            for root in roots {
+            for root in self.tops() {
                 self.tree.remove(root);
             }
             self.drop_removed();
@@ -114,17 +90,16 @@ impl Kernel {
         let root = self.wrap_root(root);
         self.tree.reconcile(node, vec![root]);
         self.drop_removed();
-        self.views.insert(View {
-            root: node,
-            viewport,
-            drawn: false,
-            focus: ViewFocus::default(),
-        })
+        self.views.insert(View::new(node, viewport))
     }
 
     /// Draws `view` into `buf`: renders what's dirty, lays the view out in
     /// its viewport and draws its leaves. A view that's gone draws nothing.
     /// Effects whose deps changed run after the draw, in tree order.
+    ///
+    /// With several views, what's dirty renders, and effects run, on
+    /// whichever view's frame comes first, and the other views are then
+    /// behind. Draw each view while [`Kernel::needs_frame`] says so.
     pub fn frame(&mut self, view: ViewId, buf: &mut Buffer) {
         self.deliver();
         self.fire_ticks();
@@ -137,7 +112,7 @@ impl Kernel {
         let Some(view) = self.views.get_mut(view) else {
             return;
         };
-        view.drawn = true;
+        view.drawn_at = Some(self.tree.changes());
         let area = Rect::new(
             buf.area.x,
             buf.area.y,
@@ -156,16 +131,21 @@ impl Kernel {
                 }
             }
         }
-        self.tree.draw(root, buf, self.now);
+        self.tree.draw(root, buf, self.now, viewport, 0);
     }
 
     /// Whether something changed since the last frame: state, a post, a
-    /// tick that's due, or a view never drawn.
+    /// tick that's due, or a view not drawn since the tree last changed.
+    /// It stays true until every view is drawn, so with several views the
+    /// host draws each one.
     #[must_use]
     pub fn needs_frame(&self) -> bool {
         let now = self.now;
         self.tree.has_dirty()
-            || self.views.values().any(|view| !view.drawn)
+            || self
+                .views
+                .values()
+                .any(|view| view.drawn_at != Some(self.tree.changes()))
             || !self.inbox.is_empty()
             || hooks::with_store(self.store, |store| {
                 !store.dirty.is_empty()
@@ -206,15 +186,6 @@ impl Kernel {
     /// [`DrawCx::now`]: crate::DrawCx::now
     pub fn advance(&mut self, now: Duration) {
         self.now = now;
-    }
-
-    /// Draws `view` at a new size from the next frame on.
-    pub(crate) fn resize(&mut self, view: ViewId, viewport: Viewport) {
-        if let Some(view) = self.views.get_mut(view) {
-            view.viewport = viewport;
-            let root = view.root;
-            self.tree.provide(root, Rc::new(viewport));
-        }
     }
 
     /// Renders since mount of the container at `path`, `None` when
@@ -258,6 +229,7 @@ impl Kernel {
             }
         }
         self.drop_raised();
+        self.drop_orphans();
     }
 
     fn render_dirty(&mut self, passes: &mut HashMap<NodeId, u32>) {
@@ -318,7 +290,7 @@ impl Kernel {
 
     /// Runs the cleanups of removed nodes, then drops their hook slots,
     /// ticks, posts and waiting effects.
-    fn drop_removed(&mut self) {
+    pub(crate) fn drop_removed(&mut self) {
         let removed = self.tree.take_removed();
         if removed.is_empty() {
             return;
@@ -422,7 +394,7 @@ impl Kernel {
         if effects.is_empty() {
             return;
         }
-        let order = self.tree.order(self.views.values().map(|view| view.root));
+        let order = self.tree.order(self.tops());
         let mut effects: Vec<_> = effects
             .into_iter()
             .filter_map(|e| Some((*order.get(&e.node)?, e)))

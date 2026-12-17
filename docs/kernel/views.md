@@ -26,6 +26,27 @@ Each view has its own:
 
 A single-screen app has one view and never names it. `App::builder()` makes it for you.
 
+The mode is a plain string, `normal` to start:
+
+```rust
+kernel.set_mode(phone, "insert");
+assert_eq!(kernel.mode(laptop), "normal");
+```
+
+`kernel.remove_view(phone)` drops the view's focus, its open modals and its tree, and runs their cleanups. Shared containers it showed stay.
+
+### Drawing several views
+
+What's dirty renders on the first `frame` call of any view, and effects run there too. The other views are then behind, and `needs_frame()` stays true until each one is drawn. So when it says a frame is needed, draw every view:
+
+```rust
+if kernel.needs_frame() {
+    for (view, buf) in &mut screens {
+        kernel.frame(*view, buf);
+    }
+}
+```
+
 ## Shared containers
 
 A shared container lives once and can be placed in any number of spots, in one view or several. Its state, tasks and feeds exist once. Each placement gets its own rect, so it lays out and draws once per placement.
@@ -43,10 +64,18 @@ Split::h()
 Tabbed::new().child(Mount::of(shell))
 ```
 
-A shared container ends when you call `kernel.despawn(id)`, or when the last placement goes and it was spawned with `.drop_when_unmounted()`.
+A shared container ends when you call `kernel.despawn(id)`, or when its last placement goes if you made it with `kernel.spawn_dropping(el)`. One that was never placed stays. A placement of a shared container that's gone draws nothing.
 
-What a shared container can't know is which placement it's drawn in, except through `DrawCx::area()`. That keeps it the same thing everywhere: one terminal shown in two places, never a copy.
+Its path is `shared/Name#id`, with `id` its number, so it shows up under that path in tests and traces.
+
+What a shared container can't know is which placement it's drawn in, except through `DrawCx::area()`. That keeps it the same thing everywhere: one terminal shown in two places, never a copy. It sees what modules provide, but no view's `Viewport`, so don't make it depend on where it's placed.
+
+A shared container can be placed inside another one. Placed inside itself, it stops a few levels down.
 
 ## Inputs from several views
 
 Events carry their view. A key typed in one view goes to that view's focused container. If that's a shared container, its state changes once, and every view that shows it redraws.
+
+Focus, Tab order and clicks go into a placement as if the shared container were its child. Each view focuses it on its own. Focus is on a container, not a placement, so if a view shows the same shared container twice, both placements show focus, and Tab reaches it once, at the first. A key bubbles up from it through the first placement. A click bubbles up through the placement it landed on.
+
+`Focus::request()` inside a shared container takes focus in every view that shows it. An event it emits with `cx.emit` goes up to its top and then to the bus, never out through a placement.

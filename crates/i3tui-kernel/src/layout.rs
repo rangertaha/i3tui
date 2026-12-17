@@ -7,8 +7,9 @@ use std::rc::Rc;
 
 use ratatui_core::layout::Rect;
 
-use crate::kernel::Viewport;
+use crate::shared::MAX_NESTING;
 use crate::tree::{NodeId, NodeKind, Tree};
+use crate::view::Viewport;
 
 /// A width and a height, in cells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -192,8 +193,20 @@ impl Tree {
         if node.hidden {
             return Size::default();
         }
-        if let NodeKind::Leaf(draw) = &node.kind {
-            return limits.clamp(draw.measure(limits));
+        match &node.kind {
+            NodeKind::Leaf(draw) => return limits.clamp(draw.measure(limits)),
+            // A placement wants what its shared container wants.
+            NodeKind::Mount(shared) => {
+                let nesting = self.nesting.get();
+                let Some(holder) = self.holder(*shared).filter(|_| nesting < MAX_NESTING) else {
+                    return limits.clamp(Size::default());
+                };
+                self.nesting.set(nesting + 1);
+                let size = self.measure(holder, limits);
+                self.nesting.set(nesting);
+                return size;
+            }
+            _ => {}
         }
         let mut children = Children {
             tree: self,

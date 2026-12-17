@@ -101,6 +101,8 @@ impl Tree {
                     && self.node(id).provides.as_ref().map(type_of)
                         == provides.as_ref().map(type_of)
             }
+            // Another shared container is another placement.
+            (NodeKind::Mount(a), ElementKind::Mount(b)) => a == b,
             _ => false,
         }
     }
@@ -143,6 +145,7 @@ impl Tree {
                 self.reconcile(id, children);
                 element.attrs.layout.unwrap_or(layout)
             }
+            ElementKind::Mount(_) => LayoutRef::stack(),
             // Flattened before it gets here.
             ElementKind::Fragment(_) => return,
         };
@@ -193,6 +196,10 @@ impl Tree {
                 provides,
                 Some(children),
             ),
+            ElementKind::Mount(shared) => {
+                self.place(shared);
+                (NodeKind::Mount(shared), LayoutRef::stack(), None, None)
+            }
             ElementKind::Fragment(_) => unreachable!("fragments are flattened before mounting"),
         };
         let is_component = matches!(kind, NodeKind::Component { .. });
@@ -325,6 +332,7 @@ fn name(element: &Element) -> &str {
         ElementKind::Leaf(draw) => draw.name(),
         ElementKind::Container { name, .. } => name,
         ElementKind::Fragment(_) => "Fragment",
+        ElementKind::Mount(_) => "Mount",
     }
 }
 

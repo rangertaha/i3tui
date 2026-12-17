@@ -238,21 +238,19 @@ impl Tree {
     /// It stops after `last` when given, so nothing behind a modal hears.
     pub(crate) fn handlers<E: ?Sized>(
         &self,
-        from: NodeId,
+        trail: &[NodeId],
         last: Option<NodeId>,
         pick: impl Fn(&Node) -> Option<&Handler<E>>,
     ) -> Vec<Handler<E>> {
         let mut found = Vec::new();
-        let mut at = Some(from);
-        while let Some(id) = at {
-            let Some(node) = self.get(id) else {
+        for id in trail {
+            let Some(node) = self.get(*id) else {
                 break;
             };
             found.extend(pick(node).map(Rc::clone));
-            if Some(id) == last {
+            if Some(*id) == last {
                 break;
             }
-            at = node.parent;
         }
         found
     }
@@ -354,12 +352,17 @@ impl Kernel {
 
     /// Where a key or paste starts in `view`, and the last container it
     /// may reach: an open modal gets them all, and they stop at it.
-    fn typing_target(&self, view: ViewId) -> Option<(NodeId, Option<NodeId>)> {
+    /// Gives the trail from where it starts up through the view's root.
+    fn typing_target(&self, view: ViewId) -> Option<(Vec<NodeId>, Option<NodeId>)> {
         let from = self.key_target(view)?;
+        let root = Some(self.views.get(view)?.root);
         let modal = self.top_modal(view);
+        let trail = self.tree.trail(root, from);
         match modal {
-            Some(modal) if !self.tree.within(from, modal) => Some((modal, Some(modal))),
-            _ => Some((from, modal)),
+            Some(modal) if !trail.contains(&modal) => {
+                Some((self.tree.trail(root, modal), Some(modal)))
+            }
+            _ => Some((trail, modal)),
         }
     }
 
@@ -369,7 +372,7 @@ impl Kernel {
         };
         let handlers = self
             .tree
-            .handlers(from, last, |node| node.on_paste.as_ref());
+            .handlers(&from, last, |node| node.on_paste.as_ref());
         bubble(&handlers, text);
     }
 
@@ -377,7 +380,9 @@ impl Kernel {
         let Some((from, modal)) = self.typing_target(view) else {
             return;
         };
-        let handlers = self.tree.handlers(from, modal, |node| node.on_key.as_ref());
+        let handlers = self
+            .tree
+            .handlers(&from, modal, |node| node.on_key.as_ref());
         if bubble(&handlers, key) == Handled::Yes {
             return;
         }
@@ -396,31 +401,42 @@ impl Kernel {
     }
 
     fn mouse(&mut self, view: ViewId, mouse: MouseEvent) {
-        let Some(root) = self.views.get(view).map(|view| view.root) else {
+        let Some((root, viewport)) = self.views.get(view).map(|view| (view.root, view.viewport))
+        else {
             return;
         };
-        let Some(hit) = self.tree.hit(root, mouse.x, mouse.y) else {
+        // The trail through the placement the pointer is on, which may
+        // not be the first one Tab and keys go through.
+        let Some(hit) = self.tree.hit(root, mouse.x, mouse.y, viewport, 0) else {
             return;
         };
         // A shown modal traps the mouse, what's behind it hears nothing.
         let modal = self.top_modal(view);
-        if modal.is_some_and(|modal| !self.tree.within(hit, modal)) {
+        if modal.is_some_and(|modal| !hit.contains(&modal)) {
             return;
         }
         if mouse.kind == MouseKind::Down {
-            if let Some(target) = self.tree.focusable_at(hit)
-                && modal.is_none_or(|modal| self.tree.within(target, modal))
-            {
+            // The deepest focusable from what's hit up, inside the modal.
+            let below_modal = modal.map_or(hit.len(), |modal| {
+                hit.iter()
+                    .position(|id| *id == modal)
+                    .map_or(0, |at| at + 1)
+            });
+            let target = hit[..below_modal]
+                .iter()
+                .copied()
+                .find(|id| self.tree.get(*id).is_some_and(|node| node.focusable));
+            if let Some(target) = target {
                 self.set_focus(view, Some(target), true);
             }
             let handlers = self
                 .tree
-                .handlers(hit, modal, |node| node.on_click.as_ref());
+                .handlers(&hit, modal, |node| node.on_click.as_ref());
             bubble(&handlers, &mouse);
         }
         let handlers = self
             .tree
-            .handlers(hit, modal, |node| node.on_mouse.as_ref());
+            .handlers(&hit, modal, |node| node.on_mouse.as_ref());
         bubble(&handlers, &mouse);
     }
 }

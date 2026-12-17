@@ -157,7 +157,7 @@ impl Kernel {
             }
             *batches += 1;
             // Nothing renders while a batch is delivered, so the tree holds.
-            let order = self.tree.order(self.views.values().map(|view| view.root));
+            let order = self.tree.order(self.tops());
             for message in batch {
                 let mut bus = BusCx::new(self.store);
                 for handler in self.module_subscribers(&message) {

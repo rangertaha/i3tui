@@ -9,6 +9,7 @@ use crate::component::AnyComponent;
 use crate::draw::AnyDraw;
 use crate::event::{Handler, KeyEvent, MouseEvent};
 use crate::layout::{Layout, LayoutRef};
+use crate::shared::SharedId;
 
 /// A container's key among its siblings, so it keeps its state when they move.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -108,6 +109,8 @@ pub(crate) enum ElementKind {
     },
     /// Children with no container of their own, they go to the parent.
     Fragment(Vec<Element>),
+    /// A placement of a shared container, see [`crate::Mount`].
+    Mount(SharedId),
 }
 
 impl Element {
