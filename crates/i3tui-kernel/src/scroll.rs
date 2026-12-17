@@ -504,6 +504,14 @@ impl Tree {
         self.get(id)?.scroll.as_ref().map(|s| s.window.clone())
     }
 
+    /// The offset of scrolling container `id` and the most it can be,
+    /// for the test kit.
+    #[cfg(feature = "testing")]
+    pub(crate) fn scroll_offset(&self, id: NodeId) -> Option<(u64, u64)> {
+        let scroller = self.get(id)?.scroll.as_ref()?;
+        Some((scroller.offset, scroller.max_offset()))
+    }
+
     /// Takes the scrolling containers whose window is out of date.
     pub(crate) fn take_stale(&mut self) -> Vec<NodeId> {
         std::mem::take(&mut self.stale)

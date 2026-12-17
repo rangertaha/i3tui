@@ -245,15 +245,78 @@ pub(crate) struct Tree {
     pub(crate) failures: RefCell<Vec<(NodeId, String)>>,
     /// Spans and metrics, shared with the store and each render's `Cx`.
     pub(crate) instr: Rc<Instr>,
+    /// What the composition test kit watches while a frame draws.
+    #[cfg(feature = "testing")]
+    pub(crate) audit: Option<Audit>,
+}
+
+/// What leaves wrote during a draw, kept for the composition test kit.
+#[cfg(feature = "testing")]
+#[derive(Default)]
+pub(crate) struct Audit {
+    /// Cells written outside the rect of the node drawing them: the
+    /// node, its rect and the first such cell.
+    pub(crate) outside: Vec<(NodeId, Rect, (u16, u16))>,
+    /// Each leaf or failure box drawn: the node, the nearest focusable
+    /// at or above it on the way down, and what `DrawCx::focused` said.
+    pub(crate) drawn: Vec<(NodeId, Option<NodeId>, bool)>,
 }
 
 impl Tree {
+    /// Runs `draw` for node `id` in `rect`. While the test kit audits,
+    /// it notes the cells written outside `rect`, and how focus was drawn.
+    #[cfg(feature = "testing")]
+    fn audited(
+        &mut self,
+        id: NodeId,
+        rect: Rect,
+        buf: &mut Buffer,
+        focus: (Option<NodeId>, bool),
+        draw: impl FnOnce(&mut Buffer),
+    ) {
+        let Some(audit) = &mut self.audit else {
+            draw(buf);
+            return;
+        };
+        audit.drawn.push((id, focus.0, focus.1));
+        let before = buf.clone();
+        draw(buf);
+        let outside = before
+            .diff(buf)
+            .into_iter()
+            .map(|(x, y, _)| (x, y))
+            .find(|(x, y)| !rect.contains(ratatui_core::layout::Position { x: *x, y: *y }));
+        if let Some(cell) = outside {
+            audit.outside.push((id, rect, cell));
+        }
+    }
+
+    #[cfg(not(feature = "testing"))]
+    #[inline]
+    #[expect(clippy::unused_self, reason = "the same call as with the test kit")]
+    fn audited(
+        &mut self,
+        _id: NodeId,
+        _rect: Rect,
+        buf: &mut Buffer,
+        _focus: (Option<NodeId>, bool),
+        draw: impl FnOnce(&mut Buffer),
+    ) {
+        draw(buf);
+    }
+
     pub(crate) fn node(&self, id: NodeId) -> &Node {
         &self.nodes[id]
     }
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
         &mut self.nodes[id]
+    }
+
+    /// Every node mounted, for the test kit.
+    #[cfg(feature = "testing")]
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = (NodeId, &Node)> {
+        self.nodes.iter()
     }
 
     /// Node `id`, `None` when it's gone.
@@ -524,7 +587,10 @@ impl Tree {
         let near = if node.focusable { Some(id) } else { near };
         let focused = near.is_some() && near == pass.focus;
         if let Some(message) = &node.failed {
-            draw_failure(rect, buf, message, &DrawCx::new(pass.now, rect, focused));
+            let message = message.clone();
+            self.audited(id, rect, buf, (near, focused), |buf| {
+                draw_failure(rect, buf, &message, &DrawCx::new(pass.now, rect, focused));
+            });
             return;
         }
         match &node.kind {
@@ -535,7 +601,9 @@ impl Tree {
                 let shows = rect.intersection(buf.area);
                 let drawn = guard(|| {
                     if shows == rect {
-                        draw.draw(rect, buf, &cx);
+                        self.audited(id, rect, buf, (near, focused), |buf| {
+                            draw.draw(rect, buf, &cx);
+                        });
                     } else if !shows.is_empty() {
                         Self::draw_cut(&*draw, rect, buf, &cx);
                     }

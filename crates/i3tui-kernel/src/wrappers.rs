@@ -27,7 +27,7 @@ pub(crate) fn guard<R>(f: impl FnOnce() -> R) -> Result<R, String> {
 }
 
 /// The first line of a panic's message, or `panicked` when it isn't text.
-fn message(payload: &(dyn Any + Send)) -> String {
+pub(crate) fn message(payload: &(dyn Any + Send)) -> String {
     let text = payload
         .downcast_ref::<&str>()
         .copied()

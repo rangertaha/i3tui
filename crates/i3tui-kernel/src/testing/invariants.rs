@@ -1,0 +1,915 @@
+//! What [`check`] holds an app to, whatever its components and however
+//! they nest. See docs/kernel/testing.md, "What's checked after every
+//! step", "Visual consistency" and "Keyboard and mouse agree".
+//!
+//! The checks that press keys and click run on a copy of the app, built
+//! again and given the same steps, so the app under test is left as it
+//! was.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use ratatui_core::layout::Rect;
+
+use super::compose::Label;
+use super::model::{self, Paint};
+use super::{Signal, Step, TestApp};
+use crate::event::{KeyCode, Mods};
+use crate::tree::{Audit, NodeId, NodeKind, Tree};
+
+/// How many Tab presses a round may take before it counts as lost.
+const TAB_LIMIT: usize = 400;
+
+/// How far a scrolling container may go for the wheel and the page
+/// keys to be run to its end and back. Longer ones are skipped.
+const WHEEL_ROWS: u64 = 120;
+
+/// A check another crate adds, a theme's say, run after the kernel's own
+/// through [`check_with`].
+pub trait Check {
+    /// Its name, for the failure.
+    fn name(&self) -> &'static str;
+
+    /// What's wrong with `t`, if anything.
+    fn check(&self, t: &mut TestApp) -> Result<(), String>;
+}
+
+/// An invariant an app broke: which, where and after how many steps.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Violation {
+    /// A panic got out of the kernel.
+    Panicked {
+        /// Steps done when it happened.
+        step: usize,
+        /// The first line of its message.
+        message: String,
+    },
+    /// A container wrote a cell outside its rect.
+    DrewOutside {
+        /// Steps done.
+        step: usize,
+        /// The container.
+        path: String,
+        /// Its rect.
+        rect: Rect,
+        /// The first cell outside it that it wrote.
+        cell: (u16, u16),
+    },
+    /// Focus is somewhere it can't be: hidden, not focusable, gone, out
+    /// of an open modal, or nowhere to be seen after Tab put it there.
+    Focus {
+        /// Steps done.
+        step: usize,
+        /// The focused container.
+        path: String,
+        /// What's wrong.
+        problem: String,
+    },
+    /// The focus ring shows on a container that hasn't focus, or not on
+    /// the one that has.
+    FocusRing {
+        /// Steps done.
+        step: usize,
+        /// The container drawn wrong.
+        path: String,
+        /// What's wrong.
+        problem: String,
+    },
+    /// Tab missed a focusable, or went out of tree order.
+    TabOrder {
+        /// Steps done.
+        step: usize,
+        /// The container concerned.
+        path: String,
+        /// What's wrong.
+        problem: String,
+    },
+    /// Shift+Tab didn't go back the way Tab came.
+    BackTab {
+        /// Steps done.
+        step: usize,
+        /// Where it should have gone.
+        path: String,
+        /// Where it went.
+        got: Option<String>,
+    },
+    /// A click on a focusable focused something else.
+    ClickTab {
+        /// Steps done.
+        step: usize,
+        /// The focusable clicked.
+        path: String,
+        /// Where.
+        cell: (u16, u16),
+        /// What has focus after.
+        got: Option<String>,
+    },
+    /// A click on a button didn't do what Enter on it does.
+    ClickEnter {
+        /// Steps done.
+        step: usize,
+        /// The button.
+        path: String,
+        /// What's wrong.
+        problem: String,
+    },
+    /// The wheel and the page keys don't agree on a scrolling container.
+    Wheel {
+        /// Steps done.
+        step: usize,
+        /// The scrolling container.
+        path: String,
+        /// What's wrong.
+        problem: String,
+    },
+    /// An open modal let a click or key out.
+    Modal {
+        /// Steps done.
+        step: usize,
+        /// The modal.
+        path: String,
+        /// What's wrong.
+        problem: String,
+    },
+    /// A keyed child lost its state when its siblings moved.
+    KeyedState {
+        /// Steps done.
+        step: usize,
+        /// The child.
+        path: String,
+        /// What it showed before.
+        before: String,
+        /// What it showed after.
+        after: String,
+    },
+    /// Going to another width and back changed the screen.
+    Crossing {
+        /// Steps done.
+        step: usize,
+        /// The width it went to.
+        width: u16,
+        /// The first difference.
+        problem: String,
+    },
+    /// The same tree and steps gave another screen.
+    NotRepeatable {
+        /// Steps done.
+        step: usize,
+        /// The first difference.
+        problem: String,
+    },
+    /// A check added with [`check_with`] failed.
+    Extra {
+        /// Steps done.
+        step: usize,
+        /// Its name.
+        check: &'static str,
+        /// What it said.
+        message: String,
+    },
+}
+
+impl fmt::Display for Violation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Panicked { step, message } => {
+                write!(f, "after step {step}: a panic got out: {message}")
+            }
+            Self::DrewOutside {
+                step,
+                path,
+                rect,
+                cell,
+            } => write!(
+                f,
+                "after step {step}: {path} drew at {cell:?}, outside its rect {rect:?}"
+            ),
+            Self::Focus {
+                step,
+                path,
+                problem,
+            } => write!(f, "after step {step}: focus on {path}: {problem}"),
+            Self::FocusRing {
+                step,
+                path,
+                problem,
+            } => {
+                write!(f, "after step {step}: focus ring on {path}: {problem}")
+            }
+            Self::TabOrder {
+                step,
+                path,
+                problem,
+            } => write!(f, "after step {step}: Tab at {path}: {problem}"),
+            Self::BackTab { step, path, got } => write!(
+                f,
+                "after step {step}: Shift+Tab should be back on {path}, it went to {got:?}"
+            ),
+            Self::ClickTab {
+                step,
+                path,
+                cell,
+                got,
+            } => write!(
+                f,
+                "after step {step}: a click at {cell:?} should focus {path}, it focused {got:?}"
+            ),
+            Self::ClickEnter {
+                step,
+                path,
+                problem,
+            } => {
+                write!(f, "after step {step}: click and Enter on {path}: {problem}")
+            }
+            Self::Wheel {
+                step,
+                path,
+                problem,
+            } => write!(f, "after step {step}: wheel on {path}: {problem}"),
+            Self::Modal {
+                step,
+                path,
+                problem,
+            } => write!(f, "after step {step}: modal {path}: {problem}"),
+            Self::KeyedState {
+                step,
+                path,
+                before,
+                after,
+            } => write!(
+                f,
+                "after step {step}: {path} showed {before:?} before its siblings moved and {after:?} after"
+            ),
+            Self::Crossing {
+                step,
+                width,
+                problem,
+            } => write!(
+                f,
+                "after step {step}: width {width} and back changed the screen: {problem}"
+            ),
+            Self::NotRepeatable { step, problem } => write!(
+                f,
+                "after step {step}: the same tree and steps gave another screen: {problem}"
+            ),
+            Self::Extra {
+                step,
+                check,
+                message,
+            } => write!(f, "after step {step}: {check}: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for Violation {}
+
+/// Checks `t` against every invariant the kernel can check. Nothing
+/// that goes wrong panics out of it, it says so instead.
+pub fn check(t: &mut TestApp) -> Result<(), Violation> {
+    check_with(t, &[])
+}
+
+/// [`check`], then each of `extra` in order.
+pub fn check_with(t: &mut TestApp, extra: &[&dyn Check]) -> Result<(), Violation> {
+    let step = t.steps();
+    let checked = catch_unwind(AssertUnwindSafe(|| kernel_checks(t, step)));
+    match checked {
+        Ok(result) => result?,
+        Err(payload) => {
+            return Err(Violation::Panicked {
+                step,
+                message: crate::wrappers::message(&*payload),
+            });
+        }
+    }
+    for check in extra {
+        let said = catch_unwind(AssertUnwindSafe(|| check.check(t)))
+            .unwrap_or_else(|payload| Err(crate::wrappers::message(&*payload)));
+        said.map_err(|message| Violation::Extra {
+            step,
+            check: check.name(),
+            message,
+        })?;
+    }
+    Ok(())
+}
+
+fn kernel_checks(t: &mut TestApp, step: usize) -> Result<(), Violation> {
+    if let Some((step, message)) = t.escaped.clone() {
+        return Err(Violation::Panicked { step, message });
+    }
+    let audit = audited_frame(t);
+    if let Some((step, message)) = t.escaped.clone() {
+        return Err(Violation::Panicked { step, message });
+    }
+    drew_inside(t, &audit, step)?;
+    focus_shown(t, step)?;
+    focus_ring(t, &audit, step)?;
+    let Some(mut r) = t.replay() else {
+        return Ok(());
+    };
+    if let Some((step, message)) = r.escaped.clone() {
+        return Err(Violation::Panicked { step, message });
+    }
+    repeatable(t, &r, step)?;
+    crossing(&mut r, step)?;
+    keyed(&mut r, step)?;
+    modal_traps(&mut r, step)?;
+    tab_round(&mut r, step)?;
+    wheel(&mut r, step)
+}
+
+/// Draws a frame of `t` while the tree notes what each leaf writes.
+fn audited_frame(t: &mut TestApp) -> Audit {
+    t.kernel.tree.audit = Some(Audit::default());
+    // Kept so a copy draws it too: a frame may deliver what was posted.
+    if let Some(recipe) = &mut t.recipe {
+        recipe.steps.push(Step::Frame);
+    }
+    let drawn = catch_unwind(AssertUnwindSafe(|| t.draw()));
+    let audit = t.kernel.tree.audit.take().unwrap_or_default();
+    if let Err(payload) = drawn
+        && t.escaped.is_none()
+    {
+        t.escaped = Some((t.steps, crate::wrappers::message(&*payload)));
+    }
+    audit
+}
+
+/// Nothing drawn outside the rect of the container drawing it.
+fn drew_inside(t: &TestApp, audit: &Audit, step: usize) -> Result<(), Violation> {
+    match audit.outside.first() {
+        Some((id, rect, cell)) => Err(Violation::DrewOutside {
+            step,
+            path: model::path(&t.kernel.tree, *id),
+            rect: *rect,
+            cell: *cell,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// Focus is on a container that's shown, that can take it, and inside
+/// the open modal; or with no modal open, on nothing.
+fn focus_shown(t: &TestApp, step: usize) -> Result<(), Violation> {
+    let tree = &t.kernel.tree;
+    let root = model::view_root(t);
+    let modal = model::top_modal(t);
+    let open = &t.kernel.views[t.view].focus.modals;
+    if let Some(shut) = model::modals(tree, root)
+        .into_iter()
+        .find(|shown| !open.iter().any(|(modal, _)| modal == shown))
+    {
+        return Err(Violation::Modal {
+            step,
+            path: model::path(tree, shut),
+            problem: "it shows and isn't open".to_owned(),
+        });
+    }
+    let Some(focus) = model::focus(t) else {
+        return match modal {
+            Some(modal) => Err(Violation::Modal {
+                step,
+                path: model::path(tree, modal),
+                problem: "it's open and nothing has focus".to_owned(),
+            }),
+            None => Ok(()),
+        };
+    };
+    let path = model::path(tree, focus);
+    let wrong = |problem: &str| {
+        Err(Violation::Focus {
+            step,
+            path: path.clone(),
+            problem: problem.to_owned(),
+        })
+    };
+    let Some(node) = tree.get(focus) else {
+        return wrong("it's gone");
+    };
+    let trail = model::trail(tree, root, focus);
+    if trail.last() != Some(&root) {
+        return wrong("it's not in the view");
+    }
+    if trail.iter().any(|id| tree.node(*id).hidden) {
+        return wrong("it's hidden");
+    }
+    if trail
+        .iter()
+        .skip(1)
+        .any(|id| tree.node(*id).failed.is_some())
+    {
+        return wrong("it's inside a failed container");
+    }
+    if !(node.focusable || node.modal || node.failed.is_some()) {
+        return wrong("it can't take focus");
+    }
+    match modal {
+        Some(modal) if !trail.contains(&modal) => Err(Violation::Modal {
+            step,
+            path: model::path(tree, modal),
+            problem: format!("it's open and focus is outside it, on {path}"),
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Leaves draw focus when, and only when, the nearest focusable above
+/// them is the focused container.
+fn focus_ring(t: &TestApp, audit: &Audit, step: usize) -> Result<(), Violation> {
+    let tree = &t.kernel.tree;
+    let focus = model::focus(t);
+    for (id, near, focused) in &audit.drawn {
+        let path = || model::path(tree, *id);
+        let should = near.is_some() && *near == focus;
+        if *focused != should {
+            return Err(Violation::FocusRing {
+                step,
+                path: path(),
+                problem: format!(
+                    "drawn {}focused, focus is on {:?}",
+                    if *focused { "" } else { "un" },
+                    focus.map(|focus| model::path(tree, focus))
+                ),
+            });
+        }
+        // The nearest focusable at or above it, as far as its own tree
+        // goes. In a shared container, one above its placement may be
+        // the nearest instead.
+        let mut at = Some(*id);
+        let mut mine = None;
+        let mut top = *id;
+        while let Some(here) = at {
+            let Some(node) = tree.get(here) else {
+                break;
+            };
+            if node.focusable {
+                mine = Some(here);
+                break;
+            }
+            top = here;
+            at = node.parent;
+        }
+        let shared = mine.is_none() && tree.is_holder(top);
+        if !shared && mine != *near {
+            return Err(Violation::FocusRing {
+                step,
+                path: path(),
+                problem: format!(
+                    "drawn as under {:?}, its nearest focusable is {:?}",
+                    near.map(|near| model::path(tree, near)),
+                    mine.map(|mine| model::path(tree, mine))
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The app built again and given the same steps shows the same.
+fn repeatable(t: &TestApp, r: &TestApp, step: usize) -> Result<(), Violation> {
+    if let Some(problem) = difference(&t.screen(), &r.screen()) {
+        return Err(Violation::NotRepeatable { step, problem });
+    }
+    if t.focused() != r.focused() {
+        return Err(Violation::NotRepeatable {
+            step,
+            problem: format!("focus on {:?}, then on {:?}", t.focused(), r.focused()),
+        });
+    }
+    Ok(())
+}
+
+/// Another width and back shows what it showed.
+fn crossing(r: &mut TestApp, step: usize) -> Result<(), Violation> {
+    let (width, height) = (r.buf.area.width, r.buf.area.height);
+    let other = if width < 100 { 140 } else { 60 };
+    let (screen, focus) = (r.screen(), r.focused());
+    probe(r, Step::Resize(other, height))?;
+    probe(r, Step::Resize(width, height))?;
+    if let Some(problem) = difference(&screen, &r.screen()) {
+        return Err(Violation::Crossing {
+            step,
+            width: other,
+            problem,
+        });
+    }
+    if focus != r.focused() {
+        return Err(Violation::Crossing {
+            step,
+            width: other,
+            problem: format!("focus was on {focus:?}, now on {:?}", r.focused()),
+        });
+    }
+    Ok(())
+}
+
+/// Keyed rows show the same state after their siblings move.
+fn keyed(r: &mut TestApp, step: usize) -> Result<(), Violation> {
+    let before = keyed_labels(&r.kernel.tree);
+    if before.is_empty() {
+        return Ok(());
+    }
+    // Any number moves them, this one is as good as another.
+    probe(r, Step::Signal(Signal::Reorder(step as u64 + 1)))?;
+    let after = keyed_labels(&r.kernel.tree);
+    for (path, text) in &before {
+        if let Some(now) = after.get(path)
+            && now != text
+        {
+            return Err(Violation::KeyedState {
+                step,
+                path: path.clone(),
+                before: text.clone(),
+                after: now.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The text of each keyed row's label, by path.
+fn keyed_labels(tree: &Tree) -> HashMap<String, String> {
+    tree.nodes()
+        .filter_map(|(id, _)| {
+            let label = label(tree, id).filter(|label| label.keyed)?;
+            Some((model::path(tree, id), label.text.clone()))
+        })
+        .collect()
+}
+
+/// The label node `id` draws, when it's one of the test kit's.
+fn label(tree: &Tree, id: NodeId) -> Option<&Label> {
+    match &tree.get(id)?.kind {
+        NodeKind::Leaf(draw) => draw.as_any().downcast_ref::<Label>(),
+        _ => None,
+    }
+}
+
+/// With a modal open, a click or a wheel notch outside it changes
+/// nothing.
+fn modal_traps(r: &mut TestApp, step: usize) -> Result<(), Violation> {
+    let Some(modal) = model::top_modal(r) else {
+        return Ok(());
+    };
+    let paint = Paint::new(r);
+    let outside: Vec<(u16, u16)> = paint
+        .cells()
+        .filter(|(x, y)| {
+            paint
+                .at(*x, *y)
+                .is_some_and(|trail| !trail.contains(&modal))
+        })
+        .take(1)
+        .collect();
+    let path = model::path(&r.kernel.tree, modal);
+    for (x, y) in outside {
+        for event in [Step::Click(x, y), Step::Wheel { x, y, down: true }] {
+            let (screen, focus) = (r.screen(), r.focused());
+            probe(r, event.clone())?;
+            if difference(&screen, &r.screen()).is_some() || focus != r.focused() {
+                return Err(Violation::Modal {
+                    step,
+                    path,
+                    problem: format!("{event:?} outside it changed what's behind"),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Tab goes round every focusable in the scope once, in tree order,
+/// each shown when it gets focus; a click on each focuses it; Enter and
+/// a click on a button do the same; Shift+Tab goes back the same way.
+fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
+    let mut stops: Vec<String> = Vec::new();
+    let mut tried = HashSet::new();
+    // The first time Tab comes back to a stop is taken as the round,
+    // unless it misses something or Shift+Tab doesn't go back through
+    // it: then Tab goes on until it has gone round twice the same way,
+    // see `repeated`, and that round is judged.
+    let mut first_try = true;
+    for _ in 0..TAB_LIMIT {
+        probe(r, Step::Key(KeyCode::Tab, Mods::NONE))?;
+        let tree = &r.kernel.tree;
+        let Some(focus) = model::focus(r) else {
+            let scope = model::scope(r, None);
+            return match model::focusables(tree, scope).first() {
+                Some(missed) => Err(Violation::TabOrder {
+                    step,
+                    path: model::path(tree, *missed),
+                    problem: "Tab focused nothing though this can take focus".to_owned(),
+                }),
+                None => Ok(()),
+            };
+        };
+        let path = model::path(tree, focus);
+        if first_try && let Some(at) = stops.iter().position(|stop| *stop == path) {
+            let round = stops[at..].to_vec();
+            if judge(r, step, &round).is_ok() && back_round(r, step, &round, 0).is_ok() {
+                return Ok(());
+            }
+            first_try = false;
+            // Shift+Tab may have moved focus, the next stops start over.
+            stops.clear();
+            continue;
+        }
+        let first_visit = tried.insert(path.clone());
+        if first_visit {
+            press_enter(r, step, focus)?;
+        }
+        let paint = Paint::new(r);
+        if paint.shown(focus).is_none() {
+            return Err(Violation::Focus {
+                step,
+                path,
+                problem: "after Tab focus is here and none of it shows".to_owned(),
+            });
+        }
+        if first_visit {
+            click(r, step, focus, &paint)?;
+        }
+        stops.push(path);
+        if !first_try && let Some(round) = repeated(&stops) {
+            let round = round.to_vec();
+            judge(r, step, &round)?;
+            return back_round(r, step, &round, round.len() - 1);
+        }
+    }
+    Err(Violation::TabOrder {
+        step,
+        path: stops.last().cloned().unwrap_or_default(),
+        problem: format!("no round after {TAB_LIMIT} presses"),
+    })
+}
+
+/// The round at the end of `stops` once Tab went round it twice the
+/// same way. Coming back to a stop isn't always enough: a row scrolled
+/// out of a list and mounted again starts over with fresh state, so the
+/// first time round may differ from the rest.
+fn repeated(stops: &[String]) -> Option<&[String]> {
+    let n = stops.len();
+    (1..=n / 2).find_map(|len| {
+        let (first, second) = (&stops[n - 2 * len..n - len], &stops[n - len..]);
+        (first == second).then_some(second)
+    })
+}
+
+/// Counts what `focus` shows, when it's a button.
+fn count(r: &TestApp, focus: NodeId) -> Option<u64> {
+    label(&r.kernel.tree, focus).and_then(|label| label.count)
+}
+
+/// With focus on a button, Enter adds one to it.
+fn press_enter(r: &mut TestApp, step: usize, focus: NodeId) -> Result<(), Violation> {
+    let Some(before) = count(r, focus) else {
+        return Ok(());
+    };
+    probe(r, Step::Key(KeyCode::Enter, Mods::NONE))?;
+    let after = count(r, focus);
+    if after == Some(before + 1) {
+        return Ok(());
+    }
+    Err(Violation::ClickEnter {
+        step,
+        path: model::path(&r.kernel.tree, focus),
+        problem: format!("Enter took it from {before} to {after:?}"),
+    })
+}
+
+/// A click on `focus`, which has focus, leaves focus there, and on a
+/// button adds one as Enter does.
+fn click(r: &mut TestApp, step: usize, focus: NodeId, paint: &Paint) -> Result<(), Violation> {
+    let path = model::path(&r.kernel.tree, focus);
+    let modal = model::top_modal(r);
+    let Some(cell) = paint.cell_for(&r.kernel.tree, focus, modal) else {
+        // Covered by what's drawn over it, nothing to click.
+        return Ok(());
+    };
+    let before = count(r, focus);
+    probe(r, Step::Click(cell.0, cell.1))?;
+    if model::focus(r) != Some(focus) {
+        return Err(Violation::ClickTab {
+            step,
+            path,
+            cell,
+            got: r.focused(),
+        });
+    }
+    if let Some(before) = before {
+        let after = count(r, focus);
+        if after != Some(before + 1) {
+            return Err(Violation::ClickEnter {
+                step,
+                path,
+                problem: format!("Enter added one, a click took it from {before} to {after:?}"),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The round Tab made, `round`, stops once at each and holds every
+/// focusable in the scope, in tree order.
+fn judge(r: &TestApp, step: usize, round: &[String]) -> Result<(), Violation> {
+    let tree = &r.kernel.tree;
+    let mut seen = HashSet::new();
+    if let Some(twice) = round.iter().find(|stop| !seen.insert(*stop)) {
+        return Err(Violation::TabOrder {
+            step,
+            path: twice.clone(),
+            problem: format!("Tab stopped here twice in one round: {round:?}"),
+        });
+    }
+    let scope = model::scope(r, model::focus(r));
+    let expected: Vec<String> = model::focusables(tree, scope)
+        .into_iter()
+        .map(|id| model::path(tree, id))
+        .collect();
+    let mut places = Vec::with_capacity(expected.len());
+    for path in &expected {
+        match round.iter().position(|stop| stop == path) {
+            Some(at) => places.push(at),
+            None => {
+                return Err(Violation::TabOrder {
+                    step,
+                    path: path.clone(),
+                    problem: format!("Tab never reached it, it went {round:?}"),
+                });
+            }
+        }
+    }
+    // In tree order the places only go down once, where the round
+    // started, counting the way back from the last to the first.
+    let downs = places.windows(2).filter(|pair| pair[1] < pair[0]).count()
+        + usize::from(places.len() > 1 && places[0] < places[places.len() - 1]);
+    if downs > 1 {
+        return Err(Violation::TabOrder {
+            step,
+            path: model::path(tree, scope),
+            problem: format!("tree order is {expected:?}, Tab went {round:?}"),
+        });
+    }
+    Ok(())
+}
+
+/// Shift+Tab from `round[at]`, where focus is, goes back through
+/// `round` the way Tab came.
+fn back_round(r: &mut TestApp, step: usize, round: &[String], at: usize) -> Result<(), Violation> {
+    let len = round.len();
+    for back in 1..=len {
+        probe(r, Step::Key(KeyCode::BackTab, Mods::NONE))?;
+        let want = &round[(at + 2 * len - back) % len];
+        let got = r.focused();
+        if got.as_ref() != Some(want) {
+            return Err(Violation::BackTab {
+                step,
+                path: want.clone(),
+                got,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The wheel over a scrolling container and the page keys in it reach
+/// the same end showing the same rows, and the wheel back up shows the
+/// rows Home does.
+fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
+    let Some((focus, cell, scroller)) = wheel_target(r) else {
+        return Ok(());
+    };
+    probe(r, Step::Click(cell.0, cell.1))?;
+    if model::focus(r) != Some(focus) {
+        // The Tab round reports that.
+        return Ok(());
+    }
+    let path = model::path(&r.kernel.tree, scroller);
+    let wrong = |problem: String| {
+        Err(Violation::Wheel {
+            step,
+            path: path.clone(),
+            problem,
+        })
+    };
+    let offset = |r: &TestApp| r.kernel.tree.scroll_offset(scroller).unwrap_or_default();
+    probe(r, Step::Key(KeyCode::Home, Mods::NONE))?;
+    if offset(r).0 != 0 {
+        return wrong(format!("Home left it at {}", offset(r).0));
+    }
+    let top = shown_rows(r, scroller);
+    for _ in 0..=WHEEL_ROWS {
+        let (at, end) = offset(r);
+        if at >= end {
+            break;
+        }
+        probe(r, Step::Key(KeyCode::PageDown, Mods::NONE))?;
+        if offset(r).0 <= at {
+            return wrong(format!("PageDown stopped at {at} of {end}"));
+        }
+    }
+    let by_keys = shown_rows(r, scroller);
+    probe(r, Step::Key(KeyCode::Home, Mods::NONE))?;
+    for down in [true, false] {
+        for _ in 0..=WHEEL_ROWS {
+            let (at, end) = offset(r);
+            if (down && at >= end) || (!down && at == 0) {
+                break;
+            }
+            let Some((x, y)) = wheel_cell(r, scroller) else {
+                return Ok(());
+            };
+            probe(r, Step::Wheel { x, y, down })?;
+            let now = offset(r).0;
+            if (down && now <= at) || (!down && now >= at) {
+                return wrong(format!("the wheel stopped at {at} of {end}"));
+            }
+        }
+        let want = if down { &by_keys } else { &top };
+        let got = shown_rows(r, scroller);
+        if *want != got {
+            let how = if down { "PageDown to the end" } else { "Home" };
+            return wrong(format!("the wheel shows {got:?}, {how} showed {want:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// The rows of `scroller` that show, each with where. Rows, not the
+/// screen, as a row scrolled out and back is mounted again with fresh
+/// state.
+fn shown_rows(r: &TestApp, scroller: NodeId) -> Vec<(String, Rect)> {
+    let paint = Paint::new(r);
+    let tree = &r.kernel.tree;
+    tree.get(scroller)
+        .map(|node| node.children.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|row| Some((model::path(tree, *row), paint.shown(*row)?)))
+        .collect()
+}
+
+/// A focusable to click whose nearest scrolling container can go a few
+/// pages, where to click it, and that container.
+fn wheel_target(r: &TestApp) -> Option<(NodeId, (u16, u16), NodeId)> {
+    let paint = Paint::new(r);
+    let tree = &r.kernel.tree;
+    let modal = model::top_modal(r);
+    model::focusables(tree, model::view_root(r))
+        .into_iter()
+        .find_map(|focus| {
+            let cell = paint.cell_for(tree, focus, modal)?;
+            let scroller = model::scroller_in(tree, paint.at(cell.0, cell.1)?)?;
+            let (_, end) = tree.scroll_offset(scroller)?;
+            (end > 0 && end <= WHEEL_ROWS).then_some((focus, cell, scroller))
+        })
+}
+
+/// A cell over `scroller` where it's the nearest scrolling container.
+fn wheel_cell(r: &TestApp, scroller: NodeId) -> Option<(u16, u16)> {
+    let paint = Paint::new(r);
+    let tree = &r.kernel.tree;
+    let modal = model::top_modal(r);
+    let rect = paint.shown(scroller)?;
+    (rect.top()..rect.bottom())
+        .flat_map(|y| (rect.left()..rect.right()).map(move |x| (x, y)))
+        .find(|(x, y)| {
+            paint.at(*x, *y).is_some_and(|trail| {
+                model::scroller_in(tree, trail) == Some(scroller)
+                    && modal.is_none_or(|modal| trail.contains(&modal))
+            })
+        })
+}
+
+/// Does `step` to a copy, a panic that gets out a violation.
+fn probe(r: &mut TestApp, step: Step) -> Result<(), Violation> {
+    r.apply(step);
+    match r.escaped.clone() {
+        Some((step, message)) => Err(Violation::Panicked { step, message }),
+        None => Ok(()),
+    }
+}
+
+/// The first line two screens differ on, `None` when they're the same.
+fn difference(before: &str, after: &str) -> Option<String> {
+    if before == after {
+        return None;
+    }
+    let (mut a, mut b) = (before.lines(), after.lines());
+    for row in 0.. {
+        match (a.next(), b.next()) {
+            (None, None) => break,
+            (x, y) if x != y => {
+                return Some(format!(
+                    "row {row}: {:?} then {:?}",
+                    x.unwrap_or(""),
+                    y.unwrap_or("")
+                ));
+            }
+            _ => {}
+        }
+    }
+    Some("trailing rows".to_owned())
+}

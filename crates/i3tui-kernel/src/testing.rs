@@ -1,5 +1,10 @@
 //! Headless tests: a kernel, one view and a buffer to read the screen from.
+//!
+//! With the `testing` feature, [`compose`] puts components inside each
+//! other in many ways and checks what must hold whatever the nesting.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -12,8 +17,69 @@ use crate::element::Element;
 use crate::event::{Event, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
 use crate::kernel::{Kernel, ViewId, Viewport};
 
+#[cfg(feature = "testing")]
+pub mod compose;
+#[cfg(feature = "testing")]
+mod invariants;
+mod model;
+
 /// How many frames [`TestApp::settle`] draws before it gives up.
 const SETTLE_ROUNDS: u32 = 100;
+
+/// One thing a test does to an app. Scripts are lists of them, and an
+/// app keeps the ones it got so it can be built again and replayed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// A key with modifiers held.
+    Key(KeyCode, Mods),
+    /// Text typed a character at a time, one frame after.
+    Type(String),
+    /// A click at a cell.
+    Click(u16, u16),
+    /// A click on the `n`th focusable container that can be clicked,
+    /// counted round in tree order, at the middle of what shows of it.
+    ClickFocusable(u16),
+    /// A wheel notch at a cell, down or up.
+    Wheel {
+        /// Column.
+        x: u16,
+        /// Row.
+        y: u16,
+        /// Down, else up.
+        down: bool,
+    },
+    /// A new size: width, then height.
+    Resize(u16, u16),
+    /// The clock moved on.
+    Advance(Duration),
+    /// A message on the bus, what the test kit's samples listen for.
+    Signal(Signal),
+    /// A frame drawn.
+    Frame,
+    /// Frames drawn until nothing is left to do.
+    Settle,
+}
+
+/// What the test kit's samples hear on the bus: data changing under
+/// them while a script runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Signal {
+    /// Keyed lists move their rows around.
+    Reorder(u64),
+    /// Components with state take a new value.
+    Set(u64),
+    /// Components with a sender post to themselves.
+    Post(u64),
+}
+
+/// How an app was made and what it got since, to build it again.
+#[derive(Clone)]
+#[cfg_attr(not(feature = "testing"), allow(dead_code))]
+struct Recipe {
+    make: Rc<dyn Fn() -> Kernel>,
+    root: Element,
+    steps: Vec<Step>,
+}
 
 /// One view drawn into a buffer of its own, a frame drawn on every change
 /// of size.
@@ -21,13 +87,33 @@ pub struct TestApp {
     kernel: Kernel,
     view: ViewId,
     buf: Buffer,
+    /// `None` once something was done to it that can't be replayed.
+    recipe: Option<Recipe>,
+    /// Steps it got.
+    steps: usize,
+    /// The first panic [`TestApp::apply`] caught: the step and its message.
+    escaped: Option<(usize, String)>,
 }
 
 impl TestApp {
     /// `root` at 80×24, its first frame drawn.
     #[must_use]
     pub fn new(root: Element) -> Self {
-        Self::from_kernel(Kernel::new(), root)
+        Self::from_maker(Kernel::new, root)
+    }
+
+    /// `root` at 80×24 in a kernel `make` sets up, its modules added say,
+    /// its first frame drawn. Unlike [`TestApp::from_kernel`] it can be
+    /// built again, which the composition checks need.
+    #[must_use]
+    pub fn from_maker(make: impl Fn() -> Kernel + 'static, root: Element) -> Self {
+        let mut app = Self::from_kernel(make(), root.clone());
+        app.recipe = Some(Recipe {
+            make: Rc::new(make),
+            root,
+            steps: Vec::new(),
+        });
+        app
     }
 
     /// `root` at 80×24 in a kernel you set up first, its modules added
@@ -47,31 +133,30 @@ impl TestApp {
             kernel,
             view,
             buf: Buffer::empty(Rect::new(0, 0, viewport.width, viewport.height)),
+            recipe: None,
+            steps: 0,
+            escaped: None,
         };
-        app.frame();
+        app.draw();
         app
     }
 
     /// The same app at `width`×`height`, a frame drawn.
     #[must_use]
     pub fn size(mut self, width: u16, height: u16) -> Self {
-        self.kernel.resize(self.view, Viewport { width, height });
-        self.buf = Buffer::empty(Rect::new(0, 0, width, height));
-        self.frame();
+        self.run(Step::Resize(width, height));
         self
     }
 
     /// Draws a frame.
     pub fn frame(&mut self) {
-        self.kernel.frame(self.view, &mut self.buf);
+        self.run(Step::Frame);
     }
 
     /// Moves the clock on by `by` and draws a frame, so ticks that came
     /// due fire.
     pub fn advance(&mut self, by: Duration) {
-        let now = self.kernel.now() + by;
-        self.kernel.advance(now);
-        self.frame();
+        self.run(Step::Advance(by));
     }
 
     /// Draws frames until nothing is left to do: posts delivered, effects
@@ -82,16 +167,7 @@ impl TestApp {
     /// When it's still busy after 100 frames, likely an effect that sets
     /// state every time it runs.
     pub fn settle(&mut self) {
-        for _ in 0..SETTLE_ROUNDS {
-            if !self.kernel.needs_frame() {
-                return;
-            }
-            self.frame();
-        }
-        assert!(
-            !self.kernel.needs_frame(),
-            "did not settle in {SETTLE_ROUNDS} rounds"
-        );
+        self.run(Step::Settle);
     }
 
     /// Presses `code` and draws a frame.
@@ -101,36 +177,135 @@ impl TestApp {
 
     /// Presses `code` with `mods` held and draws a frame.
     pub fn press_with(&mut self, code: KeyCode, mods: Mods) {
-        self.send(Event::Key(KeyEvent::new(code, mods)));
+        self.run(Step::Key(code, mods));
     }
 
     /// Types `text` a character at a time, no modifiers, then draws a
     /// frame. Each is its own event, none merge.
     pub fn type_text(&mut self, text: &str) {
-        for c in text.chars() {
-            let key = KeyEvent::new(KeyCode::Char(c), Mods::NONE);
-            self.kernel.event(self.view, Event::Key(key));
-        }
-        self.frame();
+        self.run(Step::Type(text.to_owned()));
     }
 
     /// Clicks at `(x, y)`, a button down then up, and draws a frame.
     pub fn click(&mut self, x: u16, y: u16) {
-        for kind in [MouseKind::Down, MouseKind::Up] {
-            let mouse = MouseEvent::new(kind, x, y);
-            self.kernel.event(self.view, Event::Mouse(mouse));
-        }
-        self.frame();
+        self.run(Step::Click(x, y));
     }
 
     /// Rolls the wheel one step at `(x, y)`, down or up, and draws a frame.
     pub fn scroll(&mut self, x: u16, y: u16, down: bool) {
-        let kind = if down {
-            MouseKind::ScrollDown
-        } else {
-            MouseKind::ScrollUp
-        };
-        self.send(Event::Mouse(MouseEvent::new(kind, x, y)));
+        self.run(Step::Wheel { x, y, down });
+    }
+
+    /// Does `step`. A panic that gets out of the kernel is caught and
+    /// kept, for the composition checks to report, so a script goes on.
+    pub fn apply(&mut self, step: Step) {
+        let at = self.steps;
+        let ran = catch_unwind(AssertUnwindSafe(|| self.run(step)));
+        if let Err(payload) = ran
+            && self.escaped.is_none()
+        {
+            self.escaped = Some((at, crate::wrappers::message(&*payload)));
+        }
+    }
+
+    /// How many steps it got: keys, clicks, resizes and the rest.
+    #[must_use]
+    pub fn steps(&self) -> usize {
+        self.steps
+    }
+
+    /// Does `step`, kept so the app can be replayed.
+    fn run(&mut self, step: Step) {
+        self.steps += 1;
+        if let Some(recipe) = &mut self.recipe {
+            recipe.steps.push(step.clone());
+        }
+        match step {
+            Step::Key(code, mods) => {
+                self.send(Event::Key(KeyEvent::new(code, mods)));
+            }
+            Step::Type(text) => {
+                for c in text.chars() {
+                    let key = KeyEvent::new(KeyCode::Char(c), Mods::NONE);
+                    self.kernel.event(self.view, Event::Key(key));
+                }
+                self.draw();
+            }
+            Step::Click(x, y) => self.click_at(x, y),
+            Step::ClickFocusable(n) => match model::Paint::new(self).clickable(self, n) {
+                Some((x, y)) => self.click_at(x, y),
+                None => self.draw(),
+            },
+            Step::Wheel { x, y, down } => {
+                let kind = if down {
+                    MouseKind::ScrollDown
+                } else {
+                    MouseKind::ScrollUp
+                };
+                self.send(Event::Mouse(MouseEvent::new(kind, x, y)));
+            }
+            Step::Resize(width, height) => {
+                self.kernel.resize(self.view, Viewport { width, height });
+                self.buf = Buffer::empty(Rect::new(0, 0, width, height));
+                self.draw();
+            }
+            Step::Advance(by) => {
+                let now = self.kernel.now() + by;
+                self.kernel.advance(now);
+                self.draw();
+            }
+            Step::Signal(signal) => {
+                let message = crate::bus::Message {
+                    ty: std::any::TypeId::of::<Signal>(),
+                    value: Rc::new(signal),
+                };
+                crate::hooks::with_store(self.kernel.store, |store| store.bus.push(message));
+                self.draw();
+            }
+            Step::Frame => self.draw(),
+            Step::Settle => {
+                for _ in 0..SETTLE_ROUNDS {
+                    if !self.kernel.needs_frame() {
+                        return;
+                    }
+                    self.draw();
+                }
+                assert!(
+                    !self.kernel.needs_frame(),
+                    "did not settle in {SETTLE_ROUNDS} rounds"
+                );
+            }
+        }
+    }
+
+    fn draw(&mut self) {
+        self.kernel.frame(self.view, &mut self.buf);
+    }
+
+    fn click_at(&mut self, x: u16, y: u16) {
+        for kind in [MouseKind::Down, MouseKind::Up] {
+            let mouse = MouseEvent::new(kind, x, y);
+            self.kernel.event(self.view, Event::Mouse(mouse));
+        }
+        self.draw();
+    }
+
+    /// The same app built again and given the same steps, or `None` when
+    /// it was made from a kernel or changed through [`TestApp::with`].
+    #[cfg(feature = "testing")]
+    fn replay(&self) -> Option<Self> {
+        let recipe = self.recipe.as_ref()?;
+        let make = Rc::clone(&recipe.make);
+        let mut app = Self::from_kernel(make(), recipe.root.clone());
+        app.recipe = Some(Recipe {
+            make,
+            root: recipe.root.clone(),
+            steps: Vec::new(),
+        });
+        for step in &recipe.steps {
+            app.apply(step.clone());
+        }
+        Some(app)
     }
 
     /// The path of the focused container, `None` when nothing has focus.
@@ -153,7 +328,7 @@ impl TestApp {
 
     fn send(&mut self, event: Event) {
         self.kernel.event(self.view, event);
-        self.frame();
+        self.draw();
     }
 
     /// The view this app draws, for events sent through [`TestApp::with`].
@@ -162,8 +337,11 @@ impl TestApp {
         self.view
     }
 
-    /// Runs `f` on the kernel, for what `TestApp` doesn't wrap.
+    /// Runs `f` on the kernel, for what `TestApp` doesn't wrap. What it
+    /// does can't be replayed, so the composition checks that build the
+    /// app again are skipped from then on.
     pub fn with<R>(&mut self, f: impl FnOnce(&mut Kernel) -> R) -> R {
+        self.recipe = None;
         f(&mut self.kernel)
     }
 

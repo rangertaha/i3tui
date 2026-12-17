@@ -1,0 +1,290 @@
+//! Composition tests: every kernel sample inside every kernel container,
+//! generated trees driven by generated scripts, and a planted bug the
+//! checks must catch.
+
+use i3tui_kernel::testing::compose::{self, Catalog, Sample, TreeSpec, Violation, WIDTHS};
+use i3tui_kernel::testing::{Step, TestApp};
+use i3tui_kernel::{
+    Children, Draw, DrawCx, Element, FocusScope, Fragment, Kernel, KeyCode, Layout, Limits, Mods,
+    Mount, Scroll, Size, Stack, Text, VirtualList, leaf,
+};
+use proptest::prelude::*;
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+
+#[test]
+fn every_container_holds_every_component() {
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    for outer in catalog.containers() {
+        for inner in catalog.components() {
+            // A kernel finding, see the ignored test below.
+            if (inner.name(), outer.name()) == ("Rows", "ListOf") {
+                continue;
+            }
+            for (seed, width) in (0_u64..).zip(WIDTHS) {
+                let mut t = compose::app(outer.wrap(inner.sample(seed), seed), width, 12);
+                let pair = format!("{} in {} at {width}", inner.name(), outer.name());
+                if let Err(violation) = compose::check(&mut t) {
+                    panic!("{pair}: {violation}");
+                }
+                for code in [KeyCode::Tab, KeyCode::Tab, KeyCode::BackTab] {
+                    t.apply(Step::Key(code, Mods::NONE));
+                }
+                if let Err(violation) = compose::check(&mut t) {
+                    panic!("{pair}, after a Tab round: {violation}");
+                }
+            }
+        }
+    }
+}
+
+/// Whether `tree` has an arrangement that trips a kernel finding, see
+/// the ignored tests below. Left out until the kernel is fixed.
+fn known_finding(tree: &TreeSpec) -> bool {
+    // Rows Tab mounts in a scrolling container, what they hold, and
+    // scrolls inside scrolls.
+    let in_rows = ["Rows", "ListOf", "ScrollView", "Modal", "Shared"];
+    // What scrolls, so a new height clamps it.
+    let scrolls = ["Rows", "ListOf", "ScrollView", "BigList"];
+    ["ListOf", "ScrollView"]
+        .iter()
+        .any(|outer| in_rows.iter().any(|inner| tree.nests(outer, inner)))
+        || scrolls.iter().any(|inner| tree.nests("Responsive", inner))
+        || ["FocusScope", "Modal"]
+            .iter()
+            .any(|scope| tree.nests(scope, "Shared"))
+}
+
+/// Cases per run: 64 here, CI sets `PROPTEST_CASES` higher.
+fn cases() -> u32 {
+    std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|cases| cases.parse().ok())
+        .unwrap_or(64)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: cases(),
+        // A failing case shrinks for a minute at most.
+        max_shrink_iters: 500,
+        max_shrink_time: 60_000,
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn any_tree_keeps_the_invariants(
+        tree in compose::tree(&Catalog::kernel(), 6, 5),
+        script in compose::script(50),
+    ) {
+        prop_assume!(!known_finding(&tree));
+        compose::quiet_planted_panics();
+        let mut t = tree.app(script.width, script.height);
+        if let Err(violation) = compose::check(&mut t) {
+            prop_assert!(false, "{}", violation);
+        }
+        for step in script.steps {
+            t.apply(step);
+            if let Err(violation) = compose::check(&mut t) {
+                prop_assert!(false, "{}", violation);
+            }
+        }
+    }
+}
+
+/// Writes its first row and one cell past its right edge.
+#[derive(Clone, PartialEq)]
+struct Spill;
+
+impl Draw for Spill {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        buf.set_string(
+            area.x,
+            area.y,
+            "spill",
+            ratatui_core::style::Style::default(),
+        );
+        if let Some(cell) = buf.cell_mut((area.right(), area.y)) {
+            cell.set_symbol("!");
+        }
+    }
+}
+
+#[test]
+fn check_catches_a_leaf_that_draws_outside_its_rect() {
+    let catalog = Catalog::kernel();
+    let columns = catalog
+        .containers()
+        .find(|sample| sample.name() == "Columns")
+        .unwrap_or_else(|| panic!("the kernel's catalog has Columns"));
+    // Two columns, the spill in the left one, so the cell it writes past
+    // its edge is on screen.
+    let inner: Element = Fragment::new()
+        .child(leaf(Spill))
+        .child(Text::new("right"))
+        .into();
+    let mut t = compose::app(columns.wrap(inner, 1), 40, 4);
+    match compose::check(&mut t) {
+        Err(Violation::DrewOutside {
+            path, rect, cell, ..
+        }) => {
+            assert!(path.ends_with("Spill"), "{path}");
+            assert_eq!(cell, (rect.right(), rect.y));
+        }
+        other => panic!("check should catch the spill, it said {other:?}"),
+    }
+}
+
+// Kernel findings `check` made. Each test is the smallest case found and
+// fails today, so it's ignored; the generated trees above leave these
+// arrangements out until the kernel is fixed. Run them with `--ignored`.
+
+/// A row of `n` focusable lines, Tab told they all take focus.
+fn focusable_rows(n: u64) -> Element {
+    VirtualList::new(n, |i| {
+        Element::from(Text::new(format!("line {i}"))).focusable(true)
+    })
+    .focusable_rows(|_| true)
+    .into()
+}
+
+#[test]
+#[ignore = "kernel finding: a list Tab mounts inside another list's row has no rows until it's laid out, so Tab can't go into it"]
+fn shift_tab_reaches_the_last_row_of_a_list_in_a_list() {
+    let lists = VirtualList::new(4, |_| focusable_rows(15));
+    let mut t = TestApp::new(lists.into()).size(40, 12);
+    t.press(KeyCode::BackTab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/VirtualList/VirtualList#3/Text#14")
+    );
+}
+
+#[test]
+#[ignore = "kernel finding: a modal that opens out of view takes focus without being scrolled to"]
+fn a_modal_that_opens_out_of_view_is_scrolled_to() {
+    let rows = VirtualList::new(3, |i| {
+        let line = if i == 2 { "the modal" } else { "a row" };
+        Element::from(Stack::new().child(Text::new(line))).modal(i == 2)
+    });
+    let t = TestApp::new(rows.into()).size(20, 1);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Stack#2"));
+    assert_eq!(t.screen(), "the modal");
+}
+
+/// Gives its first child nothing and the rest the whole area.
+struct FirstGetsNothing;
+
+impl Layout for FirstGetsNothing {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        for at in 0..children.len() {
+            out.push(if at == 0 { Rect::ZERO } else { area });
+        }
+    }
+}
+
+#[test]
+#[ignore = "kernel finding: Tab focuses a container its layout gave an empty rect, which hides it"]
+fn tab_skips_what_a_layout_hides() {
+    let stack = Stack::new()
+        .child(
+            Element::from(Text::new("hidden"))
+                .key("hidden")
+                .focusable(true),
+        )
+        .child(
+            Element::from(Text::new("shown"))
+                .key("shown")
+                .focusable(true),
+        );
+    let mut t = TestApp::new(Element::from(stack).layout(FirstGetsNothing)).size(20, 2);
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#shown"));
+}
+
+/// The kernel's sample named `name`.
+fn sample<'a>(catalog: &'a Catalog, name: &str) -> &'a dyn Sample {
+    catalog
+        .components()
+        .find(|sample| sample.name() == name)
+        .unwrap_or_else(|| panic!("the kernel's catalog has {name}"))
+}
+
+/// A leaf that takes all the room it's given, and says how much.
+#[derive(Clone, PartialEq)]
+struct Fill;
+
+impl Draw for Fill {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        let line = format!("fill {}", area.height);
+        buf.set_string(area.x, area.y, line, ratatui_core::style::Style::default());
+    }
+}
+
+#[test]
+#[ignore = "kernel finding: in a scroll inside a scroll, a row that takes all the room is sized by the last layout, so its height drifts"]
+fn a_scroll_inside_a_scroll_lays_out_the_same_after_a_width_and_back() {
+    let inner = Element::from(Stack::new().child(leaf(Fill)).child(Text::new("in")))
+        .scroll(Scroll::Vertical);
+    let outer =
+        Element::from(Stack::new().child(inner).child(Text::new("after"))).scroll(Scroll::Vertical);
+    let t = TestApp::new(outer).size(40, 8);
+    let before = t.screen();
+    let t = t.size(140, 8).size(40, 8);
+    assert_eq!(t.screen(), before);
+}
+
+#[test]
+#[ignore = "kernel finding: a scrolled list given more room clamps its offset, and keeps it clamped when the room goes back"]
+fn a_scrolled_list_shows_the_same_rows_after_a_width_and_back() {
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let inner = Fragment::new()
+        .child(Text::new("top"))
+        .child(sample(&catalog, "Rows").sample(3))
+        .into();
+    let mut t = compose::app(sample(&catalog, "Responsive").wrap(inner, 0), 60, 20);
+    // The first row of the list, then one row down.
+    t.apply(Step::Click(0, 10));
+    t.apply(Step::Key(KeyCode::Down, Mods::NONE));
+    let before = t.screen();
+    t.apply(Step::Resize(140, 20));
+    t.apply(Step::Resize(60, 20));
+    assert_eq!(t.screen(), before);
+}
+
+#[test]
+#[ignore = "kernel finding: in a focus scope, Tab to a shared container also placed outside the scope leaves the scope"]
+fn tab_stays_in_a_scope_through_a_shared_container_placed_outside_it_too() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
+    let item = |name: &str| Element::from(Text::new(name)).key(name).focusable(true);
+    let scope = FocusScope::new(
+        Stack::new()
+            .child(item("first"))
+            .child(Mount::of(shared))
+            .child(item("last")),
+    );
+    let root = Stack::new().child(Mount::of(shared)).child(scope);
+    let mut t = TestApp::from_kernel(kernel, root.into()).size(20, 2);
+    // On `last`, drawn over the rest.
+    t.click(0, 0);
+    let mut went = Vec::new();
+    for _ in 0..3 {
+        t.press(KeyCode::Tab);
+        went.push(t.focused().unwrap_or_default());
+    }
+    assert_eq!(
+        went,
+        [
+            "root/Stack/Stack/Text#first",
+            "shared/Text#0",
+            "root/Stack/Stack/Text#last"
+        ]
+    );
+}

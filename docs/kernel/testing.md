@@ -48,11 +48,12 @@ A matrix test puts each container component around each other component, at ever
 ```rust
 #[test]
 fn every_container_holds_every_component() {
-    for outer in compose::containers() {          // Card, Col, Split, Tabbed, Stacked, Floating, Accordion, Modal, ScrollView...
-        for inner in compose::components() {      // every built-in, plus yours if you register them
-            for width in [40, 60, 100, 140, 180] {
-                let mut t = TestApp::new(outer.wrap(inner.sample())).size(width, 30);
-                compose::check(&mut t);           // the invariants below
+    let catalog = Catalog::kernel();                   // add yours with catalog.register(..)
+    for outer in catalog.containers() {                // Stack, ScrollView, Modal... Card, Split, Tabbed as they come
+        for inner in catalog.components() {            // every sample, containers too
+            for width in compose::WIDTHS {             // 40, 60, 100, 140, 180
+                let mut t = compose::app(outer.wrap(inner.sample(1), 1), width, 30);
+                assert_eq!(compose::check(&mut t), Ok(()));   // the invariants below
             }
         }
     }
@@ -68,11 +69,11 @@ A property test builds random trees from every component, slot, wrapper and layo
 ```rust
 proptest! {
     #[test]
-    fn any_tree_keeps_the_invariants(tree in compose::tree(depth = 6, width = 5), script in compose::script(50)) {
-        let mut t = TestApp::new(tree.element()).size(script.width, script.height);
-        for step in script.steps {      // keys, clicks, resizes across breakpoints, reorders, state changes, streams
+    fn any_tree_keeps_the_invariants(tree in compose::tree(&Catalog::kernel(), 6, 5), script in compose::script(50)) {
+        let mut t = tree.app(script.width, script.height);
+        for step in script.steps {      // keys, clicks, resizes across breakpoints, reorders, state changes, posts
             t.apply(step);
-            compose::check(&mut t);
+            prop_assert_eq!(compose::check(&mut t), Ok(()));
         }
     }
 }
@@ -104,6 +105,8 @@ A failing case is shrunk to the smallest tree and script that still fails, and s
 - the same tree and script give the same screen every time
 - a frame stays inside the speed targets for its size
 - memory stays inside the cache budget
+
+`check` says which invariant broke, where and after which step, and never panics itself. The checks that press keys and click do it on a copy of the app, built again from the same root and steps, so the app under test is left as it was. That needs an app made with `TestApp::new` or `TestApp::from_maker`; one changed through `TestApp::with` can't be built again and skips them. A crate adds checks of its own, the theme's below say, with `compose::check_with`.
 
 ### Visual consistency
 

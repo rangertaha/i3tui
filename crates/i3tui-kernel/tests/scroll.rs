@@ -721,3 +721,19 @@ fn focusable_rows_finds_a_far_row_without_rendering_the_rest() {
     t.press(KeyCode::Tab);
     assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#b"));
 }
+
+#[test]
+fn tab_onto_the_focused_row_scrolls_it_back_into_view() {
+    let rows = Stack::new()
+        .child(Element::from(Text::new("only")).focusable(true))
+        .child(line(1))
+        .child(line(2))
+        .child(line(3));
+    let mut t = TestApp::new(Element::from(rows).scroll(Scroll::Vertical)).size(10, 2);
+    t.press(KeyCode::Tab);
+    t.scroll(0, 0, true);
+    assert_eq!(first(&t), "row 2");
+    // Nothing else takes focus, so Tab lands where focus is, and shows it.
+    t.press(KeyCode::Tab);
+    assert_eq!(first(&t), "only");
+}

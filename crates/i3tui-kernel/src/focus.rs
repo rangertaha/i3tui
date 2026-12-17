@@ -388,6 +388,8 @@ impl Kernel {
             }
             if let Some(next) = next {
                 self.set_focus(view, Some(next), true);
+                // Tab may land where focus is, scrolled out of view since.
+                self.tree.reveal(next);
             }
             return;
         }
