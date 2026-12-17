@@ -248,6 +248,27 @@ fn removed_children_unmount() {
 }
 
 #[test]
+fn duplicate_keys_keep_their_state_in_order() {
+    let mut t = TestApp::new(element(List, true)).size(20, 1);
+    set_order(&["a", "a"]);
+    t.frame();
+    state("root/List/item#a").set(1);
+    state("root/List/item#a[1]").set(2);
+    t.frame();
+    let drops_before = drops();
+    set_order(&["a", "a", "b"]);
+    t.frame();
+    assert_eq!(state("root/List/item#a").get(), 1);
+    assert_eq!(state("root/List/item#a[1]").get(), 2);
+    assert_eq!(
+        t.renders("root/List/item#a[1]"),
+        2,
+        "kept, not mounted again"
+    );
+    assert_eq!(drops(), drops_before, "nothing unmounted");
+}
+
+#[test]
 fn update_on_an_unmounted_state_does_nothing() {
     let mut t = TestApp::new(element(List, true)).size(20, 1);
     let b = state("root/List/item#b");

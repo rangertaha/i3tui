@@ -1,7 +1,7 @@
 //! Reconciling: making a node's children match the elements it got this
 //! time, keeping each old child that can stand for a new element.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use ratatui_core::layout::Rect;
@@ -17,8 +17,8 @@ impl Tree {
     /// new node mounts. Old children nothing took are removed. Fragments
     /// flatten into `parent`'s children here.
     ///
-    /// Of siblings with the same key, the first keeps the match and later
-    /// ones mount fresh.
+    /// Siblings with the same key match the old ones with that key in
+    /// order, extras mount fresh.
     pub(crate) fn reconcile(&mut self, parent: NodeId, elements: Vec<Element>) {
         let mut flat = Vec::with_capacity(elements.len());
         flatten(elements, &mut flat);
@@ -26,12 +26,12 @@ impl Tree {
         let old = std::mem::take(&mut self.node_mut(parent).children);
 
         // Built once per pass, so finding a child's match is a lookup.
-        let mut keyed: HashMap<Key, NodeId> = HashMap::new();
+        let mut keyed: HashMap<Key, VecDeque<NodeId>> = HashMap::new();
         let mut unkeyed = Vec::new();
         for &id in &old {
             match &self.node(id).key {
                 Some(key) => {
-                    keyed.entry(key.clone()).or_insert(id);
+                    keyed.entry(key.clone()).or_default().push_back(id);
                 }
                 None => unkeyed.push(id),
             }
@@ -45,7 +45,7 @@ impl Tree {
             // Taken either way: an old child of another type is removed,
             // not offered to a later sibling.
             let candidate = match &element.key {
-                Some(key) => keyed.remove(key),
+                Some(key) => keyed.get_mut(key).and_then(VecDeque::pop_front),
                 None => unkeyed.next(),
             };
             let segment: Rc<str> = segment.into();
@@ -191,10 +191,14 @@ fn flatten(elements: Vec<Element>, out: &mut Vec<Element>) {
 
 /// Each element's path segment: `Name#key` when keyed, `Name` when it's
 /// the only unkeyed sibling of its name, else `Name[i]` with `i` its
-/// place among the unkeyed siblings of that name.
+/// place among the unkeyed siblings of that name. A key repeated among
+/// siblings gives `Name#key[1]`, `Name#key[2]` after the first, so every
+/// path names one container.
 fn segments(elements: &[Element]) -> Vec<String> {
     // Name to (unkeyed siblings of that name, how many of them came so far).
     let mut unkeyed: HashMap<&'static str, (usize, usize)> = HashMap::new();
+    // How many came so far of each keyed segment.
+    let mut keyed: HashMap<String, usize> = HashMap::new();
     for element in elements.iter().filter(|element| element.key.is_none()) {
         unkeyed.entry(name(element)).or_default().0 += 1;
     }
@@ -203,7 +207,14 @@ fn segments(elements: &[Element]) -> Vec<String> {
         .map(|element| {
             let name = name(element);
             if let Some(key) = &element.key {
-                return format!("{name}#{key}");
+                let segment = format!("{name}#{key}");
+                let seen = keyed.entry(segment.clone()).or_default();
+                *seen += 1;
+                return if *seen == 1 {
+                    segment
+                } else {
+                    format!("{segment}[{}]", *seen - 1)
+                };
             }
             let (total, seen) = unkeyed.entry(name).or_default();
             *seen += 1;
@@ -304,6 +315,44 @@ mod tests {
         tree.reconcile(root, vec![keyed("a", "a")]);
         assert_eq!(tree.node(root).children, [first]);
         assert_eq!(tree.take_removed(), [children[1]]);
+    }
+
+    #[test]
+    fn duplicate_keys_match_in_order() {
+        let mut tree = Tree::default();
+        let root = tree.add_root();
+        tree.reconcile(root, vec![keyed("a", "a"), keyed("a", "a")]);
+        let before = tree.node(root).children.clone();
+        tree.reconcile(root, vec![keyed("a", "a"), keyed("a", "a")]);
+        assert_eq!(tree.node(root).children, before);
+        assert_eq!(tree.take_removed(), [] as [NodeId; 0]);
+    }
+
+    #[test]
+    fn duplicate_keys_get_their_own_paths() {
+        let mut tree = Tree::default();
+        let root = tree.add_root();
+        tree.reconcile(
+            root,
+            vec![
+                keyed("a", "a"),
+                keyed("b", "b"),
+                keyed("a", "a"),
+                keyed("a", "a"),
+            ],
+        );
+        let mut found = Vec::new();
+        paths(&tree, root, &mut found);
+        assert_eq!(
+            found,
+            [
+                "root",
+                "root/Text#a",
+                "root/Text#b",
+                "root/Text#a[1]",
+                "root/Text#a[2]",
+            ]
+        );
     }
 
     #[test]
