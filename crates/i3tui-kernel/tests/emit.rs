@@ -34,20 +34,26 @@ fn picker(_cx: &mut Cx, p: &PickerProps) -> Element {
     Text::new("picker").into()
 }
 
+thread_local! {
+    static FRESH: Cell<bool> = const { Cell::new(false) };
+}
+
 fn parent(cx: &mut Cx, _: &()) -> Element {
     let n = cx.use_state(|| 0u8);
     PARENT.with(|parent| parent.set(Some(n)));
     let n = n.get();
-    component(
-        picker,
-        PickerProps {
-            on_pick: Callback::new(move |s| log(format!("{n}:{s}"))),
-        },
-    )
+    let stable = cx.use_callback(move |s: String| log(format!("{n}:{s}")));
+    let on_pick = if FRESH.with(Cell::get) {
+        Callback::new(move |s: String| log(format!("{n}:{s}")))
+    } else {
+        stable
+    };
+    component(picker, PickerProps { on_pick })
 }
 
 #[test]
-fn callback_props_never_force_a_render() {
+fn use_callback_is_stable_and_calls_the_newest_closure() {
+    FRESH.with(|fresh| fresh.set(false));
     let mut t = TestApp::new(component(parent, ()));
     let picker_path = "root/parent/picker";
     assert_eq!(t.renders(picker_path), 1);
@@ -69,10 +75,91 @@ fn callback_props_never_force_a_render() {
 }
 
 #[test]
-fn callbacks_are_equal_clone_and_debug() {
+fn a_fresh_callback_renders_the_child_again() {
+    FRESH.with(|fresh| fresh.set(true));
+    let mut t = TestApp::new(component(parent, ()));
+    let n = PARENT
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("the parent rendered"));
+    n.set(1);
+    t.frame();
+    assert_eq!(t.renders("root/parent/picker"), 2);
+    FRESH.with(|fresh| fresh.set(false));
+}
+
+#[derive(Clone, PartialEq)]
+struct RowProps {
+    id: u64,
+    on_open: Callback<u64>,
+}
+
+thread_local! {
+    static CLICKS: RefCell<Vec<(u64, Callback<u64>)>> = const { RefCell::new(Vec::new()) };
+    static IDS: Cell<Option<State<Vec<u64>>>> = const { Cell::new(None) };
+}
+
+fn list_row(_cx: &mut Cx, p: &RowProps) -> Element {
+    CLICKS.with(|clicks| {
+        let mut clicks = clicks.borrow_mut();
+        clicks.retain(|(id, _)| *id != p.id);
+        clicks.push((p.id, p.on_open.clone()));
+    });
+    Text::new("row").into()
+}
+
+fn list(cx: &mut Cx, _: &()) -> Element {
+    let ids = cx.use_state(|| vec![2u64]);
+    IDS.with(|slot| slot.set(Some(ids)));
+    let on_open = cx.use_callback(|id: u64| log(format!("open {id}")));
+    stack(ids.get().into_iter().map(|id| {
+        component(
+            list_row,
+            RowProps {
+                id,
+                on_open: on_open.clone(),
+            },
+        )
+        .key(id)
+    }))
+}
+
+/// Clicks the rows still in the list, each with the callback it holds.
+fn click_each(live: &[u64]) -> Vec<String> {
+    let rows = CLICKS.with(|clicks| clicks.borrow().clone());
+    for (id, on_open) in rows.into_iter().filter(|(id, _)| live.contains(id)) {
+        on_open.call(id);
+    }
+    take_log()
+}
+
+#[test]
+fn a_list_sharing_one_use_callback_routes_by_id_after_insert_and_reorder() {
+    let mut t = TestApp::new(component(list, ()));
+    let ids = IDS
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("the list rendered"));
+    assert_eq!(click_each(&[2]), ["open 2"]);
+    ids.set(vec![1, 2]);
+    t.frame();
+    let mut got = click_each(&[1, 2]);
+    got.sort();
+    assert_eq!(got, ["open 1", "open 2"]);
+    ids.set(vec![2, 1]);
+    t.frame();
+    let mut got = click_each(&[1, 2]);
+    got.sort();
+    assert_eq!(got, ["open 1", "open 2"]);
+    ids.set(vec![1]);
+    t.frame();
+    assert_eq!(click_each(&[1]), ["open 1"]);
+}
+
+#[test]
+fn callbacks_are_equal_only_to_their_clones() {
     let a = Callback::new(|_: u8| {});
     let b = Callback::<u8>::noop();
-    assert_eq!(a, b);
+    assert_ne!(a, b);
+    assert_ne!(a, Callback::new(|_: u8| {}));
     assert_eq!(a, a.clone());
     assert_eq!(format!("{a:?}"), "Callback");
     b.call(1);

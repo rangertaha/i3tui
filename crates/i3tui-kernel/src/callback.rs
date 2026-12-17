@@ -1,102 +1,50 @@
 //! `Callback<T>`, a function a parent hands its child as a prop.
 
-use std::any::{Any, TypeId};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
 
-use crate::hooks::{StoreId, with_store};
-use crate::tree::NodeId;
-
-type Slot<T> = RefCell<Rc<dyn Fn(T)>>;
-
-/// A function passed down as a prop. Cheap to clone, and two are always
-/// equal, so a new closure on every render never renders the child again.
+/// A function passed down as a prop. Cheap to clone.
 ///
-/// A callback made while a component renders keeps its place between
-/// renders: the closure made at the same spot replaces the old one in
-/// every clone, so a call always runs the newest.
+/// Two callbacks are equal only when one is a clone of the other, so a
+/// fresh one given to a child renders it again. [`Cx::use_callback`] keeps
+/// one callback between renders instead.
+///
+/// [`Cx::use_callback`]: crate::Cx::use_callback
 pub struct Callback<T> {
-    slot: Rc<Slot<T>>,
+    f: Rc<dyn Fn(T)>,
 }
 
 impl<T: 'static> Callback<T> {
     /// A callback that runs `f`.
     pub fn new(f: impl Fn(T) + 'static) -> Self {
-        let ty = type_of(&f);
-        let f: Rc<dyn Fn(T)> = Rc::new(f);
-        let found = RENDERING.with(|r| {
-            let mut r = r.borrow_mut();
-            let r = r.as_mut()?;
-            let n = r.seen.entry(ty).or_default();
-            let key = (ty, *n);
-            *n += 1;
-            Some((r.store, r.node, key))
-        });
-        let Some((store, node, key)) = found else {
-            return Self::fresh(f);
-        };
-        let kept = with_store(store, |store| {
-            store
-                .callbacks
-                .entry(node)
-                .map(|entry| entry.or_default().get(&key).cloned())
-        })
-        .flatten()
-        .flatten();
-        if let Some(slot) = kept.and_then(|slot| slot.downcast::<Slot<T>>().ok()) {
-            // The old closure drops here, outside the store's borrow.
-            let old = slot.replace(f);
-            drop(old);
-            return Self { slot };
-        }
-        let this = Self::fresh(f);
-        let shared: Rc<dyn Any> = Rc::clone(&this.slot) as Rc<dyn Any>;
-        with_store(store, |store| {
-            if let Some(entry) = store.callbacks.entry(node) {
-                entry.or_default().insert(key, shared);
-            }
-        });
-        this
+        Self { f: Rc::new(f) }
     }
 
-    /// A callback that does nothing.
+    /// A callback that does nothing. Each call makes a new one, so two
+    /// are never equal.
     #[must_use]
     pub fn noop() -> Self {
-        Self::fresh(Rc::new(|_| {}))
+        Self::new(|_| {})
     }
 
-    /// Runs the newest closure with `value`.
+    /// Runs the closure with `value`.
     pub fn call(&self, value: T) {
-        // Cloned out so the closure may set this callback's own slot.
-        let f = Rc::clone(&self.slot.borrow());
-        f(value);
+        (self.f)(value);
     }
-
-    fn fresh(f: Rc<dyn Fn(T)>) -> Self {
-        Self {
-            slot: Rc::new(RefCell::new(f)),
-        }
-    }
-}
-
-/// The type of a closure, one per place it's written.
-fn type_of<F: 'static>(_: &F) -> TypeId {
-    TypeId::of::<F>()
 }
 
 impl<T> Clone for Callback<T> {
     fn clone(&self) -> Self {
         Self {
-            slot: Rc::clone(&self.slot),
+            f: Rc::clone(&self.f),
         }
     }
 }
 
 impl<T> PartialEq for Callback<T> {
-    fn eq(&self, _: &Self) -> bool {
-        true
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::addr_eq(Rc::as_ptr(&self.f), Rc::as_ptr(&other.f))
     }
 }
 
@@ -106,37 +54,39 @@ impl<T> fmt::Debug for Callback<T> {
     }
 }
 
-/// Which container is rendering, so its callbacks keep their slots.
-struct Rendering {
-    store: StoreId,
-    node: NodeId,
-    /// How many callbacks of each closure type this render made so far.
-    seen: HashMap<TypeId, usize>,
+type Closure<T> = RefCell<Rc<dyn Fn(T)>>;
+
+/// What `use_callback` keeps in its slot: the callback it hands out and
+/// the closure that callback calls.
+pub(crate) struct Stable<T> {
+    now: Rc<Closure<T>>,
+    pub(crate) callback: Callback<T>,
 }
 
-thread_local! {
-    static RENDERING: RefCell<Option<Rendering>> = const { RefCell::new(None) };
-}
-
-/// Marks `node` as rendering until dropped.
-pub(crate) struct RenderScope;
-
-impl RenderScope {
-    pub(crate) fn enter(store: StoreId, node: NodeId) -> Self {
-        RENDERING.with(|r| {
-            *r.borrow_mut() = Some(Rendering {
-                store,
-                node,
-                seen: HashMap::new(),
-            });
+impl<T: 'static> Stable<T> {
+    pub(crate) fn new(f: Rc<dyn Fn(T)>) -> Self {
+        let now = Rc::new(RefCell::new(f));
+        let target = Rc::clone(&now);
+        let callback = Callback::new(move |value| {
+            // Cloned out so the closure may be replaced while it runs.
+            let f = Rc::clone(&target.borrow());
+            f(value);
         });
-        Self
+        Self { now, callback }
+    }
+
+    /// Makes `f` the closure calls run, handing back the old one to drop
+    /// outside any store borrow.
+    pub(crate) fn set(&self, f: Rc<dyn Fn(T)>) -> Rc<dyn Fn(T)> {
+        self.now.replace(f)
     }
 }
 
-impl Drop for RenderScope {
-    fn drop(&mut self) {
-        // try_with: a render that panics during thread exit has no state.
-        let _ = RENDERING.try_with(|r| r.borrow_mut().take());
+impl<T> Clone for Stable<T> {
+    fn clone(&self) -> Self {
+        Self {
+            now: Rc::clone(&self.now),
+            callback: self.callback.clone(),
+        }
     }
 }

@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::callback::{Callback, Stable};
 use crate::context::{self, Provided};
 use crate::effect::{Cleanup, PendingEffect};
 use crate::focus::Focus;
@@ -161,6 +162,21 @@ impl Cx {
             .read(slot, |value: &Rc<RefCell<T>>| Rc::clone(value))
             .unwrap_or_else(|| unreachable!("the slot was just checked"));
         Ref::new(value)
+    }
+
+    /// A callback that's the same every render, so a child given it
+    /// doesn't render again because this container did. Calling it runs
+    /// the newest `f`. Like any hook, call it at the top of a render.
+    pub fn use_callback<T: 'static>(&mut self, f: impl Fn(T) + 'static) -> Callback<T> {
+        let f: Rc<dyn Fn(T)> = Rc::new(f);
+        let slot = self.slot(HookKind::Callback, || Stable::new(Rc::clone(&f)));
+        let stable = self
+            .read(slot, |stable: &Stable<T>| stable.clone())
+            .unwrap_or_else(|| unreachable!("the slot was just checked"));
+        // The first render's closure is in already, this swaps it for itself.
+        let old = stable.set(f);
+        drop(old);
+        stable.callback
     }
 
     /// Runs `f` after the frame is drawn, on the first render and when
