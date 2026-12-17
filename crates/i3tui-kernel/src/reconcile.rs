@@ -8,7 +8,7 @@ use crate::context::type_of;
 use crate::element::{AnyProps, Element, ElementKind, Key};
 use crate::layout::LayoutRef;
 use crate::tree::{Node, NodeId, NodeKind, Tree};
-use crate::wrappers::Boundary;
+use crate::wrappers::{Boundary, guard};
 
 impl Tree {
     /// Makes `elements` the children of `parent`. A keyed element takes
@@ -170,21 +170,33 @@ impl Tree {
         let mut changed = false;
         let layout = match element.kind {
             ElementKind::Component { props, .. } => {
-                if let NodeKind::Component { props: old, .. } = &mut self.node_mut(id).kind
-                    && !old.eq_dyn(&*props)
-                {
-                    *old = props;
-                    self.mark_dirty(id);
+                if let NodeKind::Component { props: old, .. } = &mut self.node_mut(id).kind {
+                    // A props `==` that panics counts as changed. The node
+                    // shows the failure and renders the new props on its
+                    // retry, its state kept.
+                    let same = guard(|| old.eq_dyn(&*props));
+                    if same != Ok(true) {
+                        *old = props;
+                    }
+                    match same {
+                        Ok(true) => {}
+                        Ok(false) => self.mark_dirty(id),
+                        Err(message) => self.failures.get_mut().push((id, message)),
+                    }
                 }
                 element.attrs.layout.unwrap_or_else(LayoutRef::stack)
             }
             ElementKind::Leaf(draw) => {
-                if let NodeKind::Leaf(old) = &mut self.node_mut(id).kind
-                    && !old.eq_dyn(&*draw)
-                {
-                    *old = draw;
-                    // New content may measure differently.
-                    changed = true;
+                if let NodeKind::Leaf(old) = &mut self.node_mut(id).kind {
+                    let same = guard(|| old.eq_dyn(&*draw));
+                    if same != Ok(true) {
+                        *old = draw;
+                        // New content may measure differently.
+                        changed = true;
+                    }
+                    if let Err(message) = same {
+                        self.failures.get_mut().push((id, message));
+                    }
                 }
                 LayoutRef::stack()
             }
@@ -227,9 +239,13 @@ impl Tree {
             node.hidden = element.attrs.hidden;
             changed = true;
         }
-        if !same_hints(&node.hints, &element.attrs.hints) {
+        let same = guard(|| same_hints(&node.hints, &element.attrs.hints));
+        if same != Ok(true) {
             node.hints = element.attrs.hints;
             changed = true;
+        }
+        if let Err(message) = same {
+            self.failures.get_mut().push((id, message));
         }
         if changed {
             self.touch(id);

@@ -132,9 +132,12 @@ fn a_panicking_callback_leaves_the_app_running() {
         [] as [String; 0],
         "a panicking key counts as handled"
     );
-    // Focus stayed, and the next key still works.
+    // Focus moved to the failed container, and the next key still works
+    // for what's above it.
+    assert_eq!(t.focused().as_deref(), Some("root/keyed_app/Stack/fragile"));
     t.press(KeyCode::Char('a'));
-    assert_eq!(t.screen(), "n=2\nother");
+    assert_eq!(take_log(), ["outer Char('a')"]);
+    assert_eq!(t.screen(), "✗ bad key\nother");
 }
 
 fn sour(cx: &mut Cx, _: &()) -> Element {
@@ -535,4 +538,243 @@ fn badly_laid(_cx: &mut Cx, _: &()) -> Element {
 fn a_panicking_layout_is_charged_to_the_container_that_rendered_it() {
     let t = TestApp::new(lines([component(badly_laid, ()), Text::new("fine").into()])).size(20, 2);
     assert_eq!(t.screen(), "✗ layout broke\nfine");
+}
+
+thread_local! {
+    static BOOM: Cell<bool> = const { Cell::new(false) };
+    static ARMED: Cell<u32> = const { Cell::new(0) };
+    static MEASURES: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Props whose `==` panics while `BOOM` is set.
+#[derive(Clone)]
+struct Touchy(u32);
+
+impl PartialEq for Touchy {
+    fn eq(&self, other: &Self) -> bool {
+        assert!(!BOOM.with(Cell::get), "props eq");
+        self.0 == other.0
+    }
+}
+
+fn touchy_kid(cx: &mut Cx, p: &Touchy) -> Element {
+    let n = cx.use_state(|| 0u32);
+    INNER.with(|f| f.set(Some(n)));
+    Text::new(format!("kid {} s{}", p.0, n.get())).into()
+}
+
+fn touchy_parent(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    FLAG.with(|f| f.set(Some(n)));
+    lines([
+        Text::new(format!("parent {}", n.get())).into(),
+        component(touchy_kid, Touchy(n.get())),
+        Text::new("sibling").into(),
+    ])
+}
+
+#[test]
+fn a_panicking_props_eq_fails_only_that_child_and_keeps_its_state() {
+    let mut t = TestApp::new(component(touchy_parent, ())).size(20, 3);
+    INNER
+        .with(Cell::get)
+        .unwrap_or_else(|| unreachable!("the kid rendered"))
+        .set(5);
+    t.frame();
+    assert_eq!(t.screen(), "parent 0\nkid 0 s5\nsibling");
+    BOOM.with(|b| b.set(true));
+    flag().set(1);
+    t.frame();
+    BOOM.with(|b| b.set(false));
+    assert_eq!(t.screen(), "parent 1\n✗ props eq\nsibling");
+    assert_eq!(t.children("root/touchy_parent/Stack"), 3);
+    flag().set(2);
+    t.frame();
+    assert_eq!(t.screen(), "parent 2\nkid 2 s5\nsibling", "not remounted");
+}
+
+fn row_of(i: u64) -> Element {
+    assert!(!(BOOM.with(Cell::get) && i == 1), "row builder");
+    Text::new(format!("row {i}")).into()
+}
+
+fn listy(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    FLAG.with(|f| f.set(Some(n)));
+    lines([
+        Text::new(format!("top {}", n.get())).into(),
+        i3tui_kernel::VirtualList::new(3 + u64::from(n.get()), row_of).into(),
+    ])
+}
+
+#[test]
+fn a_panicking_row_builder_fails_only_the_list() {
+    let mut t = TestApp::new(component(listy, ())).size(20, 2);
+    assert_eq!(t.screen(), "top 0\nrow 0");
+    BOOM.with(|b| b.set(true));
+    flag().set(1);
+    t.frame();
+    BOOM.with(|b| b.set(false));
+    assert_eq!(t.screen(), "top 1\n✗ row builder");
+    flag().set(2);
+    t.frame();
+    assert_eq!(t.screen(), "top 2\nrow 0");
+}
+
+fn form(_cx: &mut Cx, broken: &bool) -> Element {
+    assert!(!*broken, "form broke");
+    lines([Element::from(Text::new("field"))
+        .key("f")
+        .focusable(true)
+        .on_key(|key| {
+            log(format!("field {:?}", key.code));
+            Handled::Yes
+        })])
+}
+
+fn form_host(cx: &mut Cx, _: &()) -> Element {
+    let broken = cx.use_state(|| 0u32);
+    FLAG.with(|f| f.set(Some(broken)));
+    lines([
+        component(form, broken.get() == 1),
+        Text::new("other").into(),
+    ])
+}
+
+#[test]
+fn focus_leaves_a_failed_container_and_comes_back_when_it_recovers() {
+    let mut t = TestApp::new(component(form_host, ())).size(20, 2);
+    t.press(KeyCode::Tab);
+    let field = "root/form_host/Stack/form/Stack/Text#f";
+    assert_eq!(t.focused().as_deref(), Some(field));
+    flag().set(1);
+    t.frame();
+    assert_eq!(t.focused().as_deref(), Some("root/form_host/Stack/form"));
+    take_log();
+    t.press(KeyCode::Char('k'));
+    assert_eq!(take_log(), [] as [String; 0], "keys don't reach the field");
+    flag().set(0);
+    t.frame();
+    assert_eq!(t.focused().as_deref(), Some(field));
+    t.press(KeyCode::Char('k'));
+    assert_eq!(take_log(), ["field Char('k')"]);
+}
+
+/// A leaf whose measure counts its calls and panics.
+#[derive(Clone, PartialEq)]
+struct Unmeasurable;
+
+impl Draw for Unmeasurable {
+    fn draw(&self, _area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {}
+
+    fn measure(&self, _limits: Limits) -> Size {
+        MEASURES.with(|m| m.set(m.get() + 1));
+        panic!("cannot measure");
+    }
+}
+
+/// Children one under another, each as tall as it measures.
+struct Measured;
+
+impl Layout for Measured {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let mut y = area.y;
+        for i in 0..children.len() {
+            let height = children
+                .measure(
+                    i,
+                    Limits {
+                        min: Size::default(),
+                        max: Size {
+                            width: area.width,
+                            height: area.height,
+                        },
+                    },
+                )
+                .height;
+            out.push(Rect::new(area.x, y, area.width, height).intersection(area));
+            y = y.saturating_add(height);
+        }
+    }
+}
+
+fn unmeasured(_cx: &mut Cx, _: &()) -> Element {
+    leaf(Unmeasurable)
+}
+
+#[test]
+fn a_failed_container_is_measured_as_its_failure() {
+    let t = TestApp::new(
+        Element::from(
+            Stack::new()
+                .child(component(unmeasured, ()))
+                .child(Text::new("below")),
+        )
+        .layout(Measured),
+    )
+    .size(20, 3);
+    assert_eq!(t.screen(), "✗ cannot measure\nbelow\n");
+    let measured = MEASURES.with(Cell::get);
+    let t = t.size(18, 3).size(16, 3);
+    assert_eq!(MEASURES.with(Cell::get), measured, "not measured again");
+    assert_eq!(t.screen(), "✗ cannot measure\nbelow\n");
+}
+
+/// Draws part of itself, then panics on the round it's armed for, and
+/// arms the next one.
+#[derive(Clone, PartialEq)]
+struct Chain(u32);
+
+impl Draw for Chain {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        buf.set_string(
+            area.x,
+            area.y,
+            "partial",
+            ratatui_core::style::Style::default(),
+        );
+        if ARMED.with(Cell::get) == self.0 {
+            ARMED.with(|a| a.set(self.0 + 1));
+            panic!("leaf {}", self.0);
+        }
+        buf.set_string(
+            area.x,
+            area.y,
+            format!("ok {}  ", self.0),
+            ratatui_core::style::Style::default(),
+        );
+    }
+}
+
+fn chained(_cx: &mut Cx, k: &u32) -> Element {
+    leaf(Chain(*k))
+}
+
+#[test]
+fn a_frame_never_shows_a_part_drawn_leaf() {
+    ARMED.with(|a| a.set(1));
+    // Drawn 4, 3, 2, 1: each failure arms one drawn earlier, so each
+    // shows only on another draw.
+    // One frame only: a second would draw what the first left part done.
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(
+        lines((1..=4).rev().map(|k| component(chained, k))),
+        Viewport::new(20, 4),
+    );
+    let mut buf = Buffer::empty(Rect::new(0, 0, 20, 4));
+    kernel.frame(view, &mut buf);
+    let screen: Vec<String> = (0..4)
+        .map(|y| {
+            (0..20)
+                .map(|x| buf[(x, y)].symbol().to_owned())
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(screen, ["✗ leaf 4", "✗ leaf 3", "✗ leaf 2", "✗ leaf 1"]);
 }

@@ -230,8 +230,8 @@ pub(crate) struct Tree {
     /// Error boundaries that caught a failure and wait to show their
     /// fallback.
     pub(crate) caught: Vec<NodeId>,
-    /// Nodes whose layout, measure or draw panicked, with the message.
-    /// A cell as measuring only reads the tree.
+    /// Panics caught in layout, measure, draw and reconcile, each with
+    /// the node to charge it to. A cell as measuring only reads the tree.
     pub(crate) failures: RefCell<Vec<(NodeId, String)>>,
 }
 
@@ -512,7 +512,8 @@ impl Tree {
                     }
                 });
                 if let Err(message) = drawn {
-                    self.failures.get_mut().push((id, message));
+                    let owner = self.owner(id);
+                    self.failures.get_mut().push((owner, message));
                 }
             }
             NodeKind::Mount(shared) => {

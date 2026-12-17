@@ -7,10 +7,11 @@ use std::rc::Rc;
 
 use ratatui_core::layout::Rect;
 
+use crate::draw::Draw;
 use crate::shared::MAX_NESTING;
 use crate::tree::{NodeId, NodeKind, Tree};
 use crate::view::Viewport;
-use crate::wrappers::guard;
+use crate::wrappers::{failure, guard};
 
 /// A width and a height, in cells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -194,6 +195,11 @@ impl Tree {
         if node.hidden {
             return Size::default();
         }
+        // A failed node shows its failure, not its children, and they
+        // might panic again.
+        if let Some(message) = &node.failed {
+            return limits.clamp(failure(message).measure(limits));
+        }
         if let Some(size) = self.measure_scroll(id, limits) {
             return size;
         }
@@ -229,7 +235,7 @@ impl Tree {
     /// kept to charge.
     fn measured(&self, id: NodeId, size: Result<Size, String>) -> Size {
         size.unwrap_or_else(|message| {
-            self.failures.borrow_mut().push((id, message));
+            self.failures.borrow_mut().push((self.owner(id), message));
             Size::default()
         })
     }
@@ -276,7 +282,8 @@ impl Tree {
             // Its children get no room, and it's arranged again next time.
             rects.clear();
             self.node_mut(id).arranged = None;
-            self.failures.get_mut().push((id, message));
+            let owner = self.owner(id);
+            self.failures.get_mut().push((owner, message));
         }
         for (i, child) in ids.iter().enumerate() {
             let rect = match rects.get(i) {

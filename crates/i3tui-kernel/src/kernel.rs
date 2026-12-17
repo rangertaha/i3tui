@@ -133,9 +133,10 @@ impl Kernel {
     /// behind. Draw each view while [`Kernel::needs_frame`] says so.
     pub fn frame(&mut self, view: ViewId, buf: &mut Buffer) {
         self.framed = true;
-        // The last net: containers catch their own panics, so one that
-        // gets here is in the kernel's code or a layout. The frame shows
-        // it and the next one tries again.
+        // The last net: app code (renders, callbacks, effects, layouts,
+        // draws, props and list rows) is caught per container, so a panic
+        // that gets here is in the kernel's own code. The frame shows it
+        // and the next one tries again.
         let framed = guard(|| {
             #[cfg(test)]
             crate::wrappers::fault();
@@ -200,7 +201,8 @@ impl Kernel {
         }
         // A layout or measure that panicked fails its owner, which is
         // then laid out again with its failure in place of its children.
-        for _ in 0..3 {
+        // Each round fails another container, so it ends.
+        for _ in 0..MAX_PASSES {
             if !self.charge_tree_failures() {
                 break;
             }
@@ -208,8 +210,10 @@ impl Kernel {
             self.tree.layout(root, area, viewport);
         }
         // A leaf whose draw panics fails its owner, and the view is drawn
-        // again with the failure shown. Twice more at most.
-        for _ in 0..3 {
+        // again with the failure shown, so the frame never ends on a leaf
+        // drawn part way. A failed owner draws none of its leaves, so
+        // each round has fewer to fail.
+        for _ in 0..MAX_PASSES {
             // Leaves draw only their own cells, so clear the view first or
             // a removed leaf's text would stay.
             for y in area.top()..area.bottom() {
@@ -229,14 +233,13 @@ impl Kernel {
         }
     }
 
-    /// Charges the panics layout, measure and draw caught, each to the
-    /// owner of the node it was in. Says whether there were any.
-    fn charge_tree_failures(&mut self) -> bool {
+    /// Charges the panics the tree caught in layout, measure, draw and
+    /// reconcile. Says whether there were any.
+    pub(crate) fn charge_tree_failures(&mut self) -> bool {
         let failures = std::mem::take(self.tree.failures.get_mut());
         let any = !failures.is_empty();
         for (id, message) in failures {
-            let owner = self.tree.owner(id);
-            self.fail(owner, message);
+            self.fail(id, message);
         }
         any
     }
@@ -339,12 +342,17 @@ impl Kernel {
         // go on forever, the pass limit stops it.
         for _ in 0..MAX_PASSES {
             self.take_failures();
+            self.charge_tree_failures();
             self.apply_caught();
             self.deliver_bus(&mut batches);
             self.take_writes();
             self.note_kept();
             self.rewindow();
             self.render_dirty(&mut passes);
+            // What reconciling and windowing caught, before focus
+            // settles, so focus leaves what failed.
+            self.charge_tree_failures();
+            self.apply_caught();
             self.restore_focus();
             self.deliver_emitted();
             self.hand_to_bus();
@@ -353,6 +361,7 @@ impl Kernel {
             let raised = hooks::with_store(self.store, |store| !store.emitted.is_empty());
             let sent = batches < MAX_PASSES && self.bus_waiting();
             let failed = !self.tree.caught.is_empty()
+                || !self.tree.failures.get_mut().is_empty()
                 || hooks::with_store(self.store, |store| !store.failures.is_empty()) == Some(true);
             if !self.tree.has_dirty() && raised != Some(true) && !sent && !failed {
                 break;

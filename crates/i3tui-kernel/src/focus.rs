@@ -126,8 +126,8 @@ impl Tree {
     }
 
     /// Whether `id` can take focus in the view rooted at `root`: shown
-    /// there, focusable or a modal, and neither it nor anything above it
-    /// hidden.
+    /// there, focusable or a modal, neither it nor anything above it
+    /// hidden, and nothing above it failed.
     pub(crate) fn can_focus(&self, root: NodeId, id: NodeId) -> bool {
         if !self
             .get(id)
@@ -135,11 +135,40 @@ impl Tree {
         {
             return false;
         }
+        self.shown_in(root, id)
+    }
+
+    /// Whether `id` is shown in the view rooted at `root`: neither it nor
+    /// anything above it hidden, and nothing above it failed.
+    fn shown_in(&self, root: NodeId, id: NodeId) -> bool {
         let trail = self.trail(Some(root), id);
         trail.last() == Some(&root)
             && trail
                 .iter()
                 .all(|id| self.get(*id).is_some_and(|node| !node.hidden))
+            && trail
+                .iter()
+                .skip(1)
+                .all(|id| self.get(*id).is_some_and(|node| node.failed.is_none()))
+    }
+
+    /// Where focus goes when something above `id` failed: the topmost
+    /// failed container above it, if that one is shown. Keys then reach
+    /// the failed container and what's above it, never what's inside.
+    fn failed_above(&self, root: NodeId, id: NodeId) -> Option<NodeId> {
+        let trail = self.trail(Some(root), id);
+        trail
+            .iter()
+            .skip(1)
+            .rev()
+            .find(|at| self.get(**at).is_some_and(|node| node.failed.is_some()))
+            .copied()
+            .filter(|at| self.shown_in(root, *at))
+    }
+
+    /// Whether failed container `id` may keep focus it was handed.
+    fn holds_failed(&self, root: NodeId, id: NodeId) -> bool {
+        self.get(id).is_some_and(|node| node.failed.is_some()) && self.shown_in(root, id)
     }
 
     /// The focusables under `id`, `id` too, in Tab order. Hidden
@@ -524,10 +553,15 @@ impl Kernel {
             let Some(node) = focus.node else {
                 continue;
             };
-            if self.tree.can_focus(root, node) {
+            if self.tree.can_focus(root, node) || self.tree.holds_failed(root, node) {
                 continue;
             }
-            let to = self.tree.hand_off(root, &focus.trail, &gone);
+            // Focus inside a failed container goes to it, and comes back
+            // when it recovers, like focus that hid.
+            let to = match self.tree.failed_above(root, node) {
+                Some(failed) => Some(failed),
+                None => self.tree.hand_off(root, &focus.trail, &gone),
+            };
             self.set_focus(view, to, false);
             if self.tree.get(node).is_some() {
                 self.views[view].focus.lost = Some(node);

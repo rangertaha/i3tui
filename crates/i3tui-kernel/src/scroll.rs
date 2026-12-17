@@ -18,6 +18,7 @@ use crate::layout::{Limits, Size};
 use crate::reconcile::{flatten, name, segments};
 use crate::tree::{NodeId, Shown, Tree};
 use crate::virtual_list::{Edge, ListSpec};
+use crate::wrappers::guard;
 
 /// Rows the wheel moves a notch.
 const WHEEL_ROWS: u64 = 3;
@@ -437,8 +438,31 @@ impl Tree {
             return;
         };
         let range = scroller.range();
+        // A VirtualList's rows come from the app's row function. If it
+        // panics the scroller goes back, the rows stay as they were and
+        // the list shows the failure.
+        let built = guard(|| self.rows_for(id, &scroller, range.clone()));
+        self.node_mut(id).scroll = Some(scroller);
+        match built {
+            Ok(rows) => {
+                self.reconcile_rows(id, rows);
+                if let Some(scroller) = &mut self.node_mut(id).scroll {
+                    scroller.window = range;
+                }
+            }
+            Err(message) => self.failures.get_mut().push((id, message)),
+        }
+    }
+
+    /// The rows of scrolling container `id` to mount: those in `range`,
+    /// and those kept out of it.
+    fn rows_for(
+        &self,
+        id: NodeId,
+        scroller: &Scroller,
+        range: Range<u64>,
+    ) -> Vec<(u64, Element, Rc<str>)> {
         let mut rows: Vec<(u64, Element, Rc<str>)> = range
-            .clone()
             .filter_map(|i| {
                 scroller
                     .row(i)
@@ -472,11 +496,7 @@ impl Tree {
                 rows.push((at, element, segment));
             }
         }
-        self.node_mut(id).scroll = Some(scroller);
-        self.reconcile_rows(id, rows);
-        if let Some(scroller) = &mut self.node_mut(id).scroll {
-            scroller.window = range;
-        }
+        rows
     }
 
     /// The rows scrolling container `id` mounted at its last windowing.

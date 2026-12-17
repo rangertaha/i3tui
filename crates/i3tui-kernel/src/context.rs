@@ -7,6 +7,7 @@ use std::rc::Rc;
 use crate::element::{AnyProps, Element, ElementKind};
 use crate::layout::LayoutRef;
 use crate::tree::{NodeId, Tree};
+use crate::wrappers::guard;
 
 /// Gives `value` to everything below it, read with [`Cx::use_context`].
 /// Its children stack, each in its full area.
@@ -91,12 +92,19 @@ impl Tree {
     /// queues every container that read the old one to render.
     pub(crate) fn provide(&mut self, id: NodeId, value: Rc<dyn AnyProps>) {
         let node = self.node_mut(id);
-        if let Some(old) = &node.provides
-            && old.eq_dyn(&*value)
-        {
+        // A `==` that panics counts as changed, and the provider shows it.
+        let same = node
+            .provides
+            .as_ref()
+            .map(|old| guard(|| old.eq_dyn(&*value)));
+        if same == Some(Ok(true)) {
             return;
         }
         node.provides = Some(value);
+        if let Some(Err(message)) = same {
+            self.failures.get_mut().push((id, message));
+        }
+        let node = self.node_mut(id);
         // They read it again as they render, and say so again then.
         let readers = std::mem::take(&mut node.readers);
         for reader in readers {
