@@ -16,7 +16,7 @@ for_window [title="logs"] layout tabbed below md
 for_window [title="help"] hide below sm
 
 # theme
-theme bootstrap-dark
+theme i3tui
 breakpoint md 90
 ```
 

@@ -7,7 +7,7 @@ Sections with a title row each, one open at a time. It's the stacked layout with
 ```text
 ▸ General
 ▾ Appearance
-│ Theme       bootstrap-dark
+│ Theme       i3tui         
 │ Borders     rounded
 │ Mouse       on
 ▸ Keys

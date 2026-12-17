@@ -1,0 +1,70 @@
+# The look
+
+i3tui's default theme, `i3tui`, looks and feels like imux. Every component is drawn to match it: thin lines, names as chips, one bright colour for where you are, and everything else quiet.
+
+![Four panes tiled, each named, the focused one's name a green chip](../img/look/hero.svg)
+
+## Colours
+
+| role | colour | where |
+|---|---|---|
+| `ground` | `#05070a` | what everything is drawn on |
+| `text` | `#d8f6ff` | text |
+| `muted` | `#7a9aa8` | secondary text, hints, unfocused names |
+| `focused` | `#39ff14` | the focused container's lines and name chip, the selected item, the active tab |
+| `unfocused` | `#2f8a99` | every other line |
+| `scope` | `#7df9ff` | the lines of the focused container's siblings |
+| `indicator`, `mode` | `#ff9a1f` | a mode that's on, marks, things waiting on you |
+| `heading` | `#101c24` | a table's heading band |
+| `column`, `tabs` | `#0d1f27`, `#0b2a33` | the cursor's row and column, menus and tab strips |
+| `ok` | `#3dff9a` | up, done, passed |
+| `danger` | `#ff4d5e` | down, failed, destructive |
+| `warning` | `#ff9a1f` | needs a look |
+| `info` | `#4d9dff` | links, neutral news |
+| `new` | `#4fc3ff` | changed since you last looked |
+
+The Bootstrap variants map onto these: `Primary` is `focused`, `Secondary` is `unfocused`, `Success` is `ok`, `Danger`, `Warning` and `Info` are theirs, `Light` is `text` and `Dark` is `ground`.
+
+## Lines and names
+
+- Lines are single and thin. A container's name sits in its top line, near the left: `── logs ─────────`.
+- The focused container's name is a chip: dark text on `focused`. Other names are `muted` text in the line, with no chip.
+- Containers stacked in a column share one line between them, so there's never a double rule.
+- Corners are square by default. `lines rounded` in the config, or `.border(Border::Rounded)`, rounds them.
+
+## Bars and hints
+
+- The top bar holds the menu (`M`), the workspaces as numbers with the current one a chip, and the clock at the right.
+- A menubar is uppercase, each item's key underlined, the open one a chip. Its menus are dark panels (`tabs`) with each item's key at the right in `focused`.
+- The last line, when there are hints, is `muted`, items split by ` · `: `hjkl move · s sort · m menu`.
+
+![A table pane: a heading band, rows that flash as they change, ▲ and ▼](../img/look/tables.svg)
+
+## Tables and lists
+
+- The heading is a `heading` band with bold `text`. The sorted column says so with `▲` or `▼`.
+- The selected row is a `column` band across the whole width, its cells keeping their own colours.
+- Numbers that go up are `ok` with `▲`, down are `danger` with `▼`. A cell that just changed flashes: filled with its colour for a moment, then plain.
+- Identifiers that matter (hashes, symbols) can take `warning`'s amber, the rest stays `text` or `muted`.
+
+![A menu open over a pane: dark panels, keys on the right, the chosen item a chip](../img/look/menu.svg)
+
+## Components in this look
+
+| component | looks like |
+|---|---|
+| Card | a top line with its name, the body under it; focused, the line and name chip turn `focused` |
+| Badge, chip | filled: dark text on the variant's colour, one space each side |
+| Button | `[ Save ]` in `muted`; focused, a `focused` chip; pressed, reversed for one frame |
+| Alert | a line in the variant's colour on its left, the glyph (`✓ ✗ ! i`) and the text |
+| Navbar, Tabs | uppercase names, the active one a chip, the rest `muted` on `tabs` |
+| Modal, Offcanvas | a `tabs` panel with a `focused` line, over a dimmed screen |
+| Toast | a small `tabs` panel in a corner, its variant's glyph first |
+| Progress | `━━━━━━╺───` in `focused` on `unfocused` |
+| Spinner | the braille spinner in `focused` |
+| Input | text on `column`, cursor a `focused` block, placeholder `muted` |
+| Table, List | as above |
+
+## The other themes
+
+`bootstrap-dark` and `bootstrap-light` give Bootstrap's own colours with the same lines and chips. ctm's `amber`, `mono` and `light` are there too. Every component looks right in all of them, and the [composition tests](../kernel/testing.md#checked-against-the-theme) check it.

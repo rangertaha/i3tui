@@ -3,23 +3,24 @@
 A theme is a palette plus the roles every component draws with. It's provided as context, so changing it redraws everything in the next frame.
 
 ```rust
-App::builder().theme("bootstrap-dark")
+App::builder().theme("i3tui")
 ```
 
 ## Built in
 
 | name | what it is |
 |---|---|
-| `bootstrap-dark` | the default: Bootstrap's colours on a dark ground |
+| `i3tui` | the default: imux's look, see [The look](look.md) |
+| `bootstrap-dark` | Bootstrap's colours on a dark ground |
 | `bootstrap-light` | the same on a light ground |
-| `tron`, `amber`, `mono`, `light` | ctm's themes |
+| `amber`, `mono`, `light` | ctm's other themes (`tron` is the old name of `i3tui`) |
 
 ## From a file
 
 ```toml
 # ~/.config/myapp/theme.toml
 name = "ocean"
-base = "bootstrap-dark"
+base = "i3tui"
 
 [palette]
 primary = "#3d8bfd"

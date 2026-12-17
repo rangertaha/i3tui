@@ -108,7 +108,7 @@ use i3tui::prelude::*;
 fn main() -> i3tui::Result<()> {
     App::builder()
         .root(component(sysmon, ()))
-        .theme("bootstrap-dark")
+        .theme("i3tui")
         .run()
 }
 

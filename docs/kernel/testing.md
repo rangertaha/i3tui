@@ -119,7 +119,7 @@ The same composition must look the same way everywhere it appears, so these are 
 
 ### Checked against the theme
 
-Every generated tree and script runs under every built-in theme (`bootstrap-dark`, `bootstrap-light`, `tron`, `amber`, `mono`, `light`), a theme loaded from a test TOML file, 16 colours, 256 colours and `NO_COLOR`. After each step, the drawn screen is compared with the active theme:
+Every generated tree and script runs under every built-in theme (`i3tui`, `bootstrap-dark`, `bootstrap-light`, `amber`, `mono`, `light`), a theme loaded from a test TOML file, 16 colours, 256 colours and `NO_COLOR`. After each step, the drawn screen is compared with the active theme:
 
 - every cell's colours and weight come from a role of that theme, or a class it defines; no colour appears that the theme didn't give
 - the focus ring is the theme's `focused` role, selection is `selected`, borders are `unfocused`, ground is `ground`

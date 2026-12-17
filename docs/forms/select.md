@@ -7,16 +7,16 @@ Pick one option, or several, from a list that opens under the field.
 ```text
 Theme
 ┌──────────────────────────────┐
-│ bootstrap-dark             ▾ │
+│ i3tui                      ▾ │
 ├──────────────────────────────┤
-│ ▌ bootstrap-dark             │
+│ ▌ i3tui                      │
 │   bootstrap-light            │
 │   tron                       │
 └──────────────────────────────┘
 ```
 
 ```rust
-Select::new(["bootstrap-dark", "bootstrap-light", "tron", "amber", "mono"])
+Select::new(["i3tui", "bootstrap-dark", "bootstrap-light", "amber", "mono"])
     .label("Theme")
     .selected(theme.get())
     .on_change(move |i| theme.set(i))

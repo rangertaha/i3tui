@@ -10,16 +10,16 @@ Badge::new("3").variant(Variant::Danger)
 Button::new("Delete").variant(Variant::Danger).outline()
 ```
 
-| variant | default dark | used for | without colour |
+| variant | `i3tui` theme | used for | without colour |
 |---|---|---|---|
-| `Primary` | `#0d6efd` | the main action, focus | bold |
-| `Secondary` | `#6c757d` | other actions | plain |
-| `Success` | `#198754` | done, ok | `✓` |
-| `Danger` | `#dc3545` | errors, destructive actions | `✗` |
-| `Warning` | `#ffc107` | needs a look | `!` |
-| `Info` | `#0dcaf0` | neutral news | `i` |
-| `Light` | `#f8f9fa` | quiet surfaces | plain |
-| `Dark` | `#212529` | strong surfaces | reversed |
+| `Primary` | `#39ff14` | the main action, focus | bold |
+| `Secondary` | `#2f8a99` | other actions | plain |
+| `Success` | `#3dff9a` | done, ok | `✓` |
+| `Danger` | `#ff4d5e` | errors, destructive actions | `✗` |
+| `Warning` | `#ff9a1f` | needs a look | `!` |
+| `Info` | `#4d9dff` | neutral news | `i` |
+| `Light` | `#d8f6ff` | quiet surfaces | plain |
+| `Dark` | `#05070a` | strong surfaces | reversed |
 
 No meaning rests on colour alone. Every variant that means something also has a glyph or a word.
 
