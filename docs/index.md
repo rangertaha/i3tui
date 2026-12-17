@@ -19,6 +19,7 @@ The docs come first. Every page here describes i3tui as designed, and the code i
 - Themes with the eight Bootstrap variants, light and dark, from TOML. [Customize](customize/index.md)
 - Large and streaming data in any container: infinite scroll both ways, sources that load pages off the UI thread, bounded in-memory caches. [Large data](kernel/large-data.md)
 - FDC3 built in: channels, contexts and intents between containers, with Tables, lists and charts joining in with no code. [FDC3](fdc3/index.md)
+- Apps and plugins in Rune: write a TUI with no compiler, or add components to any app from a script. [Rune](rune/index.md)
 - Tracing and metrics in every container, on and off at run time. [Instrumentation](kernel/instrumentation.md)
 - Speed targets the CI holds: a key press on screen in under 4 ms. [Speed](about/speed.md)
 
@@ -60,6 +61,7 @@ customize/index
 components/index
 forms/index
 fdc3/index
+rune/index
 examples/index
 extend/index
 about/index
