@@ -44,6 +44,7 @@ pub use cx::Cx;
 pub use draw::{Draw, DrawCx, Text, leaf};
 pub use effect::Cleanup;
 pub use element::{Element, Fragment, Key, Stack};
+pub use emit::Emitter;
 pub use event::{Event, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
 pub use focus::Focus;
 pub use hooks::{Dispatch, Ref, State};

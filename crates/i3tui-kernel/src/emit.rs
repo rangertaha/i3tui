@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::cx::Cx;
 use crate::element::Element;
 use crate::event::{Handled, Handler, bubble};
-use crate::hooks::with_store;
+use crate::hooks::{StoreId, with_store};
 use crate::kernel::Kernel;
 use crate::tree::{Node, NodeId};
 
@@ -23,6 +23,32 @@ impl Cx {
     /// after the current render pass, in the order events were raised,
     /// starting at the parent. The nearest `.on::<E>()` that says
     /// `Handled::Yes` stops it. A modal doesn't stop it, that's for input.
+    pub fn emit<E: Clone + 'static>(&self, event: E) {
+        self.emitter().emit(event);
+    }
+
+    /// A handle that raises events for this container's ancestors, for
+    /// callbacks to move in. It's `Copy`.
+    #[must_use]
+    pub fn emitter(&self) -> Emitter {
+        Emitter {
+            store: self.store,
+            node: self.node,
+        }
+    }
+}
+
+/// Raises events from one container, see [`Cx::emitter`].
+#[derive(Clone, Copy, Debug)]
+pub struct Emitter {
+    store: StoreId,
+    node: NodeId,
+}
+
+impl Emitter {
+    /// Like [`Cx::emit`]. Called from a callback, the event is delivered
+    /// once the event being handled has finished bubbling. Quiet when the
+    /// container is gone.
     pub fn emit<E: Clone + 'static>(&self, event: E) {
         let emitted = Emitted {
             from: self.node,
@@ -74,6 +100,19 @@ impl Kernel {
                 with_store(self.store, |store| store.unhandled.push(event));
             }
         }
+    }
+
+    /// Delivers events raised by callbacks while an input event bubbled.
+    /// What handlers raise in turn is delivered too, up to the pass limit.
+    pub(crate) fn deliver_raised(&mut self) {
+        for _ in 0..crate::kernel::MAX_PASSES {
+            let waiting = with_store(self.store, |store| !store.emitted.is_empty());
+            if waiting != Some(true) {
+                break;
+            }
+            self.deliver_emitted();
+        }
+        self.hand_to_bus();
     }
 
     /// Hands the events nobody handled to the bus. There's no bus yet,

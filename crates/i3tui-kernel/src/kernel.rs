@@ -24,7 +24,7 @@ use crate::tree::{NodeId, NodeKind, Tree};
 /// How many times a container may render in one frame. One that sets its
 /// own state on every render would loop forever, so past this it shows
 /// an error instead.
-const MAX_PASSES: u32 = 50;
+pub(crate) const MAX_PASSES: u32 = 50;
 
 slotmap::new_key_type! {
     /// A view the kernel draws, from [`Kernel::add_view`].
@@ -165,6 +165,7 @@ impl Kernel {
             || hooks::with_store(self.store, |store| {
                 !store.dirty.is_empty()
                     || !store.focus_requests.is_empty()
+                    || !store.emitted.is_empty()
                     || store.ticks.values().any(|tick| tick.due <= now)
             })
             .unwrap_or(false)

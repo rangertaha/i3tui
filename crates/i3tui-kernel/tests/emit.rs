@@ -6,7 +6,9 @@
 use std::cell::{Cell, RefCell};
 
 use i3tui_kernel::testing::TestApp;
-use i3tui_kernel::{Callback, Cx, Element, Handled, Stack, State, Text, component};
+use i3tui_kernel::{
+    Callback, Cx, Element, Emitter, Handled, KeyCode, Stack, State, Text, component,
+};
 
 thread_local! {
     static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -203,4 +205,58 @@ fn an_event_from_an_unmounted_container_is_dropped() {
     // inner emitter was unmounted before its event came, so it isn't.
     assert_eq!(take_log(), ["root got 9"]);
     assert!(!t.mounted("root/Stack/shower/emitter_then"));
+}
+
+thread_local! {
+    static EMITTER: Cell<Option<Emitter>> = const { Cell::new(None) };
+    static SHOW: Cell<Option<State<bool>>> = const { Cell::new(None) };
+}
+
+fn row(cx: &mut Cx, _: &()) -> Element {
+    let emitter = cx.emitter();
+    EMITTER.with(|slot| slot.set(Some(emitter)));
+    Element::from(Text::new("row"))
+        .focusable(true)
+        .on_key(move |_| {
+            log("key");
+            emitter.emit(RowOpened(4));
+            Handled::Yes
+        })
+}
+
+#[test]
+fn a_key_handler_can_emit_to_an_ancestor() {
+    let tree = stack([component(row, ())]).on::<RowOpened>(on_row("ancestor", Handled::Yes));
+    let mut t = TestApp::new(tree);
+    t.press(KeyCode::Tab);
+    take_log();
+    t.press(KeyCode::Char('x'));
+    assert_eq!(take_log(), ["key", "ancestor got 4"]);
+}
+
+fn gate(cx: &mut Cx, _: &()) -> Element {
+    let show = cx.use_state(|| true);
+    SHOW.with(|slot| slot.set(Some(show)));
+    if show.get() {
+        component(row, ())
+    } else {
+        Text::new("gone").into()
+    }
+}
+
+#[test]
+fn an_emitter_of_an_unmounted_container_drops_quietly() {
+    let tree = stack([component(gate, ())]).on::<RowOpened>(on_row("ancestor", Handled::Yes));
+    let mut t = TestApp::new(tree);
+    let emitter = EMITTER
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("the row rendered"));
+    SHOW.with(Cell::get)
+        .unwrap_or_else(|| panic!("the gate rendered"))
+        .set(false);
+    t.frame();
+    assert!(!t.mounted("root/Stack/gate/row"));
+    emitter.emit(RowOpened(1));
+    t.frame();
+    assert_eq!(take_log(), Vec::<String>::new());
 }

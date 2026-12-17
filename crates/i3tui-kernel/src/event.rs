@@ -323,6 +323,7 @@ impl Kernel {
         }
         // A callback may have asked for focus.
         self.take_focus_requests();
+        self.deliver_raised();
     }
 
     /// Handles `events` in order, as one batch read before a frame.
