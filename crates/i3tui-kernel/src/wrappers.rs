@@ -328,7 +328,10 @@ mod tests {
     fn the_root_net_catches_a_kernel_panic_and_the_next_frame_recovers() {
         let mut t = TestApp::new(Stack::new().child(Text::new("fine")).into()).size(20, 1);
         FAULT.with(|f| f.set(true));
-        t.frame();
+        let framed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.frame()));
+        // A debug build raises it again after the frame is drawn, a
+        // release build keeps going.
+        assert_eq!(framed.is_err(), cfg!(debug_assertions));
         assert_eq!(t.screen(), "✗ kernel fault");
         assert_eq!(
             t.with(|k| k.crashed.clone()),

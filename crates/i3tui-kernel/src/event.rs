@@ -362,10 +362,11 @@ impl Kernel {
             self.take_focus_requests();
             self.take_failures();
         });
-        if let Err(message) = handled {
-            self.crashed = Some(message);
-        }
         self.input_view = None;
+        if let Err(message) = handled {
+            self.crashed = Some(message.clone());
+            crate::kernel::reraise(message);
+        }
     }
 
     /// Handles `events` in order, as one batch read before a frame.

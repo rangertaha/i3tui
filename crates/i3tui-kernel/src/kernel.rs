@@ -150,7 +150,8 @@ impl Kernel {
             Ok(()) => self.crashed = None,
             Err(message) => {
                 self.draw_crash(view, buf, &message);
-                self.crashed = Some(message);
+                self.crashed = Some(message.clone());
+                reraise(message);
             }
         }
     }
@@ -612,6 +613,16 @@ impl Kernel {
         }
         self.take_failures();
     }
+}
+
+/// In a debug build, panics again with `message` once the last net has
+/// drawn it, so a kernel bug fails its test loudly. The kernel is whole
+/// by then and the next frame works. A release build keeps running.
+pub(crate) fn reraise(message: String) {
+    #[cfg(debug_assertions)]
+    std::panic::resume_unwind(Box::new(message));
+    #[cfg(not(debug_assertions))]
+    drop(message);
 }
 
 /// The first beat of `tick` after `now`. A clock that jumped skips the
