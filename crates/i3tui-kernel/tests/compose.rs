@@ -5,8 +5,8 @@
 use i3tui_kernel::testing::compose::{self, Catalog, Sample, TreeSpec, Violation, WIDTHS};
 use i3tui_kernel::testing::{Step, TestApp};
 use i3tui_kernel::{
-    Children, Draw, DrawCx, Element, FocusScope, Fragment, Kernel, KeyCode, Layout, Limits, Mods,
-    Mount, Scroll, Size, Stack, Text, VirtualList, leaf,
+    Children, Draw, DrawCx, Element, FocusScope, Fragment, KeepAlive, Kernel, KeyCode, Layout,
+    Limits, Mods, Mount, Scroll, Size, Stack, Text, VirtualList, leaf,
 };
 use proptest::prelude::*;
 use ratatui_core::buffer::Buffer;
@@ -353,4 +353,28 @@ fn tab_wraps_round_a_scroll_view_to_its_first_row() {
     // Back on the first row, which the scroll had taken out of the window.
     assert_eq!(went[6], "root/Stack/button/Label");
     assert_eq!(went[0], went[6]);
+}
+
+#[test]
+fn tab_reaches_a_shared_container_whose_first_placement_is_hidden() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
+    let root = Stack::new()
+        .child(KeepAlive::new(Mount::of(shared)).hidden(true))
+        .child(Element::from(Text::new("mine")).key("mine").focusable(true))
+        .child(Mount::of(shared));
+    let mut t = TestApp::from_kernel(kernel, root.into()).size(20, 2);
+    let mut went = Vec::new();
+    for _ in 0..3 {
+        t.press(KeyCode::Tab);
+        went.push(t.focused().unwrap_or_default());
+    }
+    assert_eq!(
+        went,
+        [
+            "root/Stack/Text#mine",
+            "shared/Text#0",
+            "root/Stack/Text#mine"
+        ]
+    );
 }
