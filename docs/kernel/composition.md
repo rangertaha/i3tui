@@ -114,7 +114,7 @@ Card::new().class("danger-zone").child(delete_form())
 
 ## Rules that keep things composable
 
-- Props are plain values. Pass data down and callbacks up.
+- Props are plain values. Pass data down and `Callback`s up, or `emit` an event for an ancestor further up.
 - A component never reaches into its children's state. If two need the same state, lift it to their parent, or share it through context.
 - A component draws only inside its own rect.
 - Keys are stable ids, never list positions, so a reordered list keeps each child's state.
