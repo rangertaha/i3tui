@@ -3,7 +3,7 @@
 //! [`Progress`] is the model: what is done, of how many (or of an unknown
 //! total), and how fast it is going, smoothed. It is pure: the time is
 //! handed to it, so it is tested without a clock. [`ProgressBar`] draws
-//! one on a line in ctm's theme; [`ProgressGroup`] draws several, one
+//! one on a line in i3tui's theme; [`ProgressGroup`] draws several, one
 //! under another, their bars lined up.
 //!
 //! A bar shows, as far as there is room, its label, the bar filled to
@@ -343,7 +343,7 @@ impl<'a> ProgressBar<'a> {
     /// The bar's cells: their text and style, left to right.
     fn bar(&self, width: usize) -> Vec<(&'static str, Style)> {
         let theme = self.theme;
-        // ctm's accent while it runs; the theme's ok once all is done.
+        // i3tui's accent while it runs; the theme's ok once all is done.
         let fill = Theme::coloured(if self.progress.is_done() {
             theme.ok
         } else {
@@ -454,7 +454,7 @@ impl Widget for ProgressGroup<'_> {
     }
 }
 
-/// Progress bars as a ctm widget: a [`ProgressGroup`] that is a part of a
+/// Progress bars as a i3tui widget: a [`ProgressGroup`] that is a part of a
 /// pane, a line a bar, drawn again while a bar with no total sweeps.
 #[derive(Debug, Clone)]
 pub struct Bars {

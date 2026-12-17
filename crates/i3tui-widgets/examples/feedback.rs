@@ -159,7 +159,7 @@ impl Demo {
             }
             KeyCode::Char('a') => Some(Dialog::alert(
                 "About",
-                "ctm-widgets: feedback. Toasts come and go; an error stays until Esc \
+                "i3tui-widgets: feedback. Toasts come and go; an error stays until Esc \
                  takes it off.",
             )),
             KeyCode::Char('c') => Some(

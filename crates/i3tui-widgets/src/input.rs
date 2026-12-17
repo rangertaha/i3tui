@@ -8,7 +8,7 @@
 //! ([`crate::form`]), and anything else that wants one field (a prompt,
 //! a cell edited in place, a search box) takes it alone.
 //!
-//! The text inputs edit as every line in ctm does: a line is
+//! The text inputs edit as every line in i3tui does: a line is
 //! [`i3tui_tiles::LineEdit`] (readline's keys: words with Ctrl+Left/Right or
 //! Alt+b/f, Ctrl+w, Ctrl+u, Home/End), lines are a
 //! [`crate::textarea::TextArea`] kept typing.

@@ -1,6 +1,6 @@
 [package]
 name = "i3tui-core"
-description = "The pure core of ctm, an i3-style tiling framework for terminal interfaces: the tree of workspaces, containers and panes and its commands, keys and vim-grammar keymaps, the config in i3's grammar, and the model of what follows what; no terminal, no runtime"
+description = "The pure core of i3tui, a framework for responsive terminal interfaces: the tree of workspaces, containers and panes and its commands, keys and vim-grammar keymaps, the config in i3's grammar, and the model of what follows what; no terminal, no runtime"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

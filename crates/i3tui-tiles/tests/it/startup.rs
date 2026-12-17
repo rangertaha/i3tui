@@ -168,7 +168,7 @@ fn a_layout_pane_not_made_is_left_out_and_the_rest_run_their_scripts() {
 
 #[test]
 fn a_relative_script_path_is_kept_whole_so_a_cd_never_loses_it() {
-    let dir = std::env::temp_dir().join(format!("ctm-startup-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("i3tui-startup-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("dev.sh"), "echo hi\n");
     let ran = Ran::default();

@@ -6,7 +6,7 @@
 //! way, then down into that child through each container's last focused
 //! child, to a pane. Past the edge it wraps (i3's `focus_wrapping yes`):
 //! to the far end of the innermost container running that way; with
-//! `focus_wrapping no` (imux's default) it stays. On a
+//! `focus_wrapping no` (i3tui's default) it stays. On a
 //! floating pane left and right go round the floating panes.
 //!
 //! **Move** (`tree_move`) acts on the focused node, a pane or a whole
@@ -163,7 +163,7 @@ impl Tree {
     }
 
     /// `focus pane next|prev`: the next tiled pane of the workspace in
-    /// tree order, around the end (imux's own, beside i3's).
+    /// tree order, around the end (i3tui's own, beside i3's).
     pub fn focus_pane_cycle(&mut self, forward: bool) -> Option<Note> {
         if self.workspace(self.current)?.fullscreen.is_some() {
             return Some(Note::FullscreenHasFocus);

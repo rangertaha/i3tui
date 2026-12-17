@@ -11,7 +11,7 @@
 //! a tree of items, each running something or opening more): the
 //! component's keys in its mode, grouped as the Space panel groups them
 //! (Move, Modes, Actions), what the component adds of its own
-//! ([`crate::Component::menu`]: its subject's actions), and Pane, ctm's
+//! ([`crate::Component::menu`]: its subject's actions), and Pane, i3tui's
 //! commands for the pane. Each item shows its key.
 //!
 //! `/` searches it, as a command palette: every item at any depth, by its
@@ -44,7 +44,7 @@ use crate::tree::PaneId;
 enum Does {
     /// The pane's component's action, as its key would.
     Act(String),
-    /// One of ctm's commands.
+    /// One of i3tui's commands.
     Run(Command),
     /// Its items, a level down.
     Open(Vec<Item>),
@@ -84,7 +84,7 @@ impl Item {
     }
 }
 
-/// ctm's commands for a pane, in its Pane menu: what it says, the
+/// i3tui's commands for a pane, in its Pane menu: what it says, the
 /// command.
 const PANE: [(&str, &str); 8] = [
     // Its name, typed on the command line (`label NAME`).
@@ -499,7 +499,7 @@ impl Menu {
     }
 
     /// The PANE drop-down for pane `pane` (the focused one): its
-    /// component's keys in its mode, what it adds, then ctm's commands
+    /// component's keys in its mode, what it adds, then i3tui's commands
     /// for a pane (rename, split, layout, send to, close).
     fn pane_items<A: App>(manager: &Manager<A>, pane: PaneId) -> Vec<Item> {
         let mut items = Vec::new();
@@ -790,7 +790,7 @@ impl Menu {
 
 /// Groups a component or the host adds to a menu, each a heading of one
 /// word in capitals (as the bar's others) over its items; an item whose
-/// action is `:line` runs one of ctm's commands, its key the one bound.
+/// action is `:line` runs one of i3tui's commands, its key the one bound.
 fn groups<A: App>(manager: &Manager<A>, groups: Vec<(String, Vec<MenuEntry>)>) -> Vec<Item> {
     groups
         .into_iter()

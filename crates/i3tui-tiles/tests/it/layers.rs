@@ -1,7 +1,7 @@
-//! The layer guard of ctm's crates, one table for all of them: each
-//! depends only on the ctm crates before it ([`LAYERS`]), none on the
-//! application built on them, only those from `ctm-data` on run a runtime, and
-//! `ctm-core` is pure, free of the terminal. Each rule reads the
+//! The layer guard of i3tui's crates, one table for all of them: each
+//! depends only on the i3tui crates before it ([`LAYERS`]), none on the
+//! application built on them, only those from `i3tui-data` on run a runtime, and
+//! `i3tui-core` is pure, free of the terminal. Each rule reads the
 //! manifests and sources, so a dependency or an import that breaks a
 //! layer fails here, not in review.
 
@@ -9,19 +9,19 @@ use std::path::{Path, PathBuf};
 
 use crate::support::ok;
 
-/// ctm's crates, in their order: each may depend on those before it.
+/// i3tui's crates, in their order: each may depend on those before it.
 const LAYERS: [&str; 5] = ["i3tui-core", "i3tui-tiles", "i3tui-data", "i3tui-widgets", "i3tui-app"];
 
 /// The crates from which on a runtime is allowed (tokio, built in).
 const FIRST_WITH_A_RUNTIME: &str = "i3tui-data";
 
-/// What no ctm crate names: the application built on ctm.
+/// What no i3tui crate names: the application built on i3tui.
 const NEVER: [&str; 1] = ["imux"];
 
 /// Runtimes, which a crate before [`FIRST_WITH_A_RUNTIME`] does not run.
 const RUNTIMES: [&str; 5] = ["tokio", "async-std", "smol", "futures", "async-trait"];
 
-/// The folder of ctm crate `name`, beside this one's.
+/// The folder of i3tui crate `name`, beside this one's.
 fn crate_dir(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -32,7 +32,7 @@ fn crate_dir(name: &str) -> PathBuf {
 fn dependencies_of(name: &str) -> Vec<String> {
     let manifest = ok(
         std::fs::read_to_string(crate_dir(name).join("Cargo.toml")),
-        "a ctm crate's manifest reads",
+        "a i3tui crate's manifest reads",
     );
     dependencies(&manifest)
 }
@@ -115,7 +115,7 @@ fn every_ctm_crate_is_in_the_table() {
     found.sort();
     let mut listed: Vec<String> = LAYERS.iter().map(|name| (*name).to_owned()).collect();
     listed.sort();
-    assert_eq!(found, listed, "a ctm crate not in LAYERS, or one gone");
+    assert_eq!(found, listed, "a i3tui crate not in LAYERS, or one gone");
 }
 
 #[test]

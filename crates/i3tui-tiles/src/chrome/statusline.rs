@@ -271,7 +271,7 @@ mod tests {
         (0..w).map(|x| buf[(x, 0)].symbol().to_owned()).collect()
     }
 
-    /// Every segment ctm has, as the config would name them.
+    /// Every segment i3tui has, as the config would name them.
     fn full() -> StatusLine {
         StatusLine {
             left: vec![Segment::Mode, Segment::Git, Segment::Path, Segment::Status],

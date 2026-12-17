@@ -329,7 +329,7 @@ mod tests {
     }
 }
 
-/// A [`FieldView`] drawn in ctm's theme: each field's name muted, its
+/// A [`FieldView`] drawn in i3tui's theme: each field's name muted, its
 /// value in the text's colour, the cursor's field reversed; the view
 /// from line `top` down.
 #[derive(Debug, Clone, Copy)]
@@ -413,7 +413,7 @@ impl ratatui::widgets::Widget for FieldsView<'_> {
     }
 }
 
-/// A record's fields as a part of a pane (a ctm widget): a cursor on one
+/// A record's fields as a part of a pane (a i3tui widget): a cursor on one
 /// (`h` `j` `k` `l`, and `$mod+h j k l` as items), `zv` the next layout, the
 /// view scrolled to keep the cursor in sight.
 pub struct FieldList<A: i3tui_tiles::App = i3tui_tiles::NoApp> {

@@ -101,11 +101,11 @@ fn spans_carry_no_text_a_person_typed_or_sent() {
     );
     assert!(seen.borrow().iter().any(|line| line.contains("s3cr3t")));
     assert!(
-        spans.iter().any(|s| s.node == "ctm.key"),
+        spans.iter().any(|s| s.node == "i3tui.key"),
         "keys were recorded"
     );
     assert!(
-        spans.iter().any(|s| s.node == "ctm.command"),
+        spans.iter().any(|s| s.node == "i3tui.command"),
         "the command was recorded"
     );
     for span in &spans {
@@ -115,7 +115,7 @@ fn spans_carry_no_text_a_person_typed_or_sent() {
             "{} says {detail:?}",
             span.node
         );
-        if span.node == "ctm.key" {
+        if span.node == "i3tui.key" {
             assert!(span.detail.is_none(), "a key's span says {detail:?}");
         }
     }

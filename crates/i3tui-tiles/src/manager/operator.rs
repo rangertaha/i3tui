@@ -166,7 +166,7 @@ impl<A: App> Manager<A> {
                 .last_at()
                 .is_none_or(|at| now_ms().saturating_sub(at) >= PAUSE_MS)
         {
-            let _span = crate::trace::span("ctm.operator.fit");
+            let _span = crate::trace::span("i3tui.operator.fit");
             op.refit();
         }
     }
@@ -193,7 +193,7 @@ impl<A: App> Manager<A> {
         if !Speculation::trusted(&op.hmm_record) {
             return;
         }
-        let _span = crate::trace::span("ctm.speculate");
+        let _span = crate::trace::span("i3tui.speculate");
         let guesses: Vec<(String, f64)> = op
             .guesses()
             .into_iter()

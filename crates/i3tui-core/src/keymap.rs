@@ -60,7 +60,7 @@ const NAVIGATION_TITLES: [(&str, &str); 17] = [
 /// with `j` `k` and the arrows, the ends with `gg` `G` and Home End,
 /// half a page with Ctrl+d Ctrl+u, a page with Ctrl+f Ctrl+b and Page
 /// Down and Page Up, sideways with `h` `l` and the arrows. A component's default
-/// mode starts from these and adds its own; `gt` `gT` (tabs) are ctm's.
+/// mode starts from these and adds its own; `gt` `gT` (tabs) are i3tui's.
 #[must_use]
 pub fn navigation() -> Vec<Bind> {
     [

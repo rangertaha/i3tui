@@ -1,4 +1,4 @@
-//! Audit: where imux's focus, workspaces, default keys and command/config
+//! Audit: where i3tui's focus, workspaces, default keys and command/config
 //! language differ from i3 4.25. Each test asserts i3's behaviour; one
 //! ignored names the phase that ports it.
 
@@ -97,7 +97,7 @@ fn focus_right_at_the_edge_wraps() {
 
 #[test]
 fn focus_down_at_the_edge_wraps_in_the_inner_column() {
-    // i3's default; imux's is `focus_wrapping no`.
+    // i3's default; i3tui's is `focus_wrapping no`.
     let mut m = manager_with("focus_wrapping yes\n");
     press(&mut m, "$mod+Return $mod+Return");
     let _ = m.command("split v");
@@ -132,7 +132,7 @@ fn focus_left_on_a_float_goes_to_the_other_float() {
 
 /// i3 `focus next`: `focus right|down` by the parent's orientation, so
 /// in the column it wraps within the column with `focus_wrapping yes`,
-/// and stops at its end with `no` (imux's default), as the directions.
+/// and stops at its end with `no` (i3tui's default), as the directions.
 #[test]
 fn focus_next_follows_the_parent_orientation() {
     for (config, after) in [
@@ -449,7 +449,7 @@ fn i3_config_directives_read() {
     assert!(refused.is_empty(), "refused: {refused:#?}");
 }
 
-/// `workspace 1 output HDMI-1` in i3 assigns an output; imux reads it
+/// `workspace 1 output HDMI-1` in i3 assigns an output; i3tui reads it
 /// as the workspace's name.
 #[test]
 #[ignore = "i3 parity, phase E: the config language"]
@@ -683,7 +683,7 @@ fn key_mod_shift_space_floats_and_unfloats_the_focused_pane() {
     assert_eq!(now(m.tree()), "h[1 2*]", "unfloated from INPUT");
 }
 
-/// imux's `$mod+Shift+f floating back`: a floating pane goes back where
+/// i3tui's `$mod+Shift+f floating back`: a floating pane goes back where
 /// it floated from in the tree, beside the node it was next to, not
 /// beside the focused pane as i3's `floating toggle` puts it; on a tiled
 /// pane it floats it.

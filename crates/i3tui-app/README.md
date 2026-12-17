@@ -1,7 +1,7 @@
-# ctm-app
+# i3tui-app
 
-The runner of an application built on [ctm](https://github.com/rangertaha/imux/tree/main/crates/ctm), an i3-style tiling
-framework for terminal interfaces. An application implements
+The runner of an application built on [i3tui](https://github.com/rangertaha/i3tui), a framework for
+responsive terminal interfaces. An application implements
 `Application` (the `Manager` it holds, the events it is handed, its work
 as time passes); `run` sets the terminal up and puts it back on any exit
 or panic, takes a signal to end (or the terminal going away) as a key to
@@ -13,7 +13,7 @@ and records each frame's costs in the debug metrics.
 typed, the screen drawn at a size, and `until` the screen shows what a
 test waits for.
 
-Its examples are ctm's (`make examples-list` lists them): `make example
+Its examples are i3tui's (`make examples-list` lists them): `make example
 NAME=gallery` shows every widget (`TAB=<name>` opens on one, and `tests/gallery.rs`
 holds each to a snapshot); `tutorial-1`, `tutorial-2` … build an
 application step by step; `browse`, `tail`, `logs`, `dashboard`,

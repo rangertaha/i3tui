@@ -406,8 +406,8 @@ mod tests {
                     Node::new("README.md", "README.md", false),
                 ],
                 [first] if first == "crates" => vec![
-                    Node::new("ctm", "ctm", true),
-                    Node::new("ctm-widgets", "ctm-widgets", true),
+                    Node::new("i3tui", "i3tui", true),
+                    Node::new("i3tui-widgets", "i3tui-widgets", true),
                 ],
                 _ => vec![Node::new("lib.rs", "lib.rs", false)],
             }
@@ -422,19 +422,19 @@ mod tests {
         miller.step(-1);
         miller.enter();
         miller.step(1);
-        assert_eq!(miller.selected(), ["crates", "ctm-widgets"]);
+        assert_eq!(miller.selected(), ["crates", "i3tui-widgets"]);
         miller.up();
         assert_eq!(miller.selected(), ["crates"]);
         miller.enter();
         assert_eq!(
             miller.selected(),
-            ["crates", "ctm-widgets"],
+            ["crates", "i3tui-widgets"],
             "its cursor kept"
         );
         miller.enter();
         assert_eq!(
             miller.enter(),
-            Some(vec!["crates".into(), "ctm-widgets".into(), "lib.rs".into()])
+            Some(vec!["crates".into(), "i3tui-widgets".into(), "lib.rs".into()])
         );
     }
 
@@ -450,11 +450,11 @@ mod tests {
         let row = |y: u16| -> String { (0..50).map(|x| buf[(x, y)].symbol()).collect() };
         assert!(row(0).starts_with(" crates/"), "{:?}", row(0));
         assert!(
-            row(0).contains(" ctm/") && row(0).contains("lib.rs"),
+            row(0).contains(" i3tui/") && row(0).contains("lib.rs"),
             "{:?}",
             row(0)
         );
-        assert!(row(1).contains("ctm-widgets/"), "{:?}", row(1));
+        assert!(row(1).contains("i3tui-widgets/"), "{:?}", row(1));
         assert!(
             buf[(11, 0)].modifier.contains(Modifier::REVERSED),
             "the cursor here"

@@ -1,4 +1,4 @@
-//! The application ctm runs for: what its components may send it.
+//! The application i3tui runs for: what its components may send it.
 //!
 //! A component asks the application for something of its own with
 //! [`crate::Outcome::Send`], carrying the application's [`App::Msg`]; the

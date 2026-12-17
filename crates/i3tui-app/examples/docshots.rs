@@ -1,10 +1,10 @@
-//! The book's pictures of ctm, as SVG: every widget of the gallery and
+//! The book's pictures of i3tui, as SVG: every widget of the gallery and
 //! the parts of the screen around the panes (the bar, the status line,
 //! the leader, help, the picker, the map, the menu, the command line,
-//! the settings), each drawn by ctm itself at a fixed size and written
-//! to `docs/img/ctm/NAME.svg`.
+//! the settings), each drawn by i3tui itself at a fixed size and written
+//! to `docs/img/i3tui/NAME.svg`.
 //!
-//! `make ctm-shots`, or `cargo run -q -p i3tui-app --example docshots
+//! `make i3tui-shots`, or `cargo run -q -p i3tui-app --example docshots
 //! [NAME...]`. Drawn from the code, with no terminal and no clock of
 //! their own, so they come out the same each time and change only when
 //! the drawing does.
@@ -26,7 +26,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 
-/// A cell's size and the font, as the screenshots of imux have them.
+/// A cell's size and the font, as the docs' screenshots have them.
 const CELL_W: f64 = 8.6;
 const CELL_H: f64 = 18.0;
 const FONT: f64 = 14.2;
@@ -614,7 +614,7 @@ fn keys_table(name: &str) -> Option<String> {
 }
 
 fn main() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/img/ctm");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/img/i3tui");
     if let Err(why) = std::fs::create_dir_all(&root) {
         eprintln!("{}: {why}", root.display());
         std::process::exit(1);
@@ -642,7 +642,7 @@ fn main() {
         let path = root.join(format!("{}.svg", shot.name));
         let drawn = svg(&draw(&shot), &shot.title, shot.alone);
         match std::fs::write(&path, drawn) {
-            Ok(()) => println!("docs/img/ctm/{}.svg", shot.name),
+            Ok(()) => println!("docs/img/i3tui/{}.svg", shot.name),
             Err(why) => eprintln!("{}: {why}", path.display()),
         }
     }

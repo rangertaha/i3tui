@@ -1,4 +1,4 @@
-//! Context channels (FDC3's user channels) as ctm keeps them: the one a
+//! Context channels (FDC3's user channels) as i3tui keeps them: the one a
 //! pane is on, kept with the session; a pane opened from another takes
 //! its channel and settings; an idle pane's lines in its channel's
 //! colour.

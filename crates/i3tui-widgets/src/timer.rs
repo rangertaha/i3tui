@@ -1,5 +1,5 @@
 //! A timer in large seven-segment digits: counting down to zero, or up
-//! like a stopwatch, in ctm's accent on a clear display, as a countdown
+//! like a stopwatch, in i3tui's accent on a clear display, as a countdown
 //! clock on the screen of a thriller.
 //!
 //! [`Timer`] is the model, pure: the time is handed to it. It counts down
@@ -427,7 +427,7 @@ pub struct TimerView<'a> {
 
 impl<'a> TimerView<'a> {
     /// `timer` drawn in `theme` as it is at `now`, in the theme's accent
-    /// (`focused`), as the rest of ctm draws its accents.
+    /// (`focused`), as the rest of i3tui draws its accents.
     #[must_use]
     pub const fn new(timer: &'a Timer, theme: &'a Theme, now: Instant) -> Self {
         Self {
@@ -563,7 +563,7 @@ impl Widget for TimerView<'_> {
     }
 }
 
-/// A timer as a ctm widget: [`TimerView`] as a part of a pane, with its
+/// A timer as a i3tui widget: [`TimerView`] as a part of a pane, with its
 /// keys: Space pauses and resumes, `r` restarts, `+` and `-` add or take
 /// off a minute, `.` shows tenths, `p` the progress bar. The signals that
 /// come due as it is drawn are kept for the application to take
@@ -927,7 +927,7 @@ mod tests {
         assert_eq!(
             buf[(0, 3)].fg,
             theme.focused,
-            "in the digits' colour, ctm's accent"
+            "in the digits' colour, i3tui's accent"
         );
         assert_eq!(row(4).trim(), "left", "the caption under the bar");
         // A stopwatch has no bar: its rows go to the digits.

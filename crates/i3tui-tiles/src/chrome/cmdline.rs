@@ -206,7 +206,7 @@ fn host_completions<A: App>(manager: &Manager<A>, line: &str) -> Vec<Item> {
 /// line is read. A pane's own command, its terminal's description; one
 /// of the config's that runs another listed, `= that` (`noh` is
 /// `= nohl`); a component, what it opens; the host's, what it does; a
-/// command of ctm's, its key.
+/// command of i3tui's, its key.
 fn short_note(item: &Item, listed: &[(Item, Vec<usize>, f64)]) -> String {
     let note = item.note.as_str();
     let note = note.strip_prefix("this pane · ").unwrap_or(note);
@@ -366,14 +366,14 @@ impl<A: App> Overlay<A> for CmdLine {
             manager.remember_command(&typed);
             let typed = typed.as_str();
             // Read as every way of running a line reads it (the pane's,
-            // the host's, ctm's: `Manager::resolve`); a line none takes,
+            // the host's, i3tui's: `Manager::resolve`); a line none takes,
             // or one whose rows the person moved down, is the row picked.
             // A row moved to; after Tab the line is the completion, and
             // `on` the place in Tab's list, not in these rows.
             let picked = self.wild.is_none() && self.on > 0 && self.on < matches.len();
             // A whole line read: run as read, as every way runs it
             // (counted, the host's too), never a fuzzy row in its place
-            // (the pane's `search foo`, ctm's `split v`).
+            // (the pane's `search foo`, i3tui's `split v`).
             if let Some(command) = (!picked)
                 .then(|| manager.resolve(typed))
                 .and_then(Result::ok)

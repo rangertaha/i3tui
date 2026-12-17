@@ -143,7 +143,7 @@ pub enum StateError {
     },
     /// It is of another version of the stored form.
     Version(u32),
-    /// Its tree is not one ctm could have made.
+    /// Its tree is not one i3tui could have made.
     Tree(Invalid),
     /// Its panes are not the tree's panes.
     Panes,
@@ -238,7 +238,7 @@ impl State {
         serde_json::to_string_pretty(self).ok()
     }
 
-    /// Whether the session is one ctm could have stored.
+    /// Whether the session is one i3tui could have stored.
     ///
     /// # Errors
     ///

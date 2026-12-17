@@ -1,4 +1,4 @@
-//! The chrome: what ctm draws that is not a pane.
+//! The chrome: what i3tui draws that is not a pane.
 //!
 //! The bar, the command line with its completions, the which-key panel
 //! of the leader, and the overlays (picker, settings, help, the map).
@@ -130,7 +130,7 @@ pub(crate) trait Overlay<A: App> {
     }
 
     /// The pane it previews, by number, when it shows one (the chooser's
-    /// row on is a pane): ctm draws it just before the overlay draws,
+    /// row on is a pane): i3tui draws it just before the overlay draws,
     /// for the overlay to show (the manager's `shot`).
     fn preview_pane(&mut self) -> Option<u32> {
         None
@@ -282,7 +282,7 @@ pub(crate) fn typing_nav(chord: Chord) -> Option<Nav> {
     NavKeys::default().read(chord, true)
 }
 
-/// A movement a list's key asks for: ctm's navigation, the same in every
+/// A movement a list's key asks for: i3tui's navigation, the same in every
 /// overlay as in every pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Nav {

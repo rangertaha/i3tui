@@ -152,7 +152,7 @@ impl Dialog {
         }
     }
 
-    /// A key into a prompt's line, edited as every line in ctm is
+    /// A key into a prompt's line, edited as every line in i3tui is
     /// ([`i3tui_tiles::LineEdit`]): whether it took it.
     pub fn key(&mut self, chord: i3tui_tiles::Chord) -> bool {
         self.kind == Kind::Prompt && self.text.key(chord)

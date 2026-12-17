@@ -473,7 +473,7 @@ fn a_finder_floats_in_the_middle_its_prompt_below_its_preview_beside() {
 
 #[test]
 fn the_explorer_shows_a_tree_and_offers_a_files_path_to_insert() {
-    let root = std::env::temp_dir().join(format!("ctm-explorer-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("i3tui-explorer-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("src/core")).unwrap_or_else(|err| panic!("{err}"));
     for file in [

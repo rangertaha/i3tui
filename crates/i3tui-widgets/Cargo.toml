@@ -1,6 +1,6 @@
 [package]
 name = "i3tui-widgets"
-description = "Widgets for ctm, an i3-style tiling framework for terminal interfaces: lists, forms, text, trees, logs, charts, a file browser, feedback and more, drawn in ctm's theme"
+description = "Widgets for i3tui, a framework for responsive terminal interfaces: lists, forms, text, trees, logs, charts, a file browser, feedback and more, drawn in i3tui's theme"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

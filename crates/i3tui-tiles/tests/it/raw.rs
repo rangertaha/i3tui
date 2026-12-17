@@ -60,7 +60,7 @@ impl Component for Raw {
     fn commands(&self) -> Vec<(String, String)> {
         vec![
             ("zap <n>".to_owned(), "zaps n".to_owned()),
-            ("split".to_owned(), "never run: ctm's split is".to_owned()),
+            ("split".to_owned(), "never run: i3tui's split is".to_owned()),
         ]
     }
 
@@ -302,11 +302,11 @@ fn command_types_nothing_into_it_and_input_hands_it_every_key_but_mod_s() {
     press(&mut m, "Escape");
     assert_eq!(m.message(), None, "Esc says no miss");
     assert!(seen.borrow().keys.is_empty(), "{:?}", seen.borrow().keys);
-    // INPUT: ctm's own plain keys (`:`, Space, `?`, Esc) are the pane's.
+    // INPUT: i3tui's own plain keys (`:`, Space, `?`, Esc) are the pane's.
     press(&mut m, "i colon space question Escape ctrl+c Up");
     assert_eq!(seen.borrow().keys.len(), 6, "{:?}", seen.borrow().keys);
     assert!(!m.overlay_open(), "no command line, leader or help opened");
-    // A `$mod` key is ctm's still: back to COMMAND, a split and a pane.
+    // A `$mod` key is i3tui's still: back to COMMAND, a split and a pane.
     press(&mut m, "$mod+Escape s Return");
     assert_eq!(m.tree().panes().len(), 2);
     assert_eq!(seen.borrow().keys.len(), 6);
@@ -385,7 +385,7 @@ fn the_status_line_says_input_the_idle_command_line_is_empty_and_the_mouse_is_th
     m.update(Event::Mouse(click(KeyModifiers::NONE)));
     let mice = seen.borrow().mice.clone();
     assert_eq!(mice.len(), 1, "{mice:?}");
-    // Shift keeps the mouse ctm's.
+    // Shift keeps the mouse i3tui's.
     m.update(Event::Mouse(click(KeyModifiers::SHIFT)));
     assert_eq!(seen.borrow().mice.len(), 1);
 }
@@ -439,7 +439,7 @@ fn the_command_line_runs_the_focused_pane_s_own_commands_after_ctm_s() {
     press(&mut m, "Return");
     assert!(m.command("zap 3").is_ok());
     assert_eq!(seen.borrow().lines, ["zap 3"]);
-    // A name of ctm's is ctm's: the pane is split, not handed `split`.
+    // A name of i3tui's is i3tui's: the pane is split, not handed `split`.
     assert!(m.command("split v").is_ok());
     assert_eq!(seen.borrow().lines, ["zap 3"]);
     // One neither knows is refused.
@@ -448,7 +448,7 @@ fn the_command_line_runs_the_focused_pane_s_own_commands_after_ctm_s() {
     // first fuzzy row in its place.
     press(&mut m, "colon z a p space 4 Return");
     assert_eq!(seen.borrow().lines, ["zap 3", "zap 4"], "{:?}", m.message());
-    // A name ctm takes is never offered or run as the pane's.
+    // A name i3tui takes is never offered or run as the pane's.
     press(&mut m, "colon s p l i t Return");
     assert_eq!(seen.borrow().lines, ["zap 3", "zap 4"]);
 }

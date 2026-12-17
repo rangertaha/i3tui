@@ -13,7 +13,7 @@ use ratatui::style::{Color, Modifier, Style};
 
 use crate::config::{Config, Lines, Rgb, Role};
 
-/// The colours ctm draws with.
+/// The colours i3tui draws with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     /// The border and title of the focused pane, and what is selected.

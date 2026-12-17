@@ -1,4 +1,4 @@
-//! A system dashboard, a small app on ctm-app: this machine's CPU over
+//! A system dashboard, a small app on i3tui-app: this machine's CPU over
 //! the last two minutes, memory, swap and disks as gauges, the network's
 //! rates, and the busiest processes, read once a second from `/proc`
 //! (Linux) and `df`.

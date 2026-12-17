@@ -1,4 +1,4 @@
-//! ctm-app: the runner of an application built on ctm.
+//! i3tui-app: the runner of an application built on i3tui.
 //!
 //! An application is what [`Application`] says: a [`i3tui_tiles::Manager`] it
 //! holds, the events it is handed, the work it does as time passes, what

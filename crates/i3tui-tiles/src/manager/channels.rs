@@ -1,7 +1,7 @@
-//! Context channels (FDC3's user channels) as ctm sees them: which a
+//! Context channels (FDC3's user channels) as i3tui sees them: which a
 //! pane is on, kept with the session, and each channel's colour, drawn
 //! on its panes' idle borders. The channels themselves (names,
-//! descriptions, what was broadcast) are the host's: it hands ctm their
+//! descriptions, what was broadcast) are the host's: it hands i3tui their
 //! looks ([`Manager::set_channels`]) and takes what changed
 //! ([`Manager::take_channel_changes`]).
 //!
@@ -15,7 +15,7 @@ use crate::tree::PaneId;
 
 use super::Manager;
 
-/// The most channels ctm keeps the looks of: a list looked through per
+/// The most channels i3tui keeps the looks of: a list looked through per
 /// pane drawn stays short.
 pub const MOST_CHANNELS: usize = crate::config::MOST_CHANNELS;
 
@@ -89,7 +89,7 @@ impl<A: App> Manager<A> {
         std::mem::take(&mut self.channel_changes)
     }
 
-    /// The colour of the channel pane `id` is on, if it is on one ctm
+    /// The colour of the channel pane `id` is on, if it is on one i3tui
     /// has the look of: no allocation, one look in a short list.
     #[must_use]
     pub(crate) fn channel_colour(&self, id: PaneId) -> Option<Rgb> {

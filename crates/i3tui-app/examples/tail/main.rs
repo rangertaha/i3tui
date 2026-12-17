@@ -1,4 +1,4 @@
-//! A log tailer, a small app on ctm-app: files followed as they grow, a
+//! A log tailer, a small app on i3tui-app: files followed as they grow, a
 //! pane each, their lines by level, filtered, up to a million each.
 //!
 //! `make example NAME=tail FILES="/var/log/syslog app.log"`; with none, a demo
@@ -91,7 +91,7 @@ fn follow(path: PathBuf, inbox: Inbox) {
 
 /// Writes a demo log as it runs, a line every few tenths of a second.
 fn demo_log() -> PathBuf {
-    let path = std::env::temp_dir().join(format!("ctm-tail-demo-{}.log", std::process::id()));
+    let path = std::env::temp_dir().join(format!("i3tui-tail-demo-{}.log", std::process::id()));
     let writing = path.clone();
     std::thread::spawn(move || {
         use std::io::Write as _;

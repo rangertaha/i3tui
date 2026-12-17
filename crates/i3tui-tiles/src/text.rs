@@ -1,9 +1,9 @@
 //! Text in cells: how wide it is, cutting it to fit, and writing it
 //! where the screen is. [`width`] and [`fit`] are a host's too, so a
-//! component cuts a title or a cell the way ctm cuts its own.
+//! component cuts a title or a cell the way i3tui cuts its own.
 //!
 //! ratatui's buffer panics when written outside its area, and a terminal
-//! can be any size, one cell included. Everything ctm draws goes through
+//! can be any size, one cell included. Everything i3tui draws goes through
 //! `put`, `put_line` and `clear`, which write only what falls on
 //! the screen.
 

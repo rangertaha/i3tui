@@ -119,7 +119,7 @@ pub fn save_text(path: &Path, text: &str) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         #[expect(
             clippy::disallowed_methods,
-            reason = "ctm takes no kernel; imux gives it a folder made private (paths::state_dir)"
+            reason = "i3tui takes no kernel; a host gives it a folder made private (paths::state_dir)"
         )]
         fs::create_dir_all(folder)?;
     }
@@ -141,14 +141,14 @@ fn write_part(part: &Path, text: &str) -> io::Result<()> {
     // lines), whole on the disk before it takes the name.
     #[expect(
         clippy::disallowed_methods,
-        reason = "ctm takes no kernel: the layout made private here, as dirs::private_file makes one"
+        reason = "i3tui takes no kernel: the layout made private here, as dirs::private_file makes one"
     )]
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     #[expect(
         clippy::disallowed_methods,
-        reason = "ctm takes no kernel: 0600, the mode dirs::private_file picks"
+        reason = "i3tui takes no kernel: 0600, the mode dirs::private_file picks"
     )]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options.open(part)?;

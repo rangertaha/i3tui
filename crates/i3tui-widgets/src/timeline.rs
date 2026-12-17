@@ -11,7 +11,7 @@
 //!
 //! [`Timeline`] is the model: pure, its times Unix seconds, tested
 //! without a terminal or a clock. [`Timeline::layout`] places it in an
-//! area; [`TimelineView`] draws it in ctm's theme.
+//! area; [`TimelineView`] draws it in i3tui's theme.
 //!
 //! The axis is laid bucket by bucket from the one at the top: a bucket
 //! is as tall as the tallest card starting in it (one line when it has
@@ -685,7 +685,7 @@ impl Timeline {
     }
 }
 
-/// A [`Timeline`] drawn in ctm's theme: the gutter, its arrows, labels and
+/// A [`Timeline`] drawn in i3tui's theme: the gutter, its arrows, labels and
 /// axis line, then the cards, the cursor's in the accent.
 #[derive(Debug, Clone, Copy)]
 pub struct TimelineView<'a> {

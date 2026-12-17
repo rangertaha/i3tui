@@ -1,4 +1,4 @@
-//! The gallery's parts: every widget of ctm-widgets as a pane, on fixed
+//! The gallery's parts: every widget of i3tui-widgets as a pane, on fixed
 //! sample data (so a snapshot of each stays the same), and the order of
 //! its tabs.
 
@@ -80,8 +80,8 @@ impl TreeSource for Project {
                 Node::new("README.md", "README.md", false),
             ],
             1 if path[0] == "crates" => vec![
-                Node::new("ctm", "ctm", true),
-                Node::new("ctm-widgets", "ctm-widgets", true),
+                Node::new("i3tui", "i3tui", true),
+                Node::new("i3tui-widgets", "i3tui-widgets", true),
             ],
             1 => vec![Node::new("spec.md", "spec.md", false)],
             _ => vec![
@@ -321,7 +321,7 @@ fn views(name: &str) -> Option<Box<dyn Component>> {
             name,
             Box::new(ReaderWidget::new(
                 Document::markdown(
-                    "# The gallery\n\nEvery widget of *ctm-widgets*, a tab each.\n\n- `Tab` the next part\n- `/` searches\n",
+                    "# The gallery\n\nEvery widget of *i3tui-widgets*, a tab each.\n\n- `Tab` the next part\n- `/` searches\n",
                 ),
                 theme,
             )),

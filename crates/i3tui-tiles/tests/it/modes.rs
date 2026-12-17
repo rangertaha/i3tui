@@ -44,7 +44,7 @@ fn a_mode_shows_in_the_border_s_line_its_title_and_the_bar() {
 fn a_mode_taking_text_takes_the_keys_ctm_would() {
     let mut m = manager();
     press(&mut m, "$mod+Return i i");
-    // `:`, Space and `?` open ctm's command line, leader and help in
+    // `:`, Space and `?` open i3tui's command line, leader and help in
     // NORMAL; in INPUT they are typed.
     press(&mut m, ": ? Space q");
     assert!(!m.overlay_open(), "nothing opened");

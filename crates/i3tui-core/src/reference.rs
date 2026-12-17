@@ -71,7 +71,7 @@ fn settings() -> String {
         // A default that is the system's is said so, the same on every
         // system the page is made on.
         let default = match setting.name {
-            "os" => "the system imux runs on".to_owned(),
+            "os" => "the system the app runs on".to_owned(),
             "glyphs" => "`unicode`; `basic` on `win`".to_owned(),
             _ => format!("`{}`", cell(&setting.value)),
         };
@@ -123,9 +123,9 @@ fn command_row(doc: &str) -> Option<(String, String)> {
 fn commands() -> String {
     let mut out = String::from(
         "# Commands\n\n\
-         Every command of imux's own: typed after `:` on the command line,\n\
+         Every command of i3tui's own: typed after `:` on the command line,\n\
          bound to a key (`bindsym $mod+f fullscreen toggle`), chained with\n\
-         `;`, or sent from outside (`imux cmd …`). Scripts and extensions add\n\
+         `;`, or sent from outside through the host. Scripts and extensions add\n\
          their own, listed by `:` and Tab. How the command line works is in\n\
          [the bar](../guide/bar.md).\n\n\
          <!-- Made from the code (enum Command's docs): BLESS=1 cargo test -p i3tui-core reference -->\n\n\
@@ -158,7 +158,7 @@ mod tests {
     fn the_reference_commands_page_is_the_code_s() {
         let made = commands();
         check("commands.md", &made);
-        // Every command word of ctm's is on it, or is vim's name for one.
+        // Every command word of i3tui's is on it, or is vim's name for one.
         let missing: Vec<&str> = crate::command::WORDS
             .iter()
             .copied()

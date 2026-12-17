@@ -3,7 +3,7 @@
 //! week ranks below one used a lot this hour, as zoxide ranks folders),
 //! with the plain counts beside it.
 //!
-//! ctm keeps one for each pane (a visit, the time focused, the keys
+//! i3tui keeps one for each pane (a visit, the time focused, the keys
 //! typed into it), each key chord pressed and each command run: what
 //! ranks the panes for `rank more|less`, orders the pane search, tints
 //! the titles, paces the drawing and feeds `focus predicted`, and what

@@ -886,7 +886,7 @@ fn a_host_command_that_takes_text_takes_the_rest_of_the_line() {
         Ok(vec![Effect::Host("say ok; q".to_owned()), Effect::Save])
     );
     assert_eq!(m.tree().panes().len(), 2, "no pane closed");
-    // After a command of ctm's, it still takes all that follows it.
+    // After a command of i3tui's, it still takes all that follows it.
     let effects = m.command("split v; say a; b").unwrap_or_default();
     assert!(
         effects.contains(&Effect::Host("say a; b".to_owned())),

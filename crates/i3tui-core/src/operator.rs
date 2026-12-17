@@ -1,7 +1,7 @@
 //! The operator: how the person at the keyboard works, to show them where
 //! time goes and to predict what they do next.
 //!
-//! Every action a person takes in imux counts, and how they took it: a
+//! Every action a person takes in an app counts, and how they took it: a
 //! key, the mouse, the menu, the command line (the line as typed), a
 //! finder. What is typed into a program (a terminal in INPUT) is never
 //! seen here. From the actions:

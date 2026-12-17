@@ -135,7 +135,7 @@ pub(crate) fn of(dir: &Path) -> Option<Git> {
     if stale && !entry.counting {
         entry.counting = true;
         let spawned = std::thread::Builder::new()
-            .name("ctm-git".to_owned())
+            .name("i3tui-git".to_owned())
             .spawn(move || {
                 let counts = count(&top);
                 let asked = stub.then(|| asked_branch(&top)).flatten();
@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn head_names_its_branch_or_its_commit() {
-        let dir = std::env::temp_dir().join(format!("ctm-git-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("i3tui-git-{}", std::process::id()));
         std::fs::create_dir_all(&dir).ok();
         std::fs::write(dir.join("HEAD"), "ref: refs/heads/main\n").ok();
         assert_eq!(branch(&dir).as_deref(), Some("main"));

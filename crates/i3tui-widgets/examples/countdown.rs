@@ -3,7 +3,7 @@
 //! From `COUNTDOWN` seconds (60 if not set): `COUNTDOWN=90 make
 //! example-countdown`. Space pauses, r restarts, + and - add or take off
 //! a minute, u counts up instead, . shows tenths, p the progress bar under
-//! the digits, q quits. Until ctm-app's runner lands, it drives the
+//! the digits, q quits. Until i3tui-app's runner lands, it drives the
 //! terminal itself with ratatui.
 #![allow(
     clippy::disallowed_methods,

@@ -1,6 +1,6 @@
 [package]
 name = "i3tui-data"
-description = "Live data for ctm, an i3-style tiling framework for terminal interfaces: feeds paced as their panes are seen, on tokio"
+description = "Live data for i3tui, a framework for responsive terminal interfaces: feeds paced as their panes are seen, on tokio"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

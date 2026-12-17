@@ -1,7 +1,7 @@
-//! The boundary between ctm and its host: the [`Component`].
+//! The boundary between i3tui and its host: the [`Component`].
 //!
-//! ctm places panes; what a pane shows is a component the host registers
-//! ([`Components`]). ctm asks a component for its title, hands it the
+//! i3tui places panes; what a pane shows is a component the host registers
+//! ([`Components`]). i3tui asks a component for its title, hands it the
 //! area to draw in, reads the keys that are not a tree command's through
 //! the modes it declares ([`Component::keymaps`]) and hands it the
 //! actions they name ([`Component::act`]), and keeps what it saves with
@@ -18,12 +18,12 @@ use crate::keymap::{Act, Keymaps};
 use crate::model::{LevelStats, PREDICT, Table};
 use crate::tree::PaneId;
 
-/// The name of the one component ctm ships: the model's figures, which
+/// The name of the one component i3tui ships: the model's figures, which
 /// the `stats` command opens in a floating pane. A host's registry does
 /// not offer it.
 pub const STATS: &str = "stats";
 
-/// The name ctm's own metrics component is made by: the `metrics`
+/// The name i3tui's own metrics component is made by: the `metrics`
 /// command opens it floating, and debug builds record while it is open.
 pub const METRICS: &str = "metrics";
 
@@ -33,7 +33,7 @@ pub enum Outcome<A: App = NoApp> {
     Handled,
     /// The key means nothing to it.
     Ignored,
-    /// It asks for one of ctm's commands to be run.
+    /// It asks for one of i3tui's commands to be run.
     Run(crate::Command),
     /// It asks for `text` to be put on the system clipboard
     /// ([`crate::Effect::Copy`]).
@@ -58,7 +58,7 @@ pub enum Outcome<A: App = NoApp> {
     /// It asks the application for something of its own, typed
     /// ([`crate::Effect::Send`]).
     Send(A::Msg),
-    /// It asks for a chooser over `source`: ctm draws it, takes its keys,
+    /// It asks for a chooser over `source`: i3tui draws it, takes its keys,
     /// and runs the command a pick comes to.
     Choose(Box<dyn ChooserSource<A>>),
     /// It asks to show `group`, of `key` (a row), beside its pane: one of
@@ -153,7 +153,7 @@ impl Panes {
 /// What is under a component's cursor, as the host knows things: its
 /// kind (`entity`, `story`, `topic`), its key and its name. Actions on
 /// it (open, target, copy) are the host's, the same whichever component
-/// it is under; ctm asks for it to say what is focused and, later, for
+/// it is under; i3tui asks for it to say what is focused and, later, for
 /// the mouse and a menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subject {
@@ -174,7 +174,7 @@ pub struct MenuEntry {
     /// Its key, as shown.
     pub key: String,
     /// The action it runs: the component's own, or, after a `:`, one of
-    /// ctm's commands as the command line takes it (`:host detach`), its
+    /// i3tui's commands as the command line takes it (`:host detach`), its
     /// key then the one bound to it when `key` is empty.
     pub action: String,
 }
@@ -393,7 +393,7 @@ impl PaneCtx<'_> {
         self.mode
     }
 
-    /// Puts the pane in mode `mode`, one of the component's: ctm shows
+    /// Puts the pane in mode `mode`, one of the component's: i3tui shows
     /// it, and reads the next keys through its map.
     pub fn set_mode(&mut self, mode: &str) {
         mode.clone_into(self.mode);
@@ -406,7 +406,7 @@ impl PaneCtx<'_> {
 
     /// Says why the command it runs failed (`no key C-1`): shown as
     /// [`Self::say`] shows it, and the command fails with it, as one of
-    /// ctm's would (a call, `imux pane`, gets the error, not success).
+    /// i3tui's would (a call, `imux pane`, gets the error, not success).
     pub fn fail(&mut self, why: impl Into<String>) {
         let why = why.into();
         *self.message = Some(why.clone());
@@ -461,7 +461,7 @@ pub trait Component<A: App = NoApp> {
         None
     }
 
-    /// Its modes and their keys, the first mode its default: what ctm
+    /// Its modes and their keys, the first mode its default: what i3tui
     /// reads the keys through, shows, and lists in help. None for a pane
     /// that takes no keys.
     fn keymaps(&self) -> Keymaps {
@@ -483,7 +483,7 @@ pub trait Component<A: App = NoApp> {
     }
 
     /// What it says about itself (its rows, whether it is live, a
-    /// search's matches): a status bar ctm draws on the last line of its
+    /// search's matches): a status bar i3tui draws on the last line of its
     /// pane while the pane has the focus, and nowhere else. None by
     /// default: no bar.
     fn status(&self) -> Option<String> {
@@ -510,7 +510,7 @@ pub trait Component<A: App = NoApp> {
 
     /// How many times what runs in it failed since it opened (a shell's
     /// commands that exited non-zero, a program that did): a count that
-    /// only grows. ctm weighs the tree by it from where the person last
+    /// only grows. i3tui weighs the tree by it from where the person last
     /// cleared the pane (`errors clear`), and colours the containers and
     /// the workspace holding it. 0 by default.
     fn failures(&self) -> u64 {
@@ -518,7 +518,7 @@ pub trait Component<A: App = NoApp> {
     }
 
     /// How many lines matching the watch (`:/ ERROR`, [`Self::watch`])
-    /// it has shown since it opened: a count that only grows. ctm weighs
+    /// it has shown since it opened: a count that only grows. i3tui weighs
     /// the tree by it as by failures, from when the pane was last seen
     /// (focused) or cleared. 0 by default.
     fn matches(&self) -> u64 {
@@ -559,7 +559,7 @@ pub trait Component<A: App = NoApp> {
     }
 
     /// The selection, given up to a pane of its own: the move keys ask it
-    /// first, and with one, ctm opens the component it names, made from
+    /// first, and with one, i3tui opens the component it names, made from
     /// what it gives, toward the move's side, instead of moving the pane
     /// (a pop-out). None, the move moves, by default.
     fn take_selection(&mut self) -> Option<(String, serde_json::Value)> {
@@ -666,14 +666,14 @@ pub trait Component<A: App = NoApp> {
         false
     }
 
-    /// The smallest inside its pane can be, width by height: ctm never
+    /// The smallest inside its pane can be, width by height: i3tui never
     /// gives it less, and refuses a resize or a new pane that would. One
     /// cell by one line by default.
     fn min_size(&self) -> (u16, u16) {
         (1, 1)
     }
 
-    /// The pane lost the focus: ctm has put it back in its default mode.
+    /// The pane lost the focus: i3tui has put it back in its default mode.
     /// A component keeps what it needs to resume (an edit's draft).
     fn focus_lost(&mut self) {}
 
@@ -692,7 +692,7 @@ pub trait Component<A: App = NoApp> {
 
     /// How many columns at the left of `area` it draws as its own (line
     /// numbers), not its program's, drawn in `view`: a mouse there is
-    /// ctm's, and a mouse past them reaches [`Component::mouse`] from
+    /// i3tui's, and a mouse past them reaches [`Component::mouse`] from
     /// its first column. A function of what it is handed, never of its
     /// last draw: a pane shown in two views has a margin in each. None
     /// by default.
@@ -720,7 +720,7 @@ pub trait Component<A: App = NoApp> {
         Outcome::Ignored
     }
 
-    /// The button let go after a press in its pane that ctm kept for
+    /// The button let go after a press in its pane that i3tui kept for
     /// picking (a drag's end, or a click's): where a component that copies
     /// what was dragged over copies it. Ignored by default.
     fn released(&mut self, pane: &mut PaneCtx<'_>) -> Outcome<A> {
@@ -739,7 +739,7 @@ pub trait Component<A: App = NoApp> {
     /// Its own commands, offered and run by the command line (`:`) while
     /// its pane has the focus, and by its pane's box (`pane-cmdline`):
     /// each its usage (`sort <field> [desc]`, the first word its name)
-    /// and what it does. A command of ctm's of the same name is ctm's.
+    /// and what it does. A command of i3tui's of the same name is i3tui's.
     /// None by default.
     fn commands(&self) -> Vec<(String, String)> {
         Vec::new()
@@ -761,7 +761,7 @@ pub trait Component<A: App = NoApp> {
     }
 
     /// Runs `line`, typed in its pane's command box. `Ignored` for a line
-    /// it does not know, which ctm says.
+    /// it does not know, which i3tui says.
     fn run(&mut self, line: &str, pane: &mut PaneCtx<'_>) -> Outcome<A> {
         let _ = (line, pane);
         Outcome::Ignored
@@ -781,7 +781,7 @@ pub trait Component<A: App = NoApp> {
     }
 
     /// Whether it takes every key as it is pressed, in the mode it is in
-    /// now (a terminal): ctm then hands it each key that is not a `$mod`
+    /// now (a terminal): i3tui then hands it each key that is not a `$mod`
     /// key ([`Component::key`]) before its own plain keys (`:`, Space,
     /// `?`, Esc) and before the mode's keymap. False by default.
     fn raw_keys(&self) -> bool {
@@ -839,9 +839,9 @@ pub trait Component<A: App = NoApp> {
     }
 
     /// Takes `mouse` inside its focused pane, its column and row from the
-    /// pane's inside top-left, before ctm: whether it took it (a terminal
+    /// pane's inside top-left, before i3tui: whether it took it (a terminal
     /// whose program asked for the mouse). Not asked with Shift held,
-    /// which keeps the mouse ctm's. False by default.
+    /// which keeps the mouse i3tui's. False by default.
     fn mouse(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> bool {
         let _ = mouse;
         false
@@ -874,7 +874,7 @@ pub trait Component<A: App = NoApp> {
         None
     }
 
-    /// Whether what it shows has ended (its process exited): ctm closes
+    /// Whether what it shows has ended (its process exited): i3tui closes
     /// its pane at the next [`crate::Manager::reap`]. False by default.
     fn ended(&self) -> bool {
         false
@@ -909,7 +909,7 @@ pub trait Component<A: App = NoApp> {
 }
 
 /// One tab of the picker after Open: a group of the host's components,
-/// or ctm's own commands, where the host puts them.
+/// or i3tui's own commands, where the host puts them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Group {
     /// Components, to open in a new pane.
@@ -919,7 +919,7 @@ pub enum Group {
         /// The components in it, by name, in the order shown.
         names: Vec<String>,
     },
-    /// The commands of ctm itself, to run. Last when the host leaves it out.
+    /// The commands of i3tui itself, to run. Last when the host leaves it out.
     Commands,
 }
 
@@ -956,7 +956,7 @@ pub trait Components<A: App = NoApp> {
     fn names(&self) -> Vec<String>;
 
     /// The picker's tabs after Open, in order: the components in groups,
-    /// and ctm's commands where the host puts them (last, when left
+    /// and i3tui's commands where the host puts them (last, when left
     /// out). One group, `Launch`, of every component, then the commands,
     /// unless the host says otherwise. A component in no group is in
     /// none of the picker's tabs.
@@ -1009,13 +1009,13 @@ pub trait Components<A: App = NoApp> {
     }
 
     /// The host's commands that take text (`msg NAME TEXT`, `note
-    /// TITLE`): each takes the rest of its line, `;`s and all, as ctm's
+    /// TITLE`): each takes the rest of its line, `;`s and all, as i3tui's
     /// own `notify` does; any other command ends at a `;` (i3's chain).
     fn text_commands(&self) -> Vec<String> {
         Vec::new()
     }
 
-    /// Whether host command `line` leaves the session as ctm's `exit`
+    /// Whether host command `line` leaves the session as i3tui's `exit`
     /// does (imux's `detach`): its key is the way out of any overlay.
     fn leaves(&self, line: &str) -> bool {
         let _ = line;
@@ -1023,7 +1023,7 @@ pub trait Components<A: App = NoApp> {
     }
 
     /// The text of status-line segment `name`, one the config names that
-    /// is none of ctm's (`statusline mode clock | position`), for `pane`:
+    /// is none of i3tui's (`statusline mode clock | position`), for `pane`:
     /// what a host or its plugins show there. None by default: nothing.
     fn segment(&self, name: &str, pane: &SegmentPane<'_>) -> Option<String> {
         let _ = (name, pane);

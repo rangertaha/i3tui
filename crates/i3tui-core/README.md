@@ -1,13 +1,13 @@
-# ctm-core
+# i3tui-core
 
-The pure core of [ctm](https://github.com/rangertaha/imux/tree/main/crates/ctm), an i3-style tiling framework for terminal
+The pure core of [i3tui](https://github.com/rangertaha/i3tui), a framework for responsive terminal
 interfaces: the tree of workspaces, containers and panes and the commands
 that change it, keys and keymaps read with vim's grammar, the config in
 i3's grammar, and a model of what follows what.
 
 It depends on `serde` and `slotmap` only: no terminal, no runtime. Every
 change of state is a function, tested without a screen. Most applications
-use it through the `ctm` crate, which re-exports its modules and adds the
+use it through the `i3tui` crate, which re-exports its modules and adds the
 terminal, the chrome and the `Component` trait.
 
 ```rust

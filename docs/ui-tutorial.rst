@@ -3,7 +3,7 @@ Making a UI, step by step
 
 .. note::
 
-   This page builds a small application on the ctm crates, a step at a
+   This page builds a small application on the i3tui crates, a step at a
    time. Each step is an example that builds and runs:
    ``make example NAME=tutorial-1`` to ``make example NAME=tutorial-8``.
    The code here is copied from those files, and a test
@@ -22,18 +22,18 @@ What you build on
 
    * - Crate
      - What a UI takes from it
-   * - ``ctm-core``
+   * - ``i3tui-core``
      - The tree of panes, commands, keymaps, the config: no drawing.
-   * - ``ctm``
+   * - ``i3tui``
      - The ``Manager`` an application holds, the ``Component`` trait a
        pane implements, the ``Components`` registry, the theme, and
        the chrome it draws (the bar, borders, help, command lines).
-   * - ``ctm-widgets``
+   * - ``i3tui-widgets``
      - Ready-made widgets (a list, a form, text, charts, a tree …) and
        ``WidgetPane``, which makes any of them a pane.
-   * - ``ctm-data``
+   * - ``i3tui-data``
      - Live data: sources, feeds, and the ``Waker`` that wakes the loop.
-   * - ``ctm-app``
+   * - ``i3tui-app``
      - The runner: ``i3tui_app::run`` owns the terminal and the loop, and
        drives an ``Application``.
 
@@ -50,7 +50,7 @@ Step 1: one pane that draws text
          Manager::update; a frame calls Hello::render.
 
 A pane's content is a **component**: a title, and ``render``, which
-draws into the inside of the pane. ctm draws the border and the title.
+draws into the inside of the pane. i3tui draws the border and the title.
 
 .. from: crates/i3tui-app/examples/tutorial-1.rs#component
 
@@ -64,7 +64,7 @@ draws into the inside of the pane. ctm draws the border and the title.
            Cow::Borrowed("hello")
        }
 
-       /// `area` is the inside of the pane: its border is ctm's to draw.
+       /// `area` is the inside of the pane: its border is i3tui's to draw.
        fn render(&mut self, area: Rect, buf: &mut Buffer, _: &PaneView<'_>) {
            let room = usize::from(area.width.saturating_sub(1));
            buf.set_stringn(
@@ -291,7 +291,7 @@ pane opens beside the focused one; after ``split v``, under it.
        }
    }
 
-``$mod+h`` / ``$mod+j`` / ``$mod+k`` / ``$mod+l`` move the focus; ctm keeps
+``$mod+h`` / ``$mod+j`` / ``$mod+k`` / ``$mod+l`` move the focus; i3tui keeps
 those keys, and the bar says where the focus is
 (``ws 1 split h › split v › Hello 3``). The focused pane's border is
 heavy, and ``pane.focused`` tells the component.
@@ -305,10 +305,10 @@ Step 3: keys of its own
          returns Outcome::Handled; the pane is drawn again.
 
 A component lists its keys by **mode**: each key names an action and
-says what it does, which the help (``?``) shows. ctm reads the keys,
+says what it does, which the help (``?``) shows. i3tui reads the keys,
 a count typed before them included, into an ``Act``, and hands it to
 the focused pane's ``act``. ``Outcome::Handled`` says it took it, and
-the pane is drawn again; ``Ignored`` lets ctm try its own keys.
+the pane is drawn again; ``Ignored`` lets i3tui try its own keys.
 ``pane.say`` puts a word on the pane's line.
 
 .. from: crates/i3tui-app/examples/tutorial-3.rs#counter
@@ -369,11 +369,11 @@ Step 4: a widget in a pane
 --------------------------
 
 .. image:: img/tutorial-4.svg
-   :alt: Step 4: a WidgetPane holding ctm-widgets' List sits under the
+   :alt: Step 4: a WidgetPane holding i3tui-widgets' List sits under the
          counter; the keys j k h l s go to the list's own keymaps, and
          its ListModel sorts.
 
-ctm-widgets has the parts a UI is usually made of: a list, a form, a
+i3tui-widgets has the parts a UI is usually made of: a list, a form, a
 text area, choices, date pickers, a tree, a log viewer, charts. A
 **widget** draws and takes keys as a component does; ``WidgetPane``
 makes it a pane, its keys and its help with it.
@@ -382,7 +382,7 @@ makes it a pane, its keys and its help with it.
 
 .. code-block:: rust
 
-   /// A list of people: ctm-widgets' `List` over a model of rows.
+   /// A list of people: i3tui-widgets' `List` over a model of rows.
    fn people() -> WidgetPane<List> {
        let headings = vec!["name".to_owned(), "born".to_owned()];
        let mut model = ListModel::new(headings);
@@ -417,7 +417,7 @@ Step 5: live data
          the bars.
 
 The loop sleeps until something happens. Work done elsewhere (a
-thread, a feed reading a service) wakes it through ctm-data's
+thread, a feed reading a service) wakes it through i3tui-data's
 **Waker**, and the pane that has more to show says so with ``stale``:
 
 .. from: crates/i3tui-app/examples/tutorial-5.rs#data
@@ -520,7 +520,7 @@ Step 6: commands
          Tutorial::event puts a notice over the bar.
 
 A pane may have **commands of its own**: the command line (``:``)
-offers and runs them while the pane has the focus, beside ctm's and the
+offers and runs them while the pane has the focus, beside i3tui's and the
 application's; ``:pane-cmdline`` opens the pane's own box, which offers
 only them and completes their arguments.
 
@@ -550,8 +550,8 @@ only them and completes their arguments.
    }
 
 The **application's** commands are typed on the global command line,
-``Space :``, beside ctm's own (``q``, ``split v``, ``open people``).
-The registry names them, and ctm hands a line back as
+``Space :``, beside i3tui's own (``q``, ``split v``, ``open people``).
+The registry names them, and i3tui hands a line back as
 ``Effect::Host``:
 
 .. from: crates/i3tui-app/examples/tutorial-6.rs
@@ -559,7 +559,7 @@ The registry names them, and ctm hands a line back as
 .. code-block:: rust
 
    /// The application's own commands, typed on the global command line:
-   /// ctm hands them back as `Effect::Host`.
+   /// i3tui hands them back as `Effect::Host`.
    fn commands(&self) -> Vec<String> {
        vec!["greet".to_owned()]
    }
@@ -587,14 +587,14 @@ Step 7: workspaces, tabs, and the session
          Manager::restore make the counter again by Parts::create.
 
 A second **workspace** (``$mod+2``, back with ``$mod+1``) holds two
-panes as **tabs** (``layout tabbed``). ctm keeps the layout; a
+panes as **tabs** (``layout tabbed``). i3tui keeps the layout; a
 component keeps its own state with ``save``:
 
 .. from: crates/i3tui-app/examples/tutorial-7.rs#save
 
 .. code-block:: rust
 
-   /// What it keeps: the layout is ctm's to keep, the count its own.
+   /// What it keeps: the layout is i3tui's to keep, the count its own.
    fn save(&self) -> serde_json::Value {
        serde_json::json!({ "count": self.count })
    }

@@ -227,7 +227,7 @@ pub(crate) enum Target {
 }
 
 /// One tab of the picker after Open, as the host orders them: a group
-/// of its components, or ctm's commands.
+/// of its components, or i3tui's commands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ComponentGroup {
     /// A group of components.
@@ -239,7 +239,7 @@ pub(crate) enum ComponentGroup {
         /// Its components.
         members: Vec<ComponentEntry>,
     },
-    /// The commands of ctm itself.
+    /// The commands of i3tui itself.
     Commands,
 }
 
@@ -311,7 +311,7 @@ where
 /// A pane's own keys and commands, each with what it runs.
 pub(crate) type PaneOwns = (Vec<(Chord, Command)>, Vec<(String, Command)>);
 
-/// A pane: its component, and what ctm keeps of it.
+/// A pane: its component, and what i3tui keeps of it.
 pub(crate) struct Pane<A: App = NoApp> {
     /// The name its component is registered under.
     pub(crate) component: String,
@@ -433,7 +433,7 @@ impl<A: App> Pane<A> {
         )
     }
 
-    /// Its keymaps, made whole: the component's, ctm's own in every pane
+    /// Its keymaps, made whole: the component's, i3tui's own in every pane
     /// (`gt` `gT` `zS`), the config's `map` lines.
     fn make_keymaps(&self, config: &Config) -> Keymaps {
         let mut keymaps = self.instance.keymaps();
@@ -819,7 +819,7 @@ pub struct Manager<A: App = NoApp> {
     /// What the keymap lint found in the person's `map` lines, said at
     /// the end of the step, over what the step said.
     lint_said: Option<String>,
-    /// The colours and glyphs ctm draws with: the config's, unless the
+    /// The colours and glyphs i3tui draws with: the config's, unless the
     /// host sets others (`NO_COLOR`, an ASCII glyph set).
     theme: Theme,
     /// The tiling as last drawn: what a resize or a new pane is checked
@@ -1422,7 +1422,7 @@ impl<A: App> Manager<A> {
         need_w <= tiling.width && need_h <= tiling.height && each
     }
 
-    /// The colours and glyphs ctm draws with.
+    /// The colours and glyphs i3tui draws with.
     #[must_use]
     pub const fn theme(&self) -> &Theme {
         &self.theme
@@ -1503,8 +1503,8 @@ impl<A: App> Manager<A> {
     /// line, `imux cmd`, the API, MCP) reads it here: a chain cut at its
     /// `;`s (one in quotes is its command's own), and each command the
     /// focused pane's own (`define`, its kind's `pane` block), else the
-    /// host's (`set tz UTC`, whatever of ctm's it might match), else
-    /// ctm's.
+    /// host's (`set tz UTC`, whatever of i3tui's it might match), else
+    /// i3tui's.
     ///
     /// # Errors
     ///
@@ -1515,7 +1515,7 @@ impl<A: App> Manager<A> {
 
     /// [`Self::resolve`] for a line kept to run later wherever the focus
     /// is (a key bound by a program, `keys.bind`): the host's commands,
-    /// else ctm's, read now; no pane's own looked up, as no pane is the
+    /// else i3tui's, read now; no pane's own looked up, as no pane is the
     /// one it will run on.
     ///
     /// # Errors
@@ -1561,7 +1561,7 @@ impl<A: App> Manager<A> {
     }
 
     /// One command of a line: the pane's own (when `pane`), the host's,
-    /// else ctm's.
+    /// else i3tui's.
     fn resolve_one(&self, part: &str, pane: bool) -> Result<Command, crate::command::CommandError> {
         if let Some(command) = pane.then(|| self.pane_command(part)).flatten() {
             return Ok(command);
@@ -1569,7 +1569,7 @@ impl<A: App> Manager<A> {
         if self.host_takes(part) {
             return Ok(Command::Host(part.to_owned()));
         }
-        // None of ctm's: the focused component's own (a terminal's
+        // None of i3tui's: the focused component's own (a terminal's
         // `scroll`), as its pane's box would run it.
         part.parse().or_else(|err| {
             let first = part.split_whitespace().next().unwrap_or_default();
@@ -1596,7 +1596,7 @@ impl<A: App> Manager<A> {
             .unwrap_or_default()
     }
 
-    /// The command `chord` runs when it is the way out: ctm's `exit`, or
+    /// The command `chord` runs when it is the way out: i3tui's `exit`, or
     /// a host's command that leaves (imux's detach), on a `$mod` key.
     fn leaving(&self, chord: Chord) -> Option<Command> {
         if !chord.modifier {
@@ -2231,7 +2231,7 @@ impl<A: App> Manager<A> {
             Event::Key(key) => {
                 // No key in the span: in INPUT a key is what a person
                 // types, a password too ([`crate::trace::span_with`]).
-                let _span = crate::trace::span("ctm.key");
+                let _span = crate::trace::span("i3tui.key");
                 self.via = Some(self.via_of(false));
                 if key.code == ratatui::crossterm::event::KeyCode::Esc {
                     self.operator_escaped();
@@ -2239,13 +2239,13 @@ impl<A: App> Manager<A> {
                 self.key(key);
             }
             Event::Mouse(mouse) => {
-                let _span = crate::trace::span("ctm.mouse");
+                let _span = crate::trace::span("i3tui.mouse");
                 self.via = Some(self.via_of(true));
                 self.operator_mouse(mouse);
                 self.mouse(mouse);
             }
             Event::Paste(text) => {
-                let _span = crate::trace::span("ctm.paste");
+                let _span = crate::trace::span("i3tui.paste");
                 self.paste(&text);
             }
         }
@@ -2260,7 +2260,7 @@ impl<A: App> Manager<A> {
     /// the wheel scrolls the pane under it, without focusing it.
     /// Offers `mouse`, at `at` on the screen, to the focused pane's
     /// component when it falls on what its program shows, on top there:
-    /// whether it took it. Shift keeps the mouse ctm's.
+    /// whether it took it. Shift keeps the mouse i3tui's.
     fn offer_to_pane(&mut self, mouse: MouseEvent, at: Position) -> Option<PaneId> {
         let id = self.tree.focused()?;
         let area = self.hits.program_of(id)?;
@@ -2308,7 +2308,7 @@ impl<A: App> Manager<A> {
     /// until the release, the one record of a press: its drag and
     /// release are its taker's alone, wherever they fall and whatever
     /// opened or moved since (a program is told of its release over an
-    /// overlay, its pane gone from view; nothing of a press ctm or an
+    /// overlay, its pane gone from view; nothing of a press i3tui or an
     /// overlay took).
     fn mouse(&mut self, mouse: MouseEvent) {
         // A press or a scroll is another key: a sequence's first key
@@ -2346,7 +2346,7 @@ impl<A: App> Manager<A> {
         // The wheel moves its rows as the arrows do.
         if let Some(mut overlay) = self.overlay.take() {
             if let MouseEventKind::Down(_) = mouse.kind {
-                self.mouse_held = Some(Gesture::Ctm);
+                self.mouse_held = Some(Gesture::Own);
             }
             let flow = match mouse.kind {
                 MouseEventKind::Down(MouseButton::Left) => Some(overlay.click(at, self)),
@@ -2376,7 +2376,7 @@ impl<A: App> Manager<A> {
             return;
         }
         if let MouseEventKind::Down(_) = mouse.kind {
-            self.mouse_held = Some(Gesture::Ctm);
+            self.mouse_held = Some(Gesture::Own);
         }
         let target = self.hits.at(at);
         // The right button on a line between panes holds it, to resize
@@ -2421,7 +2421,7 @@ impl<A: App> Manager<A> {
         self.left_click(target, at);
     }
 
-    /// The rest of a press ctm holds (a floating pane by its top, a
+    /// The rest of a press i3tui holds (a floating pane by its top, a
     /// pick, a line between panes): a drag moves it. Whether it was one.
     fn held_drag(&mut self, kind: MouseEventKind, gesture: Option<Gesture>, at: Position) -> bool {
         match (kind, gesture) {
@@ -2487,7 +2487,7 @@ impl<A: App> Manager<A> {
                 self.drag_border(before, after, across, at);
                 true
             }
-            // The rest of a press ctm took: its own.
+            // The rest of a press i3tui took: its own.
             (MouseEventKind::Drag(_) | MouseEventKind::Up(_), Some(_)) => true,
             _ => false,
         }
@@ -2751,7 +2751,7 @@ impl<A: App> Manager<A> {
     /// commands, while it runs.
     pub(crate) fn pane_own(&mut self, command: &Command) {
         // Read as the config's `pane` block reads its keys: a key no
-        // terminal sends refused, Alt as `$mod`. A name of ctm's is the
+        // terminal sends refused, Alt as `$mod`. A name of i3tui's is the
         // pane's own here, looked up first as every way to it looks up.
         let chord = match command {
             Command::PaneBind(chord, _) | Command::PaneUnbind(chord) => {
@@ -3371,7 +3371,7 @@ impl<A: App> Manager<A> {
     }
 
     /// Whether the focused pane is in its default mode and binds no key
-    /// `keys` there: what ctm's own fallbacks (Esc, `t`) wait for.
+    /// `keys` there: what i3tui's own fallbacks (Esc, `t`) wait for.
     fn focused_lacks(&self, keys: &str) -> bool {
         let Some(pane) = self.tree.focused().and_then(|id| self.panes.get(&id)) else {
             return false;
@@ -3401,7 +3401,7 @@ impl<A: App> Manager<A> {
         }
         let bound = self.config.mode_binding(DEFAULT_MODE, &chord).cloned();
         match bound {
-            // ctm's own plain keys (`:`, Space, `?`) give way while the
+            // i3tui's own plain keys (`:`, Space, `?`) give way while the
             // pane takes text or reads a sequence; `$mod` keys never do.
             Some(command)
                 if chord.modifier || (self.reader.is_idle() && !self.gives_way(chord)) =>
@@ -3715,7 +3715,7 @@ impl<A: App> Manager<A> {
 
     /// Whether `chord`, bound in COMMAND, gives way to the focused pane:
     /// a plain key while the pane takes text (a field); a `$mod` key
-    /// never does. COMMAND's keys are ctm's: a pane's own (a list's `j`,
+    /// never does. COMMAND's keys are i3tui's: a pane's own (a list's `j`,
     /// a terminal's typing) are its in INPUT, and in COMMAND only those
     /// COMMAND leaves free (a terminal's `gt`). The one test: keys are
     /// handed out by it, and the KEYS menu shows by it what runs where
@@ -3865,7 +3865,7 @@ impl<A: App> Manager<A> {
             .tree
             .float_of(pane)
             .map(|float| Gesture::Float(pane, at, float))
-            .or(Some(Gesture::Ctm));
+            .or(Some(Gesture::Own));
     }
 
     /// A press on the line between two tiled panes (a pane's right line,
@@ -4224,15 +4224,15 @@ impl<A: App> Manager<A> {
 
     /// Runs `act` in pane `id` as its key would, the one way an action
     /// reaches a pane (its key, the menu's rows): `gt`, `gT` and `zS` are
-    /// ctm's in every pane; any other the component's, a mode it does
+    /// i3tui's in every pane; any other the component's, a mode it does
     /// not have put back, and what it asks done.
     fn pane_act(&mut self, id: PaneId, act: &crate::keymap::Act) {
-        // `gt` / `gT`: ctm's, in every pane.
+        // `gt` / `gT`: i3tui's, in every pane.
         if matches!(act.action.as_str(), "tab-next" | "tab-previous") {
             self.step_tab(act.action == "tab-next");
             return;
         }
-        // `zS`: ctm's, in every pane.
+        // `zS`: i3tui's, in every pane.
         if act.action == "status-bar" {
             self.toggle_bar();
             return;
@@ -4252,7 +4252,7 @@ impl<A: App> Manager<A> {
             failed: None,
         };
         // The pane by number: its given name is a person's text.
-        let span = crate::trace::span_with("ctm.act", || format!("{} (pane {id})", act.action));
+        let span = crate::trace::span_with("i3tui.act", || format!("{} (pane {id})", act.action));
         let outcome = pane.instance.act(act, &mut ctx);
         drop(span);
         if keymaps.mode(&pane.mode).is_none() {
@@ -4764,7 +4764,7 @@ impl<A: App> Manager<A> {
         }
     }
 
-    /// The command `line` typed to pane `id` runs, if it is one of ctm's
+    /// The command `line` typed to pane `id` runs, if it is one of i3tui's
     /// rather than the component's: the pane's own command of that name
     /// first (as the command line looks it up), else a quitting word
     /// (`q`, `qa`). What a caller is checked against before it runs.
@@ -4786,7 +4786,7 @@ impl<A: App> Manager<A> {
     /// [`Self::pane_run`] for a program (`imux pane`, `pane.run`), as
     /// [`Self::command`] runs a line: what was said before forgotten,
     /// and what it leaves for the host to do handed back with whether it
-    /// failed, so a pane's command that runs ctm's or the host's is done
+    /// failed, so a pane's command that runs i3tui's or the host's is done
     /// and told now, never with the next call.
     pub fn pane_line(&mut self, id: PaneId, line: &str) -> (Vec<Effect<A>>, Result<(), String>) {
         self.message = None;
@@ -4850,7 +4850,7 @@ impl<A: App> Manager<A> {
     /// What is said of `line`, no command of pane `name`'s.
     fn no_pane_command(line: &str, name: &str) -> String {
         let word = line.split_whitespace().next().unwrap_or(line);
-        format!("no command {word} in {name} · : for ctm's")
+        format!("no command {word} in {name} · : for i3tui's")
     }
 
     /// Puts the focus on pane `id`, showing its workspace: whether it is
@@ -5369,7 +5369,7 @@ impl<A: App> Manager<A> {
     ///
     /// # Errors
     ///
-    /// The session is not one ctm made, or none of its panes could be.
+    /// The session is not one i3tui made, or none of its panes could be.
     fn make_panes(&mut self, state: &State) -> Result<MadePanes<A>, StateError> {
         state.check()?;
         let mut panes = BTreeMap::new();
@@ -5415,7 +5415,7 @@ impl<A: App> Manager<A> {
         self.offered.as_ref()
     }
 
-    /// Makes a component by name: ctm's own `stats`, or one of the
+    /// Makes a component by name: i3tui's own `stats`, or one of the
     /// host's.
     fn make(
         &mut self,
@@ -5492,7 +5492,7 @@ enum Gesture {
     /// A pane's program, with what it showed at the press: its drag and
     /// release are its own.
     Pane(PaneId, Rect),
-    /// ctm's drag in a pane: picking its text.
+    /// i3tui's drag in a pane: picking its text.
     Pick(PaneId),
     /// A floating pane held by its grip (its mode's letter): it, where the
     /// button went down,
@@ -5512,9 +5512,9 @@ enum Gesture {
         after: crate::tree::NodeId,
         across: bool,
     },
-    /// ctm otherwise (a click, a pick, an overlay): no program hears the
+    /// i3tui otherwise (a click, a pick, an overlay): no program hears the
     /// rest.
-    Ctm,
+    Own,
 }
 
 /// The edges of a floating pane held: a corner holds two.

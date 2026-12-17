@@ -1,4 +1,4 @@
-//! A news reader, a small app on ctm-app: feeds, the articles of the one
+//! A news reader, a small app on i3tui-app: feeds, the articles of the one
 //! chosen, the chosen article's fields, and a timeline of the feed's
 //! articles. Its session is kept.
 //!
@@ -428,7 +428,7 @@ fn main() {
         "",
         "news: j/k feeds and articles · zv the article's layout · Tab in the timeline · :q quits",
     );
-    if !demo.with_session("ctm-example-news.json") {
+    if !demo.with_session("i3tui-example-news.json") {
         demo.command("open feeds");
         demo.command("open articles");
         demo.command("split v");

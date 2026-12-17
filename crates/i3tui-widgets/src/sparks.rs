@@ -1,7 +1,7 @@
 //! Sparklines: a series a line, its values as bars of eight heights
 //! (`▁` to `█`) across the width, scaled to its own highest, its total
 //! after it. [`Sparks`] is a set of them, the biggest total first;
-//! [`SparksView`] draws it in ctm's theme.
+//! [`SparksView`] draws it in i3tui's theme.
 //!
 //! ```
 //! use i3tui_widgets::sparks::sparkline;
@@ -73,7 +73,7 @@ impl Sparks {
     }
 }
 
-/// [`Sparks`] drawn in ctm's theme: a line a series, from line `top`,
+/// [`Sparks`] drawn in i3tui's theme: a line a series, from line `top`,
 /// its name, its sparkline, its total; the line `on` reversed.
 pub struct SparksView<'a> {
     sparks: &'a Sparks,

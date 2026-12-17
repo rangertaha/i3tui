@@ -1,4 +1,4 @@
-//! A log viewer, a small app on ctm-app: a live tail of a service's log
+//! A log viewer, a small app on i3tui-app: a live tail of a service's log
 //! (generated), filtered by level; a timeline of its errors and warnings
 //! by the hour; the counts by level. Its session is kept.
 //!
@@ -431,7 +431,7 @@ fn main() {
         "",
         "logs: e w i d levels · f follow · Tab cards in bursts · Alt+h j k l panes · :q quits",
     );
-    if !demo.with_session("ctm-example-logs.json") {
+    if !demo.with_session("i3tui-example-logs.json") {
         demo.command("open tail");
         demo.command("open bursts");
         demo.command("split v");

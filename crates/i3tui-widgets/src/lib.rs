@@ -1,9 +1,9 @@
-//! ctm-widgets: widgets for ctm, an i3-style tiling framework for
-//! terminal interfaces, drawn in ctm's theme by role.
+//! i3tui-widgets: widgets for i3tui, an i3-style tiling framework for
+//! terminal interfaces, drawn in i3tui's theme by role.
 //!
 //! Each widget is a pure model and a ratatui widget that draws it: the
 //! model is tested without a terminal or a clock, and the time it is
-//! drawn at is handed to it. Each is a ctm `Widget` too: a part of a
+//! drawn at is handed to it. Each is a i3tui `Widget` too: a part of a
 //! pane, with its keys.
 //!
 //! - [`auth`]: login, lockout and logout screens: a passphrase typed
@@ -33,7 +33,7 @@
 //! - `image` (the `images` feature): images drawn in the terminal, with
 //!   ratatui-image.
 //! - [`input`]: field inputs alone or in a form: a line of text (as
-//!   every line in ctm edits), a number held to a range, lines of text,
+//!   every line in i3tui edits), a number held to a range, lines of text,
 //!   one of some options, a toggle, a passphrase typed hidden, a number
 //!   on a slider, a radio row, checkboxes, a day typed or stepped; each
 //!   takes keys and clicks.

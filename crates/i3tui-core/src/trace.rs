@@ -1,5 +1,5 @@
 //! Instrumentation: spans over the parts of the architecture, each a
-//! node of its graph (`imux.loop`, `ctm.render`, `ctm.pane`), timed and
+//! node of its graph (`app.loop`, `i3tui.render`, `i3tui.pane`), timed and
 //! linked to the span it ran inside, for a store to keep and an agent to
 //! read back (`perf.graph`, `perf.hot`, `perf.compare`).
 //!
@@ -43,11 +43,11 @@ pub struct Record {
     pub id: u64,
     /// The span it ran inside, on its thread: none for a root.
     pub parent: Option<u64>,
-    /// Its node in the architecture's graph (`ctm.render`).
+    /// Its node in the architecture's graph (`i3tui.render`).
     pub node: &'static str,
     /// The parent span's node: the graph's edge it ran along.
     pub parent_node: Option<&'static str>,
-    /// The nodes from its root to it, by `/` (`imux.draw/ctm.render`).
+    /// The nodes from its root to it, by `/` (`app.draw/i3tui.render`).
     pub path: String,
     /// What it was about, when it says (`pane 3`, `key Ctrl+c`).
     pub detail: Option<String>,

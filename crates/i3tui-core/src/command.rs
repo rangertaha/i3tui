@@ -1,4 +1,4 @@
-//! [`Command`]: everything ctm does, by name.
+//! [`Command`]: everything i3tui does, by name.
 //!
 //! The Command pattern: a key binding, the picker, the command line, the
 //! leader, a binding mode and the map all name the same commands, in
@@ -305,7 +305,7 @@ pub enum Command {
     FloatingToggle,
     /// `floating back`: a floating pane put back in the tiling where it
     /// floated from (beside the node it was next to), or a tiled one
-    /// floated. imux's own: i3's `floating toggle` tiles a pane beside
+    /// floated. i3tui's own: i3's `floating toggle` tiles a pane beside
     /// the focused one instead.
     FloatingBack,
     /// `fullscreen toggle`: the focused node over the whole screen, no
@@ -522,7 +522,7 @@ pub(crate) fn number_of_workspace(text: &str) -> Option<u16> {
 
 /// Whether a command line starting `line` takes the rest of it as its
 /// own text, `;` and all (`notify hi; there`), not as a chain. `:!` too,
-/// as vim reads it: `!make; exit` is the shell's line, never imux's
+/// as vim reads it: `!make; exit` is the shell's line, never i3tui's
 /// `exit` after it. A pane's own text too: `startup cd ~/src/app; npm
 /// run dev` is one script, as `label` and `describe` take theirs.
 fn takes_rest(line: &str) -> bool {
@@ -699,9 +699,9 @@ impl FromStr for Command {
     }
 }
 
-/// Every word a command of ctm's starts with: none a host, a script or
+/// Every word a command of i3tui's starts with: none a host, a script or
 /// an extension may take as its own command's name, which the command
-/// line would read before ctm's (`kill`, `split`).
+/// line would read before i3tui's (`kill`, `split`).
 pub const WORDS: &[&str] = &[
     "Ex",
     "Explore",
@@ -811,7 +811,7 @@ pub const WORDS: &[&str] = &[
     "yank",
 ];
 
-/// Whether `word` starts a command of ctm's ([`WORDS`]).
+/// Whether `word` starts a command of i3tui's ([`WORDS`]).
 #[must_use]
 pub fn is_word(word: &str) -> bool {
     WORDS.contains(&word)
@@ -839,7 +839,7 @@ fn pane_own(text: &str) -> Option<Command> {
 /// A command line's commands, as a chain reads them: cut at each `;`
 /// outside double quotes, unless its first command takes the rest as its
 /// own text (`notify hi; there`, `/ a;b`, `bind`, `define`), when it is
-/// one. For a host to read each part as its own or ctm's.
+/// one. For a host to read each part as its own or i3tui's.
 #[must_use]
 pub fn parts(text: &str) -> Vec<&str> {
     let first = text.split_whitespace().next().unwrap_or_default();
@@ -921,7 +921,7 @@ impl DoubleQuotes {
     }
 }
 
-/// Neovim's names for what imux does, as its command line takes them:
+/// Neovim's names for what i3tui does, as its command line takes them:
 /// `:q` closes a pane as vim closes a window, `:vs` opens one beside,
 /// `:tabnew` a workspace (vim's tabs).
 fn vim(src: &str, words: &[&str]) -> Option<Command> {

@@ -1,4 +1,4 @@
-//! What the examples share: [`Demo`], an application on ctm-app's runner
+//! What the examples share: [`Demo`], an application on i3tui-app's runner
 //! (a manager, a hint over the bar, `:q` to leave, `:borders focus|all`),
 //! [`Registry`], its components by name, and three components to show
 //! things with: [`Lines`] (text), [`Fields`] (name: value lines, each an
@@ -129,7 +129,7 @@ impl Demo {
         restored
     }
 
-    /// Runs ctm command `text` (`open notes`, `layout tabbed v`).
+    /// Runs i3tui command `text` (`open notes`, `layout tabbed v`).
     pub(crate) fn command(&mut self, text: &str) {
         if let Err(why) = self.manager.command(text) {
             eprintln!("{text}: {why}");

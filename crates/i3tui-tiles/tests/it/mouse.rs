@@ -635,7 +635,7 @@ fn a_pane_s_action_from_the_menu_does_what_its_key_does() {
 
 /// A press goes to whoever takes it, and its drag and release with it;
 /// tabs stepped by the wheel are the ones the line shows; a double click
-/// is two on one pane; a margin a component draws is ctm's.
+/// is two on one pane; a margin a component draws is i3tui's.
 mod gestures {
     use std::borrow::Cow;
     use std::cell::RefCell;
@@ -818,7 +818,7 @@ mod gestures {
         let (mut m, seen) = prog_manager();
         press(&mut m, "Return Return");
         seen.borrow_mut().no_mouse = true;
-        // Pane 2's program does not take the mouse: the drag is ctm's,
+        // Pane 2's program does not take the mouse: the drag is i3tui's,
         // and its release pane 2's, even let go over pane 1.
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 60, 10);
         mouse(&mut m, MouseEventKind::Drag(MouseButton::Left), 62, 10);
@@ -871,7 +871,7 @@ mod gestures {
         press(&mut m, "Return Return");
         assert_eq!(now(m.tree()), "h[1 2*]");
         seen.borrow_mut().no_mouse = true;
-        // Pane 1's program does not take the mouse; ctm's click.
+        // Pane 1's program does not take the mouse; i3tui's click.
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 10, 10);
         let _ = m.command("kill");
         assert_eq!(now(m.tree()), "h[2*]");
@@ -890,7 +890,7 @@ mod gestures {
         // the program's fourth (its 3).
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 2, 10);
         mouse(&mut m, MouseEventKind::Up(MouseButton::Left), 2, 10);
-        assert!(kinds(&seen).is_empty(), "the margin is ctm's");
+        assert!(kinds(&seen).is_empty(), "the margin is i3tui's");
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 7, 10);
         let mice = seen.borrow().mice.clone();
         assert_eq!(mice, vec![(MouseEventKind::Down(MouseButton::Left), 3)]);
@@ -937,7 +937,7 @@ mod gestures {
         );
     }
 
-    /// ctm's drag-pick in pane 1, an overlay opened that eats the release; a
+    /// i3tui's drag-pick in pane 1, an overlay opened that eats the release; a
     /// click that closes the overlay then dragged: the old pane's pick goes on.
     #[test]
     fn a_drag_after_a_click_that_closed_an_overlay_picks_nothing() {
@@ -947,7 +947,7 @@ mod gestures {
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 10, 10);
         mouse(&mut m, MouseEventKind::Drag(MouseButton::Left), 12, 10);
         let picks_before = seen.borrow().picks.len();
-        assert!(picks_before > 0, "ctm's drag picks in pane 1");
+        assert!(picks_before > 0, "i3tui's drag picks in pane 1");
         let _ = m.command("menu");
         let _ = terminal(&mut m, 80, 24);
         mouse(&mut m, MouseEventKind::Up(MouseButton::Left), 12, 10);

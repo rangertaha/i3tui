@@ -170,7 +170,7 @@ impl<A: App> Manager<A> {
     fn run_command(&mut self, command: &Command) {
         // Its action, never its text: arguments are a person's (`pane
         // send …`, a name), and spans are kept ([`crate::trace::span_with`]).
-        let _span = crate::trace::span_with("ctm.command", || command.action().to_owned());
+        let _span = crate::trace::span_with("i3tui.command", || command.action().to_owned());
         if self.action.is_none() {
             self.action = Some(command.action());
         }

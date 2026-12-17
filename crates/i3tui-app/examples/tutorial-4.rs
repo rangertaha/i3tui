@@ -1,4 +1,4 @@
-//! Tutorial, step 4: a ready-made widget in a pane: ctm-widgets' list.
+//! Tutorial, step 4: a ready-made widget in a pane: i3tui-widgets' list.
 //!
 //! In the list, `j` / `k` move along the rows, `h` / `l` the columns, `s`
 //! sorts by the column; the counter keeps `k` / `j` / `r`. `$mod+h j k l`
@@ -105,7 +105,7 @@ impl Component for Counter {
 // [/tutorial:counter]
 
 // [tutorial:widget]
-/// A list of people: ctm-widgets' `List` over a model of rows.
+/// A list of people: i3tui-widgets' `List` over a model of rows.
 fn people() -> WidgetPane<List> {
     let headings = vec!["name".to_owned(), "born".to_owned()];
     let mut model = ListModel::new(headings);

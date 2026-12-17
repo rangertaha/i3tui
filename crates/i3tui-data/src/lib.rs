@@ -1,4 +1,4 @@
-//! ctm-data: live data for ctm, on tokio.
+//! i3tui-data: live data for i3tui, on tokio.
 //!
 //! - [`cell`]: typed cells, rows of them against a shared schema that
 //!   grows, and the changes a source says.

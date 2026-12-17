@@ -144,7 +144,7 @@ impl Component for Counter {
     }
 
     // [tutorial:save]
-    /// What it keeps: the layout is ctm's to keep, the count its own.
+    /// What it keeps: the layout is i3tui's to keep, the count its own.
     fn save(&self) -> serde_json::Value {
         serde_json::json!({ "count": self.count })
     }
@@ -166,7 +166,7 @@ impl Component for Counter {
 // [/tutorial:counter]
 
 // [tutorial:widget]
-/// A list of people: ctm-widgets' `List` over a model of rows.
+/// A list of people: i3tui-widgets' `List` over a model of rows.
 /// A widget takes its theme as it is made: one made after a switch
 /// draws in the new palette.
 fn people(theme: Theme) -> WidgetPane<List> {
@@ -297,7 +297,7 @@ impl Components for Parts {
     }
 
     /// The application's own commands, typed on the global command line:
-    /// ctm hands them back as `Effect::Host`.
+    /// i3tui hands them back as `Effect::Host`.
     fn commands(&self) -> Vec<String> {
         vec!["greet".to_owned(), "theme".to_owned()]
     }
@@ -442,7 +442,7 @@ impl Application for Tutorial {
 
 /// Where the session is kept.
 fn session() -> std::path::PathBuf {
-    std::env::temp_dir().join("ctm-tutorial.json")
+    std::env::temp_dir().join("i3tui-tutorial.json")
 }
 
 // [tutorial:main]

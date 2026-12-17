@@ -1,5 +1,5 @@
 //! A length of time as a person writes one (`90s`, `500ms`, `10m`,
-//! `1.5h`, `1h30m`, `7d`, or seconds): read one way, everywhere imux takes one (a
+//! `1.5h`, `1h30m`, `7d`, or seconds): read one way, everywhere i3tui takes one (a
 //! config, a plan's timeout, an agent's budget), so that each accepts the
 //! same forms and none overflows on a large number.
 

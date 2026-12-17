@@ -194,7 +194,7 @@ impl<A: App> Manager<A> {
     /// cursor is, when a line of text is being typed.
     pub fn render(&mut self, area: Rect, buf: &mut Buffer) -> Option<Position> {
         self.running_drawn.set(i3tui_core::usage::now_ms() / 1000);
-        let _span = crate::trace::span("ctm.render");
+        let _span = crate::trace::span("i3tui.render");
         let theme = *self.theme();
         let screen = Screen::of(area, self.config().bar, self.statusbars.screen());
         buf.set_style(area, theme.plain());
@@ -204,7 +204,7 @@ impl<A: App> Manager<A> {
         // A tab with nothing to show gives way before anything is placed.
         self.settle_tabs();
         {
-            let _span = crate::trace::span("ctm.tiling");
+            let _span = crate::trace::span("i3tui.tiling");
             self.draw_tiling(screen.tiling, &theme, buf);
         }
         self.draw_monitor(screen.tiling, &theme, buf);
@@ -220,7 +220,7 @@ impl<A: App> Manager<A> {
             self.draw_screen_status(screen.status, &theme, buf);
             screen
         };
-        let bar_span = crate::trace::span("ctm.bar");
+        let bar_span = crate::trace::span("i3tui.bar");
         // The bar leaves the mode to the status line only when that line
         // is drawn and says it (a `statusline` of their own may not).
         let status_says_mode = !screen.status.is_empty() && {
@@ -278,7 +278,7 @@ impl<A: App> Manager<A> {
             self.draw_tree_preview(node, area, &theme, buf);
         }
         let cursor = {
-            let _span = crate::trace::span_with("ctm.overlay", || overlay.chip().to_owned());
+            let _span = crate::trace::span_with("i3tui.overlay", || overlay.chip().to_owned());
             self.shot = overlay
                 .preview_pane()
                 .and_then(|number| self.pane_shot(number, screen.tiling));
@@ -471,7 +471,7 @@ impl<A: App> Manager<A> {
             numbers: false,
         };
         let mut shot = Buffer::empty(area);
-        let _span = crate::trace::span_with("ctm.shot", || format!("pane {id}"));
+        let _span = crate::trace::span_with("i3tui.shot", || format!("pane {id}"));
         pane.instance.render(area, &mut shot, &view);
         Some(shot)
     }
@@ -598,10 +598,10 @@ impl<A: App> Manager<A> {
                 inner
             };
             // What its program sees, its status line not: a click there is
-            // ctm's, never a row past the program's screen.
+            // i3tui's, never a row past the program's screen.
             self.hits
                 .inside(placed.pane, body, pane.instance.margin(body, &view));
-            let _span = crate::trace::span_with("ctm.pane", || placed.pane.to_string());
+            let _span = crate::trace::span_with("i3tui.pane", || placed.pane.to_string());
             if let Some(big) = cropped {
                 let (from, cursor) =
                     draw_cropped(&mut *pane.instance, &view, (big, body, pan), buf);
@@ -695,7 +695,7 @@ impl<A: App> Manager<A> {
         theme: &Theme,
         buf: &mut Buffer,
     ) {
-        let _span = crate::trace::span("ctm.lines");
+        let _span = crate::trace::span("i3tui.lines");
         self.join_lines(placement, theme, buf);
         // Before the focus's outline and the weights: they draw over.
         self.draw_channels(placement, tiling, buf);
@@ -934,7 +934,7 @@ impl<A: App> Manager<A> {
         if !self.any_channel_drawn() {
             return;
         }
-        let _span = crate::trace::span("ctm.channels");
+        let _span = crate::trace::span("i3tui.channels");
         let focused = self.tree().focused();
         for placed in &placement.panes {
             if placed.floating || placed.scoped || Some(placed.pane) == focused {
@@ -975,7 +975,7 @@ impl<A: App> Manager<A> {
         theme: &Theme,
         buf: &mut Buffer,
     ) -> (Rect, Rect) {
-        let _span = crate::trace::span("ctm.frame");
+        let _span = crate::trace::span("i3tui.frame");
         // Fullscreen: the pane alone, no lines, no number.
         if placed.frame == crate::layout::Frame::Bare {
             return (placed.area, Rect::default());

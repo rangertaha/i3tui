@@ -1,6 +1,6 @@
-# ctm-data
+# i3tui-data
 
-Live data for [ctm](https://github.com/rangertaha/imux/tree/main/crates/ctm), an i3-style tiling framework for terminal
+Live data for [i3tui](https://github.com/rangertaha/i3tui), a framework for responsive terminal
 interfaces, on [tokio](https://tokio.rs).
 
 - **Typed rows** (`cell`): cells (text, number, time, bool, list, empty)

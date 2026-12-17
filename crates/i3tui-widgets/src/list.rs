@@ -4,7 +4,7 @@
 //! [`ListModel`] is the model: pure, tested without a terminal. Its
 //! columns are as wide as their widest cell (at most [`WIDEST`]); those
 //! that do not fit the width are left out at the right. [`ListView`]
-//! draws it in ctm's theme; [`List`] is it as a part of a pane, with its
+//! draws it in i3tui's theme; [`List`] is it as a part of a pane, with its
 //! keys: `j` `k` rows, `g` `G` the first and the last, `h` `l` columns,
 //! `s` sorts by the cursor's column (up, down, off); its columns are
 //! items (`$mod+h` / `$mod+l` along them, `$mod+Shift+h` /
@@ -257,7 +257,7 @@ fn compare(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// A [`ListModel`] drawn in ctm's theme: its headings (the sort's arrow
+/// A [`ListModel`] drawn in i3tui's theme: its headings (the sort's arrow
 /// beside its column), then its rows from the first in sight, the
 /// cursor's reversed when it is focused.
 pub struct ListView<'a> {
@@ -336,7 +336,7 @@ impl Widget for ListView<'_> {
     }
 }
 
-/// A list as a part of a pane (a ctm widget), with its keys.
+/// A list as a part of a pane (a i3tui widget), with its keys.
 pub struct List<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     model: ListModel,
     theme: Theme,

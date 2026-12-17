@@ -116,7 +116,7 @@ fn a_session_nested_too_deep_is_set_aside_as_one_that_does_not_read() {
     let Some(text) = m.state().to_json() else {
         panic!("the session is JSON");
     };
-    // A chain a few deep reads: the fixture is a session ctm takes.
+    // A chain a few deep reads: the fixture is a session i3tui takes.
     assert!(std::fs::write(&path, nested(&text, 3)).is_ok());
     assert!(
         matches!(load(&path), Ok(Loaded::Session(_))),

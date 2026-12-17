@@ -26,7 +26,7 @@ impl Component for Hello {
         Cow::Borrowed("hello")
     }
 
-    /// `area` is the inside of the pane: its border is ctm's to draw.
+    /// `area` is the inside of the pane: its border is i3tui's to draw.
     fn render(&mut self, area: Rect, buf: &mut Buffer, _: &PaneView<'_>) {
         let room = usize::from(area.width.saturating_sub(1));
         buf.set_stringn(

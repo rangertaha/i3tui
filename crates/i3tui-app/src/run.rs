@@ -36,7 +36,7 @@ pub enum Flow {
 
 /// What the runner needs of an application.
 pub trait Application {
-    /// The application, as ctm knows it: the messages its panes send it.
+    /// The application, as i3tui knows it: the messages its panes send it.
     type App: i3tui_tiles::App;
 
     /// The manager it holds.

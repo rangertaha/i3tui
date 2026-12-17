@@ -1,7 +1,7 @@
 //! Progress bars: determinate, a group lined up, and one with no total.
 //!
 //! Runs until every bar is done, or `q`. It drives the terminal itself
-//! with ratatui: ctm-app, whose runner the other examples use, is built on
+//! with ratatui: i3tui-app, whose runner the other examples use, is built on
 //! this crate (its gallery shows these bars in a pane).
 #![allow(
     clippy::disallowed_methods,
@@ -50,7 +50,7 @@ fn main() -> std::io::Result<()> {
                 Constraint::Length(1),
             ])
             .areas(frame.area());
-            frame.render_widget(Line::from("ctm-widgets: progress bars · q quits"), title);
+            frame.render_widget(Line::from("i3tui-widgets: progress bars · q quits"), title);
             frame.render_widget(ProgressBar::new(&export, &theme, now), one);
             frame.render_widget(ProgressBar::new(&index, &theme, now), two);
             frame.render_widget(ProgressGroup::new(&group, &theme, now), three);

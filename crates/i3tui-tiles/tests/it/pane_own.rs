@@ -141,7 +141,7 @@ fn a_pane_s_keys_and_commands_are_read_as_its_kind_s_block_reads_them() {
     assert_eq!(m.message(), Some("f let go"));
     press(&mut m, "f");
     assert_eq!(m.tree().panes().len(), 2, "f no longer opens one here");
-    // A name of ctm's is the pane's own here: looked up first, as every
+    // A name of i3tui's is the pane's own here: looked up first, as every
     // way to the pane looks it up.
     let before = m.tree().panes().len();
     assert!(m.command("define kill split h; open").is_ok());
@@ -149,7 +149,7 @@ fn a_pane_s_keys_and_commands_are_read_as_its_kind_s_block_reads_them() {
     assert_eq!(
         m.tree().panes().len(),
         before + 1,
-        "the pane's kill, not ctm's"
+        "the pane's kill, not i3tui's"
     );
     assert!(crate::support::parse_i3("pane \"table\" {\n    command kill split h\n}\n").is_ok());
 }
@@ -189,7 +189,7 @@ fn a_pane_s_own_q_comes_before_the_quitting_word_every_way() {
         panic!("a pane has the focus");
     };
     assert!(m.command("define q split h; open").is_ok());
-    // From a call: the pane's q, not ctm's.
+    // From a call: the pane's q, not i3tui's.
     let (_, ran) = m.pane_line(first, "q");
     assert_eq!(ran, Ok(()));
     assert_eq!(m.tree().panes().len(), 2, "the pane's q opened one");

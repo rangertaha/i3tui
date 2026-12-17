@@ -81,7 +81,7 @@ pub fn uncommented(line: &str) -> &str {
     line
 }
 
-/// COMMAND, the mode keys are read in when no other was entered: ctm's
+/// COMMAND, the mode keys are read in when no other was entered: i3tui's
 /// keys (i3's, without `$mod`). A pane's own keys come before its plain
 /// keys; a terminal's program is typed into only in INPUT. Written
 /// `mode "command"` in a config, as `default` (i3's name) also is.
@@ -104,15 +104,15 @@ pub const HOME_MODE: &str = "home";
 /// A pane in a mode other than its first is in VISUAL.
 pub const VISUAL_MODE: &str = "visual";
 
-/// The modes ctm has whatever a config says: COMMAND, INPUT, VISUAL.
+/// The modes i3tui has whatever a config says: COMMAND, INPUT, VISUAL.
 /// Others (RESIZE) are a config's own.
 pub const BUILT_IN_MODES: [&str; 3] = [DEFAULT_MODE, INPUT_MODE, VISUAL_MODE];
 
-/// The keys of the modes ctm has built in, read before any config. The
+/// The keys of the modes i3tui has built in, read before any config. The
 /// default config shows them commented out, to copy and change.
 pub const BUILT_IN_CONFIG: &str = include_str!("modes.config");
 
-/// The config ctm starts with, read over [`BUILT_IN_CONFIG`]: the `$mod`
+/// The config i3tui starts with, read over [`BUILT_IN_CONFIG`]: the `$mod`
 /// key, the containers' keys, the `resize` mode, the leader's keys and
 /// the timer. It opens no pane.
 pub const DEFAULT_CONFIG: &str = include_str!("default.config");
@@ -205,7 +205,7 @@ mode "input" {
 }
 "#;
 
-/// A mode's name as ctm keeps it: `command`, COMMAND's name in a config
+/// A mode's name as i3tui keeps it: `command`, COMMAND's name in a config
 /// and on the bar, is the default mode.
 #[must_use]
 pub fn mode_name(name: &str) -> &str {
@@ -525,8 +525,8 @@ pub struct Config {
     /// component's name, or a way of opening one (`iterm`); none, the
     /// application's own default.
     pub default_pane: Option<String>,
-    /// Whose line editor an iterm's box is (`iterm_editor`): imux's own
-    /// (none, `imux`), or the shell's (`shell`), the keys going to it.
+    /// Whose line editor an iterm's box is (`iterm_editor`): the host's own
+    /// (none, `host`), or the shell's (`shell`), the keys going to it.
     pub iterm_editor: Option<String>,
     /// The editor notes and the scrollback (`E`) open in (`editor nvim`,
     /// `editor nano`): none, `$VISUAL`, `$EDITOR`, then the first of
@@ -708,7 +708,7 @@ impl Segment {
         ("percent", Self::Percent),
     ];
 
-    /// The segment named `name`: one of ctm's, else one of a plugin's
+    /// The segment named `name`: one of i3tui's, else one of a plugin's
     /// when it is a word (letters, digits, `-`, `_`, `.`).
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
@@ -861,7 +861,7 @@ impl Lines {
     }
 }
 
-/// Which symbols a terminal is sent (`glyphs`): every one ctm and its
+/// Which symbols a terminal is sent (`glyphs`): every one i3tui and its
 /// programs draw, or stand-ins a plainer font has. A client's own
 /// terminal may say (`IMUX_GLYPHS`); this is for those that do not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -904,7 +904,7 @@ impl Glyphs {
 /// themselves and show, for clients that do not say their own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Os {
-    /// Linux and the BSDs: as imux is.
+    /// Linux and the BSDs: as i3tui is.
     #[default]
     Nix,
     /// Windows: its console's fonts (`glyphs basic`), and Alt+Enter
@@ -1068,8 +1068,8 @@ const SETTINGS: [(&str, &[&str], &str); 26] = [
     ),
     (
         "iterm_editor",
-        &["imux", "shell"],
-        "whose line editor an iterm's box is: imux's, or the shell's",
+        &["host", "shell"],
+        "whose line editor an iterm's box is: the host's, or the shell's",
     ),
     (
         "timeoutlen",
@@ -1147,7 +1147,7 @@ impl Config {
             "iterm_editor" => self
                 .iterm_editor
                 .clone()
-                .unwrap_or_else(|| "imux".to_owned()),
+                .unwrap_or_else(|| "host".to_owned()),
             "timeoutlen" => self.timeoutlen.to_string(),
             "min_width" => self.min_width.to_string(),
             "min_height" => self.min_height.to_string(),
@@ -2054,8 +2054,10 @@ impl Config {
                 self.default_pane = Some((*kind).to_owned());
                 Ok(Block::Top)
             }
-            (Block::Top, ["iterm_editor", editor @ ("imux" | "shell")]) => {
-                self.iterm_editor = Some((*editor).to_owned());
+            // `imux` is the name imux's own configs give the host's editor.
+            (Block::Top, ["iterm_editor", editor @ ("host" | "imux" | "shell")]) => {
+                let editor = if *editor == "shell" { "shell" } else { "host" };
+                self.iterm_editor = Some(editor.to_owned());
                 Ok(Block::Top)
             }
             (Block::Top, ["editor", command @ ..]) if !command.is_empty() => {
@@ -3045,6 +3047,24 @@ mod tests {
     use crate::tree::Direction;
 
     #[test]
+    fn iterm_editor_reads_host_and_takes_imux_as_host() {
+        let editor = |text: &str| {
+            Config::parse(text)
+                .unwrap_or_else(|err| panic!("{err:?}"))
+                .settings()
+                .into_iter()
+                .find(|setting| setting.name == "iterm_editor")
+                .map(|setting| (setting.value, setting.choices))
+        };
+        let (value, choices) = editor("").unwrap_or_default();
+        assert_eq!(value, "host", "the host's own editor by default");
+        assert_eq!(choices, &["host", "shell"]);
+        assert_eq!(editor("iterm_editor host\n").map(|e| e.0).as_deref(), Some("host"));
+        assert_eq!(editor("iterm_editor imux\n").map(|e| e.0).as_deref(), Some("host"));
+        assert_eq!(editor("iterm_editor shell\n").map(|e| e.0).as_deref(), Some("shell"));
+    }
+
+    #[test]
     fn a_later_mode_line_changes_only_the_options_it_writes() {
         let config =
             Config::parse("mode \"x\" --timeout 3s {\n}\nmode \"x\" --colour #ffffff {\n}\n")
@@ -3651,7 +3671,7 @@ mod tests {
             .map(String::as_str)
             .filter(|name| !name.contains(':'))
             .collect();
-        // The four: the rest of ctm's keys are the leader's.
+        // The four: the rest of i3tui's keys are the leader's.
         assert_eq!(modes, [DEFAULT_MODE, INPUT_MODE, "resize", VISUAL_MODE]);
         // The $mod layer, i3's keys, from any mode; $mod+o the leader.
         for mode in [DEFAULT_MODE, INPUT_MODE, VISUAL_MODE, "resize"] {
@@ -3682,16 +3702,16 @@ mod tests {
                 .as_deref(),
             Some("leader")
         );
-        // ctm's own config binds no program's command: a key to `host
+        // i3tui's own config binds no program's command: a key to `host
         // …` is the program's to bind (imux's in its own defaults), else
-        // every other program on ctm would show keys that do nothing.
+        // every other program on i3tui would show keys that do nothing.
         assert!(
             DEFAULT_CONFIG
                 .lines()
                 .chain(BUILT_IN_CONFIG.lines())
                 .filter(|line| !line.trim_start().starts_with('#'))
                 .all(|line| !line.split_whitespace().any(|word| word == "host")),
-            "a host command in ctm's own config"
+            "a host command in i3tui's own config"
         );
         // COMMAND keeps i3's keys, the modes' and the leader's, and
         // vim's on the tree where i3 leaves a key free (x, o, Tab, z…):
@@ -3736,7 +3756,7 @@ mod tests {
     #[test]
     fn the_default_config_shows_the_built_in_modes_as_they_are_commented_out() {
         let marker =
-            "# ----- The built-in modes, as ctm has them: copy a line to change it. -----\n#\n";
+            "# ----- The built-in modes, as i3tui has them: copy a line to change it. -----\n#\n";
         let (_, shown) = DEFAULT_CONFIG
             .split_once(marker)
             .unwrap_or_else(|| panic!("the default config shows the built-in modes"));

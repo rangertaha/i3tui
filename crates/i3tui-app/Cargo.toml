@@ -1,6 +1,6 @@
 [package]
 name = "i3tui-app"
-description = "The application runner for ctm, an i3-style tiling framework for terminal interfaces: the terminal set up and put back on any exit or panic, the loop, the clipboard, signals"
+description = "The application runner for i3tui, a framework for responsive terminal interfaces: the terminal set up and put back on any exit or panic, the loop, the clipboard, signals"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -32,7 +32,7 @@ open.workspace = true
 [dev-dependencies]
 # The examples' components save and read what they keep as JSON.
 serde_json.workspace = true
-# The examples show ctm-widgets' widgets as panes, highlighted text and
+# The examples show i3tui-widgets' widgets as panes, highlighted text and
 # images among them.
 i3tui-widgets = { workspace = true, features = ["highlight", "images", "passphrase"] }
 # The gallery's parts, snapshot-tested.

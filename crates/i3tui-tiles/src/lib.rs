@@ -1,7 +1,7 @@
-//! The component tile manager, ctm: an i3-style tiling framework for
+//! The component tile manager, i3tui: an i3-style tiling framework for
 //! terminal interfaces.
 //!
-//! A host registers its components ([`Components`]) and ctm places them:
+//! A host registers its components ([`Components`]) and i3tui places them:
 //! workspaces, containers in i3's layouts, panes, and a floating layer,
 //! moved and focused as i3 moves and focuses them. Tree commands hang on
 //! `$mod` keys and binding modes; every other key goes to the component
@@ -9,21 +9,21 @@
 //!
 //! * [`i3tui_core`] is pure: the [`Tree`] and its commands, [`Command`]
 //!   by name, keys, the [`Config`] in i3's grammar, and the [`Model`] of
-//!   what follows what. It knows nothing of the terminal; ctm re-exports
+//!   what follows what. It knows nothing of the terminal; i3tui re-exports
 //!   its modules (`i3tui_tiles::tree`, `i3tui_tiles::keymap`).
 //! * [`Manager`] is what a host holds: it takes events, returns
 //!   [`Effect`]s, and keeps the session, which [`persist`] stores.
 //! * [`Component`] is the boundary: what a pane shows is the host's. It
-//!   asks for things by typed outcomes ([`Outcome`]): one of ctm's
+//!   asks for things by typed outcomes ([`Outcome`]): one of i3tui's
 //!   commands, a copy, a pane to open, or a message of the application's
 //!   own ([`App`]: `Manager<A: App>`, `Outcome::Send(A::Msg)`, handed back
 //!   as `Effect::Send`). [`NoApp`], the default, is an application with no
 //!   messages.
-//! * The chrome is ctm's: the bar, the command line, the which-key panel
+//! * The chrome is i3tui's: the bar, the command line, the which-key panel
 //!   of the leader, the picker, settings, help and the map, drawn by
 //!   [`Manager::view`].
 //!
-//! ctm depends on no application crate and no runtime: its host owns
+//! i3tui depends on no application crate and no runtime: its host owns
 //! the terminal and the loop.
 #![cfg_attr(
     test,

@@ -2,7 +2,7 @@
 //!
 //! Workspace 1 holds the panes so far; workspace 2 (`$mod+2`, back with
 //! `$mod+1`) two panes as tabs. Quit (`Space :` then `q`) and run it again:
-//! the layout and the counter's count come back. `ctm-tutorial.json` in
+//! the layout and the counter's count come back. `i3tui-tutorial.json` in
 //! the system's temporary folder holds them; remove it to start afresh.
 //!
 //! `docs/ui-tutorial.rst` walks through it, a step a file.
@@ -116,7 +116,7 @@ impl Component for Counter {
     }
 
     // [tutorial:save]
-    /// What it keeps: the layout is ctm's to keep, the count its own.
+    /// What it keeps: the layout is i3tui's to keep, the count its own.
     fn save(&self) -> serde_json::Value {
         serde_json::json!({ "count": self.count })
     }
@@ -138,7 +138,7 @@ impl Component for Counter {
 // [/tutorial:counter]
 
 // [tutorial:widget]
-/// A list of people: ctm-widgets' `List` over a model of rows.
+/// A list of people: i3tui-widgets' `List` over a model of rows.
 fn people() -> WidgetPane<List> {
     let headings = vec!["name".to_owned(), "born".to_owned()];
     let mut model = ListModel::new(headings);
@@ -264,7 +264,7 @@ impl Components for Parts {
     }
 
     /// The application's own commands, typed on the global command line:
-    /// ctm hands them back as `Effect::Host`.
+    /// i3tui hands them back as `Effect::Host`.
     fn commands(&self) -> Vec<String> {
         vec!["greet".to_owned()]
     }
@@ -383,7 +383,7 @@ impl Application for Tutorial {
 
 /// Where the session is kept.
 fn session() -> std::path::PathBuf {
-    std::env::temp_dir().join("ctm-tutorial.json")
+    std::env::temp_dir().join("i3tui-tutorial.json")
 }
 
 // [tutorial:main]

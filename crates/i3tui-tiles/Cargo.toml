@@ -1,6 +1,6 @@
 [package]
 name = "i3tui-tiles"
-description = "ctm, the component tile manager: an i3-style tiling framework for terminal interfaces, with its chrome; a host registers components and ctm places them"
+description = "i3-style tiling for i3tui, a framework for responsive terminal interfaces, with its chrome; a host registers components and i3tui places them"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

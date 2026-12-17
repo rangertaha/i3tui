@@ -7,7 +7,7 @@
 //! leaves; Tab ticks a row where the source picks several; Alt+Enter is the
 //! source's "add" (from the search), Ctrl+t its "more"; a source without
 //! them ignores them. What a pick, an add or a more comes to is a
-//! command: one of ctm's, or the host's.
+//! command: one of i3tui's, or the host's.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -238,7 +238,7 @@ impl<A: App> Chooser<A> {
     }
 }
 
-/// What a command a source gave comes to: one of ctm's runs, any other
+/// What a command a source gave comes to: one of i3tui's runs, any other
 /// goes to the host.
 fn run<A: App>(outcome: Outcome<A>, manager: &mut Manager<A>) -> Flow {
     match outcome {

@@ -4,7 +4,7 @@
 //! port closure a moment) in a lane of their own.
 //!
 //! `j` / `k` scroll, `Tab` / `Shift+Tab` go card to card, `Enter` into a
-//! card's rows and `Esc` out, `+` / `-` zoom, `q` quits. Until ctm-app's
+//! card's rows and `Esc` out, `+` / `-` zoom, `q` quits. Until i3tui-app's
 //! runner lands, it drives the terminal itself with ratatui.
 #![allow(
     clippy::disallowed_methods,
@@ -48,7 +48,7 @@ fn main() -> std::io::Result<()> {
                 Layout::vertical([Constraint::Length(2), Constraint::Min(3)]).areas(frame.area());
             frame.render_widget(
                 Line::from(format!(
-                    "ctm-widgets: a timeline by the {} · j k scroll · Tab card · \
+                    "i3tui-widgets: a timeline by the {} · j k scroll · Tab card · \
                      Enter rows · + - zoom · q quits",
                     timeline.step().name()
                 )),

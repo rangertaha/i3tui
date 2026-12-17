@@ -1,4 +1,4 @@
-//! A task board, a small app on ctm-app: three columns of cards, To do,
+//! A task board, a small app on i3tui-app: three columns of cards, To do,
 //! Doing, Done, a pane each. Its session is kept.
 //!
 //! A column's cards are items: `$mod+j` / `$mod+k` card to card (past the
@@ -255,7 +255,7 @@ fn main() {
         "",
         "board: Alt+j/k cards · Alt+Shift+j/k moves · Alt+Shift+x locks · > < columns · a adds · :q",
     );
-    if !demo.with_session("ctm-example-board.json") {
+    if !demo.with_session("i3tui-example-board.json") {
         demo.command("open todo");
         demo.command("open doing");
         demo.command("open done");

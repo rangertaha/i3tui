@@ -12,7 +12,7 @@ with their values now). How the config is read is in
 | `theme` | The colours: a built-in palette, or a theme file's | `tron`, `amber`, `mono`, `light` | `tron` |
 | `statusbars` | The status line: one for the screen above the command line, every pane's, the focused one's, or none | `screen`, `all`, `focused`, `off` | `screen` |
 | `lines` | How borders are drawn: rounded corners, square ones (middle), or at the screen's edge | `rounded`, `middle`, `edge` | `rounded` |
-| `os` | The system you type on, for its keys (a client over SSH; IMUX_OS wins) | `nix`, `win`, `mac` | the system imux runs on |
+| `os` | The system you type on, for its keys (a client over SSH; IMUX_OS wins) | `nix`, `win`, `mac` | the system the app runs on |
 | `glyphs` | The symbols drawn: Unicode, the Windows console fonts' (basic), or ASCII (IMUX_GLYPHS wins) | `unicode`, `basic`, `ascii` | `unicode`; `basic` on `win` |
 | `option_as_alt` | On a Mac, Option's characters read as the Alt keys bound | `on`, `off` | `off` |
 | `focus_wrapping` | A focus key past the edge stays (no) or goes round (yes) | `yes`, `no` | `no` |
@@ -30,7 +30,7 @@ with their values now). How the config is read is in
 | `desktop-notices` | Notices shown on the desktop too | `on`, `off` | `on` |
 | `input-history` | Everything typed and pasted into terminals kept, to find again | `on`, `off` | `on` |
 | `default_pane` | What a new pane is: a terminal, or an iterm | `terminal`, `iterm` | `terminal` |
-| `iterm_editor` | Whose line editor an iterm's box is: imux's, or the shell's | `imux`, `shell` | `imux` |
+| `iterm_editor` | Whose line editor an iterm's box is: the host's, or the shell's | `host`, `shell` | `host` |
 | `timeoutlen` | How long a key waits for the next of a sequence: milliseconds, or a time (400ms, 1s) | see what it does | `400` |
 | `min_width` | The fewest cells across every pane's inside, 1 to 500 | see what it does | `1` |
 | `min_height` | The fewest lines down every pane's inside, 1 to 500 | see what it does | `1` |

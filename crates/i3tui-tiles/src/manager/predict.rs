@@ -124,7 +124,7 @@ impl<A: App> Manager<A> {
     }
 
     /// Levels the host learns of its own (the input history's typing),
-    /// shown after ctm's in `stats`.
+    /// shown after i3tui's in `stats`.
     pub fn set_host_stats(&mut self, levels: Vec<LevelStats>) {
         self.host_stats = levels;
     }

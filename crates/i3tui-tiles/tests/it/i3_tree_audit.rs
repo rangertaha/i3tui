@@ -399,7 +399,7 @@ fn workspace_n_on_n_stays_without_auto_back_and_forth() {
 
 // ---------------------------------------------------------------- the grammar
 
-/// i3 commands (commands.c / parser-specs/commands.spec) imux does not read.
+/// i3 commands (commands.c / parser-specs/commands.spec) i3tui does not read.
 #[test]
 #[ignore = "i3 parity, phase D: the command grammar"]
 fn i3_commands_parse() {

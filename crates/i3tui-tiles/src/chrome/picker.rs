@@ -186,8 +186,8 @@ pub(crate) fn items<A: App>(manager: &Manager<A>) -> Vec<Item> {
             .next()
             .unwrap_or_default()
             .to_owned();
-        // Offered only where typing its name runs it: a name ctm or the
-        // host takes is theirs (a terminal's `buffers` is ctm's `:ls`).
+        // Offered only where typing its name runs it: a name i3tui or the
+        // host takes is theirs (a terminal's `buffers` is i3tui's `:ls`).
         if !matches!(manager.resolve(&name), Ok(Command::Pane(_))) {
             continue;
         }

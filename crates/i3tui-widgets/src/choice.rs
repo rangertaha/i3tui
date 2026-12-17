@@ -235,7 +235,7 @@ impl Widget for ChoicesView<'_> {
     }
 }
 
-/// Choices as a part of a pane (a ctm widget), with its keys.
+/// Choices as a part of a pane (a i3tui widget), with its keys.
 pub struct ChoicesWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     choices: Choices,
     look: Look,

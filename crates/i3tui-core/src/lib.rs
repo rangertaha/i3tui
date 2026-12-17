@@ -1,14 +1,14 @@
-//! ctm-core, the pure core of ctm: the tree and its commands, keys, the
+//! i3tui-core, the pure core of i3tui: the tree and its commands, keys, the
 //! config and the model, with nothing of the terminal in them.
 //!
 //! Everything here knows `std`, `serde` and `slotmap` only, so every
 //! change of state is a function tested without a screen. The terminal,
-//! the chrome and the [`Component`]s a pane shows are the `ctm` crate's,
+//! the chrome and the [`Component`]s a pane shows are the `i3tui` crate's,
 //! which re-exports these modules.
 //!
 //! - [`tree`]: workspaces, containers in i3's layouts, panes, the focus.
 //! - [`ops`], [`moves`], [`floating`], [`scope`]: what changes the tree.
-//! - [`command`]: i3's commands and ctm's own, read from their text.
+//! - [`command`]: i3's commands and i3tui's own, read from their text.
 //! - [`keys`], [`keymap`]: chords, and modes of bindings read with vim's
 //!   grammar (counts, operators, motions, sequences).
 //! - [`config`]: the config in i3's grammar (`bindsym`, `mode`, `set`).
@@ -39,7 +39,7 @@
 //! assert!(Config::parse("bindsym $mod+Return no-such-command").is_err());
 //! ```
 //!
-//! [`Component`]: https://docs.rs/ctm
+//! [`Component`]: https://docs.rs/i3tui
 #![cfg_attr(
     test,
     allow(clippy::disallowed_methods, reason = "tests write as they like")

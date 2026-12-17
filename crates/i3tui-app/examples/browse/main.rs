@@ -1,4 +1,4 @@
-//! A CSV and JSON browser, a small app on ctm-app: a file's records in a
+//! A CSV and JSON browser, a small app on i3tui-app: a file's records in a
 //! list, sorted by any column, and the record under the cursor in an
 //! inspector beside it.
 //!

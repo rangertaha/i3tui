@@ -1,6 +1,6 @@
 //! Tutorial, step 6: commands: a pane's own, and the application's.
 //!
-//! `:` opens the command line: ctm's commands (`q`, `split v`, `open
+//! `:` opens the command line: i3tui's commands (`q`, `split v`, `open
 //! people`), the application's `greet NAME`, and, in the counter, its own
 //! (`set 5`, `reset`; `:pane-cmdline` opens its box of them alone).
 //! `$mod+h j k l` moves the focus; `:` then `q` quits.
@@ -132,7 +132,7 @@ impl Component for Counter {
 // [/tutorial:counter]
 
 // [tutorial:widget]
-/// A list of people: ctm-widgets' `List` over a model of rows.
+/// A list of people: i3tui-widgets' `List` over a model of rows.
 fn people() -> WidgetPane<List> {
     let headings = vec!["name".to_owned(), "born".to_owned()];
     let mut model = ListModel::new(headings);
@@ -258,7 +258,7 @@ impl Components for Parts {
     }
 
     /// The application's own commands, typed on the global command line:
-    /// ctm hands them back as `Effect::Host`.
+    /// i3tui hands them back as `Effect::Host`.
     fn commands(&self) -> Vec<String> {
         vec!["greet".to_owned()]
     }

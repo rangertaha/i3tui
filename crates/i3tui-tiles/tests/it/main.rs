@@ -1,4 +1,4 @@
-//! The integration tests of ctm, as one test binary.
+//! The integration tests of i3tui, as one test binary.
 //!
 //! Each module below is a file under `tests/it/`; a module path narrows a
 //! run to one of them:

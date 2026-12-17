@@ -108,7 +108,7 @@ impl Component for Counter {
 // [/tutorial:counter]
 
 // [tutorial:widget]
-/// A list of people: ctm-widgets' `List` over a model of rows.
+/// A list of people: i3tui-widgets' `List` over a model of rows.
 fn people() -> WidgetPane<List> {
     let headings = vec!["name".to_owned(), "born".to_owned()];
     let mut model = ListModel::new(headings);
