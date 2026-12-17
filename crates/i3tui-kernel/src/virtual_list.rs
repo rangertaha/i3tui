@@ -25,6 +25,7 @@ pub(crate) struct ListSpec {
     pub(crate) start_at: Edge,
     pub(crate) follow: bool,
     pub(crate) prepended: u64,
+    pub(crate) focusable: Option<Rc<dyn Fn(u64) -> bool>>,
 }
 
 /// `len` rows, each made by a function from its index, scrolled up and
@@ -50,6 +51,7 @@ pub struct VirtualList {
     start_at: Edge,
     follow: bool,
     prepended: u64,
+    focusable: Option<Rc<dyn Fn(u64) -> bool>>,
 }
 
 impl VirtualList {
@@ -62,6 +64,7 @@ impl VirtualList {
             start_at: Edge::Top,
             follow: false,
             prepended: 0,
+            focusable: None,
         }
     }
 
@@ -85,6 +88,16 @@ impl VirtualList {
     #[must_use]
     pub fn follow(mut self, follow: bool) -> Self {
         self.follow = follow;
+        self
+    }
+
+    /// Which rows have something Tab can focus, so Tab finds the next one
+    /// by asking this, however far, and mounts only that row. Without
+    /// it Tab mounts rows to look, at most 3 windows a press, and past
+    /// that goes on to what's after the list.
+    #[must_use]
+    pub fn focusable_rows(mut self, focusable: impl Fn(u64) -> bool + 'static) -> Self {
+        self.focusable = Some(Rc::new(focusable));
         self
     }
 
@@ -114,6 +127,7 @@ impl From<VirtualList> for Element {
             start_at: list.start_at,
             follow: list.follow,
             prepended: list.prepended,
+            focusable: list.focusable,
         }));
         element
     }

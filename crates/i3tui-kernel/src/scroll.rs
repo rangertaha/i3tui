@@ -769,15 +769,35 @@ impl Tree {
     }
 }
 
-/// The first row of `rows` not in any of `tried`, or the last when not
-/// `forward`.
-fn untried(rows: Range<u64>, tried: &[Range<u64>], forward: bool) -> Option<u64> {
+/// How many windows one Tab press may mount in a scrolling container
+/// with no [`crate::VirtualList::focusable_rows`] to ask.
+const MAX_LOOKS: u32 = 3;
+
+/// What one Tab press mounted in a scrolling container.
+#[derive(Default)]
+pub(crate) struct Tried {
+    /// Rows mounted, each looked at already.
+    pub(crate) ranges: Vec<Range<u64>>,
+    /// Windows mounted.
+    pub(crate) mounts: u32,
+}
+
+/// The first row of `rows` not in any of `tried` that `focusable` takes,
+/// or the last when not `forward`. With no `focusable` any row will do.
+fn untried(
+    rows: Range<u64>,
+    tried: &[Range<u64>],
+    forward: bool,
+    focusable: Option<&dyn Fn(u64) -> bool>,
+) -> Option<u64> {
     let (mut low, mut high) = (rows.start, rows.end);
-    // Each step skips a whole tried range, so it ends.
+    // Each step skips a tried range or a row, so it ends.
     while low < high {
         let at = if forward { low } else { high - 1 };
         match tried.iter().find(|range| range.contains(&at)) {
-            None => return Some(at),
+            None if focusable.is_none_or(|f| f(at)) => return Some(at),
+            None if forward => low = at + 1,
+            None => high = at,
             Some(range) if forward => low = range.end,
             Some(range) => high = range.start,
         }
@@ -985,7 +1005,7 @@ impl Kernel {
         to: Option<NodeId>,
         scope: NodeId,
         forward: bool,
-        past: &HashMap<NodeId, Vec<Range<u64>>>,
+        past: &HashMap<NodeId, Tried>,
     ) -> Option<(NodeId, u64)> {
         let mut walk = Walk::default();
         walk.visit(&self.tree, scope, 0);
@@ -1010,15 +1030,28 @@ impl Kernel {
         };
         let mut best: Option<(i64, NodeId, u64)> = None;
         for (key, scroller, rows) in walk.gaps(&self.tree) {
-            let tried = past.get(&scroller).map_or(&[][..], Vec::as_slice);
-            let Some(row) = untried(rows, tried, forward) else {
-                continue;
-            };
             let distance = far(key);
-            if distance == 0 || distance >= end {
+            if distance == 0
+                || distance >= end
+                || best.is_some_and(|(nearest, ..)| nearest <= distance)
+            {
                 continue;
             }
-            if best.is_none_or(|(nearest, ..)| distance < nearest) {
+            let tried = past.get(&scroller);
+            let focusable = self
+                .tree
+                .node(scroller)
+                .scroll
+                .as_ref()
+                .and_then(|s| s.list())
+                .and_then(|list| list.focusable.clone());
+            // Without a hint each look renders a window, so a few is all
+            // one press gets.
+            if focusable.is_none() && tried.is_some_and(|t| t.mounts >= MAX_LOOKS) {
+                continue;
+            }
+            let ranges = tried.map_or(&[][..], |t| t.ranges.as_slice());
+            if let Some(row) = untried(rows, ranges, forward, focusable.as_deref()) {
                 best = Some((distance, scroller, row));
             }
         }

@@ -538,7 +538,10 @@ fn tab_wraps_round_to_a_row_far_below() {
     let row = |i: u64| -> Element {
         Element::from(Text::new(format!("row {i}"))).focusable(i == 0 || i == 500)
     };
-    let mut t = TestApp::new(VirtualList::new(1000, row).into()).size(10, 4);
+    // Far rows are found by asking, a search by rendering stops after a
+    // few windows.
+    let list = VirtualList::new(1000, row).focusable_rows(|i| i == 0 || i == 500);
+    let mut t = TestApp::new(list.into()).size(10, 4);
     t.press(KeyCode::Tab);
     assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#0"));
     t.press(KeyCode::Tab);
@@ -556,7 +559,7 @@ fn tab_searches_a_list_with_nothing_focusable_mounted() {
         |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(i == 700) };
     let page = Stack::new()
         .child(Element::from(Text::new("a")).key("a").focusable(true))
-        .child(Element::from(VirtualList::new(1000, row)).key("list"))
+        .child(Element::from(VirtualList::new(1000, row).focusable_rows(|i| i == 700)).key("list"))
         .child(Element::from(Text::new("b")).key("b").focusable(true));
     let mut t = TestApp::new(Element::from(page).layout(Rows)).size(10, 6);
     t.press(KeyCode::Tab);
@@ -661,4 +664,60 @@ fn a_kept_row_out_of_view_gets_its_newest_props_and_handlers() {
     t.press(KeyCode::Char('x'));
     let seen = SEEN.with(|seen| seen.borrow().clone());
     assert_eq!(seen, ["render v1", "key v1"]);
+}
+
+thread_local! {
+    static ROW_RENDERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn counted_row(_cx: &mut Cx, i: &u64) -> Element {
+    ROW_RENDERS.with(|n| n.set(n.get() + 1));
+    Text::new(format!("row {i}")).into()
+}
+
+fn a_list_between(list: VirtualList) -> TestApp {
+    let page = Stack::new()
+        .child(Element::from(Text::new("a")).key("a").focusable(true))
+        .child(Element::from(list).key("list"))
+        .child(Element::from(Text::new("b")).key("b").focusable(true));
+    TestApp::new(Element::from(page).layout(Rows)).size(14, 6)
+}
+
+/// Rows a window holds at most: the viewport and two viewports either side.
+fn window_rows(t: &TestApp) -> usize {
+    usize::from(t.rect("root/Stack/VirtualList#list").height) * 5
+}
+
+#[test]
+fn tab_over_a_ten_million_row_list_with_no_focusable_rows_is_quick() {
+    let list = VirtualList::new(10_000_000, |i| component(counted_row, i));
+    let mut t = a_list_between(list);
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#a"));
+    ROW_RENDERS.with(|n| n.set(0));
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#b"));
+    let renders = ROW_RENDERS.with(std::cell::Cell::get);
+    assert!(renders <= 3 * window_rows(&t), "{renders} rows rendered");
+}
+
+#[test]
+fn focusable_rows_finds_a_far_row_without_rendering_the_rest() {
+    let list = VirtualList::new(10_000_000, |i| {
+        component(counted_row, i).focusable(i == 9_000_000)
+    })
+    .focusable_rows(|i| i == 9_000_000);
+    let mut t = a_list_between(list);
+    t.press(KeyCode::Tab);
+    ROW_RENDERS.with(|n| n.set(0));
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/VirtualList#list/counted_row#9000000")
+    );
+    assert!(t.screen().lines().any(|line| line == "row 9000000"));
+    let renders = ROW_RENDERS.with(std::cell::Cell::get);
+    assert!(renders <= window_rows(&t), "{renders} rows rendered");
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#b"));
 }

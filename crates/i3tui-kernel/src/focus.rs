@@ -339,7 +339,7 @@ impl Kernel {
         // The rows each scrolling container mounted this Tab, so rows
         // passed over and unmounted again aren't tried twice. Each round
         // mounts a row not tried before, so it ends.
-        let mut past: HashMap<NodeId, Vec<std::ops::Range<u64>>> = HashMap::new();
+        let mut past: HashMap<NodeId, crate::scroll::Tried> = HashMap::new();
         loop {
             let next = self.next_focusable(view, forward);
             let from = self.views[view].focus.node;
@@ -347,9 +347,11 @@ impl Kernel {
             if let Some((scroller, row)) = self.unmounted_between(from, next, scope, forward, &past)
                 && self.mount_row(scroller, row)
             {
-                past.entry(scroller)
-                    .or_default()
-                    .push(self.tree.window_of(scroller).unwrap_or(row..row + 1));
+                let tried = past.entry(scroller).or_default();
+                tried.mounts += 1;
+                // The row itself too, in case the window left it out.
+                tried.ranges.push(row..row + 1);
+                tried.ranges.extend(self.tree.window_of(scroller));
                 continue;
             }
             if let Some(next) = next {

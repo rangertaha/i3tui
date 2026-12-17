@@ -37,6 +37,9 @@ A `VirtualList` makes each row from its index when it's needed, keyed by that in
 | `.start_at(Edge)` | `Edge::Top` | which end it opens at |
 | `.follow(true)` | off | stays at the bottom as rows are added, until you scroll up |
 | `.prepended(count)` | 0 | how many rows were ever added above the first |
+| `.focusable_rows(f)` | none | which rows Tab can stop at |
+
+Tab looks for the next focusable row in a list by asking `.focusable_rows`, however far it is, and mounts only that row. Without it Tab has to mount rows to look, so one press looks at most 3 windows of a list and then goes on to what's after it. Give it to a long list whose focusable rows are far apart.
 
 ## Data sources
 
