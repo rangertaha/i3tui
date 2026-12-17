@@ -205,12 +205,20 @@ impl Element {
         self
     }
 
-    /// Runs `f` on mouse events over this container or under it: clicks,
-    /// and scrolls, drags and moves too, `kind` tells them apart.
-    /// `Handled::No` passes the event to the parent.
+    /// Runs `f` when a mouse button goes down over this container or
+    /// under it. `Handled::No` passes the click to the parent.
     #[must_use]
     pub fn on_click(mut self, f: impl Fn(&MouseEvent) -> Handled + 'static) -> Self {
         self.attrs.on_click = Some(Rc::new(f));
+        self
+    }
+
+    /// Runs `f` on every mouse event over this container or under it:
+    /// presses, releases, drags, scrolls and moves, `kind` tells them
+    /// apart. `Handled::No` passes the event to the parent.
+    #[must_use]
+    pub fn on_mouse(mut self, f: impl Fn(&MouseEvent) -> Handled + 'static) -> Self {
+        self.attrs.on_mouse = Some(Rc::new(f));
         self
     }
 }
@@ -343,18 +351,21 @@ impl Kernel {
         let Some(hit) = self.tree.hit(root, mouse.x, mouse.y) else {
             return;
         };
-        let scope = self.scope(view);
-        // A scope keeps clicks inside, a modal's backdrop hears nothing.
-        if !self.tree.within(hit, scope) {
+        // A shown modal traps the mouse, what's behind it hears nothing.
+        let modal = self.tree.modal(root);
+        if modal.is_some_and(|modal| !self.tree.within(hit, modal)) {
             return;
         }
-        if mouse.kind == MouseKind::Down
-            && let Some(target) = self.tree.focusable_at(hit)
-            && self.tree.within(target, scope)
-        {
-            self.set_focus(view, Some(target), true);
+        if mouse.kind == MouseKind::Down {
+            if let Some(target) = self.tree.focusable_at(hit)
+                && modal.is_none_or(|modal| self.tree.within(target, modal))
+            {
+                self.set_focus(view, Some(target), true);
+            }
+            let handlers = self.tree.handlers(hit, |node| node.on_click.as_ref());
+            bubble(&handlers, &mouse);
         }
-        let handlers = self.tree.handlers(hit, |node| node.on_click.as_ref());
+        let handlers = self.tree.handlers(hit, |node| node.on_mouse.as_ref());
         bubble(&handlers, &mouse);
     }
 }

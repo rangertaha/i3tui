@@ -260,21 +260,25 @@ fn a_callback_writes_state_and_the_next_frame_shows_it() {
     assert_eq!(t.screen(), "n=2");
 }
 
+fn logs_clicks(name: &'static str, element: Element) -> Element {
+    element.on_click(move |_| {
+        log(format!("{name} clicked"));
+        Handled::Yes
+    })
+}
+
 #[test]
-fn a_focus_scope_keeps_tab_and_clicks_inside() {
+fn a_focus_scope_keeps_tab_inside_but_clicks_move_focus_out() {
     let mut t = TestApp::new(rows([
-        item("a").on_click(|_| {
-            log("a clicked");
-            Handled::Yes
-        }),
-        rows([item("m1"), item("m2")]).key("modal").focus_scope(),
+        logs_clicks("a", item("a")),
+        rows([item("m1"), item("m2")]).key("pane").focus_scope(),
         item("b"),
     ]))
     .size(10, 4);
 
-    let (x, y) = center(&t, "root/Stack/Stack#modal/Text#m1");
+    let (x, y) = center(&t, "root/Stack/Stack#pane/Text#m1");
     t.click(x, y);
-    assert_eq!(focused(&t), "root/Stack/Stack#modal/Text#m1");
+    assert_eq!(focused(&t), "root/Stack/Stack#pane/Text#m1");
 
     let mut visited = Vec::new();
     for _ in 0..3 {
@@ -284,19 +288,137 @@ fn a_focus_scope_keeps_tab_and_clicks_inside() {
     assert_eq!(
         visited,
         [
-            "root/Stack/Stack#modal/Text#m2",
-            "root/Stack/Stack#modal/Text#m1",
-            "root/Stack/Stack#modal/Text#m2",
+            "root/Stack/Stack#pane/Text#m2",
+            "root/Stack/Stack#pane/Text#m1",
+            "root/Stack/Stack#pane/Text#m2",
         ]
     );
     t.press(KeyCode::BackTab);
-    assert_eq!(focused(&t), "root/Stack/Stack#modal/Text#m1");
+    assert_eq!(focused(&t), "root/Stack/Stack#pane/Text#m1");
 
-    // Outside the scope: focus stays and nothing there hears the click.
+    // A click outside the pane moves focus out, and is heard.
     let (x, y) = center(&t, "root/Stack/Text#a");
     t.click(x, y);
-    assert_eq!(focused(&t), "root/Stack/Stack#modal/Text#m1");
+    assert_eq!(focused(&t), "root/Stack/Text#a");
+    assert_eq!(take_log(), ["a clicked"]);
+    // Out of the pane, Tab goes over everything again.
+    t.press(KeyCode::BackTab);
+    assert_eq!(focused(&t), "root/Stack/Text#b");
+}
+
+/// Items `a` and `b` around a modal of `m1` and `m2`, hidden while the
+/// state is 1.
+fn with_modal(cx: &mut Cx, _: &()) -> Element {
+    let hidden = cx.use_state(|| 0u8);
+    SHOWN.with(|s| s.set(Some(hidden)));
+    rows([
+        logs_clicks("a", item("a")),
+        rows([item("m1"), item("m2")])
+            .key("modal")
+            .modal(true)
+            .hidden(hidden.get() == 1),
+        logs_clicks("b", item("b")),
+    ])
+}
+
+#[test]
+fn a_modal_keeps_tab_and_clicks_inside() {
+    let mut t = TestApp::new(component(with_modal, ())).size(10, 4);
+    let modal = "root/with_modal/Stack/Stack#modal";
+
+    // Focus isn't in it yet, Tab still stays inside.
+    let mut visited = Vec::new();
+    for _ in 0..3 {
+        t.press(KeyCode::Tab);
+        visited.push(focused(&t));
+    }
+    assert_eq!(
+        visited,
+        [
+            format!("{modal}/Text#m1"),
+            format!("{modal}/Text#m2"),
+            format!("{modal}/Text#m1"),
+        ]
+    );
+    t.press(KeyCode::BackTab);
+    assert_eq!(focused(&t), format!("{modal}/Text#m2"));
+
+    // Outside it: focus stays and nothing there hears the click.
+    let (x, y) = center(&t, "root/with_modal/Stack/Text#a");
+    t.click(x, y);
+    assert_eq!(focused(&t), format!("{modal}/Text#m2"));
     assert_eq!(take_log(), Vec::<String>::new());
+    let (x, y) = center(&t, &format!("{modal}/Text#m1"));
+    t.click(x, y);
+    assert_eq!(focused(&t), format!("{modal}/Text#m1"));
+
+    // Hidden, it traps nothing.
+    shown().set(1);
+    t.frame();
+    let (x, y) = center(&t, "root/with_modal/Stack/Text#b");
+    t.click(x, y);
+    assert_eq!(focused(&t), "root/with_modal/Stack/Text#b");
+    assert_eq!(take_log(), ["b clicked"]);
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), "root/with_modal/Stack/Text#a");
+}
+
+#[test]
+fn on_click_hears_only_presses_and_on_mouse_hears_everything() {
+    let root: Element = Stack::new()
+        .child(
+            Element::from(Text::new("here"))
+                .on_click(|mouse| {
+                    log(format!("click {:?}", mouse.kind));
+                    Handled::No
+                })
+                .on_mouse(|mouse| {
+                    log(format!("mouse {:?} x{}", mouse.kind, mouse.repeat));
+                    Handled::No
+                }),
+        )
+        .into();
+    let root = root.on_mouse(|mouse| {
+        log(format!("parent {:?}", mouse.kind));
+        Handled::Yes
+    });
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(
+        root,
+        Viewport {
+            width: 10,
+            height: 2,
+        },
+    );
+    kernel.frame(view, &mut Buffer::empty(Rect::new(0, 0, 10, 2)));
+    let mouse = |kind| Event::Mouse(MouseEvent::new(kind, 1, 1));
+    kernel.events(
+        view,
+        [
+            mouse(MouseKind::Down),
+            mouse(MouseKind::Up),
+            mouse(MouseKind::Drag),
+            mouse(MouseKind::ScrollDown),
+            mouse(MouseKind::ScrollDown),
+            mouse(MouseKind::Move),
+        ],
+    );
+    assert_eq!(
+        take_log(),
+        [
+            "click Down",
+            "mouse Down x1",
+            "parent Down",
+            "mouse Up x1",
+            "parent Up",
+            "mouse Drag x1",
+            "parent Drag",
+            "mouse ScrollDown x2",
+            "parent ScrollDown",
+            "mouse Move x1",
+            "parent Move",
+        ]
+    );
 }
 
 /// Items `a`, a group of `b1` to `b3`, and `c`. Each bit of the state
@@ -389,7 +511,7 @@ fn repeated_keys_coalesce_into_one_event_with_a_count() {
             log(format!("{:?} x{}", key.code, key.repeat));
             Handled::Yes
         })
-        .on_click(|mouse| {
+        .on_mouse(|mouse| {
             log(format!(
                 "{:?} at {},{} x{}",
                 mouse.kind, mouse.x, mouse.y, mouse.repeat
@@ -444,18 +566,14 @@ fn a_click_outside_every_focusable_keeps_focus() {
     let mut t = TestApp::new(
         rows([
             item("a"),
-            Element::from(Text::new("plain")).on_click(|mouse| {
-                if mouse.kind == MouseKind::Down {
-                    log("plain");
-                }
+            Element::from(Text::new("plain")).on_click(|_| {
+                log("plain");
                 Handled::No
             }),
             item("b"),
         ])
-        .on_click(|mouse| {
-            if mouse.kind == MouseKind::Down {
-                log("rows");
-            }
+        .on_click(|_| {
+            log("rows");
             Handled::Yes
         }),
     )
@@ -536,7 +654,7 @@ fn typed_text_and_scrolls_reach_the_callbacks() {
                 }
                 Handled::Yes
             })
-            .on_click(|mouse| {
+            .on_mouse(|mouse| {
                 log(format!("{:?} at {},{}", mouse.kind, mouse.x, mouse.y));
                 Handled::Yes
             }),

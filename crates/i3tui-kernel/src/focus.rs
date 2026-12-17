@@ -50,11 +50,19 @@ impl Element {
         self
     }
 
-    /// Keeps Tab, and clicks, inside this container once focus is in it,
-    /// for modals and panes.
+    /// Keeps Tab and Shift+Tab inside this container once focus is in
+    /// it, for panes. A click outside still moves focus out.
     #[must_use]
     pub fn focus_scope(mut self) -> Self {
         self.attrs.focus_scope = true;
+        self
+    }
+
+    /// Makes this container a modal when `modal`: while it's mounted and
+    /// shown, Tab stays inside it and clicks outside it are dropped.
+    #[must_use]
+    pub fn modal(mut self, modal: bool) -> Self {
+        self.attrs.modal = modal;
         self
     }
 }
@@ -120,6 +128,26 @@ impl Tree {
             }
             if node.focusable {
                 found.push(id);
+            }
+            stack.extend(node.children.iter().rev());
+        }
+        found
+    }
+
+    /// The modal on top under `root`: the last shown one in tree order,
+    /// as later containers draw over earlier ones.
+    pub(crate) fn modal(&self, root: NodeId) -> Option<NodeId> {
+        let mut found = None;
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            let Some(node) = self.get(id) else {
+                continue;
+            };
+            if node.hidden {
+                continue;
+            }
+            if node.modal {
+                found = Some(id);
             }
             stack.extend(node.children.iter().rev());
         }
@@ -214,16 +242,22 @@ impl Kernel {
         Some(root.children.first().copied().unwrap_or(view.root))
     }
 
-    /// The innermost focus scope around the focus in `view`, its root
-    /// when there's none.
+    /// Where Tab moves in `view`: the innermost focus scope around the
+    /// focus, else its root. A shown modal wins over any scope outside it,
+    /// so Tab goes into a modal even before focus is there.
     pub(crate) fn scope(&self, view: ViewId) -> NodeId {
         let view = &self.views[view];
-        view.focus
+        let scope = view
+            .focus
             .trail
             .iter()
             .copied()
-            .find(|id| self.tree.get(*id).is_some_and(|node| node.focus_scope))
-            .unwrap_or(view.root)
+            .find(|id| self.tree.get(*id).is_some_and(|node| node.focus_scope));
+        match (self.tree.modal(view.root), scope) {
+            (Some(modal), Some(scope)) if self.tree.within(scope, modal) => scope,
+            (Some(modal), _) => modal,
+            (None, scope) => scope.unwrap_or(view.root),
+        }
     }
 
     /// Moves focus to the next focusable in the scope, or the previous

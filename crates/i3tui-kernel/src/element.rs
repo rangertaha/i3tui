@@ -64,6 +64,8 @@ pub struct Element {
 }
 
 /// What any element may carry for its parent's layout, and its own.
+// Independent flags, each read on its own, not states of one thing.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Default)]
 pub(crate) struct Attrs {
     pub(crate) hidden: bool,
@@ -73,8 +75,10 @@ pub(crate) struct Attrs {
     pub(crate) layout: Option<LayoutRef>,
     pub(crate) on_key: Option<Handler<KeyEvent>>,
     pub(crate) on_click: Option<Handler<MouseEvent>>,
+    pub(crate) on_mouse: Option<Handler<MouseEvent>>,
     pub(crate) focusable: bool,
     pub(crate) focus_scope: bool,
+    pub(crate) modal: bool,
 }
 
 #[derive(Clone)]

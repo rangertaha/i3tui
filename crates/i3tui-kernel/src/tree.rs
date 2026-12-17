@@ -70,9 +70,12 @@ pub(crate) struct Node {
     pub(crate) renders: usize,
     pub(crate) on_key: Option<Handler<KeyEvent>>,
     pub(crate) on_click: Option<Handler<MouseEvent>>,
+    pub(crate) on_mouse: Option<Handler<MouseEvent>>,
     pub(crate) focusable: bool,
     /// Keeps Tab and clicks inside it once focus is in it.
     pub(crate) focus_scope: bool,
+    /// A scope that also traps clicks while it's shown.
+    pub(crate) modal: bool,
     /// Called `use_focus` in its last render, so it renders again when
     /// focus comes or goes.
     pub(crate) watches_focus: bool,
@@ -109,8 +112,10 @@ impl Node {
             renders: 0,
             on_key: None,
             on_click: None,
+            on_mouse: None,
             focusable: false,
             focus_scope: false,
+            modal: false,
             watches_focus: false,
         }
     }
@@ -120,8 +125,10 @@ impl Node {
     pub(crate) fn set_input(&mut self, attrs: &mut Attrs) {
         self.on_key = attrs.on_key.take();
         self.on_click = attrs.on_click.take();
+        self.on_mouse = attrs.on_mouse.take();
         self.focusable = attrs.focusable;
-        self.focus_scope = attrs.focus_scope;
+        self.focus_scope = attrs.focus_scope || attrs.modal;
+        self.modal = attrs.modal;
     }
 }
 
