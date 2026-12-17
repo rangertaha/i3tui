@@ -9,6 +9,7 @@ Seven apps you could build with i3tui, each designed before any of it is built. 
 - [Kanban board](board.md): keyed Cards you move with keys or the mouse, a Carousel when narrow.
 - [Chat client](chat.md): streamed messages, a ListGroup of chats, an Offcanvas sidebar.
 - [Settings wizard](setup.md): forms, validation, steps, and a live theme preview.
+- [Looks like imux](imux/index.md): apps that draw imux's screens cell for cell, checked against its screenshots.
 
 The mockups are drawn at 100, 60 and 40 columns: the md, sm and xs breakpoints.
 
@@ -22,4 +23,5 @@ logs
 board
 chat
 setup
+imux/index
 ```
