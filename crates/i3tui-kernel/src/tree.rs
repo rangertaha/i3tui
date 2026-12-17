@@ -68,6 +68,8 @@ pub(crate) struct Node {
     /// `root/Stack/clock#a`: its segment after its parent's path.
     pub(crate) path: Rc<str>,
     pub(crate) depth: u16,
+    /// Renders since it was mounted.
+    pub(crate) renders: usize,
 }
 
 #[derive(Default)]
@@ -76,11 +78,30 @@ pub(crate) struct Tree {
     /// Component nodes waiting to render. Ids of removed nodes may linger,
     /// they're skipped when taken.
     dirty: Vec<NodeId>,
+    /// Nodes removed since [`Tree::take_removed`], so their hooks go too.
+    removed: Vec<NodeId>,
 }
 
 impl Tree {
     pub(crate) fn node(&self, id: NodeId) -> &Node {
         &self.nodes[id]
+    }
+
+    pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
+        &mut self.nodes[id]
+    }
+
+    /// The node at `path`, if there's one.
+    pub(crate) fn find(&self, path: &str) -> Option<NodeId> {
+        self.nodes
+            .iter()
+            .find(|(_, node)| &*node.path == path)
+            .map(|(id, _)| id)
+    }
+
+    /// Nodes removed since the last call.
+    pub(crate) fn take_removed(&mut self) -> Vec<NodeId> {
+        std::mem::take(&mut self.removed)
     }
 
     /// A view's root: a stack named `root`, the user's root its child.
@@ -94,6 +115,7 @@ impl Tree {
             dirty: false,
             path: "root".into(),
             depth: 0,
+            renders: 0,
         })
     }
 
@@ -115,8 +137,11 @@ impl Tree {
         Some(id)
     }
 
-    fn mark_dirty(&mut self, id: NodeId) {
-        let node = &mut self.nodes[id];
+    /// Queues node `id` to render. A removed node is skipped.
+    pub(crate) fn mark_dirty(&mut self, id: NodeId) {
+        let Some(node) = self.nodes.get_mut(id) else {
+            return;
+        };
         if !node.dirty {
             node.dirty = true;
             self.dirty.push(id);
@@ -226,6 +251,7 @@ impl Tree {
             dirty: false,
             path,
             depth,
+            renders: 0,
         });
         // A component renders on the next frame, not now: mounting a view
         // does no rendering.
@@ -240,6 +266,7 @@ impl Tree {
 
     fn remove(&mut self, id: NodeId) {
         if let Some(node) = self.nodes.remove(id) {
+            self.removed.push(id);
             for child in node.children {
                 self.remove(child);
             }
@@ -385,5 +412,26 @@ mod tests {
         tree.reconcile(root, vec![Stack::new().into()]);
         assert_ne!(tree.node(root).children, [first]);
         assert_eq!(tree.node(root).children.len(), 1);
+    }
+
+    // A component gets its props by reference whatever their size.
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn shows(_cx: &mut crate::Cx, n: &u32) -> crate::Element {
+        Text::new(n.to_string()).into()
+    }
+
+    #[test]
+    fn equal_props_leave_a_component_clean_and_changed_props_dirty_it() {
+        let mut tree = Tree::default();
+        let root = tree.add_root();
+        tree.reconcile(root, vec![crate::component(shows, 1u32)]);
+        let first = tree.node(root).children[0];
+        assert_eq!(tree.take_dirty(), Some(first), "a new component renders");
+        assert_eq!(tree.take_dirty(), None);
+        tree.reconcile(root, vec![crate::component(shows, 1u32)]);
+        assert!(!tree.has_dirty());
+        tree.reconcile(root, vec![crate::component(shows, 2u32)]);
+        assert_eq!(tree.node(root).children, [first]);
+        assert_eq!(tree.take_dirty(), Some(first));
     }
 }

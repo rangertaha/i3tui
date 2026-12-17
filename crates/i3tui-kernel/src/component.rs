@@ -4,27 +4,9 @@ use std::any::{Any, TypeId};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
+use crate::cx::Cx;
 use crate::element::{Element, ElementKind};
 use crate::short_name;
-
-/// A container's context while it renders.
-///
-/// It has no lifetime so a component's signature reads `cx: &mut Cx`.
-pub struct Cx {
-    path: Rc<str>,
-}
-
-impl Cx {
-    pub(crate) fn new(path: Rc<str>) -> Self {
-        Self { path }
-    }
-
-    /// This container's path, the one tests and traces name it by.
-    #[must_use]
-    pub fn path(&self) -> &str {
-        &self.path
-    }
-}
 
 /// A component as a type, when you want props and methods together.
 pub trait Component: 'static {

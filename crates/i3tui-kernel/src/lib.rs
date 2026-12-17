@@ -20,15 +20,19 @@
 //! [`Buffer`]: ratatui_core::buffer::Buffer
 
 mod component;
+mod cx;
 mod draw;
 mod element;
+mod hooks;
 mod kernel;
 pub mod testing;
 mod tree;
 
-pub use component::{Component, Cx, component, element};
+pub use component::{Component, component, element};
+pub use cx::Cx;
 pub use draw::{Draw, DrawCx, Limits, Size, Text, leaf};
 pub use element::{Element, Fragment, Key, Stack};
+pub use hooks::{Dispatch, Ref, State};
 pub use kernel::{Kernel, ViewId, Viewport};
 
 /// The last `::` segment of a type's name, its generics cut off, so

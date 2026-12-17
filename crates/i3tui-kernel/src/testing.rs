@@ -48,6 +48,23 @@ impl TestApp {
         self.kernel.frame(self.view, &mut self.buf);
     }
 
+    /// Runs `f` on the kernel, for what `TestApp` doesn't wrap.
+    pub fn with<R>(&mut self, f: impl FnOnce(&mut Kernel) -> R) -> R {
+        f(&mut self.kernel)
+    }
+
+    /// How many times the container at `path` rendered since it was mounted.
+    ///
+    /// # Panics
+    ///
+    /// When there's no container at `path`, so a typo fails the test.
+    #[must_use]
+    pub fn renders(&self, path: &str) -> usize {
+        self.kernel
+            .renders(path)
+            .unwrap_or_else(|| panic!("no container at {path}"))
+    }
+
     /// The screen as text: rows joined by `\n`, each without its trailing
     /// spaces.
     #[must_use]
