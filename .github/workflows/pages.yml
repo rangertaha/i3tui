@@ -1,9 +1,9 @@
 name: Pages
 
+# Publishes only for a release tag (v0.1.0), or by hand.
 on:
   push:
-    branches: [main]
-    paths: ["docs/**", "crates/**", "contrib/site.sh", ".github/workflows/pages.yml"]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:

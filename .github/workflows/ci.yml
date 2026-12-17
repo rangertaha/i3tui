@@ -1,10 +1,10 @@
 name: CI
 
+# Builds only for a release tag (v0.1.0), or by hand.
 on:
   push:
-    branches: [main, develop]
-  pull_request:
-    branches: [main, develop]
+    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
