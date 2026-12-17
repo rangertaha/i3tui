@@ -1,0 +1,57 @@
+# Checks and radios
+
+`Check` is a yes or no box. `Radio` picks one of a few. `Switch` is a check drawn as a toggle.
+
+## Example
+
+```text
+[x] Mouse on
+[ ] Vim keys in lists
+( ) Tabs   (•) Stacked   ( ) Split
+Reduced motion  ━━○  off
+```
+
+```rust
+Check::new("Mouse on", mouse.get()).on_change(move |b| mouse.set(b))
+Radio::new(["Tabs", "Stacked", "Split"]).selected(1).inline(true).on_change(set_layout)
+Switch::new("Reduced motion", reduced.get()).on_change(move |b| reduced.set(b))
+```
+
+## Variants
+
+The mark takes the variant's colour (default `Primary`). `[x]`, `(•)` and the switch's knob position carry the state without colour.
+
+## Options
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `Check::new(label, on)` | `(&str, bool)` |  | a check box |
+| `.indeterminate(b)` | `bool` | `false` | drawn `[-]` |
+| `Radio::new(labels)` | `impl IntoIterator<Item = &str>` |  | the choices |
+| `Radio::inline(b)` | `bool` | `false` | in a row instead of a column |
+| `Switch::new(label, on)` | `(&str, bool)` |  | a toggle |
+
+## Responsive
+
+Inline radios stack into a column when they don't fit.
+
+## Keys
+
+| keys | does |
+|---|---|
+| `Space` | toggle; choose |
+| `j`, `k` in radios | the choice below, above |
+
+## Events
+
+| callback | gets | when |
+|---|---|---|
+| `on_change` | `bool` or `usize` | it changed |
+
+## Accessibility
+
+No meaning rests on colour alone: the variant's glyph or word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+
+## Made from
+
+ctm-widgets' `form` fields.

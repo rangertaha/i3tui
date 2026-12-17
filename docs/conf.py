@@ -1,0 +1,48 @@
+"""Sphinx configuration for i3tui's docs: Markdown (MyST) pages in the
+pydata theme, which is Bootstrap 5 underneath, laid out the way
+getbootstrap.com's docs are. Built by `make docs`, published to GitHub
+Pages from main by .github/workflows/pages.yml."""
+
+project = "i3tui"
+author = "Rangertaha"
+copyright = "2026, Rangertaha"
+
+extensions = ["myst_parser", "sphinx_copybutton"]
+
+source_suffix = {".md": "markdown"}
+root_doc = "index"
+exclude_patterns = ["_build", "diagrams/make_dia.py"]
+
+myst_enable_extensions = ["colon_fence", "deflist", "attrs_inline"]
+myst_heading_anchors = 4
+
+html_theme = "pydata_sphinx_theme"
+html_title = "i3tui"
+html_static_path = ["_static"]
+html_css_files = ["i3tui.css"]
+html_theme_options = {
+    "navbar_align": "left",
+    "header_links_before_dropdown": 9,
+    "show_toc_level": 2,
+    "navigation_with_keys": True,
+    "secondary_sidebar_items": ["page-toc", "edit-this-page"],
+    "use_edit_page_button": True,
+    "icon_links": [
+        {
+            "name": "GitHub",
+            "url": "https://github.com/rangertaha/i3tui",
+            "icon": "fa-brands fa-github",
+        },
+    ],
+}
+html_context = {
+    "github_user": "rangertaha",
+    "github_repo": "i3tui",
+    "github_version": "main",
+    "doc_path": "docs",
+    "default_mode": "dark",
+}
+
+# Copy buttons leave prompts out: `$ make docs` copies as `make docs`.
+copybutton_prompt_text = r"\$ "
+copybutton_prompt_is_regexp = True

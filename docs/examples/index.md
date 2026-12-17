@@ -1,0 +1,25 @@
+# Examples
+
+Seven apps you could build with i3tui, each designed before any of it is built. Every page shows the screen at three widths, the tree of containers, a sketch of the code, its keys, where its state and data live, and what keeps it fast.
+
+- [System monitor](sysmon.md): Cards in a grid, live charts, a process table.
+- [File manager](files.md): ranger-style Miller columns, previews, a delete you can undo.
+- [Git client](git.md): i3 tiling, the command line, tabs on narrow screens.
+- [Log explorer](logs.md): a live log, filters, and the inspector open beside it.
+- [Kanban board](board.md): keyed Cards you move with keys or the mouse, a Carousel when narrow.
+- [Chat client](chat.md): streamed messages, a ListGroup of chats, an Offcanvas sidebar.
+- [Settings wizard](setup.md): forms, validation, steps, and a live theme preview.
+
+The mockups are drawn at 100, 60 and 40 columns: the md, sm and xs breakpoints.
+
+```{toctree}
+:hidden:
+
+sysmon
+files
+git
+logs
+board
+chat
+setup
+```

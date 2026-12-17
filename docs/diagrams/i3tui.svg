@@ -1,0 +1,869 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/PR-SVG-20010719/DTD/svg10.dtd">
+<svg width="99cm" height="110cm" viewBox="19 12 1962 2189" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs/>
+  <g id="Background">
+    <text font-size="19.2" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="20" y="30">
+      <tspan x="20" y="30">i3tui: a microkernel for terminal UIs. Everything is a container.</tspan>
+    </text>
+    <text font-size="8.8" style="fill: #666666; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="20" y="54">
+      <tspan x="20" y="54">Diagram source: docs/diagrams/i3tui.dia</tspan>
+    </text>
+    <rect style="fill: #fafafa; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke-linejoin: round; stroke: #888888" x="20" y="80" width="1960" height="600" rx="8" ry="8"/>
+    <text font-size="12.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="30" y="100">
+      <tspan x="30" y="100">1. Crates and modules (arrows: depends on)</tspan>
+    </text>
+    <g>
+      <rect style="fill: #fdf2d0; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="760" y="120" width="480" height="42" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:700" x="1000" y="137.911">
+        <tspan x="1000" y="137.911">i3tui</tspan>
+        <tspan x="1000" y="149.911">re-exports, Bootstrap components, App::builder()</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fdf2d0; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="800" y="210" width="400" height="42" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1000" y="227.911">
+        <tspan x="1000" y="227.911">i3tui-app</tspan>
+        <tspan x="1000" y="239.911">terminal runner: set up / restore, loop, signals, clipboard</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1000" y1="162" x2="1000" y2="202.882"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1000,208.882 996,200.882 1000,202.882 1004,200.882 "/>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="60" y="310" width="290" height="80" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="205" y="334.911">
+        <tspan x="205" y="334.911">i3tui-layout</tspan>
+        <tspan x="205" y="346.911">split, tabbed, stacked,</tspan>
+        <tspan x="205" y="358.911">carousel, floating,</tspan>
+        <tspan x="205" y="370.911">grid / Row / Col, breakpoints</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="380" y="310" width="290" height="80" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="525" y="334.911">
+        <tspan x="525" y="334.911">i3tui-theme</tspan>
+        <tspan x="525" y="346.911">roles, Palette, Variant,</tspan>
+        <tspan x="525" y="358.911">bootstrap-dark/light,</tspan>
+        <tspan x="525" y="370.911">TOML themes</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="700" y="310" width="290" height="80" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="845" y="340.911">
+        <tspan x="845" y="340.911">i3tui-widgets</tspan>
+        <tspan x="845" y="352.911">widgets as containers</tspan>
+        <tspan x="845" y="364.911">(from ctm-widgets)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1020" y="310" width="290" height="80" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1165" y="334.911">
+        <tspan x="1165" y="334.911">i3tui-tiles</tspan>
+        <tspan x="1165" y="346.911">i3 tiling as containers,</tspan>
+        <tspan x="1165" y="358.911">chrome: bar, command line,</tspan>
+        <tspan x="1165" y="370.911">menus, picker, help</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1340" y="310" width="290" height="80" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1485" y="340.911">
+        <tspan x="1485" y="340.911">i3tui-data</tspan>
+        <tspan x="1485" y="352.911">live feeds as hooks,</tspan>
+        <tspan x="1485" y="364.911">on tokio</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1660" y="310" width="290" height="80" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1805" y="340.911">
+        <tspan x="1805" y="340.911">your module</tspan>
+        <tspan x="1805" y="352.911">same Module API</tspan>
+        <tspan x="1805" y="364.911">as the built-in ones</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1020" y="420" width="290" height="64" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1165" y="442.911">
+        <tspan x="1165" y="442.911">i3tui-core</tspan>
+        <tspan x="1165" y="454.911">pure i3 model: tree, commands,</tspan>
+        <tspan x="1165" y="466.911">keys, keymaps, config grammar</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1165" y1="390" x2="1165" y2="412.882"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1165,418.882 1161,410.882 1165,412.882 1169,410.882 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="990" y1="350" x2="1012.88" y2="350"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1018.88,350 1010.88,354 1012.88,350 1010.88,346 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1000" y1="252" x2="1000" y2="298.882"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1000,304.882 996,296.882 1000,298.882 1004,296.882 "/>
+    </g>
+    <text font-size="8" style="fill: #555555; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="1004" y="277">
+      <tspan x="1004" y="277">loads modules</tspan>
+    </text>
+    <rect style="fill: #dbe9f6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke-linejoin: round; stroke: #4a78a8" x="60" y="510" width="1880" height="150" rx="8" ry="8"/>
+    <text font-size="12.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="70" y="530">
+      <tspan x="70" y="530">i3tui-kernel (depends on ratatui-core only, no terminal I/O)</tspan>
+    </text>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="72" y="546" width="220" height="48" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="182" y="566.911">
+        <tspan x="182" y="566.911">container tree</tspan>
+        <tspan x="182" y="578.911">(generational arena)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="304" y="546" width="220" height="48" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="414" y="566.911">
+        <tspan x="414" y="566.911">components, props,</tspan>
+        <tspan x="414" y="578.911">hooks, context</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="536" y="546" width="220" height="48" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="646" y="566.911">
+        <tspan x="646" y="566.911">reconciler</tspan>
+        <tspan x="646" y="578.911">(keys, dirty subtrees)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="768" y="546" width="220" height="48" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="878" y="566.911">
+        <tspan x="878" y="566.911">layout protocol</tspan>
+        <tspan x="878" y="578.911">measure / arrange + cache</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="1000" y="546" width="220" height="48" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1110" y="566.911">
+        <tspan x="1110" y="566.911">events, focus,</tspan>
+        <tspan x="1110" y="578.911">Tab order, bubbling</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="1232" y="546" width="220" height="48" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1342" y="566.911">
+        <tspan x="1342" y="566.911">scheduler</tspan>
+        <tspan x="1342" y="578.911">(input first, frame pacing)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="1464" y="546" width="220" height="48" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1574" y="566.911">
+        <tspan x="1574" y="566.911">module registry</tspan>
+        <tspan x="1574" y="578.911">+ message bus</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="1696" y="546" width="220" height="48" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1806" y="566.911">
+        <tspan x="1806" y="566.911">instrumentation</tspan>
+        <tspan x="1806" y="578.911">spans + metrics per container</tspan>
+      </text>
+    </g>
+    <text font-size="8.8" style="fill: #333333; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="72" y="622">
+      <tspan x="72" y="622">Headless: mount, send events, draw into a Buffer, assert. Time is passed in, never read.</tspan>
+    </text>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="205" y1="390" x2="205" y2="502.882"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="205,508.882 201,500.882 205,502.882 209,500.882 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="525" y1="390" x2="525" y2="502.882"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="525,508.882 521,500.882 525,502.882 529,500.882 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="845" y1="390" x2="845" y2="502.882"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="845,508.882 841,500.882 845,502.882 849,500.882 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1485" y1="390" x2="1485" y2="502.882"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1485,508.882 1481,500.882 1485,502.882 1489,500.882 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1805" y1="390" x2="1805" y2="502.882"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1805,508.882 1801,500.882 1805,502.882 1809,500.882 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1165" y1="484" x2="1165" y2="502.882"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1165,508.882 1161,500.882 1165,502.882 1169,500.882 "/>
+    </g>
+    <rect style="fill: #eef1f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke-linejoin: round; stroke: #888888" x="20" y="720" width="1960" height="260" rx="8" ry="8"/>
+    <text font-size="12.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="30" y="740">
+      <tspan x="30" y="740">2. A key press to a frame on screen (target: p99 under 4 ms)</tspan>
+    </text>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="44" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="126" y="796.911">
+        <tspan x="126" y="796.911">terminal</tspan>
+        <tspan x="126" y="808.911">input</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="236" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="318" y="790.911">
+        <tspan x="318" y="790.911">i3tui-app</tspan>
+        <tspan x="318" y="802.911">reads all</tspan>
+        <tspan x="318" y="814.911">pending input</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="208" y1="800" x2="228.882" y2="800"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="234.882,800 226.882,804 228.882,800 226.882,796 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="428" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="510" y="790.911">
+        <tspan x="510" y="790.911">kernel routes:</tspan>
+        <tspan x="510" y="802.911">focused container,</tspan>
+        <tspan x="510" y="814.911">then bubbles up</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="400" y1="800" x2="420.882" y2="800"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="426.882,800 418.882,804 420.882,800 418.882,796 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="620" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="702" y="790.911">
+        <tspan x="702" y="790.911">callback or</tspan>
+        <tspan x="702" y="802.911">keymap updates</tspan>
+        <tspan x="702" y="814.911">state (hook)</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="592" y1="800" x2="612.882" y2="800"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="618.882,800 610.882,804 612.882,800 610.882,796 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="812" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="894" y="796.911">
+        <tspan x="894" y="796.911">container</tspan>
+        <tspan x="894" y="808.911">marked dirty</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="784" y1="800" x2="804.882" y2="800"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="810.882,800 802.882,804 804.882,800 802.882,796 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1004" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1086" y="790.911">
+        <tspan x="1086" y="790.911">scheduler</tspan>
+        <tspan x="1086" y="802.911">coalesces,</tspan>
+        <tspan x="1086" y="814.911">one frame</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="976" y1="800" x2="996.882" y2="800"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1002.88,800 994.882,804 996.882,800 994.882,796 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1196" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1278" y="796.911">
+        <tspan x="1278" y="796.911">render dirty</tspan>
+        <tspan x="1278" y="808.911">subtrees only</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1168" y1="800" x2="1188.88" y2="800"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1194.88,800 1186.88,804 1188.88,800 1186.88,796 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1388" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1470" y="790.911">
+        <tspan x="1470" y="790.911">layout</tspan>
+        <tspan x="1470" y="802.911">(cached by area,</tspan>
+        <tspan x="1470" y="814.911">props, children)</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1360" y1="800" x2="1380.88" y2="800"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1386.88,800 1378.88,804 1380.88,800 1378.88,796 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1580" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1662" y="790.911">
+        <tspan x="1662" y="790.911">draw changed</tspan>
+        <tspan x="1662" y="802.911">rects into</tspan>
+        <tspan x="1662" y="814.911">Buffer</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1552" y1="800" x2="1572.88" y2="800"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1578.88,800 1570.88,804 1572.88,800 1570.88,796 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1772" y="764" width="164" height="72" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1854" y="790.911">
+        <tspan x="1854" y="790.911">ratatui diff,</tspan>
+        <tspan x="1854" y="802.911">synchronized</tspan>
+        <tspan x="1854" y="814.911">output</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1744" y1="800" x2="1764.88" y2="800"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1770.88,800 1762.88,804 1764.88,800 1762.88,796 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="600" y="880" width="760" height="48" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="980" y="900.911">
+        <tspan x="980" y="900.911">instrumentation (when on): a span per step per container,</tspan>
+        <tspan x="980" y="912.911">named by tree path, e.g. root/main/Card#stats/Table</tspan>
+      </text>
+    </g>
+    <text font-size="8.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="44" y="964">
+      <tspan x="44" y="964">Slow work (data, files) runs on tokio and comes back as an event, so nothing here waits on it.</tspan>
+    </text>
+    <rect style="fill: #fbf7fc; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke-linejoin: round; stroke: #9c6fae" x="20" y="1020" width="1960" height="600" rx="8" ry="8"/>
+    <text font-size="12.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="30" y="1040">
+      <tspan x="30" y="1040">3. The tiling system: tiling is a container whose state is the i3 tree</tspan>
+    </text>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="60" y="1080" width="220" height="52" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="1102.91">
+        <tspan x="170" y="1102.91">keymaps, leader key,</tspan>
+        <tspan x="170" y="1114.91">mouse</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="340" y="1080" width="240" height="52" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="460" y="1102.91">
+        <tspan x="460" y="1102.91">chrome: command line,</tspan>
+        <tspan x="460" y="1114.91">menu (i3 commands)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #dbe9f6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #4a78a8" x="640" y="1080" width="200" height="52" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="740" y="1102.91">
+        <tspan x="740" y="1102.91">message bus</tspan>
+        <tspan x="740" y="1114.91">'tiling command'</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="900" y="1072" width="340" height="68" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:700" x="1070" y="1096.91">
+        <tspan x="1070" y="1096.91">Tiling container</tspan>
+        <tspan x="1070" y="1108.91">state: i3 tree (i3tui-core)</tspan>
+        <tspan x="1070" y="1120.91">focus, marks, scratchpad</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="280" y1="1106" x2="332.882" y2="1106"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="338.882,1106 330.882,1110 332.882,1106 330.882,1102 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="580" y1="1106" x2="632.882" y2="1106"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="638.882,1106 630.882,1110 632.882,1106 630.882,1102 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="840" y1="1106" x2="892.882" y2="1106"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="898.882,1106 890.882,1110 892.882,1106 890.882,1102 "/>
+    </g>
+    <text font-size="8" style="fill: #555555; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="860" y="1064">
+      <tspan x="860" y="1064">update state</tspan>
+    </text>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="680" y="1190" width="200" height="27" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="780" y="1206.41">
+        <tspan x="780" y="1206.41">Workspace 1</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1100" y="1190" width="200" height="27" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1200" y="1206.41">
+        <tspan x="1200" y="1206.41">Workspace 2</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1070" y1="1140" x2="787.015" y2="1188.79"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="781.102,1189.81 788.306,1184.51 787.015,1188.79 789.665,1192.39 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1070" y1="1140" x2="1193.36" y2="1187.44"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1198.96,1189.6 1190.05,1190.46 1193.36,1187.44 1192.93,1182.99 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="590" y="1270" width="380" height="57" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="780" y="1289.41">
+        <tspan x="780" y="1289.41">container</tspan>
+        <tspan x="780" y="1301.41">layout: split h at lg and up,</tspan>
+        <tspan x="780" y="1313.41">tabbed below lg</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="780" y1="1217" x2="780" y2="1262.88"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="780,1268.88 776,1260.88 780,1262.88 784,1260.88 "/>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="500" y="1370" width="180" height="42" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="590" y="1387.91">
+        <tspan x="590" y="1387.91">pane: files</tspan>
+        <tspan x="590" y="1399.91">Tree widget</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="760" y="1370" width="220" height="57" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="870" y="1389.41">
+        <tspan x="870" y="1389.41">container</tspan>
+        <tspan x="870" y="1401.41">layout: stacked</tspan>
+        <tspan x="870" y="1413.41">hidden below sm</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="780" y1="1327" x2="596.942" y2="1368.43"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="591.09,1369.75 598.01,1364.09 596.942,1368.43 599.776,1371.89 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="780" y1="1327" x2="863.577" y2="1366.93"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="868.991,1369.52 860.048,1369.68 863.577,1366.93 863.497,1362.46 "/>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="660" y="1480" width="180" height="42" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="750" y="1497.91">
+        <tspan x="750" y="1497.91">pane: logs</tspan>
+        <tspan x="750" y="1509.91">LogView</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="880" y="1480" width="180" height="42" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="970" y="1497.91">
+        <tspan x="970" y="1497.91">pane: stats</tspan>
+        <tspan x="970" y="1509.91">Card &gt; Chart</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="870" y1="1427" x2="756.511" y2="1477.12"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="751.023,1479.55 756.725,1472.66 756.511,1477.12 759.957,1479.98 "/>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="870" y1="1427" x2="963.711" y2="1476.67"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="969.012,1479.48 960.07,1479.26 963.711,1476.67 963.817,1472.2 "/>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1080" y="1270" width="240" height="57" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1200" y="1289.41">
+        <tspan x="1200" y="1289.41">floating container</tspan>
+        <tspan x="1200" y="1301.41">(Offcanvas, Modal,</tspan>
+        <tspan x="1200" y="1313.41">scratchpad)</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke: #333333" x1="1200" y1="1217" x2="1200" y2="1262.88"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="1200,1268.88 1196,1260.88 1200,1262.88 1204,1260.88 "/>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="60" y="1270" width="240" height="57" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="180" y="1289.41">
+        <tspan x="180" y="1289.41">breakpoints</tspan>
+        <tspan x="180" y="1301.41">(context from root:</tspan>
+        <tspan x="180" y="1313.41">terminal width)</tspan>
+      </text>
+    </g>
+    <g>
+      <line style="fill: none; stroke-opacity: 1; stroke-width: 1; stroke-dasharray: 4; stroke: #333333" x1="300" y1="1298.5" x2="582.882" y2="1298.5"/>
+      <polygon style="fill: #333333; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke: #333333" fill-rule="evenodd" points="588.882,1298.5 580.882,1302.5 582.882,1298.5 580.882,1294.5 "/>
+    </g>
+    <text font-size="8" style="fill: #555555; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="320" y="1292">
+      <tspan x="320" y="1292">read by layouts</tspan>
+    </text>
+    <text font-size="11.2" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="1360" y="1100">
+      <tspan x="1360" y="1100">Same tree at three widths</tspan>
+    </text>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1360" y="1130" width="580" height="27" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1650" y="1146.41">
+        <tspan x="1650" y="1146.41">lg, 160 cols:  [ files | logs / stats (stacked) ]</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1360" y="1200" width="580" height="27" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1650" y="1216.41">
+        <tspan x="1650" y="1216.41">md, 110 cols:  tabs [ files ][ logs / stats ]</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #ffffff; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1360" y="1270" width="580" height="27" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1650" y="1286.41">
+        <tspan x="1650" y="1286.41">xs, 50 cols:  tabs [ files ]  (stack hidden below sm)</tspan>
+      </text>
+    </g>
+    <text font-size="11.2" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="1360" y="1360">
+      <tspan x="1360" y="1360">Rules</tspan>
+    </text>
+    <text font-size="8.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="1360" y="1386">
+      <tspan x="1360" y="1386">A pane is a container like any other: a Card can hold a tiling</tspan>
+    </text>
+    <text font-size="8.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="1360" y="1403">
+      <tspan x="1360" y="1403">container, and a pane can hold a Card.</tspan>
+    </text>
+    <text font-size="8.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="1360" y="1420">
+      <tspan x="1360" y="1420">i3 commands (focus, move, split, layout) are state updates sent</tspan>
+    </text>
+    <text font-size="8.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="1360" y="1437">
+      <tspan x="1360" y="1437">on the bus, so undo, saving and instrumentation see them all.</tspan>
+    </text>
+    <text font-size="8.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="1360" y="1454">
+      <tspan x="1360" y="1454">Crossing a breakpoint keeps state, scroll and focus; a hidden</tspan>
+    </text>
+    <text font-size="8.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="1360" y="1471">
+      <tspan x="1360" y="1471">focused pane hands focus to its nearest visible sibling and</tspan>
+    </text>
+    <text font-size="8.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:normal" x="1360" y="1488">
+      <tspan x="1360" y="1488">gets it back when it shows again.</tspan>
+    </text>
+    <rect style="fill: #fffcf5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1; stroke-linejoin: round; stroke: #c9a227" x="20" y="1660" width="1960" height="540" rx="8" ry="8"/>
+    <text font-size="12.8" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="30" y="1680">
+      <tspan x="30" y="1680">4. Components (every one is a container; arrows not drawn)</tspan>
+    </text>
+    <text font-size="10.4" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="50" y="1712">
+      <tspan x="50" y="1712">Layout (i3tui-layout)</tspan>
+    </text>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="50" y="1728" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="1749.91">
+        <tspan x="170" y="1749.91">Container</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="50" y="1778" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="1799.91">
+        <tspan x="170" y="1799.91">Row</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="50" y="1828" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="1849.91">
+        <tspan x="170" y="1849.91">Col</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="50" y="1878" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="1899.91">
+        <tspan x="170" y="1899.91">Split</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="50" y="1928" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="1949.91">
+        <tspan x="170" y="1949.91">Tabbed</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="50" y="1978" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="1999.91">
+        <tspan x="170" y="1999.91">Stacked</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="50" y="2028" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="2049.91">
+        <tspan x="170" y="2049.91">Carousel</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="50" y="2078" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="2099.91">
+        <tspan x="170" y="2099.91">Floating</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #e6f4ea; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="50" y="2128" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="170" y="2149.91">
+        <tspan x="170" y="2149.91">Stack (kernel)</tspan>
+      </text>
+    </g>
+    <text font-size="10.4" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="342" y="1712">
+      <tspan x="342" y="1712">Bootstrap components</tspan>
+    </text>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="342" y="1728" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="464.5" y="1749.91">
+        <tspan x="464.5" y="1749.91">Alert</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="342" y="1778" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="464.5" y="1799.91">
+        <tspan x="464.5" y="1799.91">Badge</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="342" y="1828" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="464.5" y="1849.91">
+        <tspan x="464.5" y="1849.91">Card</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="342" y="1878" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="464.5" y="1899.91">
+        <tspan x="464.5" y="1899.91">Breadcrumb</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="342" y="1928" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="464.5" y="1949.91">
+        <tspan x="464.5" y="1949.91">Pagination</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="342" y="1978" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="464.5" y="1999.91">
+        <tspan x="464.5" y="1999.91">Accordion</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="342" y="2028" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="464.5" y="2049.91">
+        <tspan x="464.5" y="2049.91">Navbar</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="342" y="2078" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="464.5" y="2099.91">
+        <tspan x="464.5" y="2099.91">Nav / Tabs</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="342" y="2128" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="464.5" y="2149.91">
+        <tspan x="464.5" y="2149.91">ListGroup</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="599" y="1728" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="721.5" y="1749.91">
+        <tspan x="721.5" y="1749.91">Placeholder</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="599" y="1778" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="721.5" y="1799.91">
+        <tspan x="721.5" y="1799.91">Offcanvas</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="599" y="1828" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="721.5" y="1849.91">
+        <tspan x="721.5" y="1849.91">Modal</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="599" y="1878" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="721.5" y="1899.91">
+        <tspan x="721.5" y="1899.91">Toast</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="599" y="1928" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="721.5" y="1949.91">
+        <tspan x="721.5" y="1949.91">Progress</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="599" y="1978" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="721.5" y="1999.91">
+        <tspan x="721.5" y="1999.91">Spinner</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="599" y="2028" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="721.5" y="2049.91">
+        <tspan x="721.5" y="2049.91">Button</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="599" y="2078" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="721.5" y="2099.91">
+        <tspan x="721.5" y="2099.91">ButtonGroup</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="599" y="2128" width="245" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="721.5" y="2149.91">
+        <tspan x="721.5" y="2149.91">Table</tspan>
+      </text>
+    </g>
+    <text font-size="10.4" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="914" y="1712">
+      <tspan x="914" y="1712">Forms</tspan>
+    </text>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="914" y="1728" width="220" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1024" y="1749.91">
+        <tspan x="1024" y="1749.91">Form</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="914" y="1778" width="220" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1024" y="1799.91">
+        <tspan x="1024" y="1799.91">Input</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="914" y="1828" width="220" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1024" y="1849.91">
+        <tspan x="1024" y="1849.91">Textarea</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="914" y="1878" width="220" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1024" y="1899.91">
+        <tspan x="1024" y="1899.91">Select</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="914" y="1928" width="220" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1024" y="1949.91">
+        <tspan x="1024" y="1949.91">Check</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="914" y="1978" width="220" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1024" y="1999.91">
+        <tspan x="1024" y="1999.91">Range</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="914" y="2028" width="220" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1024" y="2049.91">
+        <tspan x="1024" y="2049.91">DatePicker</tspan>
+      </text>
+    </g>
+    <text font-size="10.4" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="1186" y="1712">
+      <tspan x="1186" y="1712">Extras</tspan>
+    </text>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="1728" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="1749.91">
+        <tspan x="1288.5" y="1749.91">Chart</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="1778" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="1799.91">
+        <tspan x="1288.5" y="1799.91">Candles</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="1828" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="1849.91">
+        <tspan x="1288.5" y="1849.91">Sparks</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="1878" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="1899.91">
+        <tspan x="1288.5" y="1899.91">Gauge</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="1928" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="1949.91">
+        <tspan x="1288.5" y="1949.91">Timeline</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="1978" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="1999.91">
+        <tspan x="1288.5" y="1999.91">Tree</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="2028" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="2049.91">
+        <tspan x="1288.5" y="2049.91">File browser</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="2078" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="2099.91">
+        <tspan x="1288.5" y="2099.91">Log view</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="2128" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="2149.91">
+        <tspan x="1288.5" y="2149.91">Inspector</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1403" y="1728" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1505.5" y="1749.91">
+        <tspan x="1505.5" y="1749.91">Image</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1403" y="1778" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1505.5" y="1799.91">
+        <tspan x="1505.5" y="1799.91">Markdown reader</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1403" y="1828" width="205" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1505.5" y="1849.91">
+        <tspan x="1505.5" y="1849.91">Login</tspan>
+      </text>
+    </g>
+    <text font-size="10.4" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="1678" y="1712">
+      <tspan x="1678" y="1712">Chrome (i3tui-tiles)</tspan>
+    </text>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1678" y="1728" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1798" y="1749.91">
+        <tspan x="1798" y="1749.91">Status bar</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1678" y="1778" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1798" y="1799.91">
+        <tspan x="1798" y="1799.91">Command line</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1678" y="1828" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1798" y="1849.91">
+        <tspan x="1798" y="1849.91">Menu</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1678" y="1878" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1798" y="1899.91">
+        <tspan x="1798" y="1899.91">Picker</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1678" y="1928" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1798" y="1949.91">
+        <tspan x="1798" y="1949.91">Help (?)</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1678" y="1978" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1798" y="1999.91">
+        <tspan x="1798" y="1999.91">Leader / which-key</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1678" y="2028" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1798" y="2049.91">
+        <tspan x="1798" y="2049.91">Settings</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1678" y="2078" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1798" y="2099.91">
+        <tspan x="1798" y="2099.91">Map</tspan>
+      </text>
+    </g>
+    <g>
+      <rect style="fill: #f3e5f5; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1678" y="2128" width="240" height="38" rx="6" ry="6"/>
+      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1798" y="2149.91">
+        <tspan x="1798" y="2149.91">Inspector (devtools)</tspan>
+      </text>
+    </g>
+  </g>
+</svg>

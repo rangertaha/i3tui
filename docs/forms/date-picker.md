@@ -1,0 +1,69 @@
+# Date picker
+
+A date, a time, or a range of dates, chosen from a calendar or typed.
+
+## Example
+
+```text
+┌─ December 2026 ──────┐
+│ Mo Tu We Th Fr Sa Su │
+│     1  2  3  4  5  6 │
+│  7  8  9 10 11 12 13 │
+│ 14 15 16[17]18 19 20 │
+│ 21 22 23 24 25 26 27 │
+│ 28 29 30 31          │
+└──────────────────────┘
+```
+
+```rust
+DatePicker::new(day.get())
+    .label("Due")
+    .time(false)
+    .on_change(move |d| day.set(d))
+
+DateRange::new(from.get(), to.get()).on_change(set_range)
+```
+
+## Variants
+
+Today is underlined and the chosen day is in brackets `[17]`, coloured by the variant (default `Primary`).
+
+## Options
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `DatePicker::new(d)` | `Date` | today | the chosen day |
+| `.time(b)` | `bool` | `false` | adds hours and minutes |
+| `.min(d)` / `.max(d)` | `Date` | none | days outside are muted and skipped |
+| `DateRange::new(from, to)` | `(Date, Date)` |  | a first and last day |
+
+## Responsive
+
+Below 22 cells wide it shows a one-line field `2026-12-17 ▾` and opens the calendar as a Modal.
+
+## Keys
+
+| keys | does |
+|---|---|
+| `h`, `l` | the day before, after |
+| `k`, `j` | a week before, after |
+| `Shift+h`, `Shift+l` | a month before, after |
+| `t` | today |
+| `i` | type it |
+| `+`, `-` | five minutes later, earlier, with time on |
+| `Space` (range) | its first day, then its last |
+| `d`, `w`, `m` (range) | the last 24 hours, 7 days, 30 days |
+
+## Events
+
+| callback | gets | when |
+|---|---|---|
+| `on_change` | `Date` or `(Date, Date)` | the choice changed |
+
+## Accessibility
+
+No meaning rests on colour alone: the variant's glyph or word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+
+## Made from
+
+ctm-widgets' `datepick` (`date` and `range`).

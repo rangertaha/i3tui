@@ -1,0 +1,4 @@
+/* Text mockups of terminal screens: keep box-drawing lines joined. */
+pre {
+  line-height: 1.2;
+}
