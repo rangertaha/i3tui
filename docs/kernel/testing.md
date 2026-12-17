@@ -105,6 +105,46 @@ A failing case is shrunk to the smallest tree and script that still fails, and s
 - a frame stays inside the speed targets for its size
 - memory stays inside the cache budget
 
+### Visual consistency
+
+The same composition must look the same way everywhere it appears, so these are checked on the drawn screen after every step:
+
+- borders that touch join with the right corner and tee glyphs, never a gap or a double line
+- gutters, padding and spacing between siblings are the ones their layout and theme say, the same on every side
+- siblings in a row line up: same top, same height when the row stretches, columns on the grid lines
+- the focused container, and only it, shows the focus ring, in the `focused` role
+- every colour on screen comes from a theme role, and the same role looks the same in every component
+- text never overflows its rect: it's wrapped or cut with `…`
+- a component looks the same at the same size whatever it's nested in (checked by drawing it alone and inside each container, and comparing its rect)
+
+### Checked against the theme
+
+Every generated tree and script runs under every built-in theme (`bootstrap-dark`, `bootstrap-light`, `tron`, `amber`, `mono`, `light`), a theme loaded from a test TOML file, 16 colours, 256 colours and `NO_COLOR`. After each step, the drawn screen is compared with the active theme:
+
+- every cell's colours and weight come from a role of that theme, or a class it defines; no colour appears that the theme didn't give
+- the focus ring is the theme's `focused` role, selection is `selected`, borders are `unfocused`, ground is `ground`
+- a variant draws with the theme's colour for it, and its glyph or word is there too, so it still reads with `NO_COLOR`
+- text and its ground meet a contrast ratio of at least 4.5:1, measured with the theme's own colours
+- a `.class(name)` looks the same on every component that uses it
+- in 16 colours, every role maps to its named fallback; with `NO_COLOR`, focus and selection show as bold and reversed
+- switching theme at run time changes colours only: layout, focus, scroll and state are the same before and after
+
+### Keyboard and mouse agree
+
+Every way to reach a thing gets to the same place. For each generated tree and every visible focusable container, the tests check:
+
+- clicking it focuses the same container that Tab reaches when it stops there, and the same one `focused()` reports
+- Tab through everything and Shift+Tab back visits the same containers in reverse
+- arrow and `h j k l` moves are spatial and undo each other: right then left comes back, unless an edge stopped the first move
+- moving focus with keys, then clicking where focus is, changes nothing
+- the wheel over a container scrolls the same rows as PageDown and PageUp in it, by its own step
+- dragging a split's border and the keyboard resize command give the same sizes for the same distance
+- clicking a tab, a menu item, a list row or a button does what Enter or Space on it does
+- a modal or focus scope keeps both keys and clicks inside it until it closes
+- after any of these, the one container that shows the focus ring is the one that gets the next key
+
+Each of these is a test over the generated trees, so a component that breaks one breaks a test, whatever it's nested in.
+
 ### Fuzzing
 
 The same generators feed a `cargo fuzz` target that runs for longer in a nightly CI job.
