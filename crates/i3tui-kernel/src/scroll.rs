@@ -668,23 +668,6 @@ impl Tree {
         }
     }
 
-    /// The first row in `rows` that isn't mounted, or the last when not
-    /// `first`.
-    fn unmounted(&self, scroller: NodeId, rows: Range<u64>, first: bool) -> Option<u64> {
-        let mounted: HashSet<u64> = self
-            .node(scroller)
-            .children
-            .iter()
-            .map(|child| self.node(*child).row)
-            .collect();
-        // At most the mounted rows are skipped before one is found.
-        if first {
-            rows.into_iter().find(|row| !mounted.contains(row))
-        } else {
-            rows.rev().find(|row| !mounted.contains(row))
-        }
-    }
-
     /// Scrolls `scroller` the least it takes to show `row`.
     fn show_row(&mut self, id: NodeId, row: u64) {
         let Some(scroller) = self.node_mut(id).scroll.as_mut() else {
@@ -1087,14 +1070,13 @@ impl Kernel {
     }
 
     /// Scrolls `scroller` to show `row`, mounts its window and renders
-    /// it. Says whether `row` is mounted after.
-    pub(crate) fn mount_row(&mut self, scroller: NodeId, row: u64) -> bool {
+    /// it.
+    pub(crate) fn mount_row(&mut self, scroller: NodeId, row: u64) {
         self.tree.show_row(scroller, row);
         self.note_kept();
         self.tree.window(scroller);
         self.drop_removed();
         self.render();
-        self.tree.unmounted(scroller, row..row + 1, true).is_none()
     }
 
     /// How many children the container at `path` has mounted.

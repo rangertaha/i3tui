@@ -288,3 +288,47 @@ fn tab_stays_in_a_scope_through_a_shared_container_placed_outside_it_too() {
         ]
     );
 }
+
+#[test]
+fn tab_wraps_to_the_first_row_of_a_list_scrolled_past() {
+    let catalog = Catalog::kernel();
+    let rows_of = sample(&catalog, "RowsOf").wrap(
+        Fragment::new()
+            .child(sample(&catalog, "Rows").sample(19))
+            .child(sample(&catalog, "Text").sample(0))
+            .into(),
+        0,
+    );
+    let list_of = sample(&catalog, "ListOf").wrap(Fragment::new().into(), 1);
+    let root =
+        sample(&catalog, "Stack").wrap(Fragment::new().child(rows_of).child(list_of).into(), 0);
+    let mut t = compose::app(root, 40, 8);
+    let mut went = Vec::new();
+    for _ in 0..17 {
+        t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+        went.push(t.focused().unwrap_or_default());
+    }
+    let row = |i: u64| format!("root/Stack/Stack/VirtualList/Label#{i}");
+    let order: Vec<String> = (0..15).chain(0..2).map(row).collect();
+    assert_eq!(went, order);
+}
+
+#[test]
+fn tab_wraps_round_a_scroll_view_to_its_first_row() {
+    let catalog = Catalog::kernel();
+    let inner = Fragment::new()
+        .child(sample(&catalog, "Button").sample(0))
+        .child(sample(&catalog, "Columns").wrap(Fragment::new().into(), 0))
+        .child(sample(&catalog, "KeyedList").sample(0))
+        .child(sample(&catalog, "KeyedList").sample(0));
+    let root = sample(&catalog, "ScrollView").wrap(inner.into(), 0);
+    let mut t = compose::app(root, 40, 8);
+    let mut went = Vec::new();
+    for _ in 0..7 {
+        t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+        went.push(t.focused().unwrap_or_default());
+    }
+    // Back on the first row, which the scroll had taken out of the window.
+    assert_eq!(went[6], "root/Stack/button/Label");
+    assert_eq!(went[0], went[6]);
+}

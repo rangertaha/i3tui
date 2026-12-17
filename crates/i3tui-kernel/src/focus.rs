@@ -372,13 +372,30 @@ impl Kernel {
         // passed over and unmounted again aren't tried twice. Each round
         // mounts a row not tried before, so it ends.
         let mut past: HashMap<NodeId, crate::scroll::Tried> = HashMap::new();
+        // Rows mounted before the press are in the Tab order already. One
+        // a later mount scrolls out of the window is no gap to fill:
+        // between where Tab starts and where it lands it has nothing to
+        // focus, or Tab would land there.
+        let scope = self.scope(view);
+        self.tree.walk(scope, |id, node| {
+            if node.scroll.is_some() {
+                let rows = node.children.iter().map(|child| {
+                    let row = self.tree.node(*child).row;
+                    row..row + 1
+                });
+                past.entry(id).or_default().ranges.extend(rows);
+            }
+            !node.hidden
+        });
         loop {
             let next = self.next_focusable(view, forward);
             let from = self.views[view].focus.node;
             let scope = self.scope(view);
             if let Some((scroller, row)) = self.unmounted_between(from, next, scope, forward, &past)
-                && self.mount_row(scroller, row)
             {
+                // A row the window leaves out, one with no height, is
+                // passed over like a row with nothing to focus.
+                self.mount_row(scroller, row);
                 let tried = past.entry(scroller).or_default();
                 tried.mounts += 1;
                 // The row itself too, in case the window left it out.
