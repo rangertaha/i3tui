@@ -532,3 +532,133 @@ fn tab_into_a_scrolled_list_starts_at_its_end_on_that_side() {
     );
     assert!(t.screen().lines().any(|line| line == "row 99"));
 }
+
+#[test]
+fn tab_wraps_round_to_a_row_far_below() {
+    let row = |i: u64| -> Element {
+        Element::from(Text::new(format!("row {i}"))).focusable(i == 0 || i == 500)
+    };
+    let mut t = TestApp::new(VirtualList::new(1000, row).into()).size(10, 4);
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#0"));
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#500"));
+    assert!(t.screen().lines().any(|line| line == "row 500"));
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#0"));
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#500"));
+}
+
+#[test]
+fn tab_searches_a_list_with_nothing_focusable_mounted() {
+    let row =
+        |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(i == 700) };
+    let page = Stack::new()
+        .child(Element::from(Text::new("a")).key("a").focusable(true))
+        .child(Element::from(VirtualList::new(1000, row)).key("list"))
+        .child(Element::from(Text::new("b")).key("b").focusable(true));
+    let mut t = TestApp::new(Element::from(page).layout(Rows)).size(10, 6);
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#a"));
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/VirtualList#list/Text#700")
+    );
+    assert!(t.screen().lines().any(|line| line == "row 700"));
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#b"));
+    t.press(KeyCode::BackTab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/VirtualList#list/Text#700")
+    );
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#a"));
+}
+
+#[test]
+fn rows_taller_than_the_viewport_scroll_through_every_line() {
+    let tall = |r: u64| -> Element {
+        let mut lines = Stack::new();
+        for l in 0..10 {
+            lines = lines.child(Text::new(format!("{r} L{l}")));
+        }
+        Element::from(lines).layout(Rows)
+    };
+    let mut t = TestApp::new(VirtualList::new(3, tall).into()).size(10, 4);
+    assert_eq!(t.screen(), "0 L0\n0 L1\n0 L2\n0 L3");
+    for _ in 0..6 {
+        t.press(KeyCode::Down);
+    }
+    assert_eq!(first(&t), "0 L6");
+    assert_eq!(t.screen(), "0 L6\n0 L7\n0 L8\n0 L9");
+    for line in 7..=26u64 {
+        t.press(KeyCode::Down);
+        assert_eq!(first(&t), format!("{} L{}", line / 10, line % 10));
+    }
+    assert_eq!(last(&t), "2 L9");
+}
+
+thread_local! {
+    static SEEN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn version_row(_cx: &mut Cx, version: &u32) -> Element {
+    SEEN.with(|seen| seen.borrow_mut().push(format!("render v{version}")));
+    Text::new(format!("v{version}")).into()
+}
+
+fn versioned(cx: &mut Cx, _: &()) -> Element {
+    let version = cx.use_state(|| 0u32);
+    let v = version.get();
+    let mut stack = Stack::new();
+    for i in 0..200u64 {
+        let row = if i == 0 {
+            component(version_row, v)
+                .focusable(true)
+                .on_key(move |key| {
+                    if key.code == KeyCode::Char('x') {
+                        SEEN.with(|seen| seen.borrow_mut().push(format!("key v{v}")));
+                        Handled::Yes
+                    } else {
+                        Handled::No
+                    }
+                })
+        } else {
+            Text::new(format!("line {i}")).into()
+        };
+        stack = stack.child(row.key(i));
+    }
+    Element::from(stack)
+        .scroll(Scroll::Vertical)
+        .overscan(2)
+        .on_key(move |key| {
+            if key.code == KeyCode::Char('u') {
+                version.update(|v| *v += 1);
+                Handled::Yes
+            } else {
+                Handled::No
+            }
+        })
+}
+
+#[test]
+fn a_kept_row_out_of_view_gets_its_newest_props_and_handlers() {
+    let mut t = TestApp::new(component(versioned, ())).size(20, 5);
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/versioned/Stack/version_row#0")
+    );
+    t.press(KeyCode::End);
+    assert!(!t.mounted("root/versioned/Stack/Text#5"));
+    assert!(t.mounted("root/versioned/Stack/version_row#0"));
+    SEEN.with(|seen| seen.borrow_mut().clear());
+
+    t.press(KeyCode::Char('u'));
+    t.press(KeyCode::Char('x'));
+    let seen = SEEN.with(|seen| seen.borrow().clone());
+    assert_eq!(seen, ["render v1", "key v1"]);
+}

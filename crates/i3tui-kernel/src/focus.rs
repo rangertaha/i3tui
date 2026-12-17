@@ -336,27 +336,31 @@ impl Kernel {
     /// one comes before the next focusable, it's mounted and scrolled to,
     /// and the walk goes on from there, so Tab reaches every row in order.
     pub(crate) fn tab(&mut self, view: ViewId, forward: bool) {
-        // Each round mounts at least one row, so it ends.
+        // The rows each scrolling container mounted this Tab, so rows
+        // passed over and unmounted again aren't tried twice. Each round
+        // mounts a row not tried before, so it ends.
+        let mut past: HashMap<NodeId, Vec<std::ops::Range<u64>>> = HashMap::new();
         loop {
-            let Some((next, wrapped)) = self.next_focusable(view, forward) else {
-                return;
-            };
+            let next = self.next_focusable(view, forward);
             let from = self.views[view].focus.node;
             let scope = self.scope(view);
-            if let Some((scroller, row)) =
-                self.unmounted_between(from, next, scope, forward, wrapped)
+            if let Some((scroller, row)) = self.unmounted_between(from, next, scope, forward, &past)
                 && self.mount_row(scroller, row)
             {
+                past.entry(scroller)
+                    .or_default()
+                    .push(self.tree.window_of(scroller).unwrap_or(row..row + 1));
                 continue;
             }
-            self.set_focus(view, Some(next), true);
+            if let Some(next) = next {
+                self.set_focus(view, Some(next), true);
+            }
             return;
         }
     }
 
-    /// The next focusable in the mounted Tab order of `view`'s scope, and
-    /// whether getting there wrapped round.
-    fn next_focusable(&self, view: ViewId, forward: bool) -> Option<(NodeId, bool)> {
+    /// The next focusable in the mounted Tab order of `view`'s scope.
+    fn next_focusable(&self, view: ViewId, forward: bool) -> Option<NodeId> {
         let scope = self.scope(view);
         let order = self.tree.focusables(scope);
         if order.is_empty() {
@@ -379,8 +383,7 @@ impl Kernel {
             }
             (Some(at), false) => at.checked_sub(1).unwrap_or(last),
         };
-        let wrapped = at.is_some_and(|at| if forward { next <= at } else { next >= at });
-        Some((order[next], wrapped))
+        Some(order[next])
     }
 
     /// Focuses `node` in `view`. Components that read focus with

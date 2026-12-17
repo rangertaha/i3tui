@@ -87,15 +87,9 @@ impl Tree {
 
     /// Makes `rows` the children of scrolling container `parent`, each
     /// with its row index. Old children match by segment, so a row keeps
-    /// its node however the window moves. An old child out of the window
-    /// stays when [`Tree::keep`] holds it and `place` finds it still in
-    /// the data, at the row `place` gives. Children go in row order.
-    pub(crate) fn reconcile_rows(
-        &mut self,
-        parent: NodeId,
-        rows: Vec<(u64, Element, Rc<str>)>,
-        place: impl Fn(&str, u64) -> Option<u64>,
-    ) {
+    /// its node however the window moves, and those no row took are
+    /// removed. Children go in row order.
+    pub(crate) fn reconcile_rows(&mut self, parent: NodeId, rows: Vec<(u64, Element, Rc<str>)>) {
         let old = std::mem::take(&mut self.node_mut(parent).children);
         let mut by_segment: HashMap<Rc<str>, NodeId> = old
             .iter()
@@ -121,18 +115,9 @@ impl Tree {
             self.node_mut(id).row = row;
             children.push(id);
         }
-        // What's left was out of the window, or replaced by another type.
         let mut before = None;
         for id in &old {
             if kept.contains(id) {
-                before = Some(*id);
-                continue;
-            }
-            let node = self.node(*id);
-            let stays = by_segment.contains_key(&node.segment) && self.keep.contains(id);
-            if let Some(row) = place(&node.segment, node.row).filter(|_| stays) {
-                self.node_mut(*id).row = row;
-                children.push(*id);
                 before = Some(*id);
             } else {
                 self.mark_gone(*id, before);

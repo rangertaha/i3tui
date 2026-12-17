@@ -437,7 +437,7 @@ impl Tree {
             return;
         };
         let range = scroller.range();
-        let rows = range
+        let mut rows: Vec<(u64, Element, Rc<str>)> = range
             .clone()
             .filter_map(|i| {
                 scroller
@@ -445,7 +445,8 @@ impl Tree {
                     .map(|(element, segment)| (i, element, segment))
             })
             .collect();
-        // Where each kept row is now, or `None` when it's gone from the data.
+        let shown: HashSet<Rc<str>> = rows.iter().map(|(_, _, s)| Rc::clone(s)).collect();
+        // Where each plain child is now, by segment.
         let places: HashMap<Rc<str>, u64> = match &scroller.rows {
             Rows::Elements(all) => all
                 .iter()
@@ -454,19 +455,33 @@ impl Tree {
                 .collect(),
             Rows::List(_) => HashMap::new(),
         };
-        let len = scroller.heights.len();
-        let is_list = scroller.list().is_some();
-        self.node_mut(id).scroll = Some(scroller);
-        self.reconcile_rows(id, rows, |segment, row| {
-            if is_list {
-                (row < len).then_some(row)
-            } else {
-                places.get(segment).copied()
+        // Rows kept out of the window get their newest element too, so
+        // their props and handlers are current. One gone from the data
+        // goes.
+        for child in &self.node(id).children {
+            let node = self.node(*child);
+            if !self.keep.contains(child) || shown.contains(&node.segment) {
+                continue;
             }
-        });
+            let at = match &scroller.rows {
+                Rows::Elements(_) => places.get(&node.segment).copied(),
+                Rows::List(_) => Some(node.row),
+            };
+            if let Some((at, (element, segment))) = at.and_then(|at| Some((at, scroller.row(at)?)))
+            {
+                rows.push((at, element, segment));
+            }
+        }
+        self.node_mut(id).scroll = Some(scroller);
+        self.reconcile_rows(id, rows);
         if let Some(scroller) = &mut self.node_mut(id).scroll {
             scroller.window = range;
         }
+    }
+
+    /// The rows scrolling container `id` mounted at its last windowing.
+    pub(crate) fn window_of(&self, id: NodeId) -> Option<Range<u64>> {
+        self.get(id)?.scroll.as_ref().map(|s| s.window.clone())
     }
 
     /// Takes the scrolling containers whose window is out of date.
@@ -483,34 +498,47 @@ impl Tree {
         };
         let ids = self.node(id).children.clone();
         let vertical = scroller.mode != Scroll::Horizontal;
+        let both = scroller.mode == Scroll::Both;
         let anchor = scroller.anchor();
-        // A row that doesn't say its size gets one viewport, not 65535 rows.
+        // Rows are measured against all the room there is along the
+        // scroll, so a tall row gets its real height. One that answers
+        // the whole limit didn't say, it gets one viewport, not 65535 rows.
         let limits = Limits {
             min: Size::default(),
             max: match scroller.mode {
                 Scroll::Horizontal => Size {
-                    width: area.width.max(1),
+                    width: u16::MAX,
                     height: area.height,
                 },
                 Scroll::Both => Size {
                     width: u16::MAX,
-                    height: area.height.max(1),
+                    height: u16::MAX,
                 },
                 Scroll::Vertical | Scroll::None => Size {
                     width: area.width,
-                    height: area.height.max(1),
+                    height: u16::MAX,
                 },
             },
         };
+        let said = |n: u16, view: u16| if n == u16::MAX { view.max(1) } else { n };
         let mut widths = Vec::with_capacity(ids.len());
         let mut wide = 0;
         for child in &ids {
             let size = self.measure(*child, limits);
             let row = self.node(*child).row;
-            let along = if vertical { size.height } else { size.width };
+            let along = if vertical {
+                said(size.height, area.height)
+            } else {
+                said(size.width, area.width)
+            };
             scroller.heights.set(row, along);
-            widths.push(size.width.max(area.width));
-            wide = wide.max(size.width);
+            let width = if vertical && !both {
+                size.width
+            } else {
+                said(size.width, area.width)
+            };
+            widths.push(width.max(area.width));
+            wide = wide.max(width);
         }
         scroller.wide = wide;
         (scroller.view, scroller.cross_view) = if vertical {
@@ -610,48 +638,6 @@ impl Tree {
             }
             child = parent;
         }
-    }
-
-    /// The scrolling containers above `id`, innermost first, up to and
-    /// with `scope`. Not `id` itself, its rows come after it.
-    fn scrollers_above(&self, id: NodeId, scope: NodeId) -> Vec<NodeId> {
-        let mut found = Vec::new();
-        if id == scope {
-            return found;
-        }
-        let mut at = self.get(id).and_then(|node| node.parent);
-        while let Some(parent) = at {
-            let node = self.node(parent);
-            if node.scroll.is_some() {
-                found.push(parent);
-            }
-            if parent == scope {
-                return found;
-            }
-            at = node.parent;
-        }
-        // `id` isn't in the scope after all.
-        Vec::new()
-    }
-
-    /// The row of `scroller` that holds `id`, `None` when it's not under it.
-    fn row_in(&self, scroller: NodeId, id: NodeId) -> Option<u64> {
-        let mut child = id;
-        while let Some(parent) = self.get(child)?.parent {
-            if parent == scroller {
-                return Some(self.node(child).row);
-            }
-            child = parent;
-        }
-        None
-    }
-
-    /// How many rows `scroller` has, mounted or not.
-    fn rows(&self, scroller: NodeId) -> u64 {
-        self.node(scroller)
-            .scroll
-            .as_ref()
-            .map_or(0, |scroller| scroller.heights.len())
     }
 
     /// The first row in `rows` that isn't mounted, or the last when not
@@ -783,6 +769,87 @@ impl Tree {
     }
 }
 
+/// The first row of `rows` not in any of `tried`, or the last when not
+/// `forward`.
+fn untried(rows: Range<u64>, tried: &[Range<u64>], forward: bool) -> Option<u64> {
+    let (mut low, mut high) = (rows.start, rows.end);
+    // Each step skips a whole tried range, so it ends.
+    while low < high {
+        let at = if forward { low } else { high - 1 };
+        match tried.iter().find(|range| range.contains(&at)) {
+            None => return Some(at),
+            Some(range) if forward => low = range.end,
+            Some(range) => high = range.start,
+        }
+    }
+    None
+}
+
+/// How far apart two neighbouring places in Tab order are, so gaps at
+/// the same place can be told apart by depth.
+const GAP_STEP: i64 = 1 << 18;
+
+/// The nodes under a Tab scope in walk order, hidden subtrees not
+/// entered.
+#[derive(Default)]
+struct Walk {
+    /// Each node's place in the walk.
+    pre: HashMap<NodeId, i64>,
+    /// The place of the last node under each scrolling container.
+    last: HashMap<NodeId, i64>,
+    /// The scrolling containers, with their depth.
+    scrollers: Vec<(NodeId, i64)>,
+}
+
+impl Walk {
+    fn visit(&mut self, tree: &Tree, id: NodeId, depth: i64) {
+        let Some(node) = tree.get(id) else {
+            return;
+        };
+        let at = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4);
+        self.pre.insert(id, at);
+        if node.hidden {
+            return;
+        }
+        for child in &node.children {
+            self.visit(tree, *child, depth + 1);
+        }
+        if node.scroll.is_some() {
+            let last = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4) - 1;
+            self.last.insert(id, last);
+            self.scrollers.push((id, depth));
+        }
+    }
+
+    /// The runs of rows that aren't mounted, each with its place in Tab
+    /// order: just before the mounted row after it, or after the last
+    /// node under its container. Runs at one place go deepest first.
+    fn gaps(&self, tree: &Tree) -> Vec<(i64, NodeId, Range<u64>)> {
+        let mut gaps = Vec::new();
+        for (scroller, depth) in &self.scrollers {
+            let node = tree.node(*scroller);
+            let len = node.scroll.as_ref().map_or(0, |s| s.heights.len());
+            let mut next = 0;
+            for child in &node.children {
+                let row = tree.node(*child).row;
+                if row > next
+                    && let Some(at) = self.pre.get(child)
+                {
+                    gaps.push((at * 2 * GAP_STEP, *scroller, next..row));
+                }
+                next = next.max(row + 1);
+            }
+            if next < len {
+                let last = self.last[scroller];
+                // After everything under it, deeper ones first.
+                let key = (last * 2 + 1) * GAP_STEP + GAP_STEP / 4 - (*depth).min(GAP_STEP / 8);
+                gaps.push((key, *scroller, next..len));
+            }
+        }
+        gaps
+    }
+}
+
 /// The offset closest to `offset` that shows `length` rows from `start`
 /// in a viewport of `view`, or `start` when they don't fit.
 fn least(offset: u64, view: u64, start: u64, length: u64) -> u64 {
@@ -907,56 +974,55 @@ impl Kernel {
         self.drop_removed();
     }
 
-    /// The first row not mounted between a Tab's `from` and `to`, going
-    /// `forward` or back, with its scrolling container. Containers
-    /// around `from` come first, innermost first, then those around `to`
-    /// that `from` isn't in (or all of them when the move wrapped),
-    /// outermost first. Only containers in `scope` count, Tab stays in it.
+    /// The first row of a scrolling container in `scope` that isn't
+    /// mounted and comes between a Tab's `from` and `to` in Tab order,
+    /// going `forward` or back and wrapping round the scope. With no
+    /// `to` (nothing mounted to focus) the whole way round counts. Rows
+    /// in `past`, those this Tab mounted already, don't count.
     pub(crate) fn unmounted_between(
         &self,
         from: Option<NodeId>,
-        to: NodeId,
+        to: Option<NodeId>,
         scope: NodeId,
         forward: bool,
-        wrapped: bool,
+        past: &HashMap<NodeId, Vec<Range<u64>>>,
     ) -> Option<(NodeId, u64)> {
-        let tree = &self.tree;
-        for scroller in from
-            .map(|from| tree.scrollers_above(from, scope))
-            .unwrap_or_default()
-        {
-            let (Some(here), len) = (tree.row_in(scroller, from?), tree.rows(scroller)) else {
+        let mut walk = Walk::default();
+        walk.visit(&self.tree, scope, 0);
+        // Each place in Tab order as a number: a node at twice its walk
+        // index, rows that aren't mounted between, see `Walk::gaps`.
+        let span = i64::try_from(walk.pre.len()).unwrap_or(i64::MAX / 4) * 2 + 2;
+        let whole = span * GAP_STEP;
+        let place = |id: NodeId| walk.pre.get(&id).map(|at| at * 2 * GAP_STEP + GAP_STEP / 2);
+        let start = from
+            .and_then(place)
+            .unwrap_or(if forward { -1 } else { whole });
+        let far = |key: i64| {
+            if forward {
+                (key - start).rem_euclid(whole)
+            } else {
+                (start - key).rem_euclid(whole)
+            }
+        };
+        let end = match to.and_then(place).map(far) {
+            Some(0) | None => whole,
+            Some(end) => end,
+        };
+        let mut best: Option<(i64, NodeId, u64)> = None;
+        for (key, scroller, rows) in walk.gaps(&self.tree) {
+            let tried = past.get(&scroller).map_or(&[][..], Vec::as_slice);
+            let Some(row) = untried(rows, tried, forward) else {
                 continue;
             };
-            let there = tree.row_in(scroller, to);
-            let found = if forward {
-                let end = there.filter(|row| *row >= here).unwrap_or(len);
-                tree.unmounted(scroller, here + 1..end, true)
-            } else {
-                let start = there.filter(|row| *row <= here).map_or(0, |row| row + 1);
-                tree.unmounted(scroller, start..here, false)
-            };
-            if let Some(row) = found {
-                return Some((scroller, row));
-            }
-        }
-        let mut around = tree.scrollers_above(to, scope);
-        around.reverse();
-        for scroller in around {
-            let inside = from.and_then(|from| tree.row_in(scroller, from)).is_some();
-            let Some(there) = tree.row_in(scroller, to).filter(|_| !inside || wrapped) else {
+            let distance = far(key);
+            if distance == 0 || distance >= end {
                 continue;
-            };
-            let found = if forward {
-                tree.unmounted(scroller, 0..there, true)
-            } else {
-                tree.unmounted(scroller, there + 1..tree.rows(scroller), false)
-            };
-            if let Some(row) = found {
-                return Some((scroller, row));
+            }
+            if best.is_none_or(|(nearest, ..)| distance < nearest) {
+                best = Some((distance, scroller, row));
             }
         }
-        None
+        best.map(|(_, scroller, row)| (scroller, row))
     }
 
     /// Scrolls `scroller` to show `row`, mounts its window and renders
