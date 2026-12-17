@@ -10,25 +10,8 @@ use ratatui_core::style::Style;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::element::{Element, ElementKind};
+use crate::layout::{Limits, Size};
 use crate::short_name;
-
-/// A width and a height, in cells.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Size {
-    /// Columns.
-    pub width: u16,
-    /// Rows.
-    pub height: u16,
-}
-
-/// The smallest and largest size a container may take.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Limits {
-    /// The least it gets.
-    pub min: Size,
-    /// The most it gets.
-    pub max: Size,
-}
 
 /// What a leaf may read while it draws.
 pub struct DrawCx {
@@ -76,6 +59,7 @@ pub(crate) trait AnyDraw: 'static {
     fn as_any(&self) -> &dyn Any;
     fn eq_dyn(&self, other: &dyn AnyDraw) -> bool;
     fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx);
+    fn measure(&self, limits: Limits) -> Size;
 }
 
 impl<D: Draw + PartialEq> AnyDraw for D {
@@ -97,6 +81,10 @@ impl<D: Draw + PartialEq> AnyDraw for D {
 
     fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
         Draw::draw(self, area, buf, cx);
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        Draw::measure(self, limits)
     }
 }
 
@@ -166,10 +154,7 @@ impl Draw for Text {
 
     fn measure(&self, limits: Limits) -> Size {
         let width = u16::try_from(self.line().width()).unwrap_or(u16::MAX);
-        Size {
-            width: width.clamp(limits.min.width, limits.max.width.max(limits.min.width)),
-            height: 1.clamp(limits.min.height, limits.max.height.max(limits.min.height)),
-        }
+        limits.clamp(Size { width, height: 1 })
     }
 }
 
@@ -181,7 +166,8 @@ impl From<Text> for Element {
 
 #[cfg(test)]
 mod tests {
-    use super::{Draw, Limits, Size, Text};
+    use super::{Draw, Text};
+    use crate::layout::{Limits, Size};
 
     fn limits(width: u16, height: u16) -> Limits {
         Limits {

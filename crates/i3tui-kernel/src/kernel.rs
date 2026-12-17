@@ -98,6 +98,8 @@ impl Kernel {
     /// Mounts `root` as a new view. It renders on the first frame.
     pub fn add_view(&mut self, root: Element, viewport: Viewport) -> ViewId {
         let node = self.tree.add_root();
+        // Provided by the root itself, so it adds nothing to paths.
+        self.tree.provide(node, Rc::new(viewport));
         self.tree.reconcile(node, vec![root]);
         self.drop_removed();
         self.views.insert(View {
@@ -130,8 +132,8 @@ impl Kernel {
             view.viewport.height,
         )
         .intersection(buf.area);
-        let root = view.root;
-        self.tree.layout(root, area);
+        let (root, viewport) = (view.root, view.viewport);
+        self.tree.layout(root, area, viewport);
         // Leaves draw only their own cells, so clear the view first or a
         // removed leaf's text would stay.
         for y in area.top()..area.bottom() {
@@ -192,6 +194,8 @@ impl Kernel {
     pub(crate) fn resize(&mut self, view: ViewId, viewport: Viewport) {
         if let Some(view) = self.views.get_mut(view) {
             view.viewport = viewport;
+            let root = view.root;
+            self.tree.provide(root, Rc::new(viewport));
         }
     }
 
@@ -236,9 +240,12 @@ impl Kernel {
                 drop(effects);
                 render_loop()
             } else {
-                let mut cx = Cx::new(path, self.store, id, self.now);
+                let provided = self.tree.provided(id);
+                let mut cx = Cx::new(path, self.store, id, self.now, provided);
                 let element = component.render(&mut cx, props.as_any());
+                let reads = cx.take_reads();
                 cx.finish();
+                self.tree.set_reads(id, reads);
                 self.tree.node_mut(id).renders += 1;
                 element
             };

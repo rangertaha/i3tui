@@ -12,38 +12,13 @@ use slotmap::SlotMap;
 use crate::component::AnyComponent;
 use crate::draw::{AnyDraw, DrawCx};
 use crate::element::{AnyProps, Key};
+use crate::kernel::Viewport;
+use crate::layout::LayoutRef;
 
 slotmap::new_key_type! {
     /// A node in the tree. Generational, so an id kept after its node went
     /// names nothing.
     pub(crate) struct NodeId;
-}
-
-/// Places a container's children. Only `Stack` until layouts come as
-/// modules; the full protocol is in docs/kernel/layout-protocol.md.
-pub(crate) trait Layout: 'static {
-    /// Each child's rect inside `area`, in child order.
-    fn arrange(&self, area: Rect, children: &Children<'_>, out: &mut Vec<Rect>);
-}
-
-/// What a layout may know of a container's children.
-pub(crate) struct Children<'a> {
-    ids: &'a [NodeId],
-}
-
-impl Children<'_> {
-    pub(crate) fn len(&self) -> usize {
-        self.ids.len()
-    }
-}
-
-/// Every child in the full area.
-pub(crate) struct StackLayout;
-
-impl Layout for StackLayout {
-    fn arrange(&self, area: Rect, children: &Children<'_>, out: &mut Vec<Rect>) {
-        out.extend(std::iter::repeat_n(area, children.len()));
-    }
 }
 
 pub(crate) enum NodeKind {
@@ -60,8 +35,24 @@ pub(crate) enum NodeKind {
 pub(crate) struct Node {
     pub(crate) kind: NodeKind,
     pub(crate) key: Option<Key>,
+    pub(crate) parent: Option<NodeId>,
     pub(crate) children: Vec<NodeId>,
-    pub(crate) layout: Rc<dyn Layout>,
+    pub(crate) layout: LayoutRef,
+    /// Gets [`Rect::ZERO`] and isn't drawn, but keeps its state.
+    pub(crate) hidden: bool,
+    /// For its parent's layout, one of each type.
+    pub(crate) hints: Vec<Rc<dyn AnyProps>>,
+    /// What a provider gives the nodes below it.
+    pub(crate) provides: Option<Rc<dyn AnyProps>>,
+    /// Components that read what this node provides in their last render.
+    pub(crate) readers: Vec<NodeId>,
+    /// The providers this component read in its last render.
+    pub(crate) reads: Vec<NodeId>,
+    /// Changes when anything under it that a layout could see changes:
+    /// its children, their layouts, hints, hidden flags or leaves.
+    pub(crate) version: u64,
+    /// The area, viewport and version it was last arranged for.
+    pub(crate) arranged: Option<(Rect, Viewport, u64)>,
     /// Where it was last laid out.
     pub(crate) rect: Rect,
     /// Waits in [`Tree::dirty`] to render.
@@ -76,6 +67,39 @@ pub(crate) struct Node {
     pub(crate) renders: usize,
 }
 
+impl Node {
+    /// A node with no parent, children, attributes or provided value yet.
+    pub(crate) fn new(
+        kind: NodeKind,
+        key: Option<Key>,
+        layout: LayoutRef,
+        segment: Rc<str>,
+        path: Rc<str>,
+        depth: u16,
+    ) -> Self {
+        Self {
+            kind,
+            key,
+            parent: None,
+            children: Vec::new(),
+            layout,
+            hidden: false,
+            hints: Vec::new(),
+            provides: None,
+            readers: Vec::new(),
+            reads: Vec::new(),
+            version: 0,
+            arranged: None,
+            rect: Rect::default(),
+            dirty: false,
+            segment,
+            path,
+            depth,
+            renders: 0,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Tree {
     nodes: SlotMap<NodeId, Node>,
@@ -84,6 +108,10 @@ pub(crate) struct Tree {
     dirty: Vec<NodeId>,
     /// Nodes removed since [`Tree::take_removed`], so their hooks go too.
     removed: Vec<NodeId>,
+    /// The last version given out by [`Tree::touch`].
+    versions: u64,
+    /// Rect lists for layouts to fill, reused frame to frame.
+    pub(crate) scratch: Vec<Vec<Rect>>,
 }
 
 impl Tree {
@@ -93,6 +121,23 @@ impl Tree {
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
         &mut self.nodes[id]
+    }
+
+    /// Node `id`, `None` when it's gone.
+    pub(crate) fn get_mut(&mut self, id: NodeId) -> Option<&mut Node> {
+        self.nodes.get_mut(id)
+    }
+
+    /// Gives node `id` and its ancestors a new version, so each is
+    /// arranged again on the next frame.
+    pub(crate) fn touch(&mut self, id: NodeId) {
+        self.versions += 1;
+        let mut at = Some(id);
+        while let Some(id) = at {
+            let node = &mut self.nodes[id];
+            node.version = self.versions;
+            at = node.parent;
+        }
     }
 
     /// The node at `path`, if there's one.
@@ -110,18 +155,14 @@ impl Tree {
 
     /// A view's root: a stack named `root`, the user's root its child.
     pub(crate) fn add_root(&mut self) -> NodeId {
-        self.nodes.insert(Node {
-            kind: NodeKind::Container { name: "root" },
-            key: None,
-            children: Vec::new(),
-            layout: Rc::new(StackLayout),
-            rect: Rect::default(),
-            dirty: false,
-            segment: "root".into(),
-            path: "root".into(),
-            depth: 0,
-            renders: 0,
-        })
+        self.nodes.insert(Node::new(
+            NodeKind::Container { name: "root" },
+            None,
+            LayoutRef::stack(),
+            "root".into(),
+            "root".into(),
+            0,
+        ))
     }
 
     /// Whether `id` is a mounted component.
@@ -186,31 +227,24 @@ impl Tree {
     pub(crate) fn remove(&mut self, id: NodeId) {
         if let Some(node) = self.nodes.remove(id) {
             self.removed.push(id);
+            for provider in node.reads {
+                self.forget_reader(provider, id);
+            }
             for child in node.children {
                 self.remove(child);
             }
         }
     }
 
-    /// Places node `id` in `area` and its children by its layout.
-    pub(crate) fn layout(&mut self, id: NodeId, area: Rect) {
-        let node = &mut self.nodes[id];
-        node.rect = area;
-        let children = node.children.clone();
-        let mut rects = Vec::with_capacity(children.len());
-        node.layout
-            .arrange(area, &Children { ids: &children }, &mut rects);
-        for (child, rect) in children.into_iter().zip(rects) {
-            self.layout(child, rect);
-        }
-    }
-
     /// Draws the leaves under `id` into `buf`, later siblings over earlier.
+    /// A hidden node, or one with no room, draws nothing and neither does
+    /// anything under it.
     pub(crate) fn draw(&self, id: NodeId, buf: &mut Buffer, now: Duration) {
         let node = &self.nodes[id];
-        if let NodeKind::Leaf(draw) = &node.kind
-            && !node.rect.is_empty()
-        {
+        if node.hidden || node.rect.is_empty() {
+            return;
+        }
+        if let NodeKind::Leaf(draw) = &node.kind {
             draw.draw(node.rect, buf, &DrawCx::new(now, node.rect));
         }
         for child in &node.children {

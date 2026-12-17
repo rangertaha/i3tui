@@ -4,10 +4,10 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use ratatui_core::layout::Rect;
-
-use crate::element::{Element, ElementKind, Key};
-use crate::tree::{Layout, Node, NodeId, NodeKind, StackLayout, Tree};
+use crate::context::type_of;
+use crate::element::{AnyProps, Attrs, Element, ElementKind, Key};
+use crate::layout::LayoutRef;
+use crate::tree::{Node, NodeId, NodeKind, Tree};
 
 impl Tree {
     /// Makes `elements` the children of `parent`. A keyed element takes
@@ -60,12 +60,17 @@ impl Tree {
             };
             children.push(id);
         }
+        // A child added, removed or moved changes how the parent is laid out.
+        let moved = children != old;
         for id in old {
             if !kept.contains(&id) {
                 self.remove(id);
             }
         }
         self.node_mut(parent).children = children;
+        if moved {
+            self.touch(parent);
+        }
     }
 
     /// Whether node `id` is the same component, leaf type or builder as
@@ -77,7 +82,17 @@ impl Tree {
                 ElementKind::Component { component: b, .. },
             ) => a.identity() == b.identity(),
             (NodeKind::Leaf(a), ElementKind::Leaf(b)) => a.identity() == b.identity(),
-            (NodeKind::Container { name: a }, ElementKind::Container { name: b, .. }) => a == b,
+            (
+                NodeKind::Container { name: a },
+                ElementKind::Container {
+                    name: b, provides, ..
+                },
+            ) => {
+                // A provider of another type is another provider.
+                a == b
+                    && self.node(id).provides.as_ref().map(type_of)
+                        == provides.as_ref().map(type_of)
+            }
             _ => false,
         }
     }
@@ -86,31 +101,57 @@ impl Tree {
     /// when its props changed, or it's dirty already.
     fn update(&mut self, id: NodeId, element: Element, segment: Rc<str>, path: Rc<str>) {
         self.set_path(id, segment, path);
-        match element.kind {
+        let mut changed = false;
+        let layout = match element.kind {
             ElementKind::Component { props, .. } => {
-                let NodeKind::Component { props: old, .. } = &mut self.node_mut(id).kind else {
-                    return;
-                };
-                if !old.eq_dyn(&*props) {
+                if let NodeKind::Component { props: old, .. } = &mut self.node_mut(id).kind
+                    && !old.eq_dyn(&*props)
+                {
                     *old = props;
                     self.mark_dirty(id);
                 }
+                element.attrs.layout.unwrap_or_else(LayoutRef::stack)
             }
             ElementKind::Leaf(draw) => {
                 if let NodeKind::Leaf(old) = &mut self.node_mut(id).kind
                     && !old.eq_dyn(&*draw)
                 {
                     *old = draw;
+                    // New content may measure differently.
+                    changed = true;
                 }
+                LayoutRef::stack()
             }
             ElementKind::Container {
-                layout, children, ..
+                layout,
+                provides,
+                children,
+                ..
             } => {
-                self.node_mut(id).layout = layout;
+                if let Some(value) = provides {
+                    self.provide(id, value);
+                }
                 self.reconcile(id, children);
+                element.attrs.layout.unwrap_or(layout)
             }
             // Flattened before it gets here.
-            ElementKind::Fragment(_) => {}
+            ElementKind::Fragment(_) => return,
+        };
+        let node = self.node_mut(id);
+        if !node.layout.same(&layout) {
+            node.layout = layout;
+            changed = true;
+        }
+        if node.hidden != element.attrs.hidden {
+            node.hidden = element.attrs.hidden;
+            changed = true;
+        }
+        if !same_hints(&node.hints, &element.attrs.hints) {
+            node.hints = element.attrs.hints;
+            changed = true;
+        }
+        if changed {
+            self.touch(id);
         }
     }
 
@@ -122,33 +163,39 @@ impl Tree {
         path: Rc<str>,
     ) -> NodeId {
         let depth = self.node(parent).depth.saturating_add(1);
-        let (kind, layout, children): (_, Rc<dyn Layout>, _) = match element.kind {
+        let Attrs {
+            hidden,
+            hints,
+            layout,
+        } = element.attrs;
+        let (kind, layout, provides, children) = match element.kind {
             ElementKind::Component { component, props } => (
                 NodeKind::Component { component, props },
-                Rc::new(StackLayout),
+                layout.unwrap_or_else(LayoutRef::stack),
+                None,
                 None,
             ),
-            ElementKind::Leaf(draw) => (NodeKind::Leaf(draw), Rc::new(StackLayout), None),
+            ElementKind::Leaf(draw) => (NodeKind::Leaf(draw), LayoutRef::stack(), None, None),
             ElementKind::Container {
                 name,
-                layout,
+                layout: own,
+                provides,
                 children,
-            } => (NodeKind::Container { name }, layout, Some(children)),
+            } => (
+                NodeKind::Container { name },
+                layout.unwrap_or(own),
+                provides,
+                Some(children),
+            ),
             ElementKind::Fragment(_) => unreachable!("fragments are flattened before mounting"),
         };
         let is_component = matches!(kind, NodeKind::Component { .. });
-        let id = self.insert(Node {
-            kind,
-            key: element.key,
-            children: Vec::new(),
-            layout,
-            rect: Rect::default(),
-            dirty: false,
-            segment,
-            path,
-            depth,
-            renders: 0,
-        });
+        let mut node = Node::new(kind, element.key, layout, segment, path, depth);
+        node.parent = Some(parent);
+        node.hidden = hidden;
+        node.hints = hints;
+        node.provides = provides;
+        let id = self.insert(node);
         // A component renders on the next frame, not now: mounting a view
         // does no rendering.
         if is_component {
@@ -179,14 +226,39 @@ impl Tree {
     }
 }
 
-/// Fragments' children in their place, in order.
+/// Fragments' children in their place, in order. A fragment's hidden
+/// flag and hints go to each of its children, a child's own hint of the
+/// same type wins.
 fn flatten(elements: Vec<Element>, out: &mut Vec<Element>) {
     for element in elements {
         match element.kind {
-            ElementKind::Fragment(children) => flatten(children, out),
+            ElementKind::Fragment(children) => {
+                let attrs = element.attrs;
+                let children = children.into_iter().map(|mut child| {
+                    child.attrs.hidden |= attrs.hidden;
+                    for hint in &attrs.hints {
+                        let ty = (**hint).as_any().type_id();
+                        if !child
+                            .attrs
+                            .hints
+                            .iter()
+                            .any(|own| (**own).as_any().type_id() == ty)
+                        {
+                            child.attrs.hints.push(Rc::clone(hint));
+                        }
+                    }
+                    child
+                });
+                flatten(children.collect(), out);
+            }
             _ => out.push(element),
         }
     }
+}
+
+/// Whether two hint lists hold equal hints in the same order.
+fn same_hints(a: &[Rc<dyn AnyProps>], b: &[Rc<dyn AnyProps>]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.eq_dyn(&**b))
 }
 
 /// Each element's path segment: `Name#key` when keyed, `Name` when it's

@@ -1,0 +1,266 @@
+//! The layout protocol: a container's layout measures and places its
+//! children, and the kernel keeps each arrangement until something under
+//! it changes. See docs/kernel/layout-protocol.md.
+
+use std::any::TypeId;
+use std::rc::Rc;
+
+use ratatui_core::layout::Rect;
+
+use crate::kernel::Viewport;
+use crate::tree::{NodeId, NodeKind, Tree};
+
+/// A width and a height, in cells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Size {
+    /// Columns.
+    pub width: u16,
+    /// Rows.
+    pub height: u16,
+}
+
+/// The smallest and largest size a container may take.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Limits {
+    /// The least it gets.
+    pub min: Size,
+    /// The most it gets.
+    pub max: Size,
+}
+
+impl Limits {
+    /// `size` kept inside these limits. A `max` under `min` gives `min`.
+    #[must_use]
+    pub fn clamp(self, size: Size) -> Size {
+        Size {
+            width: size
+                .width
+                .clamp(self.min.width, self.max.width.max(self.min.width)),
+            height: size
+                .height
+                .clamp(self.min.height, self.max.height.max(self.min.height)),
+        }
+    }
+}
+
+/// Places a container's children.
+///
+/// Same inputs, same output: no clock, no randomness. The kernel keeps
+/// what `arrange` gave until the area or something under the container
+/// changes.
+pub trait Layout: 'static {
+    /// The size this container wants inside `limits`, given its children.
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size;
+
+    /// Each child's rect inside `area`, in child order. A child may get an
+    /// empty rect, which hides it. Rects past `area` are cut to it, and a
+    /// child with no rect gets none.
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>);
+
+    /// Whether the result depends on the breakpoint, so the kernel knows
+    /// to lay it out again when the breakpoint changes.
+    fn responsive(&self) -> bool {
+        false
+    }
+}
+
+/// What a layout may know of a container's children: how many, their
+/// sizes, their hints and whether they're hidden.
+pub struct Children<'a> {
+    tree: &'a Tree,
+    ids: &'a [NodeId],
+}
+
+impl Children<'_> {
+    /// How many children there are, hidden ones too.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.ids.len()
+    }
+
+    /// Whether there are none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    /// The size child `i` wants inside `limits`. A hidden child wants
+    /// nothing, nor does one past the end.
+    pub fn measure(&mut self, i: usize, limits: Limits) -> Size {
+        match self.ids.get(i) {
+            Some(id) => self.tree.measure(*id, limits),
+            None => Size::default(),
+        }
+    }
+
+    /// Child `i`'s hint of type `H`, set with [`Element::hint`].
+    ///
+    /// [`Element::hint`]: crate::Element::hint
+    #[must_use]
+    pub fn hint<H: 'static>(&self, i: usize) -> Option<&H> {
+        let id = self.ids.get(i)?;
+        self.tree
+            .node(*id)
+            .hints
+            .iter()
+            .find_map(|hint| hint.as_any().downcast_ref::<H>())
+    }
+
+    /// Whether child `i` is hidden. A hidden child gets no rect whatever
+    /// the layout says.
+    #[must_use]
+    pub fn hidden(&self, i: usize) -> bool {
+        self.ids.get(i).is_some_and(|id| self.tree.node(*id).hidden)
+    }
+}
+
+/// Every child in the full area, as big as the biggest.
+pub(crate) struct StackLayout;
+
+impl Layout for StackLayout {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let mut size = Size::default();
+        for i in 0..children.len() {
+            let child = children.measure(i, limits);
+            size.width = size.width.max(child.width);
+            size.height = size.height.max(child.height);
+        }
+        limits.clamp(size)
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.extend(std::iter::repeat_n(area, children.len()));
+    }
+}
+
+/// A layout with what's needed to tell whether a new one is the same.
+#[derive(Clone)]
+pub(crate) struct LayoutRef {
+    layout: Rc<dyn Layout>,
+    ty: TypeId,
+    /// A layout with no fields equals any other of its type, so a
+    /// container built again with it keeps its arrangement.
+    unit: bool,
+}
+
+impl LayoutRef {
+    pub(crate) fn new<L: Layout>(layout: L) -> Self {
+        Self {
+            layout: Rc::new(layout),
+            ty: TypeId::of::<L>(),
+            unit: size_of::<L>() == 0,
+        }
+    }
+
+    pub(crate) fn stack() -> Self {
+        Self::new(StackLayout)
+    }
+
+    /// Whether `other` surely places children as this does.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.layout, &other.layout) || (self.ty == other.ty && self.unit)
+    }
+}
+
+/// `rect` cut to `area`. Anything empty becomes [`Rect::ZERO`], so a
+/// hidden child sits nowhere at all.
+fn clamp(rect: Rect, area: Rect) -> Rect {
+    let rect = rect.intersection(area);
+    if rect.is_empty() { Rect::ZERO } else { rect }
+}
+
+impl Tree {
+    /// The size node `id` wants inside `limits`.
+    pub(crate) fn measure(&self, id: NodeId, limits: Limits) -> Size {
+        let node = self.node(id);
+        if node.hidden {
+            return Size::default();
+        }
+        if let NodeKind::Leaf(draw) = &node.kind {
+            return limits.clamp(draw.measure(limits));
+        }
+        let mut children = Children {
+            tree: self,
+            ids: &node.children,
+        };
+        limits.clamp(node.layout.layout.measure(limits, &mut children))
+    }
+
+    /// Places node `id` in `area` and its children by its layout. A node
+    /// laid out before in the same area, viewport and version, with
+    /// nothing under it changed, is skipped with all it holds.
+    pub(crate) fn layout(&mut self, id: NodeId, area: Rect, viewport: Viewport) {
+        let node = self.node_mut(id);
+        let key = (area, viewport, node.version);
+        if node.arranged == Some(key) {
+            return;
+        }
+        node.rect = area;
+        node.arranged = Some(key);
+        if node.children.is_empty() {
+            return;
+        }
+        // Taken out while the layout reads the tree, put back after.
+        let ids = std::mem::take(&mut node.children);
+        let layout = Rc::clone(&node.layout.layout);
+        let mut rects = self.scratch.pop().unwrap_or_default();
+        rects.clear();
+        layout.arrange(
+            area,
+            &mut Children {
+                tree: self,
+                ids: &ids,
+            },
+            &mut rects,
+        );
+        for (i, child) in ids.iter().enumerate() {
+            let rect = match rects.get(i) {
+                Some(rect) if !self.node(*child).hidden => clamp(*rect, area),
+                _ => Rect::ZERO,
+            };
+            self.layout(*child, rect, viewport);
+        }
+        self.scratch.push(rects);
+        self.node_mut(id).children = ids;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui_core::layout::Rect;
+
+    use super::{Limits, Size, clamp};
+
+    #[test]
+    fn clamping_cuts_to_the_area_and_empties_to_zero() {
+        let area = Rect::new(2, 2, 5, 5);
+        assert_eq!(clamp(Rect::new(4, 3, 10, 1), area), Rect::new(4, 3, 3, 1));
+        assert_eq!(clamp(Rect::new(20, 20, 3, 3), area), Rect::ZERO);
+        assert_eq!(clamp(Rect::new(3, 3, 0, 4), area), Rect::ZERO);
+    }
+
+    #[test]
+    fn limits_with_max_under_min_give_min() {
+        let limits = Limits {
+            min: Size {
+                width: 4,
+                height: 1,
+            },
+            max: Size {
+                width: 2,
+                height: 9,
+            },
+        };
+        let size = Size {
+            width: 10,
+            height: 0,
+        };
+        assert_eq!(
+            limits.clamp(size),
+            Size {
+                width: 4,
+                height: 1
+            }
+        );
+    }
+}

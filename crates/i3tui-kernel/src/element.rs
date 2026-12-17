@@ -1,12 +1,13 @@
 //! Elements: what a render returns, a description of containers the
 //! kernel turns into nodes.
 
+use std::any::{Any, TypeId};
 use std::fmt;
 use std::rc::Rc;
 
 use crate::component::AnyComponent;
 use crate::draw::AnyDraw;
-use crate::tree::{Layout, StackLayout};
+use crate::layout::{Layout, LayoutRef};
 
 /// A container's key among its siblings, so it keeps its state when they move.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -58,6 +59,17 @@ impl fmt::Display for Key {
 pub struct Element {
     pub(crate) kind: ElementKind,
     pub(crate) key: Option<Key>,
+    pub(crate) attrs: Attrs,
+}
+
+/// What any element may carry for its parent's layout, and its own.
+#[derive(Clone, Default)]
+pub(crate) struct Attrs {
+    pub(crate) hidden: bool,
+    /// One of each type, read back by [`crate::Children::hint`].
+    pub(crate) hints: Vec<Rc<dyn AnyProps>>,
+    /// Over the builder's own, or `Stack` for a component.
+    pub(crate) layout: Option<LayoutRef>,
 }
 
 #[derive(Clone)]
@@ -72,7 +84,9 @@ pub(crate) enum ElementKind {
     /// A builder with children and a layout, `Stack` for one.
     Container {
         name: &'static str,
-        layout: Rc<dyn Layout>,
+        layout: LayoutRef,
+        /// The value a [`crate::Provider`] gives everything below it.
+        provides: Option<Rc<dyn AnyProps>>,
         children: Vec<Element>,
     },
     /// Children with no container of their own, they go to the parent.
@@ -87,19 +101,54 @@ impl Element {
         self
     }
 
+    /// This element's children placed by `layout`. On a component it
+    /// places what the component renders. A leaf has no children, so
+    /// there it does nothing.
+    #[must_use]
+    pub fn layout(mut self, layout: impl Layout) -> Self {
+        self.attrs.layout = Some(LayoutRef::new(layout));
+        self
+    }
+
+    /// Gives this element's parent layout a hint, a span or an order say,
+    /// read with [`Children::hint`]. One hint per type, a second replaces
+    /// the first.
+    ///
+    /// [`Children::hint`]: crate::Children::hint
+    #[must_use]
+    pub fn hint<H: Any + PartialEq>(mut self, hint: H) -> Self {
+        self.attrs
+            .hints
+            .retain(|old| old.as_any().type_id() != TypeId::of::<H>());
+        self.attrs.hints.push(Rc::new(hint));
+        self
+    }
+
+    /// Hides this element when `hidden`: it gets no rect and isn't drawn,
+    /// but stays mounted with its state.
+    #[must_use]
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.attrs.hidden = hidden;
+        self
+    }
+
     pub(crate) fn new(kind: ElementKind) -> Self {
-        Self { kind, key: None }
+        Self {
+            kind,
+            key: None,
+            attrs: Attrs::default(),
+        }
     }
 }
 
 /// Props behind `dyn`, compared and read back by their type.
 pub(crate) trait AnyProps: 'static {
-    fn as_any(&self) -> &dyn std::any::Any;
+    fn as_any(&self) -> &dyn Any;
     fn eq_dyn(&self, other: &dyn AnyProps) -> bool;
 }
 
 impl<P: PartialEq + 'static> AnyProps for P {
-    fn as_any(&self) -> &dyn std::any::Any {
+    fn as_any(&self) -> &dyn Any {
         self
     }
 
@@ -162,7 +211,8 @@ impl From<Stack> for Element {
     fn from(stack: Stack) -> Self {
         Self::new(ElementKind::Container {
             name: "Stack",
-            layout: Rc::new(StackLayout),
+            layout: LayoutRef::stack(),
+            provides: None,
             children: stack.children,
         })
     }

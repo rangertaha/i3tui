@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::context::{self, Provided};
 use crate::effect::{Cleanup, PendingEffect};
 use crate::hooks::{
     Dispatch, HookKind, Reducer, Ref, Slot, State, Store, StoreId, Tick, with_store,
@@ -24,6 +25,12 @@ pub struct Cx {
     now: Duration,
     /// The next hook's slot.
     next: usize,
+    /// What the providers above it give, nearest first, taken before the
+    /// render.
+    provided: Vec<Provided>,
+    /// The providers this render read, so the kernel renders it again
+    /// when one of them changes.
+    reads: Vec<NodeId>,
 }
 
 /// What the store holds at a slot, against what a hook asked for.
@@ -34,14 +41,40 @@ enum Found {
 }
 
 impl Cx {
-    pub(crate) fn new(path: Rc<str>, store: StoreId, node: NodeId, now: Duration) -> Self {
+    pub(crate) fn new(
+        path: Rc<str>,
+        store: StoreId,
+        node: NodeId,
+        now: Duration,
+        provided: Vec<Provided>,
+    ) -> Self {
         Self {
             path,
             store,
             node,
             now,
             next: 0,
+            provided,
+            reads: Vec::new(),
         }
+    }
+
+    /// The value of the nearest [`Provider`] of a `T` above this
+    /// container, `None` when there's none. Once read, a change to it
+    /// renders this container again.
+    ///
+    /// [`Provider`]: crate::Provider
+    pub fn use_context<T: Clone + 'static>(&mut self) -> Option<T> {
+        let (by, value) = context::find::<T>(&self.provided)?;
+        if !self.reads.contains(&by) {
+            self.reads.push(by);
+        }
+        Some(value)
+    }
+
+    /// The providers this render read.
+    pub(crate) fn take_reads(&mut self) -> Vec<NodeId> {
+        std::mem::take(&mut self.reads)
     }
 
     /// This container's path, the one tests and traces name it by.
