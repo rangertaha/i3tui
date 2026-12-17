@@ -3,7 +3,7 @@
 
 use std::any::{Any, TypeId};
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -16,6 +16,7 @@ use crate::draw::{AnyDraw, DrawCx};
 use crate::element::{AnyProps, Attrs, Key};
 use crate::event::{Handler, KeyEvent, MouseEvent};
 use crate::layout::LayoutRef;
+use crate::scroll::Scroller;
 use crate::shared::{Shared, SharedId};
 use crate::view::Viewport;
 
@@ -91,6 +92,12 @@ pub(crate) struct Node {
     pub(crate) transparent: bool,
     /// The root the app gave its view.
     pub(crate) user_root: bool,
+    /// Its offset and rows when it scrolls.
+    pub(crate) scroll: Option<Box<Scroller>>,
+    /// Its index among a scrolling parent's rows.
+    pub(crate) row: u64,
+    /// Columns and rows of it scrolled out of its rect, left and top.
+    pub(crate) cut: (u16, u16),
 }
 
 impl Node {
@@ -133,6 +140,9 @@ impl Node {
             watches_focus: false,
             transparent: false,
             user_root: false,
+            scroll: None,
+            row: 0,
+            cut: (0, 0),
         }
     }
 
@@ -187,6 +197,11 @@ pub(crate) struct Tree {
     pub(crate) orphans: Vec<SharedId>,
     /// How many placements deep a measure is, see [`crate::shared::MAX_NESTING`].
     pub(crate) nesting: Cell<u8>,
+    /// Scrolling containers whose last layout wants other rows mounted.
+    pub(crate) stale: Vec<NodeId>,
+    /// Nodes a scrolling container keeps mounted out of its window,
+    /// see [`crate::Kernel::note_kept`].
+    pub(crate) keep: HashSet<NodeId>,
 }
 
 impl Tree {
@@ -407,6 +422,9 @@ impl Tree {
     /// there, so one shared container is drawn once per placement.
     /// `near` is the nearest focusable at or above `id` on the way down,
     /// through placements, and `nesting` counts the placements it's inside.
+    /// `cut` is what a scroll took off its parent's left and top, it goes
+    /// on to a child in the same rect, so a leaf scrolled part way out
+    /// draws the part that shows.
     pub(crate) fn draw(
         &mut self,
         id: NodeId,
@@ -414,6 +432,7 @@ impl Tree {
         pass: DrawPass,
         near: Option<NodeId>,
         nesting: u8,
+        cut: (u16, u16),
     ) {
         let node = &self.nodes[id];
         if node.hidden || node.rect.is_empty() {
@@ -421,25 +440,41 @@ impl Tree {
         }
         let rect = node.rect;
         let near = if node.focusable { Some(id) } else { near };
+        let cut = if node.cut == (0, 0) { cut } else { node.cut };
         match &node.kind {
             NodeKind::Leaf(draw) => {
                 let focused = near.is_some() && near == pass.focus;
-                draw.draw(rect, buf, &DrawCx::new(pass.now, rect, focused));
+                let cx = DrawCx::new(pass.now, rect, focused);
+                if cut == (0, 0) {
+                    draw.draw(rect, buf, &cx);
+                } else {
+                    Self::draw_cut(&**draw, rect, buf, &cx, cut);
+                }
             }
             NodeKind::Mount(shared) => {
                 if let Some(holder) = self.holder(*shared)
                     && nesting < crate::shared::MAX_NESTING
                 {
                     self.layout(holder, rect, pass.viewport);
-                    self.draw(holder, buf, pass, near, nesting + 1);
+                    self.draw(holder, buf, pass, near, nesting + 1, (0, 0));
                 }
                 return;
             }
             _ => {}
         }
+        // A scrolling container's rows carry their own cut.
+        let scrolls = self.nodes[id].scroll.is_some();
         for at in 0..self.nodes[id].children.len() {
             let child = self.nodes[id].children[at];
-            self.draw(child, buf, pass, near, nesting);
+            let same = !scrolls && self.nodes[child].rect == rect;
+            self.draw(
+                child,
+                buf,
+                pass,
+                near,
+                nesting,
+                if same { cut } else { (0, 0) },
+            );
         }
     }
 }

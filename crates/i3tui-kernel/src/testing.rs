@@ -173,6 +173,19 @@ impl TestApp {
             .unwrap_or_else(|| panic!("no container at {path}"))
     }
 
+    /// How many children the container at `path` has mounted. A
+    /// scrolling container mounts only those near the viewport.
+    ///
+    /// # Panics
+    ///
+    /// When there's no container at `path`.
+    #[must_use]
+    pub fn children(&self, path: &str) -> usize {
+        self.kernel
+            .children(path)
+            .unwrap_or_else(|| panic!("no container at {path}"))
+    }
+
     /// Whether a container is mounted at `path`.
     #[must_use]
     pub fn mounted(&self, path: &str) -> bool {

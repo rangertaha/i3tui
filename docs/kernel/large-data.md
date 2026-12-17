@@ -5,15 +5,38 @@ Any container can hold more than fits on screen: a million log lines, a table wi
 ## Scrolling, for every container
 
 ```rust
-Container::new().scroll(Scroll::Vertical).children(rows)
+Element::from(rows).scroll(Scroll::Vertical)
 ```
 
 | `Scroll` | does |
 |---|---|
 | `None` | the default: children get the rect they're given |
-| `Vertical`, `Horizontal`, `Both` | content can be larger than the rect; the container keeps an offset |
+| `Vertical` | children one under another, scrolled up and down |
+| `Horizontal` | children side by side, scrolled left and right |
+| `Both` | children one under another, each as wide as it wants, scrolled both ways |
 
-A scrolling container mounts only the children inside its viewport, plus a margin above and below (`.overscan(rows)`, 2 screens by default). Children scrolled far out of view are unmounted, unless they hold `use_persisted` state or have focus. Scroll position, the scrollbar and the keys (arrows, PageUp, PageDown, Home, End, `g g`, `G`, wheel) come with it.
+A scrolling container places its children one after another along the way it scrolls, each as big as it measures, so its own layout isn't used. A child that doesn't say its size gets one viewport.
+
+It mounts only the children inside its viewport, plus a margin above and below (`.overscan(rows)`, 2 viewports by default). Children scrolled far out of view are unmounted, unless they hold `use_persisted` state or have focus. A row scrolled part way out shows the part that's in view.
+
+The keys come with it: arrows, PageUp and PageDown (a viewport less one row), Home, End, `g g` and `G`. They reach it when focus is on it or inside it and nothing below handled them first, and a held key moves as many rows as it repeated. The wheel scrolls the container under the pointer, focused or not, 3 rows a notch. A container already at its end lets the key or the wheel go on to the one around it.
+
+The offset lives on the container and survives renders. It isn't saved in snapshots yet.
+
+## Lists of any length
+
+```rust
+VirtualList::new(10_000_000, |i| Text::new(format!("row {i}")).into())
+```
+
+A `VirtualList` makes each row from its index when it's needed, keyed by that index, so ten million rows cost what a hundred do.
+
+| option | default | does |
+|---|---|---|
+| `.estimate(rows)` | 1 | how tall a row is taken to be until it's drawn |
+| `.start_at(Edge)` | `Edge::Top` | which end it opens at |
+| `.follow(true)` | off | stays at the bottom as rows are added, until you scroll up |
+| `.prepended(count)` | 0 | how many rows were ever added above the first |
 
 ## Data sources
 
@@ -50,6 +73,8 @@ Infinite scroll works upward too, for history. A chat opens at the newest messag
 ```rust
 List::from_source(history).start_at(Edge::Bottom)
 ```
+
+With a `VirtualList`, say how many rows went on top with `.prepended(count)`. When the count grows by `n`, the first `n` rows are the new ones, the rows already mounted keep their state under their new index, and the offset moves down by the new rows' height. At the very top the new rows show, there's nothing above to keep still.
 
 ## Streams
 

@@ -1,0 +1,753 @@
+//! Scrolling, for any container: an offset kept on the node, the keys
+//! and the wheel that move it, and only the rows near the viewport
+//! mounted. See docs/kernel/large-data.md.
+
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::rc::Rc;
+
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+
+use crate::draw::{AnyDraw, DrawCx};
+use crate::element::{Attrs, Element, ElementKind, Key};
+use crate::event::{Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
+use crate::height_index::HeightIndex;
+use crate::kernel::{Kernel, Viewport};
+use crate::layout::{Limits, Size};
+use crate::reconcile::{flatten, name, segments};
+use crate::tree::{NodeId, Tree};
+use crate::virtual_list::{Edge, ListSpec};
+
+/// Rows the wheel moves a notch.
+const WHEEL_ROWS: u64 = 3;
+
+/// How many times a draw lays out again for rows a scroll mounted, so
+/// the frame shows them. What's left waits for the next frame.
+pub(crate) const MAX_REWINDOWS: u32 = 4;
+
+/// Which ways a container's content can be larger than its rect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Scroll {
+    /// Children get the rect they're given.
+    #[default]
+    None,
+    /// Children one under another, scrolled up and down.
+    Vertical,
+    /// Children side by side, scrolled left and right.
+    Horizontal,
+    /// Children one under another, each as wide as it wants, scrolled
+    /// both ways.
+    Both,
+}
+
+impl Element {
+    /// Lets this container's content be larger than its rect. Its
+    /// children are placed one after another along the way it scrolls,
+    /// each as big as it measures, and its own layout isn't used.
+    ///
+    /// Only children near the viewport are mounted, see
+    /// [`Element::overscan`]. One that has focus, or keeps state with
+    /// `use_persisted`, stays mounted however far it's scrolled.
+    #[must_use]
+    pub fn scroll(mut self, scroll: Scroll) -> Self {
+        self.attrs.scroll = scroll;
+        self
+    }
+
+    /// How many rows above and below the viewport stay mounted, so a
+    /// short scroll finds them ready. Two viewports by default.
+    #[must_use]
+    pub fn overscan(mut self, rows: u16) -> Self {
+        self.attrs.overscan = Some(rows);
+        self
+    }
+}
+
+/// What a scrolling container's rows are made from.
+enum Rows {
+    /// Its children, each with its path segment.
+    Elements(Vec<(Element, Rc<str>)>),
+    /// A row function, see [`crate::VirtualList`].
+    List(Rc<ListSpec>),
+}
+
+/// What a scrolling container keeps between frames.
+///
+/// The offset isn't saved in snapshots yet.
+pub(crate) struct Scroller {
+    mode: Scroll,
+    overscan: Option<u16>,
+    rows: Rows,
+    heights: HeightIndex,
+    /// Rows scrolled past along the way it scrolls.
+    offset: u64,
+    /// Columns scrolled past, with [`Scroll::Both`].
+    cross: u64,
+    /// The widest row laid out, with [`Scroll::Both`].
+    wide: u16,
+    /// The viewport's length along the way it scrolls, at the last layout.
+    view: u16,
+    /// Its width across, at the last layout.
+    cross_view: u16,
+    /// Keeps the last row in view as rows are added.
+    following: bool,
+    /// A `g` came, a second goes to the top.
+    pending_g: bool,
+    /// Laid out once, so [`Edge::Bottom`] has been applied.
+    placed: bool,
+    /// The rows mounted at the last windowing.
+    window: Range<u64>,
+}
+
+impl Scroller {
+    fn new(attrs: &Attrs) -> Self {
+        let (rows, heights) = match &attrs.list {
+            Some(list) => (
+                Rows::List(Rc::clone(list)),
+                HeightIndex::new(list.len, list.estimate),
+            ),
+            None => (Rows::Elements(Vec::new()), HeightIndex::new(0, 1)),
+        };
+        Self {
+            mode: attrs.scroll,
+            overscan: attrs.overscan,
+            rows,
+            heights,
+            offset: 0,
+            cross: 0,
+            wide: 0,
+            view: 0,
+            cross_view: 0,
+            following: false,
+            pending_g: false,
+            placed: false,
+            window: 0..0,
+        }
+    }
+
+    fn list(&self) -> Option<&ListSpec> {
+        match &self.rows {
+            Rows::List(list) => Some(list),
+            Rows::Elements(_) => None,
+        }
+    }
+
+    fn max_offset(&self) -> u64 {
+        self.heights.total().saturating_sub(u64::from(self.view))
+    }
+
+    fn max_cross(&self) -> u64 {
+        u64::from(self.wide.saturating_sub(self.cross_view))
+    }
+
+    fn at_bottom(&self) -> bool {
+        self.placed && self.offset >= self.max_offset()
+    }
+
+    /// The row at the top of the viewport and how far into it, so the
+    /// offset can be found again after rows above change height.
+    fn anchor(&self) -> Option<(u64, u64)> {
+        if self.offset == 0 || self.following || self.heights.is_empty() {
+            return None;
+        }
+        let row = self.heights.row_at(self.offset);
+        Some((row, self.offset - self.heights.offset_of(row)))
+    }
+
+    fn restore(&mut self, anchor: Option<(u64, u64)>, shift: u64) {
+        if let Some((row, into)) = anchor {
+            let row = row + shift;
+            let into = into.min(u64::from(self.heights.get(row)).saturating_sub(1));
+            self.offset = self.heights.offset_of(row) + into;
+        }
+    }
+
+    /// The rows that should be mounted: those meeting the viewport and
+    /// the overscan either side.
+    fn range(&self) -> Range<u64> {
+        if self.heights.is_empty() {
+            return 0..0;
+        }
+        let around = u64::from(self.overscan.unwrap_or(self.view.saturating_mul(2)));
+        let top = self.offset.saturating_sub(around);
+        let bottom = self
+            .offset
+            .saturating_add(u64::from(self.view))
+            .saturating_add(around);
+        if bottom <= top {
+            return 0..0;
+        }
+        self.heights.row_at(top)..self.heights.row_at(bottom - 1) + 1
+    }
+
+    /// Moves the offset by `by` rows. Going up stops following.
+    fn by(&mut self, by: i64) {
+        if by < 0 {
+            self.following = false;
+        }
+        self.offset = self.offset.saturating_add_signed(by).min(self.max_offset());
+    }
+
+    fn go_end(&mut self) {
+        self.offset = self.max_offset();
+        self.following = self.list().is_some_and(|list| list.follow);
+    }
+
+    fn go_top(&mut self) {
+        self.offset = 0;
+        self.following = false;
+    }
+
+    fn cross_by(&mut self, by: i64) {
+        self.cross = self.cross.saturating_add_signed(by).min(self.max_cross());
+    }
+
+    /// Takes the new list a render gave: rows added at the top push the
+    /// offset down by their height, so the row on screen stays still,
+    /// and rows added at the bottom are followed when following.
+    fn take_list(&mut self, new: &Rc<ListSpec>) -> u64 {
+        let Rows::List(old) = &self.rows else {
+            self.heights = HeightIndex::new(new.len, new.estimate);
+            self.rows = Rows::List(Rc::clone(new));
+            return 0;
+        };
+        let added = new.prepended.saturating_sub(old.prepended);
+        let had = self.heights.len();
+        let bottom = self.at_bottom();
+        // At the very top the new rows show, as there's nowhere above to
+        // keep them.
+        let anchor = self.anchor();
+        let shift = if added > 0 && had + added <= new.len {
+            self.heights.push_front(added, new.estimate);
+            added
+        } else {
+            0
+        };
+        let len = self.heights.len();
+        if new.len >= len {
+            self.heights.push_back(new.len - len, new.estimate);
+        } else {
+            self.heights = HeightIndex::new(new.len, new.estimate);
+        }
+        self.restore(anchor, shift);
+        if !new.follow {
+            self.following = false;
+        } else if new.len > len && bottom {
+            self.following = true;
+        }
+        self.rows = Rows::List(Rc::clone(new));
+        shift
+    }
+
+    /// The element and segment of row `i`.
+    fn row(&self, i: u64) -> Option<(Element, Rc<str>)> {
+        match &self.rows {
+            Rows::Elements(rows) => {
+                let (element, segment) = rows.get(usize::try_from(i).ok()?)?;
+                Some((element.clone(), Rc::clone(segment)))
+            }
+            Rows::List(list) => {
+                if i >= list.len {
+                    return None;
+                }
+                let element = match (list.row)(i) {
+                    // A row is one container, so its children have one
+                    // place to go.
+                    Element {
+                        kind: ElementKind::Fragment(children),
+                        ..
+                    } => children
+                        .into_iter()
+                        .fold(crate::Stack::new(), crate::Stack::child)
+                        .into(),
+                    element => element,
+                };
+                let segment = format!("{}#{i}", name(&element)).into();
+                Some((element.key(i), segment))
+            }
+        }
+    }
+
+    /// The size the scrolling container wants inside `limits`: its
+    /// content along the way it scrolls, all it can get across.
+    fn measure(&self, limits: Limits) -> Size {
+        let total = u16::try_from(self.heights.total()).unwrap_or(u16::MAX);
+        let size = match self.mode {
+            Scroll::Horizontal => Size {
+                width: total,
+                height: limits.max.height,
+            },
+            Scroll::Both => Size {
+                width: self.wide.max(limits.max.width),
+                height: total,
+            },
+            Scroll::Vertical | Scroll::None => Size {
+                width: limits.max.width,
+                height: total,
+            },
+        };
+        limits.clamp(size)
+    }
+}
+
+impl Tree {
+    /// Gives node `id` the scrolling `attrs` ask for: a scroller made,
+    /// changed or taken away. Before its children are reconciled, so
+    /// they go through the window.
+    pub(crate) fn set_scroll(&mut self, id: NodeId, attrs: &Attrs) {
+        let node = self.node_mut(id);
+        if attrs.scroll == Scroll::None {
+            if node.scroll.take().is_some() {
+                // Its children were a window, a component renders all of them.
+                self.mark_dirty(id);
+                self.touch(id);
+            }
+            return;
+        }
+        let Some(scroller) = &mut node.scroll else {
+            node.scroll = Some(Box::new(Scroller::new(attrs)));
+            // A component that was there before renders again, so all its
+            // children go through the window.
+            if self.is_component(id) {
+                self.mark_dirty(id);
+            }
+            return;
+        };
+        let changed = scroller.mode != attrs.scroll || scroller.overscan != attrs.overscan;
+        scroller.mode = attrs.scroll;
+        scroller.overscan = attrs.overscan;
+        let shift = match &attrs.list {
+            Some(list) => scroller.take_list(list),
+            None => 0,
+        };
+        if shift > 0 {
+            self.shift_rows(id, shift);
+        }
+        if changed {
+            self.touch(id);
+        }
+    }
+
+    /// Renumbers a list's mounted rows after `by` rows came above them,
+    /// so each keeps its state under its new index.
+    fn shift_rows(&mut self, id: NodeId, by: u64) {
+        let parent_path = Rc::clone(&self.node(id).path);
+        for child in self.node(id).children.clone() {
+            let node = self.node_mut(child);
+            node.row += by;
+            let row = node.row;
+            node.key = Some(Key::Int(row));
+            let name = node
+                .segment
+                .rsplit_once('#')
+                .map_or(&*node.segment, |(name, _)| name);
+            let segment: Rc<str> = format!("{name}#{row}").into();
+            let path = format!("{parent_path}/{segment}").into();
+            self.set_path(child, segment, path);
+        }
+        self.touch(id);
+    }
+
+    /// Reconciles a scrolling container: keeps all its elements and
+    /// mounts the ones in its window.
+    pub(crate) fn reconcile_scroll(&mut self, id: NodeId, elements: Vec<Element>) {
+        if let Some(scroller) = &mut self.node_mut(id).scroll
+            && let Rows::Elements(rows) = &mut scroller.rows
+        {
+            let mut flat = Vec::with_capacity(elements.len());
+            flatten(elements, &mut flat);
+            let named = segments(&flat);
+            *rows = flat
+                .into_iter()
+                .zip(named)
+                .map(|(element, segment)| (element, segment.into()))
+                .collect();
+            let len = rows.len() as u64;
+            let had = scroller.heights.len();
+            if len >= had {
+                scroller.heights.push_back(len - had, 1);
+            } else {
+                scroller.heights = HeightIndex::new(len, 1);
+            }
+        }
+        self.window(id);
+    }
+
+    /// Mounts the rows of scrolling container `id` that meet its
+    /// viewport and overscan, and unmounts the rest, but for those
+    /// [`Tree::keep`] holds.
+    pub(crate) fn window(&mut self, id: NodeId) {
+        let Some(scroller) = self.node_mut(id).scroll.take() else {
+            return;
+        };
+        let range = scroller.range();
+        let rows = range
+            .clone()
+            .filter_map(|i| {
+                scroller
+                    .row(i)
+                    .map(|(element, segment)| (i, element, segment))
+            })
+            .collect();
+        // Where each kept row is now, or `None` when it's gone from the data.
+        let places: HashMap<Rc<str>, u64> = match &scroller.rows {
+            Rows::Elements(all) => all
+                .iter()
+                .enumerate()
+                .map(|(i, (_, segment))| (Rc::clone(segment), i as u64))
+                .collect(),
+            Rows::List(_) => HashMap::new(),
+        };
+        let len = scroller.heights.len();
+        let is_list = scroller.list().is_some();
+        self.node_mut(id).scroll = Some(scroller);
+        self.reconcile_rows(id, rows, |segment, row| {
+            if is_list {
+                (row < len).then_some(row)
+            } else {
+                places.get(segment).copied()
+            }
+        });
+        if let Some(scroller) = &mut self.node_mut(id).scroll {
+            scroller.window = range;
+        }
+    }
+
+    /// Takes the scrolling containers whose window is out of date.
+    pub(crate) fn take_stale(&mut self) -> Vec<NodeId> {
+        std::mem::take(&mut self.stale)
+    }
+
+    /// Lays out scrolling container `id` in `area`: its rows measured,
+    /// the offset kept on the same row as heights change, and each row
+    /// placed at its offset, cut to the viewport.
+    pub(crate) fn layout_scroll(&mut self, id: NodeId, area: Rect, viewport: Viewport) {
+        let Some(mut scroller) = self.node_mut(id).scroll.take() else {
+            return;
+        };
+        let ids = self.node(id).children.clone();
+        let vertical = scroller.mode != Scroll::Horizontal;
+        let both = scroller.mode == Scroll::Both;
+        let anchor = scroller.anchor();
+        // A row that doesn't say its size gets one viewport, not 65535 rows.
+        let limits = Limits {
+            min: Size::default(),
+            max: match scroller.mode {
+                Scroll::Horizontal => Size {
+                    width: area.width.max(1),
+                    height: area.height,
+                },
+                Scroll::Both => Size {
+                    width: u16::MAX,
+                    height: area.height.max(1),
+                },
+                Scroll::Vertical | Scroll::None => Size {
+                    width: area.width,
+                    height: area.height.max(1),
+                },
+            },
+        };
+        let mut widths = Vec::with_capacity(ids.len());
+        let mut wide = 0;
+        for child in &ids {
+            let size = self.measure(*child, limits);
+            let row = self.node(*child).row;
+            let along = if vertical { size.height } else { size.width };
+            scroller.heights.set(row, along);
+            widths.push(size.width.max(area.width));
+            wide = wide.max(size.width);
+        }
+        scroller.wide = wide;
+        (scroller.view, scroller.cross_view) = if vertical {
+            (area.height, area.width)
+        } else {
+            (area.width, area.height)
+        };
+        scroller.restore(anchor, 0);
+        if !scroller.placed {
+            scroller.placed = true;
+            if scroller
+                .list()
+                .is_some_and(|list| list.start_at == Edge::Bottom)
+            {
+                scroller.go_end();
+            }
+        }
+        if scroller.following {
+            scroller.offset = scroller.max_offset();
+        }
+        scroller.offset = scroller.offset.min(scroller.max_offset());
+        scroller.cross = scroller.cross.min(scroller.max_cross());
+
+        let view = u64::from(scroller.view);
+        for (child, width) in ids.iter().zip(widths) {
+            let row = self.node(*child).row;
+            let start = scroller.heights.offset_of(row);
+            let end = start + u64::from(scroller.heights.get(row));
+            let low = start.max(scroller.offset);
+            let high = end.min(scroller.offset + view);
+            let shown = self.node(*child).hidden || low >= high;
+            let (rect, cut) = if shown {
+                (Rect::ZERO, (0, 0))
+            } else {
+                // Both fit in u16, they're inside the viewport.
+                let at = u16::try_from(low - scroller.offset).unwrap_or(u16::MAX);
+                let length = u16::try_from(high - low).unwrap_or(u16::MAX);
+                let skip = u16::try_from(low - start).unwrap_or(u16::MAX);
+                if !vertical {
+                    (
+                        Rect::new(area.x.saturating_add(at), area.y, length, area.height),
+                        (skip, 0),
+                    )
+                } else if both {
+                    let cross = u16::try_from(scroller.cross).unwrap_or(u16::MAX);
+                    let across = width.saturating_sub(cross).min(area.width);
+                    if across == 0 {
+                        (Rect::ZERO, (0, 0))
+                    } else {
+                        (
+                            Rect::new(area.x, area.y.saturating_add(at), across, length),
+                            (cross, skip),
+                        )
+                    }
+                } else {
+                    (
+                        Rect::new(area.x, area.y.saturating_add(at), area.width, length),
+                        (0, skip),
+                    )
+                }
+            };
+            let rect = rect.intersection(area);
+            self.node_mut(*child).cut = cut;
+            self.layout(*child, rect, viewport);
+        }
+        if scroller.range() != scroller.window && !self.stale.contains(&id) {
+            self.stale.push(id);
+        }
+        self.node_mut(id).scroll = Some(scroller);
+    }
+
+    /// The size scrolling container `id` wants inside `limits`.
+    pub(crate) fn measure_scroll(&self, id: NodeId, limits: Limits) -> Option<Size> {
+        self.node(id)
+            .scroll
+            .as_ref()
+            .map(|scroller| scroller.measure(limits))
+    }
+
+    /// Scrolls container `id` for `key`. Says whether it moved, so a
+    /// container at its end lets an outer one scroll.
+    fn scroll_key(&mut self, id: NodeId, key: &KeyEvent) -> Handled {
+        let Some(scroller) = self.get_mut(id).and_then(|node| node.scroll.as_mut()) else {
+            return Handled::No;
+        };
+        let before = (scroller.offset, scroller.cross, scroller.following);
+        let times = i64::from(key.repeat.max(1));
+        let page = i64::from(scroller.view.saturating_sub(1).max(1));
+        let along = scroller.mode != Scroll::Horizontal;
+        let across = scroller.mode == Scroll::Both;
+        let plain = key.mods.is_empty();
+        let g = key.code == KeyCode::Char('g') && plain;
+        let pending = std::mem::take(&mut scroller.pending_g);
+        match key.code {
+            _ if g => {
+                if pending {
+                    scroller.go_top();
+                } else {
+                    // The first `g` waits for the second, nothing else gets it.
+                    scroller.pending_g = true;
+                    return Handled::Yes;
+                }
+            }
+            KeyCode::Char('G') if plain || key.mods == Mods::SHIFT => scroller.go_end(),
+            KeyCode::Up if along && plain => scroller.by(-times),
+            KeyCode::Down if along && plain => scroller.by(times),
+            KeyCode::Left if plain && !along => scroller.by(-times),
+            KeyCode::Right if plain && !along => scroller.by(times),
+            KeyCode::Left if plain && across => scroller.cross_by(-times),
+            KeyCode::Right if plain && across => scroller.cross_by(times),
+            KeyCode::PageUp if plain => scroller.by(-page * times),
+            KeyCode::PageDown if plain => scroller.by(page * times),
+            KeyCode::Home if plain => scroller.go_top(),
+            KeyCode::End if plain => scroller.go_end(),
+            _ => return Handled::No,
+        }
+        self.moved(id, before)
+    }
+
+    /// Scrolls container `id` for a wheel event, 3 rows a notch. Shift
+    /// turns the wheel sideways with [`Scroll::Both`].
+    fn scroll_wheel(&mut self, id: NodeId, mouse: MouseEvent) -> Handled {
+        let Some(scroller) = self.get_mut(id).and_then(|node| node.scroll.as_mut()) else {
+            return Handled::No;
+        };
+        let notch = match mouse.kind {
+            MouseKind::ScrollDown => 1,
+            MouseKind::ScrollUp => -1,
+            _ => return Handled::No,
+        };
+        let before = (scroller.offset, scroller.cross, scroller.following);
+        let by = notch * i64::from(mouse.repeat.max(1)) * WHEEL_ROWS.cast_signed();
+        if scroller.mode == Scroll::Both && mouse.mods.contains(Mods::SHIFT) {
+            scroller.cross_by(by);
+        } else {
+            scroller.by(by);
+        }
+        self.moved(id, before)
+    }
+
+    /// Lays `id` out again when its offset or following changed.
+    fn moved(&mut self, id: NodeId, before: (u64, u64, bool)) -> Handled {
+        let Some(scroller) = self.get(id).and_then(|node| node.scroll.as_ref()) else {
+            return Handled::No;
+        };
+        if (scroller.offset, scroller.cross, scroller.following) == before {
+            return Handled::No;
+        }
+        self.touch(id);
+        Handled::Yes
+    }
+
+    /// Draws `draw` in `rect` as if `cut` columns and rows of it were
+    /// above and left of `rect`: into a buffer of its whole size, then
+    /// the part that shows copied over.
+    pub(crate) fn draw_cut(
+        draw: &dyn AnyDraw,
+        rect: Rect,
+        buf: &mut Buffer,
+        cx: &DrawCx,
+        cut: (u16, u16),
+    ) {
+        let whole = Rect::new(
+            0,
+            0,
+            rect.width.saturating_add(cut.0),
+            rect.height.saturating_add(cut.1),
+        );
+        let mut scratch = Buffer::empty(whole);
+        draw.draw(
+            whole,
+            &mut scratch,
+            &DrawCx::new(cx.now(), whole, cx.focused()),
+        );
+        for y in 0..rect.height {
+            for x in 0..rect.width {
+                let from = (x.saturating_add(cut.0), y.saturating_add(cut.1));
+                if let (Some(cell), Some(to)) =
+                    (scratch.cell(from), buf.cell_mut((rect.x + x, rect.y + y)))
+                {
+                    *to = cell.clone();
+                }
+            }
+        }
+    }
+}
+
+impl Kernel {
+    /// Runs a key up `trail` from its first node until one handles it,
+    /// stopping after `last` when given. At each node its own `on_key`
+    /// goes first, then a scrolling container scrolls.
+    pub(crate) fn bubble_key(
+        &mut self,
+        trail: &[NodeId],
+        last: Option<NodeId>,
+        key: &KeyEvent,
+    ) -> Handled {
+        // Any other key between two `g`s cancels them.
+        if !(key.code == KeyCode::Char('g') && key.mods.is_empty()) {
+            for id in trail {
+                if let Some(scroller) = self.tree.get_mut(*id).and_then(|n| n.scroll.as_mut()) {
+                    scroller.pending_g = false;
+                }
+            }
+        }
+        for id in trail {
+            let Some(node) = self.tree.get(*id) else {
+                break;
+            };
+            if let Some(handler) = node.on_key.clone()
+                && handler(key) == Handled::Yes
+            {
+                return Handled::Yes;
+            }
+            if self.tree.scroll_key(*id, key) == Handled::Yes {
+                return Handled::Yes;
+            }
+            if Some(*id) == last {
+                break;
+            }
+        }
+        Handled::No
+    }
+
+    /// Runs a mouse event up `trail` like [`Kernel::bubble_key`]: each
+    /// node's `on_mouse`, then the wheel scrolls a scrolling container.
+    pub(crate) fn bubble_mouse(
+        &mut self,
+        trail: &[NodeId],
+        last: Option<NodeId>,
+        mouse: MouseEvent,
+    ) -> Handled {
+        for id in trail {
+            let Some(node) = self.tree.get(*id) else {
+                break;
+            };
+            if let Some(handler) = node.on_mouse.clone()
+                && handler(&mouse) == Handled::Yes
+            {
+                return Handled::Yes;
+            }
+            if self.tree.scroll_wheel(*id, mouse) == Handled::Yes {
+                return Handled::Yes;
+            }
+            if Some(*id) == last {
+                break;
+            }
+        }
+        Handled::No
+    }
+
+    /// Tells the tree which nodes a window must not unmount: those with
+    /// focus in some view or under them, and those holding
+    /// `use_persisted` state or above one.
+    pub(crate) fn note_kept(&mut self) {
+        let (chain, live) = crate::hooks::with_store(self.store, |store| {
+            (store.focus_chain.clone(), store.kept.nodes())
+        })
+        .unwrap_or_default();
+        let mut keep: HashSet<NodeId> = chain.into_iter().collect();
+        for node in live {
+            let mut at = Some(node);
+            while let Some(id) = at {
+                if !keep.insert(id) {
+                    break;
+                }
+                at = self.tree.get(id).and_then(|node| node.parent);
+            }
+        }
+        self.tree.keep = keep;
+    }
+
+    /// Windows the scrolling containers whose last layout found their
+    /// window out of date. [`Kernel::note_kept`] must have run first.
+    pub(crate) fn rewindow(&mut self) {
+        let stale = self.tree.take_stale();
+        if stale.is_empty() {
+            return;
+        }
+        for id in stale {
+            if self.tree.get(id).is_some() {
+                self.tree.window(id);
+            }
+        }
+        self.drop_removed();
+    }
+
+    /// How many children the container at `path` has mounted.
+    pub(crate) fn children(&self, path: &str) -> Option<usize> {
+        self.tree
+            .find(path)
+            .map(|id| self.tree.node(id).children.len())
+    }
+}

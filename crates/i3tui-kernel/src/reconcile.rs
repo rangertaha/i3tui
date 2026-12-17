@@ -20,6 +20,10 @@ impl Tree {
     /// Siblings with the same key match the old ones with that key in
     /// order, extras mount fresh.
     pub(crate) fn reconcile(&mut self, parent: NodeId, elements: Vec<Element>) {
+        if self.node(parent).scroll.is_some() {
+            self.reconcile_scroll(parent, elements);
+            return;
+        }
         let mut flat = Vec::with_capacity(elements.len());
         flatten(elements, &mut flat);
         let segments = segments(&flat);
@@ -81,6 +85,68 @@ impl Tree {
         }
     }
 
+    /// Makes `rows` the children of scrolling container `parent`, each
+    /// with its row index. Old children match by segment, so a row keeps
+    /// its node however the window moves. An old child out of the window
+    /// stays when [`Tree::keep`] holds it and `place` finds it still in
+    /// the data, at the row `place` gives. Children go in row order.
+    pub(crate) fn reconcile_rows(
+        &mut self,
+        parent: NodeId,
+        rows: Vec<(u64, Element, Rc<str>)>,
+        place: impl Fn(&str, u64) -> Option<u64>,
+    ) {
+        let old = std::mem::take(&mut self.node_mut(parent).children);
+        let mut by_segment: HashMap<Rc<str>, NodeId> = old
+            .iter()
+            .map(|id| (Rc::clone(&self.node(*id).segment), *id))
+            .collect();
+        let parent_path = Rc::clone(&self.node(parent).path);
+        let mut kept = HashSet::with_capacity(rows.len());
+        let mut children = Vec::with_capacity(rows.len());
+        for (row, element, segment) in rows {
+            let path: Rc<str> = if element.attrs.transparent {
+                Rc::clone(&parent_path)
+            } else {
+                format!("{parent_path}/{segment}").into()
+            };
+            let id = match by_segment.remove(&segment) {
+                Some(id) if self.same_type(id, &element) => {
+                    kept.insert(id);
+                    self.update(id, element, segment, path);
+                    id
+                }
+                _ => self.mount(parent, element, segment, path),
+            };
+            self.node_mut(id).row = row;
+            children.push(id);
+        }
+        // What's left was out of the window, or replaced by another type.
+        let mut before = None;
+        for id in &old {
+            if kept.contains(id) {
+                before = Some(*id);
+                continue;
+            }
+            let node = self.node(*id);
+            let stays = by_segment.contains_key(&node.segment) && self.keep.contains(id);
+            if let Some(row) = place(&node.segment, node.row).filter(|_| stays) {
+                self.node_mut(*id).row = row;
+                children.push(*id);
+                before = Some(*id);
+            } else {
+                self.mark_gone(*id, before);
+                self.remove(*id);
+            }
+        }
+        children.sort_by_key(|id| self.node(*id).row);
+        let moved = children != old;
+        self.node_mut(parent).children = children;
+        if moved {
+            self.touch(parent);
+        }
+    }
+
     /// Whether node `id` is the same component, leaf type or builder as
     /// `element`. Keys were matched before this.
     fn same_type(&self, id: NodeId, element: &Element) -> bool {
@@ -112,6 +178,9 @@ impl Tree {
     fn update(&mut self, id: NodeId, mut element: Element, segment: Rc<str>, path: Rc<str>) {
         self.set_path(id, segment, path);
         self.node_mut(id).set_input(&mut element.attrs);
+        if !matches!(element.kind, ElementKind::Leaf(_) | ElementKind::Mount(_)) {
+            self.set_scroll(id, &element.attrs);
+        }
         let mut changed = false;
         let layout = match element.kind {
             ElementKind::Component { props, .. } => {
@@ -200,6 +269,10 @@ impl Tree {
             ElementKind::Fragment(_) => unreachable!("fragments are flattened before mounting"),
         };
         let is_component = matches!(kind, NodeKind::Component { .. });
+        let scrolls = matches!(
+            kind,
+            NodeKind::Component { .. } | NodeKind::Container { .. }
+        );
         let placed = match kind {
             NodeKind::Mount(shared) => Some(shared),
             _ => None,
@@ -208,9 +281,12 @@ impl Tree {
         node.parent = Some(parent);
         node.set_input(&mut attrs);
         node.hidden = attrs.hidden;
-        node.hints = attrs.hints;
+        node.hints = std::mem::take(&mut attrs.hints);
         node.provides = provides;
         let id = self.insert(node);
+        if scrolls {
+            self.set_scroll(id, &attrs);
+        }
         if let Some(shared) = placed {
             self.place(shared, id);
         }
@@ -228,7 +304,7 @@ impl Tree {
     /// Sets a kept node's segment and path, and its descendants' paths
     /// when it changed, say from `Text` to `Text[0]` when a sibling of the
     /// same name came.
-    fn set_path(&mut self, id: NodeId, segment: Rc<str>, path: Rc<str>) {
+    pub(crate) fn set_path(&mut self, id: NodeId, segment: Rc<str>, path: Rc<str>) {
         let node = self.node_mut(id);
         node.segment = segment;
         if node.path == path {
@@ -252,7 +328,7 @@ impl Tree {
 /// Fragments' children in their place, in order. A fragment's hidden
 /// flag and hints go to each of its children, a child's own hint of the
 /// same type wins.
-fn flatten(elements: Vec<Element>, out: &mut Vec<Element>) {
+pub(crate) fn flatten(elements: Vec<Element>, out: &mut Vec<Element>) {
     for element in elements {
         match element.kind {
             ElementKind::Fragment(children) => {
@@ -289,7 +365,7 @@ fn same_hints(a: &[Rc<dyn AnyProps>], b: &[Rc<dyn AnyProps>]) -> bool {
 /// place among the unkeyed siblings of that name. A key repeated among
 /// siblings gives `Name#key[1]`, `Name#key[2]` after the first, so every
 /// path names one container. A transparent element has no segment.
-fn segments(elements: &[Element]) -> Vec<String> {
+pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
     // Name to (unkeyed siblings of that name, how many of them came so far).
     let mut unkeyed: HashMap<&str, (usize, usize)> = HashMap::new();
     // How many came so far of each keyed segment.
@@ -330,7 +406,7 @@ fn segments(elements: &[Element]) -> Vec<String> {
         .collect()
 }
 
-fn name(element: &Element) -> &str {
+pub(crate) fn name(element: &Element) -> &str {
     match &element.kind {
         ElementKind::Component { component, .. } => component.name(),
         ElementKind::Leaf(draw) => draw.name(),

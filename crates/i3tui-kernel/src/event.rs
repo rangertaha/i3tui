@@ -384,10 +384,7 @@ impl Kernel {
         let Some((from, modal)) = self.typing_target(view) else {
             return;
         };
-        let handlers = self
-            .tree
-            .handlers(&from, modal, |node| node.on_key.as_ref());
-        if bubble(&handlers, key) == Handled::Yes {
+        if self.bubble_key(&from, modal, key) == Handled::Yes {
             return;
         }
         let back =
@@ -438,10 +435,7 @@ impl Kernel {
                 .handlers(&hit, modal, |node| node.on_click.as_ref());
             bubble(&handlers, &mouse);
         }
-        let handlers = self
-            .tree
-            .handlers(&hit, modal, |node| node.on_mouse.as_ref());
-        bubble(&handlers, &mouse);
+        self.bubble_mouse(&hit, modal, mouse);
     }
 }
 

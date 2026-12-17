@@ -1,0 +1,319 @@
+//! Scrolling containers and virtual lists.
+
+// A component gets its props by reference whatever their size.
+#![allow(clippy::trivially_copy_pass_by_ref)]
+
+use i3tui_kernel::testing::TestApp;
+use i3tui_kernel::{
+    Cx, Draw, DrawCx, Edge, Element, Event, Handled, KeyCode, KeyEvent, Limits, Scroll, Size,
+    Stack, Text, VirtualList, component, leaf,
+};
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+use ratatui_core::style::Style;
+
+fn line(i: u64) -> Element {
+    Text::new(format!("row {i}")).into()
+}
+
+fn first(t: &TestApp) -> String {
+    t.screen().lines().next().unwrap_or("").to_owned()
+}
+
+fn last(t: &TestApp) -> String {
+    t.screen().lines().last().unwrap_or("").to_owned()
+}
+
+#[test]
+fn ten_million_rows_mount_only_what_shows() {
+    let mut t = TestApp::new(VirtualList::new(10_000_000, line).into());
+    assert_eq!(first(&t), "row 0");
+    assert_eq!(last(&t), "row 23");
+    let mounted = t.children("root/VirtualList");
+    assert!(
+        (24..=24 + 2 * 48).contains(&mounted),
+        "{mounted} rows mounted"
+    );
+
+    t.press(KeyCode::Char('G'));
+    assert_eq!(last(&t), "row 9999999");
+    assert_eq!(first(&t), "row 9999976");
+    let mounted = t.children("root/VirtualList");
+    assert!(
+        (24..=24 + 2 * 48).contains(&mounted),
+        "{mounted} rows mounted"
+    );
+    assert!(!t.mounted("root/VirtualList/Text#0"));
+}
+
+#[test]
+fn page_down_and_the_wheel_move_the_same_rows() {
+    let list = || Element::from(VirtualList::new(1000, line));
+    let mut keys = TestApp::new(list());
+    keys.press(KeyCode::PageDown);
+    assert_eq!(first(&keys), "row 23");
+
+    let mut wheel = TestApp::new(list());
+    wheel.scroll(5, 5, true);
+    assert_eq!(first(&wheel), "row 3");
+
+    // Eight notches are 24 rows, a page and one more.
+    for _ in 0..7 {
+        wheel.scroll(5, 5, true);
+    }
+    keys.press(KeyCode::Down);
+    assert_eq!(first(&keys), "row 24");
+    assert_eq!(keys.screen(), wheel.screen());
+
+    // Five Downs that came together move five rows.
+    let view = keys.view();
+    keys.with(|k| k.events(view, vec![Event::Key(KeyEvent::from(KeyCode::Down)); 5]));
+    keys.frame();
+    assert_eq!(first(&keys), "row 29");
+
+    keys.press(KeyCode::PageUp);
+    assert_eq!(first(&keys), "row 6");
+    keys.press(KeyCode::Home);
+    assert_eq!(first(&keys), "row 0");
+    keys.press(KeyCode::End);
+    assert_eq!(last(&keys), "row 999");
+}
+
+#[test]
+fn g_g_goes_to_the_top_and_any_other_key_between_cancels_it() {
+    let mut t = TestApp::new(VirtualList::new(1000, line).into());
+    t.press(KeyCode::Char('G'));
+    assert_eq!(last(&t), "row 999");
+    t.press(KeyCode::Char('g'));
+    t.press(KeyCode::Char('x'));
+    t.press(KeyCode::Char('g'));
+    assert_eq!(last(&t), "row 999");
+    t.press(KeyCode::Char('g'));
+    assert_eq!(first(&t), "row 0");
+}
+
+fn prepending(cx: &mut Cx, _: &()) -> Element {
+    let added = cx.use_state(|| 0u64);
+    let shown = added.get();
+    let list = VirtualList::new(100 + shown, move |i| {
+        // Item ids stay with their item as rows are added above.
+        let id = i64::try_from(i).unwrap_or(0) - i64::try_from(shown).unwrap_or(0);
+        Text::new(format!("item {id}")).into()
+    })
+    .prepended(shown);
+    Element::from(Stack::new().child(Element::from(list).focusable(true))).on_key(move |key| {
+        if key.code == KeyCode::Char('p') {
+            added.update(|n| *n += 5);
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[test]
+fn adding_rows_above_keeps_the_visible_row_still() {
+    let mut t = TestApp::new(component(prepending, ()));
+    t.press(KeyCode::Tab);
+    for _ in 0..10 {
+        t.press(KeyCode::Down);
+    }
+    assert_eq!(first(&t), "item 10");
+    let before = t.screen();
+
+    t.press(KeyCode::Char('p'));
+    assert_eq!(t.screen(), before);
+
+    // The new rows are there above.
+    for _ in 0..15 {
+        t.press(KeyCode::Up);
+    }
+    assert_eq!(first(&t), "item -5");
+}
+
+fn following(cx: &mut Cx, _: &()) -> Element {
+    let len = cx.use_state(|| 30u64);
+    let list = VirtualList::new(len.get(), line)
+        .start_at(Edge::Bottom)
+        .follow(true);
+    Element::from(Stack::new().child(Element::from(list).focusable(true))).on_key(move |key| {
+        if key.code == KeyCode::Char('a') {
+            len.update(|n| *n += 1);
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[test]
+fn follow_sticks_to_the_bottom_until_you_scroll_up() {
+    let mut t = TestApp::new(component(following, ()));
+    assert_eq!(last(&t), "row 29");
+    assert_eq!(first(&t), "row 6");
+    t.press(KeyCode::Tab);
+
+    t.press(KeyCode::Char('a'));
+    assert_eq!(last(&t), "row 30");
+
+    t.press(KeyCode::Up);
+    assert_eq!(last(&t), "row 29");
+    t.press(KeyCode::Char('a'));
+    assert_eq!(last(&t), "row 29");
+
+    t.press(KeyCode::End);
+    assert_eq!(last(&t), "row 31");
+    t.press(KeyCode::Char('a'));
+    assert_eq!(last(&t), "row 32");
+}
+
+fn many(cx: &mut Cx, _: &()) -> Element {
+    let _ = cx;
+    let mut stack = Stack::new();
+    for i in 0..200u32 {
+        let row: Element = if i == 1 {
+            // A row that keeps state in snapshots stays mounted.
+            component(kept_row, 0u8)
+        } else {
+            Text::new(format!("line {i}")).into()
+        };
+        stack = stack.child(row.key(u64::from(i)).focusable(i == 0));
+    }
+    Element::from(stack).scroll(Scroll::Vertical).overscan(4)
+}
+
+fn kept_row(cx: &mut Cx, _: &u8) -> Element {
+    let n = cx.use_persisted("n", || 7u32);
+    Text::new(format!("kept {}", n.get())).into()
+}
+
+#[test]
+fn a_scrolling_container_unmounts_rows_far_out_of_view_unless_kept() {
+    let mut t = TestApp::new(component(many, ())).size(20, 5);
+    assert_eq!(first(&t), "line 0");
+    assert_eq!(t.screen().lines().nth(1), Some("kept 7"));
+    assert!(t.mounted("root/many/Stack/Text#5"));
+    assert!(!t.mounted("root/many/Stack/Text#50"));
+
+    // Focus the first row, then go to the end.
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/many/Stack/Text#0"));
+    t.press(KeyCode::End);
+    assert_eq!(last(&t), "line 199");
+    // Visible plus 4 above and below, and the two kept rows.
+    assert!(t.children("root/many/Stack") <= 5 + 4 + 2);
+    assert!(t.mounted("root/many/Stack/Text#0"), "focused");
+    assert!(t.mounted("root/many/Stack/kept_row#1"), "persisted");
+    assert!(!t.mounted("root/many/Stack/Text#5"));
+
+    // Back at the top they show where they were.
+    t.press(KeyCode::Char('g'));
+    t.press(KeyCode::Char('g'));
+    assert_eq!(first(&t), "line 0");
+    assert_eq!(t.screen().lines().nth(1), Some("kept 7"));
+}
+
+#[test]
+fn the_wheel_scrolls_the_container_under_the_pointer() {
+    let two = Stack::new()
+        .child(Element::from(VirtualList::new(100, line)).key("a"))
+        .child(
+            Element::from(VirtualList::new(100, line))
+                .key("b")
+                .hidden(true),
+        );
+    let mut t = TestApp::new(two.into()).size(10, 4);
+    t.scroll(1, 1, true);
+    t.scroll(1, 1, true);
+    assert_eq!(first(&t), "row 6");
+    t.scroll(1, 1, false);
+    assert_eq!(first(&t), "row 3");
+}
+
+/// Three lines, `{name} 0` to `{name} 2`, one under another.
+#[derive(Clone, PartialEq)]
+struct Tall(u64);
+
+impl Draw for Tall {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        for i in 0..3u16 {
+            if i < area.height {
+                buf.set_string(
+                    area.x,
+                    area.y + i,
+                    format!("{} {i}", self.0),
+                    Style::default(),
+                );
+            }
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.clamp(Size {
+            width: 5,
+            height: 3,
+        })
+    }
+}
+
+#[test]
+fn a_row_cut_at_the_top_shows_its_lower_part() {
+    let mut t = TestApp::new(VirtualList::new(100, |i| leaf(Tall(i))).into()).size(10, 4);
+    assert_eq!(t.screen(), "0 0\n0 1\n0 2\n1 0");
+    t.press(KeyCode::Down);
+    assert_eq!(t.screen(), "0 1\n0 2\n1 0\n1 1");
+    t.press(KeyCode::Down);
+    assert_eq!(t.screen(), "0 2\n1 0\n1 1\n1 2");
+}
+
+#[test]
+fn an_estimate_corrected_above_keeps_the_view_still() {
+    // Rows are one line, the list guesses three, so each row measured
+    // above the viewport shrinks what's above it.
+    let mut t = TestApp::new(VirtualList::new(1000, line).estimate(3).into()).size(10, 4);
+    assert_eq!(first(&t), "row 0");
+    t.press(KeyCode::End);
+    assert_eq!(last(&t), "row 999");
+    for k in 1..=30 {
+        t.press(KeyCode::Up);
+        assert_eq!(last(&t), format!("row {}", 999 - k));
+    }
+    let shown = t.screen();
+    t.frame();
+    assert_eq!(t.screen(), shown);
+}
+
+#[test]
+fn scrolling_both_ways_moves_long_lines_sideways() {
+    let long = |i: u64| -> Element { Text::new(format!("{i} abcdefghijklmnop")).into() };
+    let mut stack = Stack::new();
+    for i in 0..10 {
+        stack = stack.child(long(i));
+    }
+    let mut t = TestApp::new(Element::from(stack).scroll(Scroll::Both)).size(6, 2);
+    assert_eq!(t.screen(), "0 abc…\n1 abc…");
+    t.press(KeyCode::Right);
+    t.press(KeyCode::Right);
+    assert_eq!(t.screen(), "abcde…\nabcde…");
+    t.press(KeyCode::Down);
+    assert_eq!(t.screen(), "abcde…\nabcde…");
+    assert_eq!(t.rect("root/Stack/Text[1]").y, 0);
+    t.press(KeyCode::Left);
+    assert_eq!(t.screen(), " abcd…\n abcd…");
+}
+
+#[test]
+fn a_horizontal_scroll_places_children_side_by_side() {
+    let mut stack = Stack::new();
+    for i in 0..10 {
+        stack = stack.child(Text::new(format!("[{i}]")));
+    }
+    let mut t = TestApp::new(Element::from(stack).scroll(Scroll::Horizontal)).size(7, 1);
+    // Text cut at the right edge ends in `…` as it always does.
+    assert_eq!(t.screen(), "[0][1]…");
+    t.press(KeyCode::Right);
+    assert_eq!(t.screen(), "0][1][…");
+    // Up and Down are for the other way.
+    t.press(KeyCode::Down);
+    assert_eq!(t.screen(), "0][1][…");
+}

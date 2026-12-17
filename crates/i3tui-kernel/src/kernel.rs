@@ -147,6 +147,15 @@ impl Kernel {
             focus: view.focus.node,
         };
         self.tree.layout(root, area, viewport);
+        // A scroll may want rows that aren't mounted yet. Mount and render
+        // them, then lay out again, so this frame shows them.
+        for _ in 0..crate::scroll::MAX_REWINDOWS {
+            if self.tree.stale.is_empty() {
+                break;
+            }
+            self.render();
+            self.tree.layout(root, area, viewport);
+        }
         // Leaves draw only their own cells, so clear the view first or a
         // removed leaf's text would stay.
         for y in area.top()..area.bottom() {
@@ -156,7 +165,7 @@ impl Kernel {
                 }
             }
         }
-        self.tree.draw(root, buf, pass, None, 0);
+        self.tree.draw(root, buf, pass, None, 0, (0, 0));
     }
 
     /// Whether something changed since the last frame: state, a post, a
@@ -167,6 +176,7 @@ impl Kernel {
     pub fn needs_frame(&self) -> bool {
         let now = self.now;
         self.tree.has_dirty()
+            || !self.tree.stale.is_empty()
             || self
                 .views
                 .values()
@@ -242,6 +252,8 @@ impl Kernel {
         for _ in 0..MAX_PASSES {
             self.deliver_bus(&mut batches);
             self.take_writes();
+            self.note_kept();
+            self.rewindow();
             self.render_dirty(&mut passes);
             self.restore_focus();
             self.deliver_emitted();

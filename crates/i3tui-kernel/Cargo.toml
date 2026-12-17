@@ -28,5 +28,9 @@ serde_json.workspace = true
 # The width of text in cells.
 unicode-width.workspace = true
 
+[dev-dependencies]
+# Property tests of the height index.
+proptest.workspace = true
+
 [lints]
 workspace = true

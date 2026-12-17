@@ -168,6 +168,11 @@ impl Kept {
         !self.waiting.is_empty()
     }
 
+    /// The nodes holding `use_persisted` state.
+    pub(crate) fn nodes(&self) -> Vec<NodeId> {
+        self.live.iter().map(|live| live.node).collect()
+    }
+
     /// Forgets the slots of `removed` nodes.
     pub(crate) fn forget(&mut self, removed: &[NodeId]) {
         self.live.retain(|live| !removed.contains(&live.node));

@@ -30,17 +30,20 @@ mod element;
 mod emit;
 mod event;
 mod focus;
+mod height_index;
 mod hooks;
 mod kernel;
 mod layout;
 mod module;
 mod persist;
 mod reconcile;
+mod scroll;
 mod sender;
 mod shared;
 pub mod testing;
 mod tree;
 mod view;
+mod virtual_list;
 
 pub use bus::{Bus, BusCx};
 pub use callback::Callback;
@@ -53,6 +56,7 @@ pub use element::{Element, Fragment, Key, Stack};
 pub use emit::Emitter;
 pub use event::{Event, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
 pub use focus::Focus;
+pub use height_index::HeightIndex;
 pub use hooks::{Dispatch, Ref, State};
 pub use kernel::Kernel;
 pub use layout::{Children, Layout, Limits, Size};
@@ -60,9 +64,11 @@ pub use module::{Module, ModuleError, Registry, registered};
 pub use persist::{
     MAX_SHARED_ID, ModuleSnap, RestoreError, SharedSnap, Snapshot, Values, ViewSnap,
 };
+pub use scroll::Scroll;
 pub use sender::Sender;
 pub use shared::{Mount, SharedId};
 pub use view::{ViewId, Viewport};
+pub use virtual_list::{Edge, VirtualList};
 
 /// The last `::` segment of a type's name, its generics cut off, so
 /// `my_app::views::clock` names a container `clock`.

@@ -9,7 +9,9 @@ use crate::component::AnyComponent;
 use crate::draw::AnyDraw;
 use crate::event::{Handler, KeyEvent, MouseEvent};
 use crate::layout::{Layout, LayoutRef};
+use crate::scroll::Scroll;
 use crate::shared::SharedId;
+use crate::virtual_list::ListSpec;
 
 /// A container's key among its siblings, so it keeps its state when they move.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -88,6 +90,12 @@ pub(crate) struct Attrs {
     pub(crate) transparent: bool,
     /// The root the app gave a view, inside what modules wrap it in.
     pub(crate) user_root: bool,
+    /// Which ways its content scrolls.
+    pub(crate) scroll: Scroll,
+    /// Rows kept mounted either side of the viewport when it scrolls.
+    pub(crate) overscan: Option<u16>,
+    /// The rows of a [`crate::VirtualList`].
+    pub(crate) list: Option<Rc<ListSpec>>,
 }
 
 #[derive(Clone)]

@@ -193,6 +193,9 @@ impl Tree {
         if node.hidden {
             return Size::default();
         }
+        if let Some(size) = self.measure_scroll(id, limits) {
+            return size;
+        }
         match &node.kind {
             NodeKind::Leaf(draw) => return limits.clamp(draw.measure(limits)),
             // A placement wants what its shared container wants.
@@ -226,6 +229,10 @@ impl Tree {
         }
         node.rect = area;
         node.arranged = Some(key);
+        if node.scroll.is_some() {
+            self.layout_scroll(id, area, viewport);
+            return;
+        }
         if node.children.is_empty() {
             return;
         }
