@@ -30,13 +30,13 @@ kernel.restore(&snap)?;                      // before the first frame
 - what shared containers kept, under their `shared/Name#id` paths
 - each module's own data, with its version
 
-Restore gives each saved view to the view added at the same place. A view the snapshot doesn't have starts fresh, a saved view with no view to go to is ignored. Focus comes back after the first render, if that path is still there and can take focus.
+Restore gives each saved view to the view added at the same place. A view the snapshot doesn't have starts fresh. A saved view with no view to go to is written into the next snapshot as it was, after the live views, so its focus and values wait for a later restore. Focus comes back after the first render, if that path is still there and can take focus.
 
 Shared containers come back with the same ids, so a `SharedId` a container kept with `use_persisted` still places the same one. Only those opened with `registered` are opened again, the host spawns the rest itself. A restored one whose component isn't registered any more shows a placeholder that says so.
 
 Kept values whose path isn't there after a restore aren't lost. They're written into the next snapshot as they were, for a later restore.
 
-`restore` refuses a snapshot after the first frame (`RestoreError::AfterFirstFrame`), one from a newer kernel (`Version`), and a shared container whose id is taken by one spawned before the restore (`SharedTaken`). When it refuses, nothing changed.
+`restore` refuses a snapshot after the first frame (`RestoreError::AfterFirstFrame`), one from a newer kernel (`Version`), a shared container whose id is taken by one spawned before the restore (`SharedTaken`), an id past `MAX_SHARED_ID` (`SharedIdOutOfRange`), and the same id twice (`DuplicateShared`). When it refuses, nothing changed.
 
 ## Module data and versions
 

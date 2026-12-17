@@ -57,7 +57,9 @@ pub use hooks::{Dispatch, Ref, State};
 pub use kernel::Kernel;
 pub use layout::{Children, Layout, Limits, Size};
 pub use module::{Module, ModuleError, Registry, registered};
-pub use persist::{ModuleSnap, RestoreError, SharedSnap, Snapshot, Values, ViewSnap};
+pub use persist::{
+    MAX_SHARED_ID, ModuleSnap, RestoreError, SharedSnap, Snapshot, Values, ViewSnap,
+};
 pub use sender::Sender;
 pub use shared::{Mount, SharedId};
 pub use view::{ViewId, Viewport};

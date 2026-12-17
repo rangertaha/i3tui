@@ -2,7 +2,7 @@
 //! module data, saved and brought back. See docs/kernel/persistence.md.
 
 use std::any::Any;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
 use serde::de::DeserializeOwned;
@@ -19,6 +19,11 @@ use crate::view::{ViewId, Viewport};
 
 /// The snapshot format this kernel writes, and the newest it reads.
 const VERSION: u32 = 1;
+
+/// The highest shared container id a restore takes. Ids count up from 0,
+/// so a real one never gets near, and up to here a JSON number holds it
+/// exactly.
+pub const MAX_SHARED_ID: u64 = (1 << 53) - 1;
 
 /// A module's data before its first migration.
 const FIRST_MODULE_VERSION: u32 = 1;
@@ -99,6 +104,11 @@ pub enum RestoreError {
     /// A shared container in the snapshot has the id of one spawned
     /// before the restore.
     SharedTaken(SharedId),
+    /// A shared container's id is past [`MAX_SHARED_ID`], so the file is
+    /// broken.
+    SharedIdOutOfRange(SharedId),
+    /// Two shared containers in the snapshot have the same id.
+    DuplicateShared(SharedId),
 }
 
 impl fmt::Display for RestoreError {
@@ -113,6 +123,16 @@ impl fmt::Display for RestoreError {
             }
             Self::SharedTaken(id) => {
                 write!(f, "shared container {} exists already", id.number())
+            }
+            Self::SharedIdOutOfRange(id) => {
+                write!(f, "shared container id {} is out of range", id.number())
+            }
+            Self::DuplicateShared(id) => {
+                write!(
+                    f,
+                    "shared container {} is in the snapshot twice",
+                    id.number()
+                )
             }
         }
     }
@@ -263,6 +283,12 @@ impl Kernel {
             // Live values come first, so they win over waiting ones.
             into.entry(path).or_default().entry(name).or_insert(value);
         }
+        // Restored views that had nowhere to go, after the live ones.
+        for saved in &self.unplaced {
+            let mut saved = saved.clone();
+            saved.index = views.len();
+            views.push(saved);
+        }
         Snapshot {
             version: VERSION,
             views,
@@ -307,8 +333,9 @@ impl Kernel {
     ///
     /// Each view in `s` goes to the view added at its index: its size and
     /// mode now, its focus once the first frame has rendered, if that
-    /// path can take focus. Views `s` doesn't have start fresh, views
-    /// only `s` has are ignored. Shared containers opened with
+    /// path can take focus. Views `s` doesn't have start fresh. Views
+    /// only `s` has are saved in the next snapshot as they were, after
+    /// the live ones. Shared containers opened with
     /// [`registered`] are opened again with the same ids. Kept values are
     /// read by their containers' first render, and the ones no container
     /// reads are saved in the next snapshot as they were. Module data is
@@ -319,6 +346,15 @@ impl Kernel {
         }
         if s.version > VERSION {
             return Err(RestoreError::Version(s.version));
+        }
+        let mut seen = HashSet::new();
+        for shared in &s.shared {
+            if shared.id.number() > MAX_SHARED_ID {
+                return Err(RestoreError::SharedIdOutOfRange(shared.id));
+            }
+            if !seen.insert(shared.id) {
+                return Err(RestoreError::DuplicateShared(shared.id));
+            }
         }
         if let Some(taken) = s
             .shared
@@ -332,8 +368,10 @@ impl Kernel {
             self.module_data.insert(name.clone(), migrated);
         }
         let mut waiting = Vec::new();
+        let mut unplaced = Vec::new();
         for saved in &s.views {
             let Some(id) = self.view_order.get(saved.index).copied() else {
+                unplaced.push(saved.clone());
                 continue;
             };
             self.resize(id, saved.viewport);
@@ -353,6 +391,8 @@ impl Kernel {
                 .map(|(path, names)| ((None, path.clone()), names.clone())),
         );
         with_store(self.store, |store| store.kept.waiting.extend(waiting));
+        unplaced.sort_by_key(|saved| saved.index);
+        self.unplaced = unplaced;
         for shared in &s.shared {
             let el = registered(&shared.name, shared.props.clone());
             self.spawn_at(shared.id, el, shared.dropping);

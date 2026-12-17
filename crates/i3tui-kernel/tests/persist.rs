@@ -378,3 +378,87 @@ fn each_view_keeps_its_own_values() {
     assert_eq!(frame(&mut kernel, a, 10, 1), "n=0");
     assert_eq!(frame(&mut kernel, b, 10, 1), "n=2");
 }
+
+/// A snapshot with one shared note, as `persisted_values_come_back_after_restore` makes.
+fn with_a_note() -> Snapshot {
+    let mut kernel = Kernel::new();
+    kernel.module(Notes).unwrap_or_else(|e| panic!("{e}"));
+    let view = kernel.add_view(component(app, ()), Viewport::new(10, 2));
+    frame(&mut kernel, view, 10, 2);
+    let id = kernel.spawn(registered("note", json!({})));
+    pane().set(Some(id));
+    frame(&mut kernel, view, 10, 2);
+    kernel.snapshot()
+}
+
+/// `snap` as JSON with its first shared container's id set to `id`.
+fn with_shared_id(snap: &Snapshot, id: u64) -> Snapshot {
+    let mut json = serde_json::to_value(snap).unwrap_or_else(|e| panic!("{e}"));
+    json["shared"][0]["id"] = json!(id);
+    serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[test]
+fn a_shared_id_out_of_range_is_refused() {
+    let snap = with_shared_id(&with_a_note(), u64::MAX);
+    let mut kernel = Kernel::new();
+    kernel.module(Notes).unwrap_or_else(|e| panic!("{e}"));
+    let view = kernel.add_view(component(app, ()), Viewport::new(10, 2));
+    let id = snap.shared[0].id;
+    assert_eq!(
+        kernel.restore(&snap),
+        Err(RestoreError::SharedIdOutOfRange(id))
+    );
+    // Nothing changed: a fresh app, and spawns still number from 0.
+    assert_eq!(kernel.snapshot().shared.len(), 0);
+    let first = kernel.spawn(registered("note", json!({})));
+    assert_eq!(serde_json::to_value(first).ok(), Some(json!(0)));
+    assert_eq!(frame(&mut kernel, view, 10, 2), "n=0\n");
+}
+
+#[test]
+fn a_shared_id_twice_is_refused() {
+    let mut snap = with_a_note();
+    let twin = snap.shared[0].clone();
+    snap.shared.push(twin.clone());
+    let mut kernel = Kernel::new();
+    kernel.module(Notes).unwrap_or_else(|e| panic!("{e}"));
+    let view = kernel.add_view(component(app, ()), Viewport::new(10, 2));
+    assert_eq!(
+        kernel.restore(&snap),
+        Err(RestoreError::DuplicateShared(twin.id))
+    );
+    assert_eq!(kernel.snapshot().shared.len(), 0, "nothing was spawned");
+    assert_eq!(frame(&mut kernel, view, 10, 2), "n=0\n");
+}
+
+#[test]
+fn views_with_nowhere_to_go_are_kept() {
+    let mut kernel = Kernel::new();
+    let a = kernel.add_view(component(app, ()), Viewport::new(10, 1));
+    let b = kernel.add_view(component(desk, ()), Viewport::new(20, 3));
+    frame(&mut kernel, a, 10, 1);
+    count().set(4);
+    frame(&mut kernel, a, 10, 1);
+    key(&mut kernel, b, KeyCode::Tab);
+    kernel.set_mode(b, "insert");
+    frame(&mut kernel, b, 20, 3);
+    let first = kernel.snapshot();
+    drop(kernel);
+
+    // Only one view this time: the second waits.
+    let mut kernel = Kernel::new();
+    let a = kernel.add_view(component(app, ()), Viewport::new(10, 1));
+    kernel.restore(&first).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(frame(&mut kernel, a, 10, 1), "n=4");
+    let second = kernel.snapshot();
+    assert_eq!(second, first, "the second view came through as it was");
+
+    let mut kernel = Kernel::new();
+    let a = kernel.add_view(component(app, ()), Viewport::new(10, 1));
+    let b = kernel.add_view(component(desk, ()), Viewport::new(80, 24));
+    kernel.restore(&second).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(frame(&mut kernel, a, 10, 1), "n=4");
+    assert_eq!(frame(&mut kernel, b, 20, 3), "20x3\n*a\n b");
+    assert_eq!(kernel.mode(b), "insert");
+}

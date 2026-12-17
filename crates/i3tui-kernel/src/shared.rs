@@ -97,7 +97,7 @@ impl Kernel {
     /// Spawns `el` as shared container `id`, which mustn't be taken.
     /// Later spawns get numbers after it.
     pub(crate) fn spawn_at(&mut self, id: SharedId, el: Element, dropping: bool) {
-        self.tree.next_shared = self.tree.next_shared.max(id.0 + 1);
+        self.tree.next_shared = self.tree.next_shared.max(id.0.saturating_add(1));
         let holder = self.tree.add_holder();
         self.tree.shared.insert(
             id,

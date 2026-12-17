@@ -17,7 +17,7 @@ use crate::element::Element;
 use crate::event::{Handler, KeyEvent};
 use crate::hooks::{self, StoreId};
 use crate::module::Modules;
-use crate::persist::ModuleSnap;
+use crate::persist::{ModuleSnap, ViewSnap};
 use crate::sender::Inbox;
 use crate::tree::{DrawPass, NodeId, NodeKind, Tree};
 pub(crate) use crate::view::{View, ViewId, Viewport};
@@ -52,6 +52,8 @@ pub struct Kernel {
     pub(crate) framed: bool,
     /// What modules save in snapshots, by module name.
     pub(crate) module_data: BTreeMap<String, ModuleSnap>,
+    /// Restored views with no view to go to, saved again as they were.
+    pub(crate) unplaced: Vec<ViewSnap>,
 }
 
 impl Default for Kernel {
@@ -69,6 +71,7 @@ impl Default for Kernel {
             view_order: Vec::new(),
             framed: false,
             module_data: BTreeMap::new(),
+            unplaced: Vec::new(),
         }
     }
 }
