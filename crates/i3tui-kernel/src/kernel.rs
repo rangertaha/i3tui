@@ -165,7 +165,7 @@ impl Kernel {
                 }
             }
         }
-        self.tree.draw(root, buf, pass, None, 0, (0, 0));
+        self.tree.draw(root, buf, pass, None, 0);
     }
 
     /// Whether something changed since the last frame: state, a post, a

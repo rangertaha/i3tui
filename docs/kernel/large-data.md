@@ -17,7 +17,7 @@ Element::from(rows).scroll(Scroll::Vertical)
 
 A scrolling container places its children one after another along the way it scrolls, each as big as it measures, so its own layout isn't used. A child that doesn't say its size gets one viewport.
 
-It mounts only the children inside its viewport, plus a margin above and below (`.overscan(rows)`, 2 viewports by default). Children scrolled far out of view are unmounted, unless they hold `use_persisted` state or have focus. A row scrolled part way out shows the part that's in view.
+It mounts only the children inside its viewport, plus a margin above and below (`.overscan(rows)`, 2 viewports by default). Children scrolled far out of view are unmounted, unless they hold `use_persisted` state or have focus. A row scrolled part way out shows the part that's in view. When focus moves to something scrolled out of view, by Tab, a click or a request, each scrolling container around it scrolls the least it takes to show it whole, or its top when it's taller than the viewport.
 
 The keys come with it: arrows, PageUp and PageDown (a viewport less one row), Home, End, `g g` and `G`. They reach it when focus is on it or inside it and nothing below handled them first, and a held key moves as many rows as it repeated. The wheel scrolls the container under the pointer, focused or not, 3 rows a notch. A container already at its end lets the key or the wheel go on to the one around it.
 

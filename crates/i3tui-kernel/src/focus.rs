@@ -188,6 +188,16 @@ impl Tree {
         nesting: u8,
     ) -> Option<Vec<NodeId>> {
         let node = self.get(id)?;
+        // A row cut by a scroll is laid out at its own origin, so the
+        // point is moved there.
+        let (x, y) = match node.shown {
+            Some(shown) if !shown.on.contains(Position { x, y }) => return None,
+            Some(shown) => (
+                (x - shown.on.x).saturating_add(shown.from.0),
+                (y - shown.on.y).saturating_add(shown.from.1),
+            ),
+            None => (x, y),
+        };
         if node.hidden || !node.rect.contains(Position { x, y }) {
             return None;
         }
@@ -366,6 +376,10 @@ impl Kernel {
         }
         focus.node = node;
         let old = std::mem::replace(&mut focus.trail, trail);
+        // Focus never sits on something you can't see.
+        if let Some(node) = node {
+            self.tree.reveal(node);
+        }
         let new = &self.views[view].focus.trail;
         let changed: Vec<NodeId> = old
             .iter()

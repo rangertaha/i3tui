@@ -5,8 +5,8 @@
 
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
-    Cx, Draw, DrawCx, Edge, Element, Event, Handled, KeyCode, KeyEvent, Limits, Scroll, Size,
-    Stack, Text, VirtualList, component, leaf,
+    Children, Cx, Draw, DrawCx, Edge, Element, Event, Focus, Handled, KeyCode, KeyEvent, Layout,
+    Limits, Scroll, Size, Stack, Text, VirtualList, component, leaf,
 };
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -291,15 +291,15 @@ fn scrolling_both_ways_moves_long_lines_sideways() {
         stack = stack.child(long(i));
     }
     let mut t = TestApp::new(Element::from(stack).scroll(Scroll::Both)).size(6, 2);
-    assert_eq!(t.screen(), "0 abc…\n1 abc…");
+    // A row cut at the right edge shows what fits, not a `…`.
+    assert_eq!(t.screen(), "0 abcd\n1 abcd");
     t.press(KeyCode::Right);
     t.press(KeyCode::Right);
-    assert_eq!(t.screen(), "abcde…\nabcde…");
+    assert_eq!(t.screen(), "abcdef\nabcdef");
     t.press(KeyCode::Down);
-    assert_eq!(t.screen(), "abcde…\nabcde…");
-    assert_eq!(t.rect("root/Stack/Text[1]").y, 0);
+    assert_eq!(t.screen(), "abcdef\nabcdef");
     t.press(KeyCode::Left);
-    assert_eq!(t.screen(), " abcd…\n abcd…");
+    assert_eq!(t.screen(), " abcde\n abcde");
 }
 
 #[test]
@@ -309,11 +309,150 @@ fn a_horizontal_scroll_places_children_side_by_side() {
         stack = stack.child(Text::new(format!("[{i}]")));
     }
     let mut t = TestApp::new(Element::from(stack).scroll(Scroll::Horizontal)).size(7, 1);
-    // Text cut at the right edge ends in `…` as it always does.
-    assert_eq!(t.screen(), "[0][1]…");
+    assert_eq!(t.screen(), "[0][1][");
     t.press(KeyCode::Right);
-    assert_eq!(t.screen(), "0][1][…");
+    assert_eq!(t.screen(), "0][1][2");
     // Up and Down are for the other way.
     t.press(KeyCode::Down);
-    assert_eq!(t.screen(), "0][1][…");
+    assert_eq!(t.screen(), "0][1][2");
+}
+
+/// Children one under another, each as tall as it measures.
+struct Rows;
+
+impl Layout for Rows {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let mut height = 0u16;
+        for i in 0..children.len() {
+            height = height.saturating_add(children.measure(i, limits).height);
+        }
+        limits.clamp(Size {
+            width: limits.max.width,
+            height,
+        })
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let mut y = area.y;
+        for i in 0..children.len() {
+            let limits = Limits {
+                min: Size::default(),
+                max: Size {
+                    width: area.width,
+                    height: area.bottom().saturating_sub(y),
+                },
+            };
+            let height = children.measure(i, limits).height;
+            out.push(Rect::new(area.x, y, area.width, height));
+            y = y.saturating_add(height);
+        }
+    }
+}
+
+#[test]
+fn a_cut_row_with_its_own_layout_shows_the_visible_slice() {
+    let two = |i: u64| -> Element {
+        Element::from(
+            Stack::new()
+                .child(Text::new(format!("{i} a")))
+                .child(Element::from(Text::new(format!("{i} b"))).focusable(true)),
+        )
+        .layout(Rows)
+    };
+    let mut t = TestApp::new(VirtualList::new(100, two).into()).size(10, 3);
+    assert_eq!(t.screen(), "0 a\n0 b\n1 a");
+    t.press(KeyCode::Down);
+    assert_eq!(t.screen(), "0 b\n1 a\n1 b");
+    // A click lands on the line it's on.
+    t.click(1, 0);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/VirtualList/Stack#0/Text[1]")
+    );
+    t.click(1, 2);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/VirtualList/Stack#1/Text[1]")
+    );
+    t.press(KeyCode::Down);
+    assert_eq!(t.screen(), "1 a\n1 b\n2 a");
+}
+
+#[test]
+fn tab_scrolls_the_focused_row_into_view() {
+    let mut stack = Stack::new();
+    for i in 0..50u64 {
+        stack = stack.child(
+            Element::from(Text::new(format!("row {i}")))
+                .key(i)
+                .focusable(true),
+        );
+    }
+    let mut t = TestApp::new(Element::from(stack).scroll(Scroll::Vertical)).size(10, 5);
+    for _ in 0..7 {
+        t.press(KeyCode::Tab);
+    }
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#6"));
+    // The least distance: the focused row on the bottom line.
+    assert_eq!(first(&t), "row 2");
+    assert_eq!(last(&t), "row 6");
+    // Back up past the top, it goes on the top line.
+    for _ in 0..5 {
+        t.press(KeyCode::BackTab);
+    }
+    assert_eq!(first(&t), "row 1");
+    // Round to the last mounted row, which shows at the bottom.
+    for _ in 0..2 {
+        t.press(KeyCode::BackTab);
+    }
+    let focused = t.focused().unwrap_or_default();
+    let n = focused.rsplit('#').next().unwrap_or_default();
+    assert!(n.parse::<u32>().is_ok_and(|n| n > 4), "{focused}");
+    assert_eq!(last(&t), format!("row {n}"));
+}
+
+thread_local! {
+    static TARGET: std::cell::Cell<Option<Focus>> = const { std::cell::Cell::new(None) };
+}
+
+fn target(cx: &mut Cx, _: &()) -> Element {
+    let focus = cx.use_focus();
+    TARGET.with(|target| target.set(Some(focus)));
+    Text::new("target").into()
+}
+
+#[test]
+fn a_request_scrolls_nested_scroll_containers() {
+    let mut inner = Stack::new();
+    for i in 0..30u64 {
+        let item = if i == 15 {
+            component(target, ())
+        } else {
+            Text::new(format!("item {i}")).into()
+        };
+        inner = inner.child(item.key(i).focusable(true));
+    }
+    let mut outer = Stack::new();
+    for i in 0..10u64 {
+        outer = outer.child(Element::from(Text::new(format!("above {i}"))).key(i));
+    }
+    outer = outer.child(Element::from(inner).scroll(Scroll::Vertical).key("inner"));
+    for i in 10..20u64 {
+        outer = outer.child(Element::from(Text::new(format!("below {i}"))).key(i));
+    }
+    let mut t = TestApp::new(Element::from(outer).scroll(Scroll::Vertical)).size(10, 6);
+    assert_eq!(first(&t), "above 0");
+
+    let focus = TARGET
+        .with(std::cell::Cell::get)
+        .unwrap_or_else(|| panic!("rendered"));
+    focus.request();
+    t.frame();
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/Stack#inner/target#15")
+    );
+    // The outer shows the inner whole, the inner shows the target last.
+    assert_eq!(first(&t), "item 10");
+    assert_eq!(last(&t), "target");
 }

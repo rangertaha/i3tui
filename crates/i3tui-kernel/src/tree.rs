@@ -96,8 +96,9 @@ pub(crate) struct Node {
     pub(crate) scroll: Option<Box<Scroller>>,
     /// Its index among a scrolling parent's rows.
     pub(crate) row: u64,
-    /// Columns and rows of it scrolled out of its rect, left and top.
-    pub(crate) cut: (u16, u16),
+    /// For a scrolling container's row that's cut or out of view: where
+    /// it shows. Its rect is then its whole size at its own origin.
+    pub(crate) shown: Option<Shown>,
 }
 
 impl Node {
@@ -142,7 +143,7 @@ impl Node {
             user_root: false,
             scroll: None,
             row: 0,
-            cut: (0, 0),
+            shown: None,
         }
     }
 
@@ -160,6 +161,15 @@ impl Node {
         self.transparent = attrs.transparent;
         self.user_root = attrs.user_root;
     }
+}
+
+/// Where a scrolled row laid out at its own origin shows on screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Shown {
+    /// The cells it shows in, empty when it's out of view.
+    pub(crate) on: Rect,
+    /// The cell of the row drawn at `on`'s top left.
+    pub(crate) from: (u16, u16),
 }
 
 /// What a whole draw of one view shares.
@@ -422,9 +432,6 @@ impl Tree {
     /// there, so one shared container is drawn once per placement.
     /// `near` is the nearest focusable at or above `id` on the way down,
     /// through placements, and `nesting` counts the placements it's inside.
-    /// `cut` is what a scroll took off its parent's left and top, it goes
-    /// on to a child in the same rect, so a leaf scrolled part way out
-    /// draws the part that shows.
     pub(crate) fn draw(
         &mut self,
         id: NodeId,
@@ -432,23 +439,49 @@ impl Tree {
         pass: DrawPass,
         near: Option<NodeId>,
         nesting: u8,
-        cut: (u16, u16),
     ) {
         let node = &self.nodes[id];
-        if node.hidden || node.rect.is_empty() {
+        if node.hidden {
+            return;
+        }
+        // A row cut by a scroll is drawn whole, and the part in view copied.
+        if let Some(shown) = node.shown {
+            if shown.on.is_empty() {
+                return;
+            }
+            let part = Rect::new(shown.from.0, shown.from.1, shown.on.width, shown.on.height);
+            let mut scratch = Buffer::empty(part);
+            self.draw_here(id, &mut scratch, pass, near, nesting);
+            crate::scroll::copy(&scratch, shown.from, buf, shown.on);
+            return;
+        }
+        self.draw_here(id, buf, pass, near, nesting);
+    }
+
+    fn draw_here(
+        &mut self,
+        id: NodeId,
+        buf: &mut Buffer,
+        pass: DrawPass,
+        near: Option<NodeId>,
+        nesting: u8,
+    ) {
+        let node = &self.nodes[id];
+        if node.rect.is_empty() {
             return;
         }
         let rect = node.rect;
         let near = if node.focusable { Some(id) } else { near };
-        let cut = if node.cut == (0, 0) { cut } else { node.cut };
         match &node.kind {
             NodeKind::Leaf(draw) => {
                 let focused = near.is_some() && near == pass.focus;
                 let cx = DrawCx::new(pass.now, rect, focused);
-                if cut == (0, 0) {
+                // Inside a cut row's scratch a leaf may be part way out.
+                let shows = rect.intersection(buf.area);
+                if shows == rect {
                     draw.draw(rect, buf, &cx);
-                } else {
-                    Self::draw_cut(&**draw, rect, buf, &cx, cut);
+                } else if !shows.is_empty() {
+                    Self::draw_cut(&**draw, rect, buf, &cx);
                 }
             }
             NodeKind::Mount(shared) => {
@@ -456,25 +489,15 @@ impl Tree {
                     && nesting < crate::shared::MAX_NESTING
                 {
                     self.layout(holder, rect, pass.viewport);
-                    self.draw(holder, buf, pass, near, nesting + 1, (0, 0));
+                    self.draw(holder, buf, pass, near, nesting + 1);
                 }
                 return;
             }
             _ => {}
         }
-        // A scrolling container's rows carry their own cut.
-        let scrolls = self.nodes[id].scroll.is_some();
         for at in 0..self.nodes[id].children.len() {
             let child = self.nodes[id].children[at];
-            let same = !scrolls && self.nodes[child].rect == rect;
-            self.draw(
-                child,
-                buf,
-                pass,
-                near,
-                nesting,
-                if same { cut } else { (0, 0) },
-            );
+            self.draw(child, buf, pass, near, nesting);
         }
     }
 }

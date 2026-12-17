@@ -16,7 +16,7 @@ use crate::height_index::HeightIndex;
 use crate::kernel::{Kernel, Viewport};
 use crate::layout::{Limits, Size};
 use crate::reconcile::{flatten, name, segments};
-use crate::tree::{NodeId, Tree};
+use crate::tree::{NodeId, Shown, Tree};
 use crate::virtual_list::{Edge, ListSpec};
 
 /// Rows the wheel moves a notch.
@@ -269,6 +269,61 @@ impl Scroller {
         }
     }
 
+    /// Row `row`'s whole size, `width` wide in [`Scroll::Both`], and
+    /// where it shows in `area`: an empty rect when it's out of view.
+    fn place(&self, row: u64, width: u16, area: Rect) -> (Size, Shown) {
+        let vertical = self.mode != Scroll::Horizontal;
+        let both = self.mode == Scroll::Both;
+        let start = self.heights.offset_of(row);
+        let length = self.heights.get(row);
+        let low = start.max(self.offset);
+        let high = (start + u64::from(length)).min(self.offset + u64::from(self.view));
+        // Rows are at most u16 long and what shows is inside the
+        // viewport, so these all fit.
+        let fit = |n: u64| u16::try_from(n).unwrap_or(u16::MAX);
+        let (whole, left) = match self.mode {
+            Scroll::Horizontal => (
+                Size {
+                    width: length,
+                    height: area.height,
+                },
+                0,
+            ),
+            Scroll::Both => (
+                Size {
+                    width,
+                    height: length,
+                },
+                self.cross,
+            ),
+            Scroll::Vertical | Scroll::None => (
+                Size {
+                    width: area.width,
+                    height: length,
+                },
+                0,
+            ),
+        };
+        let right = (left + u64::from(area.width)).min(u64::from(whole.width));
+        let on = if low >= high || (both && left >= right) {
+            Rect::ZERO
+        } else if vertical {
+            let across = if both { fit(right - left) } else { area.width };
+            let y = area.y.saturating_add(fit(low - self.offset));
+            Rect::new(area.x, y, across, fit(high - low))
+        } else {
+            let x = area.x.saturating_add(fit(low - self.offset));
+            Rect::new(x, area.y, fit(high - low), area.height)
+        };
+        let from = if vertical {
+            (fit(left), fit(low.saturating_sub(start)))
+        } else {
+            (fit(low.saturating_sub(start)), 0)
+        };
+        let on = on.intersection(area);
+        (whole, Shown { on, from })
+    }
+
     /// The size the scrolling container wants inside `limits`: its
     /// content along the way it scrolls, all it can get across.
     fn measure(&self, limits: Limits) -> Size {
@@ -428,7 +483,6 @@ impl Tree {
         };
         let ids = self.node(id).children.clone();
         let vertical = scroller.mode != Scroll::Horizontal;
-        let both = scroller.mode == Scroll::Both;
         let anchor = scroller.anchor();
         // A row that doesn't say its size gets one viewport, not 65535 rows.
         let limits = Limits {
@@ -480,52 +534,82 @@ impl Tree {
         scroller.offset = scroller.offset.min(scroller.max_offset());
         scroller.cross = scroller.cross.min(scroller.max_cross());
 
-        let view = u64::from(scroller.view);
         for (child, width) in ids.iter().zip(widths) {
-            let row = self.node(*child).row;
-            let start = scroller.heights.offset_of(row);
-            let end = start + u64::from(scroller.heights.get(row));
-            let low = start.max(scroller.offset);
-            let high = end.min(scroller.offset + view);
-            let shown = self.node(*child).hidden || low >= high;
-            let (rect, cut) = if shown {
-                (Rect::ZERO, (0, 0))
+            if self.node(*child).hidden {
+                self.node_mut(*child).shown = None;
+                self.layout(*child, Rect::ZERO, viewport);
+                continue;
+            }
+            let (whole, shown) = scroller.place(self.node(*child).row, width, area);
+            if shown.on.width == whole.width && shown.on.height == whole.height {
+                self.node_mut(*child).shown = None;
+                self.layout(*child, shown.on, viewport);
             } else {
-                // Both fit in u16, they're inside the viewport.
-                let at = u16::try_from(low - scroller.offset).unwrap_or(u16::MAX);
-                let length = u16::try_from(high - low).unwrap_or(u16::MAX);
-                let skip = u16::try_from(low - start).unwrap_or(u16::MAX);
-                if !vertical {
-                    (
-                        Rect::new(area.x.saturating_add(at), area.y, length, area.height),
-                        (skip, 0),
-                    )
-                } else if both {
-                    let cross = u16::try_from(scroller.cross).unwrap_or(u16::MAX);
-                    let across = width.saturating_sub(cross).min(area.width);
-                    if across == 0 {
-                        (Rect::ZERO, (0, 0))
-                    } else {
-                        (
-                            Rect::new(area.x, area.y.saturating_add(at), across, length),
-                            (cross, skip),
-                        )
-                    }
-                } else {
-                    (
-                        Rect::new(area.x, area.y.saturating_add(at), area.width, length),
-                        (0, skip),
-                    )
-                }
-            };
-            let rect = rect.intersection(area);
-            self.node_mut(*child).cut = cut;
-            self.layout(*child, rect, viewport);
+                // Cut or out of view: laid out whole at its own origin,
+                // drawn into a scratch buffer and the part in view copied.
+                self.node_mut(*child).shown = Some(shown);
+                let local = Rect::new(0, 0, whole.width, whole.height);
+                self.layout(*child, local, viewport);
+            }
         }
         if scroller.range() != scroller.window && !self.stale.contains(&id) {
             self.stale.push(id);
         }
         self.node_mut(id).scroll = Some(scroller);
+    }
+
+    /// Scrolls every scrolling container above `id` the least it takes to
+    /// show `id` whole, or its start when it's longer than the viewport.
+    /// Rects are from the last layout, which is where it is until the
+    /// next one.
+    pub(crate) fn reveal(&mut self, id: NodeId) {
+        let Some(node) = self.get(id) else {
+            return;
+        };
+        // Where it is from the top left of `child`, and its size.
+        let (mut x, mut y) = (0u64, 0u64);
+        let mut width = u64::from(node.rect.width.max(1));
+        let mut height = u64::from(node.rect.height.max(1));
+        let mut child = id;
+        while let Some(parent) = self.get(child).and_then(|node| node.parent) {
+            let row = self.node(child).row;
+            let (rect, parent_rect) = (self.node(child).rect, self.node(parent).rect);
+            let Some(scroller) = self.node_mut(parent).scroll.as_mut() else {
+                x += u64::from(rect.x.saturating_sub(parent_rect.x));
+                y += u64::from(rect.y.saturating_sub(parent_rect.y));
+                child = parent;
+                continue;
+            };
+            let before = (scroller.offset, scroller.cross);
+            let vertical = scroller.mode != Scroll::Horizontal;
+            let (along, length) = if vertical { (y, height) } else { (x, width) };
+            let start = scroller.heights.offset_of(row) + along;
+            if scroller.view > 0 {
+                let to = least(scroller.offset, u64::from(scroller.view), start, length);
+                if to < scroller.offset {
+                    scroller.following = false;
+                }
+                scroller.offset = to.min(scroller.max_offset());
+            }
+            if scroller.mode == Scroll::Both && scroller.cross_view > 0 {
+                let to = least(scroller.cross, u64::from(scroller.cross_view), x, width);
+                scroller.cross = to;
+            }
+            let view = u64::from(scroller.view);
+            // Now where it is in the viewport.
+            if vertical {
+                y = start.saturating_sub(scroller.offset);
+                height = height.min(view);
+                x = x.saturating_sub(scroller.cross);
+            } else {
+                x = start.saturating_sub(scroller.offset);
+                width = width.min(view);
+            }
+            if (scroller.offset, scroller.cross) != before {
+                self.touch(parent);
+            }
+            child = parent;
+        }
     }
 
     /// The size scrolling container `id` wants inside `limits`.
@@ -609,36 +693,41 @@ impl Tree {
         Handled::Yes
     }
 
-    /// Draws `draw` in `rect` as if `cut` columns and rows of it were
-    /// above and left of `rect`: into a buffer of its whole size, then
-    /// the part that shows copied over.
-    pub(crate) fn draw_cut(
-        draw: &dyn AnyDraw,
-        rect: Rect,
-        buf: &mut Buffer,
-        cx: &DrawCx,
-        cut: (u16, u16),
-    ) {
-        let whole = Rect::new(
-            0,
-            0,
-            rect.width.saturating_add(cut.0),
-            rect.height.saturating_add(cut.1),
-        );
+    /// Draws leaf `draw`, laid out at `rect`, into the part of `buf`
+    /// it meets: into a scratch buffer of its whole size, then the part
+    /// in `buf` copied over, so a leaf cut by a scroll shows the right part.
+    pub(crate) fn draw_cut(draw: &dyn AnyDraw, rect: Rect, buf: &mut Buffer, cx: &DrawCx) {
+        let shows = rect.intersection(buf.area);
+        let whole = Rect::new(0, 0, rect.width, rect.height);
         let mut scratch = Buffer::empty(whole);
         draw.draw(
             whole,
             &mut scratch,
             &DrawCx::new(cx.now(), whole, cx.focused()),
         );
-        for y in 0..rect.height {
-            for x in 0..rect.width {
-                let from = (x.saturating_add(cut.0), y.saturating_add(cut.1));
-                if let (Some(cell), Some(to)) =
-                    (scratch.cell(from), buf.cell_mut((rect.x + x, rect.y + y)))
-                {
-                    *to = cell.clone();
-                }
+        copy(&scratch, (shows.x - rect.x, shows.y - rect.y), buf, shows);
+    }
+}
+
+/// The offset closest to `offset` that shows `length` rows from `start`
+/// in a viewport of `view`, or `start` when they don't fit.
+fn least(offset: u64, view: u64, start: u64, length: u64) -> u64 {
+    if length >= view || start < offset {
+        start
+    } else if start + length > offset + view {
+        start + length - view
+    } else {
+        offset
+    }
+}
+
+/// Copies the cells of `from` starting at `at` into `to`'s `area`.
+pub(crate) fn copy(from: &Buffer, at: (u16, u16), to: &mut Buffer, area: Rect) {
+    for y in 0..area.height {
+        for x in 0..area.width {
+            let cell = from.cell((at.0.saturating_add(x), at.1.saturating_add(y)));
+            if let (Some(cell), Some(into)) = (cell, to.cell_mut((area.x + x, area.y + y))) {
+                *into = cell.clone();
             }
         }
     }
