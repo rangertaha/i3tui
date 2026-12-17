@@ -8,6 +8,7 @@ use std::rc::Rc;
 use ratatui_core::layout::Rect;
 
 use crate::draw::Draw;
+use crate::instrument::{Link, SpanKind};
 use crate::shared::MAX_NESTING;
 use crate::tree::{NodeId, NodeKind, Tree};
 use crate::view::Viewport;
@@ -251,6 +252,15 @@ impl Tree {
         }
         node.rect = area;
         node.arranged = Some(key);
+        let node = self.node(id);
+        let _span = self.instr.span(
+            self.instr.level(node.level),
+            &node.path,
+            SpanKind::Layout,
+            None,
+            Link::Enclosing,
+        );
+        let node = self.node_mut(id);
         // A failed node's children aren't shown, and laying them out
         // could panic again on every frame.
         if node.failed.is_some() {

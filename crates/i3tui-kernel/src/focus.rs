@@ -452,7 +452,7 @@ impl Kernel {
             .filter(|id| self.tree.get(*id).is_some_and(|node| node.watches_focus))
             .collect();
         for id in changed {
-            self.tree.mark_dirty(id);
+            self.tree.mark_dirty(id, crate::Why::Context);
         }
         self.share_focus();
     }

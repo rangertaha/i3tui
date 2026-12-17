@@ -16,6 +16,7 @@ use ratatui_core::style::{Color, Style};
 use crate::draw::{Draw, DrawCx, Text};
 use crate::element::{Element, ElementKind, Stack};
 use crate::hooks::with_store;
+use crate::instrument::{Level, Origin};
 use crate::kernel::Kernel;
 use crate::layout::LayoutRef;
 use crate::tree::{NodeId, NodeKind, Tree};
@@ -258,8 +259,15 @@ impl Kernel {
     /// takes it, else the node shows it in its own box. Quiet when the
     /// node is gone.
     pub(crate) fn fail(&mut self, id: NodeId, message: String) {
-        if self.tree.get(id).is_none() {
+        let Some(node) = self.tree.get(id) else {
             return;
+        };
+        // Recorded where it was caught, whoever shows it.
+        let instr = &self.tree.instr;
+        let level = instr.level(node.level);
+        if level != Level::Off {
+            instr.container(&node.path, |m| m.failures += 1);
+            instr.failed(level, Origin::Container(node.path.to_string()), &message);
         }
         if let Some(at) = self.tree.boundary_above(id) {
             if let Some(boundary) = self.tree.node_mut(at).boundary.as_mut()
@@ -310,6 +318,12 @@ impl Kernel {
 thread_local! {
     /// Makes the next frame panic in the kernel's own code.
     static FAULT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Makes the next frame or event panic in the kernel's own code.
+#[cfg(all(test, feature = "instrument"))]
+pub(crate) fn arm_fault() {
+    FAULT.with(|f| f.set(true));
 }
 
 /// Panics once after [`FAULT`] is set, standing in for a kernel bug.

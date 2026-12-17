@@ -161,10 +161,13 @@ impl Kernel {
             let order = self.tree.order(self.tops());
             for message in batch {
                 let mut bus = BusCx::new(self.store);
-                for handler in self.module_subscribers(&message) {
+                for (module, handler) in self.module_subscribers(&message) {
                     // A module has no box to show a panic in, so it's
-                    // dropped and the others still hear the message.
-                    drop(guard(|| handler(&*message.value, &mut bus)));
+                    // recorded by name and the others still hear the
+                    // message.
+                    if let Err(failed) = guard(|| handler(&*message.value, &mut bus)) {
+                        self.tree.instr.module_failed(module, &failed);
+                    }
                 }
                 let mut handlers = with_store(self.store, |store| {
                     store

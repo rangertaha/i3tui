@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use crate::context::type_of;
 use crate::element::{AnyProps, Element, ElementKind, Key};
+use crate::instrument::{Level, Why};
 use crate::layout::LayoutRef;
 use crate::tree::{Node, NodeId, NodeKind, Tree};
 use crate::wrappers::{Boundary, guard};
@@ -164,6 +165,7 @@ impl Tree {
     fn update(&mut self, id: NodeId, mut element: Element, segment: Rc<str>, path: Rc<str>) {
         self.set_path(id, segment, path);
         self.node_mut(id).set_input(&mut element.attrs);
+        self.set_instrument(id, element.attrs.instrument);
         if !matches!(element.kind, ElementKind::Leaf(_) | ElementKind::Mount(_)) {
             self.set_scroll(id, &element.attrs);
         }
@@ -180,7 +182,7 @@ impl Tree {
                     }
                     match same {
                         Ok(true) => {}
-                        Ok(false) => self.mark_dirty(id),
+                        Ok(false) => self.mark_dirty(id, Why::Props),
                         Err(message) => self.failures.get_mut().push((id, message)),
                     }
                 }
@@ -304,6 +306,11 @@ impl Tree {
             });
         }
         node.hidden = attrs.hidden;
+        node.instrument = attrs.instrument;
+        node.level = attrs.instrument.or(self.node(parent).level);
+        if let Some(level) = attrs.instrument {
+            self.instr.count_override(level, true);
+        }
         node.hints = std::mem::take(&mut attrs.hints);
         node.provides = provides;
         let id = self.insert(node);
@@ -316,12 +323,35 @@ impl Tree {
         // A component renders on the next frame, not now: mounting a view
         // does no rendering.
         if is_component {
-            self.mark_dirty(id);
+            self.mark_dirty(id, Why::Props);
         }
         if let Some(children) = children {
             self.reconcile(id, children);
         }
         id
+    }
+
+    /// Gives a kept node the level it now sets on itself, and its subtree
+    /// the levels that follow from it.
+    fn set_instrument(&mut self, id: NodeId, own: Option<Level>) {
+        let old = self.node(id).instrument;
+        if old == own {
+            return;
+        }
+        if let Some(level) = old {
+            self.instr.count_override(level, false);
+        }
+        if let Some(level) = own {
+            self.instr.count_override(level, true);
+        }
+        self.node_mut(id).instrument = own;
+        let mut stack = vec![id];
+        while let Some(at) = stack.pop() {
+            let above = self.node(at).parent.and_then(|p| self.node(p).level);
+            let node = self.node_mut(at);
+            node.level = node.instrument.or(above);
+            stack.extend(node.children.iter().copied());
+        }
     }
 
     /// Sets a kept node's segment and path, and its descendants' paths

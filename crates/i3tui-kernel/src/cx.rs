@@ -14,6 +14,7 @@ use crate::focus::Focus;
 use crate::hooks::{
     Dispatch, HookKind, Reducer, Ref, Slot, State, Store, StoreId, Tick, with_store,
 };
+use crate::instrument::{Instr, Level};
 use crate::sender::Sender;
 use crate::tree::NodeId;
 
@@ -22,7 +23,7 @@ use crate::tree::NodeId;
 /// It has no lifetime so a component's signature reads `cx: &mut Cx`.
 /// Hooks are keyed by call order: call them in the same order every render.
 pub struct Cx {
-    path: Rc<str>,
+    pub(crate) path: Rc<str>,
     pub(crate) store: StoreId,
     pub(crate) node: NodeId,
     now: Duration,
@@ -39,6 +40,10 @@ pub struct Cx {
     /// The root of its view, `None` in a shared container. Only set on a
     /// first render while restored values wait, it's what they're read by.
     pub(crate) place: Option<NodeId>,
+    /// Where its spans and metrics go.
+    pub(crate) instr: Rc<Instr>,
+    /// The nearest level set at or above it.
+    pub(crate) level: Option<Level>,
 }
 
 /// What the store holds at a slot, against what a hook asked for.
@@ -55,6 +60,8 @@ impl Cx {
         node: NodeId,
         now: Duration,
         provided: Vec<Provided>,
+        instr: Rc<Instr>,
+        level: Option<Level>,
     ) -> Self {
         Self {
             path,
@@ -66,6 +73,8 @@ impl Cx {
             reads: Vec::new(),
             watches_focus: false,
             place: None,
+            instr,
+            level,
         }
     }
 
@@ -103,6 +112,11 @@ impl Cx {
     }
 
     /// This container's path, the one tests and traces name it by.
+    ///
+    /// It's the path as of this render. A container that's kept while its
+    /// place among its siblings changes, `Text` becoming `Text[1]` say,
+    /// isn't rendered for that, so a copy taken here keeps the old path
+    /// until its next render.
     #[must_use]
     pub fn path(&self) -> &str {
         &self.path

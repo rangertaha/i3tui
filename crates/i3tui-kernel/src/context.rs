@@ -108,7 +108,7 @@ impl Tree {
         // They read it again as they render, and say so again then.
         let readers = std::mem::take(&mut node.readers);
         for reader in readers {
-            self.mark_dirty(reader);
+            self.mark_dirty(reader, crate::Why::Context);
         }
     }
 

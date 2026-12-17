@@ -136,7 +136,8 @@ impl Registry {
 pub(crate) struct Modules {
     names: Vec<&'static str>,
     layouts: HashMap<&'static str, LayoutFactory>,
-    pub(crate) subscribers: Vec<(TypeId, Subscriber)>,
+    /// Each with its type and its module's name.
+    pub(crate) subscribers: Vec<(TypeId, &'static str, Subscriber)>,
     wraps: Vec<fn(Element) -> Element>,
     migrations: Vec<Migration>,
 }
@@ -177,7 +178,9 @@ impl Kernel {
         let modules = &mut self.modules;
         modules.names.push(name);
         modules.layouts.extend(reg.layouts);
-        modules.subscribers.extend(reg.subscribers);
+        modules
+            .subscribers
+            .extend(reg.subscribers.into_iter().map(|(ty, s)| (ty, name, s)));
         modules.wraps.extend(reg.wraps);
         modules.migrations.extend(reg.migrations);
         with_store(self.store, |store| {
@@ -186,7 +189,7 @@ impl Kernel {
         });
         for fallback in reg.fallbacks {
             let store = self.store;
-            self.add_fallback(move |key| fallback(key, &mut BusCx::new(store)));
+            self.add_fallback(name, move |key| fallback(key, &mut BusCx::new(store)));
         }
         Ok(())
     }
@@ -239,13 +242,14 @@ impl Kernel {
         root
     }
 
-    /// Module subscribers for `message`, in module order.
-    pub(crate) fn module_subscribers(&self, message: &Message) -> Vec<Subscriber> {
+    /// Module subscribers for `message`, in module order, each with its
+    /// module's name.
+    pub(crate) fn module_subscribers(&self, message: &Message) -> Vec<(&'static str, Subscriber)> {
         self.modules
             .subscribers
             .iter()
-            .filter(|(ty, _)| *ty == message.ty)
-            .map(|(_, handler)| Rc::clone(handler))
+            .filter(|(ty, _, _)| *ty == message.ty)
+            .map(|(_, name, handler)| (*name, Rc::clone(handler)))
             .collect()
     }
 }

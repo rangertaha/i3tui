@@ -15,6 +15,7 @@ use crate::component::AnyComponent;
 use crate::draw::{AnyDraw, DrawCx};
 use crate::element::{AnyProps, Attrs, Key};
 use crate::event::{Handler, KeyEvent, MouseEvent};
+use crate::instrument::{Instr, Level, Link, SpanKind, Why};
 use crate::layout::LayoutRef;
 use crate::scroll::Scroller;
 use crate::shared::{Shared, SharedId};
@@ -108,6 +109,12 @@ pub(crate) struct Node {
     pub(crate) keep_alive: bool,
     /// Set on an [`crate::ErrorBoundary`].
     pub(crate) boundary: Option<Boundary>,
+    /// The level it set on itself.
+    pub(crate) instrument: Option<Level>,
+    /// The nearest level set at or above it, `None` for the app's.
+    pub(crate) level: Option<Level>,
+    /// Why it's dirty, the first reason it got.
+    pub(crate) why: Option<Why>,
 }
 
 impl Node {
@@ -157,6 +164,9 @@ impl Node {
             pause_when_hidden: false,
             keep_alive: false,
             boundary: None,
+            instrument: None,
+            level: None,
+            why: None,
         }
     }
 
@@ -233,6 +243,8 @@ pub(crate) struct Tree {
     /// Panics caught in layout, measure, draw and reconcile, each with
     /// the node to charge it to. A cell as measuring only reads the tree.
     pub(crate) failures: RefCell<Vec<(NodeId, String)>>,
+    /// Spans and metrics, shared with the store and each render's `Cx`.
+    pub(crate) instr: Rc<Instr>,
 }
 
 impl Tree {
@@ -412,15 +424,22 @@ impl Tree {
         Some(id)
     }
 
-    /// Queues node `id` to render. A removed node is skipped.
-    pub(crate) fn mark_dirty(&mut self, id: NodeId) {
+    /// Queues node `id` to render for `why`. A removed node is skipped.
+    /// One dirty already keeps its first reason.
+    pub(crate) fn mark_dirty(&mut self, id: NodeId, why: Why) {
         let Some(node) = self.nodes.get_mut(id) else {
             return;
         };
         if !node.dirty {
             node.dirty = true;
+            node.why = Some(why);
             self.dirty.push(id);
         }
+    }
+
+    /// How many nodes are mounted.
+    pub(crate) fn len(&self) -> usize {
+        self.nodes.len()
     }
 
     /// Adds `node` with no parent yet, the caller links it.
@@ -433,6 +452,9 @@ impl Tree {
     pub(crate) fn remove(&mut self, id: NodeId) {
         if let Some(node) = self.nodes.remove(id) {
             self.removed.push(id);
+            if let Some(level) = node.instrument {
+                self.instr.count_override(level, false);
+            }
             if let NodeKind::Mount(shared) = node.kind {
                 self.unplace(shared, id);
             }
@@ -491,6 +513,13 @@ impl Tree {
         if node.rect.is_empty() {
             return;
         }
+        let _span = self.instr.span(
+            self.instr.level(node.level),
+            &node.path,
+            SpanKind::Draw,
+            None,
+            Link::Enclosing,
+        );
         let rect = node.rect;
         let near = if node.focusable { Some(id) } else { near };
         let focused = near.is_some() && near == pass.focus;

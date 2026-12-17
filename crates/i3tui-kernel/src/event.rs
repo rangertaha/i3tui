@@ -6,6 +6,7 @@ use std::ops::{BitOr, BitOrAssign};
 use std::rc::Rc;
 
 use crate::element::Element;
+use crate::instrument::{Link, SpanKind};
 use crate::kernel::{Kernel, ViewId, Viewport};
 use crate::tree::{Node, NodeId, Tree};
 use crate::wrappers::guard;
@@ -257,17 +258,6 @@ impl Tree {
     }
 }
 
-/// Runs `handlers` in order until one handles `event`. One that panics
-/// counts as handled, there's no container to charge it to.
-pub(crate) fn bubble<E: ?Sized>(handlers: &[Handler<E>], event: &E) -> Handled {
-    for handler in handlers {
-        if guard(|| handler(event)) != Ok(Handled::No) {
-            return Handled::Yes;
-        }
-    }
-    Handled::No
-}
-
 impl Kernel {
     /// Runs `handlers` in order until one handles `event`. One that
     /// panics is charged to its node's owner and counts as handled.
@@ -287,7 +277,24 @@ impl Kernel {
     /// Runs `handler`, a callback on node `id`. A panic is charged to the
     /// node's owner and counts as handled.
     pub(crate) fn run_handler(&mut self, id: NodeId, handler: impl FnOnce() -> Handled) -> Handled {
-        match guard(handler) {
+        let span = self.tree.get(id).map(|node| {
+            let instr = &self.tree.instr;
+            instr.span(
+                instr.level(node.level),
+                &node.path,
+                SpanKind::Event,
+                None,
+                Link::Enclosing,
+            )
+        });
+        let answer = guard(handler);
+        if let Some(span) = span {
+            if answer != Ok(Handled::No) {
+                span.note(|m| m.events += 1);
+            }
+            drop(span);
+        }
+        match answer {
             Ok(answer) => answer,
             Err(message) => {
                 let owner = self.tree.owner(id);
@@ -347,6 +354,8 @@ impl Kernel {
         // The last net: callbacks are caught where they run, so a panic
         // here is the kernel's own.
         let handled = guard(|| {
+            #[cfg(test)]
+            crate::wrappers::fault();
             match event {
                 Event::Key(key) => self.key(view, &key),
                 Event::Mouse(mouse) => self.mouse(view, mouse),
@@ -364,6 +373,8 @@ impl Kernel {
         });
         self.input_view = None;
         if let Err(message) = handled {
+            // The next frame clears `crashed`, the record stays.
+            self.tree.instr.crashed(&message);
             self.crashed = Some(message.clone());
             crate::kernel::reraise(message);
         }
@@ -389,10 +400,30 @@ impl Kernel {
         }
     }
 
-    /// Runs the keymaps modules gave, in order, on a key no container
-    /// handled.
-    pub(crate) fn add_fallback(&mut self, f: impl Fn(&KeyEvent) -> Handled + 'static) {
-        self.fallbacks.push(Rc::new(f));
+    /// Adds a keymap of module `module`, for keys no container handled.
+    pub(crate) fn add_fallback(
+        &mut self,
+        module: &'static str,
+        f: impl Fn(&KeyEvent) -> Handled + 'static,
+    ) {
+        self.fallbacks.push((module, Rc::new(f)));
+    }
+
+    /// Runs the modules' keymaps in order until one handles `key`. One
+    /// that panics counts as handled. It has no box to show in, so it's
+    /// recorded by module name.
+    fn fall_back(&mut self, key: &KeyEvent) {
+        let fallbacks = self.fallbacks.clone();
+        for (module, handler) in fallbacks {
+            match guard(|| handler(key)) {
+                Ok(Handled::No) => {}
+                Ok(Handled::Yes) => return,
+                Err(message) => {
+                    self.tree.instr.module_failed(module, &message);
+                    return;
+                }
+            }
+        }
     }
 
     /// Where a key or paste starts in `view`, and the last container it
@@ -437,8 +468,7 @@ impl Kernel {
             return;
         }
         if modal.is_none() {
-            let fallbacks = self.fallbacks.clone();
-            bubble(&fallbacks, key);
+            self.fall_back(key);
         }
     }
 
@@ -542,7 +572,7 @@ mod tests {
         kernel.frame(view, &mut Buffer::empty(Rect::new(0, 0, 4, 1)));
         for (name, handles) in [("one", 'a'), ("two", 'b'), ("three", 'b')] {
             let log = Rc::clone(&log);
-            kernel.add_fallback(move |key| {
+            kernel.add_fallback(name, move |key| {
                 log.borrow_mut().push(name);
                 if key.code == KeyCode::Char(handles) {
                     Handled::Yes

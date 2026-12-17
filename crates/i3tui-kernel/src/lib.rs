@@ -32,6 +32,7 @@ mod event;
 mod focus;
 mod height_index;
 mod hooks;
+mod instrument;
 mod kernel;
 mod layout;
 mod module;
@@ -59,6 +60,10 @@ pub use event::{Event, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
 pub use focus::Focus;
 pub use height_index::HeightIndex;
 pub use hooks::{Dispatch, Ref, State};
+pub use instrument::{
+    AppMetrics, ContainerMetrics, Counter, Drained, Failure, Gauge, Histogram, Level, MAX_SPANS,
+    MetricsSnapshot, Origin, ParseLevelError, SpanGuard, SpanKind, SpanRecord, Timing, Why,
+};
 pub use kernel::Kernel;
 pub use layout::{Children, Layout, Limits, Size};
 pub use module::{Module, ModuleError, Registry, registered};

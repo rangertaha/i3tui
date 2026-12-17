@@ -15,6 +15,7 @@ use std::time::Duration;
 use slotmap::{SecondaryMap, SlotMap};
 
 use crate::effect::PendingEffect;
+use crate::instrument::Instr;
 use crate::sender::Inbox;
 use crate::tree::NodeId;
 
@@ -131,6 +132,11 @@ pub(crate) struct Store {
     /// Panics caught in `use_callback` callbacks, by the container that
     /// made them, for the kernel to charge.
     pub(crate) failures: Vec<(NodeId, String)>,
+    /// The kernel's instrumentation, to count state updates.
+    pub(crate) instr: Rc<Instr>,
+    /// A node per state write that changed something, kept only while
+    /// something records.
+    pub(crate) updates: Vec<NodeId>,
 }
 
 impl Store {
@@ -139,16 +145,20 @@ impl Store {
     }
 
     fn mark(&mut self, node: NodeId) {
+        if self.instr.on() {
+            self.updates.push(node);
+        }
         if !self.dirty.contains(&node) {
             self.dirty.push(node);
         }
     }
 }
 
-/// A new, empty store whose senders post to `inbox`.
-pub(crate) fn new_store(inbox: Arc<Inbox>) -> StoreId {
+/// A new, empty store whose senders post to `inbox`, recording to `instr`.
+pub(crate) fn new_store(inbox: Arc<Inbox>, instr: Rc<Instr>) -> StoreId {
     let store = Store {
         inbox,
+        instr,
         ..Store::default()
     };
     STORES.with(|stores| stores.borrow_mut().insert(store))

@@ -16,6 +16,7 @@ use crate::draw::{DrawCx, Text};
 use crate::element::Element;
 use crate::event::{Handler, KeyEvent};
 use crate::hooks::{self, StoreId};
+use crate::instrument::{Level, Link, SpanKind, Why};
 use crate::module::Modules;
 use crate::persist::{ModuleSnap, ViewSnap};
 use crate::sender::Inbox;
@@ -41,7 +42,8 @@ pub struct Kernel {
     /// Posts from senders, also reached from the store.
     inbox: Arc<Inbox>,
     /// Keymaps for keys no container handled, tried in order.
-    pub(crate) fallbacks: Vec<Handler<KeyEvent>>,
+    /// Each with its module's name.
+    pub(crate) fallbacks: Vec<(&'static str, Handler<KeyEvent>)>,
     /// What modules added, besides what lives in the store.
     pub(crate) modules: Modules,
     /// The view whose input event is being handled, so a focus request
@@ -65,11 +67,12 @@ pub struct Kernel {
 impl Default for Kernel {
     fn default() -> Self {
         let inbox = Arc::new(Inbox::default());
+        let tree = Tree::default();
         Self {
-            tree: Tree::default(),
+            store: hooks::new_store(Arc::clone(&inbox), Rc::clone(&tree.instr)),
+            tree,
             views: SlotMap::with_key(),
             now: Duration::ZERO,
-            store: hooks::new_store(Arc::clone(&inbox)),
             inbox,
             fallbacks: Vec::new(),
             modules: Modules::default(),
@@ -133,6 +136,7 @@ impl Kernel {
     /// behind. Draw each view while [`Kernel::needs_frame`] says so.
     pub fn frame(&mut self, view: ViewId, buf: &mut Buffer) {
         self.framed = true;
+        let started = self.tree.instr.frame_start();
         // The last net: app code (renders, callbacks, effects, layouts,
         // draws, props and list rows) is caught per container, so a panic
         // that gets here is in the kernel's own code. The frame shows it
@@ -146,9 +150,11 @@ impl Kernel {
             self.draw(view, buf);
             self.run_effects();
         });
+        self.tree.instr.frame_end(started, self.tree.len());
         match framed {
             Ok(()) => self.crashed = None,
             Err(message) => {
+                self.tree.instr.crashed(&message);
                 self.draw_crash(view, buf, &message);
                 self.crashed = Some(message.clone());
                 reraise(message);
@@ -385,6 +391,8 @@ impl Kernel {
             let (component, props) = (Rc::clone(component), Rc::clone(props));
             let path = Rc::clone(&node.path);
             let node_renders = node.renders;
+            let level = node.level;
+            let why = self.tree.node_mut(id).why.take();
             // Restored values are read by view and path on a first render.
             let waiting =
                 hooks::with_store(self.store, |store| store.kept.waiting()).unwrap_or(false);
@@ -397,7 +405,20 @@ impl Kernel {
                 render_loop()
             } else {
                 let provided = self.tree.provided(id);
-                let mut cx = Cx::new(path, self.store, id, self.now, provided);
+                let instr = Rc::clone(&self.tree.instr);
+                let span = match instr.level(level) {
+                    Level::Off => None,
+                    on => {
+                        let parent = if on == Level::Trace {
+                            instr.render_parent(id, |at| self.tree.get(at).and_then(|n| n.parent))
+                        } else {
+                            None
+                        };
+                        Some(instr.span(on, &path, SpanKind::Render, why, Link::To(parent)))
+                    }
+                };
+                instr.rendered(id, span.as_ref());
+                let mut cx = Cx::new(path, self.store, id, self.now, provided, instr, level);
                 if node_renders == 0 && waiting {
                     cx.place = self.place_of(id);
                 }
@@ -414,6 +435,8 @@ impl Kernel {
                         element
                     })
                 });
+                // Closed before reconciling, children render on spans of their own.
+                drop(span);
                 self.tree.set_reads(id, reads);
                 let node = self.tree.node_mut(id);
                 node.renders += 1;
@@ -459,10 +482,23 @@ impl Kernel {
 
     /// Moves nodes dirtied by state writes onto the tree's dirty list.
     fn take_writes(&mut self) {
-        let dirty = hooks::with_store(self.store, |store| std::mem::take(&mut store.dirty))
-            .unwrap_or_default();
+        let (dirty, updates) = hooks::with_store(self.store, |store| {
+            (
+                std::mem::take(&mut store.dirty),
+                std::mem::take(&mut store.updates),
+            )
+        })
+        .unwrap_or_default();
         for id in dirty {
-            self.tree.mark_dirty(id);
+            self.tree.mark_dirty(id, Why::State);
+        }
+        let instr = &self.tree.instr;
+        for id in updates {
+            if let Some(node) = self.tree.get(id)
+                && instr.level(node.level) != Level::Off
+            {
+                instr.container(&node.path, |m| m.state_updates += 1);
+            }
         }
     }
 
@@ -546,7 +582,7 @@ impl Kernel {
             })
             .flatten();
             dropped.extend(old);
-            self.tree.mark_dirty(node);
+            self.tree.mark_dirty(node, Why::State);
         }
         drop(dropped);
     }
@@ -577,7 +613,7 @@ impl Kernel {
             }
         });
         for (node, _) in due {
-            self.tree.mark_dirty(node);
+            self.tree.mark_dirty(node, Why::State);
         }
     }
 
@@ -607,7 +643,19 @@ impl Kernel {
         effects.sort_by_key(|(at, e)| (*at, e.slot));
         for (_, effect) in effects {
             let node = effect.node;
-            if let Err(message) = guard(effect.run) {
+            let span = self.tree.get(node).map(|n| {
+                let instr = &self.tree.instr;
+                instr.span(
+                    instr.level(n.level),
+                    &n.path,
+                    SpanKind::Effect,
+                    None,
+                    Link::Enclosing,
+                )
+            });
+            let ran = guard(effect.run);
+            drop(span);
+            if let Err(message) = ran {
                 self.fail(node, message);
             }
         }

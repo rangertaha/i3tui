@@ -102,6 +102,8 @@ pub(crate) struct Attrs {
     pub(crate) keep_alive: bool,
     /// The fallback of a [`crate::ErrorBoundary`].
     pub(crate) boundary: Option<fn(&str) -> Element>,
+    /// What it and everything under it record, over the app's level.
+    pub(crate) instrument: Option<crate::Level>,
 }
 
 #[derive(Clone)]

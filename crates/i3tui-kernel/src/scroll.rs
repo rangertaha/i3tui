@@ -356,7 +356,7 @@ impl Tree {
         if attrs.scroll == Scroll::None {
             if node.scroll.take().is_some() {
                 // Its children were a window, a component renders all of them.
-                self.mark_dirty(id);
+                self.mark_dirty(id, crate::Why::Parent);
                 self.touch(id);
             }
             return;
@@ -366,7 +366,7 @@ impl Tree {
             // A component that was there before renders again, so all its
             // children go through the window.
             if self.is_component(id) {
-                self.mark_dirty(id);
+                self.mark_dirty(id, crate::Why::Parent);
             }
             return;
         };

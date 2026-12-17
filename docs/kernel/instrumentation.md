@@ -53,7 +53,15 @@ let _span = cx.span("parse");
 
 ## Getting it out
 
-`kernel.drain()` returns finished spans and metric snapshots. Exporters are modules:
+`kernel.drain()` returns what was recorded:
+
+- `spans`, finished since the last drain, oldest first. At most 200,000 are kept between drains, past that the oldest go and `dropped` counts them.
+- `failures`, the panics caught since the last drain: in a container (by path), in a module's keymap or bus handler (by module name), or in the kernel itself.
+- `metrics`, every metric so far. They add up from the start, a drain doesn't reset them.
+
+Span times come from a clock the host gives with `kernel.set_clock(..)`, the kernel reads none of its own. With no clock they're all zero. The test kit's clock steps a microsecond each time it's read.
+
+Exporters are modules:
 
 | module | what it does |
 |---|---|

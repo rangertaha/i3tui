@@ -14,8 +14,10 @@ help: ## Show this help
 build: ## Build every crate
 	$(CARGO) build --workspace --all-features
 
+# The kernel is tested again without instrumentation, where every call is empty.
 test: ## Run every test
 	$(CARGO) test --workspace --all-features
+	$(CARGO) test -p i3tui-kernel --no-default-features
 
 clippy: ## Lint, warnings as errors
 	$(CARGO) clippy --workspace --all-targets --all-features -- -D warnings

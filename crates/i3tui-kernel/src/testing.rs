@@ -1,5 +1,7 @@
 //! Headless tests: a kernel, one view and a buffer to read the screen from.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use ratatui_core::buffer::Buffer;
@@ -29,9 +31,13 @@ impl TestApp {
     }
 
     /// `root` at 80×24 in a kernel you set up first, its modules added
-    /// say, its first frame drawn.
+    /// say, its first frame drawn. With no clock given, spans read a fake
+    /// one that steps a microsecond each time it's read.
     #[must_use]
     pub fn from_kernel(mut kernel: Kernel, root: Element) -> Self {
+        if !kernel.has_clock() {
+            kernel.set_clock(fake_clock());
+        }
         let viewport = Viewport {
             width: 80,
             height: 24,
@@ -215,6 +221,13 @@ impl TestApp {
         }
         rows.join("\n")
     }
+}
+
+/// A clock a microsecond later on each read, so spans in tests have a
+/// length that depends only on what ran.
+fn fake_clock() -> Arc<dyn Fn() -> Duration + Send + Sync> {
+    let reads = AtomicU64::new(0);
+    Arc::new(move || Duration::from_micros(reads.fetch_add(1, Ordering::Relaxed) + 1))
 }
 
 #[cfg(test)]
