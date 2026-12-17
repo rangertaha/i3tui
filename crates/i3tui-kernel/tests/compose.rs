@@ -246,7 +246,6 @@ impl Draw for Fill {
 }
 
 #[test]
-#[ignore = "kernel finding: in a scroll inside a scroll, a row that takes all the room is sized by the last layout, so its height drifts"]
 fn a_scroll_inside_a_scroll_lays_out_the_same_after_a_width_and_back() {
     let inner = Element::from(Stack::new().child(leaf(Fill)).child(Text::new("in")))
         .scroll(Scroll::Vertical);
@@ -254,6 +253,8 @@ fn a_scroll_inside_a_scroll_lays_out_the_same_after_a_width_and_back() {
         Element::from(Stack::new().child(inner).child(Text::new("after"))).scroll(Scroll::Vertical);
     let t = TestApp::new(outer).size(40, 8);
     let before = t.screen();
+    // The fill gets one viewport of the scroll it's in.
+    assert_eq!(before.lines().next(), Some("fill 8"));
     let t = t.size(140, 8).size(40, 8);
     assert_eq!(t.screen(), before);
 }

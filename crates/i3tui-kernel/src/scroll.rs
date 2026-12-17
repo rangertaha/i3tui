@@ -344,9 +344,10 @@ impl Scroller {
     }
 
     /// The size the scrolling container wants inside `limits`: its
-    /// content along the way it scrolls, all it can get across.
-    fn measure(&self, limits: Limits) -> Size {
-        let total = u16::try_from(self.heights.total()).unwrap_or(u16::MAX);
+    /// content along the way it scrolls, `total` long, all it can get
+    /// across.
+    fn measure(&self, limits: Limits, total: u64) -> Size {
+        let total = u16::try_from(total).unwrap_or(u16::MAX);
         let size = match self.mode {
             Scroll::Horizontal => Size {
                 width: total,
@@ -700,12 +701,45 @@ impl Tree {
         self.touch(id);
     }
 
-    /// The size scrolling container `id` wants inside `limits`.
+    /// The size scrolling container `id` wants inside `limits`. Its
+    /// mounted rows are measured now, as a layout would, so the answer
+    /// doesn't lag a layout behind. One that answers all the room along
+    /// the scroll makes it answer all the room too: inside another
+    /// scroll it then gets one viewport, like any row that does, and
+    /// nested scrolls settle in one layout.
     pub(crate) fn measure_scroll(&self, id: NodeId, limits: Limits) -> Option<Size> {
-        self.node(id)
-            .scroll
-            .as_ref()
-            .map(|scroller| scroller.measure(limits))
+        let node = self.node(id);
+        let scroller = node.scroll.as_ref()?;
+        let vertical = scroller.mode != Scroll::Horizontal;
+        let rows = Limits {
+            min: Size::default(),
+            max: match scroller.mode {
+                Scroll::Horizontal => Size {
+                    width: u16::MAX,
+                    height: limits.max.height,
+                },
+                Scroll::Both => Size {
+                    width: u16::MAX,
+                    height: u16::MAX,
+                },
+                Scroll::Vertical | Scroll::None => Size {
+                    width: limits.max.width,
+                    height: u16::MAX,
+                },
+            },
+        };
+        let mut total = scroller.heights.total();
+        for child in &node.children {
+            let size = self.measure(*child, rows);
+            let along = if vertical { size.height } else { size.width };
+            if along == u16::MAX {
+                total = u64::MAX;
+                break;
+            }
+            let row = self.node(*child).row;
+            total = total - u64::from(scroller.heights.get(row)) + u64::from(along);
+        }
+        Some(scroller.measure(limits, total))
     }
 
     /// Scrolls container `id` for `key`. Says whether it moved, so a
