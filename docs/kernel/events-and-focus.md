@@ -36,7 +36,9 @@ Use a callback prop when only the parent cares, `emit` when some ancestor furthe
 
 ## Callback props
 
-A callback passed as a prop is a `Callback<T>`:
+A callback passed as a prop is a `Callback<T>`. There are two ways to make one.
+
+`cx.use_callback(f)` is a hook. It gives the same `Callback` every render and always calls the newest closure, so the child doesn't render again just because the parent did:
 
 ```rust
 #[derive(Clone, PartialEq)]
@@ -50,10 +52,21 @@ fn picker(cx: &mut Cx, p: &PickerProps) -> Element {
     List::new(p.items.iter().map(Text::new)).on_select(move |item| on_pick.call(item.clone())).into()
 }
 
-component(picker, PickerProps { items, on_pick: Callback::new(move |s| chosen.set(s)) })
+fn parent(cx: &mut Cx, _: &()) -> Element {
+    let chosen = cx.use_state(String::new);
+    let on_pick = cx.use_callback(move |s: String| chosen.set(s));
+    component(picker, PickerProps { items: names(), on_pick })
+}
 ```
 
-`Callback<T>` is cheap to clone, and two callbacks are always equal, so passing a new closure each render doesn't make the child render again. The call always goes to the newest closure the parent gave.
+Like every hook, `use_callback` goes at the top of a render, never in a loop or an `if`. For a list, make one callback that takes the row's id, and pass it to every row:
+
+```rust
+let on_open = cx.use_callback(move |id: u64| open.set(Some(id)));
+rows.iter().map(|r| component(row, RowProps { id: r.id, on_open: on_open.clone() }).key(r.id))
+```
+
+`Callback::new(f)` makes a fresh callback. Two fresh callbacks are never equal, so passing a new one makes the child render again. It's always right, just not free.
 
 ## Where a key goes
 
