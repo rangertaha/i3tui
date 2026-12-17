@@ -1,0 +1,181 @@
+//! Elements: what a render returns, a description of containers the
+//! kernel turns into nodes.
+
+use std::fmt;
+use std::rc::Rc;
+
+use crate::component::AnyComponent;
+use crate::draw::AnyDraw;
+use crate::tree::{Layout, StackLayout};
+
+/// A container's key among its siblings, so it keeps its state when they move.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    /// A key by name.
+    Str(Box<str>),
+    /// A key by number, an id or an index.
+    Int(u64),
+}
+
+impl From<&str> for Key {
+    fn from(key: &str) -> Self {
+        Self::Str(key.into())
+    }
+}
+
+impl From<String> for Key {
+    fn from(key: String) -> Self {
+        Self::Str(key.into_boxed_str())
+    }
+}
+
+impl From<u64> for Key {
+    fn from(key: u64) -> Self {
+        Self::Int(key)
+    }
+}
+
+impl From<usize> for Key {
+    fn from(key: usize) -> Self {
+        // usize is never wider than 64 bits on the targets Rust supports.
+        Self::Int(u64::try_from(key).unwrap_or(u64::MAX))
+    }
+}
+
+impl fmt::Display for Key {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Str(key) => f.write_str(key),
+            Self::Int(key) => write!(f, "{key}"),
+        }
+    }
+}
+
+/// A description of a container: its component, props, key and children.
+///
+/// Cheap to clone, its parts are shared.
+#[derive(Clone)]
+pub struct Element {
+    pub(crate) kind: ElementKind,
+    pub(crate) key: Option<Key>,
+}
+
+#[derive(Clone)]
+pub(crate) enum ElementKind {
+    /// A component and its props, rendered into children later.
+    Component {
+        component: Rc<dyn AnyComponent>,
+        props: Rc<dyn AnyProps>,
+    },
+    /// Something that draws itself and has no children.
+    Leaf(Rc<dyn AnyDraw>),
+    /// A builder with children and a layout, `Stack` for one.
+    Container {
+        name: &'static str,
+        layout: Rc<dyn Layout>,
+        children: Vec<Element>,
+    },
+    /// Children with no container of their own, they go to the parent.
+    Fragment(Vec<Element>),
+}
+
+impl Element {
+    /// This element with `key`, to match it among its siblings by key.
+    #[must_use]
+    pub fn key(mut self, key: impl Into<Key>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    pub(crate) fn new(kind: ElementKind) -> Self {
+        Self { kind, key: None }
+    }
+}
+
+/// Props behind `dyn`, compared and read back by their type.
+pub(crate) trait AnyProps: 'static {
+    fn as_any(&self) -> &dyn std::any::Any;
+    fn eq_dyn(&self, other: &dyn AnyProps) -> bool;
+}
+
+impl<P: PartialEq + 'static> AnyProps for P {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn eq_dyn(&self, other: &dyn AnyProps) -> bool {
+        other.as_any().downcast_ref::<P>() == Some(self)
+    }
+}
+
+/// Children with no container of their own: they're placed as the
+/// parent's own children.
+#[derive(Clone, Default)]
+pub struct Fragment {
+    children: Vec<Element>,
+}
+
+impl Fragment {
+    /// An empty fragment.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a child.
+    #[must_use]
+    pub fn child(mut self, child: impl Into<Element>) -> Self {
+        self.children.push(child.into());
+        self
+    }
+}
+
+impl From<Fragment> for Element {
+    fn from(fragment: Fragment) -> Self {
+        Self::new(ElementKind::Fragment(fragment.children))
+    }
+}
+
+/// Children on top of each other, each in the full area. Later children
+/// draw over earlier ones.
+#[derive(Clone, Default)]
+pub struct Stack {
+    children: Vec<Element>,
+}
+
+impl Stack {
+    /// An empty stack.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a child.
+    #[must_use]
+    pub fn child(mut self, child: impl Into<Element>) -> Self {
+        self.children.push(child.into());
+        self
+    }
+}
+
+impl From<Stack> for Element {
+    fn from(stack: Stack) -> Self {
+        Self::new(ElementKind::Container {
+            name: "Stack",
+            layout: Rc::new(StackLayout),
+            children: stack.children,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Key;
+
+    #[test]
+    fn keys_print_as_they_read() {
+        assert_eq!(Key::from("disk").to_string(), "disk");
+        assert_eq!(Key::from(7_usize).to_string(), "7");
+        assert_eq!(Key::from(String::from("a")), Key::Str("a".into()));
+    }
+}

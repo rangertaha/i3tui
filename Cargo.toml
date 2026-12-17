@@ -11,6 +11,7 @@ repository = "https://github.com/rangertaha/i3tui"
 authors = ["Rangertaha"]
 
 [workspace.dependencies]
+i3tui-kernel = { path = "crates/i3tui-kernel", version = "0.1.0" }
 i3tui-core = { path = "crates/i3tui-core", version = "0.1.0" }
 i3tui-tiles = { path = "crates/i3tui-tiles", version = "0.1.0" }
 i3tui-widgets = { path = "crates/i3tui-widgets", version = "0.1.0" }
@@ -24,6 +25,8 @@ chrono = "0.4"
 base64 = "0.23.1"
 # Drawing, and the terminal through the crossterm it re-exports.
 ratatui = "0.30"
+# The kernel draws into ratatui's buffer without the rest of ratatui.
+ratatui-core = "0.1"
 # The crossterm ratatui re-exports (the one version), its terminal read by
 # poll(2) on /dev/tty: its mio reader spins on a hung-up terminal (a
 # read's EIO never ends its loop), so a closed terminal's program never

@@ -1,0 +1,96 @@
+//! Headless tests: a kernel, one view and a buffer to read the screen from.
+
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+use unicode_width::UnicodeWidthStr;
+
+use crate::element::Element;
+use crate::kernel::{Kernel, ViewId, Viewport};
+
+/// One view drawn into a buffer of its own, a frame drawn on every change
+/// of size.
+pub struct TestApp {
+    kernel: Kernel,
+    view: ViewId,
+    buf: Buffer,
+}
+
+impl TestApp {
+    /// `root` at 80×24, its first frame drawn.
+    #[must_use]
+    pub fn new(root: Element) -> Self {
+        let viewport = Viewport {
+            width: 80,
+            height: 24,
+        };
+        let mut kernel = Kernel::new();
+        let view = kernel.add_view(root, viewport);
+        let mut app = Self {
+            kernel,
+            view,
+            buf: Buffer::empty(Rect::new(0, 0, viewport.width, viewport.height)),
+        };
+        app.frame();
+        app
+    }
+
+    /// The same app at `width`×`height`, a frame drawn.
+    #[must_use]
+    pub fn size(mut self, width: u16, height: u16) -> Self {
+        self.kernel.resize(self.view, Viewport { width, height });
+        self.buf = Buffer::empty(Rect::new(0, 0, width, height));
+        self.frame();
+        self
+    }
+
+    /// Draws a frame.
+    pub fn frame(&mut self) {
+        self.kernel.frame(self.view, &mut self.buf);
+    }
+
+    /// The screen as text: rows joined by `\n`, each without its trailing
+    /// spaces.
+    #[must_use]
+    pub fn screen(&self) -> String {
+        let width = usize::from(self.buf.area.width);
+        let mut rows = Vec::with_capacity(usize::from(self.buf.area.height));
+        for cells in self.buf.content().chunks(width.max(1)) {
+            let mut row = String::with_capacity(width);
+            let mut hidden = 0;
+            for cell in cells {
+                // A wide symbol covers the cells after it, which hold a
+                // space the screen doesn't show.
+                if hidden > 0 {
+                    hidden -= 1;
+                    continue;
+                }
+                row.push_str(cell.symbol());
+                hidden = cell.symbol().width().saturating_sub(1);
+            }
+            rows.push(row.trim_end().to_owned());
+        }
+        rows.join("\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TestApp;
+    use crate::Text;
+
+    #[test]
+    fn wide_text_shows_once_on_the_screen() {
+        let t = TestApp::new(Text::new("宽x").into()).size(4, 1);
+        assert_eq!(t.screen(), "宽x");
+    }
+
+    #[test]
+    fn a_frame_clears_what_was_drawn_before() {
+        let mut t = TestApp::new(Text::new("abc").into()).size(4, 1);
+        t.buf[(3, 0)].set_symbol("z");
+        t.frame();
+        assert_eq!(t.screen(), "abc");
+        t = t.size(2, 1);
+        assert_eq!(t.screen(), "a…");
+    }
+}

@@ -1,0 +1,51 @@
+//! i3tui-kernel, the kernel of i3tui: a tree of containers built from
+//! elements, rendered by components and drawn into a ratatui buffer.
+//!
+//! It has no terminal and no runtime. Time comes in through
+//! [`Kernel::advance`], and a frame is drawn into a [`Buffer`] you hand it,
+//! so everything is tested headless with [`testing::TestApp`].
+//!
+//! ```
+//! use i3tui_kernel::testing::TestApp;
+//! use i3tui_kernel::{Cx, Element, Text, component};
+//!
+//! fn hello(_cx: &mut Cx, name: &String) -> Element {
+//!     Text::new(format!("Hello, {name}")).into()
+//! }
+//!
+//! let t = TestApp::new(component(hello, "you".to_owned())).size(12, 1);
+//! assert_eq!(t.screen(), "Hello, you");
+//! ```
+//!
+//! [`Buffer`]: ratatui_core::buffer::Buffer
+
+mod component;
+mod draw;
+mod element;
+mod kernel;
+pub mod testing;
+mod tree;
+
+pub use component::{Component, Cx, component, element};
+pub use draw::{Draw, DrawCx, Limits, Size, Text, leaf};
+pub use element::{Element, Fragment, Key, Stack};
+pub use kernel::{Kernel, ViewId, Viewport};
+
+/// The last `::` segment of a type's name, its generics cut off, so
+/// `my_app::views::clock` names a container `clock`.
+fn short_name(type_name: &'static str) -> &'static str {
+    let plain = type_name.split('<').next().unwrap_or(type_name);
+    plain.rsplit("::").next().unwrap_or(plain)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_name;
+
+    #[test]
+    fn short_names_drop_the_module_and_the_generics() {
+        assert_eq!(short_name("app::views::clock"), "clock");
+        assert_eq!(short_name("app::Table<app::Row>"), "Table");
+        assert_eq!(short_name("Text"), "Text");
+    }
+}

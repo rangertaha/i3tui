@@ -878,6 +878,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui-kernel"
+version = "0.1.0"
+dependencies = [
+ "ratatui-core",
+ "serde",
+ "serde_json",
+ "slotmap",
+ "unicode-width",
+]
+
+[[package]]
 name = "i3tui-tiles"
 version = "0.1.0"
 dependencies = [

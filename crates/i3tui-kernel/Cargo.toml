@@ -1,0 +1,32 @@
+[package]
+name = "i3tui-kernel"
+description = "The kernel of i3tui, a framework for responsive terminal interfaces: a tree of containers with props, state, hooks, layout, focus and events; no terminal, no runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+readme = "README.md"
+keywords = ["tui", "react", "ratatui", "terminal", "components"]
+categories = ["command-line-interface"]
+
+[features]
+default = ["instrument"]
+# Tracing and metrics in every container, off at run time until asked for.
+instrument = []
+
+[dependencies]
+# Rect, Buffer and Style: what a frame is drawn into, and nothing else of ratatui.
+ratatui-core.workspace = true
+# The container arena: generational keys, so an id kept after its
+# container went names nothing.
+slotmap.workspace = true
+serde.workspace = true
+# Snapshots, and the props of components opened by name.
+serde_json.workspace = true
+# The width of text in cells.
+unicode-width.workspace = true
+
+[lints]
+workspace = true
