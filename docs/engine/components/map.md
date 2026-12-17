@@ -1,12 +1,12 @@
 # Map
 
-*Overlays · from ctm*
+*Overlays · from i3tui*
 
 `$mod+g`, or `Space g`: the trees of every workspace as one list, in a
 panel that slides up from the command line, the node the cursor is on
 previewed above it as `explode` draws it.
 
-![the map of every workspace's tree](../img/ctm/map.svg)
+![the map of every workspace's tree](../../img/shots/map.svg)
 
 | keys | do |
 |---|---|
@@ -22,4 +22,4 @@ previewed above it as `explode` draws it.
 
 A yank keeps which panes, never a copy: a put shows the same terminals
 again in another place. In COMMAND, `y`, `d`, `p` and `P` do the same
-on the focused node without opening the map ([keys](../keys.md)).
+on the focused node without opening the map (keys).

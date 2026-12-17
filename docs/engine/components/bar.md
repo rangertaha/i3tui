@@ -1,6 +1,6 @@
 # Bar
 
-*Screen · from ctm*
+*Screen · from i3tui*
 
 One line, at the top by default. From the left: `MENU`, which opens the
 [menu](menu.md) when clicked; the workspaces, the one

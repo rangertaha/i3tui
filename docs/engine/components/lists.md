@@ -2,32 +2,32 @@
 
 ::::{container} ui-gallery
 
-:::{figure} ../img/ctm/widget-list.svg
+:::{figure} ../../img/shots/widget-list.svg
 :target: list.html
 :alt: List
 
 [List](list.md)
 :::
 
-:::{figure} ../img/ctm/widget-fields.svg
+:::{figure} ../../img/shots/widget-fields.svg
 :target: fields.html
 :alt: Fields
 
 [Fields](fields.md)
 :::
 
-:::{figure} ../img/ctm/widget-inspector.svg
+:::{figure} ../../img/shots/widget-inspector.svg
 :target: inspector.html
 :alt: Inspector
 
-[Inspector](inspector.md)
+[Inspector](../../components/inspector.md)
 :::
 
-:::{figure} ../img/tables.svg
+:::{figure} ../../img/tables.svg
 :target: table.html
 :alt: Table
 
-[Table](table.md)
+[Table](../../components/table.md)
 :::
 
 ::::
@@ -36,14 +36,12 @@
 |---|---|
 | [List](list.md) | rows under headings, sorted, with a cursor |
 | [Fields](fields.md) | a record's fields, name and value |
-| [Inspector](inspector.md) | any JSON value as a tree |
-| [Table](table.md) | a table a program fills, with actions and alerts |
+| [Inspector](../../components/inspector.md) | any JSON value as a tree |
+| [Table](../../components/table.md) | a table a program fills, with actions and alerts |
 
 ```{toctree}
 :hidden:
 
 List <list>
 Fields <fields>
-Inspector <inspector>
-Table <table>
 ```

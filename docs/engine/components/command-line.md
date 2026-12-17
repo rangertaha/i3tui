@@ -1,6 +1,6 @@
 # Command line
 
-*Overlays · from ctm*
+*Overlays · from i3tui*
 
 `:` types a command, as Neovim's command line does, on the focused
 pane's status line (else the screen's last row), with completions in a
@@ -11,9 +11,9 @@ come in the order of what usually follows the last command. `Tab` and
 completion in the line; on an empty line `Up` and `Down` go through the
 lines run before.
 
-![the command line and its completions](../img/ctm/cmdline.svg)
+![the command line and its completions](../../img/shots/cmdline.svg)
 
-Every key in ctm runs one of these commands, so anything a key does can
+Every key in i3tui runs one of these commands, so anything a key does can
 be typed. A component can add its own (`Component::commands`), and the
 program its own, which the command line hands it as they are typed.
 

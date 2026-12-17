@@ -1,11 +1,11 @@
 # Textarea
 
-*Choosing and entering · from ctm-widgets*
+*Choosing and entering · from i3tui-widgets*
 
 Lines of text edited with vim's keys: NORMAL, INSERT and VISUAL,
 soft-wrapped, a gutter of line numbers, a search.
 
-![text edited with vim's keys](../img/ctm/widget-textarea.svg)
+![text edited with vim's keys](../../img/shots/widget-textarea.svg)
 
 ## Usage
 
@@ -18,5 +18,5 @@ TextAreaWidget::new(
 
 ## Keys
 
-```{include} ../crates/keys/widget-textarea.md
+```{include} ../../engine/keys/widget-textarea.md
 ```

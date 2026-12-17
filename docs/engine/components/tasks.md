@@ -1,12 +1,12 @@
 # Tasks
 
-*Work going on · from ctm-widgets*
+*Work going on · from i3tui-widgets*
 
 Work in the background: each task's progress, failed or cancelled, and
 a count for the bar. `Tasks::start` hands back a `TaskHandle` the work
 reports through.
 
-![a task indexing and one failed](../img/ctm/widget-tasks.svg)
+![a task indexing and one failed](../../img/shots/widget-tasks.svg)
 
 ## Usage
 
@@ -19,5 +19,5 @@ TasksWidget::new(tasks, theme)
 
 ## Keys
 
-```{include} ../crates/keys/widget-tasks.md
+```{include} ../../engine/keys/widget-tasks.md
 ```

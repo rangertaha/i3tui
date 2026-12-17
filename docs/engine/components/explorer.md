@@ -1,6 +1,6 @@
 # Explorer
 
-*Overlays · from ctm*
+*Overlays · from i3tui*
 
 `Space t e`: the files under the pane's directory as a tree in a
 floating box, the filter on its first line, guides and line numbers

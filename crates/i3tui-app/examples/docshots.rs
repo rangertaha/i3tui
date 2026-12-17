@@ -614,14 +614,14 @@ fn keys_table(name: &str) -> Option<String> {
 }
 
 fn main() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/img/i3tui");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/img/shots");
     if let Err(why) = std::fs::create_dir_all(&root) {
         eprintln!("{}: {why}", root.display());
         std::process::exit(1);
     }
     let wanted: Vec<String> = std::env::args().skip(1).collect();
     // Each widget's keys, for the book to include.
-    let keys = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/crates/keys");
+    let keys = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/engine/keys");
     if let Err(why) = std::fs::create_dir_all(&keys) {
         eprintln!("{}: {why}", keys.display());
         std::process::exit(1);
@@ -642,7 +642,7 @@ fn main() {
         let path = root.join(format!("{}.svg", shot.name));
         let drawn = svg(&draw(&shot), &shot.title, shot.alone);
         match std::fs::write(&path, drawn) {
-            Ok(()) => println!("docs/img/i3tui/{}.svg", shot.name),
+            Ok(()) => println!("docs/img/shots/{}.svg", shot.name),
             Err(why) => eprintln!("{}: {why}", path.display()),
         }
     }

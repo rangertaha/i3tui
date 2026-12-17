@@ -5,7 +5,7 @@ leader, help, the picker, the map, the menu, the command line, the
 settings, the explorer, the timer and choosers. While one is open it is
 handed every key; `Escape` closes each.
 
-Each has a page under [UI Components](../../components/index.md):
+Each has a page under [UI Components](../../../components/index.md):
 
 - [Leader](../../components/leader.md)
 - [Help](../../components/help.md)

@@ -1,14 +1,14 @@
-# ctm-data
+# i3tui-data
 
-ctm-data is live data for a ctm application, on tokio. It holds rows of
+i3tui-data is live data for a i3tui application, on tokio. It holds rows of
 typed cells, keeps them as a source says they change, reads and follows
 a source in the background at the pace its pane is seen, and wakes the
-application's loop when work lands. It knows nothing of ctm's panes or
+application's loop when work lands. It knows nothing of i3tui's panes or
 of the terminal: a component holds a `Feed` and draws its rows, and
-[ctm-app](ctm-app.md) hands the runner a `Waker`. It depends on tokio,
+[i3tui-app](app.md) hands the runner a `Waker`. It depends on tokio,
 `async-trait`, `chrono` and `serde_json`.
 
-![A Feed reads and follows a Source on tokio, keeps the Rows, and a pane takes what changed](../diagrams/crate-ctm-data-feed.svg)
+![A Feed reads and follows a Source on tokio, keeps the Rows, and a pane takes what changed](../diagrams/crate-i3tui-data-feed.svg)
 
 | module | what it holds |
 |---|---|
@@ -49,7 +49,7 @@ a column came has fewer cells, and `Record::get(at)` reads `Cell::Empty`
 past them:
 
 ```rust
-use ctm_data::cell::{Cell, Record, Schema};
+use i3tui_data::cell::{Cell, Record, Schema};
 
 let schema = Schema::default().with("name").with("born");
 let ada = Record::new("ada", vec![Cell::text("Ada"), Cell::Time(-559_008_000_000)]);
@@ -87,8 +87,8 @@ again:
 | `Nothing` | the very same row again, or a delete of a row that was not there |
 
 ```rust
-use ctm_data::cell::{Cell, Change, Record};
-use ctm_data::store::{Applied, Rows};
+use i3tui_data::cell::{Cell, Change, Record};
+use i3tui_data::store::{Applied, Rows};
 
 let mut rows = Rows::default();
 rows.apply(Change::Reset(vec![Record::new("ada", vec![Cell::text("Ada")])]));
@@ -134,8 +134,8 @@ flattened (`fields.born`). A string that is an RFC 3339 moment or a
 their own cells; `null` and a missing field are empty.
 
 ```rust
-use ctm_data::cell::Cell;
-use ctm_data::json::JsonRows;
+use i3tui_data::cell::Cell;
+use i3tui_data::json::JsonRows;
 use serde_json::json;
 
 let mut rows = JsonRows::default();
@@ -178,8 +178,8 @@ by a broadcast, from the crate's tests:
 ```rust
 use std::sync::Arc;
 use async_trait::async_trait;
-use ctm_data::cell::{Cell, Change, Record};
-use ctm_data::source::{Changes, Every, Failure, Feed, Source};
+use i3tui_data::cell::{Cell, Change, Record};
+use i3tui_data::source::{Changes, Every, Failure, Feed, Source};
 
 struct Broadcasting(tokio::sync::broadcast::Sender<Change>);
 
@@ -241,7 +241,7 @@ A change that comes after a failure makes it `Live` again.
 | `shown` | 15 s | its pane is drawn without the focus |
 | `failed` | 10 s | the last read failed (and the pane is drawn) |
 
-![A feed that cannot follow reads again every 5 s focused, 15 s shown, 10 s after a failure, and not at all unseen](../diagrams/crate-ctm-data-pace.svg)
+![A feed that cannot follow reads again every 5 s focused, 15 s shown, 10 s after a failure, and not at all unseen](../diagrams/crate-i3tui-data-pace.svg)
 
 A pane not drawn at all (another tab, another workspace) is read not
 at all: its feed parks until the pane shows again. In a component the
@@ -261,7 +261,7 @@ fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
 }
 ```
 
-[Step 5 of the UI tutorial](../ui-tutorial.rst) shows the same shape
+[Step 5 of the UI tutorial](../tutorial.rst) shows the same shape
 with a thread of its own and a `Waker`.
 
 ## pace: work as often as the pane is seen
@@ -285,7 +285,7 @@ when no one looks.
 `Seen` is `Unseen`, `Shown` or `Focused`, ordered in that order.
 
 ```rust
-use ctm_data::pace::{Pace, Seen};
+use i3tui_data::pace::{Pace, Seen};
 
 let pace = Pace::new();
 assert_eq!(pace.take(), Seen::Focused, "a new pane is taken as focused");
@@ -306,7 +306,7 @@ clone wakes the same loop.
 ```rust
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use ctm_data::waker::Waker;
+use i3tui_data::waker::Waker;
 
 let waker = Waker::default();
 let feed = waker.clone();
@@ -321,8 +321,8 @@ assert_eq!(woken.load(Ordering::SeqCst), 1);
 ```
 
 `set` returns whether it was not set before. With
-[ctm-app](ctm-app.md), the application returns the waker from
-`Application::waker`, and `ctm_app::run` sets it:
+[i3tui-app](app.md), the application returns the waker from
+`Application::waker`, and `i3tui_app::run` sets it:
 
 ```rust
 /// The runner tells the waker what waking does: wake its loop.

@@ -9,9 +9,15 @@ copyright = "2026, Rangertaha"
 
 extensions = ["myst_parser", "sphinx_copybutton"]
 
-source_suffix = {".md": "markdown"}
+source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 root_doc = "index"
-exclude_patterns = ["_build", "diagrams/make_dia.py"]
+exclude_patterns = [
+    "_build",
+    "diagrams/make_dia.py",
+    # Each widget's keys, written by make shots and included in its
+    # section; not pages of their own.
+    "engine/keys",
+]
 
 myst_enable_extensions = ["colon_fence", "deflist", "attrs_inline"]
 myst_heading_anchors = 4

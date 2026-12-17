@@ -1,6 +1,6 @@
 # Floating layer
 
-*Screen · from ctm*
+*Screen · from i3tui*
 
 `floating toggle` (`Shift+Space` in COMMAND, `$mod+Shift+Space` in every
 mode) lifts the focused pane out of the tiling: it floats over the
@@ -14,4 +14,4 @@ floated from; on a tiled pane `$mod+Shift+f` floats it. It is the key to
 use in a terminal that sends `$mod+Shift+Space` as `$mod+Space`
 (qterminal, Konsole).
 
-![a floating pane over the tiling](../img/ctm/floating.svg)
+![a floating pane over the tiling](../../img/shots/floating.svg)

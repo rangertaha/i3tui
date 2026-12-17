@@ -2,14 +2,14 @@
 
 ::::{container} ui-gallery
 
-:::{figure} ../img/ctm/widget-dialog.svg
+:::{figure} ../../img/shots/widget-dialog.svg
 :target: dialog.html
 :alt: Dialog
 
 [Dialog](dialog.md)
 :::
 
-:::{figure} ../img/ctm/widget-login.svg
+:::{figure} ../../img/shots/widget-login.svg
 :target: login.html
 :alt: Login
 

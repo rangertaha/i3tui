@@ -1,6 +1,6 @@
 # Pane frame
 
-*Screen · from ctm*
+*Screen · from i3tui*
 
 The lines between panes are drawn once and shared: a line parts two
 panes, and its joins keep their arms. Around each pane:

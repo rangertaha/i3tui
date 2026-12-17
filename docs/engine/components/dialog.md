@@ -1,11 +1,11 @@
 # Dialog
 
-*Dialogs and screens · from ctm-widgets*
+*Dialogs and screens · from i3tui-widgets*
 
 An alert, a confirm or a prompt, centred over what is behind, answered
 with a typed `dialog::Answer`.
 
-![a confirm over what is behind](../img/ctm/widget-dialog.svg)
+![a confirm over what is behind](../../img/shots/widget-dialog.svg)
 
 ## Usage
 

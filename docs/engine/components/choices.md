@@ -1,12 +1,12 @@
 # Choices
 
-*Choosing and entering · from ctm-widgets*
+*Choosing and entering · from i3tui-widgets*
 
 Checkboxes, a radio group, a toggle, a multi-select list: options, one
 or many chosen (`Pick::One`, `Pick::Many`), drawn as checks, radios or a
 toggle (`Look`).
 
-![checkboxes, a radio group and a toggle](../img/ctm/widget-choices.svg)
+![checkboxes, a radio group and a toggle](../../img/shots/widget-choices.svg)
 
 ## Usage
 
@@ -23,5 +23,5 @@ Stack::new(Axis::Down)
 
 ## Keys
 
-```{include} ../crates/keys/widget-choices.md
+```{include} ../../engine/keys/widget-choices.md
 ```

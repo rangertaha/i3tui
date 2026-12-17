@@ -65,4 +65,6 @@ rune/index
 examples/index
 extend/index
 about/index
+engine/index
+reference/index
 ```

@@ -1,10 +1,10 @@
 # Log
 
-*Trees and text · from ctm-widgets*
+*Trees and text · from i3tui-widgets*
 
 A log by level, filtered, following its end, up to a million lines.
 
-![a log by level](../img/ctm/widget-log.svg)
+![a log by level](../../img/shots/widget-log.svg)
 
 ## Usage
 
@@ -18,5 +18,5 @@ LogWidget::new(log, theme)
 
 ## Keys
 
-```{include} ../crates/keys/widget-log.md
+```{include} ../../engine/keys/widget-log.md
 ```

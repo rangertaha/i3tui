@@ -4,49 +4,49 @@ What opens over the panes and takes the keys until it closes.
 
 ::::{container} ui-gallery
 
-:::{figure} ../img/ctm/leader.svg
+:::{figure} ../../img/shots/leader.svg
 :target: leader.html
 :alt: Leader
 
 [Leader](leader.md)
 :::
 
-:::{figure} ../img/ctm/help.svg
+:::{figure} ../../img/shots/help.svg
 :target: help.html
 :alt: Help
 
 [Help](help.md)
 :::
 
-:::{figure} ../img/ctm/picker.svg
+:::{figure} ../../img/shots/picker.svg
 :target: picker.html
 :alt: Picker
 
 [Picker](picker.md)
 :::
 
-:::{figure} ../img/ctm/map.svg
+:::{figure} ../../img/shots/map.svg
 :target: map.html
 :alt: Map
 
 [Map](map.md)
 :::
 
-:::{figure} ../img/ctm/menu.svg
+:::{figure} ../../img/shots/menu.svg
 :target: menu.html
 :alt: Menu
 
 [Menu](menu.md)
 :::
 
-:::{figure} ../img/ctm/cmdline.svg
+:::{figure} ../../img/shots/cmdline.svg
 :target: command-line.html
 :alt: Command line
 
 [Command line](command-line.md)
 :::
 
-:::{figure} ../img/ctm/settings.svg
+:::{figure} ../../img/shots/settings.svg
 :target: settings.html
 :alt: Settings
 

@@ -1,6 +1,6 @@
 # Timer
 
-*Overlays · from ctm*
+*Overlays · from i3tui*
 
 `:timer +10m ./script.sh` counts up to ten minutes, `:timer -10m` counts
 down, over the whole screen, then runs its line where the focused pane

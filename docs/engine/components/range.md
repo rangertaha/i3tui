@@ -1,11 +1,11 @@
 # Range
 
-*Choosing and entering · from ctm-widgets*
+*Choosing and entering · from i3tui-widgets*
 
 A range of days on two months side by side, from a preset (the last
 seven days here) or picked.
 
-![a range of days on two months](../img/ctm/widget-range.svg)
+![a range of days on two months](../../img/shots/widget-range.svg)
 
 ## Usage
 
@@ -17,5 +17,5 @@ RangePickerWidget::new(range, theme)
 
 ## Keys
 
-```{include} ../crates/keys/widget-range.md
+```{include} ../../engine/keys/widget-range.md
 ```

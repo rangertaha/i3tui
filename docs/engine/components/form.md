@@ -1,11 +1,11 @@
 # Form
 
-*Choosing and entering · from ctm-widgets*
+*Choosing and entering · from i3tui-widgets*
 
 Labelled fields, checked as they are submitted, `Tab` between them,
 clicked into. Each field is one of the inputs below.
 
-![a form of four fields](../img/ctm/widget-form.svg)
+![a form of four fields](../../img/shots/widget-form.svg)
 
 ## Usage
 
@@ -23,5 +23,5 @@ FormWidget::new(
 
 ## Keys
 
-```{include} ../crates/keys/widget-form.md
+```{include} ../../engine/keys/widget-form.md
 ```

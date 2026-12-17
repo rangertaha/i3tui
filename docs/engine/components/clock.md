@@ -1,11 +1,11 @@
 # Clock
 
-*Work going on · from ctm-widgets*
+*Work going on · from i3tui-widgets*
 
 A countdown or a stopwatch in large seven-segment digits, signalling at
 zero and at the marks set. imux's `:timer` draws one over the screen.
 
-![a countdown in seven segments](../img/ctm/widget-clock.svg)
+![a countdown in seven segments](../../img/shots/widget-clock.svg)
 
 ## Usage
 
@@ -17,5 +17,5 @@ Clock::new(timer, theme)
 
 ## Keys
 
-```{include} ../crates/keys/widget-clock.md
+```{include} ../../engine/keys/widget-clock.md
 ```

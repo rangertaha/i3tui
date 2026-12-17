@@ -1,20 +1,20 @@
-# ctm
+# i3tui
 
-ctm (the component tile manager) is an i3-style tiling framework for
-terminal interfaces. A program registers its components, and ctm places
+i3tui (the component tile manager) is an i3-style tiling framework for
+terminal interfaces. A program registers its components, and i3tui places
 them: workspaces, containers in i3's layouts, panes, and a floating
 layer, moved and focused as i3 moves and focuses them. Tree commands
 hang on `$mod` keys and binding modes; every other key goes to the
 component of the focused pane. imux is one program built on it; the
-[gallery and the tutorial](../../ui-tutorial.rst) are others.
+[gallery and the tutorial](../../tutorial.rst) are others.
 
-![ctm's screen: the bar, three panes, each with its frame and status line](../../img/ctm/screen.svg)
+![i3tui's screen: the bar, three panes, each with its frame and status line](../../../img/shots/screen.svg)
 
-ctm depends on no application crate and no runtime: the program owns
-the terminal and the loop ([ctm-app](../ctm-app.md) is a ready one).
+i3tui depends on no application crate and no runtime: the program owns
+the terminal and the loop ([i3tui-app](../app.md) is a ready one).
 Its pure half, the tree, the commands, the keys and the config, is
-[ctm-core](../ctm-core.md), which ctm re-exports (`ctm::tree`,
-`ctm::keymap`, `ctm::Command`, `ctm::Config`).
+[i3tui-core](../core.md), which i3tui re-exports (`i3tui_tiles::tree`,
+`i3tui_tiles::keymap`, `i3tui_tiles::Command`, `i3tui_tiles::Config`).
 
 ```{toctree}
 :maxdepth: 1
@@ -37,7 +37,7 @@ Overlays <overlays>
 | `Manager` | what a program holds: it takes events, draws the screen (`Manager::view`), runs commands (`Manager::command`) and gives back `Effect`s |
 | `Component` | a pane's content: what it draws, its keys, what it asks for |
 | `Components` | the registry: the components a program can open, by name |
-| `Widget`, `WidgetPane` | a part of a pane with its keys; `WidgetPane` makes any widget a pane ([ctm-widgets](../ctm-widgets.md)) |
+| `Widget`, `WidgetPane` | a part of a pane with its keys; `WidgetPane` makes any widget a pane ([i3tui-widgets](../widgets.md)) |
 | `Outcome` | what a component asks for from a key or a click |
 | `Effect` | what the manager asks of the program |
 | `Theme` | the colours, by role; `THEMES` names the palettes |
@@ -48,9 +48,9 @@ Overlays <overlays>
 ### A component
 
 A component draws the inside of its pane; the border, the title and the
-status line are ctm's.
+status line are i3tui's.
 
-```{literalinclude} ../../../crates/ctm-app/examples/tutorial-1.rs
+```{literalinclude} ../../../../crates/i3tui-app/examples/tutorial-1.rs
 :language: rust
 :start-after: "// [tutorial:component]"
 :end-before: "// [/tutorial:component]"
@@ -78,12 +78,12 @@ says only what it has:
 | `foreground`, `cwd`, `host`, `remote` | the program it runs, its directory, where it runs |
 | `ended`, `hidden`, `focus_lost`, `take_selection`, `watch` | its life: ended, hidden behind another, the focus gone, a selection popped out, a pattern watched |
 
-The [tutorial](../../ui-tutorial.rst) adds these a step at a time, from
+The [tutorial](../../tutorial.rst) adds these a step at a time, from
 one line of text to a pane with modes, items and a menu.
 
 ### The registry
 
-```{literalinclude} ../../../crates/ctm-app/examples/tutorial-1.rs
+```{literalinclude} ../../../../crates/i3tui-app/examples/tutorial-1.rs
 :language: rust
 :start-after: "// [tutorial:components]"
 :end-before: "// [/tutorial:components]"
@@ -102,7 +102,7 @@ A key or a click gives back an `Outcome`:
 | outcome | asks |
 |---|---|
 | `Handled`, `Ignored` | nothing: the key was taken, or means nothing to it |
-| `Run(Command)` | one of ctm's commands to run |
+| `Run(Command)` | one of i3tui's commands to run |
 | `Copy(text)` | the text on the clipboard |
 | `Browse(url)` | the url opened in the browser |
 | `Open { .. }` | a pane of another component, made from what it gives |
@@ -122,8 +122,8 @@ A widget's keys and what they do are written in one place, so they
 cannot drift apart:
 
 ```rust
-use ctm::actions::Actions;
-use ctm::{Act, Bind, ModeMap, Outcome, PaneCtx};
+use i3tui_tiles::actions::Actions;
+use i3tui_tiles::{Act, Bind, ModeMap, Outcome, PaneCtx};
 
 struct Counter {
     n: usize,
@@ -145,9 +145,9 @@ Help, the leader's panel, the menu and the config's `map` lines all
 read the keymaps that come from it; `unhandled` finds a key bound to an
 action nothing does.
 
-## Panes ctm brings
+## Panes i3tui brings
 
-Two components come with ctm, for any program to open:
+Two components come with i3tui, for any program to open:
 
 - `stats`: what the model of the person's actions has learned, as
   charts: how often its first guess was right, the likeliest next

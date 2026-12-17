@@ -1,14 +1,14 @@
 # The screen
 
-Everything ctm draws that is not a pane's content: the bar, each pane's
+Everything i3tui draws that is not a pane's content: the bar, each pane's
 frame and status line, the lines between panes, and the layouts. A
-component draws its inside and nothing else; one place in ctm draws
+component draws its inside and nothing else; one place in i3tui draws
 around every pane, so they all look and behave the same, floating ones
 too.
 
-![the bar, three panes, each with its frame and status line](../../img/ctm/screen.svg)
+![the bar, three panes, each with its frame and status line](../../../img/shots/screen.svg)
 
-Each has a page under [UI Components](../../components/index.md):
+Each has a page under [UI Components](../../../components/index.md):
 
 - [Bar](../../components/bar.md)
 - [Pane frame](../../components/pane-frame.md)
@@ -33,13 +33,13 @@ Each has a page under [UI Components](../../components/index.md):
 ## The picture tool
 
 
-The pictures in this section are drawn by ctm itself, at a fixed size,
+The pictures in this section are drawn by i3tui itself, at a fixed size,
 from the gallery's widgets:
 
 ```
-make ctm-shots
+make i3tui-shots
 ```
 
-writes `docs/img/ctm/*.svg` and each widget's key table
-(`crates/ctm-app/examples/docshots.rs`). Run it after changing how
+writes `docs/img/i3tui/*.svg` and each widget's key table
+(`crates/i3tui-app/examples/docshots.rs`). Run it after changing how
 anything is drawn.

@@ -1,6 +1,6 @@
 # Status line
 
-*Screen · from ctm*
+*Screen · from i3tui*
 
 As Neovim draws its global status line (`laststatus=3`): one line across
 the foot of the screen, right above the `:` command line, on the bar's

@@ -1,11 +1,11 @@
 # Fields
 
-*Lists and records · from ctm-widgets*
+*Lists and records · from i3tui-widgets*
 
 A record's fields, `name: value`, laid out as a flow, a grid, a list or
 compact, with a cursor on one (`fields::Layout`).
 
-![a record's fields in a grid](../img/ctm/widget-fields.svg)
+![a record's fields in a grid](../../img/shots/widget-fields.svg)
 
 ## Usage
 
@@ -21,5 +21,5 @@ FieldList::new(
 
 ## Keys
 
-```{include} ../crates/keys/widget-fields.md
+```{include} ../../engine/keys/widget-fields.md
 ```

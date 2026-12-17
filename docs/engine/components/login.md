@@ -1,16 +1,16 @@
 # Login
 
-*Dialogs and screens · from ctm-widgets*
+*Dialogs and screens · from i3tui-widgets*
 
 A passphrase typed hidden; locked out after wrong tries, counting down;
 a logout confirm with a countdown. With the `passphrase` feature,
 `Passphrase` keeps the passphrase as an Argon2 hash.
 
-![a login](../img/ctm/widget-login.svg)
+![a login](../../img/shots/widget-login.svg)
 
-![locked out after wrong tries](../img/ctm/widget-lockout.svg)
+![locked out after wrong tries](../../img/shots/widget-lockout.svg)
 
-![a logout confirm counting down](../img/ctm/widget-logout.svg)
+![a logout confirm counting down](../../img/shots/widget-logout.svg)
 
 ## Usage
 
@@ -31,5 +31,5 @@ LogoutWidget::new(
 
 ## Keys
 
-```{include} ../crates/keys/widget-login.md
+```{include} ../../engine/keys/widget-login.md
 ```

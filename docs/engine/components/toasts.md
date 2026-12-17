@@ -1,10 +1,10 @@
 # Toasts
 
-*Work going on · from ctm-widgets*
+*Work going on · from i3tui-widgets*
 
 Short notices coming and going in a corner, by level.
 
-![two notices in a corner](../img/ctm/widget-toasts.svg)
+![two notices in a corner](../../img/shots/widget-toasts.svg)
 
 ## Usage
 

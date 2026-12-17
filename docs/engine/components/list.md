@@ -1,12 +1,12 @@
 # List
 
-*Lists and records · from ctm-widgets*
+*Lists and records · from i3tui-widgets*
 
 Rows of cells under headings, a cursor, sorted by a column, its columns
 fitted to the width. `ListModel` holds the columns and the rows (each
 row a key and its cells); `List` is the widget.
 
-![a list of people, sorted by name](../img/ctm/widget-list.svg)
+![a list of people, sorted by name](../../img/shots/widget-list.svg)
 
 ## Usage
 
@@ -23,12 +23,12 @@ List::new(model, theme)
 
 ## Keys
 
-```{include} ../crates/keys/widget-list.md
+```{include} ../../engine/keys/widget-list.md
 ```
 
 ## In a Rune script
 
-A script pane's `render` draws one as a widget part ([Rune: widgets](../rune.md#widgets)):
+A script pane's `render` draws one as a widget part (Rune: widgets):
 
 ```rust
 #{ table: [["Ada", "1952"]], headings: ["name", "born"] }

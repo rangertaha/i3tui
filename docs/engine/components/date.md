@@ -1,11 +1,11 @@
 # Date
 
-*Choosing and entering · from ctm-widgets*
+*Choosing and entering · from i3tui-widgets*
 
 A day (and a time) picked on a month's calendar, with presets and typed
 dates.
 
-![a day picked on a month](../img/ctm/widget-date.svg)
+![a day picked on a month](../../img/shots/widget-date.svg)
 
 ## Usage
 
@@ -14,9 +14,9 @@ DatePickerWidget::new(DatePicker::new(today), theme)
 ```
 
 `today` is a day number: seconds since the epoch divided by
-`ctm::time::DAY`.
+`i3tui_tiles::time::DAY`.
 
 ## Keys
 
-```{include} ../crates/keys/widget-date.md
+```{include} ../../engine/keys/widget-date.md
 ```

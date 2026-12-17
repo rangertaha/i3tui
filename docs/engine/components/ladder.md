@@ -1,6 +1,6 @@
 # Ladder
 
-*Charts and readings · from ctm-widgets*
+*Charts and readings · from i3tui-widgets*
 
 A depth ladder (depth of market): prices down the middle, bid sizes on
 the left and asks on the right over bars, the inside market marked, the
@@ -10,4 +10,4 @@ told to the source. imux's `ladder` pane is this widget, on the same
 page.
 
 
-![a depth ladder beside a candlestick chart, filled by market.py](../img/charts.svg)
+![a depth ladder beside a candlestick chart, filled by market.py](../../img/charts.svg)

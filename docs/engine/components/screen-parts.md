@@ -1,17 +1,17 @@
 # Screen
 
-What ctm draws around every pane: the same for each, floating ones too.
+What i3tui draws around every pane: the same for each, floating ones too.
 
 ::::{container} ui-gallery
 
-:::{figure} ../img/ctm/tabbed.svg
+:::{figure} ../../img/shots/tabbed.svg
 :target: layouts.html
 :alt: Layouts
 
 [Layouts](layouts.md)
 :::
 
-:::{figure} ../img/ctm/floating.svg
+:::{figure} ../../img/shots/floating.svg
 :target: floating.html
 :alt: Floating layer
 

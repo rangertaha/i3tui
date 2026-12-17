@@ -1,6 +1,6 @@
 # Away
 
-*Overlays · from ctm*
+*Overlays · from i3tui*
 
 When the last session is restored: a card with a line a workspace of
 what needs attention on it, counted from each pane's own badge (new

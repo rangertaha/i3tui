@@ -44,7 +44,7 @@ what happens, in order, left to right.
 Step 1: one pane that draws text
 --------------------------------
 
-.. image:: img/tutorial-1.svg
+.. image:: ../img/tutorial-1.svg
    :alt: Step 1: the Tutorial application holds a Manager and the Parts
          registry; a key goes through i3tui_app::run, Tutorial::event and
          Manager::update; a frame calls Hello::render.
@@ -184,7 +184,7 @@ the application to the runner.
 Step 2: panes tiled
 -------------------
 
-.. image:: img/tutorial-2.svg
+.. image:: ../img/tutorial-2.svg
    :alt: Step 2: workspace 1 holds split h of Hello and split v of Notes
          and Hello; open notes puts a pane beside the focus; $mod+h moves
          the focus.
@@ -299,7 +299,7 @@ heavy, and ``pane.focused`` tells the component.
 Step 3: keys of its own
 -----------------------
 
-.. image:: img/tutorial-3.svg
+.. image:: ../img/tutorial-3.svg
    :alt: Step 3: the keys 5 k are read by the NORMAL keymap, which takes
          counts, into an Act (up, count 5); Counter::act adds 5 and
          returns Outcome::Handled; the pane is drawn again.
@@ -368,7 +368,7 @@ It is registered as step 2's parts are (``"counter"`` in ``names``,
 Step 4: a widget in a pane
 --------------------------
 
-.. image:: img/tutorial-4.svg
+.. image:: ../img/tutorial-4.svg
    :alt: Step 4: a WidgetPane holding i3tui-widgets' List sits under the
          counter; the keys j k h l s go to the list's own keymaps, and
          its ListModel sorts.
@@ -411,7 +411,7 @@ sorts by the column. ``make example NAME=gallery`` shows every widget.
 Step 5: live data
 -----------------
 
-.. image:: img/tutorial-5.svg
+.. image:: ../img/tutorial-5.svg
    :alt: Step 5: a sample thread fills Samples and calls Waker::wake;
          the loop wakes, Live::stale is true, and Live::render draws
          the bars.
@@ -513,7 +513,7 @@ and slows down while its pane is not seen.
 Step 6: commands
 ----------------
 
-.. image:: img/tutorial-6.svg
+.. image:: ../img/tutorial-6.svg
    :alt: Step 6: ': set 42' in the counter goes to Counter::run;
          ': greet Ada' on the command line is one of
          the application's commands, comes back as Effect::Host, and
@@ -580,7 +580,7 @@ The registry names them, and i3tui hands a line back as
 Step 7: workspaces, tabs, and the session
 -----------------------------------------
 
-.. image:: img/tutorial-7.svg
+.. image:: ../img/tutorial-7.svg
    :alt: Step 7: workspace 2 holds Notes and Hello as tabs. As it ends,
          Tutorial::save writes Manager::state, with Counter::save's
          count, to a file; as it starts, State::from_json and
@@ -676,7 +676,7 @@ Quit, run it again: the panes, the tabs and the count come back.
 Step 8: the theme
 -----------------
 
-.. image:: img/tutorial-8.svg
+.. image:: ../img/tutorial-8.svg
    :alt: Step 8: 'theme light' comes back as Effect::Host; Theme::named
          gives the palette; set_theme recolours the bar and borders, and
          the shared theme the panes, which read it as they draw.

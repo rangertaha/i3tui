@@ -2,42 +2,42 @@
 
 ::::{container} ui-gallery
 
-:::{figure} ../img/ctm/widget-chart.svg
+:::{figure} ../../img/shots/widget-chart.svg
 :target: chart.html
 :alt: Chart
 
-[Chart](chart.md)
+[Chart](../../components/chart.md)
 :::
 
-:::{figure} ../img/ctm/widget-gauge.svg
+:::{figure} ../../img/shots/widget-gauge.svg
 :target: gauge.html
 :alt: Gauge
 
-[Gauge](gauge.md)
+[Gauge](../../components/gauge.md)
 :::
 
-:::{figure} ../img/ctm/widget-sparks.svg
+:::{figure} ../../img/shots/widget-sparks.svg
 :target: sparks.html
 :alt: Sparks
 
-[Sparks](sparks.md)
+[Sparks](../../components/sparks.md)
 :::
 
-:::{figure} ../img/ctm/widget-timeline.svg
+:::{figure} ../../img/shots/widget-timeline.svg
 :target: timeline.html
 :alt: Timeline
 
-[Timeline](timeline.md)
+[Timeline](../../components/timeline.md)
 :::
 
-:::{figure} ../img/charts.svg
+:::{figure} ../../img/charts.svg
 :target: candles.html
 :alt: Candles
 
-[Candles](candles.md)
+[Candles](../../components/candles.md)
 :::
 
-:::{figure} ../img/charts.svg
+:::{figure} ../../img/charts.svg
 :target: ladder.html
 :alt: Ladder
 
@@ -48,20 +48,15 @@
 
 | component | what it is for |
 |---|---|
-| [Chart](chart.md) | series as lines |
-| [Candles](candles.md) | a candlestick chart with volume |
+| [Chart](../../components/chart.md) | series as lines |
+| [Candles](../../components/candles.md) | a candlestick chart with volume |
 | [Ladder](ladder.md) | a depth-of-market ladder |
-| [Gauge](gauge.md) | a reading against its range |
-| [Sparks](sparks.md) | small inline charts |
-| [Timeline](timeline.md) | events on a time axis |
+| [Gauge](../../components/gauge.md) | a reading against its range |
+| [Sparks](../../components/sparks.md) | small inline charts |
+| [Timeline](../../components/timeline.md) | events on a time axis |
 
 ```{toctree}
 :hidden:
 
-Chart <chart>
-Candles <candles>
 Ladder <ladder>
-Gauge <gauge>
-Sparks <sparks>
-Timeline <timeline>
 ```

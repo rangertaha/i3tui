@@ -6,7 +6,7 @@ stream. What the person does in the pane comes back as JSON lines on its
 `events` stream: a row picked, an action run with its form's values, a
 key the table does not take.
 
-The table is ctm-widgets' `table::Table`, so any program built on ctm can
+The table is i3tui-widgets' `table::Table`, so any program built on i3tui can
 use the same table. The pane adds the streams and keeps its view (the
 order of its columns, the hidden ones, the sort) with the session.
 
@@ -27,9 +27,9 @@ the positions, and picking a quote turns the order book to it. It also
 fills a [candlestick chart and a depth ladder](charts.md) for the order
 book's instrument. `make demo` shows it on its tenth workspace.
 
-![Quotes, an order book and positions: a table pane each, filled by market.py](img/tables.svg)
+![Quotes, an order book and positions: a table pane each, filled by market.py](../img/tables.svg)
 
-How to use them is in [tables and charts](guide/tables-and-charts.md).
+How to use them is in tables and charts.
 
 ## What the source writes
 
@@ -72,11 +72,11 @@ source writes it on one, as the examples further down are.)
   says), `default` (for `checks` a list) and `from` are optional. `from` names a column: the field
   starts with the row's cell in it, so an edit form shows what is there.
 * An action's `intent` is the FDC3 intent it raises with the row's
-  context ([FDC3](fdc3.md)).
+  context (FDC3).
 * `"menu": false` leaves the table's menu out: no `M`, and `m` does
   nothing. `"actions": false` leaves its actions out: no `A`, and `a`
   does nothing. `"status": false` leaves its status bar out, focused or
-  not, and its rows take that line. A program embedding ctm-widgets'
+  not, and its rows take that line. A program embedding i3tui-widgets'
   table says the same with `Table::with_menu(false)`,
   `with_actions(false)` and `with_status(false)`. Nushell's tables have
   no menu and no actions for now, and never a status bar.
@@ -198,8 +198,8 @@ TSLA's row stays amber, because it moved more than a desk's limit.
 * positions show quantity, P&L and P&L % by sign, and a position down
   more than 5% turns `warn`.
 
-The colours are ctm-widgets' `table::colours`, so any program built on
-ctm draws the same code.
+The colours are i3tui-widgets' `table::colours`, so any program built on
+i3tui draws the same code.
 
 ## What comes back
 
@@ -211,11 +211,11 @@ The pane's `events` stream:
 | `{"event": "action"}` | an action run on a row | `action` (its key), `name`, `intent`, `values` (its form's, by field name), `row`, `cells`, `context` |
 | `{"event": "key"}` | a key the table does not take | `key` |
 | `{"event": "resize"}` | its size changes | `cols`, `rows` |
-| `{"event": "fdc3"}` | a context on its channel, an intent raised to it, how a row's intent went | `kind`: `context`, `intent`, `raised`, `unraised` ([FDC3](fdc3.md)) |
+| `{"event": "fdc3"}` | a context on its channel, an intent raised to it, how a row's intent went | `kind`: `context`, `intent`, `raised`, `unraised` (FDC3) |
 
 A row picked with a `context` broadcasts it on the pane's channel, and
 a context told on the channel moves the cursor to the row with the same
-context ([FDC3 in panes](fdc3-panes.md#tables)).
+context (FDC3 in panes).
 
 ## How it looks
 
@@ -250,7 +250,7 @@ sends the form.
 The mouse works too: click a heading, a row, the `M` (the menu) or a
 row's `A` (its actions), and in a form a field (typing goes there) or a
 button (`[ Submit ]` sends it, `[ Cancel ]` closes it). Every button in
-ctm-widgets is its `button::Buttons`, one look and one way to click, so
+i3tui-widgets is its `button::Buttons`, one look and one way to click, so
 a dialog's, a logout's and a form's in any pane answer a click the same.
 
 The pane's commands, for `:` or `pane.run`: `sort COLUMN`,

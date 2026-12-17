@@ -34,3 +34,6 @@ examples-list: ## List the examples
 
 shots: ## Draw the docs' pictures and widget keys again
 	$(CARGO) run -q -p i3tui-app --example docshots
+
+docs: ## Build the docs into target/docs (needs uv; warnings fail the build)
+	$(DOCS_PY) -m sphinx -W --keep-going -b html docs target/docs

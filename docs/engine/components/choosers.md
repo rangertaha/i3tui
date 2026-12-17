@@ -1,6 +1,6 @@
 # Choosers
 
-*Overlays · from ctm*
+*Overlays · from i3tui*
 
 A component asks for one with `Outcome::Choose`: a screen-wide
 searchable list whose rows its source gives (`ChooserSource`). imux's

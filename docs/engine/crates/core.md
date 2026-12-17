@@ -1,15 +1,15 @@
-# ctm-core
+# i3tui-core
 
-ctm-core is the pure core of ctm: the tree of workspaces, containers
+i3tui-core is the pure core of i3tui: the tree of workspaces, containers
 and panes and the commands that change it, keys and keymaps read with
 vim's grammar, the config in i3's grammar, and a model of what follows
 what. It depends on `serde` and `slotmap` only, with no terminal and no
 runtime, so every change of state is a function tested without a
-screen. Most applications use it through the `ctm` crate, which
+screen. Most applications use it through the `i3tui` crate, which
 re-exports its modules and adds the terminal, the chrome and the
-`Component` trait; [ctm-app](ctm-app.md) runs such an application.
+`Component` trait; [i3tui-app](app.md) runs such an application.
 
-![ctm-core's modules by what they are about; ctm re-exports them](../diagrams/crate-ctm-core-modules.svg)
+![i3tui-core's modules by what they are about; i3tui re-exports them](../diagrams/crate-i3tui-core-modules.svg)
 
 | module | what it holds |
 |---|---|
@@ -29,9 +29,9 @@ re-exports its modules and adds the terminal, the chrome and the
 The crate's own example, the start of every use of it:
 
 ```rust
-use ctm_core::command::Command;
-use ctm_core::config::Config;
-use ctm_core::tree::{Layout, Tree};
+use i3tui_core::command::Command;
+use i3tui_core::config::Config;
+use i3tui_core::tree::{Layout, Tree};
 
 // Two panes side by side, the second split to put a third below it.
 let mut tree = Tree::new();
@@ -63,7 +63,7 @@ pane. A pane can instead float over its workspace's tiling. Nothing in
 the tree knows what a pane shows or how big the screen is: direction
 needs no geometry, only the tree.
 
-![A Tree: workspaces, each a root container; containers hold nodes; leaves hold panes; floats sit beside](../diagrams/crate-ctm-core-tree.svg)
+![A Tree: workspaces, each a root container; containers hold nodes; leaves hold panes; floats sit beside](../diagrams/crate-i3tui-core-tree.svg)
 
 | type | what it is |
 |---|---|
@@ -79,7 +79,7 @@ needs no geometry, only the tree.
 | `FocusState` | where the focus is everywhere, kept to be put back (`focus_state`, `restore_focus`) |
 | `Invalid` | why a tree breaks its invariants |
 
-`Layout` names i3's layouts and ctm's own. `name()` is the scope
+`Layout` names i3's layouts and i3tui's own. `name()` is the scope
 line's word, `long_name()` a list's, `keys_word()` the word a config
 binds a container's own keys with:
 
@@ -143,8 +143,8 @@ focused node. Most return `Option<Note>`: what happened, for the caller
 to word.
 
 ```rust
-use ctm_core::note::{Note, What};
-use ctm_core::tree::{Direction, Tree};
+use i3tui_core::note::{Note, What};
+use i3tui_core::tree::{Direction, Tree};
 
 let mut tree = Tree::new();
 let a = tree.new_pane();
@@ -191,7 +191,7 @@ pane as `ScopePart`s, what the bar shows. Larger moves work on
 `spots_of` and `put_back`, which the map's yank, delete and put use.
 
 The rules for focus and move by direction are written at the top of
-`moves.rs`; [Layouts](../start/layouts.md) shows them from the keys.
+`moves.rs`; [Layouts](../components/layouts.md) shows them from the keys.
 
 ## note: what a command did
 
@@ -225,7 +225,7 @@ model's chain of commands. Text that is no command is a
 `CommandError`.
 
 ```rust
-use ctm_core::command::Command;
+use i3tui_core::command::Command;
 
 let command: Command = "layout tabbed; mode \"default\"".parse().unwrap();
 assert!(matches!(command, Command::Chain(_)));
@@ -237,7 +237,7 @@ quotes, or after `\`, is the command's own. A command that takes the
 rest of the line as its text (`notify`, `label`, `describe`, `startup`,
 `watch`, `cmdline`, `pane`, `pane-cmdline`, `bind`, `define`, `unbind`,
 `/`, `!`) is never cut. `command::parts(text)` cuts a line as a chain
-would, for a host to read each part as its own or ctm's;
+would, for a host to read each part as its own or i3tui's;
 `command::unquoted` takes the quotes off a quoted whole.
 
 | text | does |
@@ -309,9 +309,9 @@ The command line also takes Neovim's names, read before the rest:
 | `h` | `help` |
 | `ls`, `buffers`, `files` | `host panes` |
 
-`command::WORDS` lists every word a ctm command starts with, and
+`command::WORDS` lists every word a i3tui command starts with, and
 `is_word(word)` tests one: no host, script or extension may name a
-command of its own with one, since the command line reads ctm's first.
+command of its own with one, since the command line reads i3tui's first.
 `Command::action()` names the kind of step a command is (`focus`,
 `move`, `split`, `command` …), what the model observes.
 
@@ -319,7 +319,7 @@ The argument types are public too: `FocusArg`, `Sibling`, `ScrollBy`,
 `WorkspaceArg`, `PickerTab`, `TimerArg`, `TimerSpan` (`TimerSpan::parse("-1h30m")`),
 `Level` (`Info`, `Warn`, `Error`), `NoticesArg`, `ErrorsArg`, and from
 `ops`, `LayoutArg` and `Dimension`. What each command does from the
-keyboard is in [Using imux](../usage.md).
+keyboard is in Using imux.
 
 ## keys: chords and $mod
 
@@ -329,7 +329,7 @@ the terminal sends it: `modifier` (`$mod`), `ctrl`, `alt`, `shift` and
 `+`:
 
 ```rust
-use ctm_core::keys::{Chord, Key};
+use i3tui_core::keys::{Chord, Key};
 
 let chord: Chord = "$mod+Shift+h".parse().unwrap();
 assert!(chord.modifier && chord.shift);
@@ -393,7 +393,7 @@ it a short title for the menu. The keys are written as `keys_of` reads
 them: words split at spaces, each a chord (`g g`, `Ctrl+d Enter`); one
 word that is a chord is that chord (`Ctrl+d`, `Esc`); else each
 character is one (`zg`, `G`). The counter from `make example
-NAME=tutorial-3`, through ctm's re-exports:
+NAME=tutorial-3`, through i3tui's re-exports:
 
 ```rust
 /// Its keys, by mode: each key names an action, said in the help.
@@ -417,10 +417,10 @@ waits for a motion (`d3w`; the operator twice, `dd`, is the line, the
 motion `keymap::LINE`), Esc cancels what is pending and Backspace steps
 back through it.
 
-![A Reader turns chords into Steps: a count, an operator, a motion, an Act](../diagrams/crate-ctm-core-reader.svg)
+![A Reader turns chords into Steps: a count, an operator, a motion, an Act](../diagrams/crate-i3tui-core-reader.svg)
 
 ```rust
-use ctm_core::keymap::{Bind, ModeMap, Motion, Reader, Step, keys_of};
+use i3tui_core::keymap::{Bind, ModeMap, Motion, Reader, Step, keys_of};
 
 let mode = ModeMap::new("normal", "NORMAL").counts().binds([
     Bind::motion("j", "row-down", "the row below"),
@@ -492,8 +492,8 @@ nowhere (Left at the start) is left to whatever else it does there.
 | Ctrl+u | erases back to the start |
 
 ```rust
-use ctm_core::keys::{Chord, Key};
-use ctm_core::line::LineEdit;
+use i3tui_core::keys::{Chord, Key};
+use i3tui_core::line::LineEdit;
 
 let mut line = LineEdit::of("split");
 line.insert(" v");
@@ -520,7 +520,7 @@ for the same key, so a config read over the default changes it key by
 key. A line that does not read is a `ConfigError` naming its number
 (`line`, `why`), and nothing of that text is taken.
 
-![A Config is read in layers: modes.config, default.config, yours, the os blocks, lines added at run time](../diagrams/crate-ctm-core-layers.svg)
+![A Config is read in layers: modes.config, default.config, yours, the os blocks, lines added at run time](../diagrams/crate-i3tui-core-layers.svg)
 
 | constant or method | is |
 |---|---|
@@ -546,7 +546,7 @@ key. A line that does not read is a `ConfigError` naming its number
 
 `DEFAULT_MODE` (`default`, written `mode "command"` too), `INPUT_MODE`
 and `VISUAL_MODE` are the built-in modes, `BUILT_IN_MODES` all three.
-`mode_name` and `mode_word` give a mode's name as ctm keeps it and its
+`mode_name` and `mode_word` give a mode's name as i3tui keeps it and its
 word on the bar. A kind of pane's keys are kept as the mode
 `pane_mode(component)` (`pane:terminal`), a layout's as
 `layout_mode(layout)` (`layout:tabbed`).
@@ -584,7 +584,7 @@ The settings, each a line of its own and each changed by `:set` while
 you work (`settings()` lists them with their values now):
 
 They are listed, with what each does, its values and its default, in
-[settings](../reference/settings.md), made from `settings()`.
+[settings](../../reference/settings.md), made from `settings()`.
 
 `client.ROLE` names one of: `focused`, `selected`, `unfocused`,
 `indicator`, `scope`, `bar`, `ground`, `tabs`, `heading`, `column`,
@@ -632,10 +632,10 @@ os mac {
 ```
 
 The whole default config, with every built-in key commented, is
-`crates/ctm-core/src/default.config` and `modes.config`. For using a
-config rather than reading one in code: [Your config](../start/config.md),
-[Using imux: Config](../guide/config.md#config), and [Keys](../keys.md) for every key, and
-[why the keys are as they are](../key-design.md#the-pattern) for how
+`crates/i3tui-core/src/default.config` and `modes.config`. For using a
+config rather than reading one in code: Your config,
+Using imux: Config, and Keys for every key, and
+why the keys are as they are for how
 the key layers fit together.
 
 The parts of `Config` the settings fill are public fields with public
@@ -682,7 +682,7 @@ names its unit. `duration::FORMS` is the forms, for an error to name:
 
 ```rust
 use std::time::Duration;
-use ctm_core::duration;
+use i3tui_core::duration;
 
 assert_eq!(duration::parse("1h30m"), Ok(Duration::from_secs(5400)));
 assert_eq!(duration::parse("90"), Ok(Duration::from_secs(90)));
@@ -694,11 +694,11 @@ minutes (`TimerSpan::parse("+10")` is ten minutes up).
 
 ## What you do: model, hmm, operator, usage
 
-These hold what ctm learns as a person works. They are pure: states
+These hold what i3tui learns as a person works. They are pure: states
 and actions are text, the caller says when (in milliseconds), and
 nothing here knows the tree. What they are for in imux is in
-[Using imux](../guide/ranking.md#the-operator-what-you-do-learned) and
-[ranking](../guide/ranking.md).
+Using imux and
+ranking.
 
 **`model`.** One mechanism, a `Table` of counts, at several levels.
 `Model` holds them for a session: `nodes` (a hidden Markov model whose
@@ -714,7 +714,7 @@ action but not its transition, so it never learns from its own
 guesses. `stats(level, from)` gives a `LevelStats`, what `stats` shows.
 
 ```rust
-use ctm_core::model::Table;
+use i3tui_core::model::Table;
 
 let mut commands = Table::default();
 for command in ["split v", "open", "split v", "open", "split v"] {
@@ -751,11 +751,11 @@ counts beside it. `used(now)` adds a point, `visited(dwell_ms, now)` a
 point and a point a minute focused, `typed(now)` a fiftieth of a point;
 `score_at(now)` reads it. A `Book` keeps one per name, up to
 `Book::MOST` (500), and `ranked(now)` lists them, the most used first.
-ctm keeps one per pane, per key chord and per command: what ranks the
+i3tui keeps one per pane, per key chord and per command: what ranks the
 panes for `rank more|less` and orders the pane search.
 
 ```rust
-use ctm_core::usage::Book;
+use i3tui_core::usage::Book;
 
 let mut book = Book::default();
 book.used("split v", 1_000);
@@ -767,15 +767,15 @@ assert_eq!(book.ranked(2_000)[0].0, "split v");
 ## trace: spans
 
 Spans over the parts of the architecture, each a node of its graph
-(`imux.loop`, `ctm.render`, `ctm.pane`), timed and linked to the span
+(`imux.loop`, `i3tui.render`, `i3tui.pane`), timed and linked to the span
 it ran inside, for a store to keep and an agent to read back. Compiled
 into every build and switched at run time with `trace::set_on`: off, a
 span costs one load of a flag, no clock read and no allocation. imux
 turns it on in a debug build, with `IMUX_PROFILE=1`, or with
-`:instrument on`; see [Performance](../performance.md).
+`:instrument on`; see Performance.
 
 ```rust
-use ctm_core::trace;
+use i3tui_core::trace;
 
 trace::set_on(true);
 {

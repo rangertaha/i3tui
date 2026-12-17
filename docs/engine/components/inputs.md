@@ -1,6 +1,6 @@
 # Inputs
 
-*Choosing and entering · from ctm-widgets*
+*Choosing and entering · from i3tui-widgets*
 
 The fields a form is made of, each usable alone (a prompt, a cell
 edited in place, a search box): `TextInput` (a line, with readline's

@@ -1,17 +1,17 @@
-# ctm-app
+# i3tui-app
 
-ctm-app is the runner an application's `main` calls. The application
-implements one trait, `Application`: the `ctm::Manager` it holds, what
-it does with an event, its work as time passes. `ctm_app::run` does the
+i3tui-app is the runner an application's `main` calls. The application
+implements one trait, `Application`: the `i3tui_tiles::Manager` it holds, what
+it does with an event, its work as time passes. `i3tui_app::run` does the
 rest: it sets the terminal up and puts it back however the run ends, a
 panic included; it takes a signal to end as a key to leave; it draws
 only when something changed; it puts copies on the clipboard by OSC 52.
-It sits on top of the others: [ctm-core](ctm-core.md) is the pure
-state, `ctm` the screen and its panes, [ctm-data](ctm-data.md) what
+It sits on top of the others: [i3tui-core](core.md) is the pure
+state, `i3tui` the screen and its panes, [i3tui-data](data.md) what
 wakes the loop. `testing` drives an application without a terminal.
 imux itself does not use it: it runs its own server loop.
 
-![main builds an Application holding a ctm Manager and hands it to ctm_app::run](../diagrams/crate-ctm-app-parts.svg)
+![main builds an Application holding a i3tui Manager and hands it to i3tui_app::run](../diagrams/crate-i3tui-app-parts.svg)
 
 | item | what it is |
 |---|---|
@@ -21,17 +21,17 @@ imux itself does not use it: it runs its own server loop.
 | [`RunError`](#run) | why `run` could not run, or stopped |
 | [`testing`](#testing-an-application-without-a-terminal) | keys, text, the screen as text, waits |
 
-[Making a UI, step by step](../ui-tutorial.rst) builds an application
+[Making a UI, step by step](../tutorial.rst) builds an application
 on these crates, a step an example. This page is the reference.
 
 ## The application trait
 
 ```rust
 pub trait Application {
-    type App: ctm::App;
+    type App: i3tui_tiles::App;
 
-    fn manager(&mut self) -> &mut ctm::Manager<Self::App>;
-    fn event(&mut self, event: ctm::Event, now: Instant) -> Flow;
+    fn manager(&mut self) -> &mut i3tui_tiles::Manager<Self::App>;
+    fn event(&mut self, event: i3tui_tiles::Event, now: Instant) -> Flow;
     fn exiting(&self) -> bool;
     fn exit(&mut self);
 
@@ -41,13 +41,13 @@ pub trait Application {
     fn take_clipboard(&mut self) -> Option<String> { None }
     fn take_browse(&mut self) -> Option<String> { None }
     fn save(&mut self) {}
-    fn waker(&self) -> Option<ctm_data::waker::Waker> { None }
+    fn waker(&self) -> Option<i3tui_data::waker::Waker> { None }
 }
 ```
 
 | method | the runner calls it | the application |
 |---|---|---|
-| `App` | | its messages, as ctm knows them: `ctm::NoApp` for none |
+| `App` | | its messages, as i3tui knows them: `i3tui_tiles::NoApp` for none |
 | `manager` | to draw, and for the metrics | gives the `Manager` it holds |
 | `event` | for each key, mouse event or paste | hands it on, usually to `manager.update`; returns `Flow::Exit` to end |
 | `exiting` | after each event and each tick | says whether it is ending |
@@ -74,7 +74,7 @@ struct Tutorial {
 }
 
 impl Application for Tutorial {
-    type App = ctm::NoApp;
+    type App = i3tui_tiles::NoApp;
 
     fn manager(&mut self) -> &mut Manager {
         &mut self.manager
@@ -82,7 +82,7 @@ impl Application for Tutorial {
 
     /// Every key, click and resize goes to the manager; what it asks of
     /// the application comes back as effects.
-    fn event(&mut self, event: ctm::Event, _now: Instant) -> Flow {
+    fn event(&mut self, event: i3tui_tiles::Event, _now: Instant) -> Flow {
         for effect in self.manager.update(event) {
             if matches!(effect, Effect::Exit) {
                 self.exiting = true;
@@ -111,17 +111,17 @@ fn main() {
     };
     // The first pane: what `:open hello` would open.
     let _ = app.manager.command("open hello");
-    if let Err(why) = ctm_app::run(&mut app) {
+    if let Err(why) = i3tui_app::run(&mut app) {
         eprintln!("{why:?}");
     }
 }
 ```
 
-`Parts` is the application's `ctm::Components`: the names of what a
+`Parts` is the application's `i3tui_tiles::Components`: the names of what a
 pane can open, and how to make each.
 
 A component asks for a copy or a URL through the manager, as
-`ctm::Effect::Copy(text)` and `ctm::Effect::Browse(url)`. To have the
+`i3tui_tiles::Effect::Copy(text)` and `i3tui_tiles::Effect::Browse(url)`. To have the
 runner do them, keep each in `event` and give it back when asked:
 
 ```rust
@@ -145,7 +145,7 @@ fn take_browse(&mut self) -> Option<String> {
 ```
 
 A session kept between runs is `save` writing `manager.state()`, and
-`main` reading it back with `ctm::State::from_json` and
+`main` reading it back with `i3tui_tiles::State::from_json` and
 `manager.restore`, as `make example NAME=tutorial-7` does:
 
 ```rust
@@ -184,7 +184,7 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError>
 `RunError::Terminal` is a terminal that could not be drawn on or read
 from.
 
-![run draws when something changed, then sleeps until a key, woken work, a frame, the minute or the slow look](../diagrams/crate-ctm-app-loop.svg)
+![run draws when something changed, then sleeps until a key, woken work, a frame, the minute or the slow look](../diagrams/crate-i3tui-app-loop.svg)
 
 The loop draws when something changed, when the manager animates, or
 when a pane says it has more to show (`stale`). A draw is the manager's
@@ -208,7 +208,7 @@ Linux, `memory.resident-mb`.
 
 ## testing: an application without a terminal
 
-`ctm_app::testing` drives an application in a test: keys handed to it,
+`i3tui_app::testing` drives an application in a test: keys handed to it,
 its screen drawn as text at a size, and a wait for the screen to show
 something while background work goes on. It has no clock of its own;
 the application is handed `Instant::now()` as the runner would.
@@ -226,8 +226,8 @@ The keys are ratatui's `KeyCode` and `KeyModifiers`
 (`ratatui::crossterm::event`). A test written against any application:
 
 ```rust
-use ctm_app::Application;
-use ctm_app::testing::{draw, type_text, until};
+use i3tui_app::Application;
+use i3tui_app::testing::{draw, type_text, until};
 
 /// A test of any application: a table opened by its command.
 fn opens_people<T: Application>(app: &mut T) {
@@ -242,13 +242,13 @@ in the background has time to fill.
 
 ## The examples
 
-The crate's examples are ctm's: `make examples-list` lists them, and
+The crate's examples are i3tui's: `make examples-list` lists them, and
 `make example NAME=…` runs one.
 
 | example | shows |
 |---|---|
-| `tutorial-1` … `tutorial-8` | the [tutorial](../ui-tutorial.rst)'s steps: one pane, tiling, keys, a widget, live data, commands, workspaces and the session, the theme |
-| `gallery` | every widget of ctm-widgets, a tab each; `TAB=<name>` opens on one, and `tests/gallery.rs` holds each to a snapshot |
+| `tutorial-1` … `tutorial-8` | the [tutorial](../tutorial.rst)'s steps: one pane, tiling, keys, a widget, live data, commands, workspaces and the session, the theme |
+| `gallery` | every widget of i3tui-widgets, a tab each; `TAB=<name>` opens on one, and `tests/gallery.rs` holds each to a snapshot |
 | `list`, `detail`, `items`, `input`, `display`, `files`, `charts` | widgets in panes |
 | `borders`, `vertical-tabs`, `workspace-menu`, `menu-modes` | parts of the chrome |
 | `browse` | a CSV and JSON browser (`FILE=data.csv`) |
