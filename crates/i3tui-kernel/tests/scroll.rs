@@ -737,3 +737,16 @@ fn tab_onto_the_focused_row_scrolls_it_back_into_view() {
     t.press(KeyCode::Tab);
     assert_eq!(first(&t), "only");
 }
+
+#[test]
+fn a_scroll_keeps_its_place_through_a_taller_screen_and_back() {
+    let mut t = TestApp::new(VirtualList::new(10, line).into()).size(20, 4);
+    t.press(KeyCode::Down);
+    t.press(KeyCode::Down);
+    assert_eq!(first(&t), "row 2");
+    // Every row fits, so the list shows from the top.
+    let t = t.size(20, 12);
+    assert_eq!(first(&t), "row 0");
+    let t = t.size(20, 4);
+    assert_eq!(first(&t), "row 2");
+}

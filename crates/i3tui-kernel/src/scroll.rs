@@ -81,8 +81,12 @@ pub(crate) struct Scroller {
     overscan: Option<u16>,
     rows: Rows,
     heights: HeightIndex,
-    /// Rows scrolled past along the way it scrolls.
+    /// Rows scrolled past along the way it scrolls, as shown.
     offset: u64,
+    /// Where the user, or focus, put the top of the viewport: a row and
+    /// how far into it. A resize clamps what's shown but leaves this, so
+    /// when the room comes back so do the rows that were there.
+    want: (u64, u64),
     /// Columns scrolled past, with [`Scroll::Both`].
     cross: u64,
     /// The widest row laid out, with [`Scroll::Both`].
@@ -116,6 +120,7 @@ impl Scroller {
             rows,
             heights,
             offset: 0,
+            want: (0, 0),
             cross: 0,
             wide: 0,
             view: 0,
@@ -146,22 +151,33 @@ impl Scroller {
         self.placed && self.offset >= self.max_offset()
     }
 
-    /// The row at the top of the viewport and how far into it, so the
-    /// offset can be found again after rows above change height.
-    fn anchor(&self) -> Option<(u64, u64)> {
-        if self.offset == 0 || self.following || self.heights.is_empty() {
-            return None;
-        }
-        let row = self.heights.row_at(self.offset);
-        Some((row, self.offset - self.heights.offset_of(row)))
+    /// Moves the offset to `offset`, as the user or focus asked, and
+    /// keeps the row there as where it wants to be.
+    fn go(&mut self, offset: u64) {
+        self.offset = offset;
+        self.want = if offset == 0 || self.heights.is_empty() {
+            (0, 0)
+        } else {
+            let row = self.heights.row_at(offset);
+            (row, offset - self.heights.offset_of(row))
+        };
     }
 
-    fn restore(&mut self, anchor: Option<(u64, u64)>, shift: u64) {
-        if let Some((row, into)) = anchor {
-            let row = row + shift;
-            let into = into.min(u64::from(self.heights.get(row)).saturating_sub(1));
-            self.offset = self.heights.offset_of(row) + into;
+    /// Puts the offset back on the row it wants, as heights changed
+    /// since it was put there. Following, the end is where it wants to
+    /// be, see [`Tree::layout_scroll`].
+    fn restore(&mut self) {
+        if self.following || self.heights.is_empty() {
+            return;
         }
+        let (row, into) = self.want;
+        if row >= self.heights.len() {
+            // Rows went from under it, the last there is will do.
+            self.go(self.heights.total());
+            return;
+        }
+        let into = into.min(u64::from(self.heights.get(row)).saturating_sub(1));
+        self.offset = self.heights.offset_of(row) + into;
     }
 
     /// The rows that should be mounted: those meeting the viewport and
@@ -187,16 +203,16 @@ impl Scroller {
         if by < 0 {
             self.following = false;
         }
-        self.offset = self.offset.saturating_add_signed(by).min(self.max_offset());
+        self.go(self.offset.saturating_add_signed(by).min(self.max_offset()));
     }
 
     fn go_end(&mut self) {
-        self.offset = self.max_offset();
+        self.go(self.max_offset());
         self.following = self.list().is_some_and(|list| list.follow);
     }
 
     fn go_top(&mut self) {
-        self.offset = 0;
+        self.go(0);
         self.following = false;
     }
 
@@ -218,9 +234,11 @@ impl Scroller {
         let bottom = self.at_bottom();
         // At the very top the new rows show, as there's nowhere above to
         // keep them.
-        let anchor = self.anchor();
         let shift = if added > 0 && had + added <= new.len {
             self.heights.push_front(added, new.estimate);
+            if self.want != (0, 0) {
+                self.want.0 += added;
+            }
             added
         } else {
             0
@@ -231,7 +249,7 @@ impl Scroller {
         } else {
             self.heights = HeightIndex::new(new.len, new.estimate);
         }
-        self.restore(anchor, shift);
+        self.restore();
         if !new.follow {
             self.following = false;
         } else if new.len > len && bottom {
@@ -527,7 +545,6 @@ impl Tree {
         let ids = self.node(id).children.clone();
         let vertical = scroller.mode != Scroll::Horizontal;
         let both = scroller.mode == Scroll::Both;
-        let anchor = scroller.anchor();
         // Rows are measured against all the room there is along the
         // scroll, so a tall row gets its real height. One that answers
         // the whole limit didn't say, it gets one viewport, not 65535 rows.
@@ -574,7 +591,7 @@ impl Tree {
         } else {
             (area.width, area.height)
         };
-        scroller.restore(anchor, 0);
+        scroller.restore();
         if !scroller.placed {
             scroller.placed = true;
             if scroller
@@ -645,7 +662,7 @@ impl Tree {
                 if to < scroller.offset {
                     scroller.following = false;
                 }
-                scroller.offset = to.min(scroller.max_offset());
+                scroller.go(to.min(scroller.max_offset()));
             }
             if scroller.mode == Scroll::Both && scroller.cross_view > 0 {
                 let to = least(scroller.cross, u64::from(scroller.cross_view), x, width);
@@ -679,7 +696,7 @@ impl Tree {
         if to < scroller.offset {
             scroller.following = false;
         }
-        scroller.offset = to.min(scroller.max_offset());
+        scroller.go(to.min(scroller.max_offset()));
         self.touch(id);
     }
 

@@ -45,12 +45,9 @@ fn known_finding(tree: &TreeSpec) -> bool {
     // Rows Tab mounts in a scrolling container, what they hold, and
     // scrolls inside scrolls.
     let in_rows = ["Rows", "ListOf", "ScrollView", "Modal", "Shared"];
-    // What scrolls, so a new height clamps it.
-    let scrolls = ["Rows", "ListOf", "ScrollView", "BigList"];
     ["ListOf", "ScrollView"]
         .iter()
         .any(|outer| in_rows.iter().any(|inner| tree.nests(outer, inner)))
-        || scrolls.iter().any(|inner| tree.nests("Responsive", inner))
         || ["FocusScope", "Modal"]
             .iter()
             .any(|scope| tree.nests(scope, "Shared"))
@@ -262,7 +259,6 @@ fn a_scroll_inside_a_scroll_lays_out_the_same_after_a_width_and_back() {
 }
 
 #[test]
-#[ignore = "kernel finding: a scrolled list given more room clamps its offset, and keeps it clamped when the room goes back"]
 fn a_scrolled_list_shows_the_same_rows_after_a_width_and_back() {
     compose::quiet_planted_panics();
     let catalog = Catalog::kernel();
