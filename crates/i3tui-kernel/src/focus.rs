@@ -1,0 +1,348 @@
+//! Focus: which container keys go to, Tab order, scopes, and handing
+//! focus on when the focused container hides or goes.
+
+use std::collections::HashMap;
+
+use ratatui_core::layout::Position;
+
+use crate::element::Element;
+use crate::hooks::{StoreId, with_store};
+use crate::kernel::{Kernel, ViewId};
+use crate::tree::{NodeId, Tree};
+
+/// What [`Cx::use_focus`] gives: whether focus is here, and a way to ask
+/// for it.
+///
+/// [`Cx::use_focus`]: crate::Cx::use_focus
+#[derive(Clone, Copy)]
+pub struct Focus {
+    has: bool,
+    store: StoreId,
+    node: NodeId,
+}
+
+impl Focus {
+    pub(crate) fn new(has: bool, store: StoreId, node: NodeId) -> Self {
+        Self { has, store, node }
+    }
+
+    /// Whether focus is on this container or one under it, as of this
+    /// render.
+    #[must_use]
+    pub fn has(&self) -> bool {
+        self.has
+    }
+
+    /// Moves focus here: to this container if it's focusable, else to
+    /// the first focusable under it. Nothing happens when there's none.
+    /// It takes effect before the next frame is drawn.
+    pub fn request(&self) {
+        let node = self.node;
+        with_store(self.store, |store| store.focus_requests.push(node));
+    }
+}
+
+impl Element {
+    /// Makes this container focusable, so Tab and clicks can reach it.
+    #[must_use]
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.attrs.focusable = focusable;
+        self
+    }
+
+    /// Keeps Tab, and clicks, inside this container once focus is in it,
+    /// for modals and panes.
+    #[must_use]
+    pub fn focus_scope(mut self) -> Self {
+        self.attrs.focus_scope = true;
+        self
+    }
+}
+
+/// A view's focus.
+#[derive(Default)]
+pub(crate) struct ViewFocus {
+    pub(crate) node: Option<NodeId>,
+    /// The focused node and its ancestors up to the view's root. Kept so
+    /// focus can be handed on after the node is gone.
+    pub(crate) trail: Vec<NodeId>,
+    /// A container that lost focus by hiding. It gets focus back when it
+    /// can take it again, unless the user moved focus since.
+    pub(crate) lost: Option<NodeId>,
+}
+
+impl Tree {
+    /// Whether `id` is `ancestor` or under it.
+    pub(crate) fn within(&self, mut id: NodeId, ancestor: NodeId) -> bool {
+        loop {
+            if id == ancestor {
+                return true;
+            }
+            match self.get(id).and_then(|node| node.parent) {
+                Some(parent) => id = parent,
+                None => return false,
+            }
+        }
+    }
+
+    /// `id` and its ancestors, nearest first.
+    fn trail(&self, id: NodeId) -> Vec<NodeId> {
+        let mut trail = Vec::new();
+        let mut at = Some(id);
+        while let Some(id) = at {
+            trail.push(id);
+            at = self.get(id).and_then(|node| node.parent);
+        }
+        trail
+    }
+
+    /// Whether `id` can take focus: mounted, focusable, and neither it
+    /// nor an ancestor hidden.
+    fn can_focus(&self, id: NodeId) -> bool {
+        self.get(id).is_some_and(|node| node.focusable)
+            && self
+                .trail(id)
+                .iter()
+                .all(|id| self.get(*id).is_some_and(|node| !node.hidden))
+    }
+
+    /// The focusables under `id`, `id` too, in Tab order. Hidden
+    /// subtrees are skipped.
+    fn focusables(&self, id: NodeId) -> Vec<NodeId> {
+        let mut found = Vec::new();
+        let mut stack = vec![id];
+        while let Some(id) = stack.pop() {
+            let Some(node) = self.get(id) else {
+                continue;
+            };
+            if node.hidden {
+                continue;
+            }
+            if node.focusable {
+                found.push(id);
+            }
+            stack.extend(node.children.iter().rev());
+        }
+        found
+    }
+
+    /// The deepest container under `(x, y)`, later siblings first as
+    /// they're drawn on top. Rects are the last layout's.
+    pub(crate) fn hit(&self, id: NodeId, x: u16, y: u16) -> Option<NodeId> {
+        let node = self.get(id)?;
+        if node.hidden || !node.rect.contains(Position { x, y }) {
+            return None;
+        }
+        node.children
+            .iter()
+            .rev()
+            .find_map(|child| self.hit(*child, x, y))
+            .or(Some(id))
+    }
+
+    /// The deepest focusable from `id` up.
+    pub(crate) fn focusable_at(&self, id: NodeId) -> Option<NodeId> {
+        self.trail(id)
+            .into_iter()
+            .find(|id| self.get(*id).is_some_and(|node| node.focusable))
+    }
+
+    /// Where focus goes when the focused node, whose ancestors up to the
+    /// root are `trail` (nearest first), can't keep it. The search starts
+    /// from the topmost of them that's gone or hidden: the previous
+    /// focusable among its siblings' subtrees, else the next, else the
+    /// same a level up. `gone` holds, for a node reconciling removed,
+    /// the sibling kept just before it.
+    fn hand_off(&self, trail: &[NodeId], gone: &HashMap<NodeId, Option<NodeId>>) -> Option<NodeId> {
+        let lost = trail
+            .iter()
+            .rev()
+            .position(|id| self.get(*id).is_none_or(|node| node.hidden))
+            .map_or(0, |from_top| trail.len() - 1 - from_top);
+        let mut from = *trail.get(lost)?;
+        let mut parent = *trail.get(lost + 1)?;
+        loop {
+            let siblings = &self.get(parent)?.children;
+            let (before, after) = if let Some(at) = siblings.iter().position(|id| *id == from) {
+                (&siblings[..at], &siblings[at + 1..])
+            } else {
+                // Gone: its place is just after the sibling kept before it.
+                let at = gone
+                    .get(&from)
+                    .copied()
+                    .flatten()
+                    .and_then(|kept| siblings.iter().position(|id| *id == kept))
+                    .map_or(0, |at| at + 1);
+                siblings.split_at(at)
+            };
+            let found = before
+                .iter()
+                .rev()
+                .find_map(|id| self.focusables(*id).last().copied())
+                .or_else(|| {
+                    after
+                        .iter()
+                        .find_map(|id| self.focusables(*id).first().copied())
+                });
+            if found.is_some() {
+                return found;
+            }
+            if self.can_focus(parent) {
+                return Some(parent);
+            }
+            from = parent;
+            parent = self.get(parent)?.parent?;
+        }
+    }
+}
+
+impl Kernel {
+    /// The focused container's path in `view`.
+    pub(crate) fn focused(&self, view: ViewId) -> Option<&str> {
+        let node = self.views.get(view)?.focus.node?;
+        self.tree.get(node).map(|node| &*node.path)
+    }
+
+    /// Where a key starts in `view`: the focused container, or with none,
+    /// the top of the user's tree.
+    pub(crate) fn key_target(&self, view: ViewId) -> Option<NodeId> {
+        let view = self.views.get(view)?;
+        if let Some(node) = view.focus.node {
+            return Some(node);
+        }
+        let root = self.tree.get(view.root)?;
+        Some(root.children.first().copied().unwrap_or(view.root))
+    }
+
+    /// The innermost focus scope around the focus in `view`, its root
+    /// when there's none.
+    pub(crate) fn scope(&self, view: ViewId) -> NodeId {
+        let view = &self.views[view];
+        view.focus
+            .trail
+            .iter()
+            .copied()
+            .find(|id| self.tree.get(*id).is_some_and(|node| node.focus_scope))
+            .unwrap_or(view.root)
+    }
+
+    /// Moves focus to the next focusable in the scope, or the previous
+    /// when not `forward`, wrapping round.
+    pub(crate) fn tab(&mut self, view: ViewId, forward: bool) {
+        let scope = self.scope(view);
+        let order = self.tree.focusables(scope);
+        if order.is_empty() {
+            return;
+        }
+        let at = self.views[view]
+            .focus
+            .node
+            .and_then(|node| order.iter().position(|id| *id == node));
+        let last = order.len() - 1;
+        let next = match (at, forward) {
+            (None, true) => 0,
+            (None, false) => last,
+            (Some(at), true) => {
+                if at == last {
+                    0
+                } else {
+                    at + 1
+                }
+            }
+            (Some(at), false) => at.checked_sub(1).unwrap_or(last),
+        };
+        self.set_focus(view, Some(order[next]), true);
+    }
+
+    /// Focuses `node` in `view`. Components that read focus with
+    /// [`Focus::has`] and whose answer changed render again. A move
+    /// `by_user` forgets the container waiting to get focus back.
+    pub(crate) fn set_focus(&mut self, view: ViewId, node: Option<NodeId>, by_user: bool) {
+        let trail = node.map(|node| self.tree.trail(node)).unwrap_or_default();
+        let Some(focus) = self.views.get_mut(view).map(|view| &mut view.focus) else {
+            return;
+        };
+        if by_user {
+            focus.lost = None;
+        }
+        if focus.node == node {
+            return;
+        }
+        focus.node = node;
+        let old = std::mem::replace(&mut focus.trail, trail);
+        let new = &self.views[view].focus.trail;
+        let changed: Vec<NodeId> = old
+            .iter()
+            .filter(|id| !new.contains(id))
+            .chain(new.iter().filter(|id| !old.contains(id)))
+            .copied()
+            .filter(|id| self.tree.get(*id).is_some_and(|node| node.watches_focus))
+            .collect();
+        for id in changed {
+            self.tree.mark_dirty(id);
+        }
+        let chain: Vec<NodeId> = self
+            .views
+            .values()
+            .flat_map(|view| view.focus.trail.iter().copied())
+            .collect();
+        with_store(self.store, |store| store.focus_chain = chain);
+    }
+
+    /// Applies focus requests in the order they came.
+    pub(crate) fn take_focus_requests(&mut self) {
+        let requests = with_store(self.store, |store| {
+            std::mem::take(&mut store.focus_requests)
+        })
+        .unwrap_or_default();
+        for node in requests {
+            let Some(view) = self.view_of(node) else {
+                continue;
+            };
+            if let Some(target) = self.tree.focusables(node).first().copied() {
+                self.set_focus(view, Some(target), true);
+            }
+        }
+    }
+
+    /// The view `node` is in.
+    fn view_of(&self, node: NodeId) -> Option<ViewId> {
+        let top = *self.tree.trail(node).last()?;
+        self.views
+            .iter()
+            .find(|(_, view)| view.root == top)
+            .map(|(id, _)| id)
+    }
+
+    /// Settles focus after a render: requests first, then a container
+    /// that lost focus by hiding gets it back if it can, then focus that
+    /// went or hid is handed on.
+    pub(crate) fn settle_focus(&mut self) {
+        self.take_focus_requests();
+        let gone = self.tree.take_gone();
+        let views: Vec<ViewId> = self.views.keys().collect();
+        for view in views {
+            let focus = &self.views[view].focus;
+            if let Some(lost) = focus.lost {
+                if self.tree.get(lost).is_none() {
+                    self.views[view].focus.lost = None;
+                } else if self.tree.can_focus(lost) {
+                    self.set_focus(view, Some(lost), false);
+                    self.views[view].focus.lost = None;
+                }
+            }
+            let focus = &self.views[view].focus;
+            let Some(node) = focus.node else {
+                continue;
+            };
+            if self.tree.can_focus(node) {
+                continue;
+            }
+            let to = self.tree.hand_off(&focus.trail, &gone);
+            self.set_focus(view, to, false);
+            if self.tree.get(node).is_some() {
+                self.views[view].focus.lost = Some(node);
+            }
+        }
+    }
+}

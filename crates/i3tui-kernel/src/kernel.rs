@@ -14,6 +14,8 @@ use slotmap::SlotMap;
 use crate::cx::Cx;
 use crate::draw::Text;
 use crate::element::Element;
+use crate::event::{Handler, KeyEvent};
+use crate::focus::ViewFocus;
 use crate::hooks::{self, StoreId};
 use crate::sender::Inbox;
 use crate::tree::{NodeId, NodeKind, Tree};
@@ -37,12 +39,13 @@ pub struct Viewport {
     pub height: u16,
 }
 
-struct View {
-    root: NodeId,
+pub(crate) struct View {
+    pub(crate) root: NodeId,
     viewport: Viewport,
     /// Drawn at least once. A view whose root is a leaf has nothing dirty
     /// to say it needs its first frame, so this does.
     drawn: bool,
+    pub(crate) focus: ViewFocus,
 }
 
 /// The tree of containers and the views drawn from it.
@@ -50,13 +53,15 @@ struct View {
 /// It reads no clock and does no I/O: time comes from [`Kernel::advance`]
 /// and each frame goes into the buffer you pass.
 pub struct Kernel {
-    tree: Tree,
-    views: SlotMap<ViewId, View>,
+    pub(crate) tree: Tree,
+    pub(crate) views: SlotMap<ViewId, View>,
     now: Duration,
     /// Where hooks keep their slots, see [`hooks`].
-    store: StoreId,
+    pub(crate) store: StoreId,
     /// Posts from senders, also reached from the store.
     inbox: Arc<Inbox>,
+    /// Keymaps for keys no container handled, tried in order.
+    pub(crate) fallbacks: Vec<Handler<KeyEvent>>,
 }
 
 impl Default for Kernel {
@@ -68,6 +73,7 @@ impl Default for Kernel {
             now: Duration::ZERO,
             store: hooks::new_store(Arc::clone(&inbox)),
             inbox,
+            fallbacks: Vec::new(),
         }
     }
 }
@@ -106,6 +112,7 @@ impl Kernel {
             root: node,
             viewport,
             drawn: false,
+            focus: ViewFocus::default(),
         })
     }
 
@@ -155,7 +162,9 @@ impl Kernel {
             || self.views.values().any(|view| !view.drawn)
             || !self.inbox.is_empty()
             || hooks::with_store(self.store, |store| {
-                !store.dirty.is_empty() || store.ticks.values().any(|tick| tick.due <= now)
+                !store.dirty.is_empty()
+                    || !store.focus_requests.is_empty()
+                    || store.ticks.values().any(|tick| tick.due <= now)
             })
             .unwrap_or(false)
     }
@@ -205,15 +214,35 @@ impl Kernel {
         self.tree.find(path).map(|id| self.tree.node(id).renders)
     }
 
+    /// Where the container at `path` was last laid out.
+    pub(crate) fn rect(&self, path: &str) -> Option<Rect> {
+        self.tree.find(path).map(|id| self.tree.node(id).rect)
+    }
+
     /// Whether a container is mounted at `path`.
     pub(crate) fn mounted(&self, path: &str) -> bool {
         self.tree.find(path).is_some()
     }
 
-    /// Renders dirty components, shallowest first, until none is left. A
-    /// state write during a render dirties its node for another pass.
+    /// Renders dirty components, shallowest first, until none is left,
+    /// then settles focus, and again for what that changed. A state write
+    /// during a render dirties its node for another pass.
     fn render(&mut self) {
         let mut passes: HashMap<NodeId, u32> = HashMap::new();
+        // Each round renders what focus moving changed. A component that
+        // asks for focus on every render could go on forever, the pass
+        // limit stops it.
+        for _ in 0..MAX_PASSES {
+            self.render_dirty(&mut passes);
+            self.settle_focus();
+            self.take_writes();
+            if !self.tree.has_dirty() {
+                break;
+            }
+        }
+    }
+
+    fn render_dirty(&mut self, passes: &mut HashMap<NodeId, u32>) {
         loop {
             self.take_writes();
             let Some(id) = self.tree.take_dirty() else {
@@ -244,9 +273,12 @@ impl Kernel {
                 let mut cx = Cx::new(path, self.store, id, self.now, provided);
                 let element = component.render(&mut cx, props.as_any());
                 let reads = cx.take_reads();
+                let watches_focus = cx.watches_focus();
                 cx.finish();
                 self.tree.set_reads(id, reads);
-                self.tree.node_mut(id).renders += 1;
+                let node = self.tree.node_mut(id);
+                node.renders += 1;
+                node.watches_focus = watches_focus;
                 element
             };
             // Posts this render didn't take are dropped.

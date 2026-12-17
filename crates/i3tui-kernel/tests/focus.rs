@@ -1,0 +1,558 @@
+//! Events, callbacks, focus and Tab order.
+
+// A component gets its props by reference whatever their size.
+#![allow(clippy::trivially_copy_pass_by_ref)]
+
+use std::cell::{Cell, RefCell};
+
+use i3tui_kernel::testing::TestApp;
+use i3tui_kernel::{
+    Children, Cx, Element, Event, Handled, Kernel, KeyCode, KeyEvent, Layout, Limits, Mods,
+    MouseEvent, MouseKind, Size, Stack, State, Text, Viewport, component,
+};
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+
+thread_local! {
+    static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static SHOWN: Cell<Option<State<u8>>> = const { Cell::new(None) };
+}
+
+fn log(line: impl Into<String>) {
+    LOG.with(|log| log.borrow_mut().push(line.into()));
+}
+
+fn take_log() -> Vec<String> {
+    LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
+}
+
+fn shown() -> State<u8> {
+    SHOWN
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("the component rendered"))
+}
+
+/// Children one under another, each as tall as it measures.
+struct Rows;
+
+impl Layout for Rows {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let mut height = 0u16;
+        for i in 0..children.len() {
+            height = height.saturating_add(children.measure(i, limits).height);
+        }
+        Size {
+            width: limits.max.width,
+            height,
+        }
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let mut y = area.y;
+        for i in 0..children.len() {
+            let limits = Limits {
+                min: Size::default(),
+                max: Size {
+                    width: area.width,
+                    height: area.bottom().saturating_sub(y),
+                },
+            };
+            let height = children.measure(i, limits).height;
+            out.push(Rect::new(area.x, y, area.width, height));
+            y = y.saturating_add(height);
+        }
+    }
+}
+
+fn rows(children: impl IntoIterator<Item = Element>) -> Element {
+    let mut stack = Stack::new();
+    for child in children {
+        stack = stack.child(child);
+    }
+    Element::from(stack).layout(Rows)
+}
+
+/// A focusable line of text keyed by its name.
+fn item(name: &str) -> Element {
+    Element::from(Text::new(name)).key(name).focusable(true)
+}
+
+fn center(t: &TestApp, path: &str) -> (u16, u16) {
+    let rect = t.rect(path);
+    (rect.x + rect.width / 2, rect.y + rect.height / 2)
+}
+
+fn focused(t: &TestApp) -> String {
+    t.focused().unwrap_or_else(|| "nothing".to_owned())
+}
+
+#[test]
+fn tab_and_back_tab_visit_focusables_in_tree_order_and_reverse() {
+    let mut t = TestApp::new(rows([
+        item("a"),
+        Text::new("plain").into(),
+        rows([item("b"), item("x").hidden(true), item("c")]).key("group"),
+        item("d"),
+    ]))
+    .size(20, 6);
+    assert_eq!(t.focused(), None);
+
+    let mut forward = Vec::new();
+    for _ in 0..5 {
+        t.press(KeyCode::Tab);
+        forward.push(focused(&t));
+    }
+    assert_eq!(
+        forward,
+        [
+            "root/Stack/Text#a",
+            "root/Stack/Stack#group/Text#b",
+            "root/Stack/Stack#group/Text#c",
+            "root/Stack/Text#d",
+            "root/Stack/Text#a",
+        ]
+    );
+
+    let mut back = Vec::new();
+    for _ in 0..4 {
+        t.press(KeyCode::BackTab);
+        back.push(focused(&t));
+    }
+    assert_eq!(
+        back,
+        [
+            "root/Stack/Text#d",
+            "root/Stack/Stack#group/Text#c",
+            "root/Stack/Stack#group/Text#b",
+            "root/Stack/Text#a",
+        ]
+    );
+
+    // Shift+Tab reads the same as BackTab.
+    t.press_with(KeyCode::Tab, Mods::SHIFT);
+    assert_eq!(focused(&t), "root/Stack/Text#d");
+}
+
+#[test]
+fn click_and_tab_reach_the_same_container() {
+    let mut t = TestApp::new(rows([
+        item("a"),
+        Text::new("plain").into(),
+        rows([item("b"), item("c")]).key("group"),
+        // A focusable component: its text is under the pointer, the
+        // component is what takes focus.
+        component(label, "d").key("d").focusable(true),
+    ]))
+    .size(20, 6);
+
+    let mut by_tab = Vec::new();
+    for _ in 0..4 {
+        t.press(KeyCode::Tab);
+        by_tab.push(focused(&t));
+    }
+    assert_eq!(
+        by_tab.last().map(String::as_str),
+        Some("root/Stack/label#d")
+    );
+
+    // Clicked in reverse, so each click moves focus.
+    for path in by_tab.iter().rev() {
+        let (x, y) = center(&t, path);
+        t.click(x, y);
+        assert_eq!(&focused(&t), path, "clicked at ({x}, {y})");
+    }
+}
+
+#[test]
+fn a_button_down_on_the_topmost_container_focuses_it() {
+    let mut t = TestApp::new(
+        Stack::new()
+            .child(item("under"))
+            .child(Stack::new().child(item("over")))
+            .into(),
+    )
+    .size(10, 1);
+    let view = t.view();
+    let up = Event::Mouse(MouseEvent::new(MouseKind::Up, 2, 0));
+    t.with(|kernel| kernel.event(view, up));
+    assert_eq!(t.focused(), None, "only a button going down focuses");
+
+    let down = Event::Mouse(MouseEvent::new(MouseKind::Down, 2, 0));
+    t.with(|kernel| kernel.event(view, down));
+    assert_eq!(focused(&t), "root/Stack/Stack/Text#over");
+}
+
+fn label(_cx: &mut Cx, name: &&'static str) -> Element {
+    Text::new(*name).into()
+}
+
+/// A focusable line that logs the keys it gets and handles `handles`.
+fn logs_keys(name: &'static str, handles: char, element: Element) -> Element {
+    element.on_key(move |key| {
+        let KeyCode::Char(c) = key.code else {
+            return Handled::No;
+        };
+        log(format!("{name}:{c}"));
+        if c == handles {
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[test]
+fn a_key_bubbles_until_handled() {
+    let mut t = TestApp::new(logs_keys(
+        "outer",
+        'q',
+        Stack::new()
+            .child(logs_keys(
+                "list",
+                'x',
+                rows([
+                    logs_keys("a", 'i', item("a")),
+                    logs_keys("b", 'i', item("b")),
+                ]),
+            ))
+            .into(),
+    ))
+    .size(10, 3);
+    t.press(KeyCode::Tab);
+    take_log();
+
+    t.press(KeyCode::Char('i'));
+    assert_eq!(take_log(), ["a:i"]);
+    t.press(KeyCode::Char('x'));
+    assert_eq!(take_log(), ["a:x", "list:x"]);
+    t.press(KeyCode::Char('q'));
+    assert_eq!(take_log(), ["a:q", "list:q", "outer:q"]);
+    t.press(KeyCode::Char('z'));
+    assert_eq!(take_log(), ["a:z", "list:z", "outer:z"]);
+
+    // A Tab nobody handles moves focus.
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), "root/Stack/Stack/Text#b");
+}
+
+fn counter(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    Element::from(Text::new(format!("n={}", n.get())))
+        .focusable(true)
+        .on_key(move |key| {
+            if key.code == KeyCode::Enter {
+                n.update(|n| *n += 1);
+                Handled::Yes
+            } else {
+                Handled::No
+            }
+        })
+}
+
+#[test]
+fn a_callback_writes_state_and_the_next_frame_shows_it() {
+    let mut t = TestApp::new(component(counter, ())).size(10, 1);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    assert_eq!(t.screen(), "n=1");
+    // The newest closure gets the key, its state still the same.
+    t.press(KeyCode::Enter);
+    assert_eq!(t.screen(), "n=2");
+}
+
+#[test]
+fn a_focus_scope_keeps_tab_and_clicks_inside() {
+    let mut t = TestApp::new(rows([
+        item("a").on_click(|_| {
+            log("a clicked");
+            Handled::Yes
+        }),
+        rows([item("m1"), item("m2")]).key("modal").focus_scope(),
+        item("b"),
+    ]))
+    .size(10, 4);
+
+    let (x, y) = center(&t, "root/Stack/Stack#modal/Text#m1");
+    t.click(x, y);
+    assert_eq!(focused(&t), "root/Stack/Stack#modal/Text#m1");
+
+    let mut visited = Vec::new();
+    for _ in 0..3 {
+        t.press(KeyCode::Tab);
+        visited.push(focused(&t));
+    }
+    assert_eq!(
+        visited,
+        [
+            "root/Stack/Stack#modal/Text#m2",
+            "root/Stack/Stack#modal/Text#m1",
+            "root/Stack/Stack#modal/Text#m2",
+        ]
+    );
+    t.press(KeyCode::BackTab);
+    assert_eq!(focused(&t), "root/Stack/Stack#modal/Text#m1");
+
+    // Outside the scope: focus stays and nothing there hears the click.
+    let (x, y) = center(&t, "root/Stack/Text#a");
+    t.click(x, y);
+    assert_eq!(focused(&t), "root/Stack/Stack#modal/Text#m1");
+    assert_eq!(take_log(), Vec::<String>::new());
+}
+
+/// Items `a`, a group of `b1` to `b3`, and `c`. Each bit of the state
+/// that's clear unmounts one: a, b1, b2, b3, c from the low bit up.
+fn list(cx: &mut Cx, _: &()) -> Element {
+    let shown_bits = cx.use_state(|| 0b1_1111u8);
+    SHOWN.with(|s| s.set(Some(shown_bits)));
+    let bits = shown_bits.get();
+    let on = |bit: u8| bits & (1 << bit) != 0;
+    let group = ["b1", "b2", "b3"]
+        .into_iter()
+        .zip(1..)
+        .filter(|(_, bit)| on(*bit))
+        .map(|(name, _)| item(name));
+    let mut top = Vec::new();
+    if on(0) {
+        top.push(item("a"));
+    }
+    top.push(rows(group).key("group"));
+    if on(4) {
+        top.push(item("c"));
+    }
+    rows(top)
+}
+
+#[test]
+fn unmounting_the_focused_container_moves_focus_to_a_sibling() {
+    let mut t = TestApp::new(component(list, ())).size(10, 5);
+    let (x, y) = center(&t, "root/list/Stack/Stack#group/Text#b3");
+    t.click(x, y);
+    let mut steps = Vec::new();
+    // b3, b2, b1, a, then c.
+    for bits in [0b1_0111, 0b1_0011, 0b1_0001, 0b1_0000, 0] {
+        shown().set(bits);
+        t.frame();
+        steps.push(focused(&t));
+    }
+    assert_eq!(
+        steps,
+        [
+            // The previous sibling, not the first one.
+            "root/list/Stack/Stack#group/Text#b2",
+            "root/list/Stack/Stack#group/Text#b1",
+            // None left in the group, so up a level: the group's
+            // previous sibling.
+            "root/list/Stack/Text#a",
+            // No previous sibling with a focusable: the next one.
+            "root/list/Stack/Text#c",
+            // Nothing left to focus.
+            "nothing",
+        ]
+    );
+}
+
+fn hides(cx: &mut Cx, _: &()) -> Element {
+    let hidden = cx.use_state(|| 0u8);
+    SHOWN.with(|s| s.set(Some(hidden)));
+    rows([item("a"), item("b").hidden(hidden.get() == 1), item("c")])
+}
+
+#[test]
+fn a_hidden_focused_container_hands_focus_over_and_gets_it_back() {
+    let mut t = TestApp::new(component(hides, ())).size(10, 3);
+    let b = "root/hides/Stack/Text#b";
+    let (x, y) = center(&t, b);
+    t.click(x, y);
+    assert_eq!(focused(&t), b);
+
+    shown().set(1);
+    t.frame();
+    assert_eq!(focused(&t), "root/hides/Stack/Text#a");
+    shown().set(0);
+    t.frame();
+    assert_eq!(focused(&t), b, "shown again, it gets focus back");
+
+    // Once the user moves focus, it stays where they put it.
+    shown().set(1);
+    t.frame();
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), "root/hides/Stack/Text#c");
+    shown().set(0);
+    t.frame();
+    assert_eq!(focused(&t), "root/hides/Stack/Text#c");
+}
+
+#[test]
+fn repeated_keys_coalesce_into_one_event_with_a_count() {
+    let root = Element::from(Text::new("here"))
+        .on_key(|key| {
+            log(format!("{:?} x{}", key.code, key.repeat));
+            Handled::Yes
+        })
+        .on_click(|mouse| {
+            log(format!(
+                "{:?} at {},{} x{}",
+                mouse.kind, mouse.x, mouse.y, mouse.repeat
+            ));
+            Handled::Yes
+        });
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(
+        root,
+        Viewport {
+            width: 10,
+            height: 2,
+        },
+    );
+    let mut buf = Buffer::empty(Rect::new(0, 0, 10, 2));
+    kernel.frame(view, &mut buf);
+
+    let key = |c| Event::Key(KeyEvent::new(KeyCode::Char(c), Mods::NONE));
+    let scroll = |x, y| Event::Mouse(MouseEvent::new(MouseKind::ScrollDown, x, y));
+    kernel.events(
+        view,
+        [
+            key('j'),
+            key('j'),
+            key('j'),
+            Event::Key(KeyEvent::new(KeyCode::Char('j'), Mods::CTRL)),
+            key('j'),
+            scroll(1, 1),
+            scroll(1, 1),
+            scroll(2, 1),
+        ],
+    );
+    assert_eq!(
+        take_log(),
+        [
+            "Char('j') x3",
+            "Char('j') x1",
+            "Char('j') x1",
+            "ScrollDown at 1,1 x2",
+            "ScrollDown at 2,1 x1",
+        ]
+    );
+
+    // One at a time, nothing merges.
+    kernel.event(view, key('k'));
+    kernel.event(view, key('k'));
+    assert_eq!(take_log(), ["Char('k') x1", "Char('k') x1"]);
+}
+
+#[test]
+fn a_click_outside_every_focusable_keeps_focus() {
+    let mut t = TestApp::new(
+        rows([
+            item("a"),
+            Element::from(Text::new("plain")).on_click(|mouse| {
+                if mouse.kind == MouseKind::Down {
+                    log("plain");
+                }
+                Handled::No
+            }),
+            item("b"),
+        ])
+        .on_click(|mouse| {
+            if mouse.kind == MouseKind::Down {
+                log("rows");
+            }
+            Handled::Yes
+        }),
+    )
+    .size(10, 5);
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), "root/Stack/Text#a");
+
+    let (x, y) = center(&t, "root/Stack/Text");
+    t.click(x, y);
+    assert_eq!(focused(&t), "root/Stack/Text#a");
+    assert_eq!(take_log(), ["plain", "rows"]);
+
+    // Below every row: the rows container is still under the pointer.
+    t.click(3, 4);
+    assert_eq!(focused(&t), "root/Stack/Text#a");
+    assert_eq!(take_log(), ["rows"]);
+}
+
+/// Shows `[name]` while it has focus. `wants` asks for focus on mount.
+fn field(cx: &mut Cx, props: &(&'static str, bool)) -> Element {
+    let (name, wants) = *props;
+    let focus = cx.use_focus();
+    let first = cx.use_state(|| true);
+    if wants && first.get() {
+        first.set(false);
+        focus.request();
+    }
+    let text = if focus.has() {
+        format!("[{name}]")
+    } else {
+        name.to_owned()
+    };
+    Text::new(text).into()
+}
+
+#[test]
+fn use_focus_says_who_has_focus_and_asks_for_it() {
+    let mut t = TestApp::new(rows([
+        component(field, ("a", false)).key("a").focusable(true),
+        component(field, ("b", true)).key("b").focusable(true),
+    ]))
+    .size(10, 2);
+    assert_eq!(focused(&t), "root/Stack/field#b");
+    assert_eq!(t.screen(), "a\n[b]");
+
+    t.press(KeyCode::Tab);
+    assert_eq!(t.screen(), "[a]\nb");
+}
+
+#[test]
+fn a_request_focuses_the_first_focusable_inside() {
+    let t = TestApp::new(rows([item("a"), component(asks, ()).key("asks")])).size(10, 3);
+    assert_eq!(focused(&t), "root/Stack/asks#asks/Stack/Text#y");
+    assert_eq!(t.screen(), "a\n*\ny");
+}
+
+/// Asks for focus once. It isn't focusable itself, the second line is.
+fn asks(cx: &mut Cx, _: &()) -> Element {
+    let focus = cx.use_focus();
+    let first = cx.use_state(|| true);
+    if first.get() {
+        first.set(false);
+        focus.request();
+    }
+    rows([
+        Text::new(if focus.has() { "*" } else { "-" }).into(),
+        item("y"),
+    ])
+}
+
+#[test]
+fn typed_text_and_scrolls_reach_the_callbacks() {
+    let mut t = TestApp::new(
+        Element::from(Text::new("here"))
+            .on_key(|key| {
+                if let KeyCode::Char(c) = key.code {
+                    log(format!("{c} x{}", key.repeat));
+                }
+                Handled::Yes
+            })
+            .on_click(|mouse| {
+                log(format!("{:?} at {},{}", mouse.kind, mouse.x, mouse.y));
+                Handled::Yes
+            }),
+    )
+    .size(6, 2);
+    t.type_text("hii");
+    t.scroll(1, 1, true);
+    t.scroll(2, 0, false);
+    assert_eq!(
+        take_log(),
+        [
+            "h x1",
+            "i x1",
+            "i x1",
+            "ScrollDown at 1,1",
+            "ScrollUp at 2,0"
+        ]
+    );
+}

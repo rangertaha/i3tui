@@ -7,6 +7,7 @@ use ratatui_core::layout::Rect;
 use unicode_width::UnicodeWidthStr;
 
 use crate::element::Element;
+use crate::event::{Event, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
 use crate::kernel::{Kernel, ViewId, Viewport};
 
 /// How many frames [`TestApp::settle`] draws before it gives up.
@@ -79,6 +80,74 @@ impl TestApp {
             !self.kernel.needs_frame(),
             "did not settle in {SETTLE_ROUNDS} rounds"
         );
+    }
+
+    /// Presses `code` and draws a frame.
+    pub fn press(&mut self, code: KeyCode) {
+        self.press_with(code, Mods::NONE);
+    }
+
+    /// Presses `code` with `mods` held and draws a frame.
+    pub fn press_with(&mut self, code: KeyCode, mods: Mods) {
+        self.send(Event::Key(KeyEvent::new(code, mods)));
+    }
+
+    /// Types `text` a character at a time, no modifiers, then draws a
+    /// frame. Each is its own event, none merge.
+    pub fn type_text(&mut self, text: &str) {
+        for c in text.chars() {
+            let key = KeyEvent::new(KeyCode::Char(c), Mods::NONE);
+            self.kernel.event(self.view, Event::Key(key));
+        }
+        self.frame();
+    }
+
+    /// Clicks at `(x, y)`, a button down then up, and draws a frame.
+    pub fn click(&mut self, x: u16, y: u16) {
+        for kind in [MouseKind::Down, MouseKind::Up] {
+            let mouse = MouseEvent::new(kind, x, y);
+            self.kernel.event(self.view, Event::Mouse(mouse));
+        }
+        self.frame();
+    }
+
+    /// Rolls the wheel one step at `(x, y)`, down or up, and draws a frame.
+    pub fn scroll(&mut self, x: u16, y: u16, down: bool) {
+        let kind = if down {
+            MouseKind::ScrollDown
+        } else {
+            MouseKind::ScrollUp
+        };
+        self.send(Event::Mouse(MouseEvent::new(kind, x, y)));
+    }
+
+    /// The path of the focused container, `None` when nothing has focus.
+    #[must_use]
+    pub fn focused(&self) -> Option<String> {
+        self.kernel.focused(self.view).map(str::to_owned)
+    }
+
+    /// Where the container at `path` was last laid out.
+    ///
+    /// # Panics
+    ///
+    /// When there's no container at `path`.
+    #[must_use]
+    pub fn rect(&self, path: &str) -> Rect {
+        self.kernel
+            .rect(path)
+            .unwrap_or_else(|| panic!("no container at {path}"))
+    }
+
+    fn send(&mut self, event: Event) {
+        self.kernel.event(self.view, event);
+        self.frame();
+    }
+
+    /// The view this app draws, for events sent through [`TestApp::with`].
+    #[must_use]
+    pub fn view(&self) -> ViewId {
+        self.view
     }
 
     /// Runs `f` on the kernel, for what `TestApp` doesn't wrap.

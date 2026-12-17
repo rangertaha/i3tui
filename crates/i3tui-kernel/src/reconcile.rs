@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use crate::context::type_of;
-use crate::element::{AnyProps, Attrs, Element, ElementKind, Key};
+use crate::element::{AnyProps, Element, ElementKind, Key};
 use crate::layout::LayoutRef;
 use crate::tree::{Node, NodeId, NodeKind, Tree};
 
@@ -62,8 +62,12 @@ impl Tree {
         }
         // A child added, removed or moved changes how the parent is laid out.
         let moved = children != old;
+        let mut before = None;
         for id in old {
-            if !kept.contains(&id) {
+            if kept.contains(&id) {
+                before = Some(id);
+            } else {
+                self.mark_gone(id, before);
                 self.remove(id);
             }
         }
@@ -99,8 +103,9 @@ impl Tree {
 
     /// Gives a kept node its new element. A component renders again only
     /// when its props changed, or it's dirty already.
-    fn update(&mut self, id: NodeId, element: Element, segment: Rc<str>, path: Rc<str>) {
+    fn update(&mut self, id: NodeId, mut element: Element, segment: Rc<str>, path: Rc<str>) {
         self.set_path(id, segment, path);
+        self.node_mut(id).set_input(&mut element.attrs);
         let mut changed = false;
         let layout = match element.kind {
             ElementKind::Component { props, .. } => {
@@ -163,11 +168,8 @@ impl Tree {
         path: Rc<str>,
     ) -> NodeId {
         let depth = self.node(parent).depth.saturating_add(1);
-        let Attrs {
-            hidden,
-            hints,
-            layout,
-        } = element.attrs;
+        let mut attrs = element.attrs;
+        let layout = attrs.layout.take();
         let (kind, layout, provides, children) = match element.kind {
             ElementKind::Component { component, props } => (
                 NodeKind::Component { component, props },
@@ -192,8 +194,9 @@ impl Tree {
         let is_component = matches!(kind, NodeKind::Component { .. });
         let mut node = Node::new(kind, element.key, layout, segment, path, depth);
         node.parent = Some(parent);
-        node.hidden = hidden;
-        node.hints = hints;
+        node.set_input(&mut attrs);
+        node.hidden = attrs.hidden;
+        node.hints = attrs.hints;
         node.provides = provides;
         let id = self.insert(node);
         // A component renders on the next frame, not now: mounting a view

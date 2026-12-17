@@ -1,0 +1,436 @@
+//! Input events and the callbacks that handle them. The kernel has its
+//! own types so it never depends on a terminal library, the runner
+//! converts.
+
+use std::ops::{BitOr, BitOrAssign};
+use std::rc::Rc;
+
+use crate::element::Element;
+use crate::kernel::{Kernel, ViewId, Viewport};
+use crate::tree::{Node, NodeId, Tree};
+
+/// What the runner hands the kernel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// A key pressed.
+    Key(KeyEvent),
+    /// A click, scroll, drag or move.
+    Mouse(MouseEvent),
+    /// Text pasted in one go.
+    Paste(String),
+    /// The terminal changed size.
+    Resize(Viewport),
+    /// The terminal window got focus.
+    FocusGained,
+    /// The terminal window lost focus.
+    FocusLost,
+}
+
+/// Modifier keys held down, combined with `|`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Mods(pub u8);
+
+impl Mods {
+    /// No modifier.
+    pub const NONE: Self = Self(0);
+    /// Shift.
+    pub const SHIFT: Self = Self(1);
+    /// Control.
+    pub const CTRL: Self = Self(1 << 1);
+    /// Alt, or Option on a Mac.
+    pub const ALT: Self = Self(1 << 2);
+    /// Super, the Windows or Command key.
+    pub const SUPER: Self = Self(1 << 3);
+
+    /// Whether every modifier in `other` is held.
+    #[must_use]
+    pub fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    /// Whether none is held.
+    #[must_use]
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl BitOr for Mods {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+impl BitOrAssign for Mods {
+    fn bitor_assign(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+}
+
+/// A key on the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum KeyCode {
+    /// A character, `Char('a')` or `Char('A')`.
+    Char(char),
+    /// Enter or Return.
+    Enter,
+    /// Escape.
+    Esc,
+    /// Tab.
+    Tab,
+    /// Shift+Tab, as most terminals send it.
+    BackTab,
+    /// Backspace.
+    Backspace,
+    /// Delete.
+    Delete,
+    /// Arrow up.
+    Up,
+    /// Arrow down.
+    Down,
+    /// Arrow left.
+    Left,
+    /// Arrow right.
+    Right,
+    /// Home.
+    Home,
+    /// End.
+    End,
+    /// Page up.
+    PageUp,
+    /// Page down.
+    PageDown,
+    /// A function key, `F(1)` for F1.
+    F(u8),
+}
+
+/// A key press.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct KeyEvent {
+    /// The key.
+    pub code: KeyCode,
+    /// Modifiers held with it.
+    pub mods: Mods,
+    /// How many presses this stands for. Held keys that arrive faster
+    /// than frames are drawn come as one event, so a handler that moves
+    /// a cursor moves it this many times.
+    pub repeat: u16,
+}
+
+impl KeyEvent {
+    /// One press of `code` with `mods`.
+    #[must_use]
+    pub fn new(code: KeyCode, mods: Mods) -> Self {
+        Self {
+            code,
+            mods,
+            repeat: 1,
+        }
+    }
+}
+
+impl From<KeyCode> for KeyEvent {
+    fn from(code: KeyCode) -> Self {
+        Self::new(code, Mods::NONE)
+    }
+}
+
+/// What the mouse did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MouseKind {
+    /// A button went down, a click.
+    Down,
+    /// A button came up.
+    Up,
+    /// Moved with a button down.
+    Drag,
+    /// The wheel rolled up.
+    ScrollUp,
+    /// The wheel rolled down.
+    ScrollDown,
+    /// Moved with no button down.
+    Move,
+}
+
+/// A mouse event at a cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MouseEvent {
+    /// What happened.
+    pub kind: MouseKind,
+    /// Column, from 0.
+    pub x: u16,
+    /// Row, from 0.
+    pub y: u16,
+    /// Modifiers held with it.
+    pub mods: Mods,
+    /// How many scroll steps this stands for, 1 for anything else.
+    pub repeat: u16,
+}
+
+impl MouseEvent {
+    /// One `kind` at `(x, y)` with no modifier.
+    #[must_use]
+    pub fn new(kind: MouseKind, x: u16, y: u16) -> Self {
+        Self {
+            kind,
+            x,
+            y,
+            mods: Mods::NONE,
+            repeat: 1,
+        }
+    }
+}
+
+/// What a callback says about an event: `Yes` stops it, `No` lets it go
+/// on to the parent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Handled {
+    /// Handled, it goes no further.
+    Yes,
+    /// Not handled, the parent gets it next.
+    No,
+}
+
+/// A callback for events of type `E`, kept on a node.
+pub(crate) type Handler<E> = Rc<dyn Fn(&E) -> Handled>;
+
+impl Element {
+    /// Runs `f` on keys while focus is on this container or under it.
+    /// `Handled::No` passes the key to the parent.
+    #[must_use]
+    pub fn on_key(mut self, f: impl Fn(&KeyEvent) -> Handled + 'static) -> Self {
+        self.attrs.on_key = Some(Rc::new(f));
+        self
+    }
+
+    /// Runs `f` on mouse events over this container or under it: clicks,
+    /// and scrolls, drags and moves too, `kind` tells them apart.
+    /// `Handled::No` passes the event to the parent.
+    #[must_use]
+    pub fn on_click(mut self, f: impl Fn(&MouseEvent) -> Handled + 'static) -> Self {
+        self.attrs.on_click = Some(Rc::new(f));
+        self
+    }
+}
+
+impl Tree {
+    /// The handlers `pick` finds on `from` and each of its ancestors,
+    /// nearest first. Taken out before any runs, so a handler is free to
+    /// do anything.
+    pub(crate) fn handlers<E: ?Sized>(
+        &self,
+        from: NodeId,
+        pick: impl Fn(&Node) -> Option<&Handler<E>>,
+    ) -> Vec<Handler<E>> {
+        let mut found = Vec::new();
+        let mut at = Some(from);
+        while let Some(id) = at {
+            let Some(node) = self.get(id) else {
+                break;
+            };
+            found.extend(pick(node).map(Rc::clone));
+            at = node.parent;
+        }
+        found
+    }
+}
+
+/// Runs `handlers` in order until one handles `event`.
+pub(crate) fn bubble<E: ?Sized>(handlers: &[Handler<E>], event: &E) -> Handled {
+    for handler in handlers {
+        if handler(event) == Handled::Yes {
+            return Handled::Yes;
+        }
+    }
+    Handled::No
+}
+
+/// Adds `next` into `into` when they're the same key, or a scroll the
+/// same way at the same cell. Says whether it did.
+fn merge(into: &mut Event, next: &Event) -> bool {
+    match (into, next) {
+        (Event::Key(a), Event::Key(b)) if a.code == b.code && a.mods == b.mods => {
+            a.repeat = a.repeat.saturating_add(b.repeat);
+            true
+        }
+        (Event::Mouse(a), Event::Mouse(b))
+            if matches!(a.kind, MouseKind::ScrollUp | MouseKind::ScrollDown)
+                && (a.kind, a.x, a.y, a.mods) == (b.kind, b.x, b.y, b.mods) =>
+        {
+            a.repeat = a.repeat.saturating_add(b.repeat);
+            true
+        }
+        _ => false,
+    }
+}
+
+impl Kernel {
+    /// Handles one event in `view`. A key goes to the focused container
+    /// and up its ancestors, a mouse event to the container under the
+    /// pointer and up. What callbacks change shows on the next frame.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the runner hands each event over, it has no use for it after"
+    )]
+    pub fn event(&mut self, view: ViewId, event: Event) {
+        match event {
+            Event::Key(key) => self.key(view, &key),
+            Event::Mouse(mouse) => self.mouse(view, mouse),
+            Event::Resize(viewport) => self.resize(view, viewport),
+            // Nothing takes these yet.
+            Event::Paste(_) | Event::FocusGained | Event::FocusLost => {}
+        }
+        // A callback may have asked for focus.
+        self.take_focus_requests();
+    }
+
+    /// Handles `events` in order, as one batch read before a frame.
+    /// Repeats of the same key, and scrolls the same way at the same
+    /// cell, merge into one event with their count in `repeat`.
+    pub fn events(&mut self, view: ViewId, events: impl IntoIterator<Item = Event>) {
+        let mut pending: Option<Event> = None;
+        for event in events {
+            if let Some(held) = &mut pending
+                && merge(held, &event)
+            {
+                continue;
+            }
+            if let Some(held) = pending.replace(event) {
+                self.event(view, held);
+            }
+        }
+        if let Some(held) = pending {
+            self.event(view, held);
+        }
+    }
+
+    /// Runs the keymaps modules gave, in order, on a key no container
+    /// handled.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "modules can't register keymaps yet")
+    )]
+    pub(crate) fn add_fallback(&mut self, f: impl Fn(&KeyEvent) -> Handled + 'static) {
+        self.fallbacks.push(Rc::new(f));
+    }
+
+    fn key(&mut self, view: ViewId, key: &KeyEvent) {
+        let Some(from) = self.key_target(view) else {
+            return;
+        };
+        let handlers = self.tree.handlers(from, |node| node.on_key.as_ref());
+        if bubble(&handlers, key) == Handled::Yes {
+            return;
+        }
+        let back =
+            key.code == KeyCode::BackTab || (key.code == KeyCode::Tab && key.mods == Mods::SHIFT);
+        if back || (key.code == KeyCode::Tab && key.mods.is_empty()) {
+            for _ in 0..key.repeat {
+                self.tab(view, !back);
+            }
+            return;
+        }
+        let fallbacks = self.fallbacks.clone();
+        bubble(&fallbacks, key);
+    }
+
+    fn mouse(&mut self, view: ViewId, mouse: MouseEvent) {
+        let Some(root) = self.views.get(view).map(|view| view.root) else {
+            return;
+        };
+        let Some(hit) = self.tree.hit(root, mouse.x, mouse.y) else {
+            return;
+        };
+        let scope = self.scope(view);
+        // A scope keeps clicks inside, a modal's backdrop hears nothing.
+        if !self.tree.within(hit, scope) {
+            return;
+        }
+        if mouse.kind == MouseKind::Down
+            && let Some(target) = self.tree.focusable_at(hit)
+            && self.tree.within(target, scope)
+        {
+            self.set_focus(view, Some(target), true);
+        }
+        let handlers = self.tree.handlers(hit, |node| node.on_click.as_ref());
+        bubble(&handlers, &mouse);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use ratatui_core::buffer::Buffer;
+    use ratatui_core::layout::Rect;
+
+    use super::{Event, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind, merge};
+    use crate::{Kernel, Text, Viewport};
+
+    #[test]
+    fn only_the_same_key_or_scroll_merges() {
+        let mut key = Event::Key(KeyEvent::from(KeyCode::Up));
+        assert!(merge(&mut key, &Event::Key(KeyEvent::from(KeyCode::Up))));
+        assert!(!merge(&mut key, &Event::Key(KeyEvent::from(KeyCode::Down))));
+        assert!(!merge(
+            &mut key,
+            &Event::Key(KeyEvent::new(KeyCode::Up, Mods::SHIFT))
+        ));
+        assert_eq!(
+            key,
+            Event::Key(KeyEvent {
+                repeat: 2,
+                ..KeyEvent::from(KeyCode::Up)
+            })
+        );
+
+        let mut click = Event::Mouse(MouseEvent::new(MouseKind::Down, 1, 1));
+        let again = click.clone();
+        assert!(!merge(&mut click, &again));
+        let mut scroll = Event::Mouse(MouseEvent::new(MouseKind::ScrollUp, 1, 1));
+        let again = scroll.clone();
+        assert!(merge(&mut scroll, &again));
+        assert!(!merge(
+            &mut scroll,
+            &Event::Mouse(MouseEvent::new(MouseKind::ScrollDown, 1, 1))
+        ));
+    }
+
+    #[test]
+    fn mods_combine_and_contain() {
+        let both = Mods::CTRL | Mods::SHIFT;
+        assert!(both.contains(Mods::CTRL));
+        assert!(!both.contains(Mods::ALT));
+        assert!(Mods::NONE.is_empty());
+    }
+
+    #[test]
+    fn a_key_nothing_handles_reaches_the_fallbacks_in_order() {
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let mut kernel = Kernel::new();
+        let view = kernel.add_view(
+            Text::new("x").into(),
+            Viewport {
+                width: 4,
+                height: 1,
+            },
+        );
+        kernel.frame(view, &mut Buffer::empty(Rect::new(0, 0, 4, 1)));
+        for (name, handles) in [("one", 'a'), ("two", 'b'), ("three", 'b')] {
+            let log = Rc::clone(&log);
+            kernel.add_fallback(move |key| {
+                log.borrow_mut().push(name);
+                if key.code == KeyCode::Char(handles) {
+                    Handled::Yes
+                } else {
+                    Handled::No
+                }
+            });
+        }
+        kernel.event(view, Event::Key(KeyEvent::from(KeyCode::Char('b'))));
+        assert_eq!(*log.borrow(), ["one", "two"]);
+    }
+}

@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use crate::context::{self, Provided};
 use crate::effect::{Cleanup, PendingEffect};
+use crate::focus::Focus;
 use crate::hooks::{
     Dispatch, HookKind, Reducer, Ref, Slot, State, Store, StoreId, Tick, with_store,
 };
@@ -31,6 +32,8 @@ pub struct Cx {
     /// The providers this render read, so the kernel renders it again
     /// when one of them changes.
     reads: Vec<NodeId>,
+    /// Called [`Cx::use_focus`], so moving focus renders it again.
+    watches_focus: bool,
 }
 
 /// What the store holds at a slot, against what a hook asked for.
@@ -56,6 +59,7 @@ impl Cx {
             next: 0,
             provided,
             reads: Vec::new(),
+            watches_focus: false,
         }
     }
 
@@ -70,6 +74,21 @@ impl Cx {
             self.reads.push(by);
         }
         Some(value)
+    }
+
+    /// Whether focus is on this container or under it, and a way to ask
+    /// for it. Once called, focus coming or going renders it again.
+    pub fn use_focus(&mut self) -> Focus {
+        self.watches_focus = true;
+        let node = self.node;
+        let has =
+            with_store(self.store, |store| store.focus_chain.contains(&node)).unwrap_or(false);
+        Focus::new(has, self.store, node)
+    }
+
+    /// Whether this render called [`Cx::use_focus`].
+    pub(crate) fn watches_focus(&self) -> bool {
+        self.watches_focus
     }
 
     /// The providers this render read.

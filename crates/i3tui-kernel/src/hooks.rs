@@ -105,6 +105,10 @@ pub(crate) struct Store {
     pub(crate) posted: SecondaryMap<NodeId, HashMap<TypeId, Box<dyn Any + Send>>>,
     /// Where senders put their posts.
     pub(crate) inbox: Arc<Inbox>,
+    /// Each view's focused node and its ancestors, what `Focus::has` reads.
+    pub(crate) focus_chain: Vec<NodeId>,
+    /// Nodes that asked for focus, applied in order.
+    pub(crate) focus_requests: Vec<NodeId>,
 }
 
 impl Store {

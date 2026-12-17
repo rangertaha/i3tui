@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use crate::component::AnyComponent;
 use crate::draw::AnyDraw;
+use crate::event::{Handler, KeyEvent, MouseEvent};
 use crate::layout::{Layout, LayoutRef};
 
 /// A container's key among its siblings, so it keeps its state when they move.
@@ -70,6 +71,10 @@ pub(crate) struct Attrs {
     pub(crate) hints: Vec<Rc<dyn AnyProps>>,
     /// Over the builder's own, or `Stack` for a component.
     pub(crate) layout: Option<LayoutRef>,
+    pub(crate) on_key: Option<Handler<KeyEvent>>,
+    pub(crate) on_click: Option<Handler<MouseEvent>>,
+    pub(crate) focusable: bool,
+    pub(crate) focus_scope: bool,
 }
 
 #[derive(Clone)]

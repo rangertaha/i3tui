@@ -11,7 +11,8 @@ use slotmap::SlotMap;
 
 use crate::component::AnyComponent;
 use crate::draw::{AnyDraw, DrawCx};
-use crate::element::{AnyProps, Key};
+use crate::element::{AnyProps, Attrs, Key};
+use crate::event::{Handler, KeyEvent, MouseEvent};
 use crate::kernel::Viewport;
 use crate::layout::LayoutRef;
 
@@ -32,6 +33,8 @@ pub(crate) enum NodeKind {
     },
 }
 
+// Independent flags, each read on its own, not states of one thing.
+#[allow(clippy::struct_excessive_bools)]
 pub(crate) struct Node {
     pub(crate) kind: NodeKind,
     pub(crate) key: Option<Key>,
@@ -65,6 +68,14 @@ pub(crate) struct Node {
     pub(crate) depth: u16,
     /// Renders since it was mounted.
     pub(crate) renders: usize,
+    pub(crate) on_key: Option<Handler<KeyEvent>>,
+    pub(crate) on_click: Option<Handler<MouseEvent>>,
+    pub(crate) focusable: bool,
+    /// Keeps Tab and clicks inside it once focus is in it.
+    pub(crate) focus_scope: bool,
+    /// Called `use_focus` in its last render, so it renders again when
+    /// focus comes or goes.
+    pub(crate) watches_focus: bool,
 }
 
 impl Node {
@@ -96,7 +107,21 @@ impl Node {
             path,
             depth,
             renders: 0,
+            on_key: None,
+            on_click: None,
+            focusable: false,
+            focus_scope: false,
+            watches_focus: false,
         }
+    }
+
+    /// Takes the callbacks and focus flags of `attrs`. Callbacks are
+    /// always the newest, so a closure sees what its render saw.
+    pub(crate) fn set_input(&mut self, attrs: &mut Attrs) {
+        self.on_key = attrs.on_key.take();
+        self.on_click = attrs.on_click.take();
+        self.focusable = attrs.focusable;
+        self.focus_scope = attrs.focus_scope;
     }
 }
 
@@ -112,6 +137,9 @@ pub(crate) struct Tree {
     versions: u64,
     /// Rect lists for layouts to fill, reused frame to frame.
     pub(crate) scratch: Vec<Vec<Rect>>,
+    /// Nodes reconciling removed since [`Tree::take_gone`], each with the
+    /// sibling kept just before it, so focus can be handed on.
+    gone: HashMap<NodeId, Option<NodeId>>,
 }
 
 impl Tree {
@@ -121,6 +149,21 @@ impl Tree {
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
         &mut self.nodes[id]
+    }
+
+    /// Node `id`, `None` when it's gone.
+    pub(crate) fn get(&self, id: NodeId) -> Option<&Node> {
+        self.nodes.get(id)
+    }
+
+    /// Records that reconciling removed `id`, just after sibling `kept`.
+    pub(crate) fn mark_gone(&mut self, id: NodeId, kept: Option<NodeId>) {
+        self.gone.insert(id, kept);
+    }
+
+    /// Nodes reconciling removed since the last call.
+    pub(crate) fn take_gone(&mut self) -> HashMap<NodeId, Option<NodeId>> {
+        std::mem::take(&mut self.gone)
     }
 
     /// Node `id`, `None` when it's gone.
