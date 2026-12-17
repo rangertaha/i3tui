@@ -152,6 +152,15 @@ impl Node {
     }
 }
 
+/// What a whole draw of one view shares.
+#[derive(Clone, Copy)]
+pub(crate) struct DrawPass {
+    pub(crate) now: Duration,
+    pub(crate) viewport: Viewport,
+    /// The view's focused node, for [`DrawCx::focused`].
+    pub(crate) focus: Option<NodeId>,
+}
+
 #[derive(Default)]
 pub(crate) struct Tree {
     nodes: SlotMap<NodeId, Node>,
@@ -169,6 +178,8 @@ pub(crate) struct Tree {
     gone: HashMap<NodeId, Option<NodeId>>,
     /// Shared containers by id, each a tree of its own with no parent.
     pub(crate) shared: HashMap<SharedId, Shared>,
+    /// Each holder's shared container, the other way round.
+    pub(crate) holders: HashMap<NodeId, SharedId>,
     /// The number the next shared container gets.
     pub(crate) next_shared: u64,
     /// Dropping shared containers whose last placement went. They're
@@ -221,13 +232,36 @@ impl Tree {
 
     /// Gives node `id` and its ancestors a new version, so each is
     /// arranged again on the next frame.
+    ///
+    /// A shared container's holder has no parent, so from there each of
+    /// its placements is touched, and a layout that sizes a placement by
+    /// what it shows arranges again.
     pub(crate) fn touch(&mut self, id: NodeId) {
         self.versions += 1;
-        let mut at = Some(id);
-        while let Some(id) = at {
-            let node = &mut self.nodes[id];
-            node.version = self.versions;
-            at = node.parent;
+        self.touch_up(vec![id]);
+    }
+
+    /// Gives the nodes in `from` and everything above them the current
+    /// version, through placements. One that has it already is done, so
+    /// a shared container placed in itself stops.
+    pub(crate) fn touch_up(&mut self, mut from: Vec<NodeId>) {
+        while let Some(start) = from.pop() {
+            let mut at = Some(start);
+            while let Some(id) = at {
+                let Some(node) = self.nodes.get_mut(id) else {
+                    break;
+                };
+                if node.version == self.versions {
+                    break;
+                }
+                node.version = self.versions;
+                at = node.parent;
+                if at.is_none()
+                    && let Some(shared) = self.holders.get(&id)
+                {
+                    from.extend(self.shared[shared].mounts.iter().copied());
+                }
+            }
         }
     }
 
@@ -335,7 +369,7 @@ impl Tree {
         if let Some(node) = self.nodes.remove(id) {
             self.removed.push(id);
             if let NodeKind::Mount(shared) = node.kind {
-                self.unplace(shared);
+                self.unplace(shared, id);
             }
             for provider in node.reads {
                 self.forget_reader(provider, id);
@@ -352,13 +386,14 @@ impl Tree {
     ///
     /// A placement lays its shared container out in its rect and draws it
     /// there, so one shared container is drawn once per placement.
-    /// `nesting` counts the placements it's inside.
+    /// `near` is the nearest focusable at or above `id` on the way down,
+    /// through placements, and `nesting` counts the placements it's inside.
     pub(crate) fn draw(
         &mut self,
         id: NodeId,
         buf: &mut Buffer,
-        now: Duration,
-        viewport: Viewport,
+        pass: DrawPass,
+        near: Option<NodeId>,
         nesting: u8,
     ) {
         let node = &self.nodes[id];
@@ -366,14 +401,18 @@ impl Tree {
             return;
         }
         let rect = node.rect;
+        let near = if node.focusable { Some(id) } else { near };
         match &node.kind {
-            NodeKind::Leaf(draw) => draw.draw(rect, buf, &DrawCx::new(now, rect)),
+            NodeKind::Leaf(draw) => {
+                let focused = near.is_some() && near == pass.focus;
+                draw.draw(rect, buf, &DrawCx::new(pass.now, rect, focused));
+            }
             NodeKind::Mount(shared) => {
                 if let Some(holder) = self.holder(*shared)
                     && nesting < crate::shared::MAX_NESTING
                 {
-                    self.layout(holder, rect, viewport);
-                    self.draw(holder, buf, now, viewport, nesting + 1);
+                    self.layout(holder, rect, pass.viewport);
+                    self.draw(holder, buf, pass, near, nesting + 1);
                 }
                 return;
             }
@@ -381,7 +420,7 @@ impl Tree {
         }
         for at in 0..self.nodes[id].children.len() {
             let child = self.nodes[id].children[at];
-            self.draw(child, buf, now, viewport, nesting);
+            self.draw(child, buf, pass, near, nesting);
         }
     }
 }

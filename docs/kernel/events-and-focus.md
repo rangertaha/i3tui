@@ -88,6 +88,8 @@ A container is focusable if it says so (`.focusable(true)`); buttons, inputs, li
 
 `.focus_scope()` keeps Tab inside a subtree, for modals and panes. `cx.use_focus()` tells a component whether it has focus, and lets it ask for focus.
 
+`Focus::has()` is true when focus is there in any view, so use it for structure, like opening an editor row. To draw focus, a leaf reads `DrawCx::focused()`, which is per view: true when the view being drawn has focus on the leaf or on the nearest focusable above it.
+
 A focused container that gets hidden, for example by `.hidden_below(Sm)`, passes focus to its nearest visible sibling. When it shows again, it gets focus back.
 
 ## Input first

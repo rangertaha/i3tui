@@ -29,8 +29,9 @@ pub(crate) struct Shared {
     pub(crate) holder: NodeId,
     /// Spawned with [`Kernel::spawn_dropping`].
     dropping: bool,
-    /// How many `Mount` nodes show it now.
-    placements: usize,
+    /// The `Mount` nodes that show it now, so they're laid out again when
+    /// it changes.
+    pub(crate) mounts: Vec<NodeId>,
 }
 
 /// Places a shared container.
@@ -75,9 +76,10 @@ impl Kernel {
             Shared {
                 holder,
                 dropping,
-                placements: 0,
+                mounts: Vec::new(),
             },
         );
+        self.tree.holders.insert(holder, id);
         // Keyed by its number, so its path is `shared/Name#id`.
         let el = self.wrap_provides(el.key(id.0));
         self.tree.reconcile(holder, vec![el]);
@@ -96,10 +98,13 @@ impl Kernel {
         let Some(shared) = self.tree.shared.remove(&id) else {
             return;
         };
+        self.tree.holders.remove(&shared.holder);
         self.tree.remove(shared.holder);
         self.drop_removed();
-        // Views showing it must draw again, and nothing else says so.
+        // Its placements now show nothing, so what holds them is laid out
+        // again, and every view draws again.
         self.tree.changed();
+        self.tree.touch_up(shared.mounts);
     }
 
     /// Despawns the dropping shared containers that lost their last
@@ -111,7 +116,12 @@ impl Kernel {
                 return;
             }
             for id in orphans {
-                if self.tree.shared.get(&id).is_some_and(|s| s.placements == 0) {
+                if self
+                    .tree
+                    .shared
+                    .get(&id)
+                    .is_some_and(|s| s.mounts.is_empty())
+                {
                     self.despawn_one(id);
                 }
             }
@@ -154,22 +164,22 @@ impl Tree {
 
     /// Whether `id` holds a shared container.
     pub(crate) fn is_holder(&self, id: NodeId) -> bool {
-        self.shared.values().any(|shared| shared.holder == id)
+        self.holders.contains_key(&id)
     }
 
-    /// Counts a new placement of `id`.
-    pub(crate) fn place(&mut self, id: SharedId) {
+    /// Records `mount` as a placement of `id`.
+    pub(crate) fn place(&mut self, id: SharedId, mount: NodeId) {
         if let Some(shared) = self.shared.get_mut(&id) {
-            shared.placements += 1;
+            shared.mounts.push(mount);
         }
     }
 
-    /// Counts a placement of `id` gone. A dropping one left with none
-    /// waits in `orphans`.
-    pub(crate) fn unplace(&mut self, id: SharedId) {
+    /// Forgets `mount` as a placement of `id`. A dropping one left with
+    /// none waits in `orphans`.
+    pub(crate) fn unplace(&mut self, id: SharedId, mount: NodeId) {
         if let Some(shared) = self.shared.get_mut(&id) {
-            shared.placements = shared.placements.saturating_sub(1);
-            if shared.placements == 0 && shared.dropping {
+            shared.mounts.retain(|m| *m != mount);
+            if shared.mounts.is_empty() && shared.dropping {
                 self.orphans.push(id);
             }
         }

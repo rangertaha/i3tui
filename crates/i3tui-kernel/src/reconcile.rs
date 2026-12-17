@@ -196,13 +196,14 @@ impl Tree {
                 provides,
                 Some(children),
             ),
-            ElementKind::Mount(shared) => {
-                self.place(shared);
-                (NodeKind::Mount(shared), LayoutRef::stack(), None, None)
-            }
+            ElementKind::Mount(shared) => (NodeKind::Mount(shared), LayoutRef::stack(), None, None),
             ElementKind::Fragment(_) => unreachable!("fragments are flattened before mounting"),
         };
         let is_component = matches!(kind, NodeKind::Component { .. });
+        let placed = match kind {
+            NodeKind::Mount(shared) => Some(shared),
+            _ => None,
+        };
         let mut node = Node::new(kind, element.key, layout, segment, path, depth);
         node.parent = Some(parent);
         node.set_input(&mut attrs);
@@ -210,6 +211,9 @@ impl Tree {
         node.hints = attrs.hints;
         node.provides = provides;
         let id = self.insert(node);
+        if let Some(shared) = placed {
+            self.place(shared, id);
+        }
         // A component renders on the next frame, not now: mounting a view
         // does no rendering.
         if is_component {

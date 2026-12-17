@@ -613,3 +613,97 @@ fn a_module_after_a_spawn_is_refused() {
         Err(ModuleError::ModuleAfterView("themed"))
     ));
 }
+
+thread_local! {
+    static WORD: Cell<Option<State<&'static str>>> = const { Cell::new(None) };
+}
+
+fn word(cx: &mut Cx, _: &()) -> Element {
+    let word = cx.use_state(|| "abc");
+    WORD.with(|w| w.set(Some(word)));
+    Text::new(word.get()).into()
+}
+
+/// Children side by side, each as wide as it measures.
+struct Cols;
+
+impl Layout for Cols {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let mut x = area.x;
+        for i in 0..children.len() {
+            let limits = Limits {
+                min: Size::default(),
+                max: Size {
+                    width: area.right().saturating_sub(x),
+                    height: area.height,
+                },
+            };
+            let width = children.measure(i, limits).width;
+            out.push(Rect::new(x, area.y, width, area.height));
+            x = x.saturating_add(width);
+        }
+    }
+}
+
+#[test]
+fn a_placement_follows_its_shared_container_s_size() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(component(word, ()));
+    let row =
+        Element::from(Stack::new().child(Mount::of(shared)).child(Text::new("|"))).layout(Cols);
+    let view = kernel.add_view(row, viewport(10, 1));
+    assert_eq!(frame(&mut kernel, view, 10, 1), "abc|");
+    WORD.with(Cell::get)
+        .unwrap_or_else(|| panic!("word rendered"))
+        .set("abcdef");
+    assert_eq!(frame(&mut kernel, view, 10, 1), "abcdef|");
+    WORD.with(Cell::get)
+        .unwrap_or_else(|| panic!("word rendered"))
+        .set("a");
+    assert_eq!(frame(&mut kernel, view, 10, 1), "a|");
+    kernel.despawn(shared);
+    assert_eq!(frame(&mut kernel, view, 10, 1), "|");
+}
+
+/// Draws `[f]` when the view drawing it has focus on it, ` f ` else.
+#[derive(Clone, PartialEq)]
+struct Field;
+
+impl Draw for Field {
+    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+        let shown = if cx.focused() { "[f]" } else { " f " };
+        buf.set_string(area.x, area.y, shown, Style::default());
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.clamp(Size {
+            width: 3,
+            height: 1,
+        })
+    }
+}
+
+/// A focusable stack around the field, so the field is drawn focused
+/// through its nearest focusable.
+fn field(_cx: &mut Cx, _: &()) -> Element {
+    Element::from(Stack::new().child(leaf(Field))).focusable(true)
+}
+
+#[test]
+fn focus_drawn_per_view() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(component(field, ()));
+    let local = || Element::from(Text::new("x")).focusable(true);
+    let a = kernel.add_view(lines([Mount::of(shared), local()]), viewport(4, 2));
+    let b = kernel.add_view(lines([Mount::of(shared), local()]), viewport(4, 2));
+    frame(&mut kernel, a, 4, 2);
+    frame(&mut kernel, b, 4, 2);
+    click(&mut kernel, a, 0, 0);
+    click(&mut kernel, b, 0, 1);
+    assert_eq!(frame(&mut kernel, a, 4, 2), "[f]\nx");
+    assert_eq!(frame(&mut kernel, b, 4, 2), " f\nx");
+}

@@ -18,7 +18,7 @@ use crate::event::{Handler, KeyEvent};
 use crate::hooks::{self, StoreId};
 use crate::module::Modules;
 use crate::sender::Inbox;
-use crate::tree::{NodeId, NodeKind, Tree};
+use crate::tree::{DrawPass, NodeId, NodeKind, Tree};
 pub(crate) use crate::view::{View, ViewId, Viewport};
 
 /// How many times a container may render in one frame. One that sets its
@@ -125,6 +125,11 @@ impl Kernel {
         )
         .intersection(buf.area);
         let (root, viewport) = (view.root, view.viewport);
+        let pass = DrawPass {
+            now: self.now,
+            viewport,
+            focus: view.focus.node,
+        };
         self.tree.layout(root, area, viewport);
         // Leaves draw only their own cells, so clear the view first or a
         // removed leaf's text would stay.
@@ -135,7 +140,7 @@ impl Kernel {
                 }
             }
         }
-        self.tree.draw(root, buf, self.now, viewport, 0);
+        self.tree.draw(root, buf, pass, None, 0);
     }
 
     /// Whether something changed since the last frame: state, a post, a

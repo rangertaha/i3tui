@@ -27,8 +27,12 @@ impl Focus {
         Self { has, store, node }
     }
 
-    /// Whether focus is on this container or one under it, as of this
-    /// render.
+    /// Whether focus is on this container or one under it in any view,
+    /// as of this render. For structure, not looks: a shared container
+    /// has it in every view when one view focuses it. Draw focus with
+    /// [`DrawCx::focused`], which is per view.
+    ///
+    /// [`DrawCx::focused`]: crate::DrawCx::focused
     #[must_use]
     pub fn has(&self) -> bool {
         self.has

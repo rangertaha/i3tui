@@ -17,11 +17,23 @@ use crate::short_name;
 pub struct DrawCx {
     now: Duration,
     area: Rect,
+    focused: bool,
 }
 
 impl DrawCx {
-    pub(crate) fn new(now: Duration, area: Rect) -> Self {
-        Self { now, area }
+    pub(crate) fn new(now: Duration, area: Rect, focused: bool) -> Self {
+        Self { now, area, focused }
+    }
+
+    /// Whether the view being drawn has focus on this leaf, or on the
+    /// nearest focusable above it. Unlike [`Focus::has`] it's per view,
+    /// so a shared container shows focus only where it has it. Use this
+    /// to draw focus.
+    ///
+    /// [`Focus::has`]: crate::Focus::has
+    #[must_use]
+    pub fn focused(&self) -> bool {
+        self.focused
     }
 
     /// Time since the kernel started, as [`Kernel::advance`] last said.
