@@ -123,14 +123,15 @@ fn flaky(cx: &mut Cx, _: &()) -> Element {
 
 #[test]
 #[cfg(debug_assertions)]
-#[should_panic(expected = "hook order changed in root/flaky at hook 1")]
 fn hook_order_change_panics_in_debug_with_the_path() {
-    let mut t = TestApp::new(component(flaky, ())).size(10, 1);
+    let mut t = TestApp::new(component(flaky, ())).size(50, 1);
     FLAKY
         .with(Cell::get)
         .unwrap_or_else(|| panic!("flaky never rendered"))
         .set(1);
     t.frame();
+    // Caught like any panic in a render, and shown in its box.
+    assert_eq!(t.screen(), "✗ hook order changed in root/flaky at hook 1");
 }
 
 #[test]

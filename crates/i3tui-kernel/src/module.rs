@@ -142,15 +142,16 @@ pub(crate) struct Modules {
 }
 
 impl Modules {
-    /// The migrations registered for `module`, by the version each goes to.
+    /// The migrations registered for `module`, each with the module's
+    /// name and the version it goes to.
     pub(crate) fn migrations(
         &self,
         module: &str,
-    ) -> impl Iterator<Item = (u32, fn(Value) -> Value)> {
+    ) -> impl Iterator<Item = (&'static str, u32, fn(Value) -> Value)> {
         self.migrations
             .iter()
             .filter(move |(name, _, _)| *name == module)
-            .map(|(_, to, f)| (*to, *f))
+            .map(|(name, to, f)| (*name, *to, *f))
     }
 }
 

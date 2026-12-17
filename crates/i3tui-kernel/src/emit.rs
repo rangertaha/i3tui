@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::bus::Message;
 use crate::cx::Cx;
 use crate::element::Element;
-use crate::event::{Handled, Handler, bubble};
+use crate::event::{Handled, Handler};
 use crate::hooks::{StoreId, with_store};
 use crate::kernel::Kernel;
 use crate::tree::{Node, NodeId};
@@ -100,7 +100,7 @@ impl Kernel {
                 let trail = self.tree.trail(None, parent);
                 self.tree.handlers(&trail, None, handler_for(event.ty))
             });
-            if bubble(&handlers, &*event.value) == Handled::No {
+            if self.bubble_through(&handlers, &*event.value) == Handled::No {
                 with_store(self.store, |store| store.unhandled.push(event));
             }
         }

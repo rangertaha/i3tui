@@ -8,6 +8,7 @@ use std::rc::Rc;
 use crate::element::Element;
 use crate::kernel::{Kernel, ViewId, Viewport};
 use crate::tree::{Node, NodeId, Tree};
+use crate::wrappers::guard;
 
 /// What the runner hands the kernel.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -233,7 +234,7 @@ impl Element {
 
 impl Tree {
     /// The handlers `pick` finds on `from` and each of its ancestors,
-    /// nearest first. Taken out before any runs, so a handler is free to
+    /// nearest first, each with its node. Taken out before any runs, so a handler is free to
     /// do anything.
     /// It stops after `last` when given, so nothing behind a modal hears.
     pub(crate) fn handlers<E: ?Sized>(
@@ -241,13 +242,13 @@ impl Tree {
         trail: &[NodeId],
         last: Option<NodeId>,
         pick: impl Fn(&Node) -> Option<&Handler<E>>,
-    ) -> Vec<Handler<E>> {
+    ) -> Vec<(NodeId, Handler<E>)> {
         let mut found = Vec::new();
         for id in trail {
             let Some(node) = self.get(*id) else {
                 break;
             };
-            found.extend(pick(node).map(Rc::clone));
+            found.extend(pick(node).map(|handler| (*id, Rc::clone(handler))));
             if Some(*id) == last {
                 break;
             }
@@ -256,14 +257,45 @@ impl Tree {
     }
 }
 
-/// Runs `handlers` in order until one handles `event`.
+/// Runs `handlers` in order until one handles `event`. One that panics
+/// counts as handled, there's no container to charge it to.
 pub(crate) fn bubble<E: ?Sized>(handlers: &[Handler<E>], event: &E) -> Handled {
     for handler in handlers {
-        if handler(event) == Handled::Yes {
+        if guard(|| handler(event)) != Ok(Handled::No) {
             return Handled::Yes;
         }
     }
     Handled::No
+}
+
+impl Kernel {
+    /// Runs `handlers` in order until one handles `event`. One that
+    /// panics is charged to its node's owner and counts as handled.
+    pub(crate) fn bubble_through<E: ?Sized>(
+        &mut self,
+        handlers: &[(NodeId, Handler<E>)],
+        event: &E,
+    ) -> Handled {
+        for (id, handler) in handlers {
+            if self.run_handler(*id, || handler(event)) == Handled::Yes {
+                return Handled::Yes;
+            }
+        }
+        Handled::No
+    }
+
+    /// Runs `handler`, a callback on node `id`. A panic is charged to the
+    /// node's owner and counts as handled.
+    pub(crate) fn run_handler(&mut self, id: NodeId, handler: impl FnOnce() -> Handled) -> Handled {
+        match guard(handler) {
+            Ok(answer) => answer,
+            Err(message) => {
+                let owner = self.tree.owner(id);
+                self.fail(owner, message);
+                Handled::Yes
+            }
+        }
+    }
 }
 
 /// Whether repeats of `code` may merge. Only keys that move or delete do,
@@ -312,19 +344,27 @@ impl Kernel {
     /// pointer and up. What callbacks change shows on the next frame.
     pub fn event(&mut self, view: ViewId, event: Event) {
         self.input_view = Some(view);
-        match event {
-            Event::Key(key) => self.key(view, &key),
-            Event::Mouse(mouse) => self.mouse(view, mouse),
-            Event::Paste(text) => self.paste(view, &text),
-            Event::Resize(viewport) => self.resize(view, viewport),
-            // Nothing takes these yet.
-            Event::FocusGained | Event::FocusLost => {}
+        // The last net: callbacks are caught where they run, so a panic
+        // here is the kernel's own.
+        let handled = guard(|| {
+            match event {
+                Event::Key(key) => self.key(view, &key),
+                Event::Mouse(mouse) => self.mouse(view, mouse),
+                Event::Paste(text) => self.paste(view, &text),
+                Event::Resize(viewport) => self.resize(view, viewport),
+                // Nothing takes these yet.
+                Event::FocusGained | Event::FocusLost => {}
+            }
+            // A callback may have asked for focus, and so may a handler of
+            // what callbacks emitted.
+            self.take_focus_requests();
+            self.deliver_raised();
+            self.take_focus_requests();
+            self.take_failures();
+        });
+        if let Err(message) = handled {
+            self.crashed = Some(message);
         }
-        // A callback may have asked for focus, and so may a handler of
-        // what callbacks emitted.
-        self.take_focus_requests();
-        self.deliver_raised();
-        self.take_focus_requests();
         self.input_view = None;
     }
 
@@ -377,7 +417,7 @@ impl Kernel {
         let handlers = self
             .tree
             .handlers(&from, last, |node| node.on_paste.as_ref());
-        bubble(&handlers, text);
+        self.bubble_through(&handlers, text);
     }
 
     fn key(&mut self, view: ViewId, key: &KeyEvent) {
@@ -433,7 +473,7 @@ impl Kernel {
             let handlers = self
                 .tree
                 .handlers(&hit, modal, |node| node.on_click.as_ref());
-            bubble(&handlers, &mouse);
+            self.bubble_through(&handlers, &mouse);
         }
         self.bubble_mouse(&hit, modal, mouse);
     }

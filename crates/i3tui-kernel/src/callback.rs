@@ -4,6 +4,10 @@ use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
+use crate::hooks::{StoreId, with_store};
+use crate::tree::NodeId;
+use crate::wrappers::guard;
+
 /// A function passed down as a prop. Cheap to clone.
 ///
 /// Two callbacks are equal only when one is a clone of the other, so a
@@ -64,13 +68,17 @@ pub(crate) struct Stable<T> {
 }
 
 impl<T: 'static> Stable<T> {
-    pub(crate) fn new(f: Rc<dyn Fn(T)>) -> Self {
+    /// A callback made by container `node`, which a panic in it is
+    /// charged to. The caller goes on as if it returned.
+    pub(crate) fn new(f: Rc<dyn Fn(T)>, store: StoreId, node: NodeId) -> Self {
         let now = Rc::new(RefCell::new(f));
         let target = Rc::clone(&now);
         let callback = Callback::new(move |value| {
             // Cloned out so the closure may be replaced while it runs.
             let f = Rc::clone(&target.borrow());
-            f(value);
+            if let Err(message) = guard(|| f(value)) {
+                with_store(store, |store| store.failures.push((node, message)));
+            }
         });
         Self { now, callback }
     }

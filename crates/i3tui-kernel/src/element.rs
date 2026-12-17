@@ -96,6 +96,12 @@ pub(crate) struct Attrs {
     pub(crate) overscan: Option<u16>,
     /// The rows of a [`crate::VirtualList`].
     pub(crate) list: Option<Rc<ListSpec>>,
+    /// Pauses ticks, posts and effects below it while it's hidden.
+    pub(crate) pause_when_hidden: bool,
+    /// Keeps running while hidden, see [`crate::KeepAlive`].
+    pub(crate) keep_alive: bool,
+    /// The fallback of a [`crate::ErrorBoundary`].
+    pub(crate) boundary: Option<fn(&str) -> Element>,
 }
 
 #[derive(Clone)]

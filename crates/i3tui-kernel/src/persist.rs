@@ -16,6 +16,7 @@ use crate::module::registered;
 use crate::shared::SharedId;
 use crate::tree::NodeId;
 use crate::view::{ViewId, Viewport};
+use crate::wrappers::guard;
 
 /// The snapshot format this kernel writes, and the newest it reads.
 const VERSION: u32 = 1;
@@ -109,6 +110,11 @@ pub enum RestoreError {
     SharedIdOutOfRange(SharedId),
     /// Two shared containers in the snapshot have the same id.
     DuplicateShared(SharedId),
+    /// A migration registered for `module` panicked.
+    MigrationPanicked {
+        /// The module whose data it was migrating.
+        module: &'static str,
+    },
 }
 
 impl fmt::Display for RestoreError {
@@ -126,6 +132,9 @@ impl fmt::Display for RestoreError {
             }
             Self::SharedIdOutOfRange(id) => {
                 write!(f, "shared container id {} is out of range", id.number())
+            }
+            Self::MigrationPanicked { module } => {
+                write!(f, "a migration of {module}'s data panicked")
             }
             Self::DuplicateShared(id) => {
                 write!(
@@ -368,10 +377,12 @@ impl Kernel {
         {
             return Err(RestoreError::SharedTaken(taken.id));
         }
+        // All migrated before any is kept, so a panic changes nothing.
+        let mut migrated = Vec::with_capacity(s.modules.len());
         for (name, saved) in &s.modules {
-            let migrated = self.migrate(name, saved.clone());
-            self.module_data.insert(name.clone(), migrated);
+            migrated.push((name.clone(), self.migrate(name, saved.clone())?));
         }
+        self.module_data.extend(migrated);
         let mut waiting = Vec::new();
         let mut unplaced = Vec::new();
         for saved in &s.views {
@@ -407,18 +418,20 @@ impl Kernel {
 
     /// `saved` run through the migrations registered for `module` that are
     /// newer than it, oldest first.
-    fn migrate(&self, module: &str, mut saved: ModuleSnap) -> ModuleSnap {
+    fn migrate(&self, module: &str, mut saved: ModuleSnap) -> Result<ModuleSnap, RestoreError> {
         let mut steps: Vec<_> = self
             .modules
             .migrations(module)
-            .filter(|(to, _)| *to > saved.version)
+            .filter(|(_, to, _)| *to > saved.version)
             .collect();
-        steps.sort_by_key(|(to, _)| *to);
-        for (to, f) in steps {
-            saved.data = f(saved.data);
+        steps.sort_by_key(|(_, to, _)| *to);
+        for (module, to, f) in steps {
+            let data = std::mem::take(&mut saved.data);
+            saved.data =
+                guard(|| f(data)).map_err(|_| RestoreError::MigrationPanicked { module })?;
             saved.version = to;
         }
-        saved
+        Ok(saved)
     }
 
     /// What `module` saved, as [`Kernel::set_module_data`] set it or a
@@ -434,7 +447,7 @@ impl Kernel {
         let version = self
             .modules
             .migrations(module)
-            .map(|(to, _)| to)
+            .map(|(_, to, _)| to)
             .max()
             .unwrap_or(FIRST_MODULE_VERSION);
         self.module_data

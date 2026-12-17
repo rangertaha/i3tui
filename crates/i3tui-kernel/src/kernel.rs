@@ -12,7 +12,7 @@ use ratatui_core::style::{Color, Style};
 use slotmap::SlotMap;
 
 use crate::cx::Cx;
-use crate::draw::Text;
+use crate::draw::{DrawCx, Text};
 use crate::element::Element;
 use crate::event::{Handler, KeyEvent};
 use crate::hooks::{self, StoreId};
@@ -21,6 +21,7 @@ use crate::persist::{ModuleSnap, ViewSnap};
 use crate::sender::Inbox;
 use crate::tree::{DrawPass, NodeId, NodeKind, Tree};
 pub(crate) use crate::view::{View, ViewId, Viewport};
+use crate::wrappers::{draw_failure, guard};
 
 /// How many times a container may render in one frame. One that sets its
 /// own state on every render would loop forever, so past this it shows
@@ -54,6 +55,11 @@ pub struct Kernel {
     pub(crate) module_data: BTreeMap<String, ModuleSnap>,
     /// Restored views with no view to go to, saved again as they were.
     pub(crate) unplaced: Vec<ViewSnap>,
+    /// Posts to paused containers, delivered once they run again.
+    held: Vec<(NodeId, Box<dyn Any + Send>)>,
+    /// What the last net caught in the last frame or event, a panic in
+    /// the kernel's own code.
+    pub(crate) crashed: Option<String>,
 }
 
 impl Default for Kernel {
@@ -72,6 +78,8 @@ impl Default for Kernel {
             framed: false,
             module_data: BTreeMap::new(),
             unplaced: Vec::new(),
+            held: Vec::new(),
+            crashed: None,
         }
     }
 }
@@ -80,12 +88,16 @@ impl Drop for Kernel {
     fn drop(&mut self) {
         // Unmount every view so cleanups run in tree order, while state is
         // still there to read. Not while unwinding, where a cleanup that
-        // panics would abort.
+        // panics would abort. Cleanups are caught one by one, the guard
+        // is for the kernel's own code, so the store always goes.
         if !std::thread::panicking() {
-            for root in self.tops() {
-                self.tree.remove(root);
-            }
-            self.drop_removed();
+            let unmounted = guard(|| {
+                for root in self.tops() {
+                    self.tree.remove(root);
+                }
+                self.drop_removed();
+            });
+            drop(unmounted);
         }
         hooks::drop_store(self.store);
     }
@@ -121,11 +133,41 @@ impl Kernel {
     /// behind. Draw each view while [`Kernel::needs_frame`] says so.
     pub fn frame(&mut self, view: ViewId, buf: &mut Buffer) {
         self.framed = true;
-        self.deliver();
-        self.fire_ticks();
-        self.render();
-        self.draw(view, buf);
-        self.run_effects();
+        // The last net: containers catch their own panics, so one that
+        // gets here is in the kernel's code or a layout. The frame shows
+        // it and the next one tries again.
+        let framed = guard(|| {
+            #[cfg(test)]
+            crate::wrappers::fault();
+            self.deliver();
+            self.fire_ticks();
+            self.render();
+            self.draw(view, buf);
+            self.run_effects();
+        });
+        match framed {
+            Ok(()) => self.crashed = None,
+            Err(message) => {
+                self.draw_crash(view, buf, &message);
+                self.crashed = Some(message);
+            }
+        }
+    }
+
+    /// Clears `view`'s part of `buf` and shows `message` on its first line.
+    fn draw_crash(&self, view: ViewId, buf: &mut Buffer, message: &str) {
+        let Some(view) = self.views.get(view) else {
+            return;
+        };
+        let area = Rect::new(
+            buf.area.x,
+            buf.area.y,
+            view.viewport.width,
+            view.viewport.height,
+        )
+        .intersection(buf.area);
+        let cx = DrawCx::new(self.now, area, false);
+        draw_failure(area, buf, message, &cx);
     }
 
     fn draw(&mut self, view: ViewId, buf: &mut Buffer) {
@@ -156,16 +198,47 @@ impl Kernel {
             self.render();
             self.tree.layout(root, area, viewport);
         }
-        // Leaves draw only their own cells, so clear the view first or a
-        // removed leaf's text would stay.
-        for y in area.top()..area.bottom() {
-            for x in area.left()..area.right() {
-                if let Some(cell) = buf.cell_mut((x, y)) {
-                    cell.reset();
+        // A layout or measure that panicked fails its owner, which is
+        // then laid out again with its failure in place of its children.
+        for _ in 0..3 {
+            if !self.charge_tree_failures() {
+                break;
+            }
+            self.render();
+            self.tree.layout(root, area, viewport);
+        }
+        // A leaf whose draw panics fails its owner, and the view is drawn
+        // again with the failure shown. Twice more at most.
+        for _ in 0..3 {
+            // Leaves draw only their own cells, so clear the view first or
+            // a removed leaf's text would stay.
+            for y in area.top()..area.bottom() {
+                for x in area.left()..area.right() {
+                    if let Some(cell) = buf.cell_mut((x, y)) {
+                        cell.reset();
+                    }
                 }
             }
+            self.tree.draw(root, buf, pass, None, 0);
+            if !self.charge_tree_failures() {
+                break;
+            }
+            // A boundary that caught one mounts its fallback.
+            self.render();
+            self.tree.layout(root, area, viewport);
         }
-        self.tree.draw(root, buf, pass, None, 0);
+    }
+
+    /// Charges the panics layout, measure and draw caught, each to the
+    /// owner of the node it was in. Says whether there were any.
+    fn charge_tree_failures(&mut self) -> bool {
+        let failures = std::mem::take(self.tree.failures.get_mut());
+        let any = !failures.is_empty();
+        for (id, message) in failures {
+            let owner = self.tree.owner(id);
+            self.fail(owner, message);
+        }
+        any
     }
 
     /// Whether something changed since the last frame: state, a post, a
@@ -177,30 +250,45 @@ impl Kernel {
         let now = self.now;
         self.tree.has_dirty()
             || !self.tree.stale.is_empty()
+            || !self.tree.caught.is_empty()
             || self
                 .views
                 .values()
                 .any(|view| view.drawn_at != Some(self.tree.changes()))
             || !self.inbox.is_empty()
+            || self.held.iter().any(|(id, _)| !self.tree.paused(*id))
             || hooks::with_store(self.store, |store| {
                 !store.dirty.is_empty()
                     || !store.focus_requests.is_empty()
                     || !store.emitted.is_empty()
                     || !store.unhandled.is_empty()
                     || !store.bus.is_empty()
-                    || store.ticks.values().any(|tick| tick.due <= now)
+                    || !store.failures.is_empty()
             })
             .unwrap_or(false)
+            || self.ticks().any(|(_, due)| due <= now)
+    }
+
+    /// Each tick of a container that isn't paused, by node and when it's
+    /// due. A paused one waits, so it neither fires nor wakes the host.
+    fn ticks(&self) -> impl Iterator<Item = (NodeId, Duration)> + '_ {
+        hooks::with_store(self.store, |store| {
+            store
+                .ticks
+                .iter()
+                .map(|((id, _), tick)| (*id, tick.due))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(id, _)| !self.tree.paused(*id))
     }
 
     /// When the earliest tick is due, for the host to sleep until. `None`
     /// when no container asked for one.
     #[must_use]
     pub fn next_deadline(&self) -> Option<Duration> {
-        hooks::with_store(self.store, |store| {
-            store.ticks.values().map(|tick| tick.due).min()
-        })
-        .flatten()
+        self.ticks().map(|(_, due)| due).min()
     }
 
     /// What a [`Sender`] calls after each post, from its own thread, so
@@ -250,6 +338,8 @@ impl Kernel {
         // changed. A component that asks for focus on every render could
         // go on forever, the pass limit stops it.
         for _ in 0..MAX_PASSES {
+            self.take_failures();
+            self.apply_caught();
             self.deliver_bus(&mut batches);
             self.take_writes();
             self.note_kept();
@@ -262,7 +352,9 @@ impl Kernel {
             self.take_writes();
             let raised = hooks::with_store(self.store, |store| !store.emitted.is_empty());
             let sent = batches < MAX_PASSES && self.bus_waiting();
-            if !self.tree.has_dirty() && raised != Some(true) && !sent {
+            let failed = !self.tree.caught.is_empty()
+                || hooks::with_store(self.store, |store| !store.failures.is_empty()) == Some(true);
+            if !self.tree.has_dirty() && raised != Some(true) && !sent && !failed {
                 break;
             }
         }
@@ -291,14 +383,7 @@ impl Kernel {
             let element = if *pass > MAX_PASSES {
                 // Effects from its earlier passes don't run, its output
                 // is the error and not what they were for.
-                let effects = hooks::with_store(self.store, |store| {
-                    let (cut, kept) = std::mem::take(&mut store.effects)
-                        .into_iter()
-                        .partition::<Vec<_>, _>(|e| e.node == id);
-                    store.effects = kept;
-                    cut
-                });
-                drop(effects);
+                self.cut_effects(id);
                 render_loop()
             } else {
                 let provided = self.tree.provided(id);
@@ -306,15 +391,41 @@ impl Kernel {
                 if node_renders == 0 && waiting {
                     cx.place = self.place_of(id);
                 }
-                let element = component.render(&mut cx, props.as_any());
+                let rendered = guard(|| component.render(&mut cx, props.as_any()));
+                // Kept on a failed render too, so a change to what it read
+                // tries it again.
                 let reads = cx.take_reads();
                 let watches_focus = cx.watches_focus();
-                cx.finish();
+                // Not finished after a panic: the hooks it didn't reach
+                // keep their state.
+                let rendered = rendered.and_then(|element| {
+                    guard(|| {
+                        cx.finish();
+                        element
+                    })
+                });
                 self.tree.set_reads(id, reads);
                 let node = self.tree.node_mut(id);
                 node.renders += 1;
                 node.watches_focus = watches_focus;
-                element
+                match rendered {
+                    Ok(element) => {
+                        if node.failed.take().is_some() {
+                            self.tree.touch(id);
+                        }
+                        element
+                    }
+                    Err(message) => {
+                        // Its children stay as they were, and its effects
+                        // were for output it never gave.
+                        self.cut_effects(id);
+                        let posted = hooks::with_store(self.store, |store| store.posted.remove(id));
+                        drop(posted);
+                        self.fail(id, message);
+                        self.apply_caught();
+                        continue;
+                    }
+                }
             };
             // Posts this render didn't take are dropped.
             let posted = hooks::with_store(self.store, |store| store.posted.remove(id));
@@ -322,6 +433,18 @@ impl Kernel {
             self.tree.reconcile(id, vec![element]);
             self.drop_removed();
         }
+    }
+
+    /// Drops node `id`'s waiting effects.
+    fn cut_effects(&mut self, id: NodeId) {
+        let effects = hooks::with_store(self.store, |store| {
+            let (cut, kept) = std::mem::take(&mut store.effects)
+                .into_iter()
+                .partition::<Vec<_>, _>(|e| e.node == id);
+            store.effects = kept;
+            cut
+        });
+        drop(effects);
     }
 
     /// Moves nodes dirtied by state writes onto the tree's dirty list.
@@ -357,9 +480,11 @@ impl Kernel {
             cleanups
         })
         .unwrap_or_default();
-        // Before the slots go, so a cleanup can still read its state.
+        // Before the slots go, so a cleanup can still read its state. Its
+        // container is gone, so a panic has nowhere to show and the other
+        // cleanups still run.
         for cleanup in cleanups {
-            cleanup();
+            drop(guard(cleanup));
         }
         let gone = hooks::with_store(self.store, |store| {
             store.ticks.retain(|(id, _), _| !removed.contains(id));
@@ -390,7 +515,8 @@ impl Kernel {
     /// kept, and queues those containers to render. Posts to a container
     /// that's gone are dropped.
     fn deliver(&mut self) {
-        let posts = self.inbox.take();
+        let mut posts = std::mem::take(&mut self.held);
+        posts.extend(self.inbox.take());
         if posts.is_empty() {
             return;
         }
@@ -398,6 +524,10 @@ impl Kernel {
         for (node, value) in posts {
             if !self.tree.is_component(node) {
                 dropped.push(value);
+                continue;
+            }
+            if self.tree.paused(node) {
+                self.held.push((node, value));
                 continue;
             }
             let old = hooks::with_store(self.store, |store| {
@@ -416,18 +546,27 @@ impl Kernel {
     fn fire_ticks(&mut self) {
         let now = self.now;
         let due = hooks::with_store(self.store, |store| {
-            let mut due = Vec::new();
-            for ((node, _), tick) in &mut store.ticks {
-                if tick.due > now {
-                    continue;
-                }
-                due.push(*node);
-                tick.due = next_beat(*tick, now);
-            }
-            due
+            store
+                .ticks
+                .iter()
+                .filter(|(_, tick)| tick.due <= now)
+                .map(|(key, _)| *key)
+                .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-        for node in due {
+        // A paused tick keeps its deadline and fires once it runs again.
+        let due: Vec<_> = due
+            .into_iter()
+            .filter(|(node, _)| !self.tree.paused(*node))
+            .collect();
+        hooks::with_store(self.store, |store| {
+            for key in &due {
+                if let Some(tick) = store.ticks.get_mut(key) {
+                    tick.due = next_beat(*tick, now);
+                }
+            }
+        });
+        for (node, _) in due {
             self.tree.mark_dirty(node);
         }
     }
@@ -440,6 +579,16 @@ impl Kernel {
         if effects.is_empty() {
             return;
         }
+        // A paused container's effects wait for it to run again.
+        let (held, effects): (Vec<_>, Vec<_>) = effects
+            .into_iter()
+            .partition(|e| self.tree.get(e.node).is_some() && self.tree.paused(e.node));
+        if !held.is_empty() {
+            hooks::with_store(self.store, |store| {
+                let newer = std::mem::replace(&mut store.effects, held);
+                store.effects.extend(newer);
+            });
+        }
         let order = self.tree.order(self.tops());
         let mut effects: Vec<_> = effects
             .into_iter()
@@ -447,8 +596,12 @@ impl Kernel {
             .collect();
         effects.sort_by_key(|(at, e)| (*at, e.slot));
         for (_, effect) in effects {
-            (effect.run)();
+            let node = effect.node;
+            if let Err(message) = guard(effect.run) {
+                self.fail(node, message);
+            }
         }
+        self.take_failures();
     }
 }
 

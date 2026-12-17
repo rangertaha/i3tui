@@ -9,6 +9,7 @@ use crate::cx::Cx;
 use crate::hooks::{HookKind, StoreId, with_store};
 use crate::kernel::{Kernel, MAX_PASSES};
 use crate::tree::NodeId;
+use crate::wrappers::guard;
 
 /// A message sent and not yet delivered.
 pub(crate) struct Message {
@@ -161,7 +162,9 @@ impl Kernel {
             for message in batch {
                 let mut bus = BusCx::new(self.store);
                 for handler in self.module_subscribers(&message) {
-                    handler(&*message.value, &mut bus);
+                    // A module has no box to show a panic in, so it's
+                    // dropped and the others still hear the message.
+                    drop(guard(|| handler(&*message.value, &mut bus)));
                 }
                 let mut handlers = with_store(self.store, |store| {
                     store
@@ -170,14 +173,16 @@ impl Kernel {
                         .filter(|s| s.ty == message.ty)
                         .filter_map(|s| {
                             let at = *order.get(&s.node)?;
-                            Some((at, s.slot, Rc::clone(&s.handler)))
+                            Some((at, s.slot, s.node, Rc::clone(&s.handler)))
                         })
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
-                handlers.sort_by_key(|(at, slot, _)| (*at, *slot));
-                for (_, _, handler) in handlers {
-                    handler(&*message.value);
+                handlers.sort_by_key(|(at, slot, _, _)| (*at, *slot));
+                for (_, _, node, handler) in handlers {
+                    if let Err(failed) = guard(|| handler(&*message.value)) {
+                        self.fail(node, failed);
+                    }
                 }
             }
         }

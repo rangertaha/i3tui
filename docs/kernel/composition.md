@@ -86,6 +86,21 @@ pub fn loading(busy: bool, inner: impl Into<Element>) -> Element {
 
 Built-in wrappers: `ErrorBoundary` (shows an error in its box and keeps the rest running), `Suspense` (a fallback while a task inside is pending), `Provider` (context), `Instrumented` (`.instrument(level)`), `FocusScope`, `KeepAlive` (keeps a subtree mounted while hidden).
 
+## When a component panics
+
+Every container is its own error boundary. A panic in its render, a callback, an effect, a bus handler, its layout or a leaf it drew is caught, and its box shows `✗` and the first line of the message in red. Its parent and siblings keep drawing. A panicking key or click handler counts as handled.
+
+A failed container keeps its state, and so do its children, which stay mounted but aren't drawn. Their ticks and effects wait. It tries again on its next render: new props, a state write, a context change, or a tick or post it asked for.
+
+Wrap a group in `ErrorBoundary` when it should fail together:
+
+```rust
+ErrorBoundary::new(editor_with_preview)
+    .fallback(|message| Text::new(format!("editor down: {message}")).into())
+```
+
+Anything under it that fails shows the fallback in place of the whole group. It resets when its parent renders it again. The kernel never sets the panic hook, so whether a panic also prints is up to the host.
+
 ## Reuse behaviour with hooks
 
 Hooks compose like functions. Put a piece of behaviour in a hook, and use it in any component:

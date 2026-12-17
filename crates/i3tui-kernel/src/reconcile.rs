@@ -8,6 +8,7 @@ use crate::context::type_of;
 use crate::element::{AnyProps, Element, ElementKind, Key};
 use crate::layout::LayoutRef;
 use crate::tree::{Node, NodeId, NodeKind, Tree};
+use crate::wrappers::Boundary;
 
 impl Tree {
     /// Makes `elements` the children of `parent`. A keyed element takes
@@ -196,6 +197,15 @@ impl Tree {
                 if let Some(value) = provides {
                     self.provide(id, value);
                 }
+                // A boundary resets when its parent renders it again: its
+                // child mounts fresh in place of the fallback.
+                if let (Some(boundary), Some(fallback)) =
+                    (&mut self.node_mut(id).boundary, element.attrs.boundary)
+                {
+                    boundary.fallback = fallback;
+                    boundary.caught = None;
+                    boundary.showing = false;
+                }
                 self.reconcile(id, children);
                 element.attrs.layout.unwrap_or(layout)
             }
@@ -204,6 +214,11 @@ impl Tree {
             ElementKind::Fragment(_) => return,
         };
         let node = self.node_mut(id);
+        // Only a component renders to retry. Anything else failed in a
+        // callback with no component above, and a new element is its retry.
+        if !matches!(node.kind, NodeKind::Component { .. }) && node.failed.take().is_some() {
+            changed = true;
+        }
         if !node.layout.same(&layout) {
             node.layout = layout;
             changed = true;
@@ -265,6 +280,13 @@ impl Tree {
         let mut node = Node::new(kind, element.key, layout, segment, path, depth);
         node.parent = Some(parent);
         node.set_input(&mut attrs);
+        if children.is_some() {
+            node.boundary = attrs.boundary.map(|fallback| Boundary {
+                fallback,
+                caught: None,
+                showing: false,
+            });
+        }
         node.hidden = attrs.hidden;
         node.hints = std::mem::take(&mut attrs.hints);
         node.provides = provides;

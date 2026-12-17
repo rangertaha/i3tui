@@ -174,7 +174,10 @@ impl Cx {
     /// the newest `f`. Like any hook, call it at the top of a render.
     pub fn use_callback<T: 'static>(&mut self, f: impl Fn(T) + 'static) -> Callback<T> {
         let f: Rc<dyn Fn(T)> = Rc::new(f);
-        let slot = self.slot(HookKind::Callback, || Stable::new(Rc::clone(&f)));
+        let (store, node) = (self.store, self.node);
+        let slot = self.slot(HookKind::Callback, || {
+            Stable::new(Rc::clone(&f), store, node)
+        });
         let stable = self
             .read(slot, |stable: &Stable<T>| stable.clone())
             .unwrap_or_else(|| unreachable!("the slot was just checked"));

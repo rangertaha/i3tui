@@ -154,7 +154,8 @@ impl Tree {
             if node.focusable {
                 found.push(id);
             }
-            true
+            // A failed container's children aren't shown.
+            node.failed.is_none()
         });
         found
     }
@@ -169,7 +170,7 @@ impl Tree {
             if node.modal {
                 found.push(id);
             }
-            true
+            node.failed.is_none()
         });
         found
     }
@@ -202,6 +203,8 @@ impl Tree {
             return None;
         }
         let mut trail = match node.kind {
+            // A failed container's children aren't shown, it's hit itself.
+            _ if node.failed.is_some() => None,
             NodeKind::Mount(shared) => {
                 let rect = node.rect;
                 self.holder(shared)

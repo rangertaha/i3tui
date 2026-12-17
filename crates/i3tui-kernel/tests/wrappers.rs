@@ -1,0 +1,538 @@
+//! Every container is its own error boundary, `ErrorBoundary` for
+//! groups, `FocusScope` and `KeepAlive`.
+
+// A component gets its props by reference whatever their size.
+#![allow(clippy::trivially_copy_pass_by_ref)]
+
+use std::cell::{Cell, RefCell};
+use std::time::Duration;
+
+use i3tui_kernel::testing::TestApp;
+use i3tui_kernel::{
+    Children, Cx, Draw, DrawCx, Element, ErrorBoundary, FocusScope, Handled, KeepAlive, Kernel,
+    KeyCode, Layout, Limits, Module, Registry, RestoreError, Size, Stack, State, Text, Viewport,
+    component, leaf,
+};
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+use serde_json::json;
+
+thread_local! {
+    static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static FLAG: Cell<Option<State<u32>>> = const { Cell::new(None) };
+    static INNER: Cell<Option<State<u32>>> = const { Cell::new(None) };
+}
+
+fn log(line: impl Into<String>) {
+    LOG.with(|log| log.borrow_mut().push(line.into()));
+}
+
+fn take_log() -> Vec<String> {
+    LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
+}
+
+fn flag() -> State<u32> {
+    FLAG.with(Cell::get)
+        .unwrap_or_else(|| unreachable!("the flag's container rendered"))
+}
+
+/// Each child on a line of its own.
+struct Lines;
+
+impl Layout for Lines {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        Size {
+            width: limits.max.width,
+            height: u16::try_from(children.len()).unwrap_or(u16::MAX),
+        }
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        for i in 0..children.len() {
+            let y = area.y + u16::try_from(i).unwrap_or(u16::MAX);
+            out.push(Rect::new(area.x, y, area.width, 1).intersection(area));
+        }
+    }
+}
+
+fn lines(children: impl IntoIterator<Item = Element>) -> Element {
+    let mut stack = Stack::new();
+    for child in children {
+        stack = stack.child(child);
+    }
+    Element::from(stack).layout(Lines)
+}
+
+fn plain(_cx: &mut Cx, text: &&'static str) -> Element {
+    Text::new(*text).into()
+}
+
+fn bomb(_cx: &mut Cx, _: &()) -> Element {
+    panic!("boom\nand the rest of the message");
+}
+
+fn parent(_cx: &mut Cx, _: &()) -> Element {
+    lines([
+        Text::new("parent").into(),
+        component(plain, "a"),
+        component(bomb, ()),
+        component(plain, "b"),
+    ])
+}
+
+#[test]
+fn a_panic_in_a_child_leaves_its_parent_and_siblings_drawing() {
+    let t = TestApp::new(component(parent, ())).size(20, 4);
+    assert_eq!(t.screen(), "parent\na\n✗ boom\nb");
+}
+
+#[test]
+fn a_failure_is_cut_to_its_box() {
+    let t = TestApp::new(component(parent, ())).size(5, 4);
+    assert_eq!(t.screen(), "pare…\na\n✗ bo…\nb");
+}
+
+#[test]
+fn a_payload_that_is_not_a_string_says_panicked() {
+    fn odd(_cx: &mut Cx, _: &()) -> Element {
+        std::panic::panic_any(7u8);
+    }
+    let t = TestApp::new(component(odd, ())).size(20, 1);
+    assert_eq!(t.screen(), "✗ panicked");
+}
+
+fn fragile(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    Element::from(Text::new(format!("n={}", n.get())))
+        .focusable(true)
+        .on_key(move |key| {
+            assert!(key.code != KeyCode::Char('x'), "bad key");
+            n.update(|n| *n += 1);
+            Handled::Yes
+        })
+}
+
+fn keyed_app(_cx: &mut Cx, _: &()) -> Element {
+    lines([component(fragile, ()), Text::new("other").into()]).on_key(|key| {
+        log(format!("outer {:?}", key.code));
+        Handled::No
+    })
+}
+
+#[test]
+fn a_panicking_callback_leaves_the_app_running() {
+    let mut t = TestApp::new(component(keyed_app, ())).size(20, 2);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('a'));
+    assert_eq!(t.screen(), "n=1\nother");
+    t.press(KeyCode::Char('x'));
+    assert_eq!(t.screen(), "✗ bad key\nother");
+    assert_eq!(
+        take_log(),
+        [] as [String; 0],
+        "a panicking key counts as handled"
+    );
+    // Focus stayed, and the next key still works.
+    t.press(KeyCode::Char('a'));
+    assert_eq!(t.screen(), "n=2\nother");
+}
+
+fn sour(cx: &mut Cx, _: &()) -> Element {
+    cx.use_effect((), |()| -> () {
+        panic!("effect failed");
+    });
+    Text::new("sour").into()
+}
+
+#[test]
+fn a_panic_in_an_effect_is_charged_to_its_container() {
+    let mut t = TestApp::new(lines([component(sour, ()), Text::new("fine").into()])).size(20, 2);
+    t.settle();
+    assert_eq!(t.screen(), "✗ effect failed\nfine");
+}
+
+fn maybe(_cx: &mut Cx, n: &u32) -> Element {
+    assert!(*n != 0, "n is zero");
+    Text::new(format!("ok {n}")).into()
+}
+
+fn props_host(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    FLAG.with(|f| f.set(Some(n)));
+    lines([component(maybe, n.get()), Text::new("next").into()])
+}
+
+#[test]
+fn a_failed_container_recovers_when_its_props_change() {
+    let mut t = TestApp::new(component(props_host, ())).size(20, 2);
+    assert_eq!(t.screen(), "✗ n is zero\nnext");
+    flag().set(1);
+    t.frame();
+    assert_eq!(t.screen(), "ok 1\nnext");
+}
+
+fn inner(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    INNER.with(|f| f.set(Some(n)));
+    Text::new(format!("inner {}", n.get())).into()
+}
+
+fn keeper(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    FLAG.with(|f| f.set(Some(n)));
+    assert!(n.get() != 2, "two is bad");
+    lines([
+        Text::new(format!("n={}", n.get())).into(),
+        component(inner, ()),
+    ])
+}
+
+#[test]
+fn a_failed_container_keeps_its_state() {
+    let mut t = TestApp::new(component(keeper, ())).size(20, 2);
+    INNER
+        .with(Cell::get)
+        .unwrap_or_else(|| unreachable!("inner rendered"))
+        .set(5);
+    flag().set(1);
+    t.frame();
+    assert_eq!(t.screen(), "n=1\ninner 5");
+    flag().set(2);
+    t.frame();
+    assert_eq!(t.screen(), "✗ two is bad\n");
+    assert!(
+        t.mounted("root/keeper/Stack/inner"),
+        "children stay mounted"
+    );
+    flag().set(3);
+    t.frame();
+    assert_eq!(
+        t.screen(),
+        "n=3\ninner 5",
+        "its state and its child's survived"
+    );
+}
+
+fn armed(_cx: &mut Cx, on: &bool) -> Element {
+    assert!(!*on, "armed");
+    Text::new("disarmed").into()
+}
+
+fn group_host(cx: &mut Cx, _: &()) -> Element {
+    let on = cx.use_state(|| 1u32);
+    FLAG.with(|f| f.set(Some(on)));
+    lines([
+        ErrorBoundary::new(lines([
+            Text::new("a").into(),
+            component(armed, on.get() == 1),
+        ]))
+        .fallback(|message| Text::new(format!("group: {message}")).into())
+        .into(),
+        Text::new("after").into(),
+    ])
+}
+
+#[test]
+fn an_error_boundary_fails_its_whole_group_with_the_fallback() {
+    let mut t = TestApp::new(component(group_host, ())).size(20, 2);
+    assert_eq!(t.screen(), "group: armed\nafter");
+    // New props reset it.
+    flag().set(0);
+    t.frame();
+    assert_eq!(t.screen(), "a\nafter");
+    assert!(t.mounted("root/group_host/Stack/ErrorBoundary/Stack/armed"));
+}
+
+#[test]
+fn an_error_boundary_without_a_fallback_shows_the_failure() {
+    let t = TestApp::new(lines([
+        ErrorBoundary::new(lines([Text::new("a").into(), component(bomb, ())])).into(),
+        Text::new("after").into(),
+    ]))
+    .size(20, 2);
+    assert_eq!(t.screen(), "✗ boom\nafter");
+}
+
+/// Ticks every second and counts the ticks in an effect.
+fn ticker(cx: &mut Cx, name: &&'static str) -> Element {
+    let count = cx.use_state(|| 0u32);
+    let now = cx.use_tick(Duration::from_secs(1));
+    let name = *name;
+    cx.use_effect(now, move |_| {
+        log(name);
+        count.update(|n| *n += 1);
+    });
+    Text::new(format!("{name} {}", count.get())).into()
+}
+
+fn hider(cx: &mut Cx, keep: &bool) -> Element {
+    let hide = cx.use_state(|| 0u32);
+    FLAG.with(|f| f.set(Some(hide)));
+    let ticker = component(ticker, "t");
+    let child = if *keep {
+        KeepAlive::new(ticker).into()
+    } else {
+        ticker
+    };
+    Element::from(Stack::new().child(child))
+        .hidden(hide.get() == 1)
+        .pause_when_hidden()
+}
+
+#[test]
+fn keep_alive_keeps_state_while_hidden() {
+    let mut t = TestApp::new(component(hider, true)).size(10, 1);
+    t.settle();
+    assert_eq!(t.screen(), "t 1");
+    flag().set(1);
+    t.settle();
+    take_log();
+    for _ in 0..3 {
+        t.advance(Duration::from_secs(1));
+        t.settle();
+    }
+    assert_eq!(take_log(), ["t", "t", "t"], "its effects ran while hidden");
+    flag().set(0);
+    t.settle();
+    assert_eq!(t.screen(), "t 4");
+}
+
+#[test]
+fn without_keep_alive_hidden_state_is_kept_but_effects_pause() {
+    let mut t = TestApp::new(component(hider, false)).size(10, 1);
+    t.settle();
+    t.advance(Duration::from_secs(1));
+    t.settle();
+    assert_eq!(t.screen(), "t 2");
+    flag().set(1);
+    t.settle();
+    take_log();
+    for _ in 0..3 {
+        t.advance(Duration::from_secs(1));
+        t.settle();
+    }
+    assert_eq!(take_log(), [] as [String; 0], "nothing ran while hidden");
+    assert!(
+        !t.with(|k| k.needs_frame()),
+        "a paused tick doesn't keep the host drawing"
+    );
+    flag().set(0);
+    t.settle();
+    // Kept, and the missed beats fire once.
+    assert_eq!(t.screen(), "t 3");
+}
+
+#[test]
+fn a_hidden_container_keeps_ticking_unless_it_pauses() {
+    fn shown_or_not(cx: &mut Cx, _: &()) -> Element {
+        let hide = cx.use_state(|| 0u32);
+        FLAG.with(|f| f.set(Some(hide)));
+        Element::from(Stack::new().child(component(ticker, "h"))).hidden(hide.get() == 1)
+    }
+    let mut t = TestApp::new(component(shown_or_not, ())).size(10, 1);
+    t.settle();
+    flag().set(1);
+    t.settle();
+    take_log();
+    t.advance(Duration::from_secs(1));
+    t.settle();
+    assert_eq!(take_log(), ["h"]);
+}
+
+fn scoped(_cx: &mut Cx, _: &()) -> Element {
+    let item = |name: &str| Element::from(Text::new(name)).key(name).focusable(true);
+    lines([
+        item("a"),
+        FocusScope::new(lines([item("b"), item("c")])).into(),
+    ])
+}
+
+#[test]
+fn focus_scope_keeps_tab_inside() {
+    let mut t = TestApp::new(component(scoped, ())).size(10, 3);
+    t.click(0, 1);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/scoped/Stack/Stack/Text#b")
+    );
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/scoped/Stack/Stack/Text#b")
+    );
+}
+
+fn subscriber(cx: &mut Cx, _: &()) -> Element {
+    let bus = cx.use_bus();
+    cx.use_subscribe(|n: &u32| assert!(*n != 3, "three on the bus"));
+    let heard = cx.use_state(|| 0u32);
+    FLAG.with(|f| f.set(Some(heard)));
+    cx.use_effect(heard.get(), move |n| bus.send(*n));
+    Text::new("listening").into()
+}
+
+#[test]
+fn a_panicking_bus_handler_is_charged_to_its_container() {
+    let mut t =
+        TestApp::new(lines([component(subscriber, ()), Text::new("ok").into()])).size(30, 2);
+    t.settle();
+    assert_eq!(t.screen(), "listening\nok");
+    flag().set(3);
+    t.settle();
+    assert_eq!(t.screen(), "✗ three on the bus\nok");
+}
+
+struct Brittle;
+
+impl Module for Brittle {
+    fn name(&self) -> &'static str {
+        "brittle"
+    }
+
+    fn register(&self, reg: &mut Registry) {
+        reg.migrate("brittle", 2, |_| panic!("bad migration"));
+    }
+}
+
+#[test]
+fn a_panicking_migration_fails_the_restore_and_changes_nothing() {
+    let mut kernel = Kernel::new();
+    kernel.add_view(Text::new("x").into(), Viewport::new(10, 1));
+    kernel.set_module_data("brittle", json!(["v1"]));
+    let old = kernel.snapshot();
+    drop(kernel);
+
+    let mut kernel = Kernel::new();
+    kernel
+        .module(Brittle)
+        .unwrap_or_else(|e| unreachable!("{e}"));
+    kernel.add_view(Text::new("x").into(), Viewport::new(10, 1));
+    assert_eq!(
+        kernel.restore(&old),
+        Err(RestoreError::MigrationPanicked { module: "brittle" })
+    );
+    assert_eq!(kernel.module_data("brittle"), None);
+}
+
+fn cleaned(cx: &mut Cx, name: &&'static str) -> Element {
+    let name = *name;
+    cx.use_effect((), move |()| {
+        move || {
+            log(format!("cleanup {name}"));
+            assert!(name != "bad", "cleanup failed");
+        }
+    });
+    Text::new(name).into()
+}
+
+fn cleanup_host(cx: &mut Cx, _: &()) -> Element {
+    let shown = cx.use_state(|| 1u32);
+    FLAG.with(|f| f.set(Some(shown)));
+    if shown.get() == 1 {
+        lines([component(cleaned, "bad"), component(cleaned, "good")])
+    } else {
+        Text::new("gone").into()
+    }
+}
+
+#[test]
+fn a_panicking_cleanup_skips_no_other_cleanup() {
+    let mut t = TestApp::new(component(cleanup_host, ())).size(10, 2);
+    take_log();
+    flag().set(0);
+    t.frame();
+    assert_eq!(take_log(), ["cleanup bad", "cleanup good"]);
+    assert_eq!(t.screen(), "gone\n");
+}
+
+#[test]
+fn a_kernel_dropped_with_a_panicking_cleanup_still_drops_its_store() {
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(
+        lines([component(cleaned, "bad"), component(cleaned, "good")]),
+        Viewport::new(10, 2),
+    );
+    let mut buf = Buffer::empty(Rect::new(0, 0, 10, 2));
+    kernel.frame(view, &mut buf);
+    take_log();
+    drop(kernel);
+    assert_eq!(take_log(), ["cleanup bad", "cleanup good"]);
+}
+
+/// A leaf whose draw panics.
+#[derive(Clone, PartialEq)]
+struct Smudge;
+
+impl Draw for Smudge {
+    fn draw(&self, _area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {
+        panic!("cannot draw");
+    }
+}
+
+fn smudged(_cx: &mut Cx, _: &()) -> Element {
+    leaf(Smudge)
+}
+
+#[test]
+fn a_panicking_draw_is_charged_to_the_container_that_rendered_it() {
+    let t = TestApp::new(lines([component(smudged, ()), Text::new("fine").into()])).size(20, 2);
+    assert_eq!(t.screen(), "✗ cannot draw\nfine");
+}
+
+fn caller(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    let cb = cx.use_callback(move |by: u32| {
+        assert!(by != 9, "nine");
+        n.update(|n| *n += by);
+    });
+    lines([
+        Text::new(format!("total {}", n.get())).into(),
+        component(button, cb),
+    ])
+}
+
+fn button(_cx: &mut Cx, cb: &i3tui_kernel::Callback<u32>) -> Element {
+    let cb = cb.clone();
+    Element::from(Text::new("button"))
+        .focusable(true)
+        .on_key(move |key| {
+            if let KeyCode::Char(c) = key.code {
+                cb.call(c.to_digit(10).unwrap_or(0));
+                log("after the call");
+            }
+            Handled::Yes
+        })
+}
+
+#[test]
+fn a_panicking_use_callback_is_charged_to_the_container_that_made_it() {
+    let mut t = TestApp::new(component(caller, ())).size(20, 2);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('9'));
+    assert_eq!(t.screen(), "✗ nine\n");
+    assert_eq!(take_log(), ["after the call"]);
+}
+
+/// A layout that panics.
+struct Broken;
+
+impl Layout for Broken {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, _area: Rect, _children: &mut Children<'_>, _out: &mut Vec<Rect>) {
+        panic!("layout broke");
+    }
+}
+
+fn badly_laid(_cx: &mut Cx, _: &()) -> Element {
+    Element::from(Stack::new().child(Text::new("x"))).layout(Broken)
+}
+
+#[test]
+fn a_panicking_layout_is_charged_to_the_container_that_rendered_it() {
+    let t = TestApp::new(lines([component(badly_laid, ()), Text::new("fine").into()])).size(20, 2);
+    assert_eq!(t.screen(), "✗ layout broke\nfine");
+}

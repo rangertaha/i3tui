@@ -917,7 +917,7 @@ impl Kernel {
                 break;
             };
             if let Some(handler) = node.on_key.clone()
-                && handler(key) == Handled::Yes
+                && self.run_handler(*id, || handler(key)) == Handled::Yes
             {
                 return Handled::Yes;
             }
@@ -944,7 +944,7 @@ impl Kernel {
                 break;
             };
             if let Some(handler) = node.on_mouse.clone()
-                && handler(&mouse) == Handled::Yes
+                && self.run_handler(*id, || handler(&mouse)) == Handled::Yes
             {
                 return Handled::Yes;
             }

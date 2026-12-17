@@ -71,7 +71,9 @@ impl Drop for Slot {
         if let Some(cleanup) = self.cleanup.take()
             && !std::thread::panicking()
         {
-            cleanup();
+            // Nowhere to show a panic from here, and it mustn't stop the
+            // rest of the store dropping.
+            drop(crate::wrappers::guard(cleanup));
         }
     }
 }
@@ -126,6 +128,9 @@ pub(crate) struct Store {
     pub(crate) provides: Vec<Rc<dyn crate::element::AnyProps>>,
     /// What `use_persisted` saves, and restored values not read yet.
     pub(crate) kept: crate::persist::Kept,
+    /// Panics caught in `use_callback` callbacks, by the container that
+    /// made them, for the kernel to charge.
+    pub(crate) failures: Vec<(NodeId, String)>,
 }
 
 impl Store {

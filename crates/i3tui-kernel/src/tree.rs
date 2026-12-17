@@ -2,7 +2,7 @@
 //! [`crate::reconcile`] makes and matches them from elements.
 
 use std::any::{Any, TypeId};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
@@ -19,6 +19,7 @@ use crate::layout::LayoutRef;
 use crate::scroll::Scroller;
 use crate::shared::{Shared, SharedId};
 use crate::view::Viewport;
+use crate::wrappers::{Boundary, draw_failure, guard};
 
 slotmap::new_key_type! {
     /// A node in the tree. Generational, so an id kept after its node went
@@ -99,6 +100,14 @@ pub(crate) struct Node {
     /// For a scrolling container's row that's cut or out of view: where
     /// it shows. Its rect is then its whole size at its own origin.
     pub(crate) shown: Option<Shown>,
+    /// The first line of the panic it failed with. It shows that in its
+    /// rect instead of its children, which stay mounted, until a render
+    /// goes through.
+    pub(crate) failed: Option<String>,
+    pub(crate) pause_when_hidden: bool,
+    pub(crate) keep_alive: bool,
+    /// Set on an [`crate::ErrorBoundary`].
+    pub(crate) boundary: Option<Boundary>,
 }
 
 impl Node {
@@ -144,6 +153,10 @@ impl Node {
             scroll: None,
             row: 0,
             shown: None,
+            failed: None,
+            pause_when_hidden: false,
+            keep_alive: false,
+            boundary: None,
         }
     }
 
@@ -160,6 +173,8 @@ impl Node {
         self.modal = attrs.modal;
         self.transparent = attrs.transparent;
         self.user_root = attrs.user_root;
+        self.pause_when_hidden = attrs.pause_when_hidden;
+        self.keep_alive = attrs.keep_alive;
     }
 }
 
@@ -212,6 +227,12 @@ pub(crate) struct Tree {
     /// Nodes a scrolling container keeps mounted out of its window,
     /// see [`crate::Kernel::note_kept`].
     pub(crate) keep: HashSet<NodeId>,
+    /// Error boundaries that caught a failure and wait to show their
+    /// fallback.
+    pub(crate) caught: Vec<NodeId>,
+    /// Nodes whose layout, measure or draw panicked, with the message.
+    /// A cell as measuring only reads the tree.
+    pub(crate) failures: RefCell<Vec<(NodeId, String)>>,
 }
 
 impl Tree {
@@ -472,16 +493,26 @@ impl Tree {
         }
         let rect = node.rect;
         let near = if node.focusable { Some(id) } else { near };
+        let focused = near.is_some() && near == pass.focus;
+        if let Some(message) = &node.failed {
+            draw_failure(rect, buf, message, &DrawCx::new(pass.now, rect, focused));
+            return;
+        }
         match &node.kind {
             NodeKind::Leaf(draw) => {
-                let focused = near.is_some() && near == pass.focus;
+                let draw = Rc::clone(draw);
                 let cx = DrawCx::new(pass.now, rect, focused);
                 // Inside a cut row's scratch a leaf may be part way out.
                 let shows = rect.intersection(buf.area);
-                if shows == rect {
-                    draw.draw(rect, buf, &cx);
-                } else if !shows.is_empty() {
-                    Self::draw_cut(&**draw, rect, buf, &cx);
+                let drawn = guard(|| {
+                    if shows == rect {
+                        draw.draw(rect, buf, &cx);
+                    } else if !shows.is_empty() {
+                        Self::draw_cut(&*draw, rect, buf, &cx);
+                    }
+                });
+                if let Err(message) = drawn {
+                    self.failures.get_mut().push((id, message));
                 }
             }
             NodeKind::Mount(shared) => {

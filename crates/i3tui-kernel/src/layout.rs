@@ -10,6 +10,7 @@ use ratatui_core::layout::Rect;
 use crate::shared::MAX_NESTING;
 use crate::tree::{NodeId, NodeKind, Tree};
 use crate::view::Viewport;
+use crate::wrappers::guard;
 
 /// A width and a height, in cells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -197,7 +198,10 @@ impl Tree {
             return size;
         }
         match &node.kind {
-            NodeKind::Leaf(draw) => return limits.clamp(draw.measure(limits)),
+            NodeKind::Leaf(draw) => {
+                let size = guard(|| draw.measure(limits));
+                return limits.clamp(self.measured(id, size));
+            }
             // A placement wants what its shared container wants.
             NodeKind::Mount(shared) => {
                 let nesting = self.nesting.get();
@@ -211,11 +215,23 @@ impl Tree {
             }
             _ => {}
         }
-        let mut children = Children {
-            tree: self,
-            ids: &node.children,
-        };
-        limits.clamp(node.layout.layout.measure(limits, &mut children))
+        let size = guard(|| {
+            let mut children = Children {
+                tree: self,
+                ids: &node.children,
+            };
+            node.layout.layout.measure(limits, &mut children)
+        });
+        limits.clamp(self.measured(id, size))
+    }
+
+    /// `size`, or nothing when measuring node `id` panicked, the panic
+    /// kept to charge.
+    fn measured(&self, id: NodeId, size: Result<Size, String>) -> Size {
+        size.unwrap_or_else(|message| {
+            self.failures.borrow_mut().push((id, message));
+            Size::default()
+        })
     }
 
     /// Places node `id` in `area` and its children by its layout. A node
@@ -229,6 +245,11 @@ impl Tree {
         }
         node.rect = area;
         node.arranged = Some(key);
+        // A failed node's children aren't shown, and laying them out
+        // could panic again on every frame.
+        if node.failed.is_some() {
+            return;
+        }
         if node.scroll.is_some() {
             self.layout_scroll(id, area, viewport);
             return;
@@ -241,14 +262,22 @@ impl Tree {
         let layout = Rc::clone(&node.layout.layout);
         let mut rects = self.scratch.pop().unwrap_or_default();
         rects.clear();
-        layout.arrange(
-            area,
-            &mut Children {
-                tree: self,
-                ids: &ids,
-            },
-            &mut rects,
-        );
+        let arranged = guard(|| {
+            layout.arrange(
+                area,
+                &mut Children {
+                    tree: self,
+                    ids: &ids,
+                },
+                &mut rects,
+            );
+        });
+        if let Err(message) = arranged {
+            // Its children get no room, and it's arranged again next time.
+            rects.clear();
+            self.node_mut(id).arranged = None;
+            self.failures.get_mut().push((id, message));
+        }
         for (i, child) in ids.iter().enumerate() {
             let rect = match rects.get(i) {
                 Some(rect) if !self.node(*child).hidden => clamp(*rect, area),

@@ -44,6 +44,7 @@ pub mod testing;
 mod tree;
 mod view;
 mod virtual_list;
+mod wrappers;
 
 pub use bus::{Bus, BusCx};
 pub use callback::Callback;
@@ -69,6 +70,7 @@ pub use sender::Sender;
 pub use shared::{Mount, SharedId};
 pub use view::{ViewId, Viewport};
 pub use virtual_list::{Edge, VirtualList};
+pub use wrappers::{ErrorBoundary, FocusScope, KeepAlive};
 
 /// The last `::` segment of a type's name, its generics cut off, so
 /// `my_app::views::clock` names a container `clock`.
