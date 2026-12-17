@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: help build test clippy fmt fmt-check example examples-list shots docs
+.PHONY: help build test clippy fmt fmt-check example examples-list shots docs site
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -37,3 +37,7 @@ shots: ## Draw the docs' pictures and widget keys again
 
 docs: ## Build the docs into target/docs (needs uv; warnings fail the build)
 	$(DOCS_PY) -m sphinx -W --keep-going -b html docs target/docs
+
+site: docs ## Put the docs and the API docs together in _site, as Pages serves them
+	$(CARGO) doc --workspace --no-deps --all-features
+	contrib/site.sh
