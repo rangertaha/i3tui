@@ -19,12 +19,14 @@
 //!
 //! [`Buffer`]: ratatui_core::buffer::Buffer
 
+mod callback;
 mod component;
 mod context;
 mod cx;
 mod draw;
 mod effect;
 mod element;
+mod emit;
 mod event;
 mod focus;
 mod hooks;
@@ -35,6 +37,7 @@ mod sender;
 pub mod testing;
 mod tree;
 
+pub use callback::Callback;
 pub use component::{Component, component, element};
 pub use context::Provider;
 pub use cx::Cx;

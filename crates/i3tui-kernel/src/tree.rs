@@ -1,6 +1,7 @@
 //! The tree of containers: nodes in an arena, laid out and drawn.
 //! [`crate::reconcile`] makes and matches them from elements.
 
+use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
@@ -72,6 +73,7 @@ pub(crate) struct Node {
     pub(crate) on_click: Option<Handler<MouseEvent>>,
     pub(crate) on_mouse: Option<Handler<MouseEvent>>,
     pub(crate) on_paste: Option<Handler<str>>,
+    pub(crate) on: Vec<(TypeId, Handler<dyn Any>)>,
     pub(crate) focusable: bool,
     /// Keeps Tab and clicks inside it once focus is in it.
     pub(crate) focus_scope: bool,
@@ -115,6 +117,7 @@ impl Node {
             on_click: None,
             on_mouse: None,
             on_paste: None,
+            on: Vec::new(),
             focusable: false,
             focus_scope: false,
             modal: false,
@@ -129,6 +132,7 @@ impl Node {
         self.on_click = attrs.on_click.take();
         self.on_mouse = attrs.on_mouse.take();
         self.on_paste = attrs.on_paste.take();
+        self.on = std::mem::take(&mut attrs.on);
         self.focusable = attrs.focusable;
         self.focus_scope = attrs.focus_scope || attrs.modal;
         self.modal = attrs.modal;

@@ -11,6 +11,7 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::{Color, Style};
 use slotmap::SlotMap;
 
+use crate::callback::RenderScope;
 use crate::cx::Cx;
 use crate::draw::Text;
 use crate::element::Element;
@@ -234,12 +235,15 @@ impl Kernel {
         // limit stops it.
         for _ in 0..MAX_PASSES {
             self.render_dirty(&mut passes);
+            self.deliver_emitted();
             self.settle_focus();
             self.take_writes();
-            if !self.tree.has_dirty() {
+            let raised = hooks::with_store(self.store, |store| !store.emitted.is_empty());
+            if !self.tree.has_dirty() && raised != Some(true) {
                 break;
             }
         }
+        self.hand_to_bus();
     }
 
     fn render_dirty(&mut self, passes: &mut HashMap<NodeId, u32>) {
@@ -271,7 +275,9 @@ impl Kernel {
             } else {
                 let provided = self.tree.provided(id);
                 let mut cx = Cx::new(path, self.store, id, self.now, provided);
+                let scope = RenderScope::enter(self.store, id);
                 let element = component.render(&mut cx, props.as_any());
+                drop(scope);
                 let reads = cx.take_reads();
                 let watches_focus = cx.watches_focus();
                 cx.finish();
@@ -340,7 +346,11 @@ impl Kernel {
                 .iter()
                 .filter_map(|id| store.posted.remove(*id))
                 .collect::<Vec<_>>();
-            (slots, effects, posted)
+            let callbacks = removed
+                .iter()
+                .filter_map(|id| store.callbacks.remove(*id))
+                .collect::<Vec<_>>();
+            (slots, effects, posted, callbacks)
         });
         // Dropped after the store's borrow, as a value's Drop may use a
         // hook handle.

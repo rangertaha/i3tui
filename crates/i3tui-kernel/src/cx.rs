@@ -21,8 +21,8 @@ use crate::tree::NodeId;
 /// Hooks are keyed by call order: call them in the same order every render.
 pub struct Cx {
     path: Rc<str>,
-    store: StoreId,
-    node: NodeId,
+    pub(crate) store: StoreId,
+    pub(crate) node: NodeId,
     now: Duration,
     /// The next hook's slot.
     next: usize,

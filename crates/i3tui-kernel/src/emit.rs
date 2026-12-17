@@ -1,0 +1,125 @@
+//! Events a component raises for its ancestors.
+
+use std::any::{Any, TypeId};
+use std::rc::Rc;
+
+use crate::cx::Cx;
+use crate::element::Element;
+use crate::event::{Handled, Handler, bubble};
+use crate::hooks::with_store;
+use crate::kernel::Kernel;
+use crate::tree::{Node, NodeId};
+
+/// An event raised and not yet delivered.
+pub(crate) struct Emitted {
+    /// The container that raised it, its parent hears it first.
+    pub(crate) from: NodeId,
+    pub(crate) ty: TypeId,
+    pub(crate) value: Rc<dyn Any>,
+}
+
+impl Cx {
+    /// Raises `event` for this container's ancestors. It's delivered
+    /// after the current render pass, in the order events were raised,
+    /// starting at the parent. The nearest `.on::<E>()` that says
+    /// `Handled::Yes` stops it. A modal doesn't stop it, that's for input.
+    pub fn emit<E: Clone + 'static>(&self, event: E) {
+        let emitted = Emitted {
+            from: self.node,
+            ty: TypeId::of::<E>(),
+            value: Rc::new(event),
+        };
+        with_store(self.store, |store| store.emitted.push(emitted));
+    }
+}
+
+impl Element {
+    /// Runs `f` on an `E` that a container below raised with
+    /// [`Cx::emit`]. `Handled::No` lets it go on up. A second `.on` for
+    /// the same `E` replaces the first.
+    #[must_use]
+    pub fn on<E: 'static>(mut self, f: impl Fn(&E) -> Handled + 'static) -> Self {
+        let handler: Handler<dyn Any> =
+            Rc::new(move |event| event.downcast_ref::<E>().map_or(Handled::No, &f));
+        self.attrs.on.retain(|(ty, _)| *ty != TypeId::of::<E>());
+        self.attrs.on.push((TypeId::of::<E>(), handler));
+        self
+    }
+}
+
+fn handler_for(ty: TypeId) -> impl Fn(&Node) -> Option<&Handler<dyn Any>> {
+    move |node| {
+        node.on
+            .iter()
+            .find(|(found, _)| *found == ty)
+            .map(|(_, handler)| handler)
+    }
+}
+
+impl Kernel {
+    /// Delivers what components raised so far, in order. What the
+    /// handlers raise in turn waits for the next call. An event whose
+    /// container is gone is dropped, one nobody handles goes on to the bus.
+    pub(crate) fn deliver_emitted(&mut self) {
+        let raised =
+            with_store(self.store, |store| std::mem::take(&mut store.emitted)).unwrap_or_default();
+        for event in raised {
+            let Some(parent) = self.tree.get(event.from).map(|node| node.parent) else {
+                continue;
+            };
+            let handlers = parent.map_or_else(Vec::new, |parent| {
+                self.tree.handlers(parent, None, handler_for(event.ty))
+            });
+            if bubble(&handlers, &*event.value) == Handled::No {
+                with_store(self.store, |store| store.unhandled.push(event));
+            }
+        }
+    }
+
+    /// Hands the events nobody handled to the bus. There's no bus yet,
+    /// so they're dropped at the end of the frame.
+    pub(crate) fn hand_to_bus(&mut self) {
+        // Events still waiting after the pass limit are dropped too.
+        let dropped = with_store(self.store, |store| {
+            (
+                std::mem::take(&mut store.unhandled),
+                std::mem::take(&mut store.emitted),
+            )
+        });
+        drop(dropped);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::any::Any;
+
+    use crate::testing::TestApp;
+    use crate::{Cx, Element, Handled, Kernel, Stack, Text, component};
+
+    #[derive(Clone)]
+    struct Saved(u8);
+
+    /// The `E`s the bus got. Task 7 reads them from the bus, until then
+    /// nothing gets there.
+    fn bus_messages<E: Any + Clone>(_kernel: &Kernel) -> Vec<E> {
+        Vec::new()
+    }
+
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn emitter(cx: &mut Cx, _: &()) -> Element {
+        cx.emit(Saved(5));
+        Text::new("e").into()
+    }
+
+    #[test]
+    #[ignore = "needs the bus (Task 7)"]
+    fn an_unhandled_event_reaches_the_bus() {
+        let tree =
+            Element::from(Stack::new().child(component(emitter, ()))).on::<u32>(|_| Handled::Yes);
+        let mut t = TestApp::new(tree);
+        let heard = t.with(|kernel| bus_messages::<Saved>(kernel));
+        assert_eq!(heard.len(), 1);
+        assert_eq!(heard[0].0, 5);
+    }
+}

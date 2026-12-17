@@ -90,6 +90,9 @@ pub(crate) struct Tick {
     pub(crate) due: Duration,
 }
 
+/// A node's callback slots by closure type and count.
+pub(crate) type CallbackSlots = HashMap<(TypeId, usize), Rc<dyn Any>>;
+
 /// One kernel's hook slots and the nodes their writes dirtied.
 #[derive(Default)]
 pub(crate) struct Store {
@@ -109,6 +112,13 @@ pub(crate) struct Store {
     pub(crate) focus_chain: Vec<NodeId>,
     /// Nodes that asked for focus, applied in order.
     pub(crate) focus_requests: Vec<NodeId>,
+    /// Events raised with `emit`, waiting for the end of the pass.
+    pub(crate) emitted: Vec<crate::emit::Emitted>,
+    /// Emitted events no `.on` handled, waiting for the bus.
+    pub(crate) unhandled: Vec<crate::emit::Emitted>,
+    /// The slots `Callback`s made while a node renders keep, by closure
+    /// type and count.
+    pub(crate) callbacks: SecondaryMap<NodeId, CallbackSlots>,
 }
 
 impl Store {

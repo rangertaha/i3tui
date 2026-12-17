@@ -77,6 +77,8 @@ pub(crate) struct Attrs {
     pub(crate) on_click: Option<Handler<MouseEvent>>,
     pub(crate) on_mouse: Option<Handler<MouseEvent>>,
     pub(crate) on_paste: Option<Handler<str>>,
+    /// Handlers for emitted events, one per event type.
+    pub(crate) on: Vec<(TypeId, Handler<dyn Any>)>,
     pub(crate) focusable: bool,
     pub(crate) focus_scope: bool,
     pub(crate) modal: bool,
