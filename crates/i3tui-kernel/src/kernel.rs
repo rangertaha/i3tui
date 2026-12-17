@@ -243,7 +243,7 @@ impl Kernel {
     /// first, until none is left, then delivers emitted events and settles
     /// focus, and again for what that changed. A state write during a
     /// render dirties its node for another pass.
-    fn render(&mut self) {
+    pub(crate) fn render(&mut self) {
         let mut passes: HashMap<NodeId, u32> = HashMap::new();
         let mut batches = 0;
         // Each round renders what messages, events and focus moving

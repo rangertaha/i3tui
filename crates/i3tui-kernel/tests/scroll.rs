@@ -401,14 +401,12 @@ fn tab_scrolls_the_focused_row_into_view() {
         t.press(KeyCode::BackTab);
     }
     assert_eq!(first(&t), "row 1");
-    // Round to the last mounted row, which shows at the bottom.
+    // Round to the last one, mounted or not.
     for _ in 0..2 {
         t.press(KeyCode::BackTab);
     }
-    let focused = t.focused().unwrap_or_default();
-    let n = focused.rsplit('#').next().unwrap_or_default();
-    assert!(n.parse::<u32>().is_ok_and(|n| n > 4), "{focused}");
-    assert_eq!(last(&t), format!("row {n}"));
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#49"));
+    assert_eq!(last(&t), "row 49");
 }
 
 thread_local! {
@@ -455,4 +453,82 @@ fn a_request_scrolls_nested_scroll_containers() {
     // The outer shows the inner whole, the inner shows the target last.
     assert_eq!(first(&t), "item 10");
     assert_eq!(last(&t), "target");
+}
+
+#[test]
+fn tab_walks_every_row_of_a_ten_thousand_row_virtual_list_in_order() {
+    let row = |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(true) };
+    let mut t = TestApp::new(VirtualList::new(10_000, row).into()).size(10, 4);
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        t.press(KeyCode::Tab);
+        seen.push(t.focused().unwrap_or_default());
+    }
+    assert_eq!(
+        seen,
+        [
+            "root/VirtualList/Text#0",
+            "root/VirtualList/Text#1",
+            "root/VirtualList/Text#2",
+            "root/VirtualList/Text#3",
+        ]
+    );
+
+    // Far away, the next Tab still goes to the next row and shows it.
+    t.press(KeyCode::End);
+    assert_eq!(last(&t), "row 9999");
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#4"));
+    assert!(t.screen().lines().any(|line| line == "row 4"));
+
+    // Back past row 0 it wraps to the real last row, and on to row 0.
+    for _ in 0..4 {
+        t.press(KeyCode::BackTab);
+    }
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#0"));
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#9999"));
+    assert_eq!(last(&t), "row 9999");
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#0"));
+    assert_eq!(first(&t), "row 0");
+
+    // The scope here is the view, so the walk from the end of the list
+    // back in from the top goes past nothing else.
+    t.press(KeyCode::End);
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#9999"));
+}
+
+#[test]
+fn tab_into_a_scrolled_list_starts_at_its_end_on_that_side() {
+    let row = |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(true) };
+    let page = Stack::new()
+        .child(Element::from(Text::new("a")).key("a").focusable(true))
+        .child(Element::from(VirtualList::new(100, row)).key("list"))
+        .child(Element::from(Text::new("b")).key("b").focusable(true));
+    let mut t = TestApp::new(Element::from(page).layout(Rows)).size(10, 6);
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#a"));
+    for _ in 0..10 {
+        t.scroll(1, 2, true);
+    }
+    assert_eq!(t.screen().lines().nth(1), Some("row 30"));
+
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/VirtualList#list/Text#0")
+    );
+    assert_eq!(t.screen().lines().nth(1), Some("row 0"));
+
+    t.press(KeyCode::BackTab);
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#b"));
+    t.press(KeyCode::BackTab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/VirtualList#list/Text#99")
+    );
+    assert!(t.screen().lines().any(|line| line == "row 99"));
 }

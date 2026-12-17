@@ -612,6 +612,80 @@ impl Tree {
         }
     }
 
+    /// The scrolling containers above `id`, innermost first, up to and
+    /// with `scope`. Not `id` itself, its rows come after it.
+    fn scrollers_above(&self, id: NodeId, scope: NodeId) -> Vec<NodeId> {
+        let mut found = Vec::new();
+        if id == scope {
+            return found;
+        }
+        let mut at = self.get(id).and_then(|node| node.parent);
+        while let Some(parent) = at {
+            let node = self.node(parent);
+            if node.scroll.is_some() {
+                found.push(parent);
+            }
+            if parent == scope {
+                return found;
+            }
+            at = node.parent;
+        }
+        // `id` isn't in the scope after all.
+        Vec::new()
+    }
+
+    /// The row of `scroller` that holds `id`, `None` when it's not under it.
+    fn row_in(&self, scroller: NodeId, id: NodeId) -> Option<u64> {
+        let mut child = id;
+        while let Some(parent) = self.get(child)?.parent {
+            if parent == scroller {
+                return Some(self.node(child).row);
+            }
+            child = parent;
+        }
+        None
+    }
+
+    /// How many rows `scroller` has, mounted or not.
+    fn rows(&self, scroller: NodeId) -> u64 {
+        self.node(scroller)
+            .scroll
+            .as_ref()
+            .map_or(0, |scroller| scroller.heights.len())
+    }
+
+    /// The first row in `rows` that isn't mounted, or the last when not
+    /// `first`.
+    fn unmounted(&self, scroller: NodeId, rows: Range<u64>, first: bool) -> Option<u64> {
+        let mounted: HashSet<u64> = self
+            .node(scroller)
+            .children
+            .iter()
+            .map(|child| self.node(*child).row)
+            .collect();
+        // At most the mounted rows are skipped before one is found.
+        if first {
+            rows.into_iter().find(|row| !mounted.contains(row))
+        } else {
+            rows.rev().find(|row| !mounted.contains(row))
+        }
+    }
+
+    /// Scrolls `scroller` the least it takes to show `row`.
+    fn show_row(&mut self, id: NodeId, row: u64) {
+        let Some(scroller) = self.node_mut(id).scroll.as_mut() else {
+            return;
+        };
+        let start = scroller.heights.offset_of(row);
+        let length = u64::from(scroller.heights.get(row).max(1));
+        let to = least(scroller.offset, u64::from(scroller.view), start, length);
+        if to < scroller.offset {
+            scroller.following = false;
+        }
+        scroller.offset = to.min(scroller.max_offset());
+        self.touch(id);
+    }
+
     /// The size scrolling container `id` wants inside `limits`.
     pub(crate) fn measure_scroll(&self, id: NodeId, limits: Limits) -> Option<Size> {
         self.node(id)
@@ -831,6 +905,69 @@ impl Kernel {
             }
         }
         self.drop_removed();
+    }
+
+    /// The first row not mounted between a Tab's `from` and `to`, going
+    /// `forward` or back, with its scrolling container. Containers
+    /// around `from` come first, innermost first, then those around `to`
+    /// that `from` isn't in (or all of them when the move wrapped),
+    /// outermost first. Only containers in `scope` count, Tab stays in it.
+    pub(crate) fn unmounted_between(
+        &self,
+        from: Option<NodeId>,
+        to: NodeId,
+        scope: NodeId,
+        forward: bool,
+        wrapped: bool,
+    ) -> Option<(NodeId, u64)> {
+        let tree = &self.tree;
+        for scroller in from
+            .map(|from| tree.scrollers_above(from, scope))
+            .unwrap_or_default()
+        {
+            let (Some(here), len) = (tree.row_in(scroller, from?), tree.rows(scroller)) else {
+                continue;
+            };
+            let there = tree.row_in(scroller, to);
+            let found = if forward {
+                let end = there.filter(|row| *row >= here).unwrap_or(len);
+                tree.unmounted(scroller, here + 1..end, true)
+            } else {
+                let start = there.filter(|row| *row <= here).map_or(0, |row| row + 1);
+                tree.unmounted(scroller, start..here, false)
+            };
+            if let Some(row) = found {
+                return Some((scroller, row));
+            }
+        }
+        let mut around = tree.scrollers_above(to, scope);
+        around.reverse();
+        for scroller in around {
+            let inside = from.and_then(|from| tree.row_in(scroller, from)).is_some();
+            let Some(there) = tree.row_in(scroller, to).filter(|_| !inside || wrapped) else {
+                continue;
+            };
+            let found = if forward {
+                tree.unmounted(scroller, 0..there, true)
+            } else {
+                tree.unmounted(scroller, there + 1..tree.rows(scroller), false)
+            };
+            if let Some(row) = found {
+                return Some((scroller, row));
+            }
+        }
+        None
+    }
+
+    /// Scrolls `scroller` to show `row`, mounts its window and renders
+    /// it. Says whether `row` is mounted after.
+    pub(crate) fn mount_row(&mut self, scroller: NodeId, row: u64) -> bool {
+        self.tree.show_row(scroller, row);
+        self.note_kept();
+        self.tree.window(scroller);
+        self.drop_removed();
+        self.render();
+        self.tree.unmounted(scroller, row..row + 1, true).is_none()
     }
 
     /// How many children the container at `path` has mounted.

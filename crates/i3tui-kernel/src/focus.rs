@@ -145,7 +145,7 @@ impl Tree {
     /// The focusables under `id`, `id` too, in Tab order. Hidden
     /// subtrees are skipped, and a shared container counts once, at its
     /// first placement.
-    fn focusables(&self, id: NodeId) -> Vec<NodeId> {
+    pub(crate) fn focusables(&self, id: NodeId) -> Vec<NodeId> {
         let mut found = Vec::new();
         self.walk(id, |id, node| {
             if node.hidden {
@@ -331,11 +331,36 @@ impl Kernel {
 
     /// Moves focus to the next focusable in the scope, or the previous
     /// when not `forward`, wrapping round.
+    ///
+    /// Rows of a scrolling container that aren't mounted count too: when
+    /// one comes before the next focusable, it's mounted and scrolled to,
+    /// and the walk goes on from there, so Tab reaches every row in order.
     pub(crate) fn tab(&mut self, view: ViewId, forward: bool) {
+        // Each round mounts at least one row, so it ends.
+        loop {
+            let Some((next, wrapped)) = self.next_focusable(view, forward) else {
+                return;
+            };
+            let from = self.views[view].focus.node;
+            let scope = self.scope(view);
+            if let Some((scroller, row)) =
+                self.unmounted_between(from, next, scope, forward, wrapped)
+                && self.mount_row(scroller, row)
+            {
+                continue;
+            }
+            self.set_focus(view, Some(next), true);
+            return;
+        }
+    }
+
+    /// The next focusable in the mounted Tab order of `view`'s scope, and
+    /// whether getting there wrapped round.
+    fn next_focusable(&self, view: ViewId, forward: bool) -> Option<(NodeId, bool)> {
         let scope = self.scope(view);
         let order = self.tree.focusables(scope);
         if order.is_empty() {
-            return;
+            return None;
         }
         let at = self.views[view]
             .focus
@@ -354,7 +379,8 @@ impl Kernel {
             }
             (Some(at), false) => at.checked_sub(1).unwrap_or(last),
         };
-        self.set_focus(view, Some(order[next]), true);
+        let wrapped = at.is_some_and(|at| if forward { next <= at } else { next >= at });
+        Some((order[next], wrapped))
     }
 
     /// Focuses `node` in `view`. Components that read focus with
