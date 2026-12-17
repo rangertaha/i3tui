@@ -8,6 +8,7 @@ Its whole public API fits on these pages. If a feature can be a module, it isn't
 :maxdepth: 1
 
 containers
+composition
 hooks
 context
 events-and-focus
