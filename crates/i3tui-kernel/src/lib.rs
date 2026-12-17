@@ -25,6 +25,7 @@ mod draw;
 mod element;
 mod hooks;
 mod kernel;
+mod reconcile;
 pub mod testing;
 mod tree;
 

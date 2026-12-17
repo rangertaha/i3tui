@@ -65,6 +65,12 @@ impl TestApp {
             .unwrap_or_else(|| panic!("no container at {path}"))
     }
 
+    /// Whether a container is mounted at `path`.
+    #[must_use]
+    pub fn mounted(&self, path: &str) -> bool {
+        self.kernel.mounted(path)
+    }
+
     /// The screen as text: rows joined by `\n`, each without its trailing
     /// spaces.
     #[must_use]

@@ -166,16 +166,19 @@ impl Cx {
             ty: TypeId::of::<V>(),
             value: Box::new(value),
         };
-        with_store(self.store, |store| {
-            let Some(hooks) = store.hooks.get_mut(self.node) else {
-                return;
-            };
+        let old = with_store(self.store, |store| {
+            let hooks = store.hooks.get_mut(self.node)?;
             if let Some(old) = hooks.slots.get_mut(index) {
-                *old = slot;
-            } else if index == hooks.slots.len() {
+                return Some(std::mem::replace(old, slot));
+            }
+            if index == hooks.slots.len() {
                 hooks.slots.push(slot);
             }
+            None
         });
+        // The old value drops after the store's borrow, its Drop may use
+        // a hook handle.
+        drop(old);
     }
 
     /// Reads slot `index` as a `V`.

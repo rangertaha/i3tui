@@ -76,17 +76,25 @@ pub(crate) fn new_store() -> StoreId {
 /// Drops a store. Quiet when the thread is shutting down or the store is
 /// borrowed by a render that's panicking, as a second panic would abort.
 pub(crate) fn drop_store(id: StoreId) {
-    let _ = STORES.try_with(|stores| {
-        if let Ok(mut stores) = stores.try_borrow_mut() {
-            stores.remove(id);
-        }
-    });
+    let store = STORES
+        .try_with(|stores| {
+            stores
+                .try_borrow_mut()
+                .ok()
+                .and_then(|mut stores| stores.remove(id))
+        })
+        .ok()
+        .flatten();
+    // Slot values drop out here, after the borrow, as their Drop may use
+    // a hook handle.
+    drop(store);
 }
 
 /// Runs `f` on store `id`, `None` when it's gone.
 ///
-/// User code (`init`, reducers, memo functions) never runs inside `f`, so
-/// a hook handle used from it can borrow the store again.
+/// `init`, reducers, memo functions and slot values' `Drop` run outside
+/// `f`, so a hook handle used from them can borrow the store again. A
+/// state's `Clone` and `PartialEq` do run inside it, and can't.
 pub(crate) fn with_store<R>(id: StoreId, f: impl FnOnce(&mut Store) -> R) -> Option<R> {
     STORES.with(|stores| stores.borrow_mut().get_mut(id).map(f))
 }
@@ -126,14 +134,19 @@ impl<T: Clone + PartialEq + 'static> State<T> {
     /// When its container is gone.
     #[must_use]
     pub fn get(&self) -> T {
-        let value = with_store(self.store, |store| {
+        self.try_get()
+            .unwrap_or_else(|| panic!("this state's container is gone"))
+    }
+
+    /// A clone of the value, `None` when its container is gone.
+    fn try_get(&self) -> Option<T> {
+        with_store(self.store, |store| {
             store
                 .slot_mut(self.node, self.slot)
                 .and_then(|slot| slot.value.downcast_ref::<T>())
                 .cloned()
         })
-        .flatten();
-        value.unwrap_or_else(|| panic!("this state's container is gone"))
+        .flatten()
     }
 
     /// Sets the value. An equal value changes nothing and dirties nothing.
@@ -154,11 +167,14 @@ impl<T: Clone + PartialEq + 'static> State<T> {
     }
 
     /// Changes the value in place. Dirties its container only if the
-    /// value ends up different.
+    /// value ends up different. Quiet when its container is gone, `f`
+    /// isn't called.
     pub fn update(&self, f: impl FnOnce(&mut T)) {
         // f runs on a copy so it can read other state without the store
         // being borrowed.
-        let mut value = self.get();
+        let Some(mut value) = self.try_get() else {
+            return;
+        };
         f(&mut value);
         self.set(value);
     }
@@ -217,13 +233,48 @@ impl<A: 'static> Dispatch<A> {
                 .map(|slot| std::mem::replace(&mut slot.value, Box::new(())))
         })
         .flatten();
-        let Some(mut value) = taken else {
+        let Some(value) = taken else {
             return;
         };
-        (self.reduce)(&mut *value, action);
-        with_store(self.store, |store| {
+        let mut taken = Taken {
+            store: self.store,
+            node: self.node,
+            slot: self.slot,
+            value: Some(value),
+        };
+        if let Some(value) = &mut taken.value {
+            (self.reduce)(&mut **value, action);
+        }
+    }
+}
+
+/// A reducer's slot value while the reducer runs. Dropping it puts the
+/// value back, so a reducer that panics doesn't leave the slot empty.
+struct Taken {
+    store: StoreId,
+    node: NodeId,
+    slot: usize,
+    value: Option<Box<dyn Any>>,
+}
+
+impl Drop for Taken {
+    fn drop(&mut self) {
+        let Some(value) = self.value.take() else {
+            return;
+        };
+        // Drop may run while unwinding, where a second panic aborts, so
+        // a store that's gone or borrowed is skipped.
+        let _ = STORES.try_with(|stores| {
+            let Ok(mut stores) = stores.try_borrow_mut() else {
+                return;
+            };
+            let Some(store) = stores.get_mut(self.store) else {
+                return;
+            };
             if let Some(slot) = store.slot_mut(self.node, self.slot) {
                 slot.value = value;
+                // S has no PartialEq, and a panic may have left it half
+                // changed, so render again either way.
                 store.mark(self.node);
             }
         });

@@ -154,11 +154,13 @@ struct Tally {
 #[derive(Clone, Copy)]
 enum Step {
     Add(u32),
+    Boom,
 }
 
 fn apply(tally: &mut Tally, step: Step) {
     match step {
         Step::Add(n) => tally.total += n,
+        Step::Boom => panic!("boom"),
     }
 }
 
@@ -233,8 +235,28 @@ fn equal_props_skip_the_render_and_changed_props_render_again() {
     assert_eq!(t.screen(), "5");
 }
 
+#[test]
+fn a_panicking_reducer_leaves_its_state_in_place() {
+    let mut t = TestApp::new(component(tally, ())).size(10, 1);
+    let send = SEND
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("tally never rendered"));
+    send.send(Step::Add(3));
+    let boom = std::panic::catch_unwind(|| send.send(Step::Boom));
+    assert!(boom.is_err());
+    send.send(Step::Add(1));
+    t.frame();
+    assert_eq!(t.screen(), "4 00s");
+}
+
+thread_local! {
+    static BUMP: Cell<Option<State<u32>>> = const { Cell::new(None) };
+}
+
 fn noted(cx: &mut Cx, _: &()) -> Element {
     let seen = cx.use_ref(|| 0u32);
+    let bump = cx.use_state(|| 0u32);
+    BUMP.with(|b| b.set(Some(bump)));
     *seen.borrow_mut() += 1;
     let n = *seen.borrow();
     Text::new(format!("{n} {}", cx.path())).into()
@@ -247,4 +269,10 @@ fn a_ref_keeps_its_value_and_dirties_nothing() {
     assert!(!t.with(|k| k.needs_frame()));
     t.frame();
     assert_eq!(t.renders("root/noted"), 1);
+    BUMP.with(Cell::get)
+        .unwrap_or_else(|| panic!("noted never rendered"))
+        .set(1);
+    t.frame();
+    assert_eq!(t.screen(), "2 root/noted", "the ref kept its value");
+    assert!(!t.with(|k| k.needs_frame()));
 }

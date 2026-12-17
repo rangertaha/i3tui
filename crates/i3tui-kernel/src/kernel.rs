@@ -141,6 +141,11 @@ impl Kernel {
         self.tree.find(path).map(|id| self.tree.node(id).renders)
     }
 
+    /// Whether a container is mounted at `path`.
+    pub(crate) fn mounted(&self, path: &str) -> bool {
+        self.tree.find(path).is_some()
+    }
+
     /// Renders dirty components, shallowest first, until none is left. A
     /// state write during a render dirties its node for another pass.
     fn render(&mut self) {
@@ -187,11 +192,15 @@ impl Kernel {
         if removed.is_empty() {
             return;
         }
-        hooks::with_store(self.store, |store| {
-            for id in removed {
-                store.hooks.remove(id);
-            }
+        let slots = hooks::with_store(self.store, |store| {
+            removed
+                .into_iter()
+                .filter_map(|id| store.hooks.remove(id))
+                .collect::<Vec<_>>()
         });
+        // Dropped after the store's borrow, as a value's Drop may use a
+        // hook handle.
+        drop(slots);
     }
 }
 
