@@ -42,6 +42,9 @@ pub struct Kernel {
     pub(crate) fallbacks: Vec<Handler<KeyEvent>>,
     /// What modules added, besides what lives in the store.
     pub(crate) modules: Modules,
+    /// The view whose input event is being handled, so a focus request
+    /// from a shared container knows which view asked.
+    pub(crate) input_view: Option<ViewId>,
 }
 
 impl Default for Kernel {
@@ -55,6 +58,7 @@ impl Default for Kernel {
             inbox,
             fallbacks: Vec::new(),
             modules: Modules::default(),
+            input_view: None,
         }
     }
 }

@@ -6,9 +6,9 @@
 use std::cell::{Cell, RefCell};
 
 use i3tui_kernel::{
-    Children, Cx, Draw, DrawCx, Element, Event, Handled, Kernel, KeyCode, KeyEvent, Layout, Limits,
-    Module, Mount, MouseEvent, MouseKind, Registry, SharedId, Size, Stack, State, Text, ViewId,
-    Viewport, component, leaf,
+    Children, Cx, Draw, DrawCx, Element, Event, Focus, Handled, Kernel, KeyCode, KeyEvent, Layout,
+    Limits, Module, ModuleError, Mount, MouseEvent, MouseKind, Registry, SharedId, Size, Stack,
+    State, Text, ViewId, Viewport, component, leaf,
 };
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -503,4 +503,113 @@ fn a_dropping_container_moved_in_one_render_stays() {
     shown().set(false);
     assert_eq!(frame(&mut kernel, view, 5, 2), ".\ntemp");
     assert_eq!(take_log(), [] as [String; 0]);
+}
+
+thread_local! {
+    static SLOTS: RefCell<Vec<(&'static str, Focus)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A focusable row that logs the keys it gets. `n` asks focus for the
+/// shared row `q`.
+fn slot(cx: &mut Cx, name: &&'static str) -> Element {
+    let name = *name;
+    let focus = cx.use_focus();
+    SLOTS.with(|s| {
+        let mut slots = s.borrow_mut();
+        slots.retain(|(n, _)| *n != name);
+        slots.push((name, focus));
+    });
+    Element::from(Text::new(name))
+        .focusable(true)
+        .on_key(move |key| {
+            match key.code {
+                KeyCode::Char('n') => slot_focus("q").request(),
+                KeyCode::Char(c) => log(format!("{name}:{c}")),
+                _ => return Handled::No,
+            }
+            Handled::Yes
+        })
+}
+
+fn slot_focus(name: &str) -> Focus {
+    SLOTS.with(|s| {
+        s.borrow()
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map_or_else(|| panic!("{name} rendered"), |(_, f)| *f)
+    })
+}
+
+/// The two shared rows.
+fn twin(_cx: &mut Cx, _: &()) -> Element {
+    lines([component(slot, "p"), component(slot, "q")])
+}
+
+/// The shared rows, then a local row.
+fn two_rows(_cx: &mut Cx, props: &(SharedId, &'static str)) -> Element {
+    let (shared, name) = *props;
+    Element::from(
+        Stack::new()
+            .child(Mount::of(shared))
+            .child(component(slot, name)),
+    )
+    .layout(TwoThenOne)
+}
+
+/// The first child on two rows, the second on the row under them.
+struct TwoThenOne;
+
+impl Layout for TwoThenOne {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(area.x, area.y, area.width, 2));
+        out.push(Rect::new(area.x, area.y + 2, area.width, 1));
+    }
+}
+
+/// Types `z` in each view, so each focused row logs where it is.
+fn whereabouts(kernel: &mut Kernel, a: ViewId, b: ViewId) -> Vec<String> {
+    frame(kernel, a, 4, 3);
+    frame(kernel, b, 4, 3);
+    key(kernel, a, KeyCode::Char('z'));
+    key(kernel, b, KeyCode::Char('z'));
+    take_log()
+}
+
+#[test]
+fn a_request_in_a_shared_container_never_moves_another_view_s_focus() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(component(twin, ()));
+    let a = kernel.add_view(component(two_rows, (shared, "a")), viewport(4, 3));
+    let b = kernel.add_view(component(two_rows, (shared, "b")), viewport(4, 3));
+    frame(&mut kernel, a, 4, 3);
+    frame(&mut kernel, b, 4, 3);
+    click(&mut kernel, a, 0, 0);
+    click(&mut kernel, b, 0, 2);
+    assert_eq!(whereabouts(&mut kernel, a, b), ["p:z", "b:z"]);
+
+    // Asked while a key in view a is handled: only a moves.
+    key(&mut kernel, a, KeyCode::Char('n'));
+    assert_eq!(whereabouts(&mut kernel, a, b), ["q:z", "b:z"]);
+
+    // Asked with no event in flight: only views already inside follow.
+    slot_focus("p").request();
+    assert_eq!(whereabouts(&mut kernel, a, b), ["p:z", "b:z"]);
+
+    // Asked from a key in view b: b moves, and a, already inside, too.
+    key(&mut kernel, b, KeyCode::Char('n'));
+    assert_eq!(whereabouts(&mut kernel, a, b), ["q:z", "q:z"]);
+}
+
+#[test]
+fn a_module_after_a_spawn_is_refused() {
+    let mut kernel = Kernel::new();
+    kernel.spawn(Text::new("x").into());
+    assert!(matches!(
+        kernel.module(Themed),
+        Err(ModuleError::ModuleAfterView("themed"))
+    ));
 }

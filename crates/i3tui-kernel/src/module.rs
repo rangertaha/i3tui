@@ -32,7 +32,8 @@ pub trait Module: 'static {
 pub enum ModuleError {
     /// A module of that name was added already.
     DuplicateModule(&'static str),
-    /// A view exists, and modules wrap every view's root as it's added.
+    /// A view or a shared container exists, and modules wrap each as
+    /// it's added.
     ModuleAfterView(&'static str),
 }
 
@@ -129,7 +130,7 @@ pub(crate) struct Modules {
 }
 
 impl Kernel {
-    /// Adds a module. Modules go in before the first view, in the order
+    /// Adds a module. Modules go in before the first view or spawn, in the order
     /// added, and each name only once.
     #[expect(
         clippy::needless_pass_by_value,
@@ -140,7 +141,9 @@ impl Kernel {
         if self.modules.names.contains(&name) {
             return Err(ModuleError::DuplicateModule(name));
         }
-        if !self.views.is_empty() {
+        // A shared container is wrapped in the providers as it's spawned,
+        // so a later module's values would miss it.
+        if !self.views.is_empty() || self.tree.next_shared > 0 {
             return Err(ModuleError::ModuleAfterView(name));
         }
         let mut reg = Registry::default();

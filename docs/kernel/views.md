@@ -78,4 +78,4 @@ Events carry their view. A key typed in one view goes to that view's focused con
 
 Focus, Tab order and clicks go into a placement as if the shared container were its child. Each view focuses it on its own. Focus is on a container, not a placement, so if a view shows the same shared container twice, both placements show focus, and Tab reaches it once, at the first. A key bubbles up from it through the first placement. A click bubbles up through the placement it landed on.
 
-`Focus::request()` inside a shared container takes focus in every view that shows it. An event it emits with `cx.emit` goes up to its top and then to the bus, never out through a placement.
+`Focus::request()` inside a shared container never moves focus in a view that didn't ask. It moves focus in the view whose key or click is being handled, and in views whose focus is in that shared container already. Asked during a render, with no event in flight, it moves only the views already inside. Modules go in before the first view and the first spawn. An event it emits with `cx.emit` goes up to its top and then to the bus, never out through a placement.

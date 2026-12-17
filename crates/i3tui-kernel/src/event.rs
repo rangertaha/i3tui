@@ -311,6 +311,7 @@ impl Kernel {
     /// and up its ancestors, a mouse event to the container under the
     /// pointer and up. What callbacks change shows on the next frame.
     pub fn event(&mut self, view: ViewId, event: Event) {
+        self.input_view = Some(view);
         match event {
             Event::Key(key) => self.key(view, &key),
             Event::Mouse(mouse) => self.mouse(view, mouse),
@@ -319,9 +320,12 @@ impl Kernel {
             // Nothing takes these yet.
             Event::FocusGained | Event::FocusLost => {}
         }
-        // A callback may have asked for focus.
+        // A callback may have asked for focus, and so may a handler of
+        // what callbacks emitted.
         self.take_focus_requests();
         self.deliver_raised();
+        self.take_focus_requests();
+        self.input_view = None;
     }
 
     /// Handles `events` in order, as one batch read before a frame.

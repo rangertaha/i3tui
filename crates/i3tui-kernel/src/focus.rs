@@ -393,9 +393,23 @@ impl Kernel {
         })
         .unwrap_or_default();
         for node in requests {
-            // A shared container may be shown in several views, it takes
-            // focus in each.
+            // A shared container may be shown in several views. A request
+            // from it moves focus only in the view whose event is being
+            // handled, and in views whose focus is in it already, never
+            // in a view that didn't ask.
+            let holder = self
+                .tree
+                .trail(None, node)
+                .last()
+                .copied()
+                .filter(|top| self.tree.is_holder(*top));
             for (view, root) in self.views_showing(node) {
+                if let Some(holder) = holder
+                    && self.input_view != Some(view)
+                    && !self.views[view].focus.trail.contains(&holder)
+                {
+                    continue;
+                }
                 // Nothing behind an open modal takes focus from it.
                 if self
                     .top_modal(view)
