@@ -641,7 +641,7 @@ fn keyed_row(cx: &mut Cx, key: &u64) -> Element {
 
 /// Moves `order` round by `n`, and swaps a pair, so the same `n` always
 /// gives the same order.
-fn shuffle(order: &mut [u64], n: u64) {
+pub(crate) fn shuffle(order: &mut [u64], n: u64) {
     if order.is_empty() {
         return;
     }

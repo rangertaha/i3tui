@@ -314,10 +314,11 @@ fn kernel_checks(t: &mut TestApp, step: usize) -> Result<(), Violation> {
     }
     repeatable(t, &r, step)?;
     crossing(&mut r, step)?;
-    keyed(&mut r, step)?;
     modal_traps(&mut r, step)?;
     tab_round(&mut r, step)?;
-    wheel(&mut r, step)
+    wheel(&mut r, step)?;
+    // Last, as its Set changes what the others would look at.
+    keyed(&mut r, step)
 }
 
 /// Draws a frame of `t` while the tree notes what each leaf writes.
@@ -505,14 +506,18 @@ fn crossing(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     Ok(())
 }
 
-/// Keyed rows show the same state after their siblings move.
+/// Keyed rows show the same state after their siblings move. A Set
+/// first gives every row state a fresh one wouldn't have, so a row
+/// mounted again on the move shows it.
 fn keyed(r: &mut TestApp, step: usize) -> Result<(), Violation> {
-    let before = keyed_labels(&r.kernel.tree);
-    if before.is_empty() {
+    if keyed_labels(&r.kernel.tree).is_empty() {
         return Ok(());
     }
-    // Any number moves them, this one is as good as another.
-    probe(r, Step::Signal(Signal::Reorder(step as u64 + 1)))?;
+    // Not a multiple of 5, which grows and shrinks the lists, and even,
+    // so modals stay open and nothing kept alive hides.
+    probe(r, Step::Signal(Signal::Set(2)))?;
+    let before = keyed_labels(&r.kernel.tree);
+    probe(r, Step::Signal(Signal::Reorder(moving(step as u64 + 1))))?;
     let after = keyed_labels(&r.kernel.tree);
     for (path, text) in &before {
         if let Some(now) = after.get(path)
@@ -527,6 +532,20 @@ fn keyed(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         }
     }
     Ok(())
+}
+
+/// The first reorder from `n` up that moves rows in a keyed list of
+/// any length the samples make.
+fn moving(n: u64) -> u64 {
+    (n..n + 1000)
+        .find(|n| {
+            (2..=7).all(|len| {
+                let mut order: Vec<u64> = (0..len).collect();
+                super::compose::shuffle(&mut order, *n);
+                order.iter().copied().ne(0..len)
+            })
+        })
+        .unwrap_or(n)
 }
 
 /// The text of each keyed row's label, by path.
@@ -548,23 +567,38 @@ fn label(tree: &Tree, id: NodeId) -> Option<&Label> {
 }
 
 /// With a modal open, a click or a wheel notch outside it changes
-/// nothing.
+/// nothing. Tried on the first cell outside it, a cell whose click
+/// would focus something outside it, and a cell over a scrolling
+/// container outside it, so the probe can't miss on an inert cell.
 fn modal_traps(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     let Some(modal) = model::top_modal(r) else {
         return Ok(());
     };
     let paint = Paint::new(r);
-    let outside: Vec<(u16, u16)> = paint
-        .cells()
-        .filter(|(x, y)| {
-            paint
-                .at(*x, *y)
-                .is_some_and(|trail| !trail.contains(&modal))
-        })
-        .take(1)
-        .collect();
-    let path = model::path(&r.kernel.tree, modal);
-    for (x, y) in outside {
+    let tree = &r.kernel.tree;
+    let outside = |x: u16, y: u16| {
+        paint
+            .at(x, y)
+            .filter(|trail| !trail.contains(&modal))
+            .map(<[NodeId]>::to_vec)
+    };
+    let mut cells: Vec<(u16, u16)> = Vec::new();
+    let mut add = |found: Option<(u16, u16)>| {
+        if let Some(cell) = found
+            && !cells.contains(&cell)
+        {
+            cells.push(cell);
+        }
+    };
+    add(paint.cells().find(|(x, y)| outside(*x, *y).is_some()));
+    add(paint.cells().find(|(x, y)| {
+        outside(*x, *y).is_some_and(|trail| model::click_target(tree, &trail, None).is_some())
+    }));
+    add(paint.cells().find(|(x, y)| {
+        outside(*x, *y).is_some_and(|trail| model::scroller_in(tree, &trail).is_some())
+    }));
+    let path = model::path(tree, modal);
+    for (x, y) in cells {
         for event in [Step::Click(x, y), Step::Wheel { x, y, down: true }] {
             let (screen, focus) = (r.screen(), r.focused());
             probe(r, event.clone())?;
@@ -584,11 +618,16 @@ fn modal_traps(r: &mut TestApp, step: usize) -> Result<(), Violation> {
 /// each shown when it gets focus; a click on each focuses it; Enter and
 /// a click on a button do the same; Shift+Tab goes back the same way.
 fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
+    let started = model::focus(r);
     let mut stops: Vec<String> = Vec::new();
+    let mut first: Option<String> = None;
     let mut tried = HashSet::new();
-    // The first time Tab comes back to a stop is taken as the round,
-    // unless it misses something or Shift+Tab doesn't go back through
-    // it: then Tab goes on until it has gone round twice the same way,
+    // The node each stop was when Tab reached it.
+    let mut ids: HashMap<String, NodeId> = HashMap::new();
+    // The first time Tab comes back to a stop is taken as the round. A
+    // row scrolled out of a list and mounted again starts over with
+    // fresh state, so when that round fails and a stop was mounted
+    // again, Tab goes on until it has gone round twice the same way,
     // see `repeated`, and that round is judged.
     let mut first_try = true;
     for _ in 0..TAB_LIMIT {
@@ -606,16 +645,23 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             };
         };
         let path = model::path(tree, focus);
+        if first.is_none() {
+            first = Some(path.clone());
+        }
         if first_try && let Some(at) = stops.iter().position(|stop| *stop == path) {
             let round = stops[at..].to_vec();
-            if judge(r, step, &round).is_ok() && back_round(r, step, &round, 0).is_ok() {
-                return Ok(());
+            let judged = judge(r, step, &round)
+                .and_then(|()| back_round(r, step, &round, 0))
+                .and_then(|()| first_stop(r, step, started, first.as_deref()));
+            if judged.is_ok() || !remounted(&r.kernel.tree, &ids) {
+                return judged;
             }
             first_try = false;
             // Shift+Tab may have moved focus, the next stops start over.
             stops.clear();
             continue;
         }
+        ids.entry(path.clone()).or_insert(focus);
         let first_visit = tried.insert(path.clone());
         if first_visit {
             press_enter(r, step, focus)?;
@@ -643,6 +689,39 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         path: stops.last().cloned().unwrap_or_default(),
         problem: format!("no round after {TAB_LIMIT} presses"),
     })
+}
+
+/// Whether a stop Tab made is now gone or another node, so it was
+/// mounted again while Tab went round.
+fn remounted(tree: &Tree, ids: &HashMap<String, NodeId>) -> bool {
+    ids.iter().any(|(path, id)| tree.find(path) != Some(*id))
+}
+
+/// With nothing focused before, the first Tab goes to the first
+/// focusable of the scope. A stop that's no longer mounted, a row Tab
+/// mounted and scrolled away from since, can't be placed and passes.
+fn first_stop(
+    r: &TestApp,
+    step: usize,
+    started: Option<NodeId>,
+    first: Option<&str>,
+) -> Result<(), Violation> {
+    let (None, Some(first)) = (started, first) else {
+        return Ok(());
+    };
+    let tree = &r.kernel.tree;
+    if tree.find(first).is_none() {
+        return Ok(());
+    }
+    let scope = model::scope(r, None);
+    match model::focusables(tree, scope).first() {
+        Some(want) if model::path(tree, *want) != first => Err(Violation::TabOrder {
+            step,
+            path: model::path(tree, *want),
+            problem: format!("the first Tab from no focus went to {first}"),
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// The round at the end of `stops` once Tab went round it twice the
@@ -728,6 +807,30 @@ fn judge(r: &TestApp, step: usize, round: &[String]) -> Result<(), Violation> {
         .into_iter()
         .map(|id| model::path(tree, id))
         .collect();
+    // Every stop still mounted is one of the scope's focusables. A
+    // modal with nothing in it, or a failed box, keeps focus when
+    // there's nothing to Tab to.
+    let mounted: HashSet<String> = tree.nodes().map(|(id, _)| model::path(tree, id)).collect();
+    let holding = |stop: &String| {
+        expected.is_empty()
+            && round.len() == 1
+            && tree
+                .find(stop)
+                .is_some_and(|id| tree.node(id).modal || tree.node(id).failed.is_some())
+    };
+    if let Some(stray) = round
+        .iter()
+        .find(|stop| mounted.contains(*stop) && !expected.contains(stop) && !holding(stop))
+    {
+        return Err(Violation::TabOrder {
+            step,
+            path: stray.clone(),
+            problem: format!(
+                "Tab stopped here, which isn't a focusable of {}: {round:?}",
+                model::path(tree, scope)
+            ),
+        });
+    }
     let mut places = Vec::with_capacity(expected.len());
     for path in &expected {
         match round.iter().position(|stop| stop == path) {
