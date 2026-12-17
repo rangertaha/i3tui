@@ -954,8 +954,8 @@ fn shown_rows(r: &TestApp, scroller: NodeId) -> Vec<(String, Rect)> {
         .collect()
 }
 
-/// A focusable to click whose nearest scrolling container can go a few
-/// pages, where to click it, and that container.
+/// A focusable to click whose nearest scrolling container above it can
+/// go a few pages, where to click it, and that container.
 fn wheel_target(r: &TestApp) -> Option<(NodeId, (u16, u16), NodeId)> {
     let paint = Paint::new(r);
     let tree = &r.kernel.tree;
@@ -964,7 +964,11 @@ fn wheel_target(r: &TestApp) -> Option<(NodeId, (u16, u16), NodeId)> {
         .into_iter()
         .find_map(|focus| {
             let cell = paint.cell_for(tree, focus, modal)?;
-            let scroller = model::scroller_in(tree, paint.at(cell.0, cell.1)?)?;
+            // Keys go up from the focusable, so only a scroller above it
+            // hears the page keys, not one inside it.
+            let trail = paint.at(cell.0, cell.1)?;
+            let upto = trail.iter().position(|id| *id == focus)?;
+            let scroller = model::scroller_in(tree, &trail[..=upto])?;
             let (_, end) = tree.scroll_offset(scroller)?;
             (end > 0 && end <= WHEEL_ROWS).then_some((focus, cell, scroller))
         })

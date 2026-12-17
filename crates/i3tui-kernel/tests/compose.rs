@@ -136,6 +136,28 @@ fn check_catches_a_leaf_that_draws_outside_its_rect() {
     }
 }
 
+#[test]
+fn check_pages_a_list_only_from_a_focusable_inside_it() {
+    // The pane takes focus from a click on the list it holds, but keys
+    // go up from the pane, so they never scroll that list.
+    let catalog = Catalog::kernel();
+    let text = || sample(&catalog, "Text").sample(0);
+    let list = sample(&catalog, "ListOf").wrap(text(), 134);
+    let pane = sample(&catalog, "Pane").wrap(
+        Fragment::new()
+            .child(text())
+            .child(list)
+            .child(text())
+            .into(),
+        0,
+    );
+    let mut t = compose::app(sample(&catalog, "KeepAlive").wrap(pane, 0), 40, 8);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
 // Kernel findings `check` made. Each test is the smallest case found and
 // fails today, so it's ignored; the generated trees above leave these
 // arrangements out until the kernel is fixed. Run them with `--ignored`.
