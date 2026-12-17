@@ -213,6 +213,14 @@ impl Element {
         self
     }
 
+    /// Runs `f` on text pasted while focus is on this container or under
+    /// it. `Handled::No` passes it to the parent.
+    #[must_use]
+    pub fn on_paste(mut self, f: impl Fn(&str) -> Handled + 'static) -> Self {
+        self.attrs.on_paste = Some(Rc::new(f));
+        self
+    }
+
     /// Runs `f` on every mouse event over this container or under it:
     /// presses, releases, drags, scrolls and moves, `kind` tells them
     /// apart. `Handled::No` passes the event to the parent.
@@ -260,11 +268,32 @@ pub(crate) fn bubble<E: ?Sized>(handlers: &[Handler<E>], event: &E) -> Handled {
     Handled::No
 }
 
-/// Adds `next` into `into` when they're the same key, or a scroll the
-/// same way at the same cell. Says whether it did.
+/// Whether repeats of `code` may merge. Only keys that move or delete do,
+/// as a handler can do them `repeat` times. Typed characters, Enter and
+/// Tab each count on their own.
+fn merges(code: KeyCode) -> bool {
+    matches!(
+        code,
+        KeyCode::Up
+            | KeyCode::Down
+            | KeyCode::Left
+            | KeyCode::Right
+            | KeyCode::PageUp
+            | KeyCode::PageDown
+            | KeyCode::Home
+            | KeyCode::End
+            | KeyCode::Backspace
+            | KeyCode::Delete
+    )
+}
+
+/// Adds `next` into `into` when they're the same navigation key, or a
+/// scroll the same way at the same cell. Says whether it did.
 fn merge(into: &mut Event, next: &Event) -> bool {
     match (into, next) {
-        (Event::Key(a), Event::Key(b)) if a.code == b.code && a.mods == b.mods => {
+        (Event::Key(a), Event::Key(b))
+            if merges(a.code) && a.code == b.code && a.mods == b.mods =>
+        {
             a.repeat = a.repeat.saturating_add(b.repeat);
             true
         }
@@ -283,17 +312,14 @@ impl Kernel {
     /// Handles one event in `view`. A key goes to the focused container
     /// and up its ancestors, a mouse event to the container under the
     /// pointer and up. What callbacks change shows on the next frame.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "the runner hands each event over, it has no use for it after"
-    )]
     pub fn event(&mut self, view: ViewId, event: Event) {
         match event {
             Event::Key(key) => self.key(view, &key),
             Event::Mouse(mouse) => self.mouse(view, mouse),
+            Event::Paste(text) => self.paste(view, &text),
             Event::Resize(viewport) => self.resize(view, viewport),
             // Nothing takes these yet.
-            Event::Paste(_) | Event::FocusGained | Event::FocusLost => {}
+            Event::FocusGained | Event::FocusLost => {}
         }
         // A callback may have asked for focus.
         self.take_focus_requests();
@@ -329,17 +355,31 @@ impl Kernel {
         self.fallbacks.push(Rc::new(f));
     }
 
-    fn key(&mut self, view: ViewId, key: &KeyEvent) {
-        let Some(mut from) = self.key_target(view) else {
+    /// Where a key or paste starts in `view`, and the last container it
+    /// may reach: an open modal gets them all, and they stop at it.
+    fn typing_target(&self, view: ViewId) -> Option<(NodeId, Option<NodeId>)> {
+        let from = self.key_target(view)?;
+        let modal = self.top_modal(view);
+        match modal {
+            Some(modal) if !self.tree.within(from, modal) => Some((modal, Some(modal))),
+            _ => Some((from, modal)),
+        }
+    }
+
+    fn paste(&mut self, view: ViewId, text: &str) {
+        let Some((from, last)) = self.typing_target(view) else {
             return;
         };
-        // An open modal gets every key, and they stop at it.
-        let modal = self.top_modal(view);
-        if let Some(modal) = modal
-            && !self.tree.within(from, modal)
-        {
-            from = modal;
-        }
+        let handlers = self
+            .tree
+            .handlers(from, last, |node| node.on_paste.as_ref());
+        bubble(&handlers, text);
+    }
+
+    fn key(&mut self, view: ViewId, key: &KeyEvent) {
+        let Some((from, modal)) = self.typing_target(view) else {
+            return;
+        };
         let handlers = self.tree.handlers(from, modal, |node| node.on_key.as_ref());
         if bubble(&handlers, key) == Handled::Yes {
             return;

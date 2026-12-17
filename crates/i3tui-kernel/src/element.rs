@@ -76,6 +76,7 @@ pub(crate) struct Attrs {
     pub(crate) on_key: Option<Handler<KeyEvent>>,
     pub(crate) on_click: Option<Handler<MouseEvent>>,
     pub(crate) on_mouse: Option<Handler<MouseEvent>>,
+    pub(crate) on_paste: Option<Handler<str>>,
     pub(crate) focusable: bool,
     pub(crate) focus_scope: bool,
     pub(crate) modal: bool,

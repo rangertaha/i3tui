@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
-    Children, Cx, Element, Event, Handled, Kernel, KeyCode, KeyEvent, Layout, Limits, Mods,
+    Children, Cx, Element, Event, Focus, Handled, Kernel, KeyCode, KeyEvent, Layout, Limits, Mods,
     MouseEvent, MouseKind, Size, Stack, State, Text, Viewport, component,
 };
 use ratatui_core::buffer::Buffer;
@@ -16,6 +16,7 @@ use ratatui_core::layout::Rect;
 thread_local! {
     static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static SHOWN: Cell<Option<State<u8>>> = const { Cell::new(None) };
+    static FOCUS: Cell<Option<Focus>> = const { Cell::new(None) };
 }
 
 fn log(line: impl Into<String>) {
@@ -653,16 +654,16 @@ fn repeated_keys_coalesce_into_one_event_with_a_count() {
     let mut buf = Buffer::empty(Rect::new(0, 0, 10, 2));
     kernel.frame(view, &mut buf);
 
-    let key = |c| Event::Key(KeyEvent::new(KeyCode::Char(c), Mods::NONE));
+    let key = |code| Event::Key(KeyEvent::new(code, Mods::NONE));
     let scroll = |x, y| Event::Mouse(MouseEvent::new(MouseKind::ScrollDown, x, y));
     kernel.events(
         view,
         [
-            key('j'),
-            key('j'),
-            key('j'),
-            Event::Key(KeyEvent::new(KeyCode::Char('j'), Mods::CTRL)),
-            key('j'),
+            key(KeyCode::Down),
+            key(KeyCode::Down),
+            key(KeyCode::Down),
+            Event::Key(KeyEvent::new(KeyCode::Down, Mods::SHIFT)),
+            key(KeyCode::Down),
             scroll(1, 1),
             scroll(1, 1),
             scroll(2, 1),
@@ -671,18 +672,167 @@ fn repeated_keys_coalesce_into_one_event_with_a_count() {
     assert_eq!(
         take_log(),
         [
-            "Char('j') x3",
-            "Char('j') x1",
-            "Char('j') x1",
+            "Down x3",
+            "Down x1",
+            "Down x1",
             "ScrollDown at 1,1 x2",
             "ScrollDown at 2,1 x1",
         ]
     );
 
     // One at a time, nothing merges.
-    kernel.event(view, key('k'));
-    kernel.event(view, key('k'));
-    assert_eq!(take_log(), ["Char('k') x1", "Char('k') x1"]);
+    kernel.event(view, key(KeyCode::PageUp));
+    kernel.event(view, key(KeyCode::PageUp));
+    assert_eq!(take_log(), ["PageUp x1", "PageUp x1"]);
+}
+
+#[test]
+fn typed_characters_are_never_merged() {
+    let mut t = TestApp::new(Element::from(Text::new("here")).on_key(|key| {
+        log(format!("{:?} x{}", key.code, key.repeat));
+        Handled::Yes
+    }))
+    .size(6, 1);
+    let view = t.view();
+    let key = |code| Event::Key(KeyEvent::new(code, Mods::NONE));
+    t.with(|kernel| {
+        kernel.events(
+            view,
+            [
+                key(KeyCode::Char('a')),
+                key(KeyCode::Char('a')),
+                key(KeyCode::Char('a')),
+                key(KeyCode::Enter),
+                key(KeyCode::Enter),
+                key(KeyCode::Tab),
+                key(KeyCode::Tab),
+                key(KeyCode::BackTab),
+                key(KeyCode::BackTab),
+            ],
+        );
+    });
+    assert_eq!(
+        take_log(),
+        [
+            "Char('a') x1",
+            "Char('a') x1",
+            "Char('a') x1",
+            "Enter x1",
+            "Enter x1",
+            "Tab x1",
+            "Tab x1",
+            "BackTab x1",
+            "BackTab x1",
+        ]
+    );
+}
+
+#[test]
+fn paste_reaches_the_focused_container_and_bubbles() {
+    let mut t = TestApp::new(
+        rows([
+            item("a").on_paste(|text| {
+                log(format!("a:{text}"));
+                if text == "mine" {
+                    Handled::Yes
+                } else {
+                    Handled::No
+                }
+            }),
+            item("b"),
+        ])
+        .on_paste(|text| {
+            log(format!("rows:{text}"));
+            Handled::No
+        }),
+    )
+    .size(10, 2);
+    let view = t.view();
+    t.press(KeyCode::Tab);
+    t.with(|kernel| kernel.event(view, Event::Paste("mine".to_owned())));
+    assert_eq!(take_log(), ["a:mine"]);
+    t.with(|kernel| kernel.event(view, Event::Paste("other".to_owned())));
+    assert_eq!(take_log(), ["a:other", "rows:other"]);
+    // From b, a's handler isn't on the way up.
+    t.press(KeyCode::Tab);
+    t.with(|kernel| kernel.event(view, Event::Paste("x".to_owned())));
+    assert_eq!(take_log(), ["rows:x"]);
+}
+
+/// A focusable line that hands out its focus handle.
+fn hands_out_focus(cx: &mut Cx, _: &()) -> Element {
+    FOCUS.with(|f| f.set(Some(cx.use_focus())));
+    Text::new("hid").into()
+}
+
+/// `a`, whose `r` key asks for focus for a container in a Stack hidden
+/// while the state is 1.
+fn hidden_target(cx: &mut Cx, _: &()) -> Element {
+    let hidden = cx.use_state(|| 1u8);
+    SHOWN.with(|s| s.set(Some(hidden)));
+    rows([
+        item("a").on_key(|key| {
+            if key.code == KeyCode::Char('r') {
+                if let Some(focus) = FOCUS.with(Cell::get) {
+                    focus.request();
+                }
+                Handled::Yes
+            } else {
+                Handled::No
+            }
+        }),
+        Element::from(Stack::new().child(component(hands_out_focus, ()).focusable(true)))
+            .hidden(hidden.get() == 1),
+    ])
+}
+
+#[test]
+fn a_request_for_a_hidden_container_is_dropped() {
+    let mut t = TestApp::new(component(hidden_target, ())).size(10, 2);
+    t.press(KeyCode::Tab);
+    let a = "root/hidden_target/Stack/Text#a";
+    assert_eq!(focused(&t), a);
+    t.press(KeyCode::Char('r'));
+    assert_eq!(focused(&t), a);
+
+    // Shown later, it doesn't take focus it never had.
+    shown().set(0);
+    t.frame();
+    assert_eq!(focused(&t), a);
+}
+
+/// `a`, and while the state is 1 a modal holding `m1` and a field that
+/// asks for focus as it mounts.
+fn autofocus(cx: &mut Cx, _: &()) -> Element {
+    let open = cx.use_state(|| 0u8);
+    SHOWN.with(|s| s.set(Some(open)));
+    let mut children = vec![item("a"), item("b")];
+    if open.get() == 1 {
+        children.push(
+            rows([
+                item("m1"),
+                component(field, ("f", true)).key("f").focusable(true),
+            ])
+            .key("modal")
+            .modal(true),
+        );
+    }
+    rows(children)
+}
+
+#[test]
+fn a_field_that_asks_for_focus_in_a_modal_gets_it_and_closing_gives_it_back() {
+    let mut t = TestApp::new(component(autofocus, ())).size(10, 4);
+    let a = "root/autofocus/Stack/Text#a";
+    let (x, y) = center(&t, a);
+    t.click(x, y);
+
+    shown().set(1);
+    t.frame();
+    assert_eq!(focused(&t), "root/autofocus/Stack/Stack#modal/field#f");
+    shown().set(0);
+    t.frame();
+    assert_eq!(focused(&t), a);
 }
 
 #[test]

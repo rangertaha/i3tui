@@ -71,6 +71,7 @@ pub(crate) struct Node {
     pub(crate) on_key: Option<Handler<KeyEvent>>,
     pub(crate) on_click: Option<Handler<MouseEvent>>,
     pub(crate) on_mouse: Option<Handler<MouseEvent>>,
+    pub(crate) on_paste: Option<Handler<str>>,
     pub(crate) focusable: bool,
     /// Keeps Tab and clicks inside it once focus is in it.
     pub(crate) focus_scope: bool,
@@ -113,6 +114,7 @@ impl Node {
             on_key: None,
             on_click: None,
             on_mouse: None,
+            on_paste: None,
             focusable: false,
             focus_scope: false,
             modal: false,
@@ -126,6 +128,7 @@ impl Node {
         self.on_key = attrs.on_key.take();
         self.on_click = attrs.on_click.take();
         self.on_mouse = attrs.on_mouse.take();
+        self.on_paste = attrs.on_paste.take();
         self.focusable = attrs.focusable;
         self.focus_scope = attrs.focus_scope || attrs.modal;
         self.modal = attrs.modal;

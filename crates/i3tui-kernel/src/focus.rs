@@ -360,7 +360,14 @@ impl Kernel {
             {
                 continue;
             }
-            if let Some(target) = self.tree.focusables(node).first().copied() {
+            // Only what can take focus now. A request for a hidden
+            // container is dropped, not kept for when it shows.
+            let target = self
+                .tree
+                .focusables(node)
+                .into_iter()
+                .find(|target| self.tree.can_focus(*target));
+            if let Some(target) = target {
                 self.set_focus(view, Some(target), true);
             }
         }
@@ -375,15 +382,21 @@ impl Kernel {
             .map(|(id, _)| id)
     }
 
-    /// Settles focus after a render: requests first, then a container
+    /// Settles focus after a render: modals that opened or closed, then
+    /// requests, then a container
     /// that lost focus by hiding gets it back if it can, then focus that
     /// went or hid is handed on.
     pub(crate) fn settle_focus(&mut self) {
+        let views: Vec<ViewId> = self.views.keys().collect();
+        // Modals first, so one that opens remembers the focus from before
+        // this render, and a request from inside it wins over its own
+        // first focusable.
+        for view in &views {
+            self.sync_modals(*view);
+        }
         self.take_focus_requests();
         let gone = self.tree.take_gone();
-        let views: Vec<ViewId> = self.views.keys().collect();
         for view in views {
-            self.sync_modals(view);
             let top = self.top_modal(view);
             let focus = &self.views[view].focus;
             if let Some(lost) = focus.lost {
