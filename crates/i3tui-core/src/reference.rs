@@ -53,7 +53,7 @@ fn settings() -> String {
          Each setting is a line of the config (`statusbars focused`), and\n\
          `:set NAME VALUE` changes it while you work (`:set` alone lists them\n\
          with their values now). How the config is read is in\n\
-         [config](../guide/config.md).\n\n\
+         [the config file](../customize/config.md).\n\n\
          <!-- Made from the code (Config::settings): BLESS=1 cargo test -p i3tui-core reference -->\n\n\
          | setting | does | values | default |\n|---|---|---|---|\n",
     );
@@ -82,7 +82,7 @@ fn settings() -> String {
             capital(&cell(setting.about)),
         );
     }
-    out.push_str("\n**Next:** [commands](commands.md), or the [keys](../keys.md).\n");
+    out.push_str("\n**Next:** [commands](commands.md), or the [keys](../customize/keys.md).\n");
     out
 }
 
@@ -127,7 +127,7 @@ fn commands() -> String {
          bound to a key (`bindsym $mod+f fullscreen toggle`), chained with\n\
          `;`, or sent from outside through the host. Scripts and extensions add\n\
          their own, listed by `:` and Tab. How the command line works is in\n\
-         [the bar](../guide/bar.md).\n\n\
+         [the bar](../engine/components/bar.md).\n\n\
          <!-- Made from the code (enum Command's docs): BLESS=1 cargo test -p i3tui-core reference -->\n\n\
          | command | does |\n|---|---|\n",
     );
@@ -140,7 +140,7 @@ fn commands() -> String {
     out.push_str(
         "\nVim's names work too, as their vim command does: `:q`, `:qa`, `:sp`,\n\
          `:vs`, `:tabnew`, `:tabnext`, `:bn`, `:Ex` and the rest.\n\n\
-         **Next:** [settings](settings.md), or the [keys](../keys.md).\n",
+         **Next:** [settings](settings.md), or the [keys](../customize/keys.md).\n",
     );
     out
 }

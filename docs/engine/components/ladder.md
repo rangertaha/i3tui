@@ -10,4 +10,4 @@ told to the source. imux's `ladder` pane is this widget, on the same
 page.
 
 
-![a depth ladder beside a candlestick chart, filled by market.py](../../img/charts.svg)
+![a depth ladder beside a candlestick chart, filled by imux's market.py](../../img/charts.svg)

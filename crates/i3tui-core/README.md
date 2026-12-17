@@ -7,11 +7,11 @@ i3's grammar, and a model of what follows what.
 
 It depends on `serde` and `slotmap` only: no terminal, no runtime. Every
 change of state is a function, tested without a screen. Most applications
-use it through the `i3tui` crate, which re-exports its modules and adds the
+use it through the `i3tui-tiles` crate, which re-exports its modules and adds the
 terminal, the chrome and the `Component` trait.
 
 ```rust
-use ctm_core::tree::{Layout, Tree};
+use i3tui_core::tree::{Layout, Tree};
 
 let mut tree = Tree::new();
 let first = tree.new_pane();

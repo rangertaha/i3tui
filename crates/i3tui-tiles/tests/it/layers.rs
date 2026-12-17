@@ -38,7 +38,7 @@ fn crate_dir(name: &str) -> PathBuf {
 fn dependencies_of(name: &str) -> Vec<String> {
     let manifest = ok(
         std::fs::read_to_string(crate_dir(name).join("Cargo.toml")),
-        "a i3tui crate's manifest reads",
+        "an i3tui crate's manifest reads",
     );
     dependencies(&manifest)
 }
@@ -121,7 +121,7 @@ fn every_ctm_crate_is_in_the_table() {
     found.sort();
     let mut listed: Vec<String> = LAYERS.iter().map(|name| (*name).to_owned()).collect();
     listed.sort();
-    assert_eq!(found, listed, "a i3tui crate not in LAYERS, or one gone");
+    assert_eq!(found, listed, "an i3tui crate not in LAYERS, or one gone");
 }
 
 #[test]

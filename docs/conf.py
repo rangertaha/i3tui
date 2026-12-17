@@ -19,6 +19,10 @@ exclude_patterns = [
     "engine/keys",
 ]
 
+# Rune is written as Rust here; its `template ${strings}` aren't
+# Rust's, highlighted as far as they go without a warning.
+suppress_warnings = ["misc.highlighting_failure"]
+
 myst_enable_extensions = ["colon_fence", "deflist", "attrs_inline"]
 myst_heading_anchors = 4
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 647" width="970" height="647" role="img" aria-label="Step 3 · a pane with keys of its own"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs><rect width="100%" height="100%" fill="#ffffff"/>
 <text x="24" y="32" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#0f172a" font-weight="bold" text-anchor="start">Step 3 · a pane with keys of its own</text>
-<text x="24" y="54" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#475569" font-weight="normal" text-anchor="start">Its keymaps name actions; ctm reads keys (and counts) into an Act, and hands it to the focused pane.</text>
+<text x="24" y="54" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#475569" font-weight="normal" text-anchor="start">Its keymaps name actions; i3tui reads keys (and counts) into an Act, and hands it to the focused pane.</text>
 <text x="24" y="93" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#475569" font-weight="bold" text-anchor="start">what it holds</text>
 <rect x="210.0" y="103" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="296.0" y="122" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Tutorial</text>
@@ -8,7 +8,7 @@
 <path d="M296.0 149 V166.0 H203.0 V183" fill="none" stroke="#64748b" stroke-width="1.4"/>
 <rect x="117.0" y="183" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="203.0" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Manager</text>
-<text x="203.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">ctm</text>
+<text x="203.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">i3tui</text>
 <path d="M203.0 229 V246.0 H203.0 V263" fill="none" stroke="#64748b" stroke-width="1.4"/>
 <rect x="117.0" y="263" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="203.0" y="290.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">workspace 1</text>

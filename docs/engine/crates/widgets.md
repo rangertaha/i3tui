@@ -3,7 +3,7 @@
 Ready-made widgets for i3tui, drawn in i3tui's theme by role. Each is a
 model and a view: the model takes keys and data and is tested without a
 terminal or a clock (the time it is drawn at is handed to it), and the
-view draws it. Most also come as a i3tui `Widget`: a part of a pane, with
+view draws it. Most also come as an i3tui `Widget`: a part of a pane, with
 its keys, that `WidgetPane` makes a pane of its own.
 
 ```rust
@@ -30,7 +30,7 @@ lists the focused widget's keys, `:q` quits. The code under each
 picture below is the gallery's own
 (`crates/i3tui-app/examples/gallery/parts.rs`), with `theme` a
 `Theme::default()`. The pictures are drawn by i3tui itself (`make
-i3tui-shots`), and the key tables are read from each widget's keymaps, so
+shots`), and the key tables are read from each widget's keymaps, so
 neither can say other than the code does.
 
 The features: `markdown` (on by default) reads CommonMark in the

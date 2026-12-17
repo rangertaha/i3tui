@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 778 807" width="778" height="807" role="img" aria-label="Step 4 · a ready-made widget in a pane"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker></defs><rect width="100%" height="100%" fill="#ffffff"/>
 <text x="24" y="32" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#0f172a" font-weight="bold" text-anchor="start">Step 4 · a ready-made widget in a pane</text>
-<text x="24" y="54" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#475569" font-weight="normal" text-anchor="start">WidgetPane makes any ctm-widgets widget a pane: its drawing and its keys come with it.</text>
+<text x="24" y="54" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#475569" font-weight="normal" text-anchor="start">WidgetPane makes any i3tui-widgets widget a pane: its drawing and its keys come with it.</text>
 <text x="24" y="93" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#475569" font-weight="bold" text-anchor="start">what it holds</text>
 <rect x="303.0" y="103" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="389.0" y="122" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Tutorial</text>
@@ -8,7 +8,7 @@
 <path d="M389.0 149 V166.0 H296.0 V183" fill="none" stroke="#64748b" stroke-width="1.4"/>
 <rect x="210.0" y="183" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="296.0" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Manager</text>
-<text x="296.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">ctm</text>
+<text x="296.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">i3tui</text>
 <path d="M296.0 229 V246.0 H296.0 V263" fill="none" stroke="#64748b" stroke-width="1.4"/>
 <rect x="210.0" y="263" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="296.0" y="290.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">workspace 1</text>
@@ -32,7 +32,7 @@
 <path d="M482.0 549 V566.0 H482.0 V583" fill="none" stroke="#b45309" stroke-width="1.4"/>
 <rect x="396.0" y="583" width="172" height="46" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2.2"/>
 <text x="482.0" y="602" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">List</text>
-<text x="482.0" y="618" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">ctm-widgets</text>
+<text x="482.0" y="618" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">i3tui-widgets</text>
 <path d="M389.0 149 V166.0 H668.0 V183" fill="none" stroke="#64748b" stroke-width="1.4"/>
 <rect x="582.0" y="183" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="668.0" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Parts</text>

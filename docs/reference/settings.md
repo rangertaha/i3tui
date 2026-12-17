@@ -3,7 +3,7 @@
 Each setting is a line of the config (`statusbars focused`), and
 `:set NAME VALUE` changes it while you work (`:set` alone lists them
 with their values now). How the config is read is in
-[config](../guide/config.md).
+[the config file](../customize/config.md).
 
 <!-- Made from the code (Config::settings): BLESS=1 cargo test -p i3tui-core reference -->
 
@@ -36,4 +36,4 @@ with their values now). How the config is read is in
 | `min_height` | The fewest lines down every pane's inside, 1 to 500 | see what it does | `1` |
 | `editor` | The editor notes and scripts open in: a command, or none for $VISUAL, $EDITOR, then nvim, vim, vi, nano | see what it does | `none` |
 
-**Next:** [commands](commands.md), or the [keys](../keys.md).
+**Next:** [commands](commands.md), or the [keys](../customize/keys.md).

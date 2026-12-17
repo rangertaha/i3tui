@@ -2,9 +2,9 @@
 //! the parts of the screen around the panes (the bar, the status line,
 //! the leader, help, the picker, the map, the menu, the command line,
 //! the settings), each drawn by i3tui itself at a fixed size and written
-//! to `docs/img/i3tui/NAME.svg`.
+//! to `docs/img/shots/NAME.svg`.
 //!
-//! `make i3tui-shots`, or `cargo run -q -p i3tui-app --example docshots
+//! `make shots`, or `cargo run -q -p i3tui-app --example docshots
 //! [NAME...]`. Drawn from the code, with no terminal and no clock of
 //! their own, so they come out the same each time and change only when
 //! the drawing does.

@@ -4,7 +4,7 @@ Every command of i3tui's own: typed after `:` on the command line,
 bound to a key (`bindsym $mod+f fullscreen toggle`), chained with
 `;`, or sent from outside through the host. Scripts and extensions add
 their own, listed by `:` and Tab. How the command line works is in
-[the bar](../guide/bar.md).
+[the bar](../engine/components/bar.md).
 
 <!-- Made from the code (enum Command's docs): BLESS=1 cargo test -p i3tui-core reference -->
 
@@ -80,4 +80,4 @@ their own, listed by `:` and Tab. How the command line works is in
 Vim's names work too, as their vim command does: `:q`, `:qa`, `:sp`,
 `:vs`, `:tabnew`, `:tabnext`, `:bn`, `:Ex` and the rest.
 
-**Next:** [settings](settings.md), or the [keys](../keys.md).
+**Next:** [settings](settings.md), or the [keys](../customize/keys.md).

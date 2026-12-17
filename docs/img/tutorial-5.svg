@@ -8,7 +8,7 @@
 <path d="M482.0 149 V166.0 H296.0 V183" fill="none" stroke="#64748b" stroke-width="1.4"/>
 <rect x="210.0" y="183" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="296.0" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Manager</text>
-<text x="296.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">ctm</text>
+<text x="296.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">i3tui</text>
 <path d="M296.0 229 V246.0 H296.0 V263" fill="none" stroke="#64748b" stroke-width="1.4"/>
 <rect x="210.0" y="263" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="296.0" y="290.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">workspace 1</text>
@@ -40,7 +40,7 @@
 <path d="M482.0 149 V166.0 H854.0 V183" fill="none" stroke="#b45309" stroke-width="1.4"/>
 <rect x="768.0" y="183" width="172" height="46" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2.2"/>
 <text x="854.0" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Waker</text>
-<text x="854.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">ctm-data</text>
+<text x="854.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">i3tui-data</text>
 <text x="24" y="591" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#1e3a8a" font-weight="bold" text-anchor="start">data to the screen</text>
 <rect x="24" y="599" width="132" height="46" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2.2"/>
 <text x="90.0" y="618" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">sample()</text>
@@ -55,7 +55,7 @@
 <path d="M474 622.0 H495" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow)"/>
 <rect x="498" y="599" width="132" height="46" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2"/>
 <text x="564.0" y="618" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">the loop wakes</text>
-<text x="564.0" y="634" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">ctm_app::run</text>
+<text x="564.0" y="634" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">i3tui_app::run</text>
 <path d="M632 622.0 H653" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow)"/>
 <rect x="656" y="599" width="132" height="46" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2.2"/>
 <text x="722.0" y="618" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Live::stale</text>

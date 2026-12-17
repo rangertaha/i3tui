@@ -8,7 +8,7 @@
 <path d="M389.0 149 V166.0 H296.0 V183" fill="none" stroke="#64748b" stroke-width="1.4"/>
 <rect x="210.0" y="183" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="296.0" y="202" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Manager</text>
-<text x="296.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">ctm</text>
+<text x="296.0" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">i3tui</text>
 <path d="M296.0 229 V246.0 H296.0 V263" fill="none" stroke="#64748b" stroke-width="1.4"/>
 <rect x="210.0" y="263" width="172" height="46" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
 <text x="296.0" y="290.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">workspace 1</text>
@@ -46,7 +46,7 @@
 <rect x="340" y="599" width="144" height="46" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2.2"/>
 <text x="412.0" y="618" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">beside the focus</text>
 <text x="412.0" y="634" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">a new pane</text>
-<text x="24" y="689" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#1e3a8a" font-weight="bold" text-anchor="start">a key ctm keeps</text>
+<text x="24" y="689" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#1e3a8a" font-weight="bold" text-anchor="start">a key i3tui keeps</text>
 <rect x="24" y="697" width="132" height="46" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2.2"/>
 <text x="90.0" y="716" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#0f172a" font-weight="bold" text-anchor="middle">$mod+h</text>
 <text x="90.0" y="732" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">a key</text>

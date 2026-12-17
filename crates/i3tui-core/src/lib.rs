@@ -3,7 +3,7 @@
 //!
 //! Everything here knows `std`, `serde` and `slotmap` only, so every
 //! change of state is a function tested without a screen. The terminal,
-//! the chrome and the [`Component`]s a pane shows are the `i3tui` crate's,
+//! the chrome and the [`Component`]s a pane shows are the `i3tui-tiles` crate's,
 //! which re-exports these modules.
 //!
 //! - [`tree`]: workspaces, containers in i3's layouts, panes, the focus.

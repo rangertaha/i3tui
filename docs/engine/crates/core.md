@@ -5,11 +5,11 @@ and panes and the commands that change it, keys and keymaps read with
 vim's grammar, the config in i3's grammar, and a model of what follows
 what. It depends on `serde` and `slotmap` only, with no terminal and no
 runtime, so every change of state is a function tested without a
-screen. Most applications use it through the `i3tui` crate, which
+screen. Most applications use it through the `i3tui-tiles` crate, which
 re-exports its modules and adds the terminal, the chrome and the
 `Component` trait; [i3tui-app](app.md) runs such an application.
 
-![i3tui-core's modules by what they are about; i3tui re-exports them](../diagrams/crate-i3tui-core-modules.svg)
+![i3tui-core's modules by what they are about; i3tui-tiles re-exports them](../diagrams/crate-i3tui-core-modules.svg)
 
 | module | what it holds |
 |---|---|
@@ -309,7 +309,7 @@ The command line also takes Neovim's names, read before the rest:
 | `h` | `help` |
 | `ls`, `buffers`, `files` | `host panes` |
 
-`command::WORDS` lists every word a i3tui command starts with, and
+`command::WORDS` lists every word an i3tui command starts with, and
 `is_word(word)` tests one: no host, script or extension may name a
 command of its own with one, since the command line reads i3tui's first.
 `Command::action()` names the kind of step a command is (`focus`,

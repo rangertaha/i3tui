@@ -37,9 +37,9 @@ The pictures in this section are drawn by i3tui itself, at a fixed size,
 from the gallery's widgets:
 
 ```
-make i3tui-shots
+make shots
 ```
 
-writes `docs/img/i3tui/*.svg` and each widget's key table
+writes `docs/img/shots/*.svg` and each widget's key table
 (`crates/i3tui-app/examples/docshots.rs`). Run it after changing how
 anything is drawn.
