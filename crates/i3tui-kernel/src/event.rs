@@ -227,9 +227,11 @@ impl Tree {
     /// The handlers `pick` finds on `from` and each of its ancestors,
     /// nearest first. Taken out before any runs, so a handler is free to
     /// do anything.
+    /// It stops after `last` when given, so nothing behind a modal hears.
     pub(crate) fn handlers<E: ?Sized>(
         &self,
         from: NodeId,
+        last: Option<NodeId>,
         pick: impl Fn(&Node) -> Option<&Handler<E>>,
     ) -> Vec<Handler<E>> {
         let mut found = Vec::new();
@@ -239,6 +241,9 @@ impl Tree {
                 break;
             };
             found.extend(pick(node).map(Rc::clone));
+            if Some(id) == last {
+                break;
+            }
             at = node.parent;
         }
         found
@@ -325,10 +330,17 @@ impl Kernel {
     }
 
     fn key(&mut self, view: ViewId, key: &KeyEvent) {
-        let Some(from) = self.key_target(view) else {
+        let Some(mut from) = self.key_target(view) else {
             return;
         };
-        let handlers = self.tree.handlers(from, |node| node.on_key.as_ref());
+        // An open modal gets every key, and they stop at it.
+        let modal = self.top_modal(view);
+        if let Some(modal) = modal
+            && !self.tree.within(from, modal)
+        {
+            from = modal;
+        }
+        let handlers = self.tree.handlers(from, modal, |node| node.on_key.as_ref());
         if bubble(&handlers, key) == Handled::Yes {
             return;
         }
@@ -340,8 +352,10 @@ impl Kernel {
             }
             return;
         }
-        let fallbacks = self.fallbacks.clone();
-        bubble(&fallbacks, key);
+        if modal.is_none() {
+            let fallbacks = self.fallbacks.clone();
+            bubble(&fallbacks, key);
+        }
     }
 
     fn mouse(&mut self, view: ViewId, mouse: MouseEvent) {
@@ -352,7 +366,7 @@ impl Kernel {
             return;
         };
         // A shown modal traps the mouse, what's behind it hears nothing.
-        let modal = self.tree.modal(root);
+        let modal = self.top_modal(view);
         if modal.is_some_and(|modal| !self.tree.within(hit, modal)) {
             return;
         }
@@ -362,10 +376,14 @@ impl Kernel {
             {
                 self.set_focus(view, Some(target), true);
             }
-            let handlers = self.tree.handlers(hit, |node| node.on_click.as_ref());
+            let handlers = self
+                .tree
+                .handlers(hit, modal, |node| node.on_click.as_ref());
             bubble(&handlers, &mouse);
         }
-        let handlers = self.tree.handlers(hit, |node| node.on_mouse.as_ref());
+        let handlers = self
+            .tree
+            .handlers(hit, modal, |node| node.on_mouse.as_ref());
         bubble(&handlers, &mouse);
     }
 }

@@ -326,7 +326,8 @@ fn a_modal_keeps_tab_and_clicks_inside() {
     let mut t = TestApp::new(component(with_modal, ())).size(10, 4);
     let modal = "root/with_modal/Stack/Stack#modal";
 
-    // Focus isn't in it yet, Tab still stays inside.
+    // It took focus as it opened.
+    assert_eq!(focused(&t), format!("{modal}/Text#m1"));
     let mut visited = Vec::new();
     for _ in 0..3 {
         t.press(KeyCode::Tab);
@@ -335,22 +336,22 @@ fn a_modal_keeps_tab_and_clicks_inside() {
     assert_eq!(
         visited,
         [
-            format!("{modal}/Text#m1"),
             format!("{modal}/Text#m2"),
             format!("{modal}/Text#m1"),
+            format!("{modal}/Text#m2"),
         ]
     );
     t.press(KeyCode::BackTab);
-    assert_eq!(focused(&t), format!("{modal}/Text#m2"));
+    assert_eq!(focused(&t), format!("{modal}/Text#m1"));
 
     // Outside it: focus stays and nothing there hears the click.
     let (x, y) = center(&t, "root/with_modal/Stack/Text#a");
     t.click(x, y);
-    assert_eq!(focused(&t), format!("{modal}/Text#m2"));
-    assert_eq!(take_log(), Vec::<String>::new());
-    let (x, y) = center(&t, &format!("{modal}/Text#m1"));
-    t.click(x, y);
     assert_eq!(focused(&t), format!("{modal}/Text#m1"));
+    assert_eq!(take_log(), Vec::<String>::new());
+    let (x, y) = center(&t, &format!("{modal}/Text#m2"));
+    t.click(x, y);
+    assert_eq!(focused(&t), format!("{modal}/Text#m2"));
 
     // Hidden, it traps nothing.
     shown().set(1);
@@ -361,6 +362,129 @@ fn a_modal_keeps_tab_and_clicks_inside() {
     assert_eq!(take_log(), ["b clicked"]);
     t.press(KeyCode::Tab);
     assert_eq!(focused(&t), "root/with_modal/Stack/Text#a");
+}
+
+/// Items `a` and `b`, and a modal of `m1` and `m2`: unmounted while the
+/// state is 0, shown at 1, hidden at 2.
+fn dialog(cx: &mut Cx, _: &()) -> Element {
+    let mode = cx.use_state(|| 0u8);
+    SHOWN.with(|s| s.set(Some(mode)));
+    let mut children = vec![item("a"), item("b")];
+    if mode.get() != 0 {
+        children.push(
+            rows([item("m1"), item("m2")])
+                .key("modal")
+                .modal(true)
+                .hidden(mode.get() == 2),
+        );
+    }
+    rows(children)
+}
+
+#[test]
+fn a_modal_takes_focus_when_it_opens_and_gives_it_back() {
+    let mut t = TestApp::new(component(dialog, ())).size(10, 4);
+    // a, not b: b is the sibling just before the modal, which a plain
+    // hand-off would pick.
+    let a = "root/dialog/Stack/Text#a";
+    let m1 = "root/dialog/Stack/Stack#modal/Text#m1";
+    let (x, y) = center(&t, a);
+    t.click(x, y);
+
+    let mut steps = Vec::new();
+    // Mounted, Tab inside, unmounted, mounted, hidden, shown again.
+    for mode in [1, 9, 0, 1, 2, 1] {
+        if mode == 9 {
+            t.press(KeyCode::Tab);
+        } else {
+            shown().set(mode);
+            t.frame();
+        }
+        steps.push(focused(&t));
+    }
+    assert_eq!(
+        steps,
+        [m1, "root/dialog/Stack/Stack#modal/Text#m2", a, m1, a, m1]
+    );
+}
+
+/// `a` with a modal over it while the state is 1. The modal has nothing
+/// focusable, so it takes focus itself.
+fn behind(cx: &mut Cx, _: &()) -> Element {
+    let open = cx.use_state(|| 0u8);
+    SHOWN.with(|s| s.set(Some(open)));
+    let mut children = vec![logs_keys("a", '?', item("a"))];
+    if open.get() == 1 {
+        children.push(logs_keys(
+            "modal",
+            '?',
+            Element::from(Text::new("sure?")).key("modal").modal(true),
+        ));
+    }
+    logs_keys("root", '?', rows(children))
+}
+
+#[test]
+fn keys_never_reach_what_is_behind_an_open_modal() {
+    let mut t = TestApp::new(component(behind, ())).size(10, 2);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('x'));
+    assert_eq!(take_log(), ["a:x", "root:x"]);
+
+    shown().set(1);
+    t.frame();
+    assert_eq!(focused(&t), "root/behind/Stack/Text#modal");
+    t.press(KeyCode::Char('x'));
+    assert_eq!(take_log(), ["modal:x"]);
+    // Nothing to Tab to inside it, and nothing outside it is reached.
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), "root/behind/Stack/Text#modal");
+    take_log();
+
+    shown().set(0);
+    t.frame();
+    assert_eq!(focused(&t), "root/behind/Stack/Text#a");
+    t.press(KeyCode::Char('x'));
+    assert_eq!(take_log(), ["a:x", "root:x"]);
+}
+
+/// `a`, a modal holding `p1`, and inside it a second modal holding `q1`,
+/// as many levels as the state says.
+fn nested(cx: &mut Cx, _: &()) -> Element {
+    let level = cx.use_state(|| 0u8);
+    SHOWN.with(|s| s.set(Some(level)));
+    let level = level.get();
+    let mut children = vec![item("a")];
+    if level >= 1 {
+        let mut outer = vec![item("p1")];
+        if level >= 2 {
+            outer.push(rows([item("q1")]).key("inner").modal(true));
+        }
+        children.push(rows(outer).key("outer").modal(true));
+    }
+    rows(children)
+}
+
+#[test]
+fn nested_modals_return_focus_in_order() {
+    let mut t = TestApp::new(component(nested, ())).size(10, 4);
+    t.press(KeyCode::Tab);
+    let mut steps = vec![focused(&t)];
+    for level in [1, 2, 1, 0] {
+        shown().set(level);
+        t.frame();
+        steps.push(focused(&t));
+    }
+    assert_eq!(
+        steps,
+        [
+            "root/nested/Stack/Text#a",
+            "root/nested/Stack/Stack#outer/Text#p1",
+            "root/nested/Stack/Stack#outer/Stack#inner/Text#q1",
+            "root/nested/Stack/Stack#outer/Text#p1",
+            "root/nested/Stack/Text#a",
+        ]
+    );
 }
 
 #[test]

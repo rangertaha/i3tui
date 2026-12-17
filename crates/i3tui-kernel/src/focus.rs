@@ -7,7 +7,7 @@ use ratatui_core::layout::Position;
 
 use crate::element::Element;
 use crate::hooks::{StoreId, with_store};
-use crate::kernel::{Kernel, ViewId};
+use crate::kernel::{Kernel, View, ViewId};
 use crate::tree::{NodeId, Tree};
 
 /// What [`Cx::use_focus`] gives: whether focus is here, and a way to ask
@@ -58,8 +58,9 @@ impl Element {
         self
     }
 
-    /// Makes this container a modal when `modal`: while it's mounted and
-    /// shown, Tab stays inside it and clicks outside it are dropped.
+    /// Makes this container a modal when `modal`. While it's mounted and
+    /// shown it has focus, Tab stays inside it, and keys and clicks never
+    /// reach what's behind it. Closed, it gives focus back to where it was.
     #[must_use]
     pub fn modal(mut self, modal: bool) -> Self {
         self.attrs.modal = modal;
@@ -77,6 +78,9 @@ pub(crate) struct ViewFocus {
     /// A container that lost focus by hiding. It gets focus back when it
     /// can take it again, unless the user moved focus since.
     pub(crate) lost: Option<NodeId>,
+    /// Open modals, oldest first, each with the node that had focus
+    /// before it opened.
+    pub(crate) modals: Vec<(NodeId, Option<NodeId>)>,
 }
 
 impl Tree {
@@ -104,10 +108,11 @@ impl Tree {
         trail
     }
 
-    /// Whether `id` can take focus: mounted, focusable, and neither it
-    /// nor an ancestor hidden.
+    /// Whether `id` can take focus: mounted, focusable or a modal, and
+    /// neither it nor an ancestor hidden.
     fn can_focus(&self, id: NodeId) -> bool {
-        self.get(id).is_some_and(|node| node.focusable)
+        self.get(id)
+            .is_some_and(|node| node.focusable || node.modal)
             && self
                 .trail(id)
                 .iter()
@@ -134,10 +139,9 @@ impl Tree {
         found
     }
 
-    /// The modal on top under `root`: the last shown one in tree order,
-    /// as later containers draw over earlier ones.
-    pub(crate) fn modal(&self, root: NodeId) -> Option<NodeId> {
-        let mut found = None;
+    /// The shown modals under `root`, in tree order.
+    fn modals(&self, root: NodeId) -> Vec<NodeId> {
+        let mut found = Vec::new();
         let mut stack = vec![root];
         while let Some(id) = stack.pop() {
             let Some(node) = self.get(id) else {
@@ -147,7 +151,7 @@ impl Tree {
                 continue;
             }
             if node.modal {
-                found = Some(id);
+                found.push(id);
             }
             stack.extend(node.children.iter().rev());
         }
@@ -242,6 +246,22 @@ impl Kernel {
         Some(root.children.first().copied().unwrap_or(view.root))
     }
 
+    /// The newest open modal in `view`, what keys, clicks and Tab stay in.
+    pub(crate) fn top_modal(&self, view: ViewId) -> Option<NodeId> {
+        self.views
+            .get(view)
+            .and_then(|view| self.top_modal_of(view))
+    }
+
+    fn top_modal_of(&self, view: &View) -> Option<NodeId> {
+        view.focus
+            .modals
+            .iter()
+            .rev()
+            .map(|(modal, _)| *modal)
+            .find(|modal| self.tree.get(*modal).is_some())
+    }
+
     /// Where Tab moves in `view`: the innermost focus scope around the
     /// focus, else its root. A shown modal wins over any scope outside it,
     /// so Tab goes into a modal even before focus is there.
@@ -253,7 +273,7 @@ impl Kernel {
             .iter()
             .copied()
             .find(|id| self.tree.get(*id).is_some_and(|node| node.focus_scope));
-        match (self.tree.modal(view.root), scope) {
+        match (self.top_modal_of(view), scope) {
             (Some(modal), Some(scope)) if self.tree.within(scope, modal) => scope,
             (Some(modal), _) => modal,
             (None, scope) => scope.unwrap_or(view.root),
@@ -333,6 +353,13 @@ impl Kernel {
             let Some(view) = self.view_of(node) else {
                 continue;
             };
+            // Nothing behind an open modal takes focus from it.
+            if self
+                .top_modal(view)
+                .is_some_and(|modal| !self.tree.within(node, modal))
+            {
+                continue;
+            }
             if let Some(target) = self.tree.focusables(node).first().copied() {
                 self.set_focus(view, Some(target), true);
             }
@@ -356,11 +383,15 @@ impl Kernel {
         let gone = self.tree.take_gone();
         let views: Vec<ViewId> = self.views.keys().collect();
         for view in views {
+            self.sync_modals(view);
+            let top = self.top_modal(view);
             let focus = &self.views[view].focus;
             if let Some(lost) = focus.lost {
                 if self.tree.get(lost).is_none() {
                     self.views[view].focus.lost = None;
-                } else if self.tree.can_focus(lost) {
+                } else if self.tree.can_focus(lost)
+                    && top.is_none_or(|modal| self.tree.within(lost, modal))
+                {
                     self.set_focus(view, Some(lost), false);
                     self.views[view].focus.lost = None;
                 }
@@ -377,6 +408,47 @@ impl Kernel {
             if self.tree.get(node).is_some() {
                 self.views[view].focus.lost = Some(node);
             }
+        }
+    }
+
+    /// Closes modals that hid or went, newest first, giving focus back to
+    /// where it was before each opened, then opens the ones newly shown,
+    /// each taking focus: its first focusable, else itself.
+    fn sync_modals(&mut self, view: ViewId) {
+        let shown = self.tree.modals(self.views[view].root);
+        loop {
+            let modals = &self.views[view].focus.modals;
+            let Some(at) = modals.iter().rposition(|(modal, _)| !shown.contains(modal)) else {
+                break;
+            };
+            let (modal, back) = self.views[view].focus.modals.remove(at);
+            let focus = &self.views[view].focus;
+            // Only when focus was in it. Where it can't go back, the
+            // usual hand-off finds it a place.
+            if (focus.node.is_none() || focus.trail.contains(&modal))
+                && let Some(back) = back.filter(|back| self.tree.can_focus(*back))
+            {
+                self.set_focus(view, Some(back), false);
+            }
+        }
+        for modal in shown {
+            if self.views[view]
+                .focus
+                .modals
+                .iter()
+                .any(|(open, _)| *open == modal)
+            {
+                continue;
+            }
+            let back = self.views[view].focus.node;
+            self.views[view].focus.modals.push((modal, back));
+            let target = self
+                .tree
+                .focusables(modal)
+                .first()
+                .copied()
+                .unwrap_or(modal);
+            self.set_focus(view, Some(target), false);
         }
     }
 }
