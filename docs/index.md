@@ -17,6 +17,7 @@ The docs come first. Every page here describes i3tui as designed, and the code i
 - i3-style tiling: split, tabbed, stacked, floating, where a pane is just another container. [Tiling](layout/tiling.md)
 - Components with Bootstrap's names: Card, Alert, Badge, Navbar, Modal, Table, forms and more. [Components](components/index.md)
 - Themes with the eight Bootstrap variants, light and dark, from TOML. [Customize](customize/index.md)
+- Large and streaming data in any container: infinite scroll both ways, sources that load pages off the UI thread, bounded in-memory caches. [Large data](kernel/large-data.md)
 - Tracing and metrics in every container, on and off at run time. [Instrumentation](kernel/instrumentation.md)
 - Speed targets the CI holds: a key press on screen in under 4 ms. [Speed](about/speed.md)
 
