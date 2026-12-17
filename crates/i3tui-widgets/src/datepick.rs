@@ -664,7 +664,11 @@ impl<A: i3tui_tiles::App> DatePickerWidget<A> {
             )
     }
 
-    fn moved(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn moved(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let times = i64::try_from(act.count.unwrap_or(1)).unwrap_or(1);
         match (act.action.as_str(), days_of(&act.action)) {
             (_, Some((by, true))) => self.picker.step_month(by * times),
@@ -676,7 +680,11 @@ impl<A: i3tui_tiles::App> DatePickerWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn typed(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn typed(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if let Some(line) = typed_line(&mut self.typing, act, pane)
             && let Err(why) = self.picker.typed(&line)
         {
@@ -719,7 +727,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for DatePickerWidget<A>
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if act.action == "type" {
             return self.typed(act, pane);
         }
@@ -783,7 +795,11 @@ impl<A: i3tui_tiles::App> RangePickerWidget<A> {
             )
     }
 
-    fn moved(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn moved(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let times = i64::try_from(act.count.unwrap_or(1)).unwrap_or(1);
         match days_of(&act.action) {
             Some((by, true)) => self.picker.step_month(by * times),
@@ -793,7 +809,11 @@ impl<A: i3tui_tiles::App> RangePickerWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn picked(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn picked(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if let Some(days) = act
             .action
             .strip_prefix("preset-")
@@ -806,7 +826,11 @@ impl<A: i3tui_tiles::App> RangePickerWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn typed(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn typed(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if let Some(line) = typed_line(&mut self.typing, act, pane)
             && let Err(why) = self.picker.typed(&line)
         {
@@ -843,7 +867,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for RangePickerWidget<A
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if act.action == "type" {
             return self.typed(act, pane);
         }

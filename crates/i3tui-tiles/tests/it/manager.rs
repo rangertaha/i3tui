@@ -1172,7 +1172,10 @@ fn containers_nest_ten_deep_at_most() {
         let before = m.tree().nesting();
         let _ = m.command(split);
         press(&mut m, "$mod+Return");
-        assert!(m.tree().nesting() <= i3tui_tiles::tree::MAX_NESTING, "turn {turn}");
+        assert!(
+            m.tree().nesting() <= i3tui_tiles::tree::MAX_NESTING,
+            "turn {turn}"
+        );
         if before == i3tui_tiles::tree::MAX_NESTING {
             assert_eq!(m.tree().nesting(), before, "turn {turn}");
         }

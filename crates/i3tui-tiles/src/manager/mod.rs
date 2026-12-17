@@ -1,4 +1,4 @@
-//! The [`Manager`]: i3tui_tiles as its host holds it.
+//! The [`Manager`]: the tiling as its host holds it.
 //!
 //! An Elm-style core. The host owns the terminal and the loop; it hands
 //! each event to [`Manager::update`], runs the [`Effect`]s that come

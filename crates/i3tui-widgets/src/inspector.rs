@@ -414,7 +414,11 @@ impl<A: i3tui_tiles::App> InspectorWidget<A> {
             )
     }
 
-    fn moved(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn moved(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let inspector = &mut self.inspector;
         if let Some(moved) = i3tui_tiles::keymap::Move::of(&act.action, act.count, self.page) {
             match moved {
@@ -435,7 +439,11 @@ impl<A: i3tui_tiles::App> InspectorWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn copied(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn copied(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let text = if act.action == "copy-path" {
             self.inspector.path_text()
         } else {
@@ -458,7 +466,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for InspectorWidget<A> 
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let actions = std::rc::Rc::clone(&self.actions);
         actions.run(self, act, pane)
     }

@@ -274,7 +274,11 @@ impl<A: i3tui_tiles::App> ChoicesWidget<A> {
             .bind(Bind::act("n", "none", "no option chosen"), Self::chose)
     }
 
-    fn moved(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn moved(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let by = match i3tui_tiles::keymap::Move::of(&act.action, act.count, self.page) {
             Some(i3tui_tiles::keymap::Move::By(by)) => by,
             Some(i3tui_tiles::keymap::Move::First) => isize::MIN,
@@ -285,7 +289,11 @@ impl<A: i3tui_tiles::App> ChoicesWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn chose(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn chose(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         match act.action.as_str() {
             "toggle" => self.choices.toggle(),
             "all" => self.choices.choose_all(true),
@@ -311,7 +319,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for ChoicesWidget<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let actions = std::rc::Rc::clone(&self.actions);
         actions.run(self, act, pane)
     }

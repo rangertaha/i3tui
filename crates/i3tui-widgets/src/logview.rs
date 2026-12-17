@@ -448,7 +448,11 @@ impl<A: i3tui_tiles::App> LogWidget<A> {
             .also(Bind::act("Esc", "filter-clear", "no filter"))
     }
 
-    fn moved(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn moved(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if let Some(moved) = i3tui_tiles::keymap::Move::of(&act.action, act.count, self.page) {
             match moved {
                 i3tui_tiles::keymap::Move::By(by) => self.log.step(by),
@@ -463,7 +467,11 @@ impl<A: i3tui_tiles::App> LogWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn filtered(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn filtered(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let level = match act.action.as_str() {
             "level-error" => Some(Level::Error),
             "level-warn" => Some(Level::Warn),
@@ -542,7 +550,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LogWidget<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if act.action == "type" {
             return self.filtered(act, pane);
         }

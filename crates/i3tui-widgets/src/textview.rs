@@ -475,8 +475,14 @@ impl<A: i3tui_tiles::App> ReaderWidget<A> {
             )
     }
 
-    fn moved(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
-        if let Some(moved) = i3tui_tiles::keymap::Move::of(&act.action, act.count, usize::from(self.rows)) {
+    fn moved(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
+        if let Some(moved) =
+            i3tui_tiles::keymap::Move::of(&act.action, act.count, usize::from(self.rows))
+        {
             match moved {
                 i3tui_tiles::keymap::Move::By(by) => self.reader.scroll(by),
                 i3tui_tiles::keymap::Move::First => self.reader.to_end(true),
@@ -495,7 +501,11 @@ impl<A: i3tui_tiles::App> ReaderWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn searched(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn searched(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         match act.action.as_str() {
             "type" => {
                 if let (Some(line), Some(c)) = (self.typing.as_mut(), act.text) {
@@ -551,7 +561,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for ReaderWidget<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if act.action == "type" {
             return self.searched(act, pane);
         }

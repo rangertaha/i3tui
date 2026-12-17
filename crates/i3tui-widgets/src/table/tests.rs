@@ -537,8 +537,14 @@ fn a_table_without_its_menu_actions_and_status_draws_and_takes_none() {
             lines.iter().all(|line| !line.contains("hjkl")),
             "no status bar, focused as it is: {lines:?}"
         );
-        assert!(!table.key(Chord::plain(i3tui_tiles::Key::Char('m'))), "m not its");
-        assert!(!table.key(Chord::plain(i3tui_tiles::Key::Char('a'))), "a not its");
+        assert!(
+            !table.key(Chord::plain(i3tui_tiles::Key::Char('m'))),
+            "m not its"
+        );
+        assert!(
+            !table.key(Chord::plain(i3tui_tiles::Key::Char('a'))),
+            "a not its"
+        );
         table.open_menu(Tab::Columns);
         table.click(Position::new(39, 0));
         table.click(Position::new(39, 1));

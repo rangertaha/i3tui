@@ -10,11 +10,11 @@
 use std::borrow::Cow;
 use std::time::Instant;
 
+use i3tui_app::{Application, Flow};
 use i3tui_tiles::{
     Act, Bind, Component, Components, Config, Direction, Effect, Keymaps, Manager, ModeMap,
     Outcome, PaneCtx, PaneView,
 };
-use i3tui_app::{Application, Flow};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};

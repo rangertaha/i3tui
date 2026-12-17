@@ -176,7 +176,10 @@ impl i3tui_tiles::ChooserSource for Letters {
     }
 
     fn create(&mut self, text: &str) -> Outcome {
-        Outcome::Run(i3tui_tiles::Command::Label(Some(format!("new {}", text.trim()))))
+        Outcome::Run(i3tui_tiles::Command::Label(Some(format!(
+            "new {}",
+            text.trim()
+        ))))
     }
 }
 
@@ -222,8 +225,12 @@ impl Component for List {
 
     fn focus_item(&mut self, direction: i3tui_tiles::Direction) -> bool {
         match direction {
-            i3tui_tiles::Direction::Left | i3tui_tiles::Direction::Up if self.at > 0 => self.at -= 1,
-            i3tui_tiles::Direction::Right | i3tui_tiles::Direction::Down if self.at + 1 < self.items.len() => {
+            i3tui_tiles::Direction::Left | i3tui_tiles::Direction::Up if self.at > 0 => {
+                self.at -= 1;
+            }
+            i3tui_tiles::Direction::Right | i3tui_tiles::Direction::Down
+                if self.at + 1 < self.items.len() =>
+            {
                 self.at += 1;
             }
             _ => return false,
@@ -242,7 +249,10 @@ impl Component for List {
         if self.items[self.at].1 {
             return false;
         }
-        let later = matches!(direction, i3tui_tiles::Direction::Right | i3tui_tiles::Direction::Down);
+        let later = matches!(
+            direction,
+            i3tui_tiles::Direction::Right | i3tui_tiles::Direction::Down
+        );
         // The next place that way not locked: a locked item keeps its own.
         let mut to = self.at;
         loop {

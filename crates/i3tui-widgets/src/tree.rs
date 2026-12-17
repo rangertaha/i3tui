@@ -352,7 +352,11 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
             )
     }
 
-    fn moved(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn moved(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         match i3tui_tiles::keymap::Move::of(&act.action, act.count, self.page) {
             Some(i3tui_tiles::keymap::Move::By(by)) => self.tree.step(by),
             Some(i3tui_tiles::keymap::Move::First) => self.tree.to_end(true),
@@ -362,7 +366,11 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn opened(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn opened(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         match act.action.as_str() {
             "open" => {
                 self.tree.open();
@@ -380,7 +388,9 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
     }
 }
 
-impl<S: TreeSource + 'static, A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for TreeWidget<S, A> {
+impl<S: TreeSource + 'static, A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A>
+    for TreeWidget<S, A>
+{
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
         let lines = self.tree.shown();
@@ -393,7 +403,11 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let actions = std::rc::Rc::clone(&self.actions);
         actions.run(self, act, pane)
     }

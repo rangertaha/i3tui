@@ -117,10 +117,7 @@ pub fn save(path: &Path, state: &State) -> io::Result<()> {
 /// The folder or the file cannot be written.
 pub fn save_text(path: &Path, text: &str) -> io::Result<()> {
     if let Some(folder) = path.parent() {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "i3tui takes no kernel; a host gives it a folder made private (paths::state_dir)"
-        )]
+        // A host passes a folder it made private; this only fills in what's missing.
         fs::create_dir_all(folder)?;
     }
     let mut name = path.file_name().unwrap_or_default().to_os_string();
@@ -139,17 +136,9 @@ pub fn save_text(path: &Path, text: &str) -> io::Result<()> {
 fn write_part(part: &Path, text: &str) -> io::Result<()> {
     // Private (a layout holds panes' environments, folders and command
     // lines), whole on the disk before it takes the name.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "i3tui takes no kernel: the layout made private here, as dirs::private_file makes one"
-    )]
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "i3tui takes no kernel: 0600, the mode dirs::private_file picks"
-    )]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options.open(part)?;
     #[cfg(unix)]

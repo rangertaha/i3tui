@@ -1,0 +1,36 @@
+# i3tui. Every target with a trailing `## text` comment shows up in
+# `make help`.
+
+CARGO ?= cargo
+DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
+
+.DEFAULT_GOAL := help
+.PHONY: help build test clippy fmt fmt-check example examples-list shots docs
+
+help: ## Show this help
+	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
+		/^[a-zA-Z0-9_-]+:.*?##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+build: ## Build every crate
+	$(CARGO) build --workspace --all-features
+
+test: ## Run every test
+	$(CARGO) test --workspace --all-features
+
+clippy: ## Lint, warnings as errors
+	$(CARGO) clippy --workspace --all-targets --all-features -- -D warnings
+
+fmt: ## Format the code
+	$(CARGO) fmt --all
+
+fmt-check: ## Check the code is formatted
+	$(CARGO) fmt --all -- --check
+
+example: ## Run an example (NAME=gallery; see make examples-list)
+	$(CARGO) run -q -p i3tui-app --example $(or $(NAME),tutorial-1)
+
+examples-list: ## List the examples
+	@ls crates/i3tui-app/examples | sed 's/\.rs$$//' | grep -v '^support$$'
+
+shots: ## Draw the docs' pictures and widget keys again
+	$(CARGO) run -q -p i3tui-app --example docshots

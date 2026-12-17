@@ -329,7 +329,13 @@ impl Widget for ListView<'_> {
             for (column, wide) in &fitted {
                 let cell = row.cells.get(*column).map_or("", String::as_str);
                 let room = usize::from(area.right().saturating_sub(x));
-                buf.set_stringn(x, y, i3tui_tiles::text::fit(cell, *wide), (*wide).min(room), style);
+                buf.set_stringn(
+                    x,
+                    y,
+                    i3tui_tiles::text::fit(cell, *wide),
+                    (*wide).min(room),
+                    style,
+                );
                 x = x.saturating_add(u16::try_from(wide + GAP).unwrap_or(u16::MAX));
             }
         }
@@ -385,7 +391,11 @@ impl<A: i3tui_tiles::App> List<A> {
             )
     }
 
-    fn rows(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn rows(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         match i3tui_tiles::keymap::Move::of(&act.action, act.count, self.page) {
             Some(i3tui_tiles::keymap::Move::By(by)) => self.model.step(by),
             Some(i3tui_tiles::keymap::Move::First) => self.model.to_end(true),
@@ -395,12 +405,20 @@ impl<A: i3tui_tiles::App> List<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn columns(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn columns(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         self.model.step_column(act.action == "column-right");
         i3tui_tiles::Outcome::Handled
     }
 
-    fn sort(&mut self, _act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn sort(
+        &mut self,
+        _act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         self.model.sort_step();
         i3tui_tiles::Outcome::Handled
     }
@@ -421,7 +439,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for List<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let actions = std::rc::Rc::clone(&self.actions);
         actions.run(self, act, pane)
     }
@@ -432,9 +454,9 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for List<A> {
 
     fn focus_item(&mut self, direction: i3tui_tiles::Direction) -> bool {
         match direction {
-            i3tui_tiles::Direction::Left | i3tui_tiles::Direction::Right => {
-                self.model.step_column(direction == i3tui_tiles::Direction::Right)
-            }
+            i3tui_tiles::Direction::Left | i3tui_tiles::Direction::Right => self
+                .model
+                .step_column(direction == i3tui_tiles::Direction::Right),
             i3tui_tiles::Direction::Up | i3tui_tiles::Direction::Down => false,
         }
     }
@@ -449,9 +471,9 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for List<A> {
 
     fn move_item(&mut self, direction: i3tui_tiles::Direction) -> bool {
         match direction {
-            i3tui_tiles::Direction::Left | i3tui_tiles::Direction::Right => {
-                self.model.move_column(direction == i3tui_tiles::Direction::Right)
-            }
+            i3tui_tiles::Direction::Left | i3tui_tiles::Direction::Right => self
+                .model
+                .move_column(direction == i3tui_tiles::Direction::Right),
             i3tui_tiles::Direction::Up | i3tui_tiles::Direction::Down => false,
         }
     }

@@ -794,7 +794,11 @@ impl<A: i3tui_tiles::App> LoginWidget<A> {
             )
     }
 
-    fn key(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn key(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let login = &mut self.login;
         match act.action.as_str() {
             "type" => {
@@ -834,7 +838,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LoginWidget<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if act.action == "type" {
             return self.key(act, pane);
         }
@@ -908,7 +916,11 @@ impl<A: i3tui_tiles::App> LogoutWidget<A> {
             )
     }
 
-    fn key(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn key(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let answer = match act.action.as_str() {
             "next" => {
                 self.logout.next_button();
@@ -921,7 +933,11 @@ impl<A: i3tui_tiles::App> LogoutWidget<A> {
     }
 
     /// `answer` given: said, kept for the application.
-    fn answered(&mut self, answer: LogoutAnswer, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn answered(
+        &mut self,
+        answer: LogoutAnswer,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         pane.say(match answer {
             LogoutAnswer::LogOut => "logged out",
             LogoutAnswer::Stay => "staying",
@@ -946,7 +962,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LogoutWidget<A> {
     }
 
     /// A click on a button presses it.
-    fn click(&mut self, at: Position, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn click(
+        &mut self,
+        at: Position,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         match self.logout.click(&self.hits, at) {
             Some(answer) => self.answered(answer, pane),
             None => i3tui_tiles::Outcome::Ignored,
@@ -957,7 +977,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LogoutWidget<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let actions = std::rc::Rc::clone(&self.actions);
         actions.run(self, act, pane)
     }

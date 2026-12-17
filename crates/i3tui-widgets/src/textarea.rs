@@ -787,7 +787,9 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
     }
 
     /// `read`, and NORMAL's edits and INSERT's keys.
-    fn editing(read: i3tui_tiles::actions::Actions<Self, A>) -> i3tui_tiles::actions::Actions<Self, A> {
+    fn editing(
+        read: i3tui_tiles::actions::Actions<Self, A>,
+    ) -> i3tui_tiles::actions::Actions<Self, A> {
         use i3tui_tiles::Bind;
         read.bind_all(
             [
@@ -818,7 +820,11 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
         )
     }
 
-    fn moved(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn moved(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let motion = match act.action.as_str() {
             "left" => Motion::Left,
             "right" => Motion::Right,
@@ -837,7 +843,11 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn edited(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn edited(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let times = act.count.unwrap_or(1);
         let text = &mut self.text;
         match act.action.as_str() {
@@ -874,7 +884,11 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn typed(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn typed(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         match act.action.as_str() {
             "type" => {
                 if let Some(c) = act.text {
@@ -891,7 +905,11 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
         i3tui_tiles::Outcome::Handled
     }
 
-    fn searched(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn searched(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         match act.action.as_str() {
             "type" => {
                 if let (Some(line), Some(c)) = (self.typing.as_mut(), act.text) {
@@ -957,7 +975,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for TextAreaWidget<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if act.action == "type" {
             return if self.typing.is_some() {
                 self.searched(act, pane)

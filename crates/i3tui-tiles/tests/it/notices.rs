@@ -7,7 +7,11 @@ use i3tui_tiles::Level;
 use crate::support::{plain_manager, press, screen, some, type_in};
 
 /// A manager with two panes: the first, and the second focused.
-fn two() -> (i3tui_tiles::Manager, i3tui_tiles::PaneId, i3tui_tiles::PaneId) {
+fn two() -> (
+    i3tui_tiles::Manager,
+    i3tui_tiles::PaneId,
+    i3tui_tiles::PaneId,
+) {
     let mut m = plain_manager();
     press(&mut m, "Return Return");
     let panes = m.all_panes();
@@ -144,7 +148,13 @@ fn notices_go_to_a_hidden_pane_brings_it_into_view() {
     let (one, two) = (panes[0], panes[1]);
     assert!(m.hide_pane(two));
     assert_eq!(m.tree().focused(), Some(one));
-    let id = m.notify(i3tui_tiles::Level::Warn, None, "disk 90%", Some(two), "test");
+    let id = m.notify(
+        i3tui_tiles::Level::Warn,
+        None,
+        "disk 90%",
+        Some(two),
+        "test",
+    );
     assert!(m.command(&format!("notices go {id}")).is_ok());
     assert_eq!(m.tree().focused(), Some(two), "{:?}", m.message());
 }

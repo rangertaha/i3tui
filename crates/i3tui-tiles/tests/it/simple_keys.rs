@@ -27,7 +27,8 @@ fn the_basic_keys_open_zoom_close_and_the_menu() {
     press(&mut m, "$mod+Return $mod+Return");
     // Zoom and back.
     press(&mut m, "$mod+z");
-    let zoomed = |m: &i3tui_tiles::Manager| m.tree().workspace(1).and_then(|ws| ws.fullscreen).is_some();
+    let zoomed =
+        |m: &i3tui_tiles::Manager| m.tree().workspace(1).and_then(|ws| ws.fullscreen).is_some();
     assert!(zoomed(&m), "zoomed");
     press(&mut m, "$mod+z");
     assert!(!zoomed(&m), "back");
@@ -72,7 +73,11 @@ fn keys_i3_gives_i3_s_keys_and_command_first() {
     let m = i3tui_tiles::Manager::new(config, Box::new(crate::support::Registry));
     assert_eq!(m.mode(), i3tui_tiles::DEFAULT_MODE);
     let chord = "$mod+f".parse().unwrap_or_else(|_| panic!("chord"));
-    assert!(m.config().mode_binding(i3tui_tiles::DEFAULT_MODE, &chord).is_some());
+    assert!(
+        m.config()
+            .mode_binding(i3tui_tiles::DEFAULT_MODE, &chord)
+            .is_some()
+    );
 }
 
 #[test]

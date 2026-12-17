@@ -1,8 +1,8 @@
 ---
-source: crates/ctm-app/tests/gallery.rs
+source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
-MENU  1                                                               C
+MENU  1
    December 2026           January 2027
 Mo Tu We Th Fr Sa Su   Mo Tu We Th Fr Sa Su
     1  2  3  4  5  6                1  2  3
@@ -16,5 +16,5 @@ Mo Tu We Th Fr Sa Su   Mo Tu We Th Fr Sa Su
 
 
 
-
+ I  1>1                                                           range
 New pane: range

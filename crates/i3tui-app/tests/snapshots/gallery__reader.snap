@@ -1,11 +1,11 @@
 ---
-source: crates/ctm-app/tests/gallery.rs
+source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
-MENU  1                                                               C
+MENU  1
 The gallery
 
-Every widget of ctm-widgets, a tab each.
+Every widget of i3tui-widgets, a tab each.
 
 • Tab the next part
 • / searches
@@ -16,5 +16,5 @@ Every widget of ctm-widgets, a tab each.
 
 
 
-
+ I  1>1                                                          reader
 New pane: reader

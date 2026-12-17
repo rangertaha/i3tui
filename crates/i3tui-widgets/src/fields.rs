@@ -154,7 +154,12 @@ impl FieldView {
         let room = width.saturating_sub(LEFT);
         let cell = items
             .iter()
-            .map(|item| i3tui_tiles::text::width(item.name) + 2 + i3tui_tiles::text::width(item.value).max(1) + 2)
+            .map(|item| {
+                i3tui_tiles::text::width(item.name)
+                    + 2
+                    + i3tui_tiles::text::width(item.value).max(1)
+                    + 2
+            })
             .max()
             .unwrap_or(1)
             .min(room.max(1));
@@ -344,7 +349,11 @@ pub struct FieldsView<'a> {
 impl<'a> FieldsView<'a> {
     /// `items` where `view` laid them out, drawn in `theme`.
     #[must_use]
-    pub const fn new(items: &'a [Item<'a>], view: &'a FieldView, theme: &'a i3tui_tiles::Theme) -> Self {
+    pub const fn new(
+        items: &'a [Item<'a>],
+        view: &'a FieldView,
+        theme: &'a i3tui_tiles::Theme,
+    ) -> Self {
         Self {
             items,
             view,
@@ -398,7 +407,10 @@ impl ratatui::widgets::Widget for FieldsView<'_> {
                 // Within its column: the layout may have narrowed it, and
                 // the value is drawn after the column, never over it.
                 taken = spot.name.min(room);
-                let name = format!("{}: ", i3tui_tiles::text::fit(item.name, taken.saturating_sub(2)));
+                let name = format!(
+                    "{}: ",
+                    i3tui_tiles::text::fit(item.name, taken.saturating_sub(2))
+                );
                 buf.set_stringn(x, y, &name, taken, reversed(self.theme.dim()));
             }
             let value_x = x + u16::try_from(taken).unwrap_or(0);
@@ -469,7 +481,11 @@ impl<A: i3tui_tiles::App> FieldList<A> {
     }
 
     /// `h` `l`: the field before, after; `j` `k`: the one below, above.
-    fn step(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn step(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let direction = match act.action.as_str() {
             "left" => i3tui_tiles::Direction::Left,
             "right" => i3tui_tiles::Direction::Right,
@@ -481,7 +497,11 @@ impl<A: i3tui_tiles::App> FieldList<A> {
     }
 
     /// `zv`: the next layout.
-    fn next_layout(&mut self, _act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn next_layout(
+        &mut self,
+        _act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         self.layout = self.layout.next();
         pane.say(format!("fields: {}", self.layout.name()));
         i3tui_tiles::Outcome::Handled
@@ -541,7 +561,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FieldList<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let actions = std::rc::Rc::clone(&self.actions);
         actions.run(self, act, pane)
     }
@@ -557,7 +581,9 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FieldList<A> {
     fn enter_items(&mut self, from: i3tui_tiles::Direction) {
         self.on = match from {
             i3tui_tiles::Direction::Left | i3tui_tiles::Direction::Up => 0,
-            i3tui_tiles::Direction::Right | i3tui_tiles::Direction::Down => self.fields.len().saturating_sub(1),
+            i3tui_tiles::Direction::Right | i3tui_tiles::Direction::Down => {
+                self.fields.len().saturating_sub(1)
+            }
         };
     }
 

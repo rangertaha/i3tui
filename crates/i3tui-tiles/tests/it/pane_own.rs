@@ -194,7 +194,13 @@ fn a_pane_s_own_q_comes_before_the_quitting_word_every_way() {
     assert_eq!(ran, Ok(()));
     assert_eq!(m.tree().panes().len(), 2, "the pane's q opened one");
     // What a caller is checked against is the pane's q too.
-    assert_ne!(m.pane_line_command(first, "q"), Some(i3tui_tiles::Command::Kill));
+    assert_ne!(
+        m.pane_line_command(first, "q"),
+        Some(i3tui_tiles::Command::Kill)
+    );
     // A word it does not own is still the quitting word.
-    assert_eq!(m.pane_line_command(first, "qa"), Some(i3tui_tiles::Command::Exit));
+    assert_eq!(
+        m.pane_line_command(first, "qa"),
+        Some(i3tui_tiles::Command::Exit)
+    );
 }

@@ -3059,9 +3059,18 @@ mod tests {
         let (value, choices) = editor("").unwrap_or_default();
         assert_eq!(value, "host", "the host's own editor by default");
         assert_eq!(choices, &["host", "shell"]);
-        assert_eq!(editor("iterm_editor host\n").map(|e| e.0).as_deref(), Some("host"));
-        assert_eq!(editor("iterm_editor imux\n").map(|e| e.0).as_deref(), Some("host"));
-        assert_eq!(editor("iterm_editor shell\n").map(|e| e.0).as_deref(), Some("shell"));
+        assert_eq!(
+            editor("iterm_editor host\n").map(|e| e.0).as_deref(),
+            Some("host")
+        );
+        assert_eq!(
+            editor("iterm_editor imux\n").map(|e| e.0).as_deref(),
+            Some("host")
+        );
+        assert_eq!(
+            editor("iterm_editor shell\n").map(|e| e.0).as_deref(),
+            Some("shell")
+        );
     }
 
     #[test]

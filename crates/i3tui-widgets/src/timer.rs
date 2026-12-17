@@ -632,19 +632,31 @@ impl<A: i3tui_tiles::App> Clock<A> {
     }
 
     /// Space: pauses it, or runs it on.
-    fn pause(&mut self, _act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn pause(
+        &mut self,
+        _act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         self.timer.toggle(Instant::now());
         i3tui_tiles::Outcome::Handled
     }
 
     /// `r`: starts it again.
-    fn restart(&mut self, _act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn restart(
+        &mut self,
+        _act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         self.timer.restart(Instant::now());
         i3tui_tiles::Outcome::Handled
     }
 
     /// `+` a minute more, `-` a minute less.
-    fn change(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn change(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let minute = Duration::from_secs(60);
         if act.action == "more" {
             self.timer.add(minute, Instant::now());
@@ -655,7 +667,11 @@ impl<A: i3tui_tiles::App> Clock<A> {
     }
 
     /// `.` tenths, `p` the progress bar: shown or not.
-    fn shown(&mut self, act: &i3tui_tiles::Act, _pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn shown(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        _pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if act.action == "tenths" {
             self.tenths = !self.tenths;
         } else {
@@ -682,7 +698,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for Clock<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let actions = std::rc::Rc::clone(&self.actions);
         actions.run(self, act, pane)
     }

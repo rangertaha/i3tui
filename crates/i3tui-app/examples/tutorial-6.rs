@@ -16,14 +16,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use i3tui_app::{Application, Flow};
+use i3tui_data::waker::Waker;
 use i3tui_tiles::Theme;
 use i3tui_tiles::widget::WidgetPane;
 use i3tui_tiles::{
     Act, Bind, Component, Components, Config, Effect, Keymaps, Manager, ModeMap, Outcome, PaneCtx,
     PaneView,
 };
-use i3tui_app::{Application, Flow};
-use i3tui_data::waker::Waker;
 use i3tui_widgets::list::{List, ListModel};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;

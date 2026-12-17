@@ -1,9 +1,8 @@
 ---
-source: crates/ctm-app/tests/gallery.rs
+source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
-MENU  1                                                               C
-
+MENU  1
 
               ┌ Log out ─────────────────────────────────┐
               │                                          │
@@ -17,4 +16,5 @@ MENU  1                                                               C
               │                    [ Log out ] [ Stay ]  │
               └──────────────────────────────────────────┘
 
+ I  1>1                                                          logout
 New pane: logout

@@ -29,7 +29,10 @@ pub const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Hands `app` the key `code` with `mods`.
 pub fn key<T: Application>(app: &mut T, code: KeyCode, mods: KeyModifiers) {
-    app.event(i3tui_tiles::Event::Key(KeyEvent::new(code, mods)), Instant::now());
+    app.event(
+        i3tui_tiles::Event::Key(KeyEvent::new(code, mods)),
+        Instant::now(),
+    );
 }
 
 /// Hands `app` each of `codes`, no modifiers.

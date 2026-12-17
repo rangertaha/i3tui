@@ -10,7 +10,13 @@ use std::path::{Path, PathBuf};
 use crate::support::ok;
 
 /// i3tui's crates, in their order: each may depend on those before it.
-const LAYERS: [&str; 5] = ["i3tui-core", "i3tui-tiles", "i3tui-data", "i3tui-widgets", "i3tui-app"];
+const LAYERS: [&str; 5] = [
+    "i3tui-core",
+    "i3tui-tiles",
+    "i3tui-data",
+    "i3tui-widgets",
+    "i3tui-app",
+];
 
 /// The crates from which on a runtime is allowed (tokio, built in).
 const FIRST_WITH_A_RUNTIME: &str = "i3tui-data";

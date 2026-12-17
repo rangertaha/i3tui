@@ -1,8 +1,8 @@
 ---
-source: crates/ctm-app/tests/gallery.rs
+source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
-MENU  1                                                               C
+MENU  1
  energy   ▂▄▃▅█▆                                                     25
  shipping █▅▅▃▆▅                                                     14
 
@@ -16,5 +16,5 @@ MENU  1                                                               C
 
 
 
-
+ I  1>1                                                          sparks
 New pane: sparks

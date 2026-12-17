@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The toolchain rust-toolchain.toml pins, with rustfmt and clippy.
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - run: make fmt-check
+      - run: make clippy
+      - run: make test

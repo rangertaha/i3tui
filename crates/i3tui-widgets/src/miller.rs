@@ -342,7 +342,11 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> MillerWidget<S, A> {
             )
     }
 
-    fn moved(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn moved(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let miller = &mut self.miller;
         if let Some(moved) = i3tui_tiles::keymap::Move::of(&act.action, act.count, self.page) {
             match moved {
@@ -369,7 +373,9 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> MillerWidget<S, A> {
     }
 }
 
-impl<S: TreeSource + 'static, A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for MillerWidget<S, A> {
+impl<S: TreeSource + 'static, A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A>
+    for MillerWidget<S, A>
+{
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
         MillerView::new(&mut self.miller, &*self.previewer, &self.theme)
@@ -381,7 +387,11 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let actions = std::rc::Rc::clone(&self.actions);
         actions.run(self, act, pane)
     }
@@ -434,7 +444,11 @@ mod tests {
         miller.enter();
         assert_eq!(
             miller.enter(),
-            Some(vec!["crates".into(), "i3tui-widgets".into(), "lib.rs".into()])
+            Some(vec![
+                "crates".into(),
+                "i3tui-widgets".into(),
+                "lib.rs".into()
+            ])
         );
     }
 

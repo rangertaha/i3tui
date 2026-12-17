@@ -918,7 +918,11 @@ fn a_colour_reset_kept_is_the_config_s_own_line_as_it_showed() {
     let configured = m.theme().colour(focused);
     assert_eq!(configured, ratatui::style::Color::Rgb(0xff, 0, 0));
     press(&mut m, "$mod+Return Space s comma Tab");
-    assert_eq!(i3tui_tiles::Role::all().next(), Some(focused), "on the first role");
+    assert_eq!(
+        i3tui_tiles::Role::all().next(),
+        Some(focused),
+        "on the first role"
+    );
     press(&mut m, "r");
     assert_eq!(m.theme().colour(focused), configured, "shown");
     press(&mut m, "Ctrl+s");

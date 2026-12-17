@@ -1,8 +1,8 @@
 ---
-source: crates/ctm-app/tests/gallery.rs
+source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
-MENU  1                                                               C
+MENU  1
 INFO  order placed
 DEBUG cache hit
 WARN  slow query: 2.4 s
@@ -16,5 +16,5 @@ INFO  invoice sent
 
 
 
-
+ I  1>1                                                             log
 New pane: log

@@ -307,7 +307,11 @@ impl<A: i3tui_tiles::App> TasksWidget<A> {
             )
     }
 
-    fn acted(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn acted(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let tasks = self.tasks.list();
         let end = tasks.len().saturating_sub(1);
         if let Some(moved) = i3tui_tiles::keymap::Move::of(&act.action, act.count, self.page) {
@@ -348,7 +352,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for TasksWidget<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let actions = std::rc::Rc::clone(&self.actions);
         actions.run(self, act, pane)
     }

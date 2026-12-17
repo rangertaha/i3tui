@@ -386,7 +386,8 @@ fn a_save_with_the_map_open_stores_where_the_focus_is_not_where_the_map_browsed(
     ok(again.restore(state), "restores");
     press(&mut m, "Escape");
     assert_eq!(again.tree().current(), m.tree().current());
-    let numbers = |m: &i3tui_tiles::Manager| m.tree().workspaces().map(|(n, _)| n).collect::<Vec<_>>();
+    let numbers =
+        |m: &i3tui_tiles::Manager| m.tree().workspaces().map(|(n, _)| n).collect::<Vec<_>>();
     assert_eq!(numbers(&again), numbers(&m), "no empty workspace kept");
 }
 

@@ -1,8 +1,8 @@
 ---
-source: crates/ctm-app/tests/gallery.rs
+source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
-MENU  1                                                               C
+MENU  1
           ▲
 2026-12-01│ ┏━━━━━━━━━━━━━━━━━━━━━━━━┓
           │ ┃Minister backs port deal┃
@@ -15,6 +15,6 @@ MENU  1                                                               C
 2026-12-06│
 2026-12-07│
 2026-12-08│
-2026-12-09│
-2026-12-10│
+          ▼
+ I  1>1                                                        timeline
 New pane: timeline

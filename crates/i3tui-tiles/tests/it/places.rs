@@ -315,7 +315,13 @@ fn a_notice_on_a_pane_shown_only_by_a_place_weighs_on_its_workspace() {
     press(&mut m, "Shift+q y");
     let ws = some(m.tree().workspace_of(place), "the place's workspace");
     // Told by the pane's own id, as a program's escape tells it.
-    m.notify(i3tui_tiles::Level::Warn, None, "disk 90%", Some(pane), "test");
+    m.notify(
+        i3tui_tiles::Level::Warn,
+        None,
+        "disk 90%",
+        Some(pane),
+        "test",
+    );
     assert!(m.workspace_danger(ws) > 0, "it weighs there");
     assert_eq!(m.panes_weighed(i3tui_tiles::Signal::Errors), [place]);
     // Looked at through the place, it is seen.

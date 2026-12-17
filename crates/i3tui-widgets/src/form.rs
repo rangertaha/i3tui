@@ -670,7 +670,11 @@ impl<A: i3tui_tiles::App> FormWidget<A> {
             )
     }
 
-    fn key(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn key(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         let form = &mut self.form;
         match act.action.as_str() {
             "type" => {
@@ -719,7 +723,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FormWidget<A> {
     }
 
     /// A click on a field puts the cursor there; on a button presses it.
-    fn click(&mut self, at: Position, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn click(
+        &mut self,
+        at: Position,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         match self.form.click(&self.drawn, at) {
             Some(Clicked::Field(_)) => i3tui_tiles::Outcome::Handled,
             Some(Clicked::Submit) => self.key(&i3tui_tiles::Act::named("submit"), pane),
@@ -736,7 +744,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FormWidget<A> {
         self.actions.keymaps()
     }
 
-    fn act(&mut self, act: &i3tui_tiles::Act, pane: &mut i3tui_tiles::PaneCtx<'_>) -> i3tui_tiles::Outcome<A> {
+    fn act(
+        &mut self,
+        act: &i3tui_tiles::Act,
+        pane: &mut i3tui_tiles::PaneCtx<'_>,
+    ) -> i3tui_tiles::Outcome<A> {
         if act.action == "type" {
             return self.key(act, pane);
         }
