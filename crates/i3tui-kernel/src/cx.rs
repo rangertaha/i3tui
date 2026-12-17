@@ -3,8 +3,14 @@
 use std::any::TypeId;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
 
-use crate::hooks::{Dispatch, HookKind, Reducer, Ref, Slot, State, StoreId, with_store};
+use crate::effect::{Cleanup, PendingEffect};
+use crate::hooks::{
+    Dispatch, HookKind, Reducer, Ref, Slot, State, Store, StoreId, Tick, with_store,
+};
+use crate::sender::Sender;
 use crate::tree::NodeId;
 
 /// A container's context while it renders.
@@ -15,6 +21,7 @@ pub struct Cx {
     path: Rc<str>,
     store: StoreId,
     node: NodeId,
+    now: Duration,
     /// The next hook's slot.
     next: usize,
 }
@@ -27,11 +34,12 @@ enum Found {
 }
 
 impl Cx {
-    pub(crate) fn new(path: Rc<str>, store: StoreId, node: NodeId) -> Self {
+    pub(crate) fn new(path: Rc<str>, store: StoreId, node: NodeId, now: Duration) -> Self {
         Self {
             path,
             store,
             node,
+            now,
             next: 0,
         }
     }
@@ -103,19 +111,116 @@ impl Cx {
         Ref::new(value)
     }
 
+    /// Runs `f` after the frame is drawn, on the first render and when
+    /// `deps` changed since the last run. What `f` returns, a closure or
+    /// `()`, runs before the next run and on unmount.
+    pub fn use_effect<D: PartialEq + 'static, C: Cleanup>(
+        &mut self,
+        deps: D,
+        f: impl FnOnce(&D) -> C + 'static,
+    ) {
+        let index = self.next;
+        if !matches!(
+            self.found::<Option<D>>(index, HookKind::Effect),
+            Found::Same
+        ) {
+            self.place(index, HookKind::Effect, None::<D>);
+        }
+        self.next += 1;
+        let same = self
+            .read(index, |ran: &Option<D>| ran.as_ref() == Some(&deps))
+            .unwrap_or(false);
+        // Deps are kept when the effect runs, not now, so a container that
+        // renders twice in a frame and ends on the deps it ran with runs
+        // nothing.
+        let pending = (!same).then(|| PendingEffect::new(self.store, self.node, index, deps, f));
+        let node = self.node;
+        let old = with_store(self.store, |store| {
+            let at = store
+                .effects
+                .iter()
+                .position(|e| e.node == node && e.slot == index);
+            match (at, pending) {
+                (Some(at), Some(pending)) => {
+                    Some(std::mem::replace(&mut store.effects[at], pending))
+                }
+                (Some(at), None) => Some(store.effects.remove(at)),
+                (None, Some(pending)) => {
+                    store.effects.push(pending);
+                    None
+                }
+                (None, None) => None,
+            }
+        })
+        .flatten();
+        // A replaced effect never runs. Its closure drops here, outside
+        // the store's borrow.
+        drop(old);
+    }
+
+    /// Renders this container again every `every`, and gives the time
+    /// since start. `every` is at least a millisecond.
+    pub fn use_tick(&mut self, every: Duration) -> Duration {
+        let every = every.max(Duration::from_millis(1));
+        let index = self.slot(HookKind::Tick, || ());
+        let (node, now) = (self.node, self.now);
+        with_store(self.store, |store| {
+            let tick = store.ticks.entry((node, index)).or_insert(Tick {
+                every,
+                due: now + every,
+            });
+            if tick.every != every {
+                *tick = Tick {
+                    every,
+                    due: now + every,
+                };
+            }
+        });
+        self.now
+    }
+
+    /// Time since the kernel started, as [`Kernel::advance`] last said.
+    ///
+    /// [`Kernel::advance`]: crate::Kernel::advance
+    #[must_use]
+    pub fn now(&self) -> Duration {
+        self.now
+    }
+
+    /// A handle any thread can post values to this container with, taken
+    /// here by [`Cx::use_posted`].
+    pub fn sender(&mut self) -> Sender {
+        let inbox = with_store(self.store, |store| Arc::clone(&store.inbox))
+            .unwrap_or_else(|| unreachable!("a container renders while its store is alive"));
+        Sender::new(self.node, inbox)
+    }
+
+    /// The newest value of type `T` posted to this container since its
+    /// last render. Older ones of the same type are dropped, and so is
+    /// what this render doesn't take.
+    pub fn use_posted<T: Send + 'static>(&mut self) -> Option<T> {
+        let node = self.node;
+        let value = with_store(self.store, |store| {
+            store.posted.get_mut(node)?.remove(&TypeId::of::<T>())
+        })
+        .flatten()?;
+        value.downcast::<T>().ok().map(|value| *value)
+    }
+
     /// Checks the slot order once the render is done: a render that called
     /// fewer hooks than the last one changed their order too.
     pub(crate) fn finish(self) {
         let called = self.next;
-        let short = with_store(self.store, |store| {
+        let (short, cut) = with_store(self.store, |store| {
             let hooks = store.hooks.entry(self.node)?.or_default();
             let short = hooks.rendered && called < hooks.slots.len();
-            hooks.slots.truncate(called);
             hooks.rendered = true;
-            Some(short)
+            Some((short, cut_slots(store, self.node, called)))
         })
         .flatten()
-        .unwrap_or(false);
+        .unwrap_or_default();
+        // Their cleanups run as they drop, outside the store's borrow.
+        drop(cut);
         if short {
             self.order_changed(called);
         }
@@ -161,11 +266,7 @@ impl Cx {
 
     /// Puts `value` at slot `index`, over what's there.
     fn place<V: 'static>(&self, index: usize, kind: HookKind, value: V) {
-        let slot = Slot {
-            kind,
-            ty: TypeId::of::<V>(),
-            value: Box::new(value),
-        };
+        let slot = Slot::new(kind, value);
         let old = with_store(self.store, |store| {
             let hooks = store.hooks.get_mut(self.node)?;
             if let Some(old) = hooks.slots.get_mut(index) {
@@ -197,10 +298,28 @@ impl Cx {
         #[cfg(debug_assertions)]
         panic!("hook order changed in {} at hook {}", self.path, index + 1);
         #[cfg(not(debug_assertions))]
-        with_store(self.store, |store| {
-            if let Some(hooks) = store.hooks.get_mut(self.node) {
-                hooks.slots.truncate(index);
-            }
-        });
+        drop(with_store(self.store, |store| {
+            cut_slots(store, self.node, index)
+        }));
     }
+}
+
+/// Takes `node`'s slots from `index` on out of the store, with the ticks
+/// and waiting effects they made. The caller drops them after the borrow.
+fn cut_slots(store: &mut Store, node: NodeId, index: usize) -> (Vec<Slot>, Vec<PendingEffect>) {
+    let Some(hooks) = store.hooks.get_mut(node) else {
+        return Default::default();
+    };
+    if index >= hooks.slots.len() {
+        return Default::default();
+    }
+    let slots = hooks.slots.split_off(index);
+    store
+        .ticks
+        .retain(|(id, slot), _| *id != node || *slot < index);
+    let (cut, kept) = std::mem::take(&mut store.effects)
+        .into_iter()
+        .partition(|e| e.node == node && e.slot >= index);
+    store.effects = kept;
+    (slots, cut)
 }

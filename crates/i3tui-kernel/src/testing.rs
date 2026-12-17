@@ -1,11 +1,16 @@
 //! Headless tests: a kernel, one view and a buffer to read the screen from.
 
+use std::time::Duration;
+
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use unicode_width::UnicodeWidthStr;
 
 use crate::element::Element;
 use crate::kernel::{Kernel, ViewId, Viewport};
+
+/// How many frames [`TestApp::settle`] draws before it gives up.
+const SETTLE_ROUNDS: u32 = 100;
 
 /// One view drawn into a buffer of its own, a frame drawn on every change
 /// of size.
@@ -46,6 +51,34 @@ impl TestApp {
     /// Draws a frame.
     pub fn frame(&mut self) {
         self.kernel.frame(self.view, &mut self.buf);
+    }
+
+    /// Moves the clock on by `by` and draws a frame, so ticks that came
+    /// due fire.
+    pub fn advance(&mut self, by: Duration) {
+        let now = self.kernel.now() + by;
+        self.kernel.advance(now);
+        self.frame();
+    }
+
+    /// Draws frames until nothing is left to do: posts delivered, effects
+    /// run, what they changed rendered.
+    ///
+    /// # Panics
+    ///
+    /// When it's still busy after 100 frames, likely an effect that sets
+    /// state every time it runs.
+    pub fn settle(&mut self) {
+        for _ in 0..SETTLE_ROUNDS {
+            if !self.kernel.needs_frame() {
+                return;
+            }
+            self.frame();
+        }
+        assert!(
+            !self.kernel.needs_frame(),
+            "did not settle in {SETTLE_ROUNDS} rounds"
+        );
     }
 
     /// Runs `f` on the kernel, for what `TestApp` doesn't wrap.

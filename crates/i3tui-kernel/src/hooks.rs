@@ -6,11 +6,16 @@
 
 use std::any::{Any, TypeId};
 use std::cell::{self, RefCell};
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
 
 use slotmap::{SecondaryMap, SlotMap};
 
+use crate::effect::PendingEffect;
+use crate::sender::Inbox;
 use crate::tree::NodeId;
 
 slotmap::new_key_type! {
@@ -30,6 +35,8 @@ pub(crate) enum HookKind {
     Reducer,
     Memo,
     Ref,
+    Effect,
+    Tick,
 }
 
 pub(crate) struct Slot {
@@ -37,6 +44,33 @@ pub(crate) struct Slot {
     /// The type of `value`, checked along with the kind.
     pub(crate) ty: TypeId,
     pub(crate) value: Box<dyn Any>,
+    /// What the last run of an effect gave back.
+    pub(crate) cleanup: Option<Box<dyn FnOnce()>>,
+}
+
+impl Slot {
+    pub(crate) fn new<V: 'static>(kind: HookKind, value: V) -> Self {
+        Self {
+            kind,
+            ty: TypeId::of::<V>(),
+            value: Box::new(value),
+            cleanup: None,
+        }
+    }
+}
+
+impl Drop for Slot {
+    // The kernel runs cleanups itself on unmount, in tree order. This
+    // catches the rest: a slot replaced or cut off by a hook-order change,
+    // or the store dropped. A cleanup that panics while a thread unwinds
+    // would abort, so then it's skipped.
+    fn drop(&mut self) {
+        if let Some(cleanup) = self.cleanup.take()
+            && !std::thread::panicking()
+        {
+            cleanup();
+        }
+    }
 }
 
 /// A node's slots, in the order its render calls its hooks.
@@ -47,6 +81,15 @@ pub(crate) struct Hooks {
     pub(crate) rendered: bool,
 }
 
+/// When a [`Cx::use_tick`] fires next.
+///
+/// [`Cx::use_tick`]: crate::Cx::use_tick
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Tick {
+    pub(crate) every: Duration,
+    pub(crate) due: Duration,
+}
+
 /// One kernel's hook slots and the nodes their writes dirtied.
 #[derive(Default)]
 pub(crate) struct Store {
@@ -54,10 +97,18 @@ pub(crate) struct Store {
     /// Nodes whose state changed since the kernel last looked. Ids of
     /// removed nodes may linger, the kernel skips them.
     pub(crate) dirty: Vec<NodeId>,
+    /// Effects whose deps changed, run after the frame is drawn.
+    pub(crate) effects: Vec<PendingEffect>,
+    /// Each `use_tick` by node and slot.
+    pub(crate) ticks: HashMap<(NodeId, usize), Tick>,
+    /// Posts delivered and not yet taken, the newest of each type.
+    pub(crate) posted: SecondaryMap<NodeId, HashMap<TypeId, Box<dyn Any + Send>>>,
+    /// Where senders put their posts.
+    pub(crate) inbox: Arc<Inbox>,
 }
 
 impl Store {
-    fn slot_mut(&mut self, node: NodeId, slot: usize) -> Option<&mut Slot> {
+    pub(crate) fn slot_mut(&mut self, node: NodeId, slot: usize) -> Option<&mut Slot> {
         self.hooks.get_mut(node)?.slots.get_mut(slot)
     }
 
@@ -68,9 +119,13 @@ impl Store {
     }
 }
 
-/// A new, empty store.
-pub(crate) fn new_store() -> StoreId {
-    STORES.with(|stores| stores.borrow_mut().insert(Store::default()))
+/// A new, empty store whose senders post to `inbox`.
+pub(crate) fn new_store(inbox: Arc<Inbox>) -> StoreId {
+    let store = Store {
+        inbox,
+        ..Store::default()
+    };
+    STORES.with(|stores| stores.borrow_mut().insert(store))
 }
 
 /// Drops a store. Quiet when the thread is shutting down or the store is

@@ -1,7 +1,9 @@
 //! The kernel: views of a tree, rendered, laid out and drawn a frame at a time.
 
+use std::any::Any;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use ratatui_core::buffer::Buffer;
@@ -13,6 +15,7 @@ use crate::cx::Cx;
 use crate::draw::Text;
 use crate::element::Element;
 use crate::hooks::{self, StoreId};
+use crate::sender::Inbox;
 use crate::tree::{NodeId, NodeKind, Tree};
 
 /// How many times a container may render in one frame. One that sets its
@@ -37,6 +40,9 @@ pub struct Viewport {
 struct View {
     root: NodeId,
     viewport: Viewport,
+    /// Drawn at least once. A view whose root is a leaf has nothing dirty
+    /// to say it needs its first frame, so this does.
+    drawn: bool,
 }
 
 /// The tree of containers and the views drawn from it.
@@ -49,21 +55,35 @@ pub struct Kernel {
     now: Duration,
     /// Where hooks keep their slots, see [`hooks`].
     store: StoreId,
+    /// Posts from senders, also reached from the store.
+    inbox: Arc<Inbox>,
 }
 
 impl Default for Kernel {
     fn default() -> Self {
+        let inbox = Arc::new(Inbox::default());
         Self {
             tree: Tree::default(),
             views: SlotMap::with_key(),
             now: Duration::ZERO,
-            store: hooks::new_store(),
+            store: hooks::new_store(Arc::clone(&inbox)),
+            inbox,
         }
     }
 }
 
 impl Drop for Kernel {
     fn drop(&mut self) {
+        // Unmount every view so cleanups run in tree order, while state is
+        // still there to read. Not while unwinding, where a cleanup that
+        // panics would abort.
+        if !std::thread::panicking() {
+            let roots: Vec<NodeId> = self.views.values().map(|view| view.root).collect();
+            for root in roots {
+                self.tree.remove(root);
+            }
+            self.drop_removed();
+        }
         hooks::drop_store(self.store);
     }
 }
@@ -83,16 +103,26 @@ impl Kernel {
         self.views.insert(View {
             root: node,
             viewport,
+            drawn: false,
         })
     }
 
     /// Draws `view` into `buf`: renders what's dirty, lays the view out in
     /// its viewport and draws its leaves. A view that's gone draws nothing.
+    /// Effects whose deps changed run after the draw, in tree order.
     pub fn frame(&mut self, view: ViewId, buf: &mut Buffer) {
+        self.deliver();
+        self.fire_ticks();
         self.render();
-        let Some(view) = self.views.get(view) else {
+        self.draw(view, buf);
+        self.run_effects();
+    }
+
+    fn draw(&mut self, view: ViewId, buf: &mut Buffer) {
+        let Some(view) = self.views.get_mut(view) else {
             return;
         };
+        view.drawn = true;
         let area = Rect::new(
             buf.area.x,
             buf.area.y,
@@ -114,11 +144,41 @@ impl Kernel {
         self.tree.draw(root, buf, self.now);
     }
 
-    /// Whether something changed since the last frame.
+    /// Whether something changed since the last frame: state, a post, a
+    /// tick that's due, or a view never drawn.
     #[must_use]
     pub fn needs_frame(&self) -> bool {
+        let now = self.now;
         self.tree.has_dirty()
-            || hooks::with_store(self.store, |store| !store.dirty.is_empty()).unwrap_or(false)
+            || self.views.values().any(|view| !view.drawn)
+            || !self.inbox.is_empty()
+            || hooks::with_store(self.store, |store| {
+                !store.dirty.is_empty() || store.ticks.values().any(|tick| tick.due <= now)
+            })
+            .unwrap_or(false)
+    }
+
+    /// When the earliest tick is due, for the host to sleep until. `None`
+    /// when no container asked for one.
+    #[must_use]
+    pub fn next_deadline(&self) -> Option<Duration> {
+        hooks::with_store(self.store, |store| {
+            store.ticks.values().map(|tick| tick.due).min()
+        })
+        .flatten()
+    }
+
+    /// What a [`Sender`] calls after each post, from its own thread, so
+    /// the host can wake and draw a frame.
+    ///
+    /// [`Sender`]: crate::Sender
+    pub fn set_waker(&mut self, waker: Arc<dyn Fn() + Send + Sync>) {
+        self.inbox.set_waker(waker);
+    }
+
+    /// The time [`Kernel::advance`] last set.
+    pub(crate) fn now(&self) -> Duration {
+        self.now
     }
 
     /// Sets the time since start, what [`DrawCx::now`] reads.
@@ -164,14 +224,27 @@ impl Kernel {
             let pass = passes.entry(id).or_default();
             *pass += 1;
             let element = if *pass > MAX_PASSES {
+                // Effects from its earlier passes don't run, its output
+                // is the error and not what they were for.
+                let effects = hooks::with_store(self.store, |store| {
+                    let (cut, kept) = std::mem::take(&mut store.effects)
+                        .into_iter()
+                        .partition::<Vec<_>, _>(|e| e.node == id);
+                    store.effects = kept;
+                    cut
+                });
+                drop(effects);
                 render_loop()
             } else {
-                let mut cx = Cx::new(path, self.store, id);
+                let mut cx = Cx::new(path, self.store, id, self.now);
                 let element = component.render(&mut cx, props.as_any());
                 cx.finish();
                 self.tree.node_mut(id).renders += 1;
                 element
             };
+            // Posts this render didn't take are dropped.
+            let posted = hooks::with_store(self.store, |store| store.posted.remove(id));
+            drop(posted);
             self.tree.reconcile(id, vec![element]);
             self.drop_removed();
         }
@@ -186,22 +259,127 @@ impl Kernel {
         }
     }
 
-    /// Drops the hook slots of removed nodes.
+    /// Runs the cleanups of removed nodes, then drops their hook slots,
+    /// ticks, posts and waiting effects.
     fn drop_removed(&mut self) {
         let removed = self.tree.take_removed();
         if removed.is_empty() {
             return;
         }
-        let slots = hooks::with_store(self.store, |store| {
-            removed
+        // Removed nodes come parent first, siblings in order, so this is
+        // tree order.
+        let cleanups = hooks::with_store(self.store, |store| {
+            let mut cleanups = Vec::new();
+            for id in &removed {
+                if let Some(hooks) = store.hooks.get_mut(*id) {
+                    cleanups.extend(
+                        hooks
+                            .slots
+                            .iter_mut()
+                            .filter_map(|slot| slot.cleanup.take()),
+                    );
+                }
+            }
+            cleanups
+        })
+        .unwrap_or_default();
+        // Before the slots go, so a cleanup can still read its state.
+        for cleanup in cleanups {
+            cleanup();
+        }
+        let gone = hooks::with_store(self.store, |store| {
+            store.ticks.retain(|(id, _), _| !removed.contains(id));
+            let (effects, kept) = std::mem::take(&mut store.effects)
                 .into_iter()
-                .filter_map(|id| store.hooks.remove(id))
-                .collect::<Vec<_>>()
+                .partition::<Vec<_>, _>(|e| removed.contains(&e.node));
+            store.effects = kept;
+            let slots = removed
+                .iter()
+                .filter_map(|id| store.hooks.remove(*id))
+                .collect::<Vec<_>>();
+            let posted = removed
+                .iter()
+                .filter_map(|id| store.posted.remove(*id))
+                .collect::<Vec<_>>();
+            (slots, effects, posted)
         });
         // Dropped after the store's borrow, as a value's Drop may use a
         // hook handle.
-        drop(slots);
+        drop(gone);
     }
+
+    /// Hands posts to the containers they're for, the newest of each type
+    /// kept, and queues those containers to render. Posts to a container
+    /// that's gone are dropped.
+    fn deliver(&mut self) {
+        let posts = self.inbox.take();
+        if posts.is_empty() {
+            return;
+        }
+        let mut dropped = Vec::new();
+        for (node, value) in posts {
+            if !self.tree.is_component(node) {
+                dropped.push(value);
+                continue;
+            }
+            let old = hooks::with_store(self.store, |store| {
+                let posted = store.posted.entry(node)?.or_default();
+                posted.insert(Any::type_id(&*value), value)
+            })
+            .flatten();
+            dropped.extend(old);
+            self.tree.mark_dirty(node);
+        }
+        drop(dropped);
+    }
+
+    /// Queues the containers whose ticks are due to render, and sets
+    /// each tick's next deadline after now, on its beat.
+    fn fire_ticks(&mut self) {
+        let now = self.now;
+        let due = hooks::with_store(self.store, |store| {
+            let mut due = Vec::new();
+            for ((node, _), tick) in &mut store.ticks {
+                if tick.due > now {
+                    continue;
+                }
+                due.push(*node);
+                tick.due = next_beat(*tick, now);
+            }
+            due
+        })
+        .unwrap_or_default();
+        for node in due {
+            self.tree.mark_dirty(node);
+        }
+    }
+
+    /// Runs the effects whose deps changed this frame, in tree order and
+    /// by slot within a container.
+    fn run_effects(&mut self) {
+        let effects = hooks::with_store(self.store, |store| std::mem::take(&mut store.effects))
+            .unwrap_or_default();
+        if effects.is_empty() {
+            return;
+        }
+        let order = self.tree.order(self.views.values().map(|view| view.root));
+        let mut effects: Vec<_> = effects
+            .into_iter()
+            .filter_map(|e| Some((*order.get(&e.node)?, e)))
+            .collect();
+        effects.sort_by_key(|(at, e)| (*at, e.slot));
+        for (_, effect) in effects {
+            (effect.run)();
+        }
+    }
+}
+
+/// The first beat of `tick` after `now`. A clock that jumped skips the
+/// beats it missed instead of firing for each.
+fn next_beat(tick: hooks::Tick, now: Duration) -> Duration {
+    let late = now.saturating_sub(tick.due).as_nanos() % tick.every.as_nanos();
+    let next = now + tick.every;
+    u64::try_from(late).map_or(next, |late| next.saturating_sub(Duration::from_nanos(late)))
 }
 
 /// What a container shows in place of its output once it's rendered

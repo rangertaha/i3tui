@@ -1,6 +1,7 @@
 //! The tree of containers: nodes in an arena, laid out and drawn.
 //! [`crate::reconcile`] makes and matches them from elements.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -121,6 +122,29 @@ impl Tree {
             depth: 0,
             renders: 0,
         })
+    }
+
+    /// Whether `id` is a mounted component.
+    pub(crate) fn is_component(&self, id: NodeId) -> bool {
+        self.nodes
+            .get(id)
+            .is_some_and(|node| matches!(node.kind, NodeKind::Component { .. }))
+    }
+
+    /// Each node under `roots` by its place in a walk parents first,
+    /// children in order.
+    pub(crate) fn order(&self, roots: impl IntoIterator<Item = NodeId>) -> HashMap<NodeId, usize> {
+        let mut order = HashMap::new();
+        let mut stack: Vec<NodeId> = roots.into_iter().collect();
+        stack.reverse();
+        while let Some(id) = stack.pop() {
+            let Some(node) = self.nodes.get(id) else {
+                continue;
+            };
+            order.insert(id, order.len());
+            stack.extend(node.children.iter().rev());
+        }
+        order
     }
 
     pub(crate) fn has_dirty(&self) -> bool {

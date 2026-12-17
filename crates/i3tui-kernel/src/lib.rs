@@ -22,19 +22,23 @@
 mod component;
 mod cx;
 mod draw;
+mod effect;
 mod element;
 mod hooks;
 mod kernel;
 mod reconcile;
+mod sender;
 pub mod testing;
 mod tree;
 
 pub use component::{Component, component, element};
 pub use cx::Cx;
 pub use draw::{Draw, DrawCx, Limits, Size, Text, leaf};
+pub use effect::Cleanup;
 pub use element::{Element, Fragment, Key, Stack};
 pub use hooks::{Dispatch, Ref, State};
 pub use kernel::{Kernel, ViewId, Viewport};
+pub use sender::Sender;
 
 /// The last `::` segment of a type's name, its generics cut off, so
 /// `my_app::views::clock` names a container `clock`.
