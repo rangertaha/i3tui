@@ -6,7 +6,7 @@ bound to a key (`bindsym $mod+f fullscreen toggle`), chained with
 their own, listed by `:` and Tab. How the command line works is in
 [the bar](../guide/bar.md).
 
-<!-- Made from the code (enum Command's docs): BLESS=1 cargo test -p ctm-core reference -->
+<!-- Made from the code (enum Command's docs): BLESS=1 cargo test -p i3tui-core reference -->
 
 | command | does |
 |---|---|

@@ -7,7 +7,7 @@ Making a UI, step by step
    time. Each step is an example that builds and runs:
    ``make example NAME=tutorial-1`` to ``make example NAME=tutorial-8``.
    The code here is copied from those files, and a test
-   (``crates/ctm-app/tests/tutorial.rs``) fails when a block no longer
+   (``crates/i3tui-app/tests/tutorial.rs``) fails when a block no longer
    reads as its file, so the page cannot drift from the code. imux's
    own pane kinds follow the same pattern: ``Terminal`` in
    ``crates/imux/src/term.rs`` and ``ScriptPane`` in
@@ -34,7 +34,7 @@ What you build on
    * - ``ctm-data``
      - Live data: sources, feeds, and the ``Waker`` that wakes the loop.
    * - ``ctm-app``
-     - The runner: ``ctm_app::run`` owns the terminal and the loop, and
+     - The runner: ``i3tui_app::run`` owns the terminal and the loop, and
        drives an ``Application``.
 
 Every diagram below has the same parts: the tree of what the
@@ -46,13 +46,13 @@ Step 1: one pane that draws text
 
 .. image:: img/tutorial-1.svg
    :alt: Step 1: the Tutorial application holds a Manager and the Parts
-         registry; a key goes through ctm_app::run, Tutorial::event and
+         registry; a key goes through i3tui_app::run, Tutorial::event and
          Manager::update; a frame calls Hello::render.
 
 A pane's content is a **component**: a title, and ``render``, which
 draws into the inside of the pane. ctm draws the border and the title.
 
-.. from: crates/ctm-app/examples/tutorial-1.rs#component
+.. from: crates/i3tui-app/examples/tutorial-1.rs#component
 
 .. code-block:: rust
 
@@ -81,7 +81,7 @@ The application says which components it can open, by name: a
 **registry**, ``Components``. ``create`` makes one; ``saved`` is what
 the component kept the last time (step 7).
 
-.. from: crates/ctm-app/examples/tutorial-1.rs#components
+.. from: crates/i3tui-app/examples/tutorial-1.rs#components
 
 .. code-block:: rust
 
@@ -117,7 +117,7 @@ The **application** holds the ``Manager``. Every key, click and resize
 is handed to it; what it asks of the application comes back as
 effects: here only ``Exit``, which ``:q`` asks for.
 
-.. from: crates/ctm-app/examples/tutorial-1.rs#application
+.. from: crates/i3tui-app/examples/tutorial-1.rs#application
 
 .. code-block:: rust
 
@@ -128,7 +128,7 @@ effects: here only ``Exit``, which ``:q`` asks for.
    }
 
    impl Application for Tutorial {
-       type App = ctm::NoApp;
+       type App = i3tui_tiles::NoApp;
 
        fn manager(&mut self) -> &mut Manager {
            &mut self.manager
@@ -136,7 +136,7 @@ effects: here only ``Exit``, which ``:q`` asks for.
 
        /// Every key, click and resize goes to the manager; what it asks of
        /// the application comes back as effects.
-       fn event(&mut self, event: ctm::Event, _now: Instant) -> Flow {
+       fn event(&mut self, event: i3tui_tiles::Event, _now: Instant) -> Flow {
            for effect in self.manager.update(event) {
                if matches!(effect, Effect::Exit) {
                    self.exiting = true;
@@ -162,7 +162,7 @@ effects: here only ``Exit``, which ``:q`` asks for.
 opens the first pane with the command a person would type, and hands
 the application to the runner.
 
-.. from: crates/ctm-app/examples/tutorial-1.rs#main
+.. from: crates/i3tui-app/examples/tutorial-1.rs#main
 
 .. code-block:: rust
 
@@ -173,7 +173,7 @@ the application to the runner.
        };
        // The first pane: what `:open hello` would open.
        let _ = app.manager.command("open hello");
-       if let Err(why) = ctm_app::run(&mut app) {
+       if let Err(why) = i3tui_app::run(&mut app) {
            eprintln!("{why:?}");
        }
    }
@@ -193,7 +193,7 @@ Panes are laid out as a **tree**: a split holds its panes side by side
 (``split h``) or one under another (``split v``). A component that
 shows any text, made from a table of parts:
 
-.. from: crates/ctm-app/examples/tutorial-2.rs#component
+.. from: crates/i3tui-app/examples/tutorial-2.rs#component
 
 .. code-block:: rust
 
@@ -226,7 +226,7 @@ shows any text, made from a table of parts:
        }
    }
 
-.. from: crates/ctm-app/examples/tutorial-2.rs#components
+.. from: crates/i3tui-app/examples/tutorial-2.rs#components
 
 .. code-block:: rust
 
@@ -272,7 +272,7 @@ shows any text, made from a table of parts:
 The layout is made with the commands a person types after ``:``. A new
 pane opens beside the focused one; after ``split v``, under it.
 
-.. from: crates/ctm-app/examples/tutorial-2.rs#main
+.. from: crates/i3tui-app/examples/tutorial-2.rs#main
 
 .. code-block:: rust
 
@@ -286,7 +286,7 @@ pane opens beside the focused one; after ``split v``, under it.
        for command in ["open hello", "open notes", "split v", "open hello"] {
            let _ = app.manager.command(command);
        }
-       if let Err(why) = ctm_app::run(&mut app) {
+       if let Err(why) = i3tui_app::run(&mut app) {
            eprintln!("{why:?}");
        }
    }
@@ -311,7 +311,7 @@ the focused pane's ``act``. ``Outcome::Handled`` says it took it, and
 the pane is drawn again; ``Ignored`` lets ctm try its own keys.
 ``pane.say`` puts a word on the pane's line.
 
-.. from: crates/ctm-app/examples/tutorial-3.rs#counter
+.. from: crates/i3tui-app/examples/tutorial-3.rs#counter
 
 .. code-block:: rust
 
@@ -378,7 +378,7 @@ text area, choices, date pickers, a tree, a log viewer, charts. A
 **widget** draws and takes keys as a component does; ``WidgetPane``
 makes it a pane, its keys and its help with it.
 
-.. from: crates/ctm-app/examples/tutorial-4.rs#widget
+.. from: crates/i3tui-app/examples/tutorial-4.rs#widget
 
 .. code-block:: rust
 
@@ -420,7 +420,7 @@ The loop sleeps until something happens. Work done elsewhere (a
 thread, a feed reading a service) wakes it through ctm-data's
 **Waker**, and the pane that has more to show says so with ``stale``:
 
-.. from: crates/ctm-app/examples/tutorial-5.rs#data
+.. from: crates/i3tui-app/examples/tutorial-5.rs#data
 
 .. code-block:: rust
 
@@ -497,7 +497,7 @@ thread, a feed reading a service) wakes it through ctm-data's
 The application hands the runner its waker, and the runner sets what
 waking does (wake its loop):
 
-.. from: crates/ctm-app/examples/tutorial-5.rs
+.. from: crates/i3tui-app/examples/tutorial-5.rs
 
 .. code-block:: rust
 
@@ -506,7 +506,7 @@ waking does (wake its loop):
        Some(self.waker.clone())
    }
 
-For rows read from a service, ``ctm_data::source::Feed`` does this
+For rows read from a service, ``i3tui_data::source::Feed`` does this
 work on tokio: it reads a ``Source`` in the background, keeps its rows,
 and slows down while its pane is not seen.
 
@@ -524,7 +524,7 @@ offers and runs them while the pane has the focus, beside ctm's and the
 application's; ``:pane-cmdline`` opens the pane's own box, which offers
 only them and completes their arguments.
 
-.. from: crates/ctm-app/examples/tutorial-6.rs#pane-commands
+.. from: crates/i3tui-app/examples/tutorial-6.rs#pane-commands
 
 .. code-block:: rust
 
@@ -554,7 +554,7 @@ The **application's** commands are typed on the global command line,
 The registry names them, and ctm hands a line back as
 ``Effect::Host``:
 
-.. from: crates/ctm-app/examples/tutorial-6.rs
+.. from: crates/i3tui-app/examples/tutorial-6.rs
 
 .. code-block:: rust
 
@@ -564,7 +564,7 @@ The registry names them, and ctm hands a line back as
        vec!["greet".to_owned()]
    }
 
-.. from: crates/ctm-app/examples/tutorial-6.rs#host-command
+.. from: crates/i3tui-app/examples/tutorial-6.rs#host-command
 
 .. code-block:: rust
 
@@ -590,7 +590,7 @@ A second **workspace** (``$mod+2``, back with ``$mod+1``) holds two
 panes as **tabs** (``layout tabbed``). ctm keeps the layout; a
 component keeps its own state with ``save``:
 
-.. from: crates/ctm-app/examples/tutorial-7.rs#save
+.. from: crates/i3tui-app/examples/tutorial-7.rs#save
 
 .. code-block:: rust
 
@@ -601,7 +601,7 @@ component keeps its own state with ``save``:
 
 and is made again from it when the session is restored:
 
-.. from: crates/ctm-app/examples/tutorial-7.rs#restore
+.. from: crates/i3tui-app/examples/tutorial-7.rs#restore
 
 .. code-block:: rust
 
@@ -615,7 +615,7 @@ and is made again from it when the session is restored:
 
 The application writes the session as it ends, however it ends:
 
-.. from: crates/ctm-app/examples/tutorial-7.rs#session
+.. from: crates/i3tui-app/examples/tutorial-7.rs#session
 
 .. code-block:: rust
 
@@ -630,7 +630,7 @@ The application writes the session as it ends, however it ends:
 and reads it as it starts, making the layout afresh when there is
 none:
 
-.. from: crates/ctm-app/examples/tutorial-7.rs#main
+.. from: crates/i3tui-app/examples/tutorial-7.rs#main
 
 .. code-block:: rust
 
@@ -648,7 +648,7 @@ none:
        // The last session, if there is one; else the layout made afresh.
        let restored = std::fs::read_to_string(session())
            .ok()
-           .and_then(|text| ctm::State::from_json(&text).ok())
+           .and_then(|text| i3tui_tiles::State::from_json(&text).ok())
            .is_some_and(|state| app.manager.restore(state).is_ok());
        if !restored {
            for command in [
@@ -666,7 +666,7 @@ none:
                let _ = app.manager.command(command);
            }
        }
-       if let Err(why) = ctm_app::run(&mut app) {
+       if let Err(why) = i3tui_app::run(&mut app) {
            eprintln!("{why:?}");
        }
    }
@@ -686,7 +686,7 @@ Panes draw in the **theme's** colours (``text``, ``heading``, ``ok``,
 ``amber``, ``mono``, ``light``) all read. The application and its
 panes share one theme:
 
-.. from: crates/ctm-app/examples/tutorial-8.rs#theme
+.. from: crates/i3tui-app/examples/tutorial-8.rs#theme
 
 .. code-block:: rust
 
@@ -698,7 +698,7 @@ panes share one theme:
        Style::default().fg(theme.get().text)
    }
 
-.. from: crates/ctm-app/examples/tutorial-8.rs#themed
+.. from: crates/i3tui-app/examples/tutorial-8.rs#themed
 
 .. code-block:: rust
 
@@ -721,7 +721,7 @@ panes share one theme:
 ``theme light`` sets both: the manager's, for the chrome, and the
 shared one, for the panes, at the next frame.
 
-.. from: crates/ctm-app/examples/tutorial-8.rs#theme-command
+.. from: crates/i3tui-app/examples/tutorial-8.rs#theme-command
 
 .. code-block:: rust
 

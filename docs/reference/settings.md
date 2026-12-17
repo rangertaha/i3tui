@@ -5,7 +5,7 @@ Each setting is a line of the config (`statusbars focused`), and
 with their values now). How the config is read is in
 [config](../guide/config.md).
 
-<!-- Made from the code (Config::settings): BLESS=1 cargo test -p ctm-core reference -->
+<!-- Made from the code (Config::settings): BLESS=1 cargo test -p i3tui-core reference -->
 
 | setting | does | values | default |
 |---|---|---|---|

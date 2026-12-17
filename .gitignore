@@ -1,0 +1,4 @@
+/target
+/_site
+*.pending-snap
+*.snap.new

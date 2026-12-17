@@ -1,0 +1,84 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/rangertaha/i3tui"
+authors = ["Rangertaha"]
+
+[workspace.dependencies]
+i3tui-core = { path = "crates/i3tui-core", version = "0.1.0" }
+i3tui-tiles = { path = "crates/i3tui-tiles", version = "0.1.0" }
+i3tui-widgets = { path = "crates/i3tui-widgets", version = "0.1.0" }
+i3tui-data = { path = "crates/i3tui-data", version = "0.1.0" }
+i3tui-app = { path = "crates/i3tui-app", version = "0.1.0" }
+# A source's reads and changes are async, held as `dyn Source`.
+async-trait = "0.1"
+# The clock at the right end of the bar, and the time a record is shown at.
+chrono = "0.4"
+# OSC 52: copied text to the terminal's clipboard, base64.
+base64 = "0.23.1"
+# Drawing, and the terminal through the crossterm it re-exports.
+ratatui = "0.30"
+# The crossterm ratatui re-exports (the one version), its terminal read by
+# poll(2) on /dev/tty: its mio reader spins on a hung-up terminal (a
+# read's EIO never ends its loop), so a closed terminal's program never
+# ended.
+crossterm = { version = "0.29.0", default-features = false, features = ["use-dev-tty"] }
+serde = { version = "1", features = ["derive"] }
+# A signal to end (SIGTERM, SIGHUP, SIGINT) as a flag the loop reads, so
+# the session is written and the terminal put back.
+signal-hook = "0.4.6"
+# A URL opened in the system's browser, by the platform's own opener.
+open = "5.4.5"
+# `preserve_order`: a record's props are shown in the order the service
+# sent them.
+serde_json = { version = "1", features = ["preserve_order"] }
+# The node arena of the tiling tree.
+slotmap = "1.1"
+# The background runtime the panes' fetches run on.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+# The width of text in cells.
+unicode-width = "0.2"
+# Tests: snapshots of the screen, property tests of the tree, a folder of
+# its own for each test's files.
+insta = "1.48"
+proptest = "1.11"
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+missing_errors_doc = "allow"
+module_name_repetitions = "allow"
+unnecessary_literal_bound = "allow"
+large_enum_variant = "allow"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# Dev and test builds keep file and line numbers in backtraces, not full
+# debug info, and build the dependencies
+# optimised and without debug info; the workspace's own crates stay at
+# opt-level 0 for fast rebuilds.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
