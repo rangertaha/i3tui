@@ -133,6 +133,22 @@ impl Layout for StackLayout {
     }
 }
 
+// So a layout a module made by name, see `Kernel::make_layout`, can be
+// given to `Element::layout`.
+impl Layout for Box<dyn Layout> {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        (**self).measure(limits, children)
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        (**self).arrange(area, children, out);
+    }
+
+    fn responsive(&self) -> bool {
+        (**self).responsive()
+    }
+}
+
 /// A layout with what's needed to tell whether a new one is the same.
 #[derive(Clone)]
 pub(crate) struct LayoutRef {

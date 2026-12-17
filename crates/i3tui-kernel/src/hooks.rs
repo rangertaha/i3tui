@@ -36,6 +36,7 @@ pub(crate) enum HookKind {
     Memo,
     Ref,
     Callback,
+    Subscribe,
     Effect,
     Tick,
 }
@@ -114,6 +115,14 @@ pub(crate) struct Store {
     pub(crate) emitted: Vec<crate::emit::Emitted>,
     /// Emitted events no `.on` handled, waiting for the bus.
     pub(crate) unhandled: Vec<crate::emit::Emitted>,
+    /// Messages sent on the bus and not yet delivered, in send order.
+    pub(crate) bus: Vec<crate::bus::Message>,
+    /// Each `use_subscribe` of a mounted container.
+    pub(crate) subscriptions: Vec<crate::bus::Subscription>,
+    /// Components modules registered by name, what `registered` opens.
+    pub(crate) components: HashMap<&'static str, crate::module::ComponentFactory>,
+    /// What modules provide, in module order.
+    pub(crate) provides: Vec<Rc<dyn crate::element::AnyProps>>,
 }
 
 impl Store {

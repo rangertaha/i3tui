@@ -348,10 +348,6 @@ impl Kernel {
 
     /// Runs the keymaps modules gave, in order, on a key no container
     /// handled.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "modules can't register keymaps yet")
-    )]
     pub(crate) fn add_fallback(&mut self, f: impl Fn(&KeyEvent) -> Handled + 'static) {
         self.fallbacks.push(Rc::new(f));
     }

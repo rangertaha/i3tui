@@ -82,6 +82,10 @@ pub(crate) struct Node {
     /// Called `use_focus` in its last render, so it renders again when
     /// focus comes or goes.
     pub(crate) watches_focus: bool,
+    /// Adds no segment to paths, its path is its parent's.
+    pub(crate) transparent: bool,
+    /// The root the app gave its view.
+    pub(crate) user_root: bool,
 }
 
 impl Node {
@@ -122,6 +126,8 @@ impl Node {
             focus_scope: false,
             modal: false,
             watches_focus: false,
+            transparent: false,
+            user_root: false,
         }
     }
 
@@ -136,6 +142,8 @@ impl Node {
         self.focusable = attrs.focusable;
         self.focus_scope = attrs.focus_scope || attrs.modal;
         self.modal = attrs.modal;
+        self.transparent = attrs.transparent;
+        self.user_root = attrs.user_root;
     }
 }
 
@@ -199,9 +207,11 @@ impl Tree {
 
     /// The node at `path`, if there's one.
     pub(crate) fn find(&self, path: &str) -> Option<NodeId> {
+        // A transparent node shares its parent's path, the path names the
+        // parent.
         self.nodes
             .iter()
-            .find(|(_, node)| &*node.path == path)
+            .find(|(_, node)| !node.transparent && &*node.path == path)
             .map(|(id, _)| id)
     }
 
@@ -220,6 +230,20 @@ impl Tree {
             "root".into(),
             0,
         ))
+    }
+
+    /// The node the app's root became in the view rooted at `root`,
+    /// inside what modules wrapped it in. `root` itself when it's empty.
+    pub(crate) fn user_root(&self, root: NodeId) -> NodeId {
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            let node = &self.nodes[id];
+            if node.user_root {
+                return id;
+            }
+            stack.extend(node.children.iter().rev());
+        }
+        self.nodes[root].children.first().copied().unwrap_or(root)
     }
 
     /// Whether `id` is a mounted component.

@@ -3,6 +3,7 @@
 use std::any::{Any, TypeId};
 use std::rc::Rc;
 
+use crate::bus::Message;
 use crate::cx::Cx;
 use crate::element::Element;
 use crate::event::{Handled, Handler, bubble};
@@ -113,36 +114,46 @@ impl Kernel {
             self.deliver_emitted();
         }
         self.hand_to_bus();
+        self.drop_raised();
     }
 
-    /// Hands the events nobody handled to the bus. There's no bus yet,
-    /// so they're dropped at the end of the frame.
+    /// Hands the events nobody handled to the bus, as messages of their
+    /// own type.
     pub(crate) fn hand_to_bus(&mut self) {
-        // Events still waiting after the pass limit are dropped too.
-        let dropped = with_store(self.store, |store| {
-            (
-                std::mem::take(&mut store.unhandled),
-                std::mem::take(&mut store.emitted),
-            )
+        with_store(self.store, |store| {
+            let unhandled = std::mem::take(&mut store.unhandled);
+            store.bus.extend(unhandled.into_iter().map(|event| Message {
+                ty: event.ty,
+                value: event.value,
+            }));
         });
+    }
+
+    /// Drops events still waiting after the pass limit.
+    pub(crate) fn drop_raised(&mut self) {
+        let dropped = with_store(self.store, |store| std::mem::take(&mut store.emitted));
         drop(dropped);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::any::Any;
+    use std::cell::RefCell;
 
     use crate::testing::TestApp;
-    use crate::{Cx, Element, Handled, Kernel, Stack, Text, component};
+    use crate::{Cx, Element, Handled, Stack, Text, component};
 
     #[derive(Clone)]
     struct Saved(u8);
 
-    /// The `E`s the bus got. Task 7 reads them from the bus, until then
-    /// nothing gets there.
-    fn bus_messages<E: Any + Clone>(_kernel: &Kernel) -> Vec<E> {
-        Vec::new()
+    thread_local! {
+        static HEARD: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    }
+
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn listener(cx: &mut Cx, _: &()) -> Element {
+        cx.use_subscribe(|saved: &Saved| HEARD.with(|heard| heard.borrow_mut().push(saved.0)));
+        Text::new("l").into()
     }
 
     #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -152,13 +163,16 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs the bus (Task 7)"]
     fn an_unhandled_event_reaches_the_bus() {
-        let tree =
-            Element::from(Stack::new().child(component(emitter, ()))).on::<u32>(|_| Handled::Yes);
-        let mut t = TestApp::new(tree);
-        let heard = t.with(|kernel| bus_messages::<Saved>(kernel));
-        assert_eq!(heard.len(), 1);
-        assert_eq!(heard[0].0, 5);
+        let tree = Element::from(
+            Stack::new()
+                .child(component(listener, ()))
+                .child(component(emitter, ())),
+        )
+        .on::<u32>(|_| Handled::Yes);
+        // Heard in the first frame.
+        let _t = TestApp::new(tree);
+        let heard = HEARD.with(|heard| std::mem::take(&mut *heard.borrow_mut()));
+        assert_eq!(heard, [5]);
     }
 }

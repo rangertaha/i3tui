@@ -82,6 +82,11 @@ pub(crate) struct Attrs {
     pub(crate) focusable: bool,
     pub(crate) focus_scope: bool,
     pub(crate) modal: bool,
+    /// Adds no segment to paths: a wrapper the kernel or a module put
+    /// around a view's root.
+    pub(crate) transparent: bool,
+    /// The root the app gave a view, inside what modules wrap it in.
+    pub(crate) user_root: bool,
 }
 
 #[derive(Clone)]

@@ -25,11 +25,17 @@ impl TestApp {
     /// `root` at 80×24, its first frame drawn.
     #[must_use]
     pub fn new(root: Element) -> Self {
+        Self::from_kernel(Kernel::new(), root)
+    }
+
+    /// `root` at 80×24 in a kernel you set up first, its modules added
+    /// say, its first frame drawn.
+    #[must_use]
+    pub fn from_kernel(mut kernel: Kernel, root: Element) -> Self {
         let viewport = Viewport {
             width: 80,
             height: 24,
         };
-        let mut kernel = Kernel::new();
         let view = kernel.add_view(root, viewport);
         let mut app = Self {
             kernel,

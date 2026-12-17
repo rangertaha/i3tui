@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::bus::{Subscription, take_subscriptions};
 use crate::callback::{Callback, Stable};
 use crate::context::{self, Provided};
 use crate::effect::{Cleanup, PendingEffect};
@@ -295,7 +296,7 @@ impl Cx {
     }
 
     /// The next slot, holding a `V` made by `init` if it held nothing.
-    fn slot<V: 'static>(&mut self, kind: HookKind, init: impl FnOnce() -> V) -> usize {
+    pub(crate) fn slot<V: 'static>(&mut self, kind: HookKind, init: impl FnOnce() -> V) -> usize {
         let index = self.next;
         let found = self.found::<V>(index, kind);
         if !matches!(found, Found::Same) {
@@ -351,7 +352,7 @@ impl Cx {
     }
 
     /// Reads slot `index` as a `V`.
-    fn read<V: 'static, R>(&self, index: usize, f: impl FnOnce(&V) -> R) -> Option<R> {
+    pub(crate) fn read<V: 'static, R>(&self, index: usize, f: impl FnOnce(&V) -> R) -> Option<R> {
         with_store(self.store, |store| {
             let slot = store.hooks.get(self.node)?.slots.get(index)?;
             slot.value.downcast_ref::<V>().map(f)
@@ -372,9 +373,13 @@ impl Cx {
     }
 }
 
-/// Takes `node`'s slots from `index` on out of the store, with the ticks
-/// and waiting effects they made. The caller drops them after the borrow.
-fn cut_slots(store: &mut Store, node: NodeId, index: usize) -> (Vec<Slot>, Vec<PendingEffect>) {
+/// What [`cut_slots`] takes out, dropped by the caller after the borrow.
+type Cut = (Vec<Slot>, Vec<PendingEffect>, Vec<Subscription>);
+
+/// Takes `node`'s slots from `index` on out of the store, with the ticks,
+/// waiting effects and subscriptions they made. The caller drops them
+/// after the borrow.
+fn cut_slots(store: &mut Store, node: NodeId, index: usize) -> Cut {
     let Some(hooks) = store.hooks.get_mut(node) else {
         return Default::default();
     };
@@ -389,5 +394,8 @@ fn cut_slots(store: &mut Store, node: NodeId, index: usize) -> (Vec<Slot>, Vec<P
         .into_iter()
         .partition(|e| e.node == node && e.slot >= index);
     store.effects = kept;
-    (slots, cut)
+    let subscriptions = take_subscriptions(&mut store.subscriptions, |s| {
+        s.node == node && s.slot >= index
+    });
+    (slots, cut, subscriptions)
 }

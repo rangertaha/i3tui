@@ -17,6 +17,7 @@ use crate::element::Element;
 use crate::event::{Handler, KeyEvent};
 use crate::focus::ViewFocus;
 use crate::hooks::{self, StoreId};
+use crate::module::Modules;
 use crate::sender::Inbox;
 use crate::tree::{NodeId, NodeKind, Tree};
 
@@ -62,6 +63,8 @@ pub struct Kernel {
     inbox: Arc<Inbox>,
     /// Keymaps for keys no container handled, tried in order.
     pub(crate) fallbacks: Vec<Handler<KeyEvent>>,
+    /// What modules added, besides what lives in the store.
+    pub(crate) modules: Modules,
 }
 
 impl Default for Kernel {
@@ -74,6 +77,7 @@ impl Default for Kernel {
             store: hooks::new_store(Arc::clone(&inbox)),
             inbox,
             fallbacks: Vec::new(),
+            modules: Modules::default(),
         }
     }
 }
@@ -101,11 +105,13 @@ impl Kernel {
         Self::default()
     }
 
-    /// Mounts `root` as a new view. It renders on the first frame.
+    /// Mounts `root` as a new view, inside what modules wrap roots in. It
+    /// renders on the first frame.
     pub fn add_view(&mut self, root: Element, viewport: Viewport) -> ViewId {
         let node = self.tree.add_root();
         // Provided by the root itself, so it adds nothing to paths.
         self.tree.provide(node, Rc::new(viewport));
+        let root = self.wrap_root(root);
         self.tree.reconcile(node, vec![root]);
         self.drop_removed();
         self.views.insert(View {
@@ -165,6 +171,8 @@ impl Kernel {
                 !store.dirty.is_empty()
                     || !store.focus_requests.is_empty()
                     || !store.emitted.is_empty()
+                    || !store.unhandled.is_empty()
+                    || !store.bus.is_empty()
                     || store.ticks.values().any(|tick| tick.due <= now)
             })
             .unwrap_or(false)
@@ -225,25 +233,31 @@ impl Kernel {
         self.tree.find(path).is_some()
     }
 
-    /// Renders dirty components, shallowest first, until none is left,
-    /// then settles focus, and again for what that changed. A state write
-    /// during a render dirties its node for another pass.
+    /// Delivers bus messages, then renders dirty components, shallowest
+    /// first, until none is left, then delivers emitted events and settles
+    /// focus, and again for what that changed. A state write during a
+    /// render dirties its node for another pass.
     fn render(&mut self) {
         let mut passes: HashMap<NodeId, u32> = HashMap::new();
-        // Each round renders what focus moving changed. A component that
-        // asks for focus on every render could go on forever, the pass
-        // limit stops it.
+        let mut batches = 0;
+        // Each round renders what messages, events and focus moving
+        // changed. A component that asks for focus on every render could
+        // go on forever, the pass limit stops it.
         for _ in 0..MAX_PASSES {
+            self.deliver_bus(&mut batches);
+            self.take_writes();
             self.render_dirty(&mut passes);
             self.deliver_emitted();
+            self.hand_to_bus();
             self.settle_focus();
             self.take_writes();
             let raised = hooks::with_store(self.store, |store| !store.emitted.is_empty());
-            if !self.tree.has_dirty() && raised != Some(true) {
+            let sent = batches < MAX_PASSES && self.bus_waiting();
+            if !self.tree.has_dirty() && raised != Some(true) && !sent {
                 break;
             }
         }
-        self.hand_to_bus();
+        self.drop_raised();
     }
 
     fn render_dirty(&mut self, passes: &mut HashMap<NodeId, u32>) {
@@ -344,7 +358,10 @@ impl Kernel {
                 .iter()
                 .filter_map(|id| store.posted.remove(*id))
                 .collect::<Vec<_>>();
-            (slots, effects, posted)
+            let subscriptions = crate::bus::take_subscriptions(&mut store.subscriptions, |s| {
+                removed.contains(&s.node)
+            });
+            (slots, effects, posted, subscriptions)
         });
         // Dropped after the store's borrow, as a value's Drop may use a
         // hook handle.

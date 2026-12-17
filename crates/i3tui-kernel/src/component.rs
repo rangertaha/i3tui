@@ -22,7 +22,7 @@ pub(crate) trait AnyComponent: 'static {
     /// Tells components apart: a node is kept only for the same one.
     fn identity(&self) -> TypeId;
     /// Its path segment.
-    fn name(&self) -> &'static str;
+    fn name(&self) -> &str;
     fn render(&self, cx: &mut Cx, props: &dyn Any) -> Element;
 }
 
@@ -42,7 +42,7 @@ where
         TypeId::of::<F>()
     }
 
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         short_name(std::any::type_name::<F>())
     }
 
@@ -63,7 +63,7 @@ impl<C: Component> AnyComponent for TypeComponent<C> {
         TypeId::of::<C>()
     }
 
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         short_name(std::any::type_name::<C>())
     }
 

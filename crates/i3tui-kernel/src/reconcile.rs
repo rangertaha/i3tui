@@ -49,7 +49,11 @@ impl Tree {
                 None => unkeyed.next(),
             };
             let segment: Rc<str> = segment.into();
-            let path: Rc<str> = format!("{parent_path}/{segment}").into();
+            let path: Rc<str> = if element.attrs.transparent {
+                Rc::clone(&parent_path)
+            } else {
+                format!("{parent_path}/{segment}").into()
+            };
             let id = match candidate {
                 Some(id) if self.same_type(id, &element) => {
                     kept.insert(id);
@@ -84,7 +88,7 @@ impl Tree {
             (
                 NodeKind::Component { component: a, .. },
                 ElementKind::Component { component: b, .. },
-            ) => a.identity() == b.identity(),
+            ) => a.identity() == b.identity() && a.name() == b.name(),
             (NodeKind::Leaf(a), ElementKind::Leaf(b)) => a.identity() == b.identity(),
             (
                 NodeKind::Container { name: a },
@@ -221,8 +225,13 @@ impl Tree {
         }
         let children = node.children.clone();
         for child in children {
-            let segment = Rc::clone(&self.node(child).segment);
-            let child_path = format!("{path}/{segment}").into();
+            let child_node = self.node(child);
+            let segment = Rc::clone(&child_node.segment);
+            let child_path = if child_node.transparent {
+                Rc::clone(&path)
+            } else {
+                format!("{path}/{segment}").into()
+            };
             self.set_path(child, segment, child_path);
         }
         self.node_mut(id).path = path;
@@ -268,18 +277,26 @@ fn same_hints(a: &[Rc<dyn AnyProps>], b: &[Rc<dyn AnyProps>]) -> bool {
 /// the only unkeyed sibling of its name, else `Name[i]` with `i` its
 /// place among the unkeyed siblings of that name. A key repeated among
 /// siblings gives `Name#key[1]`, `Name#key[2]` after the first, so every
-/// path names one container.
+/// path names one container. A transparent element has no segment.
 fn segments(elements: &[Element]) -> Vec<String> {
     // Name to (unkeyed siblings of that name, how many of them came so far).
-    let mut unkeyed: HashMap<&'static str, (usize, usize)> = HashMap::new();
+    let mut unkeyed: HashMap<&str, (usize, usize)> = HashMap::new();
     // How many came so far of each keyed segment.
     let mut keyed: HashMap<String, usize> = HashMap::new();
-    for element in elements.iter().filter(|element| element.key.is_none()) {
+    let named = |element: &&Element| !element.attrs.transparent;
+    for element in elements
+        .iter()
+        .filter(named)
+        .filter(|element| element.key.is_none())
+    {
         unkeyed.entry(name(element)).or_default().0 += 1;
     }
     elements
         .iter()
         .map(|element| {
+            if element.attrs.transparent {
+                return String::new();
+            }
             let name = name(element);
             if let Some(key) = &element.key {
                 let segment = format!("{name}#{key}");
@@ -302,7 +319,7 @@ fn segments(elements: &[Element]) -> Vec<String> {
         .collect()
 }
 
-fn name(element: &Element) -> &'static str {
+fn name(element: &Element) -> &str {
     match &element.kind {
         ElementKind::Component { component, .. } => component.name(),
         ElementKind::Leaf(draw) => draw.name(),

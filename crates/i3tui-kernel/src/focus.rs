@@ -242,8 +242,7 @@ impl Kernel {
         if let Some(node) = view.focus.node {
             return Some(node);
         }
-        let root = self.tree.get(view.root)?;
-        Some(root.children.first().copied().unwrap_or(view.root))
+        Some(self.tree.user_root(view.root))
     }
 
     /// The newest open modal in `view`, what keys, clicks and Tab stay in.

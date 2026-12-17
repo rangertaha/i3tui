@@ -19,6 +19,7 @@
 //!
 //! [`Buffer`]: ratatui_core::buffer::Buffer
 
+mod bus;
 mod callback;
 mod component;
 mod context;
@@ -32,11 +33,13 @@ mod focus;
 mod hooks;
 mod kernel;
 mod layout;
+mod module;
 mod reconcile;
 mod sender;
 pub mod testing;
 mod tree;
 
+pub use bus::{Bus, BusCx};
 pub use callback::Callback;
 pub use component::{Component, component, element};
 pub use context::Provider;
@@ -50,6 +53,7 @@ pub use focus::Focus;
 pub use hooks::{Dispatch, Ref, State};
 pub use kernel::{Kernel, ViewId, Viewport};
 pub use layout::{Children, Layout, Limits, Size};
+pub use module::{Module, ModuleError, Registry, registered};
 pub use sender::Sender;
 
 /// The last `::` segment of a type's name, its generics cut off, so
