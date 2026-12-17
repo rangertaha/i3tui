@@ -128,7 +128,7 @@ impl Tree {
     /// Whether `id` can take focus in the view rooted at `root`: shown
     /// there, focusable or a modal, and neither it nor anything above it
     /// hidden.
-    fn can_focus(&self, root: NodeId, id: NodeId) -> bool {
+    pub(crate) fn can_focus(&self, root: NodeId, id: NodeId) -> bool {
         if !self
             .get(id)
             .is_some_and(|node| node.focusable || node.modal)

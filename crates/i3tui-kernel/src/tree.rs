@@ -275,6 +275,25 @@ impl Tree {
             .map(|(id, _)| id)
     }
 
+    /// The nodes at `path`. Every view's paths start at `root`, so there's
+    /// one per view showing it.
+    pub(crate) fn find_all(&self, path: &str) -> Vec<NodeId> {
+        self.nodes
+            .iter()
+            .filter(|(_, node)| !node.transparent && &*node.path == path)
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// The top of the tree `id` is in: a view's root or a shared
+    /// container's holder. Placements aren't followed.
+    pub(crate) fn top(&self, mut id: NodeId) -> NodeId {
+        while let Some(parent) = self.get(id).and_then(|node| node.parent) {
+            id = parent;
+        }
+        id
+    }
+
     /// Nodes removed since the last call.
     pub(crate) fn take_removed(&mut self) -> Vec<NodeId> {
         std::mem::take(&mut self.removed)

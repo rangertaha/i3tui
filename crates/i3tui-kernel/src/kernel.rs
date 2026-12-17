@@ -1,7 +1,7 @@
 //! The kernel: views of a tree, rendered, laid out and drawn a frame at a time.
 
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,6 +17,7 @@ use crate::element::Element;
 use crate::event::{Handler, KeyEvent};
 use crate::hooks::{self, StoreId};
 use crate::module::Modules;
+use crate::persist::ModuleSnap;
 use crate::sender::Inbox;
 use crate::tree::{DrawPass, NodeId, NodeKind, Tree};
 pub(crate) use crate::view::{View, ViewId, Viewport};
@@ -45,6 +46,12 @@ pub struct Kernel {
     /// The view whose input event is being handled, so a focus request
     /// from a shared container knows which view asked.
     pub(crate) input_view: Option<ViewId>,
+    /// Views in the order they were added, what snapshots index them by.
+    pub(crate) view_order: Vec<ViewId>,
+    /// A frame was drawn, so it's too late to restore.
+    pub(crate) framed: bool,
+    /// What modules save in snapshots, by module name.
+    pub(crate) module_data: BTreeMap<String, ModuleSnap>,
 }
 
 impl Default for Kernel {
@@ -59,6 +66,9 @@ impl Default for Kernel {
             fallbacks: Vec::new(),
             modules: Modules::default(),
             input_view: None,
+            view_order: Vec::new(),
+            framed: false,
+            module_data: BTreeMap::new(),
         }
     }
 }
@@ -94,7 +104,9 @@ impl Kernel {
         let root = self.wrap_root(root);
         self.tree.reconcile(node, vec![root]);
         self.drop_removed();
-        self.views.insert(View::new(node, viewport))
+        let id = self.views.insert(View::new(node, viewport));
+        self.view_order.push(id);
+        id
     }
 
     /// Draws `view` into `buf`: renders what's dirty, lays the view out in
@@ -105,6 +117,7 @@ impl Kernel {
     /// whichever view's frame comes first, and the other views are then
     /// behind. Draw each view while [`Kernel::needs_frame`] says so.
     pub fn frame(&mut self, view: ViewId, buf: &mut Buffer) {
+        self.framed = true;
         self.deliver();
         self.fire_ticks();
         self.render();
@@ -227,6 +240,7 @@ impl Kernel {
             self.deliver_bus(&mut batches);
             self.take_writes();
             self.render_dirty(&mut passes);
+            self.restore_focus();
             self.deliver_emitted();
             self.hand_to_bus();
             self.settle_focus();
@@ -253,6 +267,10 @@ impl Kernel {
             };
             let (component, props) = (Rc::clone(component), Rc::clone(props));
             let path = Rc::clone(&node.path);
+            let node_renders = node.renders;
+            // Restored values are read by view and path on a first render.
+            let waiting =
+                hooks::with_store(self.store, |store| store.kept.waiting()).unwrap_or(false);
             let pass = passes.entry(id).or_default();
             *pass += 1;
             let element = if *pass > MAX_PASSES {
@@ -270,6 +288,9 @@ impl Kernel {
             } else {
                 let provided = self.tree.provided(id);
                 let mut cx = Cx::new(path, self.store, id, self.now, provided);
+                if node_renders == 0 && waiting {
+                    cx.place = self.place_of(id);
+                }
                 let element = component.render(&mut cx, props.as_any());
                 let reads = cx.take_reads();
                 let watches_focus = cx.watches_focus();
@@ -339,6 +360,7 @@ impl Kernel {
                 .iter()
                 .filter_map(|id| store.posted.remove(*id))
                 .collect::<Vec<_>>();
+            store.kept.forget(&removed);
             let subscriptions = crate::bus::take_subscriptions(&mut store.subscriptions, |s| {
                 removed.contains(&s.node)
             });

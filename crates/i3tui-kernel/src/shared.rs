@@ -10,9 +10,13 @@
 
 use std::collections::HashSet;
 
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
 use crate::element::{Element, ElementKind};
 use crate::kernel::Kernel;
 use crate::layout::LayoutRef;
+use crate::module::registered_parts;
 use crate::tree::{Node, NodeId, NodeKind, Tree};
 
 /// How many placements deep drawing, measuring and hit tests go. A shared
@@ -20,15 +24,32 @@ use crate::tree::{Node, NodeId, NodeKind, Tree};
 pub(crate) const MAX_NESTING: u8 = 8;
 
 /// A shared container, from [`Kernel::spawn`]. Numbers are never reused,
-/// so an id kept after its container went names nothing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// so an id kept after its container went names nothing. It serializes
+/// as its number, so a container can keep the ids it places with
+/// [`Cx::use_persisted`], and a restore opens them again by the same ids.
+///
+/// [`Cx::use_persisted`]: crate::Cx::use_persisted
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct SharedId(u64);
+
+impl SharedId {
+    /// Its number, what its path shows after `#`.
+    pub(crate) fn number(self) -> u64 {
+        self.0
+    }
+}
 
 /// What the tree keeps of a shared container.
 pub(crate) struct Shared {
     pub(crate) holder: NodeId,
     /// Spawned with [`Kernel::spawn_dropping`].
-    dropping: bool,
+    pub(crate) dropping: bool,
+    /// The name and props it was opened with, when it's a [`registered`]
+    /// component, so a snapshot can open it again.
+    ///
+    /// [`registered`]: crate::registered
+    pub(crate) registered: Option<(String, Value)>,
     /// The `Mount` nodes that show it now, so they're laid out again when
     /// it changes.
     pub(crate) mounts: Vec<NodeId>,
@@ -69,13 +90,21 @@ impl Kernel {
 
     fn spawn_with(&mut self, el: Element, dropping: bool) -> SharedId {
         let id = SharedId(self.tree.next_shared);
-        self.tree.next_shared += 1;
+        self.spawn_at(id, el, dropping);
+        id
+    }
+
+    /// Spawns `el` as shared container `id`, which mustn't be taken.
+    /// Later spawns get numbers after it.
+    pub(crate) fn spawn_at(&mut self, id: SharedId, el: Element, dropping: bool) {
+        self.tree.next_shared = self.tree.next_shared.max(id.0 + 1);
         let holder = self.tree.add_holder();
         self.tree.shared.insert(
             id,
             Shared {
                 holder,
                 dropping,
+                registered: registered_parts(&el),
                 mounts: Vec::new(),
             },
         );
@@ -84,7 +113,6 @@ impl Kernel {
         let el = self.wrap_provides(el.key(id.0));
         self.tree.reconcile(holder, vec![el]);
         self.drop_removed();
-        id
     }
 
     /// Unmounts shared container `id`, cleanups run in tree order. Its

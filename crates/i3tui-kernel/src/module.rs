@@ -74,7 +74,11 @@ pub struct Registry {
     subscribers: Vec<(TypeId, Subscriber)>,
     fallbacks: Vec<Fallback>,
     wraps: Vec<fn(Element) -> Element>,
+    migrations: Vec<Migration>,
 }
+
+/// Moves a module's saved data up to version `to`.
+type Migration = (&'static str, u32, fn(Value) -> Value);
 
 impl Registry {
     /// A layout by name, made from config with `factory`. A later one of
@@ -118,6 +122,13 @@ impl Registry {
     pub fn wrap_root(&mut self, f: fn(Element) -> Element) {
         self.wraps.push(f);
     }
+
+    /// Moves `module`'s data in a restored snapshot from the version before
+    /// `to` up to `to`. A restore runs the ones newer than the data, by
+    /// `to`, oldest first. Data starts at version 1.
+    pub fn migrate(&mut self, module: &'static str, to: u32, f: fn(Value) -> Value) {
+        self.migrations.push((module, to, f));
+    }
 }
 
 /// What the kernel keeps of its modules.
@@ -127,6 +138,20 @@ pub(crate) struct Modules {
     layouts: HashMap<&'static str, LayoutFactory>,
     pub(crate) subscribers: Vec<(TypeId, Subscriber)>,
     wraps: Vec<fn(Element) -> Element>,
+    migrations: Vec<Migration>,
+}
+
+impl Modules {
+    /// The migrations registered for `module`, by the version each goes to.
+    pub(crate) fn migrations(
+        &self,
+        module: &str,
+    ) -> impl Iterator<Item = (u32, fn(Value) -> Value)> {
+        self.migrations
+            .iter()
+            .filter(move |(name, _, _)| *name == module)
+            .map(|(_, to, f)| (*to, *f))
+    }
 }
 
 impl Kernel {
@@ -153,6 +178,7 @@ impl Kernel {
         modules.layouts.extend(reg.layouts);
         modules.subscribers.extend(reg.subscribers);
         modules.wraps.extend(reg.wraps);
+        modules.migrations.extend(reg.migrations);
         with_store(self.store, |store| {
             store.components.extend(reg.components);
             store.provides.extend(reg.provides);
@@ -232,6 +258,18 @@ pub fn registered(name: &str, props: Value) -> Element {
         component: Rc::new(Registered { name: name.into() }),
         props: Rc::new(props),
     })
+}
+
+/// The name and props of a [`registered`] element, `None` for any other.
+pub(crate) fn registered_parts(el: &Element) -> Option<(String, Value)> {
+    let ElementKind::Component { component, props } = &el.kind else {
+        return None;
+    };
+    if component.identity() != TypeId::of::<Registered>() {
+        return None;
+    }
+    let props = props.as_any().downcast_ref::<Value>()?;
+    Some((component.name().to_owned(), props.clone()))
 }
 
 /// A component opened by name, found in the registry when it renders.

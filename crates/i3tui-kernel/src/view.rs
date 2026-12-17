@@ -3,6 +3,8 @@
 
 use std::rc::Rc;
 
+use serde::{Deserialize, Serialize};
+
 use crate::focus::ViewFocus;
 use crate::kernel::Kernel;
 use crate::tree::NodeId;
@@ -13,7 +15,7 @@ slotmap::new_key_type! {
 }
 
 /// The size a view is drawn at, in cells.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Viewport {
     /// Columns.
     pub width: u16,
@@ -38,6 +40,8 @@ pub(crate) struct View {
     pub(crate) drawn_at: Option<u64>,
     pub(crate) focus: ViewFocus,
     pub(crate) mode: String,
+    /// The focus path a restore gave it, applied after the first render.
+    pub(crate) restore_focus: Option<String>,
 }
 
 impl View {
@@ -48,6 +52,7 @@ impl View {
             drawn_at: None,
             focus: ViewFocus::default(),
             mode: "normal".to_owned(),
+            restore_focus: None,
         }
     }
 }
@@ -72,6 +77,7 @@ impl Kernel {
         let Some(removed) = self.views.remove(view) else {
             return;
         };
+        self.view_order.retain(|id| *id != view);
         self.tree.remove(removed.root);
         self.drop_removed();
         self.drop_orphans();

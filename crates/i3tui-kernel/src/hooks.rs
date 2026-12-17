@@ -32,6 +32,7 @@ thread_local! {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum HookKind {
     State,
+    Persisted,
     Reducer,
     Memo,
     Ref,
@@ -123,6 +124,8 @@ pub(crate) struct Store {
     pub(crate) components: HashMap<&'static str, crate::module::ComponentFactory>,
     /// What modules provide, in module order.
     pub(crate) provides: Vec<Rc<dyn crate::element::AnyProps>>,
+    /// What `use_persisted` saves, and restored values not read yet.
+    pub(crate) kept: crate::persist::Kept,
 }
 
 impl Store {

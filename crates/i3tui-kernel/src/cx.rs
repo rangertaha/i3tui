@@ -36,6 +36,9 @@ pub struct Cx {
     reads: Vec<NodeId>,
     /// Called [`Cx::use_focus`], so moving focus renders it again.
     watches_focus: bool,
+    /// The root of its view, `None` in a shared container. Only set on a
+    /// first render while restored values wait, it's what they're read by.
+    pub(crate) place: Option<NodeId>,
 }
 
 /// What the store holds at a slot, against what a hook asked for.
@@ -62,6 +65,7 @@ impl Cx {
             provided,
             reads: Vec::new(),
             watches_focus: false,
+            place: None,
         }
     }
 
@@ -295,6 +299,11 @@ impl Cx {
         }
     }
 
+    /// The index the next hook gets.
+    pub(crate) fn next_slot(&self) -> usize {
+        self.next
+    }
+
     /// The next slot, holding a `V` made by `init` if it held nothing.
     pub(crate) fn slot<V: 'static>(&mut self, kind: HookKind, init: impl FnOnce() -> V) -> usize {
         let index = self.next;
@@ -387,6 +396,7 @@ fn cut_slots(store: &mut Store, node: NodeId, index: usize) -> Cut {
         return Default::default();
     }
     let slots = hooks.slots.split_off(index);
+    store.kept.cut(node, index);
     store
         .ticks
         .retain(|(id, slot), _| *id != node || *slot < index);
