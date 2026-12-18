@@ -1108,3 +1108,23 @@ mod host_completes {
         assert_eq!(line(&mut m), "trigger deploy env=");
     }
 }
+
+#[test]
+fn the_workspace_showing_stays_on_a_crowded_bar() {
+    let mut m = manager();
+    for n in 1..=9 {
+        press(&mut m, &format!("$mod+{n} $mod+Return"));
+        assert!(
+            m.command(&format!("rename workspace to mail and more {n}"))
+                .is_ok()
+        );
+    }
+    let shown = screen(&mut m, 60, 4);
+    let bar = shown.lines().next().unwrap_or_default();
+    assert!(bar.contains(" 9:mail and more 9 "), "{bar}");
+    // Back to the first: it shows from the left again.
+    press(&mut m, "$mod+1");
+    let shown = screen(&mut m, 60, 4);
+    let bar = shown.lines().next().unwrap_or_default();
+    assert!(bar.contains(" 1:mail and more 1 "), "{bar}");
+}
