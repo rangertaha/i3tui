@@ -1,6 +1,6 @@
 # Select
 
-Pick one option, or several, from a list that opens under the field.
+Pick one option, or several, from a list that opens under the field. The field is also a search box, so you can type to find the option you want.
 
 ## Example
 
@@ -9,11 +9,9 @@ Pick one option, or several, from a list that opens under the field.
 ```text
 Theme
 ┌──────────────────────────────┐
-│ i3tui                      ▾ │
-├──────────────────────────────┤
-│ ▌ i3tui                      │
-│   bootstrap-light            │
-│   amber                      │
+│ bo_                    2 / 5 │
+│▌bootstrap-dark               │
+│ bootstrap-light              │
 └──────────────────────────────┘
 ```
 
@@ -23,6 +21,40 @@ Select::new(["i3tui", "bootstrap-dark", "bootstrap-light", "amber", "mono"])
     .selected(theme.get())
     .on_change(move |i| theme.set(i))
 ```
+
+
+## Searching
+
+Closed, it's a field with the chosen option and `▾`.
+
+![select closed](../img/components/select-closed.svg)
+
+<!-- svg: select-closed -->
+```text
+Theme
+┌──────────────────────────────┐
+│ i3tui                      ▾ │
+└──────────────────────────────┘
+```
+
+Open it and the field turns into a search box: the darker field ground, the cursor, and how many options match out of how many there are. With nothing typed it lists them all, the chosen one marked.
+
+![select open](../img/components/select-open.svg)
+
+<!-- svg: select-open -->
+```text
+Theme
+┌──────────────────────────────┐
+│ _                      5 / 5 │
+│▌i3tui                        │
+│ bootstrap-dark               │
+│ bootstrap-light              │
+│ amber                        │
+│ mono                         │
+└──────────────────────────────┘
+```
+
+Type and the list keeps only what matches, best first, with the matched letters in orange, like the example above. The letters you type must come in order but not together, so `bl` finds `bootstrap-light`. A match at the start of the option comes first, then at the start of a word, then anywhere. Typing on a closed Select opens it and starts the search. `Enter` picks the marked option, `Esc` closes it and keeps what was chosen.
 
 ## Variants
 
@@ -35,7 +67,8 @@ It takes no variant. Validation colours its border.
 | `Select::new(options)` | `impl IntoIterator<Item = impl Into<String>>` |  | the options |
 | `.selected(i)` | `usize` | `0` | the chosen option |
 | `.multi(b)` | `bool` | `false` | choose several; shows `3 chosen` |
-| `.search(b)` | `bool` | on past 10 options | type to filter |
+| `.search(b)` | `bool` | `true` | the field is a search box when open |
+| `.matcher(m)` | `Matcher` | `Fuzzy` | `Fuzzy`, `Prefix` or `Contains` |
 
 ## Responsive
 
@@ -47,7 +80,8 @@ The list opens under the field, or over it when there's no room below. Below `Sm
 |---|---|
 | `Return`, `Space` | open it; choose |
 | `j`, `k`, arrows | the option below, above |
-| type | filter the options |
+| type | open it if it's closed, and filter the options |
+| `Backspace` | take back a letter; with none left, show all |
 | `Esc` | close it, nothing changed |
 
 ## Events
@@ -55,6 +89,7 @@ The list opens under the field, or over it when there's no room below. Below `Sm
 | callback | gets | when |
 |---|---|---|
 | `on_change` | `usize` (or `Vec<usize>`) | the choice changed |
+| `on_search` | `&str` | what's typed changed, so you can load more options from somewhere else |
 
 ## Accessibility
 
