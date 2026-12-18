@@ -613,6 +613,7 @@ impl Kernel {
         // Dropped after the store's borrow, as a value's Drop may use a
         // hook handle.
         drop(gone);
+        self.tree.note_went();
     }
 
     /// Takes the state of rows that left a window out of the store and

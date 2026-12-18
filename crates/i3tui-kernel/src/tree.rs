@@ -218,6 +218,10 @@ pub(crate) struct Tree {
     dirty: Vec<NodeId>,
     /// Nodes removed since [`Tree::take_removed`], so their hooks go too.
     removed: Vec<NodeId>,
+    /// The paths of those nodes. Their metrics are noted gone once their
+    /// cleanups ran, so a counter a cleanup adds to doesn't bring back
+    /// ones dropped already.
+    went: Vec<Rc<str>>,
     /// The last version given out by [`Tree::touch`].
     versions: u64,
     /// Rect lists for layouts to fill, reused frame to frame.
@@ -440,6 +444,13 @@ impl Tree {
         std::mem::take(&mut self.removed)
     }
 
+    /// Notes the metrics of the nodes removed since the last call as gone.
+    pub(crate) fn note_went(&mut self) {
+        for path in std::mem::take(&mut self.went) {
+            self.instr.unmounted(&path);
+        }
+    }
+
     /// A view's root: a stack named `root`, the user's root its child.
     pub(crate) fn add_root(&mut self) -> NodeId {
         self.nodes.insert(Node::new(
@@ -535,7 +546,7 @@ impl Tree {
     pub(crate) fn remove(&mut self, id: NodeId) {
         if let Some(node) = self.nodes.remove(id) {
             self.removed.push(id);
-            self.instr.unmounted(&node.path);
+            self.went.push(Rc::clone(&node.path));
             if let Some(level) = node.instrument {
                 self.instr.count_override(level, false);
             }

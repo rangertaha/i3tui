@@ -499,3 +499,29 @@ fn a_container_mounted_again_keeps_its_metrics_however_many_go() {
         "a mounted container's metrics went"
     );
 }
+
+/// A row that counts its unmounts.
+#[cfg(feature = "instrument")]
+fn counts_unmounts(cx: &mut Cx, i: &u64) -> Element {
+    let gone = cx.counter("unmounts");
+    cx.use_effect((), move |()| move || gone.add(1));
+    Text::new(format!("row {i}")).into()
+}
+
+#[cfg(feature = "instrument")]
+#[test]
+fn a_counter_in_a_cleanup_keeps_metrics_for_list_rows_bounded() {
+    let mut kernel = Kernel::new();
+    kernel.instrument(Level::Metrics);
+    let list = i3tui_kernel::VirtualList::new(10_000_000, |i| component(counts_unmounts, i));
+    let mut t = TestApp::from_kernel(kernel, list.into());
+    for _ in 0..500 {
+        t.press(KeyCode::PageDown);
+    }
+    let kept = t.with(Kernel::drain).metrics.containers.len();
+    // About 120 rows are mounted at a time, and 512 that went are kept.
+    assert!(
+        kept < 1_000,
+        "{kept} containers' metrics kept after scrolling"
+    );
+}
