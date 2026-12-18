@@ -7,8 +7,8 @@ use std::cell::Cell;
 
 use i3tui_kernel::{
     Children, Cx, Element, Event, Kernel, KeyCode, KeyEvent, Layout, Limits, Module, Mount,
-    Registry, RestoreError, SharedId, Size, Snapshot, Stack, State, Text, ViewId, Viewport,
-    component, registered,
+    Registry, RestoreError, Scroll, SharedId, Size, Snapshot, Stack, State, Text, ViewId, Viewport,
+    VirtualList, component, registered,
 };
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -461,4 +461,62 @@ fn views_with_nowhere_to_go_are_kept() {
     assert_eq!(frame(&mut kernel, a, 10, 1), "n=4");
     assert_eq!(frame(&mut kernel, b, 20, 3), "20x3\n*a\n b");
     assert_eq!(kernel.mode(b), "insert");
+}
+
+/// A hundred focusable rows in a list.
+fn focusable_list() -> Element {
+    VirtualList::new(100, |i| {
+        Element::from(Text::new(format!("row {i}"))).focusable(true)
+    })
+    .focusable_rows(|_| true)
+    .into()
+}
+
+/// Ten focusable lines in a plain scrolling container.
+fn focusable_scroll() -> Element {
+    let mut stack = Stack::new();
+    for i in 0..10u64 {
+        stack = stack.child(
+            Element::from(Text::new(format!("row {i}")))
+                .key(i)
+                .focusable(true),
+        );
+    }
+    Element::from(stack).scroll(Scroll::Vertical)
+}
+
+/// The focus a view saves after three Tabs, and what a new kernel
+/// restored from that snapshot has after two frames.
+fn focus_round_trip(make: fn() -> Element) -> (Option<String>, Option<String>) {
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(make(), Viewport::new(20, 5));
+    frame(&mut kernel, view, 20, 5);
+    for _ in 0..3 {
+        kernel.events(view, vec![Event::Key(KeyEvent::from(KeyCode::Tab))]);
+        frame(&mut kernel, view, 20, 5);
+    }
+    let snap = kernel.snapshot();
+    let saved = snap.views[0].focus.clone();
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(make(), Viewport::new(20, 5));
+    kernel
+        .restore(&snap)
+        .unwrap_or_else(|error| panic!("{error}"));
+    frame(&mut kernel, view, 20, 5);
+    frame(&mut kernel, view, 20, 5);
+    (saved, kernel.snapshot().views[0].focus.clone())
+}
+
+#[test]
+fn focus_on_a_list_row_comes_back_after_restore() {
+    let (saved, back) = focus_round_trip(focusable_list);
+    assert!(saved.is_some());
+    assert_eq!(back, saved);
+}
+
+#[test]
+fn focus_in_a_scrolling_container_comes_back_after_restore() {
+    let (saved, back) = focus_round_trip(focusable_scroll);
+    assert!(saved.is_some());
+    assert_eq!(back, saved);
 }

@@ -469,7 +469,9 @@ impl Kernel {
     }
 
     /// Focuses each view's restored focus path, once, if it can take
-    /// focus. Called after the first render.
+    /// focus. Called after each render until the view is laid out: rows
+    /// of a scrolling container mount at its first layout, so focus in
+    /// one waits for that.
     pub(crate) fn restore_focus(&mut self) {
         let views: Vec<ViewId> = self.view_order.clone();
         for id in views {
@@ -487,6 +489,8 @@ impl Kernel {
                 .find(|node| self.tree.can_focus(root, *node));
             if let Some(target) = target {
                 self.set_focus(id, Some(target), true);
+            } else if self.tree.node(root).arranged.is_none() {
+                self.views[id].restore_focus = Some(path);
             }
         }
     }
