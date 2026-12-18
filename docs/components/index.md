@@ -35,6 +35,7 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [File viewer](file-viewer.md): one file, shown the way its kind needs
 - [Terminal](terminal.md): a shell or any program in a pane
 - [Editor](editor.md): a text file open for editing
+- [Heatmap](heatmap.md): a value for every day, as a calendar of squares
 - [Timer](timer.md): a countdown or a stopwatch in large digits
 - [Log view](log-view.md): log lines with levels, a filter and follow mode
 - [Inspector](inspector.md): any JSON value as a tree
@@ -73,6 +74,7 @@ file-browser
 file-viewer
 terminal
 editor
+heatmap
 timer
 log-view
 inspector
