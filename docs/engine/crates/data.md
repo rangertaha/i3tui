@@ -231,7 +231,10 @@ again. Dropping the feed stops its task.
 | `Live` | it has read, and follows or reads again |
 | `Failed(String)` | its last read failed, in the source's words; the rows held stay |
 
-A change that comes after a failure makes it `Live` again.
+A change that comes after a failure makes it `Live` again. A failure
+right after another waits `Every::failed` before it asks for the next
+change, so a stream that fails at once each time is not asked without
+rest.
 
 `Every` says how often a feed reads a source that cannot follow:
 

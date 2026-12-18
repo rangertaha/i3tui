@@ -209,7 +209,7 @@ async fn run(source: Arc<dyn Source>, held: Arc<Mutex<Held>>, pace: Arc<Pace>, e
         // read that follows nothing does.
         if !failed
             && let Some(mut changes) = changes
-            && follow(&mut *changes, &held, &pace).await
+            && follow(&mut *changes, &held, &pace, every.failed).await
         {
             continue;
         }
@@ -231,9 +231,21 @@ async fn run(source: Arc<dyn Source>, held: Arc<Mutex<Held>>, pace: Arc<Pace>, e
 }
 
 /// Applies `changes` as they come, until they are over (false) or a wake
-/// asks to read again (true). A change after a failure is live again.
-async fn follow(changes: &mut dyn Changes, held: &Mutex<Held>, pace: &Pace) -> bool {
+/// asks to read again (true). A change after a failure is live again. A
+/// failure right after another waits `failed` before it asks again: a
+/// stream whose connection is gone may fail at once each time it is
+/// asked, and would hold its thread for ever.
+async fn follow(
+    changes: &mut dyn Changes,
+    held: &Mutex<Held>,
+    pace: &Pace,
+    failed: Duration,
+) -> bool {
+    let mut failing = false;
     loop {
+        if failing && pace.wait(failed).await {
+            return true;
+        }
         tokio::select! {
             change = changes.next() => match change {
                 Some(Ok(change)) => {
@@ -241,8 +253,13 @@ async fn follow(changes: &mut dyn Changes, held: &Mutex<Held>, pace: &Pace) -> b
                     let applied = held.rows.apply(change);
                     held.note([applied]);
                     held.status = Status::Live;
+                    failing = false;
                 }
-                Some(Err(Failure(said))) => lock(held).status = Status::Failed(said),
+                Some(Err(Failure(said))) => {
+                    let mut held = lock(held);
+                    failing = matches!(held.status, Status::Failed(_));
+                    held.status = Status::Failed(said);
+                }
                 None => return false,
             },
             () = pace.woken() => return true,
