@@ -54,6 +54,8 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
     "file-browser-tall-folder-xs": [],
+    "file-browser-tall-folder-xs": [],
+    "file-browser-tall-folder-xs": [],
     "file-browser-tall-navigator-xs": [(' docs/  4 folders, 3 files', 'fg ' + MUTED, 12), ('3/10', 'fg ' + MUTED, 27)],
     "file-browser-tall-columns-xs": [('persist.rs', 'chip ' + TEXT, 17), ('17/25', 'fg ' + MUTED, 27)],
     "file-browser-tall-list-xs": [('NAME ▾             PERMS', 'bold ' + MUTED, 1), ('3/10', 'fg ' + MUTED, 27)],
@@ -483,13 +485,21 @@ def render(name, title, text):
                 if r == tag_row:
                     cell.fg = GLOW if sel else (TRON if folder else tag_colour)
         xl, xr = PAD + c0 * CW, PAD + (c1 - 1) * CW
-        yt, yb = PAD + (r0 + 1) * CH, PAD + r1 * CH
+        # The bottom edge runs through the middle of the last row, where the
+        # number sits on it at the right, breaking the line like a label.
+        yt, yb = PAD + (r0 + 1) * CH, PAD + (r1 - 0.5) * CH
         edge = GLOW if sel else (TRON if folder else FILE_EDGE)
         fill = FIELD if sel else (FOLDER_FILL if folder else FILE_FILL)
         cut = lambda x0, x1, y0, y1: [(x0, y0), (x1 - 2 * CW, y0), (x1, y0 + CH), (x1, y1), (x0, y1)]
         if folder:
             shapes.append((cut(xl + CW, xr + CW, yt - CH / 2, yb - CH), SHEET_FILL, edge, 0.45, sel))
         shapes.append((cut(xl, xr, yt, yb), fill, edge, 1, sel))
+        label = [k for k in range(c0, c1 - 1) if grid[size_row][k].ch != " "]
+        if label:
+            x0, x1 = PAD + (label[0] - 0.5) * CW, PAD + (label[-1] + 1.5) * CW
+            # Only the line breaks: a thin strip of the tile's own fill over it.
+            y0, y1 = yb - 4, yb + 4
+            shapes.append(([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], fill, fill, 0, False))
 
     # A file's kind swatch: ▮ before a name is a blank cell coloured by
     # what the name is, drawn last so a selection band keeps it.
@@ -538,6 +548,9 @@ def render(name, title, text):
             c = k
     for points, fill, edge, strength, sel in shapes:
         pts = " ".join("%s,%s" % (fmt(x), fmt(y)) for x, y in points)
+        if not strength:
+            out.append('<polygon points="%s" fill="%s"/>' % (pts, fill))
+            continue
         # The glow: a wide faint stroke under the thin one.
         out.append('<polygon points="%s" fill="none" stroke="%s" stroke-width="%s" stroke-opacity="%s" stroke-linejoin="round"/>'
                    % (pts, edge, 6 if sel else 4, fmt((0.35 if sel else 0.16) * strength)))

@@ -276,7 +276,7 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 
 ### Folder
 
-A grid of dark tiles with thin glowing edges, one per entry, each two rows tall: the name, then at the right the size, or for a folder just the number of entries in it. Every tile has its top right corner cut at 45 degrees, two cells across and a row down. Files have a dim teal edge. A folder is edged in cyan and has a second layer, a back sheet half a row above and one column to the right, cut the same way. The selected tile glows brighter. In a terminal the edges are box and diagonal block characters from Unicode's legacy computing set, and the glow is left out; where the font doesn't have the diagonals, the corner is square.
+A grid of dark tiles with thin glowing edges, one per entry, each two rows tall: the name at the left, and the size, or for a folder just the number of entries in it, sitting on the bottom edge at the right. Every tile has its top right corner cut at 45 degrees, two cells across and a row down. Files have a dim teal edge. A folder is edged in cyan and has a second layer, a back sheet half a row above and one column to the right, cut the same way. The selected tile glows brighter. In a terminal the edges are box and diagonal block characters from Unicode's legacy computing set, and the glow is left out; where the font doesn't have the diagonals, the corner is square.
 
 ![file browser folder](../img/components/file-browser-folder.svg)
 
@@ -284,8 +284,8 @@ A grid of dark tiles with thin glowing edges, one per entry, each two rows tall:
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
 │                                                                   ┃│
-│    crates/          docs/         examples/        build.sh       ┃│
-│            7               6               3          1.2 KB      ││
+│  crates/         docs/           examples/       build.sh         ┃│
+│           7               6               3          1.2 KB       ││
 │                                                                   ││
 │                                                                   ││
 │ ~/projects/i3tui  2/9                                   hjkl ⏎ / v │
@@ -622,8 +622,8 @@ The navigator's sizes are above. The other four views at the same widths:
 ```text
 ┌──────────────────────────────────┐
 │                                 ┃│
-│    crates/          docs/       ││
-│            7               6    ││
+│  crates/         docs/          ││
+│           7               6     ││
 │                                 ││
 │                                 ││
 │                                 ││
@@ -639,8 +639,8 @@ The navigator's sizes are above. The other four views at the same widths:
 ```text
 ┌──────────────────────────────────────────────────────────┐
 │                                                         ┃│
-│    crates/          docs/         examples/             ┃│
-│            7               6               3            ││
+│  crates/         docs/           examples/              ┃│
+│           7               6               3             ││
 │                                                         ││
 │                                                         ││
 │                                                         ││
@@ -656,8 +656,8 @@ The navigator's sizes are above. The other four views at the same widths:
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                 ┃│
-│    crates/          docs/         examples/        build.sh       Cargo.lock      Cargo.toml    ┃│
-│            7               6               3          1.2 KB         41.2 KB          1.9 KB    ┃│
+│  crates/         docs/           examples/       build.sh        Cargo.lock      Cargo.toml     ┃│
+│           7               6               3          1.2 KB         41.2 KB          1.9 KB     ┃│
 │                                                                                                 ┃│
 │                                                                                                 ││
 │                                                                                                 ││
@@ -673,8 +673,8 @@ The navigator's sizes are above. The other four views at the same widths:
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                                                         ┃│
-│    crates/          docs/         examples/        build.sh       Cargo.lock      Cargo.toml     CHANGEL….md      README.md             ┃│
-│            7               6               3          1.2 KB         41.2 KB          1.9 KB          3.4 KB          2.1 KB            ┃│
+│  crates/         docs/           examples/       build.sh        Cargo.lock      Cargo.toml      CHANGEL….md     README.md              ┃│
+│           7               6               3          1.2 KB         41.2 KB          1.9 KB          3.4 KB          2.1 KB             ┃│
 │                                                                                                                                         ┃│
 │                                                                                                                                         ┃│
 │                                                                                                                                         ││
@@ -852,24 +852,24 @@ Folder lays its tiles two wide, running down.
 ```text
 ┌──────────────────────────────────┐
 │                                  │
-│    crates/          docs/        │
-│            7               6     │
+│  crates/         docs/           │
+│           7               6      │
 │                                  │
 │                                  │
-│   examples/        build.sh      │
-│            3          1.2 KB     │
+│  examples/       build.sh        │
+│           3          1.2 KB      │
 │                                  │
 │                                  │
-│   Cargo.lock      Cargo.toml     │
-│      41.2 KB          1.9 KB     │
+│  Cargo.lock      Cargo.toml      │
+│     41.2 KB          1.9 KB      │
 │                                  │
 │                                  │
-│  CHANGEL….md      README.md      │
-│       3.4 KB          2.1 KB     │
+│  CHANGEL….md     README.md       │
+│      3.4 KB          2.1 KB      │
 │                                  │
 │                                  │
 │  rust-….toml                     │
-│         88 B                     │
+│        88 B                      │
 │                                  │
 │                                  │
 │                                  │
