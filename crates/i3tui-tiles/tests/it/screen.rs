@@ -1276,3 +1276,14 @@ fn a_floating_pane_s_grip_is_a_blank_chip_and_no_corner_says_the_mode() {
         "{shown}"
     );
 }
+
+#[test]
+fn a_colour_on_the_terminal_s_own_is_not_said_to_be_too_faint() {
+    let config = crate::support::some(
+        i3tui_tiles::Config::parse("client.text transparent\nclient.muted none\n").ok(),
+        "the config reads",
+    );
+    let theme = i3tui_tiles::Theme::of(&config);
+    assert_eq!(theme.contrast_issue(i3tui_tiles::Role::Text), None);
+    assert_eq!(theme.contrast_issue(i3tui_tiles::Role::Muted), None);
+}

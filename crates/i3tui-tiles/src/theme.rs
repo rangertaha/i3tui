@@ -521,10 +521,15 @@ impl Theme {
 
     /// What is wrong with `role`'s colour against what it is drawn on,
     /// if anything: text under 4.5:1 on the ground or the bar, a line
-    /// under 3:1 on the ground. Said, never refused.
+    /// under 3:1 on the ground. Said, never refused; nothing for a colour
+    /// or a ground that is the terminal's own.
     #[must_use]
     pub fn contrast_issue(&self, role: Role) -> Option<String> {
         let colour = self.colour(role);
+        // The terminal's own colour: nothing to measure.
+        if colour == Color::Reset {
+            return None;
+        }
         let line = matches!(role, Role::Unfocused | Role::Indicator | Role::Scope);
         let grounds: &[(&str, Color)] = match role {
             Role::Ground | Role::Bar | Role::Tabs | Role::Heading | Role::Column => return None,

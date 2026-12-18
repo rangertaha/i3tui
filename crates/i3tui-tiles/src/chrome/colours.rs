@@ -240,6 +240,8 @@ impl Colours {
             let said = draft.contrast_issue(*role).map_or_else(
                 || match role {
                     Role::Ground | Role::Bar => String::new(),
+                    // The terminal's own colour: nothing to measure.
+                    _ if colour == Color::Reset || draft.ground == Color::Reset => String::new(),
                     _ => format!("{:.1}:1", contrast(colour, draft.ground)),
                 },
                 |issue| format!("⚠ {issue}"),
