@@ -257,14 +257,14 @@ argument in one pair of quotes loses them, `notify "done"` as `label
 | `focus back`, `focus forward` | the jump list, as vim's Ctrl+o and Ctrl+i |
 | `focus predicted` | the pane the model finds likeliest next |
 | `move left\|right\|up\|down` | moves the focused node |
-| `move container to workspace N` | sends it there (`number N` too, the number quoted or not) |
-| `workspace N` | 1 to 10 (`number N` too, `number "1"` as i3 writes it) |
+| `move container to workspace N` | sends it there (`number N` too, the number quoted or not); `move window to` and `move to` too |
+| `workspace N` | 1 to 10 (`number N` too, `number "1"` as i3 writes it; with `number` a name's leading digits, `number "2: www"` is 2) |
 | `workspace back_and_forth\|predicted\|next\|prev\|new` | the one before, the likeliest, round the numbers, the first free |
 | `rename workspace to NAME` | names the workspace showing |
 | `split h\|v` | `horizontal`, `vertical` too |
 | `layout default\|toggle split\|splith\|splitv\|tabbed …\|stacking\|cards\|carousel` | the focused container's layout |
 | `kill` | closes the focused node |
-| `resize grow\|shrink width\|height`, `resize even` | sizes; i3's amounts after it (`10 px or 10 ppt`) are read, the step is i3tui's own |
+| `resize grow\|shrink width\|height`, `resize even` | sizes; i3's amounts after it (`10 px or 10 ppt`) are read, the step is i3tui's own; i3's `left\|right` is the width, `up\|down` the height |
 | `floating toggle`, `fullscreen [toggle]` | |
 | `mode NAME`, `mode --once NAME` | a binding mode; `--once` for one key, then back |
 | `pass` | the next key to the program as typed, a `$mod` key too |
@@ -346,12 +346,13 @@ assert_eq!("H".parse::<Chord>().unwrap(), Chord::plain(Key::Char('h')).shifted()
 
 The modifiers read are `$mod`, `Ctrl` (`Control`), `Alt` (`Mod1`) and
 `Shift`, in any case. `$mod+plus` is the plus key. A `Key` is a
-character, `F(1)` to `F(12)`, or one of the named keys. A config may
+character, `F(1)` to `F(35)`, or one of the named keys. A config may
 also give a key by its X11 name:
 
 | names | key |
 |---|---|
 | `Return`, `Enter`, `KP_Enter` / `Escape`, `Esc` | Enter / Esc |
+| `KP_0` … `KP_9`, `KP_Add` `KP_Subtract` `KP_Multiply` `KP_Divide` `KP_Decimal` `KP_Equal` | `0` … `9`, `+` `-` `*` `/` `.` `=`, what the keypad sends |
 | `Tab`, `space`, `BackSpace`, `Delete`, `Insert` | those keys |
 | `Left`, `Right`, `Up`, `Down`, `Home`, `End` | those keys |
 | `Prior`, `PageUp`, `Page_Up` / `Next`, `PageDown`, `Page_Down` | Page Up / Page Down |

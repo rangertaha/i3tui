@@ -16,3 +16,15 @@ fn resize_takes_i3_s_amounts() {
     );
     assert_eq!(read("resize shrink width ten px"), None);
 }
+
+#[test]
+fn resize_takes_i3_s_sides_as_width_and_height() {
+    let read = |text: &str| text.parse::<Command>().ok();
+    let wider = Some(Command::Resize(Dimension::Width, true));
+    let shorter = Some(Command::Resize(Dimension::Height, false));
+    assert_eq!(read("resize grow left 10 px or 10 ppt"), wider);
+    assert_eq!(read("resize grow right"), wider);
+    assert_eq!(read("resize shrink up 10 px"), shorter);
+    assert_eq!(read("resize shrink down"), shorter);
+    assert_eq!(read("resize grow sideways"), None);
+}

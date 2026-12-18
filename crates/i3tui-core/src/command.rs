@@ -279,6 +279,7 @@ pub enum Command {
     /// it, its line not run.
     Timer(TimerArg),
     /// `move container to workspace N`: sends the focused node there.
+    /// `move window to` and `move to` work too, as in i3.
     MoveToWorkspace(u16),
     /// `workspace N`, `workspace back_and_forth|predicted|next|prev|new`:
     /// to workspace 1 to 10, the one shown before, the likeliest next, the
@@ -300,7 +301,8 @@ pub enum Command {
     Kill,
     /// `resize grow|shrink width|height`: the focused node made bigger or
     /// smaller that way. i3's amounts after it (`10 px or 10 ppt`) are
-    /// read, the step i3tui's own.
+    /// read, the step i3tui's own. i3's `left|right` is the width,
+    /// `up|down` the height.
     Resize(Dimension, bool),
     /// `resize even`: the focused container's children given the same size.
     ResizeEven,
@@ -513,8 +515,15 @@ fn direction(word: &str) -> Option<Direction> {
 
 fn workspace_number(words: &[&str]) -> Option<u16> {
     match words {
+        // With `number`, i3 takes the digits a workspace's name starts
+        // with and leaves the rest: `number "2: www"` is workspace 2.
+        ["number", n, ..] => {
+            let n = unquoted(n);
+            let digits = n.find(|c: char| !c.is_ascii_digit()).unwrap_or(n.len());
+            number_of_workspace(&n[..digits])
+        }
         // i3's default config quotes its numbers: `set $ws1 "1"`.
-        ["number", n] | [n] => number_of_workspace(unquoted(n)),
+        [n] => number_of_workspace(unquoted(n)),
         _ => None,
     }
 }
@@ -1101,9 +1110,9 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
             "forward" => FocusArg::Forward,
             word => FocusArg::Direction(direction(word)?),
         }),
-        ["move", "container", "to", "workspace", n @ ..] => {
-            Command::MoveToWorkspace(workspace_number(n)?)
-        }
+        // i3's other ways of writing it: `move window to`, `move to`.
+        ["move", "container" | "window", "to", "workspace", n @ ..]
+        | ["move", "to", "workspace", n @ ..] => Command::MoveToWorkspace(workspace_number(n)?),
         ["move", word] => Command::Move(direction(word)?),
         ["workspace", "back_and_forth"] => Command::Workspace(WorkspaceArg::BackAndForth),
         ["workspace", "predicted"] => Command::Workspace(WorkspaceArg::Predicted),
@@ -1127,14 +1136,15 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["kill"] => Command::Kill,
         ["resize", "even"] => Command::ResizeEven,
         // i3's amounts (`10 px or 10 ppt`) are read and the step is
-        // i3tui's own: a terminal's cells are not pixels.
+        // i3tui's own: a terminal's cells are not pixels. i3's `left` and
+        // `right` are the width, `up` and `down` the height.
         [
             "resize",
             change @ ("grow" | "shrink"),
-            dimension @ ("width" | "height"),
+            dimension @ ("width" | "height" | "left" | "right" | "up" | "down"),
             amounts @ ..,
         ] if i3_amounts(amounts) => Command::Resize(
-            if *dimension == "width" {
+            if matches!(*dimension, "width" | "left" | "right") {
                 Dimension::Width
             } else {
                 Dimension::Height

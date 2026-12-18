@@ -13,13 +13,13 @@ their own, listed by `:` and Tab. How the command line works is in
 | `focus left\|right\|up\|down`, `focus parent\|child`, `focus child N`, `focus sibling next\|prev\|first\|last`, `focus next\|prev`, `focus pane next\|prev`, `focus mode_toggle\|floating\|tiling`, `focus back\|forward`, `focus predicted` | The focus moved that way, up or down the tree, to a sibling, between the tiling and the floating layer, along the jump list (vim's Ctrl+o, Ctrl+i), or to the pane likeliest next. |
 | `move left\|right\|up\|down` | Moves the focused node. |
 | `timer [+\|-TIME] [LINE]`, `timer cancel` | A timer over the whole screen, taking every key until it is done, then `LINE` run where the focused pane runs (what is left out, the config's); `cancel` stops it, its line not run. |
-| `move container to workspace N` | Sends the focused node there. |
+| `move container to workspace N` | Sends the focused node there. `move window to` and `move to` work too, as in i3. |
 | `workspace N`, `workspace back_and_forth\|predicted\|next\|prev\|new` | To workspace 1 to 10, the one shown before, the likeliest next, the next or the one before round the numbers, or the first free one (the empty one showing when the rest are in use). |
 | `rename workspace to NAME` | Names the workspace showing. |
 | `split h\|v` (`horizontal`, `vertical`) | Where the next pane opens, beside the focused one or below it. |
 | `layout default\|toggle split\|splith\|splitv\|stacked\|cards\|carousel`, `layout tabbed [top\|left\|bottom\|right]` | The focused container's layout, its tabs on the side named. `stacking`, i3's name, works too. `cards` is a deck, one child open with the titles of those before it above and of those after it below. |
 | `kill` | Closes the focused node. |
-| `resize grow\|shrink width\|height` | The focused node made bigger or smaller that way. i3's amounts after it (`10 px or 10 ppt`) are read, the step i3tui's own. |
+| `resize grow\|shrink width\|height` | The focused node made bigger or smaller that way. i3's amounts after it (`10 px or 10 ppt`) are read, the step i3tui's own. i3's `left\|right` is the width, `up\|down` the height. |
 | `resize even` | The focused container's children given the same size. |
 | `floating toggle` | The focused pane floated over the tiling, or put back in it. |
 | `floating back` | A floating pane put back in the tiling where it floated from (beside the node it was next to), or a tiled one floated. i3tui's own: i3's `floating toggle` tiles a pane beside the focused one instead. |
