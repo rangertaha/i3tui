@@ -346,42 +346,69 @@ const TAR_MEMBERS: usize = 10_000;
 /// members between never read), the first [`TAR_MEMBERS`] of them.
 fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Document> {
     use std::io::SeekFrom;
-    let mut header_at = |at: u64| -> Option<[u8; 512]> {
-        let mut header = [0; 512];
+    let mut read_at = |at: u64, len: usize| -> Option<Vec<u8>> {
+        let mut bytes = vec![0; len];
         file.seek(SeekFrom::Start(at)).ok()?;
-        file.read_exact(&mut header).ok()?;
-        Some(header)
+        file.read_exact(&mut bytes).ok()?;
+        Some(bytes)
     };
-    let first = header_at(0)?;
+    let first = read_at(0, 512)?;
     // The `ustar` mark of the first header.
     if first.get(257..262) != Some(b"ustar") {
         return None;
     }
-    let field = |header: &[u8], from: usize, to: usize| -> String {
-        let raw = &header[from..to];
+    let text = |raw: &[u8]| -> String {
         let end = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
         String::from_utf8_lossy(&raw[..end]).trim().to_owned()
     };
     let mut lines = Vec::new();
     let mut at = 0u64;
     let mut more = false;
-    while let Some(header) = header_at(at) {
-        let name = field(&header, 0, 100);
-        if name.is_empty() {
+    // The next member's name, as an entry before it gave it (a GNU long
+    // name, a pax `path`).
+    let mut named: Option<String> = None;
+    while let Some(header) = read_at(at, 512) {
+        let short = text(&header[0..100]);
+        if short.is_empty() {
             break;
+        }
+        let size = u64::from_str_radix(&text(&header[124..136]), 8).unwrap_or(0);
+        let data = at.saturating_add(512);
+        at = at.saturating_add(512 * (1 + size.div_ceil(512)));
+        // Entries that describe the next member, never members.
+        match header[156] {
+            b'L' | b'x' => {
+                let len = usize::try_from(size.min(LONGEST_NAME)).unwrap_or(0);
+                let said = read_at(data, len).unwrap_or_default();
+                named = if header[156] == b'L' {
+                    Some(text(&said))
+                } else {
+                    pax_path(&said).or(named)
+                };
+                continue;
+            }
+            b'g' | b'K' => continue,
+            _ => {}
         }
         if lines.len() == TAR_MEMBERS {
             more = true;
             break;
         }
-        let size = u64::from_str_radix(&field(&header, 124, 136), 8).unwrap_or(0);
+        // A ustar path past 100 bytes: its folders in the prefix field.
+        let prefix = text(&header[345..500]);
+        let name = named.take().unwrap_or_else(|| {
+            if prefix.is_empty() {
+                short
+            } else {
+                format!("{prefix}/{short}")
+            }
+        });
         lines.push(Line {
             spans: vec![
                 (format!("{:>10}  ", size_text(size)), Role::Muted),
                 (name, Role::Plain),
             ],
         });
-        at = at.saturating_add(512 * (1 + size.div_ceil(512)));
     }
     let said = if more {
         format!("tar, its first {TAR_MEMBERS} members")
@@ -390,6 +417,18 @@ fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Doc
     };
     lines.insert(0, line(&said, Role::Muted));
     Some(Document { lines })
+}
+
+/// The longest name read from a long name or pax entry, in bytes.
+const LONGEST_NAME: u64 = 64 * 1024;
+
+/// The `path` a pax entry's records give (`<length> path=<name>\n`).
+fn pax_path(records: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(records);
+    text.lines()
+        .filter_map(|record| record.split_once(' ').map(|(_, rest)| rest))
+        .find_map(|rest| rest.strip_prefix("path="))
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
