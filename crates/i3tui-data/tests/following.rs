@@ -79,3 +79,36 @@ fn changes_that_fail_without_rest_are_asked_again_at_the_failed_pace() {
     assert!(then < 50, "asked {then} times in 300 ms");
     assert_eq!(last, after, "goes on once let go");
 }
+
+/// A source that panics on its first read, and reads well after.
+struct Panicky(AtomicUsize);
+
+#[async_trait]
+impl Source for Panicky {
+    async fn read(&self) -> Result<Vec<Record>, Failure> {
+        assert!(
+            self.0.fetch_add(1, Ordering::SeqCst) > 0,
+            "a bad row in the source"
+        );
+        Ok(vec![Record::new("a", vec![Cell::text("A")])])
+    }
+}
+
+#[test]
+fn a_source_that_panics_is_said_to_fail_and_read_again() {
+    let runtime = runtime();
+    let every = Every {
+        focused: Duration::from_millis(20),
+        failed: Duration::from_millis(20),
+        ..Every::default()
+    };
+    let feed = Feed::start(
+        Arc::new(Panicky(AtomicUsize::new(0))),
+        runtime.handle(),
+        every,
+    );
+    until(&feed, |feed| matches!(feed.status(), Status::Failed(_)));
+    feed.seen(true);
+    until(&feed, |feed| feed.status() == Status::Live);
+    assert_eq!(feed.rows().len(), 1);
+}

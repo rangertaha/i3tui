@@ -234,7 +234,8 @@ again. Dropping the feed stops its task.
 A change that comes after a failure makes it `Live` again. A failure
 right after another waits `Every::failed` before it asks for the next
 change, so a stream that fails at once each time is not asked without
-rest.
+rest. A source that panics is `Failed` as one that said why, and its
+feed goes on at the failed pace.
 
 `Every` says how often a feed reads a source that cannot follow:
 
