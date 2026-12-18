@@ -210,9 +210,12 @@ It takes no variant. The submit button follows the side, Success for Buy and Dan
 | `.after(a)` | `After` | `Keep` | keep the values after a send, or clear them |
 | `.intent(name)` | `&str` | none | raise this FDC3 intent on submit |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel it follows |
+| `.broadcast(b)` | `Broadcast` | `OnPick` | send the symbol when you commit it, on every change, or never |
+| `.context(f)` | `Fn(&Symbol) -> Context` | `fdc3.instrument` | the context a symbol goes out as |
 | `.orders_to(w)` | `impl AsyncWrite` | none | submitted orders as JSON lines |
+| `.events_to(w)` | `impl AsyncWrite` | none | what the person does, as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
-| `.expose(name)` | `&str` | none | lets programs outside the app fill it and read its events |
+| `.expose(name)` | `&str` | none | lets programs outside the app fill it and read its events through the control socket |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

@@ -2,7 +2,7 @@
 
 i3tui speaks [FDC3](https://fdc3.finos.org), the FINOS standard for apps on one desktop to work together without knowing each other. A trader picks a stock in one container, and the chart, the news and the order ticket in three others turn to it. None of them calls another.
 
-FDC3 is built in. Every app has a desktop agent, every container can take part with a hook, and the components that show records (Table, ListGroup, Tree, Chart) join in with no code. An app that never uses FDC3 pays nothing for it: the agent does no work until something broadcasts, listens or raises.
+FDC3 is built in. Every app has a desktop agent, every container can take part with a hook, and the components in [Components that take part](components.md) join in with no code. An app that never uses FDC3 pays nothing for it: the agent does no work until something broadcasts, listens or raises.
 
 i3tui follows FDC3 2.2: contexts, user channels, app channels, private channels, intents with results, and the App Directory.
 

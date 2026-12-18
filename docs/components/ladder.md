@@ -162,8 +162,9 @@ It takes no variant. Bids and asks use the table's `Buy` and `Sell` tones and yo
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the price on pick, on every select, or never |
 | `.context(f)` | `Fn(Price) -> Context` | `i3tui.price` | the context a price goes out as |
 | `.orders_to(w)` | `impl AsyncWrite` | none | requests as JSON lines |
+| `.events_to(w)` | `impl AsyncWrite` | none | what the person does, as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
-| `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events |
+| `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events through the control socket |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

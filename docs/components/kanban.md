@@ -113,7 +113,7 @@ A column can have a limit, the most cards you want in it at once.
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-A column at its limit says `AT LIMIT` in words on its header, in warning colour. One over it says `OVER LIMIT` in danger colour, and the bar says it too, `DOING  4/3  OVER LIMIT`. By default a card can still be dropped on a full column, and the board just says so. `.limits(LimitMode::Block)` refuses instead: the card slides back and `ActionDenied` carries `DOING is at its limit`. A limit comes from the code, `Column::limit(n)`, from the config, or at runtime with `:kanban limit doing 3`.
+A column at its limit says `AT LIMIT` in words on its header, in warning colour. One over it says `OVER LIMIT` in danger colour, and the bar says it too, `DOING  4/3  OVER LIMIT`. By default a card can still be dropped on a full column, and the board just says so. `.limits(LimitMode::Block)` refuses instead: the card slides back and `ActionDenied` carries `DOING is at its limit`. A limit comes from the code, `Column::new(..).limit(n)`, from the config, or at runtime with `:kanban limit doing 3`.
 
 ## Collapsing
 
@@ -201,7 +201,7 @@ It takes no variant. A card's labels take variants, `Variant::Danger` for `bug`,
 | `.title(s)` | `impl Into<String>` | none | on the border |
 | `.column(c)` | `Column` | none | add a column, left to right |
 | `Column::new(key, name)` | `&str`, `&str` |  | a column |
-| `Column::limit(n)` | `usize` | none | the most cards it should hold |
+| `Column::new(..).limit(n)` | `usize` | none | the most cards it should hold |
 | `Column::collapsed(b)` | `bool` | `false` | starts as a strip |
 | `.cards(c)` | `impl IntoIterator<Item = Card>` | none | the cards, each in its `.column(key)` |
 | `Card::new(key, title)` | `&str`, `&str` |  | a card |
