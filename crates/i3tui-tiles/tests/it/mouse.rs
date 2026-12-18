@@ -1492,3 +1492,46 @@ fn a_tab_labelled_with_a_control_character_leaves_the_tabs_after_it_where_drawn(
     );
     assert_eq!(now(m.tree()), "h[t[1 2*]]", "the tab drawn there: {line}");
 }
+
+#[test]
+fn a_workspace_named_with_lam_alef_is_clicked_where_drawn() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    assert!(m.command("rename workspace to \"\u{644}\u{627}\"").is_ok());
+    press(&mut m, "$mod+2 $mod+Return");
+    let shown = crate::support::screen(&mut m, 80, 24);
+    let bar = shown.lines().next().unwrap_or_default();
+    let chip = " 1:\u{644}\u{627} ";
+    let Some(at) = bar.find(chip) else {
+        panic!("the name drawn: {bar}");
+    };
+    // The chip's last cell: lam and alef are a cell each on the screen.
+    let end = bar[..at].chars().count() + chip.chars().count() - 1;
+    click(&mut m, u16::try_from(end).unwrap_or(0), 0);
+    assert_eq!(m.tree().current(), 1, "the chip drawn there: {bar}");
+}
+
+#[test]
+fn a_tab_labelled_with_lam_alef_is_clicked_where_drawn() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+w $mod+h");
+    assert!(m.command("label \"\u{644}\u{627}\"").is_ok());
+    let shown = crate::support::screen(&mut m, 80, 24);
+    let label = " \u{644}\u{627} ";
+    let Some(line) = shown.lines().find(|line| line.contains(label)) else {
+        panic!("the label drawn: {shown}");
+    };
+    let y = shown.lines().position(|row| row == line).unwrap_or(0);
+    let Some(at) = line.find(label) else {
+        unreachable!()
+    };
+    let end = line[..at].chars().count() + label.chars().count() - 1;
+    press(&mut m, "$mod+l");
+    assert_eq!(now(m.tree()), "h[t[1 2*]]");
+    click(
+        &mut m,
+        u16::try_from(end).unwrap_or(0),
+        u16::try_from(y).unwrap_or(0),
+    );
+    assert_eq!(now(m.tree()), "h[t[1* 2]]", "the tab drawn there: {line}");
+}
