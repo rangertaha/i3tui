@@ -276,17 +276,20 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 
 ### Folder
 
+A grid of shaded tiles, one per entry: the kind on top in its colour, then the name, then the size or how many items a folder holds. A folder's tile has its top right corner cut on the diagonal, so folders stand out from files without a word. The selected tile is inverted, like the selected row in the other views.
+
 ![file browser folder](../img/components/file-browser-folder.svg)
 
 <!-- svg: file-browser-folder -->
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
-│ ┌────────┐  ┏━━━━━━━━┓  ┌────────┐  ┌────────┐  ┌────────┐         │
-│ │  DIR   │  ┃  DIR   ┃  │  DIR   │  │  TOML  │  │   MD   │         │
-│ │        │  ┃        ┃  │        │  │ 1.9 KB │  │ 2.1 KB │         │
-│ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘         │
-│   crates/     docs/       examples/   Cargo.toml  README.md        │
-│ ~/projects/i3tui                                        hjkl ⏎ / v │
+│                                                                   ┃│
+│     DIR           DIR           DIR            SH                 ┃│
+│   crates/        docs/       examples/      build.sh              ┃│
+│   7 items       6 items       3 items        1.2 KB               ││
+│                                                                   ││
+│                                                                   ││
+│ ~/projects/i3tui  2/9                                   hjkl ⏎ / v │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -619,13 +622,13 @@ The navigator's sizes are above. The other four views at the same widths:
 <!-- svg: file-browser-folder-xs -->
 ```text
 ┌──────────────────────────────────┐
-│ ┌────────┐  ┏━━━━━━━━┓           │
-│ │  DIR   │  ┃  DIR   ┃           │
-│ │        │  ┃        ┃           │
-│ └────────┘  ┗━━━━━━━━┛           │
-│   crates/      docs/             │
-│                                  │
-│ ~/projects/i3tui  1/9            │
+│                                 ┃│
+│     DIR           DIR           ││
+│   crates/        docs/          ││
+│   7 items       6 items         ││
+│                                 ││
+│                                 ││
+│ ~/projects/i3tui  2/9            │
 └──────────────────────────────────┘
 ```
 
@@ -636,13 +639,13 @@ The navigator's sizes are above. The other four views at the same widths:
 <!-- svg: file-browser-folder-sm -->
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│ ┌────────┐  ┏━━━━━━━━┓  ┌────────┐  ┌────────┐           │
-│ │  DIR   │  ┃  DIR   ┃  │  DIR   │  │   SH   │           │
-│ │        │  ┃        ┃  │        │  │ 1.2 KB │           │
-│ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘           │
-│   crates/      docs/     examples/    build.sh           │
-│                                                          │
-│ ~/projects/i3tui  1/9                                    │
+│                                                         ┃│
+│     DIR           DIR           DIR            SH       ┃│
+│   crates/        docs/       examples/      build.sh    ┃│
+│   7 items       6 items       3 items        1.2 KB     ││
+│                                                         ││
+│                                                         ││
+│ ~/projects/i3tui  2/9                                    │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -653,13 +656,13 @@ The navigator's sizes are above. The other four views at the same widths:
 <!-- svg: file-browser-folder-md -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ┌────────┐  ┏━━━━━━━━┓  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐   │
-│ │  DIR   │  ┃  DIR   ┃  │  DIR   │  │   SH   │  │  LOCK  │  │  TOML  │  │   MD   │  │   MD   │   │
-│ │        │  ┃        ┃  │        │  │ 1.2 KB │  │ 41 KB  │  │ 1.9 KB │  │ 3.4 KB │  │ 2.1 KB │   │
-│ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘   │
-│   crates/      docs/     examples/    build.sh   Cargo.lock  Cargo.toml CHANGEL….md  README.md   │
-│                                                                                                  │
-│ ~/projects/i3tui  1/9                                                                 hjkl ⏎ / v │
+│                                                                                                 ┃│
+│     DIR           DIR           DIR            SH           LOCK          TOML           MD     ┃│
+│   crates/        docs/       examples/      build.sh     Cargo.lock    Cargo.toml    CHANGE….md ┃│
+│   7 items       6 items       3 items        1.2 KB       41.2 KB        1.9 KB        3.4 KB   ┃│
+│                                                                                                 ┃│
+│                                                                                                 ││
+│ ~/projects/i3tui  2/9                                                                 hjkl ⏎ / v │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -670,11 +673,11 @@ The navigator's sizes are above. The other four views at the same widths:
 <!-- svg: file-browser-folder-lg -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ┌────────┐  ┏━━━━━━━━┓  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐                               │
-│ │  DIR   │  ┃  DIR   ┃  │  DIR   │  │   SH   │  │  LOCK  │  │  TOML  │  │   MD   │  │   MD   │  │  TOML  │                               │
-│ │        │  ┃        ┃  │        │  │ 1.2 KB │  │ 41 KB  │  │ 1.9 KB │  │ 3.4 KB │  │ 2.1 KB │  │  88 B  │                               │
-│ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘                               │
-│   crates/      docs/     examples/    build.sh   Cargo.lock  Cargo.toml CHANGEL….md  README.md  rust-….toml                              │
+│                                                                                                                                          │
+│     DIR           DIR           DIR            SH           LOCK          TOML           MD            MD           TOML                 │
+│   crates/        docs/       examples/      build.sh     Cargo.lock    Cargo.toml    CHANGE….md    README.md     rust….toml              │
+│   7 items       6 items       3 items        1.2 KB       41.2 KB        1.9 KB        3.4 KB        2.1 KB         88 B                 │
+│                                                                                                                                          │
 │                                                                                                                                          │
 │ ~/projects/i3tui                                                                                                              hjkl ⏎ / v │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -849,32 +852,32 @@ Folder lays its tiles two wide, running down.
 <!-- svg: file-browser-tall-folder-xs -->
 ```text
 ┌──────────────────────────────────┐
-│  ┌────────────┐  ┏━━━━━━━━━━━━┓  │
-│  │    DIR     │  ┃    DIR     ┃  │
-│  │            │  ┃            ┃  │
-│  └────────────┘  ┗━━━━━━━━━━━━┛  │
-│     crates/          docs/       │
-│  ┌────────────┐  ┌────────────┐  │
-│  │    DIR     │  │     SH     │  │
-│  │            │  │   1.2 KB   │  │
-│  └────────────┘  └────────────┘  │
-│    examples/        build.sh     │
-│  ┌────────────┐  ┌────────────┐  │
-│  │    LOCK    │  │    TOML    │  │
-│  │   41 KB    │  │   1.9 KB   │  │
-│  └────────────┘  └────────────┘  │
-│    Cargo.lock      Cargo.toml    │
-│  ┌────────────┐  ┌────────────┐  │
-│  │     MD     │  │     MD     │  │
-│  │   3.4 KB   │  │   2.1 KB   │  │
-│  └────────────┘  └────────────┘  │
-│   CHANGELOG.md     README.md     │
-│  ┌────────────┐                  │
-│  │    TOML    │                  │
-│  │    88 B    │                  │
-│  └────────────┘                  │
-│ rust-tool….toml                  │
-│                                  │
+│                                 ┃│
+│     DIR           DIR           ┃│
+│   crates/        docs/          ┃│
+│   7 items       6 items         ┃│
+│                                 ┃│
+│                                 ┃│
+│                                 ┃│
+│     DIR            SH           ┃│
+│  examples/      build.sh        ┃│
+│   3 items        1.2 KB         ┃│
+│                                 ┃│
+│                                 ┃│
+│                                 ┃│
+│     LOCK          TOML          ┃│
+│  Cargo.lock    Cargo.toml       ┃│
+│   41.2 KB        1.9 KB         ┃│
+│                                 ┃│
+│                                 ┃│
+│                                 ┃│
+│      MD            MD           ┃│
+│  CHANGE….md    README.md        ┃│
+│    3.4 KB        2.1 KB         ┃│
+│                                 ┃│
+│                                 ││
+│                                 ││
+│                                 ││
 │ ~/projects/i3tui  2/9            │
 └──────────────────────────────────┘
 ```
