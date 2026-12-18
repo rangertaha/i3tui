@@ -416,6 +416,7 @@ impl<A: App> Manager<A> {
                 self.open_overlay(Box::new(map));
             }
             Command::Set(line) => self.set(line),
+            Command::ConfigIssues => self.config_issues_command(),
             Command::Explode(on) => {
                 // Seen at once: nothing said, the command line's row
                 // (over the tiling's last) left to the outlines.

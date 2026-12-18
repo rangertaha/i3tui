@@ -1246,6 +1246,7 @@ impl Config {
         config
             .extend(&format!("{name} {value}\n"))
             .map_err(|err| err.why)?;
+        config.keep_issues(self);
         Ok(config)
     }
 }
@@ -1759,8 +1760,19 @@ impl Config {
         next.os_blocks.clone_from(&base.os_blocks);
         next.added.clone_from(&base.added);
         next.before_os = Some(Box::new(base));
+        next.keep_issues(self);
         *self = next;
         Ok(())
+    }
+
+    /// `config`'s lists of the lines it does not use, and how many it
+    /// read, in place of this one's: a line changed at run time (`:set`,
+    /// `:bind`) leaves what the config file said as it was.
+    fn keep_issues(&mut self, config: &Self) {
+        self.skipped.clone_from(&config.skipped);
+        self.ignored.clone_from(&config.ignored);
+        self.doubled.clone_from(&config.doubled);
+        self.lines_read = config.lines_read;
     }
 
     /// This config as it is under its system's blocks and the lines

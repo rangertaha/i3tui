@@ -860,7 +860,7 @@ impl<A: App> Manager<A> {
         tree.set_names(&config.workspaces);
         let channels = channels::looks_of(&config);
         let home = config.home.clone();
-        Self {
+        let mut manager = Self {
             config,
             components,
             tree,
@@ -944,7 +944,9 @@ impl<A: App> Manager<A> {
             pans: HashMap::new(),
             sized: HashMap::new(),
             cursors: HashMap::new(),
-        }
+        };
+        manager.say_config_issues();
+        manager
     }
 
     /// Starts a session: nothing is open, and the picker shows, offering
@@ -2076,8 +2078,14 @@ impl<A: App> Manager<A> {
         if !self.channels_from_host {
             self.channels = channels::looks_of(&config);
         }
+        // Said once: a config with the same lines not used (a setting
+        // changed, the same file read again) says nothing new.
+        let new_issues = config.issues() != self.config.issues();
         self.config = config;
         self.view_reconfigured();
+        if new_issues {
+            self.say_config_issues();
+        }
     }
 
     /// View `view` (one not shown now: another client's) made over the

@@ -373,6 +373,10 @@ pub enum Command {
     Map,
     /// `settings`: opens the settings of the focused node.
     Settings,
+    /// `config issues` (`config`): lists each line of the config read
+    /// that is not used as written, its number and why: one that does not
+    /// read, one read and not used, a key bound twice.
+    ConfigIssues,
     /// `explode`, `implode`, `explode toggle` (none): the tree drawn
     /// exploded, each container outlined with a gap inside it and each
     /// pane boxed, or back as it was.
@@ -756,6 +760,7 @@ pub const WORDS: &[&str] = &[
     "close",
     "cmdline",
     "collapse",
+    "config",
     "define",
     "delete",
     "describe",
@@ -1166,6 +1171,7 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["map"] => Command::Map,
         ["explore" | "Explore" | "Ex" | "Explorer" | "Lexplore" | "Lex"] => Command::Explore,
         ["settings"] => Command::Settings,
+        ["config"] | ["config", "issues"] => Command::ConfigIssues,
         ["explode"] => Command::Explode(Some(true)),
         ["implode"] => Command::Explode(Some(false)),
         ["explode", "toggle"] => Command::Explode(None),
@@ -1362,6 +1368,7 @@ impl fmt::Display for Command {
             Self::Map => f.write_str("map"),
             Self::Explore => f.write_str("explore"),
             Self::Settings => f.write_str("settings"),
+            Self::ConfigIssues => f.write_str("config issues"),
             Self::Explode(Some(true)) => f.write_str("explode"),
             Self::Explode(Some(false)) => f.write_str("implode"),
             Self::Explode(None) => f.write_str("explode toggle"),
@@ -1515,6 +1522,7 @@ impl Command {
             | Self::Picker(_)
             | Self::Map
             | Self::Settings
+            | Self::ConfigIssues
             | Self::Set(_)
             | Self::Help
             | Self::Tour(_)
@@ -1855,6 +1863,7 @@ mod tests {
         "map",
         "explore",
         "settings",
+        "config issues",
         "set",
         "set hints on",
         "set editor code --wait",

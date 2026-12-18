@@ -20,6 +20,7 @@ mod channels;
 mod chooser_empty;
 mod chrome;
 mod command_mode;
+mod config_issues;
 mod esc_in_pane;
 mod explorer;
 mod finders;

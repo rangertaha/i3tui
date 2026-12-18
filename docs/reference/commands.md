@@ -44,6 +44,7 @@ their own, listed by `:` and Tab. How the command line works is in
 | `picker [TAB]` | Opens the picker. |
 | `map` | Opens the map of every workspace. |
 | `settings` | Opens the settings of the focused node. |
+| `config issues` (`config`) | Lists each line of the config read that is not used as written, its number and why: one that does not read, one read and not used, a key bound twice. |
 | `explode`, `implode`, `explode toggle` (none) | The tree drawn exploded, each container outlined with a gap inside it and each pane boxed, or back as it was. |
 | `set [NAME [VALUE]]` | A setting of the config set for this session and kept in the config file (as vim's `:set`); `set NAME` says its value, `set` alone offers them all. |
 | `help` | Lists the keys. |

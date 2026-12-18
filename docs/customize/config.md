@@ -23,7 +23,9 @@ breakpoint md 100   # the default; a number moves it
 
 ## A line that does not read
 
-A config is read as i3 reads one. A line that does not read is left out and the rest of the config still loads. Each one is kept with its line number and why. A config where no line reads gives you the defaults.
+A config is read as i3 reads one. A line that does not read is left out and the rest of the config still loads. A config where no line reads gives you the defaults.
+
+Lines that read and do nothing here, like i3's `exec` or `for_window`, and keys bound twice are kept too. When a config has any of these you get one notice, `3 config lines not used · config issues lists them`. `:config issues` lists each line with its number and why. Changing a setting with `:set` or a key with `:bind` keeps the list, and says nothing again.
 
 ## App settings
 

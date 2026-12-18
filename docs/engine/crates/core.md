@@ -602,9 +602,12 @@ The lines a config reads:
 | a setting and its value | one of the settings below |
 
 Every `exec`, `exec_always`, `for_window`, `assign` and `bindcode` line
-read is listed in `ignored`, its line's number and why, for the host to
-show, so none is dropped unsaid. It holds the last text read's, its
-system's `os` blocks' lines too.
+read is listed in `ignored`, its line's number and why, so none is
+dropped unsaid. It holds the last text read's, its system's `os` blocks'
+lines too. A setting changed with `with_setting` or a line added with
+`extend_lines` keeps the lists as the config file left them. The tiling
+module's manager says them in one notice when a config comes in, and
+`config issues` lists them.
 
 A `#` starts a comment at a line's start, or as a word of its own after
 a space, outside quotes (`config::uncommented`): a colour (`#00e5ff`)
