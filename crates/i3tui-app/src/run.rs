@@ -434,16 +434,11 @@ fn turn_until_ended<T: Application>(
             }
             // The browser opened apart: the loop does not wait on it, and
             // a failure to open is the opener's to say.
-            if let Some(url) = app.take_browse() {
-                match browsable(&url) {
-                    Ok(()) => {
-                        let _ = open::that_detached(&url);
-                    }
-                    Err(why) => {
-                        app.browse_refused(&why);
-                        dirty = true;
-                    }
-                }
+            if let Some(url) = app.take_browse()
+                && let Err(why) = browse(&url)
+            {
+                app.browse_refused(&why);
+                dirty = true;
             }
             record(app, drawn, keyed);
         }
@@ -550,6 +545,14 @@ pub fn browsable(url: &str) -> Result<(), String> {
         _ => false,
     };
     if fine { Ok(()) } else { refused() }
+}
+
+/// Opens `url` in the system's browser if [`browsable`] lets it: the one
+/// place the opener is called, so no URL reaches it unchecked.
+fn browse(url: &str) -> Result<(), String> {
+    browsable(url)?;
+    let _ = open::that_detached(url);
+    Ok(())
 }
 
 /// The most base64 bytes sent in one OSC 52: many terminals drop or cut

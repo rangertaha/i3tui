@@ -30,6 +30,7 @@ use crate::app::App;
 use crate::keys::{Chord, Key};
 use crate::layout::{self, Screen};
 use crate::manager::Manager;
+use crate::paths;
 use crate::text::cells;
 use crate::theme::Theme;
 use crate::tree::PaneId;
@@ -67,8 +68,8 @@ const FORMS: [&str; 7] = [
     "URI",
 ];
 
-/// A folder's entries as read: each path, and whether a folder.
-type Listing = Rc<[(PathBuf, bool)]>;
+/// A folder's entries as read.
+type Listing = Rc<[paths::Entry]>;
 
 /// The explorer.
 pub(crate) struct Explorer {
@@ -155,29 +156,12 @@ impl Explorer {
     }
 
     /// The folder's entries, folders first, each by name.
-    fn entries(dir: &Path) -> Vec<(PathBuf, bool)> {
-        let Ok(read) = std::fs::read_dir(dir) else {
-            return Vec::new();
-        };
-        let mut entries: Vec<(PathBuf, bool)> = read
-            .filter_map(Result::ok)
-            .take(MOST)
-            .map(|entry| {
-                // A link to a folder opens as one (a broken link is a file).
-                let dir = entry
-                    .file_type()
-                    .is_ok_and(|kind| kind.is_dir() || kind.is_symlink() && entry.path().is_dir());
-                (entry.path(), dir)
-            })
-            .collect();
+    fn entries(dir: &Path) -> Vec<paths::Entry> {
+        let mut entries = paths::listing(dir, MOST).unwrap_or_default();
         entries.sort_by(|a, b| {
-            b.1.cmp(&a.1).then_with(|| {
-                let name = |path: &Path| {
-                    path.file_name()
-                        .map(|name| name.to_string_lossy().to_lowercase())
-                };
-                name(&a.0).cmp(&name(&b.0))
-            })
+            b.folder()
+                .cmp(&a.folder())
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
         entries
     }
@@ -206,8 +190,8 @@ impl Explorer {
     fn walk(&self, dir: &Path, depth: usize, above: &[bool], rows: &mut Vec<Node>) {
         let entries = self.listing(dir);
         let count = entries.len();
-        for (at, (path, is_dir)) in entries.iter().enumerate() {
-            let (path, is_dir) = (path.clone(), *is_dir);
+        for (at, entry) in entries.iter().enumerate() {
+            let (path, is_dir) = (entry.path.clone(), entry.folder());
             let last = at + 1 == count;
             let open = is_dir && self.open.contains(&path);
             rows.push(Node {
@@ -273,29 +257,32 @@ impl Explorer {
         let mut all = Vec::new();
         let mut queue = VecDeque::from([(self.root.clone(), 0)]);
         'reading: while let Some((dir, depth)) = queue.pop_front() {
-            for (path, is_dir) in self.listing(&dir).iter() {
+            for entry in self.listing(&dir).iter() {
                 if all.len() >= MOST {
                     break 'reading;
                 }
-                let skipped = path
-                    .file_name()
-                    .is_some_and(|name| SKIPPED.contains(&name.to_string_lossy().as_ref()));
-                // A link is not gone into: one back up would go round.
-                if *is_dir && depth < DEEP && !skipped && !path.is_symlink() {
-                    queue.push_back((path.clone(), depth + 1));
+                let skipped = SKIPPED.contains(&entry.name.as_str());
+                if entry.walked() && depth < DEEP && !skipped {
+                    queue.push_back((entry.path.clone(), depth + 1));
                 }
-                all.push((self.relative(path), path.clone(), *is_dir));
+                all.push((
+                    self.relative(&entry.path),
+                    entry.path.clone(),
+                    entry.folder(),
+                ));
             }
         }
         all
     }
 
-    /// `path` from the root.
+    /// `path` from the root, as drawn: a control character in a name is
+    /// taken out, as [`paths::shown`] takes it out of one.
     fn relative(&self, path: &Path) -> String {
-        path.strip_prefix(&self.root).map_or_else(
+        let text = path.strip_prefix(&self.root).map_or_else(
             |_| path.display().to_string(),
             |rel| rel.display().to_string(),
-        )
+        );
+        crate::text::printable(&text).into_owned()
     }
 
     /// Form `form` (of [`FORMS`]) of `path`, as typed for a shell.
@@ -395,17 +382,8 @@ impl Explorer {
             guides.push_str(if node.last { "└─" } else { "├─" });
         }
         let name = if self.query.text().trim().is_empty() {
-            if node.depth == 0 {
-                // The folder's own name, as snacks shows it.
-                node.path.file_name().map_or_else(
-                    || node.path.display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
-                )
-            } else {
-                node.path
-                    .file_name()
-                    .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
-            }
+            // The root's own name, as snacks shows it.
+            paths::name_of(&node.path)
         } else {
             self.relative(&node.path)
         };

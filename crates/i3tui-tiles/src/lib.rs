@@ -43,6 +43,7 @@ mod layout;
 pub mod manager;
 pub mod memo;
 pub mod metrics;
+pub mod paths;
 pub mod persist;
 mod render;
 pub use crate::git::branch_of;
