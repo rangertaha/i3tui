@@ -610,8 +610,16 @@ def render(name, title, text):
                    % (pts, edge, 6 if sel else 4, fmt((0.35 if sel else 0.16) * strength)))
         out.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.2" stroke-opacity="%s"/>'
                    % (pts, fill, edge, fmt(strength)))
-    for r, k, bg in on_top:
-        out.append(rect(k, PAD + r * CH, 1, bg))
+    # One shape per run of same-coloured cells, so a block has no seams.
+    on_top.sort()
+    i = 0
+    while i < len(on_top):
+        r, k, bg = on_top[i]
+        j = i + 1
+        while j < len(on_top) and on_top[j] == (r, on_top[j - 1][1] + 1, bg):
+            j += 1
+        out.append(rect(k, PAD + r * CH, j - i, bg))
+        i = j
     for r, row in enumerate(grid + blank):
         y = PAD + r * CH
         out.extend(runs(row, y))
