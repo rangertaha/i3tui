@@ -180,19 +180,85 @@ A table keeps its column order, its hidden columns and its sort with the app's [
 
 `:` opens the command line with completion: `sort COLUMN`, `hide COLUMN`, `show COLUMN` (any case), `menu`, `alerts`, `export FILE` (as CSV), and your app's own.
 
-## Live data
+## Streaming in and out
 
-A table reads from a source, any [data source](../kernel/large-data.md#data-sources), and every row has a key. A source can:
+A table is built for data that never stops: rows stream in from anywhere, and everything that happens in the table streams back out. Put a program on each side and the table is the screen between them.
 
-| it says | what happens |
-|---|---|
-| `rows` | every row, in place of those there |
-| `upsert` | rows by key: changed, or added |
-| `remove` | keys of rows to take away |
-| `alert` | an alert, `Info`, `Warn` or `Error`, maybe about a row |
-| `status` | what the source is doing, shown on the bar |
+![table stream](../img/components/table-stream.svg)
 
-Updates are applied once a frame, in a batch, and the cursor stays on the same row by its key as rows come, go and move. Only the rows on screen are drawn, and a sort is made again only when the rows or the sort change, so ten million rows scroll like a hundred.
+<!-- svg: table-stream -->
+```text
+┌─ feed  ← prices.py ──────────────────────────────────────────────────┐
+│ {"upsert":[{"key":"NVDA","bid":120.62,"ask":120.63,"last":120.63}]}  │
+│ {"upsert":[{"key":"MSFT","bid":411.16,"ask":411.20,"last":411.18}]}  │
+│ {"alert":{"level":"warn","text":"TSLA down 3%","row":"TSLA"}}        │
+└──────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067         │
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680         │
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288         │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
+│ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────┘
+┌─ events  → orders.py ────────────────────────────────────────────────┐
+│ {"event":"pick","row":"NVDA","context":{"type":"fdc3.instrument"}}   │
+│ {"event":"action","action":"b","values":{"qty":100,"side":"Buy"}}    │
+│ {"event":"toggled","action":"w","row":"NVDA","state":"on"}           │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+`prices.py` writes lines in, the table shows them, and what you do goes out as lines to `orders.py`. Either side can be a process, a socket, a file, a Rune script, an FDC3 channel or code in your app.
+
+### In
+
+A table reads from a source: any [data source](../kernel/large-data.md#data-sources), an async stream, or lines of JSON from a reader.
+
+```rust
+Table::new(columns).source(quotes)                              // a Source
+Table::new(columns).stream(rx)                                  // any Stream<Item = Change>
+Table::new(columns).json_lines(child.stdout.take().unwrap())     // a process, a socket, stdin
+```
+
+Every row has a key, and every change says what to do with rows by key:
+
+| change | JSON line | what happens |
+|---|---|---|
+| `Schema` | `{"schema": {...}}` | the columns and actions; a later one replaces them and keeps the rows |
+| `Rows` | `{"rows": [...]}` | every row, in place of those there: a snapshot |
+| `Upsert` | `{"upsert": [...]}` | rows by key, changed or added; only the cells sent change |
+| `Remove` | `{"remove": ["key", ...]}` | rows taken away |
+| `Alert` | `{"alert": {"level", "text", "row"}}` | an alert, maybe about a row |
+| `Status` | `{"status": "live"}` | what the source is doing, on the bar |
+| `Clear` | `{"clear": "rows"}` | rows or alerts gone |
+
+A source starts with a snapshot and then sends changes, and that's all it ever needs to do. A line that doesn't read is skipped and counted in the menu's Sources tab, with the reason, and the lines after it still count.
+
+However fast it comes, a stream never slows the screen:
+
+- Changes are applied once a frame, in one batch. Several upserts of one key in a frame become one, the last, so a price that ticks a thousand times a second costs one cell a frame.
+- Only the rows on screen are drawn, and a sort is kept up as rows change instead of being made again.
+- The cursor stays on its row by key, wherever the row moves.
+- When more than `.buffer(n)` changes are waiting, the overflow policy acts: `Block` makes the source wait, `DropOldest` and `Sample(n)` keep going ([Streams](../kernel/large-data.md#streams)).
+
+### Out
+
+Three things stream out, each only while something listens ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)):
+
+- **Events**: what the person does. A row picked, an action run with its form's values, a toggle, a sort, columns moved, a key the table doesn't use. They go up the tree and to the bus as the table's events below, and `.events_to(writer)` writes them as JSON lines too.
+- **Changes**: the table's rows as they change, after the source's changes are applied, as the same `Change`s that came in. `table.changes()` is a stream of them, so one table can feed another, a file, or a socket, and a viewer joining late gets a snapshot first.
+- **Exports**: the rows as they are now, in view order, with the filter and the hidden columns as you see them. `:export prices.csv`, `.json` or `.jsonl`, or `table.export(Format::Csv, writer)`.
+
+```rust
+let quotes = Table::new(columns).json_lines(feed);
+quotes.events_to(orders_stdin);                 // what you do, to another program
+book.source(quotes.changes().filter(|c| c.key() == picked));   // one table feeding another
+```
+
+A row picked with an FDC3 context also goes out on the table's channel, and a context coming in on it moves the cursor, so tables in different apps can follow each other ([FDC3](../fdc3/index.md)).
 
 ## Variants
 
@@ -204,6 +270,9 @@ It takes no variant. Its colours are the colour code above, from the theme.
 |---|---|---|---|
 | `Table::new(columns)` | `Vec<Column>` |  | the columns |
 | `.rows(r)` / `.source(s)` | `impl Into<Rows>` / `impl Source` |  | fixed rows, or a live source |
+| `.stream(s)` / `.json_lines(r)` | `impl Stream<Item = Change>` / `impl AsyncRead` |  | changes from a stream, or JSON lines from a reader |
+| `.events_to(w)` | `impl AsyncWrite` | none | write what the person does as JSON lines |
+| `.buffer(n)` / `.on_overflow(p)` | `usize` / `Policy` | `65_536` / `Coalesce` | how much may wait for a frame, and what happens past it |
 | `.key_by(f)` | `Fn(&T) -> K` | index | the key that keeps the cursor on the same row |
 | `.title(s)` | `impl Into<String>` | none | on the bar |
 | `.sorted_by(col, order)` | `(usize, Order)` | none | the starting sort |
