@@ -662,6 +662,11 @@ pub struct Reading {
     /// said to be bound twice (by a line of the person's after it).
     preset: bool,
     bound: Vec<(String, Vec<Chord>, usize)>,
+    /// The keys a line of the text bound, a `nop` too, as written: what
+    /// the shell's keys read again on a `set $mod` leave as they are.
+    written: Vec<(String, Chord)>,
+    /// The shell's keys are read again for a `set $mod`.
+    reshell: bool,
 }
 
 /// One part of a pane's status line, as lualine has its sections.
@@ -1854,18 +1859,23 @@ impl Config {
                 "keys {preset}: the presets are simple, i3 and tmux"
             )),
             (Block::Top, ["set", "$mod", value]) => {
+                let was = self.modkey;
                 self.modkey = value
                     .parse()
                     .map_err(|_| format!("$mod cannot be {value:?}"))?;
                 // `keys simple` leaves Alt's keys to the shell; a prefix
-                // clashes with none of them, and keeps i3's.
-                if self.home == INPUT_MODE {
+                // clashes with none of them, and keeps i3's. A key a line
+                // bound before this one keeps what that line said.
+                if self.home == INPUT_MODE && self.modkey != was {
                     let shell = if self.modkey == ModKey::Alt {
                         SHELL_KEYS_LEFT
                     } else {
                         I3_SHELL_KEYS
                     };
-                    self.read_preset(&[shell], vars)?;
+                    self.reading.reshell = true;
+                    let read = self.read_preset(&[shell], vars);
+                    self.reading.reshell = false;
+                    read?;
                 }
                 Ok(Block::Top)
             }
@@ -2298,8 +2308,30 @@ impl Config {
         }
         sendable(chord)?;
         let command: Command = reads(command).map_err(|err| format!("{err}"))?;
+        if self.reading.reshell
+            && self
+                .reading
+                .written
+                .iter()
+                .any(|(known, written)| known == mode && *written == chord)
+        {
+            return Ok(());
+        }
+        if !self.reading.preset {
+            self.reading.written.push((mode.to_owned(), chord));
+        }
         self.read_bound(mode, vec![chord], command == Command::Nop);
         let keys = self.modes.entry(mode.to_owned()).or_default();
+        // `Mod1+z` and `$mod+z` both bound: one key if `$mod` is Alt
+        // ([`Self::mod_for_alt`] keeps the last), so this line goes last.
+        if keys
+            .iter()
+            .any(|(bound, _)| *bound != chord && as_mod(*bound) == as_mod(chord))
+        {
+            keys.retain(|(bound, _)| *bound != chord);
+            keys.push((chord, command));
+            return Ok(());
+        }
         let at = keys.iter().position(|(bound, _)| *bound == chord);
         match (at, command == Command::Nop) {
             (Some(at), true) => drop(keys.remove(at)),
@@ -2341,6 +2373,16 @@ impl Config {
             .map_err(|err| format!("{err}"))?;
         self.read_bound(mode, keys.clone(), command == Command::Nop);
         let bound = self.sequences.entry(mode.to_owned()).or_default();
+        let as_mods = |keys: &[Chord]| keys.iter().copied().map(as_mod).collect::<Vec<_>>();
+        // Last, as for one key, where `$mod` as Alt may make two one.
+        if bound
+            .iter()
+            .any(|(was, _)| *was != keys && as_mods(was) == as_mods(&keys))
+        {
+            bound.retain(|(was, _)| *was != keys);
+            bound.push((keys, command));
+            return Ok(());
+        }
         let at = bound.iter().position(|(was, _)| *was == keys);
         match (at, command == Command::Nop) {
             (Some(at), true) => drop(bound.remove(at)),
@@ -2784,6 +2826,15 @@ fn unreachable_lead(keys: &[Key]) -> Option<String> {
 /// # Errors
 ///
 /// No terminal sends it.
+/// `chord` as it is with `$mod` as Alt: `Alt+z` is `$mod+z`.
+fn as_mod(mut chord: Chord) -> Chord {
+    if chord.alt {
+        chord.alt = false;
+        chord.modifier = true;
+    }
+    chord
+}
+
 fn sendable(chord: Chord) -> Result<Chord, String> {
     if chord.can_arrive() {
         Ok(chord)
