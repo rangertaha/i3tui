@@ -20,6 +20,18 @@ fn text_too_long_is_cut_with_an_ellipsis() {
 }
 
 #[test]
+fn text_is_cut_between_emoji_never_inside_one() {
+    let family = "x\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}yz";
+    let t = TestApp::new(Text::new(family).into()).size(4, 1);
+    assert_eq!(
+        t.screen(),
+        "x\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}\u{2026}"
+    );
+    let t = TestApp::new(Text::new("abc\u{2764}\u{fe0f}d").into()).size(5, 1);
+    assert_eq!(t.screen(), "abc\u{2026}");
+}
+
+#[test]
 fn a_fragment_s_children_are_placed_as_the_parent_s() {
     let t = TestApp::new(
         Stack::new()

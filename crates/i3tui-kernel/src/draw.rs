@@ -4,10 +4,11 @@ use std::any::{Any, TypeId};
 use std::rc::Rc;
 use std::time::Duration;
 
-use ratatui_core::buffer::Buffer;
+use ratatui_core::buffer::{Buffer, CellWidth};
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use ratatui_core::text::Span;
+use unicode_width::UnicodeWidthStr;
 
 use crate::element::{Element, ElementKind};
 use crate::layout::{Limits, Size};
@@ -148,15 +149,19 @@ impl Draw for Text {
         }
         // Keep what fits in all but the last cell, which gets the `…`.
         // Cut by slicing, not by building a string, so a frame allocates nothing.
+        // Grapheme by grapheme, as the buffer draws: char by char an emoji
+        // made of several is cut in two, and one with a variation selector
+        // counts a cell short.
         let room = max - 1;
         let (mut used, mut end) = (0, 0);
-        for (at, c) in line.char_indices() {
-            let width = c.width().unwrap_or(0);
+        for grapheme in Span::raw(line).styled_graphemes(Style::default()) {
+            let width = usize::from(grapheme.symbol.cell_width());
             if used + width > room {
                 break;
             }
             used += width;
-            end = at + c.len_utf8();
+            // The grapheme is a slice of `line`: where it ends in it.
+            end = grapheme.symbol.as_ptr().addr() - line.as_ptr().addr() + grapheme.symbol.len();
         }
         buf.set_stringn(area.x, area.y, &line[..end], room, self.style);
         // `used <= room < area.width`, so it fits in a u16.
