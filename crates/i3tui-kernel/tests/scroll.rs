@@ -1024,3 +1024,10 @@ fn a_size_and_back_and_again_shows_the_same_each_time() {
     let t = t.size(10, 4);
     assert_eq!(t.screen(), tall);
 }
+
+#[test]
+fn a_zero_estimate_list_shows_its_first_rows() {
+    let list = VirtualList::new(1000, line).estimate(0);
+    let t = TestApp::new(list.into()).size(10, 3);
+    assert_eq!(t.screen(), "row 0\nrow 1\nrow 2");
+}

@@ -68,10 +68,12 @@ impl VirtualList {
         }
     }
 
-    /// How tall a row is taken to be until it's drawn, 1 by default.
+    /// How tall a row is taken to be until it's drawn, 1 by default and never less.
     #[must_use]
     pub fn estimate(mut self, rows: u16) -> Self {
-        self.estimate = rows;
+        // A row taken as 0 tall puts every row at offset 0, so the list
+        // would open on its last row.
+        self.estimate = rows.max(1);
         self
     }
 
