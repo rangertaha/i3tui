@@ -465,14 +465,14 @@ fn workspace_output_line_is_not_a_name() {
 /// i3: a line that does not read is reported and skipped; the rest of
 /// the config still applies.
 #[test]
-#[ignore = "i3 parity, phase E: a line that does not read stops the whole config"]
 fn a_bad_line_leaves_the_rest_of_the_config() {
     let m = manager_with_fallback("bindsym $mod+x kill\nnot_a_directive yes\n");
     assert_eq!(m.as_deref(), Some("kill"));
 }
 
-fn manager_with_fallback(config: &str) -> Option<String> {
-    let config = crate::support::parse_i3(config).ok()?;
+fn manager_with_fallback(text: &str) -> Option<String> {
+    let mut config = crate::support::i3_config();
+    config.extend_skipping(text);
     config
         .mode_binding(DEFAULT_MODE, &chord("$mod+x"))
         .map(ToString::to_string)

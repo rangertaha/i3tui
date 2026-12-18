@@ -21,6 +21,10 @@ theme i3tui
 breakpoint md 100   # the default; a number moves it
 ```
 
+## A line that does not read
+
+A config is read as i3 reads one. A line that does not read is left out and the rest of the config still loads. Each one is kept with its line number and why. A config where no line reads gives you the defaults.
+
 ## App settings
 
 These lines set up the app itself, with or without the tiling module:

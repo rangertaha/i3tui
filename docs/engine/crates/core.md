@@ -531,8 +531,12 @@ plain Up and Down move a list.
 leader's keys, workspace names, colours and the settings. It is read in
 i3's grammar, a line at a time. A later line wins over an earlier one
 for the same key, so a config read over the default changes it key by
-key. A line that does not read is a `ConfigError` naming its number
-(`line`, `why`), and nothing of that text is taken.
+key. `Config::parse` stops at a line that does not read: a
+`ConfigError` naming its number (`line`, `why`), and nothing of that
+text is taken. `Config::load` reads a config as i3 does: a line that
+does not read is listed in `skipped`, its number and why, and left out,
+and the rest is read. A config of bad lines alone is the defaults
+(`lines_read` is 0).
 
 ![A Config is read in layers: modes.config, default.config, yours, the os blocks, lines added at run time](../diagrams/crate-i3tui-core-layers.svg)
 
@@ -544,7 +548,10 @@ key. A line that does not read is a `ConfigError` naming its number
 | `Config::default()` | the two above, read |
 | `Config::empty()` | a config that binds nothing |
 | `Config::parse(text)` | the default config with `text` read over it |
+| `Config::load(text)` | as `parse`, a line that does not read listed in `skipped` and left out |
 | `extend(&mut self, text)` | `text` read over this config, a `#` comment after a line taken off |
+| `extend_skipping(&mut self, text)` | as `extend`, a line that does not read listed and left out |
+| `issues()` | every line of the last text not used as written, by number, each with why: `skipped`, `ignored` and `doubled` together |
 | `extend_lines(text)`, `extend_lines_for(what, text)` | lines made of commands (keys bound at run time, a script's), read as they are, after the `os` blocks; `_for` keeps one text per `what` |
 | `with_setting(name, value)` | this config with one setting changed, as `:set` does |
 | `settings()` | the settings `:set` changes, each a `Setting` (`name`, `value`, `choices`) |
