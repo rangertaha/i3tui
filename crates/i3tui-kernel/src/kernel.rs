@@ -239,7 +239,7 @@ impl Kernel {
             // Drawing lays each shared container out at each placement,
             // the last one drawn wins; focus goes by the one it counts at.
             // Where each counts is as the layout before the draw found it.
-            self.tree.put_holders_back(viewport);
+            self.tree.put_holders_back(root, viewport);
             if !self.charge_tree_failures() {
                 break;
             }

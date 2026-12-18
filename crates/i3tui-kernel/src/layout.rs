@@ -261,8 +261,8 @@ impl Tree {
         // what this found is what it would find. Each holder only goes
         // back where it counts, a click may have moved it.
         let key = (root, self.node(root).arranged, self.changes());
-        if self.placed == Some(key) {
-            self.put_holders_back(viewport);
+        if self.counted_now(root).is_some() {
+            self.put_holders_back(root, viewport);
             return;
         }
         let (picked, shown) = self.placements_and_shown(root);
@@ -279,20 +279,46 @@ impl Tree {
                 seen.extend(self.room_in(holder, mount));
             }
         }
-        self.counted_at.clear();
-        self.counted_at
-            .extend(picked.iter().map(|(holder, mount)| (*holder, *mount)));
-        self.put_holders_back(viewport);
+        // Views that went leave theirs behind, cleared here.
+        let mut placed = std::mem::take(&mut self.placed);
+        placed.retain(|((at, _, _), _)| *at == root || self.get(*at).is_some());
+        self.placed = placed;
+        let at = self
+            .placed
+            .iter()
+            .position(|((at, _, _), _)| *at == root)
+            .unwrap_or_else(|| {
+                self.placed.push((key, Vec::new()));
+                self.placed.len() - 1
+            });
+        let counted = &mut self.placed[at].1;
+        counted.clear();
+        counted.extend(picked.iter().map(|(holder, mount)| (*holder, *mount)));
+        self.put_holders_back(root, viewport);
         self.settle_room(root, &picked, seen);
-        self.placed = Some((root, self.node(root).arranged, self.changes()));
+        self.placed[at].0 = (root, self.node(root).arranged, self.changes());
+    }
+
+    /// Each shared container in the view rooted at `root` and the
+    /// placement it counts at, when the last [`Tree::place_holders`] for
+    /// the view is still how things are.
+    pub(crate) fn counted_now(&self, root: NodeId) -> Option<&[(NodeId, NodeId)]> {
+        let key = (root, self.get(root)?.arranged, self.changes());
+        self.placed
+            .iter()
+            .find(|(placed, _)| *placed == key)
+            .map(|(_, counted)| counted.as_slice())
     }
 
     /// Lays each shared container out again at the placement it counts
     /// at, as the last [`Tree::place_holders`] found it. Drawing lays one
     /// out at each placement, and focus goes by where it counts.
-    pub(crate) fn put_holders_back(&mut self, viewport: Viewport) {
-        for at in 0..self.counted_at.len() {
-            let (holder, mount) = self.counted_at[at];
+    pub(crate) fn put_holders_back(&mut self, root: NodeId, viewport: Viewport) {
+        let Some(view) = self.placed.iter().position(|((at, _, _), _)| *at == root) else {
+            return;
+        };
+        for at in 0..self.placed[view].1.len() {
+            let (holder, mount) = self.placed[view].1[at];
             let Some(rect) = self.get(mount).map(|node| node.rect) else {
                 continue;
             };

@@ -3,6 +3,7 @@
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use ratatui_core::layout::Position;
 
@@ -117,8 +118,8 @@ pub(crate) struct ViewFocus {
 #[derive(Default)]
 pub(crate) struct Picks {
     inside: Option<NodeId>,
-    under_inside: OnceCell<HashMap<NodeId, NodeId>>,
-    under_root: OnceCell<HashMap<NodeId, NodeId>>,
+    under_inside: OnceCell<Rc<HashMap<NodeId, NodeId>>>,
+    under_root: OnceCell<Rc<HashMap<NodeId, NodeId>>>,
 }
 
 impl Picks {
@@ -133,13 +134,23 @@ impl Picks {
     /// The placement `holder` counts at under `inside`, if there's one.
     fn in_inside(&self, tree: &Tree, holder: NodeId) -> Option<NodeId> {
         let inside = self.inside?;
-        let picked = self.under_inside.get_or_init(|| tree.placements(inside));
+        let picked = self
+            .under_inside
+            .get_or_init(|| tree.placements_kept(inside));
         picked.get(&holder).copied()
     }
 
     /// The placement `holder` counts at under `root`, the view's root.
+    /// What the view's last layout found does while it holds, so focus
+    /// checks on a steady frame allocate nothing.
     fn in_root(&self, tree: &Tree, root: NodeId, holder: NodeId) -> Option<NodeId> {
-        let picked = self.under_root.get_or_init(|| tree.placements(root));
+        if let Some(counted) = tree.counted_now(root) {
+            return counted
+                .iter()
+                .find(|(at, _)| *at == holder)
+                .map(|(_, mount)| *mount);
+        }
+        let picked = self.under_root.get_or_init(|| tree.placements_kept(root));
         picked.get(&holder).copied()
     }
 }
@@ -425,8 +436,15 @@ impl Tree {
         if found.len() < 2 {
             return;
         }
-        // Several: their order is the tree's.
+        // Several: their order is the tree's, kept while the view is
+        // laid out the same and nothing changed.
         found.clear();
+        let key = (root, self.node(root).arranged, self.changes());
+        let mut kept = self.modals_kept.borrow_mut();
+        if let Some((_, order)) = kept.iter().find(|(was, _)| *was == key) {
+            found.extend_from_slice(order);
+            return;
+        }
         self.walk(root, |id, node| {
             if node.hidden || self.laid_out_empty(id) {
                 return false;
@@ -436,6 +454,8 @@ impl Tree {
             }
             node.failed.is_none()
         });
+        kept.retain(|((at, _, _), _)| *at != root && self.get(*at).is_some());
+        kept.push((key, found.clone()));
     }
 
     /// What's under `(x, y)`, deepest first up to `id`, later siblings

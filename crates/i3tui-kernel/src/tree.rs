@@ -273,6 +273,14 @@ pub(crate) struct DrawPass {
 /// and the tree's change count.
 pub(crate) type Placed = (NodeId, Option<(Rect, Viewport, u64)>, u64);
 
+/// A [`Tree::placements`] kept: under which node, the layout of the
+/// tree it's in and the change count then, and what it found.
+pub(crate) type KeptPicks = (
+    NodeId,
+    (Option<(Rect, Viewport, u64)>, u64),
+    Rc<HashMap<NodeId, NodeId>>,
+);
+
 /// A row that left a window: its scroller, its segment, and each
 /// component under it with its path.
 pub(crate) type Stashing = (NodeId, Rc<str>, Vec<(NodeId, Rc<str>)>);
@@ -307,12 +315,15 @@ pub(crate) struct Tree {
     pub(crate) orphans: Vec<SharedId>,
     /// The nodes that are modals, so focus finds them without a walk.
     pub(crate) modal_nodes: Vec<NodeId>,
-    /// Each shared container and the placement it counts at, as the last
-    /// [`Tree::place_holders`] found them.
-    pub(crate) counted_at: Vec<(NodeId, NodeId)>,
-    /// The view, its layout and the tree's change count the last
-    /// [`Tree::place_holders`] ran for.
-    pub(crate) placed: Option<Placed>,
+    /// For each view, what the last [`Tree::place_holders`] found: each
+    /// shared container and the placement it counts at, with the view's
+    /// layout and the tree's change count it ran for.
+    pub(crate) placed: Vec<(Placed, Vec<(NodeId, NodeId)>)>,
+    /// Recent [`Tree::placements`], see [`Tree::placements_kept`].
+    pub(crate) picks_kept: RefCell<Vec<KeptPicks>>,
+    /// Each view's shown modals in tree order as last found, with the
+    /// view's layout and the tree's change count then.
+    pub(crate) modals_kept: RefCell<Vec<(Placed, Vec<NodeId>)>>,
     /// How many placements deep a measure is, see [`crate::shared::MAX_NESTING`].
     pub(crate) nesting: Cell<u8>,
     /// Scrolling containers whose last layout wants other rows mounted.

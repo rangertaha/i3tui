@@ -9,6 +9,7 @@
 //! placement it counts at in the view, see `Tree::placements`.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -218,7 +219,7 @@ impl Tree {
     /// placement [`Tree::placements`] picks, so each node is visited once.
     /// `visit` says whether to go under a node.
     pub(crate) fn walk(&self, id: NodeId, mut visit: impl FnMut(NodeId, &Node) -> bool) {
-        let picked = self.placements(id);
+        let picked = self.placements_kept(id);
         let mut seen = HashSet::new();
         let mut stack = vec![id];
         while let Some(id) = stack.pop() {
@@ -249,6 +250,29 @@ impl Tree {
     /// of the window doesn't show it.
     pub(crate) fn placements(&self, id: NodeId) -> HashMap<NodeId, NodeId> {
         self.placements_and_shown(id).0
+    }
+
+    /// [`Tree::placements`], kept while the tree `id` is in is laid out
+    /// the same and nothing changed, so focus checks on a steady frame
+    /// allocate nothing.
+    pub(crate) fn placements_kept(&self, id: NodeId) -> Rc<HashMap<NodeId, NodeId>> {
+        /// Enough for each view and a modal or two in it.
+        const KEPT: usize = 8;
+        let key = (
+            self.get(self.top(id)).and_then(|node| node.arranged),
+            self.changes(),
+        );
+        let mut kept = self.picks_kept.borrow_mut();
+        if let Some((_, _, picked)) = kept.iter().find(|(at, was, _)| *at == id && *was == key) {
+            return Rc::clone(picked);
+        }
+        let picked = Rc::new(self.placements(id));
+        kept.retain(|(_, (_, changes), _)| *changes == key.1);
+        if kept.len() >= KEPT {
+            kept.remove(0);
+        }
+        kept.push((id, key, Rc::clone(&picked)));
+        picked
     }
 
     /// [`Tree::placements`], and every placement under `id` that shows
