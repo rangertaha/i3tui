@@ -14,7 +14,8 @@ DatePickerWidget::new(DatePicker::new(today), theme)
 ```
 
 `today` is a day number: seconds since the epoch divided by
-`i3tui_tiles::time::DAY`.
+`i3tui_tiles::time::DAY`. The calendar stays in the years 0 to 9999,
+the ones a typed date takes, so a step past 9999-12-31 stays there.
 
 ## Keys
 

@@ -421,6 +421,7 @@ impl<A: App> Overlay<A> for Help {
             .filter(|row| scope.is_none_or(|tab| row.tab == tab))
             .count();
         let look = Look {
+            top: self.listed.map_or(0, |listed| listed.start()),
             title: &title,
             rows: &rows,
             on: self.on,

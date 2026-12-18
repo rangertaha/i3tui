@@ -4,7 +4,8 @@
 
 Checkboxes, a radio group, a toggle, a multi-select list: options, one
 or many chosen (`Pick::One`, `Pick::Many`), drawn as checks, radios or a
-toggle (`Look`).
+toggle (`Look`). In a radio group Space on the chosen option keeps it
+chosen, picking another moves the choice, and `n` leaves none chosen.
 
 ![checkboxes, a radio group and a toggle](../../img/shots/widget-choices.svg)
 

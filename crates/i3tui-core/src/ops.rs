@@ -894,8 +894,12 @@ impl Tree {
         if least < Self::LEAST_SHARE || most / least > Self::MAX_WEIGHT / Self::MIN_WEIGHT {
             return false;
         }
-        // Weights of a mean of one, raised so the smallest is in bounds.
-        let scale = count.max(Self::MIN_WEIGHT / least);
+        // Weights of a mean of one, raised so the smallest is in bounds,
+        // and never so far the largest is past them (it would be cut
+        // back, and the shares with it).
+        let scale = count
+            .max(Self::MIN_WEIGHT / least)
+            .min(Self::MAX_WEIGHT / most);
         for (child, share) in children.iter().zip(shares) {
             self.set_weight(*child, share * scale);
         }
@@ -914,11 +918,16 @@ impl Tree {
     }
 
     /// `fullscreen toggle`: shows the focused pane alone, or everything
-    /// again.
+    /// again. Another pane fullscreen (a popup floats over it with the
+    /// focus) gives way to the focused one, as in i3.
     pub fn fullscreen_toggle(&mut self) {
         let pane = self.focused();
         if let Some(ws) = self.ws_mut(self.current) {
-            ws.fullscreen = if ws.fullscreen.is_some() { None } else { pane };
+            ws.fullscreen = if ws.fullscreen.is_some() && ws.fullscreen == pane {
+                None
+            } else {
+                pane
+            };
         }
     }
 
@@ -965,6 +974,7 @@ impl Tree {
         let root = self.workspace(self.current)?.root;
         let mut todo = vec![root];
         let mut changed = 0;
+        let mut unfolded = Vec::new();
         while let Some(id) = todo.pop() {
             let Some(con) = self.con_mut(id) else {
                 continue;
@@ -981,8 +991,14 @@ impl Tree {
                 con.layout = Layout::TabbedH;
             } else {
                 con.layout = con.last_split.unwrap_or(Layout::SplitH);
+                unfolded.push(id);
             }
             changed += 1;
+        }
+        // As `expand`: the workspace's panes folded into a container of
+        // their own are given back to it, no level left over.
+        for id in unfolded {
+            self.give_way_to_root(id);
         }
         Some(if fold {
             Note::FoldedAll(changed)

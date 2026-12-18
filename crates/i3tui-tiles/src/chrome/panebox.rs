@@ -28,6 +28,9 @@ pub(crate) struct PaneBox {
     text: Input,
     /// The completion `Tab` takes next.
     on: usize,
+    /// The completions' first row in view, kept while the one shown is
+    /// in sight.
+    top: usize,
     /// What `Tab` completed from, so a second `Tab` cycles.
     from: Option<String>,
     /// Where `Up` / `Down` are in the history, as the command line's.
@@ -44,6 +47,7 @@ impl PaneBox {
             pane,
             text: Input::of(typed),
             on: 0,
+            top: 0,
             from: None,
             recall: i3tui_core::line::Recall::default(),
         }
@@ -162,7 +166,7 @@ impl<A: App> Overlay<A> for PaneBox {
                 .from
                 .as_ref()
                 .map(|_| (self.on + found.len() - 1) % found.len());
-            list::draw(&rows, shown, menu, theme, buf);
+            self.top = list::draw(&rows, shown, self.top, menu, theme, buf);
         }
         crate::text::clear(buf, row);
         buf.set_style(row, theme.on_bar());

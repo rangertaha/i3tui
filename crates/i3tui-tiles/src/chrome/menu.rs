@@ -131,6 +131,9 @@ pub(crate) struct Menu {
     finding: Option<Finding>,
     /// Where the items found were drawn: what a click runs.
     listed_found: Option<telescope::Listed>,
+    /// The first item in view at each level, kept while its chosen one
+    /// is in sight.
+    tops: Vec<usize>,
 }
 
 impl Menu {
@@ -242,6 +245,7 @@ impl Menu {
             drawn: Vec::new(),
             finding: None,
             listed_found: None,
+            tops: Vec::new(),
         }
     }
 
@@ -450,7 +454,7 @@ impl Menu {
         theme: &Theme,
         buf: &mut Buffer,
     ) -> Option<Position> {
-        self.listed_found = None;
+        let kept = self.listed_found.take().map_or(0, |listed| listed.start());
         let finding = self.finding.as_ref()?;
         let rows: Vec<Row> = finding
             .found
@@ -483,6 +487,7 @@ impl Menu {
             });
         let total = self.leaves().len();
         let look = Look {
+            top: kept,
             title: "Menu",
             rows: &rows,
             on: finding.on,
@@ -770,7 +775,12 @@ impl Menu {
         // Longer than its room: it scrolls, the chosen item in sight.
         let room = usize::from(inner.height).max(1);
         let chosen = self.open.get(depth).copied().unwrap_or(0);
-        let first = chosen.saturating_sub(room - 1);
+        let kept = self.tops.get(depth).copied().unwrap_or(0);
+        let first = super::list::in_sight(kept, chosen, items.len(), room);
+        if self.tops.len() <= depth {
+            self.tops.resize(depth + 1, 0);
+        }
+        self.tops[depth] = first;
         for (at, item) in items.iter().enumerate().skip(first).take(room) {
             let y = inner.y + cells(at - first);
             let on = self.open.get(depth) == Some(&at);

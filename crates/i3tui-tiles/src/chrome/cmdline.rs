@@ -35,6 +35,8 @@ use crate::theme::Theme;
 pub(crate) struct CmdLine {
     text: Input,
     on: usize,
+    /// The menu's first row in view, kept while `on` is in sight.
+    top: usize,
     /// Tab's completions, as they were when it was first pressed, and the
     /// one in the line: Tab and Shift+Tab step through them.
     wild: Option<(Vec<String>, usize)>,
@@ -460,7 +462,7 @@ impl<A: App> Overlay<A> for CmdLine {
         let menu = Rect::new(x, y, wide, height);
         crate::text::clear(buf, menu);
         buf.set_style(menu, theme.on_bar());
-        list::draw_columns(&rows, Some(self.on), menu, theme, buf);
+        self.top = list::draw_columns(&rows, Some(self.on), self.top, menu, theme, buf);
         crate::text::clear(buf, line);
         buf.set_style(line, theme.plain());
         Some(list::input(":", &self.text, "", line, theme, buf))

@@ -492,7 +492,8 @@ impl Map {
             return;
         }
         let height = usize::from(inner.height);
-        let start = (self.on + 1).saturating_sub(height);
+        let kept = self.listed.map_or(0, |listed| listed.start());
+        let start = super::list::in_sight(kept, self.on, rows.len(), height);
         for (index, row) in rows.iter().enumerate().skip(start).take(height) {
             let y = inner.y + crate::text::cells(index - start);
             let on = index == self.on;

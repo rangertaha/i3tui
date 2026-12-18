@@ -34,7 +34,7 @@ pub(crate) fn key_text(keys: &str) -> String {
     keys.replace("Return", "⏎")
         .replace("Delete", "Del")
         .replace("Escape", "Esc")
-        .replace("Backspace", "⌫")
+        .replace("BackSpace", "⌫")
 }
 
 #[cfg(test)]

@@ -110,6 +110,21 @@ pub fn parse_day(text: &str) -> Result<i64, String> {
     Ok(days_from_civil(year, month, day))
 }
 
+/// The first and last days a day is typed in: 0000-01-01 and 9999-12-31.
+const FIRST_DAY: i64 = days_from_civil(0, 1, 1);
+const LAST_DAY: i64 = days_from_civil(9999, 12, 31);
+
+/// `day` held to the days that can be typed back in.
+const fn in_years(day: i64) -> i64 {
+    if day < FIRST_DAY {
+        FIRST_DAY
+    } else if day > LAST_DAY {
+        LAST_DAY
+    } else {
+        day
+    }
+}
+
 /// `day` moved `months` months, its day of the month kept as far as the
 /// month has it (January 31 and a month: February's last).
 #[must_use]
@@ -185,14 +200,14 @@ impl DatePicker {
         }
     }
 
-    /// The cursor `days` days on.
+    /// The cursor `days` days on, held to the years 0 to 9999.
     pub const fn step_day(&mut self, days: i64) {
-        self.day += days;
+        self.day = in_years(self.day.saturating_add(days));
     }
 
     /// The cursor `months` months on.
     pub fn step_month(&mut self, months: i64) {
-        self.day = add_months(self.day, months);
+        self.day = in_years(add_months(self.day, months));
     }
 
     /// The cursor on today.
@@ -308,14 +323,14 @@ impl RangePicker {
         }
     }
 
-    /// The cursor `days` days on.
+    /// The cursor `days` days on, held to the years 0 to 9999.
     pub const fn step_day(&mut self, days: i64) {
-        self.cursor += days;
+        self.cursor = in_years(self.cursor.saturating_add(days));
     }
 
     /// The cursor `months` months on.
     pub fn step_month(&mut self, months: i64) {
-        self.cursor = add_months(self.cursor, months);
+        self.cursor = in_years(add_months(self.cursor, months));
     }
 
     /// The cursor on today.

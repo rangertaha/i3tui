@@ -4634,6 +4634,9 @@ impl<A: App> Manager<A> {
         {
             self.act("wheel");
             self.tree.set_focus(pane);
+            // Settled as a click on a tab is: what the old pane had
+            // pending goes, and the new focus is saved.
+            self.after();
         }
     }
 
