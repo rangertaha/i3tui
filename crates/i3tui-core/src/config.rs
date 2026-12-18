@@ -241,13 +241,22 @@ impl ModeOptions {
     /// The options as written after a mode's name.
     fn parse(words: &[&str]) -> Result<Self, String> {
         let mut options = Self::default();
-        let mut words = words.iter();
+        let mut words = words.iter().peekable();
         while let Some(word) = words.next() {
             let value = words
                 .next()
                 .ok_or_else(|| format!("{word} takes a value"))?;
             match *word {
-                "--timeout" => options.timeout = Some(duration(value)?),
+                "--timeout" => {
+                    // A time may be written in parts (`1m 30s`), up to the
+                    // next option.
+                    let mut time = (*value).to_owned();
+                    while let Some(part) = words.next_if(|next| !next.starts_with("--")) {
+                        time.push(' ');
+                        time.push_str(part);
+                    }
+                    options.timeout = Some(duration(&time)?);
+                }
                 "--colour" | "--color" => {
                     options.colour = Some(value.parse::<Rgb>()?);
                 }
