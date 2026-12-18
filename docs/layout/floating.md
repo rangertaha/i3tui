@@ -18,6 +18,31 @@ Floating::new()
 
 A floating container takes focus when it opens and gives it back when it closes. `.modal(true)` keeps focus and clicks inside it until it closes.
 
+## Over tiles
+
+A floating pane is drawn over the tiled workspace. The tiles under it keep their layout and don't resize.
+
+![floating over tiles](../img/components/floating-over-tiles.svg)
+
+<!-- svg: floating-over-tiles -->
+```text
+┌─ files ─────────────┐ ┌─ editor ───────────────────────────────────┐
+│ ▮ src/              │ │ 1 fn main() {                              │
+│ ▮ crates/           │ │ 2     let app = App::new();                │
+│ ▮ docs/             │ │ 3     app.module(Tiling::default());       │
+│ ▮ Cargo.toml    ┌─ terminal ───────────────────────────┐           │
+│ ▮ README.md     │ ~/imux $ cargo test                  │           │
+│ ▮ build.rs      │ running 12 tests                     │           │
+│ ▮ lib.rs        │ test result: ok                      │           │
+│ ▮ main.rs       │ ~/imux $ ▏                           │           │
+│ ▮ notes.txt     │                                      │           │
+│ ▮ LICENSE       └──────────────────────────────────────┘           │
+│                     │ │                                            │
+└─────────────────────┘ └────────────────────────────────────────────┘
+```
+
+Here a terminal floats over a `split h` of `files` and `editor`. It has the focus, so its line is green and its name a chip, and its panel is the lighter `tabs` shade. The tiles keep their teal lines, and closing the terminal gives focus back to the pane that had it.
+
 ## Moving
 
 Everything that floats can be moved: Modals, Offcanvas panels, Toasts, the picker, the leader panel, help, and your own `Floating` containers. Grab its title or border with the left mouse button and drag it. While you drag, its border turns Tron cyan and what's behind it dims, so you see where it'll land.

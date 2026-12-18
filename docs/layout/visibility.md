@@ -16,3 +16,46 @@ KeepAlive::new(clock).hidden(collapsed)
 ```
 
 If it had focus, focus goes to its nearest visible sibling, and comes back when it shows again.
+
+## The same screen at two sizes
+
+An editor in the middle, with the three rules above on a sidebar, a details panel and a footer.
+
+`Sm`, 60 columns. The sidebar is hidden, because it shows from `Md`. The details panel shows, because it's for `Xs` and `Sm`. The footer is hidden, because it's for `Lg` only.
+
+![visibility sm](../img/components/visibility-sm.svg)
+
+<!-- svg: visibility-sm -->
+```text
+ M  1  2  3
+┌─ content ───────────────────────┐ ┌─ details ────────────┐
+│ 1 fn main() {                   │ │ name   api           │
+│ 2     let app = App::new();     │ │ host   web-1         │
+│ 3     app.module(Tiling::defaul…│ │ port   8080          │
+│ 4     app.run();▏               │ │ uptime 3d 4h         │
+│ 5 }                             │ │ load   0.42          │
+│ 6                               │ │                      │
+│ 7 fn files() -> Pane {          │ │                      │
+│ 8     Pane::files(".")          │ │                      │
+└─────────────────────────────────┘ └──────────────────────┘
+```
+
+`Lg`, 140 columns. The sidebar is there and the footer shows. The details panel is gone, because `hidden_above(Sm)` hides it from `Md` up. The editor takes the room that's left, and it keeps its focus the whole time.
+
+![visibility lg](../img/components/visibility-lg.svg)
+
+<!-- svg: visibility-lg -->
+```text
+ M  1  2  3
+┌─ sidebar ──────────┐ ┌─ content ─────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▮ src/             │ │ 1 fn main() {                                                                                                     │
+│ ▮ crates/          │ │ 2     let app = App::new();                                                                                       │
+│ ▮ docs/            │ │ 3     app.module(Tiling::default());                                                                              │
+│ ▮ Cargo.toml       │ │ 4     app.run();▏                                                                                                 │
+│ ▮ README.md        │ │ 5 }                                                                                                               │
+│ ▮ build.rs         │ │ 6                                                                                                                 │
+│ ▮ lib.rs           │ │ 7 fn files() -> Pane {                                                                                            │
+│ ▮ main.rs          │ │ 8     Pane::files(".")                                                                                            │
+└────────────────────┘ └───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ footer, shown at Lg only
+```

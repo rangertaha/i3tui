@@ -11,16 +11,127 @@ App::builder()
 
 ## Layouts
 
+Every picture is a screen of one workspace. A pane is a box with its name on the top line. The focused pane's lines are green and its name is a chip. The others are teal, their names muted.
+
+`split h` puts panes side by side. The widths are shared as the panes' weights say, here 1 to 2.
+
+![tiling split h](../img/components/tiling-split-h.svg)
+
+<!-- svg: tiling-split-h -->
 ```text
-split h                    split v                    tabbed                     stacked
-┌─────────┬─────────┐      ┌───────────────────┐      ┌ one ┬ two ┬ three ─────┐ ┌ one ───────────────┐
-│ one     │ two     │      │ one               │      │ one                    │ ├ two ───────────────┤
-│         │         │      ├───────────────────┤      │                        │ │ two                │
-│         │         │      │ two               │      │                        │ ├ three ─────────────┤
-└─────────┴─────────┘      └───────────────────┘      └────────────────────────┘ └────────────────────┘
+┌─ files ─────────────┐ ┌─ editor ───────────────────────────────────┐
+│ ▮ src/              │ │ 1 fn main() {                              │
+│ ▮ crates/           │ │ 2     let app = App::new();                │
+│ ▮ docs/             │ │ 3     app.module(Tiling::default());       │
+│ ▮ Cargo.toml        │ │ 4     app.run();▏                          │
+│ ▮ README.md         │ │ 5 }                                        │
+│ ▮ build.rs          │ │ 6                                          │
+│ ▮ lib.rs            │ │ 7 fn files() -> Pane {                     │
+│ ▮ main.rs           │ │ 8     Pane::files(".")                     │
+└─────────────────────┘ └────────────────────────────────────────────┘
 ```
 
-Plus `carousel` (the focused pane in front, its neighbours behind) and `floating`.
+`split v` puts them one above the other. Here the heights are 3 to 2.
+
+![tiling split v](../img/components/tiling-split-v.svg)
+
+<!-- svg: tiling-split-v -->
+```text
+┌─ editor ───────────────────────────────────────────────────────────┐
+│ 1 fn main() {                                                      │
+│ 2     let app = App::new();                                        │
+│ 3     app.module(Tiling::default());                               │
+│ 4     app.run();▏                                                  │
+│ 5 }                                                                │
+│ 6                                                                  │
+└────────────────────────────────────────────────────────────────────┘
+┌─ logs ─────────────────────────────────────────────────────────────┐
+│ 12:00:01 INFO  server up                                           │
+│ 12:00:02 INFO  listening :8080                                     │
+│ 12:00:05 WARN  cache cold                                          │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+`tabbed` shows one pane at a time with a tab for each. The tab strip is a shaded band, the active tab a chip.
+
+![tiling tabbed](../img/components/tiling-tabbed.svg)
+
+<!-- svg: tiling-tabbed -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│  files   logs   stats                                              │
+│ 12:00:01 INFO  server up                                           │
+│▌12:00:02 INFO  listening :8080                                     │
+│ 12:00:05 WARN  cache cold                                          │
+│ 12:00:09 INFO  GET /api 200                                        │
+│ 12:00:11 ERROR db timeout                                          │
+│ 12:00:12 INFO  retry ok                                            │
+│ 12:00:14 INFO  GET /web 200                                        │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+`stacked` is like tabbed, but each pane gets a title row of its own, one under the other, and the pane in front is under them.
+
+![tiling stacked](../img/components/tiling-stacked.svg)
+
+<!-- svg: tiling-stacked -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│ files                                                              │
+│ logs                                                               │
+│ stats                                                              │
+│ 12:00:01 INFO  server up                                           │
+│▌12:00:02 INFO  listening :8080                                     │
+│ 12:00:05 WARN  cache cold                                          │
+│ 12:00:09 INFO  GET /api 200                                        │
+│ 12:00:11 ERROR db timeout                                          │
+│ 12:00:12 INFO  retry ok                                            │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+`carousel` shows the focused pane in front, with its neighbours behind it on each side. Moving focus turns the carousel.
+
+![tiling carousel](../img/components/tiling-carousel.svg)
+
+<!-- svg: tiling-carousel -->
+```text
+               ┌─ logs ───────────────────────────────┐
+┌─ files ────┐ │ 12:00:01 INFO  server up             │ ┌─ stats ────┐
+│ ▮ src/     │ │▌12:00:02 INFO  listening :8080       │ │ cpu ▂▃▅▇▅▃…│
+│ ▮ crates/  │ │ 12:00:05 WARN  cache cold            │ │ mem ▃▃▄▄▅▅…│
+│ ▮ docs/    │ │ 12:00:09 INFO  GET /api 200          │ │ net ▁▁▂▅▂▁…│
+│ ▮ Cargo.to…│ │ 12:00:11 ERROR db timeout            │ │ disk ▃▃▃▃▃…│
+│ ▮ README.md│ │ 12:00:12 INFO  retry ok              │ │            │
+│ ▮ build.rs │ │ 12:00:14 INFO  GET /web 200          │ │            │
+│ ▮ lib.rs   │ │ 12:00:15 INFO  GET /api 200          │ │            │
+└────────────┘ │                                      │ └────────────┘
+               └──────────────────────────────────────┘
+```
+
+`floating` panes sit over the tiles. The tiles underneath keep their layout, and the floating pane can be dragged. See [Floating](floating.md).
+
+![A floating terminal over two tiled panes](../img/components/floating-over-tiles.svg)
+
+A split can hold another split. Here the right half of a `split h` is a `split v`, made by focusing the right pane and running `split v`.
+
+![tiling nested](../img/components/tiling-nested.svg)
+
+<!-- svg: tiling-nested -->
+```text
+┌─ files ─────────────┐ ┌─ editor ───────────────────────────────────┐
+│ ▮ src/              │ │ 1 fn main() {                              │
+│ ▮ crates/           │ │ 2     let app = App::new();                │
+│ ▮ docs/             │ │ 3     app.module(Tiling::default());       │
+│ ▮ Cargo.toml        │ │ 4     app.run();▏                          │
+│ ▮ README.md         │ │ 5 }                                        │
+│ ▮ build.rs          │ │ 6                                          │
+│ ▮ lib.rs            │ └────────────────────────────────────────────┘
+│ ▮ main.rs           │ ┌─ logs ─────────────────────────────────────┐
+│ ▮ notes.txt         │ │ 12:00:01 INFO  server up                   │
+│ ▮ LICENSE           │ │ 12:00:02 INFO  listening :8080             │
+│                     │ │ 12:00:05 WARN  cache cold                  │
+└─────────────────────┘ └────────────────────────────────────────────┘
+```
 
 ```rust
 Split::h().child(files()).child(Stacked::new().child(logs()).child(stats()))
