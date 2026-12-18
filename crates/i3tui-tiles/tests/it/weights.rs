@@ -269,3 +269,27 @@ fn rank_keys_walk_the_panes_by_use_and_the_ranking_holds_while_walking() {
         "commands counted"
     );
 }
+
+/// A pane and a place showing it in one container weigh once there, as
+/// they do on the workspace.
+#[test]
+fn a_container_weighs_a_pane_and_its_place_once() {
+    let mut m = crate::support::manager();
+    for line in ["open", "open", "yank", "put"] {
+        m.command(line)
+            .unwrap_or_else(|err| panic!("{line}: {err}"));
+    }
+    let two = pane(&m, 2);
+    m.notify(
+        i3tui_tiles::Level::Warn,
+        None,
+        "disk 90%",
+        Some(two),
+        "test",
+    );
+    let Some(root) = m.tree().workspace(1).map(|ws| ws.root) else {
+        panic!("workspace 1");
+    };
+    assert_eq!(m.workspace_danger(1), 1);
+    assert_eq!(m.node_danger(root), m.workspace_danger(1));
+}
