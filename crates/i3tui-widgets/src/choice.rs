@@ -7,7 +7,8 @@
 //! option. [`ChoicesView`] draws them, each its mark ([`Look`]: `[x]`,
 //! `(•)`, or a switch `━●`) and its label, the cursor's reversed when
 //! focused. [`ChoicesWidget`] is a pane's part with its keys: `j` / `k`
-//! move, Space chooses, `a` chooses all (many), `n` none.
+//! move, Space chooses, `a` chooses all (many), `n` none. Space on a
+//! radio that's chosen keeps it, only `n` leaves a radio group empty.
 //!
 //! ```
 //! use i3tui_widgets::choice::{Choices, Pick};
@@ -130,8 +131,8 @@ impl Choices {
         self.cursor = self.cursor.saturating_add_signed(by).min(last);
     }
 
-    /// Space: the cursor's option chosen or not (one of [`Pick::One`]:
-    /// chosen, the others not).
+    /// Space: the cursor's option chosen or not. In a [`Pick::One`] it's
+    /// chosen and the others not, and a chosen one stays chosen.
     pub fn toggle(&mut self) {
         let at = self.cursor;
         if at >= self.options.len() {
@@ -140,9 +141,8 @@ impl Choices {
         match self.pick {
             Pick::Many => self.chosen[at] = !self.chosen[at],
             Pick::One => {
-                let on = !self.chosen[at];
                 self.chosen.iter_mut().for_each(|chosen| *chosen = false);
-                self.chosen[at] = on;
+                self.chosen[at] = true;
             }
         }
     }
