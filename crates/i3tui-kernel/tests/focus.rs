@@ -987,3 +987,98 @@ fn focus_that_came_back_goes_back_where_it_was_when_it_hides_again() {
         Some("root/comes_and_goes/Stack/Text#a")
     );
 }
+
+thread_local! {
+    static MODE: Cell<Option<State<u8>>> = const { Cell::new(None) };
+}
+
+fn mode() -> State<u8> {
+    MODE.with(Cell::get).unwrap_or_else(|| panic!("rendered"))
+}
+
+/// Two modals in a Stack, both over the whole area. `over` is the later
+/// child, so it's drawn on top. It opens first (mode 1), `under` opens
+/// second (mode 2). At mode 3 `over` closes.
+fn two_modals(cx: &mut Cx, _: &()) -> Element {
+    let m = cx.use_state(|| 0u8);
+    MODE.with(|s| s.set(Some(m)));
+    let mut stack = Stack::new().child(item("base"));
+    if m.get() >= 2 {
+        stack = stack.child(logs_keys("under", '\0', item("u").modal(true)));
+    }
+    if m.get() == 1 || m.get() == 2 {
+        stack = stack.child(logs_keys("over", '\0', item("o").modal(true)));
+    }
+    stack.into()
+}
+
+#[test]
+fn keys_go_to_the_modal_drawn_on_top() {
+    take_log();
+    let mut t = TestApp::new(component(two_modals, ())).size(1, 1);
+    mode().set(1);
+    t.frame();
+    assert_eq!(focused(&t), "root/two_modals/Stack/Text#o");
+    mode().set(2);
+    t.frame();
+    // `over` is still drawn over `under`.
+    assert_eq!(t.screen(), "o");
+    assert_eq!(focused(&t), "root/two_modals/Stack/Text#o");
+    t.press(KeyCode::Char('x'));
+    assert_eq!(take_log(), ["over:x"]);
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), "root/two_modals/Stack/Text#o");
+}
+
+#[test]
+fn a_click_on_the_modal_drawn_on_top_is_heard() {
+    let mut t = TestApp::new(component(two_modals, ())).size(1, 1);
+    mode().set(1);
+    t.frame();
+    mode().set(2);
+    t.frame();
+    assert_eq!(t.screen(), "o");
+    t.click(0, 0);
+    assert_eq!(focused(&t), "root/two_modals/Stack/Text#o");
+}
+
+#[test]
+fn closing_the_modal_on_top_gives_focus_to_the_one_below() {
+    let mut t = TestApp::new(component(two_modals, ())).size(1, 1);
+    mode().set(1);
+    t.frame();
+    mode().set(2);
+    t.frame();
+    // `over` closes, `under` stays open, so focus can't go back to
+    // `base` behind it.
+    mode().set(3);
+    t.frame();
+    assert_eq!(focused(&t), "root/two_modals/Stack/Text#u");
+}
+
+/// `outer` holds `a1` and the modal `inner`. `inner` opens at mode 1,
+/// `outer` turns modal too at mode 2.
+fn inner_first(cx: &mut Cx, _: &()) -> Element {
+    let m = cx.use_state(|| 0u8);
+    MODE.with(|s| s.set(Some(m)));
+    let inner = rows([item("b1")])
+        .key("inner")
+        .modal(true)
+        .hidden(m.get() == 0);
+    rows([item("a1"), inner]).key("outer").modal(m.get() >= 2)
+}
+
+#[test]
+fn an_open_modal_keeps_focus_when_a_modal_round_it_opens() {
+    let mut t = TestApp::new(component(inner_first, ())).size(4, 2);
+    mode().set(1);
+    t.frame();
+    let b1 = "root/inner_first/Stack#outer/Stack#inner/Text#b1";
+    assert_eq!(focused(&t), b1);
+    mode().set(2);
+    t.frame();
+    // `inner` is still open and shown, so focus stays in it.
+    assert_eq!(focused(&t), b1);
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), b1);
+}
