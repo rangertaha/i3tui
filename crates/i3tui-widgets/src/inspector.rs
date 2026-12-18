@@ -32,6 +32,8 @@ use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
 use serde_json::Value;
 
+use crate::selection::{Selection, Viewport};
+
 /// A part of a path: an object's key or an array's index.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Step {
@@ -59,9 +61,12 @@ pub struct Shown {
 pub struct Inspector {
     value: Value,
     open: HashSet<Vec<Step>>,
-    cursor: usize,
-    /// The line drawn first: kept until the cursor leaves the view.
-    top: usize,
+    /// The cursor's line, by its path: found again as containers open
+    /// and close above it.
+    cursor: Selection<Vec<Step>>,
+    /// The line drawn first, by its path: kept until the cursor leaves
+    /// the view.
+    top: Viewport<Vec<Step>>,
 }
 
 /// `path` as text: `a.b[2].c`, a key that is not a plain name quoted in
@@ -105,8 +110,8 @@ impl Inspector {
         Self {
             value,
             open: HashSet::from([Vec::new()]),
-            cursor: 0,
-            top: 0,
+            cursor: Selection::new(),
+            top: Viewport::new(),
         }
     }
 
@@ -131,8 +136,27 @@ impl Inspector {
     /// The line drawn first in a view of `rows` rows, the cursor kept in
     /// it: the top moves only when the cursor would leave the view.
     pub fn keep_in_sight(&mut self, rows: usize) -> usize {
-        self.top = crate::list::in_sight(self.top, self.cursor, self.shown().len(), rows);
-        self.top
+        let lines = self.shown();
+        let cursor = Some(self.cursor.index());
+        self.top.follow(cursor, lines.len(), rows, |at| {
+            lines.get(at).map(|line| &line.path)
+        })
+    }
+
+    /// The cursor and the top found again by path after containers
+    /// opened or closed.
+    fn refind(&mut self) {
+        let lines = self.shown();
+        let path = |at: usize| lines.get(at).map(|line| &line.path);
+        self.cursor.resolve(lines.len(), path);
+        self.top.resolve(lines.len(), path);
+    }
+
+    /// The cursor on line `at`, held to the last.
+    fn select(&mut self, at: usize) {
+        let lines = self.shown();
+        self.cursor
+            .select(at, lines.len(), |at| lines.get(at).map(|line| &line.path));
     }
 
     /// The lines showing: each open container's members under it.
@@ -190,14 +214,14 @@ impl Inspector {
     /// The cursor's line.
     #[must_use]
     pub const fn cursor(&self) -> usize {
-        self.cursor
+        self.cursor.index()
     }
 
     /// The cursor's path.
     #[must_use]
     pub fn path(&self) -> Vec<Step> {
         self.shown()
-            .get(self.cursor)
+            .get(self.cursor.index())
             .map(|line| line.path.clone())
             .unwrap_or_default()
     }
@@ -222,27 +246,21 @@ impl Inspector {
 
     /// Moves the cursor `by` lines, held at the ends.
     pub fn step(&mut self, by: isize) {
-        let count = self.shown().len();
-        self.cursor = self
-            .cursor
-            .saturating_add_signed(by)
-            .min(count.saturating_sub(1));
+        self.select(self.cursor.index().saturating_add_signed(by));
     }
 
     /// The first line, or the last.
     pub fn to_end(&mut self, first: bool) {
-        self.cursor = if first {
-            0
-        } else {
-            self.shown().len().saturating_sub(1)
-        };
+        self.select(if first { 0 } else { usize::MAX });
     }
 
     /// `l`: the cursor's container opened. Whether it was closed.
     pub fn open(&mut self) -> bool {
         let path = self.path();
         let container = matches!(self.at(&path), Some(Value::Object(_) | Value::Array(_)));
-        container && self.open.insert(path)
+        let opened = container && self.open.insert(path);
+        self.refind();
+        opened
     }
 
     /// `h`: the cursor's container closed; closed (or a scalar), the
@@ -250,19 +268,19 @@ impl Inspector {
     pub fn close(&mut self) {
         let path = self.path();
         if self.open.remove(&path) {
+            self.refind();
             return;
         }
         if let Some((_, parent)) = path.split_last() {
             let lines = self.shown();
             if let Some(at) = lines.iter().position(|line| line.path == parent) {
-                self.cursor = at;
+                self.select(at);
             }
         }
     }
 
     /// `zR`: every container open.
     pub fn open_all(&mut self) {
-        let on = self.path();
         let mut stack = vec![(Vec::new(), &self.value)];
         while let Some((path, value)) = stack.pop() {
             match value {
@@ -284,10 +302,7 @@ impl Inspector {
             }
             self.open.insert(path);
         }
-        // Lines came above the cursor's: found again by its path.
-        if let Some(at) = self.shown().iter().position(|line| line.path == on) {
-            self.cursor = at;
-        }
+        self.refind();
     }
 
     /// `zM`: every container closed but the root, the cursor on its top
@@ -295,11 +310,13 @@ impl Inspector {
     pub fn close_all(&mut self) {
         let top = self.path().into_iter().next();
         self.open.retain(Vec::is_empty);
-        self.cursor = self
+        let at = self
             .shown()
             .iter()
             .position(|line| line.path.first() == top.as_ref() && line.depth <= 1)
             .unwrap_or(0);
+        self.select(at);
+        self.refind();
     }
 }
 
@@ -349,9 +366,9 @@ impl Widget for InspectorView<'_> {
             return;
         }
         let lines = self.inspector.shown();
-        let cursor = self.inspector.cursor;
+        let cursor = self.inspector.cursor();
         let rows = usize::from(area.height);
-        let top = crate::list::in_sight(self.inspector.top, cursor, lines.len(), rows);
+        let top = crate::selection::in_sight(self.inspector.top.top(), cursor, lines.len(), rows);
         let width = usize::from(area.width);
         let ascii = self.theme.glyphs.cursor.is_ascii();
         for (y, (at, line)) in (area.y..area.bottom()).zip(lines.iter().enumerate().skip(top)) {

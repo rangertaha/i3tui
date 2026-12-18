@@ -31,6 +31,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use serde_json::Value;
 
+use crate::selection::Selection;
 use crate::table::colours;
 use crate::table::model::Tone;
 
@@ -79,8 +80,9 @@ pub struct CandleChart {
     last: Option<f64>,
     decimals: Option<usize>,
     red_up: bool,
-    /// The candle under the crosshair; none: following the newest.
-    cursor: Option<usize>,
+    /// The candle under the crosshair, by its time; none: following the
+    /// newest.
+    cursor: Option<Selection<String>>,
     /// Cells from one candle to the next: 1 to 3.
     step: u16,
     events: Vec<Event>,
@@ -179,9 +181,39 @@ impl CandleChart {
     /// The candle under the crosshair, else the newest.
     #[must_use]
     pub fn shown(&self) -> Option<&Candle> {
-        self.cursor
+        self.at()
             .and_then(|at| self.candles.get(at))
             .or_else(|| self.candles.back())
+    }
+
+    /// The crosshair's candle's place; none: following the newest.
+    fn at(&self) -> Option<usize> {
+        self.cursor.as_ref().map(Selection::index)
+    }
+
+    /// The crosshair on candle `at`; none: following the newest.
+    fn set_at(&mut self, at: Option<usize>) {
+        let Some(at) = at else {
+            self.cursor = None;
+            return;
+        };
+        let candles = &self.candles;
+        self.cursor
+            .get_or_insert_with(Selection::new)
+            .select(at, candles.len(), |at| candles.get(at).map(|c| &c.time));
+    }
+
+    /// The crosshair found again on its candle by its time after candles
+    /// came or went; its candle gone, it follows the newest.
+    fn refind(&mut self) {
+        let candles = &self.candles;
+        if let Some(on) = &mut self.cursor
+            && on
+                .refind(|time| candles.iter().position(|c| c.time == *time))
+                .is_none()
+        {
+            self.cursor = None;
+        }
     }
 
     /// Takes one message from its source.
@@ -212,15 +244,7 @@ impl CandleChart {
             self.cursor = None;
         }
         if let Some(all) = all {
-            // The crosshair stays on its candle, found again by its time;
-            // gone, it follows the newest.
-            let on = self
-                .cursor
-                .and_then(|at| self.candles.get(at))
-                .map(|candle| candle.time.clone());
             self.candles = all.into_iter().collect();
-            self.cursor =
-                on.and_then(|time| self.candles.iter().position(|candle| candle.time == time));
             self.trim();
         }
         if let Some(one) = one {
@@ -232,6 +256,7 @@ impl CandleChart {
                 }
             }
         }
+        self.refind();
         if let Some(last) = object.get("last") {
             self.last = number(last);
         }
@@ -244,12 +269,10 @@ impl CandleChart {
         Ok(())
     }
 
-    /// The oldest dropped past [`MOST_CANDLES`], the crosshair kept on
-    /// its candle.
+    /// The oldest dropped past [`MOST_CANDLES`].
     fn trim(&mut self) {
         while self.candles.len() > MOST_CANDLES {
             self.candles.pop_front();
-            self.cursor = self.cursor.and_then(|at| at.checked_sub(1));
         }
     }
 
@@ -276,12 +299,12 @@ impl CandleChart {
         }
         let len = self.candles.len();
         let newest = len.saturating_sub(1);
-        let at = self.cursor.unwrap_or(newest);
+        let at = self.at().unwrap_or(newest);
         match chord.key {
-            Key::Char('h') | Key::Left => self.cursor = (len > 0).then(|| at.saturating_sub(1)),
+            Key::Char('h') | Key::Left => self.set_at((len > 0).then(|| at.saturating_sub(1))),
             // Onto the newest: following it again.
-            Key::Char('l') | Key::Right => self.cursor = (at + 1 < newest).then_some(at + 1),
-            Key::Char('g') | Key::Home => self.cursor = (len > 0).then_some(0),
+            Key::Char('l') | Key::Right => self.set_at((at + 1 < newest).then_some(at + 1)),
+            Key::Char('g') | Key::Home => self.set_at((len > 0).then_some(0)),
             Key::Char('G') | Key::End | Key::Esc => self.cursor = None,
             Key::Char('+' | '=') => self.step = self.step.saturating_sub(1).max(1),
             Key::Char('-') => self.step = (self.step + 1).min(3),
@@ -385,7 +408,7 @@ impl CandleChart {
             self.draw_last(&frame, last, up, buf);
         }
         let most_volume = sight.iter().map(|c| c.volume).fold(0.0, f64::max);
-        let crosshair = self.cursor.map(|at| at - start);
+        let crosshair = self.at().map(|at| at - start);
         for (n, candle) in sight.iter().enumerate() {
             let x = frame.plot.x + u16::try_from(n).unwrap_or(0) * self.step;
             if x >= frame.plot.right() {
@@ -425,7 +448,7 @@ impl CandleChart {
         };
         let fits = usize::from(plot.width / self.step).max(1);
         let len = self.candles.len();
-        let end = self.cursor.map_or(len, |at| (at + 1).max(fits.min(len)));
+        let end = self.at().map_or(len, |at| (at + 1).max(fits.min(len)));
         let start = end.saturating_sub(fits);
         let (mut low, mut high) = self
             .candles

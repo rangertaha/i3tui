@@ -31,6 +31,8 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 use ratatui::widgets::Widget;
 
+use crate::selection::{Selection, Viewport};
+
 /// How many lines a log holds at most by default.
 pub const MILLION: usize = 1_000_000;
 
@@ -126,10 +128,11 @@ pub struct Log {
     filter: String,
     /// The kept lines' numbers, in order.
     kept: VecDeque<u64>,
-    /// The cursor, among the kept.
-    cursor: usize,
-    /// The kept line drawn first: kept until the cursor leaves the view.
-    top: usize,
+    /// The cursor's line, by its number.
+    cursor: Selection<u64>,
+    /// The kept line drawn first, by its number: kept until the cursor
+    /// leaves the view.
+    top: Viewport<u64>,
     follow: bool,
     next: u64,
 }
@@ -144,8 +147,8 @@ impl Log {
             levels: u8::MAX,
             filter: String::new(),
             kept: VecDeque::new(),
-            cursor: 0,
-            top: 0,
+            cursor: Selection::new(),
+            top: Viewport::new(),
             follow: true,
             next: 1,
         }
@@ -176,12 +179,26 @@ impl Log {
             && self.kept.front() == Some(&gone.number)
         {
             self.kept.pop_front();
-            self.cursor = self.cursor.saturating_sub(1);
-            self.top = self.top.saturating_sub(1);
         }
+        self.refind();
+    }
+
+    /// The cursor and the top found again by line number after the kept
+    /// lines changed: a line gone leaves them on the nearest kept before
+    /// it. Following, the cursor is on the last.
+    fn refind(&mut self) {
+        let (kept, len) = (&self.kept, self.kept.len());
+        let key_at = |at: usize| kept.get(at);
+        let find = |number: &u64| {
+            kept.binary_search(number)
+                .map_err(|after| after.saturating_sub(1))
+        };
         if self.follow {
-            self.cursor = self.kept.len().saturating_sub(1);
+            self.cursor.select(usize::MAX, len, key_at);
+        } else {
+            self.cursor.resolve_by(len, find, key_at);
         }
+        self.top.resolve_by(len, find, key_at);
     }
 
     /// Adds `text`, its level read from its first words.
@@ -218,7 +235,7 @@ impl Log {
     /// The cursor, among the kept.
     #[must_use]
     pub const fn cursor(&self) -> usize {
-        self.cursor
+        self.cursor.index()
     }
 
     /// Whether it follows the end.
@@ -242,22 +259,13 @@ impl Log {
     /// The kept lines made again, the cursor kept on its line or the
     /// nearest before.
     fn refilter(&mut self) {
-        let on = self.kept.get(self.cursor).copied();
         self.kept = self
             .lines
             .iter()
             .filter(|line| self.keeps(line))
             .map(|line| line.number)
             .collect();
-        self.cursor = if self.follow {
-            self.kept.len().saturating_sub(1)
-        } else {
-            on.map_or(0, |on| {
-                self.kept
-                    .partition_point(|number| *number <= on)
-                    .saturating_sub(1)
-            })
-        };
+        self.refind();
     }
 
     /// Shows `level`, or hides it.
@@ -277,20 +285,20 @@ impl Log {
         if by < 0 {
             self.follow = false;
         }
-        self.cursor = self
-            .cursor
-            .saturating_add_signed(by)
-            .min(self.kept.len().saturating_sub(1));
+        let at = self.cursor.index().saturating_add_signed(by);
+        self.select(at);
+    }
+
+    /// The cursor on the `at`th kept line, held to the last.
+    fn select(&mut self, at: usize) {
+        let kept = &self.kept;
+        self.cursor.select(at, kept.len(), |at| kept.get(at));
     }
 
     /// The first line (not following), or the last (following).
     pub fn to_end(&mut self, last: bool) {
         self.follow = last;
-        self.cursor = if last {
-            self.kept.len().saturating_sub(1)
-        } else {
-            0
-        };
+        self.select(if last { usize::MAX } else { 0 });
     }
 
     /// The kept line drawn first in a view of `rows` rows, the cursor
@@ -298,15 +306,16 @@ impl Log {
     /// view, and a log following its tail keeps its last line at the
     /// bottom.
     pub fn keep_in_sight(&mut self, rows: usize) -> usize {
-        self.top = crate::list::in_sight(self.top, self.cursor, self.kept.len(), rows);
-        self.top
+        let kept = &self.kept;
+        let cursor = Some(self.cursor.index());
+        self.top.follow(cursor, kept.len(), rows, |at| kept.get(at))
     }
 
     /// Follows the end, or not.
     pub fn set_follow(&mut self, follow: bool) {
         self.follow = follow;
         if follow {
-            self.cursor = self.kept.len().saturating_sub(1);
+            self.select(usize::MAX);
         }
     }
 }
@@ -363,13 +372,14 @@ impl Widget for LogView<'_> {
         }
         let rows = usize::from(area.height);
         let log = self.log;
-        let top = crate::list::in_sight(log.top, log.cursor, log.kept(), rows);
+        let cursor = log.cursor();
+        let top = crate::selection::in_sight(log.top.top(), cursor, log.kept(), rows);
         let width = usize::from(area.width);
         for (y, at) in (area.y..area.bottom()).zip(top..log.kept()) {
             let Some(line) = log.kept_line(at) else {
                 break;
             };
-            let on = self.focused && at == log.cursor;
+            let on = self.focused && at == cursor;
             let base = if on {
                 self.theme.plain().add_modifier(Modifier::REVERSED)
             } else {

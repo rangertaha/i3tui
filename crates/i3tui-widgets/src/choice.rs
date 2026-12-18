@@ -211,7 +211,7 @@ impl<'a> ChoicesView<'a> {
     /// far as keeps the cursor in sight.
     #[must_use]
     pub fn top_of(&self, rows: usize) -> usize {
-        crate::list::in_sight(
+        crate::selection::in_sight(
             self.top,
             self.choices.cursor,
             self.choices.options.len(),

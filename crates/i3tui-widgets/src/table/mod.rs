@@ -46,6 +46,7 @@ use serde_json::Value as Json;
 
 use crate::form::{Field, Form};
 use crate::input::{DateInput, Input, Value};
+use crate::selection::{Selection, Viewport};
 pub use model::Model;
 use model::{Action, FieldKind, FieldSpec, Row};
 
@@ -155,8 +156,8 @@ enum Popup {
     None,
     /// A row's actions, the one on.
     Actions { row: String, on: usize },
-    /// The menu, its tab and the line on.
-    Menu { tab: Tab, on: usize },
+    /// The menu at its tab; the line on is the tab's in [`Lines`].
+    Menu { tab: Tab },
     /// An action's form, for a row.
     Form {
         action: char,
@@ -187,14 +188,35 @@ struct Drawn {
     tabs: Vec<(Tab, u16, u16)>,
 }
 
+/// The line on in each of the menu's tabs, by what the line is: a
+/// source's name, a column's key, an alert's id.
+#[derive(Debug, Default)]
+struct Lines {
+    input: Selection<String>,
+    columns: Selection<String>,
+    /// Counted from the newest alert.
+    alerts: Selection<u64>,
+}
+
 /// A table, worked and drawn.
 #[derive(Debug)]
 pub struct Table {
     model: Model,
     theme: Theme,
-    cursor: Cursor,
-    /// The first row in sight.
-    top: usize,
+    /// The cursor's column, among those shown.
+    col: usize,
+    /// The cursor's row, by key, found again wherever rows sent or a
+    /// sort put it.
+    row: Selection<String>,
+    /// Whether the cursor is on the headings, not its row.
+    headings: bool,
+    /// The first row in sight, by key.
+    top: Viewport<String>,
+    /// The model's [`Model::moves`] when the row and the top were last
+    /// found.
+    seen: u64,
+    /// The menu's lines on.
+    lines: Lines,
     popup: Popup,
     drawn: Drawn,
     /// What fills it, for the Input tab: the holder's lines.
@@ -229,8 +251,12 @@ impl Table {
         Self {
             model: Model::default(),
             theme,
-            cursor: Cursor::default(),
-            top: 0,
+            col: 0,
+            row: Selection::new(),
+            headings: true,
+            top: Viewport::new(),
+            seen: 0,
+            lines: Lines::default(),
             popup: Popup::None,
             drawn: Drawn::default(),
             input: Vec::new(),
@@ -325,10 +351,80 @@ impl Table {
         &mut self.model
     }
 
-    /// Where the cursor is.
+    /// Where the cursor is, as the model was when last drawn or worked.
     #[must_use]
-    pub const fn cursor(&self) -> Cursor {
-        self.cursor
+    pub fn cursor(&self) -> Cursor {
+        Cursor {
+            row: self.cursor_row(),
+            col: self.col,
+        }
+    }
+
+    /// The cursor's row as sorted; none on the headings.
+    pub(super) fn cursor_row(&self) -> Option<usize> {
+        (!self.headings && !self.model.is_empty()).then(|| self.row.index())
+    }
+
+    /// The cursor on row `row` as sorted, held to the last; none: on the
+    /// headings.
+    fn set_row(&mut self, row: Option<usize>) {
+        let Some(at) = row else {
+            self.headings = true;
+            return;
+        };
+        self.headings = false;
+        self.model.resort();
+        let model = &self.model;
+        self.row.select(at, model.len(), |n| model.sorted_key(n));
+    }
+
+    /// The cursor's row, the top and the menu's lines found again by key
+    /// after the model changed: rows sent or gone, a sort, a change
+    /// through [`Self::model_mut`]. A row gone leaves the cursor at its
+    /// place, on the row there.
+    pub(super) fn refind(&mut self) {
+        let moves = self.model.moves();
+        if moves != self.seen {
+            self.seen = moves;
+            self.model.resort();
+            let model = &self.model;
+            let len = model.len();
+            let find = |key: &String| model.sorted_place(key);
+            let key_at = |n: usize| model.sorted_key(n);
+            self.row.resolve_found(len, find, key_at);
+            self.top.resolve_found(len, find, key_at);
+        }
+        let sources = &self.sources;
+        self.lines.input.resolve(sources.len(), |at| {
+            sources.get(at).map(|source| &source.name)
+        });
+        let order = self.model.order();
+        self.lines.columns.resolve(order.len(), |at| order.get(at));
+        // Newest first: line `n` is the alert `n` from the end. An empty
+        // tab highlights none, so the first alert to come is lit.
+        let alerts = &self.model.alerts;
+        if alerts.is_empty() {
+            self.lines.alerts.clear();
+        } else {
+            let last = alerts.len() - 1;
+            self.lines.alerts.resolve_by(
+                alerts.len(),
+                |id| match alerts.binary_search_by_key(id, |alert| alert.id) {
+                    Ok(at) => Ok(last - at),
+                    Err(at) => Err(last - at.min(last)),
+                },
+                |line| alerts.get(last.checked_sub(line)?).map(|alert| &alert.id),
+            );
+        }
+    }
+
+    /// The line on in the menu's tab `tab`.
+    pub(super) fn menu_line(&self, tab: Tab) -> usize {
+        match tab {
+            Tab::Input => self.lines.input.index(),
+            Tab::Columns => self.lines.columns.index(),
+            Tab::Alerts => self.lines.alerts.index(),
+        }
     }
 
     /// What the Input tab says: the holder's lines (where its source
@@ -340,14 +436,8 @@ impl Table {
     /// What writes its lines, listed on the Input tab (Enter focuses
     /// one's pane, `e` edits its script: [`Event::Source`]).
     pub fn set_sources(&mut self, sources: Vec<Source>) {
-        if let Popup::Menu {
-            tab: Tab::Input,
-            on,
-        } = &mut self.popup
-        {
-            *on = (*on).min(sources.len().saturating_sub(1));
-        }
         self.sources = sources;
+        self.refind();
     }
 
     /// Its sources, as last set.
@@ -363,37 +453,19 @@ impl Table {
     ///
     /// Why the message does not read ([`Model::apply`]).
     pub fn apply(&mut self, message: &Json, now: &str) -> Result<(), String> {
-        let taken = self.model.alerts_taken();
-        let had_alerts = !self.model.alerts.is_empty();
-        let applied = self.keeping_row(|table| {
-            let applied = table.model.apply(message, now);
-            let ticks = table.model.take_ticks();
-            table.flash(ticks);
-            applied
-        });
-        // The Alerts tab counts its lines from the newest, so the line
-        // highlighted moves down as alerts come in to stay on its alert.
-        // With none there before, none was highlighted: the newest is.
-        let came = usize::try_from(self.model.alerts_taken() - taken).unwrap_or(usize::MAX);
-        let last = self.model.alerts.len().saturating_sub(1);
-        if let Popup::Menu {
-            tab: Tab::Alerts,
-            on,
-        } = &mut self.popup
-        {
-            *on = if had_alerts {
-                on.saturating_add(came).min(last)
-            } else {
-                0
-            };
-        }
+        let applied = self.model.apply(message, now);
+        let ticks = self.model.take_ticks();
+        self.flash(ticks);
+        self.refind();
+        self.clamp();
         applied
     }
 
     /// Sorts by column `key` as `s` on it does (up, down, then as sent),
     /// the cursor kept on its row wherever the sort puts it.
     pub fn step_sort(&mut self, key: &str) {
-        self.keeping_row(|table| table.model.step_sort(key));
+        self.model.step_sort(key);
+        self.refind();
     }
 
     /// Hides column `key`, or shows it again, the cursor kept on a
@@ -401,23 +473,6 @@ impl Table {
     pub fn toggle_hidden(&mut self, key: &str) {
         self.model.toggle_hidden(key);
         self.clamp();
-    }
-
-    /// `change` made, the cursor kept on its row (by the row's key)
-    /// wherever the row went: rows sent, a new sort. Its row gone, the
-    /// cursor stays at its place, on a row there.
-    fn keeping_row<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
-        let row = self.row_key();
-        let changed = change(self);
-        if let Some(key) = row {
-            let len = self.model.len();
-            self.cursor.row = self
-                .model
-                .place_of(&key)
-                .or_else(|| (len > 0).then(|| self.cursor.row.unwrap_or(0).min(len - 1)));
-        }
-        self.clamp();
-        changed
     }
 
     /// The trend cells that moved, flashing from now. Flashes ended and
@@ -455,7 +510,7 @@ impl Table {
                 .is_some_and(|own| same_context(own, context))
         });
         if let Some(at) = found {
-            self.cursor.row = Some(at);
+            self.set_row(Some(at));
         }
         found.is_some()
     }
@@ -480,7 +535,9 @@ impl Table {
     /// Opens its menu at `tab`.
     pub fn open_menu(&mut self, tab: Tab) {
         if self.has_menu() {
-            self.popup = Popup::Menu { tab, on: 0 };
+            self.popup = Popup::Menu { tab };
+            self.refind();
+            self.set_menu_line(0);
         }
     }
 
@@ -492,7 +549,7 @@ impl Table {
     /// The key of the row the cursor is on.
     #[must_use]
     pub fn row_key(&mut self) -> Option<String> {
-        let row = self.cursor.row?;
+        let row = self.cursor_row()?;
         self.model.row(row).map(|row| row.key.clone())
     }
 
@@ -502,16 +559,10 @@ impl Table {
         self.model.row(at).cloned()
     }
 
-    /// The cursor kept on a column and row that are there.
+    /// The cursor kept on a column shown.
     pub(super) fn clamp(&mut self) {
         let shown = self.model.shown().len();
-        self.cursor.col = self.cursor.col.min(shown.saturating_sub(1));
-        let len = self.model.len();
-        self.cursor.row = self
-            .cursor
-            .row
-            .filter(|_| len > 0)
-            .map(|row| row.min(len - 1));
+        self.col = self.col.min(shown.saturating_sub(1));
     }
 
     fn say(&mut self, text: &str) {
@@ -584,10 +635,10 @@ impl Table {
     fn move_rows(&mut self, by: isize) {
         let len = self.model.len();
         if len == 0 {
-            self.cursor.row = None;
+            self.headings = true;
             return;
         }
-        self.cursor.row = match self.cursor.row {
+        let to = match self.cursor_row() {
             None if by > 0 => Some(usize::try_from(by - 1).unwrap_or(0).min(len - 1)),
             None => None,
             Some(row) => {
@@ -601,11 +652,13 @@ impl Table {
                 }
             }
         };
+        self.set_row(to);
     }
 
     /// Takes a key: whether it was the table's (else its holder's: a
     /// feed's source hears it).
     pub fn key(&mut self, chord: Chord) -> bool {
+        self.refind();
         match self.popup {
             Popup::Actions { .. } => self.actions_key(chord),
             Popup::Menu { .. } => self.menu_key(chord),
@@ -619,7 +672,7 @@ impl Table {
         if let Some(key) = self
             .model
             .shown()
-            .get(self.cursor.col)
+            .get(self.col)
             .map(|column| column.key.clone())
         {
             self.step_sort(&key);
@@ -636,19 +689,19 @@ impl Table {
             (Key::Char('j') | Key::Down, false) => self.move_rows(1),
             (Key::Char('k') | Key::Up, false) => self.move_rows(-1),
             (Key::Char('h') | Key::Left, false) => {
-                self.cursor.col = self.cursor.col.saturating_sub(1);
+                self.col = self.col.saturating_sub(1);
             }
             (Key::Char('l') | Key::Right, false) => {
-                self.cursor.col = (self.cursor.col + 1).min(shown.saturating_sub(1));
+                self.col = (self.col + 1).min(shown.saturating_sub(1));
             }
             (Key::Char('g') | Key::Home, false) => {
-                self.cursor.row = (!self.model.is_empty()).then_some(0);
+                self.set_row((!self.model.is_empty()).then_some(0));
             }
-            (Key::Char('G') | Key::End, false) => self.cursor.row = self.model.len().checked_sub(1),
+            (Key::Char('G') | Key::End, false) => self.set_row(self.model.len().checked_sub(1)),
             (Key::Char('d'), true) | (Key::PageDown, false) => self.move_rows(half),
             (Key::Char('u'), true) | (Key::PageUp, false) => self.move_rows(-half),
             (Key::Char('s'), false) => {
-                if self.cursor.row.is_some() {
+                if self.cursor_row().is_some() {
                     self.say("s sorts by a column: k up to the headings");
                 } else {
                     self.sort_here();
@@ -697,10 +750,10 @@ impl Table {
     }
 
     fn menu_key(&mut self, chord: Chord) {
-        let Popup::Menu { tab, on } = &mut self.popup else {
+        let Popup::Menu { tab } = self.popup else {
             return;
         };
-        let at = Tab::ALL.iter().position(|seen| seen == tab).unwrap_or(0);
+        let at = Tab::ALL.iter().position(|seen| *seen == tab).unwrap_or(0);
         let round = |by: usize| Tab::ALL[(at + by) % Tab::ALL.len()];
         let pressed = typed(chord);
         match pressed {
@@ -709,18 +762,16 @@ impl Table {
                 return;
             }
             Key::Tab => {
-                *tab = round(if chord.shift { Tab::ALL.len() - 1 } else { 1 });
-                *on = 0;
+                self.open_menu(round(if chord.shift { Tab::ALL.len() - 1 } else { 1 }));
                 return;
             }
             Key::Char(n @ '1'..='3') => {
-                *tab = Tab::ALL[usize::from(n as u8 - b'1')];
-                *on = 0;
+                self.open_menu(Tab::ALL[usize::from(n as u8 - b'1')]);
                 return;
             }
             _ => {}
         }
-        let (tab, on) = (*tab, *on);
+        let on = self.menu_line(tab);
         let lines = match tab {
             Tab::Input => self.sources.len(),
             Tab::Columns => self.model.order().len(),
@@ -740,9 +791,7 @@ impl Table {
                 if let Some(key) = column {
                     self.model
                         .move_column(&key, matches!(pressed, Key::Char('h') | Key::Left));
-                    if let Some(at) = self.model.order().iter().position(|seen| *seen == key) {
-                        self.set_menu_line(at);
-                    }
+                    self.refind();
                 }
             }
             (Tab::Columns, Key::Enter | Key::Space) => {
@@ -766,7 +815,7 @@ impl Table {
                     .and_then(|alert| alert.row.clone());
                 match row.and_then(|row| self.model.place_of(&row)) {
                     Some(at) => {
-                        self.cursor.row = Some(at);
+                        self.set_row(Some(at));
                         self.popup = Popup::None;
                     }
                     None => self.say("that alert is about no row here"),
@@ -774,7 +823,7 @@ impl Table {
             }
             (Tab::Alerts, Key::Char('c')) => {
                 self.model.alerts.clear();
-                self.set_menu_line(0);
+                self.refind();
             }
             (Tab::Input, Key::Enter | Key::Char('e')) => {
                 self.ask_source(on, pressed != Key::Enter);
@@ -804,9 +853,31 @@ impl Table {
         self.events.push(Event::Source { source: on, edit });
     }
 
+    /// The line on in the menu's tab showing, held to its last.
     fn set_menu_line(&mut self, line: usize) {
-        if let Popup::Menu { on, .. } = &mut self.popup {
-            *on = line;
+        let Popup::Menu { tab } = self.popup else {
+            return;
+        };
+        match tab {
+            Tab::Input => {
+                let sources = &self.sources;
+                self.lines.input.select(line, sources.len(), |at| {
+                    sources.get(at).map(|source| &source.name)
+                });
+            }
+            Tab::Columns => {
+                let order = self.model.order();
+                self.lines
+                    .columns
+                    .select(line, order.len(), |at| order.get(at));
+            }
+            Tab::Alerts => {
+                let alerts = &self.model.alerts;
+                let last = alerts.len().saturating_sub(1);
+                self.lines.alerts.select(line, alerts.len(), |line| {
+                    alerts.get(last.checked_sub(line)?).map(|alert| &alert.id)
+                });
+            }
         }
     }
 
@@ -864,6 +935,7 @@ impl Table {
 
     /// The wheel: rows down (or up), three at a time.
     pub fn scroll(&mut self, down: bool) {
+        self.refind();
         if !self.has_popup() {
             self.move_rows(if down { 3 } else { -3 });
         }
@@ -871,6 +943,7 @@ impl Table {
 
     /// A click at `at`, from the area's top-left as last drawn.
     pub fn click(&mut self, at: Position) {
+        self.refind();
         if let Some(popup) = self.drawn.popup {
             self.click_popup(popup, at);
             return;
@@ -885,7 +958,8 @@ impl Table {
             if at.x == self.drawn.marks {
                 self.open_menu(Tab::Columns);
             } else if let Some(col) = column {
-                self.cursor = Cursor { row: None, col };
+                self.headings = true;
+                self.col = col;
             }
             return;
         }
@@ -896,9 +970,9 @@ impl Table {
         if line >= self.drawn.rows || row >= self.model.len() {
             return;
         }
-        self.cursor.row = Some(row);
+        self.set_row(Some(row));
         if let Some(col) = column {
-            self.cursor.col = col;
+            self.col = col;
         }
         if at.x == self.drawn.marks
             && self.offers_actions()
@@ -972,7 +1046,7 @@ impl Table {
     #[must_use]
     pub fn position(&self) -> String {
         let len = self.model.len();
-        match self.cursor.row {
+        match self.cursor_row() {
             Some(row) => format!("{}/{len}", row + 1),
             None => format!("-/{len}"),
         }

@@ -40,6 +40,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
+use crate::selection::{Selection, Viewport};
 use crate::textview::{Document, Reader, ReaderView};
 use crate::tree::{Node, TreeSource};
 
@@ -69,11 +70,11 @@ impl Previewer for NoPreview {
 pub struct Miller<S> {
     source: S,
     path: Vec<String>,
-    /// The cursor in each level visited, by its path.
-    cursors: HashMap<Vec<String>, usize>,
-    /// The node drawn first in each level, by its path: moved only as far
-    /// as keeps the cursor in sight.
-    tops: HashMap<Vec<String>, usize>,
+    /// The cursor's node in each level visited, by the level's path.
+    cursors: HashMap<Vec<String>, Selection<String>>,
+    /// The node drawn first in each level, by the level's path: moved
+    /// only as far as keeps the cursor in sight.
+    tops: HashMap<Vec<String>, Viewport<String>>,
     read: HashMap<Vec<String>, Vec<Node>>,
 }
 
@@ -112,11 +113,25 @@ impl<S: TreeSource> Miller<S> {
         read
     }
 
-    /// The cursor in the level at `path`, held to its children.
+    /// The cursor in the level at `path`, found again among its
+    /// children by key: a node gone leaves it at its place.
     fn cursor_in(&mut self, path: &[String]) -> usize {
-        let count = self.children(path).len();
-        let at = self.cursors.get(path).copied().unwrap_or(0);
-        at.min(count.saturating_sub(1))
+        let nodes = self.children(path);
+        let key_at = |at: usize| nodes.get(at).map(|node| &node.key);
+        match self.cursors.get_mut(path) {
+            Some(on) => on.resolve(nodes.len(), key_at).unwrap_or(0),
+            None => 0,
+        }
+    }
+
+    /// The cursor in the level at `path` on its `at`th node, held to
+    /// the last.
+    fn select_in(&mut self, path: &[String], at: usize) {
+        let nodes = self.children(path);
+        self.cursors
+            .entry(path.to_vec())
+            .or_default()
+            .select(at, nodes.len(), |at| nodes.get(at).map(|node| &node.key));
     }
 
     /// The cursor in the level here.
@@ -144,20 +159,14 @@ impl<S: TreeSource> Miller<S> {
     /// Moves the cursor `by` nodes, held at the ends.
     pub fn step(&mut self, by: isize) {
         let path = self.path.clone();
-        let count = self.children(&path).len();
-        let at = self
-            .cursor_in(&path)
-            .saturating_add_signed(by)
-            .min(count.saturating_sub(1));
-        self.cursors.insert(path, at);
+        let at = self.cursor_in(&path).saturating_add_signed(by);
+        self.select_in(&path, at);
     }
 
     /// The first node, or the last.
     pub fn to_end(&mut self, first: bool) {
         let path = self.path.clone();
-        let count = self.children(&path).len();
-        self.cursors
-            .insert(path, if first { 0 } else { count.saturating_sub(1) });
+        self.select_in(&path, if first { 0 } else { usize::MAX });
     }
 
     /// `l`: into the branch under the cursor (none given); a leaf, its
@@ -179,7 +188,7 @@ impl<S: TreeSource> Miller<S> {
         };
         let path = self.path.clone();
         if let Some(at) = self.children(&path).iter().position(|node| node.key == key) {
-            self.cursors.insert(path, at);
+            self.cursors.entry(path).or_default().select_key(key, at);
         }
     }
 
@@ -218,13 +227,26 @@ impl<'a, S: TreeSource, P: Previewer + ?Sized> MillerView<'a, S, P> {
     }
 
     /// The node the level at `path` is drawn from in `rows` rows, kept.
-    fn top_in(&mut self, path: &[String], cursor: Option<usize>, len: usize, rows: u16) -> usize {
-        let was = self.miller.tops.get(path).copied().unwrap_or(0);
-        let top = cursor.map_or(0, |at| {
-            crate::list::in_sight(was, at, len, usize::from(rows))
-        });
-        self.miller.tops.insert(path.to_vec(), top);
-        top
+    fn top_in(
+        &mut self,
+        path: &[String],
+        cursor: Option<usize>,
+        nodes: &[Node],
+        rows: u16,
+    ) -> usize {
+        let Some(cursor) = cursor else {
+            return 0;
+        };
+        let key_at = |at: usize| nodes.get(at).map(|node| &node.key);
+        let tops = &mut self.miller.tops;
+        if !tops.contains_key(path) {
+            tops.insert(path.to_vec(), Viewport::new());
+        }
+        let Some(top) = tops.get_mut(path) else {
+            return 0;
+        };
+        top.resolve(nodes.len(), key_at);
+        top.follow(Some(cursor), nodes.len(), usize::from(rows), key_at)
     }
 
     /// One level's nodes in `area`, the cursor on `cursor`, from `top`.
@@ -278,12 +300,12 @@ impl<S: TreeSource, P: Previewer + ?Sized> Widget for MillerView<'_, S, P> {
         if let Some((key, parent)) = path.split_last() {
             let nodes = self.miller.children(parent);
             let at = nodes.iter().position(|node| &node.key == key);
-            let top = self.top_in(parent, at, nodes.len(), above.height);
+            let top = self.top_in(parent, at, &nodes, above.height);
             self.column(&nodes, at, top, false, above, buf);
         }
         let nodes = self.miller.children(&path);
         let cursor = self.miller.cursor_in(&path);
-        let top = self.top_in(&path, Some(cursor), nodes.len(), here.height);
+        let top = self.top_in(&path, Some(cursor), &nodes, here.height);
         self.column(&nodes, Some(cursor), top, true, here, buf);
         // The preview: a branch's children, a leaf's preview.
         let Some(node) = nodes.get(cursor) else {

@@ -208,6 +208,9 @@ pub struct Action {
 /// An alert the source sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alert {
+    /// Its number among every alert the table took, from 1: what keeps
+    /// the Alerts tab's highlight on it as others come and go.
+    pub id: u64,
     /// `info`, `warn` or `error`.
     pub level: String,
     /// What it says.
@@ -258,8 +261,8 @@ pub struct Model {
     pub actions: Vec<Action>,
     /// Newest last.
     pub alerts: VecDeque<Alert>,
-    /// How many alerts it has taken, so a holder can tell how many came
-    /// in when the oldest drop off at [`MOST_ALERTS`].
+    /// How many alerts it has taken, the ones gone included: the last
+    /// one's id.
     alerts_taken: u64,
     /// The columns' keys in the order shown: this pane's, kept as the
     /// source's columns change.
@@ -274,6 +277,8 @@ pub struct Model {
     stale_sort: bool,
     /// Counts changes, for what is worked out from the rows (stats).
     pub generation: u64,
+    /// Counts what can move rows ([`Model::moves`]).
+    moves: u64,
     /// The way each trend cell last moved (up: true), by row and column.
     ticks: HashMap<String, HashMap<String, bool>>,
     /// The trend cells moved since the holder last took them
@@ -293,10 +298,12 @@ pub struct Model {
 }
 
 impl Model {
-    /// How many alerts it has taken, the ones gone included.
+    /// Counts the changes that can move a row to another place: rows
+    /// sent or gone, a new sort. A cursor held by key is found again
+    /// only when it moves on.
     #[must_use]
-    pub const fn alerts_taken(&self) -> u64 {
-        self.alerts_taken
+    pub(crate) const fn moves(&self) -> u64 {
+        self.moves
     }
 
     /// Takes one message its source sent, at `now` (`HH:MM:SS`, an
@@ -688,6 +695,7 @@ impl Model {
         }
         self.alerts_taken += 1;
         self.alerts.push_back(Alert {
+            id: self.alerts_taken,
             level,
             text: cut(&text, LONGEST_CELL),
             row,
@@ -699,6 +707,7 @@ impl Model {
     fn changed(&mut self) {
         self.stale_sort = true;
         self.generation = self.generation.wrapping_add(1);
+        self.moves = self.moves.wrapping_add(1);
     }
 
     /// The columns as the source sent them.
@@ -772,6 +781,7 @@ impl Model {
             _ => Some((key.to_owned(), true)),
         };
         self.stale_sort = true;
+        self.moves = self.moves.wrapping_add(1);
     }
 
     /// Whether a row of key `key` is there.
@@ -801,9 +811,21 @@ impl Model {
 
     /// The place the row of key `key` is shown at, as sorted.
     pub fn place_of(&mut self, key: &str) -> Option<usize> {
-        let at = *self.index.get(key)?;
         self.resort();
+        self.sorted_place(key)
+    }
+
+    /// The place the row of key `key` is shown at, as last sorted
+    /// ([`Model::resort`]).
+    pub(crate) fn sorted_place(&self, key: &str) -> Option<usize> {
+        let at = *self.index.get(key)?;
         self.sorted.iter().position(|seen| *seen == at)
+    }
+
+    /// The key of the row shown `n`th, as last sorted ([`Model::resort`]).
+    pub(crate) fn sorted_key(&self, n: usize) -> Option<&String> {
+        let at = *self.sorted.get(n)?;
+        self.rows.get(at).map(|row| &row.key)
     }
 
     /// The rows shown `from` on, `count` of them, as sorted.
@@ -818,7 +840,8 @@ impl Model {
             .collect()
     }
 
-    fn resort(&mut self) {
+    /// The rows put in the sort's order, if they or the sort changed.
+    pub(crate) fn resort(&mut self) {
         if !self.stale_sort && self.sorted.len() == self.rows.len() {
             return;
         }
@@ -903,6 +926,7 @@ impl Model {
             .as_str()
             .map(|key| (key.to_owned(), view["sort"]["up"].as_bool().unwrap_or(true)));
         self.stale_sort = true;
+        self.moves = self.moves.wrapping_add(1);
     }
 }
 

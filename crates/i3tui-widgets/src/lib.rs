@@ -52,6 +52,8 @@
 //!   members, text.
 //! - [`progress`]: progress bars, alone or in a group, with their rate
 //!   and the time left, and a sweep when the total is not known.
+//! - [`selection`]: a cursor and a view's top held by their item's key,
+//!   found again as the items change.
 //! - [`sparks`]: sparklines, a series a line, the biggest total first.
 //! - [`spec`]: a user interface described as JSON (rows, cols, text,
 //!   boxes, gauges, bars, sparklines, lists, tables, buttons), drawn
@@ -99,6 +101,7 @@ pub mod logview;
 pub mod miller;
 pub mod preview;
 pub mod progress;
+pub mod selection;
 pub mod sparks;
 pub mod spec;
 pub mod spinner;

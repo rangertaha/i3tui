@@ -50,6 +50,8 @@ use i3tui_tiles::Theme;
 
 use i3tui_tiles::time::{DAY, Step, clock_text, date_text};
 
+use crate::selection::Selection;
+
 /// The gutter's width: a label's (`2026-11-28`) and the axis line.
 pub const GUTTER: u16 = 12;
 
@@ -124,6 +126,13 @@ pub struct Card {
     pub entries: Vec<usize>,
 }
 
+/// The key of card `card`'s first entry.
+fn first_key<'a>(cards: &'a [Card], sources: &'a [Source], card: usize) -> Option<&'a String> {
+    let card = cards.get(card)?;
+    let at = *card.entries.first()?;
+    Some(&sources.get(card.source)?.entries.get(at)?.key)
+}
+
 /// A card's shape, by what it holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
@@ -175,9 +184,11 @@ pub struct Timeline {
     step: Step,
     /// The bucket at the top of the view.
     top: i64,
-    /// The card the cursor is on.
-    card: usize,
-    /// The row inside it, while the cursor is in it.
+    /// The entry the cursor is on, by key, and its card's place: found
+    /// again whenever the cards are made again. Outside a card it is the
+    /// card's first entry.
+    on: Selection<String>,
+    /// The row inside its card, while the cursor is in it.
     row: Option<usize>,
     /// The zone's offset from UTC, in seconds: what local time is.
     offset: i64,
@@ -201,31 +212,20 @@ impl Timeline {
     /// Its sources, the cursor kept on the same entry, on its row when it
     /// was inside a card; at the first card's time when it had none.
     pub fn set_sources(&mut self, sources: Vec<Source>) {
-        let kept = self.selected().map(|entry| entry.key.clone());
         let fresh = self.sources.iter().all(|source| source.entries.is_empty());
         self.sources = sources;
-        self.cards = self.group();
-        let found = kept.as_deref().and_then(|key| self.holding(key));
-        self.card = found
-            .map_or(0, |(card, _)| card)
-            .min(self.cards.len().saturating_sub(1));
+        self.regroup();
         if fresh && let Some(card) = self.cards.first() {
             self.top = card.first;
         }
-        self.row = self
-            .row
-            .map(|_| found.map_or(0, |(_, row)| row))
-            .filter(|row| *row < ROWS);
     }
 
     /// The zone's offset from UTC, in seconds; the cursor kept on its
     /// entry, which may now be in another card.
     pub fn set_offset(&mut self, offset: i64) {
         if self.offset != offset {
-            let kept = self.selected().map(|entry| entry.key.clone());
             self.offset = offset;
-            self.cards = self.group();
-            self.keep(kept.as_deref());
+            self.regroup();
         }
     }
 
@@ -239,18 +239,35 @@ impl Timeline {
         })
     }
 
-    /// The cursor put back on the entry `key` after the cards are made
-    /// again: on its card, on its row when it was inside one. Else held
-    /// to the last card.
-    fn keep(&mut self, key: Option<&str>) {
-        let found = key.and_then(|key| self.holding(key));
-        self.card = found
-            .map_or(self.card, |(card, _)| card)
-            .min(self.cards.len().saturating_sub(1));
+    /// The cards made again, the cursor found again by its entry's key:
+    /// on its card, on its row when it was inside one. Its entry gone,
+    /// on the card now at its card's place.
+    fn regroup(&mut self) {
+        self.cards = self.group();
+        let found = self.on.key().and_then(|key| self.holding(key));
+        let was = self.on.index();
+        let (cards, sources) = (&self.cards, &self.sources);
+        let first = |card: usize| first_key(cards, sources, card);
+        self.on.resolve_by(
+            cards.len(),
+            |_| found.map(|(card, _)| card).ok_or(was),
+            first,
+        );
         self.row = self
             .row
             .map(|_| found.map_or(0, |(_, row)| row))
             .filter(|row| *row < ROWS);
+        if self.row.is_none() {
+            self.on_card(self.on.index());
+        }
+    }
+
+    /// The cursor on card `card`'s first entry, outside it.
+    fn on_card(&mut self, card: usize) {
+        let (cards, sources) = (&self.cards, &self.sources);
+        self.on
+            .select(card, cards.len(), |card| first_key(cards, sources, card));
+        self.row = None;
     }
 
     /// The range lit on the axis (Unix seconds), or none.
@@ -273,7 +290,7 @@ impl Timeline {
     /// The card the cursor is on.
     #[must_use]
     pub const fn card(&self) -> usize {
-        self.card
+        self.on.index()
     }
 
     /// The row inside the card the cursor is in, if it is in one.
@@ -285,14 +302,14 @@ impl Timeline {
     /// The source of the card the cursor is on, by its place.
     #[must_use]
     pub fn selected_source(&self) -> Option<usize> {
-        self.cards.get(self.card).map(|card| card.source)
+        self.cards.get(self.card()).map(|card| card.source)
     }
 
     /// The entry the cursor is on: the card's row inside it, else the
     /// card's first.
     #[must_use]
     pub fn selected(&self) -> Option<&Entry> {
-        let card = self.cards.get(self.card)?;
+        let card = self.cards.get(self.card())?;
         let at = card.entries.get(self.row.unwrap_or(0))?;
         self.sources.get(card.source)?.entries.get(*at)
     }
@@ -341,23 +358,12 @@ impl Timeline {
         let Some(step) = self.step.zoomed(finer) else {
             return false;
         };
-        let at = self.cards.get(self.card).map(|card| card.first);
-        let kept = self.selected().map(|entry| entry.key.clone());
+        let at = self.cards.get(self.card()).map(|card| card.first);
         self.step = step;
-        self.cards = self.group();
-        // The cursor's card in sight at the top, as near as it was, the
-        // cursor on the card now holding its entry.
-        if let Some(at) = at {
-            self.top = step.floor(at);
-            self.card = kept
-                .and_then(|key| self.holding(&key))
-                .map(|(card, _)| card)
-                .or_else(|| self.cards.iter().position(|card| card.first >= self.top))
-                .unwrap_or(0);
-        } else {
-            self.top = step.floor(self.top);
-        }
         self.row = None;
+        self.regroup();
+        // The cursor's card in sight at the top, as near as it was.
+        self.top = step.floor(at.unwrap_or(self.top));
         true
     }
 
@@ -377,8 +383,7 @@ impl Timeline {
     pub fn go_to(&mut self, time: i64) {
         self.top = self.step.floor(time + self.offset);
         if let Some(card) = self.cards.iter().position(|card| card.last >= self.top) {
-            self.card = card;
-            self.row = None;
+            self.on_card(card);
         }
     }
 
@@ -386,15 +391,14 @@ impl Timeline {
     /// was one; the top brought to it when it is above.
     pub fn next_card(&mut self, forward: bool) -> bool {
         let next = if forward {
-            Some(self.card + 1).filter(|next| *next < self.cards.len())
+            Some(self.card() + 1).filter(|next| *next < self.cards.len())
         } else {
-            self.card.checked_sub(1)
+            self.card().checked_sub(1)
         };
         let Some(next) = next else {
             return false;
         };
-        self.card = next;
-        self.row = None;
+        self.on_card(next);
         if self.cards[next].first < self.top {
             self.top = self.cards[next].first;
         }
@@ -403,21 +407,24 @@ impl Timeline {
 
     /// Into the cursor's card, on its first row: whether there is one.
     pub fn enter(&mut self) -> bool {
-        if self.cards.get(self.card).is_none() {
+        if self.cards.get(self.card()).is_none() {
             return false;
         }
+        self.on_card(self.card());
         self.row = Some(0);
         true
     }
 
     /// Out of the card the cursor is in: whether it was in one.
-    pub const fn leave(&mut self) -> bool {
-        self.row.take().is_some()
+    pub fn leave(&mut self) -> bool {
+        let was = self.row.is_some();
+        self.on_card(self.card());
+        was
     }
 
     /// The cursor a row on (or back) inside its card: whether it moved.
     pub fn step_row(&mut self, forward: bool) -> bool {
-        let (Some(row), Some(card)) = (self.row, self.cards.get(self.card)) else {
+        let (Some(row), Some(card)) = (self.row, self.cards.get(self.card())) else {
             return false;
         };
         let shown = card.entries.len().min(ROWS);
@@ -426,10 +433,16 @@ impl Timeline {
         } else {
             row.checked_sub(1)
         };
-        next.is_some_and(|next| {
-            self.row = Some(next);
-            true
-        })
+        let Some(next) = next else {
+            return false;
+        };
+        let key = self.sources[card.source].entries[card.entries[next]]
+            .key
+            .clone();
+        let at = self.card();
+        self.on.select_key(key, at);
+        self.row = Some(next);
+        true
     }
 
     /// Card `card`'s shape: a line for one entry, a list for one column,
@@ -807,7 +820,7 @@ fn draw_card(timeline: &Timeline, placed: &Placed, focused: bool, theme: &Theme,
     if placed.area.height < 3 || placed.area.width < 3 {
         return;
     }
-    let on = placed.card == timeline.card;
+    let on = placed.card == timeline.card();
     let colour = match (on, focused) {
         (true, true) => theme.focused,
         (true, false) => theme.muted,

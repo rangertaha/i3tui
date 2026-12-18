@@ -85,7 +85,8 @@ impl Table {
         let rows = usize::from(area.height - 1 - bar);
         self.drawn.rows = rows;
         // The model may have changed through `model_mut` since the last
-        // key: its cursor back on a row and a column it has.
+        // key: its cursor found again, on a column it has.
+        self.refind();
         self.clamp();
         self.keep_in_sight(rows);
         // The headings' band, to the marks column.
@@ -111,19 +112,17 @@ impl Table {
 
     /// The first row in sight moved so the cursor's row is.
     fn keep_in_sight(&mut self, rows: usize) {
-        if let Some(row) = self.cursor.row {
-            if row < self.top {
-                self.top = row;
-            } else if row >= self.top + rows {
-                self.top = row + 1 - rows;
-            }
-        }
-        self.top = self.top.min(self.model.len().saturating_sub(rows));
+        let cursor = self.cursor_row();
+        self.model.resort();
+        let model = &self.model;
+        self.top
+            .follow(cursor, model.len(), rows, |n| model.sorted_key(n));
     }
 
     /// The headings and the rows in sight.
     fn draw_rows(&mut self, area: Rect, rows: usize, buf: &mut Buffer) {
-        let top = self.top;
+        let top = self.top.top();
+        let cursor_row = self.cursor_row();
         let shown: Vec<Shown> = self.model.shown().into_iter().map(Shown::of).collect();
         let red_up = self.model.red_up;
         // The trend cells' last moves, and those flashing, for the rows
@@ -143,7 +142,7 @@ impl Table {
         let room = usize::from(area.width - 2);
         let widths = widths(&shown, &in_sight, room);
         // The columns from the first that leaves the cursor's in sight.
-        let col = self.cursor.col;
+        let col = self.col;
         let first = first_in_sight(&widths, col, room);
         self.drawn.marks = marks;
         self.drawn.heading = 0;
@@ -171,7 +170,7 @@ impl Table {
                 width,
                 *kind == ColumnKind::Number,
             );
-            let style = if self.cursor.row.is_none() && at == col {
+            let style = if cursor_row.is_none() && at == col {
                 heading_style.add_modifier(Modifier::REVERSED)
             } else {
                 heading_style
@@ -181,7 +180,7 @@ impl Table {
             self.drawn.columns.push((at, x - area.x, width_u16));
             for (line, row) in in_sight.iter().enumerate() {
                 let y = area.y + 1 + u16::try_from(line).unwrap_or(0);
-                let here = self.cursor.row == Some(top + line);
+                let here = cursor_row == Some(top + line);
                 let value = row.cells.get(key);
                 let tick = ticks.get(&(row.key.clone(), key.clone())).copied();
                 let mut style = cell_style(plain, column, row.highlight, value, tick, red_up);
@@ -205,7 +204,7 @@ impl Table {
             }
             x += width_u16 + 1;
         }
-        let cursor_line = self.cursor.row.and_then(|row| row.checked_sub(top));
+        let cursor_line = cursor_row.and_then(|row| row.checked_sub(top));
         tint_rest(
             buf,
             (x, area.x + marks, area.y + 1),
@@ -221,12 +220,13 @@ impl Table {
     /// the last column), the marks, and what an empty table says.
     fn draw_marks(&self, area: Rect, x: u16, count: usize, waiting: bool, buf: &mut Buffer) {
         let theme = &self.theme;
-        let (top, marks) = (self.top, self.drawn.marks);
+        let (top, marks) = (self.top.top(), self.drawn.marks);
+        let cursor_row = self.cursor_row();
         let marked = self.offers_actions();
         // The row under the cursor highlighted to its end; the marks.
         for line in 0..count {
             let y = area.y + 1 + u16::try_from(line).unwrap_or(0);
-            if self.cursor.row == Some(top + line) {
+            if cursor_row == Some(top + line) {
                 let from = x.min(area.x + marks);
                 let width = usize::from(area.x + marks - from);
                 buf.set_stringn(from, y, " ".repeat(width), width, theme.selected_row());
@@ -293,7 +293,7 @@ impl Table {
             width,
             theme.on_bar().add_modifier(Modifier::BOLD),
         );
-        let keys = match (&self.popup, self.cursor.row) {
+        let keys = match (&self.popup, self.cursor_row()) {
             (Popup::None, None) if !self.has_menu() => "hjkl move · s sort",
             (Popup::None, None) => "hjkl move · s sort · m menu",
             (Popup::None, Some(_)) => match (self.offers_actions(), self.has_menu()) {
@@ -322,8 +322,9 @@ impl Table {
                 self.draw_actions(area, on, buf);
                 None
             }
-            Popup::Menu { tab, on } => {
-                let (tab, on) = (*tab, *on);
+            Popup::Menu { tab } => {
+                let tab = *tab;
+                let on = self.menu_line(tab);
                 self.draw_menu(area, tab, on, buf);
                 None
             }
