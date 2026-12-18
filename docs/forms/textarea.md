@@ -24,7 +24,18 @@ Textarea::new(draft.get())
 
 ## Variants
 
-It takes no variant. Validation colours its border.
+It takes no variant. Validation colours its border. With `.vim(true)` the mode shows as a chip on the top border, `NORMAL` or `INSERT`, and the cursor is a block in normal mode.
+
+![textarea vim](../img/components/textarea-vim.svg)
+
+<!-- svg: textarea-vim -->
+```text
+┌─ Message ────────────────  NORMAL  ──┐
+│ Hi all,                              │
+│ the build is green again.            │
+│                                      │
+└──────────────────────────────────────┘
+```
 
 ## Options
 
@@ -38,7 +49,107 @@ It takes no variant. Validation colours its border.
 
 ## Responsive
 
-It fills its column. Below `Sm` `max_rows` halves.
+It fills its column and wraps to the width, so the same text takes fewer rows as the screen gets wider. Below `Sm` the label floats on the border and `max_rows` halves, so a long text scrolls sooner.
+
+`Xs`, 36 columns: five rows at most. The text is longer than that, so it scrolls and the thumb shows where you are.
+
+![textarea xs](../img/components/textarea-xs.svg)
+
+<!-- svg: textarea-xs -->
+```text
+┌─ Message ────────────────────────┐
+│ the build is green again.       ││
+│ I re-ran the failed job and it  ┃│
+│ passed. The cache was stale, so ┃│
+│ I cleared it.                   ┃│
+│ Thanks for waiting.▏            ┃│
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: label above, and the box grows with the text up to ten rows.
+
+![textarea sm](../img/components/textarea-sm.svg)
+
+<!-- svg: textarea-sm -->
+```text
+Message                                                     
+┌──────────────────────────────────────────────────────────┐
+│ Hi all,                                                  │
+│ the build is green again.                                │
+│ I re-ran the failed job and it passed. The cache was     │
+│ stale, so I cleared it.                                  │
+│ Thanks for waiting.▏                                     │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: the same text takes one row less.
+
+![textarea md](../img/components/textarea-md.svg)
+
+<!-- svg: textarea-md -->
+```text
+Message                                                                                             
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Hi all,                                                                                          │
+│ the build is green again.                                                                        │
+│ I re-ran the failed job and it passed. The cache was stale, so I cleared it.                     │
+│ Thanks for waiting.▏                                                                             │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the same. The box stays as short as the text.
+
+![textarea lg](../img/components/textarea-lg.svg)
+
+<!-- svg: textarea-lg -->
+```text
+Message                                                                                                                                     
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Hi all,                                                                                                                                  │
+│ the build is green again.                                                                                                                │
+│ I re-ran the failed job and it passed. The cache was stale, so I cleared it.                                                             │
+│ Thanks for waiting.▏                                                                                                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+A reply box in a Card with two Buttons, at `Sm`. `Ctrl+Return` does what the last button does.
+
+![textarea with buttons sm](../img/components/textarea-with-buttons-sm.svg)
+
+<!-- svg: textarea-with-buttons-sm -->
+```text
+┌─ Reply to Ada ───────────────────────────────────────────┐
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ Thanks, that fixed it.                               │ │
+│ │ I'll close the issue▏                                │ │
+│ │                                                      │ │
+│ └──────────────────────────────────────────────────────┘ │
+│                                                          │
+│                                          Cancel    Send  │
+└──────────────────────────────────────────────────────────┘
+```
+
+A Textarea under a row of tabs in a Card, at `Md`. The tabs switch between writing and the rendered preview, and the buttons sit under it.
+
+![textarea with tabs md](../img/components/textarea-with-tabs-md.svg)
+
+<!-- svg: textarea-with-tabs-md -->
+```text
+┌─ New issue ──────────────────────────────────────────────────────────────────────────────────────┐
+│  Write    Preview                                                                                │
+│ ┌──────────────────────────────────────────────────────────────────────────────────────────────┐ │
+│ │ ## Steps                                                                                     │ │
+│ │ - open the form                                                                              │ │
+│ │ - press Ctrl+Return▏                                                                         │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ └──────────────────────────────────────────────────────────────────────────────────────────────┘ │
+│ Markdown works here.                                                                             │
+│                                                                            Cancel    Open issue  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 

@@ -8,10 +8,10 @@ A list of rows you move through and choose from, with optional badges and action
 
 ```text
 ┌──────────────────────────────┐
-│ ▌ general               [12] │
-│   random                     │
-│   releases               [1] │
-│   design                     │
+│▌ general               U:12  │
+│  random                      │
+│  releases              U:1   │
+│  design                      │
 └──────────────────────────────┘
 ```
 
@@ -25,8 +25,36 @@ ListGroup::new(channels.get().iter().map(|c| {
 ```
 
 ## Variants
+A row can take a variant (`ListItem::variant`), which colours its text. Its badge takes the same colour and a letter: `S` success, `E` danger, `W` warning, `I` info. Primary and Secondary badges show just the number. The selected row has a `▌` bar on the left, so it reads without colour.
 
-A row can take a variant (`ListItem::variant`), which colours its text and puts the variant's glyph before it. The selected row has a `▌` bar on the left, so it reads without colour.
+![list group variants](../img/components/list-group-variants.svg)
+
+<!-- svg: list-group-variants -->
+```text
+┌──────────────────────────────────────────┐
+│  general                             12  │
+│  random                               3  │
+│  deploy passed                      S:2  │
+│  build failed                       E:3  │
+│  disk nearly full                   W:1  │
+│  new release                        I:4  │
+└──────────────────────────────────────────┘
+```
+
+`.multi(true)` puts a checkbox before every row. `Space` ticks the row under the cursor, and a shaded bar at the bottom counts what's chosen.
+
+![list group multi](../img/components/list-group-multi.svg)
+
+<!-- svg: list-group-multi -->
+```text
+┌──────────────────────────────────┐
+│ [x] general                      │
+│▌[ ] random                       │
+│ [x] releases                     │
+│ [ ] design                       │
+│ 2 chosen                         │
+└──────────────────────────────────┘
+```
 
 ## Options
 
@@ -40,8 +68,169 @@ A row can take a variant (`ListItem::variant`), which colours its text and puts 
 | `ListItem::key(k)` | `impl Hash` | index | keeps its state across reorders |
 
 ## Responsive
+Rows are virtualized: only the visible ones render, so 100k rows scroll as fast as 100. When there are more rows than fit, a scrollbar shows just inside the right border. Below `Sm` badges move to the start of the row, and long names are cut with `…`.
 
-Rows are virtualized: only the visible ones render, so 100k rows scroll as fast as 100. Below `Sm` badges move to the start of the row.
+`Xs`, 36 columns: the badge sits at the start of the row and the name is cut to what's left.
+
+![list group xs](../img/components/list-group-xs.svg)
+
+<!-- svg: list-group-xs -->
+```text
+┌──────────────────────────────────┐
+│▌ U:12  general                  ┃│
+│        random                   ┃│
+│  U:1   releases                 ││
+│        design                   ││
+│        release-announcements-an…││
+│  E:3   ops-alerts               ││
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: badges move to the right edge. The name still has room for most channels.
+
+![list group sm](../img/components/list-group-sm.svg)
+
+<!-- svg: list-group-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│▌ general                                          U:12  ┃│
+│  random                                                 ┃│
+│  releases                                         U:1   ││
+│  design                                                 ││
+│  release-announcements-and-changelog                    ││
+│  ops-alerts                                       E:3   ││
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: names are never cut. The rows only get wider.
+
+![list group md](../img/components/list-group-md.svg)
+
+<!-- svg: list-group-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│▌ general                                                                                  U:12  ┃│
+│  random                                                                                         ┃│
+│  releases                                                                                 U:1   ││
+│  design                                                                                         ││
+│  release-announcements-and-changelog                                                            ││
+│  ops-alerts                                                                               E:3   ││
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the same rows with more room, so a list group is usually put beside something instead.
+
+![list group lg](../img/components/list-group-lg.svg)
+
+<!-- svg: list-group-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│▌ general                                                                                                                          U:12  ┃│
+│  random                                                                                                                                 ┃│
+│  releases                                                                                                                         U:1   ││
+│  design                                                                                                                                 ││
+│  release-announcements-and-changelog                                                                                                    ││
+│  ops-alerts                                                                                                                       E:3   ││
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Tall and narrow: more rows are in view, the scrollbar's thumb shrinks to say how long the list is, and the cursor stays in view.
+
+![list group tall xs](../img/components/list-group-tall-xs.svg)
+
+<!-- svg: list-group-tall-xs -->
+```text
+┌──────────────────────────────────┐
+│  U:12  general                  ┃│
+│        random                   ┃│
+│  U:1   releases                 ┃│
+│        design                   ┃│
+│        release-announcements-an…┃│
+│  E:3   ops-alerts               ┃│
+│        backend                  ┃│
+│        frontend                 ┃│
+│▌       infra                    ┃│
+│        docs                     ┃│
+│        support                  ┃│
+│        security                 ┃│
+│        sales                    ┃│
+│        hiring                   ┃│
+│        legal                    ││
+│        finance                  ││
+│        events                   ││
+│        random-2                 ││
+│        music                    ││
+│        books                    ││
+│        travel                   ││
+│        pets                     ││
+└──────────────────────────────────┘
+```
+
+## With other components
+
+Inside a Card, with a Pagination in its footer bar. The card's title carries a count.
+
+![list group with card xs](../img/components/list-group-with-card-xs.svg)
+
+<!-- svg: list-group-with-card-xs -->
+```text
+┌─ Channels ─────────────── 3 new ─┐
+│▌ U:12  general                  ┃│
+│        random                   ┃│
+│  U:1   releases                 ││
+│        design                   ││
+│  E:3   ops-alerts               ││
+│ ‹ 1 [2] 3 ›                      │
+└──────────────────────────────────┘
+```
+
+At `Md` the list group sits under Nav tabs, and the selected row's channel opens in the pane beside it.
+
+![list group with tabs md](../img/components/list-group-with-tabs-md.svg)
+
+<!-- svg: list-group-with-tabs-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Channels  People  Files                                                                          │
+│▌ general           U:12  │  general                                                              │
+│  random                  │  ada      Lunch tomorrow?                                             │
+│  releases           U:1  │  grace    Compiler notes are up.                                      │
+│  design                  │  alan     Re: halting problem                                         │
+│  ops-alerts         E:3  │                                                                       │
+│                          │                                                                       │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Tall and narrow, with a Toast over the bottom of the list. The toast floats, so the rows under it keep their place.
+
+![list group with toast tall xs](../img/components/list-group-with-toast-tall-xs.svg)
+
+<!-- svg: list-group-with-toast-tall-xs -->
+```text
+┌──────────────────────────────────┐
+│  U:12  general                  ┃│
+│        random                   ┃│
+│  U:1   releases                 ┃│
+│▌       design                   ┃│
+│        backend                  ┃│
+│        frontend                 ┃│
+│        infra                    ┃│
+│        docs                     ┃│
+│        support                  ┃│
+│        security                 ││
+│        sales                    ││
+│        hiring                   ││
+│        legal                    ││
+│        finance                  ││
+│        events                   ││
+│        music                    ││
+│        books                    ││
+│        travel                   ││
+│  ┌────────────────────────────┐  │
+│  │ DONE  Marked 3 as read     │  │
+│  └────────────────────────────┘  │
+└──────────────────────────────────┘
+```
 
 ## Keys
 

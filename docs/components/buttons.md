@@ -60,7 +60,16 @@ A button has four states. Focused is drawn reversed, light on the colour's place
  Normal    Focused    Disabled    ⠋ Loading
 ```
 
-In a ButtonGroup the buttons sit one column apart, and the selected one is filled. The rest are the dark shade.
+In a ButtonGroup the buttons sit one column apart, and the selected one is filled. The rest are the dark shade. `h` and `l` move the selection.
+
+![buttons group](../img/components/buttons-group.svg)
+
+<!-- svg: buttons-group -->
+```text
+ Day   Week   Month 
+
+ Day   Week   Month 
+```
 
 With `NO_COLOR` set there are no colours to lean on, so every button gets `[ ]` around its label, the focused one is reversed, and the glyph stays.
 
@@ -78,7 +87,115 @@ With `NO_COLOR` set there are no colours to lean on, so every button gets `[ ]` 
 
 ## Responsive
 
-A row of buttons wraps to the next line when it doesn't fit. Below `Sm` a ButtonGroup becomes a Select.
+A row of buttons wraps to the next line when it doesn't fit. Buttons in a row sit one column apart below `Md` and two columns apart from `Md` up. Below `Sm` a ButtonGroup becomes a Select.
+
+`Xs`, 36 columns: the row wraps, four buttons on the first line and the last on the next. The group is a closed Select showing the chosen button.
+
+![buttons xs](../img/components/buttons-xs.svg)
+
+<!-- svg: buttons-xs -->
+```text
+┌──────────────────────────────────┐
+│  Save   Cancel   Delete   Export │
+│  Archive                         │
+│                                  │
+│ ┌──────────────────────────────┐ │
+│ │ Week                       ▾ │ │
+│ └──────────────────────────────┘ │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: all five fit on one line, and the group is back as buttons on its own row.
+
+![buttons sm](../img/components/buttons-sm.svg)
+
+<!-- svg: buttons-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│  Save   Cancel   Delete   Export   Archive               │
+│                                                          │
+│  Day   Week   Month                                      │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: the buttons and the group share a row.
+
+![buttons md](../img/components/buttons-md.svg)
+
+<!-- svg: buttons-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  Save    Cancel    Delete    Export    Archive            Day   Week   Month                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the same row with room to spare. Outline buttons, the label in its colour with no block, keep their place in the row.
+
+![buttons lg](../img/components/buttons-lg.svg)
+
+<!-- svg: buttons-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  Save    Cancel    Delete    Export    Archive            Day   Week   Month                                                             │
+│                                                                                                                                          │
+│ Delete  Archive  outline buttons, the label in its colour                                                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+A confirm dialog. The safe answer is on the left and the dangerous one on the right, in the danger colour. At `Sm` the Modal shrinks to fit and the buttons keep their place at the bottom right.
+
+![buttons with modal sm](../img/components/buttons-with-modal-sm.svg)
+
+<!-- svg: buttons-with-modal-sm -->
+```text
+┌─ Delete profile ─────────────────────────────────────────┐
+│                                                          │
+│  Delete the profile "sysmon"? This can't be undone.      │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                       Cancel   Delete    │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+Buttons in a Card's footer band. Primary first, the destructive one alone at the far end. At `Md` there's room to keep them apart.
+
+![buttons with card md](../img/components/buttons-with-card-md.svg)
+
+<!-- svg: buttons-with-card-md -->
+```text
+┌─ Release v0.1.0 ───────────────────────────────────────────────────────────────────────── draft ─┐
+│                                                                                                  │
+│  Tagged on develop. 14 commits, 3 contributors.                                                  │
+│  Publishing builds the binaries and posts the notes.                                             │
+│                                                                                                  │
+│                                                                                                  │
+│  Publish   Preview                                                                       Delete  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+A Form at `Xs`. The buttons sit side by side under the fields, and wrap if the form gets narrower than both.
+
+![buttons with form xs](../img/components/buttons-with-form-xs.svg)
+
+<!-- svg: buttons-with-form-xs -->
+```text
+┌─ Sign in ────────────────────────┐
+│ Email                            │
+│ ┌──────────────────────────────┐ │
+│ │ ada@example.com▏             │ │
+│ └──────────────────────────────┘ │
+│ Password                         │
+│ ┌──────────────────────────────┐ │
+│ │                              │ │
+│ └──────────────────────────────┘ │
+│                                  │
+│  Sign in   Cancel                │
+└──────────────────────────────────┘
+```
 
 ## Keys
 

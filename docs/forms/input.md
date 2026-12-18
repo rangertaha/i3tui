@@ -26,7 +26,21 @@ Input::new(email.get())
 
 ## Variants
 
-It takes no variant. Validation state (see Validation) colours its border and adds `✓` or `✗`.
+It takes no variant. Validation state (see Validation) colours its border. The `kind` changes what it shows: a placeholder while it's empty, the digits only for `Number`, dots for `Password` and a leading `/` for `Search`.
+
+![input kinds](../img/components/input-kinds.svg)
+
+<!-- svg: input-kinds -->
+```text
+Text, empty                        Number
+┌───────────────────────────────┐  ┌───────────────────────────────┐
+│ you@example.com               │  │ 5432                          │
+└───────────────────────────────┘  └───────────────────────────────┘
+Password                           Search
+┌───────────────────────────────┐  ┌───────────────────────────────┐
+│ ••••••••                      │  │ / deploy▏                     │
+└───────────────────────────────┘  └───────────────────────────────┘
+```
 
 ## Options
 
@@ -41,7 +55,96 @@ It takes no variant. Validation state (see Validation) colours its border and ad
 
 ## Responsive
 
-It fills its column. Below `Sm` labels float on the border to save rows.
+It fills its column. Below `Sm` the label floats on the border to save a row. From `Sm` up it sits above the box, and wider screens only make the box wider.
+
+`Xs`, 36 columns: the label on the border.
+
+![input xs](../img/components/input-xs.svg)
+
+<!-- svg: input-xs -->
+```text
+┌─ Email ──────────────────────────┐
+│ ada@example.com▏                 │
+└──────────────────────────────────┘
+We'll never show it to anyone.      
+```
+
+`Sm`, 60 columns: the label above, the help text below.
+
+![input sm](../img/components/input-sm.svg)
+
+<!-- svg: input-sm -->
+```text
+Email                                                       
+┌──────────────────────────────────────────────────────────┐
+│ ada@example.com▏                                         │
+└──────────────────────────────────────────────────────────┘
+We'll never show it to anyone.                              
+```
+
+`Md`, 100 columns: the same, wider. Inside a Form it takes its column and stops at 72.
+
+![input md](../img/components/input-md.svg)
+
+<!-- svg: input-md -->
+```text
+Email                                                                                               
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ada@example.com▏                                                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+We'll never show it to anyone.                                                                      
+```
+
+`Lg`, 140 columns: the same. A long value fits on the one line.
+
+![input lg](../img/components/input-lg.svg)
+
+<!-- svg: input-lg -->
+```text
+Email                                                                                                                                       
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ada.lovelace@analytical-engine.example.com▏                                                                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+We'll never show it to anyone.                                                                                                              
+```
+
+## With other components
+
+A search Input above a Table, inside a Card, at `Sm`. The table keeps the rows that match and the count under it says how many.
+
+![input with table sm](../img/components/input-with-table-sm.svg)
+
+<!-- svg: input-with-table-sm -->
+```text
+┌─ Processes ──────────────────────────────────────────────┐
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ / fi▏                                                │ │
+│ └──────────────────────────────────────────────────────┘ │
+│  PID    NAME             CPU %   STATE                   │
+│  1204   firefox           12.4   ● run                   │
+│  3310   fish               0.1   ○ sleep                 │
+│  5120   file-roller        0.0   ○ sleep                 │
+│                                                 2 of 312 │
+└──────────────────────────────────────────────────────────┘
+```
+
+An Input beside a Button above a Check list, at `Md`. The button sits on the input's row, and `Return` in the input does the same as the button.
+
+![input with list md](../img/components/input-with-list-md.svg)
+
+<!-- svg: input-with-list-md -->
+```text
+┌─ Tasks ──────────────────────────────────────────────────────────────────────────────────────────┐
+│ ┌─────────────────────────────────────────────────────────────────────────────────────┐          │
+│ │ Ship the form docs▏                                                                 │   Add    │
+│ └─────────────────────────────────────────────────────────────────────────────────────┘          │
+│ [x] Write the form pages                                                                         │
+│ [x] Draw every size                                                                              │
+│ [ ] Check the pictures                                                                           │
+│ [ ] Ship the form docs                                                                           │
+│                                                                                      2 of 4 done │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 

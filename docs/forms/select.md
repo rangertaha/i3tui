@@ -60,6 +60,49 @@ Type and the list keeps only what matches, best first, with the matched letters 
 
 It takes no variant. Validation colours its border.
 
+With `.multi(true)` each option has a check, `Return` or `Space` toggles it, and the field shows `3 chosen` where the count of matches would be. Search works the same.
+
+![select multi](../img/components/select-multi.svg)
+
+<!-- svg: select-multi -->
+```text
+Regions
+┌──────────────────────────────┐
+│ _                   3 chosen │
+│ [x] eu-west-1                │
+│▌[x] eu-central-1             │
+│ [ ] us-east-2                │
+│ [x] ap-south-1               │
+└──────────────────────────────┘
+```
+
+When nothing matches, the list says so and `Return` does nothing.
+
+![select empty](../img/components/select-empty.svg)
+
+<!-- svg: select-empty -->
+```text
+Theme
+┌──────────────────────────────┐
+│ xyz_                   0 / 5 │
+│ No option matches.           │
+└──────────────────────────────┘
+```
+
+Near the bottom of the screen the list opens above the field. The best match stays next to the field, so your eye doesn't move.
+
+![select above](../img/components/select-above.svg)
+
+<!-- svg: select-above -->
+```text
+Theme
+┌──────────────────────────────┐
+│ bootstrap-light              │
+│▌bootstrap-dark               │
+│ bo_                    2 / 5 │
+└──────────────────────────────┘
+```
+
 ## Options
 
 | builder method | type | default | does |
@@ -72,7 +115,111 @@ It takes no variant. Validation colours its border.
 
 ## Responsive
 
-The list opens under the field, or over it when there's no room below. Below `Sm` it opens full width as a Modal.
+The list opens under the field, or over it when there's no room below. Below `Sm` it opens full width as a Modal. The field is as wide as its column and the list is as wide as the field.
+
+`Xs`, 36 columns: the list is a Modal across the width, titled with the label. The search box is its first row.
+
+![select xs](../img/components/select-xs.svg)
+
+<!-- svg: select-xs -->
+```text
+┌─ Theme ──────────────────────────┐
+│ _                          5 / 5 │
+│▌i3tui                            │
+│ bootstrap-dark                   │
+│ bootstrap-light                  │
+│ amber                            │
+│ mono                             │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: the list opens under the field, as wide as it.
+
+![select sm](../img/components/select-sm.svg)
+
+<!-- svg: select-sm -->
+```text
+Theme                                                       
+┌──────────────────────────────────────────────────────────┐
+│ bo_                                                2 / 5 │
+│▌bootstrap-dark                                           │
+│ bootstrap-light                                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: the field stops at 40 columns instead of stretching, and the list matches it. Help text can sit to the right.
+
+![select md](../img/components/select-md.svg)
+
+<!-- svg: select-md -->
+```text
+Theme                                                                     Changes apply as you move.
+┌──────────────────────────────────────┐                                                            
+│ bo_                            2 / 5 │                                                            
+│▌bootstrap-dark                       │                                                            
+│ bootstrap-light                      │                                                            
+└──────────────────────────────────────┘                                                            
+```
+
+`Lg`, 140 columns: the same, with nothing typed so every option shows.
+
+![select lg](../img/components/select-lg.svg)
+
+<!-- svg: select-lg -->
+```text
+Theme                                                                                                             Changes apply as you move.
+┌──────────────────────────────────────┐                                                                                                    
+│ _                              5 / 5 │                                                                                                    
+│▌i3tui                                │                                                                                                    
+│ bootstrap-dark                       │                                                                                                    
+│ bootstrap-light                      │                                                                                                    
+│ amber                                │                                                                                                    
+│ mono                                 │                                                                                                    
+└──────────────────────────────────────┘                                                                                                    
+```
+
+## With other components
+
+A Select in a Modal, at `Md`. The Modal is 60 columns wide and the screen behind it is dimmed. The list opens inside the Modal and stays above its buttons.
+
+![select with modal md](../img/components/select-with-modal-md.svg)
+
+<!-- svg: select-with-modal-md -->
+```text
+ host              zone          state     uptime                                                   
+                    ┌─ Move server ────────────────────────────────────────────┐                    
+ alpha-1           e│ Name                                                     │                    
+ alpha-2           e│ ┌──────────────────────────────────────────────────────┐ │                    
+ bravo-1           u│ │ db-primary                                           │ │                    
+ bravo-2           u│ └──────────────────────────────────────────────────────┘ │                    
+ charlie-1         a│ Region                                                   │                    
+ charlie-2         a│ ┌──────────────────────────────────────────────────────┐ │                    
+ alpha-1           e│ │ eu_                                            2 / 5 │ │                    
+ alpha-2           e│ │▌eu-west-1                                            │ │                    
+ bravo-1           u│ │ eu-central-1                                         │ │                    
+ bravo-2           u│ └──────────────────────────────────────────────────────┘ │                    
+ charlie-1         a│                                                          │                    
+ charlie-2         a│                                          Cancel    Move  │                    
+                    └──────────────────────────────────────────────────────────┘                    
+```
+
+A Select as the rows-per-page control under a Table and a Pagination, in a Card, at `Sm`.
+
+![select with pagination sm](../img/components/select-with-pagination-sm.svg)
+
+<!-- svg: select-with-pagination-sm -->
+```text
+┌─ Jobs ───────────────────────────────────────────────────┐
+│  NAME            STATE      TIME                         │
+│  build           ● run      2m 10s                       │
+│  test            ○ queued   -                            │
+│  deploy          ○ queued   -                            │
+│                                                          │
+│ ┌──────────┐                                             │
+│ │ 25     ▾ │  rows per page      ‹ Prev  1 [2] 3  Next › │
+│ └──────────┘                                             │
+└──────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 

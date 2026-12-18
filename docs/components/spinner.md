@@ -31,6 +31,31 @@ Every variant takes its colour from the theme's palette. Each one also has a gly
 
 With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 
+The colour of each variant:
+
+![spinner variants](../img/components/spinner-variants.svg)
+
+<!-- svg: spinner-variants -->
+```text
+⠋ Primary
+⠋ Secondary
+⠋ Success
+⠋ Danger
+⠋ Warning
+⠋ Info
+```
+
+The three styles, as frames in turn:
+
+![spinner styles](../img/components/spinner-styles.svg)
+
+<!-- svg: spinner-styles -->
+```text
+Braille  ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏
+Line     | / - \
+Dots     ⣾ ⣽ ⣻ ⢿ ⡿ ⣟ ⣯ ⣷
+```
+
 ## Options
 
 | builder method | type | default | does |
@@ -40,8 +65,89 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 | `.interval(d)` | `Duration` | `80 ms` | time per frame |
 
 ## Responsive
+It's one cell plus its label, and it looks the same at every size. The label is cut with `…` when there's no room, and the glyph always stays. Here it is in a status line at two widths.
 
-It's one cell plus its label. The label truncates first.
+`Xs`, 36 columns.
+
+![spinner xs](../img/components/spinner-xs.svg)
+
+<!-- svg: spinner-xs -->
+```text
+┌─ Git ────────────────────────────┐
+│ * main                           │
+│   feature/tabs                   │
+│                                  │
+│ ⠋ Fetching branches from origi…  │
+└──────────────────────────────────┘
+```
+
+`Md`, 100 columns.
+
+![spinner md](../img/components/spinner-md.svg)
+
+<!-- svg: spinner-md -->
+```text
+┌─ Git ────────────────────────────────────────────────────────────────────────────────────────────┐
+│ * main                                                                                           │
+│   feature/tabs                                                                                   │
+│                                                                                                  │
+│ ⠋ Fetching branches from origin/main and 3 other remotes…                                        │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+The `Sm` and `Lg` pictures would be the same, with more or less of the label.
+
+## With other components
+
+In a Button, while a form saves, at `Xs`. The button's label changes and its block stays Tron cyan. The Card around it holds an Input.
+
+![spinner with button xs](../img/components/spinner-with-button-xs.svg)
+
+<!-- svg: spinner-with-button-xs -->
+```text
+┌─ New server ─────────────────────┐
+│ Name                             │
+│ ┌──────────────────────────────┐ │
+│ │ db-primary                   │ │
+│ └──────────────────────────────┘ │
+│                                  │
+│             Cancel   ⠋ Creating  │
+└──────────────────────────────────┘
+```
+
+In a Card's title and in its status bar, at `Md`, beside a List group.
+
+![spinner with card md](../img/components/spinner-with-card-md.svg)
+
+<!-- svg: spinner-with-card-md -->
+```text
+┌─ Branches ────────────────────────────────────────────────────────────────────────── ⠋ fetching ─┐
+│▌ main                    origin/main                                                             │
+│  feature/tabs            2 ahead                                                                 │
+│  fix/scroll-lag          1 behind                                                                │
+│  release/0.4             up to date                                                              │
+│ ⠋ Fetching 3 remotes…                                                                hjkl ⏎ / v  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+In a Modal with a Progress bar and a Cancel button, at `Lg`.
+
+![spinner with modal lg](../img/components/spinner-with-modal-lg.svg)
+
+<!-- svg: spinner-with-modal-lg -->
+```text
+~/projects/i3tui                                                                                                                            
+  crates/        12   2026-12-17 20:14                                                                                                      
+  docs/          31   2026-12-17 21:02  ┌─ Pushing main ───────────────────────────────────────────┐                                        
+  examples/       3   2026-12-16 18:22  │                                                          │                                        
+  build.sh    1.2 KB  2026-12-17 09:31  │ ⠋ Sending objects to origin…                             │                                        
+  Cargo.lock 41.2 KB  2026-12-17 10:02  │ 64 %                                        12.8 / 20 MB │                                        
+  Cargo.toml  1.9 KB  2026-12-17 11:40  │                                                          │                                        
+  README.md   2.1 KB  2026-12-17 12:05  │                                                  Cancel  │                                        
+  LICENSE     1.1 KB  2026-11-02 16:30  └──────────────────────────────────────────────────────────┘                                        
+  deny.toml   0.4 KB  2026-11-02 16:30                                                                                                      
+  target/         -   2026-12-17 21:40                                                                                                      
+```
 
 ## Keys
 

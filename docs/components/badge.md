@@ -60,7 +60,89 @@ With `NO_COLOR` set, the block goes and the letter and number stay, so `E:3` sti
 
 ## Responsive
 
-A badge never wraps. When its row is too narrow it is the last thing to be cut: text beside it is truncated with `…` first.
+A badge is the same at every width: a letter, a colon and a number, or a few words, on its block. It never wraps. When its row is too narrow it's the last thing to be cut, and the text beside it is truncated with `…` first.
+
+Here it sits at the right of a list row, at `Xs` and at `Md`. The long name is cut to keep the badge whole.
+
+![badge list xs](../img/components/badge-list-xs.svg)
+
+<!-- svg: badge-list-xs -->
+```text
+┌──────────────────────────────────┐
+│ Inbox                       I:12 │
+│ Errors                       E:3 │
+│ deploy-production-eu-west…   E:3 │
+│ build                    passing │
+│                                  │
+└──────────────────────────────────┘
+```
+
+![badge list md](../img/components/badge-list-md.svg)
+
+<!-- svg: badge-list-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Inbox                                                                                       I:12 │
+│ Errors                                                                                       E:3 │
+│ deploy-production-eu-west-1-canary                                                           E:3 │
+│ build                                                                                    passing │
+│ release                                                                                   v0.1.0 │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+A count badge in the Navbar says where something needs a look, and the bar keeps it when the links fold at `Md`.
+
+![badge with navbar md](../img/components/badge-with-navbar-md.svg)
+
+<!-- svg: badge-with-navbar-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ sysmon    Overview  Processes  Disks  Alerts  E:3   Logs  W:7                      ⟳ 2s  ? help  │
+│                                                                                                  │
+│ Overview                                                                                         │
+│ CPU 42 %   load 1.20 0.98 0.80                                                                   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+A text badge in a Table column carries the state next to its name. At `Sm` the table keeps the columns that fit, and the badge stays whole.
+
+![badge with table sm](../img/components/badge-with-table-sm.svg)
+
+<!-- svg: badge-with-table-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ PID ▾    NAME             CPU %   STATE                  │
+│ 1204    firefox           12.4    run                    │
+│ 877     cargo              8.1    run                    │
+│ 33      systemd            0.0    sleep                  │
+│ 4410    rust-analyzer      3.2    run                    │
+│ 5120    sshd               0.0    sleep                  │
+│ 5 of 312                                                 │
+└──────────────────────────────────────────────────────────┘
+```
+
+Counts beside rows of a List group, and one on a tab. Names are cut before the badge is.
+
+![badge with nav tabs xs](../img/components/badge-with-nav-tabs-xs.svg)
+
+<!-- svg: badge-with-nav-tabs-xs -->
+```text
+┌──────────────────────────────────┐
+│  Mail  Sent Spam  4              │
+│                                  │
+│  general                   I:12  │
+│  random                          │
+│  releases                   E:1  │
+│  design                     U:3  │
+│  ops                             │
+│                                  │
+│ 5 channels                       │
+│                                  │
+└──────────────────────────────────┘
+```
 
 ## Keys
 

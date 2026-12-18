@@ -8,16 +8,18 @@ Fields together, with their labels lined up, `Tab` between them, validation, and
 
 ```text
 ┌─ New server ─────────────────────────────────┐
-│ Name      ┌──────────────────────────────┐   │
-│           │ db-primary                   │   │
-│           └──────────────────────────────┘   │
-│ Port      ┌──────────┐                       │
-│           │ 5432     │                       │
-│           └──────────┘                       │
-│ Region    eu-west-1                      ▾   │
-│ [x] Back up every night                      │
+│           ┌────────────────────────────┐     │
+│ Name      │ db-primary▏                │     │
+│           └────────────────────────────┘     │
+│           ┌────────┐                         │
+│ Port      │ 5432   │                         │
+│           └────────┘                         │
+│           ┌────────────────────────────┐     │
+│ Region    │ eu-west-1                ▾ │     │
+│           └────────────────────────────┘     │
+│           [x] Back up every night            │
 │                                              │
-│                         Cancel      Create   │
+│                            Cancel    Create  │
 └──────────────────────────────────────────────┘
 ```
 
@@ -55,7 +57,185 @@ A form takes no variant. The submit button is `Variant::Primary`; a form whose s
 
 ## Responsive
 
-`Horizontal` layout turns `Vertical` below `Md`, so labels go above fields on narrow screens. Below `Sm` the buttons stack, submit first.
+The labels sit beside the fields at `Md` and wider. Below `Md` the layout turns `Vertical` and they go above. Below `Sm` the labels float on the field's border to save rows, and the buttons stack, submit first. A form follows the width it's given, so one inside a Modal or a Card lays out for that width, not the screen's.
+
+`Xs`, 36 columns: labels on the border, full width buttons, and a field that was given a width (the port) keeps it.
+
+![form xs](../img/components/form-xs.svg)
+
+<!-- svg: form-xs -->
+```text
+┌─ New server ─────────────────────┐
+│ ┌─ Name ───────────────────────┐ │
+│ │ db-primary▏                  │ │
+│ └──────────────────────────────┘ │
+│ ┌─ Port ─┐                       │
+│ │ 5432   │                       │
+│ └────────┘                       │
+│ ┌─ Region ─────────────────────┐ │
+│ │ eu-west-1                  ▾ │ │
+│ └──────────────────────────────┘ │
+│ [x] Back up every night          │
+│                                  │
+│              Create              │
+│              Cancel              │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: labels above the fields, the buttons side by side at the right.
+
+![form sm](../img/components/form-sm.svg)
+
+<!-- svg: form-sm -->
+```text
+┌─ New server ─────────────────────────────────────────────┐
+│ Name                                                     │
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ db-primary▏                                          │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ Port                                                     │
+│ ┌────────┐                                               │
+│ │ 5432   │                                               │
+│ └────────┘                                               │
+│ Region                                                   │
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ eu-west-1                                          ▾ │ │
+│ └──────────────────────────────────────────────────────┘ │
+│ [x] Back up every night                                  │
+│                                                          │
+│                                        Cancel    Create  │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: labels beside the fields. A field stops growing at 72 columns, so a wide screen doesn't give you a stretched input.
+
+![form md](../img/components/form-md.svg)
+
+<!-- svg: form-md -->
+```text
+┌─ New server ─────────────────────────────────────────────────────────────────────────────────────┐
+│           ┌──────────────────────────────────────────────────────────────────────┐               │
+│ Name      │ db-primary▏                                                          │               │
+│           └──────────────────────────────────────────────────────────────────────┘               │
+│           ┌────────┐                                                                             │
+│ Port      │ 5432   │                                                                             │
+│           └────────┘                                                                             │
+│           ┌──────────────────────────────────────────────────────────────────────┐               │
+│ Region    │ eu-west-1                                                          ▾ │               │
+│           └──────────────────────────────────────────────────────────────────────┘               │
+│           [x] Back up every night                                                                │
+│                                                                                                  │
+│                                                                                Cancel    Create  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the same, and fields that were given a width share a row, so Port and Region sit side by side.
+
+![form lg](../img/components/form-lg.svg)
+
+<!-- svg: form-lg -->
+```text
+┌─ New server ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│           ┌──────────────────────────────────────────────────────────────────────┐                                                       │
+│ Name      │ db-primary▏                                                          │                                                       │
+│           └──────────────────────────────────────────────────────────────────────┘                                                       │
+│           ┌────────┐           ┌──────────────────────────────────────┐                                                                  │
+│ Port      │ 5432   │   Region  │ eu-west-1                          ▾ │                                                                  │
+│           └────────┘           └──────────────────────────────────────┘                                                                  │
+│           [x] Back up every night                                                                                                        │
+│                                                                                                                                          │
+│                                                                                                                        Cancel    Create  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Tall and narrow
+
+A form longer than the column is tall. The fields keep their order and the buttons stay at the bottom, so it reads the way it would on a wide screen. If it's taller than the pane, the pane scrolls.
+
+![form tall xs](../img/components/form-tall-xs.svg)
+
+<!-- svg: form-tall-xs -->
+```text
+┌─ New server ─────────────────────┐
+│ ┌─ Name ───────────────────────┐ │
+│ │ db-primary▏                  │ │
+│ └──────────────────────────────┘ │
+│ ┌─ Port ─┐                       │
+│ │ 5432   │                       │
+│ └────────┘                       │
+│ ┌─ Region ─────────────────────┐ │
+│ │ eu-west-1                  ▾ │ │
+│ └──────────────────────────────┘ │
+│ Advanced                         │
+│ ┌─ Disk (GB) ──────────────────┐ │
+│ │ 100                          │ │
+│ └──────────────────────────────┘ │
+│ ┌─ Notes ──────────────────────┐ │
+│ │ Behind the load balancer.    │ │
+│ │                              │ │
+│ │                              │ │
+│ └──────────────────────────────┘ │
+│ [x] Back up every night          │
+│                                  │
+│              Create              │
+│              Cancel              │
+└──────────────────────────────────┘
+```
+
+## With other components
+
+In a Modal at `Md`. The form is 60 columns wide, so it lays out as it does at `Sm`, with the labels above, and the screen behind it is dimmed.
+
+![form with modal md](../img/components/form-with-modal-md.svg)
+
+<!-- svg: form-with-modal-md -->
+```text
+ host              zone          state     uptime                                                   
+                    ┌─ New server ─────────────────────────────────────────────┐                    
+ alpha-1           e│ Name                                                     │                    
+ alpha-2           e│ ┌──────────────────────────────────────────────────────┐ │                    
+ bravo-1           u│ │ db-primary▏                                          │ │                    
+ bravo-2           u│ └──────────────────────────────────────────────────────┘ │                    
+ charlie-1         a│ Port                                                     │                    
+ charlie-2         a│ ┌────────┐                                               │                    
+ alpha-1           e│ │ 5432   │                                               │                    
+ alpha-2           e│ └────────┘                                               │                    
+ bravo-1           u│ Region                                                   │                    
+ bravo-2           u│ ┌──────────────────────────────────────────────────────┐ │                    
+ charlie-1         a│ │ eu-west-1                                          ▾ │ │                    
+ charlie-2         a│ └──────────────────────────────────────────────────────┘ │                    
+ alpha-1           e│ [x] Back up every night                                  │                    
+ alpha-2           e│                                                          │                    
+ bravo-1           u│                                        Cancel    Create  │                    
+ bravo-2           u└──────────────────────────────────────────────────────────┘                    
+ charlie-1         ap-south-1    ● run     40 d                                                     
+```
+
+Beside a Table at `Lg`. Pick a row and its form opens in a Card next to it. The Card is 76 columns wide, so the labels sit above the fields.
+
+![form with table lg](../img/components/form-with-table-lg.svg)
+
+<!-- svg: form-with-table-lg -->
+```text
+┌─ Servers ──────────────────────────────────────────────────┐  ┌─ Edit server ────────────────────────────────────────────────────────────┐
+│ NAME           REGION      STATE                           │  │ Name                                                                     │
+│ ▌db-primary     eu-west-1   ● run                          │  │ ┌──────────────────────────────────────────────────────────────────────┐ │
+│  db-replica     eu-west-1   ● run                          │  │ │ db-primary▏                                                          │ │
+│  cache-1        us-east-2   ○ sleep                        │  │ └──────────────────────────────────────────────────────────────────────┘ │
+│  cache-2        us-east-2   ● run                          │  │ Port                                                                     │
+│  worker-1       ap-south-1  ● run                          │  │ ┌────────┐                                                               │
+│  worker-2       ap-south-1  ● run                          │  │ │ 5432   │                                                               │
+│  worker-3       ap-south-1  ○ sleep                        │  │ └────────┘                                                               │
+│  build-1        eu-west-1   ● run                          │  │ Region                                                                   │
+│                                                            │  │ ┌──────────────────────────────────────────────────────────────────────┐ │
+│                                                            │  │ │ eu-west-1                                                          ▾ │ │
+│                                                            │  │ └──────────────────────────────────────────────────────────────────────┘ │
+│                                                            │  │ [x] Back up every night                                                  │
+│                                                            │  │                                                                          │
+│                                                            │  │                                                        Cancel    Create  │
+│                                                     8 of 8 │  └──────────────────────────────────────────────────────────────────────────┘
+└────────────────────────────────────────────────────────────┘                                                                              
+```
 
 ## Keys
 
@@ -79,7 +259,7 @@ Inside a field, the field's own keys apply first.
 
 ## Accessibility
 
-Each field's label is drawn, never only a placeholder. Errors are written in words under their field, with `✗`, so they read without colour.
+Each field's label is drawn, never only a placeholder. Errors are written in words under their field, so they read without colour.
 
 ## Made from
 

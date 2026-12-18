@@ -36,6 +36,32 @@ Every variant takes its colour from the theme's palette. Each one also has a gly
 
 With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 
+The done part of the track takes the variant's colour.
+
+<!-- svg: range-variants -->
+```text
+Primary    ├──●───────────────────┤  1.0
+Secondary  ├─────○────────────────┤  2.5
+Success    ├────────●─────────────┤  4.0
+Danger     ├────────────●─────────┤  5.5
+Warning    ├───────────────●──────┤  7.0
+Info       ├──────────────────●───┤  8.5
+```
+
+The done part of the track takes the variant's colour.
+
+![range variants](../img/components/range-variants.svg)
+
+<!-- svg: range-variants -->
+```text
+Primary    ├──●───────────────────┤  1.0
+Secondary  ├─────○────────────────┤  2.5
+Success    ├────────●─────────────┤  4.0
+Danger     ├────────────●─────────┤  5.5
+Warning    ├───────────────●──────┤  7.0
+Info       ├──────────────────●───┤  8.5
+```
+
 ## Options
 
 | builder method | type | default | does |
@@ -49,6 +75,79 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 ## Responsive
 
 The track takes what's left after the label and value. Below `Sm` the label moves above it.
+
+`Xs`, 36 columns: label on its own line, the track and the value under it.
+
+![range xs](../img/components/range-xs.svg)
+
+<!-- svg: range-xs -->
+```text
+Refresh every                       
+├────●──────────────────────┤  2.0 s
+Retries                             
+├─────────●─────────────────────┤  3
+```
+
+`Sm`, 60 columns: the label beside the track. Labels line up when there's more than one.
+
+![range sm](../img/components/range-sm.svg)
+
+<!-- svg: range-sm -->
+```text
+Refresh every  ├──────●─────────────────────────────┤  2.0 s
+Retries        ├────────────●───────────────────────────┤  3
+```
+
+`Md`, 100 columns: a longer track, so each step is a smaller move of the knob.
+
+![range md](../img/components/range-md.svg)
+
+<!-- svg: range-md -->
+```text
+Refresh every  ├────────────●───────────────────────────────────────────────────────────────┤  2.0 s
+Retries        ├────────────────────────●───────────────────────────────────────────────────────┤  3
+```
+
+`Lg`, 140 columns: longer again.
+
+![range lg](../img/components/range-lg.svg)
+
+<!-- svg: range-lg -->
+```text
+Refresh every  ├──────────────────●─────────────────────────────────────────────────────────────────────────────────────────────────┤  2.0 s
+Retries        ├────────────────────────────────────●───────────────────────────────────────────────────────────────────────────────────┤  3
+```
+
+## With other components
+
+Two ranges and a Check in a Card, at `Sm`.
+
+![range with card sm](../img/components/range-with-card-sm.svg)
+
+<!-- svg: range-with-card-sm -->
+```text
+┌─ Display ────────────────────────────────────────────────┐
+│ Refresh every  ├─────●─────────────────────────┤  2.0 s  │
+│ History        ├──────────────●────────────────┤  90 s   │
+│                                                          │
+│ [x] Pause when the window is hidden                      │
+└──────────────────────────────────────────────────────────┘
+```
+
+A range that sets the window of a Sparks chart in a Card, at `Md`.
+
+![range with sparks md](../img/components/range-with-sparks-md.svg)
+
+<!-- svg: range-with-sparks-md -->
+```text
+┌─ CPU ───────────────────────────────────────────────────────────────────────────────── 4 cores ──┐
+│ ▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇▆▅▃▂▁▁▂▃▅▇▁▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇▆▅▃▂▁▁▂▃▅▇▁▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇▆▅▃▂▁▁▂▃▅▇▁▁▂▃▅▇█▇▅▃▂▁▂▃▅▆ │
+│ ▆▅▃▂▁▂▃▅▇█▇▅▃▂▁▁▇▅▃▂▁▁▂▃▅▆▇▆▅▃▂▁▂▃▅▇█▇▅▃▂▁▁▇▅▃▂▁▁▂▃▅▆▇▆▅▃▂▁▂▃▅▇█▇▅▃▂▁▁▇▅▃▂▁▁▂▃▅▆▇▆▅▃▂▁▂▃▅▇█▇▅▃▂▁ │
+│ 42 %   load 1.20 0.98 0.80                                                                       │
+│                                                                                                  │
+│ Window  ├──────────────────────────────●─────────────────────────────────────────────┤  30 s     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 

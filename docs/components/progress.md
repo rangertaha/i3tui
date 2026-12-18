@@ -69,8 +69,121 @@ With `NO_COLOR` set, the done part is drawn reversed and the text stays, so the 
 | `.stacked(parts)` | `&[(f64, Variant)]` | none | several bars in one, like a disk's used and cached |
 
 ## Responsive
+The bar takes the whole width it's given. The text inside it gives way first: below `Sm` the detail is dropped, then the label, and the percentage stays. It has no tall layout, a taller area just holds more bars.
 
-The bar takes the whole width it's given. The text inside it gives way first: below `Sm` the detail is dropped, then the label, and the percentage stays.
+`Xs`, 36 columns: the label and the percentage. No room for the detail.
+
+![progress xs](../img/components/progress-xs.svg)
+
+<!-- svg: progress-xs -->
+```text
+┌─ Downloads ──────────────────────┐
+│ Downloading  64 %                │
+│                                  │
+│ Indexing                         │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: the detail shows at the right.
+
+![progress sm](../img/components/progress-sm.svg)
+
+<!-- svg: progress-sm -->
+```text
+┌─ Downloads ──────────────────────────────────────────────┐
+│ Downloading  64 %                         12.8 / 20.0 MB │
+│                                                          │
+│ Indexing                                    no total yet │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: room for a long detail, and for a stacked bar under the others.
+
+![progress md](../img/components/progress-md.svg)
+
+<!-- svg: progress-md -->
+```text
+┌─ Downloads ──────────────────────────────────────────────────────────────────────────────────────┐
+│ Downloading  64 %                                              12.8 / 20.0 MB  3.2 MB/s  eta 2 s │
+│                                                                                                  │
+│ Indexing                                                                            no total yet │
+│                                                                                                  │
+│ Disk  used 42 %  cache 18 %                                                         120 / 200 GB │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the same bars. A longer label and a longer detail fit, nothing else changes.
+
+![progress lg](../img/components/progress-lg.svg)
+
+<!-- svg: progress-lg -->
+```text
+┌─ Downloads ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Downloading i3tui-0.4.0-x86_64-unknown-linux-gnu.tar.zst  64 %              12.8 / 20.0 MB  3.2 MB/s  eta 2 s  from releases.example.com │
+│                                                                                                                                          │
+│ Indexing                                                                                                                    no total yet │
+│                                                                                                                                          │
+│ Disk  used 42 %  cache 18 %                                                                                                 120 / 200 GB │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+Inside a Toast, at `Sm`. The toast has its word, and the bar sits under it.
+
+![progress with toast sm](../img/components/progress-with-toast-sm.svg)
+
+<!-- svg: progress-with-toast-sm -->
+```text
+~/projects/i3tui                                            
+  crates/            12  2026-12-17 20:14                   
+  docs/              31  2026-12-17 21:02                   
+  examples/           3  2026-12-16 18:22                   
+  build.sh       1.2 KB  2026-12-17 09:31                   
+  Cargo.lock    41.2 KB  2026-12-17 10:02                   
+                    ┌──────────────────────────────────────┐
+                    │ NOTE  Downloading i3tui-0.4.tar.zst  │
+                    │ Downloading  64 %       12.8 / 20 MB │
+                    └──────────────────────────────────────┘
+```
+
+In a Card at `Md`, one bar per transfer, with Buttons on a bar at the bottom.
+
+![progress with card md](../img/components/progress-with-card-md.svg)
+
+<!-- svg: progress-with-card-md -->
+```text
+┌─ Transfers ────────────────────────────────────────────────────────────────────────── 3 running ─┐
+│ backup.tar.zst  100 %                                                                       done │
+│                                                                                                  │
+│ photos/2026  64 %                                                                 12.8 / 20.0 MB │
+│                                                                                                  │
+│ db-dump.sql  31 %                                                                3 failed chunks │
+│                                                                                                  │
+│  Pause    Cancel all                                                                             │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Tall and narrow: a stack of bars in a Card, and one that's still counting at the end.
+
+![progress with card tall xs](../img/components/progress-with-card-tall-xs.svg)
+
+<!-- svg: progress-with-card-tall-xs -->
+```text
+┌─ Transfers ────────── 5 running ─┐
+│ backup.tar.zst  100 %            │
+│                                  │
+│ photos/2026  64 %                │
+│                                  │
+│ db-dump.sql  31 %                │
+│                                  │
+│ logs.tar  85 %                   │
+│                                  │
+│ notes.md  50 %                   │
+│                                  │
+│ Overall  62 %                    │
+└──────────────────────────────────┘
+```
 
 ## Keys
 

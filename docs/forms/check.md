@@ -21,7 +21,20 @@ Switch::new("Reduced motion", reduced.get()).on_change(move |b| reduced.set(b))
 
 ## Variants
 
-The mark takes the variant's colour (default `Primary`). `[x]`, `(•)` and the switch's knob position carry the state without colour.
+The mark takes the variant's colour (default `Primary`). `[x]`, `(•)` and the switch's knob position carry the state without colour. A check that's partly on is `[-]`, and a radio group is one choice at a time.
+
+![check states](../img/components/check-states.svg)
+
+<!-- svg: check-states -->
+```text
+[x] Mouse on
+[ ] Vim keys in lists
+[-] Some of the options
+
+(•) Tabs
+( ) Stacked
+( ) Split
+```
 
 ## Options
 
@@ -35,7 +48,72 @@ The mark takes the variant's colour (default `Primary`). `[x]`, `(•)` and the 
 
 ## Responsive
 
-Inline radios stack into a column when they don't fit.
+Inline radios stack into a column when they don't fit. Nothing else changes with the width, so `Md` and `Lg` look like `Sm` with more room to the right.
+
+`Xs`, 36 columns: the three radios don't fit on a row, so they stack.
+
+![check xs](../img/components/check-xs.svg)
+
+<!-- svg: check-xs -->
+```text
+┌─ Settings ───────────────────────┐
+│ [x] Mouse on                     │
+│ [ ] Vim keys in lists            │
+│ ( ) Tabs                         │
+│ (•) Stacked                      │
+│ ( ) Split                        │
+│ Reduced motion  ━━○  off         │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: they sit in a row.
+
+![check sm](../img/components/check-sm.svg)
+
+<!-- svg: check-sm -->
+```text
+┌─ Settings ───────────────────────────────────────────────┐
+│ [x] Mouse on                                             │
+│ [ ] Vim keys in lists                                    │
+│ ( ) Tabs   (•) Stacked   ( ) Split                       │
+│ Reduced motion  ━━○  off                                 │
+└──────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+Checks, radios and a switch in a Card with two Buttons, at `Sm`.
+
+![check with card sm](../img/components/check-with-card-sm.svg)
+
+<!-- svg: check-with-card-sm -->
+```text
+┌─ Settings ───────────────────────────────────────────────┐
+│ [x] Mouse on                                             │
+│ [ ] Vim keys in lists                                    │
+│ ( ) Tabs   (•) Stacked   ( ) Split                       │
+│ Reduced motion  ━━○  off                                 │
+│                                                          │
+│                                           Reset    Save  │
+└──────────────────────────────────────────────────────────┘
+```
+
+A Check on every row of a Table, at `Md`. A bar under it says how many are selected and offers Buttons for them.
+
+![check with table md](../img/components/check-with-table-md.svg)
+
+<!-- svg: check-with-table-md -->
+```text
+┌─ Downloads ──────────────────────────────────────────────────────────────────────────────────────┐
+│      NAME                          SIZE      MODIFIED                                            │
+│ [x]  report-2026-q3.pdf             2.4 MB    Dec 12                                             │
+│ [ ]  budget.xlsx                    310 KB    Dec 10                                             │
+│ [x]  slides-final.pptx              18 MB     Dec 09                                             │
+│ [ ]  notes.txt                      4 KB      Dec 02                                             │
+│                                                                                                  │
+│ 2 selected                                                             Move    Delete            │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 

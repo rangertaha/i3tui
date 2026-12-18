@@ -7,10 +7,12 @@ A row of tabs that switches what's shown below it. `Tabs` is the tabbed layout w
 ![Nav and tabs drawn in the i3tui theme](../img/components/nav-tabs.svg)
 
 ```text
- Status │ Branches │ Log │ Stash
-────────┴──────────┴─────┴──────────────────────
- M  src/main.rs
- ?? docs/new.md
+┌──────────────────────────────────────────────┐
+│ Status  Branches  Log  Stash                 │
+│                                              │
+│ M  src/main.rs                               │
+│ ?? docs/new.md                               │
+└──────────────────────────────────────────────┘
 ```
 
 ```rust
@@ -23,8 +25,37 @@ Tabs::new()
 ```
 
 ## Variants
+The selected tab is a block of the variant's colour (default `Primary`) on the shaded tab row, and the other tabs are muted. With no colour the selected tab is drawn reversed, so it still reads.
 
-The selected tab takes the variant's colour (default `Primary`) and is drawn open into the content, as above. Without colour the open tab still has no rule under it.
+There are three styles. From the top: `Tabs` puts the row on a shaded bar, `Pills` gives every tab its own block and colours the selected one, `Underline` bolds the selected tab and draws a line of `▔` under it.
+
+![nav tabs styles](../img/components/nav-tabs-styles.svg)
+
+<!-- svg: nav-tabs-styles -->
+```text
+┌──────────────────────────────────────────────┐
+│ Status  Branches  Log  Stash                 │
+│                                              │
+│  Status   Branches   Log   Stash             │
+│                                              │
+│ Status  Branches  Log  Stash                 │
+│  ▔▔▔▔▔▔                                      │
+└──────────────────────────────────────────────┘
+```
+
+`.vertical(true)` puts the tabs down the left, on the shaded ground. The selected one is a block and the content sits to the right of a thin divider.
+
+![nav tabs vertical](../img/components/nav-tabs-vertical.svg)
+
+<!-- svg: nav-tabs-vertical -->
+```text
+┌──────────────────────────────────────────────┐
+│ Status    │ M  src/main.rs                   │
+│ Branches  │ ?? docs/new.md                   │
+│ Log       │                                  │
+│ Stash     │                                  │
+└──────────────────────────────────────────────┘
+```
 
 ## Options
 
@@ -32,13 +63,141 @@ The selected tab takes the variant's colour (default `Primary`) and is drawn ope
 |---|---|---|---|
 | `.tab(label, e)` | `(impl Into<String>, Element)` |  | a tab and its content |
 | `.selected(i)` | `usize` | `0` | the tab shown |
-| `.style(s)` | `TabStyle` | `Tabs` | `Tabs`, `Pills` (`[Log]`), or `Underline` |
+| `.style(s)` | `TabStyle` | `Tabs` | `Tabs`, `Pills`, or `Underline` |
 | `.vertical(b)` | `bool` | `false` | tabs down the left, like ctm's vertical tabs |
 | `.keep_alive(b)` | `bool` | `true` | hidden tabs keep their state |
 
 ## Responsive
+The same tabs at four widths. When the labels don't fit, the row scrolls and shows `‹ ›` at the ends, and the selected tab always stays in view. Vertical tabs turn horizontal below `Sm`, so there's no separate tall layout.
 
-When the labels don't fit, the row scrolls and shows `‹ ›` at the ends. Vertical tabs turn horizontal below `Sm`.
+`Xs`, 36 columns: only three or four labels fit, so the row scrolls and `‹ ›` shows at the ends. The content has no room for a second column.
+
+![nav tabs xs](../img/components/nav-tabs-xs.svg)
+
+<!-- svg: nav-tabs-xs -->
+```text
+┌──────────────────────────────────┐
+│ ‹ Branches  Log  Stash  Tags    ›│
+│                                  │
+│ * main                           │
+│   feature/tabs                   │
+│   fix/scroll-lag                 │
+│                                  │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: all four labels fit, and the content gets a second column.
+
+![nav tabs sm](../img/components/nav-tabs-sm.svg)
+
+<!-- svg: nav-tabs-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ Status  Branches  Log  Stash                             │
+│                                                          │
+│ * main                 origin/main                       │
+│   feature/tabs         2 ahead                           │
+│   fix/scroll-lag       1 behind                          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: the keys show at the right of the bar as bare symbols, `gt  Alt+1…9`.
+
+![nav tabs md](../img/components/nav-tabs-md.svg)
+
+<!-- svg: nav-tabs-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Status  Branches  Log  Stash                                                         gt  Alt+1…9 │
+│                                                                                                  │
+│ * main                 origin/main                                                               │
+│   feature/tabs         2 ahead                                                                   │
+│   fix/scroll-lag       1 behind                                                                  │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: more tabs fit, each label gets its number so `Alt+1` to `Alt+9` are easy to find, and the content has room for a third column.
+
+![nav tabs lg](../img/components/nav-tabs-lg.svg)
+
+<!-- svg: nav-tabs-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 1 Status  2 Branches  3 Log  4 Stash  5 Tags  6 Remotes                                                                      gt  Alt+1…9 │
+│                                                                                                                                          │
+│ * main                 origin/main     +0 -0                                                                                             │
+│   feature/tabs         2 ahead         +12 -3                                                                                            │
+│   fix/scroll-lag       1 behind        +4 -9                                                                                             │
+│                                                                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+Tabs with counts on them, over a list group. The counts are Badges, and the selected row is a List group row.
+
+![nav tabs with badge sm](../img/components/nav-tabs-with-badge-sm.svg)
+
+<!-- svg: nav-tabs-with-badge-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ Inbox  I:12    Sent    Drafts  W:2                       │
+│                                                          │
+│▌ Ada Lovelace    Lunch tomorrow?          09:14          │
+│  Grace Hopper    Compiler notes           08:50          │
+│  Alan Turing     Re: halting problem        Tue          │
+│  Linus T.        Patch series v3            Mon          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+At `Md` the content under the tabs is a pair of Cards side by side, each at half the width.
+
+![nav tabs with card md](../img/components/nav-tabs-with-card-md.svg)
+
+<!-- svg: nav-tabs-with-card-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Overview  Processes  Disks  Network                                                              │
+│                                                                                                  │
+│ ┌─ CPU ──────────────────────────── 4 cores ─┐ ┌─ Memory ─────────────────────────── 16 GB ─┐    │
+│ │ ▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇▆▅▃▂▁▁▂▃▅▇▁                │ │ Used  7.4 / 16 GB                          │    │
+│ │ 42 %   load 1.20 0.98 0.80                 │ │ Swap  0.2 / 4 GB                           │    │
+│ │ updated 2 s ago                            │ │ updated 2 s ago                            │    │
+│ └────────────────────────────────────────────┘ └────────────────────────────────────────────┘    │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Tall and narrow: the tabs scroll, a one-line Alert sits under them, the List group below scrolls with its own scrollbar, and a Pagination closes it off.
+
+![nav tabs with list group tall xs](../img/components/nav-tabs-with-list-group-tall-xs.svg)
+
+<!-- svg: nav-tabs-with-list-group-tall-xs -->
+```text
+┌──────────────────────────────────┐
+│ ‹ Inbox  I:12  Sent  Drafts     ›│
+│ NOTE  Synced 2 minutes ago       │
+│▌ Ada Lovelace             09:14 ┃│
+│  Grace Hopper             08:50 ┃│
+│  Alan Turing                Tue ┃│
+│  Linus T.                   Mon ┃│
+│  Ken Thompson               Mon ┃│
+│  Dennis R.                  Sun ││
+│  Barbara Liskov             Sun ││
+│  Margaret H.                Sat ││
+│  Donald Knuth               Fri ││
+│  Edsger D.                  Thu ││
+│  Tim B-L                    Thu ││
+│  Guido v. R.                Wed ││
+│  Bjarne S.                  Wed ││
+│  Rob Pike                   Tue ││
+│  Brian K.                   Tue ││
+│ ‹ 1 2 [3] 4 5 ›                  │
+└──────────────────────────────────┘
+```
 
 ## Keys
 

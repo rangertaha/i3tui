@@ -20,6 +20,28 @@ Breadcrumb::new(path.get().components())
 
 The current item is drawn in the theme's text colour, the ones before it in `muted`. The variant only changes the separator's colour. Without colour the current item is bold.
 
+![breadcrumb variants](../img/components/breadcrumb-variants.svg)
+
+<!-- svg: breadcrumb-variants -->
+```text
+~ › projects › i3tui › docs › components          Primary
+~ › projects › i3tui › docs › components          Success
+~ › projects › i3tui › docs › components          Danger
+~ › projects › i3tui › docs › components          Warning
+~ › projects › i3tui › docs › components          Info
+```
+
+`.max_items(n)` keeps the first and last items and folds the middle into `…`.
+
+![breadcrumb folded](../img/components/breadcrumb-folded.svg)
+
+<!-- svg: breadcrumb-folded -->
+```text
+~ › projects › i3tui › docs › components      all of it
+~ › … › docs › components             .max_items(4)
+~ › … › components                    .max_items(2)
+```
+
 ## Options
 
 | builder method | type | default | does |
@@ -30,7 +52,99 @@ The current item is drawn in the theme's text colour, the ones before it in `mut
 
 ## Responsive
 
-When it doesn't fit, middle items fold into `…` first, then the first item. The current item always shows, truncated if it must be.
+When it doesn't fit, middle items fold into `…` first, then the first item. The current item always shows, truncated if it must be. The bar is a shaded row, so it stays one line at every width.
+
+The same path, ten items long, at each width.
+
+`Xs`, 36 columns: only `…` and the current item are left.
+
+![breadcrumb xs](../img/components/breadcrumb-xs.svg)
+
+<!-- svg: breadcrumb-xs -->
+```text
+┌──────────────────────────────────┐
+│ … › button_group_with_long_n….rs │
+│                                  │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: the first item and the last few, with the middle folded.
+
+![breadcrumb sm](../img/components/breadcrumb-sm.svg)
+
+<!-- svg: breadcrumb-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ ~ › … › validation › button_group_with_long_name.rs      │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: more of the middle shows.
+
+![breadcrumb md](../img/components/breadcrumb-md.svg)
+
+<!-- svg: breadcrumb-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ~ › … › i3tui-widgets › src › components › forms › validation › button_group_with_long_name.rs   │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the whole path.
+
+![breadcrumb lg](../img/components/breadcrumb-lg.svg)
+
+<!-- svg: breadcrumb-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ~ › projects › i3tui › crates › i3tui-widgets › src › components › forms › validation › button_group_with_long_name.rs                   │
+│                                                                                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+A Breadcrumb in a shaded row over a Table, so the path and the listing read as one pane. `h` on the path goes up a folder. At `Md` the whole path shows.
+
+![breadcrumb with list md](../img/components/breadcrumb-with-list-md.svg)
+
+<!-- svg: breadcrumb-with-list-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ~ › projects › i3tui › crates › i3tui-widgets                                                    │
+│ NAME ▾                            SIZE  MODIFIED                                                 │
+│ src/                                 -  2026-12-17 21:40                                         │
+│ tests/                               -  2026-12-16 18:02                                         │
+│ Cargo.toml                      1.2 KB  2026-12-15 09:31                                         │
+│ README.md                       2.1 KB  2026-12-17 12:05                                         │
+│                                                                                                  │
+│ crates/i3tui-widgets  1/4                                                             hjkl ⏎ / v │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Under a Navbar at `Xs`. The links are folded into `≡`, and the breadcrumb keeps `…` and the current file, cut before its extension.
+
+![breadcrumb with navbar xs](../img/components/breadcrumb-with-navbar-xs.svg)
+
+<!-- svg: breadcrumb-with-navbar-xs -->
+```text
+┌──────────────────────────────────┐
+│ ≡  sysmon           ⟳ 2s  ? help │
+│ ~ › … › src › button_g….rs       │
+│                                  │
+│ pub struct ButtonGroup {         │
+│     buttons: Vec<Button>,        │
+│ }                                │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+└──────────────────────────────────┘
+```
 
 ## Keys
 
