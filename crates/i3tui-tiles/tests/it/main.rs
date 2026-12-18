@@ -19,6 +19,7 @@
 mod channels;
 mod chrome;
 mod command_mode;
+mod esc_in_pane;
 mod i3;
 mod i3_focus_audit;
 mod i3_tree_audit;
