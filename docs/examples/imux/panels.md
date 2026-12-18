@@ -30,13 +30,13 @@ Panes too small to draw become a row each: the name, a description, and the row'
 
 ![imux: a failed command weighs on its pane and the tree](../../img/look/errors.svg)
 
-A command failed in the right pane (`test parse ... FAILED`). Its line turns heavy and red (`┃` in `danger`), the workspace on the bar says `1✗1`, and the left pane, `build`, shows `build: ok`.
+A command failed in the right pane (`test parse ... FAILED`). Its line turns heavy and red (`┃` in `danger`), the workspace on the bar says `1 E:1`, and the left pane, `build`, shows `build: ok`.
 
 ## The container tree
 
 ```text
 App
-├── StatusBar (workspace progress 1·5% or failures 1✗1)
+├── StatusBar (workspace progress 1·5% or failures 1 E:1)
 └── Tiling
     └── Workspace 1, one of:
         ├── desk + Pane "settings" Settings

@@ -158,4 +158,4 @@ No meaning rests on colour alone: a count keeps its letter and a text badge its 
 
 ## Made from
 
-New in i3tui. ctm's bar marks a workspace that needs a look as `2✗3`; here that's `E:3` on red.
+New in i3tui. ctm's bar marks a workspace that needs a look as `2✗3`; here that's `2 E:3`, the badge on red.

@@ -114,7 +114,7 @@ Below its collapse breakpoint the links fold into a `≡` menu button that opens
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The folded menu, open at `Xs`. It's an Offcanvas, so it floats over the page, and you can drag it by its title or border.
+The folded menu, open at `Xs`. It's an Offcanvas, so it floats over the page as a Tron panel, and you can drag it by its title or border. The link you're on is lit, and each link shows its key.
 
 ![navbar menu](../img/components/navbar-menu.svg)
 
@@ -123,13 +123,13 @@ The folded menu, open at `Xs`. It's an Offcanvas, so it floats over the page, an
 ┌──────────────────────────────────┐
 │ ≡  sysmon           ⟳ 2s  ? help │
 │                                  │
-│┌─ Menu ─────────────┐            │
-││  Overview          │            │
-││  Processes         │            │
-││  Disks             │            │
-││  Network           │            │
-││                    │            │
-│└────────────────────┘            │
+│ Menu                             │
+│ Overview       Alt+1             │
+│ Processes      Alt+2             │
+│ Disks          Alt+3             │
+│ Network        Alt+4             │
+│                                  │
+│                                  │
 │                                  │
 └──────────────────────────────────┘
 ```
@@ -164,14 +164,14 @@ Below `Md` the links fold into `≡`. Pressing it opens them in an Offcanvas, wh
 ┌──────────────────────────────────┐
 │ ≡  sysmon           ⟳ 2s  ? help │
 │                                  │
-│┌─ Menu ───────────┐              │
-││  Overview        │              │
-││  Processes       │              │
-││  Disks           │              │
-││  Network         │              │
-││                  │              │
-││                  │              │
-│└──────────────────┘              │
+│ Menu                             │
+│ Overview     Alt+1               │
+│ Processes    Alt+2               │
+│ Disks        Alt+3               │
+│ Network      Alt+4               │
+│                                  │
+│                                  │
+│                                  │
 │                                  │
 │                                  │
 └──────────────────────────────────┘

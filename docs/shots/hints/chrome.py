@@ -2,6 +2,7 @@ PAGE_HINTS = {}
 PAGE_BAND_HINTS = {}
 PAGE_FIELD_HINTS = {}
 PAGE_BOX_HINTS = {}
+PAGE_PANEL_HINTS = {}
 # sizes and combinations
 PAGE_HINTS['chrome-xs'] = [
     ('@1-5', "fg " + MUTED, 0),
@@ -45,193 +46,6 @@ PAGE_HINTS['chrome-lg'] = [
 ]
 PAGE_BAND_HINTS['chrome-lg'] = [0]
 PAGE_BOX_HINTS['chrome-lg'] = [(1, 0, FOCUSED), (1, 30, UNFOCUSED), (1, 100, UNFOCUSED)]
-
-PAGE_HINTS['chrome-leader-xs'] = [
-    ('@1-5', "fg " + MUTED, 0),
-    ('@7-12', "chip " + FOCUSED, 0),
-    ('@27-36', "chip " + MODE, 0),
-    ('@2-3', "bold " + TEXT, 4),
-    ('@4-11', "fg " + INFO, 4),
-    ('@2-3', "bold " + TEXT, 5),
-    ('@4-11', "fg " + INFO, 5),
-    ('@2-3', "bold " + TEXT, 6),
-    ('@4-8', "fg " + INFO, 6),
-    ('@2-3', "bold " + TEXT, 7),
-    ('@2-3', "bold " + TEXT, 8),
-    ('@4-13', "fg " + INFO, 8),
-    ('@2-3', "bold " + TEXT, 9),
-    ('@2-3', "bold " + TEXT, 10),
-]
-PAGE_BAND_HINTS['chrome-leader-xs'] = [0]
-PAGE_BOX_HINTS['chrome-leader-xs'] = []
-
-PAGE_HINTS['chrome-leader-sm'] = [
-    ('@1-5', "fg " + MUTED, 0),
-    ('@44-49', "fg " + MUTED, 0),
-    ('@51-60', "chip " + MODE, 0),
-    ('@2-3', "bold " + TEXT, 4),
-    ('@4-11', "fg " + INFO, 4),
-    ('@31-32', "bold " + TEXT, 4),
-    ('@33-42', "fg " + INFO, 4),
-    ('@2-3', "bold " + TEXT, 5),
-    ('@4-11', "fg " + INFO, 5),
-    ('@31-32', "bold " + TEXT, 5),
-    ('@2-3', "bold " + TEXT, 6),
-    ('@4-8', "fg " + INFO, 6),
-    ('@31-32', "bold " + TEXT, 6),
-    ('@2-3', "bold " + TEXT, 7),
-]
-PAGE_BAND_HINTS['chrome-leader-sm'] = [0]
-PAGE_BOX_HINTS['chrome-leader-sm'] = []
-
-PAGE_HINTS['chrome-leader-md'] = [
-    ('@1-5', "fg " + MUTED, 0),
-    ('@84-89', "fg " + MUTED, 0),
-    ('@91-100', "chip " + MODE, 0),
-    ('@16-17', "bold " + TEXT, 4),
-    ('@18-25', "fg " + INFO, 4),
-    ('@39-40', "bold " + TEXT, 4),
-    ('@62-63', "bold " + TEXT, 4),
-    ('@16-17', "bold " + TEXT, 5),
-    ('@18-25', "fg " + INFO, 5),
-    ('@39-40', "bold " + TEXT, 5),
-    ('@41-50', "fg " + INFO, 5),
-    ('@16-17', "bold " + TEXT, 6),
-    ('@18-22', "fg " + INFO, 6),
-    ('@39-40', "bold " + TEXT, 6),
-    ('@16-41', "fg " + MUTED, 7),
-]
-PAGE_BAND_HINTS['chrome-leader-md'] = [0]
-PAGE_BOX_HINTS['chrome-leader-md'] = []
-
-PAGE_HINTS['chrome-leader-lg'] = [
-    ('@1-5', "fg " + MUTED, 0),
-    ('@124-129', "fg " + MUTED, 0),
-    ('@131-140', "chip " + MODE, 0),
-    ('@22-23', "bold " + TEXT, 4),
-    ('@24-31', "fg " + INFO, 4),
-    ('@46-47', "bold " + TEXT, 4),
-    ('@48-52', "fg " + INFO, 4),
-    ('@70-71', "bold " + TEXT, 4),
-    ('@72-81', "fg " + INFO, 4),
-    ('@94-95', "bold " + TEXT, 4),
-    ('@22-23', "bold " + TEXT, 5),
-    ('@24-31', "fg " + INFO, 5),
-    ('@46-47', "bold " + TEXT, 5),
-    ('@70-71', "bold " + TEXT, 5),
-    ('@22-47', "fg " + MUTED, 6),
-]
-PAGE_BAND_HINTS['chrome-leader-lg'] = [0]
-PAGE_BOX_HINTS['chrome-leader-lg'] = []
-
-PAGE_HINTS['chrome-picker-xs'] = [
-    ('@1-5', "fg " + MUTED, 0),
-    ('@7-12', "chip " + FOCUSED, 0),
-    ('@27-36', "chip " + MODE, 0),
-    ('@2-7', "chip " + FOCUSED, 3),
-    ('@9-28', "fg " + MUTED, 3),
-    ('@2-3', "fg " + MUTED, 4),
-    ('@7-8', "chip " + TRON, 4),
-    ('@2-5', "bold " + MATCH, 5),
-    ('@27-34', "fg " + MUTED, 5),
-    ('@2-5', "bold " + MATCH, 6),
-    ('@27-34', "fg " + MUTED, 6),
-    ('@15-18', "bold " + MATCH, 7),
-    ('@30-34', "fg " + MUTED, 7),
-    ('@16-19', "bold " + MATCH, 8),
-    ('@30-34', "fg " + MUTED, 8),
-    ('@2-5', "bold " + MATCH, 9),
-    ('@29-34', "fg " + MUTED, 9),
-]
-PAGE_BAND_HINTS['chrome-picker-xs'] = [0, 3]
-PAGE_FIELD_HINTS['chrome-picker-xs'] = [3]
-PAGE_BOX_HINTS['chrome-picker-xs'] = []
-
-PAGE_HINTS['chrome-picker-md'] = [
-    ('@1-5', "fg " + MUTED, 0),
-    ('@84-89', "fg " + MUTED, 0),
-    ('@91-100', "chip " + MODE, 0),
-    ('@16-21', "chip " + FOCUSED, 3),
-    ('@23-58', "fg " + MUTED, 3),
-    ('@16-17', "fg " + MUTED, 4),
-    ('@21-22', "chip " + TRON, 4),
-    ('@16-19', "bold " + MATCH, 5),
-    ('@77-84', "fg " + MUTED, 5),
-    ('@16-19', "bold " + MATCH, 6),
-    ('@77-84', "fg " + MUTED, 6),
-    ('@29-32', "bold " + MATCH, 7),
-    ('@80-84', "fg " + MUTED, 7),
-    ('@30-33', "bold " + MATCH, 8),
-    ('@80-84', "fg " + MUTED, 8),
-    ('@16-19', "bold " + MATCH, 9),
-    ('@79-84', "fg " + MUTED, 9),
-    ('@53-84', "fg " + MUTED, 10),
-]
-PAGE_BAND_HINTS['chrome-picker-md'] = [0, 3]
-PAGE_FIELD_HINTS['chrome-picker-md'] = [3]
-PAGE_BOX_HINTS['chrome-picker-md'] = []
-
-PAGE_HINTS['chrome-menu'] = [
-    ('@1-5', "fg " + MUTED, 0),
-    ('@56-61', "fg " + MUTED, 0),
-    ('@63-72', "chip " + MODE, 0),
-    ('@25-26', "fg " + MUTED, 2),
-    ('@49-58', "fg " + MUTED, 2),
-    ('@25-26', "fg " + MUTED, 3),
-    ('@49-58', "fg " + MUTED, 3),
-    ('@25-26', "fg " + MUTED, 4),
-    ('@49-58', "fg " + MUTED, 4),
-    ('@25-26', "fg " + MUTED, 5),
-    ('@49-58', "fg " + MUTED, 5),
-    ('@25-26', "fg " + MUTED, 6),
-    ('@49-58', "fg " + MUTED, 6),
-    ('@2-10', "fg " + MUTED, 8),
-]
-PAGE_BAND_HINTS['chrome-menu'] = [0]
-PAGE_BOX_HINTS['chrome-menu'] = []
-
-PAGE_HINTS['chrome-help'] = [
-    ('@2-3', "fg " + MUTED, 1),
-    ('@7-8', "chip " + TRON, 1),
-    ('@62-70', "fg " + MUTED, 1),
-    ('@2-15', "bold " + TEXT, 3),
-    ('@15-18', "bold " + MATCH, 3),
-    ('@64-70', "fg " + MUTED, 3),
-    ('@2-15', "bold " + TEXT, 4),
-    ('@15-18', "bold " + MATCH, 4),
-    ('@64-70', "fg " + MUTED, 4),
-    ('@2-15', "bold " + TEXT, 5),
-    ('@64-70', "fg " + MUTED, 5),
-    ('@2-15', "bold " + TEXT, 6),
-    ('@64-70', "fg " + MUTED, 6),
-    ('@2-15', "bold " + TEXT, 7),
-    ('@64-70', "fg " + MUTED, 7),
-    ('@2-15', "bold " + TEXT, 8),
-    ('@62-70', "fg " + MUTED, 8),
-]
-PAGE_BAND_HINTS['chrome-help'] = [1]
-PAGE_FIELD_HINTS['chrome-help'] = [1]
-PAGE_BOX_HINTS['chrome-help'] = [(0, FOCUSED)]
-
-PAGE_HINTS['chrome-settings'] = [
-    ('@2-17', "bold " + MUTED, 1),
-    ('@2-14', "bold " + MUTED, 6),
-    ('@16-23', "fg " + TEXT, 7),
-    ('@16-23', "fg " + MUTED, 8),
-    ('@16-23', "bold " + FOCUSED, 9),
-    ('@16-23', "fg " + TRON, 10),
-]
-PAGE_BOX_HINTS['chrome-settings'] = [(0, FOCUSED)]
-
-PAGE_HINTS['chrome-map'] = [
-    ('@2-3', "fg " + MUTED, 1),
-    ('@36-42', "bold " + TEXT, 1),
-    ('@44-55', "fg " + MUTED, 1),
-    ('@4-5', "fg " + MUTED, 2),
-    ('@2-3', "fg " + MUTED, 5),
-    ('@4-5', "fg " + MUTED, 6),
-]
-PAGE_BOX_HINTS['chrome-map'] = []
 
 PAGE_HINTS['chrome-with-editor-and-terminal-lg'] = [
     ('@41-139', "chip " + BAR, 6),
@@ -292,23 +106,501 @@ PAGE_HINTS['chrome-with-editor-and-terminal-lg'] = [
 PAGE_BAND_HINTS['chrome-with-editor-and-terminal-lg'] = [0, 12]
 PAGE_BOX_HINTS['chrome-with-editor-and-terminal-lg'] = []
 
+# Tron panels
+
+PAGE_HINTS['chrome-menu'] = [
+    ('@0-72', "fg " + '#33454d', 1),
+    ('@0-72', "fg " + '#33454d', 2),
+    ('@0-72', "fg " + '#33454d', 3),
+    ('@0-72', "fg " + '#33454d', 4),
+    ('@0-72', "fg " + '#33454d', 5),
+    ('@0-72', "fg " + '#33454d', 6),
+    ('@0-72', "fg " + '#33454d', 7),
+    ('@0-72', "fg " + '#33454d', 8),
+    ('@0-72', "fg " + '#33454d', 9),
+    ('@0-72', "fg " + '#33454d', 10),
+    ('@0-72', "fg " + '#33454d', 11),
+    ('@0-72', "fg " + '#33454d', 12),
+    ('@0-72', "fg " + '#33454d', 13),
+    ('@0-6', "chip " + TRON, 0),
+    ('@0-6', "bold " + CHIP_TEXT, 0),
+    ('@6-18', "chip " + '#0b1d24', 0),
+    ('@6-18', "bold " + SCOPE, 0),
+    ('@7-8', "under " + GLOW, 0),
+    ('@18-25', "chip " + '#0b1d24', 0),
+    ('@18-25', "bold " + SCOPE, 0),
+    ('@19-20', "under " + GLOW, 0),
+    ('@25-31', "chip " + '#0b1d24', 0),
+    ('@25-31', "bold " + SCOPE, 0),
+    ('@26-27', "under " + GLOW, 0),
+    ('@31-40', "chip " + '#0b1d24', 0),
+    ('@31-40', "bold " + SCOPE, 0),
+    ('@32-33', "under " + GLOW, 0),
+    ('@40-46', "chip " + '#0b1d24', 0),
+    ('@40-46', "bold " + SCOPE, 0),
+    ('@41-42', "under " + GLOW, 0),
+    ('@56-61', "fg " + MUTED, 0),
+    ('@63-72', "chip " + MODE, 0),
+    ('@1-29', "fg " + TEXT, 1),
+    ('@27-28', "fg " + TRON, 1),
+    ('@2-3', "under " + SCOPE, 1),
+    ('@1-29', "fg " + TEXT, 2),
+    ('@27-28', "fg " + TRON, 2),
+    ('@2-3', "under " + SCOPE, 2),
+    ('@1-29', "fg " + TEXT, 3),
+    ('@27-28', "fg " + TRON, 3),
+    ('@2-3', "under " + SCOPE, 3),
+    ('@1-29', "fg " + TEXT, 4),
+    ('@2-3', "under " + SCOPE, 4),
+    ('@1-29', "fg " + TEXT, 5),
+    ('@27-28', "fg " + TRON, 5),
+    ('@2-3', "under " + SCOPE, 5),
+    ('@1-29', "bold " + GLOW, 6),
+    ('@1-29', "fg " + GLOW, 6),
+    ('@27-28', "fg " + TRON, 6),
+    ('@2-3', "under " + GLOW, 6),
+    ('@1-29', "fg " + TEXT, 7),
+    ('@27-28', "fg " + TRON, 7),
+    ('@2-3', "under " + SCOPE, 7),
+    ('@1-29', "fg " + TEXT, 8),
+    ('@19-28', "fg " + TRON, 8),
+    ('@2-3', "under " + SCOPE, 8),
+    ('@1-29', "fg " + TEXT, 9),
+    ('@17-28', "fg " + TRON, 9),
+    ('@2-3', "under " + SCOPE, 9),
+    ('@1-29', "fg " + TEXT, 10),
+    ('@27-28', "fg " + TRON, 10),
+    ('@3-4', "under " + SCOPE, 10),
+    ('@1-29', "fg " + TEXT, 11),
+    ('@25-28', "fg " + TRON, 11),
+    ('@2-3', "under " + SCOPE, 11),
+    ('@1-29', "fg " + TEXT, 12),
+    ('@21-28', "fg " + TRON, 12),
+    ('@2-3', "under " + SCOPE, 12),
+]
+PAGE_BAND_HINTS['chrome-menu'] = [0]
+PAGE_BOX_HINTS['chrome-menu'] = []
+PAGE_PANEL_HINTS['chrome-menu'] = [{'at': (1, 1, 13, 29), 'selected': [6], 'lit': [], 'edge': TRON}]
+
+PAGE_HINTS['chrome-completion-sm'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@44-49', "fg " + MUTED, 0),
+    ('@51-60', "chip " + MODE, 0),
+    ('@0-60', "fg " + '#33454d', 1),
+    ('@0-60', "fg " + '#33454d', 2),
+    ('@0-60', "fg " + '#33454d', 3),
+    ('@0-60', "fg " + '#33454d', 4),
+    ('@0-60', "fg " + '#33454d', 5),
+    ('@0-60', "fg " + '#33454d', 6),
+    ('@0-60', "fg " + '#33454d', 7),
+    ('@0-60', "fg " + '#33454d', 8),
+    ('@0-60', "fg " + '#33454d', 9),
+    ('@0-60', "fg " + '#33454d', 10),
+    ('@4-5', "chip " + TRON, 11),
+    ('@0-40', "bold " + GLOW, 6),
+    ('@33-39', "fg " + MUTED, 6),
+    ('@1-4', "bold " + MATCH, 6),
+    ('@0-40', "fg " + TEXT, 7),
+    ('@32-39', "fg " + MUTED, 7),
+    ('@1-4', "bold " + MATCH, 7),
+    ('@0-40', "fg " + TEXT, 8),
+    ('@33-39', "fg " + MUTED, 8),
+    ('@1-4', "bold " + MATCH, 8),
+    ('@0-40', "fg " + TEXT, 9),
+    ('@35-39', "fg " + MUTED, 9),
+    ('@1-4', "bold " + MATCH, 9),
+    ('@0-40', "fg " + TEXT, 10),
+    ('@35-39', "fg " + MUTED, 10),
+    ('@1-4', "bold " + MATCH, 10),
+]
+PAGE_BAND_HINTS['chrome-completion-sm'] = [0]
+PAGE_BOX_HINTS['chrome-completion-sm'] = []
+PAGE_PANEL_HINTS['chrome-completion-sm'] = [{'at': (6, 0, 11, 40), 'selected': [6], 'lit': [], 'edge': TRON}]
+
+PAGE_HINTS['chrome-help'] = [
+    ('@0-72', "fg " + '#33454d', 0),
+    ('@0-72', "fg " + '#33454d', 1),
+    ('@0-72', "fg " + '#33454d', 2),
+    ('@0-72', "fg " + '#33454d', 3),
+    ('@0-72', "fg " + '#33454d', 4),
+    ('@0-72', "fg " + '#33454d', 5),
+    ('@0-72', "fg " + '#33454d', 6),
+    ('@0-72', "fg " + '#33454d', 7),
+    ('@0-72', "fg " + '#33454d', 8),
+    ('@0-72', "fg " + '#33454d', 9),
+    ('@2-70', "bold " + GLOW, 0),
+    ('@2-70', "fg " + TEXT, 1),
+    ('@3-4', "fg " + MUTED, 1),
+    ('@12-13', "chip " + TRON, 1),
+    ('@61-69', "fg " + MUTED, 1),
+    ('@2-70', "bold " + GLOW, 3),
+    ('@3-8', "bold " + MATCH, 3),
+    ('@48-54', "fg " + MUTED, 3),
+    ('@58-69', "fg " + TRON, 3),
+    ('@2-70', "fg " + TEXT, 4),
+    ('@3-8', "bold " + MATCH, 4),
+    ('@48-54', "fg " + MUTED, 4),
+    ('@58-69', "fg " + TRON, 4),
+    ('@2-70', "fg " + MUTED, 5),
+]
+PAGE_BAND_HINTS['chrome-help'] = []
+PAGE_BOX_HINTS['chrome-help'] = []
+PAGE_PANEL_HINTS['chrome-help'] = [{'at': (0, 2, 6, 70), 'selected': [3], 'lit': [], 'edge': TRON}]
+
+PAGE_HINTS['chrome-settings'] = [
+    ('@0-72', "fg " + '#33454d', 0),
+    ('@0-72', "fg " + '#33454d', 1),
+    ('@0-72', "fg " + '#33454d', 2),
+    ('@0-72', "fg " + '#33454d', 3),
+    ('@0-72', "fg " + '#33454d', 4),
+    ('@0-72', "fg " + '#33454d', 5),
+    ('@0-72', "fg " + '#33454d', 6),
+    ('@0-72', "fg " + '#33454d', 7),
+    ('@0-72', "fg " + '#33454d', 8),
+    ('@0-72', "fg " + '#33454d', 9),
+    ('@0-72', "fg " + '#33454d', 10),
+    ('@0-72', "fg " + '#33454d', 11),
+    ('@0-72', "fg " + '#33454d', 12),
+    ('@0-72', "fg " + '#33454d', 13),
+    ('@0-72', "fg " + '#33454d', 14),
+    ('@2-70', "bold " + GLOW, 0),
+    ('@2-70', "bold " + MUTED, 1),
+    ('@2-70', "fg " + TEXT, 2),
+    ('@2-70', "fg " + TEXT, 3),
+    ('@2-70', "fg " + OK, 4),
+    ('@67-69', "bold " + OK, 4),
+    ('@2-70', "fg " + MUTED, 5),
+    ('@66-69', "bold " + DANGER, 5),
+    ('@2-70', "bold " + MUTED, 7),
+    ('@2-70', "fg " + TEXT, 8),
+    ('@18-25', "bold " + TEXT, 8),
+    ('@28-33', "fg " + MUTED, 8),
+    ('@2-70', "fg " + TEXT, 9),
+    ('@18-25', "bold " + MUTED, 9),
+    ('@28-33', "fg " + MUTED, 9),
+    ('@2-70', "fg " + TEXT, 10),
+    ('@18-25', "bold " + FOCUSED, 10),
+    ('@28-33', "fg " + MUTED, 10),
+    ('@2-70', "fg " + TEXT, 11),
+    ('@18-25', "bold " + UNFOCUSED, 11),
+    ('@28-33', "fg " + MUTED, 11),
+    ('@2-70', "fg " + MUTED, 12),
+]
+PAGE_BAND_HINTS['chrome-settings'] = []
+PAGE_BOX_HINTS['chrome-settings'] = []
+PAGE_PANEL_HINTS['chrome-settings'] = [{'at': (0, 2, 13, 70), 'selected': [2], 'lit': [(4, '#0c2b1a', OK, 0.8), (5, '#2a0f12', DANGER, 0.35)], 'edge': TRON}]
+
+PAGE_HINTS['chrome-map'] = [
+    ('@0-72', "fg " + '#33454d', 0),
+    ('@0-72', "fg " + '#33454d', 1),
+    ('@0-72', "fg " + '#33454d', 2),
+    ('@0-72', "fg " + '#33454d', 3),
+    ('@0-72', "fg " + '#33454d', 4),
+    ('@0-72', "fg " + '#33454d', 5),
+    ('@0-72', "fg " + '#33454d', 6),
+    ('@0-72', "fg " + '#33454d', 7),
+    ('@0-72', "fg " + '#33454d', 8),
+    ('@0-72', "fg " + '#33454d', 9),
+    ('@0-72', "fg " + '#33454d', 10),
+    ('@0-33', "bold " + GLOW, 0),
+    ('@0-33', "fg " + TEXT, 1),
+    ('@0-33', "fg " + TEXT, 2),
+    ('@0-33', "fg " + TEXT, 3),
+    ('@0-33', "fg " + TEXT, 4),
+    ('@0-33', "fg " + TEXT, 5),
+    ('@0-33', "fg " + TEXT, 6),
+    ('@0-33', "fg " + TEXT, 7),
+    ('@0-33', "fg " + TEXT, 8),
+    ('@1-4', "fg " + TRON, 1),
+    ('@1-4', "fg " + TRON, 2),
+    ('@1-4', "fg " + TRON, 5),
+    ('@1-4', "fg " + TRON, 6),
+    ('@1-6', "fg " + TRON, 3),
+    ('@1-6', "fg " + TRON, 4),
+    ('@1-6', "fg " + TRON, 7),
+    ('@1-6', "fg " + TRON, 8),
+    ('@0-33', "bold " + GLOW, 7),
+    ('@33-72', "bold " + GLOW, 0),
+    ('@33-72', "fg " + TEXT, 1),
+    ('@33-72', "fg " + TEXT, 2),
+    ('@33-72', "fg " + TEXT, 3),
+    ('@33-72', "fg " + TEXT, 4),
+    ('@33-72', "fg " + TEXT, 5),
+    ('@33-72', "fg " + TEXT, 6),
+    ('@33-72', "fg " + TEXT, 7),
+    ('@33-72', "fg " + TEXT, 8),
+    ('@42-53', "fg " + MUTED, 1),
+    ('@0-33', "fg " + MUTED, 9),
+]
+PAGE_BAND_HINTS['chrome-map'] = []
+PAGE_BOX_HINTS['chrome-map'] = []
+PAGE_PANEL_HINTS['chrome-map'] = [{'at': (0, 0, 10, 33), 'selected': [7], 'lit': [], 'edge': TRON}, {'at': (0, 33, 10, 72), 'selected': [], 'lit': [], 'edge': TRON}]
+
+PAGE_HINTS['chrome-leader-xs'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@7-12', "chip " + FOCUSED, 0),
+    ('@27-36', "chip " + MODE, 0),
+    ('@0-36', "fg " + '#33454d', 1),
+    ('@0-36', "fg " + '#33454d', 2),
+    ('@0-36', "fg " + '#33454d', 3),
+    ('@0-36', "fg " + '#33454d', 4),
+    ('@0-36', "fg " + '#33454d', 5),
+    ('@0-36', "fg " + '#33454d', 6),
+    ('@0-36', "fg " + '#33454d', 7),
+    ('@0-36', "fg " + '#33454d', 8),
+    ('@0-36', "fg " + '#33454d', 9),
+    ('@0-36', "fg " + '#33454d', 10),
+    ('@0-36', "bold " + GLOW, 3),
+    ('@1-2', "under " + SCOPE, 4),
+    ('@4-10', "fg " + TEXT, 4),
+    ('@11-12', "fg " + TRON, 4),
+    ('@1-2', "under " + SCOPE, 5),
+    ('@4-10', "fg " + TEXT, 5),
+    ('@11-12', "fg " + TRON, 5),
+    ('@1-2', "under " + SCOPE, 6),
+    ('@4-7', "fg " + TEXT, 6),
+    ('@8-9', "fg " + TRON, 6),
+    ('@1-2', "under " + SCOPE, 7),
+    ('@4-10', "fg " + TEXT, 7),
+    ('@1-2', "under " + SCOPE, 8),
+    ('@4-12', "fg " + TEXT, 8),
+    ('@13-14', "fg " + TRON, 8),
+    ('@1-2', "under " + SCOPE, 9),
+    ('@4-7', "fg " + TEXT, 9),
+    ('@1-2', "under " + SCOPE, 10),
+    ('@4-8', "fg " + TEXT, 10),
+]
+PAGE_BAND_HINTS['chrome-leader-xs'] = [0]
+PAGE_BOX_HINTS['chrome-leader-xs'] = []
+PAGE_PANEL_HINTS['chrome-leader-xs'] = [{'at': (3, 0, 11, 36), 'selected': [], 'lit': [], 'edge': TRON}]
+
+PAGE_HINTS['chrome-leader-sm'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@44-49', "fg " + MUTED, 0),
+    ('@51-60', "chip " + MODE, 0),
+    ('@0-60', "fg " + '#33454d', 1),
+    ('@0-60', "fg " + '#33454d', 2),
+    ('@0-60', "fg " + '#33454d', 3),
+    ('@0-60', "fg " + '#33454d', 4),
+    ('@0-60', "fg " + '#33454d', 5),
+    ('@0-60', "fg " + '#33454d', 6),
+    ('@0-60', "fg " + '#33454d', 7),
+    ('@0-60', "bold " + GLOW, 3),
+    ('@1-2', "under " + SCOPE, 4),
+    ('@4-10', "fg " + TEXT, 4),
+    ('@11-12', "fg " + TRON, 4),
+    ('@1-2', "under " + SCOPE, 5),
+    ('@4-10', "fg " + TEXT, 5),
+    ('@11-12', "fg " + TRON, 5),
+    ('@1-2', "under " + SCOPE, 6),
+    ('@4-7', "fg " + TEXT, 6),
+    ('@8-9', "fg " + TRON, 6),
+    ('@1-2', "under " + SCOPE, 7),
+    ('@4-10', "fg " + TEXT, 7),
+    ('@30-31', "under " + SCOPE, 4),
+    ('@33-41', "fg " + TEXT, 4),
+    ('@42-43', "fg " + TRON, 4),
+    ('@30-31', "under " + SCOPE, 5),
+    ('@33-36', "fg " + TEXT, 5),
+    ('@30-31', "under " + SCOPE, 6),
+    ('@33-37', "fg " + TEXT, 6),
+]
+PAGE_BAND_HINTS['chrome-leader-sm'] = [0]
+PAGE_BOX_HINTS['chrome-leader-sm'] = []
+PAGE_PANEL_HINTS['chrome-leader-sm'] = [{'at': (3, 0, 8, 60), 'selected': [], 'lit': [], 'edge': TRON}]
+
+PAGE_HINTS['chrome-leader-md'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@84-89', "fg " + MUTED, 0),
+    ('@91-100', "chip " + MODE, 0),
+    ('@0-100', "fg " + '#33454d', 1),
+    ('@0-100', "fg " + '#33454d', 2),
+    ('@0-100', "fg " + '#33454d', 3),
+    ('@0-100', "fg " + '#33454d', 4),
+    ('@0-100', "fg " + '#33454d', 5),
+    ('@0-100', "fg " + '#33454d', 6),
+    ('@0-100', "fg " + '#33454d', 7),
+    ('@14-86', "bold " + GLOW, 3),
+    ('@15-16', "under " + SCOPE, 4),
+    ('@18-24', "fg " + TEXT, 4),
+    ('@25-26', "fg " + TRON, 4),
+    ('@15-16', "under " + SCOPE, 5),
+    ('@18-24', "fg " + TEXT, 5),
+    ('@25-26', "fg " + TRON, 5),
+    ('@15-16', "under " + SCOPE, 6),
+    ('@18-21', "fg " + TEXT, 6),
+    ('@22-23', "fg " + TRON, 6),
+    ('@38-39', "under " + SCOPE, 4),
+    ('@41-47', "fg " + TEXT, 4),
+    ('@38-39', "under " + SCOPE, 5),
+    ('@41-49', "fg " + TEXT, 5),
+    ('@50-51', "fg " + TRON, 5),
+    ('@38-39', "under " + SCOPE, 6),
+    ('@41-44', "fg " + TEXT, 6),
+    ('@61-62', "under " + SCOPE, 4),
+    ('@64-68', "fg " + TEXT, 4),
+    ('@15-40', "fg " + MUTED, 7),
+]
+PAGE_BAND_HINTS['chrome-leader-md'] = [0]
+PAGE_BOX_HINTS['chrome-leader-md'] = []
+PAGE_PANEL_HINTS['chrome-leader-md'] = [{'at': (3, 14, 8, 86), 'selected': [], 'lit': [], 'edge': TRON}]
+
+PAGE_HINTS['chrome-leader-lg'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@124-129', "fg " + MUTED, 0),
+    ('@131-140', "chip " + MODE, 0),
+    ('@0-140', "fg " + '#33454d', 1),
+    ('@0-140', "fg " + '#33454d', 2),
+    ('@0-140', "fg " + '#33454d', 3),
+    ('@0-140', "fg " + '#33454d', 4),
+    ('@0-140', "fg " + '#33454d', 5),
+    ('@0-140', "fg " + '#33454d', 6),
+    ('@20-120', "bold " + GLOW, 3),
+    ('@21-22', "under " + SCOPE, 4),
+    ('@24-30', "fg " + TEXT, 4),
+    ('@31-32', "fg " + TRON, 4),
+    ('@21-22', "under " + SCOPE, 5),
+    ('@24-30', "fg " + TEXT, 5),
+    ('@31-32', "fg " + TRON, 5),
+    ('@45-46', "under " + SCOPE, 4),
+    ('@48-51', "fg " + TEXT, 4),
+    ('@52-53', "fg " + TRON, 4),
+    ('@45-46', "under " + SCOPE, 5),
+    ('@48-54', "fg " + TEXT, 5),
+    ('@69-70', "under " + SCOPE, 4),
+    ('@72-80', "fg " + TEXT, 4),
+    ('@81-82', "fg " + TRON, 4),
+    ('@69-70', "under " + SCOPE, 5),
+    ('@72-75', "fg " + TEXT, 5),
+    ('@93-94', "under " + SCOPE, 4),
+    ('@96-100', "fg " + TEXT, 4),
+    ('@21-46', "fg " + MUTED, 6),
+]
+PAGE_BAND_HINTS['chrome-leader-lg'] = [0]
+PAGE_BOX_HINTS['chrome-leader-lg'] = []
+PAGE_PANEL_HINTS['chrome-leader-lg'] = [{'at': (3, 20, 7, 120), 'selected': [], 'lit': [], 'edge': TRON}]
+
+PAGE_HINTS['chrome-picker-xs'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@7-12', "chip " + FOCUSED, 0),
+    ('@27-36', "chip " + MODE, 0),
+    ('@0-36', "fg " + '#33454d', 1),
+    ('@0-36', "fg " + '#33454d', 2),
+    ('@0-36', "fg " + '#33454d', 3),
+    ('@0-36', "fg " + '#33454d', 4),
+    ('@0-36', "fg " + '#33454d', 5),
+    ('@0-36', "fg " + '#33454d', 6),
+    ('@0-36', "fg " + '#33454d', 7),
+    ('@0-36', "fg " + '#33454d', 8),
+    ('@0-36', "fg " + '#33454d', 9),
+    ('@0-36', "bold " + GLOW, 2),
+    ('@0-5', "chip " + TRON, 3),
+    ('@0-5', "bold " + CHIP_TEXT, 3),
+    ('@6-35', "fg " + MUTED, 3),
+    ('@0-36', "fg " + TEXT, 4),
+    ('@1-2', "fg " + MUTED, 4),
+    ('@7-8', "chip " + TRON, 4),
+    ('@0-36', "bold " + GLOW, 5),
+    ('@1-4', "bold " + MATCH, 5),
+    ('@28-35', "fg " + MUTED, 5),
+    ('@0-36', "fg " + TEXT, 6),
+    ('@1-4', "bold " + MATCH, 6),
+    ('@28-35', "fg " + MUTED, 6),
+    ('@0-36', "fg " + TEXT, 7),
+    ('@14-17', "bold " + MATCH, 7),
+    ('@31-35', "fg " + MUTED, 7),
+    ('@0-36', "fg " + TEXT, 8),
+    ('@15-18', "bold " + MATCH, 8),
+    ('@31-35', "fg " + MUTED, 8),
+    ('@0-36', "fg " + TEXT, 9),
+    ('@1-4', "bold " + MATCH, 9),
+    ('@30-35', "fg " + MUTED, 9),
+]
+PAGE_BAND_HINTS['chrome-picker-xs'] = [0]
+PAGE_BOX_HINTS['chrome-picker-xs'] = []
+PAGE_PANEL_HINTS['chrome-picker-xs'] = [{'at': (2, 0, 10, 36), 'selected': [5], 'lit': [], 'edge': TRON}]
+
+PAGE_HINTS['chrome-picker-md'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@84-89', "fg " + MUTED, 0),
+    ('@91-100', "chip " + MODE, 0),
+    ('@0-100', "fg " + '#33454d', 1),
+    ('@0-100', "fg " + '#33454d', 2),
+    ('@0-100', "fg " + '#33454d', 3),
+    ('@0-100', "fg " + '#33454d', 4),
+    ('@0-100', "fg " + '#33454d', 5),
+    ('@0-100', "fg " + '#33454d', 6),
+    ('@0-100', "fg " + '#33454d', 7),
+    ('@0-100', "fg " + '#33454d', 8),
+    ('@0-100', "fg " + '#33454d', 9),
+    ('@0-100', "fg " + '#33454d', 10),
+    ('@0-100', "fg " + '#33454d', 11),
+    ('@14-86', "bold " + GLOW, 2),
+    ('@14-19', "chip " + TRON, 3),
+    ('@14-19', "bold " + CHIP_TEXT, 3),
+    ('@20-85', "fg " + MUTED, 3),
+    ('@14-86', "fg " + TEXT, 4),
+    ('@15-16', "fg " + MUTED, 4),
+    ('@21-22', "chip " + TRON, 4),
+    ('@14-86', "bold " + GLOW, 5),
+    ('@15-18', "bold " + MATCH, 5),
+    ('@78-85', "fg " + MUTED, 5),
+    ('@14-86', "fg " + TEXT, 6),
+    ('@15-18', "bold " + MATCH, 6),
+    ('@78-85', "fg " + MUTED, 6),
+    ('@14-86', "fg " + TEXT, 7),
+    ('@28-31', "bold " + MATCH, 7),
+    ('@81-85', "fg " + MUTED, 7),
+    ('@14-86', "fg " + TEXT, 8),
+    ('@29-32', "bold " + MATCH, 8),
+    ('@81-85', "fg " + MUTED, 8),
+    ('@14-86', "fg " + TEXT, 9),
+    ('@15-18', "bold " + MATCH, 9),
+    ('@80-85', "fg " + MUTED, 9),
+    ('@14-86', "fg " + MUTED, 10),
+]
+PAGE_BAND_HINTS['chrome-picker-md'] = [0]
+PAGE_BOX_HINTS['chrome-picker-md'] = []
+PAGE_PANEL_HINTS['chrome-picker-md'] = [{'at': (2, 14, 11, 86), 'selected': [5], 'lit': [], 'edge': TRON}]
+
 PAGE_HINTS['chrome-with-table-sm'] = [
     ('@1-5', "fg " + MUTED, 0),
     ('@44-49', "fg " + MUTED, 0),
     ('@51-60', "chip " + MODE, 0),
-    ('@2-37', "bold " + MUTED, 2),
-    ('@2-3', "bold " + TEXT, 9),
-    ('@4-11', "fg " + INFO, 9),
-    ('@31-32', "bold " + TEXT, 9),
-    ('@33-42', "fg " + INFO, 9),
-    ('@2-3', "bold " + TEXT, 10),
-    ('@4-11', "fg " + INFO, 10),
-    ('@31-32', "bold " + TEXT, 10),
-    ('@2-3', "bold " + TEXT, 11),
-    ('@4-8', "fg " + INFO, 11),
-    ('@31-32', "bold " + TEXT, 11),
-    ('@2-3', "bold " + TEXT, 12),
+    ('@0-60', "fg " + '#33454d', 1),
+    ('@0-60', "fg " + '#33454d', 2),
+    ('@0-60', "fg " + '#33454d', 3),
+    ('@0-60', "fg " + '#33454d', 4),
+    ('@0-60', "fg " + '#33454d', 5),
+    ('@0-60', "fg " + '#33454d', 6),
+    ('@0-60', "fg " + '#33454d', 7),
+    ('@0-60', "fg " + '#33454d', 8),
+    ('@0-60', "fg " + '#33454d', 9),
+    ('@0-60', "fg " + '#33454d', 10),
+    ('@0-60', "fg " + '#33454d', 11),
+    ('@0-60', "fg " + '#33454d', 12),
+    ('@0-60', "fg " + '#33454d', 13),
+    ('@1-59', "bold " + GLOW, 7),
+    ('@2-3', "under " + SCOPE, 8),
+    ('@5-11', "fg " + TEXT, 8),
+    ('@12-13', "fg " + TRON, 8),
+    ('@2-3', "under " + SCOPE, 9),
+    ('@5-11', "fg " + TEXT, 9),
+    ('@12-13', "fg " + TRON, 9),
+    ('@2-3', "under " + SCOPE, 10),
+    ('@5-8', "fg " + TEXT, 10),
+    ('@9-10', "fg " + TRON, 10),
+    ('@2-3', "under " + SCOPE, 11),
+    ('@5-11', "fg " + TEXT, 11),
+    ('@30-31', "under " + SCOPE, 8),
+    ('@33-41', "fg " + TEXT, 8),
+    ('@42-43', "fg " + TRON, 8),
+    ('@30-31', "under " + SCOPE, 9),
+    ('@33-36', "fg " + TEXT, 9),
+    ('@30-31', "under " + SCOPE, 10),
+    ('@33-37', "fg " + TEXT, 10),
 ]
 PAGE_BAND_HINTS['chrome-with-table-sm'] = [0]
-PAGE_BOX_HINTS['chrome-with-table-sm'] = []
+PAGE_BOX_HINTS['chrome-with-table-sm'] = [(1, 0, '#1d2a30')]
+PAGE_PANEL_HINTS['chrome-with-table-sm'] = [{'at': (7, 1, 12, 59), 'selected': [], 'lit': [], 'edge': TRON}]
 

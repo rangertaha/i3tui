@@ -14,7 +14,7 @@ At 100 columns (md), the form and a live preview side by side:
 ┃ Theme          ( ) bootstrap-light  (●) i3tui            ┃│ ┌─ Card ───────────────────────┐     │
 ┃                ( ) tron  ( ) amber  ( ) mono             ┃│ │ primary  [ Button ]          │     │
 ┃                                                          ┃│ │ ▸ Alert: saved               │     │
-┃ Accent         [ #1f6f7d          ]  ✗ not a colour      ┃│ │ Badge [3]  ████░░ 66%        │     │
+┃ Accent         [ #1f6f7d          ]  ERROR not a colour  ┃│ │ Badge [3]  ████░░ 66%        │     │
 ┃                                                          ┃│ └──────────────────────────────┘     │
 ┃ Breakpoints    sm [ 60 ]  md [ 100 ]  lg [ 140 ]         ┃│                                      │
 ┃                                                          ┃│ Shown at md (100 cols)               │
@@ -38,7 +38,7 @@ At 60 columns (sm), the preview moves behind `p` and fields go two to a line:
 ┏━ Theme ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Theme     (●) i3tui                                      ┃
 ┃           ( ) bootstrap-light  ( ) more…                 ┃
-┃ Accent    [ #1f6f7d     ]  ✗                             ┃
+┃ Accent    [ #1f6f7d     ]  ERROR                         ┃
 ┃ sm [ 60 ]  md [ 100 ]  lg [ 140 ]                        ┃
 ┃ [✓] box drawing   [ ] nerd font                          ┃
 ┃                                                          ┃
@@ -62,7 +62,7 @@ At 40 columns (xs), one field to a line, breakpoints in a sub-page:
 ┃ (●) i3tui                            ┃
 ┃ ( ) bootstrap-light                  ┃
 ┃ Accent                               ┃
-┃ [ #1f6f7d          ]  ✗              ┃
+┃ [ #1f6f7d          ]  ERROR          ┃
 ┃ Breakpoints  ›                       ┃
 ┃ [✓] box drawing                      ┃
 ┃                                      ┃

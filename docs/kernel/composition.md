@@ -88,7 +88,7 @@ Built-in wrappers: `ErrorBoundary` (shows an error in its box and keeps the rest
 
 ## When a component panics
 
-Every container is its own error boundary. A panic in its render, a callback, an effect, a bus handler, its props' `==`, its layout, a list's row function or a leaf it drew is caught, and its box shows `✗` and the first line of the message in red. Its parent and siblings keep drawing. A panicking key or click handler counts as handled.
+Every container is its own error boundary. A panic in its render, a callback, an effect, a bus handler, its props' `==`, its layout, a list's row function or a leaf it drew is caught, and its box shows `ERROR` and the first line of the message in red. Its parent and siblings keep drawing. A panicking key or click handler counts as handled.
 
 A failed container keeps its state, and so do its children, which stay mounted but aren't drawn. Their ticks and effects wait. Focus inside it moves to it, and comes back when it recovers. It tries again on its next render: new props, a state write, a context change, or a tick or post it asked for.
 

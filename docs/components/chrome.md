@@ -32,33 +32,59 @@ App::builder()
 
 | part | opens with | what it is |
 |---|---|---|
-| Status bar | always shown | the menu button, workspaces (`2✗3` marks one that needs a look), the time or unseen notices, and the mode |
+| Status bar | always shown | the menu button, workspaces (`2 E:3`, with `E:3` a red block, marks one with three errors; `W:1` a warning), the time or unseen notices, and the mode |
 | Command line | `:` | types a command, with completions above it, like Neovim's |
 | Menu | click `MENU`, right-click, `Space s m` | every command in menus, each showing its key; `/` searches them |
 | Picker | `Space Space` | everything to go to, open or run, in tabs; typing finds across all of them |
 | Help | `?` | every key and command, read from the keymaps as they are, so it's never out of date |
-| Leader | `Space` | a which-key panel listing the keys that can follow; `+` marks a group, `BackSpace` goes back |
+| Leader | `Space` | a which-key panel listing the keys that can follow; `›` marks a group, `BackSpace` goes back |
 | Settings | `Space s ,` | the focused container's settings, and the theme's colours with their contrast |
 | Map | `Space g` | every workspace's tree as one list, the node under the cursor previewed |
 
 ### Each part
 
-The menu opens a list of groups, and each group opens its commands with their keys:
+The menu, picker, leader panel, help, settings, map and the command line's completions all float over the panes, so they're Tron panels: a dark fill with a thin glowing edge, and the row you're on lit. Nothing relies on colour alone. A group ends in `›`, a toggle says `on` or `off`.
+
+The menu is a bar of menus. Each one opens a panel of groups (`›` opens a group) and commands, with their keys at the right. A toggle shows `on` or `off`. Type the underlined letter to pick one, or press `/` to search:
 
 ![chrome menu](../img/components/chrome-menu.svg)
 
 <!-- svg: chrome-menu -->
 ```text
- MENU  1 2 3 [4] 5 6                                    12:04   COMMAND 
-┌─ menu ───────────────────┐┌─ layout ───────────────────────────────┐  
-│▌Layout                 ▸ ││▌split horizontal   Space l h           │  
-│ Focus                  ▸ ││ split vertical     Space l v           │  
-│ Workspace              ▸ ││ tabbed             Space l t           │  
-│ Window                 ▸ ││ stacked            Space l s           │  
-│ Settings               ▸ ││ toggle floating    Space l f           │  
-│                          │└────────────────────────────────────────┘  
-│ / search                 │                                            
-└──────────────────────────┘                                            
+ PANE  WORKSPACES  MODES  KEYS  SESSION  HELP           12:04   COMMAND 
+  MODES                    › st -p i3tui-kernel                         
+  ACTIONS                  › unoptimized] target(s) in 0.42s            
+  VIEW                     › rs                                         
+  Rename                     .. ok                                      
+  Next opens right         b _under_it ... ok                           
+  Next opens below         s ontainer ... ok                            
+  LAYOUT                   ›  0 failed                                  
+  Lock             Space t x                                            
+  Float          Shift+Space ning                                       
+  Fullscreen               f 12 ms                                      
+  Status bar             z S sed                                        
+  Close              Shift+q 2 s                                        
+  ~/projects/i3tui $ cargo test -p i3tui-kernel                         
+```
+
+The command line completes as you type. The panel opens above it with the first match selected and each command's arguments at the right:
+
+![chrome completion sm](../img/components/chrome-completion-sm.svg)
+
+<!-- svg: chrome-completion-sm -->
+```text
+ MENU  1 2 3 [4] 5 6                        12:04   COMMAND 
+  12:01:04 INFO  server listening                           
+  12:01:09 WARN  slow query 812 ms                          
+  12:01:11 ERROR connect refused                            
+  12:01:12 INFO  retrying in 2 s                            
+  ~/projects/i3tui $ cargo test -p i3tui-kernel             
+ layout tabbed                   tabbed ] target(s) in 0.42s
+ layout stacked                 stacked                     
+ layout split                    h or v                     
+ layout save                       name                     
+ layout load                       name                     
+:lay                                                        
 ```
 
 Help lists every key and command. Type to narrow it:
@@ -67,16 +93,16 @@ Help lists every key and command. Type to narrow it:
 
 <!-- svg: chrome-help -->
 ```text
-┌─ help ───────────────────────────────────────────────────────────────┐
-│ / spl                                                       2 of 214 │
-│                                                                      │
-│▌Space l h    split horizontal                                 tiling │
-│ Space l v    split vertical                                   tiling │
-│ Space Space  picker                                           chrome │
-│ Space g      map                                              chrome │
-│ Space s ,    settings                                         chrome │
-│ $mod+Esc     command mode                                   terminal │
-└──────────────────────────────────────────────────────────────────────┘
+   help                                                                 
+   /  split                                                  2 of 214   
+                                                                        
+   split horizontal                             tiling      Space l h   
+   split vertical                               tiling      Space l v   
+   ⏎ run                                                    Esc close   
+  test result: ok. 48 passed; 0 failed                                  
+  ~/projects/i3tui $                                                    
+  12:01:04 INFO  server listening                                       
+  12:01:09 WARN  slow query 812 ms                                      
 ```
 
 Settings shows the focused container's settings and the theme's colours with their contrast ratio:
@@ -85,18 +111,21 @@ Settings shows the focused container's settings and the theme's colours with the
 
 <!-- svg: chrome-settings -->
 ```text
-┌─ settings ───────────────────────────────────────────────────────────┐
-│ container  logs                                                      │
-│ border        focused                                                │
-│ gap           1                                                      │
-│ title         shown                                                  │
-│                                                                      │
-│ theme  i3tui                                                         │
-│ text          #d8f6ff   ratio 17.8                                   │
-│ muted         #7a9aa8   ratio 6.7                                    │
-│ focused       #39ff14   ratio 14.9                                   │
-│ unfocused     #2f8a99   ratio 5.0                                    │
-└──────────────────────────────────────────────────────────────────────┘
+   settings                                                             
+   CONTAINER  logs                                                      
+   border         focused                                               
+   gap            1                                                     
+   title                                                           on   
+   scrollbar                                                      off   
+                                                                        
+   THEME  i3tui                                                         
+   text           #d8f6ff   ratio 17.8                                  
+   muted          #7a9aa8   ratio 6.7                                   
+   focused        #39ff14   ratio 14.9                                  
+   unfocused      #2f8a99   ratio 5.0                                   
+   ⏎ change                                                 Esc close   
+      Finished test profile [unoptimized] target(s) in 0.42s            
+       Running tests/compose.rs                                         
 ```
 
 The map is every workspace's tree, with a preview of the node under the cursor:
@@ -105,16 +134,17 @@ The map is every workspace's tree, with a preview of the node under the cursor:
 
 <!-- svg: chrome-map -->
 ```text
-┌─ map ──────────────────────────┐┌─ preview ──────────────────────────┐
-│ ▾ 1 web                        ││ editor  src/main.rs                │
-│ │ ▾ horizontal                 ││                                    │
-│ │ │ ▮ browser                  ││ use i3tui::prelude::*;             │
-│ │ │ ▮ notes                    ││                                    │
-│ ▾ 4 dev                        ││ fn main() -> Result<()> {          │
-│ │ ▾ vertical                   ││     let app = App::new("hello");   │
-│▌│ │ ▮ editor                   ││     app.run(|cx| {                 │
-│ │ │ ▮ terminal                 ││         Text::new("Hello")         │
-└────────────────────────────────┘└────────────────────────────────────┘
+ MAP                              PREVIEW                               
+ ▾ 1 web                          editor  src/main.rs                   
+ │ ▾ horizontal                                                         
+ │ │ ▮ browser                    use i3tui::prelude::*;                
+ │ │ ▮ notes                                                            
+ ▾ 4 dev                          fn main() -> Result<()> {             
+ │ ▾ vertical                         let app = App::new("hello");      
+ │ │ ▮ editor                         app.run(|cx| {                    
+ │ │ ▮ terminal                           Text::new("Hello")            
+ ⏎ go  Tab preview  Esc close                                           
+  12:01:11 ERROR connect refused                                        
 ```
 
 ## Variants
@@ -213,17 +243,16 @@ The leader panel at each size:
 <!-- svg: chrome-leader-xs -->
 ```text
  MENU  [4/6]                COMMAND 
-                                    
-                                    
-┌─ next key ───────────────────────┐
-│ e +errors                        │
-│ l +layout                        │
-│ n +nav                           │
-│ p picker                         │
-│ s +settings                      │
-│ g map                            │
-│ ? help                           │
-└──────────────────────────────────┘
+  ~/projects/i3tui $ cargo test -p i
+      Finished test profile [unoptim
+ next key                           
+ e  ERRORS ›                        
+ l  LAYOUT ›                        
+ n  NAV ›                           
+ p  picker                          
+ s  SETTINGS ›                      
+ g  map                             
+ ?  help                            
 ```
 
 ![chrome leader sm](../img/components/chrome-leader-sm.svg)
@@ -231,14 +260,13 @@ The leader panel at each size:
 <!-- svg: chrome-leader-sm -->
 ```text
  MENU  1 2 3 [4] 5 6                        12:04   COMMAND 
-                                                            
-                                                            
-┌─ next key ───────────────────────────────────────────────┐
-│ e +errors                    s +settings                 │
-│ l +layout                    g map                       │
-│ n +nav                       ? help                      │
-│ p picker                                                 │
-└──────────────────────────────────────────────────────────┘
+  ~/projects/i3tui $ cargo test -p i3tui-kernel             
+      Finished test profile [unoptimized] target(s) in 0.42s
+ next key                                                   
+ e  ERRORS ›                  s  SETTINGS ›                 
+ l  LAYOUT ›                  g  map                        
+ n  NAV ›                     ?  help                       
+ p  picker                                                  
 ```
 
 ![chrome leader md](../img/components/chrome-leader-md.svg)
@@ -246,28 +274,26 @@ The leader panel at each size:
 <!-- svg: chrome-leader-md -->
 ```text
  MENU  1 2 3 [4] 5 6                                                                12:04   COMMAND 
-                                                                                                    
-                                                                                                    
-              ┌─ next key ───────────────────────────────────────────────────────────┐              
-              │ e +errors              p picker               ? help                 │              
-              │ l +layout              s +settings                                   │              
-              │ n +nav                 g map                                         │              
-              │ BackSpace back  Esc close                                            │              
-              └──────────────────────────────────────────────────────────────────────┘              
+  ~/projects/i3tui $ cargo test -p i3tui-kernel                                                     
+      Finished test profile [unoptimized] target(s) in 0.42s                                        
+       Running next key                                                                             
+  test any_tre e  ERRORS ›            p  picker              ?  help                                
+  test wheel_s l  LAYOUT ›            s  SETTINGS ›                                                 
+  test tab_rea n  NAV ›               g  map                                                        
+  test result: BackSpace back  Esc close                                                            
 ```
 
 ![chrome leader lg](../img/components/chrome-leader-lg.svg)
 
 <!-- svg: chrome-leader-lg -->
 ```text
- MENU  1 2 3 [4] 5 6                                                                                                        12:04   COMMAND 
-                                                                                                                                            
-                                                                                                                                            
-                    ┌─ next key ───────────────────────────────────────────────────────────────────────────────────────┐                    
-                    │ e +errors               n +nav                  s +settings             ? help                   │                    
-                    │ l +layout               p picker                g map                                            │                    
-                    │ BackSpace back  Esc close                                                                        │                    
-                    └──────────────────────────────────────────────────────────────────────────────────────────────────┘                    
+ MENU  1 2 3 [4] 5 6 7 8                                                                                                    12:04   COMMAND 
+  ~/projects/i3tui $ cargo test -p i3tui-kernel                                                                                             
+      Finished test profile [unoptimized] target(s) in 0.42s                                                                                
+       Running tests next key                                                                                                               
+  test any_tree_keep e  ERRORS ›             n  NAV ›                s  SETTINGS ›           ?  help                                        
+  test wheel_scrolls l  LAYOUT ›             p  picker               g  map                                                                 
+  test tab_reaches_a BackSpace back  Esc close                                                                                              
 ```
 
 The picker fills the width at `Xs`, with short tab names, and floats at `Md` with the keys at the bottom:
@@ -277,16 +303,15 @@ The picker fills the width at `Xs`, with short tab names, and floats at `Md` wit
 <!-- svg: chrome-picker-xs -->
 ```text
  MENU  [4/6]                COMMAND 
-                                    
-┌─ picker ─────────────────────────┐
-│  All   Files  Cmds  Spaces       │
-│ / lay                            │
-│▌layout tabbed            command │
-│ layout stacked           command │
-│ crates/i3tui-layout/        file │
-│ ~/…/i3tui/src/layout.rs     file │
-│ layout-notes               space │
-└──────────────────────────────────┘
+  ~/projects/i3tui $ cargo test -p i
+ picker                             
+ All   Files  Cmds  Spaces          
+ /  lay                             
+ layout tabbed              command 
+ layout stacked             command 
+ crates/i3tui-layout/          file 
+ ~/…/i3tui/src/layout.rs       file 
+ layout-notes                 space 
 ```
 
 ![chrome picker md](../img/components/chrome-picker-md.svg)
@@ -294,17 +319,17 @@ The picker fills the width at `Xs`, with short tab names, and floats at `Md` wit
 <!-- svg: chrome-picker-md -->
 ```text
  MENU  1 2 3 [4] 5 6                                                                12:04   COMMAND 
-                                                                                                    
-              ┌─ picker ─────────────────────────────────────────────────────────────┐              
-              │  All   Files  Commands  Workspaces  Recent                           │              
-              │ / lay                                                                │              
-              │▌layout tabbed                                                command │              
-              │ layout stacked                                               command │              
-              │ crates/i3tui-layout/                                            file │              
-              │ ~/…/i3tui/src/layout.rs                                         file │              
-              │ layout-notes                                                   space │              
-              │                                      ⏎ open  Tab next tab  Esc close │              
-              └──────────────────────────────────────────────────────────────────────┘              
+  ~/projects/i3tui $ cargo test -p i3tui-kernel                                                     
+      Finished picker                                                                               
+       Running All   Files  Commands  Workspaces  Recent                                            
+  test any_tre /  lay                                                                               
+  test wheel_s layout tabbed                                                  command               
+  test tab_rea layout stacked                                                 command               
+  test result: crates/i3tui-layout/                                              file               
+  ~/projects/i ~/…/i3tui/src/layout.rs                                           file               
+  12:01:04 INF layout-notes                                                     space               
+  12:01:09 WAR                                        ⏎ open  Tab next tab  Esc close               
+  12:01:11 ERR                                                                                      
 ```
 
 ## With other components
@@ -342,15 +367,15 @@ At `Sm`, a [Table](table.md) in one pane with the leader panel open under it.
 ┌─ procs ──────────────────────────────────────────────────┐
 │ PID ▾   NAME            CPU %   MEM                      │
 │ 1204    firefox          12.4   1.2 GB  ● run            │
-│▌877     cargo             8.1   640 MB  ● run            │
+│ 877     cargo             8.1   640 MB  ● run            │
 │ 33      systemd           0.0   12 MB   ○ sleep          │
 │ 4410    rust-analyzer     3.2   2.1 GB  ● run            │
-└──────────────────────────────────────────────────────────┘
-┌─ next key ───────────────────────────────────────────────┐
-│ e +errors                    s +settings                 │
-│ l +layout                    g map                       │
-│ n +nav                       ? help                      │
-│ p picker                                                 │
+│ next key                                                 │
+│ e  ERRORS ›                 s  SETTINGS ›                │
+│ l  LAYOUT ›                 g  map                       │
+│ n  NAV ›                    ?  help                      │
+│ p  picker                                                │
+│                                                          │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -374,7 +399,7 @@ Chrome sends commands on the bus, as `TileCommand` messages. Subscribe with `cx.
 
 ## Accessibility
 
-Every command in the menu and the picker says its key, so you can learn the keys by using the menus. Workspace marks use glyphs (`✗`, `!`) as well as colour.
+Every command in the menu and the picker says its key, so you can learn the keys by using the menus. Workspace marks use letters (`E:3`, `W:1`) as well as colour, and the panels mark groups with `›` and toggles with `on` or `off`.
 
 ## Made from
 
