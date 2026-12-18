@@ -4,6 +4,8 @@ Lines or bars over time, with a cursor to read exact values.
 
 ## Example
 
+![Chart drawn in the i3tui theme](../img/components/chart.svg)
+
 ```text
 ┌─ Requests / s ─────────────────────────────────────┐
 │ 400 ┤                       ╭─╮                    │

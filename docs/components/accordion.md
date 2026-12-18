@@ -4,6 +4,8 @@ Sections with a title row each, one open at a time. It's the stacked layout with
 
 ## Example
 
+![Accordion drawn in the i3tui theme](../img/components/accordion.svg)
+
 ```text
 ▸ General
 ▾ Appearance

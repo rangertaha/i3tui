@@ -4,6 +4,8 @@
 
 ## Example
 
+![Buttons drawn in the i3tui theme](../img/components/buttons.svg)
+
 ```text
 [ Save ]  [ Cancel ]  ‹ Delete ›
 

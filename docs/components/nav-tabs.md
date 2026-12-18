@@ -4,6 +4,8 @@ A row of tabs that switches what's shown below it. `Tabs` is the tabbed layout w
 
 ## Example
 
+![Nav and tabs drawn in the i3tui theme](../img/components/nav-tabs.svg)
+
 ```text
  Status │ Branches │ Log │ Stash
 ────────┴──────────┴─────┴──────────────────────

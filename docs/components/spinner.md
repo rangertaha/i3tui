@@ -4,6 +4,8 @@ A small animated glyph that says work is going on.
 
 ## Example
 
+![Spinner drawn in the i3tui theme](../img/components/spinner.svg)
+
 ```text
 ⠋ Fetching branches…
 ```

@@ -4,8 +4,10 @@ A small label or count, drawn inline next to text or in a title.
 
 ## Example
 
+![Badge drawn in the i3tui theme](../img/components/badge.svg)
+
 ```text
-Inbox [12]   Errors ✗3   build ✓ passing   v0.1.0
+Inbox [12]   Errors 3    build passing     v0.1.0
 ```
 
 ```rust

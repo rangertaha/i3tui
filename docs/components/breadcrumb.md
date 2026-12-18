@@ -4,6 +4,8 @@ Where you are in a hierarchy, as a row of links you can go back up through.
 
 ## Example
 
+![Breadcrumb drawn in the i3tui theme](../img/components/breadcrumb.svg)
+
 ```text
 ~ › projects › i3tui › docs › components
 ```

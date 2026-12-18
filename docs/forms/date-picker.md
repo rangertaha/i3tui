@@ -4,6 +4,8 @@ A date, a time, or a range of dates, chosen from a calendar or typed.
 
 ## Example
 
+![Date picker drawn in the i3tui theme](../img/components/date-picker.svg)
+
 ```text
 ┌─ December 2026 ──────┐
 │ Mo Tu We Th Fr Sa Su │

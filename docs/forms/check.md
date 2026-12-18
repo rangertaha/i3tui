@@ -4,6 +4,8 @@
 
 ## Example
 
+![Checks and radios drawn in the i3tui theme](../img/components/check.svg)
+
 ```text
 [x] Mouse on
 [ ] Vim keys in lists

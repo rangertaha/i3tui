@@ -4,6 +4,8 @@ Rows and columns you can sort, move through and choose from. Built for big data.
 
 ## Example
 
+![Table drawn in the i3tui theme](../img/components/table.svg)
+
 ```text
  PID ▾   NAME            CPU %   MEM      STATE
  1204    firefox          12.4   1.2 GB   ● run

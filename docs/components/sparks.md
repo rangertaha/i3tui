@@ -4,6 +4,8 @@ A one-row chart of recent values, for a trend at a glance.
 
 ## Example
 
+![Sparks drawn in the i3tui theme](../img/components/sparks.svg)
+
 ```text
 cpu ▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇  42 %
 ```

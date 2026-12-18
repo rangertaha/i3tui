@@ -4,6 +4,8 @@ CommonMark text, laid out for the terminal, with search.
 
 ## Example
 
+![Markdown reader drawn in the i3tui theme](../img/components/markdown.svg)
+
 ```text
 # Install
 

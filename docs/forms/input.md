@@ -4,6 +4,8 @@ A one-line text field.
 
 ## Example
 
+![Input drawn in the i3tui theme](../img/components/input.svg)
+
 ```text
 Email
 ┌──────────────────────────────┐

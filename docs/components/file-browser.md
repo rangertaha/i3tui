@@ -1,22 +1,174 @@
 # File browser
 
-Folders as Miller columns: the parent, the current folder and a preview side by side, like ranger.
+Browse folders five ways: a navigator of Miller columns, columns of names, a detailed list, a tree, or a grid of folder tiles. Switch with `v`, or keys `1` to `5`.
 
 ## Example
 
+![File browser drawn in the i3tui theme](../img/components/file-browser.svg)
+
 ```text
- projects/      │ i3tui/           │ # i3tui
-▌i3tui/         │   crates/        │
- imux/          │ ▌ docs/          │ A microkernel for
- exfil/         │   Cargo.toml     │ terminal UIs.
-                │   README.md      │
+┌────────────────────────────────────────────────────────────────────┐
+│ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KB                  │
+│▌▮ i3tui/     │   ▮ crates/    │ # i3tui                            │
+│ ▮ imux/      │ ▌ ▮ docs/      │                                    │
+│ ▮ exfil/     │   ▮ Cargo.toml │ A microkernel for                  │
+│              │   ▮ README.md  │ terminal UIs.                      │
+├────────────────────────────────────────────────────────────────────┤
+│ NAVIGATOR  ~/projects/i3tui                             hjkl ⏎ / v │
+│ ›                                                                  │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
 ```rust
 FileBrowser::new(start_dir)
+    .view(View::Navigator)
     .preview(true)
     .hidden_files(false)
     .on_open(move |path| open_file(path))
+```
+
+## Parts
+
+A file browser has four parts, top to bottom:
+
+- **Border** around the whole thing.
+- **Body**: the view, one of the five below.
+- **Status bar**: the view's name, then the path. The keys for the view sit at the right as bare symbols, `hjkl ⏎ / v`, only when the browser is at least `Md` wide; narrower, they're left out and the path gets the room.
+- **Input bar**: `/` filters the body as you type, `:` takes a path to go to, `Esc` clears it. Empty, it shows the `›` prompt.
+
+![file browser narrow](../img/components/file-browser-narrow.svg)
+
+<!-- svg: file-browser-narrow -->
+```text
+┌──────────────────────────────────────┐
+│▌▮ crates/                            │
+│                                      │
+│                                      │
+│                                      │
+├──────────────────────────────────────┤
+│ NAVIGATOR  ~/projects/i3tui          │
+│ / cra_                               │
+└──────────────────────────────────────┘
+```
+
+Narrow, with `/cra` typed: the status bar has no room for keys, and the body shows only the names that match.
+
+## Kinds
+
+Every entry has a blank coloured cell before its name that says what it is, so you can tell a folder from a file, and one kind of file from another, at a glance:
+
+| kind | colour |
+|---|---|
+| folder | `info` |
+| `.rs` | `warning` |
+| `.md` | `scope` |
+| `.toml`, `.lock` | `ok` |
+| `.py` | `series.3` |
+| `.sh`, executables | `ok` |
+| anything else | `muted` |
+
+Names are coloured too: folders in `info`, programs (anything executable) in `ok`, the rest in `text`.
+
+Change them with `.kinds(Kinds::default().set("rs", Role::Rule1))`, or in the theme file under `[file_kinds]`. With `NO_COLOR` the cell is left out and folders keep their trailing `/`.
+
+## Views
+
+| view | key | what you see | good for |
+|---|---|---|---|
+| `View::Navigator` | `1` | Miller columns: the parent, the current folder and a preview; `h` and `l` walk up and down the tree | moving around fast |
+| `View::Columns` | `2` | the current folder's names flowing down a column and on into the next, like `ls -C`; `j k` move down and up, `h l` to the next or last column | a big folder at a glance |
+| `View::List` | `3` | a row per entry with size, modified and permissions; `s` sorts by the next column | the newest, the largest, who can write |
+| `View::Tree` | `4` | the folder as a tree you open and close in place | the shape of a project |
+| `View::Folder` | `5` | a grid of tiles, one per entry | browsing by eye |
+
+`v` goes to the next view. The cursor stays on the same entry when you switch, and each view remembers its own scroll.
+
+### Navigator
+
+The example above.
+
+### Columns
+
+Names run down the first column, then on into the next. They aren't rows: only the name under the cursor is marked. A name too long for its column is cut with `…` before its extension, so `component_….rs` still says what it is; the whole name shows in the status bar when the cursor is on it.
+
+
+![file browser columns](../img/components/file-browser-columns.svg)
+
+<!-- svg: file-browser-columns -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│ ▮ bus.rs         ▮ element.rs     ▮ layout.rs      ▮ scroll.rs     │
+│ ▮ callback.rs    ▮ emit.rs        ▮ lib.rs         ▮ sender.rs     │
+│ ▮ component….rs  ▮ event_bub….rs  ▮ module.rs      ▮ shared.rs     │
+│ ▮ context.rs     ▮ focus.rs       ▮ persist.rs     ▮ testing_c….rs │
+│ ▮ cx.rs          ▮ height_in….rs  ▮ reconcile….rs  ▮ tree.rs       │
+│ ▮ draw.rs        ▮ hooks.rs       ▮ sample.rs      ▮ virtual_l….rs │
+├────────────────────────────────────────────────────────────────────┤
+│ COLUMNS  ~/projects/i3tui/crates/i3tui-kernel/src       hjkl ⏎ / v │
+│ ›                                                                  │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+### List
+
+![file browser list](../img/components/file-browser-list.svg)
+
+<!-- svg: file-browser-list -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│   NAME ▾            SIZE   MODIFIED          PERMS                 │
+│ ▮ crates/              -   2026-12-17 20:14  drwxr-xr-x            │
+│▌▮ docs/                -   2026-12-17 21:02  drwxr-xr-x            │
+│ ▮ build.sh        1.2 KB   2026-12-17 09:31  -rwxr-xr-x            │
+│ ▮ Cargo.lock     41.2 KB   2026-12-17 11:40  -rw-r--r--            │
+│ ▮ Cargo.toml      1.9 KB   2026-12-17 11:40  -rw-r--r--            │
+│ ▮ README.md       2.1 KB   2026-12-17 12:05  -rw-------            │
+├────────────────────────────────────────────────────────────────────┤
+│ LIST  ~/projects/i3tui                                hjkl ⏎ / v s │
+│ ›                                                                  │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+### Permissions
+
+The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in `scope`, `r` read in yellow, `w` write in `danger`, `x` run in `ok`, `-` in `muted`. A file only its owner can read, like `README.md` above, stands out by what's missing. On Windows the column shows the read-only and hidden flags instead.
+
+### Tree
+
+![file browser tree](../img/components/file-browser-tree.svg)
+
+<!-- svg: file-browser-tree -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│ ▾ ▮ i3tui/                                                         │
+│ │ ▸ ▮ crates/                                                      │
+│ │ ▾ ▮ docs/                                                        │
+│ │ │ ▸ ▮ components/                                                │
+│ │ │ ▌ ▮ index.md                                                   │
+│ │ │   ▮ conf.py                                                    │
+│ │   ▮ Cargo.toml                                                   │
+├────────────────────────────────────────────────────────────────────┤
+│ TREE  ~/projects/i3tui                                hjkl ⏎ / v ␣ │
+│ ›                                                                  │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+### Folder
+
+![file browser folder](../img/components/file-browser-folder.svg)
+
+<!-- svg: file-browser-folder -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│ ┌────────┐  ┏━━━━━━━━┓  ┌────────┐  ┌────────┐  ┌────────┐         │
+│ │  DIR   │  ┃  DIR   ┃  │  DIR   │  │  TOML  │  │   MD   │         │
+│ │        │  ┃        ┃  │        │  │ 1.9 KB │  │ 2.1 KB │         │
+│ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘         │
+│   crates/     docs/       examples/   Cargo.toml  README.md        │
+├────────────────────────────────────────────────────────────────────┤
+│ FOLDER  ~/projects/i3tui                                hjkl ⏎ / v │
+│ ›                                                                  │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Variants
@@ -43,11 +195,13 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 | `FileBrowser::new(dir)` | `impl Into<PathBuf>` |  | where it starts |
 | `.preview(b)` | `bool` | `true` | the right column previews the selected file |
 | `.hidden_files(b)` | `bool` | `false` | dot files shown |
-| `.columns(n)` | `u8` | `3` | how many columns at `Lg` and up |
+| `.columns(n)` | `u8` | `3` | how many Miller columns the navigator shows at `Lg` and up |
+| `.view(v)` | `View` | `Navigator` | which view it opens in |
+| `.sort(by)` | `SortBy` | `Name` | the list's sort: `Name`, `Size`, `Modified`, `Kind` |
 
 ## Responsive
 
-Three columns at `Md` and up, two at `Sm` (no parent), one below. Folders are read off the UI thread; a slow disk shows a Placeholder, never a frozen screen.
+The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and one below. Columns and Folder reflow to the width. List drops the kind column below `Md` and the modified column below `Sm`. Tree is the same at every width. Folders are read off the UI thread; a slow disk shows a Placeholder, never a frozen screen.
 
 ## Keys
 
@@ -63,6 +217,13 @@ Three columns at `Md` and up, two at `Sm` (no parent), one below. Folders are re
 | `h` | up a level |
 | `r` | read it again |
 | `z h` | hidden files shown, or not |
+| `v` | the next view |
+| `1` … `5` | navigator, columns, list, tree, folder |
+| `s` | the list's next sort column; again reverses |
+| `Space` | in the tree, open or close a folder |
+| `/` | filter in the input bar |
+| `:` | type a path to go to |
+| `Esc` | clear the input bar |
 
 ## Events
 
@@ -77,4 +238,4 @@ No meaning rests on colour alone: the variant's glyph or word is always drawn. W
 
 ## Made from
 
-ctm-widgets' `miller` and `preview`.
+ctm-widgets' `miller`, `preview` and `tree`.

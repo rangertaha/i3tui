@@ -4,8 +4,10 @@ The parts around your containers that come with the tiling module: the status ba
 
 ## Example
 
+![Chrome drawn in the i3tui theme](../img/components/chrome.svg)
+
 ```text
- MENU  1 2✗3 [4]                                     12:04  COMMAND
+ MENU  1 2 3 [4]                                     12:04  COMMAND
 ┌─ files ──────────────┐┌─ logs ─────────────────────────────────┐
 │ ▾ src                ││ 12:01:04 INFO  server listening        │
 │   main.rs            ││ 12:01:11 ERROR connect refused         │

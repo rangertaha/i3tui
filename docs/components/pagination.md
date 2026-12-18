@@ -4,6 +4,8 @@ Page numbers with previous and next, for long results split into pages or for th
 
 ## Example
 
+![Pagination drawn in the i3tui theme](../img/components/pagination.svg)
+
 ```text
 ‹ Prev  1  2 [3] 4  5 … 20  Next ›
 ```

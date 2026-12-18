@@ -27,7 +27,7 @@ The Bootstrap variants map onto these: `Primary` is `focused`, `Secondary` is `u
 
 ## Lines and names
 
-- Lines are single and thin. A container's name sits in its top line, near the left: `── logs ─────────`.
+- Lines are single and thin, blended most of the way into the ground so they sit back. Corners are bright: the corner and one cell of line each way, in the line's colour lifted halfway to white, so a box reads as its four corners first. A container's name sits in its top line, near the left: `── logs ─────────`.
 - The focused container's name is a chip: dark text on `focused`. Other names are `muted` text in the line, with no chip.
 - Containers stacked in a column share one line between them, so there's never a double rule.
 - Corners are square by default. `lines rounded` in the config, or `.border(Border::Rounded)`, rounds them.

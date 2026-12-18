@@ -4,12 +4,14 @@ One value against its range, as a ring segment or a bar, with thresholds.
 
 ## Example
 
+![Gauge drawn in the i3tui theme](../img/components/gauge.svg)
+
 ```text
 ┌─ Memory ──────────┐
 │     ╭───────╮     │
 │   ╭─╯ 71 %  ╰─╮   │
 │   ╰           ╯   │
-│  11.4 / 16 GB  !  │
+│   11.4 / 16 GB    │
 └───────────────────┘
 ```
 

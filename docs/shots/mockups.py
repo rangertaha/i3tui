@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""Draw each component and form page's text mockup as an SVG.
+
+Reads the first ```text block under "## Example" of every page in
+docs/components and docs/forms, writes docs/img/components/NAME.svg and
+puts an image line under the heading. Run it again and nothing changes.
+
+The pictures copy the engine's own pane shots in docs/img/shots: a 72
+column pane, the mockup at its top left and the status line on its last
+row. Colours come from the roles in docs/customize/look.md.
+"""
+import html
+import re
+from pathlib import Path
+
+DOCS = Path(__file__).resolve().parent.parent
+OUT = DOCS / "img" / "components"
+DIRS = ["components", "forms"]
+
+# Roles, from docs/customize/look.md.
+GROUND, TEXT, MUTED = "#05070a", "#d8f6ff", "#7a9aa8"
+FOCUSED, UNFOCUSED, MODE = "#39ff14", "#2f8a99", "#ff9a1f"
+SCOPE = "#7df9ff"
+OK, DANGER, WARNING, INFO = "#3dff9a", "#ff4d5e", "#ff9a1f", "#4d9dff"
+SPARK = "#00e5ff"
+# The frame around the pane and the dark text on chips, as the shots use them.
+FRAME, CHIP_TEXT, MODE_TEXT = "#0b0f14", "#0b0f14", "#11161c"
+FONT = "'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace"
+COLS, CW, CH, PAD = 72, 8.6, 18, 10
+MIN_ROWS = 10
+
+LINE_CHARS = set("─│┌┐└┘├┤┬┴┼━┃┏┓┗┛┣┫┳┻╋╴╶╵╷╸╺╹╻═║╔╗╚╝╠╣╦╩╬╭╮╰╯")
+TOP_LEFT, TOP_RIGHT = set("┌╭╔┏"), set("┐╮╗┓")
+BOT_LEFT, BOT_RIGHT = set("└╰╚┗"), set("┘╯╝┛")
+VERT, LEFT_TEE = set("│║┃├╟┠╞┣"), set("├╟┠╞┣")
+SPARKS = set("▁▂▃▄▅▆▇")
+
+DANGER_WORDS = ("delete", "error", "can't", "failed", "refused", "doesn't", "locked")
+OK_WORDS = ("saved", "done", "passed", "passing", "pushed")
+WARNING_WORDS = ("slow", "warning", "conflict", "conflicts")
+KINDS = {"rs": WARNING, "md": "#7df9ff", "toml": OK, "lock": OK, "py": "#b48cff", "sh": OK}
+PERMS = {"d": INFO, "l": "#7df9ff", "r": "#ffd23f", "w": DANGER, "x": OK, "-": MUTED}
+EXECUTABLE = ("sh",)
+LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
+
+# What the text can't say on its own: (text to find, style, row or None).
+# A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
+HINTS = {
+    "file-browser": [(" NAVIGATOR ", "chip " + FOCUSED, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8)],
+    "file-browser-columns": [(" COLUMNS ", "chip " + FOCUSED, 8), ("hjkl ⏎ / v", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9), ("persist.rs", "chip " + TEXT, 4)],
+    "file-browser-list": [(" LIST ", "chip " + FOCUSED, 9), ("hjkl ⏎ / v s", "fg " + MUTED, 9), ("›", "fg " + MUTED, 10)],
+    "file-browser-tree": [(" TREE ", "chip " + FOCUSED, 9), ("hjkl ⏎ / v", "fg " + MUTED, 9), ("›", "fg " + MUTED, 10)],
+    "file-browser-folder": [(" FOLDER ", "chip " + FOCUSED, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8)],
+    "file-browser-narrow": [(" NAVIGATOR ", "chip " + FOCUSED, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
+    "alert": [("┃ SAVED", "bold " + OK, 0), ("┃ ERROR", "bold " + DANGER, 1),
+              ("[ Retry ]", "chip " + DANGER, 1), ("✕", "fg " + MUTED, 0), ("✕", "fg " + MUTED, 1)],
+    "badge": [(" 3 ", "chip " + DANGER, None), ("passing", "fg " + OK, None),
+              ("v0.1.0", "fg " + MUTED, None)],
+    "breadcrumb": [("~", "fg " + MUTED, None), ("components", "bold " + TEXT, None)],
+    "buttons": [("‹ Delete ›", "fg " + DANGER, None)],
+    "chart": [("╭─╮", "fg " + FOCUSED, 1), ("╭────╮  ╭╯ ╰╮      ╭──", "fg " + FOCUSED, 2),
+              ("╭──╮ ╭─────╯    ╰──╯   ╰──────╯", "fg " + FOCUSED, 3),
+              ("───╯  ╰─╯", "fg " + FOCUSED, 4), ("● api", "fg " + FOCUSED, None),
+              ("○ web", "fg " + MUTED, None)],
+    "chrome": [("MENU", "fg " + MUTED, 0), (" COMMAND", "chip " + MODE, 0)],
+    "gauge": [("╭───────╮", "fg " + WARNING, None), ("╭─╯ 71 %  ╰─╮", "fg " + WARNING, None),
+              ("╰           ╯", "fg " + WARNING, None)],
+    "markdown": [("# Install", "bold " + FOCUSED, None), ("cargo add i3tui", "fg " + WARNING, None),
+                 ("•", "fg " + MUTED, 6), ("•", "fg " + MUTED, 7)],
+    "inspector": [("200", "fg " + INFO, None), ("41", "fg " + INFO, None)],
+    "navbar": [("sysmon", "bold " + TEXT, None), (" Overview ", "chip " + FOCUSED, None),
+               ("Processes  Disks  Network", "fg " + MUTED, None), ("? help", "fg " + MUTED, None)],
+    "nav-tabs": [(" Status ", "chip " + FOCUSED, 0), ("Branches │ Log │ Stash", "fg " + MUTED, 0),
+                 ("M ", "fg " + WARNING, 2), ("??", "fg " + MUTED, 3)],
+    "range": [("├─────────●", "fg " + FOCUSED, None), ("2.0 s", "fg " + MUTED, None)],
+    "timeline": [("├────────────┤ passed", "fg " + OK, None), ("├──────────────┤ failed", "fg " + DANGER, None),
+                 ("│ skipped", "fg " + MUTED, None), ("12:00        12:05        12:10        12:15", "fg " + MUTED, 0)],
+    "validation": [("That doesn't look like an email address.", "fg " + DANGER, None)],
+}
+# Boxes the words don't name: (row of the box's top line, colour).
+BOX_HINTS = {"validation": [(1, DANGER), (7, OK)],
+             "file-browser": [(0, UNFOCUSED)],
+             "file-browser-narrow": [(0, UNFOCUSED)],
+             "file-browser-columns": [(0, UNFOCUSED)],
+             "file-browser-list": [(0, UNFOCUSED)],
+             "file-browser-tree": [(0, UNFOCUSED)],
+             "file-browser-folder": [(0, UNFOCUSED)],
+             }
+
+
+def fmt(v):
+    return "%.1f" % v
+
+
+class Cell:
+    __slots__ = ("ch", "fg", "bg", "bold", "under")
+
+    def __init__(self, ch):
+        self.ch, self.fg, self.bg, self.bold, self.under = ch, TEXT, GROUND, False, False
+
+
+def find_boxes(lines):
+    """Boxes as (top, left, bottom, right), outer ones first."""
+    boxes = []
+
+    def at(r, c):
+        return lines[r][c] if r < len(lines) and c < len(lines[r]) else " "
+
+    for r, line in enumerate(lines):
+        for c, ch in enumerate(line):
+            if ch not in TOP_LEFT:
+                continue
+            right = next((k for k in range(c + 1, len(line)) if line[k] in TOP_RIGHT), None)
+            if right is None:
+                continue
+            b = r + 1
+            while b < len(lines) and at(b, c) in VERT:
+                b += 1
+            if b > r + 1 and at(b, c) in BOT_LEFT and at(b, right) in BOT_RIGHT:
+                boxes.append((r, c, b, right))
+    boxes.sort(key=lambda x: (x[2] - x[0]) * (x[3] - x[1]), reverse=True)
+    return boxes
+
+
+def variant(words, fallback):
+    low = words.lower()
+    for group, col in ((DANGER_WORDS, DANGER), (OK_WORDS, OK), (WARNING_WORDS, WARNING)):
+        if any(re.search(r"(^|\W)" + re.escape(w) + r"($|\W)", low) for w in group):
+            return col
+    return fallback
+
+
+def style_box(grid, lines, box, col):
+    top, left, bot, right = box
+    for r in range(top, bot + 1):
+        edge = r in (top, bot) or lines[r][left] in LEFT_TEE
+        for c in range(left, right + 1):
+            cell = grid[r][c]
+            if c in (left, right) or (edge and cell.ch in LINE_CHARS):
+                cell.fg = line_colour(col)
+            elif r == top and cell.ch != " ":
+                # The title is bold in the box's colour, a plain box's name muted.
+                if cell.ch == "✕":
+                    cell.fg, cell.bold = MUTED, False
+                else:
+                    cell.fg, cell.bold = (MUTED if col == UNFOCUSED else col), True
+    # Corners are brighter than the straight lines: the corner cell and one
+    # cell of line each way, so a box reads as its four corners first.
+    tick = corner_colour(col)
+    for r, c, dr, dc in ((top, left, 1, 1), (top, right, 1, -1), (bot, left, -1, 1), (bot, right, -1, -1)):
+        for rr, cc in ((r, c), (r, c + dc), (r + dr, c)):
+            if top <= rr <= bot and left <= cc <= right and grid[rr][cc].ch in LINE_CHARS:
+                grid[rr][cc].fg = tick
+
+
+def line_colour(col):
+    """A box's straight lines: its colour blended most of the way into the
+    ground, so they sit back and the brighter corners stand out."""
+    r, g, b = (int(col[i:i + 2], 16) for i in (1, 3, 5))
+    ground = tuple(int(GROUND[i:i + 2], 16) for i in (1, 3, 5))
+    return "#%02x%02x%02x" % tuple((v * 9 + w * 11) // 20 for v, w in zip((r, g, b), ground))
+
+
+def corner_colour(col):
+    """A line colour made brighter, halfway to white, for a box's corners."""
+    if col == UNFOCUSED:
+        return SCOPE
+    r, g, b = (int(col[i:i + 2], 16) for i in (1, 3, 5))
+    return "#%02x%02x%02x" % ((r + 255) // 2, (g + 255) // 2, (b + 255) // 2)
+
+
+def chip(grid, r, c0, c1, col, text=GROUND, bold=True):
+    for c in range(c0, c1):
+        grid[r][c].bg, grid[r][c].fg, grid[r][c].bold = col, text, bold
+
+
+def paint(grid, r, c0, c1, col, bold=None):
+    for c in range(c0, c1):
+        grid[r][c].fg = col
+        if bold is not None:
+            grid[r][c].bold = bold
+
+
+def render(name, title, text):
+    lines = [ln.rstrip() for ln in text.rstrip("\n").split("\n")]
+    lines = [ln.ljust(COLS)[:COLS] for ln in lines]
+    n = len(lines)
+    grid = [[Cell(ch) for ch in ln] for ln in lines]
+    boxes = find_boxes(lines)
+
+    def inner_box(r, c):
+        best = None
+        for bx in boxes:
+            if bx[0] < r < bx[2] and bx[1] < c < bx[3]:
+                best = bx
+        return best
+
+    # Stray lines are unfocused, like every other line in look.md.
+    for row in grid:
+        for cell in row:
+            if cell.ch in LINE_CHARS:
+                cell.fg = line_colour(UNFOCUSED)
+
+    # Half blocks with ▀ draw a picture, not a sparkline.
+    halves = any("▀" in ln for ln in lines)
+    for r, line in enumerate(lines):
+        row = grid[r]
+        if " · " in line:
+            paint(grid, r, 0, COLS, MUTED)
+        depth = 0
+        for c, ch in enumerate(line):
+            depth += ch == "("
+            if depth and line[c - 1:c + 2] not in ("( )", "(•)") and line[c:c + 3] not in ("( )", "(•)"):
+                row[c].fg = MUTED
+            depth = max(0, depth - (ch == ")"))
+        for m in re.finditer(r"\b(INFO|WARN|ERROR|DEBUG)\b", line):
+            paint(grid, r, m.start(), m.end(), LEVELS[m.group(1)], True)
+        for m in re.finditer(r"\b\d\d:\d\d:\d\d\b", line):
+            paint(grid, r, m.start(), m.end(), MUTED)
+        for m in re.finditer(r"\[x\]|\(•\)", line):
+            paint(grid, r, m.start(), m.end(), FOCUSED)
+        for m in re.finditer(r"\[ \]|\( \)|━+○\s+off", line):
+            paint(grid, r, m.start(), m.end(), MUTED)
+        for c, ch in enumerate(line):
+            if ch in "›‹…":
+                row[c].fg = MUTED
+            elif ch in "⠋⟳":
+                row[c].fg = FOCUSED
+            elif ch == "●" and r > 0:
+                row[c].fg = OK
+            elif ch == "○":
+                row[c].fg = MUTED
+        # A heading: two or more capitalised words on the first line.
+        if r == 0 and len(re.findall(r"\b[A-Z][A-Z%]+\b", line)) >= 2:
+            for cell in row:
+                if cell.ch not in LINE_CHARS:
+                    cell.fg, cell.bold = MUTED, True
+        # A calendar's day names, and the weekend under Sa and Su.
+        k = line.find("Mo Tu We Th Fr Sa Su")
+        if k >= 0:
+            paint(grid, r, k, k + 20, MUTED)
+            for rr in range(r + 1, n):
+                for c in range(k + 14, k + 20):
+                    if lines[rr][c].isdigit():
+                        grid[rr][c].fg = MUTED
+        # Bars: filled cells, the shaded rest and the counts after it, as the shots draw them.
+        bar = re.search(r"[█▉▊▋▌▍▎▏▓]+░+[▓░]*", line)
+        if bar:
+            for c in range(bar.start(), bar.end()):
+                row[c].fg = MUTED if line[c] == "░" else FOCUSED
+            paint(grid, r, bar.end(), COLS, MUTED)
+        for c, ch in enumerate(line):
+            if ch == "░" and not bar:
+                row[c].fg = MUTED
+            elif ch in SPARKS and not (ch == "▄" and halves):
+                row[c].fg = SPARK
+            elif ch in "█▀▄" and not bar:
+                near = line[max(0, c - 1):c + 2]
+                row[c].fg = SPARK if not halves and any(s in SPARKS for s in near) else FOCUSED
+
+    # Boxes take a colour from their words or their role.
+    hinted = dict(BOX_HINTS.get(name, []))
+    for bx in boxes:
+        top, left, bot, right = bx
+        title = "".join(ch for ch in lines[top][left:right + 1] if ch not in LINE_CHARS)
+        first = next((lines[r][left + 1:right] for r in range(top + 1, bot)
+                      if lines[r][left + 1:right].strip()), "")
+        body = "".join(lines[r][left + 1:right] for r in range(top + 1, bot))
+        active = bool(re.search(r"\[ [^\]]+ \]|▏|▌", body))
+        col = hinted.get(top) or variant(title + " " + first, FOCUSED if active else UNFOCUSED)
+        style_box(grid, lines, bx, col)
+        # Buttons stay plain, the last one in the box a chip in its colour.
+        buttons = [(r, m.start(), m.end()) for r in range(top + 1, bot)
+                   for m in re.finditer(r"\[ [^\]▌]+ \]", lines[r][:right])
+                   if m.start() > left and inner_box(r, m.start()) == bx]
+        if buttons:
+            r, c0, c1 = buttons[-1]
+            chip(grid, r, c0, c1, col, CHIP_TEXT)
+
+    for r, line in enumerate(lines):
+        # A button group's active part, marked ▌ inside [ ... ].
+        for m in re.finditer(r"\[[^\[\]]*▌[^\[\]]*\]", line):
+            k = line.index("▌", m.start())
+            end = k + 1
+            while end < m.end() - 1 and line[end] != "│":
+                end += 1
+            grid[r][k].ch = " "
+            chip(grid, r, k, end, FOCUSED, CHIP_TEXT)
+        # Counts, the current page and the picked day are filled badges.
+        for m in re.finditer(r"\[(\d+)\]", line):
+            grid[r][m.start()].ch = grid[r][m.end() - 1].ch = " "
+            chip(grid, r, m.start(), m.end(), FOCUSED, GROUND)
+        # The text cursor is a focused block.
+        for c, ch in enumerate(line):
+            if ch == "▏":
+                grid[r][c].ch, grid[r][c].bg = " ", FOCUSED
+
+    for text_, style, only in HINTS.get(name, []):
+        kind, col = style.split()
+        for r, line in enumerate(lines):
+            k = line.find(text_)
+            if k < 0 or (only is not None and r != only):
+                continue
+            if kind == "chip":
+                chip(grid, r, k, k + len(text_), col, CHIP_TEXT if col != MODE else MODE_TEXT)
+            else:
+                paint(grid, r, k, k + len(text_), col, kind == "bold")
+            break
+
+    # Selection: a row with a ▌ outside a button is an inverted band across
+    # its list, the box or column it sits in, or the whole pane.
+    # A column divider runs down every row that has dividers at all, so a
+    # header or hint line above or below the columns doesn't hide it.
+    ruled = [ln for ln in lines if ln.count("│") + ln.count("┃") > 2]
+    dividers = [c for c in range(COLS) if all(ln[c] in "│┃" for ln in ruled)] if len(ruled) > 1 else []
+    for r, line in enumerate(lines):
+        for c, ch in enumerate(line):
+            if ch != "▌" or grid[r][c].ch != "▌":
+                continue
+            bx = inner_box(r, c)
+            lo, hi = (bx[1] + 1, bx[3]) if bx else (0, COLS)
+            lo = max([lo] + [d + 1 for d in dividers if d < c])
+            hi = min([hi] + [d for d in dividers if d > c])
+            grid[r][c].ch = " "
+            for k in range(lo, hi):
+                cell = grid[r][k]
+                cell.bg, cell.fg, cell.bold = TEXT, GROUND, False
+
+    # A file's kind swatch: ▮ before a name is a blank cell coloured by
+    # what the name is, drawn last so a selection band keeps it.
+    for r, line in enumerate(lines):
+        for m in re.finditer("▮ ?([^ │┃]+)", line):
+            word = m.group(1)
+            ext = word.rsplit(".", 1)[-1].rstrip("…") if "." in word else ""
+            colour = (INFO if word.endswith("/") or word.endswith("…") and "." not in word
+                      else KINDS.get(ext, MUTED))
+            cell = grid[r][m.start()]
+            cell.ch, cell.bg = " ", colour
+            # The name itself: folders and programs in their colour, the rest plain.
+            if word.endswith("/") or ext in EXECUTABLE:
+                for k in range(m.start(1), m.end(1)):
+                    grid[r][k].fg = INFO if word.endswith("/") else OK
+                    grid[r][k].bold = word.endswith("/")
+        # Permissions: each letter in its own colour, as ls tools draw them.
+        for m in re.finditer(r"(?<![\w-])[dl-][rwx-]{9}(?![\w-])", line):
+            for k, ch in enumerate(m.group(0)):
+                grid[r][m.start() + k].fg = PERMS[ch]
+
+    rows = max(n + 2, MIN_ROWS)
+    width, height = round(COLS * CW + 2 * PAD), rows * CH + 2 * PAD
+    t = html.escape(title, quote=True)
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="%s">'
+           % (width, height, width, height, t),
+           '<rect width="%d" height="%d" rx="8" fill="%s"/>' % (width, height, FRAME),
+           '<g font-family="%s" font-size="14.2" xml:space="preserve">' % FONT]
+    blank = [[Cell(" ") for _ in range(COLS)] for _ in range(rows - 1 - n)]
+    for r, row in enumerate(grid + blank):
+        y = PAD + r * CH
+        c = 0
+        while c < COLS:
+            k = c
+            while k < COLS and row[k].bg == row[c].bg:
+                k += 1
+            out.append(rect(c, y, k - c, row[c].bg))
+            c = k
+        out.extend(runs(row, y))
+    # The status line: the mode chip, the pane's place and its name.
+    y = PAD + (rows - 1) * CH
+    status = [Cell(ch) for ch in (" I  1>1".ljust(COLS - 1 - len(name)) + name + " ")]
+    status[1].fg, status[1].bold = MODE_TEXT, True
+    paint([status], 0, COLS - 1 - len(name), COLS - 1, MUTED)
+    out.append(rect(0, y, 3, MODE))
+    out.extend(runs(status, y))
+    return "".join(out) + "</g></svg>\n"
+
+
+def rect(c, y, w, fill):
+    return '<rect x="%s" y="%s" width="%s" height="%d" fill="%s"/>' % (
+        fmt(PAD + c * CW), fmt(y), fmt(w * CW), CH, fill)
+
+
+def runs(row, y):
+    """One <text> per word of one style, split as the shots split them."""
+    res, c = [], 0
+    while c < COLS:
+        if row[c].ch == " ":
+            c += 1
+            continue
+        key = (row[c].fg, row[c].bold, row[c].under)
+        k = c + 1
+        while k < COLS and row[k].ch != " " and (row[k].fg, row[k].bold, row[k].under) == key:
+            k += 1
+        s = "".join(cell.ch for cell in row[c:k])
+        extra = (' font-weight="bold"' if key[1] else "") + (' text-decoration="underline"' if key[2] else "")
+        res.append('<text x="%s" y="%s" fill="%s" textLength="%s" lengthAdjust="spacing"%s>%s</text>' % (
+            fmt(PAD + c * CW), fmt(y + 13), key[0], fmt((k - c) * CW), extra, html.escape(s, quote=False)))
+        c = k
+    return res
+
+
+def example_block(md):
+    m = re.search(r"^## Example\s*\n(.*?)(?=^## |\Z)", md, re.S | re.M)
+    for body in (m.group(1) if m else "", md):
+        b = re.search(r"```text\n(.*?)```", body, re.S)
+        if b:
+            return b.group(1)
+    return None
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    count = 0
+    for d in DIRS:
+        for page in sorted((DOCS / d).glob("*.md")):
+            if page.name == "index.md":
+                continue
+            md = page.read_text()
+            h1 = re.search(r"^# (.+)$", md, re.M)
+            title = "%s drawn in the i3tui theme" % (h1.group(1).strip() if h1 else page.stem)
+            block = example_block(md)
+            if block is None:
+                print("no mockup in", page)
+                continue
+            svg = render(page.stem, title, block)
+            target = OUT / (page.stem + ".svg")
+            if not target.exists() or target.read_text() != svg:
+                target.write_text(svg)
+            line = "![%s](../img/components/%s.svg)" % (title, page.stem)
+            if "../img/components/%s.svg" % page.stem not in md:
+                md = re.sub(r"^(## Example[ \t]*\n)", lambda m: m.group(1) + "\n" + line + "\n", md, count=1, flags=re.M)
+                page.write_text(md)
+            count += 1
+            # More pictures on the page: a text block right after a
+            # <!-- svg: NAME --> marker is drawn to NAME.svg too.
+            for extra in re.finditer(r"<!-- svg: ([a-z0-9-]+) -->\n```text\n(.*?)```", md, re.S):
+                name, body = extra.group(1), extra.group(2)
+                svg = render(name, "%s drawn in the i3tui theme" % name, body)
+                target = OUT / (name + ".svg")
+                if not target.exists() or target.read_text() != svg:
+                    target.write_text(svg)
+                ref = "../img/components/%s.svg" % name
+                if ref not in md:
+                    md = md.replace("<!-- svg: %s -->" % name, "![%s](%s)\n\n<!-- svg: %s -->" % (name.replace("-", " "), ref, name), 1)
+                    page.write_text(md)
+                count += 1
+    print("drew %d pictures" % count)
+
+
+if __name__ == "__main__":
+    main()

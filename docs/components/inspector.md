@@ -4,6 +4,8 @@ Any JSON or serde value as a tree you can open, read and copy from.
 
 ## Example
 
+![Inspector drawn in the i3tui theme](../img/components/inspector.svg)
+
 ```text
 ▾ {} response
 │   status: 200

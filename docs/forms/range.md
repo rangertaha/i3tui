@@ -4,6 +4,8 @@ A slider for a number between a least and a most.
 
 ## Example
 
+![Range drawn in the i3tui theme](../img/components/range.svg)
+
 ```text
 Refresh every   ├─────────●──────────┤  2.0 s
 ```

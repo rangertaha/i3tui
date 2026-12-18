@@ -4,6 +4,8 @@ Fields together, with their labels lined up, `Tab` between them, validation, and
 
 ## Example
 
+![Form drawn in the i3tui theme](../img/components/form.svg)
+
 ```text
 ┌─ New server ─────────────────────────────────┐
 │ Name      ┌──────────────────────────────┐   │

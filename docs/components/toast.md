@@ -4,12 +4,14 @@ A short notice in a corner that goes away by itself.
 
 ## Example
 
+![Toast drawn in the i3tui theme](../img/components/toast.svg)
+
 ```text
                                      ┌──────────────────────────┐
-                                     │ ✓ Pushed main to origin  │
+                                     │ Pushed main to origin    │
                                      └──────────────────────────┘
                                      ┌──────────────────────────┐
-                                     │ ! 2 files had conflicts  │
+                                     │ 2 files had conflicts    │
                                      └──────────────────────────┘
 ```
 

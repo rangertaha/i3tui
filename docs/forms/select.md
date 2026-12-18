@@ -4,6 +4,8 @@ Pick one option, or several, from a list that opens under the field.
 
 ## Example
 
+![Select drawn in the i3tui theme](../img/components/select.svg)
+
 ```text
 Theme
 ┌──────────────────────────────┐
@@ -11,7 +13,7 @@ Theme
 ├──────────────────────────────┤
 │ ▌ i3tui                      │
 │   bootstrap-light            │
-│   tron                       │
+│   amber                      │
 └──────────────────────────────┘
 ```
 

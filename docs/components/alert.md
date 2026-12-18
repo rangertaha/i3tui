@@ -1,17 +1,14 @@
 # Alert
 
-A short message in a bordered box, coloured by its variant, that you can dismiss.
+A one-line message that you can dismiss. One word at the start is in the variant's colour, and the rest of the line is plain text.
 
 ## Example
 
+![Alert drawn in the i3tui theme](../img/components/alert.svg)
+
 ```text
-┌─ ✓ Saved ─────────────────────────────────────────── ✕ ┐
-│ Your settings were written to ~/.config/app/app.toml.  │
-└────────────────────────────────────────────────────────┘
-┌─ ✗ Can't connect ─────────────────────────────────── ✕ ┐
-│ The server at db.local:5432 didn't answer in 5 s.      │
-│ [ Retry ]                                              │
-└────────────────────────────────────────────────────────┘
+┃ SAVED  Settings written to ~/.config/app/app.toml.                 ✕
+┃ ERROR  db.local:5432 didn't answer in 5 s.              [ Retry ]  ✕
 ```
 
 ```rust
@@ -46,15 +43,44 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `.title(s)` | `impl Into<String>` | none | a heading on the top border |
+| `.title(s)` | `impl Into<String>` | the variant's word | one word, shown in capitals in the variant's colour before the message; only the first word is used |
 | `.variant(v)` | `Variant` | `Info` | colour and glyph |
 | `.dismissible(b)` | `bool` | `false` | draws `✕` and takes `Esc`/`x` |
-| `.child(e)` | `Element` | none | extra content under the text, such as a button |
+| `.action(e)` | `Element` | none | one control at the right of the line, such as a button |
 | `.icon(b)` | `bool` | `true` | the variant's glyph before the title |
+
+## Actions
+
+The action is an ordinary element, usually a button, so it calls back to the code that raised the alert. The source owns the alert: it decides when to show it and when it goes.
+
+```rust
+fn db_status(cx: &mut Cx, _: &()) -> Element {
+    let attempt = cx.use_state(|| 0u32);
+    let status = cx.use_task(attempt.get(), |_| async { connect("db.local:5432").await });
+    let retry = cx.use_callback(move |()| attempt.update(|n| *n += 1));
+    match status.get() {
+        Task::Done(Err(e)) => Alert::new(e.to_string())
+            .variant(Variant::Danger)
+            .action(Button::new("Retry").on_press(move || retry.call(())))
+            .into(),
+        _ => Text::new("connected").into(),
+    }
+}
+```
+
+Retry bumps `attempt`, the task runs again, and the alert goes away by itself when the connection works.
+
+When the alert is shown somewhere else, in a shared stack of alerts for example, pass the source's `Callback` along with it, or have the button `emit` an event that the source catches with `.on::<E>()`. Either way the action reaches the code that knows how to do it.
+
+Keys: Tab reaches the action, Enter, Space or a click presses it, and `Esc` or `x` on a focused alert dismisses it and calls `.on_dismiss`.
+
+## The word
+
+Only the word at the start is coloured. By default it's the variant's own word: `DONE` for Success, `ERROR` for Danger, `WARNING` for Warning, `INFO` for Info, `NOTE` for Primary and Secondary. Give your own with `.title("Saved")`; it's one word, so `.title("Can't connect")` shows `CAN'T`.
 
 ## Responsive
 
-The text wraps to the alert's width. Below `Sm` the title moves onto the first line of the body and the border drops to a single top rule, so a narrow screen keeps the message.
+An alert is always one line. A message too long for the line is cut with `…`, and `?` on a focused alert shows it whole. Below `Sm` the title is dropped and the coloured bar alone says the variant, so the message keeps the room. Several alerts stack one per line, newest at the top.
 
 ## Keys
 

@@ -4,6 +4,8 @@ A panel that slides over the screen from an edge, for navigation or details you 
 
 ## Example
 
+![Offcanvas drawn in the i3tui theme](../img/components/offcanvas.svg)
+
 ```text
 ┌─ Conversations ──────┐ ────────────────────────
 │ ▌ general            │ alice  hi all

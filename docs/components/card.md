@@ -4,6 +4,8 @@ A bordered box with an optional header, body and footer. The container you'll us
 
 ## Example
 
+![Card drawn in the i3tui theme](../img/components/card.svg)
+
 ```text
 ┌─ CPU ─────────────────────── 4 cores ┐
 │ ▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇▆▅▃▂▁▁▂▃▅▇           │

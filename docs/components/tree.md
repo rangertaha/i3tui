@@ -4,6 +4,8 @@ Nested rows you open and close, loaded as you go.
 
 ## Example
 
+![Tree drawn in the i3tui theme](../img/components/tree.svg)
+
 ```text
 ▾ src
 │ ▾ kernel

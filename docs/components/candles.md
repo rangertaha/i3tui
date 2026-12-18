@@ -4,6 +4,8 @@ Open, high, low and close over time, as candlesticks with volume.
 
 ## Example
 
+![Candles drawn in the i3tui theme](../img/components/candles.svg)
+
 ```text
  105 ┤      │
  104 ┤    ┃ ┃ │

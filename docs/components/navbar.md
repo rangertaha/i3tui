@@ -4,6 +4,8 @@ The bar across the top of an app: its name, links to its main views, and a place
 
 ## Example
 
+![Navbar drawn in the i3tui theme](../img/components/navbar.svg)
+
 ```text
  sysmon   Overview  Processes  Disks  Network            ⟳ 2s  ? help
 ```

@@ -4,6 +4,8 @@ Log lines as they arrive, with levels you can show or hide, a filter, and follow
 
 ## Example
 
+![Log view drawn in the i3tui theme](../img/components/log-view.svg)
+
 ```text
 12:01:04 INFO  server listening on :8080
 12:01:09 WARN  slow query 812 ms

@@ -4,10 +4,12 @@ Events along a time axis, with spans for things that took a while.
 
 ## Example
 
+![Timeline drawn in the i3tui theme](../img/components/timeline.svg)
+
 ```text
         12:00        12:05        12:10        12:15
-build   ├────────────┤✓
-test                  ├──────────────┤✗
+build   ├────────────┤ passed
+test                  ├──────────────┤ failed
 deploy                                │ skipped
 ```
 

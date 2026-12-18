@@ -4,6 +4,8 @@ How far a task has got, as a bar with a percentage.
 
 ## Example
 
+![Progress drawn in the i3tui theme](../img/components/progress.svg)
+
 ```text
 Downloading  ████████████████░░░░░░░░  64 %   12.8 / 20.0 MB
 Indexing     ▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░░░░   …     (no total yet)

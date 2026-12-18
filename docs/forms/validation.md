@@ -4,16 +4,18 @@ Checking what was entered, and saying what's wrong next to the field it's about.
 
 ## Example
 
+![Validation drawn in the i3tui theme](../img/components/validation.svg)
+
 ```text
 Email
 ┌──────────────────────────────┐
-│ ada@example                ✗ │
+│ ada@example                  │
 └──────────────────────────────┘
-✗ That doesn't look like an email address.
+That doesn't look like an email address.
 
 Port
 ┌──────────┐
-│ 5432   ✓ │
+│ 5432     │
 └──────────┘
 ```
 

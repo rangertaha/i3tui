@@ -4,6 +4,8 @@ Several lines of text, with vim keys when you want them.
 
 ## Example
 
+![Textarea drawn in the i3tui theme](../img/components/textarea.svg)
+
 ```text
 Message
 ┌──────────────────────────────┐
