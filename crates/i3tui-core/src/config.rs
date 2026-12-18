@@ -2258,7 +2258,10 @@ impl Config {
             }
             (Block::Top, ["set", ..]) if set_var(vars, src, words) => Ok(Block::Top),
             (Block::Top, ["mode", name, options @ .., "{"]) => {
-                let name = mode_name(name.trim_matches('"')).to_owned();
+                // Read as the command line reads `mode NAME`, escapes and
+                // all, or its key enters another mode than this.
+                let name = crate::command::text_of(src, &[name]);
+                let name = mode_name(&name).to_owned();
                 if name == HOME_MODE {
                     return Err(
                         "\"home\" names the mode a session starts in: give yours another name"
@@ -2284,10 +2287,10 @@ impl Config {
             (Block::Top, ["bar", "{"]) => Ok(Block::Bar),
             (Block::Top, ["timer", "{"]) => Ok(Block::Timer),
             (Block::Top, ["pane", component, "{"]) => {
-                Ok(Block::Pane(component.trim_matches('"').to_owned()))
+                Ok(Block::Pane(crate::command::text_of(src, &[component])))
             }
             (Block::Top, ["channel", id, "{"]) => {
-                let id = id.trim_matches('"').to_owned();
+                let id = crate::command::text_of(src, &[id]);
                 if id.is_empty() || id.chars().count() > 64 || id.chars().any(char::is_control) {
                     return Err(format!("{id:?} is not a channel's id: 1 to 64 characters"));
                 }
@@ -2324,7 +2327,8 @@ impl Config {
                 Ok(Block::Channel(id))
             }
             (Block::Top, ["intent", name, rest @ .., "{"]) => {
-                let name = name.trim_matches('"');
+                let name = crate::command::text_of(src, &[name]);
+                let name = name.as_str();
                 if name.is_empty()
                     || name.chars().count() > 128
                     || name.chars().any(char::is_control)
