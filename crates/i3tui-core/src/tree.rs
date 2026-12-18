@@ -673,6 +673,15 @@ impl Tree {
         }
     }
 
+    /// How a workspace made from now on opens its panes, as
+    /// [`Self::set_new_workspace_layout`] says, the workspaces there now
+    /// left as they are: a tree read back from a file holds none of
+    /// this, and its empty workspaces keep the layout they were given.
+    pub fn keep_new_workspace_layout(&mut self, vertical: bool, layout: Option<Layout>) {
+        self.vertical = vertical;
+        self.workspace_layout = layout;
+    }
+
     /// The names the config gives workspaces, each named so when it is
     /// made: one there now named as the config named it before (or not
     /// at all) takes its new name, one renamed since keeps its own.

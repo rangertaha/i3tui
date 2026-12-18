@@ -172,6 +172,27 @@ fn a_restored_session_names_its_new_workspaces_as_the_config_does() {
 }
 
 #[test]
+fn a_restored_session_keeps_the_layout_set_on_an_empty_workspace() {
+    // The config's `workspace_layout` is no part of the JSON: read back,
+    // the empty workspace keeps the split set on it, not the config's.
+    let config = "workspace_layout tabbed\n";
+    let mut m = crate::support::manager_with(config);
+    m.start();
+    let _ = m.command("split h");
+    let Some(text) = m.state().to_json() else {
+        panic!("a session is JSON");
+    };
+    let Ok(read) = i3tui_tiles::State::from_json(&text) else {
+        panic!("its JSON reads back");
+    };
+    let mut again = crate::support::manager_with(config);
+    assert!(again.restore(read).is_ok());
+    let _ = m.command("open");
+    let _ = again.command("open");
+    assert_eq!(now(again.tree()), now(m.tree()));
+}
+
+#[test]
 fn a_session_that_deletes_a_pane_twice_does_not_read() {
     // Put would show the pane twice, and the next save would not read.
     let mut m = manager();
