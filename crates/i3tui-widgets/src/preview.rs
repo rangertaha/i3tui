@@ -367,12 +367,14 @@ fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Doc
     // The next member's name, as an entry before it gave it (a GNU long
     // name, a pax `path`).
     let mut named: Option<String> = None;
+    // The next member's size, as a pax entry before it gave it.
+    let mut sized: Option<u64> = None;
     while let Some(header) = read_at(at, 512) {
         let short = text(&header[0..100]);
         if short.is_empty() {
             break;
         }
-        let size = u64::from_str_radix(&text(&header[124..136]), 8).unwrap_or(0);
+        let size = sized.take().unwrap_or_else(|| tar_size(&header[124..136]));
         let data = at.saturating_add(512);
         at = at.saturating_add(512 * (1 + size.div_ceil(512)));
         // Entries that describe the next member, never members.
@@ -380,11 +382,14 @@ fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Doc
             b'L' | b'x' => {
                 let len = usize::try_from(size.min(LONGEST_NAME)).unwrap_or(0);
                 let said = read_at(data, len).unwrap_or_default();
-                named = if header[156] == b'L' {
-                    Some(text(&said))
+                if header[156] == b'L' {
+                    named = Some(text(&said));
                 } else {
-                    pax_path(&said).or(named)
-                };
+                    named = pax_record(&said, "path").or(named);
+                    sized = pax_record(&said, "size")
+                        .and_then(|size| size.parse().ok())
+                        .or(sized);
+                }
                 continue;
             }
             b'g' | b'K' => continue,
@@ -422,13 +427,30 @@ fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Doc
 /// The longest name read from a long name or pax entry, in bytes.
 const LONGEST_NAME: u64 = 64 * 1024;
 
-/// The `path` a pax entry's records give (`<length> path=<name>\n`).
-fn pax_path(records: &[u8]) -> Option<String> {
+/// The record `key` of a pax entry (`<length> path=<name>\n`).
+fn pax_record(records: &[u8], key: &str) -> Option<String> {
     let text = String::from_utf8_lossy(records);
     text.lines()
         .filter_map(|record| record.split_once(' ').map(|(_, rest)| rest))
-        .find_map(|rest| rest.strip_prefix("path="))
+        .find_map(|rest| rest.strip_prefix(key)?.strip_prefix('='))
         .map(str::to_owned)
+}
+
+/// A tar header's size field: octal digits, or (GNU, for 8 GiB and up)
+/// the first byte's high bit set and the size big-endian in the rest.
+fn tar_size(field: &[u8]) -> u64 {
+    if field.first().is_some_and(|byte| byte & 0x80 != 0) {
+        return field.iter().enumerate().fold(0u64, |size, (at, byte)| {
+            let byte = if at == 0 { byte & 0x7f } else { *byte };
+            size.saturating_mul(256).saturating_add(u64::from(byte))
+        });
+    }
+    let end = field
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(field.len());
+    let digits = String::from_utf8_lossy(&field[..end]);
+    u64::from_str_radix(digits.trim(), 8).unwrap_or(0)
 }
 
 #[cfg(test)]
