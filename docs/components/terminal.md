@@ -31,15 +31,41 @@ Terminal::command("htop", [] as [&str; 0])
 
 A border and the program's screen, nothing else: the program gets every row. The program's title, or its name and the folder it started in, sits on the top border. While you resize the pane, the new size shows there too, like `120×30`, until you stop.
 
-## Command mode
+## Modes
 
-Every key you type goes to the program, so the terminal needs a way out. Press the leader, `Ctrl+Space` by default, then `[`, and the terminal is in command mode: it stops sending keys to the program and you move through the screen and the scrollback with vim keys. `v` starts a selection, `V` takes whole lines, `y` copies it, `:` runs a command, `/` searches, and `Esc` goes back to the program. `COMMAND` shows on the top border in the mode colour while you're in it. The program keeps running the whole time.
+A terminal has three modes, like vim:
+
+| mode | on the border | keys go to |
+|---|---|---|
+| Input | nothing | the program. This is the default. |
+| Command | `COMMAND` | the terminal: move through the screen and the scrollback, `:` for a command, `/` to search |
+| Visual | `VISUAL` | the terminal: what you move over is selected, `y` copies it |
+
+Every key you type in input mode goes to the program, so the terminal needs a way out: press the leader, `Ctrl+Space` by default, then `[`. You're in command mode, and a block cursor shows where you are in the scrollback. `i` or `Esc` goes back to input mode at the bottom. The program keeps running in every mode.
 
 ![terminal command mode](../img/components/terminal-command-mode.svg)
 
 <!-- svg: terminal-command-mode -->
 ```text
 ┌─ zsh  ~/projects/i3tui ─────────────────────────────────── COMMAND ──┐
+│ $ cargo test -p i3tui-kernel                                         │
+│    Finished test profile [unoptimized] target(s) in 0.42s            │
+│     Running tests/compose.rs                                         │
+│ test any_tree_keeps_focus ... ok                                     │
+│ test wheel_scrolls_the_list_under_it ... ok                          │
+│ test tab_reaches_a_shared_container ... ok                           │
+│ test result: ok. 48 passed; 0 failed                                 │
+│ $                                                                    │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+In command mode, `v` starts visual mode where the cursor is, and `V` takes whole lines. Move and the selection follows. `y` copies it and goes back to command mode; `Esc` goes back without copying.
+
+![terminal visual](../img/components/terminal-visual.svg)
+
+<!-- svg: terminal-visual -->
+```text
+┌─ zsh  ~/projects/i3tui ──────────────────────────────────── VISUAL ──┐
 │ $ cargo test -p i3tui-kernel                                         │
 │    Finished test profile [unoptimized] target(s) in 0.42s            │
 │     Running tests/compose.rs                                         │
@@ -53,7 +79,7 @@ Every key you type goes to the program, so the terminal needs a way out. Press t
 
 ## Commands and search
 
-Both only work in command mode: `:` for a command, `/` to search the scrollback. Outside command mode they're keys like any other and go to the program. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done.
+Both only work in command mode: `:` for a command, `/` to search the scrollback. In input mode they're keys like any other and go to the program. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done.
 
 ![terminal search](../img/components/terminal-search.svg)
 
@@ -71,7 +97,7 @@ Both only work in command mode: `:` for a command, `/` to search the scrollback.
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-Search works like the [File browser](file-browser.md)'s and the [Editor](editor.md)'s: matches are marked in orange as you type, the line says which match you're on, `n` and `N` go to the next and last, and `Enter` puts the cursor on the match so you can select and copy from there.
+Search works like the [File browser](file-browser.md)'s and the [Editor](editor.md)'s: matches are marked in orange as you type, the line says which match you're on, `n` and `N` go to the next and last, and `Enter` puts the cursor on the match, still in command mode, so `v` can select from there.
 
 `:` completes command names as you type, in a narrow panel above the line, like the file browser's:
 
@@ -126,22 +152,31 @@ The program is told its new size each time the pane changes, the way a terminal 
 
 ## Keys
 
-Keys go to the program, except after the leader:
+In input mode keys go to the program, except after the leader:
 
 | keys | does |
 |---|---|
 | leader `[` | command mode |
 | leader `]` | paste |
 | leader `c` | send the leader key itself to the program |
-| in command mode: `h j k l`, `w b`, `g g`, `G` | move |
-| in command mode: `v`, `V`, `y` | select, select lines, copy |
-| in command mode: `/`, `n`, `N` | search, the next and last match |
-| in command mode: `:` | a command |
-| in command mode: `Esc` | back to the program |
+
+In command mode:
+
+| keys | does |
+|---|---|
+| `h j k l`, `w b`, `0 $`, `g g`, `G` | move |
+| `Ctrl+u`, `Ctrl+d` | half a page up, down |
+| `v`, `V` | visual mode, by character or by line |
+| `/`, `n`, `N` | search, the next and last match |
+| `:` | a command |
+| `p` | paste into the program |
+| `i`, `Esc` | back to input mode |
+
+In visual mode the same keys move and the selection follows, `y` copies and goes back to command mode, and `Esc` goes back without copying.
 
 ## Mouse
 
-The wheel scrolls the scrollback, unless the program asked for the mouse, and then it gets the wheel and clicks. Hold `Shift` to select with the mouse anyway. Selecting copies when you let go.
+The wheel scrolls the scrollback, unless the program asked for the mouse, and then it gets the wheel and clicks. Hold `Shift` to select with the mouse anyway. Selecting with the mouse is visual mode: it copies when you let go and goes back to the mode you were in.
 
 ## Events
 
@@ -157,7 +192,7 @@ They go up through the terminal's ancestors and then to the bus, like every comp
 
 ## Accessibility
 
-Command mode reads the screen as text, so a screen reader's text dump is what you see. The cursor is drawn as a block with its own colour, never only as reversed text.
+Command and visual mode read the screen as text, so a screen reader's text dump is what you see. The cursor is drawn as a block with its own colour, never only as reversed text.
 
 ## Made from
 
