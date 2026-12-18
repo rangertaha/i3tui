@@ -764,3 +764,16 @@ fn the_alert_highlighted_stays_as_alerts_come_and_after_a_clear() {
     assert!(!table.has_popup(), "the new alert is highlighted");
     assert_eq!(table.position(), "2/3", "on MSFT");
 }
+
+#[test]
+fn a_batch_of_alerts_into_an_empty_tab_lights_the_newest() {
+    let mut table = prices();
+    press(&mut table, "m 3");
+    let batch = json!({"alerts": [
+        {"level": "warn", "text": "older", "row": "a"},
+        {"level": "warn", "text": "newest", "row": "m"},
+    ]});
+    assert_eq!(table.apply(&batch, "09:31:00"), Ok(()));
+    press(&mut table, "Return");
+    assert_eq!(table.position(), "2/3", "on MSFT, the newest");
+}

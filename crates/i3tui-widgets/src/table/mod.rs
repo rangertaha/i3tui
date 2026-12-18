@@ -364,6 +364,7 @@ impl Table {
     /// Why the message does not read ([`Model::apply`]).
     pub fn apply(&mut self, message: &Json, now: &str) -> Result<(), String> {
         let taken = self.model.alerts_taken();
+        let had_alerts = !self.model.alerts.is_empty();
         let applied = self.keeping_row(|table| {
             let applied = table.model.apply(message, now);
             let ticks = table.model.take_ticks();
@@ -372,6 +373,7 @@ impl Table {
         });
         // The Alerts tab counts its lines from the newest, so the line
         // highlighted moves down as alerts come in to stay on its alert.
+        // With none there before, none was highlighted: the newest is.
         let came = usize::try_from(self.model.alerts_taken() - taken).unwrap_or(usize::MAX);
         let last = self.model.alerts.len().saturating_sub(1);
         if let Popup::Menu {
@@ -379,7 +381,11 @@ impl Table {
             on,
         } = &mut self.popup
         {
-            *on = on.saturating_add(came).min(last);
+            *on = if had_alerts {
+                on.saturating_add(came).min(last)
+            } else {
+                0
+            };
         }
         applied
     }
