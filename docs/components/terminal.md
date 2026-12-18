@@ -79,7 +79,7 @@ In command mode, `v` starts visual mode where the cursor is, and `V` takes whole
 
 ## Commands and search
 
-Both only work in command mode: `:` for a command, `/` to search the scrollback. In input mode they're keys like any other and go to the program. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done.
+`:` works only in command mode. `/` works in command mode, and in visual mode it moves the selection's end to the match. In input mode both are keys like any other and go to the program. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done.
 
 ![terminal search](../img/components/terminal-search.svg)
 
@@ -172,7 +172,7 @@ In command mode:
 | `p` | paste into the program |
 | `i`, `Esc` | back to input mode |
 
-In visual mode the same keys move and the selection follows, `y` copies and goes back to command mode, and `Esc` goes back without copying.
+In visual mode the moving keys and `/` work the same, and the selection follows. `y` copies and goes back to command mode, and `Esc` goes back without copying. `:` does nothing in visual mode: commands are only for command mode.
 
 ## Mouse
 
