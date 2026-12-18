@@ -109,10 +109,17 @@ impl Tree {
     ) {
         let old = std::mem::take(&mut self.node_mut(parent).children);
         let shown: HashSet<Rc<str>> = rows.iter().map(|(_, _, s)| Rc::clone(s)).collect();
-        let mut by_segment: HashMap<Rc<str>, NodeId> = old
-            .iter()
-            .map(|id| (Rc::clone(&self.node(*id).segment), *id))
-            .collect();
+        // Rows that share a segment (transparent ones all have `""`)
+        // match in row order, each its own: one node a segment would
+        // give the first row the second's node, and mount the second
+        // anew on every pass.
+        let mut by_segment: HashMap<Rc<str>, VecDeque<NodeId>> = HashMap::new();
+        for id in &old {
+            by_segment
+                .entry(Rc::clone(&self.node(*id).segment))
+                .or_default()
+                .push_back(*id);
+        }
         let parent_path = Rc::clone(&self.node(parent).path);
         let mut kept = HashSet::with_capacity(rows.len());
         let mut children = Vec::with_capacity(rows.len());
@@ -122,7 +129,7 @@ impl Tree {
             } else {
                 format!("{parent_path}/{segment}").into()
             };
-            let id = match by_segment.remove(&segment) {
+            let id = match by_segment.get_mut(&segment).and_then(VecDeque::pop_front) {
                 Some(id) if self.same_type(id, &element) => {
                     kept.insert(id);
                     self.update(id, element, segment, path);

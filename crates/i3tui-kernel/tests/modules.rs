@@ -548,3 +548,61 @@ fn a_frame_delivers_at_most_fifty_batches() {
     t.frame();
     assert_eq!(AGAIN.with(Cell::get), 100);
 }
+
+fn mounted_once(cx: &mut Cx, _: &()) -> Element {
+    let _ = cx.use_ref(|| log("mounted"));
+    Text::new("row").into()
+}
+
+/// Its root in a Stack of its own, which adds nothing to paths.
+struct Boxed;
+
+impl Module for Boxed {
+    fn name(&self) -> &'static str {
+        "boxed"
+    }
+
+    fn register(&self, reg: &mut Registry) {
+        reg.wrap_root(|root| Stack::new().child(root).into());
+    }
+}
+
+/// Its root twice, rows of a scroll.
+struct Twice;
+
+impl Module for Twice {
+    fn name(&self) -> &'static str {
+        "twice"
+    }
+
+    fn register(&self, reg: &mut Registry) {
+        reg.wrap_root(|root| {
+            Element::from(
+                Stack::new()
+                    .child(root.clone())
+                    .child(root)
+                    .child(Text::new("three"))
+                    .child(Text::new("four"))
+                    .child(Text::new("five")),
+            )
+            .scroll(i3tui_kernel::Scroll::Vertical)
+            .overscan(1)
+            .focusable(true)
+        });
+    }
+}
+
+#[test]
+fn two_rows_that_add_nothing_to_paths_keep_a_node_each() {
+    take_log();
+    let mut kernel = Kernel::new();
+    assert_eq!(kernel.module(Boxed), Ok(()));
+    assert_eq!(kernel.module(Twice), Ok(()));
+    let mut t = TestApp::from_kernel(kernel, component(mounted_once, ())).size(20, 2);
+    assert_eq!(take_log(), ["mounted", "mounted"]);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Down);
+    t.frame();
+    assert_eq!(t.screen(), "row\nthree");
+    assert_eq!(take_log(), Vec::<String>::new(), "neither mounted again");
+}
