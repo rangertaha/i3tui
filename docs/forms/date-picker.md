@@ -7,11 +7,12 @@ A date, a time, or a range of dates, chosen from a calendar or typed.
 ![Date picker drawn in the i3tui theme](../img/components/date-picker.svg)
 
 ```text
-┌─ December 2026 ──────┐
+┌──────────────────────┐
+│ << December 2026  >> │
 │ Mo Tu We Th Fr Sa Su │
 │     1  2  3  4  5  6 │
 │  7  8  9 10 11 12 13 │
-│ 14 15 16[17]18 19 20 │
+│ 14 15 16 17 18 19 20 │
 │ 21 22 23 24 25 26 27 │
 │ 28 29 30 31          │
 └──────────────────────┘
@@ -28,7 +29,11 @@ DateRange::new(from.get(), to.get()).on_change(set_range)
 
 ## Variants
 
-Today is underlined and the chosen day is in brackets `[17]`, coloured by the variant (default `Primary`).
+Today is underlined and the chosen day is a block of the variant's colour (default `Primary`, Tron cyan).
+
+## Months
+
+The month and year sit in a shaded bar at the top, with `<<` at its left and `>>` at its right. Click `<<` for the month before and `>>` for the month after, or use `Shift+h` and `Shift+l`. Click the month's name to pick a month and year from a list, or press `m`. The chosen day stays the same day of the month where it can, so the 31st goes to the 30th in a shorter month.
 
 ## Options
 
@@ -49,12 +54,13 @@ Below 22 cells wide it shows a one-line field `2026-12-17 ▾` and opens the cal
 |---|---|
 | `h`, `l` | the day before, after |
 | `k`, `j` | a week before, after |
-| `Shift+h`, `Shift+l` | a month before, after |
+| `Shift+h`, `Shift+l`, or click `<<`, `>>` | a month before, after |
+| `m`, or click the month | pick a month and year |
 | `t` | today |
 | `i` | type it |
 | `+`, `-` | five minutes later, earlier, with time on |
 | `Space` (range) | its first day, then its last |
-| `d`, `w`, `m` (range) | the last 24 hours, 7 days, 30 days |
+| `d`, `w`, `M` (range) | the last 24 hours, 7 days, 30 days |
 
 ## Events
 
