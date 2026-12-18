@@ -8,7 +8,7 @@ Form controls are containers like any other. Put them in a `Form` to get labels 
 - [Select](select.md): one or several options from a list
 - [Checks and radios](check.md): `Check`, `Radio` and `Switch`
 - [Range](range.md): a slider
-- [Date picker](date-picker.md): a date, a time or a range of dates
+- [Date and time picker](date-picker.md): a date, a date and time, or a range of dates, in one component
 - [Validation](validation.md): checking what was entered and saying what's wrong
 
 ```{toctree}

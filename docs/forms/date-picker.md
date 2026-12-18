@@ -1,4 +1,4 @@
-# Date picker
+# Date and time picker
 
 One widget for a date, a date and time, or a range of dates, chosen from a calendar or typed. The calendar and the time are two faces of the same box, not two components.
 
