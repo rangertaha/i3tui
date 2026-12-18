@@ -53,7 +53,7 @@ Table::new(vec![
 | `Warn` | near a limit: a big move, a partial fill | `warning` | dark amber |
 | `Alert` | needs action now: an alert hit, a reject | bold white | red |
 | `Info` | yours or working: your order, the inside market | `info` | dark blue |
-| `Muted` | done or stale: filled, cancelled, halted | `muted` | none |
+| `Muted` | done: filled, cancelled, halted | `muted` | none |
 
 What a column or a row can ask for:
 
@@ -336,17 +336,17 @@ Column::number("Volume").format(Number::Short)
 
 In a live table sorted by `Chg %`, rows would move every tick, and you can't read a row that's moving. So the sort holds: rows keep their places and are sorted again every few seconds, or when you press `S`. The bar says how long it's been, `held 3 s`. The cursor stays on its row through every sort, and a row you're pointing at or acting on never moves under you. `.resort(Resort::Every(Duration::from_secs(3)))`, `Resort::OnKey` or `Resort::Live`.
 
-### Is it live?
+### In step with the source
 
-A table always knows whether its data is current:
+A table always shows what its source sent, in order:
 
 - Every change carries a sequence number. A missed one makes the table ask the source for a snapshot, and the bar shows `RESYNC` until it lands, so a gap never leaves wrong prices on screen.
-- When a source goes quiet past `.stale_after(d)`, the bar shows `STALE` and for how long, and the rows turn muted until it speaks again. A single cell that hasn't changed for a long time can fade on its own, `Column::stale_after(d)`.
 - The bar can show the feed's delay, `12 ms`, from the source's timestamps.
+- Flashes are throttled: a cell that ticks faster than its flash shows the newest move, never a strobe.
 
-![table stale](../img/components/table-stale.svg)
+![table held](../img/components/table-held.svg)
 
-<!-- svg: table-stale -->
+<!-- svg: table-held -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
@@ -357,11 +357,11 @@ A table always knows whether its data is current:
 │ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680         │
 │ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288         │
 │ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
-│ Quotes  STALE 8 s  3/7  held 3 s                       hjkl / : a m │
+│ Quotes  live  12 ms  3/7  Chg % ▾  held 3 s            hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-Flashes are throttled too: a cell that ticks faster than its flash shows the newest move, never a strobe.
+The bar of a live table: the feed's delay, the sort held for 3 s.
 
 ### Groups, totals and pinning
 
@@ -508,7 +508,6 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.headings(h)` | `Headings` | `WhenFocused` | `WhenFocused`, `Always` or `Never` |
 | `.colours(c)` | `Colours` | `GreenUp` | `GreenUp`, `RedUp` or `BlueOrange` |
 | `.resort(r)` | `Resort` | `Every(3 s)` | when a live sort is made again: `Every(d)`, `OnKey`, `Live` |
-| `.stale_after(d)` | `Duration` | `5 s` | quiet that long and the table says `STALE` |
 | `.group_by(col)` / `.total(col, agg)` | `&str` / `Agg` | none | groups, subtotals and a pinned total row |
 | `.pin_columns(n)` | `usize` | `0` | columns that stay put when you scroll sideways |
 | `.rule(r)` | `Rule` | none | colour, heat, bars, alerts and filters by expression |
