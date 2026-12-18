@@ -680,6 +680,205 @@ The navigator's sizes are above. The other four views at the same widths:
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+### Tall and narrow
+
+A pane that's taller than it is wide, like a sidebar or a phone held upright, gets the same views laid out downwards. A cell is about twice as tall as it is wide, so tall means rows times two is more than columns. These are 36 columns by 30 rows.
+
+#### Navigator
+
+The navigator stacks: the current folder on top, the selected entry's preview below, under a shaded header.
+
+![file browser tall navigator xs](../img/components/file-browser-tall-navigator-xs.svg)
+
+<!-- svg: file-browser-tall-navigator-xs -->
+```text
+┌──────────────────────────────────┐
+│ ▮ ../                            │
+│ ▮ crates/                        │
+│▌▮ docs/                          │
+│ ▮ examples/                      │
+│ ▮ build.sh                       │
+│ ▮ Cargo.lock                     │
+│ ▮ Cargo.toml                     │
+│ ▮ CHANGELOG.md                   │
+│ ▮ README.md                      │
+│ ▮ rust-toolchain.toml            │
+│                                  │
+│ docs/  4 folders, 3 files        │
+│                                  │
+│ ▮ components/                    │
+│ ▮ examples/                      │
+│ ▮ kernel/                        │
+│ ▮ layout/                        │
+│ ▮ conf.py                        │
+│ ▮ index.md                       │
+│ ▮ requirements.txt               │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│ ~/projects/i3tui  3/10           │
+└──────────────────────────────────┘
+```
+
+#### Columns
+
+Columns becomes one long column, so a folder of 25 fits without scrolling.
+
+![file browser tall columns xs](../img/components/file-browser-tall-columns-xs.svg)
+
+<!-- svg: file-browser-tall-columns-xs -->
+```text
+┌──────────────────────────────────┐
+│ ▮ ../                            │
+│ ▮ bus.rs                         │
+│ ▮ callback.rs                    │
+│ ▮ component_registry.rs          │
+│ ▮ context.rs                     │
+│ ▮ cx.rs                          │
+│ ▮ draw.rs                        │
+│ ▮ element.rs                     │
+│ ▮ emit.rs                        │
+│ ▮ event_bubbling.rs              │
+│ ▮ focus.rs                       │
+│ ▮ height_index.rs                │
+│ ▮ hooks.rs                       │
+│ ▮ layout.rs                      │
+│ ▮ lib.rs                         │
+│ ▮ module.rs                      │
+│ ▮ persist.rs                     │
+│ ▮ reconcile_keys.rs              │
+│ ▮ sample.rs                      │
+│ ▮ scroll.rs                      │
+│ ▮ sender.rs                      │
+│ ▮ shared.rs                      │
+│ ▮ testing_compose.rs             │
+│ ▮ tree.rs                        │
+│ ▮ virtual_list.rs                │
+│                                  │
+│ ~/p…/i3tui-kernel/src  17/25     │
+└──────────────────────────────────┘
+```
+
+#### List
+
+List keeps the name and the permissions, and shows more rows.
+
+![file browser tall list xs](../img/components/file-browser-tall-list-xs.svg)
+
+<!-- svg: file-browser-tall-list-xs -->
+```text
+┌──────────────────────────────────┐
+│   NAME ▾             PERMS       │
+│ ▮ ../                drwxr-xr-x  │
+│ ▮ crates/            drwxr-xr-x  │
+│▌▮ docs/              drwxr-xr-x  │
+│ ▮ examples/          drwxr-xr-x  │
+│ ▮ build.sh           -rwxr-xr-x  │
+│ ▮ Cargo.lock         -rw-r--r--  │
+│ ▮ Cargo.toml         -rw-r--r--  │
+│ ▮ CHANGELOG.md       -rw-r--r--  │
+│ ▮ README.md          -rw-------  │
+│ ▮ rust-toolchain.toml-rw-r--r--  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│                                  │
+│ ~/projects/i3tui  3/10           │
+└──────────────────────────────────┘
+```
+
+#### Tree
+
+Tree shows more of the project at once.
+
+![file browser tall tree xs](../img/components/file-browser-tall-tree-xs.svg)
+
+<!-- svg: file-browser-tall-tree-xs -->
+```text
+┌──────────────────────────────────┐
+│ ▾ ▮ i3tui/                       │
+│ │ ▾ ▮ crates/                    │
+│ │ │ ▸ ▮ i3tui-app/               │
+│ │ │ ▸ ▮ i3tui-core/              │
+│ │ │ ▸ ▮ i3tui-data/              │
+│ │ │ ▾ ▮ i3tui-kernel/            │
+│ │ │ │ ▸ ▮ src/                   │
+│ │ │ │ ▸ ▮ tests/                 │
+│ │ │ │   ▮ Cargo.toml             │
+│ │ │ ▸ ▮ i3tui-tiles/             │
+│ │ │ ▸ ▮ i3tui-widgets/           │
+│ │ ▾ ▮ docs/                      │
+│ │ │ ▸ ▮ components/              │
+│ │ │ ▸ ▮ kernel/                  │
+│ │ │ ▌ ▮ index.md                 │
+│ │ │   ▮ conf.py                  │
+│ │ ▸ ▮ examples/                  │
+│ │   ▮ build.sh                   │
+│ │   ▮ Cargo.lock                 │
+│ │   ▮ Cargo.toml                 │
+│ │   ▮ CHANGELOG.md               │
+│ │   ▮ README.md                  │
+│ │   ▮ rust-toolchain.toml        │
+│                                  │
+│                                  │
+│                                  │
+│ ~/p…/i3tui/docs/index.md  15/23  │
+└──────────────────────────────────┘
+```
+
+#### Folder
+
+Folder lays its tiles two wide, running down.
+
+![file browser tall folder xs](../img/components/file-browser-tall-folder-xs.svg)
+
+<!-- svg: file-browser-tall-folder-xs -->
+```text
+┌──────────────────────────────────┐
+│  ┌────────────┐  ┏━━━━━━━━━━━━┓  │
+│  │    DIR     │  ┃    DIR     ┃  │
+│  │            │  ┃            ┃  │
+│  └────────────┘  ┗━━━━━━━━━━━━┛  │
+│     crates/          docs/       │
+│  ┌────────────┐  ┌────────────┐  │
+│  │    DIR     │  │     SH     │  │
+│  │            │  │   1.2 KB   │  │
+│  └────────────┘  └────────────┘  │
+│    examples/        build.sh     │
+│  ┌────────────┐  ┌────────────┐  │
+│  │    LOCK    │  │    TOML    │  │
+│  │   41 KB    │  │   1.9 KB   │  │
+│  └────────────┘  └────────────┘  │
+│    Cargo.lock      Cargo.toml    │
+│  ┌────────────┐  ┌────────────┐  │
+│  │     MD     │  │     MD     │  │
+│  │   3.4 KB   │  │   2.1 KB   │  │
+│  └────────────┘  └────────────┘  │
+│   CHANGELOG.md     README.md     │
+│  ┌────────────┐                  │
+│  │    TOML    │                  │
+│  │    88 B    │                  │
+│  └────────────┘                  │
+│ rust-tool….toml                  │
+│                                  │
+│ ~/projects/i3tui  2/9            │
+└──────────────────────────────────┘
+```
+
 ## Keys
 
 | keys | does |
