@@ -41,6 +41,10 @@ pub struct Expanded {
     origins: Vec<(u32, u32)>,
     /// What was said and left out: an include that found nothing.
     pub warnings: Vec<String>,
+    /// The lines left out, each by its file (its index in `paths`), its
+    /// line there and why: an include that found nothing, a line not in
+    /// UTF-8.
+    left_out: Vec<(u32, u32, String)>,
 }
 
 impl Expanded {
@@ -57,6 +61,20 @@ impl Expanded {
     #[must_use]
     pub fn files(&self) -> Vec<&Path> {
         self.paths.iter().map(PathBuf::as_path).collect()
+    }
+
+    /// The lines left out as the files were read, each with its file,
+    /// its line there (from 1) and why: an include that found nothing, a
+    /// line not in UTF-8.
+    #[must_use]
+    pub fn left_out(&self) -> Vec<(&Path, usize, &str)> {
+        self.left_out
+            .iter()
+            .filter_map(|(file, line, why)| {
+                let path = self.paths.get(usize::try_from(*file).ok()?)?;
+                Some((path.as_path(), usize::try_from(*line).ok()?, why.as_str()))
+            })
+            .collect()
     }
 }
 
@@ -115,20 +133,29 @@ fn read_into(
         return Ok(());
     }
     seen.push(known);
-    let text = read_bounded(path, LARGEST.saturating_sub(out.text.len() as u64))?;
+    let bytes = read_bounded(path, LARGEST.saturating_sub(out.text.len() as u64))?;
+    let (text, not_utf8) = decoded(bytes);
     // A file saved by Notepad and its kin starts with a byte-order mark:
     // no part of its first line.
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let folder = path.parent().unwrap_or_else(|| Path::new("."));
     let file = u32::try_from(out.paths.len()).map_err(|_| "too many files".to_owned())?;
     out.paths.push(path.to_path_buf());
+    // Under `LARGEST` bytes, so under `u32::MAX` lines.
+    let line_number = |index: usize| u32::try_from(index + 1).unwrap_or(u32::MAX);
+    for index in not_utf8 {
+        out.left_out.push((
+            file,
+            line_number(index),
+            "this line is not UTF-8: save the file as UTF-8".to_owned(),
+        ));
+    }
     for (index, line) in text.lines().enumerate() {
         let Some(pattern) = included(line) else {
             out.text.push_str(line);
             out.text.push('\n');
             // Under `LARGEST` bytes, so under `u32::MAX` lines.
-            out.origins
-                .push((file, u32::try_from(index + 1).unwrap_or(u32::MAX)));
+            out.origins.push((file, line_number(index)));
             continue;
         };
         let files = matching(&resolved(pattern, folder, home));
@@ -138,6 +165,11 @@ fn read_into(
                 path.display(),
                 index + 1
             ));
+            out.left_out.push((
+                file,
+                line_number(index),
+                format!("include {pattern}: nothing there"),
+            ));
         }
         for file in files {
             read_into(&file, home, depth + 1, seen, out)?;
@@ -146,10 +178,39 @@ fn read_into(
     Ok(())
 }
 
-/// `path`'s text, an error if it holds more than `room` bytes: its size
-/// asked first, and the reading stopped past `room` all the same, so a
-/// file that grows (or a device) is no bigger.
-fn read_bounded(path: &Path, room: u64) -> Result<String, String> {
+/// `bytes` as text, and the index of each line that is not UTF-8: a
+/// comment such a line is kept as near as it reads, any other line left
+/// empty, so the lines after it keep their numbers. A file in Latin-1
+/// with an accent in a comment reads whole.
+fn decoded(bytes: Vec<u8>) -> (String, Vec<usize>) {
+    let bytes = match String::from_utf8(bytes) {
+        Ok(text) => return (text, Vec::new()),
+        Err(err) => err.into_bytes(),
+    };
+    let mut text = String::with_capacity(bytes.len());
+    let mut bad = Vec::new();
+    for (index, line) in bytes.split(|b| *b == b'\n').enumerate() {
+        if index > 0 {
+            text.push('\n');
+        }
+        if let Ok(line) = std::str::from_utf8(line) {
+            text.push_str(line);
+        } else {
+            let lossy = String::from_utf8_lossy(line);
+            if lossy.trim_start().starts_with('#') {
+                text.push_str(&lossy);
+            } else {
+                bad.push(index);
+            }
+        }
+    }
+    (text, bad)
+}
+
+/// `path`'s bytes, an error if it holds more than `room`: its size asked
+/// first, and the reading stopped past `room` all the same, so a file
+/// that grows (or a device) is no bigger.
+fn read_bounded(path: &Path, room: u64) -> Result<Vec<u8>, String> {
     let too_big = || {
         format!(
             "{}: over {} MiB: too big for a config (with what it includes)",
@@ -162,14 +223,14 @@ fn read_bounded(path: &Path, room: u64) -> Result<String, String> {
     if file.metadata().map_err(named)?.len() > room {
         return Err(too_big());
     }
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     file.take(room.saturating_add(1))
-        .read_to_string(&mut text)
+        .read_to_end(&mut bytes)
         .map_err(named)?;
-    if text.len() as u64 > room {
+    if bytes.len() as u64 > room {
         return Err(too_big());
     }
-    Ok(text)
+    Ok(bytes)
 }
 
 /// `pattern` as a path: `~` the home folder, a relative one in `folder`.

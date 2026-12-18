@@ -550,6 +550,7 @@ and the rest is read. A config of bad lines alone is the defaults
 | `Config::empty()` | a config that binds nothing |
 | `Config::parse(text)` | the default config with `text` read over it |
 | `Config::load(text)` | as `parse`, a line that does not read listed in `skipped` and left out |
+| `Config::load_file(path, home)` | a config file read as `load` reads a text, its includes put in, each line not used named by its own file and line |
 | `extend(&mut self, text)` | `text` read over this config, a `#` comment after a line taken off |
 | `extend_skipping(&mut self, text)` | as `extend`, a line that does not read listed and left out |
 | `issues()` | every line of the last text not used as written, by number, each with why: `skipped`, `ignored` and `doubled` together |
@@ -710,11 +711,17 @@ include themes/ocean
 include ~/.config/imux/conf.d/*.conf
 ```
 
-`Config::parse` does not read files: the host calls
-`include::expand(path, home)` first, which gives an `Expanded`: `text`
-with every include put in, `origin(line)` (the file and line a line of
-it came from, for an error to name), `files()` (every file read) and
-`warnings` (an include that matched nothing). A file read already is
+`Config::parse` does not read files. `Config::load_file(path, home)`
+reads one as `Config::load` reads a text: its includes put in, and each
+line it does not use named by the file and line it is on. It is an
+error only when the file itself does not read: not there, a folder, or
+too big. A line not in UTF-8 (a file saved as Latin-1) is left out and
+listed; a comment such a line is kept. Under it is
+`include::expand(path, home)`, which gives an `Expanded`: `text` with
+every include put in, `origin(line)` (the file and line a line of it
+came from, for an error to name), `files()` (every file read),
+`warnings` (an include that matched nothing) and `left_out()` (each
+line left out, with its file, line and why). A file read already is
 not read again, so two files that include each other end. Includes
 nest 16 deep at most, and a file, or all of them together, over
 `LARGEST` (4 MiB) is an error. `include::included(line)` gives the

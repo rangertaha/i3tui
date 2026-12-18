@@ -1734,6 +1734,74 @@ impl Config {
         config
     }
 
+    /// The default config with the file at `path` read over it, as
+    /// [`Self::load`] reads a text: its includes put in
+    /// ([`crate::include::expand`], `home` for a path starting `~`), and
+    /// each line it does not use named by the file and line it is on, a
+    /// line of an included file with that file's name.
+    ///
+    /// # Errors
+    ///
+    /// `path` does not read (it is not there, a folder, not to be read),
+    /// or it and its includes are too big
+    /// ([`crate::include::LARGEST`]).
+    pub fn load_file(
+        path: &std::path::Path,
+        home: Option<&std::path::Path>,
+    ) -> Result<Self, String> {
+        let expanded = crate::include::expand(path, home)?;
+        let mut config = Self::load(&expanded.text);
+        let folder = path.parent().unwrap_or_else(|| std::path::Path::new(""));
+        // A line of the file asked for by its number; an included one's
+        // by its file too, from the config's folder when it is in it.
+        let named = |file: &std::path::Path, at: usize, why: &str| {
+            if file == path {
+                (at, why.to_owned())
+            } else {
+                let shown = file.strip_prefix(folder).unwrap_or(file);
+                (at, format!("{}: {why}", shown.display()))
+            }
+        };
+        let place = |line: usize, why: &str| match expanded.origin(line) {
+            Some((file, at)) => named(file, at, why),
+            None => (line, why.to_owned()),
+        };
+        let placed = |list: &[(usize, String)]| -> Vec<(usize, String)> {
+            list.iter().map(|(line, why)| place(*line, why)).collect()
+        };
+        config.skipped = placed(&config.skipped);
+        config.ignored = placed(&config.ignored);
+        for (file, at, why) in expanded.left_out() {
+            config.skipped.push(named(file, at, why));
+        }
+        config.skipped.sort_by_key(|(line, _)| *line);
+        config.ignored.sort_by_key(|(line, _)| *line);
+        // `line 12: … bound on line 4 too`: both lines placed.
+        let place_in = |said: &str| -> Option<String> {
+            let (line, rest) = said.strip_prefix("line ")?.split_once(": ")?;
+            let (at, why) = place(line.parse().ok()?, rest);
+            let (before, after) = why.split_once("bound on line ")?;
+            let (first, tail) = after.split_once(' ')?;
+            let (first_at, first_file) = match expanded.origin(first.parse().ok()?) {
+                Some((file, first_at)) if file != path => {
+                    let shown = file.strip_prefix(folder).unwrap_or(file);
+                    (first_at, format!("{} ", shown.display()))
+                }
+                Some((_, first_at)) => (first_at, String::new()),
+                None => (first.parse().ok()?, String::new()),
+            };
+            Some(format!(
+                "line {at}: {before}bound on {first_file}line {first_at} {tail}"
+            ))
+        };
+        config.doubled = config
+            .doubled
+            .iter()
+            .map(|said| place_in(said).unwrap_or_else(|| said.clone()))
+            .collect();
+        Ok(config)
+    }
+
     /// As [`Self::extend`], a line that does not read listed in
     /// [`Self::skipped`] and left out, the rest read.
     pub fn extend_skipping(&mut self, text: &str) {
