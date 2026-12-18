@@ -144,13 +144,12 @@ def style_box(grid, lines, box, col):
                     cell.fg, cell.bold = MUTED, False
                 else:
                     cell.fg, cell.bold = (MUTED if col == UNFOCUSED else col), True
-    # Corners are brighter than the straight lines: the corner cell and one
-    # cell of line each way, so a box reads as its four corners first.
+    # Corners are brighter than the straight lines, the corner character
+    # alone, so a box reads as its four corners first.
     tick = corner_colour(col)
-    for r, c, dr, dc in ((top, left, 1, 1), (top, right, 1, -1), (bot, left, -1, 1), (bot, right, -1, -1)):
-        for rr, cc in ((r, c), (r, c + dc), (r + dr, c)):
-            if top <= rr <= bot and left <= cc <= right and grid[rr][cc].ch in LINE_CHARS:
-                grid[rr][cc].fg = tick
+    for r, c in ((top, left), (top, right), (bot, left), (bot, right)):
+        if grid[r][c].ch in LINE_CHARS:
+            grid[r][c].fg = tick
 
 
 def line_colour(col):
