@@ -98,3 +98,40 @@ fn go_to_inside_a_span_puts_the_cursor_on_a_card_in_sight() {
         layout.cards
     );
 }
+
+#[test]
+fn a_table_card_s_columns_line_up_with_wide_cells() {
+    let mut timeline = Timeline::new();
+    timeline.set_sources(vec![source(
+        "people",
+        &["name", "title"],
+        vec![
+            Entry::at("p", 10 * DAY, cells(&["日本語", "Minister"])),
+            Entry::at("q", 10 * DAY, cells(&["Bo", "Director"])),
+        ],
+    )]);
+    let theme = Theme::default();
+    let area = Rect::new(0, 0, 80, 12);
+    let mut buf = Buffer::empty(area);
+    TimelineView::new(&timeline, &theme).render(area, &mut buf);
+    // The column of the bar between the cells on each row.
+    let bar_x = |needle: &str| -> Option<u16> {
+        (0..area.height).find_map(|y| {
+            let row: Vec<&str> = (0..area.width).map(|x| buf[(x, y)].symbol()).collect();
+            let text: String = row.concat();
+            text.contains(needle)
+                .then(|| {
+                    (13..area.width).find(|x| {
+                        row[usize::from(*x)] == "│"
+                            && row[..usize::from(*x)].concat().contains(needle)
+                    })
+                })
+                .flatten()
+        })
+    };
+    assert_eq!(
+        bar_x("日"),
+        bar_x("Bo"),
+        "the bar between the columns lines up"
+    );
+}

@@ -843,7 +843,8 @@ fn draw_card(timeline: &Timeline, placed: &Placed, focused: bool, theme: &Theme,
         cells
             .iter()
             .zip(&widths)
-            .map(|(cell, wide)| format!("{cell:<wide$}"))
+            // Padded by cells, not chars: a wide character takes two.
+            .map(|(cell, wide)| format!("{cell}{}", " ".repeat(wide.saturating_sub(cell.width()))))
             .collect::<Vec<_>>()
             .join(" │ ")
     };
