@@ -364,7 +364,7 @@ fn i3_command_list_parses() {
 
 /// i3's whole default config (etc/config without comments) reads.
 #[test]
-#[ignore = "i3 parity, phase E: stopped by bindsym XF86AudioMute, floating_modifier, tiling_drag, $mod+Shift+semicolon, scratchpad, workspace number \"1\", reload, restart, resize ... px or ppt, status_command"]
+#[ignore = "i3 parity, phase E: stopped by bindsym $mod+Shift+$right with $right semicolon (no terminal sends Shift+;)"]
 fn i3_default_config_reads() {
     let i3 = r#"
 set $mod Mod1
@@ -413,7 +413,6 @@ exec i3-config-wizard
 
 /// Each i3 config directive in my area, one at a time.
 #[test]
-#[ignore = "i3 parity, phase E: stopped by default_orientation, workspace_layout, hide_edge_borders, default_border, gaps, focus_follows_mouse, mouse_warping, focus_wrapping workspace, focus_on_window_activation, popup_during_fullscreen, floating_modifier, bindsym --whole-window, include"]
 fn i3_config_directives_read() {
     let mut refused = Vec::new();
     for line in [
@@ -480,7 +479,6 @@ fn manager_with_fallback(text: &str) -> Option<String> {
 
 /// The default config's own RESIZE keys as i3 writes them.
 #[test]
-#[ignore = "i3 parity, phase E: stopped by resize shrink width 10 px or 10 ppt"]
 fn i3_resize_mode_lines_read() {
     let ok = crate::support::parse_i3(
         "mode \"resize\" {\n bindsym j resize shrink width 10 px or 10 ppt\n}\n",
@@ -545,7 +543,6 @@ fn nop_takes_a_comment() {
 
 /// i3's default `bindsym $mod+Shift+c reload` and `restart` read.
 #[test]
-#[ignore = "i3 parity, phase C: keys, reload, restart, scratchpad"]
 fn bindsym_reload_and_restart_read() {
     assert!(
         crate::support::parse_i3("bindsym $mod+Shift+c reload\n").is_ok(),
@@ -578,7 +575,6 @@ fn focus_follows_the_mouse() {
 
 /// i3 keysym and modifier names in a bindsym.
 #[test]
-#[ignore = "i3 parity, phase E: stopped by KP_Enter, Page_Up, Page_Down"]
 fn i3_key_names_read() {
     let mut refused = Vec::new();
     for key in [
