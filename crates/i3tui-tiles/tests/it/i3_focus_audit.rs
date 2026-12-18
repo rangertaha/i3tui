@@ -364,7 +364,6 @@ fn i3_command_list_parses() {
 
 /// i3's whole default config (etc/config without comments) reads.
 #[test]
-#[ignore = "i3 parity, phase E: stopped by bindsym $mod+Shift+$right with $right semicolon (no terminal sends Shift+;)"]
 fn i3_default_config_reads() {
     let i3 = r#"
 set $mod Mod1

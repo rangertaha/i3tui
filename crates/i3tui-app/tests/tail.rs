@@ -99,3 +99,14 @@ fn lines_written_later_follow_the_last_ones() {
     follower.poll(&inbox);
     assert_eq!(taken(&inbox), ["half done", "d"]);
 }
+
+#[test]
+fn the_demo_log_is_removed_as_the_example_ends() {
+    let Ok(dir) = tempfile::tempdir() else {
+        panic!("a folder to test in");
+    };
+    let path = dir.path().join("demo.log");
+    std::fs::write(&path, "INFO a line\n").unwrap_or_else(|err| panic!("{err}"));
+    drop(follow::Removed(path.clone()));
+    assert!(!path.exists(), "left behind");
+}

@@ -129,7 +129,7 @@ fn a_pane_s_keys_and_commands_are_read_as_its_kind_s_block_reads_them() {
     assert_eq!(m.tree().panes().len(), 2, "Alt+g bound as $mod+g");
     let _ = m.command("focus left");
     // A key no terminal sends, refused as the config refuses it.
-    let _ = m.command("bind Shift+comma split v");
+    let _ = m.command("bind Shift+question split v");
     assert!(
         m.message()
             .is_some_and(|said| said.contains("no terminal sends")),

@@ -14,6 +14,16 @@ pub(crate) const LONGEST: usize = 64 * 1024;
 /// How much is read at a time, in bytes.
 const CHUNK: u64 = 1024 * 1024;
 
+/// A file removed as this is dropped: the demo log, gone when the
+/// example ends rather than left in the temporary folder run after run.
+pub(crate) struct Removed(pub(crate) PathBuf);
+
+impl Drop for Removed {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Lines read and not yet shown: the newest `most` of them, and how many
 /// older ones were dropped to keep to that (a pane hidden for long).
 #[derive(Debug)]

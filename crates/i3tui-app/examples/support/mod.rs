@@ -112,7 +112,9 @@ impl Demo {
     /// it) and `registry`, `hint` over the bar.
     #[must_use]
     pub(crate) fn new(registry: Registry, config: &str, hint: &str) -> Self {
-        let config = Config::parse(config).unwrap_or_default();
+        // As i3 reads a config: a line that does not read is left out
+        // and listed, the rest used.
+        let config = Config::load(config);
         Self {
             manager: Manager::new(config, Box::new(registry)),
             hint: hint.to_owned(),
