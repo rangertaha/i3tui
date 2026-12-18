@@ -57,3 +57,12 @@ fn a_pane_s_copy_and_link_reach_the_runner() {
     assert_eq!(demo.take_browse().as_deref(), Some("https://example.com"));
     assert_eq!(demo.take_clipboard(), None, "taken once");
 }
+
+#[test]
+fn an_example_s_config_keeps_its_good_lines_past_a_bad_one() {
+    let registry = support::Registry::new(vec![("copier", "Copier", |_| Box::new(Copier))]);
+    let mut demo = support::Demo::new(registry, "hints on\nno such line\n", "");
+    let config = demo.manager().config();
+    assert!(config.hints, "the line that reads is used");
+    assert_eq!(config.skipped.len(), 1, "{:?}", config.skipped);
+}
