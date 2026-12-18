@@ -38,6 +38,12 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [History](history.md): what was typed, run or done, found again
 - [Heatmap](heatmap.md): a value for every day, as a calendar of squares
 - [Timer](timer.md): a countdown or a stopwatch in large digits
+- [Calendar](calendar.md): a month or a week with events, today in orange, an agenda at small sizes
+- [Kanban board](kanban.md): columns of cards you drag between, with limits
+- [Notification centre](notifications.md): every toast and alert kept, grouped by source
+- [Tooltip and popover](tooltip.md): a hint next to what you point at, and a panel you open
+- [QR code](qr-code.md): a code to scan, drawn with half blocks
+- [Key cap](kbd.md): keys drawn as small key shapes, for help and hints
 - [Log view](log-view.md): log lines with levels, a filter and follow mode
 - [Inspector](inspector.md): any JSON value as a tree
 - [Markdown reader](markdown.md): CommonMark, laid out for the terminal
@@ -78,6 +84,12 @@ editor
 history
 heatmap
 timer
+calendar
+kanban
+notifications
+tooltip
+qr-code
+kbd
 log-view
 inspector
 markdown
