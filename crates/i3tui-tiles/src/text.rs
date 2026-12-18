@@ -54,27 +54,40 @@ pub fn clear(buf: &mut Buffer, area: Rect) {
 /// shows, as what is around it is what is being typed.
 #[must_use]
 pub fn shown(line: &i3tui_core::line::LineEdit, room: usize) -> (String, usize) {
-    let cell = |c: &char| unicode_width::UnicodeWidthChar::width(*c).unwrap_or(0);
+    // Grapheme by grapheme, as the buffer draws it: char by char an
+    // emoji's variation selector counts nothing, and the cursor drifts.
+    let graphemes = |text: &str| -> Vec<(String, usize)> {
+        Span::raw(text)
+            .styled_graphemes(Style::default())
+            .map(|grapheme| {
+                let cells = usize::from(grapheme.symbol.cell_width());
+                (grapheme.symbol.to_owned(), cells)
+            })
+            .collect()
+    };
     let (before, after) = line.split();
-    let mut shown: Vec<char> = before.chars().collect();
+    let before = graphemes(before);
     // The cursor's cell needs room too, at the end.
-    let mut used: usize = shown.iter().map(cell).sum();
+    let mut used: usize = before.iter().map(|(_, cells)| cells).sum();
     let fits = room.saturating_sub(1);
     let mut from = 0;
-    while used > fits && from < shown.len() {
-        used -= cell(&shown[from]);
+    while used > fits && from < before.len() {
+        used -= before[from].1;
         from += 1;
     }
-    shown.drain(..from);
+    let mut shown: String = before[from..]
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect();
     let cursor = used;
-    for c in after.chars() {
-        if used + cell(&c) > room {
+    for (text, cells) in graphemes(after) {
+        if used + cells > room {
             break;
         }
-        used += cell(&c);
-        shown.push(c);
+        used += cells;
+        shown.push_str(&text);
     }
-    (shown.into_iter().collect(), cursor)
+    (shown, cursor)
 }
 
 /// How many cells `text` takes as ratatui's buffer draws it: grapheme by
@@ -217,6 +230,16 @@ mod tests {
         assert_eq!(shown(&line, 4), ("cdef".to_owned(), 3));
         let wide = i3tui_core::line::LineEdit::of("日本語");
         assert_eq!(shown(&wide, 5), ("本語".to_owned(), 4), "two cells each");
+    }
+
+    #[test]
+    fn an_emoji_typed_puts_the_cursor_after_both_its_cells() {
+        let heart = "\u{2764}\u{fe0f}";
+        let line = i3tui_core::line::LineEdit::of(heart);
+        assert_eq!(shown(&line, 10), (heart.to_owned(), 2));
+        let four = i3tui_core::line::LineEdit::of(&heart.repeat(4));
+        let (text, at) = shown(&four, 5);
+        assert_eq!((width(&text), at), (4, 4), "{text:?}");
     }
 
     proptest::proptest! {
