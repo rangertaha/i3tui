@@ -79,7 +79,252 @@ The text is kept in pieces, so a change in a 2 GB log costs the same as in a sma
 
 ## Responsive
 
-Below `Md` the bar drops the keys and the language, and the line numbers take the fewest columns they can. Below `Sm` the line numbers go and the file's name is cut in the middle.
+Below `Md` the bar drops the keys and the language, and the line numbers take the fewest columns they can. Below `Sm` the line numbers go and the file's name is cut in the middle. The mode stays at every size.
+
+`Xs`, 36 columns: no line numbers, the name cut in the middle, the mode and the position.
+
+![editor xs](../img/components/editor-xs.svg)
+
+<!-- svg: editor-xs -->
+```text
+┌──────────────────────────────────┐
+│ use i3tui::prelude::*;           │
+│                                  │
+│ fn main() -> Result<()> {        │
+│     let app = App::new("hello"); │
+│     app.run(|cx| {               │
+│         Text::new("Hi").into()   │
+│     })                           │
+│ }                                │
+│ NORMAL  crates/i3…/main.rs + 4:9 │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: line numbers one column wide, the full name, no language and no keys.
+
+![editor sm](../img/components/editor-sm.svg)
+
+<!-- svg: editor-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ 1 use i3tui::prelude::*;                                 │
+│ 2                                                        │
+│ 3 fn main() -> Result<()> {                              │
+│ 4     let app = App::new("hello");                       │
+│ 5     app.run(|cx| {                                     │
+│ 6         Text::new("Hello, i3tui").into()               │
+│ 7     })                                                 │
+│ 8 }                                                      │
+│ NORMAL  crates/i3tui-widgets/src/main.rs +           4:9 │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: wider line numbers, the language and the keys.
+
+![editor md](../img/components/editor-md.svg)
+
+<!-- svg: editor-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│   1  use i3tui::prelude::*;                                                                      │
+│   2                                                                                              │
+│   3  fn main() -> Result<()> {                                                                   │
+│   4      let app = App::new("hello");                                                            │
+│   5      app.run(|cx| {                                                                          │
+│   6          Text::new("Hello, i3tui").into()                                                    │
+│   7      })                                                                                      │
+│   8  }                                                                                           │
+│ NORMAL  crates/i3tui-widgets/src/main.rs +  rust                                      4:9  ⏎ : / │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the same bar, and more of the file at once.
+
+![editor lg](../img/components/editor-lg.svg)
+
+<!-- svg: editor-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│   1  use i3tui::prelude::*;                                                                                                              │
+│   2                                                                                                                                      │
+│   3  fn main() -> Result<()> {                                                                                                           │
+│   4      let app = App::new("hello");                                                                                                    │
+│   5      app.run(|cx| {                                                                                                                  │
+│   6          Text::new("Hello, i3tui").into()                                                                                            │
+│   7      })                                                                                                                              │
+│   8  }                                                                                                                                   │
+│   9                                                                                                                                      │
+│  10  #[cfg(test)]                                                                                                                        │
+│  11  mod tests {                                                                                                                         │
+│  12      use super::*;                                                                                                                   │
+│  13                                                                                                                                      │
+│  14      #[test]                                                                                                                         │
+│ NORMAL  crates/i3tui-widgets/src/main.rs +  rust                                                                              4:9  ⏎ : / │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+The search line at `Xs` has no keys, only the count of matches:
+
+![editor search xs](../img/components/editor-search-xs.svg)
+
+<!-- svg: editor-search-xs -->
+```text
+┌──────────────────────────────────┐
+│ use i3tui::prelude::*;           │
+│                                  │
+│ fn main() -> Result<()> {        │
+│     let app = App::new("hello"); │
+│     app.run(|cx| {               │
+│         Text::new("Hi").into()   │
+│     })                           │
+│ }                                │
+│ / app                     2 of 2 │
+└──────────────────────────────────┘
+```
+
+A tall, narrow editor is the `Xs` one with more lines, so it has no picture of its own.
+
+### Every mode
+
+`INSERT` is the same screen with the cursor where you type and the keys for leaving it:
+
+![editor insert](../img/components/editor-insert.svg)
+
+<!-- svg: editor-insert -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│   1  use i3tui::prelude::*;                                          │
+│   2                                                                  │
+│   3  fn main() -> Result<()> {                                       │
+│   4      let app = App::new("hello");                                │
+│   5      app.run(|cx| {                                              │
+│   6          Text::new("Hello, i3tui").into()                        │
+│   7      })                                                          │
+│   8  }                                                               │
+│ INSERT  src/main.rs +  rust                                4:33  Esc │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+`VISUAL` marks what you've selected:
+
+![editor visual](../img/components/editor-visual.svg)
+
+<!-- svg: editor-visual -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│   1  use i3tui::prelude::*;                                          │
+│   2                                                                  │
+│   3  fn main() -> Result<()> {                                       │
+│   4      let app = App::new("hello");                                │
+│   5      app.run(|cx| {                                              │
+│   6          Text::new("Hello, i3tui").into()                        │
+│   7      })                                                          │
+│   8  }                                                               │
+│ VISUAL  src/main.rs +  rust                            4:30  y d Esc │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+With `.vim(false)` there are no modes, so the bar has no mode chip:
+
+![editor plain](../img/components/editor-plain.svg)
+
+<!-- svg: editor-plain -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│   1  use i3tui::prelude::*;                                          │
+│   2                                                                  │
+│   3  fn main() -> Result<()> {                                       │
+│   4      let app = App::new("hello");                                │
+│   5      app.run(|cx| {                                              │
+│   6          Text::new("Hello, i3tui").into()                        │
+│   7      })                                                          │
+│   8  }                                                               │
+│ src/main.rs +  rust                                      4:9  Ctrl+s │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+`:` turns the bar into a command line, with the commands that match listed above it:
+
+![editor command](../img/components/editor-command.svg)
+
+<!-- svg: editor-command -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│   1  use i3tui::prelude::*;                                          │
+│   2                                                                  │
+│   3  fn main() -> Result<()> {                                       │
+│   4      let app = App::new("hello");                                │
+│ w           run(|cx| {                                               │
+│ wa          Text::new("Hello, i3tui").into()                         │
+│ wq                                                                   │
+│   8  }                                                               │
+│ : w                                                        Tab ⏎ Esc │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+At `Lg`, beside a [File browser](file-browser.md) in the tiling module's panes, under the status bar from [Chrome](chrome.md). Picking a file in the browser opens it in the editor.
+
+![editor with file browser lg](../img/components/editor-with-file-browser-lg.svg)
+
+<!-- svg: editor-with-file-browser-lg -->
+```text
+ MENU  1 [2] 3                                                                                                                       12:04  
+┌──────────────────────────────────────────┐┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▮ ../                                    ││   1  use i3tui::prelude::*;                                                                  │
+│ ▮ crates/                                ││   2                                                                                          │
+│ ▮ docs/                                  ││   3  fn main() -> Result<()> {                                                               │
+│ ▮ build.sh                               ││   4      let app = App::new("hello");                                                        │
+│ ▮ main.rs                                ││   5      app.run(|cx| {                                                                      │
+│ ▮ lib.rs                                 ││   6          Text::new("Hello, i3tui").into()                                                │
+│ ▮ Cargo.toml                             ││   7      })                                                                                  │
+│                                          ││   8  }                                                                                       │
+│                                          ││ INSERT  src/main.rs +  rust                                                        4:33  Esc │
+│ ~/projects/i3tui/src                 5/9 │└──────────────────────────────────────────────────────────────────────────────────────────────┘
+└──────────────────────────────────────────┘                                                                                                
+```
+
+At `Sm`, with a [Toast](toast.md) that says the file was saved. It floats over the top right corner of the text.
+
+![editor with toast sm](../img/components/editor-with-toast-sm.svg)
+
+<!-- svg: editor-with-toast-sm -->
+```text
+ MENU  1 [2] 3                                       12:04  
+┌──────────────────────────────────────────────────────────┐
+│ 1 use i3tui::prelude::*;           ┌───────────────────┐ │
+│ 2                                  │ saved src/main.rs │ │
+│ 3 fn main() -> Result<()> {        └───────────────────┘ │
+│ 4     let app = App::new("hello");                       │
+│ 5     app.run(|cx| {                                     │
+│ 6         Text::new("Hello, i3tui").into()               │
+│ 7     })                                                 │
+│ 8 }                                                      │
+│ NORMAL  src/main.rs                                  4:9 │
+└──────────────────────────────────────────────────────────┘
+```
+
+At `Xs`, under [Nav tabs](nav-tabs.md), one tab for each open file.
+
+![editor with nav tabs xs](../img/components/editor-with-nav-tabs-xs.svg)
+
+<!-- svg: editor-with-nav-tabs-xs -->
+```text
+ main.rs │ lib.rs │ tests.rs        
+─────────┴────────┴─────────────────
+┌──────────────────────────────────┐
+│ use i3tui::prelude::*;           │
+│                                  │
+│ fn main() -> Result<()> {        │
+│     let app = App::new("hi");▏   │
+│     app.run(|cx| {               │
+│         Text::new("Hi").into()   │
+│     })                           │
+│ }                                │
+│ INSERT  main.rs +           4:30 │
+└──────────────────────────────────┘
+```
 
 ## Keys
 

@@ -183,7 +183,175 @@ It takes no variant. Its colours are the program's, read through the theme's 16-
 
 ## Responsive
 
-The program is told its new size each time the pane changes, the way a terminal window tells it, and redraws itself. Below `Md` the title on the border drops the folder. Below `Sm` the title goes and the border is plain. The command and search line keeps its keys only at `Md` and wider.
+The program is told its new size each time the pane changes, the way a terminal window tells it, and redraws itself. A program that doesn't redraw gets its long lines broken at the new width, so the same output wraps differently at each size. The mode chip stays on the border at every size.
+
+Below `Md` the title on the border drops the folder. Below `Sm` the title goes and the border is plain. The command and search line keeps its keys only at `Md` and wider.
+
+`Xs`, 36 columns: no title, a plain border and the mode. Long lines break at the edge.
+
+![terminal xs](../img/components/terminal-xs.svg)
+
+<!-- svg: terminal-xs -->
+```text
+┌────────────────────── TERMINAL ──┐
+│ $ cargo test -p i3tui-kernel     │
+│    Finished test in 0.42s        │
+│     Running tests/compose.rs     │
+│ test any_tree_keeps_focus ... ok │
+│ test wheel_scrolls_the_list_unde │
+│ r_it ... ok                      │
+│ test tab_reaches_a_shared_contai │
+│ ner ... ok                       │
+│ test result: ok. 48 passed; 0 fa │
+│ iled                             │
+│ $                                │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: the title is just the program's name.
+
+![terminal sm](../img/components/terminal-sm.svg)
+
+<!-- svg: terminal-sm -->
+```text
+┌─ zsh ──────────────────────────────────────── TERMINAL ──┐
+│ $ cargo test -p i3tui-kernel                             │
+│    Finished test profile in 0.42s                        │
+│     Running tests/compose.rs                             │
+│ test any_tree_keeps_focus ... ok                         │
+│ test wheel_scrolls_the_list_under_it ... ok              │
+│ test tab_reaches_a_shared_container ... ok               │
+│ test result: ok. 48 passed; 0 failed                     │
+│ $                                                        │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: the program's name and the folder it started in.
+
+![terminal md](../img/components/terminal-md.svg)
+
+<!-- svg: terminal-md -->
+```text
+┌─ zsh  ~/projects/i3tui ────────────────────────────────────────────────────────────── TERMINAL ──┐
+│ $ cargo test -p i3tui-kernel                                                                     │
+│    Finished test profile [unoptimized] target(s) in 0.42s                                        │
+│     Running tests/compose.rs                                                                     │
+│ test any_tree_keeps_focus ... ok                                                                 │
+│ test wheel_scrolls_the_list_under_it ... ok                                                      │
+│ test tab_reaches_a_shared_container ... ok                                                       │
+│ test result: ok. 48 passed; 0 failed                                                             │
+│ $                                                                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the same title, and room for more of what the program printed.
+
+![terminal lg](../img/components/terminal-lg.svg)
+
+<!-- svg: terminal-lg -->
+```text
+┌─ zsh  ~/projects/i3tui ────────────────────────────────────────────────────────────────────────────────────────────────────── TERMINAL ──┐
+│ $ cargo test -p i3tui-kernel                                                                                                             │
+│    Finished test profile [unoptimized] target(s) in 0.42s                                                                                │
+│     Running tests/compose.rs                                                                                                             │
+│ test any_tree_keeps_focus ... ok                                                                                                         │
+│ test wheel_scrolls_the_list_under_it ... ok                                                                                              │
+│ test tab_reaches_a_shared_container ... ok                                                                                               │
+│ test result: ok. 48 passed; 0 failed                                                                                                     │
+│ $ git status -sb                                                                                                                         │
+│ ## develop...origin/develop                                                                                                              │
+│  M docs/components/terminal.md                                                                                                           │
+│ ?? docs/shots/hints/terminal.py                                                                                                          │
+│ $                                                                                                                                        │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+The search line at `Xs` has no keys, only the count of matches:
+
+![terminal search xs](../img/components/terminal-search-xs.svg)
+
+<!-- svg: terminal-search-xs -->
+```text
+┌─────────────────────── COMMAND ──┐
+│ $ cargo test -p i3tui-kernel     │
+│    Finished test in 0.42s        │
+│     Running tests/compose.rs     │
+│ test any_tree_keeps_focus ... ok │
+│ test wheel_scrolls_the_list_unde │
+│ r_it ... ok                      │
+│ test tab_reaches_a_shared_contai │
+│ ner ... ok                       │
+│ test result: ok. 48 passed; 0 fa │
+│ iled                             │
+│ / ok                      2 of 4 │
+└──────────────────────────────────┘
+```
+
+A tall, narrow terminal is the `Xs` one with more rows: the program gets every row, so there's no separate layout to show.
+
+## With other components
+
+A terminal is usually one pane of several. At `Lg`, tiled beside a [File browser](file-browser.md) with the status bar from [Chrome](chrome.md) above. The terminal has focus, so its border is green and the browser's is teal.
+
+![terminal with file browser lg](../img/components/terminal-with-file-browser-lg.svg)
+
+<!-- svg: terminal-with-file-browser-lg -->
+```text
+ MENU  1 [2] 3                                                                                                                       12:04  
+┌──────────────────────────────────────┐┌─ zsh  ~/projects/i3tui ────────────────────────────────────────────────────────────── TERMINAL ──┐
+│ ▮ ../                                ││ $ cargo test -p i3tui-kernel                                                                     │
+│ ▮ crates/                            ││    Finished test profile [unoptimized] target(s) in 0.42s                                        │
+│ ▮ docs/                              ││     Running tests/compose.rs                                                                     │
+│ ▮ build.sh                           ││ test any_tree_keeps_focus ... ok                                                                 │
+│ ▮ Cargo.toml                         ││ test wheel_scrolls_the_list_under_it ... ok                                                      │
+│ ▮ README.md                          ││ test tab_reaches_a_shared_container ... ok                                                       │
+│                                      ││ test result: ok. 48 passed; 0 failed                                                             │
+│                                      ││ $ ▏                                                                                              │
+│                                      ││                                                                                                  │
+│                                      ││                                                                                                  │
+│                                      ││                                                                                                  │
+│ ~/projects/i3tui                 3/9 ││                                                                                                  │
+└──────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+At `Md`, under an [Editor](editor.md). The two panes share the width, and each keeps its own bar or border chip.
+
+![terminal with editor md](../img/components/terminal-with-editor-md.svg)
+
+<!-- svg: terminal-with-editor-md -->
+```text
+ MENU  1 [2] 3                                                                               12:04  
+┌─ editor ─────────────────────────────────────────────────────────────────────────────────────────┐
+│   3  fn main() -> Result<()> {                                                                   │
+│   4      let app = App::new("hello");                                                            │
+│   5      app.run(|cx| {                                                                          │
+│   6          Text::new("Hello, i3tui").into()                                                    │
+│ NORMAL  src/main.rs +  rust                                                           4:9  ⏎ : / │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ zsh  ~/projects/i3tui ────────────────────────────────────────────────────────────── TERMINAL ──┐
+│ $ cargo test -p i3tui-kernel                                                                     │
+│    Finished test profile [unoptimized] target(s) in 0.42s                                        │
+│ test result: ok. 48 passed; 0 failed                                                             │
+│ $ ▏                                                                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+At `Sm`, a [Toast](toast.md) floats over the terminal's top right corner when a command is done. It sits over the program's screen and doesn't move it.
+
+![terminal with toast sm](../img/components/terminal-with-toast-sm.svg)
+
+<!-- svg: terminal-with-toast-sm -->
+```text
+ MENU  1 [2] 3                                       12:04  
+┌─ zsh ──────────────────────────────────────── TERMINAL ──┐
+│ $ make deploy ENV=prod            ┌────────────────────┐ │
+│ building 48 crates                │ deploy done in 8 s │ │
+│ pushing image                     └────────────────────┘ │
+│ rollout 3/3 ready                                        │
+│ $ ▏                                                      │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 

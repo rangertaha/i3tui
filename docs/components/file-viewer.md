@@ -43,6 +43,120 @@ The viewer picks a view by the file's kind:
 
 Big files are read in pages off the UI thread, so a 2 GB log opens as fast as a small one.
 
+A text file, with numbers and colours by kind:
+
+![file viewer text](../img/components/file-viewer-text.svg)
+
+<!-- svg: file-viewer-text -->
+```text
+┌─ main.rs ────────────────────────────────────────────────────────────┐
+│   1  use i3tui::prelude::*;                                          │
+│   2                                                                  │
+│   3  fn main() -> Result<()> {                                       │
+│   4      let app = App::new("hello");                                │
+│   5      app.run(|cx| {                                              │
+│   6          Text::new("Hello, i3tui").into()                        │
+│   7      })                                                          │
+│   8  }                                                               │
+│ RUST   1.2 KB                                             jk g G w ⎋ │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+A table:
+
+![file viewer csv](../img/components/file-viewer-csv.svg)
+
+<!-- svg: file-viewer-csv -->
+```text
+┌─ files.csv ──────────────────────────────────────────────────────────┐
+│ NAME          SIZE     MODIFIED                                      │
+│ build.sh      1.2 KB   2026-12-17 09:31                              │
+│ Cargo.toml    1.9 KB   2026-12-17 11:40                              │
+│ README.md     2.1 KB   2026-12-17 12:05                              │
+│ deploy.log    48 KB    2026-12-17 14:12                              │
+│ notes.txt     0.3 KB   2026-12-16 18:44                              │
+│                                                                      │
+│                                                                      │
+│ CSV   412 B                                                 jk g G ⎋ │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+JSON, as an inspector:
+
+![file viewer json](../img/components/file-viewer-json.svg)
+
+<!-- svg: file-viewer-json -->
+```text
+┌─ files.json ─────────────────────────────────────────────────────────┐
+│ ▾ {} files                                                           │
+│ │   count: 5                                                         │
+│ │ ▾ [] items (5)                                                     │
+│ │ │ ▾ {} 0                                                           │
+│ │ │ │   name: "build.sh"                                             │
+│ │ │ │   size: 1229                                                   │
+│ │ │ ▸ {} 1                                                           │
+│ │ │ ▸ {} 2                                                           │
+│ JSON   612 B                                                hjkl y ⎋ │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+A log:
+
+![file viewer log](../img/components/file-viewer-log.svg)
+
+<!-- svg: file-viewer-log -->
+```text
+┌─ server.log ─────────────────────────────────────────────────────────┐
+│ 12:01:04 INFO  server listening on :8080                             │
+│ 12:01:09 WARN  slow query 812 ms                                     │
+│ 12:01:11 ERROR connect db.local:5432 refused                         │
+│ 12:01:12 INFO  retrying in 2 s                                       │
+│ 12:01:14 INFO  connected                                             │
+│                                                                      │
+│                                                                      │
+│                                                                      │
+│ LOG   2.0 GB                                              jk g G f ⎋ │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+A binary file, as its size, kind and first bytes in hex:
+
+![file viewer binary](../img/components/file-viewer-binary.svg)
+
+<!-- svg: file-viewer-binary -->
+```text
+┌─ i3tui ──────────────────────────────────────────────────────────────┐
+│ 00000000  7f 45 4c 46 02 01 01 00  |.ELF....|                        │
+│ 00000008  00 00 00 00 00 00 00 00  |........|                        │
+│ 00000010  03 00 3e 00 01 00 00 00  |..>.....|                        │
+│ 00000018  40 10 00 00 00 00 00 00  |@.......|                        │
+│ 00000020  40 00 00 00 00 00 00 00  |@.......|                        │
+│                                                                      │
+│                                                                      │
+│                                                                      │
+│ BINARY   ELF 64-bit  14.2 MB                                jk g G ⎋ │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+A file it can't read shows the error where the text would be, and the border takes the danger colour:
+
+![file viewer error](../img/components/file-viewer-error.svg)
+
+<!-- svg: file-viewer-error -->
+```text
+┌─ secure ─────────────────────────────────────────────────────────────┐
+│                                                                      │
+│ can't read /var/log/secure                                           │
+│ permission denied (os error 13)                                      │
+│                                                                      │
+│ Esc to close                                                         │
+│                                                                      │
+│                                                                      │
+│                                                                      │
+│ TEXT                                                               ⎋ │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
 ## Following a file browser
 
 Give it `.follow()` and it listens on the bus for `FileSelected` and `FileOpen`, and shows whatever file was picked last:
@@ -92,6 +206,139 @@ It takes no variant.
 ## Responsive
 
 Below `Md` the bar drops the keys and the size, then shortens the kind to its first letter. The file name in the border is cut in the middle so the extension stays.
+
+`Xs`, 36 columns: the kind is a letter, and the name is cut in the middle.
+
+![file viewer xs](../img/components/file-viewer-xs.svg)
+
+<!-- svg: file-viewer-xs -->
+```text
+┌─ release-notes-…final-draft.md ──┐
+│ # Release notes                  │
+│                                  │
+│ Build fast, responsive terminal  │
+│ apps out of containers.          │
+│                                  │
+│ - A kernel that holds a tree of  │
+│   containers                     │
+│ - A 12-column grid and six       │
+│   breakpoints                    │
+│ - A theme every component uses   │
+│ M                                │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: the kind in full, no size, no keys.
+
+![file viewer sm](../img/components/file-viewer-sm.svg)
+
+<!-- svg: file-viewer-sm -->
+```text
+┌─ release-notes-2026-12-17-final-draft.md ────────────────┐
+│ # Release notes 2026-12-17                               │
+│                                                          │
+│ Build fast, responsive terminal apps out of containers.  │
+│                                                          │
+│ - A kernel that holds a tree of containers               │
+│ - A 12-column grid and six breakpoints                   │
+│ - A theme every component draws from                     │
+│                                                          │
+│ ## Fixes                                                 │
+│ - Focus stays put when a tab closes                      │
+│ MARKDOWN                                                 │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: the size and the keys come back.
+
+![file viewer md](../img/components/file-viewer-md.svg)
+
+<!-- svg: file-viewer-md -->
+```text
+┌─ release-notes-2026-12-17-final-draft.md ────────────────────────────────────────────────────────┐
+│ # Release notes 2026-12-17                                                                       │
+│                                                                                                  │
+│ Build fast, responsive terminal apps out of containers.                                          │
+│                                                                                                  │
+│ - A kernel that holds a tree of containers                                                       │
+│ - A 12-column grid and six breakpoints                                                           │
+│ - A theme every component draws from                                                             │
+│                                                                                                  │
+│ ## Fixes                                                                                         │
+│ - Focus stays put when a tab closes                                                              │
+│ MARKDOWN   2.1 KB                                                                     jk g G w ⎋ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the same bar, and more of the file.
+
+![file viewer lg](../img/components/file-viewer-lg.svg)
+
+<!-- svg: file-viewer-lg -->
+```text
+┌─ release-notes-2026-12-17-final-draft.md ────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ # Release notes 2026-12-17                                                                                                               │
+│                                                                                                                                          │
+│ Build fast, responsive terminal apps out of containers.                                                                                  │
+│                                                                                                                                          │
+│ - A kernel that holds a tree of containers                                                                                               │
+│ - A 12-column grid and six breakpoints                                                                                                   │
+│ - A theme every component draws from                                                                                                     │
+│                                                                                                                                          │
+│ ## Fixes                                                                                                                                 │
+│ - Focus stays put when a tab closes                                                                                                      │
+│                                                                                                                                          │
+│ ## Known issues                                                                                                                          │
+│ - Wide tables scroll sideways                                                                                                            │
+│ MARKDOWN   2.1 KB                                                                                                             jk g G w ⎋ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+At `Lg`, beside a [File browser](file-browser.md) with `.follow()`. The browser has focus, and the viewer shows the file under its cursor.
+
+![file viewer with file browser lg](../img/components/file-viewer-with-file-browser-lg.svg)
+
+<!-- svg: file-viewer-with-file-browser-lg -->
+```text
+┌──────────────────────────────────────────┐┌─ release-notes-2026-12-17-final-draft.md ────────────────────────────────────────────────────┐
+│ ▮ ../                                    ││ # Release notes 2026-12-17                                                                   │
+│ ▮ docs/                                  ││                                                                                              │
+│ ▮ build.sh                               ││ Build fast, responsive terminal apps out of containers.                                      │
+│▌▮ release-notes-…draft.md                ││                                                                                              │
+│ ▮ Cargo.toml                             ││ - A kernel that holds a tree of containers                                                   │
+│ ▮ README.md                              ││ - A 12-column grid and six breakpoints                                                       │
+│                                          ││ - A theme every component draws from                                                         │
+│                                          ││                                                                                              │
+│                                          ││ ## Fixes                                                                                     │
+│                                          ││ - Focus stays put when a tab closes                                                          │
+│                                          ││                                                                                              │
+│ ~/projects/i3tui                     4/9 ││ MARKDOWN   2.1 KB                                                                 jk g G w ⎋ │
+└──────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+At `Md`, under a [Breadcrumb](breadcrumb.md) with the file's path.
+
+![file viewer with breadcrumb md](../img/components/file-viewer-with-breadcrumb-md.svg)
+
+<!-- svg: file-viewer-with-breadcrumb-md -->
+```text
+ ~ › projects › i3tui › docs › release-notes-2026-12-17-final-draft.md                              
+┌─ release-notes-2026-12-17-final-draft.md ────────────────────────────────────────────────────────┐
+│ # Release notes 2026-12-17                                                                       │
+│                                                                                                  │
+│ Build fast, responsive terminal apps out of containers.                                          │
+│                                                                                                  │
+│ - A kernel that holds a tree of containers                                                       │
+│ - A 12-column grid and six breakpoints                                                           │
+│ - A theme every component draws from                                                             │
+│                                                                                                  │
+│ ## Fixes                                                                                         │
+│ - Focus stays put when a tab closes                                                              │
+│ MARKDOWN   2.1 KB                                                                     jk g G w ⎋ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 

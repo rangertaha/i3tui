@@ -29,3 +29,170 @@ PAGE_HINTS["terminal-history"] = [(" COMMAND ", "chip " + MODE, 0), ("zsh", "bol
 PAGE_BAND_HINTS["terminal-history"] = [4, 5, 6, 7, 8]
 PAGE_FIELD_HINTS["terminal-history"] = [8]
 PAGE_BOX_HINTS["terminal-history"] = [(0, FOCUSED)]
+# sizes and combinations
+PAGE_HINTS['terminal-xs'] = [
+    ('@23-33', "chip " + MODE, 0),
+    ('@2-3', "bold " + FOCUSED, 1),
+    ('@5-13', "bold " + OK, 2),
+    ('@6-13', "bold " + OK, 3),
+    ('@32-34', "fg " + OK, 4),
+    ('@11-13', "fg " + OK, 6),
+    ('@10-12', "fg " + OK, 8),
+    ('@15-18', "bold " + OK, 9),
+    ('@2-3', "bold " + FOCUSED, 11),
+    ('@4-5', "chip " + TRON, 11),
+]
+PAGE_BOX_HINTS['terminal-xs'] = [(0, FOCUSED)]
+
+PAGE_HINTS['terminal-sm'] = [
+    ('@3-6', "bold " + TEXT, 0),
+    ('@47-57', "chip " + MODE, 0),
+    ('@2-3', "bold " + FOCUSED, 1),
+    ('@5-13', "bold " + OK, 2),
+    ('@6-13', "bold " + OK, 3),
+    ('@32-34', "fg " + OK, 4),
+    ('@43-45', "fg " + OK, 5),
+    ('@42-44', "fg " + OK, 6),
+    ('@15-18', "bold " + OK, 7),
+    ('@2-3', "bold " + FOCUSED, 8),
+    ('@4-5', "chip " + TRON, 8),
+]
+PAGE_BOX_HINTS['terminal-sm'] = [(0, FOCUSED)]
+
+PAGE_HINTS['terminal-md'] = [
+    ('@3-6', "bold " + TEXT, 0),
+    ('@8-24', "fg " + MUTED, 0),
+    ('@87-97', "chip " + MODE, 0),
+    ('@2-3', "bold " + FOCUSED, 1),
+    ('@5-13', "bold " + OK, 2),
+    ('@6-13', "bold " + OK, 3),
+    ('@32-34', "fg " + OK, 4),
+    ('@43-45', "fg " + OK, 5),
+    ('@42-44', "fg " + OK, 6),
+    ('@15-18', "bold " + OK, 7),
+    ('@2-3', "bold " + FOCUSED, 8),
+    ('@4-5', "chip " + TRON, 8),
+]
+PAGE_BOX_HINTS['terminal-md'] = [(0, FOCUSED)]
+
+PAGE_HINTS['terminal-lg'] = [
+    ('@3-6', "bold " + TEXT, 0),
+    ('@8-24', "fg " + MUTED, 0),
+    ('@127-137', "chip " + MODE, 0),
+    ('@2-3', "bold " + FOCUSED, 1),
+    ('@5-13', "bold " + OK, 2),
+    ('@6-13', "bold " + OK, 3),
+    ('@32-34', "fg " + OK, 4),
+    ('@43-45', "fg " + OK, 5),
+    ('@42-44', "fg " + OK, 6),
+    ('@15-18', "bold " + OK, 7),
+    ('@2-3', "bold " + FOCUSED, 8),
+    ('@2-3', "bold " + FOCUSED, 12),
+    ('@4-5', "chip " + TRON, 12),
+]
+PAGE_BOX_HINTS['terminal-lg'] = [(0, FOCUSED)]
+
+PAGE_HINTS['terminal-search-xs'] = [
+    ('@24-33', "chip " + MODE, 0),
+    ('@2-3', "bold " + FOCUSED, 1),
+    ('@5-13', "bold " + OK, 2),
+    ('@6-13', "bold " + OK, 3),
+    ('@32-34', "bold " + MATCH, 4),
+    ('@11-13', "fg " + OK, 6),
+    ('@10-12', "fg " + OK, 8),
+    ('@15-18', "bold " + OK, 9),
+    ('@2-3', "fg " + MUTED, 11),
+    ('@6-7', "chip " + TRON, 11),
+    ('@28-34', "fg " + MUTED, 11),
+]
+PAGE_BAND_HINTS['terminal-search-xs'] = [11]
+PAGE_FIELD_HINTS['terminal-search-xs'] = [11]
+PAGE_BOX_HINTS['terminal-search-xs'] = [(0, FOCUSED)]
+
+PAGE_HINTS['terminal-with-file-browser-lg'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@133-138', "fg " + MUTED, 0),
+    ('@43-46', "bold " + TEXT, 1),
+    ('@48-64', "fg " + MUTED, 1),
+    ('@127-137', "chip " + MODE, 1),
+    ('@42-43', "bold " + FOCUSED, 2),
+    ('@45-53', "bold " + OK, 3),
+    ('@2-9', "chip " + TEXT, 4),
+    ('@46-53', "bold " + OK, 4),
+    ('@72-74', "fg " + OK, 5),
+    ('@83-85', "fg " + OK, 6),
+    ('@82-84', "fg " + OK, 7),
+    ('@55-58', "bold " + OK, 8),
+    ('@42-43', "bold " + FOCUSED, 9),
+    ('@44-45', "chip " + TRON, 9),
+    ('@2-18', "fg " + MUTED, 13),
+    ('@35-38', "fg " + MUTED, 13),
+]
+PAGE_BAND_HINTS['terminal-with-file-browser-lg'] = [0, 13]
+PAGE_BOX_HINTS['terminal-with-file-browser-lg'] = []
+
+PAGE_HINTS['terminal-with-editor-md'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@93-98', "fg " + MUTED, 0),
+    ('@3-9', "bold " + TEXT, 1),
+    ('@2-5', "fg " + MUTED, 2),
+    ('@7-9', "bold " + INFO, 2),
+    ('@10-14', "fg " + TEXT, 2),
+    ('@14-20', "fg " + TEXT, 2),
+    ('@20-26', "fg " + SCOPE, 2),
+    ('@26-32', "fg " + TEXT, 2),
+    ('@2-5', "fg " + MUTED, 3),
+    ('@11-14', "bold " + INFO, 3),
+    ('@15-18', "fg " + TEXT, 3),
+    ('@18-21', "fg " + TEXT, 3),
+    ('@21-24', "fg " + SCOPE, 3),
+    ('@24-26', "fg " + TEXT, 3),
+    ('@26-29', "fg " + TEXT, 3),
+    ('@29-30', "fg " + TEXT, 3),
+    ('@30-37', "fg " + OK, 3),
+    ('@37-39', "fg " + TEXT, 3),
+    ('@2-5', "fg " + MUTED, 4),
+    ('@11-14', "fg " + TEXT, 4),
+    ('@14-15', "fg " + TEXT, 4),
+    ('@15-18', "fg " + TEXT, 4),
+    ('@18-20', "fg " + TEXT, 4),
+    ('@20-22', "fg " + TEXT, 4),
+    ('@22-25', "fg " + TEXT, 4),
+    ('@2-5', "fg " + MUTED, 5),
+    ('@15-19', "fg " + SCOPE, 5),
+    ('@19-21', "fg " + TEXT, 5),
+    ('@21-24', "fg " + TEXT, 5),
+    ('@24-25', "fg " + TEXT, 5),
+    ('@25-39', "fg " + OK, 5),
+    ('@39-41', "fg " + TEXT, 5),
+    ('@41-45', "fg " + TEXT, 5),
+    ('@45-47', "fg " + TEXT, 5),
+    ('@1-9', "chip " + MODE, 6),
+    ('@10-21', "bold " + TEXT, 6),
+    ('@22-23', "bold " + WARNING, 6),
+    ('@25-29', "fg " + MUTED, 6),
+    ('@88-98', "fg " + MUTED, 6),
+    ('@3-6', "bold " + TEXT, 8),
+    ('@8-24', "fg " + MUTED, 8),
+    ('@87-97', "chip " + MODE, 8),
+    ('@2-3', "bold " + FOCUSED, 9),
+    ('@5-13', "bold " + OK, 10),
+    ('@15-18', "bold " + OK, 11),
+    ('@2-3', "bold " + FOCUSED, 12),
+    ('@4-5', "chip " + TRON, 12),
+]
+PAGE_BAND_HINTS['terminal-with-editor-md'] = [0, 6]
+PAGE_BOX_HINTS['terminal-with-editor-md'] = []
+
+PAGE_HINTS['terminal-with-toast-sm'] = [
+    ('@1-5', "fg " + MUTED, 0),
+    ('@53-58', "fg " + MUTED, 0),
+    ('@3-6', "bold " + TEXT, 1),
+    ('@47-57', "chip " + MODE, 1),
+    ('@2-3', "bold " + FOCUSED, 2),
+    ('@2-3', "bold " + FOCUSED, 6),
+    ('@4-5', "chip " + TRON, 6),
+]
+PAGE_BAND_HINTS['terminal-with-toast-sm'] = [0]
+PAGE_BOX_HINTS['terminal-with-toast-sm'] = []
+

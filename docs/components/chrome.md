@@ -41,6 +41,82 @@ App::builder()
 | Settings | `Space s ,` | the focused container's settings, and the theme's colours with their contrast |
 | Map | `Space g` | every workspace's tree as one list, the node under the cursor previewed |
 
+### Each part
+
+The menu opens a list of groups, and each group opens its commands with their keys:
+
+![chrome menu](../img/components/chrome-menu.svg)
+
+<!-- svg: chrome-menu -->
+```text
+ MENU  1 2 3 [4] 5 6                                    12:04   COMMAND 
+┌─ menu ───────────────────┐┌─ layout ───────────────────────────────┐  
+│▌Layout                 ▸ ││▌split horizontal   Space l h           │  
+│ Focus                  ▸ ││ split vertical     Space l v           │  
+│ Workspace              ▸ ││ tabbed             Space l t           │  
+│ Window                 ▸ ││ stacked            Space l s           │  
+│ Settings               ▸ ││ toggle floating    Space l f           │  
+│                          │└────────────────────────────────────────┘  
+│ / search                 │                                            
+└──────────────────────────┘                                            
+```
+
+Help lists every key and command. Type to narrow it:
+
+![chrome help](../img/components/chrome-help.svg)
+
+<!-- svg: chrome-help -->
+```text
+┌─ help ───────────────────────────────────────────────────────────────┐
+│ / spl                                                       2 of 214 │
+│                                                                      │
+│▌Space l h    split horizontal                                 tiling │
+│ Space l v    split vertical                                   tiling │
+│ Space Space  picker                                           chrome │
+│ Space g      map                                              chrome │
+│ Space s ,    settings                                         chrome │
+│ $mod+Esc     command mode                                   terminal │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Settings shows the focused container's settings and the theme's colours with their contrast ratio:
+
+![chrome settings](../img/components/chrome-settings.svg)
+
+<!-- svg: chrome-settings -->
+```text
+┌─ settings ───────────────────────────────────────────────────────────┐
+│ container  logs                                                      │
+│ border        focused                                                │
+│ gap           1                                                      │
+│ title         shown                                                  │
+│                                                                      │
+│ theme  i3tui                                                         │
+│ text          #d8f6ff   ratio 17.8                                   │
+│ muted         #7a9aa8   ratio 6.7                                    │
+│ focused       #39ff14   ratio 14.9                                   │
+│ unfocused     #2f8a99   ratio 5.0                                    │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+The map is every workspace's tree, with a preview of the node under the cursor:
+
+![chrome map](../img/components/chrome-map.svg)
+
+<!-- svg: chrome-map -->
+```text
+┌─ map ──────────────────────────┐┌─ preview ──────────────────────────┐
+│ ▾ 1 web                        ││ editor  src/main.rs                │
+│ │ ▾ horizontal                 ││                                    │
+│ │ │ ▮ browser                  ││ use i3tui::prelude::*;             │
+│ │ │ ▮ notes                    ││                                    │
+│ ▾ 4 dev                        ││ fn main() -> Result<()> {          │
+│ │ ▾ vertical                   ││     let app = App::new("hello");   │
+│▌│ │ ▮ editor                   ││     app.run(|cx| {                 │
+│ │ │ ▮ terminal                 ││         Text::new("Hello")         │
+└────────────────────────────────┘└────────────────────────────────────┘
+```
+
 ## Variants
 
 Chrome takes no variant. It uses the theme's roles: `bar` for the status bar's ground, `mode` for the mode chip, `focused` for what's selected, and `danger` or `warning` for a workspace that needs a look.
@@ -63,6 +139,220 @@ The picker, the leader panel, help and the settings panel float, so you can drag
 ## Responsive
 
 Below `Sm` the status bar drops the clock, then folds the workspaces into `[4/6]`. The leader panel and the picker take the full width below `Md`. The command line always uses the last row.
+
+The leader panel lists its keys in columns: one at `Xs`, two at `Sm`, three at `Md` and four at `Lg`. At `Md` and wider it floats in the middle, 72 columns at `Md` and 100 at `Lg`, and shows `BackSpace` and `Esc` at the bottom.
+
+`Xs`, 36 columns: the workspaces folded, no clock, one pane.
+
+![chrome xs](../img/components/chrome-xs.svg)
+
+<!-- svg: chrome-xs -->
+```text
+ MENU  [4/6]                COMMAND 
+┌─ logs ───────────────────────────┐
+│ 12:01:04 INFO  server listening  │
+│ 12:01:09 WARN  slow query 812 ms │
+│ 12:01:11 ERROR connect refused   │
+│ 12:01:12 INFO  retrying in 2 s   │
+└──────────────────────────────────┘
+:layout tabbed                      
+```
+
+`Sm`, 60 columns: the clock and every workspace.
+
+![chrome sm](../img/components/chrome-sm.svg)
+
+<!-- svg: chrome-sm -->
+```text
+ MENU  1 2 3 [4] 5 6                        12:04   COMMAND 
+┌─ files ──────────┐┌─ logs ───────────────────────────────┐
+│ ▾ src            ││ 12:01:04 INFO  server listening      │
+│   main.rs        ││ 12:01:09 WARN  slow query 812 ms     │
+│   lib.rs         ││ 12:01:11 ERROR connect refused       │
+│   tests.rs       ││ 12:01:12 INFO  retrying in 2 s       │
+└──────────────────┘└──────────────────────────────────────┘
+:layout tabbed                                              
+```
+
+`Md`, 100 columns.
+
+![chrome md](../img/components/chrome-md.svg)
+
+<!-- svg: chrome-md -->
+```text
+ MENU  1 2 3 [4] 5 6                                                                12:04   COMMAND 
+┌─ files ────────────────────┐┌─ logs ─────────────────────────────────────────────────────────────┐
+│ ▾ src                      ││ 12:01:04 INFO  server listening                                    │
+│   main.rs                  ││ 12:01:09 WARN  slow query 812 ms                                   │
+│   lib.rs                   ││ 12:01:11 ERROR connect refused                                     │
+│   tests.rs                 ││ 12:01:12 INFO  retrying in 2 s                                     │
+└────────────────────────────┘└────────────────────────────────────────────────────────────────────┘
+:layout tabbed                                                                                      
+```
+
+`Lg`, 140 columns: room for a third pane.
+
+![chrome lg](../img/components/chrome-lg.svg)
+
+<!-- svg: chrome-lg -->
+```text
+ MENU  1 2 3 [4] 5 6 7 8                                                                                                    12:04   COMMAND 
+┌─ files ────────────────────┐┌─ logs ─────────────────────────────────────────────────────────────┐┌─ notes ──────────────────────────────┐
+│ ▾ src                      ││ 12:01:04 INFO  server listening                                    ││ Fix the focus ring                   │
+│   main.rs                  ││ 12:01:09 WARN  slow query 812 ms                                   ││ Write the chrome page                │
+│   lib.rs                   ││ 12:01:11 ERROR connect refused                                     ││                                      │
+│   tests.rs                 ││ 12:01:12 INFO  retrying in 2 s                                     ││                                      │
+└────────────────────────────┘└────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────┘
+:layout tabbed                                                                                                                              
+```
+
+The leader panel at each size:
+
+![chrome leader xs](../img/components/chrome-leader-xs.svg)
+
+<!-- svg: chrome-leader-xs -->
+```text
+ MENU  [4/6]                COMMAND 
+                                    
+                                    
+┌─ next key ───────────────────────┐
+│ e +errors                        │
+│ l +layout                        │
+│ n +nav                           │
+│ p picker                         │
+│ s +settings                      │
+│ g map                            │
+│ ? help                           │
+└──────────────────────────────────┘
+```
+
+![chrome leader sm](../img/components/chrome-leader-sm.svg)
+
+<!-- svg: chrome-leader-sm -->
+```text
+ MENU  1 2 3 [4] 5 6                        12:04   COMMAND 
+                                                            
+                                                            
+┌─ next key ───────────────────────────────────────────────┐
+│ e +errors                    s +settings                 │
+│ l +layout                    g map                       │
+│ n +nav                       ? help                      │
+│ p picker                                                 │
+└──────────────────────────────────────────────────────────┘
+```
+
+![chrome leader md](../img/components/chrome-leader-md.svg)
+
+<!-- svg: chrome-leader-md -->
+```text
+ MENU  1 2 3 [4] 5 6                                                                12:04   COMMAND 
+                                                                                                    
+                                                                                                    
+              ┌─ next key ───────────────────────────────────────────────────────────┐              
+              │ e +errors              p picker               ? help                 │              
+              │ l +layout              s +settings                                   │              
+              │ n +nav                 g map                                         │              
+              │ BackSpace back  Esc close                                            │              
+              └──────────────────────────────────────────────────────────────────────┘              
+```
+
+![chrome leader lg](../img/components/chrome-leader-lg.svg)
+
+<!-- svg: chrome-leader-lg -->
+```text
+ MENU  1 2 3 [4] 5 6                                                                                                        12:04   COMMAND 
+                                                                                                                                            
+                                                                                                                                            
+                    ┌─ next key ───────────────────────────────────────────────────────────────────────────────────────┐                    
+                    │ e +errors               n +nav                  s +settings             ? help                   │                    
+                    │ l +layout               p picker                g map                                            │                    
+                    │ BackSpace back  Esc close                                                                        │                    
+                    └──────────────────────────────────────────────────────────────────────────────────────────────────┘                    
+```
+
+The picker fills the width at `Xs`, with short tab names, and floats at `Md` with the keys at the bottom:
+
+![chrome picker xs](../img/components/chrome-picker-xs.svg)
+
+<!-- svg: chrome-picker-xs -->
+```text
+ MENU  [4/6]                COMMAND 
+                                    
+┌─ picker ─────────────────────────┐
+│  All   Files  Cmds  Spaces       │
+│ / lay                            │
+│▌layout tabbed            command │
+│ layout stacked           command │
+│ crates/i3tui-layout/        file │
+│ ~/…/i3tui/src/layout.rs     file │
+│ layout-notes               space │
+└──────────────────────────────────┘
+```
+
+![chrome picker md](../img/components/chrome-picker-md.svg)
+
+<!-- svg: chrome-picker-md -->
+```text
+ MENU  1 2 3 [4] 5 6                                                                12:04   COMMAND 
+                                                                                                    
+              ┌─ picker ─────────────────────────────────────────────────────────────┐              
+              │  All   Files  Commands  Workspaces  Recent                           │              
+              │ / lay                                                                │              
+              │▌layout tabbed                                                command │              
+              │ layout stacked                                               command │              
+              │ crates/i3tui-layout/                                            file │              
+              │ ~/…/i3tui/src/layout.rs                                         file │              
+              │ layout-notes                                                   space │              
+              │                                      ⏎ open  Tab next tab  Esc close │              
+              └──────────────────────────────────────────────────────────────────────┘              
+```
+
+## With other components
+
+At `Lg`, a [File browser](file-browser.md), an [Editor](editor.md) and a [Terminal](terminal.md) in the tiling module's panes, under the status bar and above the command line.
+
+![chrome with editor and terminal lg](../img/components/chrome-with-editor-and-terminal-lg.svg)
+
+<!-- svg: chrome-with-editor-and-terminal-lg -->
+```text
+ MENU  1 2 [3]                                                                                                              12:04   COMMAND 
+┌──────────────────────────────────────┐┌─ editor ─────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▮ ../                                ││   3  fn main() -> Result<()> {                                                                   │
+│ ▮ crates/                            ││   4      let app = App::new("hello");                                                            │
+│ ▮ docs/                              ││   5      app.run(|cx| {                                                                          │
+│ ▮ build.sh                           ││   6          Text::new("Hello, i3tui").into()                                                    │
+│ ▮ Cargo.toml                         ││ NORMAL  src/main.rs +  rust                                                           4:9  ⏎ : / │
+│ ▮ README.md                          │└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+│                                      │┌─ zsh  ~/projects/i3tui ────────────────────────────────────────────────────────────── TERMINAL ──┐
+│                                      ││ $ cargo test -p i3tui-kernel                                                                     │
+│                                      ││    Finished test profile [unoptimized] target(s) in 0.42s                                        │
+│                                      ││ test result: ok. 48 passed; 0 failed                                                             │
+│ ~/projects/i3tui                 3/9 ││ $ ▏                                                                                              │
+└──────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+ :                                                                                                                                          
+```
+
+At `Sm`, a [Table](table.md) in one pane with the leader panel open under it.
+
+![chrome with table sm](../img/components/chrome-with-table-sm.svg)
+
+<!-- svg: chrome-with-table-sm -->
+```text
+ MENU  1 2 3 [4] 5 6                        12:04   COMMAND 
+┌─ procs ──────────────────────────────────────────────────┐
+│ PID ▾   NAME            CPU %   MEM                      │
+│ 1204    firefox          12.4   1.2 GB  ● run            │
+│▌877     cargo             8.1   640 MB  ● run            │
+│ 33      systemd           0.0   12 MB   ○ sleep          │
+│ 4410    rust-analyzer     3.2   2.1 GB  ● run            │
+└──────────────────────────────────────────────────────────┘
+┌─ next key ───────────────────────────────────────────────┐
+│ e +errors                    s +settings                 │
+│ l +layout                    g map                       │
+│ n +nav                       ? help                      │
+│ p picker                                                 │
+└──────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 

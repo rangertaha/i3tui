@@ -25,6 +25,23 @@ Inspector::new(serde_json::to_value(&response)?)
 
 Value types use theme roles: strings `ok`, numbers `info`, `null` `muted`. The value's own form (quotes, `{}`, `[]`) carries the type without colour.
 
+A long string, opened with `Return`, wraps under its key:
+
+![inspector string](../img/components/inspector-string.svg)
+
+<!-- svg: inspector-string -->
+```text
+┌─ response ───────────────────────────────────────────────────────────┐
+│ │ │ ▾ {} 0                                                           │
+│ │ │ │   name: "Ada Lovelace"                                         │
+│ │ │ │ ▌ bio: opened                                                  │
+│ │ │ │   “Notes on the Analytical Engine, translated from the         │
+│ │ │ │   French of L. F. Menabrea, with the translator’s own notes.”  │
+│ │ │ │ ▸ [] tags (2)                                                  │
+│ │ │ ▸ {} 1                                                           │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
 ## Options
 
 | builder method | type | default | does |
@@ -35,7 +52,175 @@ Value types use theme roles: strings `ok`, numbers `info`, `null` `muted`. The v
 
 ## Responsive
 
-Long strings truncate with `…`; open one with `Return` to read it whole.
+Long strings are cut with `…` at the edge. Open one with `Return` to read it whole. The tree is drawn the same at every size, and what you see beside it changes:
+
+- `Xs` and `Sm` show the tree and nothing else.
+- `Md` adds a muted type column at the right and a shaded bar at the bottom with the path of the row you're on and the keys.
+- `Lg` adds a second column with the size: keys, items or characters.
+
+`Xs`, 36 columns: strings are cut short.
+
+![inspector xs](../img/components/inspector-xs.svg)
+
+<!-- svg: inspector-xs -->
+```text
+┌─ response ───────────────────────┐
+│ ▾ {} response                    │
+│ │   status: 200                  │
+│ │ ▾ [] items (3)                 │
+│ │ │ ▾ {} 0                       │
+│ │ │ │   id: 17                   │
+│ │ │ │   name: "Ada Lovelace"     │
+│ │ │ │ ▌ bio: "Notes on the Ana…" │
+│ │ │ ▸ {} 1                       │
+│ │ │ ▸ {} 2                       │
+│ │   took_ms: 41                  │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: more of each string, and the `email` shows whole.
+
+![inspector sm](../img/components/inspector-sm.svg)
+
+<!-- svg: inspector-sm -->
+```text
+┌─ response ───────────────────────────────────────────────┐
+│ ▾ {} response                                            │
+│ │   status: 200                                          │
+│ │ ▾ [] items (3)                                         │
+│ │ │ ▾ {} 0                                               │
+│ │ │ │   id: 17                                           │
+│ │ │ │   name: "Ada Lovelace"                             │
+│ │ │ │   email: "ada@analytical.example"                  │
+│ │ │ │ ▌ bio: "Notes on the Analytical Engine, translat…" │
+│ │ │ │ ▸ [] tags (2)                                      │
+│ │ │ ▸ {} 1                                               │
+│ │ │ ▸ {} 2                                               │
+│ │   took_ms: 41                                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: the type column and the bar with the path.
+
+![inspector md](../img/components/inspector-md.svg)
+
+<!-- svg: inspector-md -->
+```text
+┌─ response ───────────────────────────────────────────────────────────────────────────────────────┐
+│ ▾ {} response                                                                           object   │
+│ │   status: 200                                                                         number   │
+│ │ ▾ [] items (3)                                                                        array    │
+│ │ │ ▾ {} 0                                                                              object   │
+│ │ │ │   id: 17                                                                          number   │
+│ │ │ │   name: "Ada Lovelace"                                                            string   │
+│ │ │ │   email: "ada@analytical.example"                                                 string   │
+│ │ │ │ ▌ bio: "Notes on the Analytical Engine, translated from the French of L. F. …"    string   │
+│ │ │ │ ▸ [] tags (2)                                                                     array    │
+│ │ │ ▸ {} 1                                                                              object   │
+│ │ │ ▸ {} 2                                                                              object   │
+│ │   took_ms: 41                                                                         number   │
+│                                                                                                  │
+│ response.items.0.bio                                                            hjkl ⏎ y Y z Z   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the size column too.
+
+![inspector lg](../img/components/inspector-lg.svg)
+
+<!-- svg: inspector-lg -->
+```text
+┌─ response ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▾ {} response                                                                                            object            4 keys        │
+│ │   status: 200                                                                                          number                          │
+│ │ ▾ [] items (3)                                                                                         array             3 items       │
+│ │ │ ▾ {} 0                                                                                               object            5 keys        │
+│ │ │ │   id: 17                                                                                           number                          │
+│ │ │ │   name: "Ada Lovelace"                                                                             string            12 chars      │
+│ │ │ │   email: "ada@analytical.example"                                                                  string            22 chars      │
+│ │ │ │ ▌ bio: "Notes on the Analytical Engine, translated from the French of L. F. Menabrea, with the t…" string            108 chars     │
+│ │ │ │ ▸ [] tags (2)                                                                                      array             2 items       │
+│ │ │ ▸ {} 1                                                                                               object            5 keys        │
+│ │ │ ▸ {} 2                                                                                               object            5 keys        │
+│ │   took_ms: 41                                                                                          number                          │
+│                                                                                                                                          │
+│ response.items.0.bio                                                                                                    hjkl ⏎ y Y z Z   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Tall and narrow, 36 columns: more of the tree fits, with a scrollbar at the right edge.
+
+![inspector tall xs](../img/components/inspector-tall-xs.svg)
+
+<!-- svg: inspector-tall-xs -->
+```text
+┌─ response ───────────────────────┐
+│ ▾ {} response                   ┃│
+│ │   status: 200                 ┃│
+│ │ ▾ [] items (3)                ┃│
+│ │ │ ▾ {} 0                      ┃│
+│ │ │ │   id: 17                  ┃│
+│ │ │ │   name: "Ada Lovelace"    ┃│
+│ │ │ │   email: "ada@analytic…"  ┃│
+│ │ │ │ ▌ bio: "Notes on the An…" ┃│
+│ │ │ │ ▸ [] tags (2)             ┃│
+│ │ │ ▾ {} 1                      ┃│
+│ │ │ │   id: 18                  ┃│
+│ │ │ │   name: "Charles Babbage" ┃│
+│ │ │ │   email: null             ┃│
+│ │ │ │   bio: "Passages from…"   ┃│
+│ │ │ │ ▾ [] tags (1)             ┃│
+│ │ │ │ │   0: "engine"           ┃│
+│ │ │ ▾ {} 2                      ┃│
+│ │ │ │   id: 19                  ┃│
+│ │ │ │   name: "Mary Somerville" ┃│
+│ │ │ │   email: "mary@royal.e…"  ┃│
+│ │ │ │   bio: "On the Connexi…"  ││
+│ │ │ │ ▸ [] tags (0)             ││
+│ │   took_ms: 41                 ││
+│ │   next: null                  ││
+└──────────────────────────────────┘
+```
+
+## With other components
+
+At `Md`, in a split beside a [Table](table.md) of requests. The table has focus and the inspector shows the response for the row you're on.
+
+![inspector with table md](../img/components/inspector-with-table-md.svg)
+
+<!-- svg: inspector-with-table-md -->
+```text
+┌─ requests ─────────────────────────────────────────┐┌─ response ─────────────────────────────────┐
+│ ID   METHOD  PATH               STATUS   MS        ││ ▾ {} response                              │
+│ 1    GET     /items               200   41         ││ │   status: 201                            │
+│ 2    GET     /items/17            200   12         ││ │ ▾ {} item                                │
+│▌3    POST    /items               201   88         ││ │ │   id: 18                               │
+│ 4    GET     /items/99            404    9         ││ │ │   name: "Charles Babbage"              │
+│ 5    GET     /health              200    3         ││ │ │   email: null                          │
+│                                                    ││ │ │ ▸ [] tags (1)                          │
+│                                                    ││ │   took_ms: 88                            │
+│                                                    ││                                            │
+└────────────────────────────────────────────────────┘└────────────────────────────────────────────┘
+```
+
+At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same response, and the tree keeps what you had open.
+
+![inspector with nav tabs sm](../img/components/inspector-with-nav-tabs-sm.svg)
+
+<!-- svg: inspector-with-nav-tabs-sm -->
+```text
+ Body │ Headers │ Cookies │ Timing                          
+─────┴─────────┴─────────┴────────────────────────────────  
+┌─ response ───────────────────────────────────────────────┐
+│ ▾ {} response                                            │
+│ │   status: 200                                          │
+│ │ ▾ [] items (3)                                         │
+│ │ │ ▸ {} 0                                               │
+│ │ │ ▸ {} 1                                               │
+│ │ │ ▸ {} 2                                               │
+│ │   took_ms: 41                                          │
+└──────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 
