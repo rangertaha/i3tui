@@ -46,7 +46,7 @@ Card::new("T-14", "Fix login loop")
 ## Parts
 
 - **Column headers**: each column's name and its count on a shaded band. The focused column's name is a Tron cyan chip. A column with a limit shows `2/2`, and says `AT LIMIT` or `OVER LIMIT` in words when it is.
-- **Cards**: a thin box each, in a stack under its header. The card you're on has its box in the focused green and `▌` in front of its title, so it shows with no colour.
+- **Cards**: a thin box each, in a stack under its header. The card you're on has the cyan selection glow, thin lines and its title bold, and `▌` in front of its title, so it shows with no colour.
 - **Title**: the card's first row, bold. Cut with `…` when it's longer than the card.
 - **Labels**: a word or two on single-colour blocks, ` bug ` ` auth `. The colour comes from the label's variant, and the word is the label, so nothing rests on the colour.
 - **Who and count**: the person at the left of the last row, `nobody` when there isn't one, and a count at the right, `1/3`, the subtasks done of the subtasks there are. Cards can show a count of their own with `.count(s)`.

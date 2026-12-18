@@ -13,10 +13,10 @@ Nodes and edges drawn with box lines: the tasks of a pipeline, the services of a
 │  ┌───────────┐     ┌───────────┐  │  │ RUN  62%  │  │  ┌───────────┐ │
 │  │ fetch     │────▶│ build     │──┤  └───────────┘  ├─▶│ deploy    │ │
 │  │ DONE  12s │     │ DONE  41s │  │                 │  │ WAIT      │ │
-│  └───────────┘     └───────────┘  │  ┏━━━━━━━━━━━┓  │  └───────────┘ │
-│                                   └─▶┃ lint      ┃──┘                │
-│                                      ┃ ERROR     ┃                   │
-│                                      ┗━━━━━━━━━━━┛                   │
+│  └───────────┘     └───────────┘  │  ┌───────────┐  │  └───────────┘ │
+│                                   └─▶│ lint      │──┘                │
+│                                      │ ERROR     │                   │
+│                                      └───────────┘                   │
 │                                                                      │
 │ DAG   lint  ERROR  needs build  blocks deploy      hjkl ⏎ + - m / :  │
 └──────────────────────────────────────────────────────────────────────┘
@@ -33,7 +33,7 @@ Graph::new()
 
 ## Parts
 
-- **Nodes**: a box with the node's name and, under it, its state as a word and a short detail, `RUN  62%`. The box is thin and dim, and the node you're on has a heavy line in `focused` and a bold name.
+- **Nodes**: a box with the node's name and, under it, its state as a word and a short detail, `RUN  62%`. The box is thin and dim, and the node you're on has the cyan selection glow, thin lines and a bold name.
 - **Edges**: lines between nodes with an arrowhead where they arrive, `▶` or `▼`. Several edges leaving or reaching one node share a line and split with `┬ ┴ ├ ┤`. The edges of the node you're on are Tron cyan.
 - **The bar** at the bottom, shaded: the layout as a cyan chip, `DAG`, `FREE` or `MAP`, then the node you're on with its state and what it needs and blocks, and at the right the keys, from `Md` up.
 - **The map**, when there's room: the whole graph as a letter for each node, with the part the pane shows shaded.
@@ -85,10 +85,10 @@ Every node has a place, a row and a column, and an edge is a line between two of
 <!-- svg: graph-free -->
 ```text
 ┌─ services ───────────────────────────────────────────────────────────┐
-│                       ┏━━━━━━━━━━━━━┓         ┌─────────────┐        │
-│                   ┌──▶┃ api         ┃◀───────▶│ db          │        │
-│                   │   ┃ RUN  5 up   ┃         │ DONE  4 ms  │        │
-│ ┌─────────────┐   │   ┗━━━━━━━━━━━━━┛         └─────────────┘        │
+│                       ┌─────────────┐         ┌─────────────┐        │
+│                   ┌──▶│ api         │◀───────▶│ db          │        │
+│                   │   │ RUN  5 up   │         │ DONE  4 ms  │        │
+│ ┌─────────────┐   │   └─────────────┘         └─────────────┘        │
 │ │ web         │───┘          │                       │               │
 │ │ RUN  3 up   │              │                       │               │
 │ └─────────────┘              ▼                       ▼               │
@@ -291,10 +291,10 @@ The zoom follows the width, and the flow follows the shape. The bar shortens as 
 │                                   │  │ DONE  2m  │  │                                            │
 │                                   │  └───────────┘  │                                            │
 │                                   │                 │                                            │
-│  ┌───────────┐     ┌───────────┐  │  ┏━━━━━━━━━━━┓  │  ┌───────────┐     ┌───────────┐           │
-│  │ fetch     │────▶│ build     │──┼─▶┃ lint      ┃──┼─▶│ package   │────▶│ sign      │           │
-│  │ DONE  12s │     │ DONE  41s │  │  ┃ ERROR     ┃  │  │ WAIT      │     │ WAIT      │           │
-│  └───────────┘     └───────────┘  │  ┗━━━━━━━━━━━┛  │  └───────────┘     └───────────┘           │
+│  ┌───────────┐     ┌───────────┐  │  ┌───────────┐  │  ┌───────────┐     ┌───────────┐           │
+│  │ fetch     │────▶│ build     │──┼─▶│ lint      │──┼─▶│ package   │────▶│ sign      │           │
+│  │ DONE  12s │     │ DONE  41s │  │  │ ERROR     │  │  │ WAIT      │     │ WAIT      │           │
+│  └───────────┘     └───────────┘  │  └───────────┘  │  └───────────┘     └───────────┘           │
 │                                   │                 │                                            │
 │                                   │  ┌───────────┐  │                                            │
 │                                   └─▶│ docs      │──┘                                            │
@@ -317,10 +317,10 @@ The zoom follows the width, and the flow follows the shape. The bar shortens as 
 │                  │  │ DONE  2m  │  │                                                                 ││  D───D─┼›E‹┼─W───W───W─┤   ├─W   │
 │                  │  └───────────┘  │                                                                 ││        │   │           └─W─┘     │
 │                  │                 │                                                                 ││        └─D─┘                     │
-│   ┌───────────┐  │  ┏━━━━━━━━━━━┓  │  ┌───────────┐     ┌───────────┐     ┌───────────┐              ││                                  │
-│◀  │ build     │──┼─▶┃ lint      ┃──┼─▶│ package   │────▶│ sign      │────▶│ stage     │             ▶││                                  │
-│   │ DONE  41s │  │  ┃ ERROR     ┃  │  │ WAIT      │     │ WAIT      │     │ WAIT      │              ││                                  │
-│   └───────────┘  │  ┗━━━━━━━━━━━┛  │  └───────────┘     └───────────┘     └───────────┘              ││ D done  R run  E error  W wait   │
+│   ┌───────────┐  │  ┌───────────┐  │  ┌───────────┐     ┌───────────┐     ┌───────────┐              ││                                  │
+│◀  │ build     │──┼─▶│ lint      │──┼─▶│ package   │────▶│ sign      │────▶│ stage     │             ▶││                                  │
+│   │ DONE  41s │  │  │ ERROR     │  │  │ WAIT      │     │ WAIT      │     │ WAIT      │              ││                                  │
+│   └───────────┘  │  └───────────┘  │  └───────────┘     └───────────┘     └───────────┘              ││ D done  R run  E error  W wait   │
 │                  │                 │                                                                 ││                                  │
 │                  │  ┌───────────┐  │                                                                 ││ the shaded part is in the pane   │
 │                  └─▶│ docs      │──┘                                                                 ││                                  │
@@ -351,9 +351,9 @@ The zoom follows the width, and the flow follows the shape. The bar shortens as 
 │                │                 │
 │        ┌───────┴────────┐        │
 │        ▼                ▼        │
-│ ┌─────────────┐  ┏━━━━━━━━━━━━━┓ │
-│ │ test RUN    │  ┃ lint ERROR  ┃ │
-│ └─────────────┘  ┗━━━━━━━━━━━━━┛ │
+│ ┌─────────────┐  ┌─────────────┐ │
+│ │ test RUN    │  │ lint ERROR  │ │
+│ └─────────────┘  └─────────────┘ │
 │        │                │        │
 │        └───────┬────────┘        │
 │                ▼                 │
@@ -459,7 +459,7 @@ Picking a node, or moving onto one with `.broadcast(Broadcast::OnSelect)` at mos
 
 ## Accessibility
 
-A state is always its word, `DONE`, `RUN`, `ERROR` or `WAIT`, and a node's box is never the only thing that says so. The node you're on has a heavy line as well as a colour, and the bar names it with its state, what it needs and what it blocks. Edges have heads, so the direction doesn't rest on colour. In the map each node is a letter, `D`, `R`, `E` or `W`, with the key printed in the picture's legend. In `i3tui-cb` `ok`, `danger` and `info` are sky blue, vermillion and bluish green. A screen reader gets a node as `lint, ERROR, needs build, blocks deploy` and the graph's size and the counts by state.
+A state is always its word, `DONE`, `RUN`, `ERROR` or `WAIT`, and a node's box is never the only thing that says so. The node you're on glows cyan and has a bold name, and the bar names it with its state, what it needs and what it blocks. Edges have heads, so the direction doesn't rest on colour. In the map each node is a letter, `D`, `R`, `E` or `W`, with the key printed in the picture's legend. In `i3tui-cb` `ok`, `danger` and `info` are sky blue, vermillion and bluish green. A screen reader gets a node as `lint, ERROR, needs build, blocks deploy` and the graph's size and the counts by state.
 
 ## Made from
 

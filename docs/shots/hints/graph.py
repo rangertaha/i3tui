@@ -34,7 +34,7 @@ PAGE_HINTS['graph'] = [
     ('@1-71', 'fg ' + MUTED, 11),
     (' DAG ', 'chip ' + TRON, 11),
 ]
-PAGE_BOX_HINTS['graph'] = [(0, 0, FOCUSED), (3, 3, UNFOCUSED), (3, 21, UNFOCUSED), (1, 39, UNFOCUSED), (6, 39, FOCUSED), (3, 57, UNFOCUSED)]
+PAGE_BOX_HINTS['graph'] = [(0, 0, FOCUSED), (3, 3, UNFOCUSED), (3, 21, UNFOCUSED), (1, 39, UNFOCUSED), (6, 39, GLOW), (3, 57, UNFOCUSED)]
 PAGE_HINTS['graph-free'] = [
     ('web', 'bold ' + TEXT, 5),
     ('@4-7', 'bold ' + INFO, 6),
@@ -64,7 +64,7 @@ PAGE_HINTS['graph-free'] = [
     ('@1-71', 'fg ' + MUTED, 13),
     (' FREE ', 'chip ' + TRON, 13),
 ]
-PAGE_BOX_HINTS['graph-free'] = [(0, 0, FOCUSED), (4, 2, UNFOCUSED), (1, 24, FOCUSED), (8, 24, UNFOCUSED), (1, 48, UNFOCUSED), (8, 48, DANGER)]
+PAGE_BOX_HINTS['graph-free'] = [(0, 0, FOCUSED), (4, 2, UNFOCUSED), (1, 24, GLOW), (8, 24, UNFOCUSED), (1, 48, UNFOCUSED), (8, 48, DANGER)]
 PAGE_HINTS['graph-states'] = [
     ('fetch', 'bold ' + TEXT, 3),
     ('@5-9', 'bold ' + OK, 4),
@@ -119,7 +119,7 @@ PAGE_HINTS['graph-md'] = [
     ('@1-99', 'fg ' + MUTED, 16),
     (' DAG ', 'chip ' + TRON, 16),
 ]
-PAGE_BOX_HINTS['graph-md'] = [(0, 0, FOCUSED), (6, 3, UNFOCUSED), (6, 21, UNFOCUSED), (1, 39, UNFOCUSED), (6, 39, FOCUSED), (11, 39, UNFOCUSED), (6, 57, UNFOCUSED), (6, 75, UNFOCUSED)]
+PAGE_BOX_HINTS['graph-md'] = [(0, 0, FOCUSED), (6, 3, UNFOCUSED), (6, 21, UNFOCUSED), (1, 39, UNFOCUSED), (6, 39, GLOW), (11, 39, UNFOCUSED), (6, 57, UNFOCUSED), (6, 75, UNFOCUSED)]
 PAGE_HINTS['graph-lg'] = [
     ('build', 'bold ' + TEXT, 7),
     ('@6-10', 'bold ' + OK, 8),
@@ -186,7 +186,7 @@ PAGE_HINTS['graph-lg'] = [
     ('@106-136', 'fg ' + MUTED, 11),
     ('@106-136', 'fg ' + MUTED, 13),
 ]
-PAGE_BOX_HINTS['graph-lg'] = [(0, 0, FOCUSED), (6, 4, UNFOCUSED), (1, 22, UNFOCUSED), (6, 22, FOCUSED), (11, 22, UNFOCUSED), (6, 40, UNFOCUSED), (6, 58, UNFOCUSED), (6, 76, UNFOCUSED), (0, 104, UNFOCUSED)]
+PAGE_BOX_HINTS['graph-lg'] = [(0, 0, FOCUSED), (6, 4, UNFOCUSED), (1, 22, UNFOCUSED), (6, 22, GLOW), (11, 22, UNFOCUSED), (6, 40, UNFOCUSED), (6, 58, UNFOCUSED), (6, 76, UNFOCUSED), (0, 104, UNFOCUSED)]
 PAGE_HINTS['graph-xs'] = [
     ('@3-4', 'chip ' + OK, 3),
     ('@7-8', 'chip ' + OK, 3),
@@ -255,7 +255,7 @@ PAGE_HINTS['graph-tall-xs'] = [
     ('@1-35', 'fg ' + MUTED, 22),
     (' DAG ', 'chip ' + TRON, 22),
 ]
-PAGE_BOX_HINTS['graph-tall-xs'] = [(0, 0, FOCUSED), (1, 10, UNFOCUSED), (6, 10, UNFOCUSED), (12, 2, UNFOCUSED), (12, 19, FOCUSED), (18, 10, UNFOCUSED)]
+PAGE_BOX_HINTS['graph-tall-xs'] = [(0, 0, FOCUSED), (1, 10, UNFOCUSED), (6, 10, UNFOCUSED), (12, 2, UNFOCUSED), (12, 19, GLOW), (18, 10, UNFOCUSED)]
 PAGE_HINTS['graph-stream'] = [
     ('@2-53', 'fg ' + MUTED, 1),
     ('@2-27', 'fg ' + MUTED, 2),
@@ -414,3 +414,8 @@ PAGE_HINTS['graph-with-inspector-sm'] = [
     ('ERROR', 'fg ' + DANGER, 12),
 ]
 PAGE_BOX_HINTS['graph-with-inspector-sm'] = [(0, 0, FOCUSED), (10, 0, UNFOCUSED)]
+PAGE_PANEL_HINTS['graph'] = [{'at': (7, 40, 9, 51), 'selected': [], 'lit': [], 'fill': SELECT, 'edge': GLOW}]
+PAGE_PANEL_HINTS['graph-free'] = [{'at': (2, 25, 4, 38), 'selected': [], 'lit': [], 'fill': SELECT, 'edge': GLOW}]
+PAGE_PANEL_HINTS['graph-md'] = [{'at': (7, 40, 9, 51), 'selected': [], 'lit': [], 'fill': SELECT, 'edge': GLOW}]
+PAGE_PANEL_HINTS['graph-lg'] = [{'at': (7, 23, 9, 34), 'selected': [], 'lit': [], 'fill': SELECT, 'edge': GLOW}]
+PAGE_PANEL_HINTS['graph-tall-xs'] = [{'at': (13, 20, 14, 33), 'selected': [], 'lit': [], 'fill': SELECT, 'edge': GLOW}]

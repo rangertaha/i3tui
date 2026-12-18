@@ -57,7 +57,7 @@ PAGE_HINTS['kanban'] = [
     ("@65-68", "fg " + MUTED, 10),
     ("@49-56", "fg " + MUTED, 12),
 ]
-PAGE_BOX_HINTS['kanban'] = [(0, 0, UNFOCUSED), (2, 2, FOCUSED), (7, 2, UNFOCUSED), (2, 25, UNFOCUSED), (7, 25, UNFOCUSED), (2, 48, UNFOCUSED), (7, 48, UNFOCUSED)]
+PAGE_BOX_HINTS['kanban'] = [(0, 0, UNFOCUSED), (2, 2, GLOW), (7, 2, UNFOCUSED), (2, 25, UNFOCUSED), (7, 25, UNFOCUSED), (2, 48, UNFOCUSED), (7, 48, UNFOCUSED)]
 
 PAGE_HINTS['kanban-limit'] = [
     ("@1-71", "chip " + BAR, 13),
@@ -238,7 +238,7 @@ PAGE_HINTS['kanban-xs'] = [
     ("@29-32", "fg " + MUTED, 10),
     ("@3-10", "fg " + MUTED, 12),
 ]
-PAGE_BOX_HINTS['kanban-xs'] = [(0, 0, UNFOCUSED), (2, 2, FOCUSED), (7, 2, UNFOCUSED)]
+PAGE_BOX_HINTS['kanban-xs'] = [(0, 0, UNFOCUSED), (2, 2, GLOW), (7, 2, UNFOCUSED)]
 
 PAGE_HINTS['kanban-tall-xs'] = [
     ("@1-35", "chip " + BAR, 22),
@@ -265,7 +265,7 @@ PAGE_HINTS['kanban-tall-xs'] = [
     ("@4-10", "fg " + MUTED, 15),
     ("@29-32", "fg " + MUTED, 15),
 ]
-PAGE_BOX_HINTS['kanban-tall-xs'] = [(0, 0, UNFOCUSED), (2, 2, FOCUSED), (7, 2, UNFOCUSED), (12, 2, UNFOCUSED)]
+PAGE_BOX_HINTS['kanban-tall-xs'] = [(0, 0, UNFOCUSED), (2, 2, GLOW), (7, 2, UNFOCUSED), (12, 2, UNFOCUSED)]
 
 PAGE_HINTS['kanban-sm'] = [
     ("@1-59", "chip " + BAR, 13),
@@ -302,7 +302,7 @@ PAGE_HINTS['kanban-sm'] = [
     ("@32-35", "fg " + TEXT, 10),
     ("@52-55", "fg " + MUTED, 10),
 ]
-PAGE_BOX_HINTS['kanban-sm'] = [(0, 0, UNFOCUSED), (2, 2, FOCUSED), (7, 2, UNFOCUSED), (2, 30, UNFOCUSED), (7, 30, UNFOCUSED)]
+PAGE_BOX_HINTS['kanban-sm'] = [(0, 0, UNFOCUSED), (2, 2, GLOW), (7, 2, UNFOCUSED), (2, 30, UNFOCUSED), (7, 30, UNFOCUSED)]
 
 PAGE_HINTS['kanban-md'] = [
     ("@1-99", "chip " + BAR, 13),
@@ -369,7 +369,7 @@ PAGE_HINTS['kanban-md'] = [
     ("@92-95", "fg " + MUTED, 10),
     ("@75-82", "fg " + MUTED, 12),
 ]
-PAGE_BOX_HINTS['kanban-md'] = [(0, 0, UNFOCUSED), (2, 2, UNFOCUSED), (7, 2, UNFOCUSED), (2, 26, FOCUSED), (7, 26, UNFOCUSED), (2, 50, UNFOCUSED), (7, 50, UNFOCUSED), (2, 74, UNFOCUSED), (7, 74, UNFOCUSED)]
+PAGE_BOX_HINTS['kanban-md'] = [(0, 0, UNFOCUSED), (2, 2, UNFOCUSED), (7, 2, UNFOCUSED), (2, 26, GLOW), (7, 26, UNFOCUSED), (2, 50, UNFOCUSED), (7, 50, UNFOCUSED), (2, 74, UNFOCUSED), (7, 74, UNFOCUSED)]
 
 PAGE_HINTS['kanban-lg'] = [
     ("@1-139", "chip " + BAR, 15),
@@ -453,7 +453,7 @@ PAGE_HINTS['kanban-lg'] = [
     ("@112-122", "fg " + MUTED, 12),
     ("@111-118", "fg " + MUTED, 14),
 ]
-PAGE_BOX_HINTS['kanban-lg'] = [(0, 0, UNFOCUSED), (2, 2, UNFOCUSED), (8, 2, UNFOCUSED), (2, 29, FOCUSED), (8, 29, UNFOCUSED), (2, 56, UNFOCUSED), (8, 56, UNFOCUSED), (2, 83, UNFOCUSED), (2, 110, UNFOCUSED), (8, 110, UNFOCUSED)]
+PAGE_BOX_HINTS['kanban-lg'] = [(0, 0, UNFOCUSED), (2, 2, UNFOCUSED), (8, 2, UNFOCUSED), (2, 29, GLOW), (8, 29, UNFOCUSED), (2, 56, UNFOCUSED), (8, 56, UNFOCUSED), (2, 83, UNFOCUSED), (2, 110, UNFOCUSED), (8, 110, UNFOCUSED)]
 
 PAGE_HINTS['kanban-with-navbar-md'] = [
     ("@1-99", "chip " + BAR, 15),
@@ -531,7 +531,7 @@ PAGE_HINTS['kanban-with-navbar-md'] = [
     ("@60-64", "bold " + OK, 15),
     ("@66-95", "fg " + TEXT, 15),
 ]
-PAGE_BOX_HINTS['kanban-with-navbar-md'] = [(0, 0, UNFOCUSED), (3, 2, UNFOCUSED), (8, 2, UNFOCUSED), (3, 26, FOCUSED), (8, 26, UNFOCUSED), (3, 50, UNFOCUSED), (8, 50, UNFOCUSED), (3, 74, UNFOCUSED), (8, 74, UNFOCUSED)]
+PAGE_BOX_HINTS['kanban-with-navbar-md'] = [(0, 0, UNFOCUSED), (3, 2, UNFOCUSED), (8, 2, UNFOCUSED), (3, 26, GLOW), (8, 26, UNFOCUSED), (3, 50, UNFOCUSED), (8, 50, UNFOCUSED), (3, 74, UNFOCUSED), (8, 74, UNFOCUSED)]
 PAGE_PANEL_HINTS['kanban-with-navbar-md'] = [{'at': (15, 58, 16, 98), 'selected': [], 'lit': [], 'edge': OK}]
 
 PAGE_HINTS['kanban-with-modal-sm'] = [

@@ -24,11 +24,11 @@ App (clock 23:22)
         └── Workspace 1
             └── Split::v
                 ├── Pane "quotes"     Table (10 rows, 9 columns)
-                ├── Pane "book"       Table (9 rows, 5 columns)          channel line red
-                └── Pane "positions"  Table (5 rows, 7 columns)          focused, channel line green
+                ├── Pane "book"       Table (9 rows, 5 columns)          channel chip red
+                └── Pane "positions"  Table (5 rows, 7 columns)          focused, channel chip green
 ```
 
-The red and green lines between the tables are the panes' top lines in their FDC3 channel colours, with the `C` chip of the pane in command mode.
+The book and positions panes have their FDC3 channel colours, red and green, on their title chips, not on their border lines. The mode chip `C` on the status bar says you're in command mode.
 
 ### Fixed data
 
