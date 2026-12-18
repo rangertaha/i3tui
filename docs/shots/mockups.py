@@ -428,8 +428,13 @@ def render(name, title, text):
 
     for text_, style, only in HINTS.get(name, []):
         kind, col = style.split()
+        # "@3-40" picks columns 3 to 39 instead of finding text.
+        span = re.fullmatch(r"@(\d+)-(\d+)", text_)
         for r, line in enumerate(lines):
-            k = line.find(text_)
+            if span:
+                k, text_ = int(span.group(1)), " " * (int(span.group(2)) - int(span.group(1)))
+            else:
+                k = line.find(text_)
             if k < 0 or (only is not None and r != only):
                 continue
             if kind == "chip":
