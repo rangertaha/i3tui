@@ -92,6 +92,9 @@ pub(crate) struct Scroller {
     want: (u64, u64),
     /// Columns scrolled past, with [`Scroll::Both`].
     cross: u64,
+    /// Where the user, or focus, put it across. A narrower view clamps
+    /// `cross` but leaves this, so it's back when the room is.
+    want_cross: u64,
     /// The widest row laid out, with [`Scroll::Both`].
     wide: u16,
     /// The viewport's length along the way it scrolls, at the last layout.
@@ -145,6 +148,7 @@ impl Scroller {
             offset: 0,
             want: (0, 0),
             cross: 0,
+            want_cross: 0,
             wide: 0,
             view: 0,
             cross_view: 0,
@@ -247,6 +251,7 @@ impl Scroller {
 
     fn cross_by(&mut self, by: i64) {
         self.cross = self.cross.saturating_add_signed(by).min(self.max_cross());
+        self.want_cross = self.cross;
     }
 
     /// Takes the new list a render gave: rows added at the top push the
@@ -796,7 +801,7 @@ impl Tree {
             scroller.offset = scroller.max_offset();
         }
         scroller.offset = scroller.offset.min(scroller.max_offset());
-        scroller.cross = scroller.cross.min(scroller.max_cross());
+        scroller.cross = scroller.want_cross.min(scroller.max_cross());
 
         for (child, width) in ids.iter().zip(widths) {
             if self.node(*child).hidden {
@@ -864,6 +869,7 @@ impl Tree {
             if scroller.mode == Scroll::Both && scroller.cross_view > 0 {
                 let to = least(scroller.cross, u64::from(scroller.cross_view), x, width);
                 scroller.cross = to;
+                scroller.want_cross = to;
             }
             let view = u64::from(scroller.view);
             // Now where it is in the viewport.

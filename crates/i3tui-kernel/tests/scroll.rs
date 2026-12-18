@@ -1242,3 +1242,20 @@ fn tab_reaches_a_focusable_far_down_a_plain_scrolling_container() {
     t.press(KeyCode::Tab);
     assert_eq!(t.focused().as_deref(), Some("root/Stack/Stack#s/Text#299"));
 }
+
+#[test]
+fn a_both_way_scroll_keeps_its_sideways_place_across_a_resize_and_back() {
+    let mut stack = Stack::new();
+    for i in 0..10 {
+        stack = stack.child(Text::new(format!("{i} abcdefghijklmnop")));
+    }
+    let mut t = TestApp::new(Element::from(stack).scroll(Scroll::Both)).size(6, 2);
+    for _ in 0..8 {
+        t.press(KeyCode::Right);
+    }
+    let before = t.screen();
+    assert_eq!(before, "ghijkl\nghijkl");
+    // Wide enough to show whole lines, then back.
+    let t = t.size(140, 2).size(6, 2);
+    assert_eq!(t.screen(), before);
+}
