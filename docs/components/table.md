@@ -8,14 +8,14 @@ Rows and columns of live data you can sort, search, act on and move through, at 
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %   Volume        M│
-│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217        A│
-│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304        A│
-│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824        A│
-│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067        A│
-│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680        A│
-│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288        A│
-│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432        A│
+│ Symbol Name            Bid      Ask     Last  Chg %   Volume         │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067         │
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680         │
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288         │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -38,8 +38,8 @@ Table::new(vec![
 
 ## Parts
 
-- **Headings**: bold, on a shaded band across the top, as far as the `M` at the right, whatever the columns' width.
-- **Rows**: on the pane's own ground. Only the cursor's row, a highlighted row and a flashing cell get a ground of their own. An `A` at the right of a row means it has actions.
+- **Headings**: bold, on a shaded band across the top, the whole width, whatever the columns' width. Right-click them for the table's menu.
+- **Rows**: on the pane's own ground. Only the cursor's row, a highlighted row and a flashing cell get a ground of their own. Right-click a row for its actions.
 - **The bar**: a shaded band along the bottom with the title, the status, where the cursor is, the sort, the alerts as a badge, and the keys at `Md` and up. It's drawn only while the table has the focus. A table without the focus gives that row to its rows, so a desk of tables side by side shows data, not bars.
 
 ## The colour code
@@ -86,12 +86,12 @@ An order book: bids in `Buy`, asks in `Sell`, the inside market highlighted `Inf
 <!-- svg: table-positions -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol      Qty  Avg cost      Last      Value       P&L  P&L %     M│
-│ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91     A│
-│ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07     A│
-│ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55     A│
-│ TSLA         80    251.90   237.65▼   19012.00  -1140.00  -5.66     A│
-│ BTC-USD     0.5   61200.0 66883.43▲   33441.71   2841.71   9.29     A│
+│ Symbol      Qty  Avg cost      Last      Value       P&L  P&L %      │
+│ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91      │
+│ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07      │
+│ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55      │
+│ TSLA         80    251.90   237.65▼   19012.00  -1140.00  -5.66      │
+│ BTC-USD     0.5   61200.0 66883.43▲   33441.71   2841.71   9.29      │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -99,28 +99,28 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 
 ## Actions
 
-`a` on a row shows its actions, and an action's key runs it. Without a form it runs at once. With a form, the form opens first, as a [Modal](modal.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. An action can raise an FDC3 intent with the row's context ([FDC3](../fdc3/index.md)).
+`a` on a row, or a right-click on it, shows its actions where you are, and an action's key or a click runs it. Without a form it runs at once. With a form, the form opens first, as a [Modal](modal.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. An action can raise an FDC3 intent with the row's context ([FDC3](../fdc3/index.md)).
 
 ![table actions](../img/components/table-actions.svg)
 
 <!-- svg: table-actions -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %   Volume        M│
-│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217        A│
-│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼  ┌─ NVDA ──────────┐   A│
-│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲  │ b  Buy          │   A│
-│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  │ s  Sell         │   A│
-│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  │ w  Chart        │   A│
-│ NFLX   Netflix     599.81▲  599.87▲  599.84▲  │ e  Edit alert   │   A│
-│ IBM    IBM         186.63▲  186.65▲  186.64▲  └─────────────────┘   A│
+│ Symbol Name            Bid      Ask     Last  Chg %   Volume         │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼  ┌─ NVDA ──────────┐    │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲  │ b  Buy          │    │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  │ s  Sell         │    │
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  │ w  Chart        │    │
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲  │ e  Edit alert   │    │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲  └─────────────────┘    │
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
 ## The menu
 
-`m`, or a click on the `M`, opens the table's menu with three tabs:
+`m`, or a right-click on the headings, opens the table's menu with three tabs:
 
 - **Columns**: `j` and `k` move, `h` and `l` move a column left and right, `Enter` hides it or shows it.
 - **Alerts**: what the source has raised, newest first, each with the row it's about.
@@ -131,14 +131,14 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 <!-- svg: table-menu -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name     ┌──────────────────────────────────┐  Volume        M│
-│ AAPL   Apple    │ COLUMNS   ALERTS   SOURCES       │   37217        A│
-│ MSFT   Microsoft│ Symbol                     shown │   16304        A│
-│ NVDA   Nvidia   │ Name                       shown │   13824        A│
-│ AMZN   Amazon   │ Bid                        shown │    7067        A│
-│ TSLA   Tesla    │ High                      hidden │   15680        A│
-│ NFLX   Netflix  │ Volume                     shown │   21288        A│
-│ IBM    IBM      └──────────────────────────────────┘    8432        A│
+│ Symbol Name     ┌──────────────────────────────────┐  Volume         │
+│ AAPL   Apple    │ COLUMNS   ALERTS   SOURCES       │   37217         │
+│ MSFT   Microsoft│ Symbol                     shown │   16304         │
+│ NVDA   Nvidia   │ Name                       shown │   13824         │
+│ AMZN   Amazon   │ Bid                        shown │    7067         │
+│ TSLA   Tesla    │ High                      hidden │   15680         │
+│ NFLX   Netflix  │ Volume                     shown │   21288         │
+│ IBM    IBM      └──────────────────────────────────┘    8432         │
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -154,14 +154,14 @@ A table keeps its column order, its hidden columns and its sort with the app's [
 <!-- svg: table-find -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %   Volume        M│
-│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217        A│
-│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304        A│
-│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824        A│
-│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067        A│
-│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680        A│
-│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288        A│
-│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432        A│
+│ Symbol Name            Bid      Ask     Last  Chg %   Volume         │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067         │
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680         │
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288         │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
 │ / nv_                                                 1 of 1  n N ⎋ │
 └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -214,12 +214,12 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-xs -->
 ```text
 ┌──────────────────────────────────┐
-│ Symbol     Last  Chg %          M│
-│ AAPL    188.77▼  -0.91          A│
-│ MSFT    411.18▼   0.29          A│
-│ NVDA    120.63▲   0.27          A│
-│ AMZN    179.34▼  -0.48          A│
-│ IBM     186.64▲   0.67          A│
+│ Symbol     Last  Chg %           │
+│ AAPL    188.77▼  -0.91           │
+│ MSFT    411.18▼   0.29           │
+│ NVDA    120.63▲   0.27           │
+│ AMZN    179.34▼  -0.48           │
+│ IBM     186.64▲   0.67           │
 │ Quotes  live  3/5                │
 └──────────────────────────────────┘
 ```
@@ -231,12 +231,12 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-sm -->
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│ Symbol      Bid      Ask     Last  Chg %                M│
-│ AAPL    188.76▼  188.78▼  188.77▼  -0.91                A│
-│ MSFT    411.16▼  411.20▼  411.18▼   0.29                A│
-│ NVDA    120.62▲  120.63▲  120.63▲   0.27                A│
-│ AMZN    179.33▼  179.35▼  179.34▼  -0.48                A│
-│ IBM     186.63▲  186.65▲  186.64▲   0.67                A│
+│ Symbol      Bid      Ask     Last  Chg %                 │
+│ AAPL    188.76▼  188.78▼  188.77▼  -0.91                 │
+│ MSFT    411.16▼  411.20▼  411.18▼   0.29                 │
+│ NVDA    120.62▲  120.63▲  120.63▲   0.27                 │
+│ AMZN    179.33▼  179.35▼  179.34▼  -0.48                 │
+│ IBM     186.63▲  186.65▲  186.64▲   0.67                 │
 │ Quotes  live  3/5  Chg % ▾  E:1                          │
 └──────────────────────────────────────────────────────────┘
 ```
@@ -248,12 +248,12 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-md -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %    High     Low   Volume                    M│
-│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91  190.50  188.01    37217                    A│
-│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29  411.81  409.91    16304                    A│
-│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27  120.88  120.18    13824                    A│
-│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48  180.59  179.34     7067                    A│
-│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67  186.64  185.17     8432                    A│
+│ Symbol Name            Bid      Ask     Last  Chg %    High     Low   Volume                     │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91  190.50  188.01    37217                     │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29  411.81  409.91    16304                     │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27  120.88  120.18    13824                     │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48  180.59  179.34     7067                     │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67  186.64  185.17     8432                     │
 │ Quotes  live  3/5  Chg % ▾  E:1                                                     hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -265,12 +265,12 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-lg -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %    High     Low   Volume    Open    Prev     Time Exch                              M│
-│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91  190.50  188.01    37217  189.70  189.68 23:22:07 NASDAQ                            A│
-│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29  411.81  409.91    16304  410.00  409.99 23:22:07 NASDAQ                            A│
-│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27  120.88  120.18    13824  120.30  120.31 23:22:06 NASDAQ                            A│
-│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48  180.59  179.34     7067  180.20  180.20 23:22:05 NASDAQ                            A│
-│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67  186.64  185.17     8432  185.40  185.40 23:22:01 NYSE                              A│
+│ Symbol Name            Bid      Ask     Last  Chg %    High     Low   Volume    Open    Prev     Time Exch                               │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91  190.50  188.01    37217  189.70  189.68 23:22:07 NASDAQ                             │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29  411.81  409.91    16304  410.00  409.99 23:22:07 NASDAQ                             │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27  120.88  120.18    13824  120.30  120.31 23:22:06 NASDAQ                             │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48  180.59  179.34     7067  180.20  180.20 23:22:05 NASDAQ                             │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67  186.64  185.17     8432  185.40  185.40 23:22:01 NYSE                               │
 │ Quotes  live  3/5  Chg % ▾  E:1                                                                                             hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -282,23 +282,23 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-with-desk -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %   Volume        M│
-│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217        A│
-│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304        A│
-│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824        A│
-│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067        A│
-│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680        A│
-│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288        A│
-│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432        A│
+│ Symbol Name            Bid      Ask     Last  Chg %   Volume         │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067         │
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680         │
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288         │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol      Qty  Avg cost      Last      Value       P&L  P&L %     M│
-│ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91     A│
-│ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07     A│
-│ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55     A│
-│ TSLA         80    251.90   237.65▼   19012.00  -1140.00  -5.66     A│
-│ BTC-USD     0.5   61200.0 66883.43▲   33441.71   2841.71   9.29     A│
+│ Symbol      Qty  Avg cost      Last      Value       P&L  P&L %      │
+│ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91      │
+│ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07      │
+│ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55      │
+│ TSLA         80    251.90   237.65▼   19012.00  -1140.00  -5.66      │
+│ BTC-USD     0.5   61200.0 66883.43▲   33441.71   2841.71   9.29      │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -320,7 +320,7 @@ A desk: the quotes have the focus and their bar; the positions below don't, so t
 
 ## Mouse
 
-Click a heading to sort by it, a row to move to it, a double click to pick it. Click the `M` for the menu and a row's `A` for its actions. The wheel scrolls.
+Click a heading to sort by it, a row to move to it, a double click to pick it. Right-click the headings for the menu and a row for its actions; the panel opens where you clicked. The wheel scrolls.
 
 ## Events
 
