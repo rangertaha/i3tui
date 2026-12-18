@@ -15,7 +15,7 @@ use crate::cx::Cx;
 use crate::draw::{DrawCx, Text};
 use crate::element::Element;
 use crate::event::{Handler, KeyEvent};
-use crate::hooks::{self, StoreId};
+use crate::hooks::{self, HookKind, Slot, StoreId};
 use crate::instrument::{Level, Link, SpanKind, Why};
 use crate::module::Modules;
 use crate::persist::{ModuleSnap, ViewSnap};
@@ -616,9 +616,10 @@ impl Kernel {
     }
 
     /// Takes the state of rows that left a window out of the store and
-    /// keeps it on their scroller: each component's slots up to the
-    /// first that isn't a plain value. The rest go as for any removed
-    /// node, effects cleaned up and subscriptions dropped.
+    /// keeps it on their scroller: each component's plain value slots,
+    /// with a hole where any other was. The rest go as for any removed
+    /// node, effects cleaned up and subscriptions dropped, and are made
+    /// anew when the row mounts again.
     fn stash_rows(&mut self) {
         for (scroller, segment, components) in std::mem::take(&mut self.tree.stashing) {
             let state = hooks::with_store(self.store, |store| {
@@ -626,13 +627,20 @@ impl Kernel {
                     .into_iter()
                     .filter_map(|(id, path)| {
                         let hooks = store.hooks.get_mut(id)?;
-                        let plain = hooks
+                        let mut slots: Vec<Slot> = hooks
                             .slots
-                            .iter()
-                            .position(|slot| !slot.kind.plain())
-                            .unwrap_or(hooks.slots.len());
-                        let rest = hooks.slots.split_off(plain);
-                        let slots = std::mem::replace(&mut hooks.slots, rest);
+                            .iter_mut()
+                            .map(|slot| {
+                                if slot.kind.plain() {
+                                    std::mem::replace(slot, Slot::hole())
+                                } else {
+                                    Slot::hole()
+                                }
+                            })
+                            .collect();
+                        while slots.last().is_some_and(|slot| slot.kind == HookKind::Hole) {
+                            slots.pop();
+                        }
                         (!slots.is_empty()).then_some((path, slots))
                     })
                     .collect::<Vec<_>>()

@@ -341,6 +341,9 @@ impl Cx {
             let hooks = store.hooks.entry(self.node)?.or_default();
             let mut found = match hooks.slots.get(index) {
                 Some(slot) if slot.kind == kind && slot.ty == TypeId::of::<V>() => Found::Same,
+                // Filled in place on the first render after a row's stash
+                // came back, the slots after it kept.
+                Some(slot) if slot.kind == HookKind::Hole && !hooks.rendered => Found::Missing,
                 Some(_) => Found::Other,
                 None => Found::Missing,
             };

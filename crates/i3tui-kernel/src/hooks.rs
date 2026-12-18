@@ -41,6 +41,9 @@ pub(crate) enum HookKind {
     Subscribe,
     Effect,
     Tick,
+    /// Where a row's stash had a hook tied to its old node (an effect, a
+    /// callback). The first render after it mounts again makes it anew.
+    Hole,
 }
 
 pub(crate) struct Slot {
@@ -53,6 +56,11 @@ pub(crate) struct Slot {
 }
 
 impl Slot {
+    /// A stand-in for a slot left out of a row's stash.
+    pub(crate) fn hole() -> Self {
+        Self::new(HookKind::Hole, ())
+    }
+
     pub(crate) fn new<V: 'static>(kind: HookKind, value: V) -> Self {
         Self {
             kind,

@@ -1043,3 +1043,63 @@ fn a_scroll_frame_leaves_nothing_to_do() {
         "a frame after a scroll still wants another"
     );
 }
+
+thread_local! {
+    static ROW_STATES: std::cell::RefCell<std::collections::HashMap<u64, i3tui_kernel::State<u32>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+    static EFFECTS_RUN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+fn plain_row(cx: &mut Cx, i: &u64) -> Element {
+    let n = cx.use_state(|| 0u32);
+    ROW_STATES.with(|r| r.borrow_mut().insert(*i, n));
+    Text::new(format!("{i}:{}", n.get())).into()
+}
+
+/// A row with hooks tied to it (an effect, a callback) before and between
+/// its state.
+fn mixed_row(cx: &mut Cx, i: &u64) -> Element {
+    let row = *i;
+    cx.use_effect((), move |()| {
+        if row == 0 {
+            EFFECTS_RUN.with(|e| e.set(e.get() + 1));
+        }
+    });
+    let n = cx.use_state(|| 0u32);
+    let _cb = cx.use_callback(|(): &()| {});
+    let m = cx.use_state(|| 0u32);
+    ROW_STATES.with(|r| r.borrow_mut().insert(*i, n));
+    ROW_STATES.with(|r| r.borrow_mut().insert(*i + 1000, m));
+    Text::new(format!("{i}:{}:{}", n.get(), m.get())).into()
+}
+
+fn out_and_back(row: fn(&mut Cx, &u64) -> Element, set: &[u64]) -> String {
+    ROW_STATES.with(|r| r.borrow_mut().clear());
+    let list = VirtualList::new(40, move |i| component(row, i));
+    let mut t = TestApp::new(list.into()).size(10, 4);
+    for key in set {
+        ROW_STATES.with(|r| r.borrow()[key].set(5));
+    }
+    t.frame();
+    for _ in 0..10 {
+        t.scroll(1, 1, true);
+    }
+    assert!(!first(&t).starts_with("0:"), "scrolled away");
+    for _ in 0..10 {
+        t.scroll(1, 1, false);
+    }
+    first(&t).trim_end().to_owned()
+}
+
+#[test]
+fn a_row_with_only_state_keeps_it_out_and_back() {
+    assert_eq!(out_and_back(plain_row, &[0]), "0:5");
+}
+
+#[test]
+fn a_row_with_an_effect_before_its_state_keeps_it() {
+    EFFECTS_RUN.with(|e| e.set(0));
+    assert_eq!(out_and_back(mixed_row, &[0, 1000]), "0:5:5");
+    // Mounted twice, so its effect ran twice.
+    assert_eq!(EFFECTS_RUN.with(std::cell::Cell::get), 2);
+}
