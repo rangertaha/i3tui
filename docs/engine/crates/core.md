@@ -256,8 +256,8 @@ argument in one pair of quotes loses them, `notify "done"` as `label
 | `focus back`, `focus forward` | the jump list, as vim's Ctrl+o and Ctrl+i |
 | `focus predicted` | the pane the model finds likeliest next |
 | `move left\|right\|up\|down` | moves the focused node |
-| `move container to workspace N` | sends it there (`number N` too) |
-| `workspace N` | 1 to 10 (`number N` too) |
+| `move container to workspace N` | sends it there (`number N` too, the number quoted or not) |
+| `workspace N` | 1 to 10 (`number N` too, `number "1"` as i3 writes it) |
 | `workspace back_and_forth\|predicted\|next\|prev\|new` | the one before, the likeliest, round the numbers, the first free |
 | `rename workspace to NAME` | names the workspace showing |
 | `split h\|v` | `horizontal`, `vertical` too |

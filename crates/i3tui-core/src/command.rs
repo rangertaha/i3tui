@@ -512,7 +512,8 @@ fn direction(word: &str) -> Option<Direction> {
 
 fn workspace_number(words: &[&str]) -> Option<u16> {
     match words {
-        ["number", n] | [n] => number_of_workspace(n),
+        // i3's default config quotes its numbers: `set $ws1 "1"`.
+        ["number", n] | [n] => number_of_workspace(unquoted(n)),
         _ => None,
     }
 }
