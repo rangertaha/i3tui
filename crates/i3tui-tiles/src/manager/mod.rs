@@ -4257,6 +4257,17 @@ impl<A: App> Manager<A> {
         let span = crate::trace::span_with("i3tui.act", || format!("{} (pane {id})", act.action));
         let outcome = pane.instance.act(act, &mut ctx);
         drop(span);
+        // A bind marked to enter a mode puts the pane there once done,
+        // unless the component chose a mode itself.
+        if pane.mode == before && !matches!(outcome, Outcome::Ignored) {
+            let enters = keymaps
+                .mode(&before)
+                .and_then(|mode| mode.binds.iter().find(|bind| bind.action == act.action))
+                .and_then(|bind| bind.enters.clone());
+            if let Some(enters) = enters {
+                pane.mode = enters;
+            }
+        }
         if keymaps.mode(&pane.mode).is_none() {
             // A mode the component does not have: back to what it was.
             pane.mode.clone_from(&before);

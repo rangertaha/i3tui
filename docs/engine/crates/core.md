@@ -387,8 +387,10 @@ chords, the action it names, the help, and its `Role`:
 | `Motion` | `Bind::motion(keys, action, help)` | moves, alone or after an operator |
 | `Operator` | `Bind::operator(keys, action, help)` | waits for a motion, then acts on what it covers |
 
-`enters_mode(name)` marks a bind that puts the pane in another mode
-(the leader's panel and the menu list it there); `titled(title)` gives
+`enters_mode(name)` marks a bind that puts the pane in another mode:
+once the component did the action, the pane is in that mode, unless
+the component set a mode itself (the leader's panel and the menu list
+it there); `titled(title)` gives
 it a short title for the menu. The keys are written as `keys_of` reads
 them: words split at spaces, each a chord (`g g`, `Ctrl+d Enter`); one
 word that is a chord is that chord (`Ctrl+d`, `Esc`); else each

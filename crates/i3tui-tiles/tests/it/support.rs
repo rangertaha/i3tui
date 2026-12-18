@@ -355,6 +355,9 @@ impl Components for Registry {
         if name == "still" {
             return Some(Box::new(Still::default()));
         }
+        if name == "marked" {
+            return Some(Box::new(Marked::default()));
+        }
         if let Some(says) = name.strip_prefix("rows") {
             return Some(Box::new(Rows {
                 says: (says == "-saying").then(|| "said".to_owned()),
@@ -379,6 +382,47 @@ impl Components for Registry {
             at: None,
             keys,
         }))
+    }
+}
+
+/// A pane whose `i` is marked to enter INPUT and sets no mode itself;
+/// it draws `marked:` then the text it was handed.
+#[derive(Default)]
+struct Marked {
+    typed: String,
+}
+
+impl Component for Marked {
+    fn title(&self) -> Cow<'_, str> {
+        Cow::Borrowed("Marked")
+    }
+
+    fn render(&mut self, area: Rect, buf: &mut Buffer, _pane: &PaneView<'_>) {
+        buf.set_stringn(
+            area.x,
+            area.y,
+            format!("marked:{}", self.typed),
+            usize::from(area.width),
+            ratatui::style::Style::default(),
+        );
+    }
+
+    fn keymaps(&self) -> Keymaps {
+        Keymaps {
+            component: "marked".to_owned(),
+            modes: vec![
+                ModeMap::new("normal", "NORMAL")
+                    .binds([Bind::act("i", "insert", "take text").enters_mode("input")]),
+                ModeMap::new("input", "INPUT").text(),
+            ],
+        }
+    }
+
+    fn act(&mut self, act: &Act, _pane: &mut PaneCtx<'_>) -> Outcome {
+        if let Some(c) = act.text {
+            self.typed.push(c);
+        }
+        Outcome::Handled
     }
 }
 
