@@ -310,11 +310,15 @@ def paint(grid, r, c0, c1, col, bold=None):
 
 def render(name, title, text):
     global COLS
-    lines = [ln.rstrip() for ln in text.rstrip("\n").split("\n")]
+    raw = text.rstrip("\n").split("\n")
+    lines = [ln.rstrip() for ln in raw]
+    sized = bool(re.search(r"-(xs|sm|md|lg|xl)$", name))
     # A pane is 72 columns, wider when a picture is drawn at a wider breakpoint.
-    widest = max((len(ln) for ln in lines), default=0) + 2
+    # A picture of one breakpoint is measured with its trailing blanks, so a
+    # panel's blank right edge doesn't make it narrower than its width.
+    widest = max((len(ln) for ln in (raw if sized else lines)), default=0) + 2
     # A picture of one breakpoint is exactly as wide as the component.
-    COLS = widest if re.search(r"-(xs|sm|md|lg|xl)$", name) else max(72, widest)
+    COLS = widest if sized else max(72, widest)
     lines = [ln.ljust(COLS)[:COLS] for ln in lines]
     n = len(lines)
     grid = [[Cell(ch) for ch in ln] for ln in lines]

@@ -30,18 +30,18 @@ A floating pane is drawn over the tiled workspace. The tiles under it keep their
 │ ▮ src/              │ │ 1 fn main() {                              │
 │ ▮ crates/           │ │ 2     let app = App::new();                │
 │ ▮ docs/             │ │ 3     app.module(Tiling::default());       │
-│ ▮ Cargo.toml    ┌─ terminal ───────────────────────────┐           │
-│ ▮ README.md     │ ~/imux $ cargo test                  │           │
-│ ▮ build.rs      │ running 12 tests                     │           │
-│ ▮ lib.rs        │ test result: ok                      │           │
-│ ▮ main.rs       │ ~/imux $ ▏                           │           │
-│ ▮ notes.txt     │                                      │           │
-│ ▮ LICENSE       └──────────────────────────────────────┘           │
+│ ▮ Cargo.toml         terminal                                      │
+│ ▮ README.md                                                        │
+│ ▮ build.rs           ~/imux $ cargo test                           │
+│ ▮ lib.rs             running 12 tests                              │
+│ ▮ main.rs            test result: ok                               │
+│ ▮ notes.txt          ~/imux $ ▏                                    │
+│ ▮ LICENSE                                                          │
 │                     │ │                                            │
 └─────────────────────┘ └────────────────────────────────────────────┘
 ```
 
-Here a terminal floats over a `split h` of `files` and `editor`. It has the focus, so its line is green and its name a chip, and its panel is the lighter `tabs` shade. The tiles keep their teal lines, and closing the terminal gives focus back to the pane that had it.
+Here a terminal floats over a `split h` of `files` and `editor`. Everything that floats is a Tron panel, a dark fill with a thin glowing edge and no box lines, so it reads as above the tiles. Its title is the first row. The tiles keep their teal lines, and closing the terminal gives focus back to the pane that had it.
 
 ## Moving
 

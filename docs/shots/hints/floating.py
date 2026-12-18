@@ -1,26 +1,16 @@
+# Hints for the pictures of this page. Floating things are Tron panels.
+SHADE = "#1c2b33"
+DIM = "#33454d"
 PAGE_HINTS = {
     'floating-over-tiles': [
-        ('@25-27', 'fg ' + MUTED, 1),
-        ('@25-27', 'fg ' + MUTED, 2),
-        ('@25-27', 'fg ' + MUTED, 3),
-        ('@25-27', 'fg ' + MUTED, 4),
-        ('@25-27', 'fg ' + MUTED, 5),
-        ('@25-27', 'fg ' + MUTED, 6),
-        ('@25-27', 'fg ' + MUTED, 7),
-        ('@25-27', 'fg ' + MUTED, 8),
-        ('@25-27', 'fg ' + MUTED, 9),
-        ('@20-30', 'chip ' + FOCUSED, 4),
-        ('@19-57', 'chip ' + FIELD, 5),
-        ('@19-57', 'fg ' + TEXT, 5),
-        ('@19-57', 'chip ' + FIELD, 6),
-        ('@19-57', 'fg ' + TEXT, 6),
-        ('@19-57', 'chip ' + FIELD, 7),
-        ('@19-57', 'fg ' + TEXT, 7),
-        ('@19-57', 'chip ' + FIELD, 8),
-        ('@19-57', 'fg ' + TEXT, 8),
-        ('@19-57', 'chip ' + FIELD, 9),
-        ('@19-57', 'fg ' + TEXT, 9),
-        ('@3-8', 'bold ' + MUTED, 0),
-        ('@26-34', 'bold ' + MUTED, 0),
+        ('@3-8', "bold " + MUTED, 0),
+        ('@26-34', "bold " + MUTED, 0),
+        ('@23-31', "bold " + GLOW, 4),
     ],
+}
+PAGE_BOX_HINTS = {
+    'floating-over-tiles': [],
+}
+PAGE_PANEL_HINTS = {
+    'floating-over-tiles': [{"at": (4, 18, 11, 58), "selected": [], "edge": TRON}],
 }

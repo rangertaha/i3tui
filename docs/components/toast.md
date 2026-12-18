@@ -1,18 +1,18 @@
 # Toast
 
-A short notice in a corner that goes away by itself.
+A short notice in a corner that goes away by itself. It's a one line Tron panel, a dark fill with a thin glowing edge in its variant's colour.
 
 ## Example
 
 ![Toast drawn in the i3tui theme](../img/components/toast.svg)
 
 ```text
-                                    ┌────────────────────────────────┐
-                                    │ DONE  Pushed main to origin    │
-                                    └────────────────────────────────┘
-                                    ┌────────────────────────────────┐
-                                    │ WARNING  2 files had conflicts │
-                                    └────────────────────────────────┘
+                                                                      
+                                      DONE  Pushed main to origin     
+                                                                      
+                                                                      
+                                      WARNING  2 files had conflicts  
+                                                                      
 ```
 
 ```rust
@@ -40,34 +40,34 @@ A toast is one line with one coloured word. The word says what kind it is, so it
 
 <!-- svg: toast-variants -->
 ```text
-┌────────────────────────────────────────────┐
-│ NOTE  Press Ctrl+x to dismiss              │
-└────────────────────────────────────────────┘
-┌────────────────────────────────────────────┐
-│ NOTE  Synced 2 minutes ago                 │
-└────────────────────────────────────────────┘
-┌────────────────────────────────────────────┐
-│ DONE  Pushed main to origin                │
-└────────────────────────────────────────────┘
-┌────────────────────────────────────────────┐
-│ ERROR  Push rejected, the remote is ahead  │
-└────────────────────────────────────────────┘
-┌────────────────────────────────────────────┐
-│ WARNING  2 files had conflicts             │
-└────────────────────────────────────────────┘
-┌────────────────────────────────────────────┐
-│ INFO  Fetching in the background           │
-└────────────────────────────────────────────┘
+                                              
+  NOTE  Press Ctrl+x to dismiss               
+                                              
+                                              
+  NOTE  Synced 2 minutes ago                  
+                                              
+                                              
+  DONE  Pushed main to origin                 
+                                              
+                                              
+  ERROR  Push rejected, the remote is ahead   
+                                              
+                                              
+  WARNING  2 files had conflicts              
+                                              
+                                              
+  INFO  Fetching in the background            
+                                              
 ```
 
-With `NO_COLOR` set, the word stays and the border weight carries the rest.
+With `NO_COLOR` set, the word stays.
 
 ## Options
 
 | builder method | type | default | does |
 |---|---|---|---|
 | `Toast::new(s)` | `impl Into<String>` |  | the message |
-| `.variant(v)` | `Variant` | `Info` | colour and glyph |
+| `.variant(v)` | `Variant` | `Info` | colour and word |
 | `.timeout(d)` | `Duration` | `4 s` | how long it stays |
 | `.sticky(b)` | `bool` | `false` | stays until dismissed |
 | `Toasts::corner(c)` | `Corner` | `BottomRight` | where they stack |
@@ -92,9 +92,9 @@ Toasts are at most 40 cells wide, and full width below `Sm`. They stack from the
   examples/           3  2026-12-16…
   build.sh       1.2 KB  2026-12-17…
   Cargo.lock    41.2 KB  2026-12-17…
-┌──────────────────────────────────┐
-│ DONE  Pushed main to origin      │
-└──────────────────────────────────┘
+                                    
+  DONE  Pushed main to origin       
+                                    
 ```
 
 `Sm`, 60 columns: 40 cells wide, in the bottom right corner.
@@ -109,9 +109,9 @@ Toasts are at most 40 cells wide, and full width below `Sm`. They stack from the
   examples/           3  2026-12-16 18:22                   
   build.sh       1.2 KB  2026-12-17 09:31                   
   Cargo.lock    41.2 KB  2026-12-17 10:02                   
-                    ┌──────────────────────────────────────┐
-                    │ DONE  Pushed main to origin          │
-                    └──────────────────────────────────────┘
+                                                            
+                      DONE  Pushed main to origin           
+                                                            
 ```
 
 `Md`, 100 columns: the same width, and a second toast stacks above the first.
@@ -126,12 +126,12 @@ Toasts are at most 40 cells wide, and full width below `Sm`. They stack from the
   examples/           3  2026-12-16 18:22                                                           
   build.sh       1.2 KB  2026-12-17 09:31                                                           
   Cargo.lock    41.2 KB  2026-12-17 10:02                                                           
-                                                            ┌──────────────────────────────────────┐
-                                                            │ DONE  Pushed main to origin          │
-                                                            └──────────────────────────────────────┘
-                                                            ┌──────────────────────────────────────┐
-                                                            │ WARNING  2 files had conflicts       │
-                                                            └──────────────────────────────────────┘
+                                                                                                    
+                                                              DONE  Pushed main to origin           
+                                                                                                    
+                                                                                                    
+                                                              WARNING  2 files had conflicts        
+                                                                                                    
 ```
 
 `Lg`, 140 columns: the cursor is on the last row, so the toast has moved to the top right.
@@ -140,9 +140,9 @@ Toasts are at most 40 cells wide, and full width below `Sm`. They stack from the
 
 <!-- svg: toast-lg -->
 ```text
-                                                                                                    ┌──────────────────────────────────────┐
-                                                                                                    │ DONE  Pushed main to origin          │
-                                                                                                    └──────────────────────────────────────┘
+                                                                                                                                            
+                                                                                                      DONE  Pushed main to origin           
+                                                                                                                                            
 ~/projects/i3tui                                                                                                                            
   crates/            12  2026-12-17 20:14                                                                                                   
   docs/              31  2026-12-17 21:02                                                                                                   
@@ -172,15 +172,15 @@ Tall and narrow: the stack grows upward, and the older ones fold into `+2 more`.
   .gitignore     0.2 KB  2026-11-02…
   target/            -   2026-12-17…
                             +2 more 
-┌──────────────────────────────────┐
-│ DONE  Pushed main to origin      │
-└──────────────────────────────────┘
-┌──────────────────────────────────┐
-│ WARNING  2 files had conflicts   │
-└──────────────────────────────────┘
-┌──────────────────────────────────┐
-│ ERROR  Push rejected, the remot… │
-└──────────────────────────────────┘
+                                    
+  DONE  Pushed main to origin       
+                                    
+                                    
+  WARNING  2 files had conflicts    
+                                    
+                                    
+  ERROR  Push rejected, the remot…  
+                                    
 ```
 
 ## With other components
@@ -197,9 +197,9 @@ A toast can hold a Button. A press on `Retry` closes the toast and runs the acti
   examples/           3  2026-12-16 18:22                                                           
   build.sh       1.2 KB  2026-12-17 09:31                                                           
   Cargo.lock    41.2 KB  2026-12-17 10:02                                                           
-                                            ┌──────────────────────────────────────────────────────┐
-                                            │ ERROR  Push rejected, the remote is ahead     Retry  │
-                                            └──────────────────────────────────────────────────────┘
+                                                                                                    
+                                              ERROR  Push rejected, the remote is ahead     Retry   
+                                                                                                    
 ```
 
 A toast floats above everything, a Modal too. At `Lg`, the modal and the screen behind it are dimmed, the toast isn't.
@@ -210,17 +210,17 @@ A toast floats above everything, a Modal too. At `Lg`, the modal and the screen 
 ```text
 ~/projects/i3tui                                                                                                                            
   crates/        12   2026-12-17 20:14                                                                                                      
-  docs/          31   2026-12-17 21:02  ┌─ Delete 3 files? ────────────────────────────────────────┐                                        
-  examples/       3   2026-12-16 18:22  │                                                          │                                        
-  build.sh    1.2 KB  2026-12-17 09:31  │ They'll go to the trash. You can get them back from      │                                        
-  Cargo.lock 41.2 KB  2026-12-17 10:02  │ there.                                                   │                                        
-  Cargo.toml  1.9 KB  2026-12-17 11:40  │                                                          │                                        
-  README.md   2.1 KB  2026-12-17 12:05  │                                        Cancel    Delete  │                                        
-  LICENSE     1.1 KB  2026-11-02 16:30  └──────────────────────────────────────────────────────────┘                                        
+  docs/          31   2026-12-17 21:02    Delete 3 files?                                                                                   
+  examples/       3   2026-12-16 18:22                                                                                                      
+  build.sh    1.2 KB  2026-12-17 09:31    They'll go to the trash. You can get them back from                                               
+  Cargo.lock 41.2 KB  2026-12-17 10:02    there.                                                                                            
+  Cargo.toml  1.9 KB  2026-12-17 11:40                                                                                                      
+  README.md   2.1 KB  2026-12-17 12:05                                           Cancel    Delete                                           
+  LICENSE     1.1 KB  2026-11-02 16:30                                                                                                      
   deny.toml   0.4 KB  2026-11-02 16:30                                                                                                      
-  target/         -   2026-12-17 21:40                                                              ┌──────────────────────────────────────┐
-  scripts/        6   2026-12-01 09:00                                                              │ DONE  Pushed main to origin          │
-  tests/         14   2026-12-12 15:10                                                              └──────────────────────────────────────┘
+  target/         -   2026-12-17 21:40                                                                                                      
+  scripts/        6   2026-12-01 09:00                                                                DONE  Pushed main to origin           
+  tests/         14   2026-12-12 15:10                                                                                                      
 ```
 
 ## Keys

@@ -7,12 +7,12 @@ A panel that slides over the screen from an edge, for navigation or details you 
 ![Offcanvas drawn in the i3tui theme](../img/components/offcanvas.svg)
 
 ```text
-┌─ Conversations ──────┐ ────────────────────────
-│ ▌ general            │ alice  hi all
-│   random             │ bob    morning
-│   releases           │
-│                      │
-└──────────────────────┘ ────────────────────────
+  Conversations                                  
+    general              alice  hi all           
+    random               bob    morning          
+    releases                                     
+                                                 
+                                                 
 ```
 
 ```rust
@@ -28,7 +28,7 @@ Offcanvas::new(conversations())
 
 ## Variants
 
-It takes no variant. It's drawn over the content with the theme's `bar` ground and a border on its open side.
+It takes no variant. It's a Tron panel drawn over the content, a dark fill with a thin glowing edge, and what's behind it is dimmed. The row you're on glows.
 
 Left is the default, the one above. The other three edges:
 
@@ -40,14 +40,14 @@ Left is the default, the one above. The other three edges:
 ```text
 ┌──────────────────────────────────────────────────────────┐
 │                                                          │
-│alice  hi all                    ┌─ Conversations ──────┐ │
-│bob    morning                   │▌general              │ │
-│alice  ship it?                  │ random               │ │
-│carol  on it                     │ releases             │ │
-│bob    green                     │ design               │ │
-│alice  thanks                    │ ops                  │ │
-│                                 │ support              │ │
-│                                 └──────────────────────┘ │
+│alice  hi all                      Conversations          │
+│bob    morning                     general                │
+│alice  ship it?                    random                 │
+│carol  on it                       releases               │
+│bob    green                       design                 │
+│alice  thanks                      ops                    │
+│                                   support                │
+│                                                          │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
 ```
@@ -60,10 +60,10 @@ Left is the default, the one above. The other three edges:
 ```text
 ┌──────────────────────────────────────────────────────────┐
 │                                                          │
-│ ┌─ Conversations ──────────────────────────────────────┐ │
-│ │▌general   random   releases   design                 │ │
-│ │ ops       support                                    │ │
-│ └──────────────────────────────────────────────────────┘ │
+│   Conversations                                          │
+│   general   random   releases   design                   │
+│   ops       support                                      │
+│                                                          │
 │ alice  hi all                                            │
 │ bob    morning                                           │
 │ alice  ship it?                                          │
@@ -81,10 +81,10 @@ Left is the default, the one above. The other three edges:
 │ bob    morning                                           │
 │ alice  ship it?                                          │
 │                                                          │
-│ ┌─ Conversations ──────────────────────────────────────┐ │
-│ │▌general   random   releases   design                 │ │
-│ │ ops       support                                    │ │
-│ └──────────────────────────────────────────────────────┘ │
+│   Conversations                                          │
+│   general   random   releases   design                   │
+│   ops       support                                      │
+│                                                          │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -114,14 +114,14 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 
 <!-- svg: offcanvas-xs -->
 ```text
-┌─ Conversations ──────────────────┐
-│▌general                          │
-│ random                           │
-│ releases                         │
-│ design                           │
-│ ops                              │
-│ support                          │
-└──────────────────────────────────┘
+  Conversations                     
+  general                           
+  random                            
+  releases                          
+  design                            
+  ops                               
+  support                           
+                                    
 ```
 
 `Sm`, 60 columns: the panel keeps its width and the dimmed content shows beside it. A click there closes it.
@@ -132,14 +132,14 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 ```text
 ┌──────────────────────────────────────────────────────────┐
 │                                                          │
-│ ┌─ Conversations ──────┐ alice  hi all                   │
-│ │▌general              │ bob    morning                  │
-│ │ random               │ alice  ship it?                 │
-│ │ releases             │ carol  on it                    │
-│ │ design               │ bob    green                    │
-│ │ ops                  │ alice  thanks                   │
-│ │ support              │                                 │
-│ └──────────────────────┘                                 │
+│   Conversations          alice  hi all                   │
+│   general                bob    morning                  │
+│   random                 alice  ship it?                 │
+│   releases               carol  on it                    │
+│   design                 bob    green                    │
+│   ops                    alice  thanks                   │
+│   support                                                │
+│                                                          │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
 ```
@@ -152,15 +152,15 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                  │
-│ ┌─ Conversations ────────────┐ alice  hi all                                                     │
-│ │▌general                    │ bob    morning                                                    │
-│ │ random                     │ alice  ship it?                                                   │
-│ │ releases                   │ carol  on it                                                      │
-│ │ design                     │ bob    green                                                      │
-│ │ ops                        │ alice  thanks                                                     │
-│ │                            │                                                                   │
-│ │ jk ⏎ Esc                   │                                                                   │
-│ └────────────────────────────┘                                                                   │
+│   Conversations                alice  hi all                                                     │
+│   general                      bob    morning                                                    │
+│   random                       alice  ship it?                                                   │
+│   releases                     carol  on it                                                      │
+│   design                       bob    green                                                      │
+│   ops                          alice  thanks                                                     │
+│                                                                                                  │
+│   jk ⏎ Esc                                                                                       │
+│                                                                                                  │
 │                                                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -173,15 +173,15 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                                                          │
-│ ┌─ Conversations ────────────┐ 12:01 alice  hi all                                                                                       │
-│ │▌general                    │ 12:02 bob    morning                                                                                      │
-│ │ random                     │ 12:04 alice  ship it?                                                                                     │
-│ │ releases                   │ 12:05 carol  on it, rebasing                                                                              │
-│ │ design                     │ 12:09 bob    green                                                                                        │
-│ │ ops                        │ 12:10 alice  thanks                                                                                       │
-│ │                            │                                                                                                           │
-│ │ jk ⏎ Esc                   │                                                                                                           │
-│ └────────────────────────────┘                                                                                                           │
+│   Conversations                12:01 alice  hi all                                                                                       │
+│   general                      12:02 bob    morning                                                                                      │
+│   random                       12:04 alice  ship it?                                                                                     │
+│   releases                     12:05 carol  on it, rebasing                                                                              │
+│   design                       12:09 bob    green                                                                                        │
+│   ops                          12:10 alice  thanks                                                                                       │
+│                                                                                                                                          │
+│   jk ⏎ Esc                                                                                                                               │
+│                                                                                                                                          │
 │                                                                                                                                          │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -196,14 +196,14 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 ```text
 ┌──────────────────────────────────────────────────────────┐
 │ chat   Inbox   Mentions                           ≡ menu │
-│┌─ Conversations ──────┐┌─ general ──────────────────────┐│
-││▌general         U:12 ││ alice  hi all                  ││
-││ random               ││ bob    morning                 ││
-││ releases         U:3 ││ alice  ship it?                ││
-││ design               ││ carol  on it                   ││
-││ ops              U:1 ││                                ││
-│└──────────────────────┘│                                ││
-└────────────────────────└────────────────────────────────┘┘
+│  Conversations                                           │
+│  general         U:12    alice  hi all                   │
+│  random                  bob    morning                  │
+│  releases         U:3    alice  ship it?                 │
+│  design                  carol  on it                    │
+│  ops              U:1    bob    green                    │
+│                          alice  thanks                   │
+└──────────────────────────────────────────────────────────┘
 ```
 
 `Md`: a settings panel on the right over a file list. The panel holds a Select, two Checks and two Buttons as a Form would, and focus stays inside it until it closes. The list behind it is dimmed.
@@ -214,18 +214,18 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ files   Browse   Search                                                               ⚙ settings │
-│┌─ i3tui ────────────────────────────────────────────────┐                                        │
-││ NAME                              SIZE                ┌─ Settings ───────────────────────────┐  │
-││ Cargo.toml                      1.2 KB                │ Theme                                │  │
-││ README.md                       2.1 KB                │ ┌──────────────────────────────────┐ │  │
-││ src/                                 -                │ │ bootstrap-dark                  ▾│ │  │
-││ docs/                                -                │ └──────────────────────────────────┘ │  │
-││ tests/                               -                │                                      │  │
-││ target/                              -                │ [x] Show hidden files                │  │
-││                                                       │ [ ] Confirm before delete            │  │
-││                                                       │                                      │  │
-│└───────────────────────────────────────────────────────│               Cancel     Save        │  │
-│                                                        └──────────────────────────────────────┘  │
+│┌─ i3tui ────────────────────────────────────────────────  Settings                               ┐
+││ NAME                                 SIZE                                                       │
+││ Cargo.toml                           1.2 KB              Theme                                  │
+││ README.md                            2.1 KB              ┌─────────────────────────────────┐    │
+││ src/                                      -              │ bootstrap-dark                ▾ │    │
+││ docs/                                     -              └─────────────────────────────────┘    │
+││ tests/                                    -                                                     │
+││ target/                                   -              [x] Show hidden files                  │
+││                                                          [ ] Confirm before delete              │
+││                                                                                                 │
+││                                                                                Cancel   Save    │
+│└────────────────────────────────────────────────────────                                         ┘
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -235,21 +235,21 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 
 <!-- svg: offcanvas-with-list-group-tall-xs -->
 ```text
-┌─ Conversations ──────────────────┐
-│▌general                     U:12 │
-│ random                           │
-│ releases                     U:3 │
-│ design                           │
-│ ops                          U:1 │
-│ support                          │
-│ books                            │
-│ music                        U:7 │
-│ jobs                             │
-│ team                         U:2 │
-│ lunch                            │
-│                                  │
-│              Close               │
-└──────────────────────────────────┘
+  Conversations                     
+  general                     U:12  
+  random                            
+  releases                     U:3  
+  design                            
+  ops                          U:1  
+  support                           
+  books                             
+  music                        U:7  
+  jobs                              
+  team                         U:2  
+  lunch                             
+                                    
+               Close                
+                                    
 ```
 
 ## Keys

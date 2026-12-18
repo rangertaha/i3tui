@@ -1,19 +1,19 @@
 # Modal
 
-A dialog over the screen that asks something and waits for an answer.
+A dialog over the screen that asks something and waits for an answer. It's a Tron panel: a dark fill with a thin glowing edge and no box lines, its title on the first row.
 
 ## Example
 
 ![Modal drawn in the i3tui theme](../img/components/modal.svg)
 
 ```text
-        ┌─ Delete 3 files? ───────────────────────┐
-        │                                         │
-        │ They'll go to the trash. You can get    │
-        │ them back from there.                   │
-        │                                         │
-        │                    Cancel      Delete   │
-        └─────────────────────────────────────────┘
+          Delete 3 files?                          
+                                                   
+          They'll go to the trash. You can get     
+          them back from there.                    
+                                                   
+                             Cancel      Delete    
+                                                   
 ```
 
 ```rust
@@ -27,7 +27,7 @@ Modal::new("They'll go to the trash. You can get them back from there.")
 ```
 
 ## Variants
-The variant colours the modal's border and its last button, the one that answers yes. Every variant also has words in its title and its buttons, so it reads the same with no colour.
+The variant colours the panel's glowing edge and its last button, the one that answers yes. Every variant also has words in its title and its buttons, so it reads the same with no colour.
 
 | variant | use it for |
 |---|---|
@@ -44,28 +44,28 @@ The variant colours the modal's border and its last button, the one that answers
 
 <!-- svg: modal-variants -->
 ```text
-┌─ Update available ─────────────────────────┐
-│ Version 0.5 is out.                        │
-│                           Later    Update  │
-└────────────────────────────────────────────┘
-
-┌─ Unsaved changes ──────────────────────────┐
-│ Leave without saving?                      │
-│                             Stay    Leave  │
-└────────────────────────────────────────────┘
-
-┌─ Delete 3 files? ──────────────────────────┐
-│ They'll go to the trash.                   │
-│                          Cancel    Delete  │
-└────────────────────────────────────────────┘
-
-┌─ Backup finished ──────────────────────────┐
-│ 42 files, 1.2 GB.                          │
-│                                      Done  │
-└────────────────────────────────────────────┘
+  Update available                            
+  Version 0.5 is out.                         
+                            Later    Update   
+                                              
+                                              
+  Unsaved changes                             
+  Leave without saving?                       
+                              Stay    Leave   
+                                              
+                                              
+  Delete 3 files?                             
+  They'll go to the trash.                    
+                           Cancel    Delete   
+                                              
+                                              
+  Backup finished                             
+  42 files, 1.2 GB.                           
+                                       Done   
+                                              
 ```
 
-With `NO_COLOR` set, the border weight carries the rest.
+With `NO_COLOR` set, the title and the button words carry the rest.
 
 ## Options
 
@@ -91,13 +91,13 @@ A modal floats over the screen, it isn't tiled with the rest. Grab its title or 
   crates/        12   2026-12-17 20:14                                          
   docs/          31   2026-12-17 21:02                                          
   examples/       3   2026-12-16 18:22                                          
-  build.sh    1.2 KB  2026-12-17 0┌─ Delete 3 files? ──────────────────────┐    
-  Cargo.lock 41.2 KB  2026-12-17 1│                                        │    
-  Cargo.toml  1.9 KB  2026-12-17 1│ They'll go to the trash. You can get   │    
-  README.md   2.1 KB  2026-12-17 1│ them back from there.                  │    
-  rust-toolchain.toml 2026-12-10 0│                                        │    
-                                  │                   Cancel     Delete    │    
-                                  └────────────────────────────────────────┘    
+  build.sh    1.2 KB  2026-12-17 0  Delete 3 files?                             
+  Cargo.lock 41.2 KB  2026-12-17 1                                              
+  Cargo.toml  1.9 KB  2026-12-17 1  They'll go to the trash. You can get        
+  README.md   2.1 KB  2026-12-17 1  them back from there.                       
+  rust-toolchain.toml 2026-12-10 0                                              
+                                                      Cancel     Delete         
+                                                                                
                                                                                 
 ```
 
@@ -114,14 +114,14 @@ It opens centred and is capped at the screen minus 2 cells each side. It has thr
 ```text
 ~/projects/i3tui                    
   crates/        12   2026-12-17 20:
-┌─ Delete 3 files? ────────────────┐
-│                                  │
-│ They'll go to the trash. You can │
-│ get them back from there.        │
-│                                  │
-│  Delete                          │
-│  Cancel                          │
-└──────────────────────────────────┘
+  Delete 3 files?                   
+                                    
+  They'll go to the trash. You can  
+  get them back from there.         
+                                    
+   Delete                           
+   Cancel                           
+                                    
   target/         -   2026-12-17 21:
   scripts/        6   2026-12-01 09:
 ```
@@ -134,13 +134,13 @@ It opens centred and is capped at the screen minus 2 cells each side. It has thr
 ```text
 ~/projects/i3tui                                            
   crates/        12   2026-12-17 20:14                      
-  docs/   ┌─ Delete 3 files? ────────────────────┐          
-  examples│                                      │          
-  build.sh│ They'll go to the trash. You can get │          
-  Cargo.lo│ them back from there.                │          
-  Cargo.to│                                      │          
-  README.m│                    Cancel    Delete  │          
-  LICENSE └──────────────────────────────────────┘          
+  docs/     Delete 3 files?                                 
+  examples                                                  
+  build.sh  They'll go to the trash. You can get            
+  Cargo.lo  them back from there.                           
+  Cargo.to                                                  
+  README.m                     Cancel    Delete             
+  LICENSE                                                   
   deny.toml   0.4 KB  2026-11-02 16:30                      
   target/         -   2026-12-17 21:40                      
 ```
@@ -153,13 +153,13 @@ It opens centred and is capped at the screen minus 2 cells each side. It has thr
 ```text
 ~/projects/i3tui                                                                                    
   crates/        12   2026-12-17 20:14                                                              
-  docs/          31 ┌─ Delete 3 files? ────────────────────────────────────────┐                    
-  examples/       3 │                                                          │                    
-  build.sh    1.2 KB│ They'll go to the trash. You can get them back from      │                    
-  Cargo.lock 41.2 KB│ there.                                                   │                    
-  Cargo.toml  1.9 KB│                                                          │                    
-  README.md   2.1 KB│                                        Cancel    Delete  │                    
-  LICENSE     1.1 KB└──────────────────────────────────────────────────────────┘                    
+  docs/          31   Delete 3 files?                                                               
+  examples/       3                                                                                 
+  build.sh    1.2 KB  They'll go to the trash. You can get them back from                           
+  Cargo.lock 41.2 KB  there.                                                                        
+  Cargo.toml  1.9 KB                                                                                
+  README.md   2.1 KB                                         Cancel    Delete                       
+  LICENSE     1.1 KB                                                                                
   deny.toml   0.4 KB  2026-11-02 16:30                                                              
   target/         -   2026-12-17 21:40                                                              
 ```
@@ -172,12 +172,12 @@ It opens centred and is capped at the screen minus 2 cells each side. It has thr
 ```text
 ~/projects/i3tui                                                                                                                            
   crates/        12   2026-12-17 20:14                                                                                                      
-  docs/          31   202┌─ Delete 3 files? ──────────────────────────────────────────────────────────────────────┐                         
-  examples/       3   202│                                                                                        │                         
-  build.sh    1.2 KB  202│ They'll go to the trash. You can get them back from there.                             │                         
-  Cargo.lock 41.2 KB  202│                                                                                        │                         
-  Cargo.toml  1.9 KB  202│                                                                      Cancel    Delete  │                         
-  README.md   2.1 KB  202└────────────────────────────────────────────────────────────────────────────────────────┘                         
+  docs/          31   202  Delete 3 files?                                                                                                  
+  examples/       3   202                                                                                                                   
+  build.sh    1.2 KB  202  They'll go to the trash. You can get them back from there.                                                       
+  Cargo.lock 41.2 KB  202                                                                                                                   
+  Cargo.toml  1.9 KB  202                                                                       Cancel    Delete                            
+  README.md   2.1 KB  202                                                                                                                   
   LICENSE     1.1 KB  2026-11-02 16:30                                                                                                      
   deny.toml   0.4 KB  2026-11-02 16:30                                                                                                      
 ```
@@ -192,16 +192,16 @@ A Form inside a Modal, at `Md`: an Input, a Select and a Check, and the buttons 
 ```text
 ~/projects/i3tui                                                                                    
   crates/        12   2026-12-17 20:14                                                              
-  docs/          31   2┌─ New server ───────────────────────────────────────┐                       
-  examples/       3   2│                                                    │                       
-  build.sh    1.2 KB  2│ Name    ┌────────────────────────────────┐         │                       
-  Cargo.lock 41.2 KB  2│         │ db-primary                     │         │                       
-  Cargo.toml  1.9 KB  2│         └────────────────────────────────┘         │                       
-  README.md   2.1 KB  2│ Region  eu-west-1                               ▾  │                       
-  LICENSE     1.1 KB  2│ [x] Back up every night                            │                       
-  deny.toml   0.4 KB  2│                                                    │                       
-  target/         -   2│                                  Cancel    Create  │                       
-  scripts/        6   2└────────────────────────────────────────────────────┘                       
+  docs/          31   2  New server                                                                 
+  examples/       3   2                                                                             
+  build.sh    1.2 KB  2  Name    ┌────────────────────────────────┐                                 
+  Cargo.lock 41.2 KB  2          │ db-primary                     │                                 
+  Cargo.toml  1.9 KB  2          └────────────────────────────────┘                                 
+  README.md   2.1 KB  2  Region  eu-west-1                               ▾                          
+  LICENSE     1.1 KB  2  [x] Back up every night                                                    
+  deny.toml   0.4 KB  2                                                                             
+  target/         -   2                                   Cancel    Create                          
+  scripts/        6   2                                                                             
   tests/         14   2026-12-12 15:10                                                              
   benches/        2   2026-12-03 18:45                                                              
 ```
@@ -214,13 +214,13 @@ A Progress bar and a Spinner, at `Sm`. There's one button, Cancel.
 ```text
 ~/projects/i3tui                                            
   crates/        12   2026-12-17 20:14                      
-  docs/ ┌─ Uploading ──────────────────────────────┐        
-  exampl│                                          │        
-  build.│ ⠋ 3 of 5 files                           │        
-  Cargo.│ 64 %                        12.8 / 20 MB │        
-  Cargo.│                                          │        
-  README│                                  Cancel  │        
-  LICENS└──────────────────────────────────────────┘        
+  docs/   Uploading                                         
+  exampl                                                    
+  build.  ⠋ 3 of 5 files                                    
+  Cargo.  64 %                        12.8 / 20 MB          
+  Cargo.                                                    
+  README                                   Cancel           
+  LICENS                                                    
   deny.toml   0.4 KB  2026-11-02 16:30                      
   target/         -   2026-12-17 21:40                      
 ```
@@ -233,16 +233,16 @@ At `Xs`, an Alert in the body and an Input under it, the buttons stacked.
 ```text
 ~/projects/i3tui                    
   crates/        12   2026-12-17 20:
-┌─ Rename ─────────────────────────┐
-│                                  │
-│ ┃ ERROR  Name already taken      │
-│ ┌──────────────────────────────┐ │
-│ │ build.sh                     │ │
-│ └──────────────────────────────┘ │
-│                                  │
-│ Rename                           │
-│ Cancel                           │
-└──────────────────────────────────┘
+  Rename                            
+                                    
+  ┃ ERROR  Name already taken       
+  ┌──────────────────────────────┐  
+  │ build.sh                     │  
+  └──────────────────────────────┘  
+                                    
+  Rename                            
+  Cancel                            
+                                    
   tests/         14   2026-12-12 15:
   benches/        2   2026-12-03 18:
 ```
