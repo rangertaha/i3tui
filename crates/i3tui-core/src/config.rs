@@ -3316,15 +3316,17 @@ fn leader_key(word: &str) -> Result<Key, String> {
             "a leader key is a plain key, or one with Shift, not {word}"
         ));
     }
+    // Shift with a digit or a sign is the character it makes, as a
+    // terminal sends it ([`Chord::as_sent`]).
+    let chord = chord.as_sent();
     // Shift with a letter is the upper-case letter; with anything else
-    // it is no leader key (a digit or a sign arrives as the character it
-    // makes, which is written; Shift+Tab, Shift+Up are not Tab, Up).
+    // it is no leader key (Shift+Tab, Shift+Up are not Tab, Up).
     match chord.key {
         Key::Char(c) if chord.shift && c.is_alphabetic() => {
             Ok(Key::Char(c.to_uppercase().next().unwrap_or(c)))
         }
         _ if chord.shift => Err(format!(
-            "a leader key with Shift is a letter, not {word}: write the character a digit or sign makes"
+            "a leader key with Shift is a letter, a digit or a sign, not {word}"
         )),
         key => Ok(key),
     }
@@ -3687,13 +3689,17 @@ mod tests {
         );
         assert!(!config.leader.contains_key(&Key::Char('x')));
         assert!(Config::parse("leader Ctrl+w kill\n").is_err());
-        for written in ["Shift+comma", "Shift+slash", "Shift+1"] {
+        // Shift with a digit or symbol is the character it makes.
+        for (written, key) in [("Shift+comma", '<'), ("Shift+slash", '?'), ("Shift+1", '!')] {
+            let Ok(config) = Config::parse(&format!("leader {written} kill\n")) else {
+                panic!("{written} reads");
+            };
             assert!(
-                Config::parse(&format!("leader {written} kill\n")).is_err(),
-                "{written} arrives as another character"
+                config.leader.contains_key(&Key::Char(key)),
+                "{written} is {key}"
             );
         }
-        for written in ["Shift+comma", "Shift+Tab", "Shift+Up", "Shift+F1"] {
+        for written in ["Shift+Tab", "Shift+Up", "Shift+F1"] {
             let said = Config::parse(&format!("leader {written} kill\n"))
                 .err()
                 .map(|err| format!("{err:?}"));
