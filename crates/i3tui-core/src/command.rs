@@ -289,9 +289,11 @@ pub enum Command {
     /// `split h|v` (`horizontal`, `vertical`): where the next pane opens,
     /// beside the focused one or below it.
     Split(Layout),
-    /// `layout default|toggle split|splith|splitv|stacking|cards|carousel`,
+    /// `layout default|toggle split|splith|splitv|stacked|cards|carousel`,
     /// `layout tabbed [top|left|bottom|right]`: the focused container's
-    /// layout, its tabs on the side named.
+    /// layout, its tabs on the side named. `stacking`, i3's name, works too.
+    /// `cards` is a deck, one child open with the titles of those before it
+    /// above and of those after it below.
     Layout(LayoutArg),
     /// `kill`: closes the focused node.
     Kill,
@@ -321,8 +323,8 @@ pub enum Command {
     /// was typed, a `$mod` key too (as vim's Ctrl+v takes the next key
     /// verbatim).
     Pass,
-    /// `open [COMPONENT]` (`term`, `terminal`: a terminal): a new pane, of
-    /// the default component when none is named.
+    /// `open [COMPONENT]` (`term`, `terminal`): a new pane, of the default
+    /// component when none is named; `term` and `terminal` open a terminal.
     Open(Option<String>),
     /// `collapse`: folds the focused pane's split into tabs.
     Collapse,
@@ -1034,7 +1036,7 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["layout", "tabbed", "v" | "left"] => Command::Layout(LayoutArg::Set(Layout::TabbedV)),
         ["layout", "tabbed", "bottom"] => Command::Layout(LayoutArg::Set(Layout::TabbedB)),
         ["layout", "tabbed", "right"] => Command::Layout(LayoutArg::Set(Layout::TabbedR)),
-        ["layout", "stacking"] => Command::Layout(LayoutArg::Set(Layout::Stacking)),
+        ["layout", "stacked" | "stacking"] => Command::Layout(LayoutArg::Set(Layout::Stacking)),
         ["layout", "cards"] => Command::Layout(LayoutArg::Set(Layout::Cards)),
         ["layout", "carousel"] => Command::Layout(LayoutArg::Set(Layout::Carousel)),
         ["kill"] => Command::Kill,

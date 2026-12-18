@@ -110,6 +110,8 @@ It takes no variant. Up and down use the table's colours from the theme, and `.c
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings, like to the bottom of the screen |
 | `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 It's one row at every size, and what changes is what an item says. The edges fade at all of them.
@@ -258,7 +260,7 @@ Pointing at the tape pauses it, and the item under the pointer is lit. A click o
 
 ## Events
 
-Events go up the tree and to the bus, and only get built when something listens ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)).
+Events go up the tree and to the bus, and only get built when something listens ([Events](../kernel/events-and-focus.md#only-when-something-listens)).
 
 | event | carries | when |
 |---|---|---|

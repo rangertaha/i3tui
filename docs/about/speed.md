@@ -35,7 +35,7 @@ Measured in a release build on CI hardware, a 220×60 screen with 300 containers
 - Modules load only if the app adds them.
 - A container whose props haven't changed isn't rendered again, and a container that reads only part of a context renders again only when that part changes ([Context](../kernel/context.md#reading-part-of-it)).
 - Hidden containers do nothing: a background tab, a workspace you aren't on, a collapsed panel or anything `hidden_below` the breakpoint isn't rendered, laid out or drawn ([Visibility](../layout/visibility.md)).
-- An event nobody listens for isn't built, and fast events like `CursorMoved` are kept to the last one per frame ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)).
+- An event nobody listens for isn't built, and fast events like `CursorMoved` are kept to the last one per frame ([Events](../kernel/events-and-focus.md#only-when-something-listens)).
 - Streams are applied once a frame, and a producer faster than the screen is held back instead of filling memory ([Large data](../kernel/large-data.md#streams)).
 - Languages for syntax colours, Rune scripts and modules load the first time they're used, from files compiled ahead of time, and stay cached.
 - What's sent to the terminal is the least that does the job: colours and styles that are already set aren't sent again, and runs of the same cell use the terminal's repeat and erase sequences where it has them. On a slow link, bytes are the frame time.

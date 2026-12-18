@@ -101,6 +101,6 @@ for_window [title="logs"] hide below sm
 ## Rules
 
 - The tree you built is kept. An override changes how it's shown, so resizing back restores it.
-- Changing a layout by hand (`layout stacking`) changes what's showing at the current breakpoint: the override if one applies, otherwise the base layout.
+- Changing a layout by hand (`layout stacked`) changes what's showing at the current breakpoint: the override if one applies, otherwise the base layout.
 - Overrides are saved with the session.
 - Focus on a pane that gets hidden goes to its nearest visible sibling, and comes back.
