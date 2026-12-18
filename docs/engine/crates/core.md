@@ -546,7 +546,25 @@ does not read is listed in `skipped`, its number and why, and left out,
 and the rest is read. A config of bad lines alone is the defaults
 (`lines_read` is 0).
 
-![A Config is read in layers: modes.config, default.config, yours, the os blocks, lines added at run time](../diagrams/crate-i3tui-core-layers.svg)
+![A Config is read in layers: modes.config, default.config, yours with its system's os blocks in place, the setting lines kept, lines added at run time](../diagrams/crate-i3tui-core-layers.svg)
+
+A `Config` keeps the texts it was read from, in the order given, and
+each change (`extend`, `extend_skipping`, `extend_lines`, `with_setting`)
+reads them all again from `Config::empty()`. The texts a person wrote
+are read first, then their `setting` lines again, then the lines given
+at run time, so a key bound or a setting set while you work wins over
+every text, however many are read after it. An `os NAME {` block for the
+system the config ends up on is read where it is, as its lines written
+plainly there; another system's block is read only to say a line in it
+that does not read. Each text starts afresh, as it would read alone:
+its variables, the keys a `set $mod` in it leaves as they are, and a
+key said to be bound twice are its own, and a block of its system is
+part of it. A key a block binds over a line before it is what the block
+is for, so it is not said to be bound twice. Alt keys fold into `$mod`
+once, after every line. Two configs that read the same compare equal,
+however they came to. Reading the texts again is kept short: what they
+read to is kept for each system, and a change after them reads on from
+there.
 
 | constant or method | is |
 |---|---|
@@ -561,8 +579,8 @@ and the rest is read. A config of bad lines alone is the defaults
 | `extend(&mut self, text)` | `text` read over this config, a `#` comment after a line taken off |
 | `extend_skipping(&mut self, text)` | as `extend`, a line that does not read listed and left out |
 | `issues()` | every line of the last text not used as written, by number, each with why: `skipped`, `ignored` and `doubled` together |
-| `extend_lines(text)`, `extend_lines_for(what, text)` | lines made of commands (keys bound at run time, a script's), read as they are, after the `os` blocks; `_for` keeps one text per `what` |
-| `with_setting(name, value)` | this config with one setting changed, as `:set` does, read after the `os` blocks so the value set is the one in use; a value ending in `\` is refused, as the line kept in the config file would join the next, and one naming a variable the config sets (`$name`), as the config file would put its value there; any other `$` is kept as written |
+| `extend_lines(text)`, `extend_lines_for(what, text)` | lines made of commands (keys bound at run time, a script's), read as they are, after every text; `_for` keeps one text per `what` |
+| `with_setting(name, value)` | this config with one setting changed, as `:set` does, read after every text and its `os` blocks so the value set is the one in use, as the `setting` line kept for it reads; a value ending in `\` is refused, as the line kept in the config file would join the next, and one naming a variable the config sets (`$name`), as the config file would put its value there; any other `$` is kept as written |
 | `settings()` | the settings `:set` changes, each a `Setting` (`name`, `value`, `choices`) |
 | `binding(mode, chord)`, `mode_binding(mode, chord)` | what a key runs in a mode (`mode_binding` falls back to the `$mod` layer) |
 | `sequence(mode, keys)` | whether a longer sequence goes on from `keys`, and what `keys` runs |
@@ -615,8 +633,8 @@ The lines a config reads:
 | `bar {` `colors {` … `}` `}` | reads and does nothing, its lines too: the theme colours the bar |
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
-| `os nix\|win\|mac {` … `}` | lines for one system, read after the rest |
-| `setting NAME VALUE` | a setting as `:set` hands it to the host to keep: read after the `os` blocks, so a kept setting wins over a block's; `setting os …` is read in place, as it says which blocks are read |
+| `os nix\|win\|mac {` … `}` | lines for one system, read in their place as if written there; the system is the one the config ends up on (`os`), set outside the blocks |
+| `setting NAME VALUE` | a setting as `:set` hands it to the host to keep: read again after every text and its `os` blocks, so a kept setting wins over a block's; `setting os …` is read in place, as it says which blocks are read |
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
 | `focus_wrapping workspace`, `focus_wrapping force` | i3's: both wrap, a terminal has one screen |
@@ -626,7 +644,8 @@ The lines a config reads:
 Every line above that reads and does nothing is listed in `ignored`, its line's number and why, so none is
 dropped unsaid. It holds the last text read's, its system's `os` blocks'
 lines too. A setting changed with `with_setting` or a line added with
-`extend_lines` keeps the lists as the config file left them. The tiling
+`extend_lines` keeps the lists as the config file left them, read for
+the system the config is on. The tiling
 module's manager says them in one notice when a config comes in, and
 `config issues` lists them.
 
@@ -704,7 +723,7 @@ The parts of `Config` the settings fill are public fields with public
 types: `ModKey`, `ModeOptions`, `Leader` (`Run(command)` or
 `Group(name, keys)`), `BarPosition`, `Map`, `TimerConfig`,
 `StatusLine` and `Segment`, `Bars`, `Lines`, `FocusLines`, `Glyphs`,
-`Os`, `OsBlock`, `ChannelDef`. `opens_a_block(line)` and
+`Os`, `ChannelDef`. `opens_a_block(line)` and
 `closes_block(line)` tell a writer of a config's text where its top
 level is. `host_words` lets a host keep lines of its own: a top-level
 line starting with one of them is put in `host_lines` for the host to

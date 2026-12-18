@@ -712,7 +712,9 @@ pub struct Config {
     pub passthrough: Vec<(String, Vec<Chord>)>,
     /// What the last text read binds twice in one mode, the later line
     /// winning: `line 12: $mod+h in COMMAND, bound on line 4 too`. Said
-    /// when a config is read, and by `keys --conflicts`.
+    /// when a config is read, and by `keys --conflicts`. An os block's
+    /// keys are its own: one it binds over a line before it is what it
+    /// is for, and not said.
     pub doubled: Vec<String>,
     /// The lines of the last text read that read and do nothing, each
     /// its line's number and why: i3's `exec` and `exec_always` (a
@@ -727,41 +729,123 @@ pub struct Config {
     /// How many lines of the last text read were taken: a config of bad
     /// lines alone reads none, and is the defaults.
     pub lines_read: usize,
-    /// The `os NAME { ... }` blocks read: those of [`Self::os`] read
-    /// after all the rest, so their keys win over the others'.
-    pub os_blocks: Vec<OsBlock>,
-    /// The texts read with [`Self::extend_lines`] (keys bound by a call
-    /// or `:bind`, a script's lines), the host's own lines taken out:
-    /// read after the os blocks, so theirs win over a block's, and again
-    /// each time the blocks are. Each with what it is for when it is
-    /// read with [`Self::extend_lines_for`] (a key of a mode): a later
-    /// text for the same takes its place, so binding one key again and
-    /// again keeps one line, not every one.
-    pub added: Vec<(Option<String>, String)>,
-    /// This config as it was before its system's blocks and the lines
-    /// added were read over it: what another text, or another `os`, is
-    /// read over, so a block of a system no longer this one leaves
-    /// nothing behind.
-    #[doc(hidden)]
-    pub before_os: Option<Box<Config>>,
-    /// Loaded with [`Self::load`]: its os blocks are read again the same
-    /// way, a line that does not read left out, when another text or
-    /// another `os` is read over it.
-    #[doc(hidden)]
-    pub skipping: bool,
     /// The variables its texts set (`set $name value`), by name: a value
     /// kept with `:set` that names one would read back as its value.
     #[doc(hidden)]
     pub variables: std::collections::BTreeSet<String>,
+    /// The texts it was read from, in order: each change reads them all
+    /// again ([`Self::extend`]). Public for `..Config::default()`.
+    #[doc(hidden)]
+    pub sources: Sources,
     /// Where the text being read is: empty once it is read.
     #[doc(hidden)]
     pub reading: Reading,
 }
 
+/// How a text a config is read from was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum How {
+    /// Written by a person, a line that does not read refusing the text
+    /// ([`Config::extend`]).
+    Parse,
+    /// Written by a person, a line that does not read listed and left out
+    /// ([`Config::extend_skipping`]).
+    Load,
+    /// Lines made of commands, given at run time
+    /// ([`Config::extend_lines`]): read as they are, after every text.
+    Lines,
+}
+
+/// A text a config is read from, kept to read it again.
+#[derive(Debug, Clone)]
+struct Source {
+    text: std::sync::Arc<str>,
+    how: How,
+    /// What lines given at run time are for (`set hints`, `default
+    /// $mod+u`): a later text for the same takes their place.
+    what: Option<String>,
+    /// The lines the host took as its own when the text was given, by
+    /// index from 0: left out when it is read again, as they are taken
+    /// once.
+    host: Vec<usize>,
+    /// The config file it is, with what it includes: a line it does not
+    /// use is named by its own file and line.
+    file: Option<std::sync::Arc<(std::path::PathBuf, crate::include::Expanded)>>,
+}
+
+impl Source {
+    fn new(text: &str, how: How, what: Option<&str>) -> Self {
+        Self {
+            text: text.into(),
+            how,
+            what: what.map(str::to_owned),
+            host: Vec::new(),
+            file: None,
+        }
+    }
+}
+
+/// A config's texts, in the order given, and what they read to. Two
+/// configs that read the same compare equal however they came to, so
+/// these are no part of it.
+#[doc(hidden)]
+#[derive(Clone, Default)]
+pub struct Sources {
+    list: Vec<Source>,
+    /// Its texts read, for each system they were read for.
+    read: Vec<std::sync::Arc<TextsRead>>,
+}
+
+impl PartialEq for Sources {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Sources {}
+
+impl fmt::Debug for Sources {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(&self.list).finish()
+    }
+}
+
+/// The lines of the last text read not used: [`Config::skipped`],
+/// [`Config::ignored`], [`Config::doubled`] and [`Config::lines_read`].
+type Issues = (
+    Vec<(usize, String)>,
+    Vec<(usize, String)>,
+    Vec<String>,
+    usize,
+);
+
+/// A config read from its sources, where the host's lines of the last
+/// one are, and its texts read.
+type Built = (Config, Vec<usize>, Vec<std::sync::Arc<TextsRead>>);
+
+/// A config's texts read, for a system and with the host's words: a
+/// change after them (a line given at run time, another text) reads on
+/// from here instead of reading them again. It is what reading them
+/// again would give.
+struct TextsRead {
+    system: Os,
+    host_words: Vec<String>,
+    texts: Vec<std::sync::Arc<str>>,
+    /// Their `setting` lines not read again yet.
+    config: Config,
+    issues: Issues,
+}
+
 /// A text being read: the line it is on, and the keys bound so far in
 /// it, by mode, with the line each was bound on (what tells a key bound
-/// twice).
+/// twice). Each text starts afresh, as plain lines do; an os block of
+/// this system is part of its text.
+#[doc(hidden)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says how the text is read, and none depends on another"
+)]
 pub struct Reading {
     line: usize,
     /// A `keys` preset's lines are being read: a key they bind is never
@@ -777,9 +861,34 @@ pub struct Reading {
     /// The shell's keys are read again for a `set $mod`.
     reshell: bool,
     /// A line that does not read is listed and left out
-    /// ([`Config::skipped`]): an `os` block's lines are not checked as
-    /// it closes, but as it is read over the rest.
+    /// ([`Config::skipped`]).
     skip: bool,
+    /// The system whose os blocks are read: the one the config ends up
+    /// on, for every text.
+    system: Os,
+    /// The text was just given: the host's lines in it are taken, and
+    /// where they are noted in `taken`.
+    take_host: bool,
+    taken: Vec<usize>,
+    /// The texts' `setting` lines are kept in `settings`, to be read
+    /// again after every text.
+    defer: bool,
+    settings: Vec<String>,
+}
+
+impl Reading {
+    /// Starts a text: what the texts before it bound is theirs.
+    fn start(&mut self, skip: bool, take_host: bool, defer: bool) {
+        *self = Self {
+            skip,
+            system: self.system,
+            take_host,
+            taken: std::mem::take(&mut self.taken),
+            defer,
+            settings: std::mem::take(&mut self.settings),
+            ..Self::default()
+        };
+    }
 }
 
 /// One part of a pane's status line, as lualine has its sections.
@@ -1327,18 +1436,14 @@ impl Config {
             ));
         }
         let mut config = self.clone();
-        // Read after the `os` blocks, as a key bound at run time is: the
-        // value set is the one in use, whatever a block of this system
-        // sets. One kept a setting, the last set. `os` itself says which
-        // blocks are read: under them.
+        // Read after every text and its os blocks, as a key bound at run
+        // time is: the value set is the one in use, whatever a block of
+        // this system sets. One kept a setting, the last set. `os` says
+        // which blocks are read, and they are all read again for it.
         let line = format!("{name} {value}");
-        let read = if name == "os" {
-            config.extend(&line)
-        } else {
-            config.extend_lines_for(&format!("set {name}"), uncommented(&line))
-        };
-        read.map_err(|err| err.why)?;
-        config.keep_issues(self);
+        config
+            .extend_lines_for(&format!("set {name}"), uncommented(&line))
+            .map_err(|err| err.why)?;
         Ok(config)
     }
 }
@@ -1474,52 +1579,24 @@ impl Default for Config {
     /// [`BUILT_IN_CONFIG`] and [`DEFAULT_CONFIG`], read. A test holds
     /// that they read; were they not to, this is a config with no key.
     fn default() -> Self {
-        let mut config = Self::empty();
-        // Refused whole or taken whole: `extend` changes nothing on an error.
-        let _ = config.extend(BUILT_IN_CONFIG);
-        let _ = config.extend(DEFAULT_CONFIG);
-        config
-    }
-}
-
-/// An `os NAME { ... }` block read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OsBlock {
-    /// The system it is for.
-    pub os: Os,
-    /// The line it opened on.
-    pub opened: usize,
-    /// Its lines, each with its number in the text read (the comment
-    /// off, variables put in): what is read over the config, the host's
-    /// own lines left out.
-    pub lines: Vec<(usize, String)>,
-    /// The host's own lines among them ([`Config::host_lines`]), each
-    /// with its number: taken once, when the block is read with the
-    /// host's words, not each time the block is read over again.
-    pub host: Vec<(usize, Vec<String>)>,
-    /// The keys the text it is in bound, as [`Reading`] keeps them: what
-    /// it is read over again with, whatever text is read after it.
-    written: Vec<(String, Chord)>,
-    /// The first block of the text it is in, by place: blocks of one text
-    /// read on from each other, as its lines did.
-    text: usize,
-    /// The keys that text's keypad lines bound.
-    keypad: Vec<(String, Chord)>,
-}
-
-impl OsBlock {
-    /// Its lines as a text, each on its own line counted from the one it
-    /// opened on: an error in it, plus [`Self::opened`], is the line in
-    /// the text read.
-    fn text(&self) -> String {
-        let mut rows: Vec<&str> = Vec::new();
-        for (at, line) in &self.lines {
-            while rows.len() + 1 < at.saturating_sub(self.opened) {
-                rows.push("");
-            }
-            rows.push(line);
-        }
-        rows.join("\n")
+        // Read once: every config starts from it.
+        static DEFAULT: std::sync::OnceLock<Config> = std::sync::OnceLock::new();
+        DEFAULT
+            .get_or_init(|| {
+                let mut config = Self::empty();
+                // Refused whole or taken whole: `extend` changes nothing
+                // on an error.
+                let _ = config.extend(BUILT_IN_CONFIG);
+                let _ = config.extend(DEFAULT_CONFIG);
+                // Read for each system too, for a config on another.
+                for system in [Os::Win, Os::Mac] {
+                    if let Ok((.., mut read)) = config.read_for(&config.sources.list, system) {
+                        config.sources.read.append(&mut read);
+                    }
+                }
+                config
+            })
+            .clone()
     }
 }
 
@@ -1554,40 +1631,6 @@ pub fn opens_a_block(line: &str) -> bool {
 #[must_use]
 pub fn closes_block(line: &str) -> bool {
     uncommented(line.trim()) == "}"
-}
-
-/// [`Config::doubled`]'s `said`, its lines' numbers `by` more: an os
-/// block's lines are counted from the line it opened on.
-fn moved_on(said: &str, by: usize) -> String {
-    let moved = || -> Option<String> {
-        let (line, rest) = said.strip_prefix("line ")?.split_once(": ")?;
-        let (before, after) = rest.split_once("bound on line ")?;
-        let (first, tail) = after.split_once(' ')?;
-        let line = line.parse::<usize>().ok()? + by;
-        let first = first.parse::<usize>().ok()? + by;
-        Some(format!("line {line}: {before}bound on line {first} {tail}"))
-    };
-    moved().unwrap_or_else(|| said.to_owned())
-}
-
-/// `text` without the host's own lines (those starting with one of
-/// `host_words`), each left a blank line: what is read again of it,
-/// the host's taken once already.
-fn without_host(text: &str, host_words: &[String], comment_off: fn(&str) -> &str) -> String {
-    text.lines()
-        .map(|raw| {
-            let words = crate::command::words(comment_off(raw.trim()));
-            if words
-                .first()
-                .is_some_and(|first| host_words.iter().any(|word| word == first))
-            {
-                ""
-            } else {
-                raw
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// `text`'s lines, each with the index of the line it starts on. With
@@ -1635,6 +1678,44 @@ enum Block {
     /// i3bar's `colors { … }` in a bar block: read, and not used.
     BarColours,
     Timer,
+}
+
+/// Where the reading of a text is, from one line to the next.
+struct Place {
+    block: Block,
+    /// The line the block it is in opened on.
+    opened: usize,
+    /// The variables the text has set so far.
+    vars: BTreeMap<String, String>,
+    /// How deep in a block whose opening line was skipped.
+    dropped: Option<usize>,
+    /// The `os NAME {` block it is in.
+    os: Option<OsPlace>,
+}
+
+impl Place {
+    fn new(vars: BTreeMap<String, String>) -> Self {
+        Self {
+            block: Block::Top,
+            opened: 0,
+            vars,
+            dropped: None,
+            os: None,
+        }
+    }
+}
+
+/// An `os NAME {` block being read.
+struct OsPlace {
+    os: Os,
+    /// The line it opened on.
+    opened: usize,
+    /// The keys the text bound before it, kept aside while it is read.
+    bound: Vec<(String, Vec<Chord>, usize)>,
+    /// For another system than the config's: a copy of the config its
+    /// lines are read on, to say one that does not read, and where that
+    /// reading is. None for the system's own, read where it is.
+    elsewhere: Option<Box<(Config, Place)>>,
 }
 
 impl Config {
@@ -1695,11 +1776,8 @@ impl Config {
             ignored: Vec::new(),
             skipped: Vec::new(),
             lines_read: 0,
-            os_blocks: Vec::new(),
-            added: Vec::new(),
-            before_os: None,
-            skipping: false,
             variables: std::collections::BTreeSet::new(),
+            sources: Sources::default(),
             reading: Reading::default(),
         }
     }
@@ -1789,13 +1867,7 @@ impl Config {
     ///
     /// The first line that does not read.
     pub fn extend(&mut self, text: &str) -> Result<(), ConfigError> {
-        // Read over the config without its system's blocks and the lines
-        // added, then they over it again: the system may be another now.
-        let base = self.base();
-        let fresh = base.os_blocks.len();
-        let skip = base.skipping;
-        *self = base.read(text, true, false)?.with_os(fresh, skip)?;
-        Ok(())
+        self.add(Source::new(text, How::Parse, None))
     }
 
     /// The default config with `text` read over it, as i3 reads its
@@ -1824,71 +1896,23 @@ impl Config {
         path: &std::path::Path,
         home: Option<&std::path::Path>,
     ) -> Result<Self, String> {
-        let expanded = crate::include::expand(path, home)?;
-        let mut config = Self::load(&expanded.text);
-        let folder = path.parent().unwrap_or_else(|| std::path::Path::new(""));
-        // A line of the file asked for by its number; an included one's
-        // by its file too, from the config's folder when it is in it.
-        let named = |file: &std::path::Path, at: usize, why: &str| {
-            if file == path {
-                (at, why.to_owned())
-            } else {
-                let shown = file.strip_prefix(folder).unwrap_or(file);
-                (at, format!("{}: {why}", shown.display()))
-            }
+        let mut expanded = crate::include::expand(path, home)?;
+        let text = std::mem::take(&mut expanded.text);
+        let mut config = Self::default();
+        let source = Source {
+            file: Some(std::sync::Arc::new((path.to_owned(), expanded))),
+            ..Source::new(&text, How::Load, None)
         };
-        let place = |line: usize, why: &str| match expanded.origin(line) {
-            Some((file, at)) => named(file, at, why),
-            None => (line, why.to_owned()),
-        };
-        let placed = |list: &[(usize, String)]| -> Vec<(usize, String)> {
-            list.iter().map(|(line, why)| place(*line, why)).collect()
-        };
-        config.skipped = placed(&config.skipped);
-        config.ignored = placed(&config.ignored);
-        for (file, at, why) in expanded.left_out() {
-            config.skipped.push(named(file, at, why));
-        }
-        config.skipped.sort_by_key(|(line, _)| *line);
-        config.ignored.sort_by_key(|(line, _)| *line);
-        // `line 12: … bound on line 4 too`: both lines placed.
-        let place_in = |said: &str| -> Option<String> {
-            let (line, rest) = said.strip_prefix("line ")?.split_once(": ")?;
-            let (at, why) = place(line.parse().ok()?, rest);
-            let (before, after) = why.split_once("bound on line ")?;
-            let (first, tail) = after.split_once(' ')?;
-            let (first_at, first_file) = match expanded.origin(first.parse().ok()?) {
-                Some((file, first_at)) if file != path => {
-                    let shown = file.strip_prefix(folder).unwrap_or(file);
-                    (first_at, format!("{} ", shown.display()))
-                }
-                Some((_, first_at)) => (first_at, String::new()),
-                None => (first.parse().ok()?, String::new()),
-            };
-            Some(format!(
-                "line {at}: {before}bound on {first_file}line {first_at} {tail}"
-            ))
-        };
-        config.doubled = config
-            .doubled
-            .iter()
-            .map(|said| place_in(said).unwrap_or_else(|| said.clone()))
-            .collect();
+        // Never refused: a line that does not read is listed.
+        let _ = config.add(source);
         Ok(config)
     }
 
     /// As [`Self::extend`], a line that does not read listed in
     /// [`Self::skipped`] and left out, the rest read.
     pub fn extend_skipping(&mut self, text: &str) {
-        let mut base = self.base();
-        base.skipping = true;
-        let fresh = base.os_blocks.len();
-        // Neither fails while skipping: each line's error is listed.
-        if let Ok(read) = base.read(text, true, true)
-            && let Ok(read) = read.with_os(fresh, true)
-        {
-            *self = read;
-        }
+        // Never refused: a line that does not read is listed.
+        let _ = self.add(Source::new(text, How::Load, None));
     }
 
     /// Every line of the last text read that is not used as written, by
@@ -1915,14 +1939,14 @@ impl Config {
     /// As [`Self::extend`], each line read as it is: no comment after it
     /// taken off. For lines made of a command (a key bound by a call, a
     /// script's line), whose `#` is the command's (`notify build # 3`).
-    /// Read after the os blocks, and kept to be read after them again
-    /// ([`Self::added`]): a key bound at run time wins over a block's.
+    /// Read after every text, os blocks and all, however many are read
+    /// after it: a key bound at run time wins over a block's.
     ///
     /// # Errors
     ///
     /// The first line that does not read.
     pub fn extend_lines(&mut self, text: &str) -> Result<(), ConfigError> {
-        self.extend_added(None, text)
+        self.add(Source::new(text, How::Lines, None))
     }
 
     /// As [`Self::extend_lines`], `text` for `what` (a key of a mode, as
@@ -1934,433 +1958,417 @@ impl Config {
     ///
     /// The first line that does not read.
     pub fn extend_lines_for(&mut self, what: &str, text: &str) -> Result<(), ConfigError> {
-        self.extend_added(Some(what), text)
+        self.add(Source::new(text, How::Lines, Some(what)))
     }
 
-    /// [`Self::extend_lines`], `text` kept for `what` when given.
-    fn extend_added(&mut self, what: Option<&str>, text: &str) -> Result<(), ConfigError> {
-        let mut next = self.read_added(text)?;
-        next.mod_for_alt();
-        next.reading = Reading::default();
-        let mut base = self.base();
-        if let Some(what) = what {
-            base.added
-                .retain(|(earlier, _)| earlier.as_deref() != Some(what));
+    /// This config read again whole with `source` given after the rest.
+    /// On an error in `source` nothing changes.
+    fn add(&mut self, source: Source) -> Result<(), ConfigError> {
+        let mut sources = self.sources.list.clone();
+        if let Some(what) = &source.what {
+            sources.retain(|kept| kept.what.as_ref() != Some(what));
         }
-        base.added.push((
-            what.map(str::to_owned),
-            without_host(text, &self.host_words, |line| line),
-        ));
-        // An os block among them is read here ([`Self::read_added`]),
-        // not kept: the lines are read again, and would add it again.
-        next.os_blocks.clone_from(&base.os_blocks);
-        next.added.clone_from(&base.added);
-        next.before_os = Some(Box::new(base));
-        next.keep_issues(self);
-        *self = next;
-        Ok(())
-    }
-
-    /// `config`'s lists of the lines it does not use, and how many it
-    /// read, in place of this one's: a line changed at run time (`:set`,
-    /// `:bind`) leaves what the config file said as it was.
-    fn keep_issues(&mut self, config: &Self) {
-        self.skipped.clone_from(&config.skipped);
-        self.ignored.clone_from(&config.ignored);
-        self.doubled.clone_from(&config.doubled);
-        self.lines_read = config.lines_read;
-    }
-
-    /// This config as it is under its system's blocks and the lines
-    /// added, with what the host sets on it to read with: its own words,
-    /// the lines of them read so far.
-    fn base(&self) -> Self {
-        let mut base = self
-            .before_os
-            .as_deref()
-            .cloned()
-            .unwrap_or_else(|| self.clone());
-        base.host_words.clone_from(&self.host_words);
-        base.host_lines.clone_from(&self.host_lines);
-        base
-    }
-
-    /// This config with its system's `os` blocks read over it, each in
-    /// the order read, then the lines added ([`Self::added`]); it as it
-    /// was kept to read over again. The host's lines of a block from
-    /// `fresh` on (read with this text) are taken, once: those of one
-    /// read before were taken then.
-    /// With `skip`, a block's line that does not read is listed
-    /// ([`Self::skipped`]) and left out.
-    fn with_os(mut self, fresh: usize, skip: bool) -> Result<Self, ConfigError> {
-        let kept = self.kept_reading();
-        if skip {
-            self.list_other_os(fresh);
-        }
-        if self.added.is_empty() && !self.os_blocks.iter().any(|block| block.os == self.os) {
-            let mut applied = self.clone();
-            applied.mod_for_alt();
-            applied.before_os = Some(Box::new(self));
-            return Ok(applied);
-        }
-        // The blocks this text brought are read over again, later, with
-        // the keys this text bound, not those of a text read after it.
-        for block in self.os_blocks.iter_mut().skip(fresh) {
-            block.written.clone_from(&kept.written);
-            block.keypad.clone_from(&kept.keypad);
-            block.text = fresh;
-        }
-        let mut applied = self.clone();
-        // A block's lines are read without the host's words: its own are
-        // kept apart ([`OsBlock::host`]).
-        let host_words = std::mem::take(&mut applied.host_words);
-        // The text's own lines read and not used, its system's blocks' too.
-        let mut ignored = self.ignored.clone();
-        let mut skipped = self.skipped.clone();
-        let mut doubled = self.doubled.clone();
-        let mut last_text = None;
-        for (at, block) in self.os_blocks.iter().enumerate() {
-            if block.os != self.os {
-                continue;
-            }
-            let named = |why: &str| format!("os {}: {why}", block.os.name());
-            // A block reads as if written where it is in its text: with
-            // the keys its text bound, and on from the blocks before it
-            // there. Plain lines keep only the keys their own text bound,
-            // so a block of another text starts from that text's alone.
-            if last_text != Some(block.text) {
-                applied.reading.written.clone_from(&block.written);
-                applied.reading.keypad.clone_from(&block.keypad);
-                last_text = Some(block.text);
-            }
-            applied = applied
-                .read(&block.text(), false, skip)
-                .map_err(|err| ConfigError {
-                    line: block.opened + err.line,
-                    why: named(&err.why),
-                })?;
-            let bad = std::mem::take(&mut applied.skipped).into_iter();
-            let twice = std::mem::take(&mut applied.doubled).into_iter();
-            if at >= fresh {
-                applied.host_lines.extend(block.host.iter().cloned());
-                let read = std::mem::take(&mut applied.ignored).into_iter();
-                ignored.extend(read.map(|(line, why)| (block.opened + line, why)));
-                skipped.extend(bad.map(|(line, why)| (block.opened + line, named(&why))));
-                doubled.extend(twice.map(|said| moved_on(&said, block.opened)));
+        sources.push(source);
+        loop {
+            match self.read_all(&sources) {
+                Ok((mut config, taken, mut read)) => {
+                    if let Some(newest) = sources.last_mut() {
+                        newest.host = taken;
+                    }
+                    // Those of other systems kept, for `os` set again.
+                    let systems: Vec<Os> = read.iter().map(|read| read.system).collect();
+                    let others = self.sources.read.iter();
+                    read.extend(others.filter(|was| !systems.contains(&was.system)).cloned());
+                    config.sources = Sources {
+                        list: sources,
+                        read,
+                    };
+                    *self = config;
+                    return Ok(());
+                }
+                Err((at, err)) if at + 1 == sources.len() => return Err(err),
+                // One read before that no longer reads over what changed
+                // (another system's blocks) is left out, not the change
+                // refused.
+                Err((at, _)) => drop(sources.remove(at)),
             }
         }
-        for (_, text) in &self.added {
-            // One that no longer reads over what changed under it is
-            // left out, not the change refused.
-            if let Ok(next) = applied.read_added(text) {
-                applied = next;
-            }
-        }
-        applied.os_blocks.clone_from(&self.os_blocks);
-        applied.host_words = host_words;
-        applied.doubled = doubled;
-        ignored.sort_by_key(|(line, _)| *line);
-        applied.ignored = ignored;
-        skipped.sort_by_key(|(line, _)| *line);
-        applied.skipped = skipped;
-        applied.lines_read = self.lines_read;
-        applied.reading = Reading::default();
-        // Alt keys fold into `$mod` once every line is read: a block or a
-        // later text may set `$mod` to another key, and then they stay Alt.
-        // What is read over again keeps them as written.
-        applied.mod_for_alt();
-        applied.before_os = Some(Box::new(self));
-        Ok(applied)
     }
 
-    /// Lists the lines that do not read of the blocks from `fresh` on
-    /// for another system than this one: never read over it, they are
-    /// read here only to say them, as [`Self::parse`] refuses them.
-    fn list_other_os(&mut self, fresh: usize) {
-        let mut bad = Vec::new();
-        for block in self.os_blocks.iter().skip(fresh) {
-            if block.os == self.os {
-                continue;
+    /// A config read from `sources` alone, with this one's host words and
+    /// the host's lines taken so far, the last source's added: where they
+    /// are in it, and its texts read. Each os block is read in its place
+    /// for the system the config ends up on. The error is the one of the
+    /// source whose line does not read, by its place.
+    fn read_all(&self, sources: &[Source]) -> Result<Built, (usize, ConfigError)> {
+        let mut system = self.os;
+        let mut read = Vec::new();
+        // A block sets no system, so a second reading settles it.
+        for _ in 0..3 {
+            let mut built = self.read_for(sources, system)?;
+            read.retain(|was: &std::sync::Arc<TextsRead>| was.system != system);
+            read.append(&mut built.2);
+            if built.0.os == system {
+                return Ok((built.0, built.1, read));
             }
-            if let Ok(read) = self.read(&block.text(), false, true) {
-                let named = |why: &str| format!("os {}: {why}", block.os.name());
-                bad.extend(
-                    read.skipped
-                        .iter()
-                        .map(|(line, why)| (block.opened + line, named(why))),
-                );
-            }
+            system = built.0.os;
         }
-        if !bad.is_empty() {
-            self.skipped.extend(bad);
-            self.skipped.sort_by_key(|(line, _)| *line);
-        }
+        self.read_for(sources, system)
     }
 
-    /// `text` read as lines added at run time ([`Self::added`]): an os
-    /// block among them for this system read over the rest, as the
-    /// config's own are, and none kept.
-    fn read_added(&self, text: &str) -> Result<Self, ConfigError> {
-        let mut next = self.read(text, false, false)?;
-        let blocks = next.os_blocks.split_off(self.os_blocks.len());
-        let os = next.os;
-        for block in blocks.iter().filter(|block| block.os == os) {
-            next = next
-                .read(&block.text(), false, false)
-                .map_err(|err| ConfigError {
-                    line: block.opened + err.line,
-                    why: format!("os {}: {}", block.os.name(), err.why),
-                })?;
-            next.host_lines.extend(block.host.iter().cloned());
-        }
-        Ok(next)
-    }
-
-    /// Reads line `at` (`line`, its `words`) of os block `os`, `depth`
-    /// blocks deep in it: kept in it, the host's own apart; whether it
-    /// closed the block, its lines read to say one that does not read.
-    fn os_line(
-        &self,
-        os: &mut OsBlock,
-        depth: &mut usize,
-        at: usize,
-        line: &str,
-        words: &[&str],
-    ) -> Result<bool, ConfigError> {
-        if words == ["}"] && *depth == 0 {
-            if self.reading.skip {
-                return Ok(true);
-            }
-            self.read(&os.text(), false, false)
-                .map_err(|err| ConfigError {
-                    line: os.opened + err.line,
-                    why: format!("os {}: {}", os.os.name(), err.why),
-                })?;
-            return Ok(true);
-        }
-        if words.first() == Some(&"os") && words.last() == Some(&"{") {
-            return Err(ConfigError {
-                line: at,
-                why: "an os block is not read inside another".to_owned(),
-            });
-        }
-        // Only a block the config has opens one (`mode "x" {`, not
-        // `bindsym $mod+b exec echo {`). A bar's `colors {` opens one
-        // inside it, so every one is counted.
-        if opens_block(words) {
-            *depth += 1;
-        } else if *depth > 0 && words == ["}"] {
-            *depth -= 1;
-        }
-        // The host's own line, at its top level: kept apart, taken once
-        // (a variable of the host's both: a variable still).
-        let ours = |word: &str| self.host_words.iter().any(|own| own == word);
-        let host = *depth == 0 && words.first().is_some_and(|first| ours(first));
-        let host_var = *depth == 0 && matches!(words, ["set", name, _, ..] if ours(name));
-        if host || host_var {
-            let unquoted = words
-                .iter()
-                .map(|word| crate::command::unquoted(word).to_owned());
-            os.host.push((at, unquoted.collect()));
-        }
-        if !host {
-            os.lines.push((at, line.to_owned()));
-        }
-        Ok(false)
-    }
-
-    /// `text` read over this config: a new one, its system's blocks not
-    /// read yet ([`Self::with_os`]). A text a person `written` has its
-    /// comments taken off and its lines ending in `\` joined ([`joined`]);
-    /// one made of commands is read as it is. With `skip`, a line that
-    /// does not read is listed ([`Self::skipped`]) and left out.
-    fn read(&self, text: &str, written: bool, skip: bool) -> Result<Self, ConfigError> {
-        let mut next = self.clone();
-        next.before_os = None;
-        next.doubled.clear();
-        next.ignored.clear();
-        next.skipped.clear();
-        next.lines_read = 0;
-        next.reading = Reading {
-            skip,
-            ..next.kept_reading()
+    /// [`Self::read_all`], the os blocks of `system` read.
+    fn read_for(&self, sources: &[Source], system: Os) -> Result<Built, (usize, ConfigError)> {
+        let newest = sources.len().saturating_sub(1);
+        let texts: Vec<(usize, &Source)> = sources
+            .iter()
+            .enumerate()
+            .filter(|(_, source)| source.how != How::Lines)
+            .collect();
+        // The texts read before, those that are still the first ones.
+        let before = self.sources.read.iter().find(|read| {
+            read.system == system
+                && read.host_words == self.host_words
+                && read.texts.len() <= texts.len()
+                && read
+                    .texts
+                    .iter()
+                    .zip(&texts)
+                    .all(|(was, (_, now))| std::sync::Arc::ptr_eq(was, &now.text))
+        });
+        let (mut config, mut issues, from) = if let Some(read) = before {
+            let mut config = read.config.clone();
+            config.host_lines.clone_from(&self.host_lines);
+            (config, read.issues.clone(), read.texts.len())
+        } else {
+            let mut config = Self::empty();
+            config.host_words.clone_from(&self.host_words);
+            config.host_lines.clone_from(&self.host_lines);
+            config.reading.system = system;
+            (config, (Vec::new(), Vec::new(), Vec::new(), 0), 0)
         };
-        let mut block = Block::Top;
-        let mut vars: BTreeMap<String, String> = BTreeMap::new();
-        let mut opened = 0;
-        // An `os NAME {` block being read, how deep in blocks of its own
-        // it is, and its variables: the top level's as it opened, and
-        // those it sets itself, which its own lines after them read.
-        let mut os_block: Option<(OsBlock, usize, BTreeMap<String, String>)> = None;
+        for (at, source) in texts.iter().skip(from) {
+            config
+                .read_source(source, *at == newest)
+                .map_err(|err| (*at, err))?;
+            issues = config.take_issues(source);
+        }
+        let mut kept = config.clone();
+        kept.reading.taken.clear();
+        let read = std::sync::Arc::new(TextsRead {
+            system,
+            host_words: self.host_words.clone(),
+            texts: texts
+                .iter()
+                .map(|(_, source)| source.text.clone())
+                .collect(),
+            config: kept,
+            issues: issues.clone(),
+        });
+        // `setting` lines, kept from `:set`: read again after every text
+        // and its blocks, so the value set is the one in use.
+        for line in std::mem::take(&mut config.reading.settings) {
+            let words = crate::command::words(&line);
+            let _ = config.line(Block::Top, &line, &words, &mut BTreeMap::new());
+        }
+        for (at, source) in sources
+            .iter()
+            .enumerate()
+            .filter(|(_, source)| source.how == How::Lines)
+        {
+            config
+                .read_source(source, at == newest)
+                .map_err(|err| (at, err))?;
+        }
+        // Alt keys fold into `$mod` once every line is read: a later line
+        // may set `$mod` to another key, and then they stay Alt.
+        config.mod_for_alt();
+        // The lists of the lines not used are the last text's: lines
+        // given at run time leave what the config file said as it was.
+        (
+            config.skipped,
+            config.ignored,
+            config.doubled,
+            config.lines_read,
+        ) = issues;
+        let taken = std::mem::take(&mut config.reading.taken);
+        config.reading = Reading::default();
+        Ok((config, taken, vec![read]))
+    }
+
+    /// The lists of the lines of `source` not used, just read, taken out:
+    /// a config file's lines named by their own file and line.
+    fn take_issues(&mut self, source: &Source) -> Issues {
+        let mut skipped = std::mem::take(&mut self.skipped);
+        let mut ignored = std::mem::take(&mut self.ignored);
+        let mut doubled = std::mem::take(&mut self.doubled);
+        if let Some(file) = &source.file {
+            let (path, expanded) = &**file;
+            placed(path, expanded, &mut skipped, &mut ignored, &mut doubled);
+        }
+        skipped.sort_by_key(|(line, _)| *line);
+        ignored.sort_by_key(|(line, _)| *line);
+        (
+            skipped,
+            ignored,
+            doubled,
+            std::mem::take(&mut self.lines_read),
+        )
+    }
+
+    /// Reads `source` over this config, the os blocks of the system read
+    /// in their place as if their lines were written there. Given just
+    /// now (`newest`), the host's lines in it are taken. A text a person
+    /// wrote has its comments taken off and its lines ending in `\`
+    /// joined ([`joined`]); one made of commands is read as it is.
+    fn read_source(&mut self, source: &Source, newest: bool) -> Result<(), ConfigError> {
+        self.skipped.clear();
+        self.ignored.clear();
+        self.doubled.clear();
+        self.lines_read = 0;
+        let written = source.how != How::Lines;
+        self.reading.start(source.how == How::Load, newest, written);
         // A file saved by Notepad and its kin starts with a byte-order
         // mark: no part of its first line.
+        let text = &*source.text;
         let text = if written {
             text.strip_prefix('\u{feff}').unwrap_or(text)
         } else {
             text
         };
-        // How deep in a block whose opening line was skipped: its lines
-        // go with it, else they would read as the top level's.
-        let mut dropped: Option<usize> = None;
+        let mut place = Place::new(BTreeMap::new());
         for (index, raw) in joined(text, written) {
             let raw = raw.trim();
             let line = if written { uncommented(raw) } else { raw };
-            if line.is_empty() || line.starts_with('#') {
+            if line.is_empty() || line.starts_with('#') || source.host.contains(&index) {
                 continue;
             }
-            if let Some(depth) = dropped {
-                dropped = if opens_a_block(line) {
-                    Some(depth + 1)
-                } else if closes_block(line) {
-                    depth.checked_sub(1)
-                } else {
-                    Some(depth)
+            self.feed(&mut place, index, line)?;
+        }
+        self.end(place)
+    }
+
+    /// Reads `line`, at `index` (from 0) of its text, at `place`. With
+    /// [`Reading::skip`], a line that does not read is listed
+    /// ([`Self::skipped`]) and left out; else it is the error.
+    fn feed(&mut self, place: &mut Place, index: usize, line: &str) -> Result<(), ConfigError> {
+        // In a block whose opening line was skipped: its lines go with
+        // it, else they would read as the top level's.
+        if let Some(depth) = place.dropped {
+            place.dropped = if opens_a_block(line) {
+                Some(depth + 1)
+            } else if closes_block(line) {
+                depth.checked_sub(1)
+            } else {
+                Some(depth)
+            };
+            return Ok(());
+        }
+        // Another system's block: read on a copy, only to say a line that
+        // does not read, as this system's would be.
+        if let Some(other) = place.os.as_mut().and_then(|os| os.elsewhere.as_mut()) {
+            let (copy, inner) = &mut **other;
+            if inner.dropped.is_some() || !matches!(inner.block, Block::Top) || !closes_block(line)
+            {
+                return copy.feed(inner, index, line);
+            }
+            if let Some(os) = place.os.take() {
+                self.leave(os);
+            }
+            self.lines_read += 1;
+            return Ok(());
+        }
+        let was_top = matches!(place.block, Block::Top);
+        match self.read_line(place, index, line) {
+            Ok(()) => {
+                self.lines_read += 1;
+                if was_top && !matches!(place.block, Block::Top) {
+                    place.opened = index + 1;
+                }
+                Ok(())
+            }
+            Err(err) => {
+                let err = match &place.os {
+                    Some(os) => ConfigError {
+                        why: format!("os {}: {}", os.os.name(), err.why),
+                        ..err
+                    },
+                    None => err,
                 };
-                continue;
-            }
-            let was_top = matches!(block, Block::Top);
-            let read = next.read_line(index, line, &mut block, &mut vars, &mut os_block);
-            match read {
-                Ok(()) => {
-                    next.lines_read += 1;
-                    if was_top && !matches!(block, Block::Top) {
-                        opened = index + 1;
-                    }
+                if !self.reading.skip {
+                    return Err(err);
                 }
-                Err(err) if skip => {
-                    if os_block.is_none() && opens_a_block(line) {
-                        dropped = Some(0);
-                    }
-                    next.skipped.push((err.line, err.why));
+                if opens_a_block(line) {
+                    place.dropped = Some(0);
                 }
-                Err(err) => return Err(err),
+                self.skipped.push((err.line, err.why));
+                Ok(())
             }
         }
+    }
 
+    /// The end of a text: a block left open is said.
+    fn end(&mut self, mut place: Place) -> Result<(), ConfigError> {
         // An intent block left open with no run line launches nothing,
         // as one closed without it.
-        if let Block::Intent(at) = block
-            && next.intents[at].run.is_empty()
+        if let Block::Intent(at) = place.block
+            && self.intents[at].run.is_empty()
         {
-            next.intents.remove(at);
+            self.intents.remove(at);
         }
-        let open = os_block
-            .map(|(os, ..)| os.opened)
-            .or_else(|| (!matches!(block, Block::Top)).then_some(opened));
+        let open = place
+            .os
+            .as_ref()
+            .map(|os| os.opened)
+            .or_else(|| (!matches!(place.block, Block::Top)).then_some(place.opened));
+        if let Some(os) = place.os.take() {
+            self.leave(os);
+        }
+        self.variables.extend(place.vars.into_keys());
         if let Some(line) = open {
             let err = ConfigError {
                 line,
                 why: "this block is not closed with }".to_owned(),
             };
-            if !skip {
+            if !self.reading.skip {
                 return Err(err);
             }
-            next.skipped.push((err.line, err.why));
+            self.skipped.push((err.line, err.why));
+            self.skipped.sort_by_key(|(line, _)| *line);
         }
-        next.variables.extend(vars.into_keys());
-        next.reading = next.kept_reading();
-        Ok(next)
+        Ok(())
     }
 
-    /// The keys the text read so far bound, kept from one read to the
-    /// next: an os block is read over the rest of its text, and a `set
-    /// $mod` in it or a keypad line keeps to what the lines before it
-    /// bound. Cleared once the text and its blocks are read.
-    fn kept_reading(&mut self) -> Reading {
-        Reading {
-            written: std::mem::take(&mut self.reading.written),
-            keypad: std::mem::take(&mut self.reading.keypad),
-            ..Reading::default()
+    /// Opens an `os` block for `os` on line `opened`, at `place`.
+    fn open_os(&mut self, place: &mut Place, os: Os, opened: usize) {
+        let elsewhere = (os != self.reading.system).then(|| {
+            let mut copy = self.clone();
+            copy.skipped.clear();
+            copy.ignored.clear();
+            copy.doubled.clear();
+            copy.lines_read = 0;
+            copy.reading.taken.clear();
+            copy.reading.bound.clear();
+            let mut inner = Place::new(place.vars.clone());
+            inner.os = Some(OsPlace {
+                os,
+                opened,
+                bound: Vec::new(),
+                elsewhere: None,
+            });
+            Box::new((copy, inner))
+        });
+        // This system's block binds keys over the text's for it: a key
+        // bound twice is said within the block alone.
+        let bound = if elsewhere.is_none() {
+            std::mem::take(&mut self.reading.bound)
+        } else {
+            Vec::new()
+        };
+        place.os = Some(OsPlace {
+            os,
+            opened,
+            bound,
+            elsewhere,
+        });
+    }
+
+    /// Leaves os block `os`: the keys bound before it are the text's
+    /// again, or another system's lines that do not read are listed, and
+    /// the host's lines in it noted.
+    fn leave(&mut self, os: OsPlace) {
+        match os.elsewhere {
+            Some(other) => {
+                let (copy, _) = *other;
+                if self.reading.skip {
+                    self.skipped.extend(copy.skipped);
+                }
+                self.reading.taken.extend(copy.reading.taken);
+                self.lines_read += copy.lines_read;
+            }
+            None => self.reading.bound = os.bound,
         }
     }
 
-    /// Reads `line`, at `index` (from 0) of the text, in `block`: the
-    /// block it leaves the next line in, the variables and the `os` block
-    /// being read changed as it says.
+    /// Reads `line`, at `index` (from 0) of its text, at `place`: the
+    /// block the next line is in, its variables and the os block it is in
+    /// changed as it says.
     fn read_line(
         &mut self,
+        place: &mut Place,
         index: usize,
         line: &str,
-        block: &mut Block,
-        vars: &mut BTreeMap<String, String>,
-        os_block: &mut Option<(OsBlock, usize, BTreeMap<String, String>)>,
     ) -> Result<(), ConfigError> {
         let fail = |why: String| ConfigError {
             line: index + 1,
             why: brief(why),
         };
-        let scope = os_block.as_ref().map_or(&*vars, |(_, _, own)| own);
-        let line = substitute(line, scope).map_err(fail)?;
+        let line = substitute(line, &place.vars).map_err(fail)?;
         let words = crate::command::words(&line);
-        if let Some((os, depth, own)) = os_block {
-            if *depth == 0 {
-                set_var(own, &line, &words);
+        let top = matches!(place.block, Block::Top);
+        if place.os.is_some() && top {
+            if words == ["}"] {
+                if let Some(os) = place.os.take() {
+                    self.leave(os);
+                }
+                return Ok(());
             }
-            if self.os_line(os, depth, index + 1, &line, &words)?
-                && let Some((os, ..)) = os_block.take()
-            {
-                self.os_blocks.push(os);
+            // The system says which blocks are read.
+            if matches!(words.as_slice(), ["os", _] | ["setting", "os", ..]) {
+                return Err(fail("os is set outside the os blocks".to_owned()));
             }
-            return Ok(());
         }
         if let ["os", name, "{"] = words.as_slice() {
-            if !matches!(block, Block::Top) {
+            if place.os.is_some() {
+                return Err(fail("an os block is not read inside another".to_owned()));
+            }
+            if !top {
                 return Err(fail("an os block is at the top level".to_owned()));
             }
             let os = Os::named(name)
                 .ok_or_else(|| fail(format!("os is nix, win or mac, not {name}")))?;
-            *os_block = Some((
-                OsBlock {
-                    os,
-                    opened: index + 1,
-                    lines: Vec::new(),
-                    host: Vec::new(),
-                    written: Vec::new(),
-                    keypad: Vec::new(),
-                    text: 0,
-                },
-                0,
-                vars.clone(),
-            ));
+            self.open_os(place, os, index + 1);
             return Ok(());
         }
-        // The host's own line: kept for it, at the top level only.
-        if let Some(first) = words
-            .first()
-            .filter(|first| self.host_words.iter().any(|word| word == *first))
-        {
-            if !matches!(block, Block::Top) {
+        // The host's own line: kept for it, at the top level only, and
+        // taken once, when the text is given.
+        let ours = |word: &str| self.host_words.iter().any(|own| own == word);
+        let unquoted = || {
+            words
+                .iter()
+                .map(|word| crate::command::unquoted(word).to_owned())
+                .collect::<Vec<_>>()
+        };
+        if let Some(first) = words.first().filter(|first| ours(first)) {
+            if !top {
                 return Err(fail(format!(
                     "{first} is a line of its own, outside any block"
                 )));
             }
-            let unquoted = words
-                .iter()
-                .map(|word| crate::command::unquoted(word).to_owned());
-            self.host_lines.push((index + 1, unquoted.collect()));
+            if self.reading.take_host {
+                self.host_lines.push((index + 1, unquoted()));
+                self.reading.taken.push(index);
+            }
             return Ok(());
         }
         // A variable of the host's (imux's `$scrollback`): kept for it
         // as read (variables put in, unquoted), and a variable still.
         if let ["set", name, _, ..] = words.as_slice()
-            && matches!(block, Block::Top)
-            && self.host_words.iter().any(|word| word == name)
+            && top
+            && ours(name)
+            && self.reading.take_host
         {
-            let unquoted = words
-                .iter()
-                .map(|word| crate::command::unquoted(word).to_owned());
-            self.host_lines.push((index + 1, unquoted.collect()));
+            self.host_lines.push((index + 1, unquoted()));
         }
         self.reading.line = index + 1;
-        let now = std::mem::replace(block, Block::Top);
-        match self.line(now.clone(), &line, &words, vars) {
+        let now = std::mem::replace(&mut place.block, Block::Top);
+        match self.line(now.clone(), &line, &words, &mut place.vars) {
             Ok(after) => {
-                *block = after;
+                place.block = after;
                 Ok(())
             }
             Err(why) => {
                 // A `}` that does not read closes its block all the same.
-                *block = if words == ["}"] { Block::Top } else { now };
+                place.block = if words == ["}"] { Block::Top } else { now };
                 Err(fail(why))
             }
         }
@@ -2600,8 +2608,9 @@ impl Config {
                 Ok(Block::Top)
             }
             // A setting kept from `:set`, as the host writes it: read
-            // after the `os` blocks, so it wins on the next start as it
-            // did when set. `os` says which blocks are read: read now.
+            // again after every text and its `os` blocks, so it wins on the
+            // next start as it did when set. `os` says which blocks are
+            // read: read in place.
             (Block::Top, ["setting", name, value @ ..]) if !value.is_empty() => {
                 if !self.settings().iter().any(|setting| setting.name == *name) {
                     return Err(format!("no setting {name}"));
@@ -2609,11 +2618,8 @@ impl Config {
                 let line = format!("{name} {}", crate::command::span(src, value));
                 let words = crate::command::words(&line);
                 self.line(Block::Top, &line, &words, vars)?;
-                if *name != "os" {
-                    let what = format!("set {name}");
-                    self.added
-                        .retain(|(earlier, _)| earlier.as_deref() != Some(what.as_str()));
-                    self.added.push((Some(what), line));
+                if *name != "os" && self.reading.defer {
+                    self.reading.settings.push(line);
                 }
                 Ok(Block::Top)
             }
@@ -3398,6 +3404,65 @@ impl Config {
     }
 }
 
+/// The lines of config file `path` not used, by their number in its
+/// text with its includes put in (`expanded`), named by their own file
+/// and line instead: an included file's with its name. The lines its
+/// includes left out are added.
+fn placed(
+    path: &std::path::Path,
+    expanded: &crate::include::Expanded,
+    skipped: &mut Vec<(usize, String)>,
+    ignored: &mut Vec<(usize, String)>,
+    doubled: &mut [String],
+) {
+    let folder = path.parent().unwrap_or_else(|| std::path::Path::new(""));
+    // A line of the file asked for by its number; an included one's by
+    // its file too, from the config's folder when it is in it.
+    let named = |file: &std::path::Path, at: usize, why: &str| {
+        if file == path {
+            (at, why.to_owned())
+        } else {
+            let shown = file.strip_prefix(folder).unwrap_or(file);
+            (at, format!("{}: {why}", shown.display()))
+        }
+    };
+    let place = |line: usize, why: &str| match expanded.origin(line) {
+        Some((file, at)) => named(file, at, why),
+        None => (line, why.to_owned()),
+    };
+    for list in [&mut *skipped, &mut *ignored] {
+        for item in list.iter_mut() {
+            *item = place(item.0, &item.1);
+        }
+    }
+    for (file, at, why) in expanded.left_out() {
+        skipped.push(named(file, at, why));
+    }
+    // `line 12: … bound on line 4 too`: both lines placed.
+    let place_in = |said: &str| -> Option<String> {
+        let (line, rest) = said.strip_prefix("line ")?.split_once(": ")?;
+        let (at, why) = place(line.parse().ok()?, rest);
+        let (before, after) = why.split_once("bound on line ")?;
+        let (first, tail) = after.split_once(' ')?;
+        let (first_at, first_file) = match expanded.origin(first.parse().ok()?) {
+            Some((file, first_at)) if file != path => {
+                let shown = file.strip_prefix(folder).unwrap_or(file);
+                (first_at, format!("{} ", shown.display()))
+            }
+            Some((_, first_at)) => (first_at, String::new()),
+            None => (first.parse().ok()?, String::new()),
+        };
+        Some(format!(
+            "line {at}: {before}bound on {first_file}line {first_at} {tail}"
+        ))
+    };
+    for said in doubled.iter_mut() {
+        if let Some(placed) = place_in(said) {
+            *said = placed;
+        }
+    }
+}
+
 /// Line `src` (its `words`) a variable's `set $name value` (`$mod` is
 /// no variable: the modifier): `vars` given it, as the line has it.
 /// Whether it was one.
@@ -4105,7 +4170,7 @@ mod tests {
             Some("split v")
         );
         let win = read("win");
-        // Read after the rest: over the line before it and the one after.
+        // Read in its place: over the line before it, not the one after.
         assert_eq!(bound(&win, DEFAULT_MODE, "$mod+t").as_deref(), Some("open"));
         assert_eq!(bound(&win, DEFAULT_MODE, "x").as_deref(), Some("kill"));
         assert_eq!(
@@ -4144,9 +4209,15 @@ mod tests {
             bound(&again, DEFAULT_MODE, "$mod+t").as_deref(),
             Some("layout tabbed")
         );
-        // The test's two, after the default config's own.
-        let default = Config::parse("").map_or(0, |config| config.os_blocks.len());
-        assert_eq!(again.os_blocks.len(), default + 2);
+        // Back on the first system, as the text first read on it.
+        let Ok(back) = again.with_setting("os", "win") else {
+            panic!("os win sets")
+        };
+        assert_eq!(
+            bound(&back, DEFAULT_MODE, "$mod+t").as_deref(),
+            Some("open")
+        );
+        assert_eq!(bound(&back, DEFAULT_MODE, "x").as_deref(), Some("kill"));
         // A line in a block that does not read is said, at its line.
         let Err(err) = Config::parse("os win {\n    bindsym $mod+t nosuchthing\n}\n") else {
             panic!("a bad line is refused")
@@ -4222,7 +4293,12 @@ mod tests {
                 Ok(())
             );
         }
-        assert_eq!(config.added.len(), 2, "{:?}", config.added.first());
+        let given = config
+            .sources
+            .list
+            .iter()
+            .filter(|source| source.how == How::Lines);
+        assert_eq!(given.count(), 2);
         assert_eq!(
             config
                 .mode_binding(DEFAULT_MODE, &chord("$mod+t"))

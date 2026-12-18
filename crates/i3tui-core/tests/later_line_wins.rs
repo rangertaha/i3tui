@@ -278,3 +278,29 @@ fn an_alt_key_stays_alt_when_os_picks_a_block_that_sets_mod() {
         Some(&Command::Kill)
     );
 }
+
+#[test]
+fn a_line_after_an_os_block_wins_over_it_as_any_later_line_does() {
+    let block = runs(
+        "os nix {\n    bindsym $mod+t kill\n}\nbindsym $mod+t split h\n",
+        "$mod+t",
+    );
+    let plain = runs("bindsym $mod+t kill\nbindsym $mod+t split h\n", "$mod+t");
+    assert_eq!(block, plain);
+    // Yours over the default config's block for Windows.
+    assert_eq!(
+        runs("os win\nbindsym $mod+t kill\n", "$mod+t"),
+        Some(Command::Kill)
+    );
+    // A variable a block sets is read after it, as one set plainly.
+    assert_eq!(
+        runs(
+            "os nix {\n    set $t chart\n}\nbindsym $mod+u open $t\n",
+            "$mod+u"
+        ),
+        Some(Command::Open(Some("chart".to_owned())))
+    );
+    // The system says which blocks are read: it is set outside them.
+    assert!(Config::parse("os nix {\n    os mac\n}\n").is_err());
+    assert!(Config::parse("os mac {\n    setting os nix\n}\n").is_err());
+}
