@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 use std::borrow::Cow;
+use std::io::Write as _;
 use std::time::Instant;
 
 use i3tui_app::{Application, Flow};
@@ -187,9 +188,30 @@ impl Application for Demo {
 
     fn save(&mut self) {
         if let (Some(path), Some(text)) = (&self.session, self.manager.state().to_json()) {
-            let _ = std::fs::write(path, text);
+            let _ = replace(path, |file| file.write_all(text.as_bytes()));
         }
     }
+}
+
+/// Writes `path` whole or leaves it as it was: `write` fills a file
+/// beside it, which then takes its place. A kill half way through a
+/// save never leaves half a session to read.
+pub(crate) fn replace(
+    path: &std::path::Path,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".saving");
+    let temp = path.with_file_name(name);
+    let written = std::fs::File::create(&temp).and_then(|mut file| {
+        write(&mut file)?;
+        file.sync_all()
+    });
+    let done = written.and_then(|()| std::fs::rename(&temp, path));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    done
 }
 
 /// Text, a line a row.
