@@ -367,7 +367,7 @@ fn without_keep_alive_hidden_state_is_kept_but_effects_pause() {
 }
 
 #[test]
-fn a_hidden_container_keeps_ticking_unless_it_pauses() {
+fn a_hidden_ticking_container_wakes_nothing_and_renders_once_it_shows() {
     fn shown_or_not(cx: &mut Cx, _: &()) -> Element {
         let hide = cx.use_state(|| 0u32);
         FLAG.with(|f| f.set(Some(hide)));
@@ -379,7 +379,7 @@ fn a_hidden_container_keeps_ticking_unless_it_pauses() {
     t.settle();
     take_log();
     t.with(|k| k.advance(Duration::from_secs(2)));
-    assert!(t.with(|k| k.needs_frame()), "its tick still comes due");
+    assert!(!t.with(|k| k.needs_frame()), "its tick wakes nothing");
     t.settle();
     assert_eq!(take_log(), [] as [String; 0], "hidden, it doesn't render");
     flag().set(0);

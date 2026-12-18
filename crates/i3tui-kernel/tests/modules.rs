@@ -320,20 +320,22 @@ fn counter(cx: &mut Cx, _: &()) -> Element {
 
 #[test]
 fn a_message_sent_during_render_arrives_after_the_pass() {
-    // The counter draws over the sender.
+    // The counter draws over the sender. The sender is a level down, so
+    // the counter renders, and subscribes, before it sends: a message
+    // nobody subscribes to yet is dropped.
     let mut t = TestApp::new(
         Stack::new()
-            .child(component(chatty, ()))
+            .child(Stack::new().child(component(chatty, ())))
             .child(component(counter, ()))
             .into(),
     );
     // In the first frame the counter heard it and rendered again, and
     // sending didn't render the sender again.
-    assert_eq!(t.renders("root/Stack/chatty"), 1);
+    assert_eq!(t.renders("root/Stack/Stack/chatty"), 1);
     assert_eq!(t.renders("root/Stack/counter"), 2);
     assert!(t.screen().starts_with("heard 7"));
     t.settle();
-    assert_eq!(t.renders("root/Stack/chatty"), 1);
+    assert_eq!(t.renders("root/Stack/Stack/chatty"), 1);
     let heard = HEARD.with(Cell::get).map(|h| h.get());
     assert_eq!(heard, Some(7));
 }

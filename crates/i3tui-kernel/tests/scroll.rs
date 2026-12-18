@@ -1259,3 +1259,171 @@ fn a_both_way_scroll_keeps_its_sideways_place_across_a_resize_and_back() {
     let t = t.size(140, 2).size(6, 2);
     assert_eq!(t.screen(), before);
 }
+
+thread_local! {
+    static INNER: std::cell::Cell<Option<i3tui_kernel::State<u32>>> = const { std::cell::Cell::new(None) };
+}
+
+/// A count kept in state, at the end of a row's inner scroll.
+fn inner_count(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    INNER.with(|i| i.set(Some(n)));
+    Text::new(format!("n={}", n.get())).into()
+}
+
+/// A header line, then three lines that scroll on their own.
+struct HeadAndThree;
+
+impl Layout for HeadAndThree {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.clamp(Size {
+            width: limits.max.width,
+            height: 4,
+        })
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(area.x, area.y, area.width, 1).intersection(area));
+        out.push(Rect::new(area.x, area.y + 1, area.width, 3).intersection(area));
+    }
+}
+
+/// Row `i`: a focusable header, and a scroll of 20 lines, row 0's
+/// ending in a count.
+fn scrolling_row(i: u64) -> Element {
+    let mut inner = Stack::new();
+    for k in 0..20u64 {
+        inner = inner.child(
+            Element::from(Text::new(format!("{i}.{k}")))
+                .key(k)
+                .focusable(true),
+        );
+    }
+    if i == 0 {
+        inner = inner.child(component(inner_count, ()).key("count"));
+    }
+    let inner = Element::from(inner).scroll(Scroll::Vertical).overscan(0);
+    Element::from(
+        Stack::new()
+            .child(Element::from(Text::new(format!("head {i}"))).focusable(true))
+            .child(inner),
+    )
+    .layout(HeadAndThree)
+}
+
+#[test]
+fn state_under_a_scroll_in_a_list_row_comes_back_with_the_row() {
+    for scrolled_back in [true, false] {
+        comes_back(scrolled_back);
+    }
+}
+
+/// With `scrolled_back`, the count has left its own scroll's window
+/// before the row goes; else it goes with the row, and its scroll starts
+/// at the top when the row comes back, the count out of its window.
+fn comes_back(scrolled_back: bool) {
+    let mut t =
+        TestApp::new(Element::from(VirtualList::new(50, scrolling_row)).overscan(1)).size(20, 8);
+    let count = "root/VirtualList/Stack#0/Stack/inner_count#count";
+    // Down the first row's own scroll to its count, and set it.
+    t.click(0, 1);
+    t.press(KeyCode::End);
+    assert!(t.mounted(count), "{}", t.screen());
+    if let Some(n) = INNER.with(std::cell::Cell::get) {
+        n.set(7);
+    }
+    t.frame();
+    assert!(t.screen().contains("n=7"), "{}", t.screen());
+    if scrolled_back {
+        // Back up, the count leaves that scroll's window and is stashed.
+        t.press(KeyCode::Home);
+        assert!(!t.mounted(count), "{}", t.screen());
+    }
+    // The row leaves the list's window, and comes back.
+    t.click(0, 0);
+    t.press(KeyCode::End);
+    let y = t
+        .screen()
+        .lines()
+        .position(|l| l.starts_with("head"))
+        .unwrap_or(0);
+    t.click(0, u16::try_from(y).unwrap_or(0));
+    t.press(KeyCode::PageUp);
+    t.press(KeyCode::End);
+    assert!(!t.mounted("root/VirtualList/Stack#0"), "{}", t.screen());
+    t.press(KeyCode::Home);
+    assert!(t.mounted("root/VirtualList/Stack#0"), "{}", t.screen());
+    assert!(!t.mounted(count), "{}", t.screen());
+    t.click(0, 1);
+    t.press(KeyCode::End);
+    assert!(t.screen().contains("n=7"), "{}", t.screen());
+}
+
+/// A focusable button, then a placement of a shared container, then
+/// room below: one row of a tall list.
+struct ButtonThenRest;
+
+impl Layout for ButtonThenRest {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.clamp(Size {
+            width: limits.max.width,
+            height: 3,
+        })
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(area.x, area.y, area.width, 1).intersection(area));
+        out.push(Rect::new(area.x, area.y + 1, area.width, 1).intersection(area));
+    }
+}
+
+#[test]
+fn tab_goes_on_from_the_placement_a_shared_container_was_entered_by() {
+    let mut kernel = i3tui_kernel::Kernel::new();
+    let id = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
+    let row = move |i: u64| {
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new(format!("button {i}"))).focusable(true))
+                .child(i3tui_kernel::Mount::of(id)),
+        )
+        .layout(ButtonThenRest)
+    };
+    let list = Element::from(VirtualList::new(4, row).focusable_rows(|_| true)).overscan(0);
+    let mut t = TestApp::from_kernel(kernel, list).size(20, 3);
+    // The last row's button, the first row out of the window.
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::End);
+    let y = t
+        .screen()
+        .lines()
+        .position(|l| l == "button 3")
+        .unwrap_or(0);
+    t.click(0, u16::try_from(y).unwrap_or(0));
+    t.press(KeyCode::PageUp);
+    t.press(KeyCode::End);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/VirtualList/Stack#3/Text"),
+        "{}",
+        t.screen()
+    );
+    assert!(!t.mounted("root/VirtualList/Stack#0"), "{}", t.screen());
+    // Into the shared container where the last row shows it, then on
+    // from there round to the first row, not back to the last row's
+    // button, though the first row's placement is where it counts now.
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("shared/Text#0"));
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/VirtualList/Stack#0/Text")
+    );
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("shared/Text#0"));
+    t.press(KeyCode::BackTab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/VirtualList/Stack#0/Text")
+    );
+}

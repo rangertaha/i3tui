@@ -126,8 +126,9 @@ impl<T> fmt::Debug for StreamSender<T> {
 impl<T> StreamSender<T> {
     /// Sends `item` for the container's next frame. Past the buffer the
     /// stream's policy acts, and under [`Policy::Block`] this waits for
-    /// a frame to take what's waiting. Gives the item back when the
-    /// container is gone.
+    /// a frame to take what's waiting, so never send to a blocking stream
+    /// from the thread that draws frames: it would wait forever. Gives
+    /// the item back when the container is gone.
     ///
     /// # Errors
     ///
@@ -222,6 +223,8 @@ impl Cx {
         if !items.is_empty() {
             chan.room.notify_all();
         }
+        // The post that woke it is taken, not left in the store.
+        let _: Option<Arrived> = self.use_posted();
         let inbox = with_store(self.store, |store| Arc::clone(&store.inbox))
             .unwrap_or_else(|| unreachable!("a container renders while its store is alive"));
         let sender = StreamSender {

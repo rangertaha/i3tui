@@ -135,11 +135,16 @@ impl Cx {
         let Some(provided) = (*value).as_any().downcast_ref::<C>() else {
             unreachable!("found by its type")
         };
-        let part = f(provided);
-        let old_f = selected.f.replace(f);
-        let old_part = selected.last.replace(Some(part.clone()));
+        // Noted before `f` runs, with no part picked yet: should it panic,
+        // the provider's next change tries this container again.
+        let old_f = selected.f.replace(Rc::clone(&f));
+        let old_part = selected.last.replace(None);
         drop((old_f, old_part));
-        self.selects.push((by, selected));
+        self.selects
+            .push((by, Rc::clone(&selected) as Rc<dyn crate::context::Picks>));
+        let part = f(provided);
+        let old_part = selected.last.replace(Some(part.clone()));
+        drop(old_part);
         part
     }
 

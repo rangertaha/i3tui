@@ -40,19 +40,20 @@ pub struct Bus {
 
 impl Bus {
     /// Queues `message`. It's delivered between render passes, after the
-    /// ones sent before it, to whoever subscribes by then. Quiet when the
-    /// kernel is gone.
+    /// ones sent before it. With nothing subscribed to its type it's
+    /// dropped here, so subscribe before you send. Quiet when the kernel
+    /// is gone.
     pub fn send<M: 'static>(&self, message: M) {
-        let value: Rc<dyn Any> = Rc::new(message);
-        with_store(self.store, |store| store.send(TypeId::of::<M>(), value));
+        self.send_with(|| message);
     }
 
     /// Sends the message `f` builds, only when something subscribes to
-    /// it now. With no subscriber `f` never runs.
+    /// it. With no subscriber `f` never runs.
     pub fn send_with<M: 'static>(&self, f: impl FnOnce() -> M) {
         let heard = with_store(self.store, |store| store.heard.on_bus(TypeId::of::<M>()));
         if heard == Some(true) {
-            self.send(f());
+            let value: Rc<dyn Any> = Rc::new(f());
+            with_store(self.store, |store| store.send(TypeId::of::<M>(), value));
         }
     }
 }

@@ -734,29 +734,35 @@ fn a_blocking_stream_holds_the_producer_back_and_loses_nothing() {
     let mut t = TestApp::new(component(reader, stream)).size(10, 1);
     batches();
     let sender = stream_sender();
+    // How many sends started, and how many came back.
+    let tried = Arc::new(AtomicUsize::new(0));
     let sent = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&sent);
+    let (trying, counted) = (Arc::clone(&tried), Arc::clone(&sent));
     let producer = std::thread::spawn(move || {
         for n in 0..100 {
+            trying.fetch_add(1, Ordering::SeqCst);
             sender
                 .send(n)
                 .unwrap_or_else(|_| panic!("the reader is there"));
             counted.fetch_add(1, Ordering::SeqCst);
         }
     });
-    // With no frame to take them, it stops once the buffer is full.
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(sent.load(Ordering::SeqCst), 4, "the producer waits");
+    // With no frame to take them, the fifth send waits however long it's
+    // given. Nothing here depends on how fast the producer runs.
+    while tried.load(Ordering::SeqCst) < 5 {
+        std::thread::yield_now();
+    }
+    for _ in 0..1000 {
+        std::thread::yield_now();
+        assert_eq!(sent.load(Ordering::SeqCst), 4, "the producer waits");
+    }
 
     let mut got = Vec::new();
-    for _ in 0..10_000 {
+    while got.len() < 100 {
         t.frame();
         for batch in batches() {
             assert!(batch.len() <= 4, "a batch of {}", batch.len());
             got.extend(batch);
-        }
-        if producer.is_finished() && got.len() == 100 {
-            break;
         }
         std::thread::yield_now();
     }
@@ -818,8 +824,18 @@ fn a_producer_waiting_on_a_container_that_goes_gets_its_item_back() {
     }
     let mut t = TestApp::new(component(maybe, ())).size(10, 1);
     let sender = stream_sender();
-    let producer = std::thread::spawn(move || (sender.send(1), sender.send(2)));
-    std::thread::sleep(Duration::from_millis(20));
+    let tried = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let trying = std::sync::Arc::clone(&tried);
+    let producer = std::thread::spawn(move || {
+        let first = sender.send(1);
+        trying.store(1, std::sync::atomic::Ordering::SeqCst);
+        (first, sender.send(2))
+    });
+    // The second send waits for room, or finds the container gone: either
+    // way it gets its item back.
+    while tried.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        std::thread::yield_now();
+    }
     state("shown").set(0);
     t.frame();
     let (first, second) = producer
@@ -827,4 +843,171 @@ fn a_producer_waiting_on_a_container_that_goes_gets_its_item_back() {
         .unwrap_or_else(|_| panic!("the producer finished"));
     assert_eq!(first, Ok(()));
     assert_eq!(second, Err(2));
+}
+
+// ---- A background tab pauses and sleeps ----
+
+/// Ticks each second, logging each render.
+fn spinner(cx: &mut Cx, name: &&'static str) -> Element {
+    let now = cx.use_tick(Duration::from_secs(1));
+    log(format!("spin {name}"));
+    Text::new(format!("{name} {}", now.as_secs())).into()
+}
+
+/// Two tabs, `a` a counter and `b` a spinner, `b` pausing when hidden
+/// when `pause`.
+fn spin_tabs(cx: &mut Cx, pause: &bool) -> Element {
+    let active = cx.use_state(|| 0u32);
+    keep_state("active", active);
+    let b = Element::from(Stack::new().child(component(spinner, "b")));
+    let b = if *pause { b.pause_when_hidden() } else { b };
+    Element::from(Stack::new().child(component(counter, "a")).child(b))
+        .layout(Tabbed(active.get() as usize))
+}
+
+#[test]
+fn a_spinner_in_a_background_tab_wakes_nothing_until_it_shows() {
+    let mut t = TestApp::new(component(spin_tabs, false)).size(10, 1);
+    t.settle();
+    take_log();
+    t.with(|k| k.advance(Duration::from_secs(5)));
+    assert!(
+        !t.with(|k| k.needs_frame()),
+        "its tick doesn't wake the host"
+    );
+    assert_eq!(t.with(|k| k.next_deadline()), None);
+    state("active").set(1);
+    t.frame();
+    assert_eq!(take_log(), ["spin b"], "it catches up as it shows");
+    assert_eq!(t.screen(), "b 5");
+    assert!(t.with(|k| k.next_deadline()).is_some());
+}
+
+/// Runs an effect on its count, logging it.
+fn effecting(cx: &mut Cx, name: &&'static str) -> Element {
+    let n = cx.use_state(|| 0u32);
+    keep_state(name, n);
+    let name = *name;
+    cx.use_effect(n.get(), move |n| log(format!("effect {name} {n}")));
+    Text::new(format!("{name}={}", n.get())).into()
+}
+
+#[test]
+fn a_background_tab_that_pauses_holds_its_effects() {
+    fn paused_tabs(cx: &mut Cx, pause: &bool) -> Element {
+        let active = cx.use_state(|| 1u32);
+        keep_state("active", active);
+        let b = Element::from(Stack::new().child(component(effecting, "b")));
+        let b = if *pause { b.pause_when_hidden() } else { b };
+        Element::from(Stack::new().child(component(counter, "a")).child(b))
+            .layout(Tabbed(active.get() as usize))
+    }
+    for pause in [false, true] {
+        let mut t = TestApp::new(component(paused_tabs, pause)).size(10, 1);
+        t.settle();
+        take_log();
+        // It renders as it goes to the back, its effect waits for the
+        // layout that hides it.
+        state("active").set(0);
+        state("b").set(5);
+        t.settle();
+        let ran: Vec<String> = take_log()
+            .into_iter()
+            .filter(|l| l.starts_with("effect"))
+            .collect();
+        if pause {
+            assert_eq!(ran, [] as [String; 0], "paused, the effect waits");
+            state("active").set(1);
+            t.settle();
+            let ran: Vec<String> = take_log()
+                .into_iter()
+                .filter(|l| l.starts_with("effect"))
+                .collect();
+            assert_eq!(ran, ["effect b 5"]);
+        } else {
+            assert_eq!(ran, ["effect b 5"], "not paused, it runs");
+        }
+    }
+}
+
+// ---- A selector that panics is tried again ----
+
+fn picky(cx: &mut Cx, _: &()) -> Element {
+    let a = cx.use_context_select(|t: &Theme| {
+        assert!(t.a != 13, "thirteen");
+        t.a
+    });
+    Text::new(format!("a={a}")).into()
+}
+
+fn picky_app(cx: &mut Cx, _: &()) -> Element {
+    let a = cx.use_state(|| 1u32);
+    keep_state("a", a);
+    let b = cx.use_state(|| 1u32);
+    keep_state("b", b);
+    Provider::new(Theme {
+        a: a.get(),
+        b: b.get(),
+    })
+    .child(component(picky, ()))
+    .into()
+}
+
+#[test]
+fn a_selector_that_panicked_is_tried_again_when_its_provider_changes() {
+    let mut t = TestApp::new(component(picky_app, ())).size(20, 1);
+    assert_eq!(t.screen(), "a=1");
+    state("a").set(13);
+    t.frame();
+    assert_eq!(t.screen(), "ERROR thirteen");
+    state("a").set(14);
+    t.frame();
+    assert_eq!(t.screen(), "a=14");
+    state("a").set(13);
+    t.frame();
+    // Back to a part equal to the last one it read: still tried.
+    state("a").set(14);
+    t.frame();
+    assert_eq!(t.screen(), "a=14");
+}
+
+// ---- A message nobody subscribes to is dropped when it's sent ----
+
+#[test]
+fn a_message_with_no_subscriber_is_dropped_when_sent() {
+    let mut t = TestApp::new(component(bus_listens, ())).size(12, 1);
+    let bus = BUS
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("pinger rendered"));
+    bus.send(Ping(1));
+    assert!(!t.with(|k| k.needs_frame()), "nothing was queued");
+    state("listen").set(1);
+    t.frame();
+    heard();
+    bus.send(Ping(2));
+    t.frame();
+    assert!(heard().contains(&"bus 2".to_owned()));
+}
+
+/// Raises its count as a coalesced event each render, and renders twice
+/// in its first frame.
+fn twice(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    if n.get() < 2 {
+        n.set(n.get() + 1);
+    }
+    cx.emit_latest(CursorMoved(n.get()));
+    Text::new(format!("{}", n.get())).into()
+}
+
+#[test]
+fn a_coalesced_event_raised_in_two_passes_of_a_frame_comes_once() {
+    let root = Element::from(Stack::new().child(component(twice, ()))).on::<CursorMoved>(on_moved);
+    let mut t = TestApp::new(root).size(10, 1);
+    t.settle();
+    let moved: Vec<_> = heard()
+        .into_iter()
+        .filter(|h| h.starts_with("moved"))
+        .collect();
+    assert_eq!(moved, ["moved 2"]);
 }

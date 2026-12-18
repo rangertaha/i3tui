@@ -8,6 +8,7 @@ use crate::context::type_of;
 use crate::element::{AnyProps, Attrs, Element, ElementKind, Key};
 use crate::instrument::{Level, Why};
 use crate::layout::LayoutRef;
+use crate::scroll::RowPlan;
 #[cfg(test)]
 use crate::testing::plant::{Fault, planted};
 use crate::tree::{Node, NodeId, NodeKind, Tree};
@@ -139,8 +140,8 @@ impl Tree {
             } else {
                 let segment = Rc::clone(&self.node(*id).segment);
                 if !shown.contains(&segment) && in_data(&segment) {
-                    let components = self.components_under(*id);
-                    self.stashing.push((parent, segment, components));
+                    let plan = self.plan_row(*id);
+                    self.stashing.push((parent, segment, plan));
                 }
                 self.mark_gone(*id, before);
                 self.remove(*id);
@@ -154,19 +155,39 @@ impl Tree {
         }
     }
 
-    /// The components at and under `id`, not into placements, each with
-    /// its path.
-    fn components_under(&self, id: NodeId) -> Vec<(NodeId, Rc<str>)> {
-        let mut found = Vec::new();
+    /// What to keep of row `id` as it leaves its scroller's window: the
+    /// components in it, and for each scrolling container in it, the
+    /// stash it had and a plan for each of its own rows, so those keep
+    /// their state too. Stashes are taken off their scrollers, which go
+    /// with the row. Placements aren't followed.
+    fn plan_row(&mut self, id: NodeId) -> RowPlan {
+        let mut plan = RowPlan::default();
         let mut stack = vec![id];
         while let Some(at) = stack.pop() {
             let node = self.node(at);
             if matches!(node.kind, NodeKind::Component { .. }) {
-                found.push((at, Rc::clone(&node.path)));
+                plan.components.push((at, Rc::clone(&node.path)));
             }
-            stack.extend(node.children.iter().copied());
+            let children = node.children.clone();
+            // A scroll's rows are planned as rows of its own, under it.
+            if node.scroll.is_some() && at != id {
+                let path = Rc::clone(&node.path);
+                let stash = self
+                    .node_mut(at)
+                    .scroll
+                    .as_mut()
+                    .and_then(|scroller| scroller.take_stash())
+                    .unwrap_or_default();
+                let rows = children
+                    .into_iter()
+                    .map(|row| (Rc::clone(&self.node(row).segment), self.plan_row(row)))
+                    .collect();
+                plan.inner.push((path, stash, rows));
+                continue;
+            }
+            stack.extend(children);
         }
-        found
+        plan
     }
 
     /// Whether node `id` is the same component, leaf type or builder as
@@ -381,6 +402,15 @@ impl Tree {
         let id = self.insert(node);
         if scrolls {
             self.set_scroll(id, &attrs);
+            // A scroll in a row mounting again gets its rows' state back.
+            if !self.restoring_stashes.is_empty() {
+                let path = Rc::clone(&self.node(id).path);
+                if let Some(stash) = self.restoring_stashes.remove(&path)
+                    && let Some(scroller) = self.node_mut(id).scroll.as_mut()
+                {
+                    scroller.give_stash(stash);
+                }
+            }
         }
         if let Some(shared) = placed {
             self.place(shared, id);
@@ -427,16 +457,23 @@ impl Tree {
     /// Gives node `id` the callbacks and focus flags of `attrs`, keeping
     /// count of the modals.
     fn set_input(&mut self, id: NodeId, attrs: &mut Attrs) {
-        let heard = Rc::clone(&self.heard);
         let node = self.node_mut(id);
         let was = node.modal;
-        for (ty, _) in node.on() {
-            heard.on(*ty, false);
+        // Most nodes have no `.on` before or after, and count nothing.
+        if node.on().is_empty() && attrs.on.is_empty() {
+            node.set_input(attrs);
+        } else {
+            let heard = Rc::clone(&self.heard);
+            let node = self.node_mut(id);
+            for (ty, _) in node.on() {
+                heard.on(*ty, false);
+            }
+            node.set_input(attrs);
+            for (ty, _) in node.on() {
+                heard.on(*ty, true);
+            }
         }
-        node.set_input(attrs);
-        for (ty, _) in node.on() {
-            heard.on(*ty, true);
-        }
+        let node = self.node_mut(id);
         match (was, node.modal) {
             (false, true) => self.modal_nodes.push(id),
             (true, false) => self.modal_nodes.retain(|modal| *modal != id),

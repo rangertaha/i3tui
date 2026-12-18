@@ -216,19 +216,19 @@ impl Kernel {
         self.deliver_events(raised);
     }
 
-    /// Delivers what was raised with `emit_latest` this frame along with
-    /// what was raised with `emit`, each at its place.
-    pub(crate) fn deliver_frame_events(&mut self) {
-        let raised = with_store(self.store, |store| {
-            let mut raised = std::mem::take(&mut store.emitted);
+    /// Queues what was raised with `emit_latest` since the last frame
+    /// with what was raised with `emit`, each at its place. Called once a
+    /// frame, so what's raised while it renders waits for the next one.
+    pub(crate) fn take_latest(&mut self) {
+        with_store(self.store, |store| {
             if !store.latest.is_empty() {
-                raised.append(&mut store.latest);
-                raised.sort_by_key(|event| event.place);
+                let mut latest = std::mem::take(&mut store.latest);
+                store.emitted.append(&mut latest);
+                store.emitted.sort_by_key(|event| event.place);
+                // Its room is kept for the next burst.
+                store.latest = latest;
             }
-            raised
-        })
-        .unwrap_or_default();
-        self.deliver_events(raised);
+        });
     }
 
     fn deliver_events(&mut self, raised: Vec<Emitted>) {

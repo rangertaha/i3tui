@@ -112,11 +112,33 @@ pub(crate) struct Scroller {
     /// The state of rows that left the window and are still in the data,
     /// oldest first, by segment: each component under the row by path,
     /// with the slots it had. A row mounting again gets them back.
-    stash: VecDeque<(Rc<str>, RowState)>,
+    stash: Stash,
 }
 
-/// The state of a row's components: each one's path, with its slots.
-pub(crate) type RowState = Vec<(Rc<str>, Vec<Slot>)>;
+/// What to stash of a row that left a window, see `Tree::plan_row`:
+/// its components by path, and for each scroll in it, by path, the
+/// stash it had and a plan for each of its rows by segment.
+#[derive(Default)]
+pub(crate) struct RowPlan {
+    pub(crate) components: Vec<(NodeId, Rc<str>)>,
+    pub(crate) inner: Vec<InnerPlan>,
+}
+
+/// A scroll inside a row: its path, the stash it had, and a plan for
+/// each of its rows by segment.
+pub(crate) type InnerPlan = (Rc<str>, Stash, Vec<(Rc<str>, RowPlan)>);
+
+/// Rows' state kept by a scroller, oldest first, by segment.
+pub(crate) type Stash = VecDeque<(Rc<str>, RowState)>;
+
+/// The state of a row: each of its components' slots by path, and the
+/// stash of each scrolling container in it by path, so rows of a scroll
+/// inside a row keep their state when the outer row goes and comes back.
+#[derive(Default)]
+pub(crate) struct RowState {
+    pub(crate) slots: Vec<(Rc<str>, Vec<Slot>)>,
+    pub(crate) inner: Vec<(Rc<str>, Stash)>,
+}
 
 /// Where a scroller wants to be once End, or a start at the bottom, put
 /// it at the end: still the end as rows measure taller or shorter than
@@ -132,6 +154,16 @@ fn row_of(segment: &str) -> Option<u64> {
 }
 
 impl Scroller {
+    /// Its stash, taken off it, `None` when it holds nothing.
+    pub(crate) fn take_stash(&mut self) -> Option<Stash> {
+        (!self.stash.is_empty()).then(|| std::mem::take(&mut self.stash))
+    }
+
+    /// Takes back a stash it had before it was mounted again.
+    pub(crate) fn give_stash(&mut self, stash: Stash) {
+        self.stash = stash;
+    }
+
     fn new(attrs: &Attrs) -> Self {
         let (rows, heights) = match &attrs.list {
             Some(list) => (
@@ -579,15 +611,18 @@ impl Tree {
             return;
         }
         let mut back = Vec::new();
+        let mut inner = Vec::new();
         scroller.stash.retain_mut(|(segment, state)| {
             if coming.contains(segment) {
-                back.append(state);
+                back.append(&mut state.slots);
+                inner.append(&mut state.inner);
                 false
             } else {
                 true
             }
         });
         self.restoring.extend(back);
+        self.restoring_stashes.extend(inner);
     }
 
     /// Keeps the state of a row of scroller `id` that left its window,
@@ -1379,6 +1414,17 @@ impl Kernel {
             }
         }
         best.map(|(_, scroller, row)| (scroller, row))
+    }
+
+    /// Each node's place in the Tab order walk of `scope`, through the
+    /// placements shared containers count at, placements themselves too.
+    pub(crate) fn tab_places(&self, scope: NodeId) -> HashMap<NodeId, i64> {
+        let mut walk = Walk {
+            picked: self.tree.placements(scope),
+            ..Walk::default()
+        };
+        walk.visit(&self.tree, scope, 0);
+        walk.pre
     }
 
     /// Scrolls `scroller` to show `row`, mounts its window and renders

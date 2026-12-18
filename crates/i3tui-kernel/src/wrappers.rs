@@ -220,24 +220,32 @@ impl Tree {
 
     /// Whether node `id`'s ticks, posts and effects wait: something above
     /// it failed, or it's in a hidden container that pauses when hidden
-    /// with no [`KeepAlive`] in between. A failed node's own ticks and
-    /// posts still come, they're how it retries.
+    /// with no [`KeepAlive`] in between. One a layout gave no room it
+    /// wants, a background tab say, is hidden here as for rendering.
+    /// A failed node's own ticks and posts still come, they're how it
+    /// retries.
     pub(crate) fn paused(&self, id: NodeId) -> bool {
         let mut kept = false;
         let mut own = true;
+        let mut denied = false;
+        let mut top = id;
         let mut at = Some(id);
         while let Some(node) = at.and_then(|id| self.get(id)) {
             if !own && node.failed.is_some() {
                 return true;
             }
             kept |= node.keep_alive;
-            if !kept && node.hidden && node.pause_when_hidden {
-                return true;
+            if !kept && node.pause_when_hidden {
+                if node.hidden {
+                    return true;
+                }
+                denied |= node.denied;
             }
             own = false;
+            top = at.unwrap_or(id);
             at = node.parent;
         }
-        false
+        denied && !self.holders.contains_key(&top)
     }
 
     /// Whether component `id` waits to render: it or a container above
@@ -249,49 +257,25 @@ impl Tree {
     /// to show yet, still renders, or it could never grow.
     pub(crate) fn asleep(&self, id: NodeId) -> bool {
         let mut kept = false;
-        let mut empty = None;
+        let mut denied = false;
         let mut top = id;
         let mut at = Some(id);
         while let Some(node) = at.and_then(|id| self.get(id)) {
-            let here = at.unwrap_or(id);
             kept |= node.keep_alive;
             if !kept {
                 if node.hidden {
                     return true;
                 }
-                if empty.is_none() && self.no_room(here) {
-                    empty = Some(here);
-                }
+                denied |= node.denied;
             }
-            top = here;
+            top = at.unwrap_or(id);
             at = node.parent;
         }
-        let Some(empty) = empty else {
-            return false;
-        };
-        !self.holders.contains_key(&top) && self.wants_room(empty)
+        denied && !self.holders.contains_key(&top)
     }
 
-    /// Whether `id` was laid out with no room while its parent had some.
-    fn no_room(&self, id: NodeId) -> bool {
-        let Some(node) = self.get(id) else {
-            return false;
-        };
-        node.arranged.is_some()
-            && node.rect.is_empty()
-            && node.shown.is_none()
-            && node
-                .parent
-                .and_then(|parent| self.get(parent))
-                .is_some_and(|parent| !parent.rect.is_empty())
-    }
-
-    /// Whether `id` would take room inside its parent's rect.
-    fn wants_room(&self, id: NodeId) -> bool {
-        let Some(parent) = self.get(id).and_then(|node| node.parent) else {
-            return false;
-        };
-        let area = self.node(parent).rect;
+    /// Whether `id` would take room inside `area`, see [`crate::tree::Node::denied`].
+    pub(crate) fn wants_room(&self, id: NodeId, area: Rect) -> bool {
         let limits = Limits {
             min: Size::default(),
             max: Size {

@@ -102,6 +102,10 @@ pub(crate) struct Node {
     pub(crate) keep_alive: bool,
     /// Dirty while hidden, waiting in [`Tree::deferred`] to show.
     pub(crate) deferred: bool,
+    /// Its parent's layout gave it no room though it wants some, a
+    /// background tab say. Set as its parent arranges, it counts as
+    /// hidden for rendering and pausing.
+    pub(crate) denied: bool,
     /// Set on an [`crate::ErrorBoundary`].
     pub(crate) boundary: Option<Box<Boundary>>,
     /// The level it set on itself.
@@ -153,6 +157,7 @@ impl Node {
             pause_when_hidden: false,
             keep_alive: false,
             deferred: false,
+            denied: false,
             boundary: None,
             instrument: None,
             level: None,
@@ -283,7 +288,7 @@ pub(crate) type KeptPicks = (
 
 /// A row that left a window: its scroller, its segment, and each
 /// component under it with its path.
-pub(crate) type Stashing = (NodeId, Rc<str>, Vec<(NodeId, Rc<str>)>);
+pub(crate) type Stashing = (NodeId, Rc<str>, crate::scroll::RowPlan);
 
 #[derive(Default)]
 pub(crate) struct Tree {
@@ -338,6 +343,9 @@ pub(crate) struct Tree {
     /// State stashed for rows mounting again, by path, taken as each
     /// component under them mounts.
     pub(crate) restoring: HashMap<Rc<str>, Vec<crate::hooks::Slot>>,
+    /// Stashes of scrolling containers inside rows mounting again, by
+    /// path, taken as each of them mounts.
+    pub(crate) restoring_stashes: HashMap<Rc<str>, crate::scroll::Stash>,
     /// Components that mounted with stashed state, for the kernel to put
     /// back before they first render.
     pub(crate) restored: Vec<(NodeId, Vec<crate::hooks::Slot>)>,
@@ -727,6 +735,9 @@ impl Tree {
             }
             for (ty, _) in node.on() {
                 self.heard.on(*ty, false);
+            }
+            if node.deferred {
+                self.deferred.retain(|(deferred, _)| *deferred != id);
             }
             self.went.push(Rc::clone(&node.path));
             if let Some(level) = node.instrument {

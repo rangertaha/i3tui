@@ -680,7 +680,7 @@ impl Kernel {
         }
         loop {
             let next = self.next_focusable(view, forward);
-            let from = self.views[view].focus.node;
+            let from = self.entered_by(view).or(self.views[view].focus.node);
             let scope = self.scope(view);
             if let Some((scroller, row)) = self.unmounted_between(from, next, scope, forward, &past)
             {
@@ -705,12 +705,43 @@ impl Kernel {
         }
     }
 
+    /// The placement focus went into its shared container by, when the
+    /// container now counts at another one in the scope: a row mounted
+    /// since put an earlier placement in the Tab order. Tab goes on from
+    /// where focus is, not from where the container counts.
+    fn entered_by(&self, view: ViewId) -> Option<NodeId> {
+        let focus = &self.views[view].focus;
+        let node = focus.node?;
+        if self.tree.room_at.contains_key(&node) {
+            return None;
+        }
+        let picked = self.tree.placements_kept(self.scope(view));
+        let mut entered = None;
+        for (at, id) in focus.trail.iter().enumerate() {
+            if !self.tree.is_holder(*id) {
+                continue;
+            }
+            if let Some(mount) = focus.trail.get(at + 1)
+                && picked.get(id).is_some_and(|counted| counted != mount)
+            {
+                entered = Some(*mount);
+            }
+        }
+        entered
+    }
+
     /// The next focusable in the mounted Tab order of `view`'s scope.
     fn next_focusable(&self, view: ViewId, forward: bool) -> Option<NodeId> {
         let scope = self.scope(view);
         let order = self.tree.focusables(scope);
         if order.is_empty() {
             return None;
+        }
+        if let Some(mount) = self.entered_by(view)
+            && let Some(next) =
+                self.next_from(scope, &order, mount, forward, self.views[view].focus.node)
+        {
+            return Some(next);
         }
         let at = self.views[view]
             .focus
@@ -736,6 +767,38 @@ impl Kernel {
             next
         };
         Some(order[next])
+    }
+
+    /// The stop after placement `mount` in `order`, or before it, wrapping
+    /// round, the focused node left out as it sits at `mount`.
+    fn next_from(
+        &self,
+        scope: NodeId,
+        order: &[NodeId],
+        mount: NodeId,
+        forward: bool,
+        focused: Option<NodeId>,
+    ) -> Option<NodeId> {
+        let places = self.tab_places(scope);
+        let at = *places.get(&mount)?;
+        let stops: Vec<(i64, NodeId)> = order
+            .iter()
+            .filter(|id| Some(**id) != focused)
+            .filter_map(|id| Some((*places.get(id)?, *id)))
+            .collect();
+        let found = if forward {
+            stops
+                .iter()
+                .find(|(place, _)| *place > at)
+                .or_else(|| stops.first())
+        } else {
+            stops
+                .iter()
+                .rev()
+                .find(|(place, _)| *place < at)
+                .or_else(|| stops.last())
+        };
+        found.map(|(_, id)| *id)
     }
 
     /// Focuses `node` in `view`. Components that read focus with

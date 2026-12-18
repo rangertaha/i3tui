@@ -384,6 +384,7 @@ impl Tree {
         if area.is_empty() {
             let ids = std::mem::take(&mut node.children);
             for child in &ids {
+                self.node_mut(*child).denied = false;
                 self.layout(*child, Rect::ZERO, viewport);
             }
             self.node_mut(id).children = ids;
@@ -412,10 +413,14 @@ impl Tree {
             self.failures.get_mut().push((owner, message));
         }
         for (i, child) in ids.iter().enumerate() {
+            let hidden = self.node(*child).hidden;
             let rect = match rects.get(i) {
-                Some(rect) if !self.node(*child).hidden => clamp(*rect, area),
+                Some(rect) if !hidden => clamp(*rect, area),
                 _ => Rect::ZERO,
             };
+            // Only a child left with no room is measured for it.
+            let denied = rect.is_empty() && !hidden && self.wants_room(*child, area);
+            self.node_mut(*child).denied = denied;
             self.layout(*child, rect, viewport);
         }
         self.scratch.push(rects);

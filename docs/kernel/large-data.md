@@ -100,7 +100,7 @@ Under the source is the kernel's `use_stream`. It gives a sender any thread can 
 let (sender, items) = cx.use_stream::<Line>(Stream::new().buffer(4096).on_overflow(Policy::Block));
 ```
 
-When the container goes, a producer waiting on it gets its item back.
+When the container goes, a producer waiting on it gets its item back. Send to a `Block` stream only from another thread: the thread that draws frames would wait for itself.
 
 ## Rows of different heights
 
