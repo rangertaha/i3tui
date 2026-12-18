@@ -361,3 +361,37 @@ fn a_background_panic_as_the_run_starts_leaves_the_terminal_set_up() {
     running.send("q");
     assert!(running.shows("run over", Duration::from_secs(10)));
 }
+#[test]
+fn background_panics_told_after_the_run_are_bounded() {
+    if part().is_some() {
+        let mut app = Test::new();
+        let worker = std::thread::spawn(|| {
+            // Once the run is set up: a task restarted each time it
+            // panics, as a runtime would.
+            std::thread::sleep(Duration::from_millis(300));
+            for _ in 0..5_000 {
+                let _ = std::panic::catch_unwind(|| panic!("a background hiccup"));
+            }
+        });
+        let _ = i3tui_app::run(&mut app);
+        let _ = worker.join();
+        println!("run over");
+        return;
+    }
+    let mut running = Running::start("background_panics_told_after_the_run_are_bounded", "child");
+    assert!(
+        running.shows("hello", Duration::from_secs(10)),
+        "{}",
+        running.output()
+    );
+    std::thread::sleep(Duration::from_millis(1000));
+    running.send("q");
+    assert!(
+        running.shows("run over", Duration::from_secs(10)),
+        "{}",
+        running.output()
+    );
+    let told = running.output().matches("a background hiccup").count();
+    assert!((1..=100).contains(&told), "told {told} times");
+    assert!(running.output().contains("more background panics"));
+}

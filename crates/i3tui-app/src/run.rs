@@ -147,12 +147,20 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError> {
     app.save();
     ratatui::restore();
     put_back();
-    for said in BACKGROUND_PANICS
+    let (told, more) = BACKGROUND_PANICS
         .lock()
-        .map(|mut said| std::mem::take(&mut *said))
-        .unwrap_or_default()
-    {
+        .map(|mut panics| {
+            (
+                std::mem::take(&mut panics.told),
+                std::mem::take(&mut panics.more),
+            )
+        })
+        .unwrap_or_default();
+    for said in told {
         eprintln!("{said}");
+    }
+    if more > 0 {
+        eprintln!("and {more} more background panics");
     }
     let outcome = outcome.unwrap_or_else(|panic| std::panic::resume_unwind(panic));
     outcome.map_err(|_| RunError::Terminal)
@@ -163,7 +171,22 @@ type PanicHook = dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send + 'static;
 
 /// What panicked on threads other than the main one while the run
 /// went on: told on stderr once the terminal is put back.
-static BACKGROUND_PANICS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static BACKGROUND_PANICS: std::sync::Mutex<Panics> = std::sync::Mutex::new(Panics {
+    told: Vec::new(),
+    more: 0,
+});
+
+/// Background panics kept for the end of the run: the first
+/// [`Panics::MOST`] in full, then only counted, so work that panics
+/// again and again (a task restarted) grows nothing for a long run.
+struct Panics {
+    told: Vec<String>,
+    more: usize,
+}
+
+impl Panics {
+    const MOST: usize = 20;
+}
 
 /// The terminal as ratatui sets it up (raw mode, the alternate screen),
 /// without the panic hook it would set: [`restore_only_from_main`] is
@@ -188,9 +211,13 @@ fn restore_only_from_main(report: Arc<PanicHook>) {
         if std::thread::current().id() == main {
             ratatui::restore();
             report(info);
-        } else if let Ok(mut said) = BACKGROUND_PANICS.lock() {
+        } else if let Ok(mut panics) = BACKGROUND_PANICS.lock() {
+            if panics.told.len() >= Panics::MOST {
+                panics.more += 1;
+                return;
+            }
             let thread = std::thread::current();
-            said.push(format!(
+            panics.told.push(format!(
                 "thread '{}' {info}",
                 thread.name().unwrap_or("<unnamed>")
             ));
