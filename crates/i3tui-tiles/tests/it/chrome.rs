@@ -1208,3 +1208,14 @@ fn set_theme_after_colours_kept_shows_that_theme() {
     assert_eq!(m.theme().ground, light.ground);
     assert_eq!(m.theme().text, light.text);
 }
+
+#[test]
+fn the_colours_tab_never_offers_a_colour_it_refuses() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return Space s comma Tab Return Ctrl+u");
+    type_in(&mut m, "transparent");
+    press(&mut m, "Return");
+    let shown = screen(&mut m, 160, 30);
+    assert!(shown.contains("#rrggbb"), "{shown}");
+    assert!(!shown.contains("or transparent"), "{shown}");
+}
