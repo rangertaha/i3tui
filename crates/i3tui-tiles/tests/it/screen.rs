@@ -73,6 +73,30 @@ fn a_carousel_shows_one_pane_between_its_neighbours_titles() {
 }
 
 #[test]
+fn a_carousels_open_card_is_boxed_all_round() {
+    for config in ["", "focus_border box"] {
+        let mut m = manager_with(config);
+        press(&mut m, "$mod+Return $mod+Return $mod+Return $mod+Return");
+        assert!(m.command("layout carousel").is_ok());
+        press(&mut m, "$mod+h $mod+h");
+        let rows: Vec<Vec<char>> = crate::support::screen(&mut m, 80, 14)
+            .lines()
+            .map(|row| row.chars().collect())
+            .collect();
+        // The open card: three fifths of 80 wide, in the middle.
+        let (left, right) = (16, 63);
+        let at = |x: usize, y: usize| rows[y].get(x).copied().unwrap_or(' ');
+        assert!("┌╭".contains(at(left, 1)), "{config}: {}", at(left, 1));
+        assert!("┐╮".contains(at(right, 1)), "{config}: {}", at(right, 1));
+        assert!("└╰".contains(at(left, 13)), "{config}: {}", at(left, 13));
+        assert!("┘╯".contains(at(right, 13)), "{config}: {}", at(right, 13));
+        for y in 2..13 {
+            assert_eq!(at(left, y), '│', "{config}: row {y}");
+        }
+    }
+}
+
+#[test]
 fn a_timer_counts_over_the_whole_screen() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
