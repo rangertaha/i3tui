@@ -1470,7 +1470,9 @@ impl<A: App> Manager<A> {
         }
         for (role, rgb) in roles {
             if let Some(rgb) = rgb {
+                // Over the config's `transparent`, which would win.
                 config.colours.insert(*role, *rgb);
+                config.clear.remove(role);
             }
         }
         Theme::of(&config)

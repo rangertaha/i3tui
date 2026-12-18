@@ -1219,3 +1219,18 @@ fn the_colours_tab_never_offers_a_colour_it_refuses() {
     assert!(shown.contains("#rrggbb"), "{shown}");
     assert!(!shown.contains("or transparent"), "{shown}");
 }
+
+#[test]
+fn a_colour_kept_over_a_transparent_role_shows() {
+    let mut m = crate::support::manager_with("client.focused transparent
+");
+    let focused = i3tui_tiles::Role::Focused;
+    assert_eq!(m.theme().colour(focused), ratatui::style::Color::Reset);
+    press(&mut m, "$mod+Return Space s comma Tab Return");
+    type_in(&mut m, "#ff0000");
+    press(&mut m, "Return Ctrl+s");
+    assert_eq!(
+        m.theme().colour(focused),
+        ratatui::style::Color::Rgb(0xff, 0, 0)
+    );
+}
