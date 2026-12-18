@@ -179,10 +179,12 @@ impl Kernel {
     }
 
     fn draw(&mut self, id: ViewId, buf: &mut Buffer) {
-        let Some(view) = self.views.get_mut(id) else {
+        // Noted at the start too, so a crash part way through doesn't ask
+        // for frame after frame.
+        self.drawn(id);
+        let Some(view) = self.views.get(id) else {
             return;
         };
-        view.drawn_at = Some(self.tree.changes());
         let area = Rect::new(
             buf.area.x,
             buf.area.y,
@@ -232,6 +234,17 @@ impl Kernel {
             // A boundary that caught one mounts its fallback.
             self.render();
             self.tree.layout_view(root, area, viewport);
+        }
+        // After layout and draw, as settling a layout mounts rows and
+        // changes the tree. Before, every scroll asked for a spare frame.
+        self.drawn(id);
+    }
+
+    /// Notes that `view` shows the tree as it is now.
+    fn drawn(&mut self, id: ViewId) {
+        let changes = self.tree.changes();
+        if let Some(view) = self.views.get_mut(id) {
+            view.drawn_at = Some(changes);
         }
     }
 

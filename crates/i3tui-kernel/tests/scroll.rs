@@ -1031,3 +1031,15 @@ fn a_zero_estimate_list_shows_its_first_rows() {
     let t = TestApp::new(list.into()).size(10, 3);
     assert_eq!(t.screen(), "row 0\nrow 1\nrow 2");
 }
+
+#[test]
+fn a_scroll_frame_leaves_nothing_to_do() {
+    let mut t = TestApp::new(VirtualList::new(1000, line).into());
+    for _ in 0..4 {
+        t.press(KeyCode::PageDown);
+    }
+    assert!(
+        !t.with(|k| k.needs_frame()),
+        "a frame after a scroll still wants another"
+    );
+}
