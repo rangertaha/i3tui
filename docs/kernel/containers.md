@@ -75,6 +75,27 @@ impl Draw for Meter {
 
 `Draw` must not allocate per frame, and must not read the clock. Time comes from `cx.now()`.
 
+## Dragging
+
+Any component can be picked up and moved with the mouse, if you let it. It's off by default, so nothing moves by accident:
+
+```rust
+Card::new().title("CPU").draggable(true)
+List::new(items).rows_draggable(true)        // rows reorder within the list
+```
+
+Grab it with the left button and drag. Where it can go is decided by its parent:
+
+- **In a Row, a Stack or a list**, it moves among its siblings. A thin cyan line shows where it'll land, and the others make room when you let go.
+- **Onto another container** that accepts it, `.drop_target(|what| ...)`, it moves there. A target that accepts glows while you're over it; one that doesn't stays as it is, and letting go there puts it back.
+- **With the tiling module**, a pane moves to another place in the layout, the same as `move left` and friends.
+
+The keyboard can do the same: `$mod+Shift` with `h`, `j`, `k` or `l` moves the focused draggable component one place among its siblings, and `Esc` during a drag puts it back where it started.
+
+Things that float, like a Modal, a Toast or an Offcanvas panel, are the exception: they're draggable by default, because you often need to see what's under them, and `.draggable(false)` turns it off ([Floating](../layout/floating.md#moving)).
+
+A move emits `Dragged { from, to, index }` up the tree and to the bus, and a drop a target refused emits `ActionDenied`, only when something listens. Your app keeps the new order in its state: the kernel shows the move, your state says it's final, so a list your app sorts can still refuse a reorder.
+
 ## What renders, and when
 
 A container renders again when its own state changes, its props change, or a context it reads changes. A parent rendering again doesn't make equal-props children render. Then layout runs for changed subtrees only, and only changed rects are drawn.

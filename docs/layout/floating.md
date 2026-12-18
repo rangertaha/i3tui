@@ -45,7 +45,7 @@ Here a terminal floats over a `split h` of `files` and `editor`. Everything that
 
 ## Moving
 
-Everything that floats can be moved: Modals, Offcanvas panels, Toasts, the picker, the leader panel, help, and your own `Floating` containers. Grab its title or border with the left mouse button and drag it. While you drag, its border turns Tron cyan and what's behind it dims, so you see where it'll land.
+Everything that floats can be moved, and is by default, unlike other components ([Dragging](../kernel/containers.md#dragging)): Modals, Offcanvas panels, Toasts, the picker, the leader panel, help, and your own `Floating` containers. Grab its title or border with the left mouse button and drag it. While you drag, its border turns Tron cyan and what's behind it dims, so you see where it'll land.
 
 ![A modal being dragged](../img/components/modal-drag.svg)
 

@@ -15,6 +15,7 @@ These work everywhere they make sense, with no setup:
 | `?` | the focused container's keys |
 | `/` | search the focused container |
 | `:` | the command line |
+| `$mod+Shift+h/j/k/l` | move the focused component among its siblings, when it's draggable |
 | `q`, `Ctrl+C` | quit (when nothing focused uses them) |
 
 ## vim keys
