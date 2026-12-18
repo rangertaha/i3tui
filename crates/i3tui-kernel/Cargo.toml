@@ -1,0 +1,23 @@
+[package]
+name = "i3tui-kernel"
+description = "The kernel of i3tui: a tree of containers with props, state and hooks, layout, focus and events, frame scheduling and modules, headless with no terminal I/O"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "terminal", "ui", "container", "ratatui"]
+categories = ["command-line-interface"]
+
+[dependencies]
+ratatui-core.workspace = true
+
+[features]
+instrument = []
+tracing = []
+
+[lints]
+workspace = true

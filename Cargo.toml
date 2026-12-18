@@ -1,0 +1,59 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/i3tui-kernel",
+    "crates/i3tui-core",
+    "crates/i3tui-layout",
+    "crates/i3tui-theme",
+    "crates/i3tui-widgets",
+    "crates/i3tui-tiles",
+    "crates/i3tui-data",
+    "crates/i3tui-app",
+    "crates/i3tui",
+]
+
+[workspace.package]
+version = "0.0.2"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/rangertaha/i3tui"
+homepage = "https://rangertaha.github.io/i3tui/"
+authors = ["Rangertaha"]
+
+[workspace.dependencies]
+i3tui-kernel = { path = "crates/i3tui-kernel", version = "0.0.2" }
+i3tui-core = { path = "crates/i3tui-core", version = "0.0.2" }
+i3tui-layout = { path = "crates/i3tui-layout", version = "0.0.2" }
+i3tui-theme = { path = "crates/i3tui-theme", version = "0.0.2" }
+# Its features are picked by the crates that use it.
+i3tui-widgets = { path = "crates/i3tui-widgets", version = "0.0.2", default-features = false }
+i3tui-tiles = { path = "crates/i3tui-tiles", version = "0.0.2" }
+i3tui-data = { path = "crates/i3tui-data", version = "0.0.2" }
+i3tui-app = { path = "crates/i3tui-app", version = "0.0.2" }
+# The kernel's one dependency: cells, styles and the buffer it draws into.
+ratatui-core = "0.1.2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+missing_errors_doc = "allow"
+module_name_repetitions = "allow"
+
+# The crates are skeletons that already depend on each other the way the
+# docs lay out. Take this out once their code uses those dependencies.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

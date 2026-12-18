@@ -1,0 +1,19 @@
+[package]
+name = "i3tui-app"
+description = "The terminal runner for i3tui: the terminal set up and put back on any exit or panic, the input loop, signals and the clipboard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "terminal", "runner", "ratatui", "crossterm"]
+categories = ["command-line-interface"]
+
+[dependencies]
+i3tui-kernel.workspace = true
+
+[lints]
+workspace = true

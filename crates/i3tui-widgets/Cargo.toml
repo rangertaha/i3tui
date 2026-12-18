@@ -1,0 +1,26 @@
+[package]
+name = "i3tui-widgets"
+description = "Widgets for i3tui as containers: lists, tables, trees, charts, text and forms"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "widgets", "charts", "forms", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+i3tui-kernel.workspace = true
+i3tui-theme.workspace = true
+
+[features]
+default = ["markdown"]
+markdown = []
+highlight = []
+images = []
+
+[lints]
+workspace = true

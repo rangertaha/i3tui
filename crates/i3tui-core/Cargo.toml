@@ -1,0 +1,19 @@
+[package]
+name = "i3tui-core"
+description = "The pure i3 model of i3tui: the tree of workspaces, splits and panes, its commands, keys, keymaps and the config grammar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "tiling", "i3", "keymap", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+i3tui-kernel.workspace = true
+
+[lints]
+workspace = true

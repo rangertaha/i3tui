@@ -1,0 +1,23 @@
+[package]
+name = "i3tui-tiles"
+description = "i3-style tiling for i3tui as containers, with its chrome: status bar, command line, menus, picker and help"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "tiling", "i3", "window-manager", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+i3tui-kernel.workspace = true
+i3tui-core.workspace = true
+i3tui-layout.workspace = true
+i3tui-theme.workspace = true
+i3tui-widgets.workspace = true
+
+[lints]
+workspace = true
