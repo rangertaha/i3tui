@@ -53,6 +53,7 @@ mod regress_core;
 mod regress_focus;
 mod regress_manager;
 mod regress_undo;
+mod reload_under_overlays;
 mod screen;
 mod shape;
 mod simple_keys;
