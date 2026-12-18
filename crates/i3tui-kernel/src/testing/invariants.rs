@@ -926,7 +926,12 @@ fn judge(r: &TestApp, step: usize, round: &[String], stable: bool) -> Result<(),
         });
     }
     let scope = model::scope(r, model::focus(r));
-    let expected: Vec<String> = model::focusables(r, scope)
+    // Where focus is moves where a shared container in rows counts.
+    let focus = model::focus(r).and_then(|focus| {
+        let trail = model::focus_trail(r);
+        Some((focus, model::path_of(r, &trail)?))
+    });
+    let expected: Vec<String> = model::focusables_around(r, scope, focus)
         .into_iter()
         .map(|id| model::path(tree, id))
         .collect();
@@ -1175,15 +1180,24 @@ fn left_from(r: &mut TestApp, step: usize, mount: NodeId, key: KeyCode) -> Resul
     let rows = mounted_rows(&r.kernel.tree);
     let want = {
         let tree = &r.kernel.tree;
+        let placing = tree.placing(model::view_root(r));
         let order = model::shown_in_order(r, model::scope(r, focused));
-        let Some(at) = order.iter().position(|id| *id == mount) else {
+        let Some(at) = order.iter().position(|(id, _)| *id == mount) else {
             return Ok(());
         };
+        // On from the placement: what it shows is the container focus
+        // leaves, even where that container is at home in the scope.
+        let placed = placing.child(order[at].1, mount);
         let stops: Vec<(usize, NodeId)> = order
             .iter()
             .copied()
             .enumerate()
-            .filter(|(_, id)| tree.node(*id).focusable && Some(*id) != focused)
+            .filter(|(_, (id, p))| {
+                tree.node(*id).focusable
+                    && Some(*id) != focused
+                    && placed.is_none_or(|q| !placing.under(*p, q))
+            })
+            .map(|(place, (id, _))| (place, id))
             .collect();
         let found = if key == KeyCode::Tab {
             stops
@@ -1238,9 +1252,16 @@ fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         })
     };
     let offset = |r: &TestApp| r.kernel.tree.scroll_offset(scroller).unwrap_or_default();
+    // A modal in a row the keys bring into the window opens and takes
+    // the keys from there: what they do next isn't the scroll's.
+    let modal = model::top_modal(r);
+    let opened = |r: &TestApp| model::top_modal(r) != modal;
     probe(r, Step::Key(KeyCode::Home, Mods::NONE))?;
     if offset(r).0 != 0 {
         return wrong(format!("Home left it at {}", offset(r).0));
+    }
+    if opened(r) {
+        return Ok(());
     }
     let top = shown_rows(r, scroller);
     for _ in 0..=WHEEL_ROWS {
@@ -1249,6 +1270,9 @@ fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             break;
         }
         probe(r, Step::Key(KeyCode::PageDown, Mods::NONE))?;
+        if opened(r) {
+            return Ok(());
+        }
         if offset(r).0 <= at {
             return wrong(format!("PageDown stopped at {at} of {end}"));
         }

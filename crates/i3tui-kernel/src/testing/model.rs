@@ -366,8 +366,17 @@ fn counted(t: &TestApp, shown: &[At]) -> HashMap<NodeId, PathId> {
 /// that shows it. The scope's own nodes, at `scope_path`, are at home
 /// there.
 fn homes(t: &TestApp, shown: &[At], scope_path: PathId) -> HashMap<NodeId, PathId> {
+    homes_by(t, shown, scope_path, &counted(t, shown))
+}
+
+/// [`homes`], each shared container counting where `counted` says.
+fn homes_by(
+    t: &TestApp,
+    shown: &[At],
+    scope_path: PathId,
+    counted: &HashMap<NodeId, PathId>,
+) -> HashMap<NodeId, PathId> {
     let placing = t.kernel.tree.placing(view_root(t));
-    let counted = counted(t, shown);
     let mut home = HashMap::new();
     for (id, p) in shown {
         if *p == scope_path {
@@ -406,9 +415,64 @@ pub(crate) fn focusables(t: &TestApp, from: At) -> Vec<NodeId> {
         .collect()
 }
 
+/// [`focusables`], with focus at `focus`. Focus on a control where it
+/// isn't at home, in a row of a container that counts in rows, moves
+/// where that container counts: to the outermost such row on focus's
+/// path, and each container placed in it counts at its first placement
+/// in there. Rows come and go with the window, which moves the first
+/// one, while the one focus is at shows (docs/kernel/views.md).
+pub(crate) fn focusables_around(t: &TestApp, from: At, focus: Option<At>) -> Vec<NodeId> {
+    let tree = &t.kernel.tree;
+    let placing = tree.placing(view_root(t));
+    let shown = expand(t, from);
+    let mut counted = counted(t, &shown);
+    let plain = homes_by(t, &shown, from.1, &counted);
+    let in_rows = |p: PathId| placing.path(p).is_some_and(|path| path.in_rows);
+    let anchor = focus
+        .filter(|(id, p)| plain.get(id) != Some(p))
+        .and_then(|(_, p)| {
+            let mut anchor = None;
+            let mut at = p;
+            while at != from.1
+                && let Some(path) = placing.path(at)
+            {
+                let counts_in_rows = counted.get(&path.holder).is_some_and(|q| in_rows(*q));
+                if path.in_rows && counts_in_rows && shown.iter().any(|(_, q)| *q == at) {
+                    anchor = Some(at);
+                }
+                at = path.parent;
+            }
+            anchor
+        });
+    let home = match anchor {
+        Some(anchor) => {
+            let mut first: HashMap<NodeId, PathId> = HashMap::new();
+            for (_, q) in &shown {
+                if placing.under(*q, anchor)
+                    && let Some(path) = placing.path(*q)
+                {
+                    first.entry(path.holder).or_insert(*q);
+                }
+            }
+            for (holder, q) in first {
+                if let Some(at) = counted.get_mut(&holder).filter(|at| in_rows(**at)) {
+                    *at = q;
+                }
+            }
+            homes_by(t, &shown, from.1, &counted)
+        }
+        None => plain,
+    };
+    shown
+        .into_iter()
+        .filter(|(id, p)| home.get(id) == Some(p) && tree.node(*id).focusable)
+        .map(|(id, _)| id)
+        .collect()
+}
+
 /// What's shown under `from` in tree order, a shared container's nodes
 /// at home, every placement itself.
-pub(crate) fn shown_in_order(t: &TestApp, from: At) -> Vec<NodeId> {
+pub(crate) fn shown_in_order(t: &TestApp, from: At) -> Vec<At> {
     let tree = &t.kernel.tree;
     let shown = expand(t, from);
     let home = homes(t, &shown, from.1);
@@ -417,7 +481,6 @@ pub(crate) fn shown_in_order(t: &TestApp, from: At) -> Vec<NodeId> {
         .filter(|(id, p)| {
             matches!(tree.node(*id).kind, NodeKind::Mount(_)) || home.get(id) == Some(p)
         })
-        .map(|(id, _)| id)
         .collect()
 }
 
@@ -479,19 +542,49 @@ pub(crate) fn picked(t: &TestApp, from: At) -> HashMap<NodeId, NodeId> {
 }
 
 /// The paths of the nodes with a way up to the view's root: the view's
-/// own, and those of each shared container shown in it, whether they
-/// got room or not.
+/// own, room or not, and those of each shared container shown in it
+/// that one of its placements there places.
 pub(crate) fn in_view(t: &TestApp) -> HashSet<String> {
     let tree = &t.kernel.tree;
+    let placing = tree.placing(view_root(t));
     let root = view_root(t);
-    let tops: HashSet<NodeId> = expand(t, (root, VIEW))
-        .into_iter()
-        .filter(|(id, _)| tree.is_holder(*id))
-        .map(|(id, _)| id)
-        .chain([root])
-        .collect();
+    let shown = expand(t, (root, VIEW));
+    // Each shared container's paths that show it.
+    let mut paths: HashMap<NodeId, Vec<PathId>> = HashMap::new();
+    for (id, p) in &shown {
+        if tree.is_holder(*id) {
+            paths.entry(*id).or_default().push(*p);
+        }
+    }
+    // A node of one gets no room at any of them only when its room was
+    // at a placement that went with the window since: nowhere to place,
+    // as a container whose placements all went. Hidden or failed above
+    // is still in view, it just doesn't show.
+    let placed = |id: NodeId, top: NodeId, p: PathId| {
+        if placing.spot(p, id).is_some() {
+            return true;
+        }
+        let mut at = tree.get(id).and_then(|node| node.parent);
+        let hidden = tree.node(id).hidden;
+        let mut above = hidden;
+        while let Some(up) = at {
+            let node = tree.node(up);
+            above |= node.hidden || node.failed.is_some();
+            if up == top {
+                break;
+            }
+            at = node.parent;
+        }
+        above
+    };
     tree.nodes()
-        .filter(|(id, _)| tops.contains(&tree.top(*id)))
+        .filter(|(id, _)| {
+            let top = tree.top(*id);
+            top == root
+                || paths
+                    .get(&top)
+                    .is_some_and(|paths| paths.iter().any(|p| placed(*id, top, *p)))
+        })
         .map(|(id, _)| path(tree, id))
         .collect()
 }

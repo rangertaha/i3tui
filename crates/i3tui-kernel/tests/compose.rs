@@ -1694,3 +1694,108 @@ fn focus_moved_to_another_placement_by_a_width_goes_back_with_the_width() {
         panic!("{violation}");
     }
 }
+
+#[test]
+fn check_counts_a_shared_container_at_the_row_focus_went_in_by() {
+    // Two placements of the pair, then two of a container that places
+    // the pair too, all in a scroll's rows. A click on the pair inside
+    // the second of those puts focus in its row, so Tab goes round the
+    // pair there, between that container's own buttons.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let inner = Fragment::new()
+        .child(sample(c, "Shared").sample(721))
+        .child(sample(c, "Shared").sample(307));
+    let mut t = compose::app(sample(c, "ScrollView").wrap(inner.into(), 0), 180, 12);
+    for step in [
+        Step::Resize(40, 30),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Click(27, 21),
+    ] {
+        t.apply(step);
+        if let Err(violation) = compose::check(&mut t) {
+            panic!("{violation}");
+        }
+    }
+}
+
+#[test]
+fn check_lets_tab_reach_a_control_whose_only_room_went_with_the_window() {
+    // The shared container shows over the scroll too, but gives its
+    // button no room there. Tab reaches the button at its placement in
+    // the scroll's rows, then goes on and scrolls that row away.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let lists = (0..3).fold(Fragment::new(), |lists, _| {
+        lists.child(sample(c, "KeyedList").sample(0))
+    });
+    let scroll = sample(c, "ScrollView").wrap(
+        Fragment::new()
+            .child(sample(c, "Fragment").wrap(lists.into(), 0))
+            .child(sample(c, "Shared").sample(936))
+            .into(),
+        0,
+    );
+    let rows = sample(c, "RowsOf").wrap(
+        Fragment::new()
+            .child(sample(c, "Shared").sample(705))
+            .child(sample(c, "BigList").sample(807))
+            .into(),
+        418,
+    );
+    let root = sample(c, "Stack").wrap(Fragment::new().child(scroll).child(rows).into(), 0);
+    let mut t = compose::app(root, 40, 8);
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
+#[test]
+fn check_tabs_out_of_a_shared_container_past_the_placement_it_went_in_by() {
+    // The nested container is placed beside the scope and twice in it.
+    // In the scope it's at home at its first placement there, so Tab
+    // out of its last control there goes on past that placement, round
+    // to the scope's button, not back into the same container.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let scope = sample(c, "FocusScope").wrap(
+        Fragment::new()
+            .child(sample(c, "Button").sample(0))
+            .child(sample(c, "Shared").sample(157))
+            .into(),
+        0,
+    );
+    let inner = sample(c, "Columns").wrap(
+        Fragment::new()
+            .child(sample(c, "Shared").sample(477))
+            .child(scope)
+            .into(),
+        0,
+    );
+    let mut t = compose::app(sample(c, "Columns").wrap(inner, 0), 40, 8);
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
+#[test]
+fn check_stops_paging_once_a_row_brings_in_an_open_modal() {
+    // Each row of the list holds a modal, opened by the signal. Home
+    // from the shared button brings the first row back into the window,
+    // its modal takes focus, and the page keys are the modal's then.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let rows = Fragment::new()
+        .child(sample(c, "Modal").wrap(Fragment::new().into(), 570))
+        .child(sample(c, "Fragment").wrap(sample(c, "Rows").sample(258), 895))
+        .child(sample(c, "FocusScope").wrap(sample(c, "Shared").sample(963), 350));
+    let mut t = compose::app(sample(c, "ListOf").wrap(rows.into(), 359), 60, 30);
+    for step in [Step::Signal(Signal::Set(673)), Step::ClickFocusable(57106)] {
+        t.apply(step);
+        if let Err(violation) = compose::check(&mut t) {
+            panic!("{violation}");
+        }
+    }
+}
