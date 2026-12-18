@@ -36,6 +36,16 @@ fn click(m: &mut i3tui_tiles::Manager, column: u16, row: u16) {
 
 /// A turn of the wheel at `column`, `row`.
 fn wheel(m: &mut i3tui_tiles::Manager, column: u16, row: u16, down: bool) {
+    let _ = wheel_effects(m, column, row, down);
+}
+
+/// [`wheel`], and the effects it asked for.
+fn wheel_effects(
+    m: &mut i3tui_tiles::Manager,
+    column: u16,
+    row: u16,
+    down: bool,
+) -> Vec<i3tui_tiles::Effect> {
     let _ = terminal(m, 80, 24);
     let mouse = MouseEvent {
         kind: if down {
@@ -47,7 +57,7 @@ fn wheel(m: &mut i3tui_tiles::Manager, column: u16, row: u16, down: bool) {
         row,
         modifiers: KeyModifiers::NONE,
     };
-    m.update(Event::Mouse(mouse));
+    m.update(Event::Mouse(mouse))
 }
 
 #[test]
@@ -151,6 +161,19 @@ fn the_wheel_over_a_tabs_line_goes_from_tab_to_tab() {
     assert_eq!(now(m.tree()), "h[t[1* 2 3]]");
     wheel(&mut m, 5, 1, false);
     assert_eq!(now(m.tree()), "h[t[1* 2 3]]", "the first stays the first");
+}
+
+#[test]
+fn a_tab_the_wheel_goes_to_is_settled_as_a_click_s_is() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+Return $mod+w $mod+h");
+    assert_eq!(now(m.tree()), "h[t[1 2* 3]]");
+    let effects = wheel_effects(&mut m, 5, 1, true);
+    assert_eq!(now(m.tree()), "h[t[1 2 3*]]");
+    assert!(
+        effects.contains(&i3tui_tiles::Effect::Save),
+        "the new focus is kept: {effects:?}"
+    );
 }
 
 #[test]
