@@ -81,3 +81,33 @@ fn up_in_a_lines_field_goes_to_the_line_above() {
         screen.join("\n")
     );
 }
+
+#[test]
+fn help_lists_a_field_s_own_keys_not_every_letter_passed_to_it() {
+    let manager = form(vec![Field::text("name", "Name")]);
+    let help: Vec<String> = manager
+        .help()
+        .into_iter()
+        .filter(|row| row.tab == i3tui_tiles::HelpTab::Pane)
+        .map(|row| format!("{} {}", row.keys, row.does))
+        .collect();
+    assert!(
+        !help.iter().any(|row| row.starts_with("Ctrl+x ")),
+        "{help:#?}"
+    );
+    assert!(
+        help.iter().any(|row| row.starts_with("Ctrl+w ")),
+        "{help:#?}"
+    );
+    assert!(help.len() < 40, "{help:#?}");
+}
+
+#[test]
+fn which_key_lists_a_field_s_own_keys_not_every_letter_passed_to_it() {
+    let mut manager = form(vec![Field::text("name", "Name")]);
+    host::press(&mut manager, "$mod+o Tab");
+    let screen = host::screen(&mut manager, 160, 50).join("\n");
+    assert!(screen.contains("Ctrl+w"), "{screen}");
+    assert!(!screen.contains("Ctrl+x"), "{screen}");
+    assert!(!screen.contains("Alt+q"), "{screen}");
+}

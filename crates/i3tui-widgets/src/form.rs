@@ -270,11 +270,13 @@ impl Field {
 }
 
 /// The keys a form hands the field it is on, past its own (Tab,
-/// Shift+Tab, Enter, Ctrl+s, Esc), with their help: the arrows and the
-/// editing keys, and every Ctrl and Alt letter (Ctrl+s aside), so a
-/// line's readline keys and a passphrase's Ctrl+r reach it.
-fn field_keys() -> Vec<(String, &'static str)> {
-    let mut keys: Vec<(String, &'static str)> = [
+/// Shift+Tab, Enter, Ctrl+s, Esc), with their help and whether help
+/// lists them: the arrows and the editing keys, and every Ctrl and Alt
+/// letter (Ctrl+s aside), so a line's readline keys and a passphrase's
+/// Ctrl+r reach it. The letters no field here takes are passed on
+/// unlisted, for a field of the app's own.
+fn field_keys() -> Vec<(String, &'static str, bool)> {
+    let own = [
         ("Up", "the line above; else the field before"),
         ("Down", "the line below; else the next field"),
         ("Left", "left; the option before"),
@@ -292,16 +294,27 @@ fn field_keys() -> Vec<(String, &'static str)> {
         ("Alt+Left", "the word before"),
         ("Alt+Right", "the next word"),
         ("Alt+Backspace", "delete the word before"),
-    ]
-    .into_iter()
-    .map(|(key, help)| (key.to_owned(), help))
-    .collect();
-    keys.extend(
-        ('a'..='z')
-            .filter(|c| *c != 's')
-            .map(|c| (format!("Ctrl+{c}"), "the field's key")),
-    );
-    keys.extend(('a'..='z').map(|c| (format!("Alt+{c}"), "the field's key")));
+        ("Ctrl+a", "the start of the line"),
+        ("Ctrl+e", "the end of the line"),
+        ("Ctrl+h", "delete before the cursor"),
+        ("Ctrl+w", "delete the word before"),
+        ("Ctrl+u", "delete to the start of the line"),
+        ("Ctrl+r", "show or hide a passphrase"),
+        ("Alt+b", "the word before"),
+        ("Alt+f", "the next word"),
+        ("Alt+d", "delete the next word"),
+    ];
+    let mut keys: Vec<(String, &'static str, bool)> = own
+        .iter()
+        .map(|(key, help)| ((*key).to_owned(), *help, true))
+        .collect();
+    let passed = ('a'..='z')
+        .filter(|c| *c != 's')
+        .map(|c| format!("Ctrl+{c}"))
+        .chain(('a'..='z').map(|c| format!("Alt+{c}")))
+        .filter(|key| !own.iter().any(|(have, _)| have == key))
+        .map(|key| (key, "the field's key", false));
+    keys.extend(passed);
     keys
 }
 
@@ -686,7 +699,10 @@ impl<A: i3tui_tiles::App> FormWidget<A> {
         use i3tui_tiles::Bind;
         let fields: Vec<Bind> = field_keys()
             .into_iter()
-            .map(|(key, help)| Bind::act(&key, &format!("key {key}"), help))
+            .map(|(key, help, listed)| {
+                let bind = Bind::act(&key, &format!("key {key}"), help);
+                if listed { bind } else { bind.unlisted() }
+            })
             .collect();
         i3tui_tiles::actions::Actions::new("form")
             .mode(i3tui_tiles::ModeMap::new("form", "FORM").text())

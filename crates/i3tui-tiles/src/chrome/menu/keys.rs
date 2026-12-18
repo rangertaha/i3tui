@@ -362,7 +362,7 @@ fn task(command: &Command) -> &'static str {
 /// `here` (the mode it is in), else shown dimmed, working once in it.
 fn pane_mode_items(mode: &crate::keymap::ModeMap, here: bool) -> Vec<Item> {
     let mut seen: Vec<Item> = Vec::new();
-    for bind in &mode.binds {
+    for bind in mode.binds.iter().filter(|bind| !bind.unlisted) {
         if let Some(item) = seen.iter_mut().find(|item| match &item.does {
             Does::Act(action) => *action == bind.action,
             _ => item.label == bind.title(),

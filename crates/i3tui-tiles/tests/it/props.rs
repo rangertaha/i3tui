@@ -264,11 +264,25 @@ proptest! {
         // A save reads the tree as the overlay open would leave it closed
         // (the map's browsing undone): compared closed.
         let state = m.state();
-        while m.overlay_open() {
-            press(&mut m, "Escape");
-        }
+        crate::support::close_overlays(&mut m);
         let mut again = manager();
         prop_assert!(again.restore(state).is_ok(), "the session reads back");
         prop_assert_eq!(now(again.tree()), now(m.tree()));
     }
+}
+
+/// A run of keys can start a timer from the command picker: its lock
+/// takes every key, Escape too, so closing what is open ends there.
+#[test]
+fn a_timer_started_from_the_picker_is_closed_without_waiting_on_it() {
+    let mut m = manager();
+    m.start();
+    press(&mut m, "$mod+Return $mod+o p");
+    crate::support::type_in(&mut m, "timer");
+    press(&mut m, "Return");
+    assert!(m.overlay_open(), "the timer's lock is up");
+    press(&mut m, "Escape Escape");
+    assert!(m.overlay_open(), "Escape leaves a lock up");
+    crate::support::close_overlays(&mut m);
+    assert!(!m.overlay_open());
 }

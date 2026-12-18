@@ -391,7 +391,9 @@ chords, the action it names, the help, and its `Role`:
 once the component did the action, the pane is in that mode, unless
 the component set a mode itself (the leader's panel and the menu list
 it there); `titled(title)` gives
-it a short title for the menu. The keys are written as `keys_of` reads
+it a short title for the menu; `unlisted()` leaves it out of help,
+the leader's panel and the menu, for a key only passed on to what the
+component holds (a form's Ctrl and Alt letters no field takes). The keys are written as `keys_of` reads
 them: words split at spaces, each a chord (`g g`, `Ctrl+d Enter`); one
 word that is a chord is that chord (`Ctrl+d`, `Esc`); else each
 character is one (`zg`, `G`). The counter from `make example

@@ -57,7 +57,12 @@ impl Seen {
 #[derive(Debug)]
 pub struct Pace {
     seen: AtomicU8,
+    /// A park waits: a draw tells it. Only a hint, so a draw while none
+    /// waits takes no lock.
     parked: AtomicBool,
+    /// A draw's call to a park: never kept for a later wait, so a draw
+    /// that raced a park ending on its own costs no extra read.
+    shown: Notify,
     wake: Notify,
 }
 
@@ -75,6 +80,7 @@ impl Pace {
         Self {
             seen: AtomicU8::new(Seen::Focused.value()),
             parked: AtomicBool::new(false),
+            shown: Notify::new(),
             wake: Notify::new(),
         }
     }
@@ -84,8 +90,8 @@ impl Pace {
     pub fn seen(&self, focused: bool) {
         let how = if focused { Seen::Focused } else { Seen::Shown };
         self.seen.fetch_max(how.value(), Ordering::SeqCst);
-        if self.parked.swap(false, Ordering::SeqCst) {
-            self.wake.notify_one();
+        if self.parked.load(Ordering::SeqCst) {
+            self.shown.notify_waiters();
         }
     }
 
@@ -113,16 +119,20 @@ impl Pace {
 
     /// Waits for the pane to be drawn again (or a wake).
     pub async fn park(&self) {
+        let _unpark = Unpark(&self.parked);
         self.parked.store(true, Ordering::SeqCst);
-        // Drawn between the feed's last look and now: `seen` found it not
-        // parked and woke no one, so not waited on. Drawn after this, it
-        // wakes the wait (a wake with no one waiting yet is kept).
+        let mut shown = std::pin::pin!(self.shown.notified());
+        shown.as_mut().enable();
+        // Drawn before the wait was listening: `seen` stored its look
+        // first, so it is read here. Drawn after, `seen` sees the park
+        // and the wait hears it.
         if self.seen.load(Ordering::SeqCst) != Seen::Unseen.value() {
-            self.parked.store(false, Ordering::SeqCst);
             return;
         }
-        self.wake.notified().await;
-        self.parked.store(false, Ordering::SeqCst);
+        tokio::select! {
+            () = shown => {}
+            () = self.wake.notified() => {}
+        }
     }
 
     /// Waits `wait`, or less if woken: whether it was woken.
@@ -131,6 +141,15 @@ impl Pace {
             () = tokio::time::sleep(wait) => false,
             () = self.wake.notified() => true,
         }
+    }
+}
+
+/// Takes a park's mark off as it ends, given up or not.
+struct Unpark<'a>(&'a AtomicBool);
+
+impl Drop for Unpark<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 

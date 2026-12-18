@@ -140,18 +140,23 @@ impl WhichKey {
         let Some(binds) = keymaps.mode(&mode).map(|mode| mode.binds.clone()) else {
             return Self::default();
         };
+        let listed: Vec<_> = binds
+            .iter()
+            .filter(|bind| !bind.unlisted)
+            .cloned()
+            .collect();
         let row = |bind: &crate::keymap::Bind| (bind.keys_text(), bind.help.clone());
-        let navigation: Vec<_> = binds
+        let navigation: Vec<_> = listed
             .iter()
             .filter(|bind| bind.role == crate::keymap::Role::Motion && bind.enters.is_none())
             .map(row)
             .collect();
-        let modes: Vec<_> = binds
+        let modes: Vec<_> = listed
             .iter()
             .filter(|bind| bind.enters.is_some())
             .map(row)
             .collect();
-        let actions: Vec<_> = binds
+        let actions: Vec<_> = listed
             .iter()
             .filter(|bind| bind.role != crate::keymap::Role::Motion && bind.enters.is_none())
             .map(row)

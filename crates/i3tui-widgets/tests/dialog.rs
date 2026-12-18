@@ -27,3 +27,39 @@ fn a_prompt_s_cursor_is_only_ever_on_its_input() {
         }
     }
 }
+
+fn rows(buf: &Buffer) -> Vec<String> {
+    let area = buf.area;
+    (area.y..area.bottom())
+        .map(|y| {
+            (area.x..area.right())
+                .map(|x| buf[(x, y)].symbol())
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_short_prompt_keeps_its_buttons_off_its_input() {
+    let theme = Theme::default();
+    let dialog = Dialog::prompt("Rename", "Name?", "abcdefghij");
+    for height in 4..9 {
+        let area = Rect::new(0, 0, 40, height);
+        let mut buf = Buffer::empty(area);
+        DialogView::new(&dialog, &theme).render(area, &mut buf);
+        let shown = rows(&buf);
+        let input = shown.iter().position(|row| row.contains("abcdefghij"));
+        let buttons = shown.iter().position(|row| row.contains("OK"));
+        assert!(
+            input.is_some() && buttons.is_some(),
+            "{height} lines: {shown:#?}"
+        );
+        assert_ne!(input, buttons, "{height} lines: {shown:#?}");
+        let cursor = DialogView::new(&dialog, &theme).cursor(area);
+        assert_eq!(
+            cursor.map(|at| usize::from(at.y)),
+            input,
+            "{height} lines: the cursor on the input"
+        );
+    }
+}

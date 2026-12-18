@@ -511,7 +511,7 @@ impl Menu {
             let group = |keep: &dyn Fn(&crate::keymap::Bind) -> bool| -> Vec<Item> {
                 binds
                     .iter()
-                    .filter(|bind| bind.role != Role::Operator && keep(bind))
+                    .filter(|bind| !bind.unlisted && bind.role != Role::Operator && keep(bind))
                     .map(|bind| {
                         Item::new(
                             &bind.title(),

@@ -3,9 +3,10 @@
 //! [`Toasts`] is the model: the notices showing, each its level, its
 //! text and when it came. It is pure: the time is handed to it. A toast
 //! lasts by its level (an error stays until dismissed); the same text
-//! again while it shows is counted on it (`×2`) and its time starts
-//! over. [`ToastsView`] draws the newest few in an area's top right
-//! corner, one under another, each boxed in its level's colour.
+//! again while it shows is counted on it (`×2`), its time starts over
+//! and it is the newest again. [`ToastsView`] draws the newest few in an
+//! area's top right corner, one under another, each boxed in its level's
+//! colour.
 //!
 //! ```
 //! use std::time::{Duration, Instant};
@@ -109,14 +110,19 @@ impl Toasts {
     /// Says `text` at `level` at `now`: a toast, or the same one showing
     /// counted again. Its id.
     pub fn push(&mut self, level: Level, text: &str, now: Instant) -> u64 {
-        if let Some(toast) = self
+        // Said again: counted, and the newest again, so it shows on top
+        // and is the one a dismiss of the newest takes.
+        if let Some(at) = self
             .list
-            .iter_mut()
-            .find(|toast| toast.level == level && toast.text == text)
+            .iter()
+            .position(|toast| toast.level == level && toast.text == text)
         {
+            let mut toast = self.list.remove(at);
             toast.count += 1;
             toast.at = now;
-            return toast.id;
+            let id = toast.id;
+            self.list.push(toast);
+            return id;
         }
         self.next += 1;
         self.list.push(Toast {

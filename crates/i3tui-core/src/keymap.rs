@@ -168,6 +168,9 @@ pub struct Bind {
     /// Its short title, a word or two (`Sort`), for the menu; none: made
     /// from its action's name ([`Bind::title`]).
     pub title: Option<String>,
+    /// Left out of help, the leader's panel and the menu: a key passed on
+    /// to what the component holds, whose own keys are listed instead.
+    pub unlisted: bool,
 }
 
 impl Bind {
@@ -203,6 +206,7 @@ impl Bind {
             role,
             enters: None,
             title: None,
+            unlisted: false,
         }
     }
 
@@ -211,6 +215,13 @@ impl Bind {
     #[must_use]
     pub fn enters_mode(mut self, mode: &str) -> Self {
         self.enters = Some(mode.to_owned());
+        self
+    }
+
+    /// This key, left out of help, the leader's panel and the menu.
+    #[must_use]
+    pub const fn unlisted(mut self) -> Self {
+        self.unlisted = true;
         self
     }
 
@@ -416,6 +427,7 @@ impl ModeMap {
             role,
             enters,
             title: None,
+            unlisted: false,
         });
     }
 }

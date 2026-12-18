@@ -115,3 +115,25 @@ fn a_deep_folder_s_mark_stays_inside_the_box() {
         );
     }
 }
+
+#[test]
+fn a_step_up_from_the_end_keeps_the_last_file_in_sight() {
+    let Ok(dir) = tempfile::tempdir() else {
+        panic!("a folder to test in");
+    };
+    let root = dir.path().join("many");
+    std::fs::create_dir_all(&root).unwrap_or_else(|err| panic!("{err}"));
+    for n in 0..60 {
+        std::fs::write(root.join(format!("file{n:02}.txt")), "")
+            .unwrap_or_else(|err| panic!("{err}"));
+    }
+    let mut m = explorer(&root);
+    let _ = screen(&mut m, 80, 24);
+    press(&mut m, "G");
+    let _ = screen(&mut m, 80, 24);
+    press(&mut m, "k");
+    let _ = screen(&mut m, 80, 24);
+    press(&mut m, "k");
+    let shown = screen(&mut m, 80, 24);
+    assert!(shown.contains("file59.txt"), "{shown}");
+}

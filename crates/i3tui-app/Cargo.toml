@@ -37,6 +37,8 @@ serde_json.workspace = true
 i3tui-widgets = { workspace = true, features = ["highlight", "images", "passphrase"] }
 # The gallery's parts, snapshot-tested.
 insta.workspace = true
+# A folder to save a session in, for the tests.
+tempfile.workspace = true
 
 [lints]
 workspace = true

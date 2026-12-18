@@ -870,6 +870,7 @@ dependencies = [
  "ratatui",
  "serde_json",
  "signal-hook 0.4.6",
+ "tempfile",
 ]
 
 [[package]]

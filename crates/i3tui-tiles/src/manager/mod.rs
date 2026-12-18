@@ -2882,7 +2882,12 @@ impl<A: App> Manager<A> {
         };
         let shown = |bind: &crate::keymap::Bind| (bind.keys_text(), bind.title().to_lowercase());
         let hints: Vec<(String, String)> = if mode.text {
-            mode.binds.iter().take(5).map(shown).collect()
+            mode.binds
+                .iter()
+                .filter(|bind| !bind.unlisted)
+                .take(5)
+                .map(shown)
+                .collect()
         } else {
             let likely = self
                 .model

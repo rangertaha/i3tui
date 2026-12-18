@@ -281,17 +281,24 @@ impl<'a> DialogView<'a> {
         (Rect::new(x, y, width, height), lines)
     }
 
+    /// The lines inside `at` (the box, at least four high) after `lines`
+    /// of message: where the message stops, a prompt's input and the
+    /// buttons. The buttons keep the last line inside and the input the
+    /// one above it at least, so a short box cuts the message first.
+    fn rows(&self, at: Rect, lines: usize) -> (u16, Option<u16>, u16) {
+        let buttons = at.bottom().saturating_sub(2).max(at.y + 1);
+        let under =
+            at.y.saturating_add(1)
+                .saturating_add(u16::try_from(lines).unwrap_or(u16::MAX));
+        let input = (self.dialog.kind == Kind::Prompt && buttons > at.y + 1)
+            .then(|| under.min(buttons - 1));
+        (input.unwrap_or(buttons), input, buttons)
+    }
+
     /// Its buttons, and the line they go on inside `at` (the box) after
     /// `lines` of message.
     fn button_row(&self, at: Rect, lines: usize) -> (crate::button::Buttons<'static>, Rect, u16) {
-        let mut y = at.y + 1;
-        y = y
-            .saturating_add(u16::try_from(lines).unwrap_or(u16::MAX))
-            .min(at.bottom().saturating_sub(1));
-        if self.dialog.kind == Kind::Prompt && y < at.bottom().saturating_sub(1) {
-            y += 1;
-        }
-        let y = (y + 1).min(at.bottom().saturating_sub(2));
+        let (_, _, y) = self.rows(at, lines);
         let colour = if self.dialog.danger {
             self.theme.danger
         } else {
@@ -329,13 +336,8 @@ impl<'a> DialogView<'a> {
         let (at, lines) = self.placed(area);
         let room = usize::from(at.width.saturating_sub(4));
         let (_, x) = crate::in_sight(&self.dialog.text(), self.dialog.cursor_chars(), room);
-        // The input's line, under the message as far as the box shows it.
-        let last = at.bottom() - 1;
-        let y =
-            at.y.saturating_add(1)
-                .saturating_add(u16::try_from(lines.len()).unwrap_or(u16::MAX))
-                .min(last);
-        (y < last).then(|| Position::new(at.x + 2 + u16::try_from(x).unwrap_or(0), y))
+        let (_, input, _) = self.rows(at, lines.len());
+        input.map(|y| Position::new(at.x + 2 + u16::try_from(x).unwrap_or(0), y))
     }
 }
 
@@ -366,15 +368,11 @@ impl Widget for DialogView<'_> {
             .title_style(edge.add_modifier(Modifier::BOLD))
             .render(at, buf);
         let room = usize::from(at.width.saturating_sub(4));
-        let mut y = at.y + 1;
-        for line in &lines {
-            if y >= at.bottom() - 1 {
-                break;
-            }
+        let (stop, input, _) = self.rows(at, lines.len());
+        for (y, line) in (at.y + 1..stop).zip(&lines) {
             buf.set_stringn(at.x + 2, y, line, room, theme.plain());
-            y += 1;
         }
-        if self.dialog.kind == Kind::Prompt && y < at.bottom() - 1 {
+        if let Some(y) = input {
             // The text, its end in sight.
             let (shown, _) = crate::in_sight(&self.dialog.text(), self.dialog.cursor_chars(), room);
             let field = Theme::coloured(theme.text).add_modifier(Modifier::UNDERLINED);

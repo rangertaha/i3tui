@@ -92,6 +92,9 @@ impl DateInput {
             }
             days_from_civil(year, month, date)
         };
+        // Within the years a day is read in, or the next step starts over
+        // from today.
+        let to = to.clamp(days_from_civil(0, 1, 1), days_from_civil(9999, 12, 31));
         self.line = LineEdit::of(&day_text(self.held(to)));
     }
 }

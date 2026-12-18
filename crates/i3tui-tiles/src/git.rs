@@ -205,9 +205,12 @@ mod tests {
         let Ok(dir) = tempfile::tempdir() else {
             return;
         };
+        // What git says goes nowhere: an older git refuses the option.
         let made = std::process::Command::new("git")
             .args(["init", "-q", "-b", "work", "--ref-format=reftable"])
             .arg(dir.path())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .status();
         if !made.is_ok_and(|made| made.success()) {
             return; // A git without reftable.
@@ -222,6 +225,25 @@ mod tests {
             said = of(dir.path()).map(|git| git.branch);
         }
         assert_eq!(said.as_deref(), Some("work"));
+    }
+
+    #[test]
+    fn a_head_naming_no_branch_is_never_shown_as_one() {
+        // A reftable repository's `HEAD` file, made by hand: no git asked
+        // for the option, so it runs whatever git there is.
+        let Ok(dir) = tempfile::tempdir() else {
+            return;
+        };
+        let git_dir = dir.path().join(".git");
+        if std::fs::create_dir_all(&git_dir).is_err()
+            || std::fs::write(git_dir.join("HEAD"), "ref: refs/heads/.invalid\n").is_err()
+        {
+            return;
+        }
+        assert_eq!(branch(&git_dir).as_deref(), Some(STUB));
+        let shown = of(dir.path()).map(|git| git.branch);
+        assert_ne!(shown.as_deref(), Some(STUB));
+        assert_ne!(branch_of(dir.path()).as_deref(), Some(STUB));
     }
 
     #[test]

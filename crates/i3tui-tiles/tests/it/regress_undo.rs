@@ -105,9 +105,7 @@ proptest! {
         for line in &lines {
             done.push(*line);
             let _ = m.command(line);
-            while m.overlay_open() {
-                crate::support::press(&mut m, "Escape");
-            }
+            crate::support::close_overlays(&mut m);
             prop_assert_eq!(m.tree().check(), Ok(()), "after {:?}: {}", done, all(&m));
             prop_assert!(m.tree().is_minimal(), "not minimal after {:?}: {}", done, all(&m));
             let has = !m.tree().tiled(m.tree().current()).is_empty();
@@ -133,9 +131,7 @@ proptest! {
         // (an owner's question): none made here.
         for line in lines.iter().filter(|l| !l.starts_with("split") && !matches!(**l, "vs" | "sp")) {
             let _ = m.command(line);
-            while m.overlay_open() {
-                crate::support::press(&mut m, "Escape");
-            }
+            crate::support::close_overlays(&mut m);
         }
         if m.tree().panes().is_empty() {
             return Ok(());
@@ -389,9 +385,7 @@ fn undoing_a_kill_keeps_the_split_around_a_lone_container() {
         "move container to workspace 2",
     ] {
         let _ = m.command(line);
-        while m.overlay_open() {
-            crate::support::press(&mut m, "Escape");
-        }
+        crate::support::close_overlays(&mut m);
     }
     let before = all(&m);
     let _ = m.command("kill");
