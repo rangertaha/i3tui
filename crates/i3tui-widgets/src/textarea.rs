@@ -528,16 +528,21 @@ impl TextArea {
     }
 }
 
+/// The cells `c` takes: a tab one, another control character none.
+fn cells_of(c: char) -> usize {
+    if c == '\t' { 1 } else { c.width().unwrap_or(0) }
+}
+
 /// A line cut into the rows it takes at `width` cells, between words
 /// where it can (after a space; a word wider than a row, cut): each
 /// row's first character.
 fn rows_of(line: &[char], width: usize) -> Vec<usize> {
     let width = width.max(1);
-    let cells = |chars: &[char]| -> usize { chars.iter().map(|c| c.width().unwrap_or(0)).sum() };
+    let cells = |chars: &[char]| -> usize { chars.iter().map(|c| cells_of(*c)).sum() };
     let mut starts = vec![0];
     let mut used = 0;
     for (at, c) in line.iter().enumerate() {
-        let wide = c.width().unwrap_or(0);
+        let wide = cells_of(*c);
         let start = starts.last().copied().unwrap_or(0);
         // A row's first character wider than a row (a wide one in a row
         // of one cell): on that row alone, never a second start there.
@@ -617,7 +622,7 @@ impl<'a> TextAreaView<'a> {
                 // Typing after a line whose last row is full: the cursor
                 // goes where the next character will, the next row.
                 let last = starts.last().copied().unwrap_or(0);
-                let used: usize = line[last..].iter().map(|c| c.width().unwrap_or(0)).sum();
+                let used: usize = line[last..].iter().map(|c| cells_of(*c)).sum();
                 if row == cursor_row && cursor_col == line.len() && used >= width {
                     starts.push(line.len());
                 }
@@ -678,7 +683,12 @@ impl<'a> TextAreaView<'a> {
                 if row == cursor_row && col == cursor_col {
                     cursor = Some(Position::new(x, y));
                 }
-                let wide = c.width().unwrap_or(0);
+                if c.is_control() && c != '\t' {
+                    // A carriage return or other control character: in a
+                    // cell it would move the terminal's own cursor.
+                    continue;
+                }
+                let wide = cells_of(c);
                 if wide == 0 {
                     // A combining mark: joined to the character before,
                     // as drawn alone it would vanish.
@@ -690,7 +700,8 @@ impl<'a> TextAreaView<'a> {
                 }
                 // Inside the area: a wide character with one cell left
                 // is not drawn half outside it.
-                crate::put_in(buf, area, (x, y), &c.to_string(), 2, style);
+                let shown = if c == '\t' { ' ' } else { c };
+                crate::put_in(buf, area, (x, y), &shown.to_string(), 2, style);
                 before = (x < area.right()).then_some(Position::new(x, y));
                 x += u16::try_from(wide).unwrap_or(0);
             }
