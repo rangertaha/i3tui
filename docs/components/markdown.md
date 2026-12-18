@@ -30,7 +30,7 @@ It takes no variant. Headings, code and links use the theme's roles.
 | builder method | type | default | does |
 |---|---|---|---|
 | `Markdown::new(text)` | `impl Into<String>` |  | the source |
-| `.highlight(b)` | `bool` | `false` | code blocks coloured by language (feature `highlight`) |
+| `.highlight(b)` | `bool` | `false` | code blocks coloured by language (feature `highlight`); each language loads the first time a block uses it |
 | `.on_link(f)` | `Fn(&str)` | opens in the browser | what a link does |
 
 ## Responsive

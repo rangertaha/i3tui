@@ -48,6 +48,16 @@ if cx.is_heard::<CursorMoved>() {
 }
 ```
 
+Some events come fast and only the last one matters, like where the cursor is. Mark the type with `Coalesce` and listeners get one per emitter per frame, the latest:
+
+```rust
+#[derive(Clone)]
+struct CursorMoved { line: usize, column: usize }
+impl Coalesce for CursorMoved {}
+```
+
+Holding `j` in a long list then sends one `CursorMoved` a frame, not one per key repeat.
+
 So a component can emit an event for everything it does, like the [File browser](../components/file-browser.md#events) does, and an app that listens to none of them pays for none of them. The check is one lookup by type, and it's done once per event, not per ancestor.
 
 ## Callback props
