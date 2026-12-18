@@ -443,6 +443,10 @@ impl<A: i3tui_tiles::App> InspectorWidget<A> {
                 i3tui_tiles::keymap::Move::By(by) => inspector.step(by),
                 i3tui_tiles::keymap::Move::First => inspector.to_end(true),
                 i3tui_tiles::keymap::Move::Last => inspector.to_end(false),
+                i3tui_tiles::keymap::Move::Row(row) => {
+                    inspector.to_end(true);
+                    inspector.step(isize::try_from(row).unwrap_or(isize::MAX));
+                }
             }
             return i3tui_tiles::Outcome::Handled;
         }

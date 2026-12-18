@@ -458,7 +458,9 @@ lists what can follow, for the which-key panel.
 Every pane answers the same navigation. `navigation()` gives its binds,
 which a component's default mode starts from; `row_navigation()` the
 same without `h` and `l`, for a pane whose `h` and `l` close and open;
-`Move::of(action, count, page)` turns a row motion into rows to go:
+`Move::of(action, count, page)` turns a row motion into rows to go,
+`By(rows)`, or an end, `First` and `Last`, or `Row(n)` for `G` after a
+count (`5G` is `Row(4)`, the first row 0, held to the last):
 
 | keys | action |
 |---|---|

@@ -400,6 +400,10 @@ impl<A: i3tui_tiles::App> List<A> {
             Some(i3tui_tiles::keymap::Move::By(by)) => self.model.step(by),
             Some(i3tui_tiles::keymap::Move::First) => self.model.to_end(true),
             Some(i3tui_tiles::keymap::Move::Last) => self.model.to_end(false),
+            Some(i3tui_tiles::keymap::Move::Row(row)) => {
+                self.model.to_end(true);
+                self.model.step(isize::try_from(row).unwrap_or(isize::MAX));
+            }
             None => return i3tui_tiles::Outcome::Ignored,
         }
         i3tui_tiles::Outcome::Handled

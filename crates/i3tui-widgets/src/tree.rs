@@ -361,6 +361,10 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
             Some(i3tui_tiles::keymap::Move::By(by)) => self.tree.step(by),
             Some(i3tui_tiles::keymap::Move::First) => self.tree.to_end(true),
             Some(i3tui_tiles::keymap::Move::Last) => self.tree.to_end(false),
+            Some(i3tui_tiles::keymap::Move::Row(row)) => {
+                self.tree.to_end(true);
+                self.tree.step(isize::try_from(row).unwrap_or(isize::MAX));
+            }
             None => return i3tui_tiles::Outcome::Ignored,
         }
         i3tui_tiles::Outcome::Handled

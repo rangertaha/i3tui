@@ -319,6 +319,7 @@ impl<A: i3tui_tiles::App> TasksWidget<A> {
                 i3tui_tiles::keymap::Move::By(by) => self.cursor.saturating_add_signed(by).min(end),
                 i3tui_tiles::keymap::Move::First => 0,
                 i3tui_tiles::keymap::Move::Last => end,
+                i3tui_tiles::keymap::Move::Row(row) => row.min(end),
             };
             return i3tui_tiles::Outcome::Handled;
         }

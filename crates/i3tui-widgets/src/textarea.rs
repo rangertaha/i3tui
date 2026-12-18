@@ -881,7 +881,17 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
             "first-char" => Motion::FirstChar,
             "line-end" => Motion::LineEnd,
             "top" => Motion::Top,
-            _ => Motion::Bottom,
+            _ => match act.count {
+                // `5G`: the fifth line.
+                Some(line) => {
+                    self.text.motion(Motion::Top, 1);
+                    if line > 1 {
+                        self.text.motion(Motion::Down, line - 1);
+                    }
+                    return i3tui_tiles::Outcome::Handled;
+                }
+                None => Motion::Bottom,
+            },
         };
         self.text.motion(motion, act.count.unwrap_or(1));
         i3tui_tiles::Outcome::Handled

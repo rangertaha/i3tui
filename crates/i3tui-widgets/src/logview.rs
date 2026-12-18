@@ -478,6 +478,10 @@ impl<A: i3tui_tiles::App> LogWidget<A> {
                 i3tui_tiles::keymap::Move::By(by) => self.log.step(by),
                 i3tui_tiles::keymap::Move::First => self.log.to_end(false),
                 i3tui_tiles::keymap::Move::Last => self.log.to_end(true),
+                i3tui_tiles::keymap::Move::Row(row) => {
+                    self.log.to_end(false);
+                    self.log.step(isize::try_from(row).unwrap_or(isize::MAX));
+                }
             }
             return i3tui_tiles::Outcome::Handled;
         }
