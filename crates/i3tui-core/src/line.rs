@@ -201,7 +201,10 @@ impl Recall {
         let matching: Vec<&String> = history
             .iter()
             .rev()
-            .filter(|old| old.starts_with(typed.trim_end()))
+            // As typed, a trailing space too (`git ` never recalls `gitk`).
+            // The history keeps its lines trimmed, so a line typed with a
+            // space after it (as a completion leaves it) still finds itself.
+            .filter(|old| old.starts_with(&typed) || *old == typed.trim_end())
             .collect();
         // Held to the history as it is now, either way: one shorter since
         // the last step (lines let go of meanwhile) never steps past it.
