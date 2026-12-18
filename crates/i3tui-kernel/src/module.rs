@@ -292,6 +292,14 @@ impl AnyComponent for Registered {
         &self.name
     }
 
+    fn same(&self, other: &dyn AnyComponent) -> bool {
+        other.identity() == self.identity() && other.name() == self.name()
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
     fn render(&self, cx: &mut Cx, props: &dyn Any) -> Element {
         let factory =
             with_store(cx.store, |store| store.components.get(&*self.name).copied()).flatten();

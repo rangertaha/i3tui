@@ -375,3 +375,93 @@ fn dropping_the_kernel_drops_values_outside_the_store() {
     drop(t);
     bumps.set(2);
 }
+
+thread_local! {
+    static WHICH: Cell<Option<State<bool>>> = const { Cell::new(None) };
+}
+
+fn flip() {
+    let Some(s) = WHICH.with(Cell::get) else {
+        panic!("parent rendered")
+    };
+    s.set(!s.get());
+}
+
+/// A component type that carries data, as `element(c, props)` lets it.
+struct Greeter {
+    word: &'static str,
+}
+
+impl Component for Greeter {
+    type Props = ();
+    fn render(&self, _cx: &mut Cx, (): &()) -> Element {
+        Text::new(self.word).into()
+    }
+}
+
+fn typed_parent(cx: &mut Cx, _: &()) -> Element {
+    let which = cx.use_state(|| false);
+    WHICH.with(|w| w.set(Some(which)));
+    let word = if which.get() { "bye" } else { "hi" };
+    element(Greeter { word }, ())
+}
+
+#[test]
+fn a_component_value_that_changes_is_shown() {
+    let mut t = TestApp::new(component(typed_parent, ())).size(5, 1);
+    assert_eq!(t.screen(), "hi");
+    flip();
+    t.frame();
+    assert_eq!(t.screen(), "bye");
+}
+
+fn says_a(_cx: &mut Cx, _: &()) -> Element {
+    Text::new("A").into()
+}
+
+fn says_b(_cx: &mut Cx, _: &()) -> Element {
+    Text::new("B").into()
+}
+
+fn pointer_parent(cx: &mut Cx, _: &()) -> Element {
+    let which = cx.use_state(|| false);
+    WHICH.with(|w| w.set(Some(which)));
+    // Both functions as one fn pointer type, which `component` accepts.
+    let f: fn(&mut Cx, &()) -> Element = if which.get() { says_b } else { says_a };
+    component(f, ())
+}
+
+#[test]
+fn a_fn_pointer_component_that_changes_is_shown() {
+    let mut t = TestApp::new(component(pointer_parent, ())).size(5, 1);
+    assert_eq!(t.screen(), "A");
+    flip();
+    t.frame();
+    assert_eq!(t.screen(), "B");
+}
+
+thread_local! {
+    static COUNTED: Cell<u32> = const { Cell::new(0) };
+}
+
+fn counted(_cx: &mut Cx, _: &()) -> Element {
+    COUNTED.with(|c| c.set(c.get() + 1));
+    Text::new("A").into()
+}
+
+fn same_pointer_parent(cx: &mut Cx, _: &()) -> Element {
+    let which = cx.use_state(|| false);
+    WHICH.with(|w| w.set(Some(which)));
+    let f: fn(&mut Cx, &()) -> Element = counted;
+    component(f, ())
+}
+
+#[test]
+fn a_fn_pointer_to_the_same_function_with_equal_props_skips_the_render() {
+    let mut t = TestApp::new(component(same_pointer_parent, ())).size(5, 1);
+    let before = COUNTED.with(Cell::get);
+    flip();
+    t.frame();
+    assert_eq!(t.screen(), "A");
+    assert_eq!(COUNTED.with(Cell::get), before);
+}

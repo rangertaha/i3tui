@@ -23,6 +23,9 @@ pub(crate) trait AnyComponent: 'static {
     fn identity(&self) -> TypeId;
     /// Its path segment.
     fn name(&self) -> &str;
+    /// Whether it renders as `other` does, so a kept node can skip a render.
+    fn same(&self, other: &dyn AnyComponent) -> bool;
+    fn as_any(&self) -> &dyn Any;
     fn render(&self, cx: &mut Cx, props: &dyn Any) -> Element;
 }
 
@@ -46,6 +49,29 @@ where
         short_name(std::any::type_name::<F>())
     }
 
+    fn same(&self, other: &dyn AnyComponent) -> bool {
+        let Some(other) = other.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        // A function item has no data, so one is the same as another.
+        // A fn pointer is the same when it points at the same function.
+        // Anything else that carries data can't be compared, so it counts
+        // as changed.
+        if size_of::<F>() == 0 {
+            return true;
+        }
+        let pointer = |f: &F| {
+            (f as &dyn Any)
+                .downcast_ref::<fn(&mut Cx, &P) -> Element>()
+                .map(|f| *f as usize)
+        };
+        pointer(&self.f).is_some_and(|a| Some(a) == pointer(&other.f))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
     fn render(&self, cx: &mut Cx, props: &dyn Any) -> Element {
         // The kernel stores each component with the props it was made with.
         match props.downcast_ref::<P>() {
@@ -65,6 +91,16 @@ impl<C: Component> AnyComponent for TypeComponent<C> {
 
     fn name(&self) -> &str {
         short_name(std::any::type_name::<C>())
+    }
+
+    fn same(&self, other: &dyn AnyComponent) -> bool {
+        // A component type with no fields is the same as any other of its
+        // type. One with fields can't be compared, so it counts as changed.
+        size_of::<C>() == 0 && other.identity() == self.identity()
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 
     fn render(&self, cx: &mut Cx, props: &dyn Any) -> Element {

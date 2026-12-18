@@ -219,8 +219,17 @@ impl Tree {
         }
         let mut changed = false;
         let layout = match element.kind {
-            ElementKind::Component { props, .. } => {
-                if let NodeKind::Component { props: old, .. } = &mut self.node_mut(id).kind {
+            ElementKind::Component { component, props } => {
+                if let NodeKind::Component {
+                    component: was,
+                    props: old,
+                } = &mut self.node_mut(id).kind
+                {
+                    // A component value that changed (a fn pointer to
+                    // another function, a type with other fields) renders
+                    // again like new props would.
+                    let kept = was.same(&*component);
+                    *was = component;
                     // A props `==` that panics counts as changed. The node
                     // shows the failure and renders the new props on its
                     // retry, its state kept.
@@ -229,8 +238,8 @@ impl Tree {
                         *old = props;
                     }
                     match same {
-                        Ok(true) => {}
-                        Ok(false) => self.mark_dirty(id, Why::Props),
+                        Ok(true) if kept => {}
+                        Ok(_) => self.mark_dirty(id, Why::Props),
                         Err(message) => self.failures.get_mut().push((id, message)),
                     }
                 }
