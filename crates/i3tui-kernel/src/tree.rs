@@ -640,7 +640,9 @@ impl Tree {
                             draw.draw(rect, buf, &cx);
                         });
                     } else if !shows.is_empty() {
-                        Self::draw_cut(&*draw, rect, buf, &cx);
+                        self.audited(id, rect, buf, (near, focused), |buf| {
+                            Self::draw_cut(&*draw, rect, buf, &cx);
+                        });
                     }
                 });
                 if let Err(message) = drawn {

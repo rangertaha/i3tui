@@ -409,8 +409,55 @@ fn fake_clock() -> Arc<dyn Fn() -> Duration + Send + Sync> {
 
 #[cfg(test)]
 mod tests {
+    use ratatui_core::buffer::Buffer;
+    use ratatui_core::layout::Rect;
+    use ratatui_core::style::Style;
+
     use super::TestApp;
-    use crate::Text;
+    use crate::tree::Audit;
+    use crate::{Draw, DrawCx, KeyCode, Limits, Size, Text, VirtualList, leaf};
+
+    /// Three lines, so a 4 line viewport cuts the second row.
+    #[derive(Clone, PartialEq)]
+    struct Tall(u64);
+
+    impl Draw for Tall {
+        fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+            for i in 0..3u16 {
+                if i < area.height {
+                    let line = format!("{} {i}", self.0);
+                    buf.set_string(area.x, area.y + i, line, Style::default());
+                }
+            }
+        }
+
+        fn measure(&self, limits: Limits) -> Size {
+            limits.clamp(Size {
+                width: 5,
+                height: 3,
+            })
+        }
+    }
+
+    #[test]
+    fn the_audit_sees_a_focused_leaf_cut_by_a_scroll() {
+        let list = VirtualList::new(10, |i| leaf(Tall(i)).focusable(true));
+        let mut t = TestApp::new(list.into()).size(10, 4);
+        t.press(KeyCode::Tab);
+        t.press(KeyCode::Down);
+        // Row 0 has focus and shows its last two lines, cut by the viewport.
+        assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Tall#0"));
+        assert_eq!(t.screen(), "0 1\n0 2\n1 0\n1 1");
+        let focus = t.kernel.views[t.view].focus.node;
+        t.kernel.tree.audit = Some(Audit::default());
+        t.draw();
+        let audit = t.kernel.tree.audit.take().unwrap_or_default();
+        // The focus ring and drawing-inside checks only see what's here.
+        assert!(
+            audit.drawn.iter().any(|(id, _, _)| Some(*id) == focus),
+            "the focused leaf drew and the audit has no record of it"
+        );
+    }
 
     #[test]
     fn wide_text_shows_once_on_the_screen() {
