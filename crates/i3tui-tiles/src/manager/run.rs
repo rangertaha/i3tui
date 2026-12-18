@@ -868,7 +868,7 @@ impl<A: App> Manager<A> {
                 if let Some(n) = self.tree.workspace_of(pane)
                     && n != self.tree.current()
                 {
-                    self.tree.goto_workspace(n);
+                    self.tree.show_workspace(n);
                 }
                 self.jumps.at = at;
                 self.jumps.jumping = true;
@@ -903,23 +903,14 @@ impl<A: App> Manager<A> {
             WorkspaceArg::BackAndForth => self.tree.back_and_forth(),
             WorkspaceArg::Predicted => self.workspace_predicted(),
             WorkspaceArg::Next | WorkspaceArg::Prev => {
-                let numbers: Vec<u16> = self.tree.workspaces().map(|(n, _)| n).collect();
-                let at = numbers.iter().position(|n| *n == self.tree.current());
-                let to = match (arg, at) {
-                    (_, None) => numbers.first(),
-                    (WorkspaceArg::Next, Some(at)) => numbers.get((at + 1) % numbers.len()),
-                    (_, Some(at)) => numbers.get((at + numbers.len() - 1) % numbers.len()),
-                };
-                if let Some(&n) = to {
-                    self.tree.goto_workspace(n);
-                }
+                self.tree.step_workspace(arg == WorkspaceArg::Next);
             }
             WorkspaceArg::New => {
                 let numbers: Vec<u16> = self.tree.workspaces().map(|(n, _)| n).collect();
                 let free = (1..=crate::tree::Tree::WORKSPACES).find(|n| !numbers.contains(n));
                 match free {
                     Some(n) => {
-                        self.tree.goto_workspace(n);
+                        self.tree.show_workspace(n);
                         self.open(None);
                     }
                     None => self.message = Some("Every workspace is in use".to_owned()),

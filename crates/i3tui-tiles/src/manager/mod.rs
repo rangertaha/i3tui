@@ -4928,7 +4928,7 @@ impl<A: App> Manager<A> {
         if let Some(n) = self.tree.workspace_of(id)
             && n != self.tree.current()
         {
-            self.tree.goto_workspace(n);
+            self.tree.show_workspace(n);
         }
         true
     }

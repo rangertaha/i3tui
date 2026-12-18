@@ -103,7 +103,7 @@ impl<A: App> Manager<A> {
             self.message = Some("No other workspace to go to".to_owned());
             return;
         };
-        self.tree.goto_workspace(n);
+        self.tree.show_workspace(n);
         self.message = Some(match learned {
             Some(p) => format!("Predicted next workspace: {n} ({})", percent(p)),
             None => format!("Workspace {n} (nothing learned from here yet)"),

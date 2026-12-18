@@ -605,3 +605,24 @@ fn collapse_all_folds_a_flat_workspace_as_collapse_does() {
     assert_eq!(crate::shape::now(m.tree()), flat);
     valid(m.tree());
 }
+
+#[test]
+fn next_and_prev_never_go_back_and_forth() {
+    let mut tree = opened(1);
+    tree.auto_back_and_forth = true;
+    // To 3 and back: 3 is left empty and dropped, but kept as the one before.
+    tree.goto_workspace(3);
+    tree.goto_workspace(1);
+    assert_eq!(tree.previous(), Some(3));
+    for forward in [true, false] {
+        tree.step_workspace(forward);
+        assert_eq!(tree.current(), 1, "one workspace: it stays");
+    }
+    tree.back_and_forth();
+    assert_eq!(tree.current(), 3);
+    tree.goto_workspace(1);
+    // Naming the one showing still goes back.
+    tree.goto_workspace(1);
+    assert_eq!(tree.current(), 3);
+    valid(&tree);
+}

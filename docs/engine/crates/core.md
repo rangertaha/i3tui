@@ -171,6 +171,8 @@ assert_eq!(tree.tiled(1), [b, a]);
 | `fullscreen_toggle()` | `fullscreen toggle` |
 | `collapse()`, `expand()`, `fold_toggle()`, `fold_all(fold)` | `collapse`, `expand`, `fold toggle`, `collapse all`, `expand all` |
 | `goto_workspace(n)`, `back_and_forth()` | `workspace N`, `workspace back_and_forth` |
+| `step_workspace(forward)` | `workspace next`, `workspace prev` |
+| `show_workspace(n)` | shows workspace N, made if need be, never back and forth (`auto_back_and_forth` is for `workspace N` naming the one showing) |
 | `focus_direction(dir)`, `focus_toward(dir, wrap)` | `focus left` … (`focus_direction` always wraps; `focus_toward` as `focus_wrapping` says) |
 | `focus_cycle(forward)`, `focus_pane_cycle(forward)` | `focus next\|prev`, `focus pane next\|prev` |
 | `move_direction(dir)` | `move left` …: swap, go into a container, leave one, as i3 does |
