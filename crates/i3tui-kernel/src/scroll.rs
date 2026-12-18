@@ -453,6 +453,21 @@ impl Tree {
             let path = format!("{parent_path}/{segment}").into();
             self.set_path(child, segment, path);
         }
+        // Placements remembered by row move with their rows, mounted or
+        // not. Those a capped list pushed off the bottom go.
+        let len = self
+            .node(id)
+            .scroll
+            .as_ref()
+            .map_or(u64::MAX, |scroller| scroller.heights.len());
+        for rows in self.row_mounts.values_mut() {
+            for (scroller, row) in rows.iter_mut() {
+                if *scroller == id {
+                    *row += by;
+                }
+            }
+            rows.retain(|(scroller, row)| *scroller != id || *row < len);
+        }
         self.touch(id);
     }
 

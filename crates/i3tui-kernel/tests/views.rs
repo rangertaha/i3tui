@@ -739,3 +739,80 @@ fn removing_the_view_that_had_focus_clears_focus_has() {
     // No view has focus in it now.
     assert_eq!(first_line(&mut kernel, b), " s");
 }
+
+#[derive(Clone, PartialEq)]
+struct RowProps {
+    shared: SharedId,
+    len: u64,
+    at: u64,
+}
+
+/// A list whose row `at` holds the only placement of a shared container.
+/// `p` puts 30 rows on top.
+fn row_list(cx: &mut Cx, props: &RowProps) -> Element {
+    let added = cx.use_state(|| 0u64);
+    let shown = added.get();
+    let (shared, at) = (props.shared, props.at + shown);
+    let rows = i3tui_kernel::VirtualList::new(props.len + shown, move |i| {
+        if i == at {
+            Stack::new().child(Mount::of(shared)).into()
+        } else {
+            Text::new(format!("row {i}")).into()
+        }
+    })
+    .prepended(shown)
+    .focusable_rows(move |i| i == at);
+    Element::from(Stack::new().child(Element::from(rows).overscan(0).focusable(true))).on_key(
+        move |key| {
+            if key.code == KeyCode::Char('p') {
+                added.update(|n| *n += 30);
+                Handled::Yes
+            } else {
+                Handled::No
+            }
+        },
+    )
+}
+
+fn row_app(len: u64, at: u64) -> i3tui_kernel::testing::TestApp {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
+    i3tui_kernel::testing::TestApp::from_kernel(
+        kernel,
+        component(row_list, RowProps { shared, len, at }),
+    )
+}
+
+fn wheel(t: &mut i3tui_kernel::testing::TestApp, notches: u32) {
+    for _ in 0..notches {
+        t.scroll(5, 5, true);
+    }
+}
+
+#[test]
+fn tab_reaches_a_shared_placement_in_a_row_after_rows_are_prepended() {
+    // The placement is at row 80 from the start.
+    let mut plain = row_app(130, 80);
+    plain.press(KeyCode::Tab);
+    wheel(&mut plain, 24);
+    assert!(plain.screen().contains("shared"));
+    let before = plain.screen();
+    plain.press(KeyCode::Tab);
+    let want = plain.focused();
+    assert!(
+        want.as_deref().is_some_and(|p| p.starts_with("shared")),
+        "{want:?}"
+    );
+
+    // The same data reached by prepending: row 50 is seen, 30 rows go on
+    // top, so it's row 80 now and on screen.
+    let mut t = row_app(100, 50);
+    t.press(KeyCode::Tab);
+    wheel(&mut t, 14);
+    assert!(t.screen().contains("shared"));
+    t.press(KeyCode::Char('p'));
+    assert!(t.screen().contains("shared"));
+    assert_eq!(t.screen(), before);
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused(), want);
+}
