@@ -97,7 +97,7 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 
 ## Actions
 
-`a` on a row, or a right-click on it, shows its actions where you are, and an action's key or a click runs it. Without a form it runs at once. With a form, the form opens first, as a [Modal](modal.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. An action can raise an FDC3 intent with the row's context ([FDC3](../fdc3/index.md)).
+`a` on a row, or a right-click on it, shows its actions where you are, in a panel like the app's menus, and an action's key or a click runs it. Without a form it runs at once. With a form, the form opens first, as a [Modal](modal.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. An action can raise an FDC3 intent with the row's context ([FDC3](../fdc3/index.md)).
 
 ![table actions](../img/components/table-actions.svg)
 
@@ -105,20 +105,20 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
-│ AAPL   Apple       188.76▼  188.78▼  188.7┌─ NVDA ────────────────┐  │
-│ MSFT   Microsoft   411.16▼  411.20▼  411.1│ b  Buy                │  │
-│ NVDA   Nvidia      120.62▲  120.63▲  120.6│ s  Sell               │  │
-│ AMZN   Amazon      179.33▼  179.35▼  179.3│ c  Chart              │  │
-│ TSLA   Tesla       237.64▼  237.66▼  237.6│ w  Watch          on  │  │
-│ NFLX   Netflix     599.81▲  599.87▲  599.8│ p  Pin            off │  │
-│ IBM    IBM         186.63▲  186.65▲  186.6└───────────────────────┘  │
+│ AAPL   Apple       188.76▼  188.78▼  188.7 NVDA                      │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.1 Buy                  b    │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.6 Sell                 s    │
+│ AMZN   Amazon      179.33▼  179.35▼  179.3 Chart                c    │
+│ TSLA   Tesla       237.64▼  237.66▼  237.6 Watch            w  on    │
+│ NFLX   Netflix     599.81▲  599.87▲  599.8 Pin              p off    │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Actions with a state
 
-An action can be on or off for each row, like watching a symbol, pinning a row to the top, or muting its alerts. The panel shows its state at the right, `on` on a green block and `off` on a red one, and running it flips it. The words are there too, so it reads with no colour. The state is the row's, so it comes from your data and goes back to it:
+An action can be on or off for each row, like watching a symbol, pinning a row to the top, or muting its alerts. The whole row shows its state: on is a dark green row with a glowing green edge and green text, off a dark red row with a faint red edge and muted text, with the word `on` or `off` at the right so it reads with no colour. Running it flips it. The panel is the same as the app's menus: dark, with a thin glowing edge, and the row you're on glows. The state is the row's, so it comes from your data and goes back to it:
 
 ```rust
 .action('w', Action::toggle("Watch")

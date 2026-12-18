@@ -129,6 +129,7 @@ FOLDER_FILL, SHEET_FILL, FILE_FILL = "#08161d", "#060f15", "#0a1117"
 FILE_EDGE, GLOW = "#1f5560", "#7df9ff"
 # Rows that are an input field while you type: the field ground, darker than a bar.
 FIELD = "#0b2a33"
+PANEL_HINTS = {}
 FIELD_HINTS = {"file-browser-command": [6], "file-browser-find": [8], "file-browser-find-tree": [11], "file-browser-input": [6], "file-browser-narrow": [5]}
 TILE_HINTS = {
     "file-browser-folder-long": [(1, 2, 5, 16, False, 2, INFO, 4, True), (1, 18, 5, 32, False, 2, INFO, 4, True), (1, 34, 5, 48, False, 2, INFO, 4, True), (1, 50, 5, 64, False, 2, TEXT, 4, False), (6, 2, 10, 16, True, 7, TEXT, 9, False), (6, 18, 10, 32, False, 7, TEXT, 9, False), (6, 34, 10, 48, False, 7, TEXT, 9, False), (6, 50, 10, 64, False, 7, OK, 9, False), (11, 2, 15, 16, False, 12, TEXT, 14, False)],
@@ -439,7 +440,11 @@ def render(name, title, text):
                 k = line.find(text_)
             if k < 0 or (only is not None and r != only):
                 continue
-            if kind == "chip":
+            if kind == "under":
+                # "under COLOUR": the key letter of a menu item, underlined in that colour.
+                for c in range(k, min(k + len(text_), COLS)):
+                    grid[r][c].under, grid[r][c].fg = True, col
+            elif kind == "chip":
                 chip(grid, r, k, k + len(text_), col, CHIP_TEXT if col != MODE else MODE_TEXT)
             else:
                 paint(grid, r, k, k + len(text_), col, kind == "bold")
@@ -488,6 +493,7 @@ def render(name, title, text):
     # down. A folder has a second layer, a back sheet half a row up and one
     # column right, cut the same way. The selected tile glows brighter.
     shapes = []
+    on_top = []  # cell grounds inside a panel, drawn over it
     for t in TILE_HINTS.get(name, []):
         r0, c0, r1, c1, sel, tag_row, tag_colour, size_row, folder = t
         for r in range(r0 + 1, r1):
@@ -508,6 +514,28 @@ def render(name, title, text):
         if folder:
             shapes.append((cut(xl + CW, xr + CW, yt - CH / 2, yb - CH), SHEET_FILL, edge, 0.45, sel))
         shapes.append((cut(xl, xr, yt, yb), fill, edge, 1, sel))
+
+    # Panels, Tron style: a dark panel with a thin glowing edge and its top
+    # right corner cut, like a menu's drop-down. A selected row inside glows.
+    for pn in PANEL_HINTS.get(name, []):
+        r0, c0, r1, c1 = pn["at"]
+        for r in range(r0, r1):
+            for k in range(c0, c1):
+                if grid[r][k].bg != GROUND:
+                    on_top.append((r, k, grid[r][k].bg))
+                grid[r][k].bg = GROUND
+        xl, xr = PAD + c0 * CW, PAD + c1 * CW
+        yt, yb = PAD + r0 * CH, PAD + r1 * CH
+        cut = CW * 2
+        edge = pn.get("edge", TRON)
+        shapes.append(([(xl, yt), (xr - cut, yt), (xr, yt + cut), (xr, yb), (xl, yb)], pn.get("fill", "#07141a"), edge, 1, False))
+        # A lit row: a toggle's whole row in its state's colour.
+        for lr, fill, lit_edge, strength in pn.get("lit", []):
+            y0, y1 = PAD + lr * CH + 1, PAD + (lr + 1) * CH - 1
+            shapes.append(([(xl + 2, y0), (xr - 2, y0), (xr - 2, y1), (xl + 2, y1)], fill, lit_edge, strength, False))
+        for sr in pn.get("selected", []):
+            y0, y1 = PAD + sr * CH + 1, PAD + (sr + 1) * CH - 1
+            shapes.append(([(xl + 2, y0), (xr - 2, y0), (xr - 2, y1), (xl + 2, y1)], pn.get("sel_fill", "#0f3b47"), GLOW, 0.9, True))
 
     # A file's kind swatch: ▮ before a name is a blank cell coloured by
     # what the name is, drawn last so a selection band keeps it.
@@ -561,6 +589,8 @@ def render(name, title, text):
                    % (pts, edge, 6 if sel else 4, fmt((0.35 if sel else 0.16) * strength)))
         out.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.2" stroke-opacity="%s"/>'
                    % (pts, fill, edge, fmt(strength)))
+    for r, k, bg in on_top:
+        out.append(rect(k, PAD + r * CH, 1, bg))
     for r, row in enumerate(grid + blank):
         y = PAD + r * CH
         out.extend(runs(row, y))
@@ -654,7 +684,7 @@ def load_hints():
     for f in sorted((Path(__file__).resolve().parent / "hints").glob("*.py")):
         ns = dict(globals())
         exec(compile(f.read_text(), str(f), "exec"), ns)
-        for table in ("HINTS", "BAND_HINTS", "FIELD_HINTS", "BOX_HINTS", "TILE_HINTS"):
+        for table in ("HINTS", "BAND_HINTS", "FIELD_HINTS", "BOX_HINTS", "TILE_HINTS", "PANEL_HINTS"):
             globals()[table].update(ns.get("PAGE_" + table, {}))
 
 
