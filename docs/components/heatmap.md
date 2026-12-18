@@ -53,6 +53,9 @@ Days are put in five steps: none, then four steps between the least and the most
 | `.steps(s)` | `Steps` | `Quartiles` | how counts become shades |
 | `.week_starts(d)` | `Weekday` | `Sunday` | which day is at the top of a column |
 | `.variant(v)` | `Variant` | none, Tron cyan | the scale's colour |
+| `.channel(c)` | `Channel` | the app's | the FDC3 channel days go out and come in on |
+| `.broadcast(b)` | `Broadcast` | `OnPick` | send the day on pick, on every select, or never |
+| `.context(f)` | `Fn(Date, u64) -> Context` | `fdc3.timeRange` | the context a day goes out as |
 
 ## Responsive
 
@@ -138,6 +141,16 @@ Pointing at a square shows its day in the bar; a click picks it. The wheel scrol
 | `DayPicked` | `date`, `count` | `Enter` or a click |
 
 Only built when something listens, like every component's events.
+
+### Context
+
+Selecting a day also sends it as an FDC3 context on the heatmap's channel, so a table, a chart or another app on the same channel can show that day ([FDC3](../fdc3/index.md)). A day is the standard `fdc3.timeRange`, from its start to its end in the heatmap's time zone:
+
+```json
+{"type": "fdc3.timeRange", "startTime": "2026-11-13T00:00:00Z", "endTime": "2026-11-14T00:00:00Z"}
+```
+
+It goes out when you pick a day, with `Enter` or a click, and as the cursor moves too if you say `.broadcast(Broadcast::OnSelect)`, at most once a frame. `.context(|day, count| ...)` builds your own context instead, to add the repository or the instrument the counts are for. It works the other way as well: a `fdc3.timeRange` arriving on the channel moves the cursor to the day it starts on, so the heatmap follows whatever else on the channel picks a time.
 
 ## Accessibility
 
