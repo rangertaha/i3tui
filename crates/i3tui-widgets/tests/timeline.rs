@@ -135,3 +135,24 @@ fn a_table_card_s_columns_line_up_with_wide_cells() {
         "the bar between the columns lines up"
     );
 }
+
+#[test]
+fn overlapping_cards_get_their_width_when_the_room_has_it() {
+    let mut timeline = Timeline::new();
+    timeline.set_sources(vec![source(
+        "events",
+        &["what"],
+        vec![
+            Entry::span("s", 10 * DAY, 14 * DAY, cells(&["Strike"])),
+            Entry::at("a", 11 * DAY, cells(&["Port deal"])),
+        ],
+    )]);
+    // 68 cells right of the gutter; the two cards want 8 and 11.
+    let layout = timeline.layout(Rect::new(0, 0, 80, 30));
+    let widths: Vec<u16> = layout
+        .cards
+        .iter()
+        .map(|placed| placed.area.width)
+        .collect();
+    assert_eq!(widths, [8, 11], "{layout:?}");
+}

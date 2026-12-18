@@ -535,10 +535,6 @@ impl Timeline {
         }
         // The axis between the arrows.
         let (first_line, last_line) = (area.y + 1, area.bottom().saturating_sub(1));
-        // Each source's lane: its share of the room, by the widest card it
-        // wants, at least a fair share's half.
-        let room = area.width - GUTTER;
-        let lanes = self.lanes(room);
         // The buckets down the axis first: a bucket is as tall as its
         // tallest moment's card, so the lines don't hang on where a span
         // ends.
@@ -597,6 +593,10 @@ impl Timeline {
                 placing.push((at, y, sub, height));
             }
         }
+        // Each source's lane: by the widest card it wants, once a sub-lane,
+        // the room shared out when it is short.
+        let subs: Vec<usize> = bottoms.iter().map(Vec::len).collect();
+        let lanes = self.lanes(area.width - GUTTER, &subs);
         for (at, top, sub, height) in placing {
             let card = &self.cards[at];
             let (x, wide) = lanes[card.source];
@@ -620,18 +620,24 @@ impl Timeline {
     }
 
     /// Each source's lane in `room` cells: where it starts and its width,
-    /// by the widest card it wants, the room shared out in proportion.
-    fn lanes(&self, room: u16) -> Vec<(u16, u16)> {
+    /// by the widest card it wants times its `subs` sub-lanes, the room
+    /// shared out in proportion.
+    fn lanes(&self, room: u16, subs: &[usize]) -> Vec<(u16, u16)> {
         let count = self.sources.len().max(1);
         let wants: Vec<u32> = (0..self.sources.len())
             .map(|source| {
-                self.cards
+                let widest = self
+                    .cards
                     .iter()
                     .filter(|card| card.source == source)
                     .map(|card| u32::from(self.card_width(card)))
                     .max()
                     .unwrap_or(10)
-                    .max(10)
+                    .max(10);
+                let subs =
+                    u32::try_from(subs.get(source).copied().unwrap_or(1).max(1)).unwrap_or(1);
+                // A cell between sub-lanes.
+                widest * subs + subs - 1
             })
             .collect();
         let gaps = u16::try_from(count - 1).unwrap_or(0);
