@@ -31,15 +31,15 @@ Terminal::command("htop", [] as [&str; 0])
 
 A border and the program's screen, nothing else: the program gets every row. The program's title, or its name and the folder it started in, sits on the top border. While you resize the pane, the new size shows there too, like `120×30`, until you stop.
 
-## Copy mode
+## Command mode
 
-Everything a program writes goes to the program, keys included, so the terminal needs a way out. Press the leader, `Ctrl+Space` by default, then `[`: the terminal stops sending keys to the program and you move through the screen and the scrollback with vim keys. `v` starts a selection, `V` takes whole lines, `y` copies it and leaves copy mode, `/` searches the scrollback, and `Esc` goes back. `COPY` shows on the top border in the mode colour while you're in it.
+Every key you type goes to the program, so the terminal needs a way out. Press the leader, `Ctrl+Space` by default, then `[`, and the terminal is in command mode: it stops sending keys to the program and you move through the screen and the scrollback with vim keys. `v` starts a selection, `V` takes whole lines, `y` copies it, `:` runs a command, `/` searches, and `Esc` goes back to the program. `COMMAND` shows on the top border in the mode colour while you're in it. The program keeps running the whole time.
 
-![terminal copy](../img/components/terminal-copy.svg)
+![terminal command mode](../img/components/terminal-command-mode.svg)
 
-<!-- svg: terminal-copy -->
+<!-- svg: terminal-command-mode -->
 ```text
-┌─ zsh  ~/projects/i3tui ────────────────────────────────────── COPY ──┐
+┌─ zsh  ~/projects/i3tui ─────────────────────────────────── COMMAND ──┐
 │ $ cargo test -p i3tui-kernel                                         │
 │    Finished test profile [unoptimized] target(s) in 0.42s            │
 │     Running tests/compose.rs                                         │
@@ -53,7 +53,7 @@ Everything a program writes goes to the program, keys included, so the terminal 
 
 ## Commands and search
 
-Press the leader, then `:` for a command or `/` to search the scrollback. In copy mode you don't need the leader. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done. The program keeps running under it.
+Both only work in command mode: `:` for a command, `/` to search the scrollback. Outside command mode they're keys like any other and go to the program. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done.
 
 ![terminal search](../img/components/terminal-search.svg)
 
@@ -71,7 +71,7 @@ Press the leader, then `:` for a command or `/` to search the scrollback. In cop
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-Search works like the [File browser](file-browser.md)'s and the [Editor](editor.md)'s: matches are marked in orange as you type, the line says which match you're on, `n` and `N` go to the next and last, and `Enter` drops you into copy mode at the match so you can select and copy from there.
+Search works like the [File browser](file-browser.md)'s and the [Editor](editor.md)'s: matches are marked in orange as you type, the line says which match you're on, `n` and `N` go to the next and last, and `Enter` puts the cursor on the match so you can select and copy from there.
 
 `:` completes command names as you type, in a narrow panel above the line, like the file browser's:
 
@@ -116,7 +116,7 @@ It takes no variant. Its colours are the program's, read through the theme's 16-
 | `.env(key, value)` | `&str`, `&str` | the app's | adds to its environment |
 | `.scrollback(n)` | `usize` | `10_000` | lines kept above the screen |
 | `.leader(k)` | `Key` | `Ctrl+Space` | the key that reaches the terminal instead of the program |
-| `.commands(b)` | `bool` | `true` | the leader's `:` command line |
+| `.commands(b)` | `bool` | `true` | the `:` command line in command mode |
 | `.clipboard(c)` | `Clipboard` | `WriteOnly` | whether the program may set the clipboard; it can never read it |
 | `.links(b)` | `bool` | `true` | links the program prints can be opened, after you confirm |
 
@@ -130,16 +130,14 @@ Keys go to the program, except after the leader:
 
 | keys | does |
 |---|---|
-| leader `[` | copy mode |
-| leader `:` | a command |
-| leader `/` | search the scrollback |
+| leader `[` | command mode |
 | leader `]` | paste |
 | leader `c` | send the leader key itself to the program |
-| in copy mode: `h j k l`, `w b`, `g g`, `G` | move |
-| in copy mode: `v`, `V`, `y` | select, select lines, copy |
-| in copy mode: `/`, `n`, `N` | search, the next and last match |
-| in copy mode: `:` | a command |
-| in copy mode: `Esc` | back to the program |
+| in command mode: `h j k l`, `w b`, `g g`, `G` | move |
+| in command mode: `v`, `V`, `y` | select, select lines, copy |
+| in command mode: `/`, `n`, `N` | search, the next and last match |
+| in command mode: `:` | a command |
+| in command mode: `Esc` | back to the program |
 
 ## Mouse
 
@@ -159,7 +157,7 @@ They go up through the terminal's ancestors and then to the bus, like every comp
 
 ## Accessibility
 
-Copy mode reads the screen as text, so a screen reader's text dump is what you see. The cursor is drawn as a block with its own colour, never only as reversed text.
+Command mode reads the screen as text, so a screen reader's text dump is what you see. The cursor is drawn as a block with its own colour, never only as reversed text.
 
 ## Made from
 
