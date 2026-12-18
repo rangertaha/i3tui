@@ -204,7 +204,7 @@ impl Tree {
             (
                 NodeKind::Component { component: a, .. },
                 ElementKind::Component { component: b, .. },
-            ) => a.identity() == b.identity() && a.name() == b.name(),
+            ) => a.identity() == b.identity() && a.name() == b.name() && a.same_function(&**b),
             (NodeKind::Leaf(a), ElementKind::Leaf(b)) => a.identity() == b.identity(),
             (
                 NodeKind::Container { name: a },
@@ -238,9 +238,10 @@ impl Tree {
                     props: old,
                 } = &mut self.node_mut(id).kind
                 {
-                    // A component value that changed (a fn pointer to
-                    // another function, a type with other fields) renders
-                    // again like new props would.
+                    // A component value that changed (a type with other
+                    // fields, a closure) renders again like new props
+                    // would. A fn pointer to another function was mounted
+                    // fresh instead, in `same_type`.
                     let kept = was.same(&*component);
                     *was = component;
                     // A props `==` that panics counts as changed. The node
@@ -554,13 +555,17 @@ fn same_hints(a: &[Rc<dyn AnyProps>], b: &[Rc<dyn AnyProps>]) -> bool {
 /// Each element's path segment: `Name#key` when keyed, `Name` when it's
 /// the only unkeyed sibling of its name, else `Name[i]` with `i` its
 /// place among the unkeyed siblings of that name. A key repeated among
-/// siblings gives `Name#key[1]`, `Name#key[2]` after the first, so every
-/// path names one container. A transparent element has no segment.
+/// siblings gives `Name#key[1]`, `Name#key[2]` after the first, skipping
+/// any a sibling keyed `key[1]` already has, so every path names one
+/// container. A transparent element has no segment.
 pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
     // Name to (unkeyed siblings of that name, how many of them came so far).
     let mut unkeyed: HashMap<&str, (usize, usize)> = HashMap::new();
-    // How many came so far of each keyed segment.
+    // Each keyed segment to the next suffix to try for a repeat of it.
     let mut keyed: HashMap<String, usize> = HashMap::new();
+    // Every keyed segment given out or held by a sibling. Only made once a
+    // key repeats, which is rare.
+    let mut taken: Option<HashSet<String>> = None;
     let named = |element: &&Element| !element.attrs.transparent;
     for element in elements
         .iter()
@@ -578,13 +583,19 @@ pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
             let name = name(element);
             if let Some(key) = &element.key {
                 let segment = format!("{name}#{key}");
-                let seen = keyed.entry(segment.clone()).or_default();
-                *seen += 1;
-                return if *seen == 1 {
-                    segment
-                } else {
-                    format!("{segment}[{}]", *seen - 1)
-                };
+                let next = keyed.entry(segment.clone()).or_default();
+                if *next == 0 {
+                    *next = 1;
+                    return segment;
+                }
+                let taken = taken.get_or_insert_with(|| keyed_segments(elements));
+                loop {
+                    let repeat = format!("{segment}[{next}]");
+                    *next += 1;
+                    if taken.insert(repeat.clone()) {
+                        return repeat;
+                    }
+                }
             }
             let (total, seen) = unkeyed.entry(name).or_default();
             *seen += 1;
@@ -594,6 +605,15 @@ pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
                 format!("{name}[{}]", *seen - 1)
             }
         })
+        .collect()
+}
+
+/// The `Name#key` segment of each keyed sibling that isn't transparent.
+fn keyed_segments(elements: &[Element]) -> HashSet<String> {
+    elements
+        .iter()
+        .filter(|element| !element.attrs.transparent)
+        .filter_map(|element| Some(format!("{}#{}", name(element), element.key.as_ref()?)))
         .collect()
 }
 
