@@ -1378,3 +1378,26 @@ fn a_wide_chip_is_padded_by_cells_so_the_labels_line_up() {
     };
     assert_eq!(column("alpha"), column("bravo"));
 }
+
+#[test]
+fn an_overlay_on_a_tiny_screen_gives_no_cursor_off_it() {
+    let draw = |m: &mut i3tui_tiles::Manager, width: u16, height: u16| {
+        let area = Rect::new(0, 0, width, height);
+        let mut buf = ratatui::buffer::Buffer::empty(area);
+        m.render(area, &mut buf)
+    };
+    for (command, width, height) in [
+        ("cmdline", 1, 1),
+        ("help", 2, 2),
+        ("help", 3, 30),
+        ("picker commands", 3, 30),
+    ] {
+        let mut m = manager();
+        let _ = m.command(command);
+        let cursor = draw(&mut m, width, height);
+        assert!(
+            cursor.is_none_or(|at| at.x < width && at.y < height),
+            "{command} at {width}x{height}: {cursor:?}"
+        );
+    }
+}

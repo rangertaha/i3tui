@@ -286,7 +286,9 @@ impl<A: App> Manager<A> {
             overlay.draw(self, &screen, &theme, buf)
         };
         self.overlay = Some(overlay);
-        cursor
+        // An overlay's line on a screen too small for it may be placed
+        // past the screen: no cursor then, never one off it.
+        cursor.filter(|at| area.contains(*at))
     }
 
     /// Hands `theme` to every pane when it changed since they last had
