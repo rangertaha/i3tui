@@ -996,6 +996,7 @@ dependencies = [
  "i3tui-widgets",
  "insta",
  "open",
+ "proptest",
  "ratatui",
  "serde_json",
  "signal-hook 0.4.6",
@@ -1017,6 +1018,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "proptest",
  "serde_json",
  "tokio",
 ]

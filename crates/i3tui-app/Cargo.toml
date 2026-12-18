@@ -39,6 +39,8 @@ i3tui-widgets = { workspace = true, features = ["highlight", "images", "passphra
 insta.workspace = true
 # A folder to save a session in, for the tests.
 tempfile.workspace = true
+# The loop's rules, run against random input and a made-up clock.
+proptest.workspace = true
 
 [lints]
 workspace = true

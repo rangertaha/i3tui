@@ -187,17 +187,21 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError>
 - ends the loop when the terminal goes away (hung up, closed), as a
   signal would;
 - runs the loop below until `exiting` is true;
-- calls `save`, then puts the terminal back, whatever ended the loop.
-  A panic on the main thread puts the terminal back before it is
-  reported; one on a background thread leaves the terminal alone.
+- calls `save`, then puts the terminal back, whatever ended the loop,
+  a panic in the loop or in `save` included. A panic on the main
+  thread puts the terminal back before it is reported. One on a
+  background thread leaves the terminal alone and is told on stderr
+  once the run is over, the first 20 in full and the rest counted.
 
 `RunError::Terminal` is a terminal that could not be drawn on or read
 from.
 
 ![run draws when something changed, then sleeps until a key, woken work, a frame, the minute or the slow look](../diagrams/crate-i3tui-app-loop.svg)
 
-The loop draws when something changed, when the manager animates, or
-when a pane says it has more to show (`stale`). A draw is the manager's
+The loop draws when something changed (input the screen answers, a
+resize, a wake, the clock's minute, `tick`), when the manager
+animates, or when a pane says it has more to show (`stale`). With
+nothing changed it does not draw. A draw is the manager's
 view, then the application's `notice` on the bar's last line when it is free, then
 `take_clipboard` and `take_browse`. Then it sleeps until something
 wakes it:
@@ -205,7 +209,7 @@ wakes it:
 | wakes the loop | after |
 |---|---|
 | a key, the mouse, a paste, a resize | at once: a thread reads the terminal |
-| `Waker::wake()` | at once, when the application gave a `waker` |
+| `Waker::wake()` | at once, when the application gave a `waker`; a frame (16 ms) after the last draw at the soonest |
 | a motion drawn in steps | 16 ms |
 | the clock's next minute | that minute, calling `minute` |
 | nothing | 250 ms at most: the slow look, for work that has no waker |
@@ -215,6 +219,27 @@ so a held key or a paste is answered by one frame, not one a key.
 `tick` runs after every wake. While the manager's debug metrics
 record, each frame adds `frame.draw+flush`, `key.to-frame` and, on
 Linux, `memory.resident-mb`.
+
+### The loop's rules
+
+Everything that wakes the loop goes through one queue:
+
+- Keys, mouse events and pastes wait in order, at most 256 of them.
+  Past that the thread reading the terminal waits for room and the
+  terminal holds the rest, so no key is dropped. A mouse move right
+  behind another takes its place.
+- Resizes are one flag, however many come: the loop reads the size as
+  it draws.
+- Wakes are one flag too. Every `Waker::wake()` leads to a draw. Many
+  in a row are drawn once a frame, never once a wake, and a wake that
+  comes while the loop draws or sleeps is never lost.
+- Input comes first. Each turn hands at least the oldest input waiting
+  before it looks at a wake, so background work that wakes the loop
+  without rest never holds a key back.
+
+A feed from [i3tui-data](data.md) wakes the loop itself once given the
+waker (`Feed::wakes`), so its rows are drawn as they land, with no
+`stale` to say so.
 
 ## testing: an application without a terminal
 

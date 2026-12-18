@@ -30,6 +30,22 @@ fn same_cells(held: &[Cell], read: &[Cell]) -> bool {
         })
 }
 
+/// `records` with each id once: the later record in the first one's
+/// place.
+fn one_an_id(records: Vec<Record>) -> Vec<Record> {
+    let mut places: HashMap<Arc<str>, usize> = HashMap::with_capacity(records.len());
+    let mut kept: Vec<Record> = Vec::with_capacity(records.len());
+    for record in records {
+        if let Some(at) = places.get(&record.id).copied() {
+            kept[at] = record;
+        } else {
+            places.insert(Arc::clone(&record.id), kept.len());
+            kept.push(record);
+        }
+    }
+    kept
+}
+
 /// What a change did to the rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Applied {
@@ -105,7 +121,8 @@ impl Rows {
     /// Takes `records`, a whole fresh read, as the changes it comes to:
     /// rows gone deleted, rows changed (by value) or new upserted, the
     /// rest left as they are. A read of rows into none is a reset; of
-    /// none into none, nothing.
+    /// none into none, nothing. An id read twice is one row, the later
+    /// record in the first one's place, as a reset keeps it.
     pub fn merge(&mut self, records: Vec<Record>) -> Vec<Applied> {
         if self.records.is_empty() {
             if records.is_empty() {
@@ -113,6 +130,10 @@ impl Rows {
             }
             return vec![self.apply(Change::Reset(records))];
         }
+        // Upserted one after another, the two would each change the row,
+        // and the same read again would change it twice more: a read
+        // that changed nothing would never say so.
+        let records = one_an_id(records);
         let mut applied = self.delete_gone(&records);
         for record in records {
             let same = self
@@ -210,6 +231,23 @@ mod tests {
         assert_eq!(rows.records().len(), 2);
         rows.merge(vec![row("b", "B")]);
         assert_eq!(rows.records().len(), 1, "a gone whole");
+    }
+
+    #[test]
+    fn a_read_with_an_id_twice_read_again_is_no_change() {
+        let mut rows = Rows::default();
+        rows.merge(vec![row("b", "B")]);
+        let read = || vec![row("a", "A"), row("b", "B"), row("a", "A2")];
+        assert_eq!(
+            rows.merge(read()),
+            [Applied::Inserted(1)],
+            "one row for a, the later"
+        );
+        assert_eq!(
+            rows.get("a").map(|r| r.get(0).clone()),
+            Some(Cell::text("A2"))
+        );
+        assert_eq!(rows.merge(read()), Vec::<Applied>::new());
     }
 
     #[test]

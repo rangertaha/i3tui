@@ -8,7 +8,8 @@
 //! pane's pace, each read merged into the rows held as the changes it
 //! comes to ([`Rows::merge`]), so a view changes in place either way. A
 //! view takes what was applied since it last looked
-//! ([`Feed::take_applied`]).
+//! ([`Feed::take_applied`]). Given a [`Waker`] ([`Feed::wakes`]), a feed
+//! wakes the application's loop each time what it holds changes.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -18,6 +19,7 @@ use async_trait::async_trait;
 use crate::cell::{Change, Record};
 use crate::pace::{Pace, Seen};
 use crate::store::{Applied, Rows};
+use crate::waker::Waker;
 
 /// Why a source gave nothing, in words for the pane to say.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,20 +95,31 @@ impl Held {
     /// another tab): past it they are one [`Applied::Reset`].
     const MOST_APPLIED: usize = 1024;
 
-    /// Keeps what `applied` did for the view, none of what did nothing.
-    fn note(&mut self, applied: impl IntoIterator<Item = Applied>) {
-        if self.overflowed {
-            return;
+    /// Keeps what `applied` did for the view, none of what did nothing:
+    /// whether any did something.
+    fn note(&mut self, applied: impl IntoIterator<Item = Applied>) -> bool {
+        let mut any = false;
+        for applied in applied {
+            if applied == Applied::Nothing {
+                continue;
+            }
+            any = true;
+            if !self.overflowed {
+                self.applied.push(applied);
+            }
         }
-        self.applied.extend(
-            applied
-                .into_iter()
-                .filter(|applied| *applied != Applied::Nothing),
-        );
         if self.applied.len() > Self::MOST_APPLIED {
             self.applied = vec![Applied::Reset];
             self.overflowed = true;
         }
+        any
+    }
+
+    /// Sets the status: whether it is another.
+    fn set_status(&mut self, status: Status) -> bool {
+        let other = self.status != status;
+        self.status = status;
+        other
     }
 }
 
@@ -114,6 +127,9 @@ impl Held {
 pub struct Feed {
     held: Arc<Mutex<Held>>,
     pace: Arc<Pace>,
+    /// Woken when what it holds changes: set to wake the loop by
+    /// [`Feed::wakes`].
+    waker: Waker,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -129,8 +145,27 @@ impl Feed {
     pub fn start(source: Arc<dyn Source>, runtime: &tokio::runtime::Handle, every: Every) -> Self {
         let held = Arc::new(Mutex::new(Held::default()));
         let pace = Arc::new(Pace::new());
-        let task = runtime.spawn(run(source, Arc::clone(&held), Arc::clone(&pace), every));
-        Self { held, pace, task }
+        let waker = Waker::default();
+        let feed = Fed {
+            held: Arc::clone(&held),
+            pace: Arc::clone(&pace),
+            waker: waker.clone(),
+        };
+        let task = runtime.spawn(run(source, feed, every));
+        Self {
+            held,
+            pace,
+            waker,
+            task,
+        }
+    }
+
+    /// Wakes `waker` each time what it holds changes (rows, its status),
+    /// so the loop draws it then rather than at its next look. A change
+    /// before this is called is drawn by the loop's first draw.
+    pub fn wakes(&self, waker: &Waker) {
+        let waker = waker.clone();
+        self.waker.set(move || waker.wake());
     }
 
     /// Its pane was drawn, with the focus or not.
@@ -184,16 +219,35 @@ fn lock(held: &Mutex<Held>) -> MutexGuard<'_, Held> {
     held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What a feed's task shares with the feed.
+struct Fed {
+    held: Arc<Mutex<Held>>,
+    pace: Arc<Pace>,
+    waker: Waker,
+}
+
+impl Fed {
+    /// Changes what is held by `change`: when it says it changed
+    /// something, the loop is woken, the lock let go first.
+    fn change(&self, change: impl FnOnce(&mut Held) -> bool) {
+        let changed = change(&mut lock(&self.held));
+        if changed {
+            self.waker.wake();
+        }
+    }
+}
+
 /// The feed's task: read, then follow, or read again at the pace.
-async fn run(source: Arc<dyn Source>, held: Arc<Mutex<Held>>, pace: Arc<Pace>, every: Every) {
+async fn run(source: Arc<dyn Source>, fed: Fed, every: Every) {
+    let pace = &fed.pace;
     loop {
         // A source that panics fails as one that said so: its feed goes
         // on, at the failed pace, rather than loading for ever.
-        let failed = match Caught(Box::pin(round(&*source, &held, &pace, every))).await {
+        let failed = match Caught(Box::pin(round(&*source, &fed, every))).await {
             Ok(Some(failed)) => failed,
             Ok(None) => continue,
             Err(said) => {
-                lock(&held).status = Status::Failed(said);
+                fed.change(|held| held.set_status(Status::Failed(said)));
                 true
             }
         };
@@ -216,30 +270,26 @@ async fn run(source: Arc<dyn Source>, held: Arc<Mutex<Held>>, pace: Arc<Pace>, e
 
 /// One read, then the changes followed after it: whether the read
 /// failed, or none when a wake asks to read again now.
-async fn round(source: &dyn Source, held: &Mutex<Held>, pace: &Pace, every: Every) -> Option<bool> {
+async fn round(source: &dyn Source, fed: &Fed, every: Every) -> Option<bool> {
     // Followed before it is read: a change made while it is read comes
     // after the read, never lost between the two (one the read already
     // holds, applied again, changes nothing).
     let changes = source.follow().await;
     let read = source.read().await;
     let failed = read.is_err();
-    {
-        let mut held = lock(held);
-        match read {
-            Ok(records) => {
-                let applied = held.rows.merge(records);
-                held.note(applied);
-                held.status = Status::Live;
-            }
-            Err(Failure(said)) => held.status = Status::Failed(said),
+    fed.change(|held| match read {
+        Ok(records) => {
+            let applied = held.rows.merge(records);
+            held.note(applied) | held.set_status(Status::Live)
         }
-    }
+        Err(Failure(said)) => held.set_status(Status::Failed(said)),
+    });
     // Woken while following, it reads again now; its changes over (a
     // stream closed or never opened), it waits at the pace, as a read
     // that follows nothing does.
     if !failed
         && let Some(mut changes) = changes
-        && follow(&mut *changes, held, pace, every.failed).await
+        && follow(&mut *changes, fed, every.failed).await
     {
         return None;
     }
@@ -277,12 +327,8 @@ impl<F: Future> Future for Caught<F> {
 /// failure right after another waits `failed` before it asks again: a
 /// stream whose connection is gone may fail at once each time it is
 /// asked, and would hold its thread for ever.
-async fn follow(
-    changes: &mut dyn Changes,
-    held: &Mutex<Held>,
-    pace: &Pace,
-    failed: Duration,
-) -> bool {
+async fn follow(changes: &mut dyn Changes, fed: &Fed, failed: Duration) -> bool {
+    let pace = &fed.pace;
     let mut failing = false;
     loop {
         if failing && pace.wait(failed).await {
@@ -291,17 +337,16 @@ async fn follow(
         tokio::select! {
             change = changes.next() => match change {
                 Some(Ok(change)) => {
-                    let mut held = lock(held);
-                    let applied = held.rows.apply(change);
-                    held.note([applied]);
-                    held.status = Status::Live;
+                    fed.change(|held| {
+                        let applied = held.rows.apply(change);
+                        held.note([applied]) | held.set_status(Status::Live)
+                    });
                     failing = false;
                 }
-                Some(Err(Failure(said))) => {
-                    let mut held = lock(held);
+                Some(Err(Failure(said))) => fed.change(|held| {
                     failing = matches!(held.status, Status::Failed(_));
-                    held.status = Status::Failed(said);
-                }
+                    held.set_status(Status::Failed(said))
+                }),
                 None => return false,
             },
             () = pace.woken() => return true,
