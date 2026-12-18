@@ -23,8 +23,9 @@ FOCUSED, UNFOCUSED, MODE = "#39ff14", "#2f8a99", "#ff9a1f"
 SCOPE = "#7df9ff"
 # The view chip in the file browser's status bar: Tron Legacy's ice cyan.
 TRON = "#40b0bd"
-# How a file's kind shows before its name: "bar", "dot", "square", or "" for a coloured cell.
-SWATCH = __import__("os").environ.get("I3TUI_SWATCH", "dot")
+# How a file's kind shows before its name: "shapes" (■ folders, ● files), "bar",
+# "dot", "square", or "" for a coloured cell.
+SWATCH = __import__("os").environ.get("I3TUI_SWATCH", "shapes")
 OK, DANGER, WARNING, INFO = "#3dff9a", "#ff4d5e", "#ff9a1f", "#4d9dff"
 SPARK = "#00e5ff"
 # The frame around the pane and the dark text on chips, as the shots use them.
@@ -361,7 +362,8 @@ def render(name, title, text):
                       else KINDS.get(ext, MUTED))
             cell = grid[r][m.start()]
             # A kind mark a terminal can draw: a thin bar, a dot or a small square.
-            mark = {"bar": "▎", "dot": "●", "square": "■"}.get(SWATCH)
+            mark = {"bar": "▎", "dot": "●", "square": "■",
+                    "shapes": "■" if word.endswith("/") else "●"}.get(SWATCH)
             if mark:
                 cell.ch, cell.fg = mark, colour
             else:
