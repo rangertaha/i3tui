@@ -14,7 +14,6 @@ Browse folders five ways: a navigator of Miller columns, columns of names, a det
 │ ▮ exfil/     │   ▮ Cargo.toml │ A microkernel for                  │
 │              │   ▮ README.md  │ terminal UIs.                      │
 │ NAVIGATOR  ~/projects/i3tui                             hjkl ⏎ / v │
-│ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -28,14 +27,31 @@ FileBrowser::new(start_dir)
 
 ## Parts
 
-A file browser has four parts, top to bottom:
+A file browser has three parts, top to bottom:
 
 - **Border** around the whole thing.
 - **Body**: the view, one of the five below.
-- **Status bar**: the view's name, then the path. The keys for the view sit at the right as bare symbols, `hjkl ⏎ / v`, only when the browser is at least `Md` wide; narrower, they're left out and the path gets the room.
-- **Input bar**: `/` filters the body as you type, `:` takes a path to go to, `Esc` clears it. Empty, it shows the `›` prompt.
+- **Bar**: one row that's the status bar or the input line.
+  - As the status bar it shows the view's name, then the path. The keys for the view sit at the right as bare symbols, `hjkl ⏎ / v`, only when the browser is at least `Md` wide.
+  - Type `:` and it turns into an input line for a path to go to; type `/` and it's a filter that narrows the body as you type. The prompt sits in the chip where the view's name was. `Enter` goes, `Esc` gives the status bar back.
 
 ![file browser narrow](../img/components/file-browser-narrow.svg)
+
+Typing `:` hides the status and takes a path. `Tab` completes it, and `Enter` goes there.
+
+![file browser input](../img/components/file-browser-input.svg)
+
+<!-- svg: file-browser-input -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KB                  │
+│▌▮ i3tui/     │   ▮ crates/    │ # i3tui                            │
+│ ▮ imux/      │ ▌ ▮ docs/      │                                    │
+│ ▮ exfil/     │   ▮ Cargo.toml │ A microkernel for                  │
+│              │   ▮ README.md  │ terminal UIs.                      │
+│ :  ~/Projects/GH/i3tui/crates/i3tui-ker_                           │
+└────────────────────────────────────────────────────────────────────┘
+```
 
 <!-- svg: file-browser-narrow -->
 ```text
@@ -44,12 +60,11 @@ A file browser has four parts, top to bottom:
 │                                      │
 │                                      │
 │                                      │
-│ NAVIGATOR  ~/projects/i3tui          │
-│ / cra_                               │
+│ /  cra_                              │
 └──────────────────────────────────────┘
 ```
 
-Narrow, with `/cra` typed: the status bar has no room for keys, and the body shows only the names that match.
+Narrow, with `/cra` typed: the bar has turned into the input line, and the body shows only the names that match.
 
 ## Kinds
 
@@ -117,7 +132,6 @@ Names run down the first column, then on into the next. They aren't rows: only t
 │ ▮ cx.rs          ▮ height_in….rs  ▮ reconcile….rs  ▮ tree.rs       │
 │ ▮ draw.rs        ▮ hooks.rs       ▮ sample.rs      ▮ virtual_l….rs │
 │ COLUMNS  ~/projects/i3tui/crates/i3tui-kernel/src       hjkl ⏎ / v │
-│ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -136,7 +150,6 @@ Names run down the first column, then on into the next. They aren't rows: only t
 │ ▮ Cargo.toml      1.9 KB   2026-12-17 11:40  -rw-r--r--            │
 │ ▮ README.md       2.1 KB   2026-12-17 12:05  -rw-------            │
 │ LIST  ~/projects/i3tui                                hjkl ⏎ / v s │
-│ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -159,7 +172,6 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 │ │ │   ▮ conf.py                                                    │
 │ │   ▮ Cargo.toml                                                   │
 │ TREE  ~/projects/i3tui                                hjkl ⏎ / v ␣ │
-│ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -176,7 +188,6 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 │ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘         │
 │   crates/     docs/       examples/   Cargo.toml  README.md        │
 │ FOLDER  ~/projects/i3tui                                hjkl ⏎ / v │
-│ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -231,7 +242,6 @@ Below `Md`, three things shrink so the names keep the room:
 │ ▮ event_bubbling_and_coal….rs   ││
 │ ▮ lib.rs                        ││
 │ N  ~/P…/i3tui-widgets/src  1/24  │
-│ ›                                │
 └──────────────────────────────────┘
 ```
 
@@ -248,7 +258,6 @@ Below `Md`, three things shrink so the names keep the room:
 │ ▮ lib.rs        │     buttons: Vec<Button>,              │
 │                 │ }                                      │
 │ N  ~/Projects/GH/i3tui/crates/i3tui-widgets/src          │
-│ ›                                                        │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -265,7 +274,6 @@ Below `Md`, three things shrink so the names keep the room:
 │ ▮ exfil/          │ ▮ README.md       │ ▮ i3tui-data/        9 items                             │
 │                   │                   │ ▮ i3tui-app/        12 items                             │
 │ NAVIGATOR  ~/projects/i3tui/crates                                                    hjkl ⏎ / v │
-│ ›                                                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -283,7 +291,6 @@ Below `Md`, three things shrink so the names keep the room:
 │ ▮ Pictures/        │                   │                   │ A microkernel for terminal UIs. Everything on                               │
 │                    │                   │                   │ screen is a container.                                                      │
 │ NAVIGATOR  ~/Projects/GH/i3tui/README.md   6 items                                                                            hjkl ⏎ / v │
-│ ›                                                                                                                                        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
