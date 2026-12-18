@@ -337,11 +337,20 @@ fn collect_at(
     if node.hidden || no_room(tree, id) {
         return;
     }
-    visit(id);
+    // One with no room where its shared container counts is visited at
+    // the placement that gives it room.
+    if !tree.room_at.contains_key(&id) {
+        visit(id);
+    }
     if node.failed.is_some() {
         return;
     }
     if let NodeKind::Mount(shared) = node.kind {
+        for there in tree.room_by_mount.get(&id).into_iter().flatten() {
+            if tree.get(*there).is_some() {
+                visit(*there);
+            }
+        }
         if let Some(holder) = tree.holder(shared)
             && picked.get(&holder).is_none_or(|at| *at == id)
             && seen.insert(holder)
@@ -438,6 +447,7 @@ fn picked(tree: &Tree, from: NodeId) -> HashMap<NodeId, NodeId> {
 pub(crate) fn no_room(tree: &Tree, id: NodeId) -> bool {
     tree.get(id)
         .is_some_and(|node| node.arranged.is_some() && node.rect.is_empty())
+        && !tree.room_at.contains_key(&id)
 }
 
 /// `id` and what's above it, nearest first, up to the view's `root`
@@ -445,6 +455,9 @@ pub(crate) fn no_room(tree: &Tree, id: NodeId) -> bool {
 /// first placement in the view.
 pub(crate) fn trail(tree: &Tree, root: NodeId, id: NodeId) -> Vec<NodeId> {
     let mut trail = Vec::new();
+    // A focusable with no room where its shared container counts goes up
+    // through the placement that gives it room.
+    let prefer = tree.room_at.get(&id).copied();
     let mut at = tree.get(id).map(|_| id);
     while let Some(id) = at {
         if trail.contains(&id) {
@@ -454,7 +467,14 @@ pub(crate) fn trail(tree: &Tree, root: NodeId, id: NodeId) -> Vec<NodeId> {
         let node = tree.node(id);
         at = match node.parent {
             Some(parent) => Some(parent),
-            None if id != root => first_placement(tree, root, id),
+            None if id != root => prefer
+                .filter(|mount| {
+                    matches!(
+                        tree.get(*mount).map(|node| &node.kind),
+                        Some(NodeKind::Mount(shared)) if tree.holder(*shared) == Some(id)
+                    )
+                })
+                .or_else(|| first_placement(tree, root, id)),
             None => None,
         };
     }

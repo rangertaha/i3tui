@@ -248,8 +248,18 @@ impl Tree {
     /// hidden, given no room, inside a failed container or in a row out
     /// of the window doesn't show it.
     pub(crate) fn placements(&self, id: NodeId) -> HashMap<NodeId, NodeId> {
+        self.placements_and_shown(id).0
+    }
+
+    /// [`Tree::placements`], and every placement under `id` that shows
+    /// its shared container, with the container, in tree order.
+    pub(crate) fn placements_and_shown(
+        &self,
+        id: NodeId,
+    ) -> (HashMap<NodeId, NodeId>, Vec<(NodeId, NodeId)>) {
+        let mut shown = Vec::new();
         if self.shared.is_empty() {
-            return HashMap::new();
+            return (HashMap::new(), shown);
         }
         // Each holder's first placement anywhere, and first out of rows.
         let mut found: HashMap<NodeId, (NodeId, Option<NodeId>)> = HashMap::new();
@@ -264,6 +274,7 @@ impl Tree {
             }
             if let NodeKind::Mount(shared) = node.kind {
                 if let Some(holder) = self.holder(shared) {
+                    shown.push((holder, at));
                     let first = found.entry(holder).or_insert((at, None));
                     if !in_rows && first.1.is_none() {
                         first.1 = Some(at);
@@ -280,7 +291,7 @@ impl Tree {
             let in_rows = in_rows || node.scroll.is_some();
             stack.extend(node.children.iter().rev().map(|child| (*child, in_rows)));
         }
-        found
+        let picked = found
             .into_iter()
             .map(|(holder, (first, outside))| {
                 // A placement in a row out of the window shows nothing,
@@ -288,7 +299,8 @@ impl Tree {
                 let at = outside.unwrap_or(first);
                 (holder, at)
             })
-            .collect()
+            .collect();
+        (picked, shown)
     }
 
     /// The placement the shared container held by `holder` counts at in

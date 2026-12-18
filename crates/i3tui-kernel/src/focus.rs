@@ -115,12 +115,20 @@ impl Tree {
     /// the view, see [`Tree::placements`].
     /// With no `root`, only parents.
     pub(crate) fn up(&self, root: Option<NodeId>, id: NodeId) -> Option<NodeId> {
-        self.up_in(root, id, None)
+        self.up_in(root, id, None, None)
     }
 
     /// [`Tree::up`], a holder going up through the placement it counts at under
     /// `inside` when there's one.
-    fn up_in(&self, root: Option<NodeId>, id: NodeId, inside: Option<NodeId>) -> Option<NodeId> {
+    /// `prefer` is a placement to go up through when it places `id`: the
+    /// one a focusable inside it gets room at.
+    fn up_in(
+        &self,
+        root: Option<NodeId>,
+        id: NodeId,
+        inside: Option<NodeId>,
+        prefer: Option<NodeId>,
+    ) -> Option<NodeId> {
         let node = self.get(id)?;
         if node.parent.is_some() {
             return node.parent;
@@ -128,6 +136,7 @@ impl Tree {
         match root {
             Some(root) if root != id && self.is_holder(id) => inside
                 .and_then(|inside| self.first_mount(inside, id))
+                .or_else(|| prefer.filter(|mount| self.places(*mount, id)))
                 .or_else(|| self.first_mount(root, id)),
             _ => None,
         }
@@ -161,6 +170,7 @@ impl Tree {
         inside: Option<NodeId>,
     ) -> Vec<NodeId> {
         let mut trail = Vec::new();
+        let prefer = self.room_at.get(&id).copied();
         let mut at = self.get(id).map(|_| id);
         while let Some(id) = at {
             // A shared container placed inside itself would loop here.
@@ -168,7 +178,7 @@ impl Tree {
                 break;
             }
             trail.push(id);
-            at = self.up_in(root, id, inside);
+            at = self.up_in(root, id, inside, prefer);
         }
         trail
     }
@@ -191,6 +201,15 @@ impl Tree {
     pub(crate) fn laid_out_empty(&self, id: NodeId) -> bool {
         self.get(id)
             .is_some_and(|node| node.arranged.is_some() && node.rect.is_empty())
+            && !self.room_at.contains_key(&id)
+    }
+
+    /// Whether `mount` is a placement of the shared container `holder`.
+    fn places(&self, mount: NodeId, holder: NodeId) -> bool {
+        matches!(
+            self.get(mount).map(|node| &node.kind),
+            Some(NodeKind::Mount(shared)) if self.holder(*shared) == Some(holder)
+        )
     }
 
     /// Forgets where `id` and what's under it were laid out, so nothing
@@ -232,11 +251,22 @@ impl Tree {
         if trail.last() != Some(&root) {
             return false;
         }
+        // Inside a shared container laid out where it counts, what's above
+        // a focusable that gets room only at another placement has none.
+        let laid_out_elsewhere = if trail
+            .first()
+            .is_some_and(|id| self.room_at.contains_key(id))
+        {
+            trail.iter().position(|id| self.is_holder(*id)).unwrap_or(0)
+        } else {
+            0
+        };
         trail.iter().enumerate().all(|(at, id)| {
             let Some(node) = self.get(*id) else {
                 return false;
             };
-            if node.hidden || self.laid_out_empty(*id) || (at > 0 && node.failed.is_some()) {
+            let empty = at >= laid_out_elsewhere && self.laid_out_empty(*id);
+            if node.hidden || empty || (at > 0 && node.failed.is_some()) {
                 return false;
             }
             let Some(next) = trail.get(at + 1) else {
@@ -280,8 +310,13 @@ impl Tree {
             if node.hidden || self.laid_out_empty(id) {
                 return false;
             }
-            if node.focusable {
+            // One with no room where its shared container counts is a
+            // stop at the placement that gives it room.
+            if node.focusable && !self.room_at.contains_key(&id) {
                 found.push(id);
+            }
+            if let Some(there) = self.room_by_mount.get(&id) {
+                found.extend(there.iter().filter(|id| self.get(**id).is_some()));
             }
             // A failed container's children aren't shown.
             node.failed.is_none()

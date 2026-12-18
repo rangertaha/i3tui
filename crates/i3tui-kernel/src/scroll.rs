@@ -1107,13 +1107,21 @@ impl Walk {
             return;
         };
         let at = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4);
-        self.pre.insert(id, at);
+        // A focusable with no room where its shared container counts is
+        // placed at the placement that gives it room.
+        if !tree.room_at.contains_key(&id) {
+            self.pre.insert(id, at);
+        }
         if node.hidden {
             return;
         }
         // Into a shared container at the placement it counts at, as Tab
         // order goes.
         if let crate::tree::NodeKind::Mount(shared) = node.kind {
+            for there in tree.room_by_mount.get(&id).into_iter().flatten() {
+                let at = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4);
+                self.pre.insert(*there, at);
+            }
             if let Some(holder) = tree.holder(shared)
                 && self.picked.get(&holder).is_none_or(|at| *at == id)
                 && !self.pre.contains_key(&holder)

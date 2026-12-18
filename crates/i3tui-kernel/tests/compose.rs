@@ -1007,3 +1007,102 @@ fn check_sees_the_wheel_move_rows_in_a_scroll_cut_by_a_list_round_it() {
         panic!("{violation}");
     }
 }
+
+#[test]
+fn tab_reaches_a_shared_button_squeezed_where_its_container_counts() {
+    // The shared container counts inside a responsive row that gives its
+    // button no room; another placement, further down, shows the button.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let squeezed = sample(c, "Responsive").wrap(
+        Fragment::new()
+            .child(sample(c, "KeyedList").sample(942))
+            .child(sample(c, "KeyedList").sample(814))
+            .child(sample(c, "Shared").sample(163))
+            .child(sample(c, "BigList").sample(62))
+            .into(),
+        22,
+    );
+    let columns = sample(c, "Columns").wrap(
+        Fragment::new()
+            .child(sample(c, "Counter").sample(71))
+            .child(sample(c, "Button").sample(287))
+            .into(),
+        405,
+    );
+    let page = Fragment::new()
+        .child(squeezed)
+        .child(sample(c, "Shared").sample(665))
+        .child(columns)
+        .child(sample(c, "BigList").sample(305))
+        .child(sample(c, "Rows").sample(526));
+    let mut t = compose::app(sample(c, "ScrollView").wrap(page.into(), 0), 180, 12);
+    let steps = [
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::ClickFocusable(31505),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::ClickFocusable(6816),
+        Step::Wheel {
+            x: 39,
+            y: 13,
+            down: true,
+        },
+        Step::Signal(Signal::Set(537)),
+        Step::ClickFocusable(56522),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Signal(Signal::Post(748)),
+        Step::Key(KeyCode::Up, Mods::NONE),
+        Step::Signal(Signal::Set(869)),
+        Step::ClickFocusable(63194),
+        Step::ClickFocusable(24775),
+        Step::Key(KeyCode::Up, Mods::NONE),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Signal(Signal::Reorder(307)),
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Wheel {
+            x: 39,
+            y: 23,
+            down: true,
+        },
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Signal(Signal::Set(845)),
+        Step::Wheel {
+            x: 178,
+            y: 23,
+            down: false,
+        },
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Signal(Signal::Post(627)),
+        Step::Signal(Signal::Set(800)),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Click(126, 17),
+        Step::Signal(Signal::Set(401)),
+        Step::Resize(180, 8),
+        Step::Signal(Signal::Set(714)),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Wheel {
+            x: 162,
+            y: 26,
+            down: false,
+        },
+        Step::Resize(60, 12),
+    ];
+    for step in steps {
+        t.apply(step);
+    }
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}

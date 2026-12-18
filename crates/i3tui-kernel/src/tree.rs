@@ -266,6 +266,12 @@ pub(crate) struct Tree {
     /// What the composition test kit watches while a frame draws.
     #[cfg(feature = "testing")]
     pub(crate) audit: Option<Audit>,
+    /// Focusables inside a shared container that get no room at the
+    /// placement it counts at, each with the first placement that gives
+    /// them room. Tab stops at them there.
+    pub(crate) room_at: HashMap<NodeId, NodeId>,
+    /// [`Tree::room_at`] by placement, in tree order.
+    pub(crate) room_by_mount: HashMap<NodeId, Vec<NodeId>>,
 }
 
 /// What leaves wrote during a draw, kept for the composition test kit.
@@ -431,6 +437,73 @@ impl Tree {
             id = parent;
         }
         id
+    }
+
+    /// The focusables under shared container `holder` that its layout at
+    /// placement `mount` gave room, each with the two.
+    pub(crate) fn room_in(&self, holder: NodeId, mount: NodeId) -> Vec<(NodeId, NodeId, NodeId)> {
+        let mut stack = vec![holder];
+        let mut seen = Vec::new();
+        while let Some(at) = stack.pop() {
+            let Some(node) = self.get(at) else {
+                continue;
+            };
+            if node.hidden || node.rect.is_empty() {
+                continue;
+            }
+            if node.focusable {
+                seen.push((at, holder, mount));
+            }
+            // Its own placements note what's in a shared container inside.
+            if node.failed.is_some() || matches!(node.kind, NodeKind::Mount(_)) {
+                continue;
+            }
+            stack.extend(node.children.iter().rev());
+        }
+        seen
+    }
+
+    /// Settles where focusables inside shared containers in the view
+    /// rooted at `root` count, from where each got room, `seen`, in tree
+    /// order, and the placement each container counts at, `picked`.
+    pub(crate) fn settle_room(
+        &mut self,
+        root: NodeId,
+        picked: &HashMap<NodeId, NodeId>,
+        seen: Vec<(NodeId, NodeId, NodeId)>,
+    ) {
+        let others: Vec<NodeId> = self
+            .room_at
+            .iter()
+            .filter(|(_, mount)| self.get(**mount).is_some() && self.top(**mount) != root)
+            .map(|(id, _)| *id)
+            .collect();
+        self.room_at.retain(|id, _| others.contains(id));
+        // Each focusable's placements with room, in drawing order.
+        let mut order: Vec<NodeId> = Vec::new();
+        let mut places: HashMap<NodeId, (NodeId, Vec<NodeId>)> = HashMap::new();
+        for (id, holder, mount) in seen {
+            let entry = places.entry(id).or_insert_with(|| {
+                order.push(id);
+                (holder, Vec::new())
+            });
+            entry.1.push(mount);
+        }
+        for id in &order {
+            let (holder, mounts) = &places[id];
+            let counted = picked.get(holder);
+            if counted.is_some_and(|at| !mounts.contains(at))
+                && let Some(first) = mounts.first()
+            {
+                self.room_at.insert(*id, *first);
+            }
+        }
+        self.room_by_mount.clear();
+        for id in order.iter().chain(others.iter()) {
+            if let Some(mount) = self.room_at.get(id) {
+                self.room_by_mount.entry(*mount).or_default().push(*id);
+            }
+        }
     }
 
     /// Nodes removed since the last call.

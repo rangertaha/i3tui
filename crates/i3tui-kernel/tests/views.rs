@@ -939,3 +939,58 @@ fn tab_goes_to_a_shared_container_where_it_shows_not_to_a_row_out_of_the_window(
     assert_eq!(t.focused().as_deref(), Some("shared/Text#0"));
     assert_eq!(t.screen(), end);
 }
+
+/// Each child on a line of its own, those past the last line given none.
+struct ClippedLines;
+
+impl Layout for ClippedLines {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        for i in 0..children.len() {
+            let i = u16::try_from(i).unwrap_or(u16::MAX);
+            out.push(if i < area.height {
+                Rect::new(area.x, area.y + i, area.width, 1)
+            } else {
+                Rect::ZERO
+            });
+        }
+    }
+}
+
+/// The first child on the top line, the second on the two under it.
+struct OneThenTwo;
+
+impl Layout for OneThenTwo {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(area.x, area.y, area.width, 1));
+        out.push(Rect::new(area.x, area.y + 1, area.width, 2));
+    }
+}
+
+#[test]
+fn tab_stops_at_a_control_in_a_shared_container_where_it_shows() {
+    let mut kernel = Kernel::new();
+    let panel = Stack::new()
+        .child(Element::from(Text::new("panel")).key("panel"))
+        .child(focusable_line("button"));
+    let shared = kernel.spawn(Element::from(panel).layout(ClippedLines));
+    // The first placement has room for the panel's first line only.
+    let page = Stack::new()
+        .child(key_pane("short", Mount::of(shared)))
+        .child(key_pane("tall", Mount::of(shared)));
+    let mut t = TestApp::from_kernel(kernel, Element::from(page).layout(OneThenTwo)).size(10, 3);
+    assert_eq!(t.screen(), "panel\npanel\nbutton");
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("shared/Stack#0/Text#button"));
+    // Keys go up through the placement it shows in.
+    take_log();
+    t.press(KeyCode::Char('x'));
+    assert_eq!(take_log(), ["tall:x"]);
+}

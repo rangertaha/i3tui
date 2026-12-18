@@ -250,16 +250,32 @@ impl Tree {
     }
 
     /// Lays each shared container in the view rooted at `root` out at the
-    /// placement it counts at, see [`Tree::placements`].
+    /// placement it counts at, see [`Tree::placements`], after noting at
+    /// each placement that shows it which of its focusables get room.
     pub(crate) fn place_holders(&mut self, root: NodeId, viewport: Viewport) {
-        for (holder, mount) in self.placements(root) {
+        let (picked, shown) = self.placements_and_shown(root);
+        // Where each focusable inside gets room, for Tab to stop at it
+        // where it shows: every placement that shows its container,
+        // drawn or in a row out of view.
+        let mut seen = Vec::new();
+        for (holder, mount) in shown {
             let Some(rect) = self.get(mount).map(|node| node.rect) else {
                 continue;
             };
             if holder != mount && !rect.is_empty() {
                 self.layout(holder, rect, viewport);
+                seen.extend(self.room_in(holder, mount));
             }
         }
+        for (holder, mount) in &picked {
+            let Some(rect) = self.get(*mount).map(|node| node.rect) else {
+                continue;
+            };
+            if holder != mount && !rect.is_empty() {
+                self.layout(*holder, rect, viewport);
+            }
+        }
+        self.settle_room(root, &picked, seen);
     }
 
     /// Places node `id` in `area` and its children by its layout. A node
