@@ -322,7 +322,7 @@ impl Explorer {
                 .as_ref()
                 .and_then(|home| path.strip_prefix(home).ok())
                 .map(|rel| format!("~/{}", rel.display())),
-            6 => Some(format!("file://{}", path.display())),
+            6 => Some(file_uri(path)),
             _ => None,
         }
         .unwrap_or_else(|| path.display().to_string());
@@ -487,6 +487,21 @@ impl Explorer {
             crate::text::put(buf, inner.x, y, &line, usize::from(inner.width), style);
         }
     }
+}
+
+/// `path` as a `file://` URI: its bytes percent-encoded but for those
+/// a path in a URI holds as they are (RFC 3986's unreserved, and `/`).
+fn file_uri(path: &Path) -> String {
+    use std::fmt::Write as _;
+    let mut uri = String::from("file://");
+    for byte in path.as_os_str().as_encoded_bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/".contains(byte) {
+            uri.push(char::from(*byte));
+        } else {
+            let _ = write!(uri, "%{byte:02X}");
+        }
+    }
+    uri
 }
 
 /// `text` as a shell takes it: in single quotes when it has anything a

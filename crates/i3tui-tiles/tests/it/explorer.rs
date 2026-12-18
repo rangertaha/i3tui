@@ -167,3 +167,25 @@ fn a_link_to_a_folder_opens_as_a_folder() {
     let shown = screen(&mut m, 80, 24);
     assert!(shown.contains("real/file.txt"), "{shown}");
 }
+
+#[test]
+fn a_file_s_uri_escapes_what_a_uri_cannot_hold() {
+    let Ok(dir) = tempfile::tempdir() else {
+        panic!("a folder to test in");
+    };
+    let root = dir.path().join("u");
+    std::fs::create_dir_all(&root).unwrap_or_else(|err| panic!("{err}"));
+    std::fs::write(root.join("my file#1é.txt"), "").unwrap_or_else(|err| panic!("{err}"));
+    let mut m = explorer(&root);
+    press(&mut m, "j Return");
+    let shown = screen(&mut m, 200, 30);
+    let uri = shown
+        .lines()
+        .find_map(|line| line.split_once("URI: "))
+        .map_or_else(
+            || panic!("{shown}"),
+            |(_, rest)| rest.split('│').next().unwrap_or_default().trim_end(),
+        );
+    assert!(uri.starts_with("file:///"), "{uri}");
+    assert!(uri.ends_with("/u/my%20file%231%C3%A9.txt"), "{uri}");
+}
