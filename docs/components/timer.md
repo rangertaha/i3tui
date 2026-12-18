@@ -1,0 +1,160 @@
+# Timer
+
+A timer in large seven-segment digits, counting down to zero or up like a stopwatch. It starts, pauses, resumes and restarts, takes time added or taken off, and says when it passes a mark or reaches zero.
+
+## Example
+
+![Timer drawn in the i3tui theme](../img/components/timer.svg)
+
+```text
+┌─ timer ────────────────────────────────────────────────────── DOWN ──┐
+│                                                                      │
+│                  █▀▀█ █▀▀█   █▀▀█ █▀▀█   █  █ ▀▀▀█                   │
+│                  █  █ █  █ ▪ █  █ ▀▀▀█ ▪ ▀▀▀█ █▀▀▀                   │
+│                  █▄▄█ █▄▄█ ▪ █▄▄█ ▄▄▄█ ▪    █ █▄▄▄                   │
+│                                                                      │
+│               tea  ·  10:00  ·  marks at 1:00 and 0:10               │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+```rust
+Timer::down(Duration::from_secs(10 * 60))
+    .caption("tea")
+    .marks([Duration::from_secs(60), Duration::from_secs(10)])
+    .on::<TimerZero>(|_| { toast("Tea is ready"); Handled::No })
+```
+
+## Parts
+
+The digits, `HH:MM:SS`, drawn as large as the area allows: each segment built from half blocks, `▀` `▄` `█`, so a stroke is one cell wide and half a cell tall, and only the lit segments are drawn, in Tron cyan on the dark ground. Under them, a caption in muted text: what it's timing, where it started, its marks. On the border, `DOWN` or `UP` in the mode colour, and `PAUSED` while it's paused.
+
+## Counting up
+
+A stopwatch counts up from zero, with tenths if you want them, and laps.
+
+![timer up](../img/components/timer-up.svg)
+
+<!-- svg: timer-up -->
+```text
+┌─ stopwatch ──────────────────────────────────────────────────── UP ──┐
+│                                                                      │
+│               █▀▀█ █▀▀█   █▀▀█    █   ▀▀▀█ ▀▀▀█   █  █               │
+│               █  █ █  █ ▪ █  █    █ ▪ █▀▀▀  ▀▀█   ▀▀▀█               │
+│               █▄▄█ █▄▄█ ▪ █▄▄█    █ ▪ █▄▄▄ ▄▄▄█ ▄    █               │
+│                                                                      │
+│               build  ·  counting up  ·  lap 00:00:58.1               │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+## Zero
+
+When a countdown reaches zero the digits turn `danger` and flash for four seconds, and the caption starts with the word `ZERO`, so it reads with no colour. It emits `TimerZero` once. A mark, like ten seconds left, emits `TimerMark` once as it passes, and can ring the bell.
+
+![timer zero](../img/components/timer-zero.svg)
+
+<!-- svg: timer-zero -->
+```text
+┌─ timer ────────────────────────────────────────────────────── DOWN ──┐
+│                                                                      │
+│                  █▀▀█ █▀▀█   █▀▀█ █▀▀█   █▀▀█ █▀▀█                   │
+│                  █  █ █  █ ▪ █  █ █  █ ▪ █  █ █  █                   │
+│                  █▄▄█ █▄▄█ ▪ █▄▄█ █▄▄█ ▪ █▄▄█ █▄▄█                   │
+│                                                                      │
+│                          ZERO  tea is ready                          │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+## Over the whole screen
+
+`:timer -10m ./deploy.sh` counts down ten minutes over the whole screen and then runs `./deploy.sh` where the focused pane runs; `:timer +10m` counts up to ten minutes. While it runs it holds every key and click, so nothing happens by accident: it's a pause you set on purpose. Its unlock key, `$mod+Ctrl+u` by default, stops it early without running the line, and so does `:timer cancel`. The config's `timer { }` block sets the defaults.
+
+![timer fullscreen](../img/components/timer-fullscreen.svg)
+
+<!-- svg: timer-fullscreen -->
+```text
+                                                                        
+                   █▀▀█ █▀▀█   █▀▀█ █  █      █ ▀▀▀█                    
+                   █  █ █  █ ▪ █  █ ▀▀▀█ ▪    █    █                    
+                   █▄▄█ █▄▄█ ▪ █▄▄█    █ ▪    █    █                    
+                                                                        
+                        ./deploy.sh runs at zero                        
+                                                                        
+       every key waits  ·  $mod+Ctrl+u stops it, the line not run       
+                                                                        
+```
+
+```
+timer {
+    unlock $mod+Ctrl+u
+    bell   on           # at each mark and at zero
+}
+```
+
+## Variants
+
+It takes no variant. The digits are Tron cyan, and `danger` at zero.
+
+## Options
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `Timer::down(d)` / `Timer::until(t)` | `Duration` / `Instant` |  | count down from a duration, or to a deadline |
+| `Timer::up()` | |  | count up from zero, like a stopwatch |
+| `.caption(s)` | `impl Into<String>` | none | the line under the digits |
+| `.marks(m)` | `impl IntoIterator<Item = Duration>` | none | times left (down) or gone (up) that emit `TimerMark` |
+| `.tenths(b)` | `bool` | `false` | `.4` after the seconds |
+| `.bell(b)` | `bool` | `false` | ring at each mark and at zero |
+| `.full_screen(b)` | `bool` | `false` | over the whole screen, holding every key but its unlock |
+| `.then(line)` | `&str` | none | a command line to run at zero, with `.full_screen` |
+
+## Responsive
+
+The digits are drawn as large as the area allows, and the caption shortens first. When there isn't room for digits three rows tall, it's plain text, the time and the caption on one line:
+
+![timer xs](../img/components/timer-xs.svg)
+
+<!-- svg: timer-xs -->
+```text
+┌─ timer ──────────────────────────┐
+│ 09:42  tea  DOWN                 │
+│ marks 1:00 0:10                  │
+└──────────────────────────────────┘
+```
+
+## Keys
+
+| keys | does |
+|---|---|
+| `Space` | pause or resume |
+| `r` | restart |
+| `+`, `-` | a minute more, a minute less; with `Shift`, ten seconds |
+| `l` | a lap, counting up |
+| `/` | search the laps |
+| `:` | the command line: `timer pause`, `timer add 5m`, `timer cancel` |
+| `$mod+Ctrl+u` | stop a full-screen timer early, its line not run |
+
+## Mouse
+
+A click pauses or resumes it. The wheel adds or takes off a minute.
+
+## Events
+
+| event | carries | when |
+|---|---|---|
+| `TimerZero` | `caption` | a countdown reached zero, once |
+| `TimerMark` | `mark`, `caption` | it passed a mark, once each |
+| `TimerChanged` | `state`, `shown` | it started, paused, resumed, restarted or was changed |
+| `TimerLap` | `lap`, `shown` | a lap was taken |
+
+Like every component's events, they're only built when something listens.
+
+## Accessibility
+
+The time is also text for screen readers, `9 minutes 42 seconds left`. Zero is the word `ZERO` as well as the colour and the flash, and a paused timer says `PAUSED`.
+
+## Made from
+
+ctm-widgets' `timer`, as imux's `:timer` uses it.

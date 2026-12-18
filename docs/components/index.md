@@ -35,6 +35,7 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [File viewer](file-viewer.md): one file, shown the way its kind needs
 - [Terminal](terminal.md): a shell or any program in a pane
 - [Editor](editor.md): a text file open for editing
+- [Timer](timer.md): a countdown or a stopwatch in large digits
 - [Log view](log-view.md): log lines with levels, a filter and follow mode
 - [Inspector](inspector.md): any JSON value as a tree
 - [Markdown reader](markdown.md): CommonMark, laid out for the terminal
@@ -72,6 +73,7 @@ file-browser
 file-viewer
 terminal
 editor
+timer
 log-view
 inspector
 markdown
