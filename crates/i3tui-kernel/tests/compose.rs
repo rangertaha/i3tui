@@ -188,6 +188,24 @@ fn check_pages_no_scroll_outside_an_open_modal() {
     }
 }
 
+#[test]
+fn check_lets_the_wheel_go_up_while_rows_above_grow() {
+    // Going up mounts rows above, measured taller than they were taken
+    // to be, so the offset grows while the rows on screen go up.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let inner = Fragment::new()
+        .child(sample(&catalog, "Panicky").sample(568))
+        .child(sample(&catalog, "Responsive").wrap(Fragment::new().into(), 0))
+        .child(sample(&catalog, "Columns").wrap(Fragment::new().into(), 0))
+        .child(sample(&catalog, "BigList").sample(0));
+    let mut t = compose::app(sample(&catalog, "ScrollView").wrap(inner.into(), 0), 40, 8);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
 // Kernel findings `check` made, each the smallest case found, kept so
 // they stay fixed.
 

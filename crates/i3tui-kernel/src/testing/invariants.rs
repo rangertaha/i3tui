@@ -933,9 +933,12 @@ fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             let Some((x, y)) = wheel_cell(r, scroller) else {
                 return Ok(());
             };
+            let rows = shown_rows(r, scroller);
             probe(r, Step::Wheel { x, y, down })?;
-            let now = offset(r).0;
-            if (down && now <= at) || (!down && now >= at) {
+            // By what shows, not the offset: rows above measured for the
+            // first time as they mount move the offset, the scroll keeps
+            // the row at the top where it is.
+            if shown_rows(r, scroller) == rows {
                 return wrong(format!("the wheel stopped at {at} of {end}"));
             }
         }
