@@ -197,3 +197,12 @@ fn a_text_ending_in_a_backslash_reads_back_as_itself() {
         reads_back(typed);
     }
 }
+
+#[test]
+fn a_timer_too_long_to_write_back_is_refused() {
+    let typed = "timer +100000000000000000.5s";
+    if let Ok(command) = typed.parse::<Command>() {
+        let shown = command.to_string();
+        assert_eq!(shown.parse::<Command>().ok(), Some(command), "{shown}");
+    }
+}

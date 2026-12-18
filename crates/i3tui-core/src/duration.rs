@@ -13,6 +13,17 @@ pub const FORMS: &str = "90s, 500ms, 10m, 1.5h, 1h30m, 7d or seconds";
 /// such, each with its unit, added (`1h30m`, `1h 30m`).
 pub fn parse(text: &str) -> Result<Duration, String> {
     let bad = || format!("{text:?} is no duration ({FORMS})");
+    // Whole numbers are counted in u64 milliseconds: a fraction, or a sum,
+    // past that would be written back as a whole number that reads as
+    // none.
+    sum(text)
+        .filter(|it| u64::try_from(it.as_millis()).is_ok())
+        .ok_or_else(bad)
+}
+
+/// `text`'s terms added, none when one does not read or the sum
+/// overflows.
+fn sum(text: &str) -> Option<Duration> {
     let trimmed = text.trim();
     // Each term a number and its unit: where a digit follows a letter,
     // spaces between or not, the next begins.
@@ -31,16 +42,14 @@ pub fn parse(text: &str) -> Result<Duration, String> {
     }
     terms.push(&trimmed[start..]);
     if terms.len() == 1 {
-        return term(trimmed).ok_or_else(bad);
+        return term(trimmed);
     }
     terms.iter().try_fold(Duration::ZERO, |sum, part| {
         // In a sum every term names its unit.
         if part.trim().bytes().all(|b| b.is_ascii_digit() || b == b'.') {
-            return Err(bad());
+            return None;
         }
-        term(part)
-            .and_then(|it| sum.checked_add(it))
-            .ok_or_else(bad)
+        term(part).and_then(|it| sum.checked_add(it))
     })
 }
 
@@ -91,5 +100,11 @@ mod tests {
         // Too long for a duration: refused, never overflowed.
         assert!(parse("18446744073709551615h").is_err());
         assert!(parse("1e300").is_err());
+        assert!(parse("20000000000000000s").is_err());
+        assert!(
+            parse("20000000000000000.0s").is_err(),
+            "as the whole number"
+        );
+        assert!(parse("5000000000000h 5000000000000h").is_err());
     }
 }
