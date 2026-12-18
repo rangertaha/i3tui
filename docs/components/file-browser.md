@@ -417,6 +417,24 @@ The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and on
 | `:` | the command line, with completion |
 | `Esc` | the status bar back |
 
+## Opening files
+
+The browser doesn't show files. It says which file you picked and leaves the showing to others, like a [File viewer](file-viewer.md) or your own handler:
+
+| you | the browser emits |
+|---|---|
+| select a file: one click, or the cursor lands on it | `FileSelected { path, kind }` |
+| open a file: a double click, `Enter` or `l` | `FileOpen { path, kind, how }` |
+
+Both go up through the browser's ancestors first, so your app catches them with `.on::<FileSelected>()` and `.on::<FileOpen>()`. What nothing handles goes on to the bus, where a File viewer or an opener picks it up. Folders never emit these, they open in place.
+
+```rust
+FileBrowser::new("~/projects/i3tui")
+    .on::<FileOpen>(|e| { log::info!("opened {}", e.path.display()); Handled::No })
+```
+
+Return `Handled::No` to let it go on to the bus as well.
+
 ## Mouse
 
 | where | click | double-click |
@@ -435,9 +453,9 @@ Nothing opens in a new pane or window. `h`, `Backspace` or the mouse's back butt
 
 | callback | gets | when |
 |---|---|---|
-| `on_open` | `&Path` | a file was opened, by `Enter` or a double click |
+| `on_open` | `&Path` | a file was opened, by `Enter` or a double click (also emitted as `FileOpen`) |
+| `on_select` | `&Path` | the cursor moved to a file (also emitted as `FileSelected`) |
 | `on_enter` | `&Path` | a folder was opened, by `l`, `Enter` or a click |
-| `on_select` | `&Path` | the cursor moved |
 
 ## Accessibility
 

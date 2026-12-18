@@ -53,6 +53,7 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
+    "file-viewer": [(" MARKDOWN ", "chip " + TRON, 8), ("jk g G ⎋", "fg " + MUTED, 8), ("# i3tui", "bold " + FOCUSED, 1)],
     "file-browser-command": [(" rename      ", "chip " + TEXT, 3), ("rename-all", "bold " + TEXT, 4), ("render-docs", "bold " + TEXT, 5), ("ren", "bold " + MATCH, 4), ("ren", "bold " + MATCH, 5), (" : ", "fg " + MUTED, 6), ("ame", "fg " + MUTED, 6), ("▁", "chip " + TRON, 6), ("▁", "fg " + TRON, 6), ("Tab ⏎ Esc", "fg " + MUTED, 6)],
     "file-browser-find": [("SCORE  NAME                                      PERMS", "bold " + MUTED, 1), ("i3", "bold " + MATCH, 1), ("wid", "bold " + MATCH, 1), ("i3", "bold " + MATCH, 2), ("wid", "bold " + MATCH, 2), ("i3", "bold " + MATCH, 3), ("wid", "bold " + MATCH, 3), ("i3", "bold " + MATCH, 4), ("wid", "bold " + MATCH, 4), ("i3", "bold " + MATCH, 5), ("wid", "bold " + MATCH, 5), ("i3", "bold " + MATCH, 6), ("wid", "bold " + MATCH, 6), ("i3", "bold " + MATCH, 7), ("wid", "bold " + MATCH, 7), ("92.0", "fg " + MUTED, 2), ("31.5", "fg " + MUTED, 3), ("8.0", "fg " + MUTED, 4), ("0.5", "fg " + MUTED, 5), ("here", "fg " + MUTED, 6), ("here", "fg " + MUTED, 7), (" / ", "fg " + MUTED, 8), ("4 + 2", "fg " + MUTED, 8), ("_", "chip " + TRON, 8), ("_", "fg " + TRON, 8)],
     "file-browser-find-tree": [("i3", "bold " + MATCH, 1), ("wid", "bold " + MATCH, 1), ("i3", "bold " + MATCH, 2), ("wid", "bold " + MATCH, 2), ("i3", "bold " + MATCH, 3), ("wid", "bold " + MATCH, 3), ("i3", "bold " + MATCH, 4), ("wid", "bold " + MATCH, 4), ("i3", "bold " + MATCH, 5), ("wid", "bold " + MATCH, 5), ("i3", "bold " + MATCH, 6), ("wid", "bold " + MATCH, 6), ("i3", "bold " + MATCH, 7), ("wid", "bold " + MATCH, 7), ("i3", "bold " + MATCH, 8), ("wid", "bold " + MATCH, 8), ("i3", "bold " + MATCH, 9), ("wid", "bold " + MATCH, 9), ("i3", "bold " + MATCH, 10), ("wid", "bold " + MATCH, 10), ("92.0", "fg " + MUTED, 4), ("31.5", "fg " + MUTED, 6), ("8.0", "fg " + MUTED, 7), ("here", "fg " + MUTED, 8), ("0.5", "fg " + MUTED, 10), (" / ", "fg " + MUTED, 11), ("4 + 2", "fg " + MUTED, 11), ("_", "chip " + TRON, 11), ("_", "fg " + TRON, 11)],
@@ -100,6 +101,7 @@ BAR = "#101c24"
 FIELD = "#0b2a33"
 FIELD_HINTS = {"file-browser-command": [6], "file-browser-find": [8], "file-browser-find-tree": [11], "file-browser-input": [6], "file-browser-narrow": [5]}
 BAND_HINTS = {
+    "file-viewer": [8],
     "file-browser-command": [(3, 14), (4, 14), (5, 14), 6],
     "file-browser-find": [8],
     "file-browser-find-tree": [11],

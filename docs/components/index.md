@@ -33,6 +33,7 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [Timeline](timeline.md): events and spans along a time axis
 - [Tree](tree.md): nested rows, loaded as you open them
 - [File browser](file-browser.md): folders as Miller columns
+- [File viewer](file-viewer.md): one file, shown the way its kind needs
 - [Log view](log-view.md): log lines with levels, a filter and follow mode
 - [Inspector](inspector.md): any JSON value as a tree
 - [Image](image.md): pictures in the terminal
@@ -69,6 +70,7 @@ candles
 timeline
 tree
 file-browser
+file-viewer
 log-view
 inspector
 image
