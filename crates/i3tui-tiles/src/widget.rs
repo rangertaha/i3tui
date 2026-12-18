@@ -10,6 +10,9 @@
 //! go to the next part and the one before; every other key goes to the
 //! part with the focus. Their keymaps are their own and every part's,
 //! mode by mode, so help, the leader's panel and menus list them all.
+//! The focused part's come first: a key two parts bind does what the
+//! focused one binds it to, and its first mode is the pane's. A part
+//! given the focus starts in its own first mode.
 //!
 //! ```
 //! use i3tui_tiles::widget::{Axis, Stack, Text, WidgetPane};
@@ -138,6 +141,12 @@ pub trait Widget<A: App = NoApp> {
         None
     }
 
+    /// Whether the part with the focus changed since last asked
+    /// ([`Component::take_refocus`]).
+    fn take_refocus(&mut self) -> bool {
+        false
+    }
+
     /// A word for the bar while its pane has the focus
     /// ([`Component::bar_word`]): tasks running.
     fn bar_word(&self) -> Option<String> {
@@ -199,6 +208,9 @@ impl<A: App> Widget<A> for Box<dyn Widget<A>> {
     }
     fn drawn_key(&self) -> Option<u64> {
         (**self).drawn_key()
+    }
+    fn take_refocus(&mut self) -> bool {
+        (**self).take_refocus()
     }
     fn bar_word(&self) -> Option<String> {
         (**self).bar_word()
@@ -301,6 +313,9 @@ impl<A: App, W: Widget<A>> Component<A> for WidgetPane<W> {
     fn drawn_key(&self) -> Option<u64> {
         self.widget.drawn_key()
     }
+    fn take_refocus(&mut self) -> bool {
+        self.widget.take_refocus()
+    }
     fn bar_word(&self) -> Option<String> {
         self.widget.bar_word()
     }
@@ -323,15 +338,43 @@ fn part_keys() -> [Bind; 2] {
     ]
 }
 
-/// `own` keys and every one of `parts`' keys, mode by mode: a key
-/// already bound in a mode keeps its first binding.
+/// `own` keys and every one of `parts`' keys, mode by mode, the part at
+/// `focus` first: a key already bound in a mode keeps its first binding.
+///
+/// The host reads a key in these keymaps and hands the action to the
+/// focused part, so a key two parts bind must name the focused part's
+/// action, and the pane's first mode must be the focused part's.
 fn merged<'a, A: App + 'a>(
     own: Vec<Bind>,
+    focus: usize,
     parts: impl Iterator<Item = &'a Box<dyn Widget<A>>>,
 ) -> Keymaps {
-    let mut modes: Vec<ModeMap> = vec![ModeMap::new("normal", "NORMAL").binds(own)];
-    for part in parts {
-        for mode in part.keymaps().modes {
+    let mut keymaps: Vec<Keymaps> = parts.map(Widget::keymaps).collect();
+    if focus < keymaps.len() {
+        let focused = keymaps.remove(focus);
+        keymaps.insert(0, focused);
+    }
+    // The focused part's modes in its order, empty for now. NORMAL is
+    // the composite's own and holds Tab first; it goes after the focused
+    // part's modes when it has none of that name.
+    let mut modes: Vec<ModeMap> = keymaps.first().map_or_else(Vec::new, |first| {
+        first
+            .modes
+            .iter()
+            .map(|mode| ModeMap {
+                binds: Vec::new(),
+                ..mode.clone()
+            })
+            .collect()
+    });
+    let normal = ModeMap::new("normal", "NORMAL").binds(own);
+    if let Some(at) = modes.iter().position(|mode| mode.name == "normal") {
+        modes[at] = normal;
+    } else {
+        modes.push(normal);
+    }
+    for part in keymaps {
+        for mode in part.modes {
             let at = modes.iter().position(|kept| kept.name == mode.name);
             let kept = if let Some(at) = at {
                 &mut modes[at]
@@ -396,6 +439,8 @@ pub struct Stack<A: App = NoApp> {
     areas: Vec<Rect>,
     /// Its own top-left as last drawn: a click's cells are from it.
     origin: Position,
+    /// The focus went to another part since the host last asked.
+    refocused: bool,
 }
 
 impl<A: App> Stack<A> {
@@ -407,6 +452,7 @@ impl<A: App> Stack<A> {
             parts: Arranged::new(),
             areas: Vec::new(),
             origin: Position::new(0, 0),
+            refocused: false,
         }
     }
 
@@ -511,12 +557,14 @@ impl<A: App> Widget<A> for Stack<A> {
     }
 
     fn keymaps(&self) -> Keymaps {
-        merged(part_keys().to_vec(), self.parts.iter())
+        merged(part_keys().to_vec(), self.parts.focus, self.parts.iter())
     }
 
     fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome<A> {
         let count = self.parts.len();
+        let was = self.parts.focus;
         if move_focus(&mut self.parts.focus, count, act) {
+            self.refocused |= self.parts.focus != was;
             return Outcome::Handled;
         }
         self.parts
@@ -537,6 +585,7 @@ impl<A: App> Widget<A> for Stack<A> {
         else {
             return Outcome::Ignored;
         };
+        self.refocused |= self.parts.focus != index;
         self.parts.focus = index;
         let inside = Position::new(on.x - rect.x, on.y - rect.y);
         match self
@@ -572,13 +621,17 @@ impl<A: App> Widget<A> for Stack<A> {
     }
 
     fn focus_item(&mut self, direction: Direction) -> bool {
-        self.along(direction) && self.parts.step(direction.forward())
+        let stepped = self.along(direction) && self.parts.step(direction.forward());
+        self.refocused |= stepped;
+        stepped
     }
 
     fn enter_items(&mut self, from: Direction) {
+        let was = self.parts.focus;
         if self.along(from) {
             self.parts.enter(!from.forward());
         }
+        self.refocused |= self.parts.focus != was;
     }
 
     fn move_item(&mut self, direction: Direction) -> bool {
@@ -607,6 +660,16 @@ impl<A: App> Widget<A> for Stack<A> {
     fn arrange(&mut self, saved: &serde_json::Value) {
         self.parts.arrange(saved);
     }
+
+    /// Its own focus, or that of a part that holds parts of its own.
+    fn take_refocus(&mut self) -> bool {
+        // Every part asked, none left set to be read later.
+        let mut any = std::mem::take(&mut self.refocused);
+        for part in self.parts.iter_mut() {
+            any |= part.take_refocus();
+        }
+        any
+    }
 }
 
 /// Titled parts, one shown at a time under a tab line, or beside a
@@ -621,6 +684,8 @@ pub struct Tabs<A: App = NoApp> {
     tab_areas: Vec<Rect>,
     part_area: Rect,
     origin: Position,
+    /// Another tab was shown since the host last asked.
+    refocused: bool,
 }
 
 impl<A: App> Tabs<A> {
@@ -634,6 +699,7 @@ impl<A: App> Tabs<A> {
             tab_areas: Vec::new(),
             part_area: Rect::default(),
             origin: Position::new(0, 0),
+            refocused: false,
         }
     }
 
@@ -777,13 +843,16 @@ impl<A: App> Widget<A> for Tabs<A> {
     fn keymaps(&self) -> Keymaps {
         merged(
             part_keys().to_vec(),
+            self.parts.focus,
             self.parts.iter().map(|(_, part)| part),
         )
     }
 
     fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome<A> {
         let count = self.parts.len();
+        let was = self.parts.focus;
         if move_focus(&mut self.parts.focus, count, act) {
+            self.refocused |= self.parts.focus != was;
             return Outcome::Handled;
         }
         self.parts
@@ -796,6 +865,7 @@ impl<A: App> Widget<A> for Tabs<A> {
     fn click(&mut self, at: Position, pane: &mut PaneCtx<'_>) -> Outcome<A> {
         let on = Position::new(self.origin.x + at.x, self.origin.y + at.y);
         if let Some(index) = self.tab_areas.iter().position(|rect| rect.contains(on)) {
+            self.refocused |= self.parts.focus != index;
             self.parts.focus = index;
             return Outcome::Handled;
         }
@@ -835,13 +905,17 @@ impl<A: App> Widget<A> for Tabs<A> {
     }
 
     fn focus_item(&mut self, direction: Direction) -> bool {
-        direction.axis() == self.tabs_axis() && self.parts.step(direction.forward())
+        let stepped = direction.axis() == self.tabs_axis() && self.parts.step(direction.forward());
+        self.refocused |= stepped;
+        stepped
     }
 
     fn enter_items(&mut self, from: Direction) {
+        let was = self.parts.focus;
         if from.axis() == self.tabs_axis() {
             self.parts.enter(!from.forward());
         }
+        self.refocused |= self.parts.focus != was;
     }
 
     fn move_item(&mut self, direction: Direction) -> bool {
@@ -862,6 +936,14 @@ impl<A: App> Widget<A> for Tabs<A> {
 
     fn arrange(&mut self, saved: &serde_json::Value) {
         self.parts.arrange(saved);
+    }
+
+    fn take_refocus(&mut self) -> bool {
+        let mut any = std::mem::take(&mut self.refocused);
+        for (_, part) in self.parts.iter_mut() {
+            any |= part.take_refocus();
+        }
+        any
     }
 }
 

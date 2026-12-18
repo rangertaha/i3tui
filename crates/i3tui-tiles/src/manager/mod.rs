@@ -355,7 +355,8 @@ pub(crate) struct Pane<A: App = NoApp> {
     pub(crate) usage: i3tui_core::usage::Usage,
     /// Its keymaps, made whole the first time asked and kept: a
     /// component's keys are fixed once it is made, and the config with
-    /// the manager.
+    /// the manager. A pane of widget parts' change with the part that has
+    /// the focus ([`Component::take_refocus`]).
     made: std::cell::OnceCell<std::rc::Rc<Keymaps>>,
 }
 
@@ -3007,6 +3008,7 @@ impl<A: App> Manager<A> {
             failed: None,
         };
         let outcome = found.instance.click(within, double, &mut ctx);
+        self.refocused(pane);
         self.follow(pane, outcome);
     }
 
@@ -4467,7 +4469,28 @@ impl<A: App> Manager<A> {
         if pane.mode != before {
             self.reader.reset();
         }
+        self.refocused(id);
         self.follow(id, outcome);
+    }
+
+    /// Pane `id` in its first mode, its keys made again, when its
+    /// component says the part with the focus changed: a pane of widget
+    /// parts takes the focused part's keys and first mode, and a part
+    /// driven in the mode another left it in would get none of its own.
+    pub(crate) fn refocused(&mut self, id: PaneId) {
+        let Some(pane) = self.panes.get_mut(&id) else {
+            return;
+        };
+        if !pane.instance.take_refocus() {
+            return;
+        }
+        pane.made = std::cell::OnceCell::new();
+        let first = pane.keymaps(&self.config);
+        first
+            .default_mode()
+            .unwrap_or_default()
+            .clone_into(&mut pane.mode);
+        self.reader.reset();
     }
 
     /// Does what pane `id`'s component's outcome asks: a command run, a

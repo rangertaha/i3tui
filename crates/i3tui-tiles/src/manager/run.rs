@@ -775,6 +775,9 @@ impl<A: App> Manager<A> {
                 .focused_instance()
                 .is_some_and(|instance| instance.focus_item(dir))
         {
+            if let Some(pane) = self.tree.focused() {
+                self.refocused(pane);
+            }
             return None;
         }
         let before = self.tree.focused();
@@ -788,6 +791,9 @@ impl<A: App> Manager<A> {
             let from = opposite(dir);
             if let Some(instance) = self.focused_instance() {
                 instance.enter_items(from);
+            }
+            if let Some(pane) = self.tree.focused() {
+                self.refocused(pane);
             }
         }
         note

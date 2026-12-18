@@ -41,6 +41,7 @@ mod notices;
 mod operator;
 mod overlay_tops;
 mod pane_own;
+mod parts_keys;
 mod persist;
 mod places;
 mod progress;

@@ -623,6 +623,13 @@ pub trait Component<A: App = NoApp> {
         None
     }
 
+    /// Whether the part with the focus changed since last asked, as a
+    /// pane of widget parts' does: its keys are made again and the pane
+    /// goes to its first mode, the new part's. False by default.
+    fn take_refocus(&mut self) -> bool {
+        false
+    }
+
     /// The item under its cursor, named for the scope line (`NATIONALITY`).
     fn item_name(&self) -> Option<String> {
         None
