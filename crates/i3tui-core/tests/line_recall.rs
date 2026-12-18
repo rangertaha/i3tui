@@ -27,3 +27,12 @@ fn a_line_typed_with_a_space_after_it_recalls_itself() {
     recall.step(&mut line, true, &past);
     assert_eq!(line.text(), "split");
 }
+
+#[test]
+fn a_line_of_spaces_recalls_every_line() {
+    let past = history(&["ls -la"]);
+    let mut line = LineEdit::of(" ");
+    let mut recall = Recall::default();
+    recall.step(&mut line, true, &past);
+    assert_eq!(line.text(), "ls -la");
+}

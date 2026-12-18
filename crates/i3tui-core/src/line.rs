@@ -203,8 +203,11 @@ impl Recall {
             .rev()
             // As typed, a trailing space too (`git ` never recalls `gitk`).
             // The history keeps its lines trimmed, so a line typed with a
-            // space after it (as a completion leaves it) still finds itself.
-            .filter(|old| old.starts_with(&typed) || *old == typed.trim_end())
+            // space after it (as a completion leaves it) still finds itself,
+            // and one of spaces alone is no start at all.
+            .filter(|old| {
+                typed.trim().is_empty() || old.starts_with(&typed) || *old == typed.trim_end()
+            })
             .collect();
         // Held to the history as it is now, either way: one shorter since
         // the last step (lines let go of meanwhile) never steps past it.
