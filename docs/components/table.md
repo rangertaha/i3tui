@@ -8,7 +8,7 @@ Rows and columns of live data you can sort, search, act on and move through, at 
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %   Volume         │
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
 │ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
 │ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
 │ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
@@ -38,7 +38,7 @@ Table::new(vec![
 
 ## Parts
 
-- **Headings**: bold, on a shaded band across the top, the whole width, whatever the columns' width. Right-click them for the table's menu.
+- **Headings**: upper case and bold, on a shaded band across the top, the whole width, whatever the columns' width. Right-click them for the table's menu.
 - **Rows**: on the pane's own ground. Only the cursor's row, a highlighted row and a flashing cell get a ground of their own. Right-click a row for its actions.
 - **The bar**: a shaded band along the bottom with the title, the status, where the cursor is, the sort, the alerts as a badge, and the keys at `Md` and up. It's drawn only while the table has the focus. A table without the focus gives that row to its rows, so a desk of tables side by side shows data, not bars.
 
@@ -70,7 +70,7 @@ On the cursor's row, its ground replaces the row's, and the coloured text stays.
 <!-- svg: table-book -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Bid size     Bid     Ask Ask size Level                              │
+│ BID SIZE     BID     ASK ASK SIZE LEVEL                              │
 │     3400  189.22  189.23     1400     1                              │
 │     1600  189.20  189.25     3200     2                              │
 │     1200  189.18  189.27    11700     3                              │
@@ -86,7 +86,7 @@ An order book: bids in `Buy`, asks in `Sell`, the inside market highlighted `Inf
 <!-- svg: table-positions -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol      Qty  Avg cost      Last      Value       P&L  P&L %      │
+│ SYMBOL      QTY  AVG COST      LAST      VALUE       P&L  P&L %      │
 │ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91      │
 │ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07      │
 │ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55      │
@@ -106,7 +106,7 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 <!-- svg: table-actions -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %   Volume         │
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
 │ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
 │ MSFT   Microsoft   411.16▼  411.20▼  411.18▼  ┌─ NVDA ──────────┐    │
 │ NVDA   Nvidia      120.62▲  120.63▲  120.63▲  │ b  Buy          │    │
@@ -131,7 +131,7 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 <!-- svg: table-menu -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name     ┌──────────────────────────────────┐  Volume         │
+│ SYMBOL NAME     ┌──────────────────────────────────┐  VOLUME         │
 │ AAPL   Apple    │ COLUMNS   ALERTS   SOURCES       │   37217         │
 │ MSFT   Microsoft│ Symbol                     shown │   16304         │
 │ NVDA   Nvidia   │ Name                       shown │   13824         │
@@ -154,7 +154,7 @@ A table keeps its column order, its hidden columns and its sort with the app's [
 <!-- svg: table-find -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %   Volume         │
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
 │ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
 │ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
 │ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
@@ -166,7 +166,7 @@ A table keeps its column order, its hidden columns and its sort with the app's [
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-`:` opens the command line with completion: `sort COLUMN`, `hide COLUMN`, `show COLUMN`, `menu`, `alerts`, `export FILE` (as CSV), and your app's own.
+`:` opens the command line with completion: `sort COLUMN`, `hide COLUMN`, `show COLUMN` (any case), `menu`, `alerts`, `export FILE` (as CSV), and your app's own.
 
 ## Live data
 
@@ -198,6 +198,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.action(key, a)` | `char`, `Action` | none | an action on a row; any key but `j`, `k`, `a`, `m` |
 | `.menu(b)` / `.actions(b)` / `.bar(b)` | `bool` | `true` | leave out the menu, the actions or the bar |
 | `.colours(c)` | `Colours` | `GreenUp` | `GreenUp` or `RedUp` |
+| `.heading_case(c)` | `Case` | `Upper` | `Upper`, or `AsGiven` to keep the column names as you wrote them |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `Column::number(name)` | `&str` |  | right-aligned, sorted as numbers, its min, max and mean in the menu |
 | `Column::trend(b)`, `sign(b)`, `tone(t)` | | | the colour code, above |
@@ -214,7 +215,7 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-xs -->
 ```text
 ┌──────────────────────────────────┐
-│ Symbol     Last  Chg %           │
+│ SYMBOL     LAST  CHG %           │
 │ AAPL    188.77▼  -0.91           │
 │ MSFT    411.18▼   0.29           │
 │ NVDA    120.63▲   0.27           │
@@ -231,7 +232,7 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-sm -->
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│ Symbol      Bid      Ask     Last  Chg %                 │
+│ SYMBOL      BID      ASK     LAST  CHG %                 │
 │ AAPL    188.76▼  188.78▼  188.77▼  -0.91                 │
 │ MSFT    411.16▼  411.20▼  411.18▼   0.29                 │
 │ NVDA    120.62▲  120.63▲  120.63▲   0.27                 │
@@ -248,7 +249,7 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-md -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %    High     Low   Volume                     │
+│ SYMBOL NAME            BID      ASK     LAST  CHG %    HIGH     LOW   VOLUME                     │
 │ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91  190.50  188.01    37217                     │
 │ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29  411.81  409.91    16304                     │
 │ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27  120.88  120.18    13824                     │
@@ -265,7 +266,7 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-lg -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %    High     Low   Volume    Open    Prev     Time Exch                               │
+│ SYMBOL NAME            BID      ASK     LAST  CHG %    HIGH     LOW   VOLUME    OPEN    PREV     TIME EXCH                               │
 │ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91  190.50  188.01    37217  189.70  189.68 23:22:07 NASDAQ                             │
 │ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29  411.81  409.91    16304  410.00  409.99 23:22:07 NASDAQ                             │
 │ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27  120.88  120.18    13824  120.30  120.31 23:22:06 NASDAQ                             │
@@ -282,7 +283,7 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 <!-- svg: table-with-desk -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol Name            Bid      Ask     Last  Chg %   Volume         │
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
 │ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
 │ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
 │ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
@@ -293,7 +294,7 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Symbol      Qty  Avg cost      Last      Value       P&L  P&L %      │
+│ SYMBOL      QTY  AVG COST      LAST      VALUE       P&L  P&L %      │
 │ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91      │
 │ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07      │
 │ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55      │
