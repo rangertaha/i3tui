@@ -175,9 +175,11 @@ fn orders_of(value: &Value) -> Result<Vec<Order>, String> {
         .collect()
 }
 
-/// Two prices the same, to a hair (prices come as text and floats).
+/// Two prices the same, to a hair (prices come as text and floats). The
+/// hair is far below a tick even at large prices: at 1e-9 of the price,
+/// two levels a cent apart at twenty million were one.
 fn same(a: f64, b: f64) -> bool {
-    (a - b).abs() <= a.abs().max(b.abs()).max(1.0) * 1e-9
+    (a - b).abs() <= a.abs().max(b.abs()).max(1.0) * 1e-12
 }
 
 /// A size, short.

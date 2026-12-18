@@ -52,3 +52,15 @@ fn a_ladder_of_only_orders_moves_its_cursor() {
     ladder.key(Chord::plain(Key::Char('j')));
     assert_eq!(ladder.cursor_price(), Some(99.0));
 }
+
+#[test]
+fn levels_a_tick_apart_at_a_large_price_stay_apart() {
+    let mut ladder = Ladder::new(Theme::default());
+    let book = json!({
+        "bids": [[20_000_000.00, 1], [19_999_999.99, 2]],
+        "asks": [[20_000_000.01, 3]],
+        "tick": 0.01,
+    });
+    assert_eq!(ladder.apply(&book), Ok(()));
+    assert_eq!(ladder.prices().len(), 3, "{:?}", ladder.prices());
+}
