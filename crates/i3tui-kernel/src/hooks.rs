@@ -79,6 +79,14 @@ impl Drop for Slot {
     }
 }
 
+impl HookKind {
+    /// Whether its slot holds only a value, nothing tied to the node it
+    /// was made for, so another node can take it over.
+    pub(crate) fn plain(self) -> bool {
+        matches!(self, Self::State | Self::Reducer | Self::Memo | Self::Ref)
+    }
+}
+
 /// A node's slots, in the order its render calls its hooks.
 #[derive(Default)]
 pub(crate) struct Hooks {

@@ -91,8 +91,16 @@ impl Tree {
     /// with its row index. Old children match by segment, so a row keeps
     /// its node however the window moves, and those no row took are
     /// removed. Children go in row order.
-    pub(crate) fn reconcile_rows(&mut self, parent: NodeId, rows: Vec<(u64, Element, Rc<str>)>) {
+    /// A row that goes while `in_data` says it's still in the data only
+    /// left the window, so its state is stashed for when it's back.
+    pub(crate) fn reconcile_rows(
+        &mut self,
+        parent: NodeId,
+        rows: Vec<(u64, Element, Rc<str>)>,
+        in_data: &dyn Fn(&str) -> bool,
+    ) {
         let old = std::mem::take(&mut self.node_mut(parent).children);
+        let shown: HashSet<Rc<str>> = rows.iter().map(|(_, _, s)| Rc::clone(s)).collect();
         let mut by_segment: HashMap<Rc<str>, NodeId> = old
             .iter()
             .map(|id| (Rc::clone(&self.node(*id).segment), *id))
@@ -122,6 +130,11 @@ impl Tree {
             if kept.contains(id) {
                 before = Some(*id);
             } else {
+                let segment = Rc::clone(&self.node(*id).segment);
+                if !shown.contains(&segment) && in_data(&segment) {
+                    let components = self.components_under(*id);
+                    self.stashing.push((parent, segment, components));
+                }
                 self.mark_gone(*id, before);
                 self.remove(*id);
             }
@@ -132,6 +145,21 @@ impl Tree {
         if moved {
             self.touch(parent);
         }
+    }
+
+    /// The components at and under `id`, not into placements, each with
+    /// its path.
+    fn components_under(&self, id: NodeId) -> Vec<(NodeId, Rc<str>)> {
+        let mut found = Vec::new();
+        let mut stack = vec![id];
+        while let Some(at) = stack.pop() {
+            let node = self.node(at);
+            if matches!(node.kind, NodeKind::Component { .. }) {
+                found.push((at, Rc::clone(&node.path)));
+            }
+            stack.extend(node.children.iter().copied());
+        }
+        found
     }
 
     /// Whether node `id` is the same component, leaf type or builder as
@@ -333,6 +361,11 @@ impl Tree {
         // does no rendering.
         if is_component {
             self.mark_dirty(id, Why::Props);
+            // A row coming back into a window gets its state back.
+            let path = Rc::clone(&self.node(id).path);
+            if let Some(slots) = self.restoring.remove(&path) {
+                self.restored.push((id, slots));
+            }
         }
         if let Some(children) = children {
             self.reconcile(id, children);

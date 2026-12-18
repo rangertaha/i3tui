@@ -206,6 +206,10 @@ pub(crate) struct DrawPass {
     pub(crate) focus: Option<NodeId>,
 }
 
+/// A row that left a window: its scroller, its segment, and each
+/// component under it with its path.
+pub(crate) type Stashing = (NodeId, Rc<str>, Vec<(NodeId, Rc<str>)>);
+
 #[derive(Default)]
 pub(crate) struct Tree {
     nodes: SlotMap<NodeId, Node>,
@@ -237,6 +241,16 @@ pub(crate) struct Tree {
     /// Nodes a scrolling container keeps mounted out of its window,
     /// see [`crate::Kernel::note_kept`].
     pub(crate) keep: HashSet<NodeId>,
+    /// Rows that just left a window, still in the data: their scroller,
+    /// their segment, and each component under them with its path. The
+    /// kernel stashes their state on the scroller as their hooks go.
+    pub(crate) stashing: Vec<Stashing>,
+    /// State stashed for rows mounting again, by path, taken as each
+    /// component under them mounts.
+    pub(crate) restoring: HashMap<Rc<str>, Vec<crate::hooks::Slot>>,
+    /// Components that mounted with stashed state, for the kernel to put
+    /// back before they first render.
+    pub(crate) restored: Vec<(NodeId, Vec<crate::hooks::Slot>)>,
     /// Error boundaries that caught a failure and wait to show their
     /// fallback.
     pub(crate) caught: Vec<NodeId>,

@@ -47,6 +47,7 @@ pub struct Cx {
 }
 
 /// What the store holds at a slot, against what a hook asked for.
+#[derive(PartialEq, Eq)]
 enum Found {
     Same,
     Missing,
@@ -336,17 +337,27 @@ impl Cx {
     /// What slot `index` holds against a `V` from a `kind` hook.
     /// Panics in a debug build when the order changed.
     fn found<V: 'static>(&self, index: usize, kind: HookKind) -> Found {
-        let (found, rendered) = with_store(self.store, |store| {
+        let (found, rendered, stale) = with_store(self.store, |store| {
             let hooks = store.hooks.entry(self.node)?.or_default();
-            let found = match hooks.slots.get(index) {
+            let mut found = match hooks.slots.get(index) {
                 Some(slot) if slot.kind == kind && slot.ty == TypeId::of::<V>() => Found::Same,
                 Some(_) => Found::Other,
                 None => Found::Missing,
             };
-            Some((found, hooks.rendered))
+            // Slots a row got back from its scroller's stash, before its
+            // first render: one that doesn't fit is no longer this row's
+            // state, so it and the rest start fresh.
+            let mut stale = Vec::new();
+            if found == Found::Other && !hooks.rendered {
+                stale = hooks.slots.split_off(index);
+                found = Found::Missing;
+            }
+            Some((found, hooks.rendered, stale))
         })
         .flatten()
-        .unwrap_or((Found::Missing, false));
+        .unwrap_or((Found::Missing, false, Vec::new()));
+        // Dropped after the store's borrow, a value's Drop may use a hook.
+        drop(stale);
         let changed = match found {
             Found::Same => false,
             Found::Other => true,

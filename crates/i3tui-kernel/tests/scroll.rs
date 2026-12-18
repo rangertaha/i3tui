@@ -923,3 +923,52 @@ fn focus_comes_back_to_a_row_as_it_was_scrolled() {
     );
     assert_eq!(t.screen(), before);
 }
+
+#[test]
+fn a_row_scrolled_out_and_back_keeps_its_state() {
+    let list = VirtualList::new(40, |_| component(counter_row, ()));
+    let page = Stack::new().child(Element::from(list).key("list")).child(
+        Element::from(Text::new("button"))
+            .key("button")
+            .focusable(true),
+    );
+    let mut t = TestApp::new(Element::from(page).layout(LastLine)).size(10, 4);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    assert_eq!(first(&t), "count 1");
+    // Focus off it, so nothing else keeps it, then the wheel takes it
+    // well out of the window and back.
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#button"));
+    for _ in 0..10 {
+        t.scroll(1, 1, true);
+    }
+    assert!(!t.mounted("root/Stack/VirtualList#list/counter_row#0"));
+    for _ in 0..10 {
+        t.scroll(1, 1, false);
+    }
+    assert_eq!(first(&t), "count 1");
+}
+
+#[test]
+fn a_row_scrolled_far_past_comes_back_fresh() {
+    // A row's state is kept for a few windows' worth of rows, not for
+    // all of a long list.
+    let list = VirtualList::new(400, |_| component(counter_row, ()));
+    let page = Stack::new().child(Element::from(list).key("list")).child(
+        Element::from(Text::new("button"))
+            .key("button")
+            .focusable(true),
+    );
+    let mut t = TestApp::new(Element::from(page).layout(LastLine)).size(10, 4);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::BackTab);
+    for _ in 0..100 {
+        t.scroll(1, 1, true);
+    }
+    for _ in 0..100 {
+        t.scroll(1, 1, false);
+    }
+    assert_eq!(first(&t), "count 0");
+}

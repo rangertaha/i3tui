@@ -412,11 +412,16 @@ impl Kernel {
         }
         self.drop_raised();
         self.drop_orphans();
+        // Stashed state no row took when it mounted again isn't any
+        // row's any more.
+        let unclaimed = std::mem::take(&mut self.tree.restoring);
+        drop(unclaimed);
     }
 
     fn render_dirty(&mut self, passes: &mut HashMap<NodeId, u32>) {
         loop {
             self.take_writes();
+            self.restore_rows();
             let Some(id) = self.tree.take_dirty() else {
                 break;
             };
@@ -545,6 +550,7 @@ impl Kernel {
         if removed.is_empty() {
             return;
         }
+        self.stash_rows();
         // Removed nodes come parent first, siblings in order, so this is
         // tree order.
         let cleanups = hooks::with_store(self.store, |store| {
@@ -591,6 +597,63 @@ impl Kernel {
         // Dropped after the store's borrow, as a value's Drop may use a
         // hook handle.
         drop(gone);
+    }
+
+    /// Takes the state of rows that left a window out of the store and
+    /// keeps it on their scroller: each component's slots up to the
+    /// first that isn't a plain value. The rest go as for any removed
+    /// node, effects cleaned up and subscriptions dropped.
+    fn stash_rows(&mut self) {
+        for (scroller, segment, components) in std::mem::take(&mut self.tree.stashing) {
+            let state = hooks::with_store(self.store, |store| {
+                components
+                    .into_iter()
+                    .filter_map(|(id, path)| {
+                        let hooks = store.hooks.get_mut(id)?;
+                        let plain = hooks
+                            .slots
+                            .iter()
+                            .position(|slot| !slot.kind.plain())
+                            .unwrap_or(hooks.slots.len());
+                        let rest = hooks.slots.split_off(plain);
+                        let slots = std::mem::replace(&mut hooks.slots, rest);
+                        (!slots.is_empty()).then_some((path, slots))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+            if !state.is_empty() {
+                self.tree.stash(scroller, segment, state);
+            }
+        }
+    }
+
+    /// Puts stashed state back on the rows that mounted again, before
+    /// their first render.
+    fn restore_rows(&mut self) {
+        let restored = std::mem::take(&mut self.tree.restored);
+        if restored.is_empty() {
+            return;
+        }
+        let left = hooks::with_store(self.store, |store| {
+            let mut left = Vec::new();
+            for (id, slots) in restored {
+                if self.tree.get(id).is_some() && !store.hooks.contains_key(id) {
+                    store.hooks.insert(
+                        id,
+                        hooks::Hooks {
+                            slots,
+                            rendered: false,
+                        },
+                    );
+                } else {
+                    left.push(slots);
+                }
+            }
+            left
+        });
+        // Dropped after the store's borrow.
+        drop(left);
     }
 
     /// Hands posts to the containers they're for, the newest of each type

@@ -2,7 +2,7 @@
 //! and the wheel that move it, and only the rows near the viewport
 //! mounted. See docs/kernel/large-data.md.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -13,6 +13,7 @@ use crate::draw::{AnyDraw, DrawCx};
 use crate::element::{Attrs, Element, ElementKind, Key};
 use crate::event::{Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
 use crate::height_index::HeightIndex;
+use crate::hooks::Slot;
 use crate::kernel::{Kernel, Viewport};
 use crate::layout::{Limits, Size};
 use crate::reconcile::{flatten, name, segments};
@@ -49,7 +50,9 @@ impl Element {
     ///
     /// Only children near the viewport are mounted, see
     /// [`Element::overscan`]. One that has focus, or keeps state with
-    /// `use_persisted`, stays mounted however far it's scrolled.
+    /// `use_persisted`, stays mounted however far it's scrolled. One
+    /// scrolled out gets its state back when it mounts again, for a few
+    /// windows' worth of rows.
     #[must_use]
     pub fn scroll(mut self, scroll: Scroll) -> Self {
         self.attrs.scroll = scroll;
@@ -103,6 +106,21 @@ pub(crate) struct Scroller {
     placed: bool,
     /// The rows mounted at the last windowing.
     window: Range<u64>,
+    /// The state of rows that left the window and are still in the data,
+    /// oldest first, by segment: each component under the row by path,
+    /// with the slots it had. A row mounting again gets them back.
+    stash: VecDeque<(Rc<str>, RowState)>,
+}
+
+/// The state of a row's components: each one's path, with its slots.
+pub(crate) type RowState = Vec<(Rc<str>, Vec<Slot>)>;
+
+/// How many windows of rows a scroller stashes the state of.
+const STASHED_WINDOWS: u64 = 4;
+
+/// The row index in a list row's segment, `Name#i`.
+fn row_of(segment: &str) -> Option<u64> {
+    segment.rsplit_once('#')?.1.parse().ok()
 }
 
 impl Scroller {
@@ -129,6 +147,7 @@ impl Scroller {
             pending_g: false,
             placed: false,
             window: 0..0,
+            stash: VecDeque::new(),
         }
     }
 
@@ -248,6 +267,14 @@ impl Scroller {
             self.heights.push_back(new.len - len, new.estimate);
         } else {
             self.heights = HeightIndex::new(new.len, new.estimate);
+            // Rows that went from the data take their state with them.
+            self.stash
+                .retain(|(segment, _)| row_of(segment).is_some_and(|row| row < new.len));
+        }
+        // Rows renumbered by those added on top aren't the rows stashed
+        // under their old numbers any more.
+        if added > 0 {
+            self.stash.clear();
         }
         self.restore();
         if !new.follow {
@@ -440,6 +467,10 @@ impl Tree {
                 .collect();
             let len = rows.len() as u64;
             let had = scroller.heights.len();
+            let segments: HashSet<&Rc<str>> = rows.iter().map(|(_, segment)| segment).collect();
+            scroller
+                .stash
+                .retain(|(segment, _)| segments.contains(segment));
             if len >= had {
                 scroller.heights.push_back(len - had, 1);
             } else {
@@ -461,15 +492,80 @@ impl Tree {
         // panics the scroller goes back, the rows stay as they were and
         // the list shows the failure.
         let built = guard(|| self.rows_for(id, &scroller, range.clone()));
+        let in_data: HashSet<Rc<str>> = match &scroller.rows {
+            Rows::Elements(rows) => rows.iter().map(|(_, s)| Rc::clone(s)).collect(),
+            Rows::List(_) => HashSet::new(),
+        };
+        let len = scroller.heights.len();
+        let list = scroller.list().is_some();
         self.node_mut(id).scroll = Some(scroller);
         match built {
             Ok(rows) => {
-                self.reconcile_rows(id, rows);
+                self.unstash(id, &rows);
+                let in_data = |segment: &str| {
+                    if list {
+                        row_of(segment).is_some_and(|row| row < len)
+                    } else {
+                        in_data.contains(segment)
+                    }
+                };
+                self.reconcile_rows(id, rows, &in_data);
                 if let Some(scroller) = &mut self.node_mut(id).scroll {
                     scroller.window = range;
                 }
             }
             Err(message) => self.failures.get_mut().push((id, message)),
+        }
+    }
+
+    /// Hands the stashed state of rows of `id` about to mount back, for
+    /// their components to take as they mount.
+    fn unstash(&mut self, id: NodeId, rows: &[(u64, Element, Rc<str>)]) {
+        let mounted: HashSet<Rc<str>> = self
+            .node(id)
+            .children
+            .iter()
+            .map(|child| Rc::clone(&self.node(*child).segment))
+            .collect();
+        let Some(scroller) = self.node_mut(id).scroll.as_mut() else {
+            return;
+        };
+        let coming: HashSet<&Rc<str>> = rows
+            .iter()
+            .map(|(_, _, segment)| segment)
+            .filter(|segment| !mounted.contains(*segment))
+            .collect();
+        if coming.is_empty() || scroller.stash.is_empty() {
+            return;
+        }
+        let mut back = Vec::new();
+        scroller.stash.retain_mut(|(segment, state)| {
+            if coming.contains(segment) {
+                back.append(state);
+                false
+            } else {
+                true
+            }
+        });
+        self.restoring.extend(back);
+    }
+
+    /// Keeps the state of a row of scroller `id` that left its window,
+    /// dropping the oldest past [`STASHED_WINDOWS`] windows of rows.
+    pub(crate) fn stash(&mut self, id: NodeId, segment: Rc<str>, state: RowState) {
+        let Some(scroller) = self.get_mut(id).and_then(|node| node.scroll.as_mut()) else {
+            return;
+        };
+        scroller.stash.retain(|(at, _)| *at != segment);
+        scroller.stash.push_back((segment, state));
+        let window = scroller
+            .window
+            .end
+            .saturating_sub(scroller.window.start)
+            .max(1);
+        let cap = usize::try_from(window.saturating_mul(STASHED_WINDOWS)).unwrap_or(usize::MAX);
+        while scroller.stash.len() > cap {
+            scroller.stash.pop_front();
         }
     }
 
