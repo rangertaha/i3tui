@@ -281,6 +281,13 @@ impl Tree {
     /// hidden, given no room, or inside a failed container, isn't where
     /// it shows.
     pub(crate) fn placements(&self, id: NodeId) -> HashMap<NodeId, NodeId> {
+        self.placements_for(id, true)
+    }
+
+    /// [`Tree::placements`]; `tab` false for going up from inside one,
+    /// which goes through its first mounted placement in rows even when
+    /// an earlier row out of the window holds the one Tab counts.
+    pub(crate) fn placements_for(&self, id: NodeId, tab: bool) -> HashMap<NodeId, NodeId> {
         if self.shared.is_empty() {
             return HashMap::new();
         }
@@ -320,7 +327,7 @@ impl Tree {
                     Some(outside) => outside,
                     // An earlier row out of the window holds one: it
                     // counts there, so nowhere that's mounted.
-                    None if self.earlier_row_mount(holder, first) => holder,
+                    None if tab && self.earlier_row_mount(holder, first) => holder,
                     None => first,
                 };
                 (holder, at)
@@ -347,6 +354,6 @@ impl Tree {
     /// The placement the shared container held by `holder` counts at in
     /// the view rooted at `root`, see [`Tree::placements`].
     pub(crate) fn first_mount(&self, root: NodeId, holder: NodeId) -> Option<NodeId> {
-        self.placements(root).get(&holder).copied()
+        self.placements_for(root, false).get(&holder).copied()
     }
 }

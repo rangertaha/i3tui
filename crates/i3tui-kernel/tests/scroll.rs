@@ -972,3 +972,31 @@ fn a_row_scrolled_far_past_comes_back_fresh() {
     }
     assert_eq!(first(&t), "count 0");
 }
+
+#[test]
+fn focus_handed_back_where_it_came_from_isnt_scrolled_to() {
+    let row = |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(true) };
+    let page = Stack::new()
+        .child(Element::from(VirtualList::new(40, row)).key("list"))
+        .child(
+            Element::from(Text::new("button"))
+                .key("button")
+                .focusable(true),
+        );
+    let mut t = TestApp::new(Element::from(page).layout(LastLine)).size(10, 4);
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#button"));
+    // The button gets no room and a row takes focus, then the button
+    // gets it back, the row remembered as where it came from.
+    let mut t = t.size(10, 3).size(10, 4);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#button"));
+    // The list scrolled away from that row on purpose.
+    for _ in 0..5 {
+        t.scroll(1, 1, true);
+    }
+    let shown = first(&t);
+    // No room for the button again: focus goes back to the row as it is.
+    let t = t.size(10, 3);
+    assert_ne!(t.focused().as_deref(), Some("root/Stack/Text#button"));
+    assert_eq!(first(&t), shown);
+}

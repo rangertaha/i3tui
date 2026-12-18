@@ -1198,8 +1198,13 @@ impl Kernel {
         })
         .unwrap_or_default();
         let mut keep: HashSet<NodeId> = chain.into_iter().collect();
-        // A container waiting to get focus back stays, or it couldn't.
-        let lost = self.views.values().filter_map(|view| view.focus.lost);
+        // A container waiting to get focus back stays, or it couldn't,
+        // and so does the one focus goes back to if it hides again.
+        let lost = self
+            .views
+            .values()
+            .flat_map(|view| [view.focus.lost, view.focus.gave])
+            .flatten();
         for node in live.into_iter().chain(lost) {
             let mut at = Some(node);
             while let Some(id) = at {

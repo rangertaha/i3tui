@@ -827,7 +827,14 @@ fn judge(r: &TestApp, step: usize, round: &[String]) -> Result<(), Violation> {
     // Every stop still mounted is one of the scope's focusables. A
     // modal with nothing in it, or a failed box, keeps focus when
     // there's nothing to Tab to.
-    let mounted: HashSet<String> = tree.nodes().map(|(id, _)| model::path(tree, id)).collect();
+    // Mounted and shown in the view: a shared container whose placements
+    // all went with the window is still there, but nowhere to place.
+    let root = model::view_root(r);
+    let mounted: HashSet<String> = tree
+        .nodes()
+        .filter(|(id, _)| model::trail(tree, root, *id).last() == Some(&root))
+        .map(|(id, _)| model::path(tree, id))
+        .collect();
     let holding = |stop: &String| {
         expected.is_empty()
             && round.len() == 1
@@ -971,17 +978,21 @@ fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     Ok(())
 }
 
-/// The rows of `scroller` that show, each with where. Rows, not the
-/// screen, as a row scrolled out and back is mounted again with fresh
-/// state.
-fn shown_rows(r: &TestApp, scroller: NodeId) -> Vec<(String, Rect)> {
+/// The rows of `scroller` that show, each with where and from where in
+/// it. Rows, not the screen, as a row scrolled out and back is mounted
+/// again with fresh state.
+fn shown_rows(r: &TestApp, scroller: NodeId) -> Vec<(String, Rect, (u16, u16))> {
     let paint = Paint::new(r);
     let tree = &r.kernel.tree;
     tree.get(scroller)
         .map(|node| node.children.as_slice())
         .unwrap_or_default()
         .iter()
-        .filter_map(|row| Some((model::path(tree, *row), paint.shown(*row)?)))
+        .filter_map(|row| {
+            // Which part of a row taller than the viewport shows too.
+            let from = tree.node(*row).shown.map_or((0, 0), |shown| shown.from);
+            Some((model::path(tree, *row), paint.shown(*row)?, from))
+        })
         .collect()
 }
 

@@ -735,10 +735,12 @@ impl Kernel {
                 .gave
                 .filter(|gave| self.tree.can_focus(root, *gave))
                 .filter(|gave| top.is_none_or(|modal| self.tree.within(root, *gave, modal)));
-            let to = match self.tree.failed_above(root, node) {
-                Some(failed) => Some(failed),
-                None => back.or_else(|| self.tree.hand_off(root, &focus.trail, &gone)),
-            };
+            let failed = self.tree.failed_above(root, node);
+            let to =
+                failed.or_else(|| back.or_else(|| self.tree.hand_off(root, &focus.trail, &gone)));
+            // Back where focus came from it's as it was, scrolled out of
+            // view on purpose maybe, so it's not scrolled to.
+            let returning = failed.is_none() && back.is_some();
             // What showing `to` scrolls, so it can scroll back.
             let scrollers = to
                 .map(|to| self.tree.trail_in(Some(root), to, top))
@@ -746,7 +748,7 @@ impl Kernel {
                 .into_iter()
                 .filter_map(|id| Some((id, self.tree.scroll_want(id)?)))
                 .collect::<Vec<_>>();
-            self.set_focus(view, to, false);
+            self.move_focus(view, to, false, None, !returning);
             let scrolled = scrollers
                 .into_iter()
                 .filter_map(|(id, before)| {

@@ -182,6 +182,33 @@ fn check_skips_a_shared_container_it_cant_place() {
     }
 }
 
+#[test]
+fn check_doesnt_place_a_shared_container_whose_placements_left_the_window() {
+    // Tab went through the shared container's row, which the window has
+    // dropped since: it's still mounted, but shown nowhere.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    compose::quiet_planted_panics();
+    let a = sample(c, "ErrorBoundary").wrap(sample(c, "Rows").sample(507), 0);
+    let b = sample(c, "Fragment").wrap(
+        Fragment::new()
+            .child(sample(c, "BigList").sample(0))
+            .child(sample(c, "Text").sample(0))
+            .child(sample(c, "Shared").sample(0))
+            .into(),
+        0,
+    );
+    let mut t = compose::app(
+        sample(c, "ScrollView").wrap(Fragment::new().child(a).child(b).into(), 0),
+        40,
+        8,
+    );
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
 // Kernel findings `check` made, each the smallest case found, kept so
 // they stay fixed.
 
@@ -681,4 +708,31 @@ fn a_modal_opening_as_the_rows_above_it_grow_is_scrolled_to() {
         Some("root/VirtualList/opens#1/Stack")
     );
     assert!(t.screen().contains("the modal"), "{}", t.screen());
+}
+
+#[test]
+fn keys_go_up_from_a_shared_container_clicked_in_a_later_row() {
+    // Its first row is out of the window, so Tab counts it nowhere for
+    // now, but a click on its later row focuses it there and keys go up
+    // from there.
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
+    let item = |name: &str| Element::from(Text::new(name)).key(name).focusable(true);
+    let rows = Stack::new()
+        .child(item("x"))
+        .child(Mount::of(shared))
+        .child(item("y"))
+        .child(Mount::of(shared));
+    let scroll = Element::from(rows).scroll(Scroll::Vertical).overscan(0);
+    let mut t = TestApp::from_kernel(kernel, scroll).size(20, 1);
+    for _ in 0..3 {
+        t.press(KeyCode::Tab);
+    }
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#y"));
+    t.press(KeyCode::Down);
+    assert_eq!(t.screen(), "shared");
+    t.click(0, 0);
+    assert_eq!(t.focused().as_deref(), Some("shared/Text#0"));
+    t.press(KeyCode::Home);
+    assert_eq!(t.screen(), "x");
 }
