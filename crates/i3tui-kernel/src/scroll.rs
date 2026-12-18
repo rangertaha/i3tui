@@ -301,6 +301,16 @@ impl Scroller {
         shift
     }
 
+    /// Whether row `i`, one of its children, may hold something Tab
+    /// stops at, see [`may_focus`]. `None` for a list's rows.
+    fn child_may_focus(&self, i: u64, sure: bool) -> Option<bool> {
+        let Rows::Elements(rows) = &self.rows else {
+            return None;
+        };
+        let (element, _) = rows.get(usize::try_from(i).ok()?)?;
+        Some(may_focus(element, sure))
+    }
+
     /// The element and segment of row `i`.
     fn row(&self, i: u64) -> Option<(Element, Rc<str>)> {
         match &self.rows {
@@ -1025,6 +1035,25 @@ impl Tree {
     }
 }
 
+/// Whether `element` may hold something Tab stops at: `sure` only when
+/// a focusable is there as built, else also when a component or a
+/// shared container under it could render one.
+fn may_focus(element: &Element, sure: bool) -> bool {
+    if element.attrs.hidden {
+        return false;
+    }
+    if element.attrs.focusable {
+        return true;
+    }
+    match &element.kind {
+        ElementKind::Component { .. } | ElementKind::Mount(_) => !sure,
+        ElementKind::Leaf(_) => false,
+        ElementKind::Container { children, .. } | ElementKind::Fragment(children) => {
+            children.iter().any(|child| may_focus(child, sure))
+        }
+    }
+}
+
 /// How many windows one Tab press may mount in a scrolling container
 /// with no [`crate::VirtualList::focusable_rows`] to ask.
 const MAX_LOOKS: u32 = 3;
@@ -1317,20 +1346,28 @@ impl Kernel {
                 continue;
             }
             let tried = past.get(&scroller);
-            let focusable = self
-                .tree
-                .node(scroller)
-                .scroll
-                .as_ref()
-                .and_then(|s| s.list())
-                .and_then(|list| list.focusable.clone());
-            // Without a hint each look renders a window, so a few is all
-            // one press gets.
-            if focusable.is_none() && tried.is_some_and(|t| t.mounts >= MAX_LOOKS) {
+            let Some(scroll) = self.tree.node(scroller).scroll.as_ref() else {
                 continue;
-            }
+            };
+            let focusable = scroll.list().and_then(|list| list.focusable.clone());
             let ranges = tried.map_or(&[][..], |t| t.ranges.as_slice());
-            if let Some(row) = untried(rows, ranges, forward, focusable.as_deref()) {
+            let looked = tried.is_some_and(|t| t.mounts >= MAX_LOOKS);
+            let found = if let Some(focusable) = focusable {
+                untried(rows, ranges, forward, Some(&*focusable))
+            } else if scroll.list().is_none() {
+                // A plain container's rows are there to look at. Rows a
+                // component could fill take a look each, so a few, rows
+                // with a focusable as built always count.
+                let hint = |row: u64| scroll.child_may_focus(row, looked).unwrap_or(true);
+                untried(rows, ranges, forward, Some(&hint))
+            } else if looked {
+                // Without a hint each look renders a window, so a few is
+                // all one press gets.
+                None
+            } else {
+                untried(rows, ranges, forward, None)
+            };
+            if let Some(row) = found {
                 best = Some((distance, scroller, row));
             }
         }

@@ -1200,3 +1200,45 @@ fn end_in_a_horizontal_list_shows_the_last_column() {
     t.press(KeyCode::End);
     assert!(t.screen().ends_with("[999]"), "{:?}", t.screen());
 }
+
+/// The first child on the top line, the second under it.
+struct TopAndRest;
+
+impl Layout for TopAndRest {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(area.x, area.y, area.width, 1));
+        if children.len() > 1 {
+            out.push(Rect::new(
+                area.x,
+                area.y + 1,
+                area.width,
+                area.height.saturating_sub(1),
+            ));
+        }
+    }
+}
+
+#[test]
+fn tab_reaches_a_focusable_far_down_a_plain_scrolling_container() {
+    let mut rows = Stack::new();
+    for i in 0..300u64 {
+        rows = rows.child(
+            Element::from(Text::new(format!("[{i}]")))
+                .key(i)
+                .focusable(i == 299),
+        );
+    }
+    let page = Stack::new()
+        .child(Element::from(Text::new("a")).key("a").focusable(true))
+        .child(Element::from(rows).scroll(Scroll::Vertical).key("s"));
+    let mut t = TestApp::new(Element::from(page).layout(TopAndRest)).size(10, 6);
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#a"));
+    // Rows not mounted count too, as they do in a list.
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Stack#s/Text#299"));
+}
