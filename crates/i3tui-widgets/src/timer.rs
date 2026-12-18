@@ -387,8 +387,20 @@ impl Display {
     }
 }
 
-/// The characters a time is shown in: digits, `:` and `.`.
-fn characters(shown: Duration, tenths: bool) -> String {
+/// The characters a time is shown in: digits, `:` and `.`. A countdown
+/// (`up`) is rounded up to what is shown, so it reads zero only once it
+/// is there, as a kitchen timer does; time gone is rounded down.
+fn characters(shown: Duration, tenths: bool, up: bool) -> String {
+    let unit = if tenths {
+        Duration::from_millis(100)
+    } else {
+        Duration::from_secs(1)
+    };
+    let shown = if up && !shown.as_nanos().is_multiple_of(unit.as_nanos()) {
+        shown.saturating_add(unit)
+    } else {
+        shown
+    };
     let secs = shown.as_secs();
     let mut text = format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
     if tenths {
@@ -485,7 +497,11 @@ impl Widget for TimerView<'_> {
         if area.is_empty() {
             return;
         }
-        let text = characters(self.timer.shown(self.now), self.tenths);
+        let text = characters(
+            self.timer.shown(self.now),
+            self.tenths,
+            self.timer.counts_down(),
+        );
         let flash = self.timer.flashing(self.now);
         // The digits' colour; none in the flash's off beat (not drawn).
         let lit = match flash {

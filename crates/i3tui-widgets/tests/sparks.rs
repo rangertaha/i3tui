@@ -19,3 +19,32 @@ fn a_nan_total_never_panics_the_sort() {
     let sparks = std::panic::catch_unwind(|| Sparks::new(series));
     assert!(sparks.is_ok(), "Sparks::new panicked");
 }
+
+#[test]
+fn a_total_too_long_for_its_column_is_shortened_not_cut() {
+    use i3tui_tiles::Theme;
+    use i3tui_widgets::sparks::SparksView;
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::Rect;
+    use ratatui::widgets::Widget;
+
+    let sparks = Sparks::new(vec![
+        ("net".to_owned(), vec![1e8, 23_456_789.0]),
+        ("loss".to_owned(), vec![-12_345_678.0]),
+        ("disk".to_owned(), vec![42.0]),
+    ]);
+    let theme = Theme::default();
+    let area = Rect::new(0, 0, 40, 3);
+    let mut buf = Buffer::empty(area);
+    SparksView::new(&sparks, &theme).render(area, &mut buf);
+    let row = |y: u16| -> String {
+        (0..40)
+            .map(|x| buf[(x, y)].symbol())
+            .collect::<String>()
+            .trim_end()
+            .to_owned()
+    };
+    assert!(row(0).ends_with(" 123.5M"), "{}", row(0));
+    assert!(row(1).ends_with(" 42"), "{}", row(1));
+    assert!(row(2).ends_with(" -12.3M"), "{}", row(2));
+}

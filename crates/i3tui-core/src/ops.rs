@@ -906,11 +906,15 @@ impl Tree {
         true
     }
 
-    /// `resize even`: gives the focused pane and its siblings the same
-    /// weight.
+    /// `resize even`: gives the focused container's children the same
+    /// weight, or the focused pane and its siblings.
     pub fn resize_even(&mut self) -> Option<Note> {
-        let leaf = self.leaf(self.focused()?)?;
-        let parent = self.parent(leaf)?;
+        let node = self.scope_node()?;
+        let parent = if self.container(node).is_some() {
+            node
+        } else {
+            self.parent(node)?
+        };
         for child in self.container(parent)?.children.clone() {
             self.set_weight(child, 1.0);
         }
@@ -966,10 +970,10 @@ impl Tree {
     /// `collapse all` and `expand all` (vim's `zM`, `zR`): every
     /// container of the workspace showing that holds more than one node,
     /// its split folded into tabs (`fold`), or its tabs unfolded to the
-    /// split it was. Not the workspace's own container (i3 never tabs a
-    /// workspace's root, and `zR` could not take back the container
-    /// tidying wraps around it), and never a locked group or anything in
-    /// it, as `collapse` and `expand` refuse there. How many changed.
+    /// split it was. The workspace's own panes fold as `collapse` folds
+    /// them, into a tabbed container of their own (i3 never tabs a
+    /// workspace's root). Never a locked group or anything in it, as
+    /// `collapse` and `expand` refuse there. How many changed.
     pub fn fold_all(&mut self, fold: bool) -> Option<Note> {
         let root = self.workspace(self.current)?.root;
         let mut todo = vec![root];
@@ -983,7 +987,7 @@ impl Tree {
                 continue;
             }
             todo.extend(con.children.iter().copied());
-            if id == root || con.children.len() < 2 || con.layout.is_split() != fold {
+            if con.children.len() < 2 || con.layout.is_split() != fold {
                 continue;
             }
             if fold {
@@ -1000,6 +1004,7 @@ impl Tree {
         for id in unfolded {
             self.give_way_to_root(id);
         }
+        self.split_root(root);
         Some(if fold {
             Note::FoldedAll(changed)
         } else {

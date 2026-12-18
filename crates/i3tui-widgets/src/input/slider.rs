@@ -77,21 +77,28 @@ impl SliderInput {
         area.width.saturating_sub(NUMBER_ROOM + 1).max(1)
     }
 
-    /// The number as shown: whole when the step is whole.
+    /// The number as shown: whole when the step is whole, else with as
+    /// many places as the step and the start have (0.25 is never 0.2).
     fn shown(&self) -> String {
-        if self.step.fract() == 0.0 && self.at.abs() < 1e15 {
+        if self.step.fract() == 0.0 && self.min.fract() == 0.0 && self.at.abs() < 1e15 {
             format!("{:.0}", self.at)
         } else {
-            let places = (-self.step.log10().floor()).clamp(1.0, 6.0);
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "places is 1 to 6"
-            )]
-            let places = places as usize;
+            let places = decimals(self.step).max(decimals(self.min)).max(1);
             format!("{:.places$}", self.at)
         }
     }
+}
+
+/// How many decimal places `x` has, up to six.
+fn decimals(x: f64) -> usize {
+    let mut scaled = x.abs();
+    for places in 0..6 {
+        if (scaled - scaled.round()).abs() < 1e-9 * scaled.max(1.0) {
+            return places;
+        }
+        scaled *= 10.0;
+    }
+    6
 }
 
 impl FieldInput for SliderInput {

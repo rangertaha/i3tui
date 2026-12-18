@@ -11,10 +11,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use std::borrow::Cow;
 
+use ratatui::buffer::CellWidth;
 use ratatui::style::Style;
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Widget};
-use unicode_width::UnicodeWidthStr;
 
 /// Whether the cell at `x`, `y` is on the screen.
 fn on_screen(buf: &Buffer, x: u16, y: u16) -> bool {
@@ -77,10 +77,16 @@ pub fn shown(line: &i3tui_core::line::LineEdit, room: usize) -> (String, usize) 
     (shown.into_iter().collect(), cursor)
 }
 
-/// How many cells `text` takes.
+/// How many cells `text` takes as ratatui's buffer draws it: grapheme by
+/// grapheme. unicode-width measures some sequences narrower as a whole
+/// (Arabic lam-alef is one cell to it, two in the buffer), and a click
+/// area measured that way drifts from what is drawn.
 #[must_use]
 pub fn width(text: &str) -> usize {
-    UnicodeWidthStr::width(text)
+    Span::raw(text)
+        .styled_graphemes(Style::default())
+        .map(|grapheme| usize::from(grapheme.symbol.cell_width()))
+        .sum()
 }
 
 /// `text` as a screen shows it, never driving the terminal: an escape

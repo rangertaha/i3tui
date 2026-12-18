@@ -177,15 +177,17 @@ impl Progress {
     /// left.
     fn parts(&self) -> Vec<String> {
         let mut parts = Vec::new();
-        match self.fraction() {
-            Some(fraction) => {
-                // Floored: 100% only once all is done.
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let percent = (fraction * 100.0).floor() as u64;
+        match self.total {
+            Some(total) => {
+                // Floored, in whole numbers: 100% only once all is done,
+                // and 29 of 100 never 28% (0.29 * 100 is under 29).
+                let percent = if total == 0 {
+                    100
+                } else {
+                    u128::from(self.done.min(total)) * 100 / u128::from(total)
+                };
                 parts.push(format!("{percent}%"));
-                if let Some(total) = self.total {
-                    parts.push(format!("{} of {total}", self.done));
-                }
+                parts.push(format!("{} of {total}", self.done));
             }
             None => parts.push(format!("{} done", self.done)),
         }

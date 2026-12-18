@@ -81,3 +81,42 @@ fn pax_and_long_name_entries_are_not_members() {
         "{lines:?}"
     );
 }
+
+#[test]
+fn a_size_in_base_256_or_from_pax_is_read_and_the_next_member_found() {
+    let data = vec![7u8; 2000];
+    let mut tar = Vec::new();
+    // GNU's form for a size past what eleven octal digits hold: the
+    // first byte's high bit set, the size big-endian in the rest.
+    member(&mut tar, "", "big.iso", b'0', &data);
+    let header = tar.len() - 2048 - 512;
+    tar[header + 124..header + 136].fill(0);
+    tar[header + 124] = 0x80;
+    tar[header + 134..header + 136].copy_from_slice(&2000u16.to_be_bytes());
+    // pax gives the size; the header's own field says nothing.
+    member(
+        &mut tar,
+        "",
+        "PaxHeaders.0/huge.iso",
+        b'x',
+        b"13 size=2000\n",
+    );
+    member(&mut tar, "", "huge.iso", b'0', &data);
+    let header = tar.len() - 2048 - 512;
+    tar[header + 124..header + 136].fill(0);
+    member(&mut tar, "", "after.txt", b'0', b"hi");
+    tar.extend_from_slice(&[0; 1024]);
+    let lines = listed(&tar);
+    assert!(lines[0].contains("3 members"), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .filter(|line| line.contains("iso"))
+            .all(|line| line.contains("2.0 KiB")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|line| line.ends_with("after.txt")),
+        "{lines:?}"
+    );
+}

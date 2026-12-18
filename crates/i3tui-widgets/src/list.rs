@@ -191,21 +191,40 @@ impl ListModel {
     }
 
     /// Each shown column (its place in the headings) and its width, as
-    /// many as fit `width`.
+    /// many as fit `width`: from the first, or from as far left as still
+    /// shows the cursor's column whole.
     #[must_use]
     pub fn fitted(&self, width: usize) -> Vec<(usize, usize)> {
+        let widths: Vec<(usize, usize)> = self
+            .columns
+            .iter()
+            .map(|&column| {
+                let wide = self
+                    .rows
+                    .iter()
+                    .filter_map(|row| row.cells.get(column))
+                    .map(|cell| cell.width())
+                    .chain([self.headings[column].width() + 2])
+                    .max()
+                    .unwrap_or(0)
+                    .min(WIDEST);
+                (column, wide)
+            })
+            .collect();
+        let on = self.column.min(widths.len().saturating_sub(1));
+        let span = |from: usize| -> usize {
+            widths[from..=on]
+                .iter()
+                .map(|(_, wide)| wide)
+                .sum::<usize>()
+                + GAP * (on - from)
+        };
+        let start = (0..=on)
+            .find(|from| widths.is_empty() || span(*from) <= width)
+            .unwrap_or(on);
         let mut fitted = Vec::new();
         let mut used = 0;
-        for &column in &self.columns {
-            let wide = self
-                .rows
-                .iter()
-                .filter_map(|row| row.cells.get(column))
-                .map(|cell| cell.width())
-                .chain([self.headings[column].width() + 2])
-                .max()
-                .unwrap_or(0)
-                .min(WIDEST);
+        for &(column, wide) in widths.iter().skip(start) {
             let gap = if fitted.is_empty() { 0 } else { GAP };
             if used + gap + wide > width && !fitted.is_empty() {
                 // The room left, when there is enough of it: the column

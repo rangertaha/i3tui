@@ -2373,6 +2373,7 @@ impl<A: App> Manager<A> {
             // typed in from then on all the same.
             if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
                 self.clicked_into(id, false);
+                self.after();
             }
             return;
         }

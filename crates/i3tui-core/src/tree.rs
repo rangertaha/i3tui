@@ -1575,7 +1575,7 @@ impl Tree {
     /// a stack (a tree an older build stored, a shape grafted) holds its
     /// children in a new container of that layout and goes back to the
     /// split it had, as i3's `con_set_layout` on a workspace does.
-    fn split_root(&mut self, root: NodeId) {
+    pub(crate) fn split_root(&mut self, root: NodeId) {
         let Some(con) = self.container(root) else {
             return;
         };

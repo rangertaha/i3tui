@@ -798,6 +798,30 @@ mod gestures {
     }
 
     #[test]
+    fn a_click_the_program_takes_is_a_step_as_any_click_is() {
+        let (mut m, seen) = prog_manager();
+        press(&mut m, "Return Return");
+        assert_eq!(now(m.tree()), "h[1 2*]");
+        let _ = m.command("mode \"default\"");
+        assert_ne!(m.mode(), "input");
+        let _ = terminal(&mut m, 80, 24);
+        let effects = m.update(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 60,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(kinds(&seen).len(), 1, "the program's press");
+        assert_eq!(m.mode(), "input");
+        assert!(
+            effects
+                .iter()
+                .any(|effect| matches!(effect, i3tui_tiles::Effect::Save)),
+            "saved as after any other click"
+        );
+    }
+
+    #[test]
     fn a_focusing_click_hands_the_program_no_lone_release() {
         let (mut m, seen) = prog_manager();
         press(&mut m, "Return Return");
@@ -1491,4 +1515,75 @@ fn a_tab_labelled_with_a_control_character_leaves_the_tabs_after_it_where_drawn(
         u16::try_from(y).unwrap_or(0),
     );
     assert_eq!(now(m.tree()), "h[t[1 2*]]", "the tab drawn there: {line}");
+}
+
+#[test]
+fn a_workspace_named_with_lam_alef_is_clicked_where_drawn() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    assert!(m.command("rename workspace to \"\u{644}\u{627}\"").is_ok());
+    press(&mut m, "$mod+2 $mod+Return");
+    let shown = crate::support::screen(&mut m, 80, 24);
+    let bar = shown.lines().next().unwrap_or_default();
+    let chip = " 1:\u{644}\u{627} ";
+    let Some(at) = bar.find(chip) else {
+        panic!("the name drawn: {bar}");
+    };
+    // The chip's last cell: lam and alef are a cell each on the screen.
+    let end = bar[..at].chars().count() + chip.chars().count() - 1;
+    click(&mut m, u16::try_from(end).unwrap_or(0), 0);
+    assert_eq!(m.tree().current(), 1, "the chip drawn there: {bar}");
+}
+
+#[test]
+fn a_tab_labelled_with_lam_alef_is_clicked_where_drawn() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+w $mod+h");
+    assert!(m.command("label \"\u{644}\u{627}\"").is_ok());
+    let shown = crate::support::screen(&mut m, 80, 24);
+    let label = " \u{644}\u{627} ";
+    let Some(line) = shown.lines().find(|line| line.contains(label)) else {
+        panic!("the label drawn: {shown}");
+    };
+    let y = shown.lines().position(|row| row == line).unwrap_or(0);
+    let Some(at) = line.find(label) else {
+        unreachable!()
+    };
+    let end = line[..at].chars().count() + label.chars().count() - 1;
+    press(&mut m, "$mod+l");
+    assert_eq!(now(m.tree()), "h[t[1 2*]]");
+    click(
+        &mut m,
+        u16::try_from(end).unwrap_or(0),
+        u16::try_from(y).unwrap_or(0),
+    );
+    assert_eq!(now(m.tree()), "h[t[1* 2]]", "the tab drawn there: {line}");
+}
+
+#[test]
+fn exploded_a_click_on_a_pane_inside_a_group_focuses_the_pane() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+v $mod+Return");
+    assert_eq!(now(m.tree()), "h[1 v[2 3*]]");
+    assert!(m.command("explode").is_ok());
+    let shown = crate::support::screen(&mut m, 80, 24);
+    let rows: Vec<&str> = shown.lines().collect();
+    // Pane 2, the top one of the group on the right: in from its corner.
+    let Some((y, line)) = rows
+        .iter()
+        .enumerate()
+        .find(|(_, row)| row.contains("Table 2"))
+    else {
+        panic!("pane 2 drawn: {shown}");
+    };
+    let Some(byte) = line.find("Table 2") else {
+        unreachable!()
+    };
+    let x = line[..byte].chars().count() + 2;
+    click(
+        &mut m,
+        u16::try_from(x).unwrap_or(0),
+        u16::try_from(y + 2).unwrap_or(0),
+    );
+    assert_eq!(now(m.tree()), "h[1 v[2* 3]]", "{shown}");
 }
