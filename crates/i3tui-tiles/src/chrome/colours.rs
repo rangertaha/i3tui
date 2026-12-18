@@ -309,6 +309,9 @@ impl Colours {
             ]);
             crate::text::put_line(buf, row.x, row.y, &line, row.width);
             if on && let Some((input, why)) = &self.editing {
+                // The row's swatch, hex and contrast go: the typing alone.
+                let room = usize::from(row.width);
+                crate::text::put(buf, row.x, row.y, " ".repeat(room), room, theme.plain());
                 let hint = why
                     .as_deref()
                     .unwrap_or("#rrggbb or transparent · Enter sets · Esc");

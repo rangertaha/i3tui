@@ -1259,3 +1259,19 @@ fn a_colour_kept_over_a_transparent_role_shows() {
         ratatui::style::Color::Rgb(0xff, 0, 0)
     );
 }
+
+#[test]
+fn the_colour_being_typed_shows_alone_on_its_row() {
+    let mut m = manager();
+    press(
+        &mut m,
+        "$mod+Return Space s comma Tab Return BackSpace BackSpace",
+    );
+    let shown = screen(&mut m, 160, 30);
+    let row = crate::support::some(
+        shown.lines().find(|line| line.contains(" focused: ")),
+        "the row being edited",
+    );
+    let typed = crate::support::some(row.split(" focused: ").nth(1), "what is typed");
+    assert_eq!(typed.trim_end_matches([' ', '│']), "#39ff", "{row}");
+}
