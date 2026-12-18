@@ -8,24 +8,22 @@ At 100 columns (md), the inspector open on the right:
 
 ```text
  Filter [ level>=warn service=api      ]  [ERROR 12] [WARN 48] [INFO] [DEBUG]   ▶ live  ⏸ pause     
-────────────────────────────────────────────────────────────────────────────────────────────────────
-┏━ Log  api.log  48,211 lines ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Inspector ──────────────────────┐
-┃   11:02:13.481 WARN  api   slow query 812ms  /users          ┃│ root/LogView         0.21 ms     │
-┃   11:02:13.902 ERROR api   db timeout after 5s  /orders      ┃│   render  12/s                   │
-┃   11:02:14.011 WARN  api   retrying (2/3)                    ┃│   rows drawn 13                  │
-┃   11:02:14.377 ERROR api   db timeout after 5s  /orders      ┃│ root/Filter          0.02 ms     │
-┃   11:02:15.120 WARN  auth  token near expiry  uid=41         ┃│ root/Badges          0.01 ms     │
-┃ ▶ 11:02:15.664 ERROR api   502 from payments                 ┃│                                  │
-┃   11:02:16.002 WARN  api   slow query 640ms  /users          ┃│ frame p50 0.31 ms                │
-┃                                                              ┃│ frame p99 0.88 ms                │
-┃ … live, 120 lines/s, drawing only what fits                  ┃│ key→frame p99 2.1 ms             │
-┃                                                              ┃│                                  │
-┃                                                              ┃│ flashing: LogView                │
-┃                                                              ┃│                                  │
-┃                                                              ┃│                                  │
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────┘
-────────────────────────────────────────────────────────────────────────────────────────────────────
- ▸ 3 new errors from payments                                                         [show] [x]    
+┌─ Log  api.log  48,211 lines ─────────────────────────────────┐┌─ Inspector ──────────────────────┐
+│   11:02:13.481 WARN  api   slow query 812ms  /users          ││ root/LogView         0.21 ms     │
+│   11:02:13.902 ERROR api   db timeout after 5s  /orders      ││   render  12/s                   │
+│   11:02:14.011 WARN  api   retrying (2/3)                    ││   rows drawn 13                  │
+│   11:02:14.377 ERROR api   db timeout after 5s  /orders      ││ root/Filter          0.02 ms     │
+│   11:02:15.120 WARN  auth  token near expiry  uid=41         ││ root/Badges          0.01 ms     │
+│ ▶ 11:02:15.664 ERROR api   502 from payments                 ││                                  │
+│   11:02:16.002 WARN  api   slow query 640ms  /users          ││ frame p50 0.31 ms                │
+│                                                              ││ frame p99 0.88 ms                │
+│ … live, 120 lines/s, drawing only what fits                  ││ key→frame p99 2.1 ms             │
+│                                                              ││                                  │
+│                                                              ││ flashing: LogView                │
+│                                                              ││                                  │
+│                                                              ││                                  │
+└──────────────────────────────────────────────────────────────┘└──────────────────────────────────┘
+ ▸ 3 new errors from payments                                                          show   ✕     
 ```
 
 At 60 columns (sm), the inspector closes (press `i` to open it over the log as an Offcanvas) and the time is shortened:
@@ -33,19 +31,18 @@ At 60 columns (sm), the inspector closes (press `i` to open it over the log as a
 ```text
  Filter [ level>=warn         ]  ⚙                          
  [ERROR 12] [WARN 48] [INFO]      ▶ live                    
-────────────────────────────────────────────────────────────
-┏━ api.log ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃   13.902 ERROR db timeout after 5s                       ┃
-┃   14.011 WARN  retrying (2/3)                            ┃
-┃   14.377 ERROR db timeout after 5s                       ┃
-┃   15.120 WARN  token near expiry                         ┃
-┃ ▶ 15.664 ERROR 502 from payments                         ┃
-┃                                                          ┃
-┃                                                          ┃
-┃                                                          ┃
-┃                                                          ┃
-┃                                                          ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌─ api.log ────────────────────────────────────────────────┐
+│   13.902 ERROR db timeout after 5s                       │
+│   14.011 WARN  retrying (2/3)                            │
+│   14.377 ERROR db timeout after 5s                       │
+│   15.120 WARN  token near expiry                         │
+│ ▶ 15.664 ERROR 502 from payments                         │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
  i inspector   / find   Space pause   ? help                
 ```
 
@@ -53,19 +50,18 @@ At 40 columns (xs), counts shrink to short Badges:
 
 ```text
  [ level>=warn    ]  E12 W48  ⚙         
-────────────────────────────────────────
-┏━ api.log ━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃   ERROR db timeout                   ┃
-┃   WARN  retrying (2/3)               ┃
-┃   ERROR db timeout                   ┃
-┃ ▶ ERROR 502 from payments            ┃
-┃                                      ┃
-┃                                      ┃
-┃                                      ┃
-┃                                      ┃
-┃                                      ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- ▸ 3 new errors         [show]          
+┌─ api.log ────────────────────────────┐
+│   ERROR db timeout                   │
+│   WARN  retrying (2/3)               │
+│   ERROR db timeout                   │
+│ ▶ ERROR 502 from payments            │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+ ▸ 3 new errors          show           
 ```
 
 At lg and up a list of files and services sits on the left. At xl the inspector shows the container tree with its timings.
