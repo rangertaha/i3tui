@@ -306,14 +306,14 @@ impl Scroller {
         shift
     }
 
-    /// Whether row `i`, one of its children, may hold something Tab
-    /// stops at, see [`may_focus`]. `None` for a list's rows.
-    fn child_may_focus(&self, i: u64, sure: bool) -> Option<bool> {
+    /// Whether row `i`, one of its children, holds a focusable as built,
+    /// see [`holds_focusable`]. `None` for a list's rows.
+    fn child_focusable(&self, i: u64) -> Option<bool> {
         let Rows::Elements(rows) = &self.rows else {
             return None;
         };
         let (element, _) = rows.get(usize::try_from(i).ok()?)?;
-        Some(may_focus(element, sure))
+        Some(holds_focusable(element))
     }
 
     /// The element and segment of row `i`.
@@ -1041,10 +1041,9 @@ impl Tree {
     }
 }
 
-/// Whether `element` may hold something Tab stops at: `sure` only when
-/// a focusable is there as built, else also when a component or a
-/// shared container under it could render one.
-fn may_focus(element: &Element, sure: bool) -> bool {
+/// Whether `element` holds a focusable as built, not counting what a
+/// component or shared container under it renders.
+fn holds_focusable(element: &Element) -> bool {
     if element.attrs.hidden {
         return false;
     }
@@ -1052,10 +1051,9 @@ fn may_focus(element: &Element, sure: bool) -> bool {
         return true;
     }
     match &element.kind {
-        ElementKind::Component { .. } | ElementKind::Mount(_) => !sure,
-        ElementKind::Leaf(_) => false,
+        ElementKind::Component { .. } | ElementKind::Mount(_) | ElementKind::Leaf(_) => false,
         ElementKind::Container { children, .. } | ElementKind::Fragment(children) => {
-            children.iter().any(|child| may_focus(child, sure))
+            children.iter().any(holds_focusable)
         }
     }
 }
@@ -1360,18 +1358,16 @@ impl Kernel {
             let looked = tried.is_some_and(|t| t.mounts >= MAX_LOOKS);
             let found = if let Some(focusable) = focusable {
                 untried(rows, ranges, forward, Some(&*focusable))
-            } else if scroll.list().is_none() {
-                // A plain container's rows are there to look at. Rows a
-                // component could fill take a look each, so a few, rows
-                // with a focusable as built always count.
-                let hint = |row: u64| scroll.child_may_focus(row, looked).unwrap_or(true);
-                untried(rows, ranges, forward, Some(&hint))
-            } else if looked {
-                // Without a hint each look renders a window, so a few is
-                // all one press gets.
-                None
-            } else {
+            } else if !looked {
                 untried(rows, ranges, forward, None)
+            } else if scroll.list().is_none() {
+                // Without a hint each look renders a window, so a few is
+                // all one press gets. A plain container's rows are there
+                // to read, and one with a focusable as built still counts.
+                let sure = |row: u64| scroll.child_focusable(row).unwrap_or(false);
+                untried(rows, ranges, forward, Some(&sure))
+            } else {
+                None
             };
             if let Some(row) = found {
                 best = Some((distance, scroller, row));
