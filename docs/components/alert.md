@@ -8,7 +8,7 @@ A one-line message that you can dismiss. One word at the start is in the variant
 
 ```text
 ┃ SAVED  Settings written to ~/.config/app/app.toml.                 ✕
-┃ ERROR  db.local:5432 didn't answer in 5 s.              [ Retry ]  ✕
+┃ ERROR  db.local:5432 didn't answer in 5 s.                Retry    ✕
 ```
 
 ```rust

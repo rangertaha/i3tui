@@ -7,9 +7,9 @@
 ![Buttons drawn in the i3tui theme](../img/components/buttons.svg)
 
 ```text
-[ Save ]  [ Cancel ]  ‹ Delete ›
+ Save    Cancel    Delete
 
-[ Day │ Week │▌Month ]
+ Day   Week   Month
 ```
 
 ```rust
@@ -38,7 +38,31 @@ Every variant takes its colour from the theme's palette. Each one also has a gly
 | `Variant::Light` | none | a quiet surface on a dark theme |
 | `Variant::Dark` | none | a strong surface on a light theme |
 
-With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
+A button is its label on a block of colour, with no brackets. Primary is Tron cyan, Secondary a dark shade, and the others take their variant's colour. An outline button is its label in the colour, with no block.
+
+![buttons variants](../img/components/buttons-variants.svg)
+
+<!-- svg: buttons-variants -->
+```text
+ Primary   Secondary   Success   Danger   Warning   Info
+
+ Primary   Secondary   Success   Danger   Warning   Info
+```
+
+The second row is the same buttons with `.outline(true)`.
+
+A button has four states. Focused is drawn reversed, light on the colour's place, so you always see where `Tab` is. Disabled is muted on the shade. Loading shows a spinner in place of the label.
+
+![buttons states](../img/components/buttons-states.svg)
+
+<!-- svg: buttons-states -->
+```text
+ Normal    Focused    Disabled    ⠋ Loading
+```
+
+In a ButtonGroup the buttons sit one column apart, and the selected one is filled. The rest are the dark shade.
+
+With `NO_COLOR` set there are no colours to lean on, so every button gets `[ ]` around its label, the focused one is reversed, and the glyph stays.
 
 ## Options
 
@@ -46,7 +70,7 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 |---|---|---|---|
 | `Button::new(s)` | `impl Into<String>` |  | its label |
 | `.variant(v)` | `Variant` | `Secondary` | colour |
-| `.outline(b)` | `bool` | `false` | `‹ ›` ends instead of `[ ]`, coloured text, no fill |
+| `.outline(b)` | `bool` | `false` | coloured text, no block behind it |
 | `.disabled(b)` | `bool` | `false` | drawn muted and skipped by `Tab` |
 | `.loading(b)` | `bool` | `false` | a spinner in place of the label, and no presses |
 | `ButtonGroup::new(labels)` | `impl IntoIterator<Item = &str>` |  | the buttons |

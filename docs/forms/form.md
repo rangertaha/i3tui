@@ -17,7 +17,7 @@ Fields together, with their labels lined up, `Tab` between them, validation, and
 │ Region    eu-west-1                      ▾   │
 │ [x] Back up every night                      │
 │                                              │
-│                       [ Cancel ]  [ Create ] │
+│                         Cancel      Create   │
 └──────────────────────────────────────────────┘
 ```
 

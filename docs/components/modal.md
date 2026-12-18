@@ -12,7 +12,7 @@ A dialog over the screen that asks something and waits for an answer.
         │ They'll go to the trash. You can get    │
         │ them back from there.                   │
         │                                         │
-        │                  [ Cancel ]  [ Delete ] │
+        │                    Cancel      Delete   │
         └─────────────────────────────────────────┘
 ```
 
