@@ -63,6 +63,10 @@ pub(crate) struct Settings {
     /// The context channel being picked: the row on (0 none, then each
     /// channel as the host gave them).
     picking: Option<usize>,
+    /// The first row in view of the node's rows, and of the channels:
+    /// kept while the row on is in sight.
+    top: usize,
+    picking_top: usize,
 }
 
 impl Settings {
@@ -86,6 +90,8 @@ impl Settings {
             drawn: None,
             only_label: false,
             picking: None,
+            top: 0,
+            picking_top: 0,
         })
     }
 
@@ -240,8 +246,8 @@ impl Settings {
                     .map(|look| Row::new(format!("● {}", look.name), look.id.clone())),
             )
             .collect();
-        list::draw(&rows, Some(on), inner, theme, buf);
-        let top = (on + 1).saturating_sub(usize::from(inner.height));
+        let top = list::draw(&rows, Some(on), self.picking_top, inner, theme, buf);
+        self.picking_top = top;
         // Each channel's dot in its colour.
         for (at, look) in channels.iter().enumerate().skip(top.saturating_sub(1)) {
             let Some(row) = (at + 1).checked_sub(top) else {
@@ -355,6 +361,7 @@ impl<A: App> Overlay<A> for Settings {
                     .and_then(|id| manager.channels().iter().position(|look| look.id == id))
                     .map_or(0, |at| at + 1);
                 self.picking = Some(at);
+                self.picking_top = 0;
             }
             (Key::Enter | Key::Space, Some(Setting::Numbers), Target::Pane(pane)) => {
                 if manager.tree().focused() == Some(pane) {
@@ -419,11 +426,11 @@ impl<A: App> Overlay<A> for Settings {
         let rows = self.rows(manager);
         let title = format!("Settings · [Node]  Colours · {of} — Tab · j/k · Enter · Esc");
         let inner = list::frame(&title, area, theme, buf);
-        list::draw(&rows, Some(self.on), inner, theme, buf);
-        let top = (self.on + 1).saturating_sub(usize::from(inner.height));
+        let top = list::draw(&rows, Some(self.on), self.top, inner, theme, buf);
+        self.top = top;
         self.drawn = Some((area, Some(inner), top));
         let input = self.editing.as_ref()?;
-        let at = u16::try_from(self.on)
+        let at = u16::try_from(self.on.saturating_sub(top))
             .unwrap_or(0)
             .min(inner.height.saturating_sub(1));
         let row = Rect::new(inner.x, inner.y + at, inner.width, 1);

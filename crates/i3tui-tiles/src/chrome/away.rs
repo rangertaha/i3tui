@@ -19,6 +19,8 @@ use crate::theme::Theme;
 #[derive(Default)]
 pub(crate) struct Away {
     on: usize,
+    /// The first line in view, kept while `on` is in sight.
+    top: usize,
     /// Where its rows were last drawn: the card inside and its frame.
     drawn: Option<(ratatui::layout::Rect, ratatui::layout::Rect)>,
 }
@@ -79,9 +81,7 @@ impl<A: App> Overlay<A> for Away {
             return Flow::Close;
         }
         let lines = lines(manager);
-        // The list scrolls to keep the row on in sight, as drawn.
-        let top = (self.on + 1).saturating_sub(usize::from(inner.height));
-        let row = top + usize::from(at.y.saturating_sub(inner.y));
+        let row = self.top + usize::from(at.y.saturating_sub(inner.y));
         if inner.contains(at) && row < lines.len() {
             self.on = row;
             return self.key(Chord::plain(Key::Enter), manager);
@@ -112,9 +112,10 @@ impl<A: App> Overlay<A> for Away {
         let area = layout::overlay(screen.tiling, 48, height);
         let inner = list::frame("since you were away — Enter goes · Esc", area, theme, buf);
         self.drawn = Some((inner, area));
-        list::draw(
+        self.top = list::draw(
             &rows,
             (!lines.is_empty()).then_some(self.on),
+            self.top,
             inner,
             theme,
             buf,

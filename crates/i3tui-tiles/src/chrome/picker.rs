@@ -482,6 +482,7 @@ impl<A: App> Overlay<A> for Picker {
             .map(|(_, title, count)| format!("{title} {count}"))
             .collect();
         let look = Look {
+            top: self.listed.map_or(0, |listed| listed.start()),
             title: &title,
             rows: &rows,
             on: self.on,

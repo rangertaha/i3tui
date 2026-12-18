@@ -75,9 +75,18 @@ const fn tone_colour(tone: crate::component::Tone, theme: &Theme) -> Option<rata
     }
 }
 
-/// Draws `rows` in `area`, scrolled so the selected one (`on`) shows.
-pub(crate) fn draw(rows: &[Row], on: Option<usize>, area: Rect, theme: &Theme, buf: &mut Buffer) {
-    draw_chipped(rows, on, area, theme, buf, chip_width(rows));
+/// Draws `rows` in `area` from `top`, scrolled only as far as the
+/// selected one (`on`) needs to show; gives the first row drawn, the top
+/// to draw from next.
+pub(crate) fn draw(
+    rows: &[Row],
+    on: Option<usize>,
+    top: usize,
+    area: Rect,
+    theme: &Theme,
+    buf: &mut Buffer,
+) -> usize {
+    draw_chipped(rows, on, top, area, theme, buf, chip_width(rows))
 }
 
 /// How wide the widest chip of `rows` is: every chip is drawn as wide, so
@@ -91,13 +100,14 @@ pub(crate) fn chip_width(rows: &[Row]) -> usize {
 pub(crate) fn draw_chipped(
     rows: &[Row],
     on: Option<usize>,
+    top: usize,
     area: Rect,
     theme: &Theme,
     buf: &mut Buffer,
     chips: usize,
-) {
+) -> usize {
     let height = usize::from(area.height);
-    let top = on.map_or(0, |on| (on + 1).saturating_sub(height));
+    let top = on.map_or(0, |on| in_sight(top, on, rows.len(), height));
     for (line, (index, row)) in rows.iter().enumerate().skip(top).take(height).enumerate() {
         let selected = on == Some(index);
         let base = if selected {
@@ -167,20 +177,23 @@ pub(crate) fn draw_chipped(
         let note_x = area.x + area.width.saturating_sub(1 + cells(width(&note)));
         crate::text::put(buf, note_x, y, &note, inner, note_style);
     }
+    top
 }
 
 /// Draws `rows` in `area` as two columns, as a command line's menu
 /// shows them: each label, then its note where the widest label ends,
-/// so the notes read down one edge; scrolled so `on` shows.
+/// so the notes read down one edge; from `top`, scrolled only as far as
+/// `on` needs to show. Gives the first row drawn.
 pub(crate) fn draw_columns(
     rows: &[Row],
     on: Option<usize>,
+    top: usize,
     area: Rect,
     theme: &Theme,
     buf: &mut Buffer,
-) {
+) -> usize {
     let height = usize::from(area.height);
-    let top = on.map_or(0, |on| (on + 1).saturating_sub(height));
+    let top = on.map_or(0, |on| in_sight(top, on, rows.len(), height));
     let inner = usize::from(area.width.saturating_sub(2));
     let labels = rows.iter().map(|row| width(&row.label)).max().unwrap_or(0);
     let label_width = labels.min(inner);
@@ -224,6 +237,7 @@ pub(crate) fn draw_columns(
             );
         }
     }
+    top
 }
 
 /// Clears `area` and draws a bordered box titled `title` there; gives

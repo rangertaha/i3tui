@@ -37,6 +37,7 @@ mod mouse;
 mod moves;
 mod notices;
 mod operator;
+mod overlay_tops;
 mod pane_own;
 mod persist;
 mod places;

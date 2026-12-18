@@ -212,13 +212,18 @@ impl<A: App> Chooser<A> {
         // The rows in view, the selection kept in it.
         // As many as the box holds: on a short screen fewer than `shown`.
         let fits = usize::from(shown.min(inner.height)).max(1);
-        let first = self.on.saturating_sub(fits - 1);
+        let first = list::in_sight(
+            self.listed.map_or(0, |listed| listed.start()),
+            self.on,
+            rows.len(),
+            fits,
+        );
         let view: Vec<Row> = rows.into_iter().skip(first).take(fits).collect();
         // Nothing matches: said once, dim, not a row to pick.
         if count == 0 && !self.offers_add() {
             list::line(" nothing matches", inner, theme.dim(), buf);
         } else {
-            list::draw(&view, Some(self.on - first), inner, theme, buf);
+            list::draw(&view, Some(self.on - first), 0, inner, theme, buf);
         }
         self.listed = Some(Listed::new(area, inner, first, view.len(), Order::Down));
         // What is typed, in the cell itself.
@@ -410,6 +415,7 @@ impl<A: App> Overlay<A> for Chooser<A> {
             format!("{key} makes “{typed}”")
         });
         let look = Look {
+            top: self.listed.map_or(0, |listed| listed.start()),
             title: &title,
             rows: &rows,
             on: self.on,

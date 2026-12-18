@@ -43,6 +43,8 @@ pub(crate) struct Colours {
     changed: BTreeMap<Role, Option<Rgb>>,
     /// The role under the cursor.
     on: usize,
+    /// The first role in view, kept while the cursor's is in sight.
+    top: usize,
     /// The hex being typed, and why the last one did not read.
     editing: Option<(Input, Option<String>)>,
     /// Whether `Ctrl+s` kept the changes.
@@ -69,6 +71,7 @@ impl Colours {
             configured: manager.reset_theme(),
             changed: BTreeMap::new(),
             on: 0,
+            top: 0,
             editing: None,
             kept: false,
             nav: NavKeys::default(),
@@ -212,12 +215,13 @@ impl Colours {
     }
 
     /// Draws the tab in `area`; gives the cursor while a hex is typed.
-    pub(crate) fn draw(&self, area: Rect, theme: &Theme, buf: &mut Buffer) -> Option<Position> {
+    pub(crate) fn draw(&mut self, area: Rect, theme: &Theme, buf: &mut Buffer) -> Option<Position> {
         let draft = self.draft();
         let roles = Self::roles();
         let height = usize::from(area.height);
-        // The cursor's row kept in view.
-        let top = self.on.saturating_sub(height.saturating_sub(2));
+        // The cursor's row kept in view, under the head line.
+        let top = super::list::in_sight(self.top, self.on, roles.len(), height.saturating_sub(1));
+        self.top = top;
         let named = self
             .theme
             .map_or_else(String::new, |name| format!(" · theme {name}"));

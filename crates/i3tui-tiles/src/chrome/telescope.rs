@@ -49,6 +49,9 @@ pub(crate) struct Look<'a> {
     pub(crate) rows: &'a [Row],
     /// The row on.
     pub(crate) on: usize,
+    /// The first row in view when it was last drawn: kept while the row
+    /// on stays in sight.
+    pub(crate) top: usize,
     pub(crate) query: &'a Input,
     /// Shown in the prompt while nothing is typed.
     pub(crate) hint: &'a str,
@@ -87,6 +90,11 @@ impl Listed {
             drawn,
             order,
         }
+    }
+
+    /// The first row shown.
+    pub(crate) fn start(&self) -> usize {
+        self.start
     }
 
     /// How many rows fit: a page.
@@ -278,7 +286,7 @@ fn draw_rows(
         return Some((0, 0));
     }
     let height = usize::from(inner.height).max(1);
-    let start = (look.on + 1).saturating_sub(height);
+    let start = list::in_sight(look.top, look.on, look.rows.len(), height);
     let chips = list::chip_width(look.rows);
     for (index, row) in look.rows.iter().enumerate().skip(start).take(height) {
         let shown = crate::text::cells(index - start);
@@ -291,6 +299,7 @@ fn draw_rows(
         list::draw_chipped(
             std::slice::from_ref(row),
             selected.then_some(0),
+            0,
             line,
             theme,
             buf,
