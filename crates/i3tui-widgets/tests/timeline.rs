@@ -48,3 +48,28 @@ fn a_span_card_and_a_later_card_in_its_lane_never_overlap() {
         }
     }
 }
+
+#[test]
+fn a_new_zone_keeps_the_cursor_on_a_card() {
+    // Two moments on two UTC days, the cursor on the second; two hours
+    // east they are one local day, one card.
+    let mut timeline = Timeline::new();
+    timeline.set_sources(vec![source(
+        "events",
+        &["what"],
+        vec![
+            Entry::at("a", 10 * DAY + 23 * HOUR, cells(&["Late"])),
+            Entry::at("b", 11 * DAY + HOUR, cells(&["Early"])),
+        ],
+    )]);
+    assert!(timeline.next_card(true));
+    assert_eq!(timeline.selected().map(|e| e.key.as_str()), Some("b"));
+    timeline.set_offset(2 * HOUR);
+    assert_eq!(timeline.cards().len(), 1);
+    assert!(
+        timeline.selected().is_some(),
+        "the cursor on card {} of {}",
+        timeline.card(),
+        timeline.cards().len()
+    );
+}

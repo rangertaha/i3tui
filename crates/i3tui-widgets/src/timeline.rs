@@ -223,12 +223,39 @@ impl Timeline {
         }
     }
 
-    /// The zone's offset from UTC, in seconds.
+    /// The zone's offset from UTC, in seconds; the cursor kept on its
+    /// entry, which may now be in another card.
     pub fn set_offset(&mut self, offset: i64) {
         if self.offset != offset {
+            let kept = self.selected().map(|entry| entry.key.clone());
             self.offset = offset;
             self.cards = self.group();
+            self.keep(kept.as_deref());
         }
+    }
+
+    /// The card holding the entry `key`, and its row there.
+    fn holding(&self, key: &str) -> Option<(usize, usize)> {
+        self.cards.iter().enumerate().find_map(|(at, card)| {
+            card.entries
+                .iter()
+                .position(|entry| self.sources[card.source].entries[*entry].key == key)
+                .map(|row| (at, row))
+        })
+    }
+
+    /// The cursor put back on the entry `key` after the cards are made
+    /// again: on its card, on its row when it was inside one. Else held
+    /// to the last card.
+    fn keep(&mut self, key: Option<&str>) {
+        let found = key.and_then(|key| self.holding(key));
+        self.card = found
+            .map_or(self.card, |(card, _)| card)
+            .min(self.cards.len().saturating_sub(1));
+        self.row = self
+            .row
+            .map(|_| found.map_or(0, |(_, row)| row))
+            .filter(|row| *row < ROWS);
     }
 
     /// The range lit on the axis (Unix seconds), or none.
