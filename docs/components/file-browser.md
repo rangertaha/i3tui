@@ -962,7 +962,7 @@ Nothing opens in a new pane or window. `h`, `Backspace` or the mouse's back butt
 
 ## Events
 
-Everything you do in the browser emits an event: moving, opening, finding, running a command, changing a file. An action that's refused emits one too, so your app always hears about it.
+Everything you do in the browser emits an event: moving, opening, finding, running a command, changing a file. An action that's refused emits one too, so your app always hears about it. An event with nobody listening for it isn't built at all, so this costs nothing until you subscribe.
 
 Each event goes up through the browser's ancestors and then to the bus, like `FileOpen` above. Catch one kind with `.on::<FileDeleted>()`, or every kind with `.on::<FileEvent>()`, an enum with a variant per row below.
 

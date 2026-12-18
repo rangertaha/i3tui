@@ -34,6 +34,22 @@ Card::new().on::<RowOpened>(|e| { open.set(Some(e.0)); Handled::Yes }).child(tab
 
 Use a callback prop when only the parent cares, `emit` when some ancestor further up does, and the bus when it's for anyone.
 
+### Only when someone's listening
+
+An event nobody listens for costs nothing. The kernel keeps, for each event type, whether any ancestor has an `.on::<E>()` for it or anything on the bus subscribes to it, and updates that when handlers come and go. If nothing does, `emit` drops the event on the spot: it's never queued, never walked up the tree, never put on the bus.
+
+Building the event can cost something too, like a path or a list of the files that changed. Use `emit_with` and the event is only built when someone would get it:
+
+```rust
+cx.emit_with(|| FileDeleted { paths: picked.to_vec(), trashed: true });
+
+if cx.is_heard::<CursorMoved>() {
+    // work that only matters to a listener
+}
+```
+
+So a component can emit an event for everything it does, like the [File browser](../components/file-browser.md#events) does, and an app that listens to none of them pays for none of them. The check is one lookup by type, and it's done once per event, not per ancestor.
+
 ## Callback props
 
 A callback passed as a prop is a `Callback<T>`. There are two ways to make one.
