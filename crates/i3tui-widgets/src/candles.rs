@@ -271,7 +271,7 @@ impl CandleChart {
         let newest = len.saturating_sub(1);
         let at = self.cursor.unwrap_or(newest);
         match chord.key {
-            Key::Char('h') | Key::Left => self.cursor = Some(at.saturating_sub(1)),
+            Key::Char('h') | Key::Left => self.cursor = (len > 0).then(|| at.saturating_sub(1)),
             // Onto the newest: following it again.
             Key::Char('l') | Key::Right => self.cursor = (at + 1 < newest).then_some(at + 1),
             Key::Char('g') | Key::Home => self.cursor = (len > 0).then_some(0),
@@ -716,5 +716,21 @@ mod tests {
         assert_eq!(chart.apply(&json!({ "candles": candles })), Ok(()));
         assert_eq!(chart.candles().len(), MOST_CANDLES);
         assert_eq!(chart.candles().front().map(|c| c.time.as_str()), Some("5"));
+    }
+
+    /// `h` on an empty chart sets the crosshair on candle 0; candles coming
+    /// after keep it there, on the oldest, not following the newest.
+    #[test]
+    fn hunt_candles_h_on_an_empty_chart_does_not_pin_the_oldest() {
+        let mut chart = CandleChart::new(Theme::default());
+        chart.key(Chord::plain(Key::Char('h')));
+        let applied = chart
+            .apply(&json!({"candles": [["1", 1, 2, 0, 1], ["2", 1, 2, 0, 1], ["3", 1, 2, 0, 1]]}));
+        assert!(applied.is_ok(), "{applied:?}");
+        assert_eq!(
+            chart.shown().map(|c| c.time.as_str()),
+            Some("3"),
+            "following the newest"
+        );
     }
 }
