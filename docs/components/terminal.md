@@ -41,7 +41,7 @@ A terminal has three modes, like vim:
 | Command | `COMMAND` | the terminal: move through the screen and the scrollback, `:` for a command, `/` to search |
 | Visual | `VISUAL` | the terminal: what you move over is selected, `y` copies it |
 
-Every key you type in input mode goes to the program, so the terminal needs a way out: press the leader, `Ctrl+Space` by default, then `[`. You're in command mode, and a block cursor shows where you are in the scrollback. `i` or `Esc` goes back to input mode at the bottom. The program keeps running in every mode.
+Every key you type in input mode goes to the program, except `$mod` keys, so the terminal's way out is one of those: `$mod+Esc`. You're in command mode, and a block cursor shows where you are in the scrollback. `i` or `Esc` goes back to input mode at the bottom. The program keeps running in every mode.
 
 ![terminal command mode](../img/components/terminal-command-mode.svg)
 
@@ -59,7 +59,7 @@ Every key you type in input mode goes to the program, so the terminal needs a wa
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-In command mode, `v` starts visual mode where the cursor is, and `V` takes whole lines. Move and the selection follows. `y` copies it and goes back to command mode; `Esc` goes back without copying.
+From command mode, `v` starts visual mode where the cursor is, and `V` starts it taking whole lines. Move and the selection follows. `y` copies it and goes back to command mode; `Esc` goes back without copying.
 
 ![terminal visual](../img/components/terminal-visual.svg)
 
@@ -141,7 +141,7 @@ It takes no variant. Its colours are the program's, read through the theme's 16-
 | `.cwd(path)` | `impl Into<PathBuf>` | the app's | where it starts |
 | `.env(key, value)` | `&str`, `&str` | the app's | adds to its environment |
 | `.scrollback(n)` | `usize` | `10_000` | lines kept above the screen |
-| `.leader(k)` | `Key` | `Ctrl+Space` | the key that reaches the terminal instead of the program |
+| `.command_key(k)` | `Key` | `$mod+Esc` | the key that takes you from input mode to command mode |
 | `.commands(b)` | `bool` | `true` | the `:` command line in command mode |
 | `.clipboard(c)` | `Clipboard` | `WriteOnly` | whether the program may set the clipboard; it can never read it |
 | `.links(b)` | `bool` | `true` | links the program prints can be opened, after you confirm |
@@ -152,13 +152,12 @@ The program is told its new size each time the pane changes, the way a terminal 
 
 ## Keys
 
-In input mode keys go to the program, except after the leader:
+In input mode every key goes to the program, except `$mod` keys:
 
 | keys | does |
 |---|---|
-| leader `[` | command mode |
-| leader `]` | paste |
-| leader `c` | send the leader key itself to the program |
+| `$mod+Esc` | command mode |
+| other `$mod` keys | the tiling module's, as everywhere; `pass` sends the next one to the program instead ([commands](../reference/commands.md)) |
 
 In command mode:
 
@@ -166,7 +165,8 @@ In command mode:
 |---|---|
 | `h j k l`, `w b`, `0 $`, `g g`, `G` | move |
 | `Ctrl+u`, `Ctrl+d` | half a page up, down |
-| `v`, `V` | visual mode, by character or by line |
+| `v` | visual mode |
+| `V` | visual mode, by whole lines |
 | `/`, `n`, `N` | search, the next and last match |
 | `:` | a command |
 | `p` | paste into the program |
