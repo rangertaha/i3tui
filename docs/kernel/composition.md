@@ -99,7 +99,7 @@ ErrorBoundary::new(editor_with_preview)
     .fallback(|message| Text::new(format!("editor down: {message}")).into())
 ```
 
-Anything under it that fails shows the fallback in place of the whole group. It resets when its parent renders it again. The kernel never sets the panic hook, so whether a panic also prints is up to the host.
+Anything under it that fails shows the fallback in place of the whole group. It keeps showing it until its key changes, so give it a new key to try again. The kernel never sets the panic hook, so whether a panic also prints is up to the host.
 
 ## Reuse behaviour with hooks
 

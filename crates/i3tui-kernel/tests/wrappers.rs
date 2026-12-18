@@ -235,15 +235,43 @@ fn group_host(cx: &mut Cx, _: &()) -> Element {
     ])
 }
 
+/// [`group_host`], its boundary keyed by the state, so a new value is a
+/// new boundary.
+fn keyed_group_host(cx: &mut Cx, _: &()) -> Element {
+    let on = cx.use_state(|| 1u32);
+    FLAG.with(|f| f.set(Some(on)));
+    lines([
+        Element::from(
+            ErrorBoundary::new(lines([
+                Text::new("a").into(),
+                component(armed, on.get() == 1),
+            ]))
+            .fallback(|message| Text::new(format!("group: {message}")).into()),
+        )
+        .key(u64::from(on.get())),
+        Text::new("after").into(),
+    ])
+}
+
 #[test]
 fn an_error_boundary_fails_its_whole_group_with_the_fallback() {
     let mut t = TestApp::new(component(group_host, ())).size(20, 2);
     assert_eq!(t.screen(), "group: armed\nafter");
-    // New props reset it.
+    // Its parent rendering again doesn't reset it, its child would only
+    // fail again.
+    flag().set(0);
+    t.frame();
+    assert_eq!(t.screen(), "group: armed\nafter");
+}
+
+#[test]
+fn an_error_boundary_resets_when_its_key_changes() {
+    let mut t = TestApp::new(component(keyed_group_host, ())).size(20, 2);
+    assert_eq!(t.screen(), "group: armed\nafter");
     flag().set(0);
     t.frame();
     assert_eq!(t.screen(), "a\nafter");
-    assert!(t.mounted("root/group_host/Stack/ErrorBoundary/Stack/armed"));
+    assert!(t.mounted("root/keyed_group_host/Stack/ErrorBoundary#0/Stack/armed"));
 }
 
 #[test]

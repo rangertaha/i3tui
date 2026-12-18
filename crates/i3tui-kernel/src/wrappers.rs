@@ -72,8 +72,8 @@ pub(crate) struct Boundary {
 }
 
 /// Shows a fallback in place of its child when anything under it fails,
-/// so a group of containers fails together. It resets when its parent
-/// renders it again.
+/// so a group of containers fails together. It keeps showing it until
+/// its key changes, which mounts its child again.
 pub struct ErrorBoundary {
     child: Element,
     fallback: fn(&str) -> Element,

@@ -211,16 +211,19 @@ impl Tree {
                 if let Some(value) = provides {
                     self.provide(id, value);
                 }
-                // A boundary resets when its parent renders it again: its
-                // child mounts fresh in place of the fallback.
-                if let (Some(boundary), Some(fallback)) =
-                    (&mut self.node_mut(id).boundary, element.attrs.boundary)
-                {
-                    boundary.fallback = fallback;
-                    boundary.caught = None;
-                    boundary.showing = false;
+                // A boundary showing its fallback keeps it until its key
+                // changes, which mounts a new one. Its parent rendering
+                // again would only mount the child to fail again.
+                let showing = match (&mut self.node_mut(id).boundary, element.attrs.boundary) {
+                    (Some(boundary), Some(fallback)) => {
+                        boundary.fallback = fallback;
+                        boundary.showing
+                    }
+                    _ => false,
+                };
+                if !showing {
+                    self.reconcile(id, children);
                 }
-                self.reconcile(id, children);
                 element.attrs.layout.unwrap_or(layout)
             }
             ElementKind::Mount(_) => LayoutRef::stack(),
