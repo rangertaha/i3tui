@@ -666,3 +666,32 @@ PAGE_HINTS["editor-nano"] = [("nano", "bold " + TEXT, 0), ("notes.txt", "fg " + 
     ("@1-71", "chip " + TEXT, 1), ("^G", "chip " + TEXT, 8), ("^O", "chip " + TEXT, 8), ("^W", "chip " + TEXT, 8), ("^K", "chip " + TEXT, 8), ("^T", "chip " + TEXT, 8),
     ("^X", "chip " + TEXT, 9), ("^R", "chip " + TEXT, 9), ("^\\", "chip " + TEXT, 9), ("^U", "chip " + TEXT, 9), ("^J", "chip " + TEXT, 9)]
 PAGE_BOX_HINTS["editor-nano"] = [(0, FOCUSED)]
+# --- tron panels begin
+PAGE_HINTS = globals().get("PAGE_HINTS", {})
+PAGE_BAND_HINTS = globals().get("PAGE_BAND_HINTS", {})
+PAGE_FIELD_HINTS = globals().get("PAGE_FIELD_HINTS", {})
+PAGE_BOX_HINTS = globals().get("PAGE_BOX_HINTS", {})
+PAGE_PANEL_HINTS = globals().get("PAGE_PANEL_HINTS", {})
+DARK = "#33454d"
+SHADE = "#1c2b33"
+PAGE_HINTS['editor-command'] = [
+    ("@1-71", "fg " + MUTED, 1),
+    ("@1-71", "fg " + MUTED, 2),
+    ("@1-71", "fg " + MUTED, 3),
+    ("@1-71", "fg " + MUTED, 4),
+    ("@14-71", "fg " + MUTED, 5),
+    ("@14-71", "fg " + MUTED, 6),
+    ("@14-71", "fg " + MUTED, 7),
+    ("@1-71", "fg " + MUTED, 8),
+    ("@1-14", "bold " + GLOW, 5),
+    ("@2-3", "bold " + MATCH, 5),
+    ("@2-3", "bold " + MATCH, 6),
+    ("@2-3", "bold " + MATCH, 7),
+    ("@2-3", "fg " + MUTED, 9),
+    ("@5-6", "chip " + TRON, 9),
+    ("@61-70", "fg " + MUTED, 9),
+]
+PAGE_BAND_HINTS['editor-command'] = [9]
+PAGE_FIELD_HINTS['editor-command'] = [9]
+PAGE_BOX_HINTS['editor-command'] = [(0, FOCUSED)]
+PAGE_PANEL_HINTS['editor-command'] = [{'at': (5, 1, 8, 14), 'selected': [5]}]

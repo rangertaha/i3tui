@@ -261,3 +261,44 @@ PAGE_HINTS.update(GEN_HINTS)
 PAGE_BOX_HINTS = globals().get("PAGE_BOX_HINTS", {})
 PAGE_BOX_HINTS.update({'date-picker-xs': [(0, UNFOCUSED), (1, FOCUSED), (4, UNFOCUSED)], 'date-picker-sm': [(0, UNFOCUSED), (1, UNFOCUSED)], 'date-picker-md': [(0, UNFOCUSED), (1, UNFOCUSED), (1, UNFOCUSED)], 'date-picker-lg': [(0, UNFOCUSED), (1, UNFOCUSED), (1, UNFOCUSED), (1, UNFOCUSED)], 'date-picker-range': [(0, UNFOCUSED)], 'date-picker-months': [(0, UNFOCUSED)], 'date-picker-field': [(1, UNFOCUSED)], 'date-picker-with-form-sm': [(0, UNFOCUSED), (6, FOCUSED), (9, UNFOCUSED)], 'date-picker-with-table-md': [(0, UNFOCUSED), (1, UNFOCUSED)]})
 # --- generated end
+# --- tron panels begin
+PAGE_HINTS = globals().get("PAGE_HINTS", {})
+PAGE_BAND_HINTS = globals().get("PAGE_BAND_HINTS", {})
+PAGE_FIELD_HINTS = globals().get("PAGE_FIELD_HINTS", {})
+PAGE_BOX_HINTS = globals().get("PAGE_BOX_HINTS", {})
+PAGE_PANEL_HINTS = globals().get("PAGE_PANEL_HINTS", {})
+DARK = "#33454d"
+SHADE = "#1c2b33"
+PAGE_HINTS['date-picker-xs'] = [
+    ("@3-25", "chip " + BAR, 4),
+    ("@3-25", "fg " + TEXT, 4),
+    ("@4-6", "bold " + TRON, 4),
+    ("@22-24", "bold " + TRON, 4),
+    ("@6-22", "bold " + TEXT, 4),
+    ("@4-24", "fg " + MUTED, 5),
+    ("@13-15", "chip " + TRON, 8),
+]
+PAGE_BAND_HINTS['date-picker-xs'] = []
+PAGE_FIELD_HINTS['date-picker-xs'] = []
+PAGE_BOX_HINTS['date-picker-xs'] = [(0, UNFOCUSED), (1, FOCUSED)]
+PAGE_PANEL_HINTS['date-picker-xs'] = [{'at': (4, 2, 11, 26), 'selected': []}]
+PAGE_HINTS['date-picker-with-form-sm'] = [
+    ("Title", "fg " + DARK, 1),
+    ("@2-58", "fg " + DARK, 2),
+    ("@2-58", "fg " + DARK, 3),
+    ("@2-58", "fg " + DARK, 4),
+    ("Due", "fg " + MUTED, 5),
+    ("@3-25", "chip " + BAR, 9),
+    ("@3-25", "fg " + TEXT, 9),
+    ("@4-6", "bold " + TRON, 9),
+    ("@22-24", "bold " + TRON, 9),
+    ("@6-22", "bold " + TEXT, 9),
+    ("@4-24", "fg " + MUTED, 10),
+    ("@13-15", "chip " + TRON, 13),
+    ("Cancel", "fg " + DARK, 17),
+    ("Create", "fg " + DARK, 17),
+]
+PAGE_BAND_HINTS['date-picker-with-form-sm'] = []
+PAGE_FIELD_HINTS['date-picker-with-form-sm'] = []
+PAGE_BOX_HINTS['date-picker-with-form-sm'] = [(0, UNFOCUSED), (2, UNFOCUSED), (6, FOCUSED)]
+PAGE_PANEL_HINTS['date-picker-with-form-sm'] = [{'at': (9, 2, 16, 26), 'selected': []}]

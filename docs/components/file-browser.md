@@ -156,7 +156,7 @@ A visit adds to a folder's score, and the score counts for less as it ages: a vi
 - your own, from the config or a module
 - Rune scripts, from plugins
 
-As you type, a small shaded panel just above the bar lists the names of the commands that match, nothing more. It is only as wide as the longest name, so the body stays in view beside it. The best one shows as muted text after the cursor. `Tab` takes it, and `Tab` again goes to the next. Once the name is in, `Tab` completes its arguments: paths, flags, and the values a command says it takes.
+As you type, a small dark panel with a glowing edge just above the bar lists the names of the commands that match, nothing more. It is only as wide as the longest name, so the body stays in view beside it. The best one shows as muted text after the cursor. `Tab` takes it, and `Tab` again goes to the next. Once the name is in, `Tab` completes its arguments: paths, flags, and the values a command says it takes.
 
 ![file browser command](../img/components/file-browser-command.svg)
 
@@ -164,8 +164,8 @@ As you type, a small shaded panel just above the bar lists the names of the comm
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
 │ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KB                  │
-│▌▮ i3tui/     │   ▮ crates/    │ # i3tui                            │
-│ rename       │ ▌ ▮ docs/      │                                    │
+│ ▮ i3tui/     │   ▮ crates/    │ # i3tui                            │
+│ rename       │   ▮ docs/      │                                    │
 │ rename-all   │   ▮ Cargo.toml │ A microkernel for                  │
 │ render-docs  │   ▮ README.md  │ terminal UIs.                      │
 │ :  ren▁ame                                               Tab ⏎ Esc │

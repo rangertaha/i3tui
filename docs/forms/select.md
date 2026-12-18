@@ -37,21 +37,21 @@ Theme
 └──────────────────────────────┘
 ```
 
-Open it and the field turns into a search box: the darker field ground, the cursor, and how many options match out of how many there are. With nothing typed it lists them all, the chosen one marked.
+Open it and the field turns into a search box: the darker field ground, the cursor, and how many options match out of how many there are. With nothing typed it lists them all, the chosen one marked. The list is a dark panel with a thin glowing edge under the field, like a menu, and the marked option glows.
 
 ![select open](../img/components/select-open.svg)
 
 <!-- svg: select-open -->
 ```text
-Theme
+Theme                           
 ┌──────────────────────────────┐
 │ _                      5 / 5 │
-│▌i3tui                        │
-│ bootstrap-dark               │
-│ bootstrap-light              │
-│ amber                        │
-│ mono                         │
 └──────────────────────────────┘
+  i3tui                         
+  bootstrap-dark                
+  bootstrap-light               
+  amber                         
+  mono                          
 ```
 
 Type and the list keeps only what matches, best first, with the matched letters in orange, like the example above. The letters you type must come in order but not together, so `bl` finds `bootstrap-light`. A match at the start of the option comes first, then at the start of a word, then anywhere. Typing on a closed Select opens it and starts the search. `Enter` picks the marked option, `Esc` closes it and keeps what was chosen.
@@ -66,14 +66,14 @@ With `.multi(true)` each option has a check, `Return` or `Space` toggles it, and
 
 <!-- svg: select-multi -->
 ```text
-Regions
+Regions                         
 ┌──────────────────────────────┐
 │ _                   3 chosen │
-│ [x] eu-west-1                │
-│▌[x] eu-central-1             │
-│ [ ] us-east-2                │
-│ [x] ap-south-1               │
 └──────────────────────────────┘
+  [x] eu-west-1                 
+  [x] eu-central-1              
+  [ ] us-east-2                 
+  [x] ap-south-1                
 ```
 
 When nothing matches, the list says so and `Return` does nothing.
@@ -82,11 +82,11 @@ When nothing matches, the list says so and `Return` does nothing.
 
 <!-- svg: select-empty -->
 ```text
-Theme
+Theme                           
 ┌──────────────────────────────┐
 │ xyz_                   0 / 5 │
-│ No option matches.           │
 └──────────────────────────────┘
+  No option matches.            
 ```
 
 Near the bottom of the screen the list opens above the field. The best match stays next to the field, so your eye doesn't move.
@@ -95,10 +95,9 @@ Near the bottom of the screen the list opens above the field. The best match sta
 
 <!-- svg: select-above -->
 ```text
-Theme
+  bootstrap-light               
+  bootstrap-dark                
 ┌──────────────────────────────┐
-│ bootstrap-light              │
-│▌bootstrap-dark               │
 │ bo_                    2 / 5 │
 └──────────────────────────────┘
 ```
@@ -123,14 +122,13 @@ The list opens under the field, or over it when there's no room below. Below `Sm
 
 <!-- svg: select-xs -->
 ```text
-┌─ Theme ──────────────────────────┐
-│ _                          5 / 5 │
-│▌i3tui                            │
-│ bootstrap-dark                   │
-│ bootstrap-light                  │
-│ amber                            │
-│ mono                             │
-└──────────────────────────────────┘
+ Theme                              
+ _                          5 / 5   
+  i3tui                             
+  bootstrap-dark                    
+  bootstrap-light                   
+  amber                             
+  mono                              
 ```
 
 `Sm`, 60 columns: the list opens under the field, as wide as it.
@@ -142,9 +140,9 @@ The list opens under the field, or over it when there's no room below. Below `Sm
 Theme                                                       
 ┌──────────────────────────────────────────────────────────┐
 │ bo_                                                2 / 5 │
-│▌bootstrap-dark                                           │
-│ bootstrap-light                                          │
 └──────────────────────────────────────────────────────────┘
+  bootstrap-dark                                            
+  bootstrap-light                                           
 ```
 
 `Md`, 100 columns: the field stops at 40 columns instead of stretching, and the list matches it. Help text can sit to the right.
@@ -156,9 +154,9 @@ Theme
 Theme                                                                     Changes apply as you move.
 ┌──────────────────────────────────────┐                                                            
 │ bo_                            2 / 5 │                                                            
-│▌bootstrap-dark                       │                                                            
-│ bootstrap-light                      │                                                            
 └──────────────────────────────────────┘                                                            
+  bootstrap-dark                                                                                    
+  bootstrap-light                                                                                   
 ```
 
 `Lg`, 140 columns: the same, with nothing typed so every option shows.
@@ -170,12 +168,12 @@ Theme                                                                     Change
 Theme                                                                                                             Changes apply as you move.
 ┌──────────────────────────────────────┐                                                                                                    
 │ _                              5 / 5 │                                                                                                    
-│▌i3tui                                │                                                                                                    
-│ bootstrap-dark                       │                                                                                                    
-│ bootstrap-light                      │                                                                                                    
-│ amber                                │                                                                                                    
-│ mono                                 │                                                                                                    
 └──────────────────────────────────────┘                                                                                                    
+  i3tui                                                                                                                                     
+  bootstrap-dark                                                                                                                            
+  bootstrap-light                                                                                                                           
+  amber                                                                                                                                     
+  mono                                                                                                                                      
 ```
 
 ## With other components
@@ -187,20 +185,20 @@ A Select in a Modal, at `Md`. The Modal is 60 columns wide and the screen behind
 <!-- svg: select-with-modal-md -->
 ```text
  host              zone          state     uptime                                                   
-                    ┌─ Move server ────────────────────────────────────────────┐                    
- alpha-1           e│ Name                                                     │                    
- alpha-2           e│ ┌──────────────────────────────────────────────────────┐ │                    
- bravo-1           u│ │ db-primary                                           │ │                    
- bravo-2           u│ └──────────────────────────────────────────────────────┘ │                    
- charlie-1         a│ Region                                                   │                    
- charlie-2         a│ ┌──────────────────────────────────────────────────────┐ │                    
- alpha-1           e│ │ eu_                                            2 / 5 │ │                    
- alpha-2           e│ │▌eu-west-1                                            │ │                    
- bravo-1           u│ │ eu-central-1                                         │ │                    
- bravo-2           u│ └──────────────────────────────────────────────────────┘ │                    
- charlie-1         a│                                                          │                    
- charlie-2         a│                                          Cancel    Move  │                    
-                    └──────────────────────────────────────────────────────────┘                    
+                     Move server                                                                    
+ alpha-1           e Name                                                                           
+ alpha-2           e  ┌──────────────────────────────────────────────────────┐                      
+ bravo-1           u  │ db-primary                                           │                      
+ bravo-2           u  └──────────────────────────────────────────────────────┘                      
+ charlie-1         a Region                                                                         
+ charlie-2         a  ┌──────────────────────────────────────────────────────┐                      
+ alpha-1           e  │ eu_                                           2 / 5 │                       
+ alpha-2           e  └──────────────────────────────────────────────────────┘                      
+ bravo-1           u   eu-west-1                                                                    
+ bravo-2           u   eu-central-1                                                                 
+ charlie-1         a                                                                                
+ charlie-2         a                                           Cancel    Move                       
+                                                                                                    
 ```
 
 A Select as the rows-per-page control under a Table and a Pagination, in a Card, at `Sm`.

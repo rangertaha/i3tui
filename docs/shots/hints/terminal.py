@@ -196,3 +196,35 @@ PAGE_HINTS['terminal-with-toast-sm'] = [
 PAGE_BAND_HINTS['terminal-with-toast-sm'] = [0]
 PAGE_BOX_HINTS['terminal-with-toast-sm'] = []
 
+# --- tron panels begin
+PAGE_HINTS = globals().get("PAGE_HINTS", {})
+PAGE_BAND_HINTS = globals().get("PAGE_BAND_HINTS", {})
+PAGE_FIELD_HINTS = globals().get("PAGE_FIELD_HINTS", {})
+PAGE_BOX_HINTS = globals().get("PAGE_BOX_HINTS", {})
+PAGE_PANEL_HINTS = globals().get("PAGE_PANEL_HINTS", {})
+DARK = "#33454d"
+SHADE = "#1c2b33"
+PAGE_HINTS['terminal-command'] = [
+    (" COMMAND ", "chip " + MODE, 0),
+    ("zsh", "bold " + TEXT, 0),
+    ("~/projects/i3tui", "fg " + MUTED, 0),
+    ("@1-71", "fg " + MUTED, 1),
+    ("@1-71", "fg " + MUTED, 2),
+    ("@1-71", "fg " + MUTED, 3),
+    ("@1-71", "fg " + MUTED, 4),
+    ("@1-71", "fg " + MUTED, 5),
+    ("@14-71", "fg " + MUTED, 6),
+    ("@14-71", "fg " + MUTED, 7),
+    ("@1-14", "bold " + GLOW, 6),
+    ("cl", "bold " + MATCH, 6),
+    ("cl", "bold " + MATCH, 7),
+    (" : ", "fg " + MUTED, 8),
+    ("ear", "fg " + MUTED, 8),
+    ("_", "chip " + TRON, 8),
+    ("_", "fg " + TRON, 8),
+    ("Tab ⏎ Esc", "fg " + MUTED, 8),
+]
+PAGE_BAND_HINTS['terminal-command'] = [8]
+PAGE_FIELD_HINTS['terminal-command'] = [8]
+PAGE_BOX_HINTS['terminal-command'] = [(0, FOCUSED)]
+PAGE_PANEL_HINTS['terminal-command'] = [{'at': (6, 1, 8, 14), 'selected': [6]}]
