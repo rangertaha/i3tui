@@ -262,7 +262,8 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 | `PageDown`, `PageUp` | a page down, up |
 | `l`, `Return` | open it, or into it |
 | `h` | close it, or up to its parent |
-| `z Shift+m` | close every node |
+| `za`, `zo`, `zc` | toggle, open, close the node you're on |
+| `zR`, `zM` | open every node, close every node |
 | `r` | read its children again |
 | `/`, `n`, `N` | search nodes, opening folds to show a match; the next and last match |
 | `:` | the command line, this component's commands first |

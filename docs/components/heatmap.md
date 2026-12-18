@@ -134,6 +134,8 @@ It shows as many weeks as fit, the newest at the right, and scrolls sideways for
 | `/` | go to a date, `2026-11-13` or `last friday` |
 | `:` | the command line |
 
+`h j k l` always move the way they point on the screen. A column is a week, so `h` and `l` move a week and `j` and `k` a day, unlike the [Calendar](calendar.md), where a row is a week.
+
 ## Mouse
 
 Pointing at a square shows its day in the bar; a click picks it. The wheel scrolls through the weeks, up going back and down going on, and so does `Shift` with the wheel; a sideways wheel or a trackpad scrolls as it moves. Drag the scrollbar's thumb to go anywhere in the year, or click its track to jump there.

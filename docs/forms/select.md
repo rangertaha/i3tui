@@ -223,11 +223,15 @@ A Select as the rows-per-page control under a Table and a Pagination, in a Card,
 
 | keys | does |
 |---|---|
-| `Return`, `Space` | open it; choose |
-| `j`, `k`, arrows | the option below, above |
-| type | open it if it's closed, and filter the options |
+| `Enter`, `Space` | open it, when it's closed |
+| type a letter | open it, when it's closed, and filter the options |
+| arrows, `Ctrl+n`, `Ctrl+p` | the option below, above, while it's open |
+| any other key | filter text while it's open, `j`, `k`, `Space`, `:` and `/` included |
+| `Enter` | choose, while it's open |
 | `Backspace` | take back a letter; with none left, show all |
 | `Esc` | close it, nothing changed |
+
+Closed, `j` and `k` don't open it.
 
 ## Events
 

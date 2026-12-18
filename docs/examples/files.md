@@ -99,7 +99,7 @@ fn files(cx: &mut Cx, start: &PathBuf) -> Element {
     let confirm = cx.use_state(|| None::<PathBuf>);
     // Listing runs on tokio; the column shows a Placeholder until it lands.
     let dir = cx.use_feed(DirListing::of(cwd.get()));
-    let toasts = cx.use_bus::<Toast>();
+    let toasts = cx.use_bus();
 
     let current = List::new(dir.entries())
         .selected(cursor.get())

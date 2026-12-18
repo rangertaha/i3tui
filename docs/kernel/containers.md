@@ -90,9 +90,13 @@ Grab it with the left button and drag. Where it can go is decided by its parent:
 - **Onto another container** that accepts it, `.drop_target(|what| ...)`, it moves there. A target that accepts glows while you're over it; one that doesn't stays as it is, and letting go there puts it back.
 - **With the tiling module**, a pane moves to another place in the layout, the same as `move left` and friends.
 
-The keyboard can do the same: `$mod+Shift` with `h`, `j`, `k` or `l` moves the focused draggable component one place among its siblings, and `Esc` during a drag puts it back where it started.
+The keyboard can do the same: `$mod+Shift` with `h`, `j`, `k` or `l` moves the innermost draggable thing one place, and `Esc` during a drag puts it back where it started. Innermost means the one nearest focus: a Kanban card moves before the Modal it's in, and a Modal moves before the tiled pane.
 
-Things that float, like a Modal, a Toast or an Offcanvas panel, are the exception: they're draggable by default, because you often need to see what's under them, and `.draggable(false)` turns it off ([Floating](../layout/floating.md#moving)).
+A few are draggable by default, and `.draggable(false)` turns it off:
+
+- Modal, Toast, Offcanvas and Popover, because they float and you often need to see what's under them ([Floating](../layout/floating.md#moving))
+- the Notification centre, which floats too
+- Kanban cards, since moving them is what a board is for
 
 A move emits `Dragged { from, to, index }` up the tree and to the bus, and a drop a target refused emits `ActionDenied`, only when something listens. Your app keeps the new order in its state: the kernel shows the move, your state says it's final, so a list your app sorts can still refuse a reorder.
 

@@ -382,6 +382,8 @@ A [Toast](toast.md) can announce an event. Here a reminder sits over the agenda 
 | `n`, `N` | the next and last match |
 | `:` | the command line: `calendar goto 2026-12-25`, `calendar week`, `calendar today` |
 
+`h j k l` always move the way they point on the screen. In the month a row is a week, so `h` and `l` move a day and `j` and `k` a week. In the week view `j` and `k` move through the hours, and in the agenda through the list.
+
 ## Mouse
 
 A click on a day picks it, and a click on an event opens it. The wheel scrolls: in the month, a week at a time; in the week, the hours. With `Shift`, or a sideways wheel or trackpad, it goes a month, or a week in the week view. Click `<<` and `>>` for the month before and after, and the view's chip to change view.

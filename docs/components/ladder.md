@@ -56,7 +56,8 @@ The ladder doesn't send anything itself. It says what you asked for, as `OrderRe
 It follows the same rules as the table's order actions ([Trading from the keyboard, safely](table.md#trading-from-the-keyboard-safely)):
 
 - Orders only go out once you arm it with `$mod+a`. Before that, a click or a key shows `DISARMED  $mod+a arms it` in the bar and sends nothing.
-- It disarms itself after a while with no orders, or when it loses the focus.
+- It disarms itself after a while with no orders, or when focus leaves its group.
+- Arming is shared by the components linked on one channel, so arming the ladder arms the ticket and the table beside it. `ArmedChanged` is one event type for all of them.
 - An order over the desk's size or value limit asks again, in a panel, before it goes. The panel opens on Cancel, so `Enter` alone never sends it.
 - A hard limit refuses the order, with an `OrderDenied` event that says why.
 
@@ -382,7 +383,7 @@ A click on the bid side of a price buys there, on the ask side sells there. A cl
 
 ## Events
 
-Events go up the tree and to the bus, and only get built when something listens ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)).
+Events go up the tree and to the bus, and only get built when something listens ([Events](../kernel/events-and-focus.md#only-when-something-listens)).
 
 | event | carries | when |
 |---|---|---|
@@ -392,7 +393,7 @@ Events go up the tree and to the bus, and only get built when something listens 
 | `OrderCancelRequested` | `id`, `price` | `x` or a double click on your order |
 | `OrderModifyRequested` | `id`, `price` | you dragged your order to another price |
 | `OrderDenied` | `reason` | a hard limit, or the ladder wasn't armed |
-| `ArmedChanged` | `armed` | `$mod+a`, the timeout, or the focus left |
+| `ArmedChanged` | `armed` | `$mod+a`, the timeout, or the focus left the group; the same event type as the [Order ticket](order-ticket.md)'s |
 | `FollowChanged` | `following` | it stopped following, or began again |
 
 ## Accessibility

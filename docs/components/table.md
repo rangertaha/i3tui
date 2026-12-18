@@ -246,7 +246,7 @@ However fast it comes, a stream never slows the screen:
 
 ### Out
 
-Three things stream out, each only while something listens ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)):
+Three things stream out, each only while something listens ([Events](../kernel/events-and-focus.md#only-when-something-listens)):
 
 - **Events**: what the person does. A row picked, an action run with its form's values, a toggle, a sort, columns moved, a key the table doesn't use. They go up the tree and to the bus as the table's events below, and `.events_to(writer)` writes them as JSON lines too.
 - **Changes**: the table's rows as they change, after the source's changes are applied, as the same `Change`s that came in. `table.changes()` is a stream of them, so one table can feed another, a file, or a socket, and a viewer joining late gets a snapshot first.
@@ -414,7 +414,7 @@ Rules are written in the config, Rune or Rust, in the same rule language everywh
 
 ### Trading from the keyboard, safely
 
-A table that can send orders starts safe. Its order actions only work once you arm it with `$mod+a`. `ARMED` shows on its border in the danger colour, and it disarms itself after a while with no orders, or when it loses the focus. An order over the desk's size or value limit asks again before it goes. Quantities can be edited in place, with the same validation as a form. Order rows use the colour code for their state: working in `Info`, filled in `Muted`, rejected in `Alert`.
+A table that can send orders starts safe. Its order actions only work once you arm it with `$mod+a`. `ARMED` shows on its border in the danger colour, and it disarms itself after a while with no orders, or when focus leaves its group. Arming is shared by the components linked on one channel, so a ladder and a ticket on the table's channel arm and disarm with it. An order over the desk's size or value limit asks again before it goes. Quantities can be edited in place, with the same validation as a form. Order rows use the colour code for their state: working in `Info`, filled in `Muted`, rejected in `Alert`.
 
 ![table armed](../img/components/table-armed.svg)
 
@@ -645,7 +645,7 @@ Click a heading to sort by it, a row to move to it, a double click to pick it. R
 
 ## Events
 
-Every action emits an event, a refused one too, and only when someone is listening ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)).
+Every action emits an event, a refused one too, and only when someone is listening ([Events](../kernel/events-and-focus.md#only-when-something-listens)).
 
 | event | carries | when |
 |---|---|---|

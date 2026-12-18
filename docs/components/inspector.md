@@ -234,8 +234,8 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | `PageDown`, `PageUp` | a page down, up |
 | `l`, `Return` | open it |
 | `h` | close it, or up to its parent |
-| `z Shift+r` | open everything |
-| `z Shift+m` | close everything |
+| `za`, `zo`, `zc` | toggle, open, close the node you're on |
+| `zR`, `zM` | open everything, close everything |
 | `y` | copy its value as JSON |
 | `Shift+y` | copy its path |
 | `/`, `n`, `N` | search keys and values; the next and last match |

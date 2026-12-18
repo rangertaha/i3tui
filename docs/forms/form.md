@@ -241,14 +241,14 @@ Beside a Table at `Lg`. Pick a row and its form opens in a Card next to it. The 
 
 | keys | does |
 |---|---|
-| `Tab`, `Down` | the next field |
-| `Shift+Tab`, `Up` | the field before |
-| `Return` | the next field; on a button, press it |
+| `Tab` | the next field |
+| `Shift+Tab` | the field before |
+| `Return` | the next field; on the last one, submit; on a button, press it |
 | `Ctrl+s` | submit it |
 | `Esc` | cancel it |
 | `:` | the command line, this component's commands first |
 
-Inside a field, the field's own keys apply first.
+Inside a field, the field's own keys apply first, and the arrows belong to the field. `Esc` closes the innermost open thing, like a Select's list, before it cancels the form. See [Where a key goes](../kernel/events-and-focus.md#where-a-key-goes).
 
 ## Events
 

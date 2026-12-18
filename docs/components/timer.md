@@ -194,6 +194,7 @@ The digits are drawn as large as the area allows, and the caption shortens first
 | `+`, `-` | a minute more, a minute less; with `Shift`, ten seconds |
 | `l` | a lap, counting up |
 | `/` | search the laps |
+| `n`, `N` | the next match, the last one |
 | `:` | the command line: `timer pause`, `timer add 5m`, `timer cancel` |
 | `$mod+Ctrl+u` | stop a full-screen timer early, its line not run |
 

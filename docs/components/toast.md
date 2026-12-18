@@ -41,7 +41,7 @@ A toast is one line with one coloured word. The word says what kind it is, so it
 <!-- svg: toast-variants -->
 ```text
                                               
-  NOTE  Press Ctrl+x to dismiss               
+  NOTE  Press $mod+x to dismiss               
                                               
                                               
   NOTE  Synced 2 minutes ago                  
@@ -227,7 +227,7 @@ A toast floats above everything, a Modal too. At `Lg`, the modal and the screen 
 
 | keys | does |
 |---|---|
-| `Ctrl+x` | dismiss the newest toast |
+| `$mod+x` | dismiss the newest toast; it's an app binding, so it works wherever focus is |
 | `:` | the command line, this component's commands first |
 
 A toast never takes focus, so your typing goes where it was going.

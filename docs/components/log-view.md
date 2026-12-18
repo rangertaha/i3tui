@@ -293,6 +293,7 @@ Below `Sm` the time column drops and long lines are cut with `…` rather than w
 | `f` | follow the end, or not |
 | `e`, `w`, `i`, `d`, `t` | that level shown, or not |
 | `/` | keep the lines holding a text |
+| `n`, `N` | the next match, the last one |
 | `Esc` | every line, no filter |
 | `:` | the command line, this component's commands first |
 
