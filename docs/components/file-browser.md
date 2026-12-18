@@ -13,7 +13,6 @@ Browse folders five ways: a navigator of Miller columns, columns of names, a det
 │ ▮ imux/      │ ▌ ▮ docs/      │                                    │
 │ ▮ exfil/     │   ▮ Cargo.toml │ A microkernel for                  │
 │              │   ▮ README.md  │ terminal UIs.                      │
-├────────────────────────────────────────────────────────────────────┤
 │ NAVIGATOR  ~/projects/i3tui                             hjkl ⏎ / v │
 │ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘
@@ -45,7 +44,6 @@ A file browser has four parts, top to bottom:
 │                                      │
 │                                      │
 │                                      │
-├──────────────────────────────────────┤
 │ NAVIGATOR  ~/projects/i3tui          │
 │ / cra_                               │
 └──────────────────────────────────────┘
@@ -103,7 +101,6 @@ Names run down the first column, then on into the next. They aren't rows: only t
 │ ▮ context.rs     ▮ focus.rs       ▮ persist.rs     ▮ testing_c….rs │
 │ ▮ cx.rs          ▮ height_in….rs  ▮ reconcile….rs  ▮ tree.rs       │
 │ ▮ draw.rs        ▮ hooks.rs       ▮ sample.rs      ▮ virtual_l….rs │
-├────────────────────────────────────────────────────────────────────┤
 │ COLUMNS  ~/projects/i3tui/crates/i3tui-kernel/src       hjkl ⏎ / v │
 │ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘
@@ -123,7 +120,6 @@ Names run down the first column, then on into the next. They aren't rows: only t
 │ ▮ Cargo.lock     41.2 KB   2026-12-17 11:40  -rw-r--r--            │
 │ ▮ Cargo.toml      1.9 KB   2026-12-17 11:40  -rw-r--r--            │
 │ ▮ README.md       2.1 KB   2026-12-17 12:05  -rw-------            │
-├────────────────────────────────────────────────────────────────────┤
 │ LIST  ~/projects/i3tui                                hjkl ⏎ / v s │
 │ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘
@@ -147,7 +143,6 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 │ │ │ ▌ ▮ index.md                                                   │
 │ │ │   ▮ conf.py                                                    │
 │ │   ▮ Cargo.toml                                                   │
-├────────────────────────────────────────────────────────────────────┤
 │ TREE  ~/projects/i3tui                                hjkl ⏎ / v ␣ │
 │ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘
@@ -165,7 +160,6 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 │ │        │  ┃        ┃  │        │  │ 1.9 KB │  │ 2.1 KB │         │
 │ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘         │
 │   crates/     docs/       examples/   Cargo.toml  README.md        │
-├────────────────────────────────────────────────────────────────────┤
 │ FOLDER  ~/projects/i3tui                                hjkl ⏎ / v │
 │ ›                                                                  │
 └────────────────────────────────────────────────────────────────────┘

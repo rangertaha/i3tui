@@ -46,12 +46,12 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
-    "file-browser": [(" NAVIGATOR ", "chip " + FOCUSED, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8)],
-    "file-browser-columns": [(" COLUMNS ", "chip " + FOCUSED, 8), ("hjkl ⏎ / v", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9), ("persist.rs", "chip " + TEXT, 4)],
-    "file-browser-list": [(" LIST ", "chip " + FOCUSED, 9), ("hjkl ⏎ / v s", "fg " + MUTED, 9), ("›", "fg " + MUTED, 10)],
-    "file-browser-tree": [(" TREE ", "chip " + FOCUSED, 9), ("hjkl ⏎ / v", "fg " + MUTED, 9), ("›", "fg " + MUTED, 10)],
-    "file-browser-folder": [(" FOLDER ", "chip " + FOCUSED, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8)],
-    "file-browser-narrow": [(" NAVIGATOR ", "chip " + FOCUSED, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
+    "file-browser": [(" NAVIGATOR ", "chip " + FOCUSED, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
+    "file-browser-columns": [(" COLUMNS ", "chip " + FOCUSED, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8), ("persist.rs", "chip " + TEXT, 4)],
+    "file-browser-list": [(" LIST ", "chip " + FOCUSED, 8), ("hjkl ⏎ / v s", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
+    "file-browser-tree": [(" TREE ", "chip " + FOCUSED, 8), ("hjkl ⏎ / v", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
+    "file-browser-folder": [(" FOLDER ", "chip " + FOCUSED, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
+    "file-browser-narrow": [(" NAVIGATOR ", "chip " + FOCUSED, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5), ("›", "fg " + MUTED, 6)],
     "alert": [("┃ SAVED", "bold " + OK, 0), ("┃ ERROR", "bold " + DANGER, 1),
               ("[ Retry ]", "chip " + DANGER, 1), ("✕", "fg " + MUTED, 0), ("✕", "fg " + MUTED, 1)],
     "badge": [(" 3 ", "chip " + DANGER, None), ("passing", "fg " + OK, None),
