@@ -119,7 +119,7 @@ Picking a price with `Enter` sends it out as an FDC3 context on the ladder's cha
 {"type": "i3tui.price", "instrument": {"type": "fdc3.instrument", "id": {"ticker": "AAPL"}}, "price": 189.20}
 ```
 
-A click that buys or sells can raise an intent as well, with `.intent("fdc3.Trade")`, carrying the order. The ladder follows contexts coming in on its channel too: an `fdc3.instrument` switches the symbol, and an `i3tui.price` moves the cursor to that price.
+A click that buys or sells can raise an intent as well, with `.intent("Trade")`, carrying the order. The ladder follows contexts coming in on its channel too: an `fdc3.instrument` switches the symbol, and an `i3tui.price` moves the cursor to that price.
 
 ## Streaming in and out
 
@@ -164,6 +164,8 @@ It takes no variant. Bids and asks use the table's `Buy` and `Sell` tones and yo
 | `.orders_to(w)` | `impl AsyncWrite` | none | requests as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
 | `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 

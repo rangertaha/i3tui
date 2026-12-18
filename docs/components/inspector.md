@@ -50,6 +50,8 @@ A long string, opened with `Return`, wraps under its key:
 | `.title(s)` | `impl Into<String>` | none | the root's name |
 | `.open_depth(n)` | `usize` | `1` | levels open at first |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Long strings are cut with `…` at the edge. Open one with `Return` to read it whole. The tree is drawn the same at every size, and what you see beside it changes:
@@ -246,6 +248,10 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | callback | gets | when |
 |---|---|---|
 | `on_copy` | `String` | a value or path was copied |
+
+## FDC3
+
+On an FDC3 channel, the inspector shows the newest context that arrives, so it's a quick way to see what's going round ([FDC3](../fdc3/index.md)). It only listens: it sends nothing and raises no intents. `.channel(c)` picks the channel; it's the app's by default.
 
 ## Accessibility
 

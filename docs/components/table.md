@@ -32,8 +32,8 @@ Table::new(vec![
     ])
     .source(quotes)                       // rows by key, live
     .title("Quotes")
-    .action('b', Action::new("Buy").form(buy_form()).intent("fdc3.Trade"))
-    .action('w', Action::new("Chart").intent("fdc3.ViewChart"))
+    .action('b', Action::new("Buy").form(buy_form()).intent("Trade"))
+    .action('c', Action::new("Chart").intent("ViewChart"))
 ```
 
 ## Parts
@@ -504,6 +504,9 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.sorted_by(col, order)` | `(usize, Order)` | none | the starting sort |
 | `.action(key, a)` | `char`, `Action` | none | an action on a row; any key but `j`, `k`, `a`, `m` |
 | `Action::toggle(name)` / `Action::cycle(name, states)` |  |  | an action with an on and off state, or several states, per row |
+| `Action::toggle(..).state(f)` | `Fn(&T) -> bool` | off | reads the toggle's state for each row from your data |
+| `Action::toggle(..).on_toggle(f)` | `Fn(&Row, bool)` | none | called with the row and its new state when it flips |
+| `Action::new(..).intent(name)` | `&str` | none | raises this FDC3 intent with the row's context, like `ViewChart`, or the app intent `Trade` |
 | `.menu(b)` / `.actions(b)` / `.bar(b)` | `bool` | `true` | leave out the menu, the actions or the bar |
 | `.headings(h)` | `Headings` | `WhenFocused` | `WhenFocused`, `Always` or `Never` |
 | `.colours(c)` | `Colours` | `GreenUp` | `GreenUp`, `RedUp` or `BlueOrange` |
@@ -516,9 +519,14 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.audit(w)` | `impl AsyncWrite` | none | every action and its outcome, with the row, timestamped |
 | `.heading_case(c)` | `Case` | `Upper` | `Upper`, or `AsGiven` to keep the column names as you wrote them |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
+| `.channel(c)` | `Channel` | the app's | the FDC3 channel rows go out and come in on |
+| `.broadcast(b)` | `Broadcast` | `OnPick` | send the row on pick, on every select, or never |
+| `.context(f)` | `Fn(&T) -> Context` | none | the context a row goes out as; without one, rows aren't sent |
 | `Column::number(name)` | `&str` |  | right-aligned, sorted as numbers, its min, max and mean in the menu |
 | `Column::trend(b)`, `sign(b)`, `tone(t)` | | | the colour code, above |
 | `Column::priority(n)` | `u8` | `1` | which columns go first when it's narrow: the highest number goes first |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 

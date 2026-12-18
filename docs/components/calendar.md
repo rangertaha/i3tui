@@ -42,7 +42,7 @@ Calendar::month()
 
 - **The bar**: a shaded band across the top with `<<` and `>>` for the month before and after, the month, and the view's name in a chip, `MONTH`, `WEEK` or `AGENDA`.
 - **The weekdays**: a second shaded band with `Sun` to `Sat`, in muted bold.
-- **Days**: a number each. The days of other months are muted. Today is an orange block, and the selected day is a white block, with nothing drawn around either.
+- **Days**: a number each. The days of other months are muted. Today is an orange block, and the selected day is a white block, with nothing drawn around either. When today is the selected day, the bottom bar also says `TODAY`.
 - **Events**: under each day, a letter for the kind on a block of the kind's colour, then the title. A day with more events than fit shows the first and `+2 more`.
 - **The bottom bar**: a shaded band with the selected day and how many events it has, then, from `Md`, what the letters mean and the keys.
 
@@ -162,7 +162,7 @@ An all-day event has a `date` and no times. A calendar holds only what's near th
 
 ## Context
 
-Picking a day also sends it as an FDC3 context on the calendar's channel, so a table, a chart or a heatmap on the same channel can show that day ([FDC3](../fdc3/index.md)). A day is the standard `fdc3.timeRange`, from its start to its end in the calendar's time zone, the same as the [Heatmap](heatmap.md) sends:
+Picking a day sends it as an FDC3 context on the calendar's channel, so a table, a chart or a heatmap on the same channel can show that day ([FDC3](../fdc3/index.md)). A day is the standard `fdc3.timeRange`, from its start to its end in the calendar's time zone, the same as the [Heatmap](heatmap.md) sends:
 
 ```json
 {"type": "fdc3.timeRange", "startTime": "2026-12-22T00:00:00Z", "endTime": "2026-12-23T00:00:00Z"}
@@ -223,6 +223,8 @@ The views are `Month`, `Week` and `Agenda`, one at a time. `.variant(v)` doesn't
 | `.context(f)` | `Fn(Date, &[Event]) -> Context` | `fdc3.timeRange` | the context a day goes out as |
 | `.draggable(b)` | `bool` | `false` | can be moved when it floats; moving is `$mod+Shift+hjkl` |
 | `.expose(name)` | `&str` | none | lets programs outside the app read what's picked and add events through the control socket |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
@@ -392,17 +394,17 @@ A click on a day picks it, and a click on an event opens it. The wheel scrolls: 
 
 | event | carries | when |
 |---|---|---|
-| `CalendarDaySelected` | `date`, `events` | the cursor moved to a day; the latest one a frame |
-| `CalendarDayPicked` | `date`, `events` | `Enter` or a click |
+| `DaySelected` | `date`, `count`, `from` | the cursor moved to a day; the latest one a frame |
+| `DayPicked` | `date`, `count`, `from` | `Enter` or a click |
 | `EventSelected` | `id` | the cursor moved to an event |
 | `EventOpened` | `id` | an event was opened |
 | `CalendarRangeChanged` | `view`, `from`, `to` | the view or the days shown changed; the source uses it to load |
 
-Like every component's events, they go up the tree and to the bus, and they're only built when something listens.
+`DaySelected` and `DayPicked` are the same types the [Heatmap](heatmap.md) sends, with `count` the day's events, so one handler hears both and `from` says which sent it. Like every component's events, they go up the tree and to the bus, and they're only built when something listens.
 
 ## Accessibility
 
-Every event has its kind in words in the agenda, the week's bar and the detail, and a month's day lists its events as text for a screen reader, `Friday 18 December, 3 events: Standup at 9:30, Ship v1.0.0 at 14:00, Retro at 16:00`. Today isn't only orange: its day is read as today, and in the agenda it carries `TODAY`. The selected day is a white block and is also in the bar as words. With `NO_COLOR` the blocks are reversed and the letters stay.
+Every event has its kind in words in the agenda, the week's bar and the detail, and a month's day lists its events as text for a screen reader, `Friday 18 December, 3 events: Standup at 9:30, Ship v1.0.0 at 14:00, Retro at 16:00`. Today isn't only orange: its day is read as today, in the agenda it carries `TODAY`, and when it's the selected day the bottom bar says `TODAY` too. The selected day is a white block and is also in the bar as words. With `NO_COLOR` the blocks are reversed and the letters stay.
 
 ## Made from
 

@@ -56,7 +56,10 @@ Each series takes the theme's `series.1` to `series.5` colours in order, or a va
 | `.kind(k)` | `ChartKind` | `Line` | `Line` or `Bars` |
 | `.window(d)` | `Duration` | all | how much time is shown |
 | `.y_range(lo, hi)` | `(f64, f64)` | from data | a fixed scale |
+| `.y_label(s)` | `impl Into<String>` | none | the name of the y axis |
 | `.legend(b)` | `bool` | `true` | the series and their last values |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
@@ -270,6 +273,10 @@ Below `Sm` the axes' labels drop, the title and the times under the axis, and th
 | callback | gets | when |
 |---|---|---|
 | `on_cursor` | `Option<(Time, f64)>` | the cursor moved |
+
+## FDC3
+
+A click on a point with a context sends it out on the chart's FDC3 channel ([FDC3](../fdc3/index.md)). Built with `.follow("fdc3.instrument", load)`, the chart also shows whatever instrument arrives on the channel, calling `load` for its series. `.channel(c)` picks the channel; it's the app's by default. A chart raises no intents.
 
 ## Accessibility
 

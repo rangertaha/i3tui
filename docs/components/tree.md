@@ -56,6 +56,8 @@ Here each node also carries a word after its name, so the status reads without t
 | `.label(f)` | `Fn(&T) -> String` |  | a node's text |
 | `.guides(b)` | `bool` | `true` | the `│` lines |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Tree is the same at every width. The rows keep their guides and their folders, and the bar with the keys comes in at `Md`. What changes is what happens when the rows get wider than the box.
@@ -274,6 +276,10 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 |---|---|---|
 | `on_select` | `&T` | the cursor moved |
 | `on_activate` | `&T` | a leaf was opened |
+
+## FDC3
+
+`Enter` on a node with a context sends it out on the tree's FDC3 channel, so a table, a log view or another app on the same channel can show it ([FDC3](../fdc3/index.md)). A context arriving on the channel expands the tree down to the node with the same context and selects it. A node action with an `.intent(...)` raises that intent with the node's context. `.channel(c)` picks the channel; it's the app's by default.
 
 ## Accessibility
 

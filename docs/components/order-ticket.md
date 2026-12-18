@@ -27,7 +27,7 @@ A small, fast order form: symbol, side, quantity, price type, price and time in 
 OrderTicket::new("AAPL")
     .quote(quotes)                           // live bid, ask and last
     .limits(Limits::new().max_qty(10_000).max_value(1_000_000))
-    .intent("fdc3.Trade")
+    .intent("Trade")
     .on::<OrderSubmitted>(move |o| { orders.send(o.clone()); Handled::No })
 ```
 
@@ -167,7 +167,7 @@ Like the table's order actions ([Trading from the keyboard, safely](table.md#tra
 Submitting goes out three ways, each only when something wants it:
 
 - **An event**: `OrderSubmitted`, up the tree and to the bus, for your app's code.
-- **An FDC3 intent**: with `.intent("fdc3.Trade")`, the order is raised as that intent with an order context, and whoever handles it takes it from there ([FDC3](../fdc3/index.md)).
+- **An FDC3 intent**: with `.intent("Trade")`, the order is raised as that intent, an app intent of i3tui's own rather than a standard FDC3 one, with an order context, and whoever handles it takes it from there ([FDC3](../fdc3/index.md)).
 - **A line of JSON**: `.orders_to(writer)` writes it to a file, a socket or a program's stdin.
 
 ```json
@@ -213,6 +213,8 @@ It takes no variant. The submit button follows the side, Success for Buy and Dan
 | `.orders_to(w)` | `impl AsyncWrite` | none | submitted orders as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
 | `.expose(name)` | `&str` | none | lets programs outside the app fill it and read its events |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
