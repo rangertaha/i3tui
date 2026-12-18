@@ -127,3 +127,42 @@ fn shifted_letters_in_the_menu_are_not_their_lower_case_keys() {
     table.key(Chord::plain(Key::Char('m')).shifted());
     assert!(table.has_popup(), "Q or M closed the menu");
 }
+
+#[test]
+fn the_actions_list_scrolls_to_the_one_on_and_a_click_runs_the_one_shown() {
+    let keys = ['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'l', 'n'];
+    let actions: Vec<_> = keys
+        .iter()
+        .map(|key| json!({"key": key.to_string(), "name": format!("Act{key}")}))
+        .collect();
+    let mut table = Table::new(Theme::default());
+    assert_eq!(
+        table.apply(
+            &json!({"schema": {"columns": [{"key": "t"}], "actions": actions}}),
+            "09:00:00"
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        table.apply(&json!({"rows": [{"key": "r", "t": "x"}]}), "09:00:00"),
+        Ok(())
+    );
+    table.key(Chord::plain(Key::Char('j')));
+    table.key(Chord::plain(Key::Char('a')));
+    // Down to the last action, more than the popup has rows for.
+    for _ in 1..keys.len() {
+        table.key(Chord::plain(Key::Char('j')));
+    }
+    let lines = screen(&mut table, 40, 8);
+    let spot = at(&lines, "n - Actn");
+    table.click(spot);
+    let ran: Vec<char> = table
+        .take_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Action { action, .. } => Some(action),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ran, ['n'], "the action clicked");
+}

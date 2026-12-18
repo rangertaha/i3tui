@@ -360,13 +360,19 @@ impl Table {
             .unwrap_or(u16::MAX)
             .saturating_add(2);
         let (outer, inside) = float(area, width, height, "Actions", theme, buf);
-        for (at, line) in lines.iter().enumerate().take(usize::from(inside.height)) {
+        let skip = on.saturating_sub(usize::from(inside.height).saturating_sub(1));
+        for (at, line) in lines
+            .iter()
+            .enumerate()
+            .skip(skip)
+            .take(usize::from(inside.height))
+        {
             let style = if at == on {
                 theme.selected_row()
             } else {
                 theme.plain()
             };
-            let y = inside.y + u16::try_from(at).unwrap_or(0);
+            let y = inside.y + u16::try_from(at - skip).unwrap_or(0);
             buf.set_stringn(
                 inside.x,
                 y,
@@ -377,6 +383,7 @@ impl Table {
         }
         self.drawn.popup = Some(outer);
         self.drawn.popup_rows = Some(inside);
+        self.drawn.popup_skip = skip;
     }
 
     fn draw_menu(&mut self, area: Rect, tab: Tab, on: usize, buf: &mut Buffer) {
