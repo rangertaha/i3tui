@@ -445,6 +445,47 @@ impl fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
+/// Why i3's config line starting `word` is read and not used here, if it
+/// is one of i3's for what a terminal has no use for.
+fn i3_unused(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "floating_modifier" | "tiling_drag" => {
+            "a pane is moved with the keys, or its top line dragged"
+        }
+        "focus_follows_mouse" => "a pane takes the focus on a click",
+        "mouse_warping" => "a terminal has no pointer to move",
+        "hide_edge_borders" | "default_border" | "default_floating_border" | "smart_borders" => {
+            "a pane's lines are set with lines, focus_border and focus_lines"
+        }
+        "gaps" | "smart_gaps" => "panes share their lines, with no gap between",
+        "focus_on_window_activation" | "popup_during_fullscreen" | "force_display_urgency_hint" => {
+            "no program's window asks for the focus here"
+        }
+        "include" => "include reads files only as a config file is read",
+        _ => return None,
+    })
+}
+
+/// Why a key bound to `command`, one of i3's with nothing like it here,
+/// is read and binds nothing.
+fn i3_command_unused(command: &[&str]) -> Option<String> {
+    let what = match command {
+        ["reload"] => "reload",
+        ["restart"] => "restart",
+        ["scratchpad", "show"] => "scratchpad show",
+        ["move", "scratchpad"] | ["move", "container" | "window", "to", "scratchpad"] => {
+            "move scratchpad"
+        }
+        _ => return None,
+    };
+    let why = match what {
+        "reload" => "the app reads its config again itself",
+        "restart" => "the app is started again by you",
+        _ => "there is no scratchpad",
+    };
+    Some(format!("{what} is i3's and not bound: {why}"))
+}
+
 /// `cells` read as a minimum (`min_width`, `min_height` named `which`):
 /// 1 to 500.
 fn min_cells(which: &str, cells: &str) -> Result<u16, String> {
@@ -2496,6 +2537,40 @@ impl Config {
                 self.ignore(format!("{word} is read and not used"));
                 Ok(Block::Top)
             }
+            (Block::Top, [word, _, ..]) if i3_unused(word).is_some() => {
+                let why = i3_unused(word).unwrap_or_default();
+                self.ignore(format!("{word} is read and not used: {why}"));
+                Ok(Block::Top)
+            }
+            (
+                Block::Bar,
+                [
+                    word @ ("status_command"
+                    | "i3bar_command"
+                    | "tray_output"
+                    | "tray_padding"
+                    | "separator_symbol"
+                    | "workspace_buttons"
+                    | "workspace_min_width"
+                    | "strip_workspace_numbers"
+                    | "strip_workspace_name"
+                    | "binding_mode_indicator"
+                    | "hidden_state"
+                    | "modifier"
+                    | "mode"
+                    | "id"
+                    | "output"
+                    | "font"
+                    | "padding"),
+                    _,
+                    ..,
+                ],
+            ) => {
+                self.ignore(format!(
+                    "{word} is i3bar's and not used: the app sets the bar's text"
+                ));
+                Ok(Block::Bar)
+            }
             (block @ (Block::Top | Block::Mode(_)), ["bindcode", _, ..]) => {
                 self.ignore(
                     "bindcode is read and not used: a terminal sends no key codes".to_owned(),
@@ -2547,11 +2622,38 @@ impl Config {
 
     fn bind(&mut self, mode: &str, chord: &str, src: &str, command: &[&str]) -> Result<(), String> {
         // i3's `--release`: a terminal sends no key's release, so it binds
-        // the press.
-        let (chord, command) = match (chord, command) {
-            ("--release", [chord, command @ ..]) => (*chord, command),
-            _ => (chord, command),
-        };
+        // the press. `--whole-window`, `--border` and `--exclude-titlebar`
+        // say where a mouse button is pressed: a key has no where.
+        let (mut chord, mut command) = (chord, command);
+        while let (
+            "--release" | "--whole-window" | "--border" | "--exclude-titlebar",
+            [next, rest @ ..],
+        ) = (chord, command)
+        {
+            (chord, command) = (*next, rest);
+        }
+        // A key no terminal sends, or a command of i3's with nothing like
+        // it here: the line is read, listed, and binds nothing.
+        let key = chord.rsplit('+').next().unwrap_or(chord);
+        if key.starts_with("XF86") {
+            self.ignore(format!(
+                "{key} is read and not used: a terminal sends no media keys"
+            ));
+            return Ok(());
+        }
+        if key
+            .strip_prefix("button")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        {
+            self.ignore(format!(
+                "{key} is read and not used: a mouse button is not bound here"
+            ));
+            return Ok(());
+        }
+        if let Some(why) = i3_command_unused(command) {
+            self.ignore(why);
+            return Ok(());
+        }
         let chord_word = chord;
         let chord: Chord = chord.parse().map_err(|err| format!("{err}"))?;
         let reads = |part: &[&str]| crate::command::span(src, part).parse::<Command>();

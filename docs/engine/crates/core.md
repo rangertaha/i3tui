@@ -594,6 +594,14 @@ The lines a config reads:
 | `font …` | reads and does nothing: a terminal has one font |
 | `exec …`, `exec_always …` | reads and runs nothing: a config handed to a library starts no program |
 | `for_window …`, `assign …`, `bindcode …` | reads and does nothing (a terminal sends no key codes) |
+| `floating_modifier`, `tiling_drag`, `focus_follows_mouse`, `mouse_warping` | read and do nothing: i3's mouse settings |
+| `hide_edge_borders`, `default_border`, `default_floating_border`, `smart_borders`, `gaps`, `smart_gaps` | read and do nothing: a pane's lines are `lines`, `focus_border` and `focus_lines` |
+| `focus_on_window_activation`, `popup_during_fullscreen`, `force_display_urgency_hint` | read and do nothing: no program's window asks for the focus |
+| `include …` | reads and does nothing in a text: a config file's includes are put in as it is read (`include::expand`) |
+| `bindsym --whole-window`, `--border`, `--exclude-titlebar` | bind the key, as `--release` does |
+| `bindsym XF86…`, `bindsym buttonN` | read and bind nothing: a terminal sends no media keys, and mouse buttons are not bound |
+| `bindsym KEY reload`, `restart`, `scratchpad show`, `move scratchpad` | read and bind nothing: i3's commands with nothing like them here |
+| `bar {` `status_command …` `}` | reads and does nothing, as i3bar's other lines: the app sets the bar's text |
 | `bar {` `position top\|bottom` `}` | where the bar is |
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
@@ -601,8 +609,7 @@ The lines a config reads:
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
 
-Every `exec`, `exec_always`, `for_window`, `assign` and `bindcode` line
-read is listed in `ignored`, its line's number and why, so none is
+Every line above that reads and does nothing is listed in `ignored`, its line's number and why, so none is
 dropped unsaid. It holds the last text read's, its system's `os` blocks'
 lines too. A setting changed with `with_setting` or a line added with
 `extend_lines` keeps the lists as the config file left them. The tiling
