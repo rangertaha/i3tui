@@ -32,6 +32,10 @@ The Bootstrap variants map onto these: `Primary` is `focused`, `Secondary` is `u
 - Containers stacked in a column share one line between them, so there's never a double rule.
 - Corners are sharp by default, as ratatui's `BorderType::Plain` draws them (`┌┐└┘`). `lines rounded` in the config, or `.border(Border::Rounded)`, rounds them.
 
+## Bars are shades, not lines
+
+A bar that belongs to a component, its status bar, a header or its input line, is set apart by a band of a slightly lighter ground (`heading`, `#101c24`), never by a rule line across the box. Lines are for the outside of a component, and for columns that sit side by side. This keeps a screen calm: one border around each thing, and shades inside it.
+
 ## Bars and hints
 
 - The top bar holds the menu (`M`), the workspaces as numbers with the current one a chip, and the clock at the right.

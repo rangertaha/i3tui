@@ -78,6 +78,17 @@ HINTS = {
     "validation": [("That doesn't look like an email address.", "fg " + DANGER, None)],
 }
 # Boxes the words don't name: (row of the box's top line, colour).
+# Rows shaded as bars: a band of a lighter ground across the box, in
+# place of a rule line (look.md: bars are shades, not lines).
+BAR = "#101c24"
+BAND_HINTS = {
+    "file-browser": [6],
+    "file-browser-narrow": [5],
+    "file-browser-columns": [7],
+    "file-browser-list": [8],
+    "file-browser-tree": [8],
+    "file-browser-folder": [6],
+}
 BOX_HINTS = {"validation": [(1, DANGER), (7, OK)],
              "file-browser": [(0, UNFOCUSED)],
              "file-browser-narrow": [(0, UNFOCUSED)],
@@ -324,6 +335,14 @@ def render(name, title, text):
             for k in range(lo, hi):
                 cell = grid[r][k]
                 cell.bg, cell.fg, cell.bold = TEXT, GROUND, False
+
+    # Bars: a shaded band inside the box, never a line.
+    for row_i in BAND_HINTS.get(name, []):
+        for k in range(1, COLS):
+            if lines[row_i][k:k + 1] in ("│", "┃", "") and k > 1:
+                break
+            if grid[row_i][k].bg == GROUND:
+                grid[row_i][k].bg = BAR
 
     # A file's kind swatch: ▮ before a name is a blank cell coloured by
     # what the name is, drawn last so a selection band keeps it.
