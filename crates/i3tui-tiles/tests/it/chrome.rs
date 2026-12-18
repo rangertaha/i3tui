@@ -145,6 +145,20 @@ fn a_line_recalled_after_moving_down_the_list_runs_as_recalled() {
 }
 
 #[test]
+fn the_history_keeps_the_row_that_ran_not_the_letters_typed() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+Return colon");
+    type_in(&mut m, "kil");
+    press(&mut m, "Return");
+    assert_eq!(m.tree().panes().len(), 2, "kill ran");
+    press(&mut m, "colon Up");
+    let shown = screen(&mut m, 80, 24);
+    assert!(shown.contains(":kill"), "{shown}");
+    press(&mut m, "Return");
+    assert_eq!(m.tree().panes().len(), 1, "kill ran again");
+}
+
+#[test]
 fn with_nothing_typed_the_command_line_lists_what_usually_comes_next_first() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
