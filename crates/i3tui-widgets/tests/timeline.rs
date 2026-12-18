@@ -156,3 +156,26 @@ fn overlapping_cards_get_their_width_when_the_room_has_it() {
         .collect();
     assert_eq!(widths, [8, 11], "{layout:?}");
 }
+
+#[test]
+fn zooming_keeps_the_cursor_on_its_entry() {
+    // Two sources on two days of one week; the cursor on the second
+    // source's card. Zoomed out to weeks, its entry is still the one on.
+    let mut timeline = Timeline::new();
+    timeline.set_sources(vec![
+        source(
+            "stories",
+            &["title"],
+            vec![Entry::at("a", 12 * DAY, cells(&["Port deal"]))],
+        ),
+        source(
+            "events",
+            &["what"],
+            vec![Entry::at("b", 14 * DAY, cells(&["Strike"]))],
+        ),
+    ]);
+    assert!(timeline.next_card(true));
+    assert_eq!(timeline.selected().map(|e| e.key.as_str()), Some("b"));
+    assert!(timeline.zoom(false));
+    assert_eq!(timeline.selected().map(|e| e.key.as_str()), Some("b"));
+}

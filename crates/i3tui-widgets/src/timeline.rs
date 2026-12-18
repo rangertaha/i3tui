@@ -347,15 +347,17 @@ impl Timeline {
             return false;
         };
         let at = self.cards.get(self.card).map(|card| card.first);
+        let kept = self.selected().map(|entry| entry.key.clone());
         self.step = step;
         self.cards = self.group();
-        // The cursor's card in sight at the top, as near as it was.
+        // The cursor's card in sight at the top, as near as it was, the
+        // cursor on the card now holding its entry.
         if let Some(at) = at {
             self.top = step.floor(at);
-            self.card = self
-                .cards
-                .iter()
-                .position(|card| card.first >= self.top)
+            self.card = kept
+                .and_then(|key| self.holding(&key))
+                .map(|(card, _)| card)
+                .or_else(|| self.cards.iter().position(|card| card.first >= self.top))
                 .unwrap_or(0);
         } else {
             self.top = step.floor(self.top);
