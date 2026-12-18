@@ -5,7 +5,9 @@
 //! bar over the main bar; an item drops its submenu below it, and a
 //! deeper one cascades sideways (left where there is no room to the
 //! right). The item chosen says on the command line what it runs and
-//! its key, so the menu teaches both.
+//! its key, so the menu teaches both. On the bar ← → move and ↓ ↑ drop
+//! a menu down; in a drop-down → and ← drop the bar's next menu and the
+//! one before (→ opens a submenu first, ← in one goes back).
 //!
 //! It is made when it opens, from what is there (the composite pattern:
 //! a tree of items, each running something or opening more): the
@@ -686,6 +688,22 @@ impl Menu {
         }
     }
 
+    /// The bar's next menu (`next`) or the one before, dropped down when
+    /// it has items.
+    fn drop_beside(&mut self, next: bool) {
+        let tops = self.level(0).len().max(1);
+        let to = if next {
+            (self.open[0] + 1) % tops
+        } else {
+            (self.open[0] + tops - 1) % tops
+        };
+        let drops = self
+            .level(0)
+            .get(to)
+            .is_some_and(|item| matches!(&item.does, Does::Open(inside) if !inside.is_empty()));
+        self.open = if drops { vec![to, 0] } else { vec![to] };
+    }
+
     /// Each item's underlined letter at a level: its first not taken by
     /// one before it, nor one of the keys that move (`h` `j` `k` `l`).
     fn letters(items: &[Item]) -> Vec<Option<(usize, char)>> {
@@ -720,10 +738,15 @@ impl Menu {
         }
         let room = usize::from(buf.area.right() - x);
         buf.set_stringn(x, y, text, room, style);
-        if let Some((at, _)) = letter
-            && let Some(cell) = buf.cell_mut((x + cells(at + 1), y))
+        // The letter's cell, past the space before the label: counted in
+        // cells, a wide glyph before it two. None when a cut label lost it.
+        if let Some((at, c)) = letter
+            && text.chars().nth(at + 1) == Some(c)
         {
-            cell.set_style(style.add_modifier(Modifier::UNDERLINED));
+            let before: String = text.chars().take(at + 1).collect();
+            if let Some(cell) = buf.cell_mut((x.saturating_add(cells(width(&before))), y)) {
+                cell.set_style(style.add_modifier(Modifier::UNDERLINED));
+            }
         }
     }
 
@@ -861,8 +884,10 @@ impl<A: App> Overlay<A> for Menu {
         let count = self.level(depth).len().max(1);
         let on = self.open[depth];
         let bar = depth == 0;
-        // Enter, or on the bar down: open or run.
-        if chord.key == Key::Enter || (bar && matches!(chord.key, Key::Down | Key::Char('j'))) {
+        // Enter, or on the bar Down or Up: open or run. Never across.
+        if chord.key == Key::Enter
+            || (bar && matches!(chord.key, Key::Down | Key::Up | Key::Char('j' | 'k')))
+        {
             return self.choose(manager);
         }
         // In a drop-down across: a submenu opens; on anything else, the
@@ -875,13 +900,13 @@ impl<A: App> Overlay<A> for Menu {
             if opens {
                 return self.choose(manager);
             }
-            let tops = self.level(0).len().max(1);
-            let next = (self.open[0] + 1) % tops;
-            let drops = self
-                .level(0)
-                .get(next)
-                .is_some_and(|item| matches!(&item.does, Does::Open(inside) if !inside.is_empty()));
-            self.open = if drops { vec![next, 0] } else { vec![next] };
+            self.drop_beside(true);
+            return Flow::Stay;
+        }
+        // Left in the first drop-down: the bar's menu before drops down,
+        // as Right drops the next; deeper, back to the one it came from.
+        if depth == 1 && matches!(chord.key, Key::Left | Key::Char('h')) {
+            self.drop_beside(false);
             return Flow::Stay;
         }
         match chord.key {
