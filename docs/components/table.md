@@ -12,7 +12,7 @@ Rows and columns you can sort, move through and choose from. Built for big data.
 ▌ 877    cargo             8.1   640 MB   ● run
  33      systemd           0.0   12 MB    ○ sleep
  4410    rust-analyzer     3.2   2.1 GB   ● run
-──────────────────────────────────── 4 of 312 ─
+                                      4 of 312 
 ```
 
 ```rust

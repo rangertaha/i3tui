@@ -52,7 +52,7 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 HINTS = {
     "file-browser": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
     "file-browser-columns": [(" COLUMNS ", "chip " + TRON, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8), ("persist.rs", "chip " + TEXT, 4)],
-    "file-browser-list": [(" LIST ", "chip " + TRON, 8), ("hjkl ⏎ / v s", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
+    "file-browser-list": [("NAME ▾            SIZE   MODIFIED          PERMS", "bold " + MUTED, 1), (" LIST ", "chip " + TRON, 8), ("hjkl ⏎ / v s", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
     "file-browser-tree": [(" TREE ", "chip " + TRON, 8), ("hjkl ⏎ / v", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
     "file-browser-folder": [(" FOLDER ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
     "file-browser-narrow": [(" NAVIGATOR ", "chip " + TRON, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5), ("›", "fg " + MUTED, 6)],
@@ -89,7 +89,8 @@ BAND_HINTS = {
     "file-browser": [6],
     "file-browser-narrow": [5],
     "file-browser-columns": [7],
-    "file-browser-list": [8],
+    "file-browser-list": [1, 8],
+    "table": [0, 5],
     "file-browser-tree": [8],
     "file-browser-folder": [6],
 }
@@ -342,8 +343,10 @@ def render(name, title, text):
 
     # Bars: a shaded band inside the box, never a line.
     for row_i in BAND_HINTS.get(name, []):
-        for k in range(1, COLS):
-            if lines[row_i][k:k + 1] in ("│", "┃", "") and k > 1:
+        boxed = lines[row_i][:1] in ("│", "┃")
+        end = max((len(ln) for ln in lines), default=COLS) if not boxed else COLS
+        for k in range(1 if boxed else 0, min(end, COLS)):
+            if boxed and k > 1 and lines[row_i][k:k + 1] in ("│", "┃", ""):
                 break
             if grid[row_i][k].bg == GROUND:
                 grid[row_i][k].bg = BAR
