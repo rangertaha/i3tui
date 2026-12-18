@@ -121,9 +121,9 @@ impl Tree {
                     id
                 }
                 _ => {
-                    self.mounting_row = true;
+                    self.mounting_row += 1;
                     let id = self.mount(parent, element, segment, path);
-                    self.mounting_row = false;
+                    self.mounting_row -= 1;
                     self.node_mut(id).row = row;
                     let mut stack = vec![id];
                     while let Some(at) = stack.pop() {

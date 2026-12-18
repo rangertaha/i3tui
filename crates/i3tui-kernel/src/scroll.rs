@@ -619,6 +619,13 @@ impl Tree {
         Some(self.get(id)?.scroll.as_ref()?.heights.len())
     }
 
+    /// How tall row `row` of scrolling container `id` was last measured.
+    pub(crate) fn row_height(&self, id: NodeId, row: u64) -> u16 {
+        self.get(id)
+            .and_then(|node| node.scroll.as_ref())
+            .map_or(0, |scroller| scroller.heights.get(row))
+    }
+
     /// Whether row `row` of scrolling container `id` is mounted.
     pub(crate) fn row_mounted(&self, id: NodeId, row: u64) -> bool {
         self.get(id).is_some_and(|node| {

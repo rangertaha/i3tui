@@ -757,3 +757,57 @@ fn a_modal_whose_shared_button_has_no_room_holds_focus_itself() {
         panic!("{violation}");
     }
 }
+
+#[test]
+fn tab_reaches_a_shared_container_whose_first_row_is_hidden() {
+    // The first row's placements are hidden, so that row has no height
+    // and nothing in it counts in Tab order.
+    let catalog = Catalog::kernel();
+    let shared = || sample(&catalog, "Shared").sample(0);
+    let first =
+        sample(&catalog, "Fragment").wrap(sample(&catalog, "KeepAlive").wrap(shared(), 128), 0);
+    let second = sample(&catalog, "Stack").wrap(shared(), 0);
+    let rows = Fragment::new().child(first).child(second).into();
+    let mut t = compose::app(sample(&catalog, "ScrollView").wrap(rows, 0), 100, 30);
+    // Odd, so the keep-alive hides.
+    t.apply(Step::Signal(Signal::Set(577)));
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("shared/shared_content#0/Stack/button/Label")
+    );
+}
+
+#[test]
+fn shift_tab_retraces_tab_round_a_shared_container_next_to_a_list() {
+    // The row holding the shared container mounts a list first, a row
+    // inside a row, and its placements still go by the outer row.
+    let catalog = Catalog::kernel();
+    let s = |name: &str, seed: u64| sample(&catalog, name).sample(seed);
+    let first = sample(&catalog, "Fragment").wrap(
+        Fragment::new()
+            .child(s("Text", 0))
+            .child(s("KeyedList", 0))
+            .child(s("Text", 0))
+            .child(s("Text", 0))
+            .into(),
+        0,
+    );
+    let last = sample(&catalog, "Stack").wrap(
+        Fragment::new()
+            .child(s("BigList", 0))
+            .child(s("Shared", 0))
+            .into(),
+        0,
+    );
+    let rows = Fragment::new()
+        .child(first)
+        .child(s("KeyedList", 0))
+        .child(last)
+        .into();
+    let mut t = compose::app(sample(&catalog, "ScrollView").wrap(rows, 0), 40, 8);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}

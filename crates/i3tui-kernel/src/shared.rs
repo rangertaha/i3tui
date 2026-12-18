@@ -204,7 +204,7 @@ impl Tree {
         // counts in Tab order once the window drops the row.
         // A row being mounted has no row number yet, its mounts are
         // noted once it has, see `Tree::note_row_mounts`.
-        if !self.mounting_row {
+        if self.mounting_row == 0 {
             self.note_row_mount(mount);
         }
     }
@@ -347,6 +347,8 @@ impl Tree {
                     && *earlier < row
                     && self.row_count(scroller).is_some_and(|len| *earlier < len)
                     && !self.row_mounted(scroller, *earlier)
+                    // A row with no height shows nothing, nor counts.
+                    && self.row_height(scroller, *earlier) > 0
             })
         })
     }
