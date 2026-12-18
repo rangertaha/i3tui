@@ -135,7 +135,14 @@ impl Colours {
                         self.editing = None;
                         self.preview(manager);
                     }
-                    Err(err) => *why = Some(err),
+                    // Only a hex here: the config's `transparent` is not
+                    // one this tab keeps.
+                    Err(_) => {
+                        *why = Some(format!(
+                            "{:?} is not a colour: write #rrggbb",
+                            input.text().trim()
+                        ));
+                    }
                 },
                 Key::Esc => self.editing = None,
                 _ => {
@@ -152,9 +159,12 @@ impl Colours {
                 return Step::Kept;
             }
             Key::Enter | Key::Char('i') => {
+                // A colour with no hex (the terminal's own) starts empty.
                 let now = roles
                     .get(self.on)
-                    .map(|role| hex(self.draft().colour(*role)));
+                    .map(|role| self.draft().colour(*role))
+                    .filter(|colour| matches!(colour, Color::Rgb(..)))
+                    .map(hex);
                 self.editing = Some((Input::of(&now.unwrap_or_default()), None));
             }
             Key::Char('t') => {
@@ -240,6 +250,8 @@ impl Colours {
             let said = draft.contrast_issue(*role).map_or_else(
                 || match role {
                     Role::Ground | Role::Bar => String::new(),
+                    // The terminal's own colour: nothing to measure.
+                    _ if colour == Color::Reset || draft.ground == Color::Reset => String::new(),
                     _ => format!("{:.1}:1", contrast(colour, draft.ground)),
                 },
                 |issue| format!("⚠ {issue}"),

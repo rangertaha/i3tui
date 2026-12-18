@@ -109,7 +109,14 @@ impl<A: App> Overlay<A> for PaneBox {
                 }
                 return Flow::Close;
             }
-            Key::Tab => self.take(chord.shift, manager),
+            Key::Tab => {
+                self.recall.reset();
+                self.take(chord.shift, manager);
+            }
+            // After Tab: the completions, as Tab steps them.
+            Key::Up | Key::Down if !chord.ctrl && self.from.is_some() => {
+                self.take(chord.key == Key::Up, manager);
+            }
             Key::Up | Key::Down if !chord.ctrl => {
                 let history = manager.pane_history(self.pane);
                 self.recall

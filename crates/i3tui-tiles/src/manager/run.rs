@@ -195,7 +195,8 @@ impl<A: App> Manager<A> {
                 self.as_group(|manager| manager.tree.move_direction(*dir))
             }
             Command::MoveToWorkspace(n) => {
-                self.as_group(|manager| manager.tree.move_to_workspace(*n))
+                let n = self.auto_back_and_forth(*n);
+                self.as_group(|manager| manager.tree.move_to_workspace(n))
             }
             Command::Lock if self.on_items() => {
                 let locked = self
@@ -443,7 +444,14 @@ impl<A: App> Manager<A> {
                 }
             }
             Command::Help => {
-                let has_pane = self.tree.focused().is_some();
+                // This pane's tab only when the pane has keys of its own
+                // to list: else it would open on nothing.
+                let has_pane = self.focused_keymaps().is_some_and(|(_, _, keymaps)| {
+                    keymaps
+                        .modes
+                        .iter()
+                        .any(|mode| mode.binds.iter().any(|bind| !bind.unlisted))
+                });
                 self.open_overlay(Box::new(Help::new(&self.mode, has_pane)));
             }
             Command::Leader => self.open_overlay(Box::new(WhichKey::of(self))),
@@ -831,6 +839,11 @@ impl<A: App> Manager<A> {
         }
         match self.config.with_setting(name, value) {
             Ok(config) => {
+                // A theme set is chosen afresh, as the Colours tab's `t`
+                // is: the colours kept this session go with the old one.
+                if name == "theme" {
+                    self.kept_colours = (None, std::collections::BTreeMap::new());
+                }
                 self.set_config(config);
                 self.message = Some(format!("{name} {value}"));
                 self.effects
@@ -896,10 +909,26 @@ impl<A: App> Manager<A> {
         None
     }
 
+    /// Workspace `n` as i3's `workspace_auto_back_and_forth` reads it for
+    /// a move: the one shown before when `n` is the one showing.
+    fn auto_back_and_forth(&self, n: u16) -> u16 {
+        match self.tree.previous() {
+            Some(before)
+                if n == self.tree.current() && self.config.workspace_auto_back_and_forth =>
+            {
+                before
+            }
+            _ => n,
+        }
+    }
+
     /// Goes to the workspace `arg` names, made if need be.
     fn go_to_workspace(&mut self, arg: WorkspaceArg) {
         match arg {
-            WorkspaceArg::Number(n) => self.tree.goto_workspace(n),
+            WorkspaceArg::Number(n) => {
+                self.tree.auto_back_and_forth = self.config.workspace_auto_back_and_forth;
+                self.tree.goto_workspace(n);
+            }
             WorkspaceArg::BackAndForth => self.tree.back_and_forth(),
             WorkspaceArg::Predicted => self.workspace_predicted(),
             WorkspaceArg::Next | WorkspaceArg::Prev => {

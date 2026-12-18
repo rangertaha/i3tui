@@ -174,11 +174,11 @@ fn with_nothing_typed_the_command_line_lists_what_usually_comes_next_first() {
         first.contains("layout toggle split") && first.contains("100% next"),
         "{first}"
     );
-    press(&mut m, "Return");
+    press(&mut m, "Ctrl+n Ctrl+p Return");
     assert_eq!(
         m.message(),
         Some("Layout of the pane's container: split h"),
-        "Enter runs the first"
+        "Enter runs the first once moved onto"
     );
 }
 
@@ -1162,4 +1162,60 @@ fn the_workspace_showing_stays_on_a_crowded_bar() {
     let shown = screen(&mut m, 60, 4);
     let bar = shown.lines().next().unwrap_or_default();
     assert!(bar.contains(" 1:mail and more 1 "), "{bar}");
+}
+
+#[test]
+fn enter_on_an_empty_command_line_runs_nothing() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+Return");
+    // Opening is learned as what follows, so it tops the empty line's list.
+    for _ in 0..3 {
+        assert!(m.command("kill").is_ok());
+        press(&mut m, "$mod+Return");
+    }
+    assert_eq!(m.tree().panes().len(), 3);
+    press(&mut m, "colon Return");
+    assert!(!m.overlay_open(), "Enter closes the line");
+    assert_eq!(m.tree().panes().len(), 3, "and runs nothing");
+}
+
+#[test]
+fn tab_after_recalling_a_line_steps_the_completions() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return colon");
+    type_in(&mut m, "layout tabbed");
+    press(&mut m, "Return");
+    // A line recalled, then Tab: Down is the next completion, not a step
+    // back to the empty line the recall started from.
+    press(&mut m, "colon");
+    type_in(&mut m, "layout stacking");
+    press(&mut m, "Return colon Up");
+    assert!(screen(&mut m, 80, 24).contains(":layout stacking"));
+    press(&mut m, "Tab Down");
+    let shown = screen(&mut m, 80, 24);
+    assert!(
+        shown.contains(":layout"),
+        "Down after Tab is a completion: {shown}"
+    );
+}
+
+#[test]
+fn set_theme_after_colours_kept_shows_that_theme() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return Space s comma Tab t Ctrl+s");
+    assert!(m.command("set theme light").is_ok());
+    let light = crate::support::some(i3tui_tiles::Theme::named("light"), "the light theme");
+    assert_eq!(m.theme().ground, light.ground);
+    assert_eq!(m.theme().text, light.text);
+}
+
+#[test]
+fn the_colours_tab_never_offers_a_colour_it_refuses() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return Space s comma Tab Return Ctrl+u");
+    type_in(&mut m, "transparent");
+    press(&mut m, "Return");
+    let shown = screen(&mut m, 160, 30);
+    assert!(shown.contains("#rrggbb"), "{shown}");
+    assert!(!shown.contains("or transparent"), "{shown}");
 }

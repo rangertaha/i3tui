@@ -16,6 +16,7 @@ with their values now). How the config is read is in
 | `glyphs` | The symbols drawn: Unicode, the Windows console fonts' (basic), or ASCII (IMUX_GLYPHS wins) | `unicode`, `basic`, `ascii` | `unicode`; `basic` on `win` |
 | `option_as_alt` | On a Mac, Option's characters read as the Alt keys bound | `on`, `off` | `off` |
 | `focus_wrapping` | A focus key past the edge stays (no) or goes round (yes) | `yes`, `no` | `no` |
+| `workspace_auto_back_and_forth` | `workspace N`, and a move there, naming the one showing stays (no) or goes to the one before (yes) | `yes`, `no` | `no` |
 | `focus_border` | The focused pane marked by its lines, or closed on all four sides (box) | `box`, `lines` | `lines` |
 | `focus_lines` | The focused pane's lines: heavy, thin or double | `heavy`, `thin`, `double` | `heavy` |
 | `name_chip` | A pane's name on its top line | `on`, `off` | `on` |

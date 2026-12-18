@@ -144,6 +144,8 @@ keymaps and the config as they are, so it is never out of date.
 **Likeliest first.** The completions with nothing typed, the which-key
 panel's keys and the status line's hints are ordered by what usually
 follows (the model's chain of commands and keys), each with how likely.
+They're a guess: Enter on an empty command line closes it, and runs a
+row only once you've moved onto it.
 The chain of commands is the person's alone (a key, the mouse, the
 command line; never a script's or a client's) and holds the 256 most
 counted, the least counted forgotten.
