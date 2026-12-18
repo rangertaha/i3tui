@@ -542,6 +542,7 @@ impl Tree {
             let mut flat = Vec::with_capacity(elements.len());
             flatten(elements, &mut flat);
             let named = segments(&flat);
+            let before: Vec<Rc<str>> = rows.iter().map(|(_, segment)| Rc::clone(segment)).collect();
             *rows = flat
                 .into_iter()
                 .zip(named)
@@ -553,10 +554,31 @@ impl Tree {
             scroller
                 .stash
                 .retain(|(segment, _)| segments.contains(segment));
-            if len >= had {
+            let same = before.len() <= rows.len()
+                && before
+                    .iter()
+                    .zip(rows.iter())
+                    .all(|(was, (_, now))| was == now);
+            if same {
                 scroller.heights.push_back(len - had, 1);
             } else {
-                scroller.heights = HeightIndex::new(len, 1);
+                // Rows went or moved: each keeps the height it measured,
+                // by its segment. Else the offset is read over the
+                // wrong heights and every row on screen is let go.
+                let mut was: HashMap<&str, VecDeque<u64>> = HashMap::new();
+                for (at, segment) in (0u64..).zip(&before) {
+                    was.entry(segment).or_default().push_back(at);
+                }
+                let mut heights = HeightIndex::new(len, 1);
+                for (at, (_, segment)) in (0u64..).zip(rows.iter()) {
+                    if let Some(from) = was.get_mut(&**segment).and_then(VecDeque::pop_front) {
+                        let height = scroller.heights.get(from);
+                        if height != 1 {
+                            heights.set(at, height);
+                        }
+                    }
+                }
+                scroller.heights = heights;
             }
         }
         self.window(id);

@@ -1741,3 +1741,55 @@ fn a_row_drawn_empty_at_the_top_shows_once_it_has_lines() {
     t.frame();
     assert_eq!(first(&t), "shown 1");
 }
+
+static MOUNTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Three lines naming the row and the mount it is: `{row}00{mount}`.
+fn tall_row(cx: &mut Cx, i: &u64) -> Element {
+    let mount = cx.use_ref(|| MOUNTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let mount = *mount.borrow();
+    leaf(Tall(i * 1000 + mount))
+}
+
+fn shrinking(cx: &mut Cx, _: &()) -> Element {
+    let len = cx.use_state(|| 40u64);
+    let mut rows = Stack::new();
+    for i in 0..len.get() {
+        rows = rows.child(component(tall_row, i).key(i));
+    }
+    Element::from(rows)
+        .scroll(Scroll::Vertical)
+        .focusable(true)
+        .on_key(move |key| {
+            if key.code == KeyCode::Char('x') {
+                len.update(|n| *n -= 1);
+                Handled::Yes
+            } else {
+                Handled::No
+            }
+        })
+}
+
+#[test]
+fn a_row_going_off_screen_leaves_the_rows_shown_mounted() {
+    let mut t = TestApp::new(component(shrinking, ())).size(10, 4);
+    t.press(KeyCode::Tab);
+    for _ in 0..60 {
+        t.press(KeyCode::Down);
+    }
+    let shown = t.screen();
+    for _ in 0..4 {
+        t.press(KeyCode::Up);
+    }
+    let above = t.screen();
+    for _ in 0..4 {
+        t.press(KeyCode::Down);
+    }
+    t.press(KeyCode::Char('x'));
+    t.frame();
+    assert_eq!(t.screen(), shown, "the same rows, mounted as they were");
+    for _ in 0..4 {
+        t.press(KeyCode::Up);
+    }
+    assert_eq!(t.screen(), above, "the rows above kept their state");
+}
