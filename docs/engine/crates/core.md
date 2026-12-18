@@ -170,6 +170,7 @@ assert_eq!(tree.tiled(1), [b, a]);
 | `resize(dimension, grow)`, `resize_even()` | `resize grow\|shrink width\|height`, `resize even` |
 | `fullscreen_toggle()` | `fullscreen toggle` |
 | `collapse()`, `expand()`, `fold_toggle()`, `fold_all(fold)` | `collapse`, `expand`, `fold toggle`, `collapse all`, `expand all` |
+| `set_new_workspace_layout(vertical, layout)` | how a workspace made from now on opens its panes (`default_orientation`, `workspace_layout`); an empty one there takes them too |
 | `goto_workspace(n)`, `back_and_forth()` | `workspace N`, `workspace back_and_forth` |
 | `step_workspace(forward)` | `workspace next`, `workspace prev` |
 | `show_workspace(n)` | shows workspace N, made if need be, never back and forth (`auto_back_and_forth` is for `workspace N` naming the one showing) |
@@ -256,14 +257,14 @@ argument in one pair of quotes loses them, `notify "done"` as `label
 | `focus back`, `focus forward` | the jump list, as vim's Ctrl+o and Ctrl+i |
 | `focus predicted` | the pane the model finds likeliest next |
 | `move left\|right\|up\|down` | moves the focused node |
-| `move container to workspace N` | sends it there (`number N` too) |
-| `workspace N` | 1 to 10 (`number N` too) |
+| `move container to workspace N` | sends it there (`number N` too, the number quoted or not) |
+| `workspace N` | 1 to 10 (`number N` too, `number "1"` as i3 writes it) |
 | `workspace back_and_forth\|predicted\|next\|prev\|new` | the one before, the likeliest, round the numbers, the first free |
 | `rename workspace to NAME` | names the workspace showing |
 | `split h\|v` | `horizontal`, `vertical` too |
 | `layout default\|toggle split\|splith\|splitv\|tabbed …\|stacking\|cards\|carousel` | the focused container's layout |
 | `kill` | closes the focused node |
-| `resize grow\|shrink width\|height`, `resize even` | sizes |
+| `resize grow\|shrink width\|height`, `resize even` | sizes; i3's amounts after it (`10 px or 10 ppt`) are read, the step is i3tui's own |
 | `floating toggle`, `fullscreen [toggle]` | |
 | `mode NAME`, `mode --once NAME` | a binding mode; `--once` for one key, then back |
 | `pass` | the next key to the program as typed, a `$mod` key too |
@@ -350,10 +351,10 @@ also give a key by its X11 name:
 
 | names | key |
 |---|---|
-| `Return`, `Enter` / `Escape`, `Esc` | Enter / Esc |
+| `Return`, `Enter`, `KP_Enter` / `Escape`, `Esc` | Enter / Esc |
 | `Tab`, `space`, `BackSpace`, `Delete`, `Insert` | those keys |
 | `Left`, `Right`, `Up`, `Down`, `Home`, `End` | those keys |
-| `Prior`, `PageUp` / `Next`, `PageDown` | Page Up / Page Down |
+| `Prior`, `PageUp`, `Page_Up` / `Next`, `PageDown`, `Page_Down` | Page Up / Page Down |
 | `comma` `period` `colon` `semicolon` `question` `slash` | `,` `.` `:` `;` `?` `/` |
 | `plus` `minus` `equal` `bracketleft` `bracketright` `backslash` `bar` `grave` | `+` `-` `=` `[` `]` `\` `\|` `` ` `` |
 | `exclam` `at` `numbersign` `dollar` `percent` `asciicircum` `ampersand` `asterisk` `parenleft` `parenright` | `!` `@` `#` `$` `%` `^` `&` `*` `(` `)` |
@@ -531,8 +532,12 @@ plain Up and Down move a list.
 leader's keys, workspace names, colours and the settings. It is read in
 i3's grammar, a line at a time. A later line wins over an earlier one
 for the same key, so a config read over the default changes it key by
-key. A line that does not read is a `ConfigError` naming its number
-(`line`, `why`), and nothing of that text is taken.
+key. `Config::parse` stops at a line that does not read: a
+`ConfigError` naming its number (`line`, `why`), and nothing of that
+text is taken. `Config::load` reads a config as i3 does: a line that
+does not read is listed in `skipped`, its number and why, and left out,
+and the rest is read. A config of bad lines alone is the defaults
+(`lines_read` is 0).
 
 ![A Config is read in layers: modes.config, default.config, yours, the os blocks, lines added at run time](../diagrams/crate-i3tui-core-layers.svg)
 
@@ -544,9 +549,13 @@ key. A line that does not read is a `ConfigError` naming its number
 | `Config::default()` | the two above, read |
 | `Config::empty()` | a config that binds nothing |
 | `Config::parse(text)` | the default config with `text` read over it |
+| `Config::load(text)` | as `parse`, a line that does not read listed in `skipped` and left out |
+| `Config::load_file(path, home)` | a config file read as `load` reads a text, its includes put in, each line not used named by its own file and line |
 | `extend(&mut self, text)` | `text` read over this config, a `#` comment after a line taken off |
+| `extend_skipping(&mut self, text)` | as `extend`, a line that does not read listed and left out |
+| `issues()` | every line of the last text not used as written, by number, each with why: `skipped`, `ignored` and `doubled` together |
 | `extend_lines(text)`, `extend_lines_for(what, text)` | lines made of commands (keys bound at run time, a script's), read as they are, after the `os` blocks; `_for` keeps one text per `what` |
-| `with_setting(name, value)` | this config with one setting changed, as `:set` does |
+| `with_setting(name, value)` | this config with one setting changed, as `:set` does, read after the `os` blocks so the value set is the one in use; a value ending in `\` is refused, as the line kept in the config file would join the next |
 | `settings()` | the settings `:set` changes, each a `Setting` (`name`, `value`, `choices`) |
 | `binding(mode, chord)`, `mode_binding(mode, chord)` | what a key runs in a mode (`mode_binding` falls back to the `$mod` layer) |
 | `sequence(mode, keys)` | whether a longer sequence goes on from `keys`, and what `keys` runs |
@@ -587,17 +596,33 @@ The lines a config reads:
 | `font …` | reads and does nothing: a terminal has one font |
 | `exec …`, `exec_always …` | reads and runs nothing: a config handed to a library starts no program |
 | `for_window …`, `assign …`, `bindcode …` | reads and does nothing (a terminal sends no key codes) |
+| `floating_modifier`, `tiling_drag`, `focus_follows_mouse`, `mouse_warping` | read and do nothing: i3's mouse settings |
+| `hide_edge_borders`, `default_border`, `default_floating_border`, `smart_borders`, `gaps`, `smart_gaps` | read and do nothing: a pane's lines are `lines`, `focus_border` and `focus_lines` |
+| `focus_on_window_activation`, `popup_during_fullscreen`, `force_display_urgency_hint` | read and do nothing: no program's window asks for the focus |
+| `include …` | reads and does nothing in a text: a config file's includes are put in as it is read (`include::expand`) |
+| `bindsym --whole-window`, `--border`, `--exclude-titlebar` | bind the key, as `--release` does |
+| `bindsym XF86…`, `bindsym buttonN` | read and bind nothing: a terminal sends no media keys, and mouse buttons are not bound |
+| `bindsym KEY reload`, `restart`, `scratchpad show`, `move scratchpad` | read and bind nothing: i3's commands with nothing like them here |
+| `bar {` `status_command …` `}` | reads and does nothing, as i3bar's other lines: the app sets the bar's text |
 | `bar {` `position top\|bottom` `}` | where the bar is |
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
 | `os nix\|win\|mac {` … `}` | lines for one system, read after the rest |
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
+| `focus_wrapping workspace`, `focus_wrapping force` | i3's: both wrap, a terminal has one screen |
+| `default_orientation horizontal\|vertical\|auto` | how a new workspace opens its panes: side by side, or one below another; `auto` is side by side, a terminal being wider than tall |
+| `workspace_layout default\|stacking\|tabbed` | a new workspace opens its panes in a stack or tabs, as `layout tabbed` on an empty one does |
 
-Every `exec`, `exec_always`, `for_window`, `assign` and `bindcode` line
-read is listed in `ignored`, its line's number and why, for the host to
-show, so none is dropped unsaid. It holds the last text read's, its
-system's `os` blocks' lines too.
+Every line above that reads and does nothing is listed in `ignored`, its line's number and why, so none is
+dropped unsaid. It holds the last text read's, its system's `os` blocks'
+lines too. A setting changed with `with_setting` or a line added with
+`extend_lines` keeps the lists as the config file left them. The tiling
+module's manager says them in one notice when a config comes in, and
+`config issues` lists them.
+
+A byte-order mark at the start of a text is no part of its first line,
+and a line may end in `\r\n`.
 
 A `#` starts a comment at a line's start, or as a word of its own after
 a space, outside quotes (`config::uncommented`): a colour (`#00e5ff`)
@@ -689,11 +714,17 @@ include themes/ocean
 include ~/.config/imux/conf.d/*.conf
 ```
 
-`Config::parse` does not read files: the host calls
-`include::expand(path, home)` first, which gives an `Expanded`: `text`
-with every include put in, `origin(line)` (the file and line a line of
-it came from, for an error to name), `files()` (every file read) and
-`warnings` (an include that matched nothing). A file read already is
+`Config::parse` does not read files. `Config::load_file(path, home)`
+reads one as `Config::load` reads a text: its includes put in, and each
+line it does not use named by the file and line it is on. It is an
+error only when the file itself does not read: not there, a folder, or
+too big. A line not in UTF-8 (a file saved as Latin-1) is left out and
+listed; a comment such a line is kept. Under it is
+`include::expand(path, home)`, which gives an `Expanded`: `text` with
+every include put in, `origin(line)` (the file and line a line of it
+came from, for an error to name), `files()` (every file read),
+`warnings` (an include that matched nothing) and `left_out()` (each
+line left out, with its file, line and why). A file read already is
 not read again, so two files that include each other end. Includes
 nest 16 deep at most, and a file, or all of them together, over
 `LARGEST` (4 MiB) is an error. `include::included(line)` gives the
