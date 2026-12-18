@@ -16,6 +16,7 @@ A value for every day, laid out as a calendar: a week to a column, a day to a sq
 │      ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ │
 │ Fri  ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ │
 │      ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ │
+│      ─────────────────────────━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │ Fri 13 Nov 2026  19 commits                      Less ■ ■ ■ ■ ■ More │
 └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -31,6 +32,7 @@ Heatmap::days(commits_by_day)            // impl IntoIterator<Item = (Date, u64)
 
 - **Squares**: one per day, `■`, Sunday at the top of each week's column. A day with nothing is the dark ground's square; busier days step up through four shades of Tron cyan to the brightest.
 - **Months** along the top, at the week each starts in, and **Mon**, **Wed** and **Fri** down the left, in muted text.
+- **A scrollbar** under the squares, when the year is wider than the pane: a thin line with a cyan thumb for the weeks you see.
 - **The bar** at the bottom, shaded: the selected day and its count, `Fri 13 Nov 2026  19 commits`, and at the right the scale, `Less ■ ■ ■ ■ ■ More`.
 - **Today** is an orange square, wherever it is in the scroll.
 - **The selected day** is a white square, with nothing drawn around it. Its date and count are always in the bar as words, so nothing rests on telling shades apart.
@@ -59,7 +61,7 @@ Days are put in five steps: none, then four steps between the least and the most
 
 ## Responsive
 
-It shows as many weeks as fit, the newest at the right, and scrolls sideways for the rest. The scale at the right of the bar goes below `Sm`.
+It shows as many weeks as fit, the newest at the right, and scrolls sideways for the rest: `h` and `l` move a week and scroll when they reach an edge, the wheel scrolls, and the scrollbar can be dragged. The scale at the right of the bar goes below `Sm`.
 
 `Xs`, 36 columns: 15 weeks.
 
@@ -76,6 +78,7 @@ It shows as many weeks as fit, the newest at the right, and scrolls sideways for
 │      ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ │
 │ Fri  ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ │
 │      ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ │
+│      ─────────────────────━━━━━━━│
 │ Fri 27 Nov 2026  11 commits      │
 └──────────────────────────────────┘
 ```
@@ -95,6 +98,7 @@ It shows as many weeks as fit, the newest at the right, and scrolls sideways for
 │      ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ │
 │ Fri  ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ │
 │      ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ │
+│      ────────────━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │ Fri 13 Nov 2026  19 commits                                                  Less ■ ■ ■ ■ ■ More │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -122,7 +126,8 @@ It shows as many weeks as fit, the newest at the right, and scrolls sideways for
 
 | keys | does |
 |---|---|
-| `h`, `l` | the week before, after |
+| `h`, `l` | the week before, after, scrolling when it reaches an edge |
+| `H`, `L` | a month before, after |
 | `j`, `k` | the day after, before |
 | `g g`, `G` | the first day, today |
 | `Enter` | pick the day |
@@ -131,7 +136,7 @@ It shows as many weeks as fit, the newest at the right, and scrolls sideways for
 
 ## Mouse
 
-Pointing at a square shows its day in the bar; a click picks it. The wheel scrolls through the weeks.
+Pointing at a square shows its day in the bar; a click picks it. The wheel scrolls through the weeks, up going back and down going on, and so does `Shift` with the wheel; a sideways wheel or a trackpad scrolls as it moves. Drag the scrollbar's thumb to go anywhere in the year, or click its track to jump there.
 
 ## Events
 
