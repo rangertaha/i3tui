@@ -221,7 +221,7 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 ││▌│ │ │ │ │   tab_strip_controller.rs     ││ │     pub fn new() -> Self {                        ││
 ││ │ │ │ │ │   table.rs                    ││ │         Self::default()                           ││
 ││ │ │ │ │ ▸ forms                         ││ │     }                                             ││
-││ 7 of 14                                  │ │ RUST  1.8 KB                             jk g G ⎋ ││
+││ 7 of 14                                  │ │ RUST  1.8 KiB                            jk g G ⎋ ││
 │└──────────────────────────────────────────┘ └───────────────────────────────────────────────────┘│
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```

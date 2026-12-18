@@ -783,7 +783,7 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
                 Bind::act("P", "put-above", "put what was yanked before"),
                 Bind::act("u", "undo", "undo the last edit"),
                 // Unlisted until the book's key table is made again.
-                Bind::act("Ctrl+r", "redo", "redo what was undone").unlisted(),
+                Bind::act("Ctrl+r", "redo", "redo what was undone"),
             ],
             Self::edited,
         )
@@ -793,7 +793,7 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
                 Bind::act("Esc", "insert-end", "back to NORMAL"),
                 Bind::act("Enter", "newline", "a new line"),
                 Bind::act("Backspace", "backspace", "delete before the cursor"),
-                Bind::act("Delete", "delete", "delete after the cursor").unlisted(),
+                Bind::act("Delete", "delete", "delete after the cursor"),
             ],
             Self::typed,
         )
