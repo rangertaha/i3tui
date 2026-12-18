@@ -40,6 +40,7 @@ pub trait Application {
     fn notice(&self) -> Option<&str> { None }
     fn take_clipboard(&mut self) -> Option<String> { None }
     fn take_browse(&mut self) -> Option<String> { None }
+    fn browse_refused(&mut self, why: &str) { self.manager().say(why); }
     fn save(&mut self) {}
     fn waker(&self) -> Option<i3tui_data::waker::Waker> { None }
 }
@@ -57,6 +58,7 @@ pub trait Application {
 | `notice` | each draw | text to show over the bar's last line, if any |
 | `take_clipboard` | after each draw | text it copied, which the runner sends by OSC 52 |
 | `take_browse` | after each draw | a URL to open in the system's browser |
+| `browse_refused` | when the URL it gave is not opened | shows why, by default on the command line |
 | `save` | once, however the run ended | writes what it keeps |
 | `waker` | once, as the loop starts | the `Waker` its background work holds; the runner sets what waking does |
 
@@ -143,6 +145,11 @@ fn take_browse(&mut self) -> Option<String> {
     self.browse.take()
 }
 ```
+
+The runner opens only http and https URLs with a host and mailto URLs,
+the scheme in any case. Anything else, a local path or a `file://` URL
+included, is not opened, and `browse_refused` is handed why.
+`i3tui_app::browsable(url)` says the same ahead of time.
 
 A session kept between runs is `save` writing `manager.state()`, and
 `main` reading it back with `i3tui_tiles::State::from_json` and
