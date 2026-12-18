@@ -653,6 +653,16 @@ pub(crate) fn text_arg(text: &str) -> std::borrow::Cow<'_, str> {
     text_arg_unless(text, |_| false)
 }
 
+/// A text that takes the rest of the line (`notify`'s) as [`text_of`]
+/// reads it back: as [`text_arg`], but a `;` is its own, so bare.
+fn rest_arg(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.is_empty() && text.trim() == text && unquoted(text) == text {
+        std::borrow::Cow::Borrowed(text)
+    } else {
+        std::borrow::Cow::Owned(quoted_text(text))
+    }
+}
+
 /// A mode's name as a command's argument: as [`text_arg`], quoted too
 /// where it holds a space, as i3 writes it.
 fn mode_arg(name: &str) -> std::borrow::Cow<'_, str> {
@@ -1173,12 +1183,12 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["notify", level, text @ ..] if !text.is_empty() && Level::named(level).is_some() => {
             Command::Notify {
                 level: Level::named(level).unwrap_or_default(),
-                text: as_written(text),
+                text: text_of(src, text),
             }
         }
         ["notify", text @ ..] if !text.is_empty() => Command::Notify {
             level: Level::Info,
-            text: as_written(text),
+            text: text_of(src, text),
         },
         ["notices"] => Command::Notices(NoticesArg::List),
         ["notices", "clear"] => Command::Notices(NoticesArg::Clear),
@@ -1374,7 +1384,9 @@ impl fmt::Display for Command {
             Self::Errors(ErrorsArg::Next) => f.write_str("errors next"),
             Self::Errors(ErrorsArg::Previous) => f.write_str("errors previous"),
             Self::Errors(ErrorsArg::Clear) => f.write_str("errors clear"),
-            Self::Notify { level, text } => write!(f, "notify {} {text}", level.name()),
+            Self::Notify { level, text } => {
+                write!(f, "notify {} {}", level.name(), rest_arg(text))
+            }
             Self::Notices(NoticesArg::List) => f.write_str("notices"),
             Self::Notices(NoticesArg::Clear) => f.write_str("notices clear"),
             Self::Notices(NoticesArg::Go(n)) => write!(f, "notices go {n}"),

@@ -40,11 +40,23 @@ impl Files {
         Self { root: root.into() }
     }
 
-    /// Where `path` (keys from the root) is on disk.
+    /// Where `path` (keys from the root) is on disk. A key is its file's
+    /// name as text: one not UTF-8 (`caf\xe9`) is found by the name it
+    /// shows as.
     #[must_use]
     pub fn at(&self, path: &[String]) -> PathBuf {
-        path.iter()
-            .fold(self.root.clone(), |at, part| at.join(part))
+        path.iter().fold(self.root.clone(), |at, part| {
+            let joined = at.join(part);
+            if fs::symlink_metadata(&joined).is_ok() {
+                return joined;
+            }
+            fs::read_dir(&at)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .find(|entry| entry.file_name().to_string_lossy() == part.as_str())
+                .map_or(joined, |entry| entry.path())
+        })
     }
 }
 
@@ -154,6 +166,10 @@ pub fn of_file(path: &Path) -> Document {
         return Document::plain("cannot be read");
     };
     if meta.is_dir() {
+        // Told apart from an empty one.
+        if fs::read_dir(path).is_err() {
+            return Document::plain("cannot be read");
+        }
         let names: Vec<Node> = Files::new(path).children(&[]);
         return Document {
             lines: names

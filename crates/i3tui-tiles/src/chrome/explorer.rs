@@ -163,7 +163,10 @@ impl Explorer {
             .filter_map(Result::ok)
             .take(MOST)
             .map(|entry| {
-                let dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
+                // A link to a folder opens as one (a broken link is a file).
+                let dir = entry
+                    .file_type()
+                    .is_ok_and(|kind| kind.is_dir() || kind.is_symlink() && entry.path().is_dir());
                 (entry.path(), dir)
             })
             .collect();
@@ -277,7 +280,8 @@ impl Explorer {
                 let skipped = path
                     .file_name()
                     .is_some_and(|name| SKIPPED.contains(&name.to_string_lossy().as_ref()));
-                if *is_dir && depth < DEEP && !skipped {
+                // A link is not gone into: one back up would go round.
+                if *is_dir && depth < DEEP && !skipped && !path.is_symlink() {
                     queue.push_back((path.clone(), depth + 1));
                 }
                 all.push((self.relative(path), path.clone(), *is_dir));
@@ -318,7 +322,7 @@ impl Explorer {
                 .as_ref()
                 .and_then(|home| path.strip_prefix(home).ok())
                 .map(|rel| format!("~/{}", rel.display())),
-            6 => Some(format!("file://{}", path.display())),
+            6 => Some(file_uri(path)),
             _ => None,
         }
         .unwrap_or_else(|| path.display().to_string());
@@ -483,6 +487,21 @@ impl Explorer {
             crate::text::put(buf, inner.x, y, &line, usize::from(inner.width), style);
         }
     }
+}
+
+/// `path` as a `file://` URI: its bytes percent-encoded but for those
+/// a path in a URI holds as they are (RFC 3986's unreserved, and `/`).
+fn file_uri(path: &Path) -> String {
+    use std::fmt::Write as _;
+    let mut uri = String::from("file://");
+    for byte in path.as_os_str().as_encoded_bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/".contains(byte) {
+            uri.push(char::from(*byte));
+        } else {
+            let _ = write!(uri, "%{byte:02X}");
+        }
+    }
+    uri
 }
 
 /// `text` as a shell takes it: in single quotes when it has anything a

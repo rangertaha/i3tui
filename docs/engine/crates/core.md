@@ -240,7 +240,9 @@ rest of the line as its text (`notify`, `label`, `describe`, `startup`,
 `watch`, `cmdline`, `pane`, `pane-cmdline`, `bind`, `define`, `unbind`,
 `/`, `!`) is never cut. `command::parts(text)` cuts a line as a chain
 would, for a host to read each part as its own or i3tui's;
-`command::unquoted` takes the quotes off a quoted whole.
+`command::unquoted` takes the quotes off a quoted whole. A text
+argument in one pair of quotes loses them, `notify "done"` as `label
+"done"`, and inside them `\"` is a quote and `\\` a backslash.
 
 | text | does |
 |---|---|
@@ -583,6 +585,8 @@ The lines a config reads:
 | `client.ROLE #rrggbb`, `client.ROLE transparent` | a colour, or the terminal's own (`none`, `default` too) |
 | `client.focused`, `client.unfocused` with i3's five colours | the first, the border, is the role's colour; `client.background` is `ground`; `client.focused_inactive`, `focused_tab_title`, `urgent` and `placeholder` read and do nothing |
 | `font …` | reads and does nothing: a terminal has one font |
+| `exec …`, `exec_always …` | reads and runs nothing: a config handed to a library starts no program |
+| `for_window …`, `assign …`, `bindcode …` | reads and does nothing (a terminal sends no key codes) |
 | `bar {` `position top\|bottom` `}` | where the bar is |
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
@@ -590,9 +594,19 @@ The lines a config reads:
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
 
+Every `exec`, `exec_always`, `for_window`, `assign` and `bindcode` line
+read is listed in `ignored`, its line's number and why, for the host to
+show, so none is dropped unsaid. It holds the last text read's, its
+system's `os` blocks' lines too.
+
 A `#` starts a comment at a line's start, or as a word of its own after
 a space, outside quotes (`config::uncommented`): a colour (`#00e5ff`)
 is not one.
+
+A line ending in `\` goes on on the next, as in i3: the `\` must be the
+line's last character, and the next line is joined in its place, its
+leading spaces kept. A comment's `\` joins nothing. An error in a
+joined line names the line it starts on.
 
 The settings, each a line of its own and each changed by `:set` while
 you work (`settings()` lists them with their values now):
