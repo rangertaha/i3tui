@@ -270,6 +270,8 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 | `/`, `n`, `N` | search nodes, opening folds to show a match; the next and last match |
 | `:` | the command line, this component's commands first |
 
+The cursor is held by its node's path, not its row, so it stays on its node as nodes above it open, close or are read again. If its node goes, the cursor stays at its place, on the row now there.
+
 ## Events
 
 | callback | gets | when |

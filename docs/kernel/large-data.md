@@ -17,7 +17,7 @@ Element::from(rows).scroll(Scroll::Vertical)
 
 A scrolling container places its children one after another along the way it scrolls, each as big as it measures, so its own layout isn't used. A child that doesn't say its size gets one viewport.
 
-It mounts only the children inside its viewport, plus a margin above and below (`.overscan(rows)`, 2 viewports by default). Children scrolled far out of view are unmounted, unless they hold `use_persisted` state or have focus. One unmounted that way keeps its `use_state`, `use_reducer`, `use_memo` and `use_ref` values for when it's back, for the last 4 windows' worth of rows; effects run again when it mounts. A row that goes from the data takes its state with it, and so does every row when rows are prepended. A row scrolled part way out shows the part that's in view. When focus moves to something scrolled out of view, by Tab, a click or a request, each scrolling container around it scrolls the least it takes to show it whole, or its top when it's taller than the viewport. Tab and Shift+Tab reach every row in order, mounted or not: the next row is mounted and scrolled to when it's needed, and Tab wraps only past the real first or last row.
+It mounts only the children inside its viewport, plus a margin above and below (`.overscan(rows)`, 2 viewports by default). Children scrolled far out of view are unmounted, unless they hold `use_persisted` state or have focus. One unmounted that way keeps its `use_state`, `use_reducer`, `use_memo` and `use_ref` values for when it's back, for the last 4 windows' worth of rows; its effect cleanups run as it leaves, with that state still there to read, and its effects run again when it mounts. A row that goes from the data takes its state with it, and so does every row when rows are prepended. A row scrolled part way out shows the part that's in view. When focus moves to something scrolled out of view, by Tab, a click or a request, each scrolling container around it scrolls the least it takes to show it whole, or its top when it's taller than the viewport. Rows can change height before the frame is drawn, so it's shown again after each layout of that frame, unless you scroll that container by hand first. Tab and Shift+Tab reach every row in order, mounted or not: the next row is mounted and scrolled to when it's needed, and Tab wraps only past the real first or last row.
 
 The keys come with it: arrows, PageUp and PageDown (a viewport less one row), Home, End, `g g` and `G`. They reach it when focus is on it or inside it and nothing below handled them first, and a held key moves as many rows as it repeated. The wheel scrolls the container under the pointer, focused or not, 3 rows a notch. A container already at its end lets the key or the wheel go on to the one around it.
 
@@ -39,7 +39,9 @@ A `VirtualList` makes each row from its index when it's needed, keyed by that in
 | `.prepended(count)` | 0 | how many rows were ever added above the first |
 | `.focusable_rows(f)` | none | which rows Tab can stop at |
 
-Tab looks for the next focusable row in a list by asking `.focusable_rows`, however far it is, and mounts only that row. Without it Tab has to mount rows to look, so one press looks at most 3 windows of a list and then goes on to what's after it. Give it to a long list whose focusable rows are far apart.
+Without `.follow`, a list you've scrolled to its end stays on the rows it shows as rows are added. One that starts at the bottom with no rows yet opens at its end once they come.
+
+Tab looks for the next focusable row in a list by asking `.focusable_rows`, however far it is, and mounts only that row. Without it Tab has to mount rows to look, so one press looks at most 3 windows of a list and then goes on to what's after it. A list Tab looked through and didn't stop in goes back to where it was. Give it to a long list whose focusable rows are far apart.
 
 ## Data sources
 
@@ -104,7 +106,7 @@ When the container goes, a producer waiting on it gets its item back. Send to a 
 
 ## Rows of different heights
 
-Wrapped text and expanded rows have different heights. The kernel keeps a height index (a Fenwick tree of row heights), so going from a scroll position to a row and back is O(log n). Rows not measured yet use an estimate, corrected when they're drawn, and the view doesn't jump when an estimate is corrected.
+Wrapped text and expanded rows have different heights. The kernel keeps a height index (a Fenwick tree of row heights), so going from a scroll position to a row and back is O(log n). Rows not measured yet use an estimate, corrected when they're drawn, and the view doesn't jump when an estimate is corrected. When rows go or move, each row keeps the height it measured, matched by its key.
 
 ## In-memory caches
 

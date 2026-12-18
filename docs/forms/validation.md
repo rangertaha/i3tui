@@ -35,7 +35,7 @@ Input::bind(form.field(|s| &mut s.port))
 ## When it runs
 
 - When you leave a field, its check runs and its state shows.
-- While you type in a field that already shows an error, it runs again on every change, so the error goes as soon as it's fixed.
+- While you type in a field that already shows an error, it runs again on every change, so the error goes as soon as it's fixed. Moving the cursor changes nothing, so the error stays.
 - On submit, every check runs. If any fail, nothing is submitted and focus moves to the first field with an error.
 - A slow check (one that asks a server) runs off the UI thread with `.validate_async(f)`. The field shows a spinner meanwhile and you can keep typing.
 

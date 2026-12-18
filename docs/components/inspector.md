@@ -243,6 +243,8 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | `/`, `n`, `N` | search keys and values; the next and last match |
 | `:` | the command line, this component's commands first |
 
+The cursor is held by its line's path, so it stays on its key as containers above it open and close.
+
 ## Events
 
 | callback | gets | when |

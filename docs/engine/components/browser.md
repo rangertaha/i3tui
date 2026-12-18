@@ -5,7 +5,9 @@
 A tree browsed a level at a time, in Miller columns: the level above,
 the level on, and a preview of the node on. `NoPreview` leaves the third
 column out; `preview::FilePreviewer` previews files (listings, JSON,
-zip and tar members, text).
+zip and tar members, text). It never reads a whole file: text and JSON
+come from the first 64 KiB, and an archive lists at most 10,000
+members, as the [file browser](../../components/file-browser.md) says.
 
 ![a tree in Miller columns](../../img/shots/widget-browser.svg)
 

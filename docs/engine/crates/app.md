@@ -147,9 +147,11 @@ fn take_browse(&mut self) -> Option<String> {
 ```
 
 The runner opens only http and https URLs with a host and mailto URLs,
-the scheme in any case. Anything else, a local path or a `file://` URL
-included, is not opened, and `browse_refused` is handed why.
-`i3tui_app::browsable(url)` says the same ahead of time.
+the scheme in any case, with no space or control character in them.
+Anything else, a local path or a `file://` URL included, is not opened,
+and `browse_refused` is handed why. `i3tui_app::browsable(url)` says
+the same ahead of time, and it's the one check every URL goes through
+before the runner opens it.
 
 A session kept between runs is `save` writing `manager.state()`, and
 `main` reading it back with `i3tui_tiles::State::from_json` and

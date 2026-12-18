@@ -214,6 +214,18 @@ Every view scrolls. When there are more entries than fit, a thin scrollbar shows
 
 The example above.
 
+The preview column shows what the cursor is on, by what it holds:
+
+- a folder: its names, folders first with a trailing `/`, hidden ones left out
+- a `.json` file: laid out, one key a line
+- a `.zip` or `.tar`: its members and their sizes, read from the archive's own headers, with a top line that says how many there are
+- a `.gz`, `.tgz` or `.tar.gz`: that it's compressed, and its size
+- other text: highlighted by its kind
+- a binary file: `binary` and its size
+- a broken link, a pipe, a socket or a device: a line that says there's nothing to show
+
+A preview never reads a whole file. Text and JSON come from the file's first 64 KiB, at most 10,000 lines of up to 1,024 cells each, and a last line says when some was cut. JSON that's bigger than that or nested more than 64 deep shows as plain text. An archive lists at most 10,000 members and reads at most 32 MiB to find them; when it stops early, the top line says why. A byte-order mark at the start of a file isn't shown. Sizes read `812 B`, `3.4 KiB`, `1.2 MiB`, in the unit they round to, so 1,023.95 KiB reads `1.0 MiB`.
+
 ### Columns
 
 Names run down the first column, then on into the next. They aren't rows: only the name under the cursor is marked. A name too long for its column is cut with `…` before its extension, so `component_….rs` still says what it is; the whole name shows in the status bar when the cursor is on it.

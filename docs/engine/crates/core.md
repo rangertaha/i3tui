@@ -256,6 +256,10 @@ It quotes a `;`, a quote, a `\`, a `#` that would start a comment and a
 a name that is one word where it is written (`mode NAME {`), so it
 quotes a space too. Every command's `Display` writes its names this way.
 
+A number in a command or a config line is ASCII digits alone, read
+checked: a sign (`+5`), a space, a fraction or a number past the range
+asked for is refused, never read as something else.
+
 | text | does |
 |---|---|
 | `focus left\|right\|up\|down` | the pane that way (with a container focused, the node) |
@@ -815,8 +819,8 @@ plan's timeout, an agent's budget): a number, whole or not, then `ms`,
 (`1h30m`, `1h 30m`). In a sum every term names its unit.
 `duration::parse_bare(text, unit)` counts a number alone in another
 `Unit` (`timeoutlen 400` is milliseconds, a timer's `-5` minutes).
-`duration::format(time)` writes one back as `parse` reads it (`1h30m`,
-`2m30s500ms`, `1.5ms`). The arithmetic is whole nanoseconds, checked,
+`duration::format(time)` writes one back as `parse` reads it, days first
+(`1d1h`, `1h30m`, `2m30s500ms`, `1.5ms`). The arithmetic is whole nanoseconds, checked,
 with no floating point, and `LONGEST` (100 years) is the most read, so
 a deadline made from one never overflows. `duration::FORMS` is the
 forms, for an error to name: `90s, 500ms, 10m, 1.5h, 1h30m, 7d or

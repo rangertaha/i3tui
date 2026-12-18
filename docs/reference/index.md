@@ -7,4 +7,5 @@
 
 commands
 settings
+i3
 ```

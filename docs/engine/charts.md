@@ -62,7 +62,9 @@ line is refused. Volume is optional. The chart keeps the newest 20,000.
 | `+` `-` | candles closer together or wider apart (1 to 3 cells each) |
 | Enter | pick the candle under the crosshair |
 
-The wheel moves the crosshair. The `events` stream:
+The wheel moves the crosshair. The crosshair stays on its candle, found
+by its time, as candles come and the oldest drop off; if its candle
+goes, it follows the newest again. The `events` stream:
 
 | event | when | with |
 |-------|------|------|

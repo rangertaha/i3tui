@@ -245,6 +245,8 @@ It shows as many of the newest candles as fit, one per two cells, so a wider scr
 | `+`, `-` | zoom in, out |
 | `:` | the command line, this component's commands first |
 
+The cursor is held by its candle's time, so it stays on its candle as new ones come and the oldest drop off. If its candle goes, the cursor follows the newest again.
+
 ## Events
 
 | callback | gets | when |
