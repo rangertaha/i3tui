@@ -126,7 +126,7 @@ fn git(cx: &mut Cx, repo: &Repo) -> Element {
 }
 
 fn status_list(cx: &mut Cx, (status, selected): &(Feed<Status>, State<Option<PathBuf>>)) -> Element {
-    let bus = cx.use_bus::<GitCommand>();
+    let bus = cx.use_bus();
     let selected = *selected;
     List::new(status.latest().entries())
         .row(|e| format!("{} {}", e.code(), e.path().display()))
@@ -142,8 +142,8 @@ The tiling config, in the i3 grammar with the breakpoint forms added:
 ```text
 workspace 1 layout splith
 layout tabbed below md
-bindsym a exec stage
-bindsym c exec commit
+bindsym $mod+a exec stage
+bindsym $mod+c exec commit
 bindsym $mod+Return focus diff
 ```
 
@@ -151,12 +151,12 @@ bindsym $mod+Return focus diff
 
 | key | does |
 |---|---|
-| `h j k l` | move focus between panes (i3) |
+| `$mod+h/j/k/l` | move focus between panes (i3), or bare `h j k l` in COMMAND mode |
 | `1` to `4` | switch tabs below md |
 | `a` | stage the file |
 | `c` | write a commit message in the command line |
 | `:` | open the command line (`:push`, `:pull`, `:checkout NAME`) |
-| `Space` | the leader key, shows what comes next |
+| `$mod+Space` | the leader key, shows what comes next |
 | `$mod+f` | make the focused pane full screen |
 | `?` | keys for what has focus |
 

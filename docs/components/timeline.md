@@ -62,6 +62,8 @@ Six spans in six colours, and the line for `now`. Each span carries a word after
 | `.window(from, to)` | `(Time, Time)` | from data | the range shown |
 | `.now(b)` | `bool` | `true` | a `│` at the current time |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 From `Sm` up the labels sit in a column on the left and the spans fill the rest. Below `Sm` the labels move above their spans, so the whole width is the time axis. The window is the same at every size. A wider screen puts more tick labels on the axis and more room around each span.

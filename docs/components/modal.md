@@ -74,10 +74,12 @@ With `NO_COLOR` set, the title and the button words carry the rest.
 | `.title(s)` | `impl Into<String>` | none | on its border |
 | `.child(e)` | `Element` | none | a body other than text, such as a form |
 | `.button(label, v)` / `.button_primary(..)` | `(&str, T)` |  | answers, right to left in reading order |
-| `.size(s)` | `ModalSize` | `Md` | `Sm` 40, `Md` 60, `Lg` 90 cells wide |
+| `.size(s)` | `ModalSize` | `Normal` | `ModalSize::Narrow` 40, `Normal` 60, `Wide` 90 cells wide |
 | `.open(b)` | `bool` | `false` | shown or not |
 | `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `$mod+Shift+hjkl` |
 | `.remember_position(b)` | `bool` | `false` | opens where it was last dropped |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Moving it
 
@@ -104,7 +106,7 @@ A modal floats over the screen, it isn't tiled with the rest. Grab its title or 
 It can't be dragged off the screen: at least its title stays in view, so you can always grab it again. `$mod+Shift` with `h`, `j`, `k` or `l` moves it a cell from the keyboard, and `$mod+Shift+c` centres it again. It opens centred each time, unless you give it `.remember_position(true)`, and then it opens where you left it. Every floating thing moves this way, see [Floating](../layout/floating.md#moving).
 
 ## Responsive
-It opens centred and is capped at the screen minus 2 cells each side. It has three sizes, `Sm` 40 cells wide, `Md` 60 and `Lg` 90. Below `Sm` it takes the full width and its buttons stack, the answer you want most on top. The screen behind it is dimmed.
+It opens centred and is capped at the screen minus 2 cells each side. It has three sizes, `ModalSize::Narrow` 40 cells wide, `Normal` 60 and `Wide` 90. Below the `Sm` breakpoint, 60 columns, it takes the full width and its buttons stack, the answer you want most on top. The screen behind it is dimmed.
 
 `Xs`, 36 columns: full width, buttons stacked.
 

@@ -24,7 +24,7 @@ App::builder()
     .module(Tiling::default())
     .module(StatusBar::default().position(Position::Top))
     .module(CommandLine::default())
-    .module(Leader::new(Key::Space))
+    .module(Leader::default())
     .run()
 ```
 
@@ -34,18 +34,18 @@ App::builder()
 |---|---|---|
 | Status bar | always shown | the menu button, workspaces (`2 E:3`, with `E:3` a red block, marks one with three errors; `W:1` a warning), the time or unseen notices, and the mode |
 | Command line | `:` | types a command, with completions above it, like Neovim's |
-| Menu | click `MENU`, right-click, `Space s m` | every command in menus, each showing its key; `/` searches them |
-| Picker | `Space Space` | everything to go to, open or run, in tabs; typing finds across all of them |
+| Menu | click `MENU`, right-click, `$mod+Space s m` | every command in menus, each showing its key; `/` searches them |
+| Picker | `$mod+Space Space` | everything to go to, open or run, in tabs; typing finds across all of them |
 | Help | `?` | every key and command, read from the keymaps as they are, so it's never out of date |
-| Leader | `Space` | a which-key panel listing the keys that can follow; `›` marks a group, `BackSpace` goes back |
-| Settings | `Space s ,` | the focused container's settings, and the theme's colours with their contrast |
-| Map | `Space g` | every workspace's tree as one list, the node under the cursor previewed |
+| Leader | `$mod+Space`, or `Space` in COMMAND mode | a which-key panel listing the keys that can follow; `›` marks a group, `BackSpace` goes back |
+| Settings | `$mod+Space s ,` | the focused container's settings, and the theme's colours with their contrast |
+| Map | `$mod+Space g` | every workspace's tree as one list, the node under the cursor previewed |
 
 ### Each part
 
 The menu, picker, leader panel, help, settings, map and the command line's completions all float over the panes, so they're Tron panels: a dark fill with a thin glowing edge, and the row you're on lit. Nothing relies on colour alone. A group ends in `›`, a toggle says `on` or `off`.
 
-The menu is a bar of menus. Each one opens a panel of groups (`›` opens a group) and commands, with their keys at the right. A toggle shows `on` or `off`. Type the underlined letter to pick one, or press `/` to search:
+The menu is a bar of menus. The pictures here are in COMMAND mode, so their keys are bare letters. Each one opens a panel of groups (`›` opens a group) and commands, with their keys at the right. A toggle shows `on` or `off`. Type the underlined letter to pick one, or press `/` to search:
 
 ![chrome menu](../img/components/chrome-menu.svg)
 
@@ -158,9 +158,11 @@ Chrome takes no variant. It uses the theme's roles: `bar` for the status bar's g
 | `StatusBar::position(p)` | `Position` | `Top` | `Top` or `Bottom` |
 | `StatusBar::clock(b)` | `bool` | `true` | the time at the right |
 | `CommandLine::history(n)` | `usize` | `500` | commands kept |
-| `Leader::new(key)` | `Key` | `Space` | the leader key |
+| `Leader::new(key)` | `Key` | `$mod+Space` | the leader key; plain `Space` in COMMAND mode |
 | `Leader::delay(d)` | `Duration` | `0` | how long before the panel shows; `0` shows it at once |
 | `Help::key(k)` | `Key` | `?` | the help key |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Moving
 
@@ -384,18 +386,18 @@ At `Sm`, a [Table](table.md) in one pane with the leader panel open under it.
 | keys | does |
 |---|---|
 | `:` | the command line |
-| `Space` | the leader |
-| `Space Space` | the picker |
+| `$mod+Space` | the leader; plain `Space` in COMMAND mode |
+| `$mod+Space Space` | the picker |
 | `?` | help |
-| `Space g` | the map |
-| `Space s ,` | settings |
+| `$mod+Space g` | the map |
+| `$mod+Space s ,` | settings |
 | `Esc` | close whichever is open |
 
 These are the tiling module's defaults. Every one is a keymap entry you can change in code or the config file.
 
 ## Events
 
-Chrome sends commands on the bus, as `TileCommand` messages. Subscribe with `cx.use_bus::<TileCommand>()` to see or answer them.
+Chrome sends commands on the bus, as `TileCommand` messages. Listen with `cx.use_subscribe(|m: &TileCommand| ...)` to see them, and send your own with `cx.use_bus()`.
 
 ## Accessibility
 

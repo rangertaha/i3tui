@@ -55,7 +55,7 @@ Card::new("T-14", "Fix login loop")
 
 ## Dragging
 
-This is the one component where dragging is on by default. Moving cards is what a board is for, so `.draggable(true)` is already set. Turn it off for a board people only read:
+Dragging is on by default here, as it is for things that float ([Dragging](../kernel/containers.md#dragging)). Moving cards is what a board is for, so `.draggable(true)` is already set. Turn it off for a board people only read:
 
 ```rust
 Kanban::new().draggable(false)
@@ -217,6 +217,8 @@ It takes no variant. A card's labels take variants, `Variant::Danger` for `bug`,
 | `.expose(name)` | `&str` | none | lets programs outside the app feed the board and read its events through the control socket |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel cards go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the context on pick, on every select, or never |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 

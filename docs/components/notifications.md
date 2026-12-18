@@ -185,7 +185,7 @@ Levels are `error`, `warn`, `info` and `done`. A line that doesn't read is skipp
 ```json
 {"event": "read", "id": "n-412", "state": true}
 {"event": "muted", "source": "disk", "until": "2026-12-19T09:00:00Z"}
-{"event": "picked", "id": "n-409", "context": {"type": "fdc3.instrument"}}
+{"event": "pick", "id": "n-409", "context": {"type": "fdc3.instrument"}}
 ```
 
 A script outside the app uses `i3tui stream --send alerts feed` and `i3tui stream alerts events`. In [Rune](../rune/index.md), `notify(#{ level: "warn", source: "disk", text: "/var is 94% full" })`, and `notifications.on("NotificationPicked", |e| ...)`. Changes are applied once a frame, and events are only built when something listens.
@@ -222,6 +222,8 @@ The centre floats, so it can be dragged by its title with the left mouse button,
 | `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events through the control socket |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel contexts go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the context on pick, on every select, or never |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 

@@ -341,12 +341,15 @@ With `NO_COLOR` set, the word stays and the border weight carries the rest.
 | `FileBrowser::new(dir)` | `impl Into<PathBuf>` |  | where it starts |
 | `.preview(b)` | `bool` | `true` | the right column previews the selected file |
 | `.hidden_files(b)` | `bool` | `false` | dot files shown |
+| `.on_open(f)` | `Fn(&Path)` | none | called with the path when you open a file |
 | `.columns(n)` | `u8` | `3` | how many Miller columns the navigator shows at `Lg` and up |
 | `.view(v)` | `View` | `Navigator` | which view it opens in |
 | `.history(store)` | `impl History` | none | where visits are kept for `/`; the host gives one |
 | `.import_zoxide(b)` | `bool` | `false` | start the history from zoxide's database |
 | `.kind_mark(m)` | `KindMark` | `Shapes` | the mark before each name: `Shapes`, `Dot`, `Square`, `Bar`, `Cell`, `None` |
 | `.sort(by)` | `SortBy` | `Name` | the list's sort: `Name`, `Size`, `Modified`, `Kind` |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 

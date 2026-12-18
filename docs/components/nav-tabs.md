@@ -67,6 +67,8 @@ There are three styles. From the top: `Tabs` puts the row on a shaded bar, `Pill
 | `.vertical(b)` | `bool` | `false` | tabs down the left, like ctm's vertical tabs |
 | `.keep_alive(b)` | `bool` | `true` | hidden tabs keep their state |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 The same tabs at four widths. When the labels don't fit, the row scrolls and shows `‹ ›` at the ends, and the selected tab always stays in view. Vertical tabs turn horizontal below `Sm`, so there's no separate tall layout.
 
@@ -102,14 +104,14 @@ The same tabs at four widths. When the labels don't fit, the row scrolls and sho
 └──────────────────────────────────────────────────────────┘
 ```
 
-`Md`, 100 columns: the keys show at the right of the bar as bare symbols, `gt  Alt+1…9`.
+`Md`, 100 columns: the keys show at the right of the bar as bare symbols, `gt  1…9`.
 
 ![nav tabs md](../img/components/nav-tabs-md.svg)
 
 <!-- svg: nav-tabs-md -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Status  Branches  Log  Stash                                                         gt  Alt+1…9 │
+│ Status  Branches  Log  Stash                                                             gt  1…9 │
 │                                                                                                  │
 │ * main                 origin/main                                                               │
 │   feature/tabs         2 ahead                                                                   │
@@ -118,14 +120,14 @@ The same tabs at four widths. When the labels don't fit, the row scrolls and sho
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-`Lg`, 140 columns: more tabs fit, each label gets its number so `Alt+1` to `Alt+9` are easy to find, and the content has room for a third column.
+`Lg`, 140 columns: more tabs fit, each label gets its number so `1` to `9` are easy to find, and the content has room for a third column.
 
 ![nav tabs lg](../img/components/nav-tabs-lg.svg)
 
 <!-- svg: nav-tabs-lg -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ 1 Status  2 Branches  3 Log  4 Stash  5 Tags  6 Remotes                                                                      gt  Alt+1…9 │
+│ 1 Status  2 Branches  3 Log  4 Stash  5 Tags  6 Remotes                                                                          gt  1…9 │
 │                                                                                                                                          │
 │ * main                 origin/main     +0 -0                                                                                             │
 │   feature/tabs         2 ahead         +12 -3                                                                                            │
@@ -203,9 +205,9 @@ Tall and narrow: the tabs scroll, a one-line Alert sits under them, the List gro
 
 | keys | does |
 |---|---|
-| `g t`, `Ctrl+PageDown` | the next tab |
-| `g Shift+t`, `Ctrl+PageUp` | the tab before |
-| `Alt+1`…`Alt+9` | the nth tab |
+| `g t`, `Ctrl+PageDown` | the next tab, anywhere in the pane |
+| `g T`, `Ctrl+PageUp` | the tab before, anywhere in the pane |
+| `1`…`9` | the nth tab, when the tab row has focus |
 | `:` | the command line, this component's commands first |
 
 ## Events

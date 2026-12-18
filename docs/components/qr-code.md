@@ -205,6 +205,8 @@ It takes no variant. The modules are dark and the ground is light, and that does
 | `.expose(name)` | `&str` | none | lets programs outside the app set it and read its events |
 | `.draggable(b)` | `bool` | `false` | can be moved with `$mod+Shift+hjkl` when it floats; a code in a layout stays put |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 The code is drawn at the size it takes. It never shrinks, so what changes with the width is what's around it: the caption, the buttons and the facts. Below the code's own width the message replaces it.

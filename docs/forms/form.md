@@ -48,12 +48,15 @@ A form takes no variant. The submit button is `Variant::Primary`; a form whose s
 | builder method | type | default | does |
 |---|---|---|---|
 | `Form::new(form)` | `&FormState<T>` | | the value being edited |
+| `.title(s)` | `impl Into<String>` | none | its name on the border |
 | `.field(label, e)` | `(&str, Element)` | | a labelled field |
 | `.field_bare(e)` | `Element` | | a field with no label column |
 | `.section(title)` | `&str` | | a heading between fields |
 | `.layout(l)` | `FormLayout` | `Horizontal` | labels beside fields, or `Vertical` above them |
 | `.submit(label)` / `.cancel(label)` | `&str` | `Submit` / none | the buttons |
 | `.submit_variant(v)` | `Variant` | `Primary` | the submit button's colour |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
@@ -241,14 +244,14 @@ Beside a Table at `Lg`. Pick a row and its form opens in a Card next to it. The 
 
 | keys | does |
 |---|---|
-| `Tab`, `Down` | the next field |
-| `Shift+Tab`, `Up` | the field before |
-| `Return` | the next field; on a button, press it |
+| `Tab` | the next field |
+| `Shift+Tab` | the field before |
+| `Return` | the next field; on the last one, submit; on a button, press it |
 | `Ctrl+s` | submit it |
 | `Esc` | cancel it |
 | `:` | the command line, this component's commands first |
 
-Inside a field, the field's own keys apply first.
+Inside a field, the field's own keys apply first, and the arrows belong to the field. `Esc` closes the innermost open thing, like a Select's list, before it cancels the form. See [Where a key goes](../kernel/events-and-focus.md#where-a-key-goes).
 
 ## Events
 

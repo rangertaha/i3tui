@@ -33,6 +33,8 @@ It takes no variant. Headings, code and links use the theme's roles.
 | `.highlight(b)` | `bool` | `false` | code blocks coloured by language (feature `highlight`); each language loads the first time a block uses it |
 | `.on_link(f)` | `Fn(&str)` | opens in the browser | what a link does |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Text wraps to the width. Lines stop at 80 columns, so on a wide pane the text keeps a readable width and the room at the right stays free. At `Lg` that room holds an outline of the headings. Tables wider than the area scroll sideways.

@@ -46,6 +46,8 @@ Without `.volume(true)` the strip under the chart is gone and the price gets tha
 | `.volume(b)` | `bool` | `false` | volume under the chart |
 | `.interval(d)` | `Duration` | from data | time per candle |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 It shows as many of the newest candles as fit, one per two cells, so a wider screen shows more history and a narrower one less. Below `Md` the last candle's numbers and the keys drop. Nothing wraps.
@@ -248,6 +250,10 @@ It shows as many of the newest candles as fit, one per two cells, so a wider scr
 | callback | gets | when |
 |---|---|---|
 | `on_cursor` | `Option<&Ohlc>` | the cursor moved |
+
+## FDC3
+
+A click on a candle with a context sends it out on the chart's FDC3 channel ([FDC3](../fdc3/index.md)). Built with `.follow("fdc3.instrument", load)`, it also shows whatever instrument arrives on the channel, calling `load` for its candles. `.channel(c)` picks the channel; it's the app's by default. Candles raise no intents.
 
 ## Accessibility
 

@@ -98,6 +98,8 @@ Left is the default, the one above. The other three edges:
 | `.open(b)` | `bool` | `false` | shown or not |
 | `.backdrop(b)` | `bool` | `true` | dims what's under it and closes on a click there |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Moving
 
 It floats, so you can drag it by its title or border with the left mouse button, or move it with `$mod+Shift+hjkl`. Dragged away from its edge, it stays where you drop it until it closes; `$mod+Shift+c` slides it back. See [Floating](../layout/floating.md#moving).

@@ -126,6 +126,8 @@ The list can be a fixed set, or a source that answers as you type, `.complete_fr
 | `.expose(name)` | `&str` | none | lets programs outside the app read and set the tags through the control socket |
 | `.draggable(b)` | `bool` | `false` | can be moved when it floats |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 The field is as wide as its container. Chips wrap to more rows, and the panel takes the field's width at `Xs`. Wider panes give the panel more columns to say more in.

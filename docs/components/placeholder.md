@@ -35,6 +35,8 @@ It takes no variant. It's drawn in the theme's `muted` colour with `░`, which 
 | `.widths(w)` | `&[u16]` | random-looking, fixed per key | bar widths in cells |
 | `.wave(b)` | `bool` | `true` | a slow shimmer; off with `I3TUI_REDUCED_MOTION=1` |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 Bars keep the widths you give them and drop off the right when the area is too narrow. Give it the widths of the component it stands in for, and the real thing lands where the bars were. Here it holds the shape of a table, with the same columns the table shows at each size.
 

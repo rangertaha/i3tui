@@ -145,10 +145,13 @@ A step can be `.optional(true)`, which adds the word `OPTIONAL` after its name a
 | `.vertical(b)` | `bool` | `false` | the steps in a column at the left |
 | `.linear(b)` | `bool` | `true` | only to steps you've reached |
 | `.current(i)` | `usize` | `0` | set the step from your own state |
+| `.on_done(f)` | `Fn(Values)` | none | called with every step's values when the last step's button is pressed |
 | `.finish(s)` | `impl Into<String>` | `Done` | the last step's button |
 | `.persist(name)` | `&str` | none | keep the draft and the step with the app's [persisted state](../kernel/persistence.md) |
 | `.draggable(b)` | `bool` | `false` | can be moved; on by default when it floats, like in a Modal |
 | `.expose(name)` | `&str` | none | lets programs outside the app read the step and the values through the control socket |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 

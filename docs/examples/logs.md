@@ -95,7 +95,7 @@ fn logs(cx: &mut Cx, path: &PathBuf) -> Element {
     // Tails the file on tokio. Lines arrive in batches, one batch per frame
     // at most, however fast the file grows.
     let lines = cx.use_feed(Tail::file(path).filter(query.get()).paused(paused.get()));
-    let toasts = cx.use_bus::<Toast>();
+    let toasts = cx.use_bus();
     let bp = cx.use_context::<Breakpoint>();
 
     cx.use_effect(lines.new_errors(), move |n| {

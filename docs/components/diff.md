@@ -109,7 +109,7 @@ Marks are only worked out for the lines on screen, and for lines under 2,000 cha
 
 ### Folding
 
-Unchanged runs longer than twice the context are folded, three lines of context are kept by `.context(n)`. A hunk folds on its own as well.
+Unchanged runs longer than twice the context are folded, three lines of context are kept by `.context_lines(n)`. A hunk folds on its own as well.
 
 ![diff folded](../img/components/diff-folded.svg)
 
@@ -206,7 +206,7 @@ $ i3tui stream review events | ./review.py
 | `Diff::unified_stream(r)` | `impl AsyncRead` |  | a unified diff read as it arrives |
 | `.layout(l)` | `Layout` | `Auto` | `Auto`, `Unified` or `Split` |
 | `.words(b)` | `bool` | `true` | mark the changed words |
-| `.context(n)` | `usize` | `3` | unchanged lines kept around a change |
+| `.context_lines(n)` | `usize` | `3` | unchanged lines kept around a change |
 | `.ignore_space(b)` | `bool` | `false` | ignore whitespace changes |
 | `.numbers(b)` | `bool` | `true` | line numbers |
 | `.wrap(b)` | `bool` | `false` | wrap long lines instead of cutting them with `…` |
@@ -218,6 +218,8 @@ $ i3tui stream review events | ./review.py
 | `.events_to(w)` | `impl AsyncWrite` | none | what you do, as JSON lines |
 | `.expose(name)` | `&str` | none | lets programs outside the app read its events through the control socket |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 

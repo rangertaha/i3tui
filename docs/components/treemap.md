@@ -183,6 +183,8 @@ It takes no variant. The colours are the scale above, from the theme.
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
 | `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 It shows as many tiles as can say their name and change, and folds the rest. Below `Md` it leaves the scale out of the bar.
@@ -404,7 +406,7 @@ Pointing at a tile selects it and shows it in the bar. A click picks it, and a c
 
 ## Events
 
-Events go up the tree and to the bus, and only get built when something listens ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)).
+Events go up the tree and to the bus, and only get built when something listens ([Events](../kernel/events-and-focus.md#only-when-something-listens)).
 
 | event | carries | when |
 |---|---|---|

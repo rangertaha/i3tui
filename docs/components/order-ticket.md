@@ -27,7 +27,7 @@ A small, fast order form: symbol, side, quantity, price type, price and time in 
 OrderTicket::new("AAPL")
     .quote(quotes)                           // live bid, ask and last
     .limits(Limits::new().max_qty(10_000).max_value(1_000_000))
-    .intent("fdc3.Trade")
+    .intent("Trade")
     .on::<OrderSubmitted>(move |o| { orders.send(o.clone()); Handled::No })
 ```
 
@@ -137,7 +137,8 @@ The ticket is checked as you type, the way a [Form](../forms/form.md) is. The pr
 Like the table's order actions ([Trading from the keyboard, safely](table.md#trading-from-the-keyboard-safely)), a ticket starts safe:
 
 - It only sends once you arm it with `$mod+a`. Until then the submit button is shaded and the line says `DISARMED  $mod+a arms it`.
-- It disarms itself after a while with no orders, or when it loses the focus.
+- It disarms itself after a while with no orders, or when focus leaves its group.
+- Arming is shared by the components linked on one channel, so arming the ladder arms the ticket and the table beside it. `ArmedChanged` is one event type for all of them.
 - An order over the desk's size or value limit asks again, in a panel, before it goes. The estimate in the message line turns to the warning colour and ends in `OVER`. The panel opens on Cancel.
 - A hard limit refuses it, and the ticket says why.
 
@@ -166,7 +167,7 @@ Like the table's order actions ([Trading from the keyboard, safely](table.md#tra
 Submitting goes out three ways, each only when something wants it:
 
 - **An event**: `OrderSubmitted`, up the tree and to the bus, for your app's code.
-- **An FDC3 intent**: with `.intent("fdc3.Trade")`, the order is raised as that intent with an order context, and whoever handles it takes it from there ([FDC3](../fdc3/index.md)).
+- **An FDC3 intent**: with `.intent("Trade")`, the order is raised as that intent, an app intent of i3tui's own rather than a standard FDC3 one, with an order context, and whoever handles it takes it from there ([FDC3](../fdc3/index.md)).
 - **A line of JSON**: `.orders_to(writer)` writes it to a file, a socket or a program's stdin.
 
 ```json
@@ -212,6 +213,8 @@ It takes no variant. The submit button follows the side, Success for Buy and Dan
 | `.orders_to(w)` | `impl AsyncWrite` | none | submitted orders as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
 | `.expose(name)` | `&str` | none | lets programs outside the app fill it and read its events |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
@@ -357,7 +360,7 @@ Click a side, a type or a preset to choose it, `-` and `+` to step the quantity,
 | `OrderSubmitted` | `order`, `context` | sent: `Ctrl+s`, `Enter` in the last field, or the button |
 | `OrderResult` | `status`, `reason` | whoever took the intent answered |
 | `OrderDenied` | `reason` | a hard limit, or the ticket wasn't armed |
-| `ArmedChanged` | `armed` | `$mod+a`, the timeout, or the focus left |
+| `ArmedChanged` | `armed` | `$mod+a`, the timeout, or the focus left the group; the same event type as the [Ladder](ladder.md)'s |
 
 Only built when something listens, like every component's events.
 

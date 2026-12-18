@@ -34,7 +34,7 @@ Card::new().on::<RowOpened>(|e| { open.set(Some(e.0)); Handled::Yes }).child(tab
 
 Use a callback prop when only the parent cares, `emit` when some ancestor further up does, and the bus when it's for anyone.
 
-### Only when someone's listening
+### Only when something listens
 
 An event nobody listens for costs nothing. The kernel keeps, for each event type, whether any ancestor has an `.on::<E>()` for it or anything on the bus subscribes to it, and updates that when handlers come and go. If nothing does, `emit` drops the event on the spot: it's never queued, never walked up the tree, never put on the bus.
 
@@ -96,10 +96,15 @@ rows.iter().map(|r| component(row, RowProps { id: r.id, on_open: on_open.clone()
 
 ## Where a key goes
 
-1. A `$mod` key goes to the app's `$mod` bindings first, and stops there if one matches. No container sees it, so a terminal or an editor can't take it ([The `$mod` key](../customize/keys.md#the-mod-key)).
-2. Otherwise, to the focused container.
-3. If it returns `Handled::No`, to its parent, and up to the root.
-4. If nothing handled it, to the keymaps modules registered (tiling, chrome).
+A `$mod` key is never typed into anything. It's matched against `$mod` bindings innermost first: the focused component's own, then its parents', then the app's, then the tiling module's. The first match wins, so a terminal or an editor can't take it ([The `$mod` key](../customize/keys.md#the-mod-key)).
+
+Any other key goes to the innermost component first:
+
+1. The focused component. In a form that's a Select's open list, then the field, then the Form, then a Stepper, then the Modal they're in.
+2. If it returns `Handled::No`, its parent, and up to the root.
+3. If nothing handled it, the keymaps modules registered (tiling, chrome).
+
+In a Form, `Return` moves to the next field and submits on the last. So an Input's `on_submit` fires only when it's not in a Form. `Tab` and `Shift+Tab` move between fields, and the arrows belong to the field. `Esc` closes the innermost open thing.
 
 Mouse events go to the container under the pointer, then bubble the same way.
 

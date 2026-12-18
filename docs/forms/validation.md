@@ -76,6 +76,8 @@ Checking that it's free…
 | `validate::len(r)` | | | a length inside `r` |
 | `validate::matches(re)` | | | text matching a pattern |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Messages wrap to the field's width. They never move other fields sideways. In a Form the labels sit beside the fields from `Md` and above them below it, and a message stays right under its field.

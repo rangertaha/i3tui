@@ -40,7 +40,7 @@ The standard's eight user channels have colours from the theme (`fdc3.red` … `
 Card::new().title("Chart").channel(Channel::Red).child(chart())
 ```
 
-or with keys: `Space c` then the channel's first letter, `Space c n` for none. A container on a channel shows the colour on its border and a glyph in its title (`●`), so it reads without colour too.
+or with keys: `$mod+Space c` then the channel's first letter, `$mod+Space c n` for none. A container on a channel shows the colour on its border and a glyph in its title (`●`), so it reads without colour too.
 
 A container's channel is inherited by its children unless one joins another, so a whole Card or pane follows one channel.
 

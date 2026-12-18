@@ -160,6 +160,8 @@ The month and year sit in a shaded bar at the top, with `<<` at its left and `>>
 | `.presets(p)` | `impl IntoIterator<Item = Preset>` | the common ones | the quick picks, relative or fixed |
 | `.zone(z)` | `Zone` | local | the time zone times are read and shown in |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Below 22 cells wide it shows a one-line field `2026-12-17 ▾` and opens the calendar as a Modal.

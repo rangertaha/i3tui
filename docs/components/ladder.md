@@ -56,7 +56,8 @@ The ladder doesn't send anything itself. It says what you asked for, as `OrderRe
 It follows the same rules as the table's order actions ([Trading from the keyboard, safely](table.md#trading-from-the-keyboard-safely)):
 
 - Orders only go out once you arm it with `$mod+a`. Before that, a click or a key shows `DISARMED  $mod+a arms it` in the bar and sends nothing.
-- It disarms itself after a while with no orders, or when it loses the focus.
+- It disarms itself after a while with no orders, or when focus leaves its group.
+- Arming is shared by the components linked on one channel, so arming the ladder arms the ticket and the table beside it. `ArmedChanged` is one event type for all of them.
 - An order over the desk's size or value limit asks again, in a panel, before it goes. The panel opens on Cancel, so `Enter` alone never sends it.
 - A hard limit refuses the order, with an `OrderDenied` event that says why.
 
@@ -118,7 +119,7 @@ Picking a price with `Enter` sends it out as an FDC3 context on the ladder's cha
 {"type": "i3tui.price", "instrument": {"type": "fdc3.instrument", "id": {"ticker": "AAPL"}}, "price": 189.20}
 ```
 
-A click that buys or sells can raise an intent as well, with `.intent("fdc3.Trade")`, carrying the order. The ladder follows contexts coming in on its channel too: an `fdc3.instrument` switches the symbol, and an `i3tui.price` moves the cursor to that price.
+A click that buys or sells can raise an intent as well, with `.intent("Trade")`, carrying the order. The ladder follows contexts coming in on its channel too: an `fdc3.instrument` switches the symbol, and an `i3tui.price` moves the cursor to that price.
 
 ## Streaming in and out
 
@@ -163,6 +164,8 @@ It takes no variant. Bids and asks use the table's `Buy` and `Sell` tones and yo
 | `.orders_to(w)` | `impl AsyncWrite` | none | requests as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
 | `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
@@ -382,7 +385,7 @@ A click on the bid side of a price buys there, on the ask side sells there. A cl
 
 ## Events
 
-Events go up the tree and to the bus, and only get built when something listens ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)).
+Events go up the tree and to the bus, and only get built when something listens ([Events](../kernel/events-and-focus.md#only-when-something-listens)).
 
 | event | carries | when |
 |---|---|---|
@@ -392,7 +395,7 @@ Events go up the tree and to the bus, and only get built when something listens 
 | `OrderCancelRequested` | `id`, `price` | `x` or a double click on your order |
 | `OrderModifyRequested` | `id`, `price` | you dragged your order to another price |
 | `OrderDenied` | `reason` | a hard limit, or the ladder wasn't armed |
-| `ArmedChanged` | `armed` | `$mod+a`, the timeout, or the focus left |
+| `ArmedChanged` | `armed` | `$mod+a`, the timeout, or the focus left the group; the same event type as the [Order ticket](order-ticket.md)'s |
 | `FollowChanged` | `following` | it stopped following, or began again |
 
 ## Accessibility

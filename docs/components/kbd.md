@@ -145,6 +145,8 @@ It takes no variant. The cap's colour is one muted shade, so a help screen full 
 | `.symbols(b)` | `bool` | `true` | `⏎ ⇥ ⌫` and arrows, or the words |
 | `.clickable(b)` | `bool` | `false` | a click presses the key |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 It isn't a container you move, so it has no `.draggable`. The panel it's in is, and the panel moves with `$mod+Shift+hjkl`.
 
 ## Responsive

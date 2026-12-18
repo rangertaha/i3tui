@@ -171,6 +171,8 @@ It takes no variant. The digits are Tron cyan, and `danger` at zero.
 | `.expose(name)` | `&str` | none | lets programs outside the app read its ticks and events through the control socket |
 | `.at_zero(f)` / `.at_mark(d, f)` | `Fire` | none | at zero or at a mark: `Fire::run(line)` for a shell command, `Fire::rune(file, fn)` for Rune; as many as you like |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 The digits are drawn as large as the area allows, and the caption shortens first. When there isn't room for digits three rows tall, it's plain text, the time and the caption on one line:
@@ -194,6 +196,7 @@ The digits are drawn as large as the area allows, and the caption shortens first
 | `+`, `-` | a minute more, a minute less; with `Shift`, ten seconds |
 | `l` | a lap, counting up |
 | `/` | search the laps |
+| `n`, `N` | the next match, the last one |
 | `:` | the command line: `timer pause`, `timer add 5m`, `timer cancel` |
 | `$mod+Ctrl+u` | stop a full-screen timer early, its line not run |
 

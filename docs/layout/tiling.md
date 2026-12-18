@@ -151,15 +151,18 @@ cx.use_bus().send(TileCommand::parse("split h; layout tabbed")?);
 
 | key (default) | command |
 |---|---|
-| `h j k l` | `focus left/down/up/right` |
-| `H J K L` | `move left/down/up/right` |
-| `v`, `b` | `split v`, `split h` |
-| `w`, `s`, `e` | `layout tabbed`, `layout stacking`, `layout toggle split` |
-| `f` | `fullscreen toggle` |
-| `Shift+Space` | `floating toggle` |
-| `1` … `0` | `workspace 1` … `workspace 10` |
+| `$mod+h/j/k/l` | `focus left/down/up/right` |
+| `$mod+Shift+h/j/k/l` | `move left/down/up/right` |
+| `$mod+v`, `$mod+b` | `split v`, `split h` |
+| `$mod+w`, `$mod+s`, `$mod+e` | `layout tabbed`, `layout stacked`, `layout toggle split` |
+| `$mod+f` | `fullscreen toggle` |
+| `$mod+Shift+Space` | `floating toggle` |
+| `$mod+1` … `$mod+0` | `workspace 1` … `workspace 10` |
+| `$mod+Shift+1` … `$mod+Shift+0` | `move container to workspace 1` … `10` |
 
-The keymaps, the config file and the commands are ctm's, unchanged. See [Responsive tiling](responsive-tiling.md) for what changes by breakpoint.
+They're `$mod` keys, as in i3, so they never get in the way of what you type. In the chrome's [COMMAND mode](../customize/keys.md#command-mode) they also work as bare letters, `h j k l` and the rest. The config file and the commands are ctm's. See [Responsive tiling](responsive-tiling.md) for what changes by breakpoint.
+
+`split h` splits the focused pane, so the next pane opens beside it. `layout splith` changes the layout of the container the focused pane is in, so all its children sit side by side. `layout cards` is a deck: one pane open, the titles of the panes before it stacked above it and the ones after it below.
 
 ## State
 

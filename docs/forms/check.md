@@ -46,6 +46,8 @@ The mark takes the variant's colour (default `Primary`). `[x]`, `(•)` and the 
 | `Radio::inline(b)` | `bool` | `false` | in a row instead of a column |
 | `Switch::new(label, on)` | `(&str, bool)` |  | a toggle |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Inline radios stack into a column when they don't fit. Nothing else changes with the width, so `Md` and `Lg` look like `Sm` with more room to the right.

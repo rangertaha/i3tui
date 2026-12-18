@@ -75,6 +75,8 @@ It takes no variant.
 | `.preview(b)` | `bool` | `true` | the preview panel |
 | `.dedupe(b)` | `bool` | `true` | the same text once, at its newest |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Below `Md` the preview goes and its first line shows under the results. Below `Sm` the tabs become the current kind's name with `‹ ›`, and the details after each entry shorten to its age.
@@ -87,7 +89,7 @@ Below `Md` the preview goes and its first line shows under the results. Below `S
 | `Up`, `Down`, `Ctrl+p`, `Ctrl+n` | the entry before, after |
 | `Tab`, `Shift+Tab` | the next, last kind |
 | `Enter` | hand it back: paste it into the terminal, put it in the search or command line |
-| `Ctrl+Enter` | run it, for commands |
+| `Ctrl+o` | run it, for commands |
 | `Delete` | forget it |
 | `Esc` | close, nothing changed |
 
@@ -99,7 +101,7 @@ A click picks an entry, a double click hands it back, and a click on a tab shows
 
 | event | carries | when |
 |---|---|---|
-| `HistoryPicked` | `entry`, `how` (paste, run, insert) | `Enter`, `Ctrl+Enter` or a double click |
+| `HistoryPicked` | `entry`, `how` (paste, run, insert) | `Enter`, `Ctrl+o` or a double click |
 | `HistoryForgot` | `entry` or `kind` | `Delete` or `:history clear` |
 
 Only built when something listens.

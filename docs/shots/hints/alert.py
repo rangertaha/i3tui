@@ -26,8 +26,10 @@ MORE_HINTS = {
     ],
     "alert-xs": [
         ("@0-1", "bold " + OK, 0),
+        ("@2-3", "bold " + OK, 0),
         ("@35-36", "fg " + MUTED, 0),
         ("@0-1", "bold " + DANGER, 1),
+        ("@2-3", "bold " + DANGER, 1),
         ("@26-33", "chip " + DANGER, 1),
         ("@35-36", "fg " + MUTED, 1),
     ],

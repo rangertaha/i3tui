@@ -47,6 +47,8 @@ It takes no variant. Validation colours its border. With `.vim(true)` the mode s
 | `.vim(b)` | `bool` | `false` | normal and insert modes, like the ctm textarea |
 | `.wrap(b)` | `bool` | `true` | soft wrap |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 It fills its column and wraps to the width, so the same text takes fewer rows as the screen gets wider. Below `Sm` the label floats on the border and `max_rows` halves, so a long text scrolls sooner.
@@ -114,7 +116,7 @@ Message
 
 ## With other components
 
-A reply box in a Card with two Buttons, at `Sm`. `Ctrl+Return` does what the last button does.
+A reply box in a Card with two Buttons, at `Sm`. `Ctrl+s` does what the last button does.
 
 ![textarea with buttons sm](../img/components/textarea-with-buttons-sm.svg)
 
@@ -142,7 +144,7 @@ A Textarea under a row of tabs in a Card, at `Md`. The tabs switch between writi
 │ ┌──────────────────────────────────────────────────────────────────────────────────────────────┐ │
 │ │ ## Steps                                                                                     │ │
 │ │ - open the form                                                                              │ │
-│ │ - press Ctrl+Return▏                                                                         │ │
+│ │ - press Ctrl+s▏                                                                              │ │
 │ │                                                                                              │ │
 │ │                                                                                              │ │
 │ └──────────────────────────────────────────────────────────────────────────────────────────────┘ │
@@ -157,7 +159,7 @@ A Textarea under a row of tabs in a Card, at `Md`. The tabs switch between writi
 |---|---|
 | arrows, `Home`, `End` | move |
 | `Return` | a new line |
-| `Ctrl+Return` | submit (`on_submit`) |
+| `Ctrl+s` | submit (`on_submit`) |
 | `Esc` | normal mode, when vim is on |
 | `:` | the command line, in vim's normal mode; typed as a character otherwise |
 
@@ -168,7 +170,7 @@ With `.vim(true)`: `h j k l`, `w b e`, `0 ^ $`, `g g`, `Shift+g`, `i a o`, `x`, 
 | callback | gets | when |
 |---|---|---|
 | `on_change` | `String` | the text changed |
-| `on_submit` | `String` | `Ctrl+Return` |
+| `on_submit` | `String` | `Ctrl+s` |
 
 ## Accessibility
 

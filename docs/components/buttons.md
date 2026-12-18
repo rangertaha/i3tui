@@ -85,6 +85,8 @@ With `NO_COLOR` set there are no colours to lean on, so every button gets `[ ]` 
 | `ButtonGroup::new(labels)` | `impl IntoIterator<Item = &str>` |  | the buttons |
 | `ButtonGroup::selected(i)` | `usize` | none | makes it a toggle group |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 A row of buttons wraps to the next line when it doesn't fit. Buttons in a row sit one column apart below `Md` and two columns apart from `Md` up. Below `Sm` a ButtonGroup becomes a Select.

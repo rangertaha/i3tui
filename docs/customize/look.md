@@ -1,6 +1,6 @@
 # The look
 
-i3tui's default theme, `i3tui`, looks and feels like imux. Every component is drawn to match it: thin lines, names as chips, one bright colour for where you are, and everything else quiet.
+i3tui's default theme, `i3tui`, looks and feels like imux. Every component is drawn to match it: thin lines, names as chips, green for the focused container, cyan for where you are inside it, and everything else quiet.
 
 ![Four panes tiled, each named, the focused one's name a green chip](../img/look/hero.svg)
 
@@ -30,7 +30,8 @@ The Bootstrap variants map onto these: `Primary` is `focused`, `Secondary` is `u
 - Lines are single and thin, blended most of the way into the ground so they sit back. Corners are bright: the corner character alone, in the line's colour lifted halfway to white, so a box reads as its four corners first. A container's name sits in its top line, near the left: `── logs ─────────`.
 - The focused container's name is a chip: dark text on `focused`. Other names are `muted` text in the line, with no chip.
 - Containers stacked in a column share one line between them, so there's never a double rule.
-- Corners are sharp by default, as ratatui's `BorderType::Plain` draws them (`┌┐└┘`). `lines rounded` in the config, or `.border(Border::Rounded)`, rounds them.
+- Corners are sharp by default, as ratatui's `BorderType::Plain` draws them (`┌┐└┘`). That's `lines plain` in the config. `lines rounded`, or `.border(Border::Rounded)`, rounds them.
+- Focus shows by colour and the name chip, and the lines stay thin. That's `focus_lines plain`, the default; `focus_lines heavy` or `double` thickens them.
 
 ## Borders on or off
 
@@ -76,7 +77,7 @@ A bar that belongs to a component, its status bar, a header or its input line, i
 
 ## Bars and hints
 
-- The top bar holds the menu (`M`), the workspaces as numbers with the current one a chip, and the clock at the right.
+- The top bar holds the menu (`m`), the workspaces as numbers with the current one a chip, and the clock at the right.
 - A desktop menu, across the top, is uppercase, each menu's key letter underlined, the open one a cyan chip. The app menu is one `MENU` chip. Their menus are Tron panels, below.
 - The last line, when there are hints, is `muted`, items split by ` · `: `hjkl move · s sort · m menu`.
 
@@ -93,7 +94,7 @@ A bar that belongs to a component, its status bar, a header or its input line, i
 
 ## The Tron look
 
-Every component shares one look, after the grid of *Tron*: dark grounds, thin glowing lines, one cyan that means "you are here".
+Every component shares one look, after the grid of *Tron*: dark grounds and thin glowing lines. Two colours tell you where you are. Green means the focused container. Inside it, Tron cyan glow means "you are here": the selected row, the cursor, the open menu.
 
 - **Panels.** Everything that floats over something else is a dark panel with a thin glowing cyan edge and square corners: menus and drop-downs, a Select's list, completion panels, the picker, help, modals, toasts and offcanvas panels. A panel has no box lines of its own; the glow is its edge. What's behind it dims. A danger panel's edge is `danger`, a warning's `warning`.
 - **Selection glows.** The row you're on, in any list, table, menu or tree, is a dark cyan ground with a glowing edge and bright text. Its own colours stay.
@@ -112,9 +113,9 @@ The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes
 | Card | a top line with its name, the body under it; focused, the line and name chip turn `focused` |
 | Badge, chip | filled: dark text on the variant's colour, one space each side; a count is a letter and the number, ` E:3 ` |
 | Button | its label on a block of the variant's colour, no brackets; Secondary is a dark shade; focused, reversed; pressed, reversed for one frame |
-| Alert | one line: a line in the variant's colour on its left, one word in that colour (`DONE`, `ERROR`, `WARNING`, `INFO`, `NOTE`), then the text |
+| Alert | one line: a line in the variant's colour on its left, one word in that colour (`DONE`, `ERROR`, `WARNING`, `INFO`, `NOTE`), then the text; at `Xs` the word shrinks to its letter |
 | Navbar, Tabs | uppercase names, the active one a chip, the rest `muted` on `tabs` |
-| Modal, Offcanvas | a `tabs` panel with a `focused` line, over a dimmed screen; drag it by its title or border |
+| Modal, Offcanvas | a Tron panel with a glowing edge, over a dimmed screen; drag it by its title or border |
 | Toast | a small `tabs` panel in a corner, its variant's word first |
 | Progress | one block: the done part in the variant's colour, the rest a dark shade, with the label, percent and detail written inside |
 | Spinner | the braille spinner in `focused` |

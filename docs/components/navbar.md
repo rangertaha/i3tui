@@ -112,7 +112,7 @@ Navbar::desktop_menu([
 
 Either way:
 
-- `Alt` and a menu's underlined letter opens it, `F10` opens the first, and inside a menu each item's underlined letter runs it. Arrows or `h j k l` move, `Enter` runs, `Esc` closes.
+- `$mod` and a menu's underlined letter opens it, `F10` opens the first, and inside a menu each item's underlined letter runs it. Arrows or `h j k l` move, `Enter` runs, `Esc` closes.
 - A click opens a menu, a click on an item runs it, and a click anywhere else closes it.
 - Below `Md` the desktop menu folds into the app menu, its menus becoming groups, so a narrow screen always has the one `MENU` button.
 - The menus are built from the same commands as `:` and the picker, so a command your app adds shows up in all three.
@@ -128,6 +128,8 @@ Either way:
 | `.app_menu(b)` | `bool` | `true` with commands | the app menu: `MENU` at the left, the app's command menus |
 | `Navbar::desktop_menu(menus)` | `Vec<Menu>` |  | the desktop menu: your named menus across the top |
 | `.position(p)` | `Position` | `Top` | `Top` or `Bottom`, see below |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
@@ -199,10 +201,10 @@ The folded menu, open at `Xs`. It's an Offcanvas, so it floats over the page as 
 │ ≡  sysmon           ⟳ 2s  ? help │
 │                                  │
 │ Menu                             │
-│ Overview       Alt+1             │
-│ Processes      Alt+2             │
-│ Disks          Alt+3             │
-│ Network        Alt+4             │
+│ Overview       g 1               │
+│ Processes      g 2               │
+│ Disks          g 3               │
+│ Network        g 4               │
 │                                  │
 │                                  │
 │                                  │
@@ -240,10 +242,10 @@ Below `Md` the links fold into `≡`. Pressing it opens them in an Offcanvas, wh
 │ ≡  sysmon           ⟳ 2s  ? help │
 │                                  │
 │ Menu                             │
-│ Overview     Alt+1               │
-│ Processes    Alt+2               │
-│ Disks        Alt+3               │
-│ Network      Alt+4               │
+│ Overview     g 1                 │
+│ Processes    g 2                 │
+│ Disks        g 3                 │
+│ Network      g 4                 │
 │                                  │
 │                                  │
 │                                  │
@@ -276,9 +278,9 @@ A dashboard at `Lg`: the bar over three Cards in a row.
 
 | keys | does |
 |---|---|
-| `Alt+1`…`Alt+9` | the nth link |
-| `Alt+m` | open the app menu, or the folded links when collapsed |
-| `Alt` + a menu's letter, `F10` | open that menu, or the first |
+| `g 1`…`g 9` | the nth link |
+| `$mod+m` | open the app menu, or the folded links when collapsed |
+| `$mod` + a menu's letter, `F10` | open that menu, or the first |
 | `:` | the command line, this component's commands first |
 
 ## Events

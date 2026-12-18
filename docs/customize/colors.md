@@ -7,7 +7,7 @@ Most components take a variant, as in Bootstrap:
 ```rust
 Alert::new("Saved").variant(Variant::Success)
 Badge::new("3").variant(Variant::Danger)
-Button::new("Delete").variant(Variant::Danger).outline()
+Button::new("Delete").variant(Variant::Danger).outline(true)
 ```
 
 | variant | `i3tui` theme | used for | without colour |

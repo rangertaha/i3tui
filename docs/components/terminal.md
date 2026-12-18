@@ -181,6 +181,8 @@ It takes no variant. Its colours are the program's, read through the theme's 16-
 | `.history_limit(n)` | `usize` | `10_000` | commands kept, oldest dropped first |
 | `.import_shell_history(b)` | `bool` | `false` | start from your shell's history file |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 The program is told its new size each time the pane changes, the way a terminal window tells it, and redraws itself. A program that doesn't redraw gets its long lines broken at the new width, so the same output wraps differently at each size. The mode chip stays on the border at every size.

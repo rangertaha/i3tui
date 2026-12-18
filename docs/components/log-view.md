@@ -85,6 +85,8 @@ Paused. `f` or moving up stops following. The cursor line is inverted and the ba
 | `.max_lines(n)` | `usize` | `100_000` | older lines are dropped past it |
 | `.wrap(b)` | `bool` | `false` | long lines wrap |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Below `Sm` the time column drops and long lines are cut with `…` rather than wrapped. The level word stays, so the line still reads. Keys show in the bar from `Md` up. Lines are virtualized; a burst of thousands of lines a second is drawn once per frame.
@@ -293,6 +295,7 @@ Below `Sm` the time column drops and long lines are cut with `…` rather than w
 | `f` | follow the end, or not |
 | `e`, `w`, `i`, `d`, `t` | that level shown, or not |
 | `/` | keep the lines holding a text |
+| `n`, `N` | the next match, the last one |
 | `Esc` | every line, no filter |
 | `:` | the command line, this component's commands first |
 

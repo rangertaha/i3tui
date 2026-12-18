@@ -50,6 +50,8 @@ The current item is drawn in the theme's text colour, the ones before it in `mut
 | `.separator(s)` | `&str` | `" › "` | between items; `/` is the ASCII fallback |
 | `.max_items(n)` | `usize` | `0` (all) | keeps the first and last items and folds the middle into `…` |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 When it doesn't fit, middle items fold into `…` first, then the first item. The current item always shows, truncated if it must be. The bar is a shaded row, so it stays one line at every width.

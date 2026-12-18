@@ -1,6 +1,6 @@
 # Components that take part
 
-These join in with no code once they're on a channel.
+These join in with no code once they're on a channel. Each page has the details. Intents use FDC3's names with no prefix, and `Trade` is an app intent of i3tui's own ([Intents](intents.md#names)).
 
 | component | broadcasts | follows a context | raises |
 |---|---|---|---|
@@ -9,11 +9,22 @@ These join in with no code once they're on a channel.
 | `Tree` | Enter on a node with a context | expands to and selects the matching node | a node action with an intent |
 | `Chart`, `Candles` | a click on a series point with a context | shows the instrument it's told, when built with `.follow("fdc3.instrument", load)` | no |
 | `Inspector` | no | shows the newest context on its channel | no |
+| `Heatmap` | picking a day, as `fdc3.timeRange` | moves to the day a `fdc3.timeRange` starts on | no |
+| `Calendar` | picking a day, or a week in the week view, as `fdc3.timeRange` | moves to the day a `fdc3.timeRange` starts on | no |
+| `Kanban` | picking a card with a context | moves to the matching card, opening its column | no |
+| `Graph` | picking a node, as `i3tui.graphNode` | moves to the node with that key | no |
+| `Diff` | picking a line, as `i3tui.diffHunk` | opens the file and moves to the hunk | no |
+| `Ladder` | picking a price, as `i3tui.price` | switches the symbol on an `fdc3.instrument`, moves to an `i3tui.price` | `Trade`, when an order is requested |
+| `Treemap` | picking a tile with a context | selects the tile with the same key | no |
+| `Ticker tape` | picking a symbol, as `fdc3.instrument` | moves to that symbol's item | `ViewNews`, on `o` |
+| `Notifications` | picking a notification with a context | moves to the newest notification with that context | no |
+| `Order ticket` | committing a typed symbol, as `fdc3.instrument` | sets the symbol, or the price from an `i3tui.price` | `Trade`, on submit |
 
 ```rust
-Table::from_source(quotes)
-    .row_context(|q: &Quote| Context::instrument().ticker(&q.ticker))
-    .row_action("Chart", Intent::new("ViewChart"))
+Table::new(columns)
+    .source(quotes)
+    .context(|q: &Quote| Context::instrument().ticker(&q.ticker))
+    .action('c', Action::new("Chart").intent("ViewChart"))
 ```
 
 A table that follows doesn't broadcast back, so two tables on one channel never loop.

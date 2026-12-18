@@ -63,9 +63,11 @@ A row can take a variant (`ListItem::variant`), which colours its text. Its badg
 | `ListGroup::new(items)` | `impl IntoIterator<Item = ListItem>` |  | the rows |
 | `.selected(i)` | `usize` | `0` | the selected row |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
-| `.flush(b)` | `bool` | `false` | no border |
+| `.flush(b)` | `bool` | `false` | the same as `.border(Border::None)` |
 | `ListItem::badge(n)` | `u64` | none | a count at the right |
 | `ListItem::key(k)` | `impl Hash` | index | keeps its state across reorders |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 Rows are virtualized: only the visible ones render, so 100k rows scroll as fast as 100. When there are more rows than fit, a scrollbar shows just inside the right border. Below `Sm` badges move to the start of the row, and long names are cut with `…`.

@@ -17,7 +17,7 @@ their own, listed by `:` and Tab. How the command line works is in
 | `workspace N`, `workspace back_and_forth\|predicted\|next\|prev\|new` | To workspace 1 to 10, the one shown before, the likeliest next, the next or the one before round the numbers, or the first free one. |
 | `rename workspace to NAME` | Names the workspace showing. |
 | `split h\|v` (`horizontal`, `vertical`) | Where the next pane opens, beside the focused one or below it. |
-| `layout default\|toggle split\|splith\|splitv\|stacking\|cards\|carousel`, `layout tabbed [top\|left\|bottom\|right]` | The focused container's layout, its tabs on the side named. |
+| `layout default\|toggle split\|splith\|splitv\|stacked\|cards\|carousel`, `layout tabbed [top\|left\|bottom\|right]` | The focused container's layout, its tabs on the side named. `stacking`, i3's name, works too. `cards` is a deck, one child open with the titles of those before it above and of those after it below. |
 | `kill` | Closes the focused node. |
 | `resize grow\|shrink width\|height` | The focused node made bigger or smaller that way. |
 | `resize even` | The focused container's children given the same size. |
@@ -27,7 +27,7 @@ their own, listed by `:` and Tab. How the command line works is in
 | `mode NAME` | Enters a binding mode; `default` leaves it. |
 | `mode --once NAME` | Enters a binding mode for one key, then goes back to the mode it was entered from (INPUT, say): a key of its runs, any other key or Escape only goes back. |
 | `pass` | The next key goes to the focused terminal's program as it was typed, a `$mod` key too (as vim's Ctrl+v takes the next key verbatim). |
-| `open [COMPONENT]` (`term`, `terminal` | A terminal): a new pane, of the default component when none is named. |
+| `open [COMPONENT]` (`term`, `terminal`) | A new pane, of the default component when none is named; `term` and `terminal` open a terminal. |
 | `collapse` | Folds the focused pane's split into tabs. |
 | `expand` | Unfolds it. |
 | `fold toggle` | Folds the focused pane's split, or unfolds the folded container above it (vim's `za`). |

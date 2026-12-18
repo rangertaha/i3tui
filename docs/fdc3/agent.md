@@ -23,7 +23,7 @@ start = { command = "news-cli --fdc3" }   # a program, when the host runs progra
 intents = [{ name = "ViewNews", contexts = ["fdc3.instrument", "fdc3.organization"] }]
 ```
 
-i3tui reads the FDC3 2.x App Directory record format, so you can also point it at a directory URL (`.directory_url(...)`, feature `fdc3-http`).
+i3tui reads the FDC3 2.2 App Directory record format, so you can also point it at a directory URL (`.directory_url(...)`, feature `fdc3-http`).
 
 ## Hosts and bridges
 

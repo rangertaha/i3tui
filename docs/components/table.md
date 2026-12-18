@@ -32,8 +32,8 @@ Table::new(vec![
     ])
     .source(quotes)                       // rows by key, live
     .title("Quotes")
-    .action('b', Action::new("Buy").form(buy_form()).intent("fdc3.Trade"))
-    .action('w', Action::new("Chart").intent("fdc3.ViewChart"))
+    .action('b', Action::new("Buy").form(buy_form()).intent("Trade"))
+    .action('c', Action::new("Chart").intent("ViewChart"))
 ```
 
 ## Parts
@@ -246,7 +246,7 @@ However fast it comes, a stream never slows the screen:
 
 ### Out
 
-Three things stream out, each only while something listens ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)):
+Three things stream out, each only while something listens ([Events](../kernel/events-and-focus.md#only-when-something-listens)):
 
 - **Events**: what the person does. A row picked, an action run with its form's values, a toggle, a sort, columns moved, a key the table doesn't use. They go up the tree and to the bus as the table's events below, and `.events_to(writer)` writes them as JSON lines too.
 - **Changes**: the table's rows as they change, after the source's changes are applied, as the same `Change`s that came in. `table.changes()` is a stream of them, so one table can feed another, a file, or a socket, and a viewer joining late gets a snapshot first.
@@ -414,7 +414,7 @@ Rules are written in the config, Rune or Rust, in the same rule language everywh
 
 ### Trading from the keyboard, safely
 
-A table that can send orders starts safe. Its order actions only work once you arm it with `$mod+a`. `ARMED` shows on its border in the danger colour, and it disarms itself after a while with no orders, or when it loses the focus. An order over the desk's size or value limit asks again before it goes. Quantities can be edited in place, with the same validation as a form. Order rows use the colour code for their state: working in `Info`, filled in `Muted`, rejected in `Alert`.
+A table that can send orders starts safe. Its order actions only work once you arm it with `$mod+a`. `ARMED` shows on its border in the danger colour, and it disarms itself after a while with no orders, or when focus leaves its group. Arming is shared by the components linked on one channel, so a ladder and a ticket on the table's channel arm and disarm with it. An order over the desk's size or value limit asks again before it goes. Quantities can be edited in place, with the same validation as a form. Order rows use the colour code for their state: working in `Info`, filled in `Muted`, rejected in `Alert`.
 
 ![table armed](../img/components/table-armed.svg)
 
@@ -504,6 +504,9 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.sorted_by(col, order)` | `(usize, Order)` | none | the starting sort |
 | `.action(key, a)` | `char`, `Action` | none | an action on a row; any key but `j`, `k`, `a`, `m` |
 | `Action::toggle(name)` / `Action::cycle(name, states)` |  |  | an action with an on and off state, or several states, per row |
+| `Action::toggle(..).state(f)` | `Fn(&T) -> bool` | off | reads the toggle's state for each row from your data |
+| `Action::toggle(..).on_toggle(f)` | `Fn(&Row, bool)` | none | called with the row and its new state when it flips |
+| `Action::new(..).intent(name)` | `&str` | none | raises this FDC3 intent with the row's context, like `ViewChart`, or the app intent `Trade` |
 | `.menu(b)` / `.actions(b)` / `.bar(b)` | `bool` | `true` | leave out the menu, the actions or the bar |
 | `.headings(h)` | `Headings` | `WhenFocused` | `WhenFocused`, `Always` or `Never` |
 | `.colours(c)` | `Colours` | `GreenUp` | `GreenUp`, `RedUp` or `BlueOrange` |
@@ -516,9 +519,14 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.audit(w)` | `impl AsyncWrite` | none | every action and its outcome, with the row, timestamped |
 | `.heading_case(c)` | `Case` | `Upper` | `Upper`, or `AsGiven` to keep the column names as you wrote them |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
+| `.channel(c)` | `Channel` | the app's | the FDC3 channel rows go out and come in on |
+| `.broadcast(b)` | `Broadcast` | `OnPick` | send the row on pick, on every select, or never |
+| `.context(f)` | `Fn(&T) -> Context` | none | the context a row goes out as; without one, rows aren't sent |
 | `Column::number(name)` | `&str` |  | right-aligned, sorted as numbers, its min, max and mean in the menu |
 | `Column::trend(b)`, `sign(b)`, `tone(t)` | | | the colour code, above |
 | `Column::priority(n)` | `u8` | `1` | which columns go first when it's narrow: the highest number goes first |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
@@ -645,7 +653,7 @@ Click a heading to sort by it, a row to move to it, a double click to pick it. R
 
 ## Events
 
-Every action emits an event, a refused one too, and only when someone is listening ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)).
+Every action emits an event, a refused one too, and only when someone is listening ([Events](../kernel/events-and-focus.md#only-when-something-listens)).
 
 | event | carries | when |
 |---|---|---|

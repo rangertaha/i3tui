@@ -58,6 +58,8 @@ With `NO_COLOR` set, the block goes and the letter and number stay, so `E:3` sti
 | `.letter(c)` | `char` | the variant's | the letter before a count, `None` for just the number |
 | `.max(n)` | `u64` | `99` | the number past which it shows `n+` |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 A badge is the same at every width: a letter, a colon and a number, or a few words, on its block. It never wraps. When its row is too narrow it's the last thing to be cut, and the text beside it is truncated with `…` first.

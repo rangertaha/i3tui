@@ -65,7 +65,7 @@ With `.always_open(true)` several sections stay open at once.
 └──────────────────────────────────────┘
 ```
 
-With `.flush(true)` the border goes and the shaded titles run edge to edge.
+With `.flush(true)`, the same as `.border(Border::None)`, the border goes and the shaded titles run edge to edge.
 
 ![accordion flush](../img/components/accordion-flush.svg)
 
@@ -87,7 +87,9 @@ With `.flush(true)` the border goes and the shaded titles run edge to edge.
 | `.item(title, e)` | `(impl Into<String>, Element)` |  | a section |
 | `.open(i)` | `usize` | `0` | the section open at first |
 | `.always_open(b)` | `bool` | `false` | lets several stay open at once |
-| `.flush(b)` | `bool` | `false` | no border around the whole thing |
+| `.flush(b)` | `bool` | `false` | the same as `.border(Border::None)` |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
