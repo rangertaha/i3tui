@@ -108,8 +108,8 @@ pub(crate) struct ViewFocus {
     /// The open modal drawn on top, the last in tree order. Keys, clicks
     /// and Tab stay in it, whichever opened last.
     pub(crate) top: Option<NodeId>,
-    /// Focus that moved to a node not laid out yet, to scroll into view
-    /// once it is.
+    /// Focus that moved since the last frame, to scroll into view again
+    /// after each layout of the next one, as rows may change height.
     pub(crate) unrevealed: Option<NodeId>,
 }
 
@@ -979,12 +979,13 @@ impl Kernel {
                 self.views[view].focus.unrevealed = Some(node);
             } else {
                 self.reveal_focus(view);
-                // Moved by the kernel, not the user, it's in a render
-                // whose layout hasn't run: rows may change height before
-                // it, so it's shown again after.
-                if !by_user {
-                    self.views[view].focus.unrevealed = Some(node);
-                }
+                // Rows may change height before the frame is drawn, so
+                // it's shown again after each layout. Moved by the kernel,
+                // it's in a render whose layout hasn't run. Moved by the
+                // user, a row the scroll brought into view may draw a
+                // failure in place of its leaves, and an outer scroll went
+                // by where the inner one had it before.
+                self.views[view].focus.unrevealed = Some(node);
             }
         }
         let new = &self.views[view].focus.trail;
@@ -1001,13 +1002,13 @@ impl Kernel {
         self.share_focus();
     }
 
-    /// Scrolls focus that moved before its first layout into view, now
+    /// Scrolls focus that moved since the last frame into view again, now
     /// `view` is laid out.
     pub(crate) fn reveal_late(&mut self, view: ViewId) {
         let Some(focus) = self.views.get_mut(view).map(|view| &mut view.focus) else {
             return;
         };
-        if let Some(node) = focus.unrevealed.take()
+        if let Some(node) = focus.unrevealed
             && focus.node == Some(node)
         {
             let handed = focus.lost.is_some();

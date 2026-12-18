@@ -245,9 +245,15 @@ impl Kernel {
             if !self.charge_tree_failures() {
                 break;
             }
-            // A boundary that caught one mounts its fallback.
+            // A boundary that caught one mounts its fallback. A failure
+            // shown in place of its leaves may change the height of its
+            // row, so focus scrolled to before is shown again.
             self.render();
             self.tree.layout_view(root, area, viewport);
+            self.settle_layout(id, root, area, viewport);
+        }
+        if let Some(view) = self.views.get_mut(id) {
+            view.focus.unrevealed = None;
         }
         // After layout and draw, as settling a layout mounts rows and
         // changes the tree. Before, every scroll asked for a spare frame.
@@ -265,7 +271,7 @@ impl Kernel {
     /// What a layout of `view` leads to, until it settles: rows a scroll
     /// wants that aren't mounted yet are mounted and rendered, so this
     /// frame shows them; focus on what the layout gave no room moves on;
-    /// focus that moved before its first layout is scrolled into view.
+    /// focus that moved since the last frame is scrolled into view.
     /// Each time round the view is laid out again.
     fn settle_layout(&mut self, view: ViewId, root: NodeId, area: Rect, viewport: Viewport) {
         for _ in 0..crate::scroll::MAX_REWINDOWS {

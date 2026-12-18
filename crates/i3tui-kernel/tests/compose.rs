@@ -1251,3 +1251,35 @@ fn a_control_with_room_only_inside_another_shared_container_is_one_stop() {
         }
     }
 }
+
+#[test]
+fn tab_into_a_scroll_in_a_scroll_shows_the_row_after_a_failed_draw_shrinks_another() {
+    // The Tab scrolls the inner scroll so a leaf that panics in its draw
+    // shows. Its failure takes one line, not the viewport it had, which
+    // moved the row Tab went to off the part the outer scroll showed.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let inner = sample(c, "ScrollView").wrap(
+        Fragment::new()
+            .child(s("BigList", 0))
+            .child(s("Panicky", 145))
+            .child(s("Rows", 1))
+            .into(),
+        0,
+    );
+    let keyed = sample(c, "Stack").wrap(s("KeyedList", 580), 0);
+    let root = sample(c, "ScrollView").wrap(Fragment::new().child(inner).child(keyed).into(), 0);
+    let mut t = compose::app(root, 140, 8);
+    t.apply(Step::Key(KeyCode::PageDown, Mods::NONE));
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/Stack[0]/VirtualList[1]/Label#0")
+    );
+    assert!(t.screen().contains("row 0"), "{}", t.screen());
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}

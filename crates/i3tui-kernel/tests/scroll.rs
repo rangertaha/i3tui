@@ -1820,3 +1820,27 @@ fn a_row_going_off_screen_leaves_the_rows_shown_mounted() {
     }
     assert_eq!(t.screen(), above, "the rows above kept their state");
 }
+
+#[test]
+fn a_page_down_after_tab_before_a_frame_stays() {
+    let mut stack = Stack::new();
+    for i in 0..50u64 {
+        stack = stack.child(
+            Element::from(Text::new(format!("row {i}")))
+                .key(i)
+                .focusable(true),
+        );
+    }
+    let mut t = TestApp::new(Element::from(stack).scroll(Scroll::Vertical)).size(10, 5);
+    t.press(KeyCode::Tab);
+    let view = t.view();
+    let key = |code| Event::Key(KeyEvent::new(code, i3tui_kernel::Mods::NONE));
+    t.with(|kernel| {
+        kernel.event(view, key(KeyCode::Tab));
+        kernel.event(view, key(KeyCode::PageDown));
+    });
+    // Both in before the frame, which doesn't scroll back to focus.
+    t.frame();
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#1"));
+    assert_eq!(first(&t), "row 4");
+}
