@@ -168,10 +168,11 @@ pub(crate) fn rest_arg(text: &str) -> Cow<'_, str> {
 /// Whether `text` written bare reads back as itself, and leaves what is
 /// written after it on the line as it was. Nothing at its ends a reader
 /// trims, no quote or `\` (one would open a string or take the next
-/// character, the next part of a chain's too), no `;` where `cut` (a
-/// chain is cut there), and nothing a config file reads otherwise: a `#` alone as a
-/// word starts a comment ([`crate::config::uncommented`]), and a `'` at a
-/// word's start opens a string the comments are looked for past.
+/// character, the next part of a chain's too), no `;` or `,` where `cut`
+/// (a chain is cut there), and nothing a config file reads otherwise: a
+/// `#` alone as a word starts a comment ([`crate::config::uncommented`]),
+/// and a `'` at a word's start opens a string the comments are looked for
+/// past.
 fn reads_bare(text: &str, cut: bool) -> bool {
     let opens_single = text.char_indices().any(|(at, c)| {
         c == '\''
@@ -180,7 +181,7 @@ fn reads_bare(text: &str, cut: bool) -> bool {
                 .next_back()
                 .is_none_or(|b| b.is_whitespace() || b == '=')
     });
-    let cuts = cut && text.contains(';');
+    let cuts = cut && text.contains([';', ',']);
     let reads_otherwise = text.contains(['"', '\\']) || cuts || opens_single;
     !text.is_empty()
         && text.trim() == text
@@ -188,31 +189,60 @@ fn reads_bare(text: &str, cut: bool) -> bool {
         && crate::config::uncommented(text) == text
 }
 
-/// `text` cut at each `;` outside double quotes ([`DoubleQuotes`]: a
-/// `\` takes the character after it, `\"` no quote, `\;` no cut), each
-/// part trimmed, the empty ones left out. Single quotes keep no `;`, as
+/// How a part of a chain follows the one before it, as i3 reads them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Joint {
+    /// After a `;`, or first: a command of its own, with criteria of its
+    /// own or none.
+    Semicolon,
+    /// After a `,`: run on what the criteria before it matched.
+    Comma,
+}
+
+/// `text` cut at each `;` and `,` outside double quotes ([`DoubleQuotes`]:
+/// a `\` takes the character after it, `\"` no quote, `\;` no cut), each
+/// part trimmed and with the joint before it, the empty ones left out (a
+/// `;` among the joints around one wins). Single quotes keep no `;`, as
 /// in i3: `exec sh -c 'a; b'` is cut; `exec sh -c "a; b"` is not.
-pub(crate) fn chained(text: &str) -> Vec<&str> {
-    let (mut parts, mut from, mut quotes) = (Vec::new(), 0, DoubleQuotes::default());
+pub(crate) fn chain(text: &str) -> Vec<(Joint, &str)> {
+    let (mut cut, mut from, mut quotes) = (Vec::new(), 0, DoubleQuotes::default());
+    let mut before = Joint::Semicolon;
     for (at, c) in text.char_indices() {
-        if quotes.read(c) == Quoting::Plain && c == ';' {
-            parts.push(&text[from..at]);
+        if quotes.read(c) == Quoting::Plain && matches!(c, ';' | ',') {
+            cut.push((before, &text[from..at]));
+            before = if c == ';' {
+                Joint::Semicolon
+            } else {
+                Joint::Comma
+            };
             from = at + 1;
         }
     }
-    parts.push(&text[from..]);
+    cut.push((before, &text[from..]));
+    let (mut parts, mut joint) = (Vec::new(), Joint::Semicolon);
+    for (before, part) in cut {
+        if before == Joint::Semicolon {
+            joint = Joint::Semicolon;
+        }
+        let part = part.trim();
+        if !part.is_empty() {
+            parts.push((joint, part));
+            joint = Joint::Comma;
+        }
+    }
     parts
-        .into_iter()
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .collect()
+}
+
+/// The parts of [`chain`], without their joints.
+pub(crate) fn chained(text: &str) -> Vec<&str> {
+    chain(text).into_iter().map(|(_, part)| part).collect()
 }
 
 /// What a character of a line is to its double quotes ([`DoubleQuotes`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Quoting {
-    /// Outside them, as it is: the one kind a `;` cuts at or a `#`
-    /// starts a comment at.
+    /// Outside them, as it is: the one kind a `;` or `,` cuts at or a
+    /// `#` starts a comment at.
     Plain,
     /// A quote that ends a string.
     Closes,
@@ -267,7 +297,7 @@ mod tests {
     fn a_name_written_by_arg_reads_back_as_itself() {
         for name in [
             "a", "a b", " a", "a;b", "a\"b", "\"a\"", "a\\", "#", "a # b", "'x", "x=' # y'", "",
-            "don't", "é ü",
+            "don't", "é ü", "a,b", "a, b", ",",
         ] {
             let line = format!("label {}", arg(name));
             let words = words(&line);
@@ -275,5 +305,21 @@ mod tests {
         }
         assert_eq!(arg("don't"), "don't", "an apostrophe opens no string");
         assert_eq!(arg("a b"), "a b");
+    }
+
+    #[test]
+    fn a_chain_is_cut_at_each_semicolon_and_comma_and_knows_which() {
+        use Joint::{Comma, Semicolon};
+        assert_eq!(
+            chain(r#"[class="a, b"] kill, focus left; open , ; kill,,open"#),
+            vec![
+                (Semicolon, r#"[class="a, b"] kill"#),
+                (Comma, "focus left"),
+                (Semicolon, "open"),
+                (Semicolon, "kill"),
+                (Comma, "open"),
+            ]
+        );
+        assert_eq!(chained(r"exec a\, b, kill"), vec![r"exec a\, b", "kill"]);
     }
 }

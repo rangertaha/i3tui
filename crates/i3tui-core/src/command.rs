@@ -12,8 +12,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use crate::lex::{Joint, arg_unless, chain, chained, quote, span, text_of, unquote, words};
 pub use crate::lex::{arg, unquoted, word_arg};
-use crate::lex::{arg_unless, chained, quote, span, text_of, unquote, words};
 use crate::ops::{Dimension, LayoutArg};
 use crate::tree::{Direction, Layout};
 
@@ -473,9 +473,9 @@ pub enum Command {
     /// `explore`: the files under the focused pane's directory, as a tree,
     /// a path picked typed into the pane (`:Ex`, as Neovim's).
     Explore,
-    /// `a; b`: commands run one after another, as i3 chains them
-    /// (`layout tabbed; mode "default"`). A `;` inside double quotes is
-    /// the command's own. In a quoted name or text, `\"` is a quote and
+    /// `a; b`, `a, b`: commands run one after another, as i3 chains them
+    /// (`layout tabbed; mode "default"`, `exec a, focus left`). A `;` or
+    /// `,` inside double quotes is the command's own. In a quoted name or text, `\"` is a quote and
     /// `\\` a backslash (`rename workspace to "say \"hi\""`).
     Chain(Vec<Command>),
 }
@@ -488,12 +488,12 @@ impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "no command {:?}", self.0)?;
         // One of i3's commands i3tui does not take: why.
-        let why = parts(&self.0).into_iter().find_map(|part| {
-            match crate::i3::command(&words(part))?.support {
+        let why = crate::i3::chain(&self.0)
+            .into_iter()
+            .find_map(|(_, entry)| match entry?.support {
                 crate::i3::Support::Unused(why) | crate::i3::Support::Refused(why) => Some(why),
                 crate::i3::Support::Supported => None,
-            }
-        });
+            });
         match why {
             Some(why) => write!(f, ": i3's, and {why}"),
             None => Ok(()),
@@ -594,12 +594,16 @@ impl FromStr for Command {
         if matches!(first, "bind" | "define" | "unbind") {
             return pane_own(text.trim()).ok_or_else(|| CommandError(text.trim().to_owned()));
         }
+        // One of i3's i3tui does not take is none, whatever the parser
+        // would make of it, looked up with the criteria a `,` carries.
+        let refused = crate::i3::chain(text).into_iter().any(|(_, entry)| {
+            entry.is_some_and(|entry| entry.support != crate::i3::Support::Supported)
+        });
+        if refused {
+            return Err(CommandError(text.trim().to_owned()));
+        }
         // Text for a pane or a command line is its own, `;` and all.
-        let parts = if takes_rest(text) {
-            vec![text.trim()]
-        } else {
-            chained(text)
-        };
+        let parts = parts(text);
         if let [] | [_] = parts.as_slice() {
             let one = parts.first().copied().unwrap_or_default();
             return parse(one, &words(one)).ok_or_else(|| CommandError(text.trim().to_owned()));
@@ -757,16 +761,21 @@ fn pane_own(text: &str) -> Option<Command> {
 }
 
 /// A command line's commands, as a chain reads them: cut at each `;`
-/// outside double quotes, unless its first command takes the rest as its
-/// own text (`notify hi; there`, `/ a;b`, `bind`, `define`), when it is
-/// one. For a host to read each part as its own or i3tui's.
+/// and `,` outside double quotes, unless its first command takes the
+/// rest as its own text (`notify hi; there`, `/ a;b`, `bind`, `define`),
+/// when it is one. For a host to read each part as its own or i3tui's.
 #[must_use]
 pub fn parts(text: &str) -> Vec<&str> {
+    links(text).into_iter().map(|(_, part)| part).collect()
+}
+
+/// [`parts`], each with the joint before it.
+pub(crate) fn links(text: &str) -> Vec<(Joint, &str)> {
     let first = text.split_whitespace().next().unwrap_or_default();
     if takes_rest(text) || first == "watch" {
-        vec![text.trim()]
+        vec![(Joint::Semicolon, text.trim())]
     } else {
-        chained(text)
+        chain(text)
     }
 }
 
@@ -815,12 +824,6 @@ fn vim(src: &str, words: &[&str]) -> Option<Command> {
 /// Reads `words`, cut from `src` ([`words`]): a command taking the
 /// rest of the line takes it as written ([`span`]).
 fn parse(src: &str, words: &[&str]) -> Option<Command> {
-    // One of i3's i3tui does not take is none, whatever an arm below
-    // would make of it.
-    if crate::i3::command(words).is_some_and(|entry| entry.support != crate::i3::Support::Supported)
-    {
-        return None;
-    }
     if let Some(command) = vim(src, words) {
         return Some(command);
     }
@@ -1882,6 +1885,36 @@ mod tests {
         assert_eq!(
             "!make test".parse::<Command>().ok(),
             Some(Command::Host("exec make test".into()))
+        );
+    }
+
+    #[test]
+    fn a_comma_chains_as_a_semicolon_does_and_a_quoted_one_is_the_name_s() {
+        let read = |text: &str| text.parse::<Command>().ok();
+        assert_eq!(
+            read("exec a, focus left"),
+            Some(Command::Chain(vec![
+                Command::Host("exec a".into()),
+                Command::Focus(FocusArg::Direction(Direction::Left)),
+            ]))
+        );
+        assert_eq!(
+            read("focus left,focus right"),
+            read("focus left; focus right")
+        );
+        assert_eq!(read("kill,"), Some(Command::Kill));
+        // Quoted, it's the name's own, and the name is written quoted.
+        let named = read(r#"rename workspace to "a, b""#);
+        assert_eq!(named, Some(Command::RenameWorkspace("a, b".into())));
+        assert_eq!(
+            named.map(|named| named.to_string()).as_deref(),
+            Some(r#"rename workspace to "a, b""#)
+        );
+        assert_eq!(read("rename workspace to a, b"), None);
+        // A pane's own text keeps it, as it keeps a `;`.
+        assert_eq!(
+            read("label a, b"),
+            Some(Command::Label(Some("a, b".into())))
         );
     }
 }

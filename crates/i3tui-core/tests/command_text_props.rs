@@ -82,12 +82,16 @@ fn token() -> impl Strategy<Value = String> {
             "=",
             "$x",
             "a;b",
+            "a,b",
+            ",",
+            "\"a,b\"",
+            "[class=x]",
             "\"a b\"",
             "\\\"",
             "é",
         ])
         .prop_map(str::to_owned),
-        "[a-z\"\\\\; #']{1,4}",
+        "[a-z\"\\\\;, #']{1,4}",
     ]
 }
 
@@ -124,6 +128,8 @@ fn start() -> impl Strategy<Value = String> {
         "kill; mode",
         "; notify",
         "kill; label",
+        "kill, label",
+        "exec a,",
         "nop",
     ])
     .prop_map(str::to_owned)
@@ -136,7 +142,10 @@ fn line() -> impl Strategy<Value = String> {
 fn rest() -> impl Strategy<Value = String> {
     (
         proptest::collection::vec(token(), 1..8),
-        proptest::collection::vec(prop::sample::select(vec![" ", "  ", ";", "; "]), 8),
+        proptest::collection::vec(
+            prop::sample::select(vec![" ", "  ", ";", "; ", ",", ", "]),
+            8,
+        ),
     )
         .prop_map(|(tokens, gaps)| {
             let mut out = String::new();

@@ -2,7 +2,7 @@
 
 Every command of i3tui's own: typed after `:` on the command line,
 bound to a key (`bindsym $mod+f fullscreen toggle`), chained with
-`;`, or sent from outside through the host. Scripts and extensions add
+`;` or `,`, or sent from outside through the host. Scripts and extensions add
 their own, listed by `:` and Tab. How the command line works is in
 [the bar](../engine/components/bar.md).
 
@@ -76,7 +76,7 @@ their own, listed by `:` and Tab. How the command line works is in
 | `exit` | Asks the host to end. |
 | `nop` | Nothing, to unbind a key. |
 | `explore` | The files under the focused pane's directory, as a tree, a path picked typed into the pane (`:Ex`, as Neovim's). |
-| `a; b` | Commands run one after another, as i3 chains them (`layout tabbed; mode "default"`). A `;` inside double quotes is the command's own. In a quoted name or text, `\"` is a quote and `\\` a backslash (`rename workspace to "say \"hi\""`). |
+| `a; b`, `a, b` | Commands run one after another, as i3 chains them (`layout tabbed; mode "default"`, `exec a, focus left`). A `;` or `,` inside double quotes is the command's own. In a quoted name or text, `\"` is a quote and `\\` a backslash (`rename workspace to "say \"hi\""`). |
 
 Vim's names work too, as their vim command does: `:q`, `:qa`, `:sp`,
 `:vs`, `:tabnew`, `:tabnext`, `:bn`, `:Ex` and the rest.

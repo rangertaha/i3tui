@@ -95,6 +95,17 @@ proptest! {
     }
 
     #[test]
+    fn a_command_s_name_reads_back_after_a_comma(name in name()) {
+        for command in with_name(&name) {
+            // i3's `,` chains as `;` does: a `,` in the name is quoted.
+            let text = format!("kill, {command:#}");
+            let again = text.parse::<Command>();
+            let chain = Command::Chain(vec![Command::Kill, command.clone()]);
+            prop_assert_eq!(again.as_ref(), Ok(&chain), "written {}", text);
+        }
+    }
+
+    #[test]
     fn a_command_s_name_reads_back_bound_to_a_key(name in name()) {
         // Names one line can hold: a config file is cut into lines.
         prop_assume!(!name.contains(char::is_control));

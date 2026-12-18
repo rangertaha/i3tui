@@ -236,8 +236,12 @@ assert!(matches!(command, Command::Chain(_)));
 assert!("no-such-command".parse::<Command>().is_err());
 ```
 
-Commands are chained with `;`, as i3 chains them; a `;` inside double
-quotes, or after `\`, is the command's own. A command that takes the
+Commands are chained with `;` or `,`, as i3 chains them; a `;` or `,`
+inside double quotes, or after `\`, is the command's own. In i3 a `,`
+runs the next command on what the criteria before it matched (`[class="x"]
+kill, focus left`) and a `;` drops them. i3tui has no criteria, so the
+two chain alike, but a command after a `,` that follows criteria is
+looked up with them, and the line isn't used. A command that takes the
 rest of the line as its text (`notify`, `label`, `describe`, `startup`,
 `watch`, `cmdline`, `pane`, `pane-cmdline`, `bind`, `define`, `unbind`,
 `/`, `!`) is never cut. `command::parts(text)` cuts a line as a chain
@@ -251,7 +255,7 @@ command and a config line alike: a word in double quotes is one, and
 in it a `\` takes the character after it. `command::arg(name)` writes a
 name back so it reads as itself on a command line, in a chain and in a
 config file: bare when it can be, else quoted with `\` and `"` escaped.
-It quotes a `;`, a quote, a `\`, a `#` that would start a comment and a
+It quotes a `;`, a `,`, a quote, a `\`, a `#` that would start a comment and a
 `'` that would open a string. `command::word_arg(name)` is the same for
 a name that is one word where it is written (`mode NAME {`), so it
 quotes a space too. Every command's `Display` writes its names this way.
@@ -271,8 +275,8 @@ asked for is refused, never read as something else.
 | `focus mode_toggle`, `focus floating`, `focus tiling` | between the tiling and the floating layer |
 | `focus back`, `focus forward` | the jump list, as vim's Ctrl+o and Ctrl+i |
 | `focus predicted` | the pane the model finds likeliest next |
-| `move left\|right\|up\|down` | moves the focused node; i3's amount after it (`20 px`) is read, the step is i3tui's own |
-| `move container to workspace N` | sends it there (`number N` too, the number quoted or not); `move window to` and `move to` too |
+| `move left\|right\|up\|down` | moves the focused node; i3's amount after it (`20 px`) is read, the step is i3tui's own; `move container left` and `move window left` too |
+| `move container to workspace N` | sends it there (`number N` too, the number quoted or not); `move window to workspace 3`, `move to workspace 3` and `move workspace 3` too |
 | `workspace N` | 1 to 10 (`number N` too, `number "1"` as i3 writes it; with `number` a name's leading digits, `number "2: www"` is 2) |
 | `workspace back_and_forth\|predicted\|next\|prev\|new` | the one before, the likeliest, round the numbers, the first free; i3's `next_on_output` and `prev_on_output` are `next` and `prev` |
 | `rename workspace to NAME` | names the workspace showing |
@@ -280,7 +284,7 @@ asked for is refused, never read as something else.
 | `layout default\|toggle split\|splith\|splitv\|tabbed …\|stacking\|cards\|carousel` | the focused container's layout |
 | `kill` | closes the focused node (i3's `kill window` and `kill client` too) |
 | `resize grow\|shrink width\|height`, `resize even` | sizes; i3's amounts after it (`10 px or 10 ppt`) are read, the step is i3tui's own; i3's `left\|right` is the width, `up\|down` the height |
-| `floating toggle`, `fullscreen [toggle]` | `fullscreen toggle global` too |
+| `floating toggle`, `fullscreen [toggle]` | `fullscreen toggle global` and `fullscreen global` too |
 | `mode NAME`, `mode --once NAME` | a binding mode; `--once` for one key, then back |
 | `pass` | the next key to the program as typed, a `$mod` key too |
 | `open [COMPONENT]` | a new pane, of the default component when none is named |
@@ -332,7 +336,9 @@ The command line also takes Neovim's names, read before the rest:
 An i3 command i3tui does not take (`floating enable`, `layout toggle
 all`, `[class="x"] focus`) is never read as something else: the parser
 looks it up in the [`i3`](#i3-each-of-i3-s-lines-as-i3tui-takes-it)
-table first, and its `CommandError` says why.
+table first, and its `CommandError` says why. i3 skips `window`,
+`container` and `to` after `move`, in any order, and so does the table:
+`move container left` is `move left`.
 
 `command::WORDS` lists every word an i3tui command starts with, and
 `is_word(word)` tests one: no host, script or extension may name a
@@ -756,7 +762,8 @@ read (imux's `exec-service` and `service`).
 
 `i3` holds one table of i3's config lines (`DIRECTIVES`, by where they
 are: the top level, a `mode` block, a `bar` block, a bar's `colors`
-block), its commands (`COMMANDS`) and keys no terminal sends (`KEYS`).
+block), its commands (`COMMANDS`), how commands chain (`CHAINS`) and
+keys no terminal sends (`KEYS`).
 Each `Entry` is a pattern and a `Support`: `Supported`, `Unused(why)`
 (read, listed in `Config::ignored` with why, the rest read) or
 `Refused(why)` (an error, as a line that does not read). The config
@@ -777,7 +784,9 @@ words are matched in turn: `a|b` one of those, `*` any word, `client.*`
 a word starting so, `<n>` a workspace's number, `...` the rest. A test
 reads i3's stock config and the lines of its user's guide against the
 table: every line is in it, each reads as it says, and every entry is
-some line.
+some line. The [i3 lines](../../reference/i3.md) page is made from the
+table, so it can't say otherwise (`BLESS=1 cargo test -p i3tui-core
+reference` writes it again).
 
 ## include: files read in place
 

@@ -233,7 +233,8 @@ pub const DIRECTIVES: &[(Place, Entry)] = &[
 /// i3tui's own forms that an entry of i3's would take are here too,
 /// supported, before it.
 pub const COMMANDS: &[Entry] = &[
-    // Criteria pick X11 windows: `[class="Firefox"] focus`.
+    // Criteria pick X11 windows: `[class="Firefox"] focus`. The
+    // commands after a `,` run on what they matched, so they're these too.
     unused("[* ...", WINDOWS),
     yes("exec * ..."),
     yes("nop ..."),
@@ -334,6 +335,15 @@ pub const COMMANDS: &[Entry] = &[
     ),
     unused("shmlog|debuglog ...", "i3's own logs"),
     unused("append_layout ...", "i3's layout files are not read"),
+];
+
+/// How i3 chains commands on a line. Each command of a chain is looked
+/// up in [`COMMANDS`] too, and a line is used only when all of them are.
+pub const CHAINS: &[Entry] = &[
+    // A criteria block before `a` is `a`'s alone.
+    yes("a; b"),
+    // `b` runs on what the criteria before `a` matched.
+    yes("a, b"),
 ];
 
 /// Keys a binding names that no terminal sends, matched by any part of
@@ -473,6 +483,30 @@ pub(crate) fn bindsym<'a, 'b>(words: &'b [&'a str]) -> Option<(&'a str, &'b [&'a
     Some((*key, command))
 }
 
+/// Each command of chain `text` (as [`crate::command::parts`] cuts it)
+/// with the entry [`command`] looks it up by. A part after a `,` runs on
+/// what the criteria before it matched, as i3 runs it, so it's looked up
+/// with them: `[class="x"] kill, focus left` is two commands for X11
+/// windows. A `;` drops them.
+pub(crate) fn chain(text: &str) -> Vec<(&str, Option<&'static Entry>)> {
+    let mut criteria = false;
+    crate::command::links(text)
+        .into_iter()
+        .map(|(joint, part)| {
+            if joint == lex::Joint::Semicolon {
+                criteria = false;
+            }
+            let mut words = lex::words(part);
+            if part.starts_with('[') {
+                criteria = true;
+            } else if criteria {
+                words.insert(0, "[");
+            }
+            (part, self::command(&words))
+        })
+        .collect()
+}
+
 /// What of a binding of `key` to `command` (the text) i3tui does not
 /// use: the key's entry, or the first part of the command's whose entry
 /// is not supported, with that part as written.
@@ -480,8 +514,8 @@ pub(crate) fn binding(key: &str, command: &str) -> Option<(String, &'static Entr
     if let Some((part, entry)) = self::key(key) {
         return Some((part.to_owned(), entry));
     }
-    crate::command::parts(command).into_iter().find_map(|part| {
-        let entry = self::command(&lex::words(part))?;
+    chain(command).into_iter().find_map(|(part, entry)| {
+        let entry = entry?;
         (entry.support != Support::Supported).then(|| (part.to_owned(), entry))
     })
 }
@@ -504,8 +538,8 @@ pub fn classify(place: Place, line: &str) -> Vec<&'static Entry> {
             hits.push(entry);
             return hits;
         }
-        for part in crate::command::parts(&lex::span(line, command)) {
-            match self::command(&lex::words(part)) {
+        for (_, entry) in chain(&lex::span(line, command)) {
+            match entry {
                 Some(entry) => hits.push(entry),
                 None => return Vec::new(),
             }
@@ -545,6 +579,81 @@ mod tests {
         ));
         assert!(matches("client.* ...", &["client.focused", "#000000"]));
         assert!(matches("[* ...", &["[class=\"x\"]", "kill"]));
+    }
+
+    #[test]
+    fn a_comma_keeps_the_criteria_before_it_and_a_semicolon_drops_them() {
+        let entries = |text: &str| -> Vec<_> {
+            chain(text)
+                .into_iter()
+                .map(|(_, entry)| entry.map(|entry| entry.support))
+                .collect()
+        };
+        let windows = Some(Support::Unused(WINDOWS));
+        let yes = Some(Support::Supported);
+        assert_eq!(
+            entries(r#"[class="x"] kill, focus left"#),
+            [windows, windows]
+        );
+        assert_eq!(entries(r#"[class="x"] kill; focus left"#), [windows, yes]);
+        assert_eq!(
+            entries(r#"[class="x"] kill, focus left; open, kill"#),
+            [windows, windows, yes, yes]
+        );
+        // A bound chain is used when each command of it is.
+        let line = "bindsym $mod+x exec a, focus left";
+        assert_eq!(support(&classify(Place::Top, line)), yes);
+        let line = "bindsym $mod+x focus left, floating enable";
+        assert!(matches!(
+            support(&classify(Place::Top, line)),
+            Some(Support::Unused(_))
+        ));
+    }
+
+    /// Each line `pattern` matches, its open words given values i3 takes.
+    fn lines_of(pattern: &str) -> Vec<String> {
+        let mut lines = vec![String::new()];
+        for part in pattern.split(' ') {
+            let options: Vec<String> = match part {
+                "..." => ["", "3", "10 px or 10 ppt"].map(str::to_owned).to_vec(),
+                "*" => vec!["3".to_owned()],
+                "<n>" => ["3", "\"10\""].map(str::to_owned).to_vec(),
+                "<n…>" => ["2", "\"2: www\""].map(str::to_owned).to_vec(),
+                _ => part
+                    .split('|')
+                    .map(|alt| {
+                        alt.strip_suffix('*')
+                            .map_or(alt.to_owned(), |s| format!("{s}x"))
+                    })
+                    .collect(),
+            };
+            lines = lines
+                .iter()
+                .flat_map(|line| options.iter().map(move |o| format!("{line} {o}")))
+                .collect();
+        }
+        lines
+            .into_iter()
+            .map(|line| line.trim().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn a_command_the_table_supports_reads_and_one_it_does_not_is_refused() {
+        let mut wrong = Vec::new();
+        for entry in COMMANDS {
+            for line in lines_of(entry.pattern) {
+                // A line an entry before this one takes is that one's.
+                let Some(hit) = command(&lex::words(&line)) else {
+                    continue;
+                };
+                let reads = line.parse::<crate::command::Command>().is_ok();
+                if reads != (hit.support == Support::Supported) {
+                    wrong.push(format!("{line} ({}): reads {reads}", hit.pattern));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]
