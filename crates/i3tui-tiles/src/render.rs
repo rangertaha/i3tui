@@ -288,6 +288,13 @@ impl<A: App> Manager<A> {
         cursor
     }
 
+    /// What a frame with no pane on it leaves: no cursor, and no edge
+    /// flash, which has no pane to light and would ask for frames forever.
+    fn drew_no_pane(&mut self) {
+        self.cursors.clear();
+        self.edge_flash = None;
+    }
+
     /// The edge a focus key ran into, lit in the accent along the side
     /// of the pane it was pressed on, for [`EDGE_FLASH`] after the last
     /// press: a held key's repeats keep it lit, its release lets it go
@@ -550,10 +557,7 @@ impl<A: App> Manager<A> {
         self.bar_progress.borrow_mut().clear();
         // Nothing open: an empty screen; the picker or `?` says what to do.
         if placement.panes.is_empty() {
-            self.cursors.clear();
-            // No pane to light: a flash ends here, or the host would draw
-            // again for it forever.
-            self.edge_flash = None;
+            self.drew_no_pane();
             return;
         }
         self.draw_tab_lines(&placement, theme, buf);
