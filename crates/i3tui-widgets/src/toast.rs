@@ -27,7 +27,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::widgets::{Block, BorderType, Borders, Widget};
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// How many toasts show at most: older ones wait under them.
 pub const SHOWN: usize = 3;
@@ -208,11 +208,15 @@ impl Widget for ToastsView<'_> {
                 .render(at, buf);
             let room = usize::from(width - 4);
             let shown = if text.width() > room {
+                // Room kept for the ellipsis after a wide last character.
                 let mut cut: String = String::new();
+                let mut used = 0;
                 for c in text.chars() {
-                    if cut.width() + 2 > room {
+                    let wide = c.width().unwrap_or(0);
+                    if used + wide + 1 > room {
                         break;
                     }
+                    used += wide;
                     cut.push(c);
                 }
                 cut + "…"

@@ -60,14 +60,14 @@ pub struct Sparks {
 }
 
 impl Sparks {
-    /// `series`, put biggest total first.
+    /// `series`, put biggest total first, a NaN total last.
     #[must_use]
     pub fn new(mut series: Vec<(String, Vec<f64>)>) -> Self {
+        // A total order, NaN included: the standard sort panics without one.
         series.sort_by(|a, b| {
             let total = |values: &[f64]| values.iter().sum::<f64>();
-            total(&b.1)
-                .partial_cmp(&total(&a.1))
-                .unwrap_or(std::cmp::Ordering::Equal)
+            let (a, b) = (total(&a.1), total(&b.1));
+            a.is_nan().cmp(&b.is_nan()).then_with(|| b.total_cmp(&a))
         });
         Self { series }
     }

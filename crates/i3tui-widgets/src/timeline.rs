@@ -223,12 +223,39 @@ impl Timeline {
         }
     }
 
-    /// The zone's offset from UTC, in seconds.
+    /// The zone's offset from UTC, in seconds; the cursor kept on its
+    /// entry, which may now be in another card.
     pub fn set_offset(&mut self, offset: i64) {
         if self.offset != offset {
+            let kept = self.selected().map(|entry| entry.key.clone());
             self.offset = offset;
             self.cards = self.group();
+            self.keep(kept.as_deref());
         }
+    }
+
+    /// The card holding the entry `key`, and its row there.
+    fn holding(&self, key: &str) -> Option<(usize, usize)> {
+        self.cards.iter().enumerate().find_map(|(at, card)| {
+            card.entries
+                .iter()
+                .position(|entry| self.sources[card.source].entries[*entry].key == key)
+                .map(|row| (at, row))
+        })
+    }
+
+    /// The cursor put back on the entry `key` after the cards are made
+    /// again: on its card, on its row when it was inside one. Else held
+    /// to the last card.
+    fn keep(&mut self, key: Option<&str>) {
+        let found = key.and_then(|key| self.holding(key));
+        self.card = found
+            .map_or(self.card, |(card, _)| card)
+            .min(self.cards.len().saturating_sub(1));
+        self.row = self
+            .row
+            .map(|_| found.map_or(0, |(_, row)| row))
+            .filter(|row| *row < ROWS);
     }
 
     /// The range lit on the axis (Unix seconds), or none.
@@ -320,15 +347,17 @@ impl Timeline {
             return false;
         };
         let at = self.cards.get(self.card).map(|card| card.first);
+        let kept = self.selected().map(|entry| entry.key.clone());
         self.step = step;
         self.cards = self.group();
-        // The cursor's card in sight at the top, as near as it was.
+        // The cursor's card in sight at the top, as near as it was, the
+        // cursor on the card now holding its entry.
         if let Some(at) = at {
             self.top = step.floor(at);
-            self.card = self
-                .cards
-                .iter()
-                .position(|card| card.first >= self.top)
+            self.card = kept
+                .and_then(|key| self.holding(&key))
+                .map(|(card, _)| card)
+                .or_else(|| self.cards.iter().position(|card| card.first >= self.top))
                 .unwrap_or(0);
         } else {
             self.top = step.floor(self.top);
@@ -508,38 +537,22 @@ impl Timeline {
         }
         // The axis between the arrows.
         let (first_line, last_line) = (area.y + 1, area.bottom().saturating_sub(1));
-        // Each source's lane: its share of the room, by the widest card it
-        // wants, at least a fair share's half.
-        let room = area.width - GUTTER;
-        let lanes = self.lanes(room);
-        // Each source's sub-lanes' bottoms so far, and the cards placed.
-        let mut bottoms: Vec<Vec<u16>> = vec![Vec::new(); self.sources.len()];
-        let mut placing: Vec<(usize, u16, usize, u16)> = Vec::new();
+        // The buckets down the axis first: a bucket is as tall as its
+        // tallest moment's card, so the lines don't hang on where a span
+        // ends.
         let mut bucket = self.top;
         let mut y = first_line;
         let mut last_day: Option<i64> = None;
         let mut bucket_lines: Vec<(i64, u16)> = Vec::new();
         while y < last_line {
             bucket_lines.push((bucket, y));
-            let mut tallest = 1u16;
-            for at in (0..self.cards.len()).filter(|at| self.cards[*at].first == bucket) {
-                let card = &self.cards[at];
-                let height = self.card_height(card);
-                let subs = &mut bottoms[card.source];
-                let sub = subs
-                    .iter()
-                    .position(|bottom| *bottom <= y)
-                    .unwrap_or(subs.len())
-                    .min(LANES - 1);
-                if sub == subs.len() {
-                    subs.push(0);
-                }
-                subs[sub] = y + height;
-                placing.push((at, y, sub, height));
-                if card.first == card.last {
-                    tallest = tallest.max(height);
-                }
-            }
+            let tallest = self
+                .cards
+                .iter()
+                .filter(|card| card.first == bucket && card.first == card.last)
+                .map(|card| self.card_height(card))
+                .max()
+                .unwrap_or(1);
             self.label(&mut out.labels, bucket, y, tallest, &mut last_day);
             // A bucket with no card starting is one line; the next starts
             // under the tallest moment's card that started in it.
@@ -552,20 +565,48 @@ impl Timeline {
                 .find(|(start, _)| *start >= time)
                 .map_or(last_line, |(_, line)| *line)
         };
+        // Then the cards into sub-lanes, each source's sub-lanes' bottoms
+        // so far; a span's card as tall as the buckets it spans.
+        let mut bottoms: Vec<Vec<u16>> = vec![Vec::new(); self.sources.len()];
+        let mut placing: Vec<(usize, u16, usize, u16)> = Vec::new();
+        for &(bucket, y) in &bucket_lines {
+            // At the top, the spans begun above it too, cut at the top:
+            // go_to can put the cursor on one.
+            let starts_here = |card: &Card| {
+                card.first == bucket
+                    || (bucket == self.top && card.first < bucket && card.last >= bucket)
+            };
+            for at in (0..self.cards.len()).filter(|at| starts_here(&self.cards[*at])) {
+                let card = &self.cards[at];
+                let mut height = self.card_height(card);
+                if card.last > card.first {
+                    height = height.max(line_of(self.step.next(card.last)).saturating_sub(y));
+                }
+                let subs = &mut bottoms[card.source];
+                let sub = subs
+                    .iter()
+                    .position(|bottom| *bottom <= y)
+                    .unwrap_or(subs.len())
+                    .min(LANES - 1);
+                if sub == subs.len() {
+                    subs.push(0);
+                }
+                subs[sub] = y.saturating_add(height);
+                placing.push((at, y, sub, height));
+            }
+        }
+        // Each source's lane: by the widest card it wants, once a sub-lane,
+        // the room shared out when it is short.
+        let subs: Vec<usize> = bottoms.iter().map(Vec::len).collect();
+        let lanes = self.lanes(area.width - GUTTER, &subs);
         for (at, top, sub, height) in placing {
             let card = &self.cards[at];
-            // A span's card as tall as the buckets it spans.
-            let height = if card.last > card.first {
-                height.max(line_of(self.step.next(card.last)).saturating_sub(top))
-            } else {
-                height
-            };
             let (x, wide) = lanes[card.source];
             let subs = u16::try_from(bottoms[card.source].len().max(1)).unwrap_or(1);
             let sub_wide = wide.saturating_sub(subs - 1) / subs;
             let sub = u16::try_from(sub).unwrap_or(0);
             let x = area.x + GUTTER + x + sub * (sub_wide + 1);
-            let bottom = (top + height).min(last_line);
+            let bottom = top.saturating_add(height).min(last_line);
             out.cards.push(Placed {
                 card: at,
                 area: Rect::new(
@@ -581,18 +622,24 @@ impl Timeline {
     }
 
     /// Each source's lane in `room` cells: where it starts and its width,
-    /// by the widest card it wants, the room shared out in proportion.
-    fn lanes(&self, room: u16) -> Vec<(u16, u16)> {
+    /// by the widest card it wants times its `subs` sub-lanes, the room
+    /// shared out in proportion.
+    fn lanes(&self, room: u16, subs: &[usize]) -> Vec<(u16, u16)> {
         let count = self.sources.len().max(1);
         let wants: Vec<u32> = (0..self.sources.len())
             .map(|source| {
-                self.cards
+                let widest = self
+                    .cards
                     .iter()
                     .filter(|card| card.source == source)
                     .map(|card| u32::from(self.card_width(card)))
                     .max()
                     .unwrap_or(10)
-                    .max(10)
+                    .max(10);
+                let subs =
+                    u32::try_from(subs.get(source).copied().unwrap_or(1).max(1)).unwrap_or(1);
+                // A cell between sub-lanes.
+                widest * subs + subs - 1
             })
             .collect();
         let gaps = u16::try_from(count - 1).unwrap_or(0);
@@ -804,7 +851,8 @@ fn draw_card(timeline: &Timeline, placed: &Placed, focused: bool, theme: &Theme,
         cells
             .iter()
             .zip(&widths)
-            .map(|(cell, wide)| format!("{cell:<wide$}"))
+            // Padded by cells, not chars: a wide character takes two.
+            .map(|(cell, wide)| format!("{cell}{}", " ".repeat(wide.saturating_sub(cell.width()))))
             .collect::<Vec<_>>()
             .join(" │ ")
     };

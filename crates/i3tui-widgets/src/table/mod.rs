@@ -178,7 +178,10 @@ struct Drawn {
     /// The `M` and `A` cells' column.
     marks: u16,
     popup: Option<Rect>,
+    /// The popup's list lines, and how many of the list are scrolled
+    /// off above them.
     popup_rows: Option<Rect>,
+    popup_skip: usize,
     /// An action's form, as drawn: its fields and buttons.
     form: Option<crate::form::Drawn>,
     tabs: Vec<(Tab, u16, u16)>,
@@ -680,7 +683,8 @@ impl Table {
         };
         let at = Tab::ALL.iter().position(|seen| seen == tab).unwrap_or(0);
         let round = |by: usize| Tab::ALL[(at + by) % Tab::ALL.len()];
-        match chord.key {
+        let pressed = typed(chord);
+        match pressed {
             Key::Esc | Key::Char('m' | 'q') => {
                 self.popup = Popup::None;
                 return;
@@ -710,13 +714,13 @@ impl Table {
                 .min(lines.saturating_sub(1))
         };
         let column = self.model.order().get(on).cloned();
-        match (tab, chord.key) {
+        match (tab, pressed) {
             (_, Key::Char('j') | Key::Down) => self.set_menu_line(moved(1)),
             (_, Key::Char('k') | Key::Up) => self.set_menu_line(moved(-1)),
             (Tab::Columns, Key::Char('h' | 'l') | Key::Left | Key::Right) => {
                 if let Some(key) = column {
                     self.model
-                        .move_column(&key, matches!(chord.key, Key::Char('h') | Key::Left));
+                        .move_column(&key, matches!(pressed, Key::Char('h') | Key::Left));
                     if let Some(at) = self.model.order().iter().position(|seen| *seen == key) {
                         self.set_menu_line(at);
                     }
@@ -751,7 +755,7 @@ impl Table {
             }
             (Tab::Alerts, Key::Char('c')) => self.model.alerts.clear(),
             (Tab::Input, Key::Enter | Key::Char('e')) => {
-                self.ask_source(on, chord.key != Key::Enter);
+                self.ask_source(on, pressed != Key::Enter);
             }
             _ => {}
         }
@@ -914,7 +918,7 @@ impl Table {
         let Some(rows) = self.drawn.popup_rows.filter(|rows| rows.contains(at)) else {
             return;
         };
-        let line = usize::from(at.y - rows.y);
+        let line = usize::from(at.y - rows.y) + self.drawn.popup_skip;
         match &self.popup {
             Popup::Actions { row, .. } => {
                 let row = row.clone();
@@ -933,17 +937,11 @@ impl Table {
             Popup::Menu {
                 tab: Tab::Input, ..
             } => {
-                // The holder's lines, a blank, the heading, then the
-                // sources.
-                let first = self.input.len().max(1) + 2;
-                if let Some(source) = line
-                    .checked_sub(first)
-                    .filter(|source| *source < self.sources.len())
-                {
-                    self.set_menu_line(source);
+                if line < self.sources.len() {
+                    self.set_menu_line(line);
                 }
             }
-            Popup::Menu { .. } => self.set_menu_line(line),
+            Popup::Menu { .. } if line < self.model.alerts.len() => self.set_menu_line(line),
             _ => {}
         }
     }
