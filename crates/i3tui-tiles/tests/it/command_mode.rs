@@ -311,9 +311,9 @@ fn command_s_vim_keys_fold_walk_and_move_the_tree_s_nodes() {
     // own.
     press(&mut m, "a y Shift+p");
     assert_eq!(crate::shape::now(m.tree()), "h[h[4* 5 6] 1 3 2]");
-    // Every container but the workspace's own, and back: the tree as it
-    // was, no level added.
-    assert_eq!(after(&mut m, "z Shift+m"), "h[t[4* 5 6] 1 3 2]");
+    // Every container, the workspace's panes in tabs of their own as zc
+    // puts them, and back: the tree as it was, no level added.
+    assert_eq!(after(&mut m, "z Shift+m"), "h[t[t[4* 5 6] 1 3 2]]");
     assert_eq!(after(&mut m, "z Shift+r"), "h[h[4* 5 6] 1 3 2]");
     // vim's window keys: the next pane, focus right, close.
     assert_eq!(after(&mut m, "ctrl+w w"), "h[h[4 5* 6] 1 3 2]");
@@ -325,7 +325,7 @@ fn command_s_vim_keys_fold_walk_and_move_the_tree_s_nodes() {
     let _ = m.command("focus right");
     let _ = m.command("split v");
     let _ = m.command("open");
-    assert_eq!(after(&mut m, "z Shift+m"), "h[h[4 5] t[1 7*] 3 2]");
+    assert_eq!(after(&mut m, "z Shift+m"), "h[t[h[4 5] t[1 7*] 3 2]]");
 }
 
 /// COMMAND's other vim keys: a pane below (o), the split's way turned

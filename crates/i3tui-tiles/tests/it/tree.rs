@@ -578,3 +578,17 @@ fn resize_even_on_a_focused_container_evens_its_children() {
     );
     valid(&tree);
 }
+#[test]
+fn collapse_all_folds_a_flat_workspace_as_collapse_does() {
+    let mut m = crate::support::manager();
+    crate::support::press(&mut m, "$mod+Return $mod+Return $mod+Return");
+    assert!(m.command("collapse").is_ok());
+    let folded = crate::shape::now(m.tree());
+    assert!(m.command("expand").is_ok());
+    let flat = crate::shape::now(m.tree());
+    assert!(m.command("collapse all").is_ok());
+    assert_eq!(crate::shape::now(m.tree()), folded);
+    assert!(m.command("expand all").is_ok());
+    assert_eq!(crate::shape::now(m.tree()), flat);
+    valid(m.tree());
+}
