@@ -187,8 +187,11 @@ fn main() {
             .map(PathBuf::from)
             .collect();
     }
+    let mut demo_file = None;
     if paths.is_empty() {
-        paths.push(demo_log());
+        let path = demo_log();
+        demo_file = Some(follow::Removed(path.clone()));
+        paths.push(path);
     }
     let count = paths.len();
     for path in paths {
@@ -206,4 +209,5 @@ fn main() {
         demo.command("open tail");
     }
     demo.run();
+    drop(demo_file);
 }

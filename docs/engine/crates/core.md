@@ -363,9 +363,14 @@ also give a key by its X11 name:
 A terminal sends characters, not keys, so a chord read from an event is
 normalised: an upper-case letter is the letter with Shift, and with
 `$mod` the characters over the digits (`!` … `)`) are the digits with
-Shift. `can_arrive()` says whether a terminal can ever send a chord
-(`Shift+comma` arrives as `<`, so it never does); a config refuses a
-key that cannot. `typed()` is the character a chord types into a line,
+Shift. A config reads a key the same way, US layout: Shift with a
+digit or symbol key is the character it makes (`$mod+Shift+semicolon`
+binds `$mod+:`, `Shift+minus` binds `_`, `Shift+1` binds `!`), except a
+digit with `$mod` or Alt, which arrives as written. `as_sent()` does
+that. If two lines bind the same key this way, the later wins and the
+earlier is listed as doubled. `can_arrive()` says whether a terminal
+can ever send a chord (`Shift+question` never arrives); a config
+refuses a key that cannot. `typed()` is the character a chord types into a line,
 `erases()` whether it is Backspace either way a terminal sends it.
 `under_mod()` and `as_typed()` turn a chord into and out of the `$mod`
 layer. `keys::shifted_char`, `lower_of` and `upper_of` are the
@@ -608,6 +613,7 @@ The lines a config reads:
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
 | `os nix\|win\|mac {` … `}` | lines for one system, read after the rest |
+| `setting NAME VALUE` | a setting as `:set` hands it to the host to keep: read after the `os` blocks, so a kept setting wins over a block's; `setting os …` is read in place, as it says which blocks are read |
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
 | `focus_wrapping workspace`, `focus_wrapping force` | i3's: both wrap, a terminal has one screen |

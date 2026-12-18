@@ -55,7 +55,7 @@ pub trait Application {
 | `exit` | on a signal to end, the terminal gone, or `Flow::Exit` | marks itself ending |
 | `tick` | each time the loop wakes | does its work as time passes (a save due, settings changed on disk); true when the screen changed |
 | `minute` | when the clock's minute changes, with `HH:MM` | by default puts it on the bar |
-| `notice` | each draw | text to show over the bar's last line, if any |
+| `notice` | each draw | text to show on the bar's last line while nothing else is on it (the command line, a question and a message come first) |
 | `take_clipboard` | after each draw | text it copied, which the runner sends by OSC 52 (through tmux when `$TMUX` is set; over 100 000 base64 bytes it says "Too large to copy" instead) |
 | `take_browse` | after each draw | a URL to open in the system's browser |
 | `browse_refused` | when the URL it gave is not opened | shows why, by default on the command line |
@@ -196,7 +196,7 @@ from.
 
 The loop draws when something changed, when the manager animates, or
 when a pane says it has more to show (`stale`). A draw is the manager's
-view, then the application's `notice` over the bar's last line, then
+view, then the application's `notice` on the bar's last line when it is free, then
 `take_clipboard` and `take_browse`. Then it sleeps until something
 wakes it:
 

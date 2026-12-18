@@ -299,11 +299,17 @@ impl std::error::Error for KeysError {}
 /// The chords `text` writes: words split at spaces, each a chord
 /// (`g g`, `Ctrl+d Enter`); one word that is a chord is that chord
 /// (`Ctrl+d`, `Enter`, `Esc`); else each character is one (`zg`, `G`).
+/// Shift with a digit or a sign is the character it makes, as a terminal
+/// sends it (`Shift+semicolon` is `:`).
 ///
 /// # Errors
 ///
 /// A word is no chord, or the text is empty.
 pub fn keys_of(text: &str) -> Result<Vec<Chord>, KeysError> {
+    keys_as_written(text).map(|keys| keys.into_iter().map(Chord::as_sent).collect())
+}
+
+fn keys_as_written(text: &str) -> Result<Vec<Chord>, KeysError> {
     let text = text.trim();
     let refuse = || KeysError(text.to_owned());
     if text.is_empty() {
@@ -980,6 +986,13 @@ mod tests {
         assert_eq!(text_of(&chords("G")), "G");
         assert_eq!(text_of(&chords("Ctrl+d")), "Ctrl+d");
         assert!(keys_of("").is_err());
+    }
+
+    #[test]
+    fn shift_with_a_digit_or_sign_is_the_character_it_makes() {
+        assert_eq!(chords("Shift+semicolon"), [Chord::plain(Key::Char(':'))]);
+        assert_eq!(chords("Shift+1 Shift+minus"), chords("! _"));
+        assert_eq!(chords("Ctrl+Shift+comma"), chords("Ctrl+less"));
     }
 
     #[test]

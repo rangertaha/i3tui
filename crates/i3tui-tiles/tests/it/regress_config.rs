@@ -75,9 +75,8 @@ fn shift_digit_fires_in_a_mode_without_mod() {
 #[test]
 fn a_binding_that_can_never_fire_is_refused() {
     for text in [
-        "bindsym $mod+! kill\n",           // rewritten to $mod+Shift+1
-        "bindsym $mod+Shift+comma kill\n", // arrives as $mod+<
-        "bindsym Shift+question kill\n",   // Shift is dropped from '?'
+        "bindsym $mod+! kill\n",         // rewritten to $mod+Shift+1
+        "bindsym Shift+question kill\n", // Shift is dropped from '?'
     ] {
         assert!(
             crate::support::parse_i3(text).is_err(),

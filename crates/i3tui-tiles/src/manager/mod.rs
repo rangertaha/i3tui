@@ -2002,10 +2002,7 @@ impl<A: App> Manager<A> {
         self.config
             .chords_of(command)
             .into_iter()
-            .map(|chord| Chord {
-                modifier: true,
-                ..chord
-            })
+            .map(Chord::under_mod)
             .filter(|chord| self.config.mode_binding(DEFAULT_MODE, chord) == Some(command))
             .min_by_key(|chord| {
                 (

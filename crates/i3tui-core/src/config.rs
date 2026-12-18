@@ -2402,6 +2402,24 @@ impl Config {
                     .insert(n, crate::command::text_of(src, name));
                 Ok(Block::Top)
             }
+            // A setting kept from `:set`, as the host writes it: read
+            // after the `os` blocks, so it wins on the next start as it
+            // did when set. `os` says which blocks are read: read now.
+            (Block::Top, ["setting", name, value @ ..]) if !value.is_empty() => {
+                if !self.settings().iter().any(|setting| setting.name == *name) {
+                    return Err(format!("no setting {name}"));
+                }
+                let line = format!("{name} {}", crate::command::span(src, value));
+                let words = crate::command::words(&line);
+                self.line(Block::Top, &line, &words, vars)?;
+                if *name != "os" {
+                    let what = format!("set {name}");
+                    self.added
+                        .retain(|(earlier, _)| earlier.as_deref() != Some(what.as_str()));
+                    self.added.push((Some(what), line));
+                }
+                Ok(Block::Top)
+            }
             (Block::Top, ["hints", on @ ("on" | "off")]) => {
                 self.hints = *on == "on";
                 Ok(Block::Top)
@@ -2807,7 +2825,7 @@ impl Config {
             words.extend_from_slice(&command[..split]);
             return self.bind_sequence(mode, &words, src, &command[split..]);
         }
-        sendable(chord)?;
+        let chord = sendable(chord)?;
         let command: Command = reads(command).map_err(|err| format!("{err}"))?;
         if self.reading.reshell
             && self
@@ -2959,8 +2977,9 @@ impl Config {
         Ok(())
     }
 
-    /// What `chord` does in `mode`. The character over a digit, as a
-    /// terminal sends Shift with a digit, is also the digit with Shift.
+    /// What `chord` does in `mode`. Shift with a digit or symbol is also
+    /// the character it makes, and the character over a digit the digit
+    /// with Shift, as a terminal may send either.
     #[must_use]
     pub fn binding(&self, mode: &str, chord: &Chord) -> Option<&Command> {
         let keys = self.modes.get(mode)?;
@@ -2969,7 +2988,9 @@ impl Config {
                 .find(|(bound, _)| bound == wanted)
                 .map(|(_, command)| command)
         };
-        find(chord).or_else(|| chord.shifted_digit().and_then(|digit| find(&digit)))
+        find(chord)
+            .or_else(|| find(&chord.as_sent()))
+            .or_else(|| chord.shifted_digit().and_then(|digit| find(&digit)))
     }
 
     /// What `chord` runs in mode `mode`: the mode's own binding; else,
@@ -2997,15 +3018,7 @@ impl Config {
         // As they will be bound: with `$mod` as Alt, `Mod1+t` is `$mod+t`
         // ([`Self::mod_for_alt`]), the same key a line bound twice.
         let keys: Vec<Chord> = if self.modkey == ModKey::Alt {
-            keys.into_iter()
-                .map(|mut chord| {
-                    if chord.alt {
-                        chord.alt = false;
-                        chord.modifier = true;
-                    }
-                    chord
-                })
-                .collect()
+            keys.into_iter().map(as_mod).collect()
         } else {
             keys
         };
@@ -3045,14 +3058,10 @@ impl Config {
                 if !chord.modifier || found.iter().any(|(seen, _, _)| seen == chord) {
                     continue;
                 }
+                // As the key arrives: Alt+* is `$mod+Shift+8`.
                 if let Some((_, what)) = ALT_KEYS.iter().find(|(key, _)| {
-                    key.parse::<Chord>().is_ok_and(|alt| {
-                        Chord {
-                            alt: false,
-                            modifier: true,
-                            ..alt
-                        } == *chord
-                    })
+                    key.parse::<Chord>()
+                        .is_ok_and(|alt| Chord { alt: false, ..alt }.under_mod() == *chord)
                 }) {
                     found.push((*chord, command.clone(), *what));
                 }
@@ -3088,9 +3097,8 @@ impl Config {
         // later line winning and a `nop` taking away, as for one key.
         for bound in self.sequences.values_mut() {
             for (chords, _) in bound.iter_mut() {
-                for chord in chords.iter_mut().filter(|chord| chord.alt) {
-                    chord.alt = false;
-                    chord.modifier = true;
+                for chord in chords.iter_mut() {
+                    *chord = as_mod(*chord);
                 }
             }
             let mut seen: Vec<Vec<Chord>> = Vec::new();
@@ -3104,17 +3112,13 @@ impl Config {
             bound.retain(|(_, command)| *command != Command::Nop);
         }
         for (_, keys) in &mut self.passthrough {
-            for chord in keys.iter_mut().filter(|chord| chord.alt) {
-                chord.alt = false;
-                chord.modifier = true;
+            for chord in keys.iter_mut() {
+                *chord = as_mod(*chord);
             }
         }
         for keys in self.modes.values_mut() {
             for (chord, _) in keys.iter_mut() {
-                if chord.alt {
-                    chord.alt = false;
-                    chord.modifier = true;
-                }
+                *chord = as_mod(*chord);
             }
             // A key now bound twice (`$mod+z` by default, `Mod1+z` read
             // after it): the later line wins, as any binding read over
@@ -3140,12 +3144,12 @@ impl Config {
     ///
     /// No terminal sends it.
     pub fn binding_chord(&self, chord: Chord) -> Result<Chord, String> {
-        let mut chord = sendable(chord)?;
-        if self.modkey == ModKey::Alt && chord.alt {
-            chord.alt = false;
-            chord.modifier = true;
-        }
-        Ok(chord)
+        let chord = sendable(chord)?;
+        Ok(if self.modkey == ModKey::Alt {
+            as_mod(chord)
+        } else {
+            chord
+        })
     }
 
     /// The chords that run `command` in the default mode, for a list that
@@ -3295,15 +3299,17 @@ fn leader_key(word: &str) -> Result<Key, String> {
             "a leader key is a plain key, or one with Shift, not {word}"
         ));
     }
+    // Shift with a digit or a sign is the character it makes, as a
+    // terminal sends it ([`Chord::as_sent`]).
+    let chord = chord.as_sent();
     // Shift with a letter is the upper-case letter; with anything else
-    // it is no leader key (a digit or a sign arrives as the character it
-    // makes, which is written; Shift+Tab, Shift+Up are not Tab, Up).
+    // it is no leader key (Shift+Tab, Shift+Up are not Tab, Up).
     match chord.key {
         Key::Char(c) if chord.shift && c.is_alphabetic() => {
             Ok(Key::Char(c.to_uppercase().next().unwrap_or(c)))
         }
         _ if chord.shift => Err(format!(
-            "a leader key with Shift is a letter, not {word}: write the character a digit or sign makes"
+            "a leader key with Shift is a letter, a digit or a sign, not {word}"
         )),
         key => Ok(key),
     }
@@ -3323,23 +3329,31 @@ fn unreachable_lead(keys: &[Key]) -> Option<String> {
         .then(|| "Tab turns the leader panel's tabs: no first leader key".to_owned())
 }
 
-/// `chord`, when a terminal can send it: the one check of every key a
-/// config or a runtime binding names (`bindsym`, `:bind`, the timer's
-/// `unlock`), so a key none can press is refused, never bound.
+/// `chord` as it is with `$mod` as Alt: `Alt+z` is `$mod+z`, and the
+/// character over a digit the digit with Shift (`Alt+!` is
+/// `$mod+Shift+1`), as it arrives.
+fn as_mod(chord: Chord) -> Chord {
+    if chord.alt {
+        Chord {
+            alt: false,
+            ..chord
+        }
+        .under_mod()
+    } else {
+        chord
+    }
+}
+
+/// `chord` as a terminal sends it ([`Chord::as_sent`]), when one can: the
+/// one check of every key a config or a runtime binding names
+/// (`bindsym`, `:bind`, the timer's `unlock`), so a key none can press
+/// is refused, never bound.
 ///
 /// # Errors
 ///
 /// No terminal sends it.
-/// `chord` as it is with `$mod` as Alt: `Alt+z` is `$mod+z`.
-fn as_mod(mut chord: Chord) -> Chord {
-    if chord.alt {
-        chord.alt = false;
-        chord.modifier = true;
-    }
-    chord
-}
-
 fn sendable(chord: Chord) -> Result<Chord, String> {
+    let chord = chord.as_sent();
     if chord.can_arrive() {
         Ok(chord)
     } else {
@@ -3664,13 +3678,17 @@ mod tests {
         );
         assert!(!config.leader.contains_key(&Key::Char('x')));
         assert!(Config::parse("leader Ctrl+w kill\n").is_err());
-        for written in ["Shift+comma", "Shift+slash", "Shift+1"] {
+        // Shift with a digit or symbol is the character it makes.
+        for (written, key) in [("Shift+comma", '<'), ("Shift+slash", '?'), ("Shift+1", '!')] {
+            let Ok(config) = Config::parse(&format!("leader {written} kill\n")) else {
+                panic!("{written} reads");
+            };
             assert!(
-                Config::parse(&format!("leader {written} kill\n")).is_err(),
-                "{written} arrives as another character"
+                config.leader.contains_key(&Key::Char(key)),
+                "{written} is {key}"
             );
         }
-        for written in ["Shift+comma", "Shift+Tab", "Shift+Up", "Shift+F1"] {
+        for written in ["Shift+Tab", "Shift+Up", "Shift+F1"] {
             let said = Config::parse(&format!("leader {written} kill\n"))
                 .err()
                 .map(|err| format!("{err:?}"));
@@ -4150,7 +4168,7 @@ mod tests {
 
     #[test]
     fn a_timer_unlock_key_no_terminal_sends_is_refused_as_bindsym_refuses_it() {
-        let said = Config::parse("timer {\n    unlock Shift+slash\n}\n")
+        let said = Config::parse("timer {\n    unlock Shift+question\n}\n")
             .err()
             .map(|err| format!("{err:?}"));
         assert!(
@@ -4747,6 +4765,43 @@ mod tests {
     }
 
     #[test]
+    fn shift_with_a_symbol_or_digit_key_binds_the_character_it_makes() {
+        let config = Config::parse(
+            "bindsym $mod+Shift+semicolon kill\nbindsym $mod+Shift+minus open\nbindsym Shift+1 split h\n",
+        )
+        .unwrap_or_else(|err| panic!("{err:?}"));
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+colon")),
+            Some(&Command::Kill)
+        );
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+underscore")),
+            Some(&Command::Open(None))
+        );
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("exclam")),
+            "split h".parse::<Command>().ok().as_ref()
+        );
+        // `$mod` with a digit and Shift arrives as written.
+        let config =
+            Config::parse("bindsym $mod+Shift+1 kill\n").unwrap_or_else(|err| panic!("{err:?}"));
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+Shift+1")),
+            Some(&Command::Kill)
+        );
+        // The same key written both ways: the later line wins.
+        let config = Config::parse("bindsym $mod+colon kill\nbindsym $mod+Shift+semicolon open\n")
+            .unwrap_or_else(|err| panic!("{err:?}"));
+        assert_eq!(config.doubled.len(), 1, "{:?}", config.doubled);
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+colon")),
+            Some(&Command::Open(None))
+        );
+        // A character with no US key under it still never arrives.
+        assert!(Config::parse("bindsym Shift+question kill\n").is_err());
+    }
+
+    #[test]
     fn a_key_bound_twice_in_one_text_is_said_and_the_later_wins() {
         let config =
             Config::parse("bindsym $mod+t kill\nbindsym $mod+y open\nbindsym $mod+t open\n")
@@ -4796,6 +4851,14 @@ mod tests {
             Some(("split h".to_owned(), "readline: back a word"))
         );
         assert_eq!(named("$mod+u"), None, "the program's");
+        // Alt+* arrives as $mod+Shift+8, the key that sends a pane there.
+        assert_eq!(
+            named("$mod+Shift+8"),
+            Some((
+                "move container to workspace 8".to_owned(),
+                "readline: every completion typed in"
+            ))
+        );
         // The pane's settings, from every mode: readline's Alt+c given up.
         assert_eq!(
             named("$mod+c"),
@@ -4804,6 +4867,21 @@ mod tests {
         // With a prefix for $mod no Alt key is taken.
         let prefixed = Config::parse("set $mod Ctrl+a\n").unwrap_or_else(|err| panic!("{err}"));
         assert_eq!(prefixed.shadowed(), Vec::new());
+    }
+
+    #[test]
+    fn an_alt_key_over_a_digit_binds_the_mod_key_that_arrives() {
+        let config = Config::parse("bindsym Mod1+exclam kill\npassthrough vim Alt+percent\n")
+            .unwrap_or_else(|err| panic!("{err}"));
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+Shift+1")),
+            Some(&Command::Kill)
+        );
+        assert!(config.passes("vim", &chord("$mod+Shift+5")));
+        let Ok(bound) = config.binding_chord(chord("Alt+asterisk")) else {
+            panic!("Alt+* arrives");
+        };
+        assert_eq!(bound, chord("$mod+Shift+8"));
     }
 
     #[test]

@@ -330,6 +330,23 @@ impl Chord {
         })
     }
 
+    /// This chord as a terminal sends it, read as US layout: Shift with a
+    /// digit or symbol key is the character it makes (`Shift+semicolon`
+    /// is `:`), except a digit with `$mod` or Alt, which arrives as
+    /// written ([`Self::under_mod`]).
+    #[must_use]
+    pub fn as_sent(mut self) -> Self {
+        if let Key::Char(c) = self.key
+            && self.shift
+            && !(c.is_ascii_digit() && (self.modifier || self.alt))
+            && let Some(made) = shifted_char(c)
+        {
+            self.key = Key::Char(made);
+            self.shift = false;
+        }
+        self
+    }
+
     /// Whether a terminal can ever send this chord: Shift with a key that
     /// is neither a letter nor a digit arrives as the character it makes
     /// (`Shift+comma` is `<`), and `$mod` with the character over a digit

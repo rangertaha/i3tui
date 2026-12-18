@@ -1464,3 +1464,22 @@ fn with_auto_back_and_forth_a_move_to_the_workspace_showing_goes_to_the_one_befo
     assert!(m.command("move container to workspace 2").is_ok());
     assert_eq!(m.message(), Some("Already on workspace 2"));
 }
+
+#[test]
+fn a_setting_kept_in_the_config_file_wins_over_an_os_block_on_the_next_start() {
+    let file = "os nix {\nhints on\n}\nos mac {\nhints on\n}\nos win {\nhints on\n}\n";
+    let mut m = manager_with(file);
+    assert!(m.config().hints);
+    let effects = m.command("set hints off").unwrap_or_default();
+    let Some(kept) = effects.iter().find_map(|effect| match effect {
+        Effect::Host(line) if line.starts_with("setting ") => Some(line.clone()),
+        _ => None,
+    }) else {
+        panic!("handed to the host to keep: {effects:?}");
+    };
+    // The host keeps the line as it is given, at the file's end.
+    let saved = format!("{file}{kept}\n");
+    let next = i3tui_tiles::Config::load(&saved);
+    assert!(next.issues().is_empty(), "{:?}", next.issues());
+    assert!(!next.hints, "the setting kept is the one in use");
+}
