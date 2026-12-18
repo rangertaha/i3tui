@@ -228,7 +228,9 @@ pub fn of_file(path: &Path) -> Document {
     if bytes.contains(&0) {
         return Document::plain(&format!("binary, {}", size_text(meta.len())));
     }
-    let text = String::from_utf8_lossy(&bytes);
+    // serde_json refuses a leading byte order mark, and drawn it's a
+    // stray cell.
+    let text = String::from_utf8_lossy(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes));
     if named(&name, ".json")
         && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
     {
@@ -262,14 +264,20 @@ fn read_head(path: &Path) -> std::io::Result<Vec<u8>> {
 /// `bytes` as people read a size: `812 B`, `3.4 KiB`, `1.2 MiB`.
 #[must_use]
 pub fn size_text(bytes: u64) -> String {
-    #[allow(clippy::cast_precision_loss)]
-    let size = bytes as f64;
-    match bytes {
-        0..1024 => format!("{bytes} B"),
-        1024..1_048_576 => format!("{:.1} KiB", size / 1024.0),
-        1_048_576..1_073_741_824 => format!("{:.1} MiB", size / 1_048_576.0),
-        _ => format!("{:.1} GiB", size / 1_073_741_824.0),
+    if bytes < 1024 {
+        return format!("{bytes} B");
     }
+    #[allow(clippy::cast_precision_loss)]
+    let mut size = bytes as f64 / 1024.0;
+    // The unit is picked after rounding to a tenth: 1023.95 KiB reads
+    // 1.0 MiB, not 1024.0 KiB.
+    for unit in ["KiB", "MiB"] {
+        if size < 1023.95 {
+            return format!("{size:.1} {unit}");
+        }
+        size /= 1024.0;
+    }
+    format!("{size:.1} GiB")
 }
 
 /// `text`, highlighted as its `extension`'s language says (with the
@@ -632,6 +640,29 @@ mod tests {
             ],
             "folders first"
         );
+    }
+
+    #[test]
+    fn a_json_file_with_a_bom_is_read_as_json() {
+        let Ok(folder) = tempfile::tempdir() else {
+            panic!("a folder");
+        };
+        let path = folder.path().join("story.json");
+        let _ = fs::write(&path, b"\xEF\xBB\xBF{\"title\":\"Port deal\"}");
+        let shown = texts(&of_file(&path));
+        assert_eq!(shown[0], "{", "{shown:?}");
+        assert_eq!(shown[1].trim(), "\"title\": \"Port deal\"");
+        let path = folder.path().join("notes.txt");
+        let _ = fs::write(&path, b"\xEF\xBB\xBFone");
+        assert_eq!(texts(&of_file(&path)), ["one"]);
+    }
+
+    #[test]
+    fn a_size_that_rounds_up_takes_the_next_unit() {
+        assert_eq!(size_text(1_048_575), "1.0 MiB");
+        assert_eq!(size_text(1_073_741_823), "1.0 GiB");
+        assert_eq!(size_text(1_048_524), "1023.9 KiB");
+        assert_eq!(size_text(1023), "1023 B");
     }
 
     #[test]
