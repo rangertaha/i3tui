@@ -337,7 +337,9 @@ impl Drawing<'_, '_> {
         let selected = part
             .get("selected")
             .and_then(Value::as_u64)
-            .and_then(|at| usize::try_from(at).ok());
+            .and_then(|at| usize::try_from(at).ok())
+            // Past the end: no line marked, the list shown from its top.
+            .filter(|at| *at < items.len());
         let id = id_of(part, "list");
         // The selected line kept in sight.
         let height = usize::from(area.height);
