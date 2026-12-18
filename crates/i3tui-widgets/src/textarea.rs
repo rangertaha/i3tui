@@ -705,7 +705,18 @@ impl<'a> TextAreaView<'a> {
                     self.theme.plain()
                 };
                 if row == cursor_row && col == cursor_col {
-                    cursor = Some(Position::new(x, y));
+                    // On a character with no cell of its own (a combining
+                    // mark, a control character) the cursor is on the one
+                    // it joins: a full row never wraps it, and its own
+                    // place may be past the area.
+                    let no_cell = c != '\t' && (c.is_control() || cells_of(c) == 0);
+                    let at = before
+                        .filter(|_| no_cell)
+                        .unwrap_or_else(|| Position::new(x, y));
+                    cursor = Some(Position::new(
+                        at.x.min(area.right().saturating_sub(1)),
+                        at.y,
+                    ));
                 }
                 if c.is_control() && c != '\t' {
                     // A carriage return or other control character: in a

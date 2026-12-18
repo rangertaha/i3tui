@@ -69,3 +69,17 @@ fn word_back_stops_on_an_empty_line() {
     text.motion(Motion::WordBack, 1);
     assert_eq!(text.cursor(), (1, 0));
 }
+
+#[test]
+fn the_cursor_on_a_mark_at_a_full_row_s_end_is_on_the_letter_it_joins() {
+    let mut text = TextArea::new("ab\u{301}");
+    text.motion(Motion::Right, 2);
+    let theme = Theme::default();
+    let mut top = 0;
+    let area = Rect::new(0, 0, 2, 3);
+    let mut buf = Buffer::empty(area);
+    let cursor = TextAreaView::new(&text, &theme, &mut top)
+        .gutter(false)
+        .draw(area, &mut buf);
+    assert_eq!(cursor, Some(ratatui::layout::Position::new(1, 0)));
+}
