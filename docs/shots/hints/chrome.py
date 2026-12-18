@@ -11,7 +11,7 @@ PAGE_HINTS['chrome-xs'] = [
     ('@14-15', "chip " + TRON, 7),
 ]
 PAGE_BAND_HINTS['chrome-xs'] = [0]
-PAGE_BOX_HINTS['chrome-xs'] = []
+PAGE_BOX_HINTS['chrome-xs'] = [(1, 0, FOCUSED)]
 
 PAGE_HINTS['chrome-sm'] = [
     ('@1-5', "fg " + MUTED, 0),
@@ -22,7 +22,7 @@ PAGE_HINTS['chrome-sm'] = [
     ('@14-15', "chip " + TRON, 7),
 ]
 PAGE_BAND_HINTS['chrome-sm'] = [0]
-PAGE_BOX_HINTS['chrome-sm'] = []
+PAGE_BOX_HINTS['chrome-sm'] = [(1, 0, FOCUSED), (1, 20, UNFOCUSED)]
 
 PAGE_HINTS['chrome-md'] = [
     ('@1-5', "fg " + MUTED, 0),
@@ -33,7 +33,7 @@ PAGE_HINTS['chrome-md'] = [
     ('@14-15', "chip " + TRON, 7),
 ]
 PAGE_BAND_HINTS['chrome-md'] = [0]
-PAGE_BOX_HINTS['chrome-md'] = []
+PAGE_BOX_HINTS['chrome-md'] = [(1, 0, FOCUSED), (1, 30, UNFOCUSED)]
 
 PAGE_HINTS['chrome-lg'] = [
     ('@1-5', "fg " + MUTED, 0),
@@ -44,7 +44,7 @@ PAGE_HINTS['chrome-lg'] = [
     ('@14-15', "chip " + TRON, 7),
 ]
 PAGE_BAND_HINTS['chrome-lg'] = [0]
-PAGE_BOX_HINTS['chrome-lg'] = []
+PAGE_BOX_HINTS['chrome-lg'] = [(1, 0, FOCUSED), (1, 30, UNFOCUSED), (1, 100, UNFOCUSED)]
 
 PAGE_HINTS['chrome-leader-xs'] = [
     ('@1-5', "fg " + MUTED, 0),

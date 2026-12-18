@@ -30,6 +30,24 @@ Chart::new()
 
 Each series takes the theme's `series.1` to `series.5` colours in order, or a variant. Series also differ by marker (`●`, `○`, `◆`, `◇`, `▲`) in the legend and at the cursor, so they read without colour.
 
+`ChartKind::Bars` draws one bar per point. Press `b` to switch between the two. The bars use the first series' colour.
+
+![chart bars](../img/components/chart-bars.svg)
+
+<!-- svg: chart-bars -->
+```text
+┌─ Requests / s ───────────────────────────────────────────┐
+│ 400 ┤      ▄▄                                            │
+│ 300 ┤▄▄ ██ ██ ██ ▄▄                                      │
+│ 200 ┤██ ██ ██ ██ ██ ██ ██ ██ ██ ▄▄             ▄▄ ██ ██  │
+│ 100 ┤██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ▄▄       ▄▄ ██ ██ ██  │
+│   0 ┤██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██ ██  │
+│     └─┬─────────┬─────────┬─────────┬─────────┬──────────│
+│      12:00    12:05     12:10     12:15     12:20        │
+│ ● api 312                                                │
+└──────────────────────────────────────────────────────────┘
+```
+
 ## Options
 
 | builder method | type | default | does |
@@ -42,7 +60,199 @@ Each series takes the theme's `series.1` to `series.5` colours in order, or a va
 
 ## Responsive
 
-Below `Sm` the axes' labels drop and the legend shows only the first series. The number of points drawn is capped at one per column, so a long series costs no more than a short one.
+Below `Sm` the axes' labels drop, the title and the times under the axis, and the legend shows only the first series. The values down the side stay. The number of points drawn is capped at one per column, so a long series costs no more than a short one. Keys show from `Md` up.
+
+`Xs`, 36 columns: the first series, its values and a one-series legend.
+
+![chart xs](../img/components/chart-xs.svg)
+
+<!-- svg: chart-xs -->
+```text
+┌──────────────────────────────────┐
+│ 400 ┤    ┌─┐                     │
+│     │────┘ └─────┐               │
+│ 200 ┤            └─────────┐     │
+│     │                      └─────│
+│   0 ┤                            │
+│     └────────────────────────────│
+│ ● api 312                        │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: the title, the times under the axis and the whole legend come back.
+
+![chart sm](../img/components/chart-sm.svg)
+
+<!-- svg: chart-sm -->
+```text
+┌─ Requests / s ───────────────────────────────────────────┐
+│ 400 ┤    ┌─┐                                       ┌┐    │
+│ 300 ┤────┘ └─────┐                           ┌─────┘└────│
+│ 200 ┤──────┐     └─────────┐       ┌─────────┘─────────┐ │
+│ 100 ┤      └───────────────└───────┘─────────┘         └─│
+│   0 ┤                                                    │
+│     └─┬─────────┬─────────┬─────────┬─────────┬──────────│
+│      12:00    12:05     12:10     12:15     12:20        │
+│ ● api 312   ○ web 140                                    │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: more of the series fits, with the keys in a bar.
+
+![chart md](../img/components/chart-md.svg)
+
+<!-- svg: chart-md -->
+```text
+┌─ Requests / s ───────────────────────────────────────────────────────────────────────────────────┐
+│ 400 ┤                                                                                            │
+│     │  ┌────┐                                    ┌────┐                           ┌─┐            │
+│ 300 ┤ ┌┘    └──┐                               ┌─┘    └─┐                      ┌──┘ └───────────┐│
+│     │─┘        └────────┐             ┌────────┘        └─┐                   ┌┘                └│
+│ 200 ┤                   └─┐         ┌─┘          ┌──┐     └─┐               ┌─┘                  │
+│     │─────────┐           └─┐     ┌─┘      ┌─────┘  └──────┐└──────────┐  ┌─┘            ┌───────│
+│ 100 ┤         └───┐        ┌└─────┘────────┘               └───────────└──┘        ┌─────┘       │
+│     │             └────────┘                                             └─────────┘             │
+│   0 ┤                                                                                            │
+│     └─┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬──────────│
+│      12:00    12:05     12:10     12:15     12:20     12:25     12:30     12:35     12:40        │
+│ ● api 312   ○ web 140                                                                            │
+│ hl + - 0 b                                                                                       │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the same chart with more time on the axis and more rows.
+
+![chart lg](../img/components/chart-lg.svg)
+
+<!-- svg: chart-lg -->
+```text
+┌─ Requests / s ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 400 ┤                                                                                                                                    │
+│     │    ┌─┐                                       ┌┐                                                                      ┌──┐          │
+│     │  ┌─┘ └─┐                                   ┌─┘└─┐                          ┌───┐                                    ┌┘  └─┐        │
+│ 300 ┤ ┌┘     └─┐                               ┌─┘    └─┐                       ┌┘   └──┐  ┌────┐                       ┌─┘     └┐       │
+│     │─┘        └─┐                           ┌─┘        └┐                     ┌┘       └──┘    └┐                     ┌┘        └─┐     │
+│     │            └──────┐            ┌───────┘           └┐                   ┌┘                 └┐                   ┌┘           └┐    │
+│ 200 ┤                   └─┐         ┌┘                    └┐                 ┌┘                   └┐          ┌───────┘             └────│
+│     │──────┐              └┐       ┌┘        ┌─────────┐   └─────────┐     ┌─┘                     └┐┌──────┌─┘┐                         │
+│     │      └───┐           └┐    ┌─┘       ┌─┘         └───────────┐ └─────┘            ┌───────────└─┐   ┌─┘  └─┐                       │
+│ 100 ┤          └─┐          └────┘─┐  ┌────┘                       └────┐           ┌───┘             └───┘      └───┐        ┌─┐        │
+│     │            └───────────┘     └──┘                                 └───┐   ┌───┘                                └────────┘ └────────│
+│     │                                                                       └───┘                                                        │
+│   0 ┤                                                                                                                                    │
+│     └─┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬──────────│
+│      12:00    12:05     12:10     12:15     12:20     12:25     12:30     12:35     12:40     12:45     12:50     12:55     13:00        │
+│ ● api 312   ○ web 140                                                                                                                    │
+│ hl + - 0 b                                                                                                                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Tall and narrow
+
+`Xs` wide and tall: the extra rows go to the plot, so the line has more height and the axis gets more values.
+
+![chart tall xs](../img/components/chart-tall-xs.svg)
+
+<!-- svg: chart-tall-xs -->
+```text
+┌──────────────────────────────────┐
+│ 400 ┤                            │
+│     │                            │
+│     │   ┌───┐                    │
+│     │  ┌┘   └┐                   │
+│ 300 ┤ ┌┘     └┐                  │
+│     │─┘       └─┐                │
+│     │           └──────┐         │
+│     │                  └─┐       │
+│ 200 ┤                    └┐      │
+│     │                     └┐     │
+│     │                      │     │
+│     │                      └─┐   │
+│ 100 ┤                        └───│
+│     │                            │
+│     │                            │
+│     │                            │
+│   0 ┤                            │
+│     └────────────────────────────│
+│ ● api 312                        │
+└──────────────────────────────────┘
+```
+
+## With other components
+
+`Sm`: a Card under a Navbar, with a Badge for the error count in the Card's header. The chart keeps its title, its times and both series, since `Sm` is the smallest width that has them.
+
+![chart with card sm](../img/components/chart-with-card-sm.svg)
+
+<!-- svg: chart-with-card-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ sysmon   Overview   Net                             ⟳ 2s │
+│┌─ Requests / s ─────────────────────────────────── E:3 ─┐│
+││ 400 ┤    ┌─┐                                       ┌┐  ││
+││ 300 ┤────┘ └─────┐                           ┌─────┘└──││
+││ 200 ┤──────┐     └─────────┐       ┌─────────┘─────────││
+││ 100 ┤      └───────────────└───────┘─────────┘         ││
+││   0 ┤                                                  ││
+││     └─┬─────────┬─────────┬─────────┬─────────┬────────││
+││      12:00    12:05     12:10     12:15     12:20      ││
+││ ● api 312   ○ web 140                                  ││
+│└────────────────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`: the chart beside a Table of its series. The Table shows the last and highest value and a Badge for each series, and the chart's keys are in a bar. 
+
+![chart with table md](../img/components/chart-with-table-md.svg)
+
+<!-- svg: chart-with-table-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ sysmon   Overview   Net   Disks                                                     ⟳ 2s  ? help │
+│┌─ Requests / s ─────────────────────────────────────────────┐┌─ Series ─────────────────────────┐│
+││ 400 ┤                                                      ││ SERIES    LAST   MAX  STATE      ││
+││     │  ┌────┐                                    ┌────┐    ││ ● api      312   400   OK        ││
+││ 300 ┤ ┌┘    └──┐                               ┌─┘    └─┐  ││ ○ web      140   220   W:2       ││
+││     │─┘        └────────┐             ┌────────┘        └─┐││ ◆ db        88   120   OK        ││
+││ 200 ┤                   └─┐         ┌─┘          ┌──┐     └││                                  ││
+││     │─────────┐           └─┐     ┌─┘      ┌─────┘  └──────││                                  ││
+││ 100 ┤         └───┐        ┌└─────┘────────┘               ││                                  ││
+││     │             └────────┘                               ││                                  ││
+││   0 ┤                                                      ││                                  ││
+││     └─┬─────────┬─────────┬─────────┬─────────┬────────────││                                  ││
+││      12:00    12:05     12:10     12:15     12:20          ││                                  ││
+││ ● api 312   ○ web 140                                      ││                                  ││
+││ hl + - 0 b                                                 ││                                  ││
+│└────────────────────────────────────────────────────────────┘└──────────────────────────────────┘│
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Xs`, tall: Nav tabs choose what to plot, and the chart takes everything under them. Only the first series is drawn.
+
+![chart with nav tabs tall xs](../img/components/chart-with-nav-tabs-tall-xs.svg)
+
+<!-- svg: chart-with-nav-tabs-tall-xs -->
+```text
+┌──────────────────────────────────┐
+│ Traffic   Errors   Latency       │
+│┌────────────────────────────────┐│
+││ 400 ┤                          ││
+││     │    ┌─┐                   ││
+││     │  ┌─┘ └─┐                 ││
+││ 291 ┤ ┌┘     └─┐               ││
+││     │─┘        └───────┐       ││
+││     │                  └─┐     ││
+││ 182 ┤                    └┐    ││
+││     │                     └─┐  ││
+││ 109 ┤                       └─┐││
+││     │                         └││
+││     │                          ││
+││   0 ┤                          ││
+││     └──────────────────────────││
+││ ● api 312                      ││
+│└────────────────────────────────┘│
+└──────────────────────────────────┘
+```
 
 ## Keys
 

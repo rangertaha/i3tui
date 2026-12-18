@@ -23,6 +23,21 @@ Candles::new(bars.get()).volume(true).interval(Duration::from_secs(60))
 
 Up candles use `ok`, down candles `danger`. Up candles are hollow (`┃`) and down candles filled (`█`), so they read without colour.
 
+Without `.volume(true)` the strip under the chart is gone and the price gets that row.
+
+![candles plain](../img/components/candles-plain.svg)
+
+<!-- svg: candles-plain -->
+```text
+┌─ ETH 1m ─────────────────────────────────────────────────┐
+│ 112 ┤                           │                        │
+│ 108 ┤               │   │ ┃ █ ┃ █ █ │                    │
+│ 104 ┤ █ █ █ │ ┃ █ ┃ █ ┃ ┃ ┃       █ █ █ █ │ │     │ │    │
+│ 100 ┤     █ █ ┃                         █ ┃ █ █ █ ┃ █ █  │
+│  96 ┤                                               │    │
+└──────────────────────────────────────────────────────────┘
+```
+
 ## Options
 
 | builder method | type | default | does |
@@ -33,7 +48,192 @@ Up candles use `ok`, down candles `danger`. Up candles are hollow (`┃`) and do
 
 ## Responsive
 
-It shows as many of the newest candles as fit, one per two cells.
+It shows as many of the newest candles as fit, one per two cells, so a wider screen shows more history and a narrower one less. Below `Md` the last candle's numbers and the keys drop. Nothing wraps.
+
+`Xs`, 36 columns: 14 candles, five rows and the volume strip.
+
+![candles xs](../img/components/candles-xs.svg)
+
+<!-- svg: candles-xs -->
+```text
+┌─ ETH 1m ─────────────────────────┐
+│ 112 ┤                            │
+│ 108 ┤               │   │ ┃ █ ┃  │
+│ 104 ┤ █ █ █ │ ┃ █ ┃ █ ┃ ┃ ┃      │
+│ 100 ┤     █ █ ┃                  │
+│  96 ┤                            │
+│     │ ▃ ▂ ▇ ▆ ▄ ▃ ▃ ▄ ▇ ▇ ▇ ▇ ▆  │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: 26 candles in the same five rows.
+
+![candles sm](../img/components/candles-sm.svg)
+
+<!-- svg: candles-sm -->
+```text
+┌─ ETH 1m ─────────────────────────────────────────────────┐
+│ 112 ┤                           │                        │
+│ 108 ┤               │   │ ┃ █ ┃ █ █ │                    │
+│ 104 ┤ █ █ █ │ ┃ █ ┃ █ ┃ ┃ ┃       █ █ █ █ │ │     │ │    │
+│ 100 ┤     █ █ ┃                         █ ┃ █ █ █ ┃ █ █  │
+│  96 ┤                                               │    │
+│     │ ▃ ▂ ▇ ▆ ▄ ▃ ▃ ▄ ▇ ▇ ▇ ▇ ▆ ▅ █ ▂ ▇ ▃ █ █ ▅ ▄ ▆ █ ▆  │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: 46 candles in nine rows, the last candle's open, high, low and close and the keys in bars.
+
+![candles md](../img/components/candles-md.svg)
+
+<!-- svg: candles-md -->
+```text
+┌─ ETH 1m ─────────────────────────────────────────────────────────────────────────────────────────┐
+│ 112 ┤                                                                                            │
+│     │                         ┃ █ │                                                       ┃ █    │
+│ 108 ┤                     ┃ █ ┃ █ █                                       │ ┃ █ │   ┃ █   ┃ █ █  │
+│     │           │ ┃ │ ┃ ┃ ┃ │ │ │ █ █                                   │ ┃ ┃ █ ┃ █ ┃ █ ┃ ┃ │ █  │
+│ 104 ┤ █ █ │   ┃ █ ┃ █ ┃ ┃         │ █ █ │ │                           ┃ ┃ ┃   │ │ │ │ │ │     │  │
+│     │ │ │ █ █ ┃ │ │                   █ █ ┃ █ █   ┃ █             ┃ █ ┃ │                        │
+│ 100 ┤       │ │                         │ │ │ █ █ ┃ █ █     │   ┃ ┃ █ ┃                          │
+│     │                                           █ ┃ │ │ █ │ ┃ ┃ ┃ │                              │
+│  96 ┤                                                   │ █ ┃ │                                  │
+│     │ ▃ ▂ ▇ ▆ ▄ ▃ ▃ ▄ ▇ ▇ ▇ ▇ ▆ ▅ █ ▂ ▇ ▃ █ █ ▅ ▄ ▆ █ ▆ ▄ ▄ ▄ █ ▄ █ ▅ ▄ ▄ ▇ ▄ ▇ █ ▃ ▆ ▇ ▄ █ █ ▆  │
+│ O 107.4  H 108.7  L 104.0  C 105.6                                                               │
+│ hl + -                                                                                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: 66 candles and a taller plot, 13 rows.
+
+![candles lg](../img/components/candles-lg.svg)
+
+<!-- svg: candles-lg -->
+```text
+┌─ ETH 1m ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 112 ┤                                                                                                                                    │
+│     │                           │                                                                                                        │
+│     │                         ┃ █ │                                                 │ │   ┃ █ │                                          │
+│ 108 ┤                     ┃ █ ┃ █ █                                       │ ┃ │     ┃ █   ┃ █ █   │                                      │
+│     │               │   │ ┃ │ │ │ █ │                                     ┃ ┃ █ │ │ ┃ █ ┃ ┃ █ █   │ │                             │      │
+│     │         ┃ │ ┃ █ ┃ ┃ ┃       █ █ │                                 ┃ ┃ │ █ ┃ █ ┃ │ │     █ ┃ █ █ │                           ┃ █ │  │
+│ 104 ┤ █ │     ┃ █ ┃ █ ┃ │           │ █   │                           ┃ ┃ ┃     │   │ │       │     █ █ │ │       │ █ │ │ ┃ █ │ ┃ ┃ █ ┃  │
+│     │ █ █ █ │ ┃ │ │   │               █ █ │ │     │ │               │ ┃ ┃ │                           █ █ █ █ │ ┃ ┃ █ █ ┃ │ █ █ ┃ │      │
+│     │     █ █ ┃                         █ ┃ █ █   ┃ █             ┃ █ ┃ │                               │ │ █ ┃ ┃ │ │ █ ┃   │ █ ┃        │
+│ 100 ┤       │ │                         │ │ │ █ █ ┃ █ │         │ ┃ █ │                                     │ │               │ │        │
+│     │                                         │ █ ┃ █ █ █   ┃ ┃ ┃ ┃                                                                      │
+│     │                                               │   █ █ ┃ │                                                                          │
+│  96 ┤                                                     █ ┃                                                                            │
+│     │ ▃ ▂ ▇ ▆ ▄ ▃ ▃ ▄ ▇ ▇ ▇ ▇ ▆ ▅ █ ▂ ▇ ▃ █ █ ▅ ▄ ▆ █ ▆ ▄ ▄ ▄ █ ▄ █ ▅ ▄ ▄ ▇ ▄ ▇ █ ▃ ▆ ▇ ▄ █ █ ▆ █ █ ▄ █ ▅ ▂ ▃ ▅ ▄ ▇ ▅ █ ▆ ▅ ▇ ▃ ▅ ▅ ▇ ▄  │
+│ O 104.2  H 105.3  L 104.1  C 104.6                                                                                                       │
+│ hl + -                                                                                                                                   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Tall and narrow
+
+`Xs` wide and tall: the extra rows go to the plot, so each candle has more height and the price axis more values.
+
+![candles tall xs](../img/components/candles-tall-xs.svg)
+
+<!-- svg: candles-tall-xs -->
+```text
+┌─ ETH 1m ─────────────────────────┐
+│ 112 ┤                            │
+│     │                            │
+│     │                         │  │
+│     │                     │   ┃  │
+│ 108 ┤                     ┃ █ ┃  │
+│     │                   │ ┃ │ │  │
+│     │             │ │ │ ┃ ┃      │
+│     │         ┃ █ ┃ █ ┃ ┃ │      │
+│ 104 ┤ █       ┃ █ ┃ █ ┃ │        │
+│     │ █ █ █   ┃ │ │   │          │
+│     │ │ │ █ │ ┃ │                │
+│     │     │ █ ┃                  │
+│ 100 ┤       │ │                  │
+│     │                            │
+│     │                            │
+│     │                            │
+│  96 ┤                            │
+│     │ ▃ ▂ ▇ ▆ ▄ ▃ ▃ ▄ ▇ ▇ ▇ ▇ ▆  │
+└──────────────────────────────────┘
+```
+
+## With other components
+
+`Sm`: Nav tabs pick the interval above a Card holding the chart. The Card's subtitle is a Badge with the day's change.
+
+![candles with nav tabs sm](../img/components/candles-with-nav-tabs-sm.svg)
+
+<!-- svg: candles-with-nav-tabs-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ 1m   5m   1h   1d                                        │
+│┌─ ETH/USD ───────────────────────────────────  +2.1 %  ─┐│
+││ 112 ┤                           │                      ││
+││ 108 ┤               │   │ ┃ █ ┃ █ █ │                  ││
+││ 104 ┤ █ █ █ │ ┃ █ ┃ █ ┃ ┃ ┃       █ █ █ █ │ │     │ │  ││
+││ 100 ┤     █ █ ┃                         █ ┃ █ █ █ ┃ █  ││
+││  96 ┤                                               │  ││
+││     │ ▃ ▂ ▇ ▆ ▄ ▃ ▃ ▄ ▇ ▇ ▇ ▇ ▆ ▅ █ ▂ ▇ ▃ █ █ ▅ ▄ ▆ █  ││
+│└────────────────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────┘
+```
+
+`Lg`: a Navbar over two panes. The chart takes the wide pane and a Table of trades takes the narrow one. Buy and sell are coloured and spelled out.
+
+![candles with table lg](../img/components/candles-with-table-lg.svg)
+
+<!-- svg: candles-with-table-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ markets   Overview   ETH/USD   Orders                                                                                             ⟳ live │
+│┌─ ETH/USD  1m ────────────────────────────────────────────────────────────────────────────┐ ┌─ Trades ──────────────────────────────────┐│
+││ 112 ┤                                                                                    │ │ TIME        PRICE   SIZE  SIDE            ││
+││     │                         ┃ █ │                                                      │ │ 12:04:51   102.4    0.8  buy              ││
+││ 108 ┤                     ┃ █ ┃ █ █                                       │ ┃ █ │   ┃ █  │ │ 12:04:49   102.1    2.5  sell             ││
+││     │           │ ┃ │ ┃ ┃ ┃ │ │ │ █ █                                   │ ┃ ┃ █ ┃ █ ┃ █  │ │ 12:04:44   102.3    0.1  buy              ││
+││ 104 ┤ █ █ │   ┃ █ ┃ █ ┃ ┃         │ █ █ │ │                           ┃ ┃ ┃   │ │ │ │ │  │ │ 12:04:40   101.9    4.0  sell             ││
+││     │ │ │ █ █ ┃ │ │                   █ █ ┃ █ █   ┃ █             ┃ █ ┃ │                │ │ 12:04:38   102.0    1.2  buy              ││
+││ 100 ┤       │ │                         │ │ │ █ █ ┃ █ █     │   ┃ ┃ █ ┃                  │ │ 12:04:31   101.8    0.6  sell             ││
+││     │                                           █ ┃ │ │ █ │ ┃ ┃ ┃ │                      │ │ 12:04:27   102.2    3.3  buy              ││
+││  96 ┤                                                   │ █ ┃ │                          │ │ 12:04:20   101.7    0.9  sell             ││
+││     │ ▃ ▂ ▇ ▆ ▄ ▃ ▃ ▄ ▇ ▇ ▇ ▇ ▆ ▅ █ ▂ ▇ ▃ █ █ ▅ ▄ ▆ █ ▆ ▄ ▄ ▄ █ ▄ █ ▅ ▄ ▄ ▇ ▄ ▇ █ ▃ ▆ ▇  │ │                                           ││
+││ O 107.8  H 108.9  L 104.6  C 106.0                                                       │ │                                           ││
+││ hl + -                                                                                   │ │                                           ││
+│└──────────────────────────────────────────────────────────────────────────────────────────┘ └───────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Xs`, tall: the two panes stack. The chart is first, the Table under it with its columns cut to time, price and size.
+
+![candles with table tall xs](../img/components/candles-with-table-tall-xs.svg)
+
+<!-- svg: candles-with-table-tall-xs -->
+```text
+┌──────────────────────────────────┐
+│┌─ ETH/USD ──────────────────────┐│
+││ 112 ┤                          ││
+││     │                          ││
+││ 108 ┤                     ┃ █  ││
+││     │           │ ┃ │ ┃ ┃ ┃ │  ││
+││ 104 ┤ █ █ │   ┃ █ ┃ █ ┃ ┃      ││
+││     │ │ │ █ █ ┃ │ │            ││
+││ 100 ┤       │ │                ││
+││     │                          ││
+││  96 ┤                          ││
+││     │ ▃ ▂ ▇ ▆ ▄ ▃ ▃ ▄ ▇ ▇ ▇ ▇  ││
+│└────────────────────────────────┘│
+│┌─ Trades ───────────────────────┐│
+││ TIME      PRICE  SIZE          ││
+││ 04:51    102.4   0.8           ││
+││ 04:49    102.1   2.5           ││
+││ 04:44    102.3   0.1           ││
+││ 04:40    101.9   4.0           ││
+│└────────────────────────────────┘│
+└──────────────────────────────────┘
+```
 
 ## Keys
 

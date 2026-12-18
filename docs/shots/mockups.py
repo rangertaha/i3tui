@@ -388,7 +388,10 @@ def render(name, title, text):
                 row[c].fg = SPARK if not halves and any(s in SPARKS for s in near) else FOCUSED
 
     # Boxes take a colour from their words or their role.
-    hinted = dict(BOX_HINTS.get(name, []))
+    # A box hint is (top row, colour), or (top row, left column, colour) for
+    # boxes side by side on the same row.
+    hinted = {h[0]: h[-1] for h in BOX_HINTS.get(name, []) if len(h) == 2}
+    hinted_at = {(h[0], h[1]): h[2] for h in BOX_HINTS.get(name, []) if len(h) == 3}
     for bx in boxes:
         top, left, bot, right = bx
         title = "".join(ch for ch in lines[top][left:right + 1] if ch not in LINE_CHARS)
@@ -396,7 +399,7 @@ def render(name, title, text):
                       if lines[r][left + 1:right].strip()), "")
         body = "".join(lines[r][left + 1:right] for r in range(top + 1, bot))
         active = bool(re.search(r"\[ [^\]]+ \]|▏|▌", body))
-        col = hinted.get(top) or variant(title + " " + first, FOCUSED if active else UNFOCUSED)
+        col = hinted_at.get((top, left)) or hinted.get(top) or variant(title + " " + first, FOCUSED if active else UNFOCUSED)
         style_box(grid, lines, bx, col)
         # Buttons stay plain, the last one in the box a chip in its colour.
         buttons = [(r, m.start(), m.end()) for r in range(top + 1, bot)

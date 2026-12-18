@@ -37,6 +37,23 @@ Every variant takes its colour from the theme's palette. Each one also has a gly
 
 With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 
+Six spans in six colours, and the line for `now`. Each span carries a word after it, so the picture reads without colour.
+
+![timeline variants](../img/components/timeline-variants.svg)
+
+<!-- svg: timeline-variants -->
+```text
+┌─ Variants ─────────────────────────────────────────────────────────┐
+│          12:00              12:05             12:10                │
+│ build    ├─────────────────────┤  passed           │               │
+│ scan         ├──────────┤  info                    │               │
+│ lint            ├───────────┤  slow                │               │
+│ docs                ├──────────────────┤  queued   │               │
+│ test                    ├──────────────────┤  failed               │
+│ deploy                                 ├──────────┤│ running       │
+└────────────────────────────────────────────────────────────────────┘
+```
+
 ## Options
 
 | builder method | type | default | does |
@@ -47,7 +64,170 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 
 ## Responsive
 
-Below `Sm` the labels move above their spans.
+From `Sm` up the labels sit in a column on the left and the spans fill the rest. Below `Sm` the labels move above their spans, so the whole width is the time axis. The window is the same at every size. A wider screen puts more tick labels on the axis and more room around each span.
+
+`Xs`, 36 columns: each label and its word sit above its span, and the axis has three times.
+
+![timeline xs](../img/components/timeline-xs.svg)
+
+<!-- svg: timeline-xs -->
+```text
+┌─ Pipeline #418 ──────────────────┐
+│ 12:00     12:05     12:10        │
+│▌build  passed              │     │
+│ ├─────────┤                │     │
+│   lint  slow               │     │
+│   ├───┤                    │     │
+│           test  failed     │     │
+│           ├─────────────┤  │     │
+│                  deploy  skipped │
+│                         │  │     │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: labels in a column, a time every five minutes.
+
+![timeline sm](../img/components/timeline-sm.svg)
+
+<!-- svg: timeline-sm -->
+```text
+┌─ Pipeline #418 ──────────────────────────────────────────┐
+│          12:00          12:05           12:10            │
+│▌build    ├──────────────┤  passed                 │      │
+│ lint        ├─────┤  slow                         │      │
+│ test                    ├─────────────────────┤  failed  │
+│ deploy                                        │  skipped │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: a time every two minutes, and a bar with the current time and the keys.
+
+![timeline md](../img/components/timeline-md.svg)
+
+<!-- svg: timeline-md -->
+```text
+┌─ Pipeline #418 ──────────────────────────────────────────────────────────────────────────────────┐
+│          12:00      12:02       12:04      12:06       12:08      12:10       12:12      12:14   │
+│▌build    ├────────────────────────────┤  passed                                       │          │
+│ lint           ├──────────┤  slow                                                     │          │
+│ test                                  ├───────────────────────────────────────┤  failed          │
+│ deploy                                                                        │  skipped         │
+│ now 12:13                                                                           j k  h l  + -│
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: a time every minute.
+
+![timeline lg](../img/components/timeline-lg.svg)
+
+<!-- svg: timeline-lg -->
+```text
+┌─ Pipeline #418 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│          12:00   12:01    12:02   12:03    12:04   12:05   12:06    12:07   12:08    12:09   12:10   12:11    12:12   12:13    12:14     │
+│▌build    ├─────────────────────────────────────────┤  passed                                                              │              │
+│ lint             ├────────────────┤  slow                                                                                 │              │
+│ test                                               ├──────────────────────────────────────────────────────────┤  failed   │              │
+│ deploy                                                                                                        │  skipped  │              │
+│ now 12:13                                                                                                                   j k  h l  + -│
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Tall and narrow
+
+`Xs` wide and tall: nine steps at two rows each, so the list scrolls. The first row stays on screen as the axis, and a scrollbar shows where you are.
+
+![timeline tall xs](../img/components/timeline-tall-xs.svg)
+
+<!-- svg: timeline-tall-xs -->
+```text
+┌──────────────────────────────────┐
+│ 12:00     12:05     12:10       ┃│
+│ build  passed                   ┃│
+│ ├─────┤                         ┃│
+│   lint  ok                      ┃│
+│   ├─┤                           ┃│
+│       unit  passed              ┃│
+│       ├─────┤                   ││
+│           integration  failed   ││
+│           ├───────┤             ││
+│             package  slow       ││
+│             ├───┤               ││
+│                 scan  info      ││
+│                 ├───┤           ││
+│                 staging  running││
+│                     ├───┤       ││
+│                   smoke  waiting││
+│                         │       ││
+│                    prod  skipped││
+│                             │   ││
+└──────────────────────────────────┘
+```
+
+## With other components
+
+`Sm`: a Navbar, then a Card holding a Progress bar over the timeline. The Progress bar carries the count and the percent inside it.
+
+![timeline with card sm](../img/components/timeline-with-card-sm.svg)
+
+<!-- svg: timeline-with-card-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│  ci   Runs   Pipeline                            ⟳ live  │
+│┌─ Pipeline #418 ───────────────────────────────── main ─┐│
+││ Pipeline  3 of 4                                  75 % ││
+││                                                        ││
+││          12:00          12:05         12:10            ││
+││ build    ├──────────────┤  passed               │      ││
+││ lint        ├─────┤  slow                       │      ││
+││ test                    ├───────────────────┤  failed  ││
+││ deploy                                      │  skipped ││
+││                                                        ││
+││ updated 2 s ago                                        ││
+│└────────────────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────┘
+```
+
+`Lg`: two panes under a Navbar. The timeline is on the left and a Log view with the lines of the selected step is on the right. Moving the cursor on the timeline changes the Log view.
+
+![timeline with log view lg](../img/components/timeline-with-log-view-lg.svg)
+
+<!-- svg: timeline-with-log-view-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ci   Runs   Pipeline   Settings                                                                                           ⟳ live  ? help │
+│┌─ Pipeline #418 ────────────────────────────────────────────────────────────┐ ┌─ test  log ─────────────────────────────────────────────┐│
+││          12:00    12:02   12:04    12:06   12:08    12:10   12:12    12:14 │ │ 12:05:01 INFO  running 214 tests                        ││
+││▌build    ├────────────────────┤  passed                           │        │ │ 12:05:09 WARN  slow test cache::evict 4.1 s             ││
+││ lint         ├────────┤  slow                                     │        │ │ 12:05:11 ERROR integration::login failed                ││
+││ test                          ├─────────────────────────────┤  failed      │ │ 12:05:11 ERROR left 200, right 500                      ││
+││ deploy                                                      │  skipped     │ │ 12:05:12 INFO  213 passed, 1 failed                     ││
+││ now 12:13                                                     j k  h l  + -│ │ following  e w i                                  f / ⎋ ││
+│└────────────────────────────────────────────────────────────────────────────┘ └─────────────────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Xs`, tall: the Progress bar on top and the timeline under it, with its labels above the spans.
+
+![timeline with progress tall xs](../img/components/timeline-with-progress-tall-xs.svg)
+
+<!-- svg: timeline-with-progress-tall-xs -->
+```text
+┌─ Pipeline #418 ──────────────────┐
+│ Pipeline  3 of 5            60 % │
+│                                  │
+│ 12:00     12:05     12:10        │
+│ build  passed              │     │
+│ ├─────────┤                │     │
+│           test  failed     │     │
+│           ├───────────┤    │     │
+│             package  slow  │     │
+│             ├─────┤        │     │
+│                 staging  running │
+│                   ├───────┤│     │
+│                    prod  waiting │
+│                            ││    │
+└──────────────────────────────────┘
+```
 
 ## Keys
 
