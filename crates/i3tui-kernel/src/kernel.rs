@@ -178,8 +178,8 @@ impl Kernel {
         draw_failure(area, buf, message, &cx);
     }
 
-    fn draw(&mut self, view: ViewId, buf: &mut Buffer) {
-        let Some(view) = self.views.get_mut(view) else {
+    fn draw(&mut self, id: ViewId, buf: &mut Buffer) {
+        let Some(view) = self.views.get_mut(id) else {
             return;
         };
         view.drawn_at = Some(self.tree.changes());
@@ -197,15 +197,7 @@ impl Kernel {
             focus: view.focus.node,
         };
         self.tree.layout(root, area, viewport);
-        // A scroll may want rows that aren't mounted yet. Mount and render
-        // them, then lay out again, so this frame shows them.
-        for _ in 0..crate::scroll::MAX_REWINDOWS {
-            if self.tree.stale.is_empty() {
-                break;
-            }
-            self.render();
-            self.tree.layout(root, area, viewport);
-        }
+        self.settle_layout(id, root, area, viewport);
         // A layout or measure that panicked fails its owner, which is
         // then laid out again with its failure in place of its children.
         // Each round fails another container, so it ends.
@@ -235,6 +227,50 @@ impl Kernel {
                 break;
             }
             // A boundary that caught one mounts its fallback.
+            self.render();
+            self.tree.layout(root, area, viewport);
+        }
+    }
+
+    /// What a layout of `view` leads to, until it settles: rows a scroll
+    /// wants that aren't mounted yet are mounted and rendered, so this
+    /// frame shows them; focus on what the layout gave no room moves on;
+    /// focus that moved before its first layout is scrolled into view.
+    /// Each time round the view is laid out again.
+    fn settle_layout(&mut self, view: ViewId, root: NodeId, area: Rect, viewport: Viewport) {
+        for _ in 0..crate::scroll::MAX_REWINDOWS {
+            let version = self.tree.node(root).version;
+            self.settle_focus();
+            self.reveal_late(view);
+            if self.tree.stale.is_empty()
+                && !self.tree.has_dirty()
+                && self.tree.node(root).version == version
+            {
+                break;
+            }
+            self.render();
+            self.tree.layout(root, area, viewport);
+        }
+    }
+
+    /// Lays `view` out again where it was last drawn, with the rows its
+    /// scrolls want, so focus can go by where things are now. A view
+    /// never drawn has nowhere yet.
+    pub(crate) fn lay_out(&mut self, view: ViewId) {
+        let Some(view) = self.views.get(view) else {
+            return;
+        };
+        let (root, viewport) = (view.root, view.viewport);
+        let node = self.tree.node(root);
+        if node.arranged.is_none() {
+            return;
+        }
+        let area = node.rect;
+        self.tree.layout(root, area, viewport);
+        for _ in 0..crate::scroll::MAX_REWINDOWS {
+            if self.tree.stale.is_empty() {
+                break;
+            }
             self.render();
             self.tree.layout(root, area, viewport);
         }

@@ -557,6 +557,9 @@ impl Tree {
             }
             let part = Rect::new(shown.from.0, shown.from.1, shown.on.width, shown.on.height);
             let mut scratch = Buffer::empty(part);
+            // What's under the row goes in first, so cells it leaves alone
+            // keep it.
+            crate::scroll::copy(buf, (shown.on.x, shown.on.y), &mut scratch, part);
             self.draw_here(id, &mut scratch, pass, near, nesting);
             crate::scroll::copy(&scratch, shown.from, buf, shown.on);
             return;

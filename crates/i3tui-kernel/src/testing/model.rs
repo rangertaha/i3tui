@@ -261,9 +261,9 @@ pub(crate) fn top_modal(t: &TestApp) -> Option<NodeId> {
         .find(|modal| t.kernel.tree.get(*modal).is_some())
 }
 
-/// The focusables under `from`, `from` too, in tree order: hidden ones
-/// and what's inside a failed container left out, a shared container
-/// counted at its first placement.
+/// The focusables under `from`, `from` too, in tree order: hidden ones,
+/// those a layout gave no room and what's inside a failed container
+/// left out, a shared container counted at its first placement.
 pub(crate) fn focusables(tree: &Tree, from: NodeId) -> Vec<NodeId> {
     let mut found = Vec::new();
     let mut seen = HashSet::new();
@@ -293,7 +293,7 @@ fn collect(tree: &Tree, id: NodeId, seen: &mut HashSet<NodeId>, visit: &mut impl
     let Some(node) = tree.get(id) else {
         return;
     };
-    if node.hidden {
+    if node.hidden || no_room(tree, id) {
         return;
     }
     visit(id);
@@ -311,6 +311,12 @@ fn collect(tree: &Tree, id: NodeId, seen: &mut HashSet<NodeId>, visit: &mut impl
     for child in &node.children {
         collect(tree, *child, seen, visit);
     }
+}
+
+/// Whether the last layout gave `id` no room, which hides it.
+pub(crate) fn no_room(tree: &Tree, id: NodeId) -> bool {
+    tree.get(id)
+        .is_some_and(|node| node.arranged.is_some() && node.rect.is_empty())
 }
 
 /// `id` and what's above it, nearest first, up to the view's `root`

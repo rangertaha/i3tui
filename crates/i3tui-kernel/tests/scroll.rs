@@ -335,11 +335,14 @@ impl Layout for Rows {
     fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
         let mut y = area.y;
         for i in 0..children.len() {
+            // A line kept for each child after this one, so a tall one
+            // doesn't leave them no room, which would hide them.
+            let after = u16::try_from(children.len() - i - 1).unwrap_or(u16::MAX);
             let limits = Limits {
                 min: Size::default(),
                 max: Size {
                     width: area.width,
-                    height: area.bottom().saturating_sub(y),
+                    height: area.bottom().saturating_sub(y).saturating_sub(after),
                 },
             };
             let height = children.measure(i, limits).height;
@@ -749,4 +752,74 @@ fn a_scroll_keeps_its_place_through_a_taller_screen_and_back() {
     assert_eq!(first(&t), "row 0");
     let t = t.size(20, 4);
     assert_eq!(first(&t), "row 2");
+}
+
+#[test]
+fn a_row_cut_by_the_scroll_keeps_what_its_children_draw_under_each_other() {
+    // The text draws over the lines without clearing them, cut or not.
+    let lines = Element::from(
+        Stack::new()
+            .child(Text::new("a"))
+            .child(Text::new("b"))
+            .child(Text::new("c")),
+    )
+    .layout(Rows);
+    let overlay = Stack::new().child(lines).child(Text::new("x"));
+    let view = Stack::new().child(Text::new("zero")).child(overlay);
+    let t = TestApp::new(Element::from(view).scroll(Scroll::Vertical)).size(10, 3);
+    assert_eq!(t.screen(), "zero\nx\nb");
+}
+
+/// A focusable count Enter adds one to.
+fn counter_row(cx: &mut Cx, _: &()) -> Element {
+    let count = cx.use_state(|| 0u32);
+    Element::from(Text::new(format!("count {}", count.get())))
+        .focusable(true)
+        .on_key(move |key| {
+            if key.code == KeyCode::Enter {
+                count.update(|n| *n += 1);
+                Handled::Yes
+            } else {
+                Handled::No
+            }
+        })
+}
+
+/// The first child on the top line, the second below it, given no room
+/// at all when that's under two lines.
+struct Squeeze;
+
+impl Layout for Squeeze {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(area.x, area.y, area.width, 1));
+        let rest = area.height.saturating_sub(1);
+        out.push(if rest < 2 {
+            Rect::ZERO
+        } else {
+            Rect::new(area.x, area.y + 1, area.width, rest)
+        });
+    }
+}
+
+#[test]
+fn a_scroll_with_no_room_keeps_its_rows() {
+    let scroll =
+        Element::from(Stack::new().child(component(counter_row, ()))).scroll(Scroll::Vertical);
+    let page = Stack::new()
+        .child(Element::from(Text::new("a")).key("a").focusable(true))
+        .child(scroll);
+    let mut t = TestApp::new(Element::from(page).layout(Squeeze)).size(10, 3);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    assert_eq!(t.screen(), "a\ncount 1\n");
+    // Focus off it, so nothing else keeps it, then a short screen leaves
+    // the scroll no room, which hides it.
+    t.press(KeyCode::Tab);
+    let t = t.size(10, 2).size(10, 3);
+    assert_eq!(t.screen(), "a\ncount 1\n");
 }

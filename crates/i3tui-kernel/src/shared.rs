@@ -241,11 +241,12 @@ impl Tree {
 
     /// The first shown placement of the shared container held by
     /// `holder` in the view rooted at `root`, in tree order. One that's
-    /// hidden, or inside a failed container, isn't where it shows.
+    /// hidden, given no room, or inside a failed container, isn't where
+    /// it shows.
     pub(crate) fn first_mount(&self, root: NodeId, holder: NodeId) -> Option<NodeId> {
         let mut found = None;
         self.walk(root, |id, node| {
-            if found.is_some() || node.hidden {
+            if found.is_some() || node.hidden || self.laid_out_empty(id) {
                 return false;
             }
             if let NodeKind::Mount(shared) = node.kind

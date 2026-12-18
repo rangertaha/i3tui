@@ -544,6 +544,17 @@ impl Tree {
             return;
         };
         let ids = self.node(id).children.clone();
+        if area.is_empty() {
+            // No room hides it, and like anything hidden it keeps what it
+            // holds: its rows, its offset and the viewport it had, so the
+            // same rows are there when it has room again.
+            for child in &ids {
+                self.node_mut(*child).shown = None;
+                self.layout(*child, Rect::ZERO, viewport);
+            }
+            self.node_mut(id).scroll = Some(scroller);
+            return;
+        }
         let vertical = scroller.mode != Scroll::Horizontal;
         let both = scroller.mode == Scroll::Both;
         // Rows are measured against all the room there is along the
@@ -632,26 +643,32 @@ impl Tree {
         self.node_mut(id).scroll = Some(scroller);
     }
 
-    /// Scrolls every scrolling container above `id` the least it takes to
-    /// show `id` whole, or its start when it's longer than the viewport.
-    /// Rects are from the last layout, which is where it is until the
-    /// next one.
-    pub(crate) fn reveal(&mut self, id: NodeId) {
-        let Some(node) = self.get(id) else {
+    /// Scrolls every scrolling container on `trail`, a node and what's
+    /// above it nearest first, the least it takes to show the node whole,
+    /// or its start when it's longer than the viewport. Rects are from
+    /// the last layout, which is where it is until the next one.
+    pub(crate) fn reveal(&mut self, trail: &[NodeId]) {
+        let Some(node) = trail.first().and_then(|id| self.get(*id)) else {
             return;
         };
         // Where it is from the top left of `child`, and its size.
         let (mut x, mut y) = (0u64, 0u64);
         let mut width = u64::from(node.rect.width.max(1));
         let mut height = u64::from(node.rect.height.max(1));
-        let mut child = id;
-        while let Some(parent) = self.get(child).and_then(|node| node.parent) {
-            let row = self.node(child).row;
-            let (rect, parent_rect) = (self.node(child).rect, self.node(parent).rect);
+        for pair in trail.windows(2) {
+            let (child, parent) = (pair[0], pair[1]);
+            let (Some(at), Some(above)) = (self.get(child), self.get(parent)) else {
+                return;
+            };
+            // A shared container fills the placement it shows in.
+            if at.parent != Some(parent) {
+                continue;
+            }
+            let row = at.row;
+            let (rect, parent_rect) = (at.rect, above.rect);
             let Some(scroller) = self.node_mut(parent).scroll.as_mut() else {
                 x += u64::from(rect.x.saturating_sub(parent_rect.x));
                 y += u64::from(rect.y.saturating_sub(parent_rect.y));
-                child = parent;
                 continue;
             };
             let before = (scroller.offset, scroller.cross);
@@ -682,7 +699,6 @@ impl Tree {
             if (scroller.offset, scroller.cross) != before {
                 self.touch(parent);
             }
-            child = parent;
         }
     }
 
@@ -822,12 +838,21 @@ impl Tree {
         let shows = rect.intersection(buf.area);
         let whole = Rect::new(0, 0, rect.width, rect.height);
         let mut scratch = Buffer::empty(whole);
+        // What's drawn there already goes in first, so the cells the
+        // leaf leaves alone keep it, as they would drawn straight in.
+        let at = (shows.x - rect.x, shows.y - rect.y);
+        copy(
+            buf,
+            (shows.x, shows.y),
+            &mut scratch,
+            Rect::new(at.0, at.1, shows.width, shows.height),
+        );
         draw.draw(
             whole,
             &mut scratch,
             &DrawCx::new(cx.now(), whole, cx.focused()),
         );
-        copy(&scratch, (shows.x - rect.x, shows.y - rect.y), buf, shows);
+        copy(&scratch, at, buf, shows);
     }
 }
 
@@ -872,7 +897,7 @@ fn untried(
 const GAP_STEP: i64 = 1 << 18;
 
 /// The nodes under a Tab scope in walk order, hidden subtrees not
-/// entered.
+/// entered, shared containers at their first placement.
 #[derive(Default)]
 struct Walk {
     /// Each node's place in the walk.
@@ -891,6 +916,16 @@ impl Walk {
         let at = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4);
         self.pre.insert(id, at);
         if node.hidden {
+            return;
+        }
+        // Into a shared container the first time it comes up, as Tab
+        // order goes.
+        if let crate::tree::NodeKind::Mount(shared) = node.kind {
+            if let Some(holder) = tree.holder(shared)
+                && !self.pre.contains_key(&holder)
+            {
+                self.visit(tree, holder, depth + 1);
+            }
             return;
         }
         for child in &node.children {

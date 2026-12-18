@@ -819,16 +819,14 @@ impl Layout for Halves {
 
 /// `length` cells from `start` shared out among `n`, the first ones a
 /// cell longer when it doesn't divide. With fewer cells than children
-/// each still gets one, the last ones on the same cell, so none is
-/// left with nothing.
+/// the last ones get nothing, which hides them.
 fn share(start: u16, length: u16, n: usize) -> impl Iterator<Item = (u16, u16)> {
     let n16 = u16::try_from(n.max(1)).unwrap_or(u16::MAX);
     let (each, extra) = (length / n16, length % n16);
-    let last = start + length.saturating_sub(1);
     let mut at = start;
     (0..n16).take(n).map(move |i| {
-        let size = (each + u16::from(i < extra)).max(u16::from(length > 0));
-        let here = at.min(last);
+        let size = each + u16::from(i < extra);
+        let here = at;
         at += size;
         (here, size)
     })

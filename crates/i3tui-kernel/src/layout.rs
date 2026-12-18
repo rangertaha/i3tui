@@ -270,6 +270,22 @@ impl Tree {
             self.layout_scroll(id, area, viewport);
             return;
         }
+        // A placement lays its shared container out in its rect, so what's
+        // inside has rects before it's first drawn. Each placement does it
+        // again when it's drawn or clicked. One with no room shows nothing
+        // and leaves the rects another placement gave.
+        if let NodeKind::Mount(shared) = node.kind {
+            let nesting = self.nesting.get();
+            if let Some(holder) = self
+                .holder(shared)
+                .filter(|_| nesting < MAX_NESTING && !area.is_empty())
+            {
+                self.nesting.set(nesting + 1);
+                self.layout(holder, area, viewport);
+                self.nesting.set(nesting);
+            }
+            return;
+        }
         if node.children.is_empty() {
             return;
         }

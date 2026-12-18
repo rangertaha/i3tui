@@ -948,3 +948,42 @@ fn typed_text_and_scrolls_reach_the_callbacks() {
         ]
     );
 }
+
+/// `b` first, then `a` and `c`. At 1 `b` hides, at 2 it moves last and
+/// hides, at 3 it shows last.
+fn comes_and_goes(cx: &mut Cx, _: &()) -> Element {
+    let mode = cx.use_state(|| 0u8);
+    SHOWN.with(|s| s.set(Some(mode)));
+    let b = item("b").hidden(matches!(mode.get(), 1 | 2));
+    if mode.get() < 2 {
+        rows([b, item("a"), item("c")])
+    } else {
+        rows([item("a"), item("c"), b])
+    }
+}
+
+#[test]
+fn focus_that_came_back_goes_back_where_it_was_when_it_hides_again() {
+    let mut t = TestApp::new(component(comes_and_goes, ()));
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/comes_and_goes/Stack/Text#b")
+    );
+    // Handed on to `a`, the next one, and `b` waits to get it back.
+    for mode in [1, 2, 3] {
+        shown().set(mode);
+        t.frame();
+    }
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/comes_and_goes/Stack/Text#b")
+    );
+    // Hidden again it gives focus back to `a`, not to `c` before it.
+    shown().set(2);
+    t.frame();
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/comes_and_goes/Stack/Text#a")
+    );
+}

@@ -83,9 +83,16 @@ pub(crate) struct ViewFocus {
     /// A container that lost focus by hiding. It gets focus back when it
     /// can take it again, unless the user moved focus since.
     pub(crate) lost: Option<NodeId>,
+    /// Where focus was when `lost` got it back. If it loses it the same
+    /// way again, focus goes back there, so a hide and show and back,
+    /// a width crossed and crossed back say, leaves focus where it was.
+    pub(crate) gave: Option<NodeId>,
     /// Open modals, oldest first, each with the node that had focus
     /// before it opened.
     pub(crate) modals: Vec<(NodeId, Option<NodeId>)>,
+    /// Focus that moved to a node not laid out yet, to scroll into view
+    /// once it is.
+    pub(crate) unrevealed: Option<NodeId>,
 }
 
 impl Tree {
@@ -127,7 +134,7 @@ impl Tree {
 
     /// Whether `id` can take focus in the view rooted at `root`: shown
     /// there, focusable or a modal, neither it nor anything above it
-    /// hidden, and nothing above it failed.
+    /// hidden, nothing above it failed, and its layout gave it room.
     pub(crate) fn can_focus(&self, root: NodeId, id: NodeId) -> bool {
         if !self
             .get(id)
@@ -138,9 +145,32 @@ impl Tree {
         self.shown_in(root, id)
     }
 
+    /// Whether `id`'s last layout gave it no room, which hides it. One
+    /// not laid out since it mounted or showed may yet get some.
+    pub(crate) fn laid_out_empty(&self, id: NodeId) -> bool {
+        self.get(id)
+            .is_some_and(|node| node.arranged.is_some() && node.rect.is_empty())
+    }
+
+    /// Forgets where `id` and what's under it were laid out, so nothing
+    /// takes the old rects for where they are now.
+    pub(crate) fn forget_layout(&mut self, id: NodeId) {
+        let mut stack = vec![id];
+        while let Some(id) = stack.pop() {
+            if let Some(node) = self.get_mut(id) {
+                node.arranged = None;
+                stack.extend(node.children.iter().copied());
+            }
+        }
+    }
+
     /// Whether `id` is shown in the view rooted at `root`: neither it nor
-    /// anything above it hidden, and nothing above it failed.
+    /// anything above it hidden, nothing above it failed, and its layout
+    /// gave it room.
     fn shown_in(&self, root: NodeId, id: NodeId) -> bool {
+        if self.laid_out_empty(id) {
+            return false;
+        }
         let trail = self.trail(Some(root), id);
         trail.last() == Some(&root)
             && trail
@@ -172,12 +202,12 @@ impl Tree {
     }
 
     /// The focusables under `id`, `id` too, in Tab order. Hidden
-    /// subtrees are skipped, and a shared container counts once, at its
-    /// first placement.
+    /// subtrees, and those a layout gave no room, are skipped, and a
+    /// shared container counts once, at its first placement.
     pub(crate) fn focusables(&self, id: NodeId) -> Vec<NodeId> {
         let mut found = Vec::new();
         self.walk(id, |id, node| {
-            if node.hidden {
+            if node.hidden || self.laid_out_empty(id) {
                 return false;
             }
             if node.focusable {
@@ -189,11 +219,12 @@ impl Tree {
         found
     }
 
-    /// The shown modals under `root`, in tree order.
+    /// The shown modals under `root`, in tree order. One its layout gave
+    /// no room is hidden.
     fn modals(&self, root: NodeId) -> Vec<NodeId> {
         let mut found = Vec::new();
         self.walk(root, |id, node| {
-            if node.hidden {
+            if node.hidden || self.laid_out_empty(id) {
                 return false;
             }
             if node.modal {
@@ -372,6 +403,9 @@ impl Kernel {
         // passed over and unmounted again aren't tried twice. Each round
         // mounts a row not tried before, so it ends.
         let mut past: HashMap<NodeId, crate::scroll::Tried> = HashMap::new();
+        // Tab goes by where things are now: what has no room is skipped,
+        // and a list just mounted has rows to look in.
+        self.lay_out(view);
         // Rows mounted before the press are in the Tab order already. One
         // a later mount scrolls out of the window is no gap to fill:
         // between where Tab starts and where it lands it has nothing to
@@ -396,6 +430,7 @@ impl Kernel {
                 // A row the window leaves out, one with no height, is
                 // passed over like a row with nothing to focus.
                 self.mount_row(scroller, row);
+                self.lay_out(view);
                 let tried = past.entry(scroller).or_default();
                 tried.mounts += 1;
                 // The row itself too, in case the window left it out.
@@ -406,7 +441,7 @@ impl Kernel {
             if let Some(next) = next {
                 self.set_focus(view, Some(next), true);
                 // Tab may land where focus is, scrolled out of view since.
-                self.tree.reveal(next);
+                self.reveal_focus(view);
             }
             return;
         }
@@ -457,10 +492,21 @@ impl Kernel {
             return;
         }
         focus.node = node;
+        focus.unrevealed = None;
+        focus.gave = None;
         let old = std::mem::replace(&mut focus.trail, trail);
-        // Focus never sits on something you can't see.
+        // Focus never sits on something you can't see. Where a node not
+        // laid out yet goes, the next layout says.
         if let Some(node) = node {
-            self.tree.reveal(node);
+            if self
+                .tree
+                .get(node)
+                .is_some_and(|node| node.arranged.is_none())
+            {
+                self.views[view].focus.unrevealed = Some(node);
+            } else {
+                self.reveal_focus(view);
+            }
         }
         let new = &self.views[view].focus.trail;
         let changed: Vec<NodeId> = old
@@ -474,6 +520,26 @@ impl Kernel {
             self.tree.mark_dirty(id, crate::Why::Context);
         }
         self.share_focus();
+    }
+
+    /// Scrolls focus that moved before its first layout into view, now
+    /// `view` is laid out.
+    pub(crate) fn reveal_late(&mut self, view: ViewId) {
+        let Some(focus) = self.views.get_mut(view).map(|view| &mut view.focus) else {
+            return;
+        };
+        if let Some(node) = focus.unrevealed.take()
+            && focus.node == Some(node)
+        {
+            self.reveal_focus(view);
+        }
+    }
+
+    /// Scrolls what `view`'s focus is in to show it, through the
+    /// placement it was reached by when it's in a shared container.
+    fn reveal_focus(&mut self, view: ViewId) {
+        let trail = self.views[view].focus.trail.clone();
+        self.tree.reveal(&trail);
     }
 
     /// Tells [`Focus::has`] what every view's focus trail holds now.
@@ -564,8 +630,10 @@ impl Kernel {
                 } else if self.tree.can_focus(root, lost)
                     && top.is_none_or(|modal| self.tree.within(root, lost, modal))
                 {
+                    let from = self.views[view].focus.node;
                     self.set_focus(view, Some(lost), false);
                     self.views[view].focus.lost = None;
+                    self.views[view].focus.gave = from;
                 }
             }
             let focus = &self.views[view].focus;
@@ -577,9 +645,13 @@ impl Kernel {
             }
             // Focus inside a failed container goes to it, and comes back
             // when it recovers, like focus that hid.
+            let back = focus
+                .gave
+                .filter(|gave| self.tree.can_focus(root, *gave))
+                .filter(|gave| top.is_none_or(|modal| self.tree.within(root, *gave, modal)));
             let to = match self.tree.failed_above(root, node) {
                 Some(failed) => Some(failed),
-                None => self.tree.hand_off(root, &focus.trail, &gone),
+                None => back.or_else(|| self.tree.hand_off(root, &focus.trail, &gone)),
             };
             self.set_focus(view, to, false);
             if self.tree.get(node).is_some() {

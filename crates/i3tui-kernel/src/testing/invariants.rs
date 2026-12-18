@@ -396,6 +396,9 @@ fn focus_shown(t: &TestApp, step: usize) -> Result<(), Violation> {
     if trail.iter().any(|id| tree.node(*id).hidden) {
         return wrong("it's hidden");
     }
+    if model::no_room(tree, focus) {
+        return wrong("its layout gave it no room");
+    }
     if trail
         .iter()
         .skip(1)
@@ -954,8 +957,9 @@ fn shown_rows(r: &TestApp, scroller: NodeId) -> Vec<(String, Rect)> {
         .collect()
 }
 
-/// A focusable to click whose nearest scrolling container above it can
-/// go a few pages, where to click it, and that container.
+/// A focusable to click whose nearest scrolling container above it, and
+/// inside any open modal, can go a few pages, where to click it, and
+/// that container.
 fn wheel_target(r: &TestApp) -> Option<(NodeId, (u16, u16), NodeId)> {
     let paint = Paint::new(r);
     let tree = &r.kernel.tree;
@@ -965,10 +969,14 @@ fn wheel_target(r: &TestApp) -> Option<(NodeId, (u16, u16), NodeId)> {
         .find_map(|focus| {
             let cell = paint.cell_for(tree, focus, modal)?;
             // Keys go up from the focusable, so only a scroller above it
-            // hears the page keys, not one inside it.
+            // hears the page keys, not one inside it. An open modal stops
+            // keys and the wheel, so not one above that either.
             let trail = paint.at(cell.0, cell.1)?;
             let upto = trail.iter().position(|id| *id == focus)?;
-            let scroller = model::scroller_in(tree, &trail[..=upto])?;
+            let from = modal
+                .and_then(|modal| trail.iter().position(|id| *id == modal))
+                .unwrap_or(0);
+            let scroller = model::scroller_in(tree, trail.get(from..=upto)?)?;
             let (_, end) = tree.scroll_offset(scroller)?;
             (end > 0 && end <= WHEEL_ROWS).then_some((focus, cell, scroller))
         })

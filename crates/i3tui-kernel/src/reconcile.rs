@@ -237,6 +237,7 @@ impl Tree {
             node.layout = layout;
             changed = true;
         }
+        let shows = node.hidden && !element.attrs.hidden;
         if node.hidden != element.attrs.hidden {
             node.hidden = element.attrs.hidden;
             changed = true;
@@ -251,6 +252,11 @@ impl Tree {
         }
         if changed {
             self.touch(id);
+        }
+        if shows {
+            // Hidden, it was laid out with no room. That's not where it
+            // shows now, and focus mustn't think so until it's laid out.
+            self.forget_layout(id);
         }
     }
 
