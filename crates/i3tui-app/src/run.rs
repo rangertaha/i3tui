@@ -281,7 +281,10 @@ fn turn<T: Application>(
 ) -> io::Result<()> {
     let (sender, wakes) = mpsc::channel();
     let ended = Arc::new(AtomicBool::new(false));
-    let reader = read_input(sender.clone(), Arc::clone(&ended));
+    let _reader = Reader {
+        thread: Some(read_input(sender.clone(), Arc::clone(&ended))),
+        ended,
+    };
     // One wake on its way at most: work that wakes faster than the loop
     // turns would queue wakes without end, and the keys behind them.
     let woken = Arc::new(AtomicBool::new(false));
@@ -293,10 +296,24 @@ fn turn<T: Application>(
             }
         });
     }
-    let turned = turn_until_ended(terminal, app, stop, &wakes, &woken);
-    ended.store(true, Ordering::SeqCst);
-    let _ = reader.join();
-    turned
+    turn_until_ended(terminal, app, stop, &wakes, &woken)
+}
+
+/// The terminal's reader, told to end and waited for when dropped: on
+/// any way out of the loop, a panic too, so it never goes on taking
+/// keys meant for whatever runs after.
+struct Reader {
+    thread: Option<std::thread::JoinHandle<()>>,
+    ended: Arc<AtomicBool>,
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        self.ended.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 /// The terminal's reader: sends each event to the loop, until the loop

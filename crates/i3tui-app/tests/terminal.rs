@@ -283,3 +283,45 @@ fn a_key_is_answered_while_background_work_wakes_the_loop_without_rest() {
         "the key waits behind the wakes"
     );
 }
+
+/// How many threads the process has.
+fn threads() -> usize {
+    std::fs::read_dir("/proc/self/task").map_or(0, Iterator::count)
+}
+
+#[test]
+fn a_panic_in_the_loop_leaves_no_thread_reading_the_terminal() {
+    if part().is_some() {
+        let before = threads();
+        let mut app = Test::new();
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = i3tui_app::run(&mut app);
+        }))
+        .is_err();
+        std::thread::sleep(Duration::from_millis(500));
+        println!("panicked {panicked}, threads {before} then {}.", threads());
+        return;
+    }
+    let mut running = Running::start(
+        "a_panic_in_the_loop_leaves_no_thread_reading_the_terminal",
+        "child",
+    );
+    assert!(
+        running.shows("hello", Duration::from_secs(10)),
+        "{}",
+        running.output()
+    );
+    running.send("p");
+    assert!(
+        running.shows("panicked true, threads ", Duration::from_secs(5)),
+        "{}",
+        running.output()
+    );
+    assert!(running.shows(".", Duration::from_secs(1)));
+    std::thread::sleep(Duration::from_millis(50));
+    let output = running.output();
+    let before = pid_after(&output, "threads ");
+    let after = pid_after(&output, " then ");
+    assert!(before.is_some(), "{output}");
+    assert_eq!(before, after, "the terminal's reader still runs");
+}
