@@ -220,8 +220,15 @@ impl Plot {
             return;
         }
         let to = if let Some(cursor) = self.cursor {
-            let at = xs.iter().position(|x| *x >= cursor).unwrap_or(xs.len() - 1);
-            at.saturating_add_signed(by).min(xs.len() - 1)
+            // Between points (the series fed since), the first step
+            // lands on the point beside it.
+            let after = xs.iter().position(|x| *x > cursor).unwrap_or(xs.len());
+            let (from, by) = match after.checked_sub(1) {
+                Some(on) if xs[on].total_cmp(&cursor).is_eq() => (on, by),
+                _ if by > 0 => (after, by - 1),
+                _ => (after, by),
+            };
+            from.saturating_add_signed(by).min(xs.len() - 1)
         } else {
             // The first step lands on the window's first point.
             let start = self.window().0;
