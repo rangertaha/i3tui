@@ -13,7 +13,7 @@ Browse folders five ways: a navigator of Miller columns, columns of names, a det
 │ ▮ imux/      │ ▌ ▮ docs/      │                                    │
 │ ▮ exfil/     │   ▮ Cargo.toml │ A microkernel for                  │
 │              │   ▮ README.md  │ terminal UIs.                      │
-│ NAVIGATOR  ~/projects/i3tui                             hjkl ⏎ / v │
+│ ~/projects/i3tui                                        hjkl ⏎ / v │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -32,8 +32,8 @@ A file browser has three parts, top to bottom:
 - **Border** around the whole thing.
 - **Body**: the view, one of the five below.
 - **Bar**: one row that's the status bar or the input line.
-  - As the status bar it shows the view's name, then the path. The keys for the view sit at the right as bare symbols, `hjkl ⏎ / v`, only when the browser is at least `Md` wide.
-  - Type `/` and it turns into an input box: the bar takes the field's darker ground, a muted `/` sits where the view's name was, and the cursor is a cyan block. A name filters the body as you type; a path that starts with `~`, `/` or `./` is somewhere to go, with `Tab` to complete it and `Enter` to go. `Esc` gives the status bar back.
+  - As the status bar it shows the path. The view needs no name, you can see which one it is. The keys for the view sit at the right as bare symbols, `hjkl ⏎ / v`, only when the browser is at least `Md` wide.
+  - Type `/` and it turns into an input box: the bar takes the field's darker ground, a muted `/` sits at the left, and the cursor is a cyan block. A name filters the body as you type; a path that starts with `~`, `/` or `./` is somewhere to go, with `Tab` to complete it and `Enter` to go. `Esc` gives the status bar back.
 
 ![file browser narrow](../img/components/file-browser-narrow.svg)
 
@@ -228,7 +228,7 @@ Names run down the first column, then on into the next. They aren't rows: only t
 │ ▮ context.rs     ▮ focus.rs       ▮ persist.rs     ▮ testing_c….rs │
 │ ▮ cx.rs          ▮ height_in….rs  ▮ reconcile….rs  ▮ tree.rs       │
 │ ▮ draw.rs        ▮ hooks.rs       ▮ sample.rs      ▮ virtual_l….rs │
-│ COLUMNS  ~/projects/i3tui/crates/i3tui-kernel/src       hjkl ⏎ / v │
+│ ~/projects/i3tui/crates/i3tui-kernel/src                hjkl ⏎ / v │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -246,7 +246,7 @@ Names run down the first column, then on into the next. They aren't rows: only t
 │ ▮ Cargo.lock     41.2 KB   2026-12-17 11:40  -rw-r--r--            │
 │ ▮ Cargo.toml      1.9 KB   2026-12-17 11:40  -rw-r--r--            │
 │ ▮ README.md       2.1 KB   2026-12-17 12:05  -rw-------            │
-│ LIST  ~/projects/i3tui                                hjkl ⏎ / v s │
+│ ~/projects/i3tui                                      hjkl ⏎ / v s │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -268,7 +268,7 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 │ │ │ ▌ ▮ index.md                                                   │
 │ │ │   ▮ conf.py                                                    │
 │ │   ▮ Cargo.toml                                                   │
-│ TREE  ~/projects/i3tui                                hjkl ⏎ / v ␣ │
+│ ~/projects/i3tui                                      hjkl ⏎ / v ␣ │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -284,7 +284,7 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 │ │        │  ┃        ┃  │        │  │ 1.9 KB │  │ 2.1 KB │         │
 │ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘         │
 │   crates/     docs/       examples/   Cargo.toml  README.md        │
-│ FOLDER  ~/projects/i3tui                                hjkl ⏎ / v │
+│ ~/projects/i3tui                                        hjkl ⏎ / v │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -323,13 +323,12 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 
 The same browser at four widths. The cursor stays on the same entry as you resize, and nothing is lost.
 
-Below `Md`, three things shrink so the names keep the room:
+Below `Md`, two things shrink so the names keep the room:
 
-- **The view** becomes its first letter: `N` navigator, `C` columns, `L` list, `T` tree, `F` folder.
 - **The path** is cut from the middle with `…`, keeping `~/` or `/` and as many of the last folders as fit: `~/P…/i3tui-widgets/src`.
 - **Long names** are cut before their extension, so the kind still shows: `component_….rs`. The whole name shows in the status bar when the cursor is on it.
 
-`Xs`, 36 columns: one column, the current folder, scrolled to the first of 24 entries. The view is one letter, the path is cut from the middle, long names are cut before their extension, and there's no room for keys.
+`Xs`, 36 columns: one column, the current folder, scrolled to the first of 24 entries. The path is cut from the middle, long names are cut before their extension, and there's no room for keys.
 
 ![file browser xs](../img/components/file-browser-xs.svg)
 
@@ -340,11 +339,11 @@ Below `Md`, three things shrink so the names keep the room:
 │ ▮ component_registry_and_….rs   ││
 │ ▮ event_bubbling_and_coal….rs   ││
 │ ▮ lib.rs                        ││
-│ N  ~/P…/i3tui-widgets/src  1/24  │
+│ ~/P…/i3tui-widgets/src     1/24  │
 └──────────────────────────────────┘
 ```
 
-`Sm`, 60 columns: the current folder and a preview of the selected file. The view is one letter, and a long path keeps its last folders.
+`Sm`, 60 columns: the current folder and a preview of the selected file. A long path keeps its last folders.
 
 ![file browser sm](../img/components/file-browser-sm.svg)
 
@@ -356,7 +355,7 @@ Below `Md`, three things shrink so the names keep the room:
 │ ▮ event_bubb….rs│ pub struct ButtonGroup {               │
 │ ▮ lib.rs        │     buttons: Vec<Button>,              │
 │                 │ }                                      │
-│ N  ~/Projects/GH/i3tui/crates/i3tui-widgets/src          │
+│ ~/Projects/GH/i3tui/crates/i3tui-widgets/src             │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -372,7 +371,7 @@ Below `Md`, three things shrink so the names keep the room:
 │ ▮ imux/           │ ▮ Cargo.toml      │ ▮ i3tui-widgets/    44 items                             │
 │ ▮ exfil/          │ ▮ README.md       │ ▮ i3tui-data/        9 items                             │
 │                   │                   │ ▮ i3tui-app/        12 items                             │
-│ NAVIGATOR  ~/projects/i3tui/crates                                                    hjkl ⏎ / v │
+│ ~/projects/i3tui/crates                                                               hjkl ⏎ / v │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -389,11 +388,295 @@ Below `Md`, three things shrink so the names keep the room:
 │▌▮ Projects/        │ ▮ exfil/          │▌▮ README.md       │                                                                             │
 │ ▮ Pictures/        │                   │                   │ A microkernel for terminal UIs. Everything on                               │
 │                    │                   │                   │ screen is a container.                                                      │
-│ NAVIGATOR  ~/Projects/GH/i3tui/README.md   6 items                                                                            hjkl ⏎ / v │
+│ ~/Projects/GH/i3tui/README.md   6 items                                                                                       hjkl ⏎ / v │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and one below. Columns and Folder reflow to the width. List drops the kind column below `Md` and the modified column below `Sm`. Tree is the same at every width. Folders are read off the UI thread; a slow disk shows a Placeholder, never a frozen screen.
+
+### Every view at every size
+
+The navigator's sizes are above. The other four views at the same widths:
+
+#### Columns
+
+`Xs`, 36 columns.
+
+![file browser columns xs](../img/components/file-browser-columns-xs.svg)
+
+<!-- svg: file-browser-columns-xs -->
+```text
+┌──────────────────────────────────┐
+│ ▮ bus.rs        ▮ element.rs    ┃│
+│ ▮ callback.rs   ▮ emit.rs       ┃│
+│ ▮ componen….rs  ▮ event_bu….rs  ┃│
+│ ▮ context.rs    ▮ focus.rs      ││
+│ ▮ cx.rs         ▮ height_i….rs  ││
+│ ▮ draw.rs       ▮ hooks.rs      ││
+│ ~/p…/i3tui-kernel/src  1/24      │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns.
+
+![file browser columns sm](../img/components/file-browser-columns-sm.svg)
+
+<!-- svg: file-browser-columns-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ ▮ bus.rs        ▮ element.rs    ▮ layout.rs             ┃│
+│ ▮ callback.rs   ▮ emit.rs       ▮ lib.rs                ┃│
+│ ▮ componen….rs  ▮ event_bu….rs  ▮ module.rs             ┃│
+│ ▮ context.rs    ▮ focus.rs      ▮ persist.rs            ┃│
+│ ▮ cx.rs         ▮ height_i….rs  ▮ reconcil….rs          ││
+│ ▮ draw.rs       ▮ hooks.rs      ▮ sample.rs             ││
+│ ~/projects/i3tui/crates/i3tui-kernel/src  1/24           │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns.
+
+![file browser columns md](../img/components/file-browser-columns-md.svg)
+
+<!-- svg: file-browser-columns-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▮ bus.rs           ▮ draw.rs          ▮ height_index.rs  ▮ persist.rs       ▮ shared.rs          │
+│ ▮ callback.rs      ▮ element.rs       ▮ hooks.rs         ▮ reconcile_k….rs  ▮ testing_com….rs    │
+│ ▮ component_r….rs  ▮ emit.rs          ▮ layout.rs        ▮ sample.rs        ▮ tree.rs            │
+│ ▮ context.rs       ▮ event_bubbl….rs  ▮ lib.rs           ▮ scroll.rs        ▮ virtual_list.rs    │
+│ ▮ cx.rs            ▮ focus.rs         ▮ module.rs        ▮ sender.rs                             │
+│                                                                                                  │
+│ ~/projects/i3tui/crates/i3tui-kernel/src                                              hjkl ⏎ / v │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns.
+
+![file browser columns lg](../img/components/file-browser-columns-lg.svg)
+
+<!-- svg: file-browser-columns-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▮ bus.rs           ▮ cx.rs            ▮ event_bubbl….rs  ▮ layout.rs        ▮ reconcile_k….rs  ▮ shared.rs                               │
+│ ▮ callback.rs      ▮ draw.rs          ▮ focus.rs         ▮ lib.rs           ▮ sample.rs        ▮ testing_com….rs                         │
+│ ▮ component_r….rs  ▮ element.rs       ▮ height_index.rs  ▮ module.rs        ▮ scroll.rs        ▮ tree.rs                                 │
+│ ▮ context.rs       ▮ emit.rs          ▮ hooks.rs         ▮ persist.rs       ▮ sender.rs        ▮ virtual_list.rs                         │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│ ~/projects/i3tui/crates/i3tui-kernel/src                                                                                      hjkl ⏎ / v │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### List
+
+`Xs`, 36 columns.
+
+![file browser list xs](../img/components/file-browser-list-xs.svg)
+
+<!-- svg: file-browser-list-xs -->
+```text
+┌──────────────────────────────────┐
+│   NAME ▾                     SIZE│
+│ ▮ crates/                       ┃│
+│▌▮ docs/                         ┃│
+│ ▮ examples/                     ┃│
+│ ▮ build.sh                 1.2 K││
+│ ▮ Cargo.lock              41.2 K││
+│ ~/projects/i3tui  2/9            │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns.
+
+![file browser list sm](../img/components/file-browser-list-sm.svg)
+
+<!-- svg: file-browser-list-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│   NAME ▾                       SIZE  PERMS               │
+│ ▮ crates/                         -  drwxr-xr-x         ┃│
+│▌▮ docs/                           -  drwxr-xr-x         ┃│
+│ ▮ examples/                       -  drwxr-xr-x         ┃│
+│ ▮ build.sh                   1.2 KB  -rwxr-xr-x         ││
+│ ▮ Cargo.lock                41.2 KB  -rw-r--r--         ││
+│ ~/projects/i3tui  2/9                                    │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns.
+
+![file browser list md](../img/components/file-browser-list-md.svg)
+
+<!-- svg: file-browser-list-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│   NAME ▾                       SIZE  MODIFIED            PERMS                                   │
+│ ▮ crates/                         -  2026-12-17 20:14    drwxr-xr-x                             ┃│
+│▌▮ docs/                           -  2026-12-17 21:02    drwxr-xr-x                             ┃│
+│ ▮ examples/                       -  2026-12-16 18:22    drwxr-xr-x                             ┃│
+│ ▮ build.sh                   1.2 KB  2026-12-17 09:31    -rwxr-xr-x                             ││
+│ ▮ Cargo.lock                41.2 KB  2026-12-17 11:40    -rw-r--r--                             ││
+│ ~/projects/i3tui  2/9                                                               hjkl ⏎ / v s │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns.
+
+![file browser list lg](../img/components/file-browser-list-lg.svg)
+
+<!-- svg: file-browser-list-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│   NAME ▾                   KIND          SIZE  MODIFIED            PERMS                                                                 │
+│ ▮ crates/                  dir              -  2026-12-17 20:14    drwxr-xr-x                                                           ┃│
+│▌▮ docs/                    dir              -  2026-12-17 21:02    drwxr-xr-x                                                           ┃│
+│ ▮ examples/                dir              -  2026-12-16 18:22    drwxr-xr-x                                                           ┃│
+│ ▮ build.sh                 shell       1.2 KB  2026-12-17 09:31    -rwxr-xr-x                                                           ││
+│ ▮ Cargo.lock               lock       41.2 KB  2026-12-17 11:40    -rw-r--r--                                                           ││
+│ ~/projects/i3tui  2/9                                                                                                       hjkl ⏎ / v s │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### Tree
+
+`Xs`, 36 columns.
+
+![file browser tree xs](../img/components/file-browser-tree-xs.svg)
+
+<!-- svg: file-browser-tree-xs -->
+```text
+┌──────────────────────────────────┐
+│ ▾ ▮ i3tui/                       │
+│ │ ▸ ▮ crates/                    │
+│ │ ▾ ▮ docs/                      │
+│ │ │ ▸ ▮ components/              │
+│ │ │ ▌ ▮ index.md                 │
+│ │ │   ▮ conf.py                  │
+│ ~/projects/i3tui                 │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns.
+
+![file browser tree sm](../img/components/file-browser-tree-sm.svg)
+
+<!-- svg: file-browser-tree-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ ▾ ▮ i3tui/                                               │
+│ │ ▸ ▮ crates/                                            │
+│ │ ▾ ▮ docs/                                              │
+│ │ │ ▸ ▮ components/                                      │
+│ │ │ ▌ ▮ index.md                                         │
+│ │ │   ▮ conf.py                                          │
+│ ~/projects/i3tui                                         │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns.
+
+![file browser tree md](../img/components/file-browser-tree-md.svg)
+
+<!-- svg: file-browser-tree-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▾ ▮ i3tui/                                                                                       │
+│ │ ▸ ▮ crates/                                                                                    │
+│ │ ▾ ▮ docs/                                                                                      │
+│ │ │ ▸ ▮ components/                                                                              │
+│ │ │ ▌ ▮ index.md                                                                                 │
+│ │ │   ▮ conf.py                                                                                  │
+│ ~/projects/i3tui                                                                    hjkl ⏎ / v ␣ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns.
+
+![file browser tree lg](../img/components/file-browser-tree-lg.svg)
+
+<!-- svg: file-browser-tree-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▾ ▮ i3tui/                                                                                                                               │
+│ │ ▸ ▮ crates/                                                                                                                            │
+│ │ ▾ ▮ docs/                                                                                                                              │
+│ │ │ ▸ ▮ components/                                                                                                                      │
+│ │ │ ▌ ▮ index.md                                                                                                                         │
+│ │ │   ▮ conf.py                                                                                                                          │
+│ ~/projects/i3tui                                                                                                            hjkl ⏎ / v ␣ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### Folder
+
+`Xs`, 36 columns.
+
+![file browser folder xs](../img/components/file-browser-folder-xs.svg)
+
+<!-- svg: file-browser-folder-xs -->
+```text
+┌──────────────────────────────────┐
+│ ┌────────┐  ┏━━━━━━━━┓           │
+│ │  DIR   │  ┃  DIR   ┃           │
+│ │        │  ┃        ┃           │
+│ └────────┘  ┗━━━━━━━━┛           │
+│   crates/      docs/             │
+│                                  │
+│ ~/projects/i3tui  1/9            │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns.
+
+![file browser folder sm](../img/components/file-browser-folder-sm.svg)
+
+<!-- svg: file-browser-folder-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ ┌────────┐  ┏━━━━━━━━┓  ┌────────┐  ┌────────┐           │
+│ │  DIR   │  ┃  DIR   ┃  │  DIR   │  │   SH   │           │
+│ │        │  ┃        ┃  │        │  │ 1.2 KB │           │
+│ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘           │
+│   crates/      docs/     examples/    build.sh           │
+│                                                          │
+│ ~/projects/i3tui  1/9                                    │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns.
+
+![file browser folder md](../img/components/file-browser-folder-md.svg)
+
+<!-- svg: file-browser-folder-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ┌────────┐  ┏━━━━━━━━┓  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐   │
+│ │  DIR   │  ┃  DIR   ┃  │  DIR   │  │   SH   │  │  LOCK  │  │  TOML  │  │   MD   │  │   MD   │   │
+│ │        │  ┃        ┃  │        │  │ 1.2 KB │  │ 41 KB  │  │ 1.9 KB │  │ 3.4 KB │  │ 2.1 KB │   │
+│ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘   │
+│   crates/      docs/     examples/    build.sh   Cargo.lock  Cargo.toml CHANGEL….md  README.md   │
+│                                                                                                  │
+│ ~/projects/i3tui  1/9                                                                 hjkl ⏎ / v │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns.
+
+![file browser folder lg](../img/components/file-browser-folder-lg.svg)
+
+<!-- svg: file-browser-folder-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ┌────────┐  ┏━━━━━━━━┓  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐                               │
+│ │  DIR   │  ┃  DIR   ┃  │  DIR   │  │   SH   │  │  LOCK  │  │  TOML  │  │   MD   │  │   MD   │  │  TOML  │                               │
+│ │        │  ┃        ┃  │        │  │ 1.2 KB │  │ 41 KB  │  │ 1.9 KB │  │ 3.4 KB │  │ 2.1 KB │  │  88 B  │                               │
+│ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘  └────────┘                               │
+│   crates/      docs/     examples/    build.sh   Cargo.lock  Cargo.toml CHANGEL….md  README.md  rust-….toml                              │
+│                                                                                                                                          │
+│ ~/projects/i3tui                                                                                                              hjkl ⏎ / v │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ## Keys
 
