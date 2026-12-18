@@ -315,10 +315,14 @@ fn number_text(value: f64) -> String {
 }
 
 /// `values` counted into `buckets` equal ranges from their least to their
-/// greatest: each range's label (its start) and count.
+/// greatest: each range's label (its start) and count. Values that are
+/// not finite are left out.
 #[must_use]
 pub fn histogram(values: &[f64], buckets: usize) -> Vec<(String, u64)> {
     let buckets = buckets.max(1);
+    // An infinity would stretch the ranges to nothing, a NaN fall in the
+    // first: neither is counted.
+    let values: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
     let low = values.iter().copied().fold(f64::INFINITY, f64::min);
     let high = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     if !low.is_finite() {
@@ -327,7 +331,7 @@ pub fn histogram(values: &[f64], buckets: usize) -> Vec<(String, u64)> {
     #[allow(clippy::cast_precision_loss)]
     let width = ((high - low) / buckets as f64).max(f64::MIN_POSITIVE);
     let mut counts = vec![0_u64; buckets];
-    for value in values {
+    for value in &values {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let at = (((value - low) / width) as usize).min(buckets - 1);
         counts[at] += 1;
