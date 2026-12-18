@@ -53,7 +53,7 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
-    "file-browser-command": [(" rename       rename the file under the cursor        built in     ", "chip " + TEXT, 3), ("rename-all", "bold " + TEXT, 4), ("render-docs", "bold " + TEXT, 5), ("ren", "bold " + MATCH, 4), ("ren", "bold " + MATCH, 5), ("rename the selection with a pattern", "fg " + MUTED, 4), ("run docs/build.rn on %d", "fg " + MUTED, 5), ("config", "fg " + MUTED, 4), ("rune", "fg " + MUTED, 5), (" : ", "fg " + MUTED, 6), ("ame", "fg " + MUTED, 6), ("▁", "chip " + TRON, 6), ("▁", "fg " + TRON, 6), ("Tab ⏎ Esc", "fg " + MUTED, 6)],
+    "file-browser-command": [(" rename      ", "chip " + TEXT, 3), ("rename-all", "bold " + TEXT, 4), ("render-docs", "bold " + TEXT, 5), ("ren", "bold " + MATCH, 4), ("ren", "bold " + MATCH, 5), (" : ", "fg " + MUTED, 6), ("ame", "fg " + MUTED, 6), ("▁", "chip " + TRON, 6), ("▁", "fg " + TRON, 6), ("Tab ⏎ Esc", "fg " + MUTED, 6)],
     "file-browser-find": [("SCORE  NAME                                      PERMS", "bold " + MUTED, 1), ("i3", "bold " + MATCH, 1), ("wid", "bold " + MATCH, 1), ("i3", "bold " + MATCH, 2), ("wid", "bold " + MATCH, 2), ("i3", "bold " + MATCH, 3), ("wid", "bold " + MATCH, 3), ("i3", "bold " + MATCH, 4), ("wid", "bold " + MATCH, 4), ("i3", "bold " + MATCH, 5), ("wid", "bold " + MATCH, 5), ("i3", "bold " + MATCH, 6), ("wid", "bold " + MATCH, 6), ("i3", "bold " + MATCH, 7), ("wid", "bold " + MATCH, 7), ("92.0", "fg " + MUTED, 2), ("31.5", "fg " + MUTED, 3), ("8.0", "fg " + MUTED, 4), ("0.5", "fg " + MUTED, 5), ("here", "fg " + MUTED, 6), ("here", "fg " + MUTED, 7), (" / ", "fg " + MUTED, 8), ("4 + 2", "fg " + MUTED, 8), ("_", "chip " + TRON, 8), ("_", "fg " + TRON, 8)],
     "file-browser-find-tree": [("i3", "bold " + MATCH, 1), ("wid", "bold " + MATCH, 1), ("i3", "bold " + MATCH, 2), ("wid", "bold " + MATCH, 2), ("i3", "bold " + MATCH, 3), ("wid", "bold " + MATCH, 3), ("i3", "bold " + MATCH, 4), ("wid", "bold " + MATCH, 4), ("i3", "bold " + MATCH, 5), ("wid", "bold " + MATCH, 5), ("i3", "bold " + MATCH, 6), ("wid", "bold " + MATCH, 6), ("i3", "bold " + MATCH, 7), ("wid", "bold " + MATCH, 7), ("i3", "bold " + MATCH, 8), ("wid", "bold " + MATCH, 8), ("i3", "bold " + MATCH, 9), ("wid", "bold " + MATCH, 9), ("i3", "bold " + MATCH, 10), ("wid", "bold " + MATCH, 10), ("92.0", "fg " + MUTED, 4), ("31.5", "fg " + MUTED, 6), ("8.0", "fg " + MUTED, 7), ("here", "fg " + MUTED, 8), ("0.5", "fg " + MUTED, 10), (" / ", "fg " + MUTED, 11), ("4 + 2", "fg " + MUTED, 11), ("_", "chip " + TRON, 11), ("_", "fg " + TRON, 11)],
     "file-browser-input": [(" / ", "fg " + MUTED, 6), ("_", "chip " + TRON, 6), ("_", "fg " + TRON, 6)],
@@ -100,7 +100,7 @@ BAR = "#101c24"
 FIELD = "#0b2a33"
 FIELD_HINTS = {"file-browser-command": [6], "file-browser-find": [8], "file-browser-find-tree": [11], "file-browser-input": [6], "file-browser-narrow": [5]}
 BAND_HINTS = {
-    "file-browser-command": [3, 4, 5, 6],
+    "file-browser-command": [(3, 14), (4, 14), (5, 14), 6],
     "file-browser-find": [8],
     "file-browser-find-tree": [11],
     "file-browser-input": [6],
@@ -377,9 +377,11 @@ def render(name, title, text):
 
     # Bars: a shaded band inside the box, never a line.
     for row_i in BAND_HINTS.get(name, []):
+        # A band is a row, or (row, last column) for a panel only as wide as it needs.
+        row_i, stop = row_i if isinstance(row_i, tuple) else (row_i, None)
         boxed = lines[row_i][:1] in ("│", "┃")
         end = max((len(ln) for ln in lines), default=COLS) if not boxed else COLS
-        for k in range(1 if boxed else 0, min(end, COLS)):
+        for k in range(1 if boxed else 0, min(end, COLS, stop or COLS)):
             if boxed and k > 1 and lines[row_i][k:k + 1] in ("│", "┃", ""):
                 break
             if grid[row_i][k].bg == GROUND:
