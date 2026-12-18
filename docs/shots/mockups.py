@@ -21,6 +21,8 @@ DIRS = ["components", "forms"]
 GROUND, TEXT, MUTED = "#05070a", "#d8f6ff", "#7a9aa8"
 FOCUSED, UNFOCUSED, MODE = "#39ff14", "#2f8a99", "#ff9a1f"
 SCOPE = "#7df9ff"
+# The view chip in the file browser's status bar: Tron Legacy's ice cyan.
+TRON = "#40b0bd"
 OK, DANGER, WARNING, INFO = "#3dff9a", "#ff4d5e", "#ff9a1f", "#4d9dff"
 SPARK = "#00e5ff"
 # The frame around the pane and the dark text on chips, as the shots use them.
@@ -46,12 +48,12 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
-    "file-browser": [(" NAVIGATOR ", "chip " + FOCUSED, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
-    "file-browser-columns": [(" COLUMNS ", "chip " + FOCUSED, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8), ("persist.rs", "chip " + TEXT, 4)],
-    "file-browser-list": [(" LIST ", "chip " + FOCUSED, 8), ("hjkl ⏎ / v s", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
-    "file-browser-tree": [(" TREE ", "chip " + FOCUSED, 8), ("hjkl ⏎ / v", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
-    "file-browser-folder": [(" FOLDER ", "chip " + FOCUSED, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
-    "file-browser-narrow": [(" NAVIGATOR ", "chip " + FOCUSED, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5), ("›", "fg " + MUTED, 6)],
+    "file-browser": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
+    "file-browser-columns": [(" COLUMNS ", "chip " + TRON, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8), ("persist.rs", "chip " + TEXT, 4)],
+    "file-browser-list": [(" LIST ", "chip " + TRON, 8), ("hjkl ⏎ / v s", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
+    "file-browser-tree": [(" TREE ", "chip " + TRON, 8), ("hjkl ⏎ / v", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
+    "file-browser-folder": [(" FOLDER ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
+    "file-browser-narrow": [(" NAVIGATOR ", "chip " + TRON, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5), ("›", "fg " + MUTED, 6)],
     "alert": [("┃ SAVED", "bold " + OK, 0), ("┃ ERROR", "bold " + DANGER, 1),
               ("[ Retry ]", "chip " + DANGER, 1), ("✕", "fg " + MUTED, 0), ("✕", "fg " + MUTED, 1)],
     "badge": [(" 3 ", "chip " + DANGER, None), ("passing", "fg " + OK, None),
