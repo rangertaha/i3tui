@@ -105,20 +105,20 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
-│ AAPL   Apple       188.76▼  188.78▼  188.7┌─ NVDA ───────────────┐   │
-│ MSFT   Microsoft   411.16▼  411.20▼  411.1│ b  Buy               │   │
-│ NVDA   Nvidia      120.62▲  120.63▲  120.6│ s  Sell              │   │
-│ AMZN   Amazon      179.33▼  179.35▼  179.3│ c  Chart             │   │
-│ TSLA   Tesla       237.64▼  237.66▼  237.6│ w  Watch          on │   │
-│ NFLX   Netflix     599.81▲  599.87▲  599.8│ p  Pin           off │   │
-│ IBM    IBM         186.63▲  186.65▲  186.6└──────────────────────┘   │
+│ AAPL   Apple       188.76▼  188.78▼  188.7┌─ NVDA ────────────────┐  │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.1│ b  Buy                │  │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.6│ s  Sell               │  │
+│ AMZN   Amazon      179.33▼  179.35▼  179.3│ c  Chart              │  │
+│ TSLA   Tesla       237.64▼  237.66▼  237.6│ w  Watch          on  │  │
+│ NFLX   Netflix     599.81▲  599.87▲  599.8│ p  Pin            off │  │
+│ IBM    IBM         186.63▲  186.65▲  186.6└───────────────────────┘  │
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Actions with a state
 
-An action can be on or off for each row, like watching a symbol, pinning a row to the top, or muting its alerts. The panel shows its state at the right, `on` as a green block and `off` in muted text, and running it flips it. The state is the row's, so it comes from your data and goes back to it:
+An action can be on or off for each row, like watching a symbol, pinning a row to the top, or muting its alerts. The panel shows its state at the right, `on` on a green block and `off` on a red one, and running it flips it. The words are there too, so it reads with no colour. The state is the row's, so it comes from your data and goes back to it:
 
 ```rust
 .action('w', Action::toggle("Watch")
