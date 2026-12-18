@@ -57,7 +57,13 @@ impl TreeSource for Files {
             .flatten()
             .filter_map(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                let folder = entry.file_type().ok()?.is_dir();
+                // A link is what it points at: a link to a folder opens.
+                let kind = entry.file_type().ok()?;
+                let folder = if kind.is_symlink() {
+                    fs::metadata(entry.path()).is_ok_and(|meta| meta.is_dir())
+                } else {
+                    kind.is_dir()
+                };
                 (!name.starts_with('.')).then(|| Node::new(&name, &name, folder))
             })
             .collect();
