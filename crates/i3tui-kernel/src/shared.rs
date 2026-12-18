@@ -209,6 +209,29 @@ impl Tree {
         }
     }
 
+    /// Forgets the rows of the placements at and under `id`, which is
+    /// going for good.
+    pub(crate) fn forget_row_mounts(&mut self, id: NodeId) {
+        if self.row_mounts.is_empty() {
+            return;
+        }
+        let mut stack = vec![id];
+        while let Some(at) = stack.pop() {
+            let Some(node) = self.get(at) else {
+                continue;
+            };
+            if let NodeKind::Mount(shared) = node.kind {
+                if let (Some(holder), Some(row)) = (self.holder(shared), self.row_above(at))
+                    && let Some(rows) = self.row_mounts.get_mut(&holder)
+                {
+                    rows.retain(|at| *at != row);
+                }
+                continue;
+            }
+            stack.extend(node.children.iter().copied());
+        }
+    }
+
     /// Notes `mount`'s row, if it's in one.
     pub(crate) fn note_row_mount(&mut self, mount: NodeId) {
         let Some(NodeKind::Mount(id)) = self.get(mount).map(|node| &node.kind) else {

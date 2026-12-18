@@ -78,6 +78,9 @@ impl Tree {
                 before = Some(id);
             } else {
                 self.mark_gone(id, before);
+                // Gone from its row for good, unlike a row leaving the
+                // window, so its placements there are forgotten.
+                self.forget_row_mounts(id);
                 self.remove(id);
             }
         }

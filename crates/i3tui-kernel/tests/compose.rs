@@ -811,3 +811,29 @@ fn shift_tab_retraces_tab_round_a_shared_container_next_to_a_list() {
         panic!("{violation}");
     }
 }
+
+#[test]
+fn a_placement_a_failure_took_away_doesnt_hold_tabs_place() {
+    // The boundary's fallback replaced the shared container placed in
+    // its row, so only the later row's placement counts.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let s = |name: &str, seed: u64| sample(&catalog, name).sample(seed);
+    let failing = sample(&catalog, "ErrorBoundary").wrap(
+        Fragment::new()
+            .child(s("Panicky", 93))
+            .child(s("Shared", 0))
+            .into(),
+        0,
+    );
+    let rows = Fragment::new()
+        .child(failing)
+        .child(s("Rows", 55))
+        .child(s("Shared", 0))
+        .child(s("Text", 0));
+    let mut t = compose::app(sample(&catalog, "ScrollView").wrap(rows.into(), 0), 40, 8);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
