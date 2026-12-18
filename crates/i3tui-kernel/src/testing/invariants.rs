@@ -644,6 +644,15 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     // again, Tab goes on until it has gone round twice the same way,
     // see `repeated`, and that round is judged.
     let mut first_try = true;
+    // The rows mounted at each stop. A row Tab mounts into the window may
+    // move a shared container's stop once (rows are virtual), so a round
+    // whose rows changed is tried again; a round over the same rows never
+    // is, and is held to everything.
+    let mut sets: Vec<HashSet<NodeId>> = Vec::new();
+    // The rows mounted when the first Tab went where it went, and the
+    // first focusable among them.
+    let mut first_rows = HashSet::new();
+    let mut first_want: Option<String> = None;
     for _ in 0..TAB_LIMIT {
         probe(r, Step::Key(KeyCode::Tab, Mods::NONE))?;
         let tree = &r.kernel.tree;
@@ -661,20 +670,26 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         let path = model::path(tree, focus);
         if first.is_none() {
             first = Some(path.clone());
+            first_rows = mounted_rows(tree);
+            first_want = model::focusables(tree, model::scope(r, None))
+                .first()
+                .map(|id| model::path(tree, *id));
         }
         let key = (path.clone(), model::scope(r, Some(focus)));
         if first_try && let Some(at) = keys.iter().position(|stop| *stop == key) {
             let round = stops[at..].to_vec();
-            let judged = judge(r, step, &round)
+            let shifted = !same_rows(&sets[at..], &mounted_rows(&r.kernel.tree));
+            let judged = judge(r, step, &round, true)
                 .and_then(|()| back_round(r, step, &round, 0))
                 .and_then(|()| first_stop(r, step, started, first.as_deref()));
-            if judged.is_ok() || !remounted(&r.kernel.tree, &ids) {
+            if judged.is_ok() || !(remounted(&r.kernel.tree, &ids) || shifted) {
                 return judged;
             }
             first_try = false;
             // Shift+Tab may have moved focus, the next stops start over.
             stops.clear();
             keys.clear();
+            sets.clear();
             continue;
         }
         ids.entry(path.clone()).or_insert(focus);
@@ -706,11 +721,26 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         }
         stops.push(path);
         keys.push(key);
+        sets.push(mounted_rows(&r.kernel.tree));
         if !first_try && let Some(len) = repeated(&keys) {
             let round = stops[stops.len() - len..].to_vec();
-            judge(r, step, &round)?;
-            back_round(r, step, &round, round.len() - 1)?;
-            // Rows mounted again don't move where the first Tab went.
+            // Two times round over the same rows is a round to hold to
+            // everything. Rows still coming and going as Tab goes round,
+            // a shared container's stop moves with them each time: then
+            // Tab must still reach every focusable, but its order and
+            // Shift+Tab's can't be told from one set of rows.
+            let stable = same_rows(&sets[sets.len() - 2 * len..], &sets[sets.len() - 1]);
+            judge(r, step, &round, stable)?;
+            if stable {
+                back_round(r, step, &round, round.len() - 1)?;
+            } else {
+                back_round_shifting(r, step, &round, round.len() - 1)?;
+            }
+            // Rows mounted since may have moved where the first Tab would
+            // go now, so it's held to the rows there were then.
+            if first_rows != mounted_rows(&r.kernel.tree) {
+                return first_stop_then(step, started, first.as_deref(), first_want.as_deref());
+            }
             return first_stop(r, step, started, first.as_deref());
         }
     }
@@ -719,6 +749,37 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         path: stops.last().cloned().unwrap_or_default(),
         problem: format!("no round after {TAB_LIMIT} presses"),
     })
+}
+
+/// [`first_stop`] against `want`, the first focusable among the rows
+/// mounted when the first Tab went to `first`.
+fn first_stop_then(
+    step: usize,
+    started: Option<NodeId>,
+    first: Option<&str>,
+    want: Option<&str>,
+) -> Result<(), Violation> {
+    match (started, first, want) {
+        (None, Some(first), Some(want)) if first != want => Err(Violation::TabOrder {
+            step,
+            path: want.to_owned(),
+            problem: format!("the first Tab from no focus went to {first}"),
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Whether every set in `sets` is `now`.
+fn same_rows(sets: &[HashSet<NodeId>], now: &HashSet<NodeId>) -> bool {
+    sets.iter().all(|set| set == now)
+}
+
+/// The rows of scrolling containers mounted now.
+fn mounted_rows(tree: &Tree) -> HashSet<NodeId> {
+    tree.nodes()
+        .filter(|(_, node)| node.scroll.is_some())
+        .flat_map(|(_, node)| node.children.iter().copied())
+        .collect()
 }
 
 /// Whether a stop Tab made is now gone or another node, so it was
@@ -825,11 +886,17 @@ fn click(r: &mut TestApp, step: usize, focus: NodeId, paint: &Paint) -> Result<(
 }
 
 /// The round Tab made, `round`, stops once at each and holds every
-/// focusable in the scope, in tree order.
-fn judge(r: &TestApp, step: usize, round: &[String]) -> Result<(), Violation> {
+/// focusable in the scope, in tree order. When not `stable`, the rows
+/// mounted changed at every turn round, and it only holds every
+/// focusable, see `tab_round`.
+fn judge(r: &TestApp, step: usize, round: &[String], stable: bool) -> Result<(), Violation> {
     let tree = &r.kernel.tree;
     let mut seen = HashSet::new();
-    if let Some(twice) = round.iter().find(|stop| !seen.insert(*stop)) {
+    if let Some(twice) = round
+        .iter()
+        .find(|stop| !seen.insert(*stop))
+        .filter(|_| stable)
+    {
         return Err(Violation::TabOrder {
             step,
             path: twice.clone(),
@@ -901,7 +968,7 @@ fn judge(r: &TestApp, step: usize, round: &[String]) -> Result<(), Violation> {
     // started, counting the way back from the last to the first.
     let downs = places.windows(2).filter(|pair| pair[1] < pair[0]).count()
         + usize::from(places.len() > 1 && places[0] < places[places.len() - 1]);
-    if downs > 1 {
+    if downs > 1 && stable {
         return Err(Violation::TabOrder {
             step,
             path: model::path(tree, scope),
@@ -925,6 +992,42 @@ fn back_round(r: &mut TestApp, step: usize, round: &[String], at: usize) -> Resu
                 path: want.clone(),
                 got,
             });
+        }
+    }
+    Ok(())
+}
+
+/// [`back_round`] for a round whose rows came and went as Tab went
+/// round: each Shift+Tab goes back to the stop before, unless that press
+/// itself mounted or dropped rows, which may move a shared container's
+/// stop. Then it goes on from where it landed.
+fn back_round_shifting(
+    r: &mut TestApp,
+    step: usize,
+    round: &[String],
+    at: usize,
+) -> Result<(), Violation> {
+    let len = round.len();
+    let mut at = at;
+    for _ in 0..len {
+        let rows = mounted_rows(&r.kernel.tree);
+        probe(r, Step::Key(KeyCode::BackTab, Mods::NONE))?;
+        let want = &round[(at + len - 1) % len];
+        let got = r.focused();
+        if got.as_ref() == Some(want) {
+            at = (at + len - 1) % len;
+            continue;
+        }
+        if rows == mounted_rows(&r.kernel.tree) {
+            return Err(Violation::BackTab {
+                step,
+                path: want.clone(),
+                got,
+            });
+        }
+        match round.iter().position(|stop| Some(stop) == got.as_ref()) {
+            Some(landed) => at = landed,
+            None => return Ok(()),
         }
     }
     Ok(())

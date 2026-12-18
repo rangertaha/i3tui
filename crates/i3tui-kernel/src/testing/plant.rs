@@ -141,6 +141,37 @@ mod tests {
         );
     }
 
+    #[test]
+    fn shift_tab_that_goes_forward_is_caught_in_rows_that_all_show() {
+        // Every row mounted the whole time: a round over the same rows
+        // is held to the mirror however it's scrolled.
+        let rows: Element = VirtualList::new(5, |i| button(&format!("row {i}")))
+            .focusable_rows(|_| true)
+            .into();
+        let (planted, clean) = checked(&rows, &[], Fault::BackTabForward);
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(planted, Err(Violation::BackTab { .. })),
+            "{planted:?}"
+        );
+    }
+
+    #[test]
+    fn shift_tab_that_goes_forward_is_caught_while_rows_come_and_go() {
+        // Tab mounts rows as it goes round a long list, so no round is
+        // over one set of rows; a Shift+Tab that moves no rows still has
+        // to go back.
+        let rows: Element = VirtualList::new(100, |i| button(&format!("row {i}")))
+            .focusable_rows(|_| true)
+            .into();
+        let (planted, clean) = checked(&rows, &[], Fault::BackTabForward);
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(planted, Err(Violation::BackTab { .. })),
+            "{planted:?}"
+        );
+    }
+
     /// A button over an open modal holding another.
     fn behind_a_modal(behind: Element) -> Element {
         split(
