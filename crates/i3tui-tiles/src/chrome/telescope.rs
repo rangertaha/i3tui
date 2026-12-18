@@ -324,7 +324,8 @@ fn tab_line(tabs: &[String], on: usize, area: Rect, y: u16, theme: &Theme, buf: 
             theme.plain()
         };
         let wide = crate::text::cells(crate::text::width(&label));
-        if x + wide >= area.x + area.width {
+        // A huge label must not overflow the sum.
+        if x.saturating_add(wide) >= area.x + area.width {
             break;
         }
         crate::text::put(buf, x, y, &label, usize::from(wide), style);
@@ -372,13 +373,39 @@ pub(crate) fn draw_shot(shot: &Buffer, inner: Rect, buf: &mut Buffer) {
     for dy in 0..rows.min(inner.height) {
         for dx in 0..area.width.min(inner.width) {
             if let (Some(cell), Some(into)) = (
-                shot.cell((area.x + dx, area.y + skip + dy)),
+                shot_cell(
+                    shot,
+                    (area.x + dx, area.y + skip + dy),
+                    area.x,
+                    inner.width - dx,
+                ),
                 buf.cell_mut((inner.x + dx, inner.y + dy)),
             ) {
-                *into = cell.clone();
+                *into = cell;
             }
         }
     }
+}
+
+/// `shot`'s cell at `(x, y)` as a box shows it from column `first`, with
+/// `room` columns left to its right edge (this one included). A wide
+/// glyph cut by either edge is a blank: its first half would spill over
+/// the border, its second half shows nothing of it.
+pub(crate) fn shot_cell(
+    shot: &Buffer,
+    (x, y): (u16, u16),
+    first: u16,
+    room: u16,
+) -> Option<ratatui::buffer::Cell> {
+    let wide = |cell: &ratatui::buffer::Cell| crate::text::width(cell.symbol()) > 1;
+    let cell = shot.cell((x, y))?;
+    let cut = crate::text::width(cell.symbol()) > usize::from(room)
+        || (x == first && x > shot.area.x && shot.cell((x - 1, y)).is_some_and(wide));
+    let mut cell = cell.clone();
+    if cut {
+        cell.set_symbol(" ");
+    }
+    Some(cell)
 }
 
 /// Clears `area` and draws a box with square corners (its lines the theme's) there, `title`
@@ -400,4 +427,29 @@ fn framed(title: &str, area: Rect, theme: &Theme, buf: &mut Buffer) -> Rect {
     let inner = block.inner(area);
     block.render(area, buf);
     inner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn symbol(cell: Option<ratatui::buffer::Cell>) -> String {
+        cell.map(|cell| cell.symbol().to_owned())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_wide_glyph_cut_by_the_box_s_edge_is_drawn_blank() {
+        let mut shot = Buffer::empty(Rect::new(0, 0, 6, 1));
+        shot.set_string(0, 0, "ab世界", ratatui::style::Style::default());
+        let mut buf = Buffer::empty(Rect::new(0, 0, 5, 1));
+        draw_shot(&shot, Rect::new(0, 0, 3, 1), &mut buf);
+        assert_eq!(buf[(2, 0)].symbol(), " ");
+        assert_eq!(buf[(3, 0)].symbol(), " ");
+        // Started on a glyph's second half (a component may leave
+        // something there): blank, the glyph after it whole.
+        shot[(3, 0)].set_symbol("x");
+        assert_eq!(symbol(shot_cell(&shot, (3, 0), 3, 3)), " ");
+        assert_eq!(symbol(shot_cell(&shot, (4, 0), 3, 2)), "界");
+    }
 }

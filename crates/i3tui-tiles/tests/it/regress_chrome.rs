@@ -183,3 +183,156 @@ fn hunt_bar_time_is_whole_or_gone() {
         );
     }
 }
+
+/// The cell after the last digit on the line of `screen` holding `what`:
+/// a screen line has one symbol a cell.
+fn last_digit_at(screen: &str, what: &str) -> Option<usize> {
+    let line = screen.lines().find(|line| line.contains(what))?;
+    line.chars()
+        .enumerate()
+        .filter(|(_, c)| c.is_ascii_digit())
+        .map(|(at, _)| at + 1)
+        .last()
+}
+
+/// Names were padded by characters: a wide one pushed its numbers right
+/// by a cell for each wide character.
+#[test]
+fn metrics_keeps_its_columns_under_a_wide_pane_name() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    assert!(m.command("label 日本語の表").is_ok());
+    assert!(m.command("metrics").is_ok());
+    for _ in 0..3 {
+        let _ = screen(&mut m, 160, 50);
+    }
+    let shown = screen(&mut m, 160, 50);
+    let pane = last_digit_at(&shown, "pane.日");
+    assert!(pane.is_some(), "{shown}");
+    assert_eq!(pane, last_digit_at(&shown, "frame.layout"), "{shown}");
+}
+
+/// A pane whose marks have a legend, one of them a wide glyph.
+struct Burning;
+
+impl i3tui_tiles::Component for Burning {
+    fn title(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed("Burning")
+    }
+
+    fn render(
+        &mut self,
+        _: ratatui::layout::Rect,
+        _: &mut ratatui::buffer::Buffer,
+        _: &i3tui_tiles::PaneView<'_>,
+    ) {
+    }
+
+    fn legend(&self) -> Vec<(String, String)> {
+        vec![
+            ("🔥".to_owned(), "burning item".to_owned()),
+            ("x".to_owned(), "burning other".to_owned()),
+        ]
+    }
+}
+
+/// The test host, its default pane [`Burning`]; a menu of two huge titles.
+struct Hosted;
+
+impl i3tui_tiles::Components for Hosted {
+    fn names(&self) -> Vec<String> {
+        vec!["burning".to_owned()]
+    }
+
+    fn default_name(&self) -> String {
+        "burning".to_owned()
+    }
+
+    fn title(&self, _: &str) -> Option<String> {
+        Some("Burning".to_owned())
+    }
+
+    fn create(
+        &mut self,
+        _: &str,
+        _: Option<&serde_json::Value>,
+    ) -> Option<Box<dyn i3tui_tiles::Component>> {
+        Some(Box::new(Burning))
+    }
+
+    fn menu(&self) -> Vec<(String, Vec<i3tui_tiles::MenuEntry>)> {
+        let entry = i3tui_tiles::MenuEntry {
+            label: "Detach".to_owned(),
+            key: String::new(),
+            action: ":host detach".to_owned(),
+        };
+        vec![
+            ("Z".repeat(40_000), vec![entry.clone()]),
+            ("Z".repeat(40_000), vec![entry]),
+        ]
+    }
+}
+
+fn hosted() -> i3tui_tiles::Manager {
+    let mut m = i3tui_tiles::Manager::new(crate::support::i3_config(), Box::new(Hosted));
+    press(&mut m, "$mod+Return");
+    m
+}
+
+/// Help padded a mark by characters: what a wide one means started a
+/// cell to the right of the others.
+#[test]
+fn help_lines_up_what_a_wide_mark_means() {
+    let mut m = hosted();
+    assert!(m.command("help").is_ok());
+    type_in(&mut m, "burning");
+    let shown = screen(&mut m, 100, 30);
+    let at = |what: &str| {
+        shown
+            .lines()
+            .filter(|line| line.contains("     Burning"))
+            .find_map(|line| line.find(what).map(|at| line[..at].chars().count()))
+    };
+    assert!(at("burning item").is_some(), "{shown}");
+    assert_eq!(at("burning item"), at("burning other"), "{shown}");
+}
+
+/// Huge host menu titles overflowed the bar's width summed in a u16.
+#[test]
+fn the_menu_draws_huge_host_titles() {
+    let mut m = hosted();
+    assert!(m.command("menu").is_ok());
+    let shown = screen(&mut m, 80, 24);
+    assert!(shown.contains("ZZZ"), "{shown}");
+}
+
+/// A finder with a huge tab label.
+struct HugeTab;
+
+impl i3tui_tiles::ChooserSource for HugeTab {
+    fn title(&self) -> String {
+        "Find".to_owned()
+    }
+
+    fn rows(&mut self, _: &str) -> Vec<i3tui_tiles::Choice> {
+        Vec::new()
+    }
+
+    fn tabs(&self) -> Vec<String> {
+        vec!["T".repeat(70_000), "b".to_owned()]
+    }
+
+    fn pick(&mut self, _: Vec<String>) -> i3tui_tiles::Outcome {
+        i3tui_tiles::Outcome::Handled
+    }
+}
+
+/// A tab's place past the line's end overflowed a u16.
+#[test]
+fn a_finder_draws_a_huge_tab_label() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    m.choose(Box::new(HugeTab));
+    let shown = screen(&mut m, 80, 24);
+    assert!(shown.contains("Results"), "{shown}");
+}

@@ -386,7 +386,7 @@ impl<A: App> Overlay<A> for Help {
             .iter()
             .map(|row| {
                 Row::matched(
-                    format!("{:<10} {}", row.keys, row.does),
+                    format!("{} {}", crate::text::pad(&row.keys, 10), row.does),
                     row.place.clone(),
                     self.query.text(),
                 )

@@ -1014,12 +1014,19 @@ impl<A: App> Overlay<A> for Menu {
             .iter()
             .map(|item| format!(" {} ", item.label))
             .collect();
-        let total: u16 = labels.iter().map(|label| cells(width(label))).sum();
+        // Summed wide: a host's huge titles would overflow a u16.
+        let total = cells(labels.iter().map(|label| width(label)).sum());
         // Its bar over the main bar, from its left end, where the menu's
         // name is; its drop-downs below (above, the bar at the foot).
         let (y, right) = (
             screen.bar.y,
-            (screen.bar.x + total + 1).min(screen.bar.x + screen.bar.width + 1),
+            screen.bar.x.saturating_add(total).saturating_add(1).min(
+                screen
+                    .bar
+                    .x
+                    .saturating_add(screen.bar.width)
+                    .saturating_add(1),
+            ),
         );
         let up = screen.bar.y > tiling.y;
         let room = inside.width.saturating_sub(2);

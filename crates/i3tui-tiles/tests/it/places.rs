@@ -528,3 +528,36 @@ fn an_undo_refused_for_room_never_ends_a_pane_another_view_shows() {
     m.swap_view(&mut bob);
     assert_eq!(m.tree().panes(), [pane], "still in bob's view");
 }
+
+#[test]
+fn a_wide_glyph_cut_by_a_smaller_place_s_edge_never_spills_over_its_border() {
+    let mut m = plain_manager();
+    let (_, place) = pane_and_place(&mut m);
+    ok(
+        m.command("label 世界世界世界世界世界世界世界世界世界世界"),
+        "label",
+    );
+    press(&mut m, "Return");
+    assert!(m.focus_pane(place));
+    for _ in 0..3 {
+        ok(m.command("resize grow width"), "grow");
+    }
+    let area = ratatui::layout::Rect::new(0, 0, 120, 8);
+    let mut buf = ratatui::buffer::Buffer::empty(area);
+    let _ = m.render(area, &mut buf);
+    // Each place's last column before the border to its right: the
+    // screen's edge has none.
+    for (id, at) in m.shown(area) {
+        if at.right() >= area.right() {
+            continue;
+        }
+        for y in at.top()..at.bottom() {
+            let last = &buf[(at.right() - 2, y)];
+            assert!(
+                i3tui_tiles::text::width(last.symbol()) <= 1,
+                "{id:?} at {at:?}: {:?} in its last column, row {y}",
+                last.symbol()
+            );
+        }
+    }
+}

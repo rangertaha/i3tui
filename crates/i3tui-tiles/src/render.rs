@@ -2030,10 +2030,15 @@ fn draw_panned(shot: &Buffer, inner: Rect, pan: u16, buf: &mut Buffer) -> Positi
     for dy in 0..rows.min(inner.height) {
         for dx in 0..inner.width.min(area.width.saturating_sub(pan)) {
             if let (Some(cell), Some(into)) = (
-                shot.cell((pan + dx, skip + dy)),
+                crate::chrome::telescope::shot_cell(
+                    shot,
+                    (pan + dx, skip + dy),
+                    pan,
+                    inner.width - dx,
+                ),
                 buf.cell_mut((inner.x + dx, inner.y + dy)),
             ) {
-                *into = cell.clone();
+                *into = cell;
             }
         }
     }

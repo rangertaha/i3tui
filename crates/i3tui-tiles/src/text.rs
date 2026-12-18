@@ -201,6 +201,15 @@ pub fn fit(text: &str, cells: usize) -> String {
     out
 }
 
+/// `text` with spaces after it up to `cells` cells: `format!`'s `{:<n}`
+/// counts characters, and a wide one would push what follows right.
+#[must_use]
+pub(crate) fn pad(text: &str, cells: usize) -> String {
+    let mut out = text.to_owned();
+    out.extend(std::iter::repeat_n(' ', cells.saturating_sub(width(text))));
+    out
+}
+
 /// A cell count as a screen coordinate.
 #[must_use]
 pub(crate) fn cells(count: usize) -> u16 {
