@@ -136,11 +136,11 @@ fn status_list(cx: &mut Cx, (status, selected): &(Feed<Status>, State<Option<Pat
 The tiling config, in the i3 grammar with the breakpoint forms added:
 
 ```text
-workspace 1 layout splith
+workspace 1 git
 layout tabbed below md
 bindsym $mod+a exec stage
 bindsym $mod+c exec commit
-bindsym $mod+Return focus diff
+bindsym $mod+Return focus right
 ```
 
 ## Keys
