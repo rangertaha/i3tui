@@ -240,7 +240,9 @@ rest of the line as its text (`notify`, `label`, `describe`, `startup`,
 `watch`, `cmdline`, `pane`, `pane-cmdline`, `bind`, `define`, `unbind`,
 `/`, `!`) is never cut. `command::parts(text)` cuts a line as a chain
 would, for a host to read each part as its own or i3tui's;
-`command::unquoted` takes the quotes off a quoted whole.
+`command::unquoted` takes the quotes off a quoted whole. A text
+argument in one pair of quotes loses them, `notify "done"` as `label
+"done"`, and inside them `\"` is a quote and `\\` a backslash.
 
 | text | does |
 |---|---|

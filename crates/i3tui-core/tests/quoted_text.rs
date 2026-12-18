@@ -63,3 +63,57 @@ fn a_workspace_name_in_the_config_reads_its_escapes() {
         Some(r#"say "hi""#)
     );
 }
+
+#[test]
+fn a_quoted_notice_loses_its_quotes_as_a_label_does() {
+    use i3tui_core::command::Level;
+    assert_eq!(
+        read(r#"notify "build done""#),
+        Command::Notify {
+            level: Level::Info,
+            text: "build done".to_owned()
+        }
+    );
+    assert_eq!(
+        read(r#"notify warn "say \"hi\"""#),
+        Command::Notify {
+            level: Level::Warn,
+            text: r#"say "hi""#.to_owned()
+        }
+    );
+    // Words quoted each are kept as written, as a label's are.
+    assert_eq!(
+        read(r#"notify "a" "b""#),
+        Command::Notify {
+            level: Level::Info,
+            text: r#""a" "b""#.to_owned()
+        }
+    );
+}
+
+#[test]
+fn a_notice_with_quotes_and_backslashes_reads_back_as_itself() {
+    use i3tui_core::command::Level;
+    for text in [
+        r#"say "hi""#,
+        r#""a""#,
+        r#"a";b"#,
+        r"a\",
+        r#"a\"b"#,
+        r#" "x" "#,
+        r"\\",
+        "a;b",
+        "warn",
+    ] {
+        let command = Command::Notify {
+            level: Level::Error,
+            text: text.to_owned(),
+        };
+        let shown = command.to_string();
+        assert_eq!(
+            shown.parse::<Command>().ok(),
+            Some(command.clone()),
+            "{command:?} -> {shown:?}"
+        );
+    }
+}
