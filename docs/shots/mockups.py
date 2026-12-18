@@ -51,6 +51,7 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
+    "file-browser-find": [("92.0", "fg " + MUTED, 2), ("i3", "bold " + TRON, 2), ("wid", "bold " + TRON, 2), ("31.5", "fg " + MUTED, 3), ("i3", "bold " + TRON, 3), ("wid", "bold " + TRON, 3), ("8.0", "fg " + MUTED, 4), ("i3", "bold " + TRON, 4), ("wid", "bold " + TRON, 4), ("0.5", "fg " + MUTED, 5), ("i3", "bold " + TRON, 5), ("wid", "bold " + TRON, 5), ("i3", "bold " + TRON, 7), ("wid", "bold " + TRON, 7), (" FOLDERS YOU'VE BEEN TO", "bold " + MUTED, 1), (" HERE", "bold " + MUTED, 6), (" / ", "fg " + MUTED, 8), ("4 + 1", "fg " + MUTED, 8), ("_", "chip " + TRON, 8), ("_", "fg " + TRON, 8)],
     "file-browser-input": [(" / ", "fg " + MUTED, 6), ("_", "chip " + TRON, 6), ("_", "fg " + TRON, 6)],
     "file-browser-xs": [(" N ", "chip " + TRON, 5), ("1/24", "fg " + MUTED, 5)],
     "file-browser-sm": [(" N ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
@@ -93,8 +94,9 @@ HINTS = {
 BAR = "#101c24"
 # Rows that are an input field while you type: the field ground, darker than a bar.
 FIELD = "#0b2a33"
-FIELD_HINTS = {"file-browser-input": [6], "file-browser-narrow": [5]}
+FIELD_HINTS = {"file-browser-find": [8], "file-browser-input": [6], "file-browser-narrow": [5]}
 BAND_HINTS = {
+    "file-browser-find": [8],
     "file-browser-input": [6],
     "file-browser-lg": [7],
     "file-browser-md": [6],
@@ -108,7 +110,7 @@ BAND_HINTS = {
     "file-browser-tree": [8],
     "file-browser-folder": [6],
 }
-BOX_HINTS = {"file-browser-input": [(0, UNFOCUSED)], "file-browser-lg": [(0, UNFOCUSED)], "file-browser-md": [(0, UNFOCUSED)], "file-browser-sm": [(0, UNFOCUSED)], "file-browser-xs": [(0, UNFOCUSED)], "validation": [(1, DANGER), (7, OK)],
+BOX_HINTS = {"file-browser-find": [(0, UNFOCUSED)], "file-browser-input": [(0, UNFOCUSED)], "file-browser-lg": [(0, UNFOCUSED)], "file-browser-md": [(0, UNFOCUSED)], "file-browser-sm": [(0, UNFOCUSED)], "file-browser-xs": [(0, UNFOCUSED)], "validation": [(1, DANGER), (7, OK)],
              "file-browser": [(0, UNFOCUSED)],
              "file-browser-narrow": [(0, UNFOCUSED)],
              "file-browser-columns": [(0, UNFOCUSED)],

@@ -95,6 +95,40 @@ Change them with `.kinds(Kinds::default().set("rs", Role::Rule1))`, or in the th
 
 A terminal whose font has no `●` or `▎`, such as the Linux text console or an old Windows console, gets `Square` for everything instead. With `NO_COLOR` the mark is left out and folders keep their trailing `/`.
 
+## Finding
+
+`/` finds the way zoxide does. Type a few letters and the body turns into a ranked list:
+
+- **Folders you've been to**, from anywhere, ranked by how often and how lately you went there. The words you type must show up in the path in order, and the last one must match the last folder, so `i3 wid` finds `~/Projects/GH/i3tui/crates/i3tui-widgets` but not a path where `wid` only shows up halfway. Case doesn't matter.
+- **Here**: names in the current folder that match, fuzzily.
+
+![file browser find](../img/components/file-browser-find.svg)
+
+<!-- svg: file-browser-find -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│ FOLDERS YOU'VE BEEN TO                                             │
+│▌ 92.0  ~/Projects/GH/i3tui/crates/i3tui-widgets                    │
+│  31.5  ~/Projects/GH/i3tui/docs/widgets                            │
+│   8.0  ~/Projects/GH/i3tui/target/doc/i3tui_widgets                │
+│   0.5  ~/Downloads/i3tui-widgets-demo                              │
+│ HERE                                                               │
+│        ▮ i3tui-widgets/                                            │
+│ /  i3 wid_                                                   4 + 1 │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+The matched letters are cyan and each folder's score is muted at the left. The bar counts the matches: `4 + 1`, folders and names here.
+
+| keys | do |
+|---|---|
+| `↑` `↓`, `Ctrl+p` `Ctrl+n` | the previous or next match |
+| `Tab` | complete the selected match into the box |
+| `Enter` | go there; it counts as a visit |
+| `Esc` | back to where you were |
+
+A visit adds to a folder's score, and the score counts for less as it ages: a visit in the last hour counts four times, in the last day twice, in the last week half, older a quarter. Scores that add up past 10,000 are scaled down so old folders fade out. The history is kept by the host in its data folder (the kernel does no I/O), one line a folder, and `.import_zoxide(true)` starts it from your zoxide database.
+
 ## Views
 
 | view | key | what you see | good for |
@@ -217,6 +251,8 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 | `.hidden_files(b)` | `bool` | `false` | dot files shown |
 | `.columns(n)` | `u8` | `3` | how many Miller columns the navigator shows at `Lg` and up |
 | `.view(v)` | `View` | `Navigator` | which view it opens in |
+| `.history(store)` | `impl History` | none | where visits are kept for `/`; the host gives one |
+| `.import_zoxide(b)` | `bool` | `false` | start the history from zoxide's database |
 | `.kind_mark(m)` | `KindMark` | `Shapes` | the mark before each name: `Shapes`, `Dot`, `Square`, `Bar`, `Cell`, `None` |
 | `.sort(by)` | `SortBy` | `Name` | the list's sort: `Name`, `Size`, `Modified`, `Kind` |
 
