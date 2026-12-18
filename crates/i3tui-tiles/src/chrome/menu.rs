@@ -183,9 +183,8 @@ impl Menu {
                 }
             })
             .collect();
-        let numbers: Vec<u16> = tree.workspaces().map(|(n, _)| n).collect();
-        if let Some(free) = (1..=crate::tree::Tree::WORKSPACES).find(|n| !numbers.contains(n)) {
-            list.push(run("New", Command::Workspace(WorkspaceArg::Number(free))));
+        if tree.free_workspace().is_some() {
+            list.push(run("New", Command::Workspace(WorkspaceArg::New)));
         }
         list.push(run(
             "Rename",

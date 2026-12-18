@@ -905,17 +905,13 @@ impl<A: App> Manager<A> {
             WorkspaceArg::Next | WorkspaceArg::Prev => {
                 self.tree.step_workspace(arg == WorkspaceArg::Next);
             }
-            WorkspaceArg::New => {
-                let numbers: Vec<u16> = self.tree.workspaces().map(|(n, _)| n).collect();
-                let free = (1..=crate::tree::Tree::WORKSPACES).find(|n| !numbers.contains(n));
-                match free {
-                    Some(n) => {
-                        self.tree.show_workspace(n);
-                        self.open(None);
-                    }
-                    None => self.message = Some("Every workspace is in use".to_owned()),
+            WorkspaceArg::New => match self.tree.free_workspace() {
+                Some(n) => {
+                    self.tree.show_workspace(n);
+                    self.open(None);
                 }
-            }
+                None => self.message = Some("Every workspace is in use".to_owned()),
+            },
         }
     }
 

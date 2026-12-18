@@ -626,3 +626,21 @@ fn next_and_prev_never_go_back_and_forth() {
     assert_eq!(tree.current(), 3);
     valid(&tree);
 }
+
+#[test]
+fn workspace_new_fills_the_empty_one_showing_when_the_rest_are_in_use() {
+    let mut m = crate::support::manager_with("");
+    for n in 2..=10 {
+        let _ = m.command(&format!("workspace {n}"));
+        let _ = m.command("open table");
+    }
+    let _ = m.command("workspace 1");
+    while !m.tree().tiled(1).is_empty() {
+        let _ = m.command("kill");
+    }
+    assert_eq!(m.tree().current(), 1, "the last pane on 1 closed, 1 shows");
+    let _ = m.command("workspace new");
+    assert_eq!(m.tree().current(), 1);
+    assert_eq!(m.tree().tiled(1).len(), 1, "a pane opened on 1");
+    assert_ne!(m.message(), Some("Every workspace is in use"));
+}
