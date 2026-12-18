@@ -228,8 +228,16 @@ impl Drop for Ending {
         for id in self.ids.drain(..) {
             signal_hook::low_level::unregister(id);
         }
+        if let Some(between) = BETWEEN_RUNS.get() {
+            between.store(true, Ordering::SeqCst);
+        }
     }
 }
+
+/// Set while no run watches the signals to end. signal-hook keeps its
+/// handler once its actions are let go, so without this a signal to end
+/// would do nothing after a run, not end the process.
+static BETWEEN_RUNS: std::sync::OnceLock<Arc<AtomicBool>> = std::sync::OnceLock::new();
 
 /// A flag the signals that ask a program to end set: SIGTERM, SIGINT
 /// (sent from outside: in the terminal Ctrl+C is a key), and SIGHUP where
@@ -241,6 +249,14 @@ fn ending_signals() -> Ending {
     let signals = [SIGTERM, SIGINT, signal_hook::consts::SIGHUP];
     #[cfg(not(unix))]
     let signals = [SIGTERM, SIGINT];
+    let between = BETWEEN_RUNS.get_or_init(|| {
+        let between = Arc::new(AtomicBool::new(true));
+        for signal in signals {
+            let _ = signal_hook::flag::register_conditional_default(signal, Arc::clone(&between));
+        }
+        between
+    });
+    between.store(false, Ordering::SeqCst);
     let mut ids = Vec::new();
     for signal in signals {
         // The flag already set (a signal before this one): the process
