@@ -470,29 +470,28 @@ def render(name, title, text):
     # Tiles: a shaded block per entry, its name and size, the selected one
     # inverted like a row.
     # A folder has two layers: a back sheet half a row up and one column right,
-    # and the front, whose top right corner is cut on the diagonal.
+    # and the front. Both have the top right corner cut at 45 degrees, two
+    # cells across and a row down; drawn as shapes under the text.
+    shapes = []
     for t in TILE_HINTS.get(name, []):
         r0, c0, r1, c1, sel, tag_row, tag_colour, size_row, folder = t
+        front = TEXT if sel else (FOLDER_TILE if folder else BAR)
+        for r in range(r0, r1):
+            for k in range(c0, c1):
+                cell = grid[r][k]
+                if r >= r0 + 1 and k < c1 - 1:
+                    cell.bg = GROUND if folder else front
+                    cell.fg = GROUND if sel else (MUTED if r == size_row else TEXT)
+                    cell.bold = r == tag_row and tag_colour != TEXT
+                    if r == tag_row and not sel:
+                        cell.fg = tag_colour
         if folder:
             back = SHEET_SELECTED if sel else FOLDER_SHEET
-            # Half a row of the sheet shows above the front, and a column beside it.
-            for k in range(c0 + 1, c1):
-                grid[r0][k].ch, grid[r0][k].fg, grid[r0][k].bg = "▄", back, GROUND
-            # The sheet's corner is cut on the diagonal too.
-            grid[r0][c1 - 1].ch = "⊿"
-            for r in range(r0 + 1, r1 - 1):
-                grid[r][c1 - 1].bg = back
-        for r in range(r0 + 1, r1):
-            for k in range(c0, c1 - 1):
-                cell = grid[r][k]
-                cell.bg = TEXT if sel else (FOLDER_TILE if folder else BAR)
-                cell.fg = GROUND if sel else (MUTED if r == size_row else TEXT)
-                cell.bold = r == tag_row and tag_colour != TEXT
-                if r == tag_row and not sel:
-                    cell.fg = tag_colour
-        if folder:
-            cell = grid[r0 + 1][c1 - 2]
-            cell.ch, cell.fg, cell.bg, cell.bold = "◣", TEXT if sel else FOLDER_TILE, back, False
+            xl, xr = PAD + c0 * CW, PAD + (c1 - 1) * CW
+            yt, yb = PAD + (r0 + 1) * CH, PAD + r1 * CH
+            cut = lambda x0, x1, y0, y1: [(x0, y0), (x1 - 2 * CW, y0), (x1, y0 + CH), (x1, y1), (x0, y1)]
+            shapes.append((cut(xl + CW, xr + CW, yt - CH / 2, yb - CH), back))
+            shapes.append((cut(xl, xr, yt, yb), front))
 
     # A file's kind swatch: ▮ before a name is a blank cell coloured by
     # what the name is, drawn last so a selection band keeps it.
@@ -539,6 +538,10 @@ def render(name, title, text):
                 k += 1
             out.append(rect(c, y, k - c, row[c].bg))
             c = k
+    for points, colour in shapes:
+        out.append('<polygon points="%s" fill="%s"/>' % (" ".join("%s,%s" % (fmt(x), fmt(y)) for x, y in points), colour))
+    for r, row in enumerate(grid + blank):
+        y = PAD + r * CH
         out.extend(runs(row, y))
         out.extend(strokes(row, y))
     # The status line: the mode chip, the pane's name, and its place at the right.
@@ -599,27 +602,6 @@ def runs(row, y):
     """One <text> per word of one style, split as the shots split them."""
     res, c = [], 0
     while c < COLS:
-        # A folder tile's cut corner: the cell's lower left half, as a shape.
-        if row[c].ch == "▄":
-            k = c + 1
-            while k < COLS and row[k].ch == "▄" and row[k].fg == row[c].fg:
-                k += 1
-            res.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>' % (
-                fmt(PAD + c * CW), fmt(y + CH / 2), fmt((k - c) * CW), fmt(CH / 2), row[c].fg))
-            c = k
-            continue
-        if row[c].ch == "⊿":
-            x0, x1 = PAD + c * CW, PAD + (c + 1) * CW
-            res.append('<polygon points="%s,%s %s,%s %s,%s" fill="%s"/>' % (
-                fmt(x0), fmt(y + CH / 2), fmt(x0), fmt(y + CH), fmt(x1), fmt(y + CH), row[c].fg))
-            c += 1
-            continue
-        if row[c].ch == "◣":
-            x0, x1 = PAD + c * CW, PAD + (c + 1) * CW
-            res.append('<polygon points="%s,%s %s,%s %s,%s" fill="%s"/>' % (
-                fmt(x0), fmt(y), fmt(x0), fmt(y + CH), fmt(x1), fmt(y + CH), row[c].fg))
-            c += 1
-            continue
         if row[c].ch == " " or row[c].ch in ARMS:
             c += 1
             continue
