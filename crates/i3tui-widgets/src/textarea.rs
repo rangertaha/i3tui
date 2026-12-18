@@ -705,18 +705,7 @@ impl<'a> TextAreaView<'a> {
                     self.theme.plain()
                 };
                 if row == cursor_row && col == cursor_col {
-                    // On a character with no cell of its own (a combining
-                    // mark, a control character) the cursor is on the one
-                    // it joins: a full row never wraps it, and its own
-                    // place may be past the area.
-                    let no_cell = c != '\t' && (c.is_control() || cells_of(c) == 0);
-                    let at = before
-                        .filter(|_| no_cell)
-                        .unwrap_or_else(|| Position::new(x, y));
-                    cursor = Some(Position::new(
-                        at.x.min(area.right().saturating_sub(1)),
-                        at.y,
-                    ));
+                    cursor = Some(cursor_on(c, before, Position::new(x, y), area));
                 }
                 if c.is_control() && c != '\t' {
                     // A carriage return or other control character: in a
@@ -746,6 +735,16 @@ impl<'a> TextAreaView<'a> {
         }
         cursor
     }
+}
+
+/// Where the cursor shows on `c`, drawn at `at`, `before` the cell of the
+/// character before it. On one with no cell of its own (a combining
+/// mark, a control character) it is on the one it joins: a full row
+/// never wraps it, and its own place may be past the area.
+fn cursor_on(c: char, before: Option<Position>, at: Position, area: Rect) -> Position {
+    let no_cell = c != '\t' && (c.is_control() || cells_of(c) == 0);
+    let at = before.filter(|_| no_cell).unwrap_or(at);
+    Position::new(at.x.min(area.right().saturating_sub(1)), at.y)
 }
 
 /// A text area as a part of a pane, with vim's keys.
