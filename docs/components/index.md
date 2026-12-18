@@ -33,6 +33,8 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [Tree](tree.md): nested rows, loaded as you open them
 - [File browser](file-browser.md): folders as Miller columns
 - [File viewer](file-viewer.md): one file, shown the way its kind needs
+- [Terminal](terminal.md): a shell or any program in a pane
+- [Editor](editor.md): a text file open for editing
 - [Log view](log-view.md): log lines with levels, a filter and follow mode
 - [Inspector](inspector.md): any JSON value as a tree
 - [Markdown reader](markdown.md): CommonMark, laid out for the terminal
@@ -68,6 +70,8 @@ timeline
 tree
 file-browser
 file-viewer
+terminal
+editor
 log-view
 inspector
 markdown
