@@ -877,6 +877,21 @@ fn a_popup_floats_over_a_fullscreen_pane_and_gives_the_focus_back() {
 }
 
 #[test]
+fn fullscreen_on_a_popup_over_a_fullscreen_pane_puts_the_popup_there() {
+    let mut m = manager();
+    m.start();
+    press(&mut m, "Return Return f");
+    let popup = m.open_saved_floating("table", &serde_json::Value::Null);
+    let popup = popup.unwrap_or_else(|| panic!("a popup"));
+    assert_eq!(focused(&m), popup, "the popup has the focus");
+    press(&mut m, "f");
+    assert_eq!(fullscreen(&m), Some(popup), "the focused pane, as i3 does");
+    press(&mut m, "f");
+    assert_eq!(fullscreen(&m), None, "and back");
+    assert_eq!(m.tree().check(), Ok(()));
+}
+
+#[test]
 fn a_host_command_that_takes_text_takes_the_rest_of_the_line() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");

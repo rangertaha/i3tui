@@ -914,11 +914,16 @@ impl Tree {
     }
 
     /// `fullscreen toggle`: shows the focused pane alone, or everything
-    /// again.
+    /// again. Another pane fullscreen (a popup floats over it with the
+    /// focus) gives way to the focused one, as in i3.
     pub fn fullscreen_toggle(&mut self) {
         let pane = self.focused();
         if let Some(ws) = self.ws_mut(self.current) {
-            ws.fullscreen = if ws.fullscreen.is_some() { None } else { pane };
+            ws.fullscreen = if ws.fullscreen.is_some() && ws.fullscreen == pane {
+                None
+            } else {
+                pane
+            };
         }
     }
 
