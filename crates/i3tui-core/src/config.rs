@@ -2445,32 +2445,16 @@ impl Config {
             unlead(&mut self.leader, &keys);
             return Ok(());
         }
-        let mut at = &mut self.leader;
-        for key in path {
-            let entry = at
-                .entry(*key)
-                .or_insert_with(|| Leader::Group(None, BTreeMap::new()));
-            if matches!(entry, Leader::Run(_)) {
-                *entry = Leader::Group(None, BTreeMap::new());
+        let leaf = match text.strip_prefix('+') {
+            Some(name) => Leader::Group(Some(name.to_owned()), BTreeMap::new()),
+            None => Leader::Run(text.parse().map_err(|err| format!("{err}"))?),
+        };
+        in_group(&mut self.leader, path, |at| {
+            match (at.get_mut(last), leaf) {
+                (Some(Leader::Group(label, _)), Leader::Group(name, _)) => *label = name,
+                (_, leaf) => drop(at.insert(*last, leaf)),
             }
-            let Leader::Group(_, keys) = entry else {
-                return Err("a leader key is both a command and a group".to_owned());
-            };
-            at = keys;
-        }
-        if let Some(name) = text.strip_prefix('+') {
-            let entry = at
-                .entry(*last)
-                .or_insert_with(|| Leader::Group(None, BTreeMap::new()));
-            if let Leader::Group(label, _) = entry {
-                *label = Some(name.to_owned());
-            } else {
-                *entry = Leader::Group(Some(name.to_owned()), BTreeMap::new());
-            }
-        } else {
-            let command: Command = text.parse().map_err(|err| format!("{err}"))?;
-            at.insert(*last, Leader::Run(command));
-        }
+        });
         Ok(())
     }
 
@@ -2777,6 +2761,25 @@ impl std::fmt::Display for Rgb {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
     }
+}
+
+/// Runs `set` on the leader group at `path`, making the groups on the
+/// way. A key an earlier line ran a command with becomes a group: the
+/// later line wins.
+fn in_group(
+    at: &mut BTreeMap<Key, Leader>,
+    path: &[Key],
+    set: impl FnOnce(&mut BTreeMap<Key, Leader>),
+) {
+    let Some((key, rest)) = path.split_first() else {
+        return set(at);
+    };
+    let (label, mut keys) = match at.remove(key) {
+        Some(Leader::Group(label, keys)) => (label, keys),
+        _ => (None, BTreeMap::new()),
+    };
+    in_group(&mut keys, rest, set);
+    at.insert(*key, Leader::Group(label, keys));
 }
 
 /// A leader key as written: a key, or a chord with at most Shift
