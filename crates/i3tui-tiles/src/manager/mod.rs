@@ -3956,6 +3956,22 @@ impl<A: App> Manager<A> {
                         .map(|before| (*before, branch))
                 };
                 if let Some((before, after)) = pair {
+                    // The pane's line is the line between the two only
+                    // when nothing of `before` is drawn past it: a tab
+                    // column at its right is. An exploded outline is
+                    // round the line, and leaves it the line.
+                    let edge = if across {
+                        self.drawn_span(&placement, before, true, false)
+                            .map(|(_, end)| end)
+                            == Some(area.right())
+                    } else {
+                        self.drawn_span(&placement, after, false, false)
+                            .map(|(start, _)| start)
+                            == Some(area.y)
+                    };
+                    if !edge {
+                        return false;
+                    }
                     self.mouse_held = Some(Gesture::Border {
                         before,
                         after,
@@ -3967,6 +3983,61 @@ impl<A: App> Manager<A> {
             branch = parent;
         }
         false
+    }
+
+    /// Node `node`'s cells along a row (`across`) or a column, start and
+    /// end: what is drawn for it, exploded outlines too when `outlined`.
+    /// Its panes alone fall short of a tabbed or stacked container, whose
+    /// tabs and titles are no pane's.
+    fn drawn_span(
+        &self,
+        placement: &crate::layout::Placement,
+        node: crate::tree::NodeId,
+        across: bool,
+        outlined: bool,
+    ) -> Option<(u16, u16)> {
+        let panes = self.tree.panes_under(node);
+        let under = |other: crate::tree::NodeId| {
+            other == node || self.tree.ancestors(other).contains(&node)
+        };
+        let areas: Vec<Rect> = placement
+            .panes
+            .iter()
+            .filter(|placed| !placed.floating && panes.contains(&placed.pane))
+            .map(|placed| placed.area)
+            .chain(
+                placement
+                    .tabs
+                    .iter()
+                    .filter(|tabs| under(tabs.node))
+                    .map(|tabs| tabs.area),
+            )
+            .chain(
+                placement
+                    .behind
+                    .iter()
+                    .filter(|card| under(card.node))
+                    .map(|card| card.area),
+            )
+            .chain(
+                placement
+                    .groups
+                    .iter()
+                    .filter(|(group, _)| outlined && under(*group))
+                    .map(|(_, area)| *area),
+            )
+            .collect();
+        if across {
+            Some((
+                areas.iter().map(|a| a.x).min()?,
+                areas.iter().map(|a| a.right()).max()?,
+            ))
+        } else {
+            Some((
+                areas.iter().map(|a| a.y).min()?,
+                areas.iter().map(|a| a.bottom()).max()?,
+            ))
+        }
     }
 
     /// The line held between `before` and `after` dragged to `at`: the
@@ -3984,28 +4055,7 @@ impl<A: App> Manager<A> {
             return;
         };
         let placement = crate::layout::place(&self.tree, self.tree.current(), tiling, self);
-        // Each side's cells along the axis: its panes' span.
-        let span = |node: crate::tree::NodeId| -> Option<(u16, u16)> {
-            let panes = self.tree.panes_under(node);
-            let areas: Vec<Rect> = placement
-                .panes
-                .iter()
-                .filter(|placed| !placed.floating && panes.contains(&placed.pane))
-                .map(|placed| placed.area)
-                .collect();
-            let (start, end) = if across {
-                (
-                    areas.iter().map(|a| a.x).min()?,
-                    areas.iter().map(|a| a.right()).max()?,
-                )
-            } else {
-                (
-                    areas.iter().map(|a| a.y).min()?,
-                    areas.iter().map(|a| a.bottom()).max()?,
-                )
-            };
-            Some((start, end))
-        };
+        let span = |node| self.drawn_span(&placement, node, across, true);
         let (Some((start, _)), Some((_, end))) = (span(before), span(after)) else {
             return;
         };
