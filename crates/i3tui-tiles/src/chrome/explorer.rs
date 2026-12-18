@@ -163,7 +163,10 @@ impl Explorer {
             .filter_map(Result::ok)
             .take(MOST)
             .map(|entry| {
-                let dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
+                // A link to a folder opens as one (a broken link is a file).
+                let dir = entry
+                    .file_type()
+                    .is_ok_and(|kind| kind.is_dir() || kind.is_symlink() && entry.path().is_dir());
                 (entry.path(), dir)
             })
             .collect();
@@ -277,7 +280,8 @@ impl Explorer {
                 let skipped = path
                     .file_name()
                     .is_some_and(|name| SKIPPED.contains(&name.to_string_lossy().as_ref()));
-                if *is_dir && depth < DEEP && !skipped {
+                // A link is not gone into: one back up would go round.
+                if *is_dir && depth < DEEP && !skipped && !path.is_symlink() {
                     queue.push_back((path.clone(), depth + 1));
                 }
                 all.push((self.relative(path), path.clone(), *is_dir));

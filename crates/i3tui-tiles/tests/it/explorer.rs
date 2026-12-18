@@ -137,3 +137,33 @@ fn a_step_up_from_the_end_keeps_the_last_file_in_sight() {
     let shown = screen(&mut m, 80, 24);
     assert!(shown.contains("file59.txt"), "{shown}");
 }
+
+#[test]
+fn a_link_to_a_folder_opens_as_a_folder() {
+    let Ok(dir) = tempfile::tempdir() else {
+        panic!("a folder to test in");
+    };
+    let root = dir.path().join("proj");
+    std::fs::create_dir_all(root.join("real")).unwrap_or_else(|err| panic!("{err}"));
+    std::fs::write(root.join("real/file.txt"), "").unwrap_or_else(|err| panic!("{err}"));
+    std::os::unix::fs::symlink(root.join("real"), root.join("linked"))
+        .unwrap_or_else(|err| panic!("{err}"));
+    // A link back up: the filter's search ends all the same.
+    std::os::unix::fs::symlink(&root, root.join("real/up")).unwrap_or_else(|err| panic!("{err}"));
+    let mut m = explorer(&root);
+    let shown = screen(&mut m, 80, 24);
+    assert!(shown.contains("▸ linked"), "{shown}");
+    // Folders first: linked, then real.
+    press(&mut m, "j l");
+    let shown = screen(&mut m, 80, 24);
+    assert!(
+        shown.contains("▾ linked") && shown.contains("file.txt"),
+        "{shown}"
+    );
+    press(&mut m, "Escape");
+    m.explore(root.clone());
+    press(&mut m, "slash");
+    type_in(&mut m, "file");
+    let shown = screen(&mut m, 80, 24);
+    assert!(shown.contains("real/file.txt"), "{shown}");
+}
