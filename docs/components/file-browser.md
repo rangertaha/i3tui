@@ -33,7 +33,7 @@ A file browser has three parts, top to bottom:
 - **Body**: the view, one of the five below.
 - **Bar**: one row that's the status bar or the input line.
   - As the status bar it shows the view's name, then the path. The keys for the view sit at the right as bare symbols, `hjkl ⏎ / v`, only when the browser is at least `Md` wide.
-  - Type `/` and it turns into the input line, a plain `/` where the view's name was. A name filters the body as you type; a path that starts with `~`, `/` or `./` is somewhere to go, with `Tab` to complete it and `Enter` to go. `Esc` gives the status bar back.
+  - Type `/` and it turns into an input box: the bar takes the field's darker ground, a muted `/` sits where the view's name was, and the cursor is a cyan block. A name filters the body as you type; a path that starts with `~`, `/` or `./` is somewhere to go, with `Tab` to complete it and `Enter` to go. `Esc` gives the status bar back.
 
 ![file browser narrow](../img/components/file-browser-narrow.svg)
 

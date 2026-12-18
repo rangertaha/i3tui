@@ -51,7 +51,7 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
-    "file-browser-input": [(" / ", "bold " + TEXT, 6)],
+    "file-browser-input": [(" / ", "fg " + MUTED, 6), ("_", "chip " + TRON, 6), ("_", "fg " + TRON, 6)],
     "file-browser-xs": [(" N ", "chip " + TRON, 5), ("1/24", "fg " + MUTED, 5)],
     "file-browser-sm": [(" N ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
     "file-browser-md": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
@@ -61,7 +61,7 @@ HINTS = {
     "file-browser-list": [("NAME ▾            SIZE   MODIFIED          PERMS", "bold " + MUTED, 1), (" LIST ", "chip " + TRON, 8), ("hjkl ⏎ / v s", "fg " + MUTED, 8)],
     "file-browser-tree": [(" TREE ", "chip " + TRON, 8), ("hjkl ⏎ / v", "fg " + MUTED, 8)],
     "file-browser-folder": [(" FOLDER ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
-    "file-browser-narrow": [(" / ", "bold " + TEXT, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5)],
+    "file-browser-narrow": [(" / ", "fg " + MUTED, 5), ("_", "chip " + TRON, 5), ("_", "fg " + TRON, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5)],
     "alert": [("┃ SAVED", "bold " + OK, 0), ("┃ ERROR", "bold " + DANGER, 1),
               ("[ Retry ]", "chip " + DANGER, 1), ("✕", "fg " + MUTED, 0), ("✕", "fg " + MUTED, 1)],
     "badge": [(" 3 ", "chip " + DANGER, None), ("passing", "fg " + OK, None),
@@ -91,6 +91,9 @@ HINTS = {
 # Rows shaded as bars: a band of a lighter ground across the box, in
 # place of a rule line (look.md: bars are shades, not lines).
 BAR = "#101c24"
+# Rows that are an input field while you type: the field ground, darker than a bar.
+FIELD = "#0b2a33"
+FIELD_HINTS = {"file-browser-input": [6], "file-browser-narrow": [5]}
 BAND_HINTS = {
     "file-browser-input": [6],
     "file-browser-lg": [7],
@@ -372,7 +375,7 @@ def render(name, title, text):
             if boxed and k > 1 and lines[row_i][k:k + 1] in ("│", "┃", ""):
                 break
             if grid[row_i][k].bg == GROUND:
-                grid[row_i][k].bg = BAR
+                grid[row_i][k].bg = FIELD if row_i in FIELD_HINTS.get(name, []) else BAR
 
     # A file's kind swatch: ▮ before a name is a blank cell coloured by
     # what the name is, drawn last so a selection band keeps it.
