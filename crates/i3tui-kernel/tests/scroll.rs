@@ -1104,6 +1104,33 @@ fn a_row_with_an_effect_before_its_state_keeps_it() {
     assert_eq!(EFFECTS_RUN.with(std::cell::Cell::get), 2);
 }
 
+thread_local! {
+    static CLEANED_WITH: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A row whose effect's cleanup reads its own state.
+fn reading_row(cx: &mut Cx, i: &u64) -> Element {
+    let n = cx.use_state(|| 0u32);
+    ROW_STATES.with(|r| r.borrow_mut().insert(*i, n));
+    let row = *i;
+    cx.use_effect((), move |()| {
+        move || {
+            if row == 0 {
+                CLEANED_WITH.with(|c| c.borrow_mut().push(n.get()));
+            }
+        }
+    });
+    Text::new(format!("{i}:{}", n.get())).into()
+}
+
+#[test]
+fn a_row_leaving_the_window_cleans_up_with_its_state_still_there() {
+    CLEANED_WITH.with(|c| c.borrow_mut().clear());
+    assert_eq!(out_and_back(reading_row, &[0]), "0:5");
+    // As it left the window, then as the app went.
+    assert_eq!(CLEANED_WITH.with(|c| c.borrow().clone()), [5, 5]);
+}
+
 /// A capped feed: 5 rows go on top and the 5 oldest drop off the bottom,
 /// so the length stays 100 while the prepended count grows.
 fn capped(cx: &mut Cx, _: &()) -> Element {

@@ -473,7 +473,6 @@ impl Kernel {
             }
             let (component, props) = (Rc::clone(component), Rc::clone(props));
             let path = Rc::clone(&node.path);
-            let node_renders = node.renders;
             let level = node.level;
             let why = self.tree.node_mut(id).why.take();
             // Restored values are read by view and path on a first render.
@@ -502,7 +501,9 @@ impl Kernel {
                 };
                 instr.rendered(id, span.as_ref());
                 let mut cx = Cx::new(path, self.store, id, self.now, provided, instr, level);
-                if node_renders == 0 && waiting {
+                // Not only on the first render: one that failed before
+                // its `use_persisted` leaves the value waiting for the next.
+                if waiting {
                     cx.place = self.place_of(id);
                 }
                 let rendered = guard(|| component.render(&mut cx, props.as_any()));
@@ -592,7 +593,6 @@ impl Kernel {
         if removed.is_empty() {
             return;
         }
-        self.stash_rows();
         // Removed nodes come parent first, siblings in order, so this is
         // tree order.
         let cleanups = hooks::with_store(self.store, |store| {
@@ -616,6 +616,9 @@ impl Kernel {
         for cleanup in cleanups {
             drop(guard(cleanup));
         }
+        // After the cleanups: stashing a row that left a window takes its
+        // state out of the slots its cleanups read.
+        self.stash_rows();
         let gone = hooks::with_store(self.store, |store| {
             store.ticks.retain(|(id, _), _| !removed.contains(id));
             let (effects, kept) = std::mem::take(&mut store.effects)
