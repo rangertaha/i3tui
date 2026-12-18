@@ -57,7 +57,7 @@ HINTS = {
     "file-browser-tall-columns-xs": [('persist.rs', 'chip ' + TEXT, 17), ('17/25', 'fg ' + MUTED, 27)],
     "file-browser-tall-list-xs": [('NAME ▾             PERMS', 'bold ' + MUTED, 1), ('3/10', 'fg ' + MUTED, 27)],
     "file-browser-tall-tree-xs": [('15/23', 'fg ' + MUTED, 27)],
-    "file-browser-tall-folder-xs": [("2/9", "fg " + MUTED, 27)],
+    "file-browser-tall-folder-xs": [],
     "file-browser-denied": [("NAME ▾            SIZE   MODIFIED          PERMS", "bold " + MUTED, 1), ("DENIED", "bold " + DANGER, 8)],
     "file-browser-columns-xs": [('hjkl', 'fg ' + MUTED, 7), ('1/25', 'fg ' + MUTED, 7)],
     "file-browser-columns-sm": [('persist.rs', 'chip ' + TEXT, 5), ('hjkl', 'fg ' + MUTED, 7), ('1/25', 'fg ' + MUTED, 7)],
@@ -74,7 +74,7 @@ HINTS = {
     "file-browser-folder-xs": [("2/9", "fg " + MUTED, 7)],
     "file-browser-folder-sm": [("2/9", "fg " + MUTED, 7)],
     "file-browser-folder-md": [("hjkl ⏎ / v", "fg " + MUTED, 7), ("2/9", "fg " + MUTED, 7)],
-    "file-browser-folder-lg": [("hjkl ⏎ / v", "fg " + MUTED, 7)],
+    "file-browser-folder-lg": [("hjkl ⏎ / v", "fg " + MUTED, 7), ("2/9", "fg " + MUTED, 7)],
     "file-viewer": [(" MARKDOWN ", "chip " + TRON, 8), ("jk g G ⎋", "fg " + MUTED, 8), ("# i3tui", "bold " + FOCUSED, 1)],
     "file-browser-command": [(" rename      ", "chip " + TEXT, 3), ("rename-all", "bold " + TEXT, 4), ("render-docs", "bold " + TEXT, 5), ("ren", "bold " + MATCH, 4), ("ren", "bold " + MATCH, 5), (" : ", "fg " + MUTED, 6), ("ame", "fg " + MUTED, 6), ("▁", "chip " + TRON, 6), ("▁", "fg " + TRON, 6), ("Tab ⏎ Esc", "fg " + MUTED, 6)],
     "file-browser-find": [("SCORE  NAME                                      PERMS", "bold " + MUTED, 1), ("i3", "bold " + MATCH, 1), ("wid", "bold " + MATCH, 1), ("i3", "bold " + MATCH, 2), ("wid", "bold " + MATCH, 2), ("i3", "bold " + MATCH, 3), ("wid", "bold " + MATCH, 3), ("i3", "bold " + MATCH, 4), ("wid", "bold " + MATCH, 4), ("i3", "bold " + MATCH, 5), ("wid", "bold " + MATCH, 5), ("i3", "bold " + MATCH, 6), ("wid", "bold " + MATCH, 6), ("i3", "bold " + MATCH, 7), ("wid", "bold " + MATCH, 7), ("92.0", "fg " + MUTED, 2), ("31.5", "fg " + MUTED, 3), ("8.0", "fg " + MUTED, 4), ("0.5", "fg " + MUTED, 5), ("here", "fg " + MUTED, 6), ("here", "fg " + MUTED, 7), (" / ", "fg " + MUTED, 8), ("4 + 2", "fg " + MUTED, 8), ("_", "chip " + TRON, 8), ("_", "fg " + TRON, 8)],
@@ -88,7 +88,7 @@ HINTS = {
     "file-browser-columns": [('hjkl ⏎ / v', 'fg ' + MUTED, 7), ('persist.rs', 'chip ' + TEXT, 5), ('1/25', 'fg ' + MUTED, 7)],
     "file-browser-list": [("NAME ▾            SIZE   MODIFIED          PERMS", "bold " + MUTED, 1), ("hjkl ⏎ / v s", "fg " + MUTED, 8)],
     "file-browser-tree": [("hjkl ⏎ / v", "fg " + MUTED, 8)],
-    "file-browser-folder": [("hjkl ⏎ / v", "fg " + MUTED, 7), ("2/9", "fg " + MUTED, 7)],
+    "file-browser-folder": [("hjkl ⏎ / v", "fg " + MUTED, 6), ("2/9", "fg " + MUTED, 6)],
     "file-browser-narrow": [(" / ", "fg " + MUTED, 5), ("_", "chip " + TRON, 5), ("_", "fg " + TRON, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5)],
     "alert": [("┃ SAVED", "bold " + OK, 0), ("┃ ERROR", "bold " + DANGER, 1),
               ("[ Retry ]", "chip " + DANGER, 1), ("✕", "fg " + MUTED, 0), ("✕", "fg " + MUTED, 1)],
@@ -121,16 +121,18 @@ HINTS = {
 BAR = "#101c24"
 # A folder tile: the info blue, mostly blended into the ground.
 FOLDER_TILE = "#122236"
+# The folder's back sheet, darker than the front; lighter when selected.
+FOLDER_SHEET, SHEET_SELECTED = "#0b1522", "#8fb3c4"
 # Rows that are an input field while you type: the field ground, darker than a bar.
 FIELD = "#0b2a33"
 FIELD_HINTS = {"file-browser-command": [6], "file-browser-find": [8], "file-browser-find-tree": [11], "file-browser-input": [6], "file-browser-narrow": [5]}
 TILE_HINTS = {
-    "file-browser-folder": [(1, 2, 6, 14, False, 2, INFO, 4, True), (1, 16, 6, 28, True, 2, INFO, 4, True), (1, 30, 6, 42, False, 2, INFO, 4, True), (1, 44, 6, 56, False, 2, OK, 4, False)],
-    "file-browser-folder-xs": [(1, 2, 6, 14, False, 2, INFO, 4, True), (1, 16, 6, 28, True, 2, INFO, 4, True)],
-    "file-browser-folder-sm": [(1, 2, 6, 14, False, 2, INFO, 4, True), (1, 16, 6, 28, True, 2, INFO, 4, True), (1, 30, 6, 42, False, 2, INFO, 4, True), (1, 44, 6, 56, False, 2, OK, 4, False)],
-    "file-browser-folder-md": [(1, 2, 6, 14, False, 2, INFO, 4, True), (1, 16, 6, 28, True, 2, INFO, 4, True), (1, 30, 6, 42, False, 2, INFO, 4, True), (1, 44, 6, 56, False, 2, OK, 4, False), (1, 58, 6, 70, False, 2, OK, 4, False), (1, 72, 6, 84, False, 2, OK, 4, False), (1, 86, 6, 98, False, 2, "#7df9ff", 4, False)],
-    "file-browser-folder-lg": [(1, 2, 6, 14, False, 2, INFO, 4, True), (1, 16, 6, 28, True, 2, INFO, 4, True), (1, 30, 6, 42, False, 2, INFO, 4, True), (1, 44, 6, 56, False, 2, OK, 4, False), (1, 58, 6, 70, False, 2, OK, 4, False), (1, 72, 6, 84, False, 2, OK, 4, False), (1, 86, 6, 98, False, 2, "#7df9ff", 4, False), (1, 100, 6, 112, False, 2, "#7df9ff", 4, False), (1, 114, 6, 126, False, 2, OK, 4, False)],
-    "file-browser-tall-folder-xs": [(1, 2, 6, 14, False, 2, INFO, 4, True), (1, 16, 6, 28, True, 2, INFO, 4, True), (7, 2, 12, 14, False, 8, INFO, 10, True), (7, 16, 12, 28, False, 8, OK, 10, False), (13, 2, 18, 14, False, 14, OK, 16, False), (13, 16, 18, 28, False, 14, OK, 16, False), (19, 2, 24, 14, False, 20, "#7df9ff", 22, False), (19, 16, 24, 28, False, 20, "#7df9ff", 22, False)],
+    "file-browser-folder": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (1, 34, 4, 48, False, 2, INFO, 3, True), (1, 50, 4, 64, False, 2, OK, 3, False)],
+    "file-browser-folder-xs": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True)],
+    "file-browser-folder-sm": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (1, 34, 4, 48, False, 2, INFO, 3, True)],
+    "file-browser-folder-md": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (1, 34, 4, 48, False, 2, INFO, 3, True), (1, 50, 4, 64, False, 2, OK, 3, False), (1, 66, 4, 80, False, 2, TEXT, 3, False), (1, 82, 4, 96, False, 2, TEXT, 3, False)],
+    "file-browser-folder-lg": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (1, 34, 4, 48, False, 2, INFO, 3, True), (1, 50, 4, 64, False, 2, OK, 3, False), (1, 66, 4, 80, False, 2, TEXT, 3, False), (1, 82, 4, 96, False, 2, TEXT, 3, False), (1, 98, 4, 112, False, 2, TEXT, 3, False), (1, 114, 4, 128, False, 2, TEXT, 3, False)],
+    "file-browser-tall-folder-xs": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (5, 2, 8, 16, False, 6, INFO, 7, True), (5, 18, 8, 32, False, 6, OK, 7, False), (9, 2, 12, 16, False, 10, TEXT, 11, False), (9, 18, 12, 32, False, 10, TEXT, 11, False), (13, 2, 16, 16, False, 14, TEXT, 15, False), (13, 18, 16, 32, False, 14, TEXT, 15, False), (17, 2, 20, 16, False, 18, TEXT, 19, False)],
 }
 BAND_HINTS = {
     "file-browser-tall-navigator-xs": [27, 12],
@@ -170,7 +172,7 @@ BAND_HINTS = {
     "file-browser-list": [1, 8],
     "table": [0, 5],
     "file-browser-tree": [8],
-    "file-browser-folder": [7],
+    "file-browser-folder": [6],
 }
 BOX_HINTS = {"file-browser-command": [(0, UNFOCUSED)], "file-browser-find": [(0, UNFOCUSED)], "file-browser-find-tree": [(0, UNFOCUSED)], "file-browser-input": [(0, UNFOCUSED)], "file-browser-lg": [(0, UNFOCUSED)], "file-browser-md": [(0, UNFOCUSED)], "file-browser-sm": [(0, UNFOCUSED)], "file-browser-xs": [(0, UNFOCUSED)], "validation": [(1, DANGER), (7, OK)],
              "file-browser": [(0, UNFOCUSED)],
@@ -465,21 +467,30 @@ def render(name, title, text):
             if grid[row_i][k].bg == GROUND:
                 grid[row_i][k].bg = FIELD if row_i in FIELD_HINTS.get(name, []) else BAR
 
-    # Tiles: a shaded block per entry, the selected one inverted like a row.
+    # Tiles: a shaded block per entry, its name and size, the selected one
+    # inverted like a row.
+    # A folder has two layers: a back sheet half a row up and one column right,
+    # and the front, whose top right corner is cut on the diagonal.
     for t in TILE_HINTS.get(name, []):
         r0, c0, r1, c1, sel, tag_row, tag_colour, size_row, folder = t
-        for r in range(r0, r1):
-            for k in range(c0, c1):
+        if folder:
+            back = SHEET_SELECTED if sel else FOLDER_SHEET
+            # Half a row of the sheet shows above the front, and a column beside it.
+            for k in range(c0 + 1, c1):
+                grid[r0][k].ch, grid[r0][k].fg, grid[r0][k].bg = "▄", back, GROUND
+            for r in range(r0 + 1, r1 - 1):
+                grid[r][c1 - 1].bg = back
+        for r in range(r0 + 1, r1):
+            for k in range(c0, c1 - 1):
                 cell = grid[r][k]
                 cell.bg = TEXT if sel else (FOLDER_TILE if folder else BAR)
                 cell.fg = GROUND if sel else (MUTED if r == size_row else TEXT)
-                cell.bold = r == tag_row
+                cell.bold = r == tag_row and tag_colour != TEXT
                 if r == tag_row and not sel:
                     cell.fg = tag_colour
-        # A folder's top right corner is cut on the diagonal.
         if folder:
-            cell = grid[r0][c1 - 1]
-            cell.ch, cell.fg, cell.bg, cell.bold = "◣", TEXT if sel else FOLDER_TILE, GROUND, False
+            cell = grid[r0 + 1][c1 - 2]
+            cell.ch, cell.fg, cell.bg, cell.bold = "◣", TEXT if sel else FOLDER_TILE, back, False
 
     # A file's kind swatch: ▮ before a name is a blank cell coloured by
     # what the name is, drawn last so a selection band keeps it.
@@ -587,6 +598,14 @@ def runs(row, y):
     res, c = [], 0
     while c < COLS:
         # A folder tile's cut corner: the cell's lower left half, as a shape.
+        if row[c].ch == "▄":
+            k = c + 1
+            while k < COLS and row[k].ch == "▄" and row[k].fg == row[c].fg:
+                k += 1
+            res.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>' % (
+                fmt(PAD + c * CW), fmt(y + CH / 2), fmt((k - c) * CW), fmt(CH / 2), row[c].fg))
+            c = k
+            continue
         if row[c].ch == "◣":
             x0, x1 = PAD + c * CW, PAD + (c + 1) * CW
             res.append('<polygon points="%s,%s %s,%s %s,%s" fill="%s"/>' % (
