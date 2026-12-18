@@ -106,7 +106,7 @@ In the chrome's default INPUT mode, any other key goes to the innermost componen
 
 In the chrome's [COMMAND mode](../customize/keys.md#command-mode) the chrome's keymap goes first for its bare keys (`h j k l`, `v`, `b`, `w`, `s`, `e`, `f`, the digits, and `Space` the leader), before the focused component. Any other key goes down the same list.
 
-In a Form, `Return` moves to the next field and submits on the last. So an Input's `on_submit` fires only when it's not in a Form. `Tab` and `Shift+Tab` move between fields, and the arrows belong to the field. `Esc` closes the innermost open thing.
+In a Form, `Enter` moves to the next field and submits on the last. So an Input's `on_submit` fires only when it's not in a Form. `Tab` and `Shift+Tab` move between fields, and the arrows belong to the field. `Esc` closes the innermost open thing.
 
 Mouse events go to the container under the pointer, then bubble the same way.
 

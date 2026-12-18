@@ -262,7 +262,7 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 | `Shift+g`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
 | `PageDown`, `PageUp` | a page down, up |
-| `l`, `Return` | open it, or into it |
+| `l`, `Enter` | open it, or into it |
 | `h` | close it, or up to its parent |
 | `za`, `zo`, `zc` | toggle, open, close the node you're on |
 | `zR`, `zM` | open every node, close every node |

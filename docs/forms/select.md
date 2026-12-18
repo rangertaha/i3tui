@@ -60,7 +60,7 @@ Type and the list keeps only what matches, best first, with the matched letters 
 
 It takes no variant. Validation colours its border.
 
-With `.multi(true)` each option has a check, `Return` or `Space` toggles it, and the field shows `3 chosen` where the count of matches would be. Search works the same.
+With `.multi(true)` each option has a check, `Enter` or `Space` toggles it, and the field shows `3 chosen` where the count of matches would be. Search works the same.
 
 ![select multi](../img/components/select-multi.svg)
 
@@ -76,7 +76,7 @@ Regions
   [x] ap-south-1                
 ```
 
-When nothing matches, the list says so and `Return` does nothing.
+When nothing matches, the list says so and `Enter` does nothing.
 
 ![select empty](../img/components/select-empty.svg)
 

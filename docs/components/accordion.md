@@ -273,7 +273,7 @@ Many sections on a tall, narrow screen. Closed sections cost one row each, the o
 | keys | does |
 |---|---|
 | `j`, `k` | the title below, above |
-| `Return`, `Space` | open or close it |
+| `Enter`, `Space` | open or close it |
 | `Tab` | into the open section |
 | `/`, `n`, `N` | search section titles and what's in them; the next and last match |
 | `:` | the command line, this component's commands first |

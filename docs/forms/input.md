@@ -130,7 +130,7 @@ A search Input above a Table, inside a Card, at `Sm`. The table keeps the rows t
 └──────────────────────────────────────────────────────────┘
 ```
 
-An Input beside a Button above a Check list, at `Md`. The button sits on the input's row, and `Return` in the input does the same as the button.
+An Input beside a Button above a Check list, at `Md`. The button sits on the input's row, and `Enter` in the input does the same as the button.
 
 ![input with list md](../img/components/input-with-list-md.svg)
 
@@ -155,10 +155,10 @@ An Input beside a Button above a Check list, at `Md`. The button sits on the inp
 | `Left`, `Right` | a character left, right |
 | `Ctrl+Left`, `Ctrl+Right` | a word left, right |
 | `Home`, `End` | the start, the end |
-| `BackSpace`, `Delete` | delete before, after |
+| `Backspace`, `Delete` | delete before, after |
 | `Ctrl+w` | delete the word before |
 | `Ctrl+u` | delete to the start |
-| `Return` | submit (`on_submit`), or the next field in a Form |
+| `Enter` | submit (`on_submit`), or the next field in a Form |
 
 It's a text field, so letters go into it. Vim keys don't apply here.
 
@@ -167,7 +167,7 @@ It's a text field, so letters go into it. Vim keys don't apply here.
 | callback | gets | when |
 |---|---|---|
 | `on_change` | `String` | the text changed |
-| `on_submit` | `String` | `Return`, when it's not in a Form |
+| `on_submit` | `String` | `Enter`, when it's not in a Form |
 
 ## Accessibility
 

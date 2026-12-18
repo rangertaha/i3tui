@@ -158,7 +158,7 @@ A Textarea under a row of tabs in a Card, at `Md`. The tabs switch between writi
 | keys | does |
 |---|---|
 | arrows, `Home`, `End` | move |
-| `Return` | a new line |
+| `Enter` | a new line |
 | `Ctrl+s` | submit (`on_submit`) |
 | `Esc` | normal mode, when vim is on |
 | `:` | the command line, in vim's normal mode; typed as a character otherwise |

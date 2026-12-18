@@ -154,7 +154,7 @@ Under a Navbar at `Xs`. The links are folded into `≡`, and the breadcrumb keep
 |---|---|
 | `h`, `Left` | the item before |
 | `l`, `Right` | the item after |
-| `Return` | go to it |
+| `Enter` | go to it |
 | `:` | the command line, this component's commands first |
 
 ## Events

@@ -347,7 +347,7 @@ At `Md`, under a [Breadcrumb](breadcrumb.md) with the file's path.
 | key | does |
 |---|---|
 | `j` `k` | scroll a line |
-| `PgDn` `PgUp` | scroll a page |
+| `PageDown` `PageUp` | scroll a page |
 | `g g`, `G` | top, bottom |
 | `w` | wrap on or off |
 | `Esc` | close it, when it was opened over something |
