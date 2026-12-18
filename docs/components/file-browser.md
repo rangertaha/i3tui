@@ -53,7 +53,7 @@ Narrow, with `/cra` typed: the status bar has no room for keys, and the body sho
 
 ## Kinds
 
-Every entry has a blank coloured cell before its name that says what it is, so you can tell a folder from a file, and one kind of file from another, at a glance:
+Every entry has a small coloured mark before its name that says what it is, so you can tell a folder from a file, and one kind of file from another, at a glance:
 
 | kind | colour |
 |---|---|
@@ -67,7 +67,17 @@ Every entry has a blank coloured cell before its name that says what it is, so y
 
 Names are coloured too: folders in `info`, programs (anything executable) in `ok`, the rest in `text`.
 
-Change them with `.kinds(Kinds::default().set("rs", Role::Rule1))`, or in the theme file under `[file_kinds]`. With `NO_COLOR` the cell is left out and folders keep their trailing `/`.
+Change them with `.kinds(Kinds::default().set("rs", Role::Rule1))`, or in the theme file under `[file_kinds]`. The mark is a dot by default. Pick another with `.kind_mark(KindMark::Square)`, or `file_kind_mark square` in the config:
+
+| `KindMark` | draws | works on |
+|---|---|---|
+| `Dot` (default) | `●` | any terminal with a Unicode font |
+| `Square` | `■` | everything, the Linux text console and old Windows consoles too |
+| `Bar` | `▎` | any terminal with a Unicode font |
+| `Cell` | a coloured space | everything |
+| `None` | nothing | |
+
+A terminal whose font has no `●` or `▎`, such as the Linux text console or an old Windows console, gets `Square` instead. With `NO_COLOR` the mark is left out and folders keep their trailing `/`.
 
 ## Views
 
@@ -191,6 +201,7 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 | `.hidden_files(b)` | `bool` | `false` | dot files shown |
 | `.columns(n)` | `u8` | `3` | how many Miller columns the navigator shows at `Lg` and up |
 | `.view(v)` | `View` | `Navigator` | which view it opens in |
+| `.kind_mark(m)` | `KindMark` | `Dot` | the mark before each name: `Dot`, `Square`, `Bar`, `Cell`, `None` |
 | `.sort(by)` | `SortBy` | `Name` | the list's sort: `Name`, `Size`, `Modified`, `Kind` |
 
 ## Responsive
