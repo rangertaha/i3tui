@@ -207,7 +207,7 @@ impl TextArea {
                     .position(|c| !c.is_whitespace())
                     .unwrap_or(0);
             }
-            Motion::LineEnd => self.col = self.line().len().saturating_sub(1),
+            Motion::LineEnd => self.col = self.last_col(),
             Motion::Top => self.row = 0,
             Motion::Bottom => self.row = self.lines.len() - 1,
             Motion::WordNext => self.word_next(),
