@@ -148,7 +148,7 @@ The panel is a Tron panel over the board, and the board behind it is dimmed. Lik
 
 ## Finding
 
-`/` searches the cards. Cards that don't match are hidden and the letters that matched are orange, so `lo` in `Fix login loop` shows. Columns keep their counts, `2 of 3`. `n` and `N` go to the next and last match, and `Esc` leaves the cards filtered until you clear it. `:` opens the command line with its commands first: `kanban filter @ana`, `kanban limit doing 3`, `kanban collapse done`, `kanban move T-14 doing`.
+`/` searches the cards. Cards that don't match are hidden and the letters that matched are orange, so `lo` in `Fix login loop` shows. Columns keep their counts, `2 of 3`. `n` and `N` go to the next and last match, and `Esc` clears the search and shows every card again. `:` opens the command line with its commands first: `kanban filter @ana`, `kanban limit doing 3`, `kanban collapse done`, `kanban move T-14 doing`.
 
 ## Context
 
@@ -415,6 +415,7 @@ At `Sm`, deleting a card asks first in a [Modal](modal.md) with a danger edge. T
 | `1` to `9` | the column by its place |
 | `$mod+Shift+h/j/k/l` | move the card: to the column on the left or right, up or down |
 | `Enter` | pick the card and open it |
+| `e` | edit the card |
 | `[`, `]` | in the panel: the previous or next card |
 | `c` | collapse or expand the column |
 | `a` | a new card in the column |
