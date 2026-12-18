@@ -275,7 +275,7 @@ impl<A: App> Manager<A> {
         if !self.fits() {
             self.tree = tree;
             for id in made {
-                self.panes.remove(&id);
+                self.remove_pane(id);
             }
             self.fail(Self::NO_ROOM);
             return;

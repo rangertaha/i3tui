@@ -89,6 +89,37 @@ impl<A: App> Manager<A> {
         std::mem::take(&mut self.channel_changes)
     }
 
+    /// Pane or place `id` gone from the pool ([`super::panes::Panes::remove`]):
+    /// whether that ended its pane, the host told when it did.
+    pub(crate) fn remove_pane(&mut self, id: PaneId) -> bool {
+        let of = self.panes.pane_of(id);
+        let gone = self.panes.remove(&id);
+        self.pane_ended(of, gone.as_ref())
+    }
+
+    /// Pane or place `id` closed here as `kill` closes it
+    /// ([`super::panes::Panes::close`]): whether that ended its pane, the
+    /// host told when it did.
+    pub(crate) fn close_pane_here(&mut self, id: PaneId) -> bool {
+        let of = self.panes.pane_of(id);
+        let gone = self.panes.close(&id);
+        self.pane_ended(of, gone.as_ref())
+    }
+
+    /// Pane `id` ended (`gone`, when it did): what was queued for it is
+    /// dropped, the host never told of a pane that is no more, and one
+    /// on a channel is said to have left it. Whether it ended.
+    pub(crate) fn pane_ended(&mut self, id: PaneId, gone: Option<&super::Pane<A>>) -> bool {
+        let Some(gone) = gone else {
+            return false;
+        };
+        self.channel_changes.retain(|(pane, _)| *pane != id);
+        if gone.channel.is_some() {
+            self.channel_changes.push((id, None));
+        }
+        true
+    }
+
     /// The colour of the channel pane `id` is on, if it is on one i3tui
     /// has the look of: no allocation, one look in a short list.
     #[must_use]

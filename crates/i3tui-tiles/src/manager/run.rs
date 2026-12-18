@@ -1015,7 +1015,7 @@ impl<A: App> Manager<A> {
         let into_container = self.tree.scoped_container().is_some();
         let id = self.made(&name, None)?;
         if !self.insert_or_refuse(id) {
-            self.panes.remove(&id);
+            self.remove_pane(id);
             return None;
         }
         self.say_opened(id, into_container);
@@ -1064,7 +1064,7 @@ impl<A: App> Manager<A> {
         let into_container = self.tree.scoped_container().is_some();
         let id = self.made(name, Some(saved))?;
         if !self.insert_or_refuse(id) {
-            self.panes.remove(&id);
+            self.remove_pane(id);
             return None;
         }
         // The person's own (`exec`, a note): said as `open` says it.
@@ -1122,7 +1122,7 @@ impl<A: App> Manager<A> {
             return Some(id);
         }
         self.tree = before;
-        self.panes.remove(&id);
+        self.remove_pane(id);
         self.fail(Self::NO_ROOM);
         None
     }
@@ -1159,7 +1159,7 @@ impl<A: App> Manager<A> {
             return Some(id);
         }
         self.tree = before;
-        self.panes.remove(&id);
+        self.remove_pane(id);
         self.fail(Self::NO_ROOM);
         None
     }
@@ -1247,7 +1247,7 @@ impl<A: App> Manager<A> {
         self.tree.insert_pane_toward(new, toward);
         if !self.fits() {
             self.tree = before;
-            self.panes.remove(&new);
+            self.remove_pane(new);
             self.fail(Self::NO_ROOM);
             return true;
         }
@@ -1279,7 +1279,7 @@ impl<A: App> Manager<A> {
         let into_container = self.tree.scoped_container().is_some();
         let id = self.made(component, Some(saved))?;
         if !self.insert_or_refuse(id) {
-            self.panes.remove(&id);
+            self.remove_pane(id);
             return None;
         }
         self.say_opened(id, into_container);
@@ -1419,7 +1419,7 @@ impl<A: App> Manager<A> {
             let mut closed = panes.clone();
             for pane in panes {
                 let of = self.panes.pane_of(*pane);
-                if self.panes.close(pane).is_some() && of != *pane && !closed.contains(&of) {
+                if self.close_pane_here(*pane) && of != *pane && !closed.contains(&of) {
                     closed.push(of);
                 }
             }
@@ -1564,6 +1564,15 @@ impl<A: App> Manager<A> {
             }
         }
         self.focus_as_it_was(&state.tree, closed, &spots, &now);
+        // A pane made again is back on its channel: the host was told it
+        // left when it closed.
+        for (id, stored) in &state.panes {
+            if made.contains(id)
+                && let Some(channel) = &stored.channel
+            {
+                self.channel_changes.push((*id, Some(channel.clone())));
+            }
+        }
         Ok(())
     }
 

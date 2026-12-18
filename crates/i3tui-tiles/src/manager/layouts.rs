@@ -77,7 +77,7 @@ impl<A: App> Manager<A> {
                 .any(|pane| self.panes.pane_of(place) == *pane)
                 && !shown.contains(&place)
             {
-                self.panes.remove(&place);
+                self.remove_pane(place);
             }
         }
         for pane in again.into_values() {
@@ -86,7 +86,7 @@ impl<A: App> Manager<A> {
                 .iter()
                 .any(|id| *id != pane && self.panes.pane_of(*id) == pane);
             if !placed && !by_places {
-                self.panes.remove(&pane);
+                self.remove_pane(pane);
                 continue;
             }
             if !placed {

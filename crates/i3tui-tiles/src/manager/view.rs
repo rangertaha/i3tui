@@ -375,7 +375,8 @@ impl<A: App> Manager<A> {
             self.kept.remove(&place);
             self.beside.remove(&place);
         }
-        self.panes.end(id).is_some()
+        let gone = self.panes.end(id);
+        self.pane_ended(id, gone.as_ref())
     }
 
     /// The host's word of what the other views show (`views`, every one

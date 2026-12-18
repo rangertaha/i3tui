@@ -3726,7 +3726,7 @@ impl<A: App> Manager<A> {
     /// this view does not show gone from the pool.
     fn close_one(&mut self, id: PaneId) {
         if self.kill_of(id).is_none() {
-            self.panes.remove(&id);
+            self.remove_pane(id);
         }
     }
 
@@ -4467,7 +4467,7 @@ impl<A: App> Manager<A> {
         let mut made = Vec::new();
         let Some(shape) = self.make_shape(group, &mut made) else {
             for pane in made {
-                self.panes.remove(&pane);
+                self.remove_pane(pane);
             }
             self.fail("that could not be opened");
             return;
@@ -4491,7 +4491,7 @@ impl<A: App> Manager<A> {
         if !self.fits() {
             self.tree = before;
             for pane in made {
-                self.panes.remove(&pane);
+                self.remove_pane(pane);
             }
             self.fail(Self::NO_ROOM);
             return;
@@ -4626,7 +4626,7 @@ impl<A: App> Manager<A> {
                 }
                 // Closed here as kill closes: what another view shows
                 // lives on there.
-                if self.panes.close(member).is_some() {
+                if self.close_pane_here(*member) {
                     closed.push(*member);
                 }
             }

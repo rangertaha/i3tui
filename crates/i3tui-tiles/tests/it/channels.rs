@@ -143,3 +143,20 @@ fn mod_c_opens_the_pane_s_settings_from_any_mode_and_picks_its_channel() {
     assert_eq!(m.pane_channel(pane), None);
     press(&mut m, "Escape");
 }
+
+#[test]
+fn a_closed_pane_leaves_its_channel_and_comes_back_on_it_with_undo() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    press(&mut m, "$mod+Return");
+    let b = some(m.tree().focused(), "a pane");
+    m.set_pane_channel(b, Some("red".to_owned()));
+    press(&mut m, "$mod+Shift+q");
+    assert!(!m.tree().panes().contains(&b));
+    // Never said to join: only that it left.
+    assert_eq!(m.take_channel_changes(), vec![(b, None)]);
+    let _ = m.command("undo");
+    assert!(m.tree().panes().contains(&b));
+    assert_eq!(m.pane_channel(b), Some("red"));
+    assert_eq!(m.take_channel_changes(), vec![(b, Some("red".to_owned()))]);
+}
