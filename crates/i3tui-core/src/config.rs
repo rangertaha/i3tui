@@ -241,13 +241,22 @@ impl ModeOptions {
     /// The options as written after a mode's name.
     fn parse(words: &[&str]) -> Result<Self, String> {
         let mut options = Self::default();
-        let mut words = words.iter();
+        let mut words = words.iter().peekable();
         while let Some(word) = words.next() {
             let value = words
                 .next()
                 .ok_or_else(|| format!("{word} takes a value"))?;
             match *word {
-                "--timeout" => options.timeout = Some(duration(value)?),
+                "--timeout" => {
+                    // A time may be written in parts (`1m 30s`), up to the
+                    // next option.
+                    let mut time = (*value).to_owned();
+                    while let Some(part) = words.next_if(|next| !next.starts_with("--")) {
+                        time.push(' ');
+                        time.push_str(part);
+                    }
+                    options.timeout = Some(duration(&time)?);
+                }
                 "--colour" | "--color" => {
                     options.colour = Some(value.parse::<Rgb>()?);
                 }
@@ -1079,7 +1088,7 @@ const SETTINGS: [(&str, &[&str], &str); 26] = [
     (
         "timeoutlen",
         &[],
-        "how long a key waits for the next of a sequence: milliseconds, or a time (400ms, 1s)",
+        "how long a key waits for the next of a sequence: milliseconds, or a time (400ms, 1s, 1s 500ms)",
     ),
     (
         "min_width",
@@ -2029,6 +2038,13 @@ impl Config {
                 };
                 Ok(Block::Bar)
             }
+            // i3's monitor for a workspace: a terminal has one screen, so
+            // the line reads and does nothing (never the workspace's name).
+            (Block::Top, ["workspace", n, "output", _, ..])
+                if crate::command::number_of_workspace(n).is_some() =>
+            {
+                Ok(Block::Top)
+            }
             (Block::Top, ["workspace", n, name @ ..]) if !name.is_empty() => {
                 let n = crate::command::number_of_workspace(n).ok_or_else(|| {
                     format!(
@@ -2186,8 +2202,10 @@ impl Config {
             }
             // A bare number is milliseconds, as neovim's; a unit as any
             // time is written.
-            (Block::Top, ["timeoutlen", ms]) => {
-                let bare = !ms.chars().any(char::is_alphabetic);
+            (Block::Top, ["timeoutlen", parts @ ..]) if !parts.is_empty() => {
+                // A time may be written in parts (`1s 500ms`).
+                let ms = &parts.join(" ");
+                let bare = parts.len() == 1 && !ms.chars().any(char::is_alphabetic);
                 self.timeoutlen = if bare {
                     ms.parse::<f64>()
                         .ok()

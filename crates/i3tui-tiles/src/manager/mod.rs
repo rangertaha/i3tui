@@ -3232,7 +3232,7 @@ impl<A: App> Manager<A> {
     pub fn tick(&mut self) -> (bool, Vec<Effect<A>>) {
         self.operator_idle();
         self.speculate_idle();
-        if self.sequence_timed_out() {
+        if self.sequence_timed_out() || self.pane_keys_timed_out() {
             return (true, std::mem::take(&mut self.effects));
         }
         let Some(mut overlay) = self.overlay.take() else {
@@ -4196,16 +4196,25 @@ impl<A: App> Manager<A> {
             return true;
         };
         let step = self.reader.feed(mode, chord);
+        let word = mode.word.clone();
         self.pending_since = match step {
             Step::Pending => self
                 .pending_since
                 .or_else(|| Some(std::time::Instant::now())),
             Step::Act(_) | Step::Cancelled | Step::Unbound(_) => None,
             // A key read again may be pending once more.
-            Step::Typed(_) => (!self.reader.is_idle()).then(std::time::Instant::now),
+            Step::Typed(_) | Step::TypedThen(..) => {
+                (!self.reader.is_idle()).then(std::time::Instant::now)
+            }
         };
-        let act = match step {
-            Step::Pending | Step::Cancelled => return true,
+        self.pane_step(id, step, &word, untyped);
+        true
+    }
+
+    /// Does what a key read in pane `id`'s mode (`word`) came to.
+    fn pane_step(&mut self, id: PaneId, step: Step, word: &str, untyped: bool) {
+        match step {
+            Step::Pending | Step::Cancelled => {}
             Step::Typed(text) => {
                 for c in text.chars() {
                     let act = crate::keymap::Act {
@@ -4216,7 +4225,10 @@ impl<A: App> Manager<A> {
                     };
                     self.pane_act(id, &act);
                 }
-                return true;
+            }
+            Step::TypedThen(text, then) => {
+                self.pane_step(id, Step::Typed(text), word, untyped);
+                self.pane_step(id, *then, word, untyped);
             }
             Step::Unbound(keys) => {
                 self.operator_missed(&keys);
@@ -4224,13 +4236,41 @@ impl<A: App> Manager<A> {
                 self.message = Some(if untyped {
                     format!("{keys}: no key in COMMAND · {input_key} types into the pane")
                 } else {
-                    format!("{keys}: not a key in {}", mode.word)
+                    format!("{keys}: not a key in {word}")
                 });
-                return true;
             }
-            Step::Act(act) => act,
+            Step::Act(act) => self.pane_act(id, &act),
+        }
+    }
+
+    /// Printable keys pending in a mode taking text past `timeoutlen`
+    /// are typed (or run, as the sequence they make), as vim does with a
+    /// mapping's start. Whether they were.
+    fn pane_keys_timed_out(&mut self) -> bool {
+        let waited = self.pending_since.is_some_and(|since| {
+            since.elapsed() >= std::time::Duration::from_millis(self.config.timeoutlen)
+        });
+        if !waited {
+            return false;
+        }
+        let Some(id) = self.tree.focused() else {
+            return false;
         };
-        self.pane_act(id, &act);
+        let Some(pane) = self.panes.get(&id) else {
+            return false;
+        };
+        let keymaps = pane.keymaps(&self.config);
+        let Some(mode) = keymaps.mode(&pane.mode) else {
+            return false;
+        };
+        let Some(step) = self.reader.time_out(mode) else {
+            return false;
+        };
+        let word = mode.word.clone();
+        self.pending_since = None;
+        self.pane_step(id, step, &word, false);
+        self.settle_mode(true);
+        self.after();
         true
     }
 
@@ -4888,7 +4928,7 @@ impl<A: App> Manager<A> {
         if let Some(n) = self.tree.workspace_of(id)
             && n != self.tree.current()
         {
-            self.tree.goto_workspace(n);
+            self.tree.show_workspace(n);
         }
         true
     }

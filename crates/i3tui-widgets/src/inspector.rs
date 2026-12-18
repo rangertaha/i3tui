@@ -481,6 +481,12 @@ impl<A: i3tui_tiles::App> InspectorWidget<A> {
         } else {
             self.inspector.value_text()
         };
+        // The root's path is empty: an empty copy would clear the
+        // clipboard in some terminals.
+        if text.is_empty() {
+            pane.say("nothing to copy: the root has no path");
+            return i3tui_tiles::Outcome::Handled;
+        }
         pane.say(format!("copied {}", i3tui_tiles::text::fit(&text, 40)));
         i3tui_tiles::Outcome::Copy(text)
     }

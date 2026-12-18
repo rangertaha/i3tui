@@ -415,3 +415,32 @@ fn a_first_mode_taking_text_types_gt_and_zs() {
     let shown = screen(&mut m, 40, 6);
     assert!(shown.contains("marked:gt zS"), "{shown}");
 }
+
+#[test]
+fn a_mapped_pair_s_first_key_then_esc_types_it_then_leaves_input() {
+    let mut m = manager_with("map probe.input jk kill\n");
+    press(&mut m, "$mod+Return i i j Escape");
+    let pane = focused(&m);
+    assert_eq!(
+        m.pane_mode(pane).map(|(word, ..)| word).as_deref(),
+        Some("NORMAL")
+    );
+    let shown = screen(&mut m, 60, 12);
+    assert!(shown.contains("ij"), "{shown}");
+}
+
+#[test]
+fn a_mapped_pair_s_first_key_alone_past_timeoutlen_is_typed() {
+    let mut m = manager_with("timeoutlen 0\nmap probe.input jk kill\n");
+    press(&mut m, "$mod+Return i i j");
+    let _ = m.tick();
+    let pane = focused(&m);
+    assert_eq!(
+        m.pane_mode(pane).map(|(word, ..)| word).as_deref(),
+        Some("INPUT")
+    );
+    let shown = screen(&mut m, 60, 12);
+    assert!(shown.contains("ij") && !shown.contains("j…"), "{shown}");
+    press(&mut m, "k");
+    assert!(screen(&mut m, 60, 12).contains("ijk"));
+}

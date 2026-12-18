@@ -353,6 +353,9 @@ impl<A: App> Overlay<A> for CmdLine {
                 let history = manager.command_history().to_vec();
                 self.recall
                     .step(&mut self.text, chord.key == Key::Up, &history);
+                // The line recalled is what Enter runs, not a row moved to
+                // before it.
+                self.on = 0;
                 self.wild = None;
                 return Flow::Stay;
             }
@@ -365,7 +368,6 @@ impl<A: App> Overlay<A> for CmdLine {
         }
         if chord.key == Key::Enter {
             let typed = self.text.text().trim().to_owned();
-            manager.remember_command(&typed);
             let typed = typed.as_str();
             // Read as every way of running a line reads it (the pane's,
             // the host's, i3tui's: `Manager::resolve`); a line none takes,
@@ -380,9 +382,17 @@ impl<A: App> Overlay<A> for CmdLine {
                 .then(|| manager.resolve(typed))
                 .and_then(Result::ok)
             {
+                manager.remember_command(typed);
                 return Flow::Run(command);
             }
             let row = if picked { self.on } else { 0 };
+            // The history keeps what ran: the row's line, so Up and Enter
+            // run it again (a pane's row, what was typed for it).
+            let ran = match matches.get(row) {
+                Some((item, _, _)) if matches!(item.does, Does::Run(_)) => completion(item),
+                _ => typed.to_owned(),
+            };
+            manager.remember_command(&ran);
             return match matches.get(row) {
                 Some((item, _, _)) => item.flow(),
                 None if typed.is_empty() => Flow::Close,

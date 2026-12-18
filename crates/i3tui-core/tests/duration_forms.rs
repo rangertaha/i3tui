@@ -18,3 +18,24 @@ fn garbage_with_spaces_is_still_refused() {
         assert!(parse(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn timeoutlen_reads_a_time_with_spaces_between_its_parts() {
+    let read = |line: &str| i3tui_core::config::Config::parse(line).map(|config| config.timeoutlen);
+    assert_eq!(read("timeoutlen 1s 500ms\n"), Ok(1500));
+    assert_eq!(read("timeoutlen 1 s\n"), Ok(1000));
+    assert_eq!(read("timeoutlen 250\n"), Ok(250));
+    assert!(read("timeoutlen 1 2\n").is_err());
+}
+
+#[test]
+fn a_mode_s_timeout_reads_a_time_with_spaces_between_its_parts() {
+    let Ok(config) = i3tui_core::config::Config::parse(
+        "mode \"x\" --timeout 1m 30s --colour #e0a030 {\n bindsym q mode \"default\"\n}\n",
+    ) else {
+        panic!("the mode reads");
+    };
+    let options = config.mode_options.get("x").copied().unwrap_or_default();
+    assert_eq!(options.timeout, Some(Duration::from_secs(90)));
+    assert!(options.colour.is_some());
+}

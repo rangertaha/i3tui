@@ -9,7 +9,9 @@ what the focused pane completes the line to. With nothing typed they
 come in the order of what usually follows the last command. `Tab` and
 `Shift+Tab` (and `Down` and `Up` once something is typed) put the next
 completion in the line; on an empty line `Up` and `Down` go through the
-lines run before.
+lines run before. A line that ran a completion is kept as that
+completion (`kil` then Enter keeps `kill`), and `Enter` on a line
+recalled runs it as it shows.
 
 ![the command line and its completions](../../img/shots/cmdline.svg)
 

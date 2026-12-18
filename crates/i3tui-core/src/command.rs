@@ -282,7 +282,8 @@ pub enum Command {
     MoveToWorkspace(u16),
     /// `workspace N`, `workspace back_and_forth|predicted|next|prev|new`:
     /// to workspace 1 to 10, the one shown before, the likeliest next, the
-    /// next or the one before round the numbers, or the first free one.
+    /// next or the one before round the numbers, or the first free one
+    /// (the empty one showing when the rest are in use).
     Workspace(WorkspaceArg),
     /// `rename workspace to NAME`: names the workspace showing.
     RenameWorkspace(String),

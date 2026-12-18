@@ -101,7 +101,7 @@ impl<A: App> Manager<A> {
         if let Some(first) = made.first()
             && self.tree.current() != *first
         {
-            self.tree.goto_workspace(*first);
+            self.tree.show_workspace(*first);
         }
         self.effects.push(super::Effect::Save);
         Ok(made)
