@@ -301,6 +301,190 @@ for tick in ticks():
 
 The control socket is a file only your user can open, in the app's runtime folder, and it's off until the app turns it on. A script can only reach tables the app exposed, and only through their `feed` and `events`. The lines are the same ones imux's table panes take, so a script written for imux works here unchanged.
 
+## For trading desks
+
+What a professional desk needs from a table that never stops moving.
+
+### Numbers you can trust
+
+Prices are exact decimals, never floating point, and every instrument has its own tick size and number of places, so `189.20` stays `189.20`. Number columns line up on the decimal point. A column can show a market's own notation:
+
+- **FX** with the pips bold and the big figure muted, so the digits that move stand out: `1.08` `53` `5`.
+- **Bonds** in 32nds, `99-16+` and `100-02¼`.
+- **Volumes** shortened, `846K` and `12.4M`, with the exact number in the bar on the cursor's row.
+- Negatives in brackets, `(1,140)`, and a currency or unit per column, if the desk wants them.
+
+![table numbers](../img/components/table-numbers.svg)
+
+<!-- svg: table-numbers -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ PAIR         BID      ASK SPRD BOND        BID      ASK VOLUME       │
+│ EUR/USD  1.08535  1.08542  0.7 UST 10Y  99-16+    99-17   1.2M       │
+│ GBP/USD  1.27104  1.27113  0.9 UST 2Y   100-02  100-02¼   846K       │
+│ USD/JPY  151.428  151.437  0.9 UST 30Y   96-24    96-26  12.4M       │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+```rust
+Column::price("Bid").format(Price::Fx { pips_at: 4 })
+Column::price("Bid").format(Price::ThirtySeconds)
+Column::number("Volume").format(Number::Short)
+```
+
+### Rows that hold still
+
+In a live table sorted by `Chg %`, rows would move every tick, and you can't read a row that's moving. So the sort holds: rows keep their places and are sorted again every few seconds, or when you press `S`. The bar says how long it's been, `held 3 s`. The cursor stays on its row through every sort, and a row you're pointing at or acting on never moves under you. `.resort(Resort::Every(Duration::from_secs(3)))`, `Resort::OnKey` or `Resort::Live`.
+
+### Is it live?
+
+A table always knows whether its data is current:
+
+- Every change carries a sequence number. A missed one makes the table ask the source for a snapshot, and the bar shows `RESYNC` until it lands, so a gap never leaves wrong prices on screen.
+- When a source goes quiet past `.stale_after(d)`, the bar shows `STALE` and for how long, and the rows turn muted until it speaks again. A single cell that hasn't changed for a long time can fade on its own, `Column::stale_after(d)`.
+- The bar can show the feed's delay, `12 ms`, from the source's timestamps.
+
+![table stale](../img/components/table-stale.svg)
+
+<!-- svg: table-stale -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067         │
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680         │
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288         │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
+│ Quotes  STALE 8 s  3/7  held 3 s                       hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Flashes are throttled too: a cell that ticks faster than its flash shows the newest move, never a strobe.
+
+### Groups, totals and pinning
+
+Rows group by any column, like account, desk or sector. Each group has a row of its own with subtotals and opens or closes with `Space`. A total row stays pinned at the bottom. The first columns stay pinned while you scroll sideways, and pinned rows stay at the top. Subtotals add up, average, or weight by another column, like a volume-weighted average price.
+
+![table groups](../img/components/table-groups.svg)
+
+<!-- svg: table-groups -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ SYMBOL            QTY     AVG    LAST    VALUE     P&L  P&L %        │
+│ ▾ A-12 Growth                           116461   11577   11.0        │
+│   AAPL            300  182.10  189.23    56769    2139   3.92        │
+│   NVDA            500  101.75  120.63    60315    9440  18.55        │
+│ ▸ B-07 Income                            68391   -1140   -1.6        │
+│ TOTAL                                   184852   10437    6.0        │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+```rust
+.group_by("account")
+.total("Value", Agg::Sum).total("P&L", Agg::Sum).total("P&L %", Agg::WeightedBy("Value"))
+.pin_columns(1)
+```
+
+### Rules instead of code
+
+- **Colour rules** per column: `chg < -3` turns the row `Warn`, `pl < 0` the cell `Down`.
+- **Heat**: a cell's ground shows its size, darker for small moves and brighter for big ones.
+- **Bars** in a cell show its share of the column's largest, for volume or depth.
+- **Sparklines** in a cell show a row's day.
+- **Alerts** on a row, like a price crossing 190, ring the bell and raise an alert.
+- **Filters** as expressions, `chg < -3 and vol > 1M`, saved as quick filters you switch with a key.
+
+![table heat](../img/components/table-heat.svg)
+
+<!-- svg: table-heat -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ SYMBOL     LAST  CHG % VOLUME         DAY                            │
+│ AAPL     188.77  -0.91 █████▋         ▆▅▅▄▃▃▂▂▃▂▂▁▁▂▂▁               │
+│ MSFT     411.18   0.29 ███            ▃▃▄▄▃▄▄▅▄▅▅▄▅▅▆▅               │
+│ NVDA     120.63   2.71 ████████▎      ▁▂▂▃▃▄▅▅▆▆▇▆▇▇██               │
+│ TSLA     237.65  -3.23 ██████▍        █▇▇▆▆▅▄▄▃▃▂▂▂▁▁▁               │
+│ IBM      186.64   0.67 █▍             ▄▄▄▅▄▄▅▅▅▄▅▅▅▅▆▅               │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Rules are written in the config, Rune or Rust, in the same rule language everywhere.
+
+### Trading from the keyboard, safely
+
+A table that can send orders starts safe. Its order actions only work once you arm it with `$mod+a`. `ARMED` shows on its border in the danger colour, and it disarms itself after a while with no orders, or when it loses the focus. An order over the desk's size or value limit asks again before it goes. Quantities can be edited in place, with the same validation as a form. Order rows use the colour code for their state: working in `Info`, filled in `Muted`, rejected in `Alert`.
+
+![table armed](../img/components/table-armed.svg)
+
+<!-- svg: table-armed -->
+```text
+┌──────────────────────────────────────────────────── ARMED ───────────┐
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
+│ AAPL   Apple    ┌─ Confirm a large order ──────────┐   37217         │
+│ MSFT   Microsoft│ Buy 25,000 NVDA at 120.63        │   16304         │
+│ NVDA   Nvidia   │ 3.0 M, over your 1.0 M limit     │   13824         │
+│ AMZN   Amazon   │                                  │    7067         │
+│ TSLA   Tesla    │        Cancel     Buy 25,000     │   15680         │
+│ NFLX   Netflix  └──────────────────────────────────┘   21288         │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
+│ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### Saved views
+
+A table can hold several named views, each with its own columns, sort, filters and groups, like a watchlist, a sector view or a movers view. They sit at the left of the bar while you switch, `1` to `9` or `v` move between them, and they're kept for each user.
+
+![table views](../img/components/table-views.svg)
+
+<!-- svg: table-views -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067         │
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680         │
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288         │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
+│ Watch  Tech  Movers  FX                                   1 2 3 4  v │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### An audit trail
+
+Every action, its confirmation or refusal, and the row as it was at that moment, written with a timestamp to the app's audit log with `.audit(writer)`. It's the same stream as the table's events, so nothing a person does on the desk goes unrecorded.
+
+### With the rest of the desk
+
+- **Copy** a selection and paste it straight into a spreadsheet, as tab-separated text.
+- **Type a symbol** anywhere in the table to jump to its row.
+- **Link tables in colour groups** over FDC3: picking a row in one moves the others in its group.
+
+### Colour-blind traders
+
+The colour code has a blue and orange scheme for up and down, in place of green and red. It's a theme choice, so every table and chart changes together.
+
+![table blue orange](../img/components/table-blue-orange.svg)
+
+<!-- svg: table-blue-orange -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304         │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824         │
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067         │
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680         │
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288         │
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432         │
+│ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
 ## Variants
 
 It takes no variant. Its colours are the colour code above, from the theme.
@@ -322,7 +506,15 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `Action::toggle(name)` / `Action::cycle(name, states)` |  |  | an action with an on and off state, or several states, per row |
 | `.menu(b)` / `.actions(b)` / `.bar(b)` | `bool` | `true` | leave out the menu, the actions or the bar |
 | `.headings(h)` | `Headings` | `WhenFocused` | `WhenFocused`, `Always` or `Never` |
-| `.colours(c)` | `Colours` | `GreenUp` | `GreenUp` or `RedUp` |
+| `.colours(c)` | `Colours` | `GreenUp` | `GreenUp`, `RedUp` or `BlueOrange` |
+| `.resort(r)` | `Resort` | `Every(3 s)` | when a live sort is made again: `Every(d)`, `OnKey`, `Live` |
+| `.stale_after(d)` | `Duration` | `5 s` | quiet that long and the table says `STALE` |
+| `.group_by(col)` / `.total(col, agg)` | `&str` / `Agg` | none | groups, subtotals and a pinned total row |
+| `.pin_columns(n)` | `usize` | `0` | columns that stay put when you scroll sideways |
+| `.rule(r)` | `Rule` | none | colour, heat, bars, alerts and filters by expression |
+| `.views(v)` | `Vec<View>` | one | named views to switch between |
+| `.armed(a)` | `Arming` | off when it has order actions | arming before order actions work, and the limits that ask again |
+| `.audit(w)` | `impl AsyncWrite` | none | every action and its outcome, with the row, timestamped |
 | `.heading_case(c)` | `Case` | `Upper` | `Upper`, or `AsGiven` to keep the column names as you wrote them |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `Column::number(name)` | `&str` |  | right-aligned, sorted as numbers, its min, max and mean in the menu |
@@ -440,6 +632,11 @@ A desk: the quotes have the focus, their headings and their bar; the positions b
 | `a` | the row's actions; then an action's key runs it |
 | `m` | the menu |
 | `/`, `n`, `N` | search rows, the next and last match |
+| `S` | sort again now |
+| `Space` on a group | open or close it |
+| `1` to `9`, `v` | switch views |
+| `$mod+a` | arm or disarm order actions |
+| `Ctrl+c` | copy the selection as tab-separated text |
 | `:` | the command line |
 | `Space` | choose the row, when multi |
 
