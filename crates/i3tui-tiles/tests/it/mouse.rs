@@ -798,6 +798,30 @@ mod gestures {
     }
 
     #[test]
+    fn a_click_the_program_takes_is_a_step_as_any_click_is() {
+        let (mut m, seen) = prog_manager();
+        press(&mut m, "Return Return");
+        assert_eq!(now(m.tree()), "h[1 2*]");
+        let _ = m.command("mode \"default\"");
+        assert_ne!(m.mode(), "input");
+        let _ = terminal(&mut m, 80, 24);
+        let effects = m.update(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 60,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(kinds(&seen).len(), 1, "the program's press");
+        assert_eq!(m.mode(), "input");
+        assert!(
+            effects
+                .iter()
+                .any(|effect| matches!(effect, i3tui_tiles::Effect::Save)),
+            "saved as after any other click"
+        );
+    }
+
+    #[test]
     fn a_focusing_click_hands_the_program_no_lone_release() {
         let (mut m, seen) = prog_manager();
         press(&mut m, "Return Return");
