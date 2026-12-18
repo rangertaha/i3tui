@@ -652,7 +652,7 @@ fn the_tour_goes_a_step_at_a_time_as_each_is_done() {
     for (keys, next) in [
         ("$mod+Return", 1),
         ("$mod+v", 2),
-        ("$mod+l", 3),
+        ("$mod+h", 3),
         ("$mod+2", 4),
     ] {
         press(&mut m, keys);
@@ -670,6 +670,19 @@ fn the_tour_goes_a_step_at_a_time_as_each_is_done() {
     assert_eq!(m.tour(), None, "done");
     let done = line(&mut m);
     assert!(done.contains("tour done"), "{done}");
+}
+
+#[test]
+fn a_step_that_did_nothing_leaves_the_tour_where_it_is() {
+    let mut m = manager();
+    assert!(m.command("tour").is_ok());
+    press(&mut m, "$mod+Return $mod+v");
+    assert_eq!(m.tour(), Some(2));
+    press(&mut m, "$mod+k");
+    assert_eq!(m.message(), Some("No pane up"));
+    assert_eq!(m.tour(), Some(2), "no pane up: the focus did not move");
+    press(&mut m, "$mod+Return $mod+k");
+    assert_eq!(m.tour(), Some(3), "it moved");
 }
 
 /// The height a `rows` pane was handed, as it wrote it.

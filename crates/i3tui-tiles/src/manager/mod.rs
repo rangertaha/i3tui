@@ -646,6 +646,9 @@ pub struct Manager<A: App = NoApp> {
     /// command being run: what it holds passed its own checks, and the
     /// nesting gate has nothing of the session before to put back.
     replaced: bool,
+    /// The command being run came to nothing (no pane that way, at the
+    /// edge already): said, but no failure, so the tour does not step.
+    came_to_nothing: bool,
     /// The action the model is to count for the step being taken: the
     /// first one named wins.
     action: Option<&'static str>,
@@ -890,6 +893,7 @@ impl<A: App> Manager<A> {
             lifted: None,
             jumps: Jumps::default(),
             replaced: false,
+            came_to_nothing: false,
             shows: Shows::default(),
             statusbars,
             focus_bar: None,
@@ -5354,6 +5358,15 @@ impl<A: App> Manager<A> {
         // open, drawn nowhere, taking keys for a pane that is not there.
         if let Some(pane) = self.overlay.as_ref().and_then(|open| open.pane())
             && (!self.panes.contains_key(&pane) || !self.shows(pane))
+            && let Some(mut open) = self.overlay.take()
+        {
+            open.closed(self);
+        }
+        // One that acts on a pane but is drawn over everything (settings,
+        // the explorer) goes only when the pane is gone: never left acting
+        // on nothing.
+        if let Some(pane) = self.overlay.as_ref().and_then(|open| open.closes_with())
+            && !self.panes.contains_key(&pane)
             && let Some(mut open) = self.overlay.take()
         {
             open.closed(self);

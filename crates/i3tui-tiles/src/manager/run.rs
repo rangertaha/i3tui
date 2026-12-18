@@ -130,6 +130,8 @@ impl<A: App> Manager<A> {
         }
         self.running = self.running.saturating_add(1);
         let outer = std::mem::take(&mut self.replaced);
+        let outer_nothing = std::mem::take(&mut self.came_to_nothing);
+        let failed_before = self.failure.take();
         let (before, nesting) = (Before::of(self), self.tree.nesting());
         self.run_command(command);
         self.running = self.running.saturating_sub(1);
@@ -154,6 +156,16 @@ impl<A: App> Manager<A> {
                 crate::tree::MAX_NESTING
             ));
         }
+        // The tour steps once the command has run, and only when it did
+        // something: a focus with no pane that way is not the step done.
+        let nothing = std::mem::replace(&mut self.came_to_nothing, outer_nothing);
+        let failed = self.failure.is_some();
+        if !failed {
+            self.failure = failed_before;
+        }
+        if !failed && !nothing {
+            self.tour_step(command);
+        }
     }
 
     /// `resize …` and `resize even`, both through the gate every resize
@@ -174,7 +186,6 @@ impl<A: App> Manager<A> {
         if self.action.is_none() {
             self.action = Some(command.action());
         }
-        self.tour_step(command);
         self.count(command);
         let note = match command {
             Command::Focus(arg) => self.focus(*arg),
@@ -269,6 +280,7 @@ impl<A: App> Manager<A> {
             if note.refused() {
                 self.fail(said);
             } else {
+                self.came_to_nothing |= did_nothing(&note);
                 self.message = Some(said);
             }
         }
@@ -1714,5 +1726,52 @@ const fn opposite(dir: crate::tree::Direction) -> crate::tree::Direction {
         Direction::Right => Direction::Left,
         Direction::Up => Direction::Down,
         Direction::Down => Direction::Up,
+    }
+}
+
+/// Whether `note` says the command changed nothing (no pane that way,
+/// at the edge already, nothing to fold).
+const fn did_nothing(note: &Note) -> bool {
+    match note {
+        Note::FloatingHasFocus
+        | Note::FullscreenHasFocus
+        | Note::NoPane(_)
+        | Note::NoNode
+        | Note::TopOfTree
+        | Note::RootDoesNotMove
+        | Note::PaneLocked
+        | Note::InLockedGroup
+        | Note::AtEdge(_)
+        | Note::CannotSend
+        | Note::AlreadyOn(_)
+        | Note::FloatingNoLayout
+        | Note::NothingToResize
+        | Note::NoTiled
+        | Note::NoFloating
+        | Note::NothingToFold
+        | Note::AlreadyFolded
+        | Note::NotFolded => true,
+        Note::ScopeContainer(_)
+        | Note::ScopePane(_)
+        | Note::Swapped(..)
+        | Note::MovedInto(..)
+        | Note::MovedOut(..)
+        | Note::Wrapped(..)
+        | Note::Sent(..)
+        | Note::FloatAt(..)
+        | Note::FloatSize(..)
+        | Note::LayoutSet(..)
+        | Note::Resized(..)
+        | Note::Even
+        | Note::Split(..)
+        | Note::Tiled
+        | Note::Floated
+        | Note::FocusTiling
+        | Note::FocusFloating
+        | Note::Folded(_)
+        | Note::Unfolded(_)
+        | Note::FoldedAll(_)
+        | Note::UnfoldedAll(_)
+        | Note::Killed(..) => false,
     }
 }
