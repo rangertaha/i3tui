@@ -1378,3 +1378,35 @@ fn tab_into_a_scroll_in_a_scroll_shows_the_row_after_a_failed_draw_shrinks_anoth
         panic!("{violation}");
     }
 }
+
+#[test]
+fn check_lets_a_scroll_a_narrow_width_let_go_come_back_at_its_top() {
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let rows = Fragment::new()
+        .child(sample(&catalog, "Rows").sample(3))
+        .child(sample(&catalog, "BigList").sample(0))
+        .into();
+    let scroll = sample(&catalog, "ScrollView").wrap(rows, 0);
+    let inner = Fragment::new()
+        .child(Text::new("a"))
+        .child(Text::new("b"))
+        .child(Text::new("c"))
+        .child(scroll)
+        .into();
+    let mut t = compose::app(sample(&catalog, "Responsive").wrap(inner, 0), 100, 20);
+    // The big list, under 15 rows in a column of its own, scrolled down.
+    for _ in 0..2 {
+        t.apply(Step::Wheel {
+            x: 80,
+            y: 17,
+            down: true,
+        });
+    }
+    assert!(t.screen().contains("line 6"), "{}", t.screen());
+    // At 60 the four share the height and the scroll's window ends
+    // before the big list, which mounts again at its top.
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}

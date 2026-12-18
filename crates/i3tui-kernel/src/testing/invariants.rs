@@ -493,9 +493,17 @@ fn crossing(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     let (width, height) = (r.buf.area.width, r.buf.area.height);
     let other = if width < 100 { 140 } else { 60 };
     let (screen, focus) = (r.screen(), r.focused());
+    let moved = moved_scrolls(&r.kernel.tree);
     probe(r, Step::Resize(other, height))?;
     probe(r, Step::Resize(width, height))?;
-    if let Some(problem) = difference(&screen, &r.screen()) {
+    // The other width can shrink an outer scroll's window, and a scroll
+    // in a row that leaves it mounts again at its top, as one scrolled
+    // out and back does. Its rows' state is kept, its offset isn't.
+    if let Some(problem) = difference(&screen, &r.screen())
+        && !moved
+            .iter()
+            .any(|(path, id)| r.kernel.tree.find(path).is_some_and(|now| now != *id))
+    {
         return Err(Violation::Crossing {
             step,
             width: other,
@@ -510,6 +518,19 @@ fn crossing(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         });
     }
     Ok(())
+}
+
+/// The scrolls moved off their start, by path.
+fn moved_scrolls(tree: &Tree) -> HashMap<String, NodeId> {
+    tree.nodes()
+        .map(|(id, _)| id)
+        .filter(|id| {
+            tree.scroll_offset(*id)
+                .is_some_and(|(offset, _)| offset > 0)
+                || tree.scroll_want(*id).is_some_and(|want| want != (0, 0))
+        })
+        .map(|id| (model::path(tree, id), id))
+        .collect()
 }
 
 /// Keyed rows show the same state after their siblings move. A Set
