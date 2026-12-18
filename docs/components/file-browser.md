@@ -417,11 +417,26 @@ The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and on
 | `:` | the command line, with completion |
 | `Esc` | the status bar back |
 
+## Mouse
+
+| where | click | double-click |
+|---|---|---|
+| a folder, in any view | opens it | |
+| a file | selects it and shows its preview | opens it, as `Enter` does |
+| the navigator's parent column | goes to that folder | |
+| a folder in the status bar's path | goes up to it | |
+| a match under `/`, a name in the `:` panel | takes it, as `Enter` does | |
+| the scrollbar | jumps there; drag the thumb to scroll | |
+| the list's column header | sorts by that column; again reverses | |
+
+The wheel scrolls the column under the pointer, wherever focus is. A right click opens the `:` panel with the commands that make sense for that entry. Clicking also moves focus to the browser, as it does for any container.
+
 ## Events
 
 | callback | gets | when |
 |---|---|---|
-| `on_open` | `&Path` | a file was opened |
+| `on_open` | `&Path` | a file was opened, by `Enter` or a double click |
+| `on_enter` | `&Path` | a folder was opened, by `l`, `Enter` or a click |
 | `on_select` | `&Path` | the cursor moved |
 
 ## Accessibility
