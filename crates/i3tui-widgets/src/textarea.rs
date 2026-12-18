@@ -272,9 +272,14 @@ impl TextArea {
 
     fn word_back(&mut self) {
         let (mut row, mut col) = (self.row, self.col);
-        // Back over spaces, then to the start of the word before.
+        // Back over spaces, then to the start of the word before. An
+        // empty line is a word of its own, as `w` stops on it.
         while let Some(back) = self.before(row, col) {
+            let crossed = back.0 != row;
             (row, col) = back;
+            if crossed && self.lines[row].is_empty() {
+                break;
+            }
             if class(self.at(row, col)) != Class::Space {
                 break;
             }
@@ -345,6 +350,14 @@ impl TextArea {
     pub fn normal(&mut self) {
         if self.inserting {
             self.inserting = false;
+            // Nothing typed is no edit: `u` undoes the one before, as vim's.
+            if self
+                .undo
+                .last()
+                .is_some_and(|(lines, ..)| *lines == self.lines)
+            {
+                self.undo.pop();
+            }
             self.col = self.col.saturating_sub(1);
             self.clamp();
         }
@@ -397,6 +410,9 @@ impl TextArea {
 
     /// `D`: from the cursor to the line's end deleted.
     pub fn delete_to_end(&mut self) {
+        if self.col >= self.line().len() {
+            return;
+        }
         self.keep();
         let gone: String = self.lines[self.row].drain(self.col..).collect();
         self.register = vec![gone];
@@ -432,13 +448,15 @@ impl TextArea {
     }
 
     /// `p` / `P`: the register's lines put below (or above) the cursor's;
-    /// text from inside a line put after (or before) the cursor.
-    pub fn put(&mut self, below: bool) {
+    /// text from inside a line put after (or before) the cursor. `times`
+    /// of it.
+    pub fn put(&mut self, below: bool, times: usize) {
         if self.register.is_empty() {
             return;
         }
+        let times = times.max(1);
         if !self.linewise {
-            let chars: Vec<char> = self.register.concat().chars().collect();
+            let chars: Vec<char> = self.register.concat().repeat(times).chars().collect();
             if chars.is_empty() {
                 return;
             }
@@ -456,7 +474,13 @@ impl TextArea {
         }
         self.keep();
         let at = if below { self.row + 1 } else { self.row };
-        for (n, line) in self.register.iter().enumerate() {
+        for (n, line) in self
+            .register
+            .iter()
+            .cycle()
+            .take(self.register.len() * times)
+            .enumerate()
+        {
             self.lines.insert(at + n, line.chars().collect());
         }
         self.row = at;
@@ -880,9 +904,9 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
             "line-start" => Motion::LineStart,
             "first-char" => Motion::FirstChar,
             "line-end" => Motion::LineEnd,
-            "top" => Motion::Top,
+            "top" if act.count.is_none() => Motion::Top,
             _ => match act.count {
-                // `5G`: the fifth line.
+                // `5G` and `5gg`: the fifth line.
                 Some(line) => {
                     self.text.motion(Motion::Top, 1);
                     if line > 1 {
@@ -921,8 +945,8 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
                     if times == 1 { "" } else { "s" }
                 ));
             }
-            "put-below" => text.put(true),
-            "put-above" => text.put(false),
+            "put-below" => text.put(true, times),
+            "put-above" => text.put(false, times),
             "undo" => {
                 if !text.undo() {
                     pane.say("nothing to undo");
@@ -1096,7 +1120,7 @@ mod tests {
         let mut text = TextArea::new("a\nb\nc");
         text.delete_line(2);
         assert_eq!(text.text(), "c");
-        text.put(true);
+        text.put(true, 1);
         assert_eq!(text.text(), "c\na\nb");
         assert!(text.undo());
         assert!(text.undo());
@@ -1240,7 +1264,7 @@ mod tests {
     fn textarea_x_then_p_puts_the_character_back_in_the_line() {
         let mut text = TextArea::new("ab");
         text.delete_char(1);
-        text.put(true);
+        text.put(true, 1);
         assert_eq!(text.text(), "ba");
     }
 }

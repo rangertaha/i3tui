@@ -1,6 +1,6 @@
 //! Drawing a text area.
 use i3tui_tiles::Theme;
-use i3tui_widgets::textarea::{TextArea, TextAreaView};
+use i3tui_widgets::textarea::{Motion, TextArea, TextAreaView};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -40,4 +40,32 @@ fn a_tab_takes_a_cell_of_its_own() {
     let buf = drawn("a\tb", 10);
     assert!(!row(&buf, 0).chars().any(char::is_control));
     assert_eq!(buf[(2, 0)].symbol(), "b");
+}
+
+#[test]
+fn insert_then_esc_leaves_nothing_to_undo() {
+    let mut text = TextArea::new("ab");
+    text.delete_char(1);
+    text.insert();
+    text.normal();
+    assert!(text.undo());
+    assert_eq!(text.text(), "ab");
+}
+
+#[test]
+fn delete_to_end_on_an_empty_line_leaves_nothing_to_undo() {
+    let mut text = TextArea::new("ab\n");
+    text.delete_char(1);
+    text.motion(Motion::Down, 1);
+    text.delete_to_end();
+    assert!(text.undo());
+    assert_eq!(text.text(), "ab\n");
+}
+
+#[test]
+fn word_back_stops_on_an_empty_line() {
+    let mut text = TextArea::new("a\n\nb");
+    text.motion(Motion::Bottom, 1);
+    text.motion(Motion::WordBack, 1);
+    assert_eq!(text.cursor(), (1, 0));
 }
