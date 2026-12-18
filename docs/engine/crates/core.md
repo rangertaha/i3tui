@@ -450,11 +450,15 @@ assert_eq!(
 | `Act(Act)` | an action: `action`, `count`, `motion` (for an operator), `text` (a typed character, action `type`) |
 | `Unbound(keys)` | nothing is bound to the keys pressed, as written |
 | `Typed(text)` | in a mode taking text, keys that began a sequence going no further, typed |
+| `TypedThen(text, step)` | in a mode taking text, keys that began a sequence typed, then what the key that broke it off does on its own (`j` then Enter with `jk` mapped: `j` typed, then Enter) |
 | `Cancelled` | what was pending was cancelled |
 
 `Act::times()` is the count, else once. The reader's `is_idle()`,
 `pending_text()` (`5d…`), `count()`, `operator()`, `pending()` and
-`reset()` say and clear what is pending; `continuations(mode, reader)`
+`reset()` say and clear what is pending; `time_out(mode)` is what
+keys pending past `timeoutlen` come to, in a mode taking text: typed,
+as Vim types a mapping's start, or run when they make a sequence
+(none in a mode taking no text, which waits on); `continuations(mode, reader)`
 lists what can follow, for the which-key panel.
 
 Every pane answers the same navigation. `navigation()` gives its binds,
