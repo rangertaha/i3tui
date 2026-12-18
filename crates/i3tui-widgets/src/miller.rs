@@ -71,6 +71,9 @@ pub struct Miller<S> {
     path: Vec<String>,
     /// The cursor in each level visited, by its path.
     cursors: HashMap<Vec<String>, usize>,
+    /// The node drawn first in each level, by its path: moved only as far
+    /// as keeps the cursor in sight.
+    tops: HashMap<Vec<String>, usize>,
     read: HashMap<Vec<String>, Vec<Node>>,
 }
 
@@ -82,6 +85,7 @@ impl<S: TreeSource> Miller<S> {
             source,
             path: Vec::new(),
             cursors: HashMap::new(),
+            tops: HashMap::new(),
             read: HashMap::new(),
         }
     }
@@ -213,17 +217,26 @@ impl<'a, S: TreeSource, P: Previewer + ?Sized> MillerView<'a, S, P> {
         self
     }
 
-    /// One level's nodes in `area`, the cursor on `cursor`.
+    /// The node the level at `path` is drawn from in `rows` rows, kept.
+    fn top_in(&mut self, path: &[String], cursor: Option<usize>, len: usize, rows: u16) -> usize {
+        let was = self.miller.tops.get(path).copied().unwrap_or(0);
+        let top = cursor.map_or(0, |at| {
+            crate::list::in_sight(was, at, len, usize::from(rows))
+        });
+        self.miller.tops.insert(path.to_vec(), top);
+        top
+    }
+
+    /// One level's nodes in `area`, the cursor on `cursor`, from `top`.
     fn column(
         &self,
         nodes: &[Node],
         cursor: Option<usize>,
+        top: usize,
         here: bool,
         area: Rect,
         buf: &mut Buffer,
     ) {
-        let rows = usize::from(area.height);
-        let top = cursor.map_or(0, |at| at.saturating_sub(rows.saturating_sub(1)));
         let width = usize::from(area.width);
         for (y, (at, node)) in (area.y..area.bottom()).zip(nodes.iter().enumerate().skip(top)) {
             let mut style = if node.branch {
@@ -250,7 +263,7 @@ impl<'a, S: TreeSource, P: Previewer + ?Sized> MillerView<'a, S, P> {
 }
 
 impl<S: TreeSource, P: Previewer + ?Sized> Widget for MillerView<'_, S, P> {
-    fn render(self, area: Rect, buf: &mut Buffer) {
+    fn render(mut self, area: Rect, buf: &mut Buffer) {
         if area.width < 12 || area.height == 0 {
             return;
         }
@@ -265,11 +278,13 @@ impl<S: TreeSource, P: Previewer + ?Sized> Widget for MillerView<'_, S, P> {
         if let Some((key, parent)) = path.split_last() {
             let nodes = self.miller.children(parent);
             let at = nodes.iter().position(|node| &node.key == key);
-            self.column(&nodes, at, false, above, buf);
+            let top = self.top_in(parent, at, nodes.len(), above.height);
+            self.column(&nodes, at, top, false, above, buf);
         }
         let nodes = self.miller.children(&path);
         let cursor = self.miller.cursor_in(&path);
-        self.column(&nodes, Some(cursor), true, here, buf);
+        let top = self.top_in(&path, Some(cursor), nodes.len(), here.height);
+        self.column(&nodes, Some(cursor), top, true, here, buf);
         // The preview: a branch's children, a leaf's preview.
         let Some(node) = nodes.get(cursor) else {
             return;
@@ -283,7 +298,7 @@ impl<S: TreeSource, P: Previewer + ?Sized> Widget for MillerView<'_, S, P> {
         };
         if node.branch {
             let children = self.miller.children(&at);
-            self.column(&children, None, false, inside, buf);
+            self.column(&children, None, 0, false, inside, buf);
         } else if !self.previewer.draw(&at, node, inside, buf) {
             let document = self.previewer.preview(&at, node);
             ReaderView::new(&Reader::new(document), self.theme).render(inside, buf);

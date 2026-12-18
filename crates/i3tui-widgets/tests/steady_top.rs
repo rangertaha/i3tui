@@ -79,3 +79,33 @@ fn a_log_following_its_tail_keeps_its_last_line_at_the_bottom() {
     }
     assert_eq!(log.keep_in_sight(10), 25, "the new lines in sight");
 }
+
+#[test]
+fn choices_stepped_up_from_their_end_still_show_the_last_option() {
+    use i3tui_widgets::choice::{Choices, ChoicesWidget, Look, Pick};
+    let choices = Choices::new((0..60).map(|n| format!("opt {n}")), Pick::Many);
+    let widget: ChoicesWidget<NoApp> = ChoicesWidget::new(choices, Look::Check, Theme::default());
+    let screen = after(widget, "G k k");
+    assert!(screen.contains("opt 59"), "{screen}");
+}
+
+#[test]
+fn a_miller_column_stepped_up_from_its_end_still_shows_its_last_node() {
+    use i3tui_widgets::miller::{MillerWidget, NoPreview};
+    let widget: MillerWidget<Flat, NoApp> = MillerWidget::new(Flat, NoPreview, Theme::default());
+    let screen = after(widget, "G k k");
+    assert!(screen.contains("node 59"), "{screen}");
+}
+
+#[test]
+fn tasks_stepped_up_from_their_end_still_show_the_last_task() {
+    use i3tui_widgets::tasks::{Tasks, TasksWidget};
+    let tasks = Tasks::default();
+    let now = std::time::Instant::now();
+    for n in 0..60 {
+        let _ = tasks.start(&format!("job {n}"), None, now);
+    }
+    let widget: TasksWidget<NoApp> = TasksWidget::new(tasks, Theme::default());
+    let screen = after(widget, "G k k");
+    assert!(screen.contains("job 59"), "{screen}");
+}

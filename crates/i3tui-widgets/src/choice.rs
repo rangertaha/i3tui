@@ -176,6 +176,7 @@ pub struct ChoicesView<'a> {
     theme: &'a Theme,
     look: Look,
     focused: bool,
+    top: usize,
 }
 
 impl<'a> ChoicesView<'a> {
@@ -187,6 +188,7 @@ impl<'a> ChoicesView<'a> {
             theme,
             look,
             focused: false,
+            top: 0,
         }
     }
 
@@ -196,15 +198,33 @@ impl<'a> ChoicesView<'a> {
         self.focused = focused;
         self
     }
+
+    /// Drawn from row `top`, moved only as far as keeps the cursor in
+    /// sight ([`Self::top_of`]).
+    #[must_use]
+    pub const fn top(mut self, top: usize) -> Self {
+        self.top = top;
+        self
+    }
+
+    /// The option it is drawn from in `rows` rows: its top, moved only as
+    /// far as keeps the cursor in sight.
+    #[must_use]
+    pub fn top_of(&self, rows: usize) -> usize {
+        crate::list::in_sight(
+            self.top,
+            self.choices.cursor,
+            self.choices.options.len(),
+            rows,
+        )
+    }
 }
 
 impl Widget for ChoicesView<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let ascii = self.theme.glyphs.cursor.is_ascii();
         let width = usize::from(area.width);
-        // The cursor's option in sight.
-        let rows = usize::from(area.height);
-        let top = self.choices.cursor.saturating_sub(rows.saturating_sub(1));
+        let top = self.top_of(usize::from(area.height));
         for (y, (at, option)) in
             (area.y..area.bottom()).zip(self.choices.options.iter().enumerate().skip(top))
         {
@@ -243,6 +263,8 @@ pub struct ChoicesWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
     /// The rows last drawn: what half a page and a page move.
     page: usize,
+    /// The option drawn first.
+    top: usize,
 }
 
 impl<A: i3tui_tiles::App> ChoicesWidget<A> {
@@ -255,6 +277,7 @@ impl<A: i3tui_tiles::App> ChoicesWidget<A> {
             theme,
             actions: std::rc::Rc::new(Self::actions()),
             page: 1,
+            top: 0,
         }
     }
 
@@ -310,9 +333,11 @@ impl<A: i3tui_tiles::App> ChoicesWidget<A> {
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for ChoicesWidget<A> {
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
-        ChoicesView::new(&self.choices, self.look, &self.theme)
+        let shown = ChoicesView::new(&self.choices, self.look, &self.theme)
             .focused(view.focused)
-            .render(area, buf);
+            .top(self.top);
+        self.top = shown.top_of(usize::from(area.height));
+        shown.top(self.top).render(area, buf);
     }
 
     fn height(&self, _width: u16) -> Option<u16> {

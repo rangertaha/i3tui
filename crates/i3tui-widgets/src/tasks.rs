@@ -194,6 +194,7 @@ pub struct TasksView<'a> {
     theme: &'a Theme,
     now: Instant,
     focused: bool,
+    top: usize,
 }
 
 impl<'a> TasksView<'a> {
@@ -206,6 +207,7 @@ impl<'a> TasksView<'a> {
             theme,
             now,
             focused: false,
+            top: 0,
         }
     }
 
@@ -214,6 +216,21 @@ impl<'a> TasksView<'a> {
     pub const fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
         self
+    }
+
+    /// Drawn from row `top`, moved only as far as keeps the cursor in
+    /// sight ([`Self::top_of`]).
+    #[must_use]
+    pub const fn top(mut self, top: usize) -> Self {
+        self.top = top;
+        self
+    }
+
+    /// The task it is drawn from in `rows` rows: its top, moved only as
+    /// far as keeps the cursor in sight.
+    #[must_use]
+    pub fn top_of(&self, rows: usize) -> usize {
+        crate::list::in_sight(self.top, self.cursor, self.tasks.len(), rows)
     }
 }
 
@@ -233,8 +250,7 @@ impl Widget for TasksView<'_> {
             return;
         }
         let ascii = self.theme.glyphs.cursor.is_ascii();
-        // From the first task that keeps the cursor's in sight.
-        let top = (self.cursor + 1).saturating_sub(usize::from(area.height));
+        let top = self.top_of(usize::from(area.height));
         let shown = self.tasks.iter().enumerate().skip(top);
         for (y, (at, task)) in (area.y..area.bottom()).zip(shown) {
             let (mark, colour) = match (&task.state, ascii) {
@@ -278,6 +294,8 @@ pub struct TasksWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
     /// The rows last drawn: what half a page and a page move.
     page: usize,
+    /// The task drawn first.
+    top: usize,
 }
 
 impl<A: i3tui_tiles::App> TasksWidget<A> {
@@ -290,6 +308,7 @@ impl<A: i3tui_tiles::App> TasksWidget<A> {
             theme,
             actions: std::rc::Rc::new(Self::actions()),
             page: 1,
+            top: 0,
         }
     }
 
@@ -344,9 +363,11 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for TasksWidget<A> {
         self.page = usize::from(area.height);
         let list = self.tasks.list();
         self.cursor = self.cursor.min(list.len().saturating_sub(1));
-        TasksView::new(&list, self.cursor, &self.theme, Instant::now())
+        let shown = TasksView::new(&list, self.cursor, &self.theme, Instant::now())
             .focused(view.focused)
-            .render(area, buf);
+            .top(self.top);
+        self.top = shown.top_of(usize::from(area.height));
+        shown.top(self.top).render(area, buf);
     }
 
     fn keymaps(&self) -> i3tui_tiles::Keymaps {
