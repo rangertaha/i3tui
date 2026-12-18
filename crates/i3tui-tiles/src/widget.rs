@@ -395,10 +395,12 @@ fn merged<'a, A: App + 'a>(
             }
         }
     }
-    // The composite's own keys (Tab to the next part) in every mode where
-    // no part binds those keys: a part that starts in a mode of its own
-    // is left by them as one in NORMAL is.
-    for mode in modes.iter_mut().filter(|mode| mode.name != "normal") {
+    // The composite's own keys (Tab to the next part) in the focused
+    // part's first mode too, where it binds none of them: a part that
+    // starts in a mode of its own is left by them as one in NORMAL is.
+    // Never in a mode a part enters later (a text area typing), where
+    // Tab would leave it mid-word.
+    if let Some(mode) = modes.first_mut().filter(|mode| mode.name != "normal") {
         for bind in own {
             if !mode.binds.iter().any(|have| have.keys == bind.keys) {
                 mode.binds.push(bind.clone());

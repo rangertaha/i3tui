@@ -275,3 +275,14 @@ fn a_mode_a_part_takes_on_a_click_stays() {
     click(&mut m, 10, 18);
     assert_eq!(mode(&m), "INSERT");
 }
+
+#[test]
+fn tab_in_a_mode_a_part_entered_leaves_it_where_it_is() {
+    // A text area typing: Tab is no key to leave it by.
+    let (mut m, log) = open("edit");
+    press(&mut m, "i i");
+    assert_eq!(mode(&m), "INSERT");
+    press(&mut m, "Tab");
+    assert_eq!(mode(&m), "INSERT");
+    assert_eq!(*log.borrow(), ["E:insert"]);
+}
