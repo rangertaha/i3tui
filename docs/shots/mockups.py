@@ -119,6 +119,8 @@ HINTS = {
 # Rows shaded as bars: a band of a lighter ground across the box, in
 # place of a rule line (look.md: bars are shades, not lines).
 BAR = "#101c24"
+# A folder tile: the info blue, mostly blended into the ground.
+FOLDER_TILE = "#122236"
 # Rows that are an input field while you type: the field ground, darker than a bar.
 FIELD = "#0b2a33"
 FIELD_HINTS = {"file-browser-command": [6], "file-browser-find": [8], "file-browser-find-tree": [11], "file-browser-input": [6], "file-browser-narrow": [5]}
@@ -469,7 +471,7 @@ def render(name, title, text):
         for r in range(r0, r1):
             for k in range(c0, c1):
                 cell = grid[r][k]
-                cell.bg = TEXT if sel else BAR
+                cell.bg = TEXT if sel else (FOLDER_TILE if folder else BAR)
                 cell.fg = GROUND if sel else (MUTED if r == size_row else TEXT)
                 cell.bold = r == tag_row
                 if r == tag_row and not sel:
@@ -477,7 +479,7 @@ def render(name, title, text):
         # A folder's top right corner is cut on the diagonal.
         if folder:
             cell = grid[r0][c1 - 1]
-            cell.ch, cell.fg, cell.bg, cell.bold = "◣", TEXT if sel else BAR, GROUND, False
+            cell.ch, cell.fg, cell.bg, cell.bold = "◣", TEXT if sel else FOLDER_TILE, GROUND, False
 
     # A file's kind swatch: ▮ before a name is a blank cell coloured by
     # what the name is, drawn last so a selection band keeps it.

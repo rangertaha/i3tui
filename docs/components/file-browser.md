@@ -276,7 +276,7 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 
 ### Folder
 
-A grid of shaded tiles, one per entry: the kind on top in its colour, then the name, then the size or how many items a folder holds. A folder's tile has its top right corner cut on the diagonal, so folders stand out from files without a word. The selected tile is inverted, like the selected row in the other views.
+A grid of shaded tiles, one per entry: the kind on top in its colour, then the name, then the size or how many items a folder holds. A folder's tile has its top right corner cut on the diagonal and a blue ground, the theme's `info` blended into the background, so folders stand out from files without a word. The selected tile is inverted, like the selected row in the other views.
 
 ![file browser folder](../img/components/file-browser-folder.svg)
 
