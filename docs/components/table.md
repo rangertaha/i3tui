@@ -260,6 +260,47 @@ book.source(quotes.changes().filter(|c| c.key() == picked));   // one table feed
 
 A row picked with an FDC3 context also goes out on the table's channel, and a context coming in on it moves the cursor, so tables in different apps can follow each other ([FDC3](../fdc3/index.md)).
 
+### From Rune and from scripts
+
+Tables are meant to be filled and driven by scripts, in Rune inside the app or in any language outside it. Both use the same changes and events as above.
+
+In [Rune](../rune/index.md), a table is built and fed like in Rust, and a script can change rows directly:
+
+```rune
+let quotes = Table::new([
+        Column::new("Symbol"),
+        Column::number("Last").trend(true),
+        Column::number("Chg %").sign(true),
+    ])
+    .json_lines(feeds::command("./prices.py"))
+    .action('b', Action::new("Buy").form(buy_form()));
+
+quotes.upsert([#{ key: "AAPL", last: 190.61, "Chg %": 1.2 }]);
+quotes.alert(#{ level: "warn", text: "AAPL halted", row: "AAPL" });
+quotes.on("ActionRun", |e| orders.send(e.values));
+```
+
+A program outside the app, in any language, talks to a table the app has exposed by name. It writes JSON lines to the table's `feed` and reads JSON lines from its `events`:
+
+```rust
+Table::new(columns).expose("prices")       // in the app
+App::builder().control_socket(true)        // off by default
+```
+
+```console
+$ ./prices.py | i3tui stream --send prices feed &
+$ i3tui stream prices events | ./orders.py
+```
+
+```python
+import json, sys
+print(json.dumps({"schema": {"title": "Prices", "columns": [{"key": "symbol", "name": "Symbol"}, {"key": "last", "name": "Last", "type": "number", "trend": True}]}}))
+for tick in ticks():
+    print(json.dumps({"upsert": [{"key": tick.symbol, "symbol": tick.symbol, "last": tick.price}]}), flush=True)
+```
+
+The control socket is a file only your user can open, in the app's runtime folder, and it's off until the app turns it on. A script can only reach tables the app exposed, and only through their `feed` and `events`. The lines are the same ones imux's table panes take, so a script written for imux works here unchanged.
+
 ## Variants
 
 It takes no variant. Its colours are the colour code above, from the theme.
@@ -272,6 +313,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.rows(r)` / `.source(s)` | `impl Into<Rows>` / `impl Source` |  | fixed rows, or a live source |
 | `.stream(s)` / `.json_lines(r)` | `impl Stream<Item = Change>` / `impl AsyncRead` |  | changes from a stream, or JSON lines from a reader |
 | `.events_to(w)` | `impl AsyncWrite` | none | write what the person does as JSON lines |
+| `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events through the control socket |
 | `.buffer(n)` / `.on_overflow(p)` | `usize` / `Policy` | `65_536` / `Coalesce` | how much may wait for a frame, and what happens past it |
 | `.key_by(f)` | `Fn(&T) -> K` | index | the key that keeps the cursor on the same row |
 | `.title(s)` | `impl Into<String>` | none | on the bar |
