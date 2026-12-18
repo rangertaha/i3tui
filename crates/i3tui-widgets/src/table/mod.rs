@@ -683,7 +683,8 @@ impl Table {
         };
         let at = Tab::ALL.iter().position(|seen| seen == tab).unwrap_or(0);
         let round = |by: usize| Tab::ALL[(at + by) % Tab::ALL.len()];
-        match chord.key {
+        let pressed = typed(chord);
+        match pressed {
             Key::Esc | Key::Char('m' | 'q') => {
                 self.popup = Popup::None;
                 return;
@@ -713,13 +714,13 @@ impl Table {
                 .min(lines.saturating_sub(1))
         };
         let column = self.model.order().get(on).cloned();
-        match (tab, chord.key) {
+        match (tab, pressed) {
             (_, Key::Char('j') | Key::Down) => self.set_menu_line(moved(1)),
             (_, Key::Char('k') | Key::Up) => self.set_menu_line(moved(-1)),
             (Tab::Columns, Key::Char('h' | 'l') | Key::Left | Key::Right) => {
                 if let Some(key) = column {
                     self.model
-                        .move_column(&key, matches!(chord.key, Key::Char('h') | Key::Left));
+                        .move_column(&key, matches!(pressed, Key::Char('h') | Key::Left));
                     if let Some(at) = self.model.order().iter().position(|seen| *seen == key) {
                         self.set_menu_line(at);
                     }
@@ -754,7 +755,7 @@ impl Table {
             }
             (Tab::Alerts, Key::Char('c')) => self.model.alerts.clear(),
             (Tab::Input, Key::Enter | Key::Char('e')) => {
-                self.ask_source(on, chord.key != Key::Enter);
+                self.ask_source(on, pressed != Key::Enter);
             }
             _ => {}
         }

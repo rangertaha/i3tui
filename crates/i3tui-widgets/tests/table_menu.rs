@@ -103,3 +103,27 @@ fn a_click_on_a_scrolled_columns_list_hides_the_column_clicked() {
             .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn shifted_letters_in_the_menu_are_not_their_lower_case_keys() {
+    let mut table = Table::new(Theme::default());
+    assert_eq!(
+        table.apply(&json!({"schema": {"columns": [{"key": "a"}]}}), "09:00:00"),
+        Ok(())
+    );
+    assert_eq!(
+        table.apply(
+            &json!({"alert": {"level": "warn", "text": "halted"}}),
+            "09:01:00"
+        ),
+        Ok(())
+    );
+    table.open_menu(Tab::Alerts);
+    // Shift+c is C: not c, which clears the alerts.
+    table.key(Chord::plain(Key::Char('c')).shifted());
+    assert_eq!(table.model().alerts.len(), 1, "C cleared the alerts");
+    // Nor are Shift+q and Shift+m q and m, which close the menu.
+    table.key(Chord::plain(Key::Char('q')).shifted());
+    table.key(Chord::plain(Key::Char('m')).shifted());
+    assert!(table.has_popup(), "Q or M closed the menu");
+}
