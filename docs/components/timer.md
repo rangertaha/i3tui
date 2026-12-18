@@ -7,13 +7,13 @@ A timer in large seven-segment digits, counting down to zero or up like a stopwa
 ![Timer drawn in the i3tui theme](../img/components/timer.svg)
 
 ```text
-┌─ timer ────────────────────────────────────────────────────── DOWN ──┐
+┌─ tea ────────────────────────────────────────────────────────────────┐
 │                                                                      │
 │                  █▀▀█ █▀▀█   █▀▀█ █▀▀█   █  █ ▀▀▀█                   │
 │                  █  █ █  █ ▪ █  █ ▀▀▀█ ▪ ▀▀▀█ █▀▀▀                   │
 │                  █▄▄█ █▄▄█ ▪ █▄▄█ ▄▄▄█ ▪    █ █▄▄▄                   │
 │                                                                      │
-│               tea  ·  10:00  ·  marks at 1:00 and 0:10               │
+│            9:42 left of 10:00  ·  marks at 1:00 and 0:10             │
 │                                                                      │
 └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -27,23 +27,23 @@ Timer::down(Duration::from_secs(10 * 60))
 
 ## Parts
 
-The digits, `HH:MM:SS`, drawn as large as the area allows: each segment built from half blocks, `▀` `▄` `█`, so a stroke is one cell wide and half a cell tall, and only the lit segments are drawn, in Tron cyan on the dark ground. Under them, a caption in muted text: what it's timing, where it started, its marks. On the border, `DOWN` or `UP` in the mode colour, and `PAUSED` while it's paused.
+The digits, `HH:MM:SS`, drawn as large as the area allows: each segment built from half blocks, `▀` `▄` `█`, so a stroke is one cell wide and half a cell tall, and only the lit segments are drawn, in Tron cyan on the dark ground. Under them, a caption in muted text: how much is left or since when, and its marks. Its name sits on the border like any pane's. A paused timer's digits turn muted and the caption starts with `PAUSED`.
 
 ## Counting up
 
-A stopwatch counts up from zero, with tenths if you want them, and laps.
+A stopwatch counts up from zero, with tenths if you want them, and laps. Its caption says when it started.
 
 ![timer up](../img/components/timer-up.svg)
 
 <!-- svg: timer-up -->
 ```text
-┌─ stopwatch ──────────────────────────────────────────────────── UP ──┐
+┌─ build ──────────────────────────────────────────────────────────────┐
 │                                                                      │
 │               █▀▀█ █▀▀█   █▀▀█    █   ▀▀▀█ ▀▀▀█   █  █               │
 │               █  █ █  █ ▪ █  █    █ ▪ █▀▀▀  ▀▀█   ▀▀▀█               │
 │               █▄▄█ █▄▄█ ▪ █▄▄█    █ ▪ █▄▄▄ ▄▄▄█ ▄    █               │
 │                                                                      │
-│               build  ·  counting up  ·  lap 00:00:58.1               │
+│                    since 14:02  ·  lap 00:00:58.1                    │
 │                                                                      │
 └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -56,7 +56,7 @@ When a countdown reaches zero the digits turn `danger` and flash for four second
 
 <!-- svg: timer-zero -->
 ```text
-┌─ timer ────────────────────────────────────────────────────── DOWN ──┐
+┌─ tea ────────────────────────────────────────────────────────────────┐
 │                                                                      │
 │                  █▀▀█ █▀▀█   █▀▀█ █▀▀█   █▀▀█ █▀▀█                   │
 │                  █  █ █  █ ▪ █  █ █  █ ▪ █  █ █  █                   │
@@ -66,6 +66,44 @@ When a countdown reaches zero the digits turn `danger` and flash for four second
 │                                                                      │
 └──────────────────────────────────────────────────────────────────────┘
 ```
+
+## When it fires
+
+At zero, and as it passes each mark, a timer can do any of three things, as many as you like:
+
+- **Emit an event**: `TimerZero` and `TimerMark`, up the tree and to the bus, for your app's code.
+- **Run a shell command**: a line run the way `:` commands run, with `%c` for the caption and `%m` for the mark.
+- **Call Rune**: a function in a Rune script, given the timer's caption, mark and time.
+
+```rust
+Timer::down(Duration::from_secs(10 * 60))
+    .caption("tea")
+    .at_zero(Fire::run("notify-send 'Tea is ready'"))
+    .at_mark(Duration::from_secs(60), Fire::rune("kitchen.rn", "one_minute_left"))
+    .at_zero(Fire::rune("kitchen.rn", "tea_is_ready"))
+```
+
+```rune
+// kitchen.rn
+pub fn tea_is_ready(timer) {
+    toast(`${timer.caption} is ready`);
+    shell("notify-send 'Tea is ready'");
+}
+```
+
+From the config or the command line, the same:
+
+```
+timer tea   -10m  run  "notify-send 'Tea is ready'"
+timer build +30m  rune "ci.rn:too_long"
+```
+
+```
+:timer -10m ./deploy.sh
+:timer -25m rune focus.rn:break_time
+```
+
+A command or a Rune function that fails shows its error in a Toast; the timer still emits its event. Commands run off the UI thread, so a slow script never stops the clock. The events are emitted whether or not anything else runs, and like every component's events they're only built when something listens.
 
 ## Over the whole screen
 
@@ -108,7 +146,7 @@ It takes no variant. The digits are Tron cyan, and `danger` at zero.
 | `.tenths(b)` | `bool` | `false` | `.4` after the seconds |
 | `.bell(b)` | `bool` | `false` | ring at each mark and at zero |
 | `.full_screen(b)` | `bool` | `false` | over the whole screen, holding every key but its unlock |
-| `.then(line)` | `&str` | none | a command line to run at zero, with `.full_screen` |
+| `.at_zero(f)` / `.at_mark(d, f)` | `Fire` | none | at zero or at a mark: `Fire::run(line)` for a shell command, `Fire::rune(file, fn)` for Rune; as many as you like |
 
 ## Responsive
 
@@ -119,7 +157,7 @@ The digits are drawn as large as the area allows, and the caption shortens first
 <!-- svg: timer-xs -->
 ```text
 ┌─ timer ──────────────────────────┐
-│ 09:42  tea  DOWN                 │
+│ 09:42 left  tea                  │
 │ marks 1:00 0:10                  │
 └──────────────────────────────────┘
 ```
@@ -153,7 +191,7 @@ Like every component's events, they're only built when something listens.
 
 ## Accessibility
 
-The time is also text for screen readers, `9 minutes 42 seconds left`. Zero is the word `ZERO` as well as the colour and the flash, and a paused timer says `PAUSED`.
+The time is also text for screen readers, `9 minutes 42 seconds left`. Zero is the word `ZERO` as well as the colour and the flash, a paused timer's caption says `PAUSED`, and a countdown's caption says `left`.
 
 ## Made from
 

@@ -1,12 +1,12 @@
 PAGE_HINTS = {}
 PAGE_BAND_HINTS = {}
 PAGE_BOX_HINTS = {}
-PAGE_HINTS['timer'] = [("@19-52", "bold " + TRON, 2), ("@19-52", "bold " + TRON, 3), ("@19-52", "bold " + TRON, 4), (" DOWN ", "chip " + MODE, 0), ("@1-71", "fg " + MUTED, 6)]
+PAGE_HINTS['timer'] = [("@19-52", "bold " + TRON, 2), ("@19-52", "bold " + TRON, 3), ("@19-52", "bold " + TRON, 4), ("@1-71", "fg " + MUTED, 6)]
 PAGE_BOX_HINTS['timer'] = [(0, FOCUSED)]
-PAGE_HINTS['timer-up'] = [("@16-56", "bold " + TRON, 2), ("@16-56", "bold " + TRON, 3), ("@16-56", "bold " + TRON, 4), (" UP ", "chip " + MODE, 0), ("@1-71", "fg " + MUTED, 6)]
+PAGE_HINTS['timer-up'] = [("@16-56", "bold " + TRON, 2), ("@16-56", "bold " + TRON, 3), ("@16-56", "bold " + TRON, 4), ("@1-71", "fg " + MUTED, 6)]
 PAGE_BOX_HINTS['timer-up'] = [(0, FOCUSED)]
-PAGE_HINTS['timer-zero'] = [("@19-52", "bold " + DANGER, 2), ("@19-52", "bold " + DANGER, 3), ("@19-52", "bold " + DANGER, 4), (" DOWN ", "chip " + MODE, 0), ("ZERO", "bold " + DANGER, 6)]
+PAGE_HINTS['timer-zero'] = [("@19-52", "bold " + DANGER, 2), ("@19-52", "bold " + DANGER, 3), ("@19-52", "bold " + DANGER, 4), ("ZERO", "bold " + DANGER, 6)]
 PAGE_BOX_HINTS['timer-zero'] = [(0, FOCUSED)]
 PAGE_HINTS['timer-fullscreen'] = [("@19-52", "bold " + GLOW, 1), ("@19-52", "bold " + GLOW, 2), ("@19-52", "bold " + GLOW, 3), ("@1-71", "fg " + MUTED, 5), ("@1-71", "fg " + MUTED, 7), ("$mod+Ctrl+u", "fg " + TRON, 7), ("./deploy.sh", "fg " + TEXT, 5)]
-PAGE_HINTS['timer-xs'] = [("@1-35", "fg " + MUTED, 2), ("09:42", "bold " + TRON, 1), ("DOWN", "chip " + MODE, 1), ("marks 1:00 0:10", "fg " + MUTED, 2)]
+PAGE_HINTS['timer-xs'] = [("@1-35", "fg " + MUTED, 2), ("09:42", "bold " + TRON, 1), ("left", "fg " + MUTED, 1), ("marks 1:00 0:10", "fg " + MUTED, 2)]
 PAGE_BOX_HINTS['timer-xs'] = [(0, FOCUSED)]
