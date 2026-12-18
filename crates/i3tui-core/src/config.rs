@@ -2807,7 +2807,7 @@ impl Config {
             words.extend_from_slice(&command[..split]);
             return self.bind_sequence(mode, &words, src, &command[split..]);
         }
-        sendable(chord)?;
+        let chord = sendable(chord)?;
         let command: Command = reads(command).map_err(|err| format!("{err}"))?;
         if self.reading.reshell
             && self
@@ -2959,8 +2959,9 @@ impl Config {
         Ok(())
     }
 
-    /// What `chord` does in `mode`. The character over a digit, as a
-    /// terminal sends Shift with a digit, is also the digit with Shift.
+    /// What `chord` does in `mode`. Shift with a digit or symbol is also
+    /// the character it makes, and the character over a digit the digit
+    /// with Shift, as a terminal may send either.
     #[must_use]
     pub fn binding(&self, mode: &str, chord: &Chord) -> Option<&Command> {
         let keys = self.modes.get(mode)?;
@@ -2969,7 +2970,9 @@ impl Config {
                 .find(|(bound, _)| bound == wanted)
                 .map(|(_, command)| command)
         };
-        find(chord).or_else(|| chord.shifted_digit().and_then(|digit| find(&digit)))
+        find(chord)
+            .or_else(|| find(&chord.as_sent()))
+            .or_else(|| chord.shifted_digit().and_then(|digit| find(&digit)))
     }
 
     /// What `chord` runs in mode `mode`: the mode's own binding; else,
@@ -3323,13 +3326,6 @@ fn unreachable_lead(keys: &[Key]) -> Option<String> {
         .then(|| "Tab turns the leader panel's tabs: no first leader key".to_owned())
 }
 
-/// `chord`, when a terminal can send it: the one check of every key a
-/// config or a runtime binding names (`bindsym`, `:bind`, the timer's
-/// `unlock`), so a key none can press is refused, never bound.
-///
-/// # Errors
-///
-/// No terminal sends it.
 /// `chord` as it is with `$mod` as Alt: `Alt+z` is `$mod+z`.
 fn as_mod(mut chord: Chord) -> Chord {
     if chord.alt {
@@ -3339,7 +3335,16 @@ fn as_mod(mut chord: Chord) -> Chord {
     chord
 }
 
+/// `chord` as a terminal sends it ([`Chord::as_sent`]), when one can: the
+/// one check of every key a config or a runtime binding names
+/// (`bindsym`, `:bind`, the timer's `unlock`), so a key none can press
+/// is refused, never bound.
+///
+/// # Errors
+///
+/// No terminal sends it.
 fn sendable(chord: Chord) -> Result<Chord, String> {
+    let chord = chord.as_sent();
     if chord.can_arrive() {
         Ok(chord)
     } else {
@@ -4150,7 +4155,7 @@ mod tests {
 
     #[test]
     fn a_timer_unlock_key_no_terminal_sends_is_refused_as_bindsym_refuses_it() {
-        let said = Config::parse("timer {\n    unlock Shift+slash\n}\n")
+        let said = Config::parse("timer {\n    unlock Shift+question\n}\n")
             .err()
             .map(|err| format!("{err:?}"));
         assert!(
@@ -4744,6 +4749,43 @@ mod tests {
                 "{keys}"
             );
         }
+    }
+
+    #[test]
+    fn shift_with_a_symbol_or_digit_key_binds_the_character_it_makes() {
+        let config = Config::parse(
+            "bindsym $mod+Shift+semicolon kill\nbindsym $mod+Shift+minus open\nbindsym Shift+1 split h\n",
+        )
+        .unwrap_or_else(|err| panic!("{err:?}"));
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+colon")),
+            Some(&Command::Kill)
+        );
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+underscore")),
+            Some(&Command::Open(None))
+        );
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("exclam")),
+            "split h".parse::<Command>().ok().as_ref()
+        );
+        // `$mod` with a digit and Shift arrives as written.
+        let config =
+            Config::parse("bindsym $mod+Shift+1 kill\n").unwrap_or_else(|err| panic!("{err:?}"));
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+Shift+1")),
+            Some(&Command::Kill)
+        );
+        // The same key written both ways: the later line wins.
+        let config = Config::parse("bindsym $mod+colon kill\nbindsym $mod+Shift+semicolon open\n")
+            .unwrap_or_else(|err| panic!("{err:?}"));
+        assert_eq!(config.doubled.len(), 1, "{:?}", config.doubled);
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+colon")),
+            Some(&Command::Open(None))
+        );
+        // A character with no US key under it still never arrives.
+        assert!(Config::parse("bindsym Shift+question kill\n").is_err());
     }
 
     #[test]

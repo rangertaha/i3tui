@@ -363,9 +363,14 @@ also give a key by its X11 name:
 A terminal sends characters, not keys, so a chord read from an event is
 normalised: an upper-case letter is the letter with Shift, and with
 `$mod` the characters over the digits (`!` … `)`) are the digits with
-Shift. `can_arrive()` says whether a terminal can ever send a chord
-(`Shift+comma` arrives as `<`, so it never does); a config refuses a
-key that cannot. `typed()` is the character a chord types into a line,
+Shift. A config reads a key the same way, US layout: Shift with a
+digit or symbol key is the character it makes (`$mod+Shift+semicolon`
+binds `$mod+:`, `Shift+minus` binds `_`, `Shift+1` binds `!`), except a
+digit with `$mod` or Alt, which arrives as written. `as_sent()` does
+that. If two lines bind the same key this way, the later wins and the
+earlier is listed as doubled. `can_arrive()` says whether a terminal
+can ever send a chord (`Shift+question` never arrives); a config
+refuses a key that cannot. `typed()` is the character a chord types into a line,
 `erases()` whether it is Backspace either way a terminal sends it.
 `under_mod()` and `as_typed()` turn a chord into and out of the `$mod`
 layer. `keys::shifted_char`, `lower_of` and `upper_of` are the
