@@ -633,8 +633,9 @@ impl Reader {
             return Step::Cancelled;
         }
         // Backspace steps back through what is pending: the sequence's
-        // last key, then the count, then the operator.
-        if chord.key == Key::Backspace && !chord.ctrl && !chord.alt && !self.is_idle() {
+        // last key, then the count, then the operator. Ctrl+h too, as a
+        // terminal that sends ^H for it does.
+        if chord.erases() && !self.is_idle() {
             if self.pending.pop().is_none() && self.count.take().is_none() {
                 self.operator = None;
             }

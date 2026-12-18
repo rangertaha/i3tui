@@ -202,6 +202,19 @@ fn layout_sets_the_container_of_the_focused_pane_and_toggles_back_to_its_split()
 }
 
 #[test]
+fn tabs_on_a_workspace_go_back_to_the_split_it_had() {
+    for (split, letter) in [(Layout::SplitV, 'v'), (Layout::SplitH, 'h')] {
+        let mut tree = opened(2);
+        tree.set_layout(LayoutArg::Set(split));
+        tree.set_layout(LayoutArg::Set(Layout::TabbedH));
+        assert_eq!(now(&tree), format!("{letter}[t[1 2*]]"));
+        tree.set_layout(LayoutArg::Default);
+        assert_eq!(now(&tree), format!("{letter}[{letter}[1 2*]]"));
+        valid(&tree);
+    }
+}
+
+#[test]
 fn tabs_take_focus_left_and_right_and_a_stack_up_and_down() {
     let mut tree = opened(3);
     tree.set_layout(LayoutArg::Set(Layout::TabbedH));

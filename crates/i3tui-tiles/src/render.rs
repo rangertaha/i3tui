@@ -524,11 +524,19 @@ impl<A: App> Manager<A> {
         biggest
     }
 
+    /// The current workspace laid out in `area`, its carousels' open
+    /// cards kept for the lines drawn round them.
+    fn place_tiling(&mut self, area: Rect) -> crate::layout::Placement {
+        let placement = place(self.tree(), self.tree().current(), area, &*self);
+        self.cards.clone_from(&placement.cards);
+        placement
+    }
+
     fn draw_tiling(&mut self, area: Rect, theme: &Theme, buf: &mut Buffer) {
         self.tiling = Some(area);
         let recording = self.metrics.on();
         let began = std::time::Instant::now();
-        let placement = place(self.tree(), self.tree().current(), area, &*self);
+        let placement = self.place_tiling(area);
         if recording {
             self.metrics.time("frame.layout", began.elapsed(), began);
         }
@@ -888,7 +896,7 @@ impl<A: App> Manager<A> {
                     .iter()
                     .find(|placed| placed.pane == focused && !placed.floating)
             })
-            .map(|placed| outline_path(placed.area, tiling, self.boxed()))
+            .map(|placed| self.outline(placed.area, tiling))
             .unwrap_or_default();
         // Danger (failures and notices together) over matches.
         for signal in [Signal::Matches, Signal::Errors] {
@@ -929,7 +937,7 @@ impl<A: App> Manager<A> {
             for (_, weight, area) in weighed {
                 let style = Theme::coloured(signal_colour(theme, signal, weight))
                     .add_modifier(Modifier::BOLD);
-                for (x, y) in outline_path(area, tiling, self.boxed()) {
+                for (x, y) in self.outline(area, tiling) {
                     if !focused.contains(&(x, y)) {
                         recolour(buf, x, y, style);
                     }
@@ -957,7 +965,7 @@ impl<A: App> Manager<A> {
             let style = Style::default()
                 .fg(ratatui::style::Color::Rgb(r, g, b))
                 .bg(ratatui::style::Color::Reset);
-            for (x, y) in outline_path(placed.area, tiling, self.boxed()) {
+            for (x, y) in self.outline(placed.area, tiling) {
                 recolour(buf, x, y, style);
             }
         }
@@ -1096,7 +1104,7 @@ impl<A: App> Manager<A> {
         // name: the focused pane's a chip, the others' in their lines'
         // colour.
         let letter = self.corner_letter(placed.floating, focused, faint, colour, sides, theme);
-        let grip = self.draw_top_left(placed.area, letter, named, theme, buf);
+        let grip = self.draw_top_left(placed.area, letter, named, sides, theme, buf);
         let grip = grip_or_corner(grip, placed.area, sides);
         // A floating pane's progress as it is drawn; a tiled one's over
         // the outline ([`Self::draw_lines`]).
@@ -1139,7 +1147,7 @@ impl<A: App> Manager<A> {
             } else {
                 Letter::In(Theme::coloured(theme.unfocused))
             };
-            let grip = self.draw_top_left(at, letter, None, theme, buf);
+            let grip = self.draw_top_left(at, letter, None, Borders::NONE, theme, buf);
             self.hits.grip(placed.pane, grip);
         }
     }
@@ -1178,13 +1186,15 @@ impl<A: App> Manager<A> {
 
     /// A pane's top left: the mode's letter (`C`, `I`) in its corner as
     /// `letter` says, then its `named` name right of it, else over the
-    /// corner. Where the letter was drawn: the pane's grip (none, when it
+    /// corner, short of the top right corner when `sides` has a right
+    /// line. Where the letter was drawn: the pane's grip (none, when it
     /// has none).
     fn draw_top_left(
         &self,
         area: Rect,
         letter: Letter,
         named: Option<(String, Style)>,
+        sides: Borders,
         theme: &Theme,
         buf: &mut Buffer,
     ) -> Rect {
@@ -1208,7 +1218,8 @@ impl<A: App> Manager<A> {
         }
         if let Some((title, style)) = named {
             let skip = u16::from(lettered);
-            let room = area.width.saturating_sub(skip);
+            let corner = u16::from(sides.contains(Borders::RIGHT));
+            let room = area.width.saturating_sub(skip + corner);
             crate::text::put(buf, area.x + skip, area.y, &title, usize::from(room), style);
         }
         let held = u16::from(lettered);
@@ -1372,7 +1383,7 @@ impl<A: App> Manager<A> {
             // Nearest the scope's colour, farther the faint lines'.
             let shade = shade(theme.scope, theme.unfocused, level + 1, levels + 1);
             colours.insert(*id, shade);
-            for (x, y) in outline_path(*outer, tiling, self.boxed()) {
+            for (x, y) in self.outline(*outer, tiling) {
                 if on_line(x, y) {
                     recolour(buf, x, y, Theme::coloured(shade));
                 }
@@ -1382,7 +1393,7 @@ impl<A: App> Manager<A> {
             colours.insert(focused, colour);
         }
         let thick = self.config().focus_lines;
-        for (x, y) in outline_path(area, tiling, self.boxed()) {
+        for (x, y) in self.outline(area, tiling) {
             if on_line(x, y) {
                 recolour(buf, x, y, Theme::coloured(colour));
                 thicken(buf, x, y, thick);
@@ -1478,9 +1489,25 @@ impl<A: App> Manager<A> {
     /// Boxed (`focus_border box`), the tiling's outer edges take a line
     /// too, on the panes along them: every pane closed all round, the
     /// focused one's box whole, and none resized as the focus moves.
+    /// A carousel's open card is boxed all round: its panes take the
+    /// lines along its edges.
     fn sides(&self, placed: &Placed) -> Borders {
         if placed.floating || self.exploded {
             return Borders::ALL;
+        }
+        if let Some(card) = self.card_of(placed) {
+            let area = placed.area;
+            let mut sides = Borders::RIGHT;
+            if self.top_line(placed) {
+                sides |= Borders::TOP;
+            }
+            if area.x == card.x {
+                sides |= Borders::LEFT;
+            }
+            if area.bottom() == card.bottom() {
+                sides |= Borders::BOTTOM;
+            }
+            return sides;
         }
         let boxed = self.boxed();
         let tiling = self.tiling.unwrap_or(placed.area);
@@ -1498,6 +1525,32 @@ impl<A: App> Manager<A> {
             sides |= Borders::BOTTOM;
         }
         sides
+    }
+
+    /// The carousel's open card tiled pane `placed` is in, the innermost.
+    fn card_of(&self, placed: &Placed) -> Option<Rect> {
+        if placed.floating {
+            return None;
+        }
+        self.cards
+            .iter()
+            .filter(|card| card.union(placed.area) == **card)
+            .min_by_key(|card| u32::from(card.width) * u32::from(card.height))
+            .copied()
+    }
+
+    /// The cells of `area`'s outline, as [`outline_path`] has them; in a
+    /// carousel's open card, within the card, boxed.
+    fn outline(&self, area: Rect, tiling: Rect) -> std::collections::BTreeSet<(u16, u16)> {
+        let card = self
+            .cards
+            .iter()
+            .filter(|card| card.union(area) == **card)
+            .min_by_key(|card| u32::from(card.width) * u32::from(card.height));
+        match card {
+            Some(card) => outline_path(area, *card, true),
+            None => outline_path(area, tiling, self.boxed()),
+        }
     }
 
     /// Whether the tiling is boxed (`focus_border box`): see [`Self::sides`].
@@ -1523,6 +1576,7 @@ impl<A: App> Manager<A> {
             || self.exploded
             || self.boxed()
             || self.tiling.is_none_or(|tiling| placed.area.y != tiling.y)
+            || self.card_of(placed).is_some()
             || self.pane_frame_caption(placed.pane).is_some()
     }
 

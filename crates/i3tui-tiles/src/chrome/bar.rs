@@ -151,10 +151,14 @@ pub(crate) fn draw<A: App>(
         1,
     );
     let tree = manager.tree();
+    let names: Vec<(u16, String)> = tree
+        .workspaces()
+        .map(|(n, ws)| (n, chip_name(manager, n, &ws.name)))
+        .collect();
+    let skip = chips_hidden(&names, tree.current(), room.width);
     let mut spans: Vec<Span<'_>> = Vec::new();
     let mut x = room.x;
-    for (n, ws) in tree.workspaces() {
-        let name = chip_name(manager, n, &ws.name);
+    for (n, name) in names.into_iter().skip(skip) {
         // A workspace weighed by danger: its number in the weight's
         // colour, from anywhere.
         let errors = manager.workspace_danger(n);
@@ -181,6 +185,21 @@ pub(crate) fn draw<A: App>(
     }
     crate::text::put_line(buf, room.x, room.y, &Line::from(spans), room.width);
     chips
+}
+
+/// How many of the workspaces' chips `names` give way at the left so
+/// that the one showing (`current`) fits in `room` cells.
+fn chips_hidden(names: &[(u16, String)], current: u16, room: u16) -> usize {
+    let Some(current) = names.iter().position(|(n, _)| *n == current) else {
+        return 0;
+    };
+    let mut wide: usize = names[..=current].iter().map(|(_, name)| width(name)).sum();
+    let mut skip = 0;
+    while skip < current && wide > usize::from(room) {
+        wide -= width(&names[skip].1);
+        skip += 1;
+    }
+    skip
 }
 
 /// The bar's time, and before it how long the focused pane's command

@@ -60,7 +60,16 @@ pub(crate) fn panel(
     theme: &Theme,
     buf: &mut Buffer,
 ) {
-    let tiling = screen.tiling;
+    // Above the command line, which shows the keys pending: over the
+    // tiling's last row when the screen has no status line of its own.
+    let tiling = if screen.line.y >= screen.tiling.y && screen.line.y < screen.tiling.bottom() {
+        Rect {
+            height: screen.line.y - screen.tiling.y,
+            ..screen.tiling
+        }
+    } else {
+        screen.tiling
+    };
     let widest = rows
         .iter()
         .map(|(key, label)| crate::text::width(key) + crate::text::width(label) + 4)

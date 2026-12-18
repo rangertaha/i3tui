@@ -128,6 +128,18 @@ fn keys_pending_past_timeoutlen_show_what_can_follow() {
 }
 
 #[test]
+fn keys_pending_stay_on_the_command_line_under_their_panel() {
+    // No status line of the screen's own: the command line is the
+    // tiling's last row, and the panel rises above it.
+    let mut m = manager_with("timeoutlen 0\nmap probe.normal !i input\n");
+    press(&mut m, "$mod+Return i !");
+    let shown = screen(&mut m, 60, 12);
+    let rows: Vec<&str> = shown.lines().collect();
+    assert_eq!(rows.last().copied(), Some("!…"), "{shown}");
+    assert!(rows[10].contains("take text"), "{shown}");
+}
+
+#[test]
 fn a_map_that_makes_a_key_wait_is_said_when_the_pane_opens() {
     let mut m = manager_with("map probe.normal gq kill\n");
     press(&mut m, "$mod+Return");

@@ -322,6 +322,20 @@ impl LinesInput {
     pub fn text(&self) -> String {
         self.area.text()
     }
+
+    /// Delete: the character after the cursor, or at a line's end the
+    /// next line joined to it.
+    fn delete(&mut self) {
+        let (row, col) = self.area.cursor();
+        self.area.motion(Motion::Right, 1);
+        if self.area.cursor() != (row, col) {
+            self.area.backspace();
+        } else if row + 1 < self.area.line_count() {
+            self.area.motion(Motion::Down, 1);
+            self.area.motion(Motion::LineStart, 1);
+            self.area.backspace();
+        }
+    }
 }
 
 impl FieldInput for LinesInput {
@@ -332,6 +346,7 @@ impl FieldInput for LinesInput {
         match (chord.key, chord.ctrl) {
             (Key::Enter, false) => self.area.type_char('\n'),
             (Key::Backspace, false) | (Key::Char('h'), true) => self.area.backspace(),
+            (Key::Delete, false) => self.delete(),
             (Key::Left, false) => self.area.motion(Motion::Left, 1),
             (Key::Right, false) => self.area.motion(Motion::Right, 1),
             // On its first (or last) line the key is not its: a form

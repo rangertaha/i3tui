@@ -826,6 +826,8 @@ pub struct Manager<A: App = NoApp> {
     /// The tiling as last drawn: what a resize or a new pane is checked
     /// against, so none leaves a pane below its minimum.
     pub(crate) tiling: Option<Rect>,
+    /// Each carousel's open card as last drawn.
+    pub(crate) cards: Vec<Rect>,
     /// The panes this drawing sizes; none: all it draws.
     pub(crate) sizing: Option<std::collections::HashSet<PaneId>>,
     /// How far along a place showing a pane bigger than it is panned:
@@ -937,6 +939,7 @@ impl<A: App> Manager<A> {
             lint_said: None,
             theme,
             tiling: None,
+            cards: Vec::new(),
             sizing: None,
             pans: HashMap::new(),
             sized: HashMap::new(),

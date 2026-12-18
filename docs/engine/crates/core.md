@@ -682,7 +682,7 @@ pattern an `include` line names.
 `duration::parse(text)` reads a length of time the one way every part
 of imux takes one (a config, a plan's timeout, an agent's budget): a
 number, whole or not, then `ms`, `s`, `m`, `h` or `d`, seconds when
-there is none, or several such added (`1h30m`). In a sum every term
+there is none, or several such added (`1h30m`, `1h 30m`). In a sum every term
 names its unit. `duration::FORMS` is the forms, for an error to name:
 `90s, 500ms, 10m, 1.5h, 1h30m, 7d or seconds`.
 

@@ -73,6 +73,57 @@ fn a_carousel_shows_one_pane_between_its_neighbours_titles() {
 }
 
 #[test]
+fn a_carousels_open_card_is_boxed_all_round() {
+    for config in ["", "focus_border box"] {
+        let mut m = manager_with(config);
+        press(&mut m, "$mod+Return $mod+Return $mod+Return $mod+Return");
+        assert!(m.command("layout carousel").is_ok());
+        press(&mut m, "$mod+h $mod+h");
+        let rows: Vec<Vec<char>> = crate::support::screen(&mut m, 80, 14)
+            .lines()
+            .map(|row| row.chars().collect())
+            .collect();
+        // The open card: three fifths of 80 wide, in the middle.
+        let (left, right) = (16, 63);
+        let at = |x: usize, y: usize| rows[y].get(x).copied().unwrap_or(' ');
+        assert!("┌╭".contains(at(left, 1)), "{config}: {}", at(left, 1));
+        assert!("┐╮".contains(at(right, 1)), "{config}: {}", at(right, 1));
+        assert!("└╰".contains(at(left, 13)), "{config}: {}", at(left, 13));
+        assert!("┘╯".contains(at(right, 13)), "{config}: {}", at(right, 13));
+        for y in 2..13 {
+            assert_eq!(at(left, y), '│', "{config}: row {y}");
+        }
+    }
+}
+
+#[test]
+fn a_long_pane_name_stops_short_of_its_top_right_corner() {
+    for config in [
+        "",
+        "focus_lines heavy",
+        "focus_lines double",
+        "focus_border box",
+    ] {
+        for label in [
+            "a name much longer than the pane is wide, past its corner",
+            "日本語日本語日本語日本語日本語日本語日本語日本語",
+        ] {
+            let mut m = manager_with(config);
+            press(&mut m, "$mod+Return $mod+Return $mod+h");
+            ok(m.command(&format!("label {label}")), "a label");
+            // Two panes side by side, 25 wide each: the left one's top
+            // right corner at 24.
+            let terminal = terminal(&mut m, 50, 10);
+            let corner = terminal.backend().buffer()[(24, 1)].symbol().to_owned();
+            assert!(
+                "┐╮┓╗┬┳╦".contains(corner.as_str()) && corner != " ",
+                "{config} {label}: {corner:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_timer_counts_over_the_whole_screen() {
     let mut m = manager();
     press(&mut m, "$mod+Return");

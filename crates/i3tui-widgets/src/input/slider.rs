@@ -52,15 +52,29 @@ impl SliderInput {
         self.at
     }
 
-    /// Set to `at`, held to the range and put on the nearest step.
+    /// Set to `at`, held to the range and put on the nearest step; at
+    /// or past an end, that end, on a step or not.
     pub fn set(&mut self, at: f64) {
+        if at >= self.max {
+            self.at = self.max;
+            return;
+        }
         let steps = ((at - self.min) / self.step).round();
         self.at = (self.min + steps * self.step).clamp(self.min, self.max);
     }
 
-    /// Moved `steps` steps (back when negative).
+    /// Moved `steps` steps (back when negative), from the step it is on
+    /// or, off one (at the most), the step it passes first.
     pub fn nudge(&mut self, steps: f64) {
-        self.set(self.at + steps * self.step);
+        let now = (self.at - self.min) / self.step;
+        let on = if (now - now.round()).abs() < 1e-9 {
+            now.round()
+        } else if steps < 0.0 {
+            now.ceil()
+        } else {
+            now.floor()
+        };
+        self.set(self.min + (on + steps) * self.step);
     }
 
     /// How far along it is, 0 to 1.

@@ -337,7 +337,9 @@ impl Drawing<'_, '_> {
         let selected = part
             .get("selected")
             .and_then(Value::as_u64)
-            .and_then(|at| usize::try_from(at).ok());
+            .and_then(|at| usize::try_from(at).ok())
+            // Past the end: no line marked, the list shown from its top.
+            .filter(|at| *at < items.len());
         let id = id_of(part, "list");
         // The selected line kept in sight.
         let height = usize::from(area.height);
@@ -395,7 +397,16 @@ impl Drawing<'_, '_> {
     }
 
     fn buttons(&mut self, part: &Value, labels: &[Value], area: Rect) {
-        let labels: Vec<&str> = labels.iter().filter_map(Value::as_str).collect();
+        // Each label in its place, one that is no string written out:
+        // `chosen` counts them as the JSON has them.
+        let labels: Vec<String> = labels
+            .iter()
+            .map(|label| match label {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            })
+            .collect();
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         let chosen = part
             .get("chosen")
             .and_then(Value::as_u64)

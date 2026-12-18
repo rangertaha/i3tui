@@ -25,3 +25,20 @@ fn a_slider_shows_every_place_its_step_has() {
     let whole = SliderInput::new(0.0, 100.0, 5.0).at(40.0);
     assert!(drawn(&whole).ends_with(" 40"), "{}", drawn(&whole));
 }
+
+#[test]
+fn a_slider_reaches_its_most_when_the_steps_do_not_fit_its_range() {
+    use i3tui_tiles::{Chord, Key};
+    let mut slider = SliderInput::new(0.0, 10.0, 3.0);
+    slider.key(Chord::plain(Key::End));
+    assert!((slider.number() - 10.0).abs() < 1e-9, "{}", slider.number());
+    // A step back from the most is the last step under it.
+    slider.key(Chord::plain(Key::Left));
+    assert!((slider.number() - 9.0).abs() < 1e-9, "{}", slider.number());
+    slider.key(Chord::plain(Key::Right));
+    assert!((slider.number() - 10.0).abs() < 1e-9, "{}", slider.number());
+    slider.key(Chord::plain(Key::Home));
+    assert!(slider.number().abs() < 1e-9, "{}", slider.number());
+    slider.key(Chord::plain(Key::Right));
+    assert!((slider.number() - 3.0).abs() < 1e-9, "{}", slider.number());
+}

@@ -1,10 +1,9 @@
 ---
-source: crates/ctm/tests/it/screen.rs
+source: crates/i3tui-tiles/tests/it/screen.rs
 expression: terminal.backend()
 ---
 "MENU  1                                                                       P "
 "Table 1                                                                         "
-"                                                                                "
 "                                                                                "
 "                                                                                "
 "                                                                                "
@@ -26,3 +25,4 @@ expression: terminal.backend()
 " t +tools                    v pass · Alt+Shift+Escape                          "
 " w +window                   Return open · Return                               "
 " SPC picker launch · Alt+d                                                      "
+"                                                                                "

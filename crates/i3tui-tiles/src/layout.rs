@@ -185,6 +185,9 @@ pub(crate) struct Placement {
     pub(crate) tabs: Vec<Tabs>,
     /// A carousel's cards behind its open one, the farthest first.
     pub(crate) behind: Vec<Behind>,
+    /// Each carousel's open card: boxed all round, whatever
+    /// `focus_border` says.
+    pub(crate) cards: Vec<Rect>,
     /// Exploded (`explode`), each container's outline under the
     /// workspace, the outer first: the container and its outline.
     pub(crate) groups: Vec<(NodeId, Rect)>,
@@ -902,6 +905,7 @@ fn carousel(
         }
     }
     let front = Rect::new(x, area.y, width, area.height);
+    out.cards.push(front);
     node(tree, *open, front, true, scoped, scope, mins, out);
 }
 

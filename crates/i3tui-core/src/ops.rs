@@ -768,7 +768,9 @@ impl Tree {
             let inner = *self.container(root)?.children.first()?;
             let held = self.con_mut(inner)?;
             held.layout = layout;
-            held.last_split = last;
+            // Back to the split the workspace had: `layout default` and
+            // `layout toggle split` go there.
+            held.last_split = if old.is_split() { Some(old) } else { last };
             self.con_mut(root)?.last_split = Some(old);
             let pane = self.focused()?;
             self.tidy();

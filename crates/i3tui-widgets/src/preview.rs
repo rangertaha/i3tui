@@ -286,13 +286,13 @@ pub fn listing_of_zip(bytes: &[u8]) -> Option<Document> {
     zip_listing_of(&mut std::io::Cursor::new(bytes), bytes.len() as u64)
 }
 
-/// The most of a zip's end read for its end record (the record and the
-/// longest comment), and of its central directory.
+/// The most of a zip's end read for its end record: the record and the
+/// longest comment.
 const ZIP_TAIL: u64 = 22 + 65_535;
-const ZIP_DIRECTORY: u64 = 16 << 20;
 
 /// A zip of `len` bytes in `file`, listed from its end record and its
-/// central directory, the rest never read.
+/// central directory, read as it goes (the members never read), the
+/// first [`MEMBERS`] of them.
 fn zip_listing_of(file: &mut (impl std::io::Read + std::io::Seek), len: u64) -> Option<Document> {
     use std::io::{Read as _, SeekFrom};
     let tail_from = len.saturating_sub(ZIP_TAIL);
@@ -304,30 +304,44 @@ fn zip_listing_of(file: &mut (impl std::io::Read + std::io::Seek), len: u64) -> 
         .rev()
         .find(|at| tail[*at..].starts_with(&[0x50, 0x4b, 0x05, 0x06]))?;
     let count = usize::try_from(number::<2>(&tail, end + 10)?).ok()?;
-    let size = number::<4>(&tail, end + 12)?.min(ZIP_DIRECTORY);
+    let size = number::<4>(&tail, end + 12)?;
     let from = number::<4>(&tail, end + 16)?;
     file.seek(SeekFrom::Start(from)).ok()?;
-    let mut bytes = Vec::new();
-    file.take(size).read_to_end(&mut bytes).ok()?;
-    let bytes = bytes.as_slice();
-    let mut at = 0;
-    let mut lines = vec![line(&format!("zip, {count} members"), Role::Muted)];
-    for _ in 0..count {
-        if !bytes.get(at..)?.starts_with(&[0x50, 0x4b, 0x01, 0x02]) {
+    let mut directory = std::io::BufReader::new(file.take(size));
+    let said = if count > MEMBERS {
+        format!("zip, {count} members, the first {MEMBERS} listed")
+    } else {
+        format!("zip, {count} members")
+    };
+    let mut lines = vec![line(&said, Role::Muted)];
+    let mut header = [0; 46];
+    for _ in 0..count.min(MEMBERS) {
+        directory.read_exact(&mut header).ok()?;
+        if !header.starts_with(&[0x50, 0x4b, 0x01, 0x02]) {
             return None;
         }
-        let size = number::<4>(bytes, at + 24)?;
-        let name_len = usize::try_from(number::<2>(bytes, at + 28)?).ok()?;
-        let extra = usize::try_from(number::<2>(bytes, at + 30)?).ok()?;
-        let comment = usize::try_from(number::<2>(bytes, at + 32)?).ok()?;
-        let name = String::from_utf8_lossy(bytes.get(at + 46..at + 46 + name_len)?);
+        let size = number::<4>(&header, 24)?;
+        let name_len = number::<2>(&header, 28)?;
+        let extra = number::<2>(&header, 30)?;
+        let comment = number::<2>(&header, 32)?;
+        let mut name = Vec::new();
+        (&mut directory)
+            .take(name_len)
+            .read_to_end(&mut name)
+            .ok()?;
+        if name.len() as u64 != name_len {
+            return None;
+        }
+        let skip = extra + comment;
+        if std::io::copy(&mut (&mut directory).take(skip), &mut std::io::sink()).ok()? != skip {
+            return None;
+        }
         lines.push(Line {
             spans: vec![
                 (format!("{:>10}  ", size_text(size)), Role::Muted),
-                (name.into_owned(), Role::Plain),
+                (String::from_utf8_lossy(&name).into_owned(), Role::Plain),
             ],
         });
-        at += 46 + name_len + extra + comment;
     }
     Some(Document { lines })
 }
@@ -339,11 +353,11 @@ pub fn listing_of_tar(bytes: &[u8]) -> Option<Document> {
     tar_listing_of(&mut std::io::Cursor::new(bytes))
 }
 
-/// The most members of a tar listed.
-const TAR_MEMBERS: usize = 10_000;
+/// The most members of an archive listed.
+const MEMBERS: usize = 10_000;
 
 /// A tar in `file`, listed from its headers, each read where it is (the
-/// members between never read), the first [`TAR_MEMBERS`] of them.
+/// members between never read), the first [`MEMBERS`] of them.
 fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Document> {
     use std::io::SeekFrom;
     let mut read_at = |at: u64, len: usize| -> Option<Vec<u8>> {
@@ -395,7 +409,7 @@ fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Doc
             b'g' | b'K' => continue,
             _ => {}
         }
-        if lines.len() == TAR_MEMBERS {
+        if lines.len() == MEMBERS {
             more = true;
             break;
         }
@@ -416,7 +430,7 @@ fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Doc
         });
     }
     let said = if more {
-        format!("tar, its first {TAR_MEMBERS} members")
+        format!("tar, its first {MEMBERS} members")
     } else {
         format!("tar, {} members", lines.len())
     };
