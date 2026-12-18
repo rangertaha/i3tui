@@ -1,6 +1,6 @@
 # File manager
 
-A ranger-style file manager. Miller columns are split containers, the preview pane highlights text and draws images, a Breadcrumb shows where you are, a Modal confirms a delete, and Toasts say what happened. It shows off responsive tiling: columns drop away as the screen narrows, and you never lose your place.
+A ranger-style file manager. Miller columns are split containers, the preview pane highlights text, a Breadcrumb shows where you are, a Modal confirms a delete, and Toasts say what happened. It shows off responsive tiling: columns drop away as the screen narrows, and you never lose your place.
 
 ## The screen
 
@@ -72,7 +72,7 @@ At 40 columns (xs), one column, with `‹ back` to go up. Here a Modal confirms 
  ▸ Trashed README.md.bak        [undo]  
 ```
 
-At lg and up a preview pane opens on the right (highlighted text, images through kitty, iTerm2 or sixel, half blocks elsewhere). At xl it shows file details under the preview.
+At lg and up a preview pane opens on the right (highlighted text). At xl it shows file details under the preview.
 
 ## Container tree
 
@@ -136,7 +136,6 @@ fn preview(cx: &mut Cx, entry: &Option<Entry>) -> Element {
     match file.latest() {
         None => Placeholder::lines(8).into(),
         Some(Preview::Text(t)) => Reader::highlighted(t).into(),
-        Some(Preview::Image(img)) => Image::new(img).into(),
         Some(Preview::Dir(d)) => List::new(d.entries()).into(),
     }
 }
@@ -170,4 +169,4 @@ fn preview(cx: &mut Cx, entry: &Option<Entry>) -> Element {
 
 ## Uses
 
-Breadcrumb, Split, List, Reader, Image, Placeholder, Modal, Toast, StatusLine. Modules: layout, theme, widgets, data, app.
+Breadcrumb, Split, List, Reader, Placeholder, Modal, Toast, StatusLine. Modules: layout, theme, widgets, data, app.

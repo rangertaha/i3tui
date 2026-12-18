@@ -19,7 +19,6 @@ You need Rust 1.95 or later.
 | `instrument` | on | tracing and metrics, off at run time until you turn them on |
 | `markdown` | on | the markdown reader |
 | `highlight` | off | syntax highlighting in previews |
-| `images` | off | images in the terminal (kitty, iTerm2, sixel, half blocks) |
 | `tracing` | off | a bridge from i3tui's spans to the `tracing` crate |
 
 A small app with no tiling and no async runtime:

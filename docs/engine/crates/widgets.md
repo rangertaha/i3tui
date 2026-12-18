@@ -35,7 +35,7 @@ neither can say other than the code does.
 
 The features: `markdown` (on by default) reads CommonMark in the
 reader; `highlight` colours text by its language (syntect);
-`images` draws pictures in the terminal; `passphrase` keeps the login
+`passphrase` keeps the login
 screens' passphrases as Argon2 hashes.
 
 ## The widgets
@@ -48,4 +48,4 @@ Each has a page of its own under [UI Components](../../components/index.md): its
 - **Charts and readings**: [chart](../../components/chart.md), [candles](../../components/candles.md), [ladder](../components/ladder.md), [gauge](../../components/gauge.md), [sparks](../../components/sparks.md), [timeline](../../components/timeline.md)
 - **Work going on**: [tasks](../components/tasks.md), [progress](../../components/progress.md), [spinner](../../components/spinner.md), [clock](../components/clock.md), [toasts](../components/toasts.md)
 - **Dialogs and screens**: [dialog](../components/dialog.md), [Login](../components/login.md)
-- **Pictures and panes described as JSON**: [image](../../components/image.md), [spec](../components/spec.md)
+- **Panes described as JSON**: [spec](../components/spec.md)

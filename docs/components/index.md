@@ -36,7 +36,6 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [File viewer](file-viewer.md): one file, shown the way its kind needs
 - [Log view](log-view.md): log lines with levels, a filter and follow mode
 - [Inspector](inspector.md): any JSON value as a tree
-- [Image](image.md): pictures in the terminal
 - [Markdown reader](markdown.md): CommonMark, laid out for the terminal
 
 ## Chrome
@@ -73,7 +72,6 @@ file-browser
 file-viewer
 log-view
 inspector
-image
 markdown
 chrome
 ```

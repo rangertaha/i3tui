@@ -35,7 +35,6 @@ The viewer picks a view by the file's kind:
 | kind | view |
 |---|---|
 | `md` | [Markdown reader](markdown.md) |
-| `png`, `jpg`, `gif`, `webp` | [Image](image.md) |
 | `csv`, `tsv` | [Table](table.md) |
 | `json` | [Inspector](inspector.md) |
 | `log` | [Log view](log-view.md) |
@@ -62,13 +61,13 @@ An opener says what opening a kind of file does. Register them in code, in a mod
 
 ```rust
 reg.opener("md", Opener::view(Reader::new));
-reg.opener(["png", "jpg", "gif"], Opener::view(Image::new));
+reg.opener(["png", "jpg", "gif"], Opener::run("xdg-open %f"));
 reg.opener("rs", Opener::run("$EDITOR %f"));
 ```
 
 ```
 open md        view reader
-open png jpg   view image
+open png jpg   run "xdg-open %f"
 open rs        run "$EDITOR %f"
 open *         run "xdg-open %f"
 ```
@@ -117,7 +116,7 @@ The wheel scrolls. Dragging the scroll thumb moves through the file.
 
 ## Accessibility
 
-Text files dump as text. Images use their alt text, or the file name.
+Text files dump as text. Anything else is described by its name, kind and size.
 
 ## Made from
 
