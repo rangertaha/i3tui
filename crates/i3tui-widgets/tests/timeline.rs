@@ -179,3 +179,23 @@ fn zooming_keeps_the_cursor_on_its_entry() {
     assert!(timeline.zoom(false));
     assert_eq!(timeline.selected().map(|e| e.key.as_str()), Some("b"));
 }
+
+#[test]
+fn new_sources_keep_the_cursor_on_its_row_in_a_card() {
+    let entries = || {
+        vec![
+            Entry::at("a", 12 * DAY, cells(&["one"])),
+            Entry::at("b", 12 * DAY + HOUR, cells(&["two"])),
+            Entry::at("c", 12 * DAY + 2 * HOUR, cells(&["three"])),
+        ]
+    };
+    let mut timeline = Timeline::new();
+    timeline.set_sources(vec![source("events", &["what"], entries())]);
+    assert_eq!(timeline.cards().len(), 1);
+    assert!(timeline.enter());
+    assert!(timeline.step_row(true));
+    assert_eq!(timeline.selected().map(|e| e.key.as_str()), Some("b"));
+    timeline.set_sources(vec![source("events", &["what"], entries())]);
+    assert_eq!(timeline.selected().map(|e| e.key.as_str()), Some("b"));
+    assert_eq!(timeline.row(), Some(1));
+}

@@ -198,29 +198,24 @@ impl Timeline {
         &self.sources
     }
 
-    /// Its sources, the cursor kept on the card holding the same entry;
-    /// at the first card's time when it had none.
+    /// Its sources, the cursor kept on the same entry, on its row when it
+    /// was inside a card; at the first card's time when it had none.
     pub fn set_sources(&mut self, sources: Vec<Source>) {
         let kept = self.selected().map(|entry| entry.key.clone());
         let fresh = self.sources.iter().all(|source| source.entries.is_empty());
         self.sources = sources;
         self.cards = self.group();
-        self.card = kept
-            .and_then(|key| {
-                self.cards.iter().position(|card| {
-                    card.entries
-                        .iter()
-                        .any(|at| self.sources[card.source].entries[*at].key == key)
-                })
-            })
-            .unwrap_or(0)
+        let found = kept.as_deref().and_then(|key| self.holding(key));
+        self.card = found
+            .map_or(0, |(card, _)| card)
             .min(self.cards.len().saturating_sub(1));
         if fresh && let Some(card) = self.cards.first() {
             self.top = card.first;
         }
-        if self.row.is_some() {
-            self.row = Some(0);
-        }
+        self.row = self
+            .row
+            .map(|_| found.map_or(0, |(_, row)| row))
+            .filter(|row| *row < ROWS);
     }
 
     /// The zone's offset from UTC, in seconds; the cursor kept on its
