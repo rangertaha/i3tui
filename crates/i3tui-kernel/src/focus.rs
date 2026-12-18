@@ -579,6 +579,12 @@ impl Kernel {
                 self.views[view].focus.unrevealed = Some(node);
             } else {
                 self.reveal_focus(view);
+                // Moved by the kernel, not the user, it's in a render
+                // whose layout hasn't run: rows may change height before
+                // it, so it's shown again after.
+                if !by_user {
+                    self.views[view].focus.unrevealed = Some(node);
+                }
             }
         }
         let new = &self.views[view].focus.trail;

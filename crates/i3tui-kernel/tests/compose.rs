@@ -629,3 +629,56 @@ fn a_shared_container_keeps_focus_where_another_placement_gives_it_no_room() {
         panic!("{violation}");
     }
 }
+
+/// One line until a [`Signal::Set`] comes, then five.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a component gets its props by reference"
+)]
+fn grows(cx: &mut Cx, _: &()) -> Element {
+    let grown = cx.use_state(|| false);
+    cx.use_subscribe(move |signal: &Signal| {
+        if let Signal::Set(_) = signal {
+            grown.set(true);
+        }
+    });
+    let lines = if grown.get() { 5 } else { 1 };
+    let stack = (0..lines).fold(Stack::new(), |stack, i| {
+        stack.child(Text::new(format!("tall {i}")))
+    });
+    Element::from(stack).layout(Lines)
+}
+
+/// A line until a [`Signal::Set`] comes, then a modal.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a component gets its props by reference"
+)]
+fn opens(cx: &mut Cx, _: &()) -> Element {
+    let open = cx.use_state(|| false);
+    cx.use_subscribe(move |signal: &Signal| {
+        if let Signal::Set(_) = signal {
+            open.set(true);
+        }
+    });
+    Element::from(Stack::new().child(Text::new("the modal"))).modal(open.get())
+}
+
+#[test]
+fn a_modal_opening_as_the_rows_above_it_grow_is_scrolled_to() {
+    let rows = VirtualList::new(2, |i| {
+        if i == 0 {
+            component(grows, ())
+        } else {
+            component(opens, ())
+        }
+    });
+    let mut t = compose::app(rows.into(), 20, 3);
+    assert_eq!(t.screen(), "tall 0\nthe modal\n");
+    t.apply(Step::Signal(Signal::Set(1)));
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/VirtualList/opens#1/Stack")
+    );
+    assert!(t.screen().contains("the modal"), "{}", t.screen());
+}
