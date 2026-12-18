@@ -148,6 +148,50 @@ The matches keep the view's shape and its colours, kind marks, folder and progra
 
 A visit adds to a folder's score, and the score counts for less as it ages: a visit in the last hour counts four times, in the last day twice, in the last week half, older a quarter. Scores that add up past 10,000 are scaled down so old folders fade out. The history is kept by the host in its data folder (the kernel does no I/O), one line a folder, and `.import_zoxide(true)` starts it from your zoxide database.
 
+## Commands
+
+`:` turns the bar into a command line, the way ranger and vim do it. It runs:
+
+- the built-in commands: `cd`, `mkdir`, `touch`, `rename`, `copy`, `move`, `delete`, `chmod`, `open-with`, `sort`, `hidden`, `view`
+- your own, from the config or a module
+- Rune scripts, from plugins
+
+As you type, a shaded panel over the bottom of the body lists the commands that match, what each does, and where it comes from. The best one shows as muted text after the cursor. `Tab` takes it, and `Tab` again goes to the next. Once the name is in, `Tab` completes its arguments: paths, flags, and the values a command says it takes.
+
+![file browser command](../img/components/file-browser-command.svg)
+
+<!-- svg: file-browser-command -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KB                  │
+│▌▮ i3tui/     │   ▮ crates/    │ # i3tui                            │
+│  rename       rename the file under the cursor        built in     │
+│  rename-all   rename the selection with a pattern       config     │
+│  render-docs  run docs/build.rn on %d                     rune     │
+│ :  ren▁ame                                               Tab ⏎ Esc │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+Your own commands, in the config:
+
+```
+command touch-today  "touch %d/$(date +%F).md"
+command mkpy         "mkdir -p %d/%1 && touch %d/%1/__init__.py"   # %1: the first argument
+command open-in-tab  :open-tab %f
+```
+
+`%f` is the entry under the cursor, `%s` the selected entries, `%d` the current folder, and `%1`, `%2` the arguments you type. A command that starts with `:` runs another i3tui command; anything else runs in the shell, off the UI thread, with its output in a Toast when it's short or a log pane when it's long.
+
+From a module, or a Rune plugin:
+
+```rust
+reg.command("render-docs", "run docs/build.rn on %d")
+    .args([Arg::path("FOLDER").default("%d")])
+    .run(|cx, args| cx.spawn_script("docs/build.rn", args));
+```
+
+`Esc` closes the line and gives the status bar back; `↑` and `↓` on an empty line go through the commands you ran before.
+
 ## Views
 
 | view | key | what you see | good for |
@@ -370,6 +414,7 @@ The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and on
 | `s` | the list's next sort column; again reverses |
 | `Space` | in the tree, open or close a folder |
 | `/` | the input line: a name filters, a path goes there |
+| `:` | the command line, with completion |
 | `Esc` | the status bar back |
 
 ## Events
