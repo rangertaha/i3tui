@@ -549,8 +549,15 @@ impl CandleChart {
         let (area, plot) = (frame.area, frame.plot);
         let bottom = area.y + area.height - 1;
         let mut shown_at = None;
+        // A time's room in cells, as drawn: its bytes put a wide one too
+        // far left, and a long one past what a u16 holds.
+        let cells_of = |time: &str| {
+            u16::try_from(i3tui_tiles::text::width(time))
+                .unwrap_or(u16::MAX)
+                .min(plot.width)
+        };
         if let Some(c) = self.shown() {
-            let room = u16::try_from(c.time.len()).unwrap_or(0);
+            let room = cells_of(&c.time);
             let x = match crosshair {
                 Some(n) => plot.x + u16::try_from(n).unwrap_or(0) * self.step,
                 None => plot.right().saturating_sub(room),
@@ -561,8 +568,8 @@ impl CandleChart {
             crate::put_in(buf, area, (x, bottom), &c.time, usize::from(room), plain);
         }
         if let Some(first) = first {
-            let room = u16::try_from(first.time.len()).unwrap_or(0) + 1;
-            if shown_at.is_none_or(|x| x >= plot.x + room) && crosshair != Some(0) {
+            let room = cells_of(&first.time).saturating_add(1);
+            if shown_at.is_none_or(|x| x >= plot.x.saturating_add(room)) && crosshair != Some(0) {
                 crate::put_in(
                     buf,
                     area,
