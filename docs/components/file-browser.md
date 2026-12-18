@@ -278,6 +278,31 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 
 A grid of dark tiles with thin glowing edges, one per entry, each two rows tall: the name at the left, then at the right the size, or for a folder just the number of entries in it. Every tile has its top right corner cut at 45 degrees, two cells across and a row down. Files have a dim teal edge. A folder is edged in cyan and has a second layer, a back sheet half a row above and one column to the right, cut the same way. The selected tile glows brighter. In a terminal the edges are box and diagonal block characters from Unicode's legacy computing set, and the glow is left out; where the font doesn't have the diagonals, the corner is square.
 
+A name too long for one line wraps onto a second, after a `_` or `-`, or before the extension, where it can. If it's too long for two, the second line shows its end after `…`, so you still see how it starts and its extension. The whole name of the selected tile shows in the status bar.
+
+![file browser folder long](../img/components/file-browser-folder-long.svg)
+
+<!-- svg: file-browser-folder-long -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│                                                                    │
+│  component_      event_bubb      snapshots/      reconcile_        │
+│  registry/       …oalescing/                     …hildren.rs       │
+│           12               8              31         14.2 KB       │
+│                                                                    │
+│                                                                    │
+│  virtual_li      testing_co      2026-12-17      build_rele        │
+│  …t_index.rs     …tations.rs     …n-notes.md     …tifacts.sh       │
+│       9.8 KB         22.1 KB         48.0 KB          3.3 KB       │
+│                                                                    │
+│                                                                    │
+│  lib.rs                                                            │
+│                                                                    │
+│       1.1 KB                                                       │
+│ ~/projects/i3tui/crates/i3tui-kernel  virtual_list_height_index.rs │
+└────────────────────────────────────────────────────────────────────┘
+```
+
 ![file browser folder](../img/components/file-browser-folder.svg)
 
 <!-- svg: file-browser-folder -->
@@ -285,8 +310,8 @@ A grid of dark tiles with thin glowing edges, one per entry, each two rows tall:
 ┌────────────────────────────────────────────────────────────────────┐
 │                                                                   ┃│
 │  crates/         docs/           examples/       build.sh         ┃│
-│            7               6               3          1.2 KB      ││
 │                                                                   ││
+│            7               6               3          1.2 KB      ││
 │                                                                   ││
 │ ~/projects/i3tui  2/9                                   hjkl ⏎ / v │
 └────────────────────────────────────────────────────────────────────┘
@@ -623,8 +648,8 @@ The navigator's sizes are above. The other four views at the same widths:
 ┌──────────────────────────────────┐
 │                                 ┃│
 │  crates/         docs/          ││
-│            7               6    ││
 │                                 ││
+│            7               6    ││
 │                                 ││
 │                                 ││
 │ ~/projects/i3tui  2/9            │
@@ -640,8 +665,8 @@ The navigator's sizes are above. The other four views at the same widths:
 ┌──────────────────────────────────────────────────────────┐
 │                                                         ┃│
 │  crates/         docs/           examples/              ┃│
-│            7               6               3            ││
 │                                                         ││
+│            7               6               3            ││
 │                                                         ││
 │                                                         ││
 │ ~/projects/i3tui  2/9                                    │
@@ -657,8 +682,8 @@ The navigator's sizes are above. The other four views at the same widths:
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                 ┃│
 │  crates/         docs/           examples/       build.sh        Cargo.lock      Cargo.toml     ┃│
-│            7               6               3          1.2 KB         41.2 KB          1.9 KB    ┃│
 │                                                                                                 ┃│
+│            7               6               3          1.2 KB         41.2 KB          1.9 KB    ┃│
 │                                                                                                 ││
 │                                                                                                 ││
 │ ~/projects/i3tui  2/9                                                                 hjkl ⏎ / v │
@@ -673,9 +698,9 @@ The navigator's sizes are above. The other four views at the same widths:
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                                                         ┃│
-│  crates/         docs/           examples/       build.sh        Cargo.lock      Cargo.toml      CHANGEL….md     README.md              ┃│
+│  crates/         docs/           examples/       build.sh        Cargo.lock      Cargo.toml      CHANGELOG       README.md              ┃│
+│                                                                                                  .md                                    ┃│
 │            7               6               3          1.2 KB         41.2 KB          1.9 KB          3.4 KB          2.1 KB            ┃│
-│                                                                                                                                         ┃│
 │                                                                                                                                         ┃│
 │                                                                                                                                         ││
 │ ~/projects/i3tui  2/9                                                                                                         hjkl ⏎ / v │
@@ -853,28 +878,28 @@ Folder lays its tiles two wide, running down.
 ┌──────────────────────────────────┐
 │                                  │
 │  crates/         docs/           │
+│                                  │
 │            7               6     │
 │                                  │
 │                                  │
 │  examples/       build.sh        │
+│                                  │
 │            3          1.2 KB     │
 │                                  │
 │                                  │
 │  Cargo.lock      Cargo.toml      │
+│                                  │
 │      41.2 KB          1.9 KB     │
 │                                  │
 │                                  │
-│  CHANGEL….md     README.md       │
+│  CHANGELOG       README.md       │
+│  .md                             │
 │       3.4 KB          2.1 KB     │
 │                                  │
 │                                  │
-│  rust-….toml                     │
+│  rust-toolc                      │
+│  …chain.toml                     │
 │         88 B                     │
-│                                  │
-│                                  │
-│                                  │
-│                                  │
-│                                  │
 │                                  │
 │                                  │
 │ ~/projects/i3tui                 │

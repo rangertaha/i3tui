@@ -55,6 +55,9 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 HINTS = {
     "file-browser-tall-folder-xs": [],
     "file-browser-tall-folder-xs": [],
+    "file-browser-folder-long": [("virtual_list_height_index.rs", "bold " + TEXT, 15)],
+    "file-browser-tall-folder-xs": [],
+    "file-browser-tall-folder-xs": [],
     "file-browser-tall-folder-xs": [],
     "file-browser-tall-folder-xs": [],
     "file-browser-tall-navigator-xs": [(' docs/  4 folders, 3 files', 'fg ' + MUTED, 12), ('3/10', 'fg ' + MUTED, 27)],
@@ -130,14 +133,16 @@ FILE_EDGE, GLOW = "#1f5560", "#7df9ff"
 FIELD = "#0b2a33"
 FIELD_HINTS = {"file-browser-command": [6], "file-browser-find": [8], "file-browser-find-tree": [11], "file-browser-input": [6], "file-browser-narrow": [5]}
 TILE_HINTS = {
-    "file-browser-folder": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (1, 34, 4, 48, False, 2, INFO, 3, True), (1, 50, 4, 64, False, 2, OK, 3, False)],
-    "file-browser-folder-xs": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True)],
-    "file-browser-folder-sm": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (1, 34, 4, 48, False, 2, INFO, 3, True)],
-    "file-browser-folder-md": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (1, 34, 4, 48, False, 2, INFO, 3, True), (1, 50, 4, 64, False, 2, OK, 3, False), (1, 66, 4, 80, False, 2, TEXT, 3, False), (1, 82, 4, 96, False, 2, TEXT, 3, False)],
-    "file-browser-folder-lg": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (1, 34, 4, 48, False, 2, INFO, 3, True), (1, 50, 4, 64, False, 2, OK, 3, False), (1, 66, 4, 80, False, 2, TEXT, 3, False), (1, 82, 4, 96, False, 2, TEXT, 3, False), (1, 98, 4, 112, False, 2, TEXT, 3, False), (1, 114, 4, 128, False, 2, TEXT, 3, False)],
-    "file-browser-tall-folder-xs": [(1, 2, 4, 16, False, 2, INFO, 3, True), (1, 18, 4, 32, True, 2, INFO, 3, True), (5, 2, 8, 16, False, 6, INFO, 7, True), (5, 18, 8, 32, False, 6, OK, 7, False), (9, 2, 12, 16, False, 10, TEXT, 11, False), (9, 18, 12, 32, False, 10, TEXT, 11, False), (13, 2, 16, 16, False, 14, TEXT, 15, False), (13, 18, 16, 32, False, 14, TEXT, 15, False), (17, 2, 20, 16, False, 18, TEXT, 19, False)],
+    "file-browser-folder-long": [(1, 2, 5, 16, False, 2, INFO, 4, True), (1, 18, 5, 32, False, 2, INFO, 4, True), (1, 34, 5, 48, False, 2, INFO, 4, True), (1, 50, 5, 64, False, 2, TEXT, 4, False), (6, 2, 10, 16, True, 7, TEXT, 9, False), (6, 18, 10, 32, False, 7, TEXT, 9, False), (6, 34, 10, 48, False, 7, TEXT, 9, False), (6, 50, 10, 64, False, 7, OK, 9, False), (11, 2, 15, 16, False, 12, TEXT, 14, False)],
+    "file-browser-folder": [(1, 2, 5, 16, False, 2, INFO, 4, True), (1, 18, 5, 32, True, 2, INFO, 4, True), (1, 34, 5, 48, False, 2, INFO, 4, True), (1, 50, 5, 64, False, 2, OK, 4, False)],
+    "file-browser-folder-xs": [(1, 2, 5, 16, False, 2, INFO, 4, True), (1, 18, 5, 32, True, 2, INFO, 4, True)],
+    "file-browser-folder-sm": [(1, 2, 5, 16, False, 2, INFO, 4, True), (1, 18, 5, 32, True, 2, INFO, 4, True), (1, 34, 5, 48, False, 2, INFO, 4, True)],
+    "file-browser-folder-md": [(1, 2, 5, 16, False, 2, INFO, 4, True), (1, 18, 5, 32, True, 2, INFO, 4, True), (1, 34, 5, 48, False, 2, INFO, 4, True), (1, 50, 5, 64, False, 2, OK, 4, False), (1, 66, 5, 80, False, 2, TEXT, 4, False), (1, 82, 5, 96, False, 2, TEXT, 4, False)],
+    "file-browser-folder-lg": [(1, 2, 5, 16, False, 2, INFO, 4, True), (1, 18, 5, 32, True, 2, INFO, 4, True), (1, 34, 5, 48, False, 2, INFO, 4, True), (1, 50, 5, 64, False, 2, OK, 4, False), (1, 66, 5, 80, False, 2, TEXT, 4, False), (1, 82, 5, 96, False, 2, TEXT, 4, False), (1, 98, 5, 112, False, 2, TEXT, 4, False), (1, 114, 5, 128, False, 2, TEXT, 4, False)],
+    "file-browser-tall-folder-xs": [(1, 2, 5, 16, False, 2, INFO, 4, True), (1, 18, 5, 32, True, 2, INFO, 4, True), (6, 2, 10, 16, False, 7, INFO, 9, True), (6, 18, 10, 32, False, 7, OK, 9, False), (11, 2, 15, 16, False, 12, TEXT, 14, False), (11, 18, 15, 32, False, 12, TEXT, 14, False), (16, 2, 20, 16, False, 17, TEXT, 19, False), (16, 18, 20, 32, False, 17, TEXT, 19, False), (21, 2, 25, 16, False, 22, TEXT, 24, False)],
 }
 BAND_HINTS = {
+    "file-browser-folder-long": [15],
     "file-browser-tall-navigator-xs": [27, 12],
     "file-browser-tall-columns-xs": [27],
     "file-browser-tall-list-xs": [27, 1],
@@ -184,6 +189,7 @@ BOX_HINTS = {"file-browser-command": [(0, UNFOCUSED)], "file-browser-find": [(0,
              "file-browser-list": [(0, UNFOCUSED)],
              "file-browser-tree": [(0, UNFOCUSED)],
              "file-browser-folder": [(0, UNFOCUSED)],
+             "file-browser-folder-long": [(0, UNFOCUSED)],
              "file-browser-tall-navigator-xs": [(0, UNFOCUSED)],
              "file-browser-tall-columns-xs": [(0, UNFOCUSED)],
              "file-browser-tall-list-xs": [(0, UNFOCUSED)],
@@ -470,8 +476,8 @@ def render(name, title, text):
             if grid[row_i][k].bg == GROUND:
                 grid[row_i][k].bg = FIELD if row_i in FIELD_HINTS.get(name, []) else BAR
 
-    # Tiles, Tron style: a dark tile with a thin glowing edge, its name and
-    # size, its top right corner cut at 45 degrees, two cells across and a row
+    # Tiles, Tron style: a dark tile with a thin glowing edge, its name on
+    # one or two rows and its size, its top right corner cut at 45 degrees, two cells across and a row
     # down. A folder has a second layer, a back sheet half a row up and one
     # column right, cut the same way. The selected tile glows brighter.
     shapes = []
@@ -482,8 +488,10 @@ def render(name, title, text):
                 cell = grid[r][k]
                 cell.bg = GROUND
                 cell.fg = MUTED if r == size_row else TEXT
-                cell.bold = r == tag_row and (tag_colour != TEXT or sel)
-                if r == tag_row:
+                # The name takes one or two rows above the size.
+                name_row = tag_row <= r < size_row
+                cell.bold = name_row and (tag_colour != TEXT or sel)
+                if name_row:
                     cell.fg = GLOW if sel else (TRON if folder else tag_colour)
         xl, xr = PAD + c0 * CW, PAD + (c1 - 1) * CW
         yt, yb = PAD + (r0 + 1) * CH, PAD + r1 * CH
