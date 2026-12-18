@@ -174,11 +174,11 @@ fn with_nothing_typed_the_command_line_lists_what_usually_comes_next_first() {
         first.contains("layout toggle split") && first.contains("100% next"),
         "{first}"
     );
-    press(&mut m, "Return");
+    press(&mut m, "Ctrl+n Ctrl+p Return");
     assert_eq!(
         m.message(),
         Some("Layout of the pane's container: split h"),
-        "Enter runs the first"
+        "Enter runs the first once moved onto"
     );
 }
 
@@ -1162,4 +1162,19 @@ fn the_workspace_showing_stays_on_a_crowded_bar() {
     let shown = screen(&mut m, 60, 4);
     let bar = shown.lines().next().unwrap_or_default();
     assert!(bar.contains(" 1:mail and more 1 "), "{bar}");
+}
+
+#[test]
+fn enter_on_an_empty_command_line_runs_nothing() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+Return");
+    // Opening is learned as what follows, so it tops the empty line's list.
+    for _ in 0..3 {
+        assert!(m.command("kill").is_ok());
+        press(&mut m, "$mod+Return");
+    }
+    assert_eq!(m.tree().panes().len(), 3);
+    press(&mut m, "colon Return");
+    assert!(!m.overlay_open(), "Enter closes the line");
+    assert_eq!(m.tree().panes().len(), 3, "and runs nothing");
 }
