@@ -459,6 +459,8 @@ impl Table {
             .unwrap_or(0)
             .min(width / 3);
         let skip = on.saturating_sub(usize::from(rows.height).saturating_sub(1));
+        self.drawn.popup_rows = Some(rows);
+        self.drawn.popup_skip = skip;
         for (at, source) in self
             .sources
             .iter()

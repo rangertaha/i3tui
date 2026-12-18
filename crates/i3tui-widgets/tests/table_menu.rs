@@ -1,0 +1,61 @@
+//! Clicks on the table menu's lines.
+use i3tui_tiles::{Chord, Key, Theme};
+use i3tui_widgets::table::{Event, Source, Tab, Table};
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
+use serde_json::json;
+
+fn screen(table: &mut Table, width: u16, height: u16) -> Vec<String> {
+    let area = Rect::new(0, 0, width, height);
+    let mut buf = Buffer::empty(area);
+    table.render(area, &mut buf);
+    (0..height)
+        .map(|y| (0..width).map(|x| buf[(x, y)].symbol()).collect::<String>())
+        .collect()
+}
+
+fn at(lines: &[String], needle: &str) -> Position {
+    let Some(y) = lines.iter().position(|line| line.contains(needle)) else {
+        panic!("{needle} drawn: {lines:#?}");
+    };
+    let x = lines[y][..lines[y].find(needle).unwrap_or(0)]
+        .chars()
+        .count();
+    Position::new(u16::try_from(x).unwrap_or(0), u16::try_from(y).unwrap_or(0))
+}
+
+#[test]
+fn a_click_on_the_second_source_picks_it() {
+    let mut table = Table::new(Theme::default());
+    assert_eq!(
+        table.apply(&json!({"schema": {"columns": [{"key": "a"}]}}), "09:00:00"),
+        Ok(())
+    );
+    table.set_input(vec!["JSON lines to: feed".to_owned()]);
+    table.set_sources(vec![
+        Source {
+            name: "tail".to_owned(),
+            detail: "pid 7".to_owned(),
+            script: None,
+            in_pane: false,
+        },
+        Source {
+            name: "market.py".to_owned(),
+            detail: "pid 9".to_owned(),
+            script: None,
+            in_pane: true,
+        },
+    ]);
+    table.open_menu(Tab::Input);
+    let lines = screen(&mut table, 80, 16);
+    table.click(at(&lines, "● market.py"));
+    table.key(Chord::plain(Key::Enter));
+    assert_eq!(
+        table.take_events(),
+        vec![Event::Source {
+            source: 1,
+            edit: false
+        }],
+        "Enter on the source clicked"
+    );
+}

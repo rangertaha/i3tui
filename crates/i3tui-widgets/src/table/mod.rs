@@ -178,7 +178,10 @@ struct Drawn {
     /// The `M` and `A` cells' column.
     marks: u16,
     popup: Option<Rect>,
+    /// The popup's list lines, and how many of the list are scrolled
+    /// off above them.
     popup_rows: Option<Rect>,
+    popup_skip: usize,
     /// An action's form, as drawn: its fields and buttons.
     form: Option<crate::form::Drawn>,
     tabs: Vec<(Tab, u16, u16)>,
@@ -914,7 +917,7 @@ impl Table {
         let Some(rows) = self.drawn.popup_rows.filter(|rows| rows.contains(at)) else {
             return;
         };
-        let line = usize::from(at.y - rows.y);
+        let line = usize::from(at.y - rows.y) + self.drawn.popup_skip;
         match &self.popup {
             Popup::Actions { row, .. } => {
                 let row = row.clone();
@@ -933,14 +936,8 @@ impl Table {
             Popup::Menu {
                 tab: Tab::Input, ..
             } => {
-                // The holder's lines, a blank, the heading, then the
-                // sources.
-                let first = self.input.len().max(1) + 2;
-                if let Some(source) = line
-                    .checked_sub(first)
-                    .filter(|source| *source < self.sources.len())
-                {
-                    self.set_menu_line(source);
+                if line < self.sources.len() {
+                    self.set_menu_line(line);
                 }
             }
             Popup::Menu { .. } => self.set_menu_line(line),
