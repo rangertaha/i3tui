@@ -212,6 +212,10 @@ impl Dialog {
 /// word wider than a line, cut).
 #[must_use]
 pub fn wrapped(text: &str, width: usize) -> Vec<String> {
+    use i3tui_tiles::text::width as cells;
+    use ratatui::buffer::CellWidth;
+    use ratatui::style::Style;
+    use ratatui::text::Span;
     let width = width.max(1);
     let mut lines = Vec::new();
     for paragraph in text.split('\n') {
@@ -220,22 +224,24 @@ pub fn wrapped(text: &str, width: usize) -> Vec<String> {
             let room = if line.is_empty() {
                 width
             } else {
-                width.saturating_sub(line.width() + 1)
+                width.saturating_sub(cells(&line) + 1)
             };
-            if word.width() > room && !line.is_empty() {
+            if cells(word) > room && !line.is_empty() {
                 lines.push(std::mem::take(&mut line));
             }
             if !line.is_empty() {
                 line.push(' ');
             }
-            // A wide glyph two cells: a line never wider than `width`
-            // (a glyph alone on its line, wider than it, the one way).
-            for c in word.chars() {
-                let cells = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
-                if !line.is_empty() && line.width() + cells > width {
+            // Grapheme by grapheme, as the buffer draws it: an emoji and
+            // its variation selector, or a flag's two letters, stay whole.
+            // A line is never wider than `width` (a glyph alone on its
+            // line, wider than it, the one way).
+            for grapheme in Span::raw(word).styled_graphemes(Style::default()) {
+                let wide = usize::from(grapheme.symbol.cell_width());
+                if !line.is_empty() && cells(&line) + wide > width {
                     lines.push(std::mem::take(&mut line));
                 }
-                line.push(c);
+                line.push_str(grapheme.symbol);
             }
         }
         lines.push(line);

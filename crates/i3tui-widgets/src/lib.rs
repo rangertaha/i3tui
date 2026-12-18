@@ -131,24 +131,57 @@ pub(crate) fn put_in(
 
 /// A one-line field's text in `room` cells, its cursor after `cursor`
 /// characters in sight: the text from the first character shown, and
-/// the cursor's column in it. Counted in cells, a wide glyph two, and
-/// whole characters skipped, so the cursor sits where its text is drawn.
+/// the cursor's column in it. Counted in cells grapheme by grapheme, as
+/// the buffer draws it, and whole graphemes skipped, so the cursor sits
+/// where its text is drawn. A cursor inside a grapheme (between an emoji
+/// and its variation selector) is put after it.
 pub(crate) fn in_sight(text: &str, cursor: usize, room: usize) -> (String, usize) {
-    use unicode_width::UnicodeWidthChar;
-    let width = |c: char| c.width().unwrap_or(0);
-    let before: usize = text.chars().take(cursor).map(width).sum();
-    // The character under the cursor whole too (a wide glyph two cells),
+    use ratatui::buffer::CellWidth;
+    use ratatui::style::Style;
+    use ratatui::text::Span;
+    // The cursor as a byte offset: ratatui drops control characters from
+    // the graphemes it gives, so counting their characters would drift.
+    let at = text
+        .char_indices()
+        .nth(cursor)
+        .map_or(text.len(), |(at, _)| at);
+    // Each grapheme, its cells, and whether it starts before the cursor.
+    let span = Span::raw(text);
+    let graphemes: Vec<(&str, usize, bool)> = span
+        .styled_graphemes(Style::default())
+        .map(|grapheme| {
+            let before = grapheme.symbol.as_ptr().addr() - text.as_ptr().addr() < at;
+            (
+                grapheme.symbol,
+                usize::from(grapheme.symbol.cell_width()),
+                before,
+            )
+        })
+        .collect();
+    let before: usize = graphemes
+        .iter()
+        .filter(|(_, _, before)| *before)
+        .map(|(_, cells, _)| cells)
+        .sum();
+    // The grapheme under the cursor whole too (a wide glyph two cells),
     // else the buffer leaves its cell blank.
-    let under = text.chars().nth(cursor).map_or(1, width).max(1);
+    let under = graphemes
+        .iter()
+        .find(|(_, _, before)| !before)
+        .map_or(1, |(_, cells, _)| *cells)
+        .max(1);
     let need = (before + under).saturating_sub(room).min(before);
     let mut skipped = 0;
-    let mut chars = text.chars().peekable();
-    while skipped < need
-        && let Some(c) = chars.next()
-    {
-        skipped += width(c);
+    let mut from = 0;
+    while skipped < need && from < graphemes.len() {
+        skipped += graphemes[from].1;
+        from += 1;
     }
-    (chars.collect(), before - skipped)
+    let shown = graphemes[from..]
+        .iter()
+        .map(|(symbol, _, _)| *symbol)
+        .collect();
+    (shown, before - skipped)
 }
 
 #[cfg(test)]

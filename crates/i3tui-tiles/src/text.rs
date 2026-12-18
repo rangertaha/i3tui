@@ -183,17 +183,18 @@ pub fn fit(text: &str, cells: usize) -> String {
     if width(text) <= cells {
         return text.to_owned();
     }
-    // Measured as text, not added up character by character: a sequence
-    // (an emoji and its variation selector) is wider than its parts, and
-    // the cut must never give more cells than asked.
+    // Cut between graphemes, as the buffer draws them: an emoji and its
+    // variation selector is wider than its parts, and cut between them
+    // the emoji left is drawn as another glyph.
     let mut out = String::new();
-    for c in text.chars() {
-        let mut longer = out.clone();
-        longer.push(c);
-        if width(&longer) + 1 > cells {
+    let mut used = 0;
+    for grapheme in Span::raw(text).styled_graphemes(Style::default()) {
+        let wide = usize::from(grapheme.symbol.cell_width());
+        if used + wide + 1 > cells {
             break;
         }
-        out = longer;
+        used += wide;
+        out.push_str(grapheme.symbol);
     }
     if cells > 0 {
         out.push('…');
