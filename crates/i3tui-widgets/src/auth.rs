@@ -510,8 +510,8 @@ impl<'a> LoginView<'a> {
         } else {
             (left.as_secs_f64() / whole.as_secs_f64()).clamp(0.0, 1.0)
         };
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let filled = (f64::from(width) * fraction).ceil() as u16;
+        let filled = u16::try_from(crate::num::to_usize((f64::from(width) * fraction).ceil()))
+            .unwrap_or(width);
         let bar: String = (0..width)
             .map(|at| if at < filled { '━' } else { '─' })
             .collect();

@@ -21,18 +21,14 @@ const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
 /// `values` as a sparkline `width` cells wide: each cell the highest of
 /// the values it covers (all of them when there are more than cells,
 /// the last cells blank when fewer), scaled to the highest finite one.
-/// An infinite value is a full bar; a NaN or minus infinity is blank,
-/// like a nought.
+/// An infinite value is a full bar; a NaN or minus infinity is a gap,
+/// blank like a nought.
 #[must_use]
 pub fn sparkline(values: &[f64], width: usize) -> String {
     if values.is_empty() || width == 0 {
         return " ".repeat(width);
     }
-    let most = values
-        .iter()
-        .copied()
-        .filter(|value| value.is_finite())
-        .fold(0.0_f64, f64::max);
+    let most = crate::num::range(values).map_or(0.0, |(_, high)| high);
     let cells = width.min(values.len());
     // Spread over every cell, never fewer chunks than cells (41 values
     // in 40 cells as 21 chunks of two, the rest blank).
@@ -40,20 +36,14 @@ pub fn sparkline(values: &[f64], width: usize) -> String {
     let mut line: String = (0..cells)
         .map(|cell| &values[cell * len / cells..(cell + 1) * len / cells])
         .map(|chunk| {
-            let value = chunk.iter().copied().fold(0.0_f64, f64::max);
-            if value == f64::INFINITY {
+            if chunk.contains(&f64::INFINITY) {
                 return BARS[BARS.len() - 1];
             }
+            let value = crate::num::range(chunk).map_or(0.0, |(_, high)| high);
             if value <= 0.0 || most <= 0.0 {
                 return " ";
             }
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                clippy::cast_precision_loss
-            )]
-            let at = ((value / most) * (BARS.len() - 1) as f64).round() as usize;
-            BARS[at.min(BARS.len() - 1)]
+            BARS[crate::num::cells(value / most, BARS.len() - 1)]
         })
         .collect();
     let drawn = text::width(&line);
@@ -69,15 +59,10 @@ pub struct Sparks {
 }
 
 impl Sparks {
-    /// `series`, put biggest total first, a NaN total last.
+    /// `series`, put biggest total first (of their finite values).
     #[must_use]
     pub fn new(mut series: Vec<(String, Vec<f64>)>) -> Self {
-        // A total order, NaN included: the standard sort panics without one.
-        series.sort_by(|a, b| {
-            let total = |values: &[f64]| values.iter().sum::<f64>();
-            let (a, b) = (total(&a.1), total(&b.1));
-            a.is_nan().cmp(&b.is_nan()).then_with(|| b.total_cmp(&a))
-        });
+        series.sort_by(|a, b| crate::num::sum(&b.1).total_cmp(&crate::num::sum(&a.1)));
         Self { series }
     }
 }
@@ -148,29 +133,12 @@ impl Widget for SparksView<'_> {
             let x = area.x + 2 + u16::try_from(name_width).unwrap_or(0);
             let line = sparkline(values, spark_width);
             buf.set_stringn(x, y, &line, spark_width, style.fg(self.theme.series[0]));
-            let total: f64 = values.iter().sum();
-            let total = i3tui_tiles::text::pad_left(&total_text(total, total_width), total_width);
+            let total = crate::num::compact(crate::num::sum(values), total_width);
+            let total = i3tui_tiles::text::pad_left(&total, total_width);
             let x = x + u16::try_from(spark_width).unwrap_or(0);
             crate::put_in(buf, area, (x, y), &total, total_width, style);
         }
     }
-}
-
-/// `total` in at most `room` characters: whole when it fits, else in
-/// thousands, millions and on (`123.5M`), never cut to a wrong number.
-fn total_text(total: f64, room: usize) -> String {
-    let whole = crate::fixed(total, 0);
-    if whole.len() <= room || !total.is_finite() {
-        return whole;
-    }
-    let mut scaled = total;
-    for unit in ["k", "M", "G", "T", "P", "E"] {
-        scaled /= 1000.0;
-        if scaled.abs() < 999.95 {
-            return format!("{scaled:.1}{unit}");
-        }
-    }
-    format!("{total:.1e}")
 }
 
 #[cfg(test)]
@@ -194,8 +162,8 @@ mod tests {
 
     #[test]
     fn a_total_near_zero_has_no_sign() {
-        assert_eq!(total_text(-0.3, 6), "0");
-        assert_eq!(total_text(-0.7, 6), "-1");
+        assert_eq!(crate::num::compact(-0.3, 6), "0");
+        assert_eq!(crate::num::compact(-0.7, 6), "-1");
     }
 
     #[test]

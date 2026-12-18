@@ -117,11 +117,10 @@ impl Gauge {
     /// How far along its range it reads, 0 to 1.
     #[must_use]
     pub fn fraction(&self) -> f64 {
-        let span = self.high - self.low;
-        if span <= 0.0 || !self.value.is_finite() {
+        if !self.value.is_finite() {
             return 0.0;
         }
-        ((self.value - self.low) / span).clamp(0.0, 1.0)
+        crate::num::fraction(self.value, self.low, self.high)
     }
 
     /// Where its reading stands.
@@ -146,14 +145,10 @@ impl Gauge {
     }
 
     /// Its reading as text: whole when whole, else to a tenth, its unit
-    /// after.
+    /// after; a reading that is not a number a gap.
     #[must_use]
     pub fn reading(&self) -> String {
-        if (self.value - self.value.round()).abs() < 1e-9 {
-            format!("{}{}", crate::fixed(self.value, 0), self.unit)
-        } else {
-            format!("{}{}", crate::fixed(self.value, 1), self.unit)
-        }
+        format!("{}{}", crate::num::number(self.value, 1), self.unit)
     }
 }
 

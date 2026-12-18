@@ -25,11 +25,17 @@ impl SliderInput {
     /// hundredth of the range), at `min`.
     #[must_use]
     pub fn new(min: f64, max: f64, step: f64) -> Self {
+        // An end that is not a number is 0, an infinite one the largest
+        // finite: a slider's ends are drawn and stepped between.
+        let (min, max) = (
+            crate::num::saturate(min).unwrap_or(0.0),
+            crate::num::saturate(max).unwrap_or(0.0),
+        );
         let (min, max) = if min <= max { (min, max) } else { (max, min) };
-        let step = if step > 0.0 {
+        let step = if step > 0.0 && step.is_finite() {
             step
         } else {
-            ((max - min) / 100.0).max(f64::EPSILON)
+            (crate::num::span(min, max) / 100.0).max(f64::EPSILON)
         };
         Self {
             min,
@@ -83,11 +89,7 @@ impl SliderInput {
 
     /// How far along it is, 0 to 1.
     fn along(&self) -> f64 {
-        if self.max > self.min {
-            (self.at - self.min) / (self.max - self.min)
-        } else {
-            0.0
-        }
+        crate::num::fraction(self.at, self.min, self.max)
     }
 
     /// The track's cells in `area`: all but the number's room.
@@ -98,11 +100,12 @@ impl SliderInput {
     /// The number as shown: whole when the step is whole, else with as
     /// many places as the step and the start have (0.25 is never 0.2).
     fn shown(&self) -> String {
-        if self.step.fract() == 0.0 && self.min.fract() == 0.0 && self.at.abs() < 1e15 {
-            format!("{:.0}", self.at)
+        let room = usize::from(NUMBER_ROOM);
+        if self.step.fract() == 0.0 && self.min.fract() == 0.0 {
+            crate::num::fit(self.at, 0, room)
         } else {
             let places = decimals(self.step).max(decimals(self.min)).max(1);
-            format!("{:.places$}", self.at)
+            crate::num::fit(self.at, places, room)
         }
     }
 }
@@ -153,7 +156,9 @@ impl FieldInput for SliderInput {
         } else {
             0.0
         };
-        self.set(self.min + share * (self.max - self.min));
+        // Between the ends, never past either: `max - min` overflows when
+        // they span most of an f64.
+        self.set(self.min * (1.0 - share) + self.max * share);
         true
     }
 
@@ -168,12 +173,8 @@ impl FieldInput for SliderInput {
             ("━", "●", "─")
         };
         let track = Self::track(area);
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "along is 0 to 1, the track a u16"
-        )]
-        let knob_at = (self.along() * f64::from(track - 1)).round() as u16;
+        let knob_at = u16::try_from(crate::num::cells(self.along(), usize::from(track - 1)))
+            .unwrap_or(track - 1);
         let style = chosen_style(theme, focused);
         for x in 0..track {
             let (mark, mark_style) = match x.cmp(&knob_at) {

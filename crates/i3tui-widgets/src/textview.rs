@@ -458,7 +458,7 @@ fn found_in(wanted: &str, text: &str) -> Vec<(usize, usize)> {
 pub struct ReaderWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     reader: Reader,
     theme: Theme,
-    typing: Option<String>,
+    typing: Option<crate::editor::Editor>,
     /// How many rows it last drew: what half a page and a page move.
     rows: u16,
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
@@ -532,7 +532,7 @@ impl<A: i3tui_tiles::App> ReaderWidget<A> {
                     pane.say("no match");
                 }
             }
-            _ => self.typing = Some(String::new()),
+            _ => self.typing = Some(crate::editor::Editor::default()),
         }
         i3tui_tiles::Outcome::Handled
     }
@@ -545,16 +545,20 @@ impl<A: i3tui_tiles::App> ReaderWidget<A> {
         match act.action.as_str() {
             "type" => {
                 if let (Some(line), Some(c)) = (self.typing.as_mut(), act.text) {
-                    line.push(c);
+                    line.type_char(c);
                 }
             }
             "search-back" => {
                 if let Some(line) = self.typing.as_mut() {
-                    line.pop();
+                    line.backspace();
                 }
             }
             "search-end" => {
-                let text = self.typing.take().unwrap_or_default();
+                let text = self
+                    .typing
+                    .take()
+                    .map(|line| line.text())
+                    .unwrap_or_default();
                 if !self.reader.search(&text) && !text.is_empty() {
                     pane.say(format!("not found: {text}"));
                 }

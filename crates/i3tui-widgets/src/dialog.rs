@@ -65,7 +65,7 @@ pub struct Dialog {
     kind: Kind,
     title: String,
     message: String,
-    text: i3tui_tiles::LineEdit,
+    text: crate::editor::Editor,
     button: usize,
     danger: bool,
 }
@@ -76,7 +76,7 @@ impl Dialog {
             kind,
             title: title.to_owned(),
             message: message.to_owned(),
-            text: i3tui_tiles::LineEdit::default(),
+            text: crate::editor::Editor::default(),
             button: 0,
             danger: false,
         }
@@ -98,7 +98,7 @@ impl Dialog {
     #[must_use]
     pub fn prompt(title: &str, message: &str, text: &str) -> Self {
         let mut dialog = Self::new(Kind::Prompt, title, message);
-        dialog.text = i3tui_tiles::LineEdit::of(text);
+        dialog.text = crate::editor::Editor::line(text);
         dialog
     }
 
@@ -137,7 +137,7 @@ impl Dialog {
     /// A prompt's text.
     #[must_use]
     pub fn text(&self) -> String {
-        self.text.text().to_owned()
+        self.text.text()
     }
 
     /// Tab: the next button, round to the first.
@@ -148,12 +148,12 @@ impl Dialog {
     /// Types `c` into a prompt.
     pub fn type_char(&mut self, c: char) {
         if self.kind == Kind::Prompt {
-            self.text.insert(c.encode_utf8(&mut [0; 4]));
+            self.text.type_char(c);
         }
     }
 
     /// A key into a prompt's line, edited as every line in i3tui is
-    /// ([`i3tui_tiles::LineEdit`]): whether it took it.
+    /// ([`crate::editor::Editor`]): whether it took it.
     pub fn key(&mut self, chord: i3tui_tiles::Chord) -> bool {
         self.kind == Kind::Prompt && self.text.key(chord)
     }
@@ -303,7 +303,7 @@ impl<'a> DialogView<'a> {
         let (at, lines) = self.placed(area);
         let room = usize::from(at.width.saturating_sub(4));
         let (_, x) =
-            i3tui_tiles::text::scrolled(&self.dialog.text(), self.dialog.text.cursor(), room);
+            i3tui_tiles::text::scrolled(&self.dialog.text(), self.dialog.text.cursor().1, room);
         let (_, input, _) = self.rows(at, lines.len());
         input.map(|y| Position::new(at.x + 2 + u16::try_from(x).unwrap_or(0), y))
     }
@@ -343,7 +343,7 @@ impl Widget for DialogView<'_> {
         if let Some(y) = input {
             // The text, its end in sight.
             let (shown, _) =
-                i3tui_tiles::text::scrolled(&self.dialog.text(), self.dialog.text.cursor(), room);
+                i3tui_tiles::text::scrolled(&self.dialog.text(), self.dialog.text.cursor().1, room);
             let field = Theme::coloured(theme.text).add_modifier(Modifier::UNDERLINED);
             buf.set_stringn(at.x + 2, y, " ".repeat(room), room, field);
             buf.set_stringn(at.x + 2, y, shown, room, field);

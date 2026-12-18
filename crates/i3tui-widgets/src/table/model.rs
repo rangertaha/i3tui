@@ -859,28 +859,14 @@ impl Model {
     /// when none does.
     #[must_use]
     pub fn stats(&self, key: &str) -> Option<Stats> {
-        let numbers = || {
-            self.rows
-                .iter()
-                .filter_map(|row| number_of(row.cells.get(key)?))
-        };
-        let mut count = 0_u32;
-        let (mut min, mut max, mut sum) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
-        for value in numbers() {
-            count += 1;
-            min = min.min(value);
-            max = max.max(value);
-            sum += value;
-        }
-        let rows = f64::from(count);
-        // The sum as it is, so whole numbers keep a whole mean; each number
-        // shared out first only when a sum of huge ones overflows.
-        let mean = if sum.is_finite() {
-            sum / rows
-        } else {
-            numbers().map(|value| value / rows).sum()
-        };
-        (count > 0).then_some(Stats { min, max, mean })
+        let numbers: Vec<f64> = self
+            .rows
+            .iter()
+            .filter_map(|row| number_of(row.cells.get(key)?))
+            .collect();
+        let (min, max) = crate::num::range(&numbers)?;
+        let mean = crate::num::mean(&numbers)?;
+        Some(Stats { min, max, mean })
     }
 
     /// This pane's view, to keep with the session: the order, the hidden
@@ -936,6 +922,11 @@ pub fn shown(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(text)) => text.clone(),
+        // A float written `-0.0` reads `0.0`: no number shown has a sign
+        // on nothing.
+        Some(Value::Number(number)) if number.as_f64().is_some_and(|n| n == 0.0) => {
+            number.to_string().trim_start_matches('-').to_owned()
+        }
         Some(Value::Number(number)) => number.to_string(),
         Some(Value::Bool(on)) => on.to_string(),
         Some(other) => other.to_string(),
@@ -945,11 +936,7 @@ pub fn shown(value: Option<&Value>) -> String {
 /// A number shown short: whole numbers whole, else two places.
 #[must_use]
 pub fn short(number: f64) -> String {
-    if number.fract() == 0.0 && number.abs() < 1e15 {
-        crate::fixed(number, 0)
-    } else {
-        crate::fixed(number, 2)
-    }
+    crate::num::number(number, 2)
 }
 
 /// Two cells in order: numbers by value, before text; text by its

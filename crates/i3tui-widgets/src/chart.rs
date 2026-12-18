@@ -53,9 +53,12 @@ pub struct Series {
 }
 
 impl Series {
-    /// `name`'s `points`, put in order of x.
+    /// `name`'s `points`, put in order of x. A point whose x is not
+    /// finite has no place and is left out; one whose y is not finite is
+    /// kept as a gap (not drawn, its value shown as a dash).
     #[must_use]
     pub fn new(name: &str, mut points: Vec<(f64, f64)>) -> Self {
+        points.retain(|(x, _)| x.is_finite());
         points.sort_by(|a, b| a.0.total_cmp(&b.0));
         Self {
             name: name.to_owned(),
@@ -64,13 +67,22 @@ impl Series {
     }
 
     /// Its y at `x`: its nearest point's (the earlier of two as near);
-    /// none with no points.
+    /// none with no points, or when that point's y is a gap.
     #[must_use]
     pub fn at(&self, x: f64) -> Option<f64> {
         self.points
             .iter()
+            .filter(|(x, _)| x.is_finite())
             .min_by(|a, b| (a.0 - x).abs().total_cmp(&(b.0 - x).abs()))
-            .map(|(_, y)| *y)
+            .and_then(|(_, y)| crate::num::finite(*y))
+    }
+
+    /// Its points that can be drawn: x and y both finite.
+    fn drawn(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        self.points
+            .iter()
+            .copied()
+            .filter(|(x, y)| x.is_finite() && y.is_finite())
     }
 }
 
@@ -115,11 +127,7 @@ impl Plot {
     pub fn of_histogram(values: &[f64], buckets: usize) -> Self {
         let series = histogram(values, buckets)
             .into_iter()
-            .map(|(label, count)| {
-                #[allow(clippy::cast_precision_loss)]
-                let count = count as f64;
-                Series::new(&label, vec![(0.0, count)])
-            })
+            .map(|(label, count)| Series::new(&label, vec![(0.0, crate::num::of_count(count))]))
             .collect();
         Self {
             look: Look::Bars,
@@ -159,12 +167,13 @@ impl Plot {
         };
     }
 
-    /// Every x of every series, in order, once.
+    /// Every finite x of every series, in order, once.
     fn xs(&self) -> Vec<f64> {
         let mut xs: Vec<f64> = self
             .series
             .iter()
             .flat_map(|series| series.points.iter().map(|(x, _)| *x))
+            .filter(|x| x.is_finite())
             .collect();
         xs.sort_by(f64::total_cmp);
         xs.dedup();
@@ -176,7 +185,7 @@ impl Plot {
         let xs = self.xs();
         match (xs.first(), xs.last()) {
             (Some(first), Some(last)) if last > first => (*first, *last),
-            (Some(first), _) => (*first - 1.0, *first + 1.0),
+            (Some(first), _) => settled(*first - 1.0, *first + 1.0),
             _ => (0.0, 1.0),
         }
     }
@@ -187,22 +196,28 @@ impl Plot {
         self.window.unwrap_or_else(|| self.bounds())
     }
 
+    /// The window set to `from..to`, held finite and of some width.
+    fn set_window(&mut self, from: f64, to: f64) {
+        self.window = Some(settled(from, to));
+    }
+
     /// The least and greatest y in the window, a little room around.
     fn y_bounds(&self) -> (f64, f64) {
         let (from, to) = self.window();
         let ys: Vec<f64> = self
             .series
             .iter()
-            .flat_map(|series| series.points.iter())
+            .flat_map(Series::drawn)
             .filter(|(x, _)| (from..=to).contains(x))
-            .map(|(_, y)| *y)
+            .map(|(_, y)| y)
             .collect();
-        let low = ys.iter().copied().fold(f64::INFINITY, f64::min).min(0.0);
-        let high = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        if high.is_finite() && high > low {
-            (low, high + (high - low) * 0.05)
-        } else {
-            (low, low + 1.0)
+        match crate::num::range(&ys) {
+            Some((low, high)) if high > low.min(0.0) => {
+                let low = low.min(0.0);
+                settled(low, high + crate::num::span(low, high) * 0.05)
+            }
+            Some((low, _)) => settled(low.min(0.0), low.min(0.0) + 1.0),
+            None => (0.0, 1.0),
         }
     }
 
@@ -237,8 +252,8 @@ impl Plot {
         self.cursor = Some(xs[to]);
         let (from, until) = self.window();
         if xs[to] < from || xs[to] > until {
-            let half = (until - from) / 2.0;
-            self.window = Some((xs[to] - half, xs[to] + half));
+            let half = until / 2.0 - from / 2.0;
+            self.set_window(xs[to] - half, xs[to] + half);
         }
     }
 
@@ -247,25 +262,21 @@ impl Plot {
     pub fn zoom(&mut self, closer: bool) {
         let (from, to) = self.window();
         let centre = self.cursor.unwrap_or(f64::midpoint(from, to));
-        let span = (to - from) * if closer { ZOOM } else { 1.0 / ZOOM };
+        let span = crate::num::span(from, to) * if closer { ZOOM } else { 1.0 / ZOOM };
         let (all_from, all_to) = self.bounds();
-        if !closer && span >= all_to - all_from {
+        if !closer && span >= crate::num::span(all_from, all_to) {
             self.window = None;
             return;
         }
-        let ratio = if to > from {
-            (centre - from) / (to - from)
-        } else {
-            0.5
-        };
-        self.window = Some((centre - span * ratio, centre + span * (1.0 - ratio)));
+        let ratio = crate::num::fraction(centre, from, to);
+        self.set_window(centre - span * ratio, centre + span * (1.0 - ratio));
     }
 
     /// Pans the window a quarter of it later (or earlier).
     pub fn pan(&mut self, later: bool) {
         let (from, to) = self.window();
-        let by = (to - from) * PAN * if later { 1.0 } else { -1.0 };
-        self.window = Some((from + by, to + by));
+        let by = crate::num::span(from, to) * PAN * if later { 1.0 } else { -1.0 };
+        self.set_window(from + by, to + by);
     }
 
     /// All of x again, no cursor.
@@ -291,8 +302,7 @@ impl Plot {
     pub fn x_text(&self, x: f64) -> String {
         match self.time {
             Some(offset) => {
-                #[allow(clippy::cast_possible_truncation)]
-                let at = x.round() as i64 + offset;
+                let at = crate::num::to_i64(x.round()).saturating_add(offset);
                 let (from, to) = self.window();
                 if to - from > 2.0 * DAY {
                     i3tui_tiles::time::date_text(at)
@@ -307,10 +317,35 @@ impl Plot {
 
 /// A number, as short as it reads: whole when whole, else to two places.
 fn number_text(value: f64) -> String {
-    if (value - value.round()).abs() < 1e-9 {
-        format!("{value:.0}")
+    crate::num::number(value, 2)
+}
+
+/// A bar's label in `wide` cells. One that is a number (a histogram's
+/// bucket) is fitted, never cut to a wrong number (`-0.52` to `-0`);
+/// other text is cut between graphemes.
+fn bar_label(name: &str, wide: u16) -> String {
+    let wide = usize::from(wide);
+    if i3tui_tiles::text::width(name) <= wide {
+        return name.to_owned();
+    }
+    match name.trim().parse::<f64>() {
+        Ok(value) if value.is_finite() => crate::num::fit(value, 2, wide),
+        _ => i3tui_tiles::text::fit(name, wide),
+    }
+}
+
+/// `from..to` held finite, `to` past `from` by a hair at least: a window
+/// zoomed or panned to an overflow, or to no width, still draws.
+fn settled(from: f64, to: f64) -> (f64, f64) {
+    let from = crate::num::saturate(from).unwrap_or(0.0);
+    let to = crate::num::saturate(to).unwrap_or(from);
+    if to > from {
+        (from, to)
+    } else if from < f64::MAX {
+        let wider = (from + from.abs() * 1e-12).min(f64::MAX);
+        (from, from.next_up().max(wider))
     } else {
-        format!("{value:.2}")
+        (from.next_down(), from)
     }
 }
 
@@ -325,28 +360,24 @@ pub fn histogram(values: &[f64], buckets: usize) -> Vec<(String, u64)> {
     let buckets = buckets.max(1);
     // An infinity would stretch the ranges to nothing, a NaN fall in the
     // first: neither is counted.
-    let values: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
-    let low = values.iter().copied().fold(f64::INFINITY, f64::min);
-    let high = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    if !low.is_finite() {
+    let Some((low, high)) = crate::num::range(values) else {
         return Vec::new();
-    }
+    };
     // Worked in halves: `high - low` overflows to an infinity when the
     // values span most of an f64.
-    #[allow(clippy::cast_precision_loss)]
-    let half = ((high / 2.0 - low / 2.0) / buckets as f64).max(f64::MIN_POSITIVE);
+    let count = crate::num::of_count(u64::try_from(buckets).unwrap_or(u64::MAX));
+    let half = ((high / 2.0 - low / 2.0) / count).max(f64::MIN_POSITIVE);
     let mut counts = vec![0_u64; buckets];
-    for value in &values {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let at = (((value / 2.0 - low / 2.0) / half) as usize).min(buckets - 1);
-        counts[at] += 1;
+    for value in crate::num::finite_values(values) {
+        let at = crate::num::to_usize((value / 2.0 - low / 2.0) / half).min(buckets - 1);
+        counts[at] = counts[at].saturating_add(1);
     }
     counts
         .into_iter()
         .enumerate()
         .map(|(at, count)| {
-            #[allow(clippy::cast_precision_loss)]
-            let start = (low / 2.0 + half * at as f64) * 2.0;
+            let at = crate::num::of_count(u64::try_from(at).unwrap_or(u64::MAX));
+            let start = crate::num::saturate((low / 2.0 + half * at) * 2.0).unwrap_or(low);
             (number_text(start), count)
         })
         .collect()
@@ -371,21 +402,30 @@ impl<'a> PlotView<'a> {
         let theme = self.theme;
         let (from, to) = plot.window();
         let (low, high) = plot.y_bounds();
+        // Points handed to the chart scaled to the window, 0 to 1 each
+        // way: given the values themselves, a line across most of an f64
+        // is walked a cell at a time over a distance past any count.
+        let scaled = |(x, y): (f64, f64)| {
+            (
+                crate::num::fraction(x, from, to),
+                crate::num::fraction(y, low, high),
+            )
+        };
         let shown: Vec<Vec<(f64, f64)>> = plot
             .series
             .iter()
             .map(|series| {
                 series
-                    .points
-                    .iter()
-                    .copied()
+                    .drawn()
                     .filter(|(x, _)| (from..=to).contains(x))
+                    .map(scaled)
                     .collect()
             })
             .collect();
         let cursor_line: Vec<(f64, f64)> = plot
             .cursor
-            .map(|x| vec![(x, low), (x, high)])
+            .filter(|x| (from..=to).contains(x))
+            .map(|x| vec![scaled((x, low)), scaled((x, high))])
             .unwrap_or_default();
         let mut sets: Vec<Dataset<'_>> = plot
             .series
@@ -422,13 +462,13 @@ impl<'a> PlotView<'a> {
         Chart::new(sets)
             .x_axis(
                 Axis::default()
-                    .bounds([from, to])
+                    .bounds([0.0, 1.0])
                     .labels(x_labels)
                     .style(theme.dim()),
             )
             .y_axis(
                 Axis::default()
-                    .bounds([low, high])
+                    .bounds([0.0, 1.0])
                     .labels(y_labels)
                     .style(theme.dim()),
             )
@@ -438,48 +478,43 @@ impl<'a> PlotView<'a> {
     fn bars(&self, area: Rect, buf: &mut Buffer) {
         let plot = self.plot;
         let theme = self.theme;
+        // A series with no value (none at the cursor, or its last a gap)
+        // is a gap: no bar, a dash.
         let values: Vec<f64> = plot
             .series
             .iter()
-            .map(|series| {
-                plot.cursor
-                    .and_then(|x| series.at(x))
-                    .or_else(|| series.points.last().map(|(_, y)| *y))
-                    .unwrap_or(0.0)
+            .map(|series| match plot.cursor {
+                Some(x) => series.at(x).unwrap_or(f64::NAN),
+                None => series.points.last().map_or(f64::NAN, |(_, y)| *y),
             })
             .collect();
         // Bars take whole numbers, so values are scaled to the tallest
         // first: else 0.4 draws nothing and 0.6 and 1.4 draw the same.
-        let tallest = values
-            .iter()
-            .copied()
-            .filter(|v| v.is_finite())
-            .fold(0.0, f64::max);
+        let tallest = crate::num::range(&values).map_or(0.0, |(_, high)| high.max(0.0));
+        let wide = u16::try_from(usize::from(area.width) / plot.series.len().max(1))
+            .unwrap_or(1)
+            .saturating_sub(1)
+            .clamp(1, 12);
         let bars: Vec<Bar<'_>> = plot
             .series
             .iter()
             .zip(&values)
             .enumerate()
             .map(|(at, (series, &value))| {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let height = if tallest > 0.0 && value.is_finite() {
-                    (value.max(0.0) / tallest * BAR_STEPS).round() as u64
+                    crate::num::to_u64((value.max(0.0) / tallest * BAR_STEPS).round())
                 } else {
                     0
                 };
                 let colour = theme.series[at % theme.series.len()];
                 Bar::default()
                     .value(height)
-                    .label(ratatui::text::Line::from(series.name.clone()))
-                    .text_value(number_text(value))
+                    .label(ratatui::text::Line::from(bar_label(&series.name, wide)))
+                    .text_value(crate::num::fit(value, 2, usize::from(wide)))
                     .style(Theme::coloured(colour))
                     .value_style(Theme::chip(colour))
             })
             .collect();
-        let wide = u16::try_from(usize::from(area.width) / plot.series.len().max(1))
-            .unwrap_or(1)
-            .saturating_sub(1)
-            .clamp(1, 12);
         BarChart::default()
             .data(BarGroup::default().bars(&bars))
             .bar_width(wide)
@@ -495,7 +530,7 @@ impl<'a> PlotView<'a> {
         };
         let mut lines = vec![(plot.x_text(x), theme_heading(self.theme))];
         for (at, (name, value)) in plot.values_at_cursor().into_iter().enumerate() {
-            let shown = value.map_or_else(|| "—".to_owned(), number_text);
+            let shown = value.map_or_else(|| crate::num::GAP.to_owned(), number_text);
             let colour = self.theme.series[at % self.theme.series.len()];
             lines.push((format!("{name} {shown}"), Theme::coloured(colour)));
         }

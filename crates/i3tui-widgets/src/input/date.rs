@@ -7,12 +7,13 @@
 //! a calendar, for a pane with room for one.
 
 use i3tui_tiles::time::{civil, days_from_civil};
-use i3tui_tiles::{Chord, Key, LineEdit, Theme};
+use i3tui_tiles::{Chord, Key, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
 use super::{FieldInput, Value, draw_line};
-use crate::datepick::parse_day;
+use crate::datepick::{in_years, parse_day};
+use crate::editor::Editor;
 
 /// A day, as days since 1970-01-01 ([`i3tui_tiles::time`]'s), its text.
 fn day_text(day: i64) -> String {
@@ -23,7 +24,7 @@ fn day_text(day: i64) -> String {
 /// A day typed or stepped, held from `first` to `last` when given.
 #[derive(Debug, Clone, Default)]
 pub struct DateInput {
-    line: LineEdit,
+    line: Editor,
     first: Option<i64>,
     last: Option<i64>,
     /// The day a step starts from when nothing is typed.
@@ -36,7 +37,7 @@ impl DateInput {
     #[must_use]
     pub fn new(today: i64) -> Self {
         Self {
-            today,
+            today: in_years(today),
             ..Self::default()
         }
     }
@@ -44,7 +45,7 @@ impl DateInput {
     /// On `day`.
     #[must_use]
     pub fn on(mut self, day: i64) -> Self {
-        self.line = LineEdit::of(&day_text(day));
+        self.line = Editor::line(&day_text(in_years(day)));
         self
     }
 
@@ -59,20 +60,20 @@ impl DateInput {
     /// `text` in it, as typed.
     #[must_use]
     pub fn with_text(mut self, text: &str) -> Self {
-        self.line = LineEdit::of(text);
+        self.line = Editor::line(text);
         self
     }
 
     /// The day in it, when it is one.
     #[must_use]
     pub fn day(&self) -> Option<i64> {
-        parse_day(self.line.text()).ok()
+        parse_day(self.line.row(0)).ok()
     }
 
     /// `day` held to the range.
     fn held(&self, day: i64) -> i64 {
-        let day = self.first.map_or(day, |first| day.max(first));
-        self.last.map_or(day, |last| day.min(last))
+        let day = self.first.map_or(day, |first| day.max(in_years(first)));
+        in_years(self.last.map_or(day, |last| day.min(in_years(last))))
     }
 
     /// Moved `days` days, or `months` months, from the day in it (or
@@ -95,8 +96,8 @@ impl DateInput {
         };
         // Within the years a day is read in, or the next step starts over
         // from today.
-        let to = to.clamp(days_from_civil(0, 1, 1), days_from_civil(9999, 12, 31));
-        self.line = LineEdit::of(&day_text(self.held(to)));
+        let to = in_years(to);
+        self.line = Editor::line(&day_text(self.held(to)));
     }
 }
 
@@ -114,9 +115,11 @@ impl FieldInput for DateInput {
 
     /// The day's text, `2026-12-13`.
     fn value(&self, label: &str) -> Result<Value, String> {
-        let day = parse_day(self.line.text()).map_err(|why| format!("{label}: {why}"))?;
+        let day = parse_day(self.line.row(0)).map_err(|why| format!("{label}: {why}"))?;
         if self.held(day) != day {
-            let bound = |day: Option<i64>| day.map_or_else(|| "…".to_owned(), day_text);
+            let bound = |day: Option<i64>| {
+                day.map_or_else(|| "…".to_owned(), |day| day_text(in_years(day)))
+            };
             return Err(format!(
                 "{label} is from {} to {}",
                 bound(self.first),
@@ -127,7 +130,7 @@ impl FieldInput for DateInput {
     }
 
     fn is_empty(&self) -> bool {
-        self.line.text().trim().is_empty()
+        self.line.row(0).trim().is_empty()
     }
 
     fn draw(&self, area: Rect, theme: &Theme, focused: bool, buf: &mut Buffer) -> Option<Position> {

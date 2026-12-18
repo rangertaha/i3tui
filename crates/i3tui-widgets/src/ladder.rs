@@ -182,13 +182,15 @@ fn same(a: f64, b: f64) -> bool {
     (a - b).abs() <= a.abs().max(b.abs()).max(1.0) * 1e-12
 }
 
-/// A size, short.
+/// A size, short: whole or to two places, then thousands whole (`12k`),
+/// then millions to a tenth (`1.2M`). A size that would round to `1000k`
+/// is already `1.0M`.
 fn size_said(size: f64) -> String {
+    use crate::num::fixed;
     match size.abs() {
-        s if s >= 1e6 => format!("{:.1}M", size / 1e6),
-        s if s >= 1e4 => format!("{:.0}k", size / 1e3),
-        _ if size.fract() == 0.0 => format!("{size:.0}"),
-        _ => format!("{size:.2}"),
+        s if s >= 999_500.0 => format!("{}M", fixed(size / 1e6, 1)),
+        s if s >= 1e4 => format!("{}k", fixed(size / 1e3, 0)),
+        _ => crate::num::number(size, 2),
     }
 }
 
@@ -315,22 +317,12 @@ impl Ladder {
             )
         {
             let steps = ((high - low) / tick).round();
-            #[expect(clippy::cast_precision_loss, reason = "a thousand")]
-            let most = MOST_LEVELS as f64;
+            let most = crate::num::of_count(u64::try_from(MOST_LEVELS).unwrap_or(u64::MAX));
             if steps.is_finite() && steps < most {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "under MOST_LEVELS"
-                )]
-                let steps = steps as usize;
+                let steps = crate::num::to_u64(steps);
                 prices.extend(
                     (0..=steps)
-                        .map(|n| {
-                            #[expect(clippy::cast_precision_loss, reason = "under MOST_LEVELS")]
-                            let n = n as f64;
-                            (low + n * tick) / tick
-                        })
+                        .map(|n| (low + crate::num::of_count(n) * tick) / tick)
                         .map(|units| units.round() * tick),
                 );
             }
@@ -343,8 +335,12 @@ impl Ladder {
     fn places(&self) -> usize {
         self.decimals.unwrap_or_else(|| {
             self.tick.map_or(2, |tick| {
-                let text = format!("{tick}");
-                text.split_once('.').map_or(0, |(_, places)| places.len())
+                // A tick's own places, as it was written; no more than a
+                // price is ever shown to.
+                let text = tick.to_string();
+                text.split_once('.')
+                    .map_or(0, |(_, places)| places.len())
+                    .min(10)
             })
         })
     }
@@ -430,8 +426,9 @@ impl Ladder {
             };
             let _ = write!(
                 text,
-                "\n{}\t{price:.d$}\t{}",
+                "\n{}\t{}\t{}",
                 size(&self.bids),
+                crate::num::fixed(price, d),
                 size(&self.asks)
             );
         }
@@ -485,12 +482,13 @@ impl Ladder {
         let top = centre
             .saturating_sub(rows / 2)
             .min(prices.len().saturating_sub(rows));
-        let most = self
+        let sizes: Vec<f64> = self
             .bids
             .iter()
             .chain(&self.asks)
             .map(|level| level.1)
-            .fold(0.0, f64::max);
+            .collect();
+        let most = crate::num::range(&sizes).map_or(0.0, |(_, most)| most.max(0.0));
         for (line, price) in prices.iter().skip(top).take(rows).enumerate() {
             let y = area.y + 2 + u16::try_from(line).unwrap_or(0);
             let row = Row {
@@ -514,9 +512,12 @@ impl Ladder {
     /// The top line: the title, the spread, the sizes each side.
     fn draw_head(&self, area: Rect, buf: &mut Buffer) {
         let d = self.places();
-        let total = |side: &[Level]| side.iter().map(|level| level.1).sum::<f64>();
+        let total = |side: &[Level]| {
+            let sizes: Vec<f64> = side.iter().map(|level| level.1).collect();
+            crate::num::sum(&sizes)
+        };
         let spread = match self.inside() {
-            (Some(bid), Some(ask)) => format!("spread {:.d$}", ask.0 - bid.0),
+            (Some(bid), Some(ask)) => format!("spread {}", crate::num::fixed(ask.0 - bid.0, d)),
             _ => String::new(),
         };
         let head = format!(
@@ -542,7 +543,7 @@ impl Ladder {
         let d = self.places();
         let price_width = prices
             .iter()
-            .map(|p| format!("{p:.d$}").len())
+            .map(|p| crate::num::fixed(*p, d).len())
             .max()
             .unwrap_or(6)
             + 3;
@@ -584,7 +585,10 @@ impl Ladder {
         }
         let text = format!(
             " {} ",
-            i3tui_tiles::text::centre(&format!("{price:.d$}"), usize::from(cols.price_width - 2))
+            i3tui_tiles::text::centre(
+                &crate::num::fixed(price, d),
+                usize::from(cols.price_width - 2)
+            )
         );
         let width = usize::from(cols.price_width);
         crate::put_in(buf, row.area, (cols.price, row.y), &text, width, style);
@@ -622,12 +626,8 @@ impl Ladder {
 /// A side's size at a row: a bar `share` of the side's width growing
 /// out from the price, the size on it.
 fn draw_size(row: &Row, cols: &Columns, side: Side, share: f64, amount: f64, buf: &mut Buffer) {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "within the side's cells"
-    )]
-    let cells = ((share.max(0.0) * f64::from(cols.side)).round() as u16).min(cols.side);
+    let cells =
+        u16::try_from(crate::num::cells(share, usize::from(cols.side))).unwrap_or(cols.side);
     let (text_colour, ground) = match side {
         Side::Buy => (colours::BUY, colours::BID_BAR),
         Side::Sell => (colours::SELL, colours::ASK_BAR),
@@ -723,7 +723,11 @@ mod tests {
     #[test]
     fn its_rows_are_every_tick_between_the_levels_highest_first() {
         let mut ladder = ladder();
-        let prices: Vec<String> = ladder.prices().iter().map(|p| format!("{p:.2}")).collect();
+        let prices: Vec<String> = ladder
+            .prices()
+            .iter()
+            .map(|p| crate::num::fixed(*p, 2))
+            .collect();
         assert_eq!(
             prices,
             [

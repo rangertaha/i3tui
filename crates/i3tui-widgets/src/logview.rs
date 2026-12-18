@@ -427,7 +427,7 @@ impl Widget for LogView<'_> {
 pub struct LogWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     log: Log,
     theme: Theme,
-    typing: Option<String>,
+    typing: Option<crate::editor::Editor>,
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
     /// The rows last drawn: what half a page and a page move.
     page: usize,
@@ -538,18 +538,18 @@ impl<A: i3tui_tiles::App> LogWidget<A> {
         }
         match act.action.as_str() {
             // From the filter in force: what shows is what is edited.
-            "filter" => self.typing = Some(self.log.filter().to_owned()),
+            "filter" => self.typing = Some(crate::editor::Editor::line(self.log.filter())),
             "type" => {
                 if let (Some(line), Some(c)) = (self.typing.as_mut(), act.text) {
-                    line.push(c);
-                    let line = line.clone();
+                    line.type_char(c);
+                    let line = line.text();
                     self.log.set_filter(&line);
                 }
             }
             "filter-back" => {
                 if let Some(line) = self.typing.as_mut() {
-                    line.pop();
-                    let line = line.clone();
+                    line.backspace();
+                    let line = line.text();
                     self.log.set_filter(&line);
                 }
             }

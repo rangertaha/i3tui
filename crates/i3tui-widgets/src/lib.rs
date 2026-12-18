@@ -22,6 +22,9 @@
 //!   of days on two months, with presets and typed dates.
 //! - [`dialog`]: an alert, a confirm or a prompt, centred over what is
 //!   behind, answered with a typed [`dialog::Answer`].
+//! - [`editor`]: the one editor behind every typed field: its text, a
+//!   cursor on grapheme boundaries, readline's and vim's motions, cuts,
+//!   undo and redo.
 //! - [`fields`]: a record's fields, `name: value`, laid out in flow,
 //!   grid, list or compact form, and drawn with a cursor.
 //! - [`form`]: labelled fields ([`input`]s), checked as they are
@@ -48,6 +51,9 @@
 //!   million lines.
 //! - [`miller`]: a tree browsed a level at a time, the level above and a
 //!   preview beside it.
+//! - [`num`]: numbers as widgets take them in and show them: values
+//!   that are not finite dropped once, sums and scaling that saturate,
+//!   and one formatter with no `-0`, `NaN` or `inf`.
 //! - [`preview`]: previews of files: listings, JSON, zip and tar
 //!   members, text.
 //! - [`progress`]: progress bars, alone or in a group, with their rate
@@ -86,6 +92,7 @@ pub mod chart;
 pub mod choice;
 pub mod datepick;
 pub mod dialog;
+pub mod editor;
 pub mod fields;
 pub mod form;
 pub mod gauge;
@@ -99,6 +106,7 @@ pub mod ladder;
 pub mod list;
 pub mod logview;
 pub mod miller;
+pub mod num;
 pub mod preview;
 pub mod progress;
 pub mod selection;
@@ -130,14 +138,4 @@ pub(crate) fn put_in(
     }
     let room = usize::from(area.right() - x).min(most);
     buf.set_stringn(x, y, text, room, style);
-}
-
-/// `number` to `places` decimals, with no minus sign when it rounds to
-/// zero (`-0.004` reads `0.00`, not `-0.00`).
-pub(crate) fn fixed(number: f64, places: usize) -> String {
-    let text = format!("{number:.places$}");
-    match text.strip_prefix('-') {
-        Some(rest) if rest.bytes().all(|byte| byte == b'0' || byte == b'.') => rest.to_owned(),
-        _ => text,
-    }
 }

@@ -327,20 +327,7 @@ fn read_head(path: &Path) -> std::io::Result<Vec<u8>> {
 /// `bytes` as people read a size: `812 B`, `3.4 KiB`, `1.2 MiB`.
 #[must_use]
 pub fn size_text(bytes: u64) -> String {
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    #[allow(clippy::cast_precision_loss)]
-    let mut size = bytes as f64 / 1024.0;
-    // The unit is picked after rounding to a tenth: 1023.95 KiB reads
-    // 1.0 MiB, not 1024.0 KiB.
-    for unit in ["KiB", "MiB"] {
-        if size < 1023.95 {
-            return format!("{size:.1} {unit}");
-        }
-        size /= 1024.0;
-    }
-    format!("{size:.1} GiB")
+    crate::num::size(bytes)
 }
 
 /// `text`, highlighted as its `extension`'s language says (with the

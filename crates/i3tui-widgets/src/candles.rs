@@ -136,17 +136,12 @@ fn candle_of(value: &Value) -> Result<Candle, String> {
 
 /// `price` with `decimals` places.
 fn said(price: f64, decimals: usize) -> String {
-    format!("{price:.decimals$}")
+    crate::num::fixed(price, decimals)
 }
 
 /// A volume, short: 12.3k, 4.5M.
 fn volume_said(volume: f64) -> String {
-    match volume.abs() {
-        v if v >= 1e9 => format!("{:.1}B", volume / 1e9),
-        v if v >= 1e6 => format!("{:.1}M", volume / 1e6),
-        v if v >= 1e3 => format!("{:.1}k", volume / 1e3),
-        _ => format!("{volume:.0}"),
-    }
+    crate::num::short(volume, 0)
 }
 
 impl CandleChart {
@@ -359,12 +354,13 @@ impl CandleChart {
                     (c.close / c.open - 1.0) * 100.0
                 };
                 format!(
-                    "{title}  {}  O {}  H {}  L {}  C {}  {change:+.2}%  V {}",
+                    "{title}  {}  O {}  H {}  L {}  C {}  {}%  V {}",
                     c.time,
                     said(c.open, d),
                     said(c.high, d),
                     said(c.low, d),
                     said(c.close, d),
+                    crate::num::signed(change, 2),
                     volume_said(c.volume)
                 )
                 .trim_start()
@@ -407,7 +403,8 @@ impl CandleChart {
             let up = sight.last().is_none_or(|c| last >= c.open);
             self.draw_last(&frame, last, up, buf);
         }
-        let most_volume = sight.iter().map(|c| c.volume).fold(0.0, f64::max);
+        let volumes: Vec<f64> = sight.iter().map(|c| c.volume).collect();
+        let most_volume = crate::num::range(&volumes).map_or(0.0, |(_, most)| most);
         let crosshair = self.at().map(|at| at - start);
         for (n, candle) in sight.iter().enumerate() {
             let x = frame.plot.x + u16::try_from(n).unwrap_or(0) * self.step;
@@ -450,24 +447,23 @@ impl CandleChart {
         let len = self.candles.len();
         let end = self.at().map_or(len, |at| (at + 1).max(fits.min(len)));
         let start = end.saturating_sub(fits);
-        let (mut low, mut high) = self
-            .candles
-            .range(start..end)
-            .fold((f64::MAX, f64::MIN), |(lo, hi), c| {
-                (lo.min(c.low), hi.max(c.high))
-            });
-        if let Some(last) = self.last() {
-            (low, high) = (low.min(last), high.max(last));
-        }
-        let pad = ((high - low) * 0.05).max(high.abs() * 1e-6).max(1e-9);
+        let sight = self.candles.range(start..end);
+        let prices: Vec<f64> = sight
+            .flat_map(|c| [c.low, c.high])
+            .chain(self.last())
+            .collect();
+        let (low, high) = crate::num::range(&prices).unwrap_or((0.0, 1.0));
+        let pad = (crate::num::span(low, high) * 0.05)
+            .max(high.abs() * 1e-6)
+            .max(1e-9);
         let frame = Frame {
             area,
             plot,
             axis,
             price_rows: plot.height - volume_rows,
             volume_rows,
-            low: low - pad,
-            high: high + pad,
+            low: crate::num::saturate(low - pad).unwrap_or(low),
+            high: crate::num::saturate(high + pad).unwrap_or(high),
             decimals: d,
         };
         (frame, start, end)
@@ -477,7 +473,10 @@ impl CandleChart {
     fn draw_axis(&self, frame: &Frame, buf: &mut Buffer) {
         let (low, high, rows) = (frame.low, frame.high, frame.price_rows);
         for row in (0..rows).step_by(3) {
-            let price = high - (f64::from(row) + 0.5) / f64::from(rows) * (high - low);
+            // Between the two, never past either: `high - low` overflows
+            // when the prices span most of an f64.
+            let share = (f64::from(row) + 0.5) / f64::from(rows);
+            let price = high * (1.0 - share) + low * share;
             crate::put_in(
                 buf,
                 frame.area,
@@ -539,9 +538,8 @@ impl CandleChart {
     /// A candle's volume at `x`, `share` of the most in sight, in
     /// eighths of a row.
     fn draw_volume(&self, frame: &Frame, x: u16, share: f64, up: bool, buf: &mut Buffer) {
-        let eighths = (share * f64::from(frame.volume_rows) * 8.0).round();
-        #[expect(clippy::cast_possible_truncation, reason = "a few rows' eighths")]
-        let mut left = eighths as i64;
+        let eighths = crate::num::cells(share, usize::from(frame.volume_rows) * 8);
+        let mut left = i64::try_from(eighths).unwrap_or(0);
         let colour = if up == self.red_up {
             colours::VOLUME_DOWN
         } else {
@@ -623,12 +621,10 @@ struct Frame {
 impl Frame {
     /// A price's place down the plot, in half rows from its top.
     fn half_of(&self, price: f64) -> i64 {
-        let halves = f64::from(self.price_rows) * 2.0;
-        let at = (self.high - price) / (self.high - self.low) * halves;
-        #[expect(clippy::cast_possible_truncation, reason = "within the plot's rows")]
-        {
-            at.floor().clamp(0.0, halves - 1.0) as i64
-        }
+        let halves = usize::from(self.price_rows) * 2;
+        let down = 1.0 - crate::num::fraction(price, self.low, self.high);
+        let at = crate::num::cells(down, halves).min(halves.saturating_sub(1));
+        i64::try_from(at).unwrap_or(0)
     }
 }
 

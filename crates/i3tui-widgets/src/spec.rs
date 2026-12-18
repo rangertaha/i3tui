@@ -317,12 +317,7 @@ impl Drawing<'_, '_> {
         };
         let mut progress = crate::progress::Progress::new(label, done.map(|_| 100), began);
         if let Some(done) = done {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "held to 0 to 100 first"
-            )]
-            progress.set(done.clamp(0.0, 100.0).round() as u64, self.now);
+            progress.set(crate::num::to_u64(done.clamp(0.0, 100.0).round()), self.now);
         }
         crate::progress::ProgressBar::new(&progress, self.theme, self.now).render(area, self.buf);
     }

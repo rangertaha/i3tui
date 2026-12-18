@@ -1071,6 +1071,7 @@ dependencies = [
  "argon2",
  "i3tui-tiles",
  "image",
+ "proptest",
  "pulldown-cmark",
  "ratatui",
  "ratatui-image",
@@ -1078,6 +1079,7 @@ dependencies = [
  "serde_json",
  "syntect",
  "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]
