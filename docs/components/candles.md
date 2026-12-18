@@ -241,6 +241,7 @@ It shows as many of the newest candles as fit, one per two cells, so a wider scr
 |---|---|
 | `h`, `l` | the cursor to the candle before, after |
 | `+`, `-` | zoom in, out |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

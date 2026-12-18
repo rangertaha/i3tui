@@ -284,6 +284,7 @@ A range picker beside a Table in a Card, at `Md`. The table keeps the jobs insid
 | `+`, `-` | five minutes later, earlier, with time on |
 | `Space` (range) | its first day, then its last |
 | `d`, `w`, `M` (range) | the last 24 hours, 7 days, 30 days |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

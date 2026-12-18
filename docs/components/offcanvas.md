@@ -258,6 +258,7 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 |---|---|
 | `Esc` | close it |
 | `Tab` | the next focusable inside; focus stays inside while it's open |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

@@ -257,6 +257,7 @@ At `Xs`, an Alert in the body and an Input under it, the buttons stacked.
 | `y`, `n` | yes, no, when the answers are yes and no |
 | `Alt+h`, `Alt+j`, `Alt+k`, `Alt+l` | move it a cell |
 | `Alt+c` | centre it again |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

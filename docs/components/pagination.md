@@ -175,6 +175,7 @@ The steps of a wizard in a Modal. The current step is the filled number, and Bac
 | `l`, `Right` | the next page |
 | `g g`, `Home` | the first page |
 | `Shift+g`, `End` | the last page |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

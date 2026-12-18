@@ -156,6 +156,7 @@ A range that sets the window of a Sparks chart in a Card, at `Md`.
 | `h`, `l`, `Left`, `Right` | a step down, up |
 | `PageDown`, `PageUp` | ten steps |
 | `Home`, `End` | the least, the most |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

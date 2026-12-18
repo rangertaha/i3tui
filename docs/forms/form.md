@@ -246,6 +246,7 @@ Beside a Table at `Lg`. Pick a row and its form opens in a Card next to it. The 
 | `Return` | the next field; on a button, press it |
 | `Ctrl+s` | submit it |
 | `Esc` | cancel it |
+| `:` | the command line, this component's commands first |
 
 Inside a field, the field's own keys apply first.
 

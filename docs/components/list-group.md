@@ -245,6 +245,7 @@ Tall and narrow, with a Toast over the bottom of the list. The toast floats, so 
 | `Return` | activate the row |
 | `Space` | choose it, when multi |
 | `/` | find a row by its text |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

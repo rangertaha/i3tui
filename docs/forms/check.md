@@ -121,6 +121,7 @@ A Check on every row of a Table, at `Md`. A bar under it says how many are selec
 |---|---|
 | `Space` | toggle; choose |
 | `j`, `k` in radios | the choice below, above |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

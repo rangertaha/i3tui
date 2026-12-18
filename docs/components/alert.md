@@ -180,6 +180,7 @@ Inside a Form in a Modal, a warning sits above the fields it's about. At `Sm` th
 |---|---|
 | `Esc`, `x` | dismiss it, when dismissible |
 | `Tab` | the next focusable child, such as a button |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

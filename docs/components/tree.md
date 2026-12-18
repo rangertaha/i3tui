@@ -264,6 +264,8 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 | `h` | close it, or up to its parent |
 | `z Shift+m` | close every node |
 | `r` | read its children again |
+| `/`, `n`, `N` | search nodes, opening folds to show a match; the next and last match |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

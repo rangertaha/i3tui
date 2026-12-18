@@ -228,6 +228,7 @@ A toast floats above everything, a Modal too. At `Lg`, the modal and the screen 
 | keys | does |
 |---|---|
 | `Ctrl+x` | dismiss the newest toast |
+| `:` | the command line, this component's commands first |
 
 A toast never takes focus, so your typing goes where it was going.
 

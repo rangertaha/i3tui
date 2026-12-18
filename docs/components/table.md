@@ -38,9 +38,9 @@ Table::new(vec![
 
 ## Parts
 
-- **Headings**: upper case and bold, on a shaded band across the top, the whole width, whatever the columns' width. Right-click them for the table's menu.
+- **Headings**: upper case and bold, on a shaded band across the top, the whole width, whatever the columns' width. Right-click them for the table's menu. Like the bar, they show only while the table has the focus.
 - **Rows**: on the pane's own ground. Only the cursor's row, a highlighted row and a flashing cell get a ground of their own. Right-click a row for its actions.
-- **The bar**: a shaded band along the bottom with the title, the status, where the cursor is, the sort, the alerts as a badge, and the keys at `Md` and up. It's drawn only while the table has the focus. A table without the focus gives that row to its rows, so a desk of tables side by side shows data, not bars.
+- **The bar**: a shaded band along the bottom with the title, the status, where the cursor is, the sort, the alerts as a badge, and the keys at `Md` and up. It's drawn only while the table has the focus. A table without the focus gives the headings' row and the bar's row to its rows, so a desk of tables side by side shows data, not chrome. Focus it and both come back.
 
 ## The colour code
 
@@ -70,7 +70,6 @@ On the cursor's row, its ground replaces the row's, and the coloured text stays.
 <!-- svg: table-book -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ BID SIZE     BID     ASK ASK SIZE LEVEL                              │
 │     3400  189.22  189.23     1400     1                              │
 │     1600  189.20  189.25     3200     2                              │
 │     1200  189.18  189.27    11700     3                              │
@@ -79,14 +78,13 @@ On the cursor's row, its ground replaces the row's, and the coloured text stays.
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-An order book: bids in `Buy`, asks in `Sell`, the inside market highlighted `Info`. Not focused, so no bar.
+An order book: bids in `Buy`, asks in `Sell`, the inside market highlighted `Info`. Not focused, so no headings and no bar.
 
 ![table positions](../img/components/table-positions.svg)
 
 <!-- svg: table-positions -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ SYMBOL      QTY  AVG COST      LAST      VALUE       P&L  P&L %      │
 │ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91      │
 │ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07      │
 │ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55      │
@@ -197,6 +195,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.sorted_by(col, order)` | `(usize, Order)` | none | the starting sort |
 | `.action(key, a)` | `char`, `Action` | none | an action on a row; any key but `j`, `k`, `a`, `m` |
 | `.menu(b)` / `.actions(b)` / `.bar(b)` | `bool` | `true` | leave out the menu, the actions or the bar |
+| `.headings(h)` | `Headings` | `WhenFocused` | `WhenFocused`, `Always` or `Never` |
 | `.colours(c)` | `Colours` | `GreenUp` | `GreenUp` or `RedUp` |
 | `.heading_case(c)` | `Case` | `Upper` | `Upper`, or `AsGiven` to keep the column names as you wrote them |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
@@ -294,7 +293,6 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────┐
-│ SYMBOL      QTY  AVG COST      LAST      VALUE       P&L  P&L %      │
 │ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91      │
 │ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07      │
 │ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55      │
@@ -303,7 +301,7 @@ Columns go by priority as the table narrows, the highest first, until what's lef
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-A desk: the quotes have the focus and their bar; the positions below don't, so they use that row for data. Put tables in [tiled panes](../layout/tiling.md) or a [Card](card.md) the same way.
+A desk: the quotes have the focus, their headings and their bar; the positions below don't, so they use those rows for data. Put tables in [tiled panes](../layout/tiling.md) or a [Card](card.md) the same way.
 
 ## Keys
 

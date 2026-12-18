@@ -13,14 +13,35 @@ These work everywhere they make sense, with no setup:
 | `Space` | toggle, select |
 | `PageUp`, `PageDown`, `Home`, `End` | scroll |
 | `?` | the focused container's keys |
+| `/` | search the focused container |
+| `:` | the command line |
 | `q`, `Ctrl+C` | quit (when nothing focused uses them) |
 
 ## vim keys
 
-On by default in lists, tables, trees and text views: `h j k l`, `g g`, `G`, `/`, `n`, `N`, counts (`5j`). Turn them off:
+On by default in lists, tables, trees and text views: `h j k l`, `g g`, `G`, counts (`5j`). `/` and `:` work everywhere, see below. Turn them off:
 
 ```rust
 App::builder().vim_keys(false)
+```
+
+## Search and commands
+
+Two keys mean the same thing in every component:
+
+- **`/` searches.** It turns the component's bar into a search box, or opens one at its bottom, and searches what the component holds: rows in a table or list, lines in a log or a file, nodes in a tree, sections in an accordion. Matches are marked in orange as you type, the box says which match you're on, `n` and `N` go to the next and last, and `Esc` gives the bar back. A component with nothing to search, like a button or a spinner, hands `/` to the nearest container above it that can.
+- **`:` runs a command.** It opens the command line with completion: the focused component's commands first, then its parents', then the app's and the modules'. With the tiling module that's the chrome's command line at the bottom of the screen; without it, a line opens at the bottom of the focused component, like the [File browser](../components/file-browser.md#commands)'s.
+
+While you're typing into a field, like an Input, a Textarea in insert mode or a Terminal in terminal mode, both are just characters. A component adds its own commands with `cx.use_command`:
+
+```rust
+cx.use_command("refresh", "reload the rows", move |_args| reload());
+```
+
+and your app adds them in the config or a module, the same way for every component:
+
+```
+command deploy "make deploy ENV=%1"
 ```
 
 ## Your own

@@ -203,6 +203,7 @@ A Form at `Xs`. The buttons sit side by side under the fields, and wrap if the f
 |---|---|
 | `Return`, `Space` | press it |
 | `h`, `l` in a group | the button before, after |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

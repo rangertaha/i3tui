@@ -238,6 +238,8 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | `z Shift+m` | close everything |
 | `y` | copy its value as JSON |
 | `Shift+y` | copy its path |
+| `/`, `n`, `N` | search keys and values; the next and last match |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

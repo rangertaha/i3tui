@@ -349,6 +349,8 @@ At `Md`, under a [Breadcrumb](breadcrumb.md) with the file's path.
 | `g` `G` | top, bottom |
 | `w` | wrap on or off |
 | `Esc` | close it, when it was opened over something |
+| `/`, `n`, `N` | search the file; the next and last match |
+| `:` | the command line, this component's commands first |
 
 ## Mouse
 

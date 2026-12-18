@@ -245,6 +245,7 @@ At `Sm`, under a [Breadcrumb](breadcrumb.md) that says where the file is.
 | `n`, `Shift+n` | the next match, the one before |
 | `Tab` | the next link |
 | `Return` | follow the link |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

@@ -263,6 +263,7 @@ Below `Sm` the axes' labels drop, the title and the times under the axis, and th
 | `Shift+h`, `Shift+l` | earlier, later |
 | `0` | all of it, no cursor |
 | `b` | lines or bars |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

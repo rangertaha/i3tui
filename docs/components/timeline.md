@@ -237,6 +237,8 @@ From `Sm` up the labels sit in a column on the left and the spans fill the rest.
 | `k`, `Up` | the row above |
 | `h`, `l` | earlier, later |
 | `+`, `-` | zoom in, out |
+| `/`, `n`, `N` | search span and event names; the next and last match |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

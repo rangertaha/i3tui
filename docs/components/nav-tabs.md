@@ -206,6 +206,7 @@ Tall and narrow: the tabs scroll, a one-line Alert sits under them, the List gro
 | `g t`, `Ctrl+PageDown` | the next tab |
 | `g Shift+t`, `Ctrl+PageUp` | the tab before |
 | `Alt+1`…`Alt+9` | the nth tab |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

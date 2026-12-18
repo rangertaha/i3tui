@@ -203,6 +203,7 @@ A dashboard at `Lg`: the bar over three Cards in a row.
 |---|---|
 | `Alt+1`…`Alt+9` | the nth link |
 | `Alt+m` | open the folded menu, when collapsed |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

@@ -294,6 +294,7 @@ Below `Sm` the time column drops and long lines are cut with `…` rather than w
 | `e`, `w`, `i`, `d`, `t` | that level shown, or not |
 | `/` | keep the lines holding a text |
 | `Esc` | every line, no filter |
+| `:` | the command line, this component's commands first |
 
 ## Events
 

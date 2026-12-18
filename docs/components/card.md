@@ -216,6 +216,7 @@ At `Xs` and tall, cards stack and each keeps its own title. Padding drops to zer
 |---|---|
 | `Return` | press it, when focusable |
 | `Tab` | into its first focusable child |
+| `:` | the command line, this component's commands first |
 
 ## Events
 
