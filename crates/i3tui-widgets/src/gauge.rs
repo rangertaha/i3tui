@@ -20,10 +20,10 @@
 //! ```
 
 use i3tui_tiles::Theme;
+use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
-use unicode_width::UnicodeWidthStr;
 
 use crate::progress::filled;
 
@@ -190,14 +190,14 @@ impl Widget for GaugeView<'_> {
             buf.set_stringn(area.x, area.y, &self.gauge.label, width, theme.dim());
             let x = area
                 .right()
-                .saturating_sub(u16::try_from(reading.width()).unwrap_or(0));
+                .saturating_sub(u16::try_from(text::width(&reading)).unwrap_or(0));
             buf.set_stringn(x.max(area.x), area.y, &reading, width, fill);
             (area.y + 1, area.x, width)
         } else {
             // One line: label, bar, reading.
-            let label_width = self.gauge.label.width().min(width / 3);
+            let label_width = text::width(&self.gauge.label).min(width / 3);
             buf.set_stringn(area.x, area.y, &self.gauge.label, label_width, theme.dim());
-            let reading_width = reading.width() + 1;
+            let reading_width = text::width(&reading) + 1;
             let from =
                 area.x + u16::try_from(label_width + usize::from(label_width > 0)).unwrap_or(0);
             let room =

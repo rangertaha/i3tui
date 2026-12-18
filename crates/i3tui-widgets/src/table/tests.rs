@@ -419,7 +419,7 @@ fn an_action_s_form_takes_clicks_on_its_fields_and_buttons() {
             .enumerate()
             .find_map(|(y, line)| {
                 line.find(text).map(|x| {
-                    let x = line[..x].chars().count();
+                    let x = line[..x].chars().count(); // ascii: the row drawn is
                     Position::new(
                         u16::try_from(x).unwrap_or(0) + 2,
                         u16::try_from(y).unwrap_or(0),
@@ -496,6 +496,7 @@ fn the_input_tab_lists_its_sources_and_asks_for_one_s_pane_or_script() {
     };
     let Some(x) = lines[row]
         .find("○ tail")
+        // ascii: the row drawn is
         .map(|at| lines[row][..at].chars().count())
     else {
         panic!("its cells");

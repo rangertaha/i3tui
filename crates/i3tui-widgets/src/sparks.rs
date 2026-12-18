@@ -9,11 +9,11 @@
 //! assert_eq!(sparkline(&[0.0, 1.0, 2.0, 4.0], 4), " ▃▅█");
 //! ```
 
+use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
-use unicode_width::UnicodeWidthStr;
 
 /// The bars, the lowest first; a nought is blank.
 const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
@@ -56,7 +56,7 @@ pub fn sparkline(values: &[f64], width: usize) -> String {
             BARS[at.min(BARS.len() - 1)]
         })
         .collect();
-    let drawn = line.width();
+    let drawn = text::width(&line);
     line.push_str(&" ".repeat(width.saturating_sub(drawn)));
     line
 }
@@ -124,7 +124,7 @@ impl Widget for SparksView<'_> {
             .sparks
             .series
             .iter()
-            .map(|(name, _)| name.width())
+            .map(|(name, _)| text::width(name))
             .max()
             .unwrap_or(0)
             .min(usize::from(area.width) / 3);
@@ -149,7 +149,7 @@ impl Widget for SparksView<'_> {
             let line = sparkline(values, spark_width);
             buf.set_stringn(x, y, &line, spark_width, style.fg(self.theme.series[0]));
             let total: f64 = values.iter().sum();
-            let total = format!("{:>total_width$}", total_text(total, total_width));
+            let total = i3tui_tiles::text::pad_left(&total_text(total, total_width), total_width);
             let x = x + u16::try_from(spark_width).unwrap_or(0);
             crate::put_in(buf, area, (x, y), &total, total_width, style);
         }

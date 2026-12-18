@@ -425,7 +425,7 @@ impl Widget for MonthView<'_> {
         }
         let theme = self.theme;
         let name = format!("{} {}", MONTHS[(self.month - 1) as usize], self.year);
-        let pad = (usize::from(MONTH_WIDTH) - name.len().min(20)) / 2;
+        let pad = (usize::from(MONTH_WIDTH) - i3tui_tiles::text::width(&name).min(20)) / 2;
         buf.set_stringn(
             area.x + u16::try_from(pad).unwrap_or(0),
             area.y,
@@ -462,7 +462,7 @@ impl Widget for MonthView<'_> {
             if self.cursor == Some(day) {
                 style = style.add_modifier(Modifier::REVERSED);
             }
-            buf.set_stringn(x, y, format!("{:>2}", n + 1), 2, style);
+            buf.set_stringn(x, y, format!("{:>2}", n + 1), 2, style); // ascii: a number
         }
     }
 }

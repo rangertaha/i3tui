@@ -322,7 +322,7 @@ impl Colours {
             };
             let row = Rect::new(area.x, y, area.width, 1);
             let line = Line::from(vec![
-                Span::styled(format!(" {:<11}", role.name()), style),
+                Span::styled(format!(" {}", crate::text::pad(role.name(), 11)), style),
                 Span::styled("███", ratatui::style::Style::default().fg(colour)),
                 Span::styled(format!(" {}{mark} {said}", hex(colour)), style),
             ]);

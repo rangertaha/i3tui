@@ -16,8 +16,6 @@ categories = ["command-line-interface"]
 i3tui-tiles.workspace = true
 # Drawing: each widget is a ratatui widget over a buffer.
 ratatui.workspace = true
-# The width of text in cells, to fit a label to its room.
-unicode-width.workspace = true
 # The inspector's values: any JSON, or any serde value made one.
 serde.workspace = true
 serde_json.workspace = true

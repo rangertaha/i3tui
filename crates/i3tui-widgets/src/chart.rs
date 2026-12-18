@@ -501,7 +501,7 @@ impl<'a> PlotView<'a> {
         }
         let wide = lines
             .iter()
-            .map(|(text, _)| unicode_width::UnicodeWidthStr::width(text.as_str()))
+            .map(|(text, _)| i3tui_tiles::text::width(text))
             .max()
             .unwrap_or(0)
             + 2;

@@ -49,6 +49,7 @@ impl FieldInput for PasswordInput {
     /// passphrase).
     fn value(&self, label: &str) -> Result<Value, String> {
         let text = self.line.text();
+        // not drawn: a length rule
         if text.chars().count() < self.least {
             return Err(format!("{label} is at least {} characters", self.least));
         }
@@ -69,8 +70,10 @@ impl FieldInput for PasswordInput {
             "•"
         };
         let text = self.line.text();
-        let cursor = text[..self.line.cursor()].chars().count();
-        let masked = mark.repeat(text.chars().count());
+        // A mark of one cell a character, so the cursor's byte in the
+        // marks is its characters before times a mark's bytes.
+        let cursor = text[..self.line.cursor()].chars().count() * mark.len(); // ascii: a mark a character
+        let masked = mark.repeat(text.chars().count()); // ascii: a mark a character
         draw_typed(&masked, cursor, area, theme, focused, buf)
     }
 }

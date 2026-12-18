@@ -50,6 +50,8 @@ slotmap = "1.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 # The width of text in cells.
 unicode-width = "0.2"
+# Text cut between graphemes, as ratatui's buffer cuts it.
+unicode-segmentation = "1.12"
 # Tests: snapshots of the screen, property tests of the tree, a folder of
 # its own for each test's files.
 insta = "1.48"

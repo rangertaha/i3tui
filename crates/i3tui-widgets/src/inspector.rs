@@ -385,7 +385,7 @@ impl Widget for InspectorView<'_> {
                 Theme::coloured(self.theme.heading)
             };
             buf.set_stringn(area.x, y, &head, width, head_style);
-            let used = unicode_width::UnicodeWidthStr::width(head.as_str());
+            let used = i3tui_tiles::text::width(&head);
             if used < width {
                 let style = if on {
                     style.add_modifier(Modifier::REVERSED)

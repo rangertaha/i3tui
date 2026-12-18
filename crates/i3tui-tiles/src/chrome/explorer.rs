@@ -380,7 +380,7 @@ impl Explorer {
         };
         buf.set_style(Rect::new(list.x, y, list.width, 1), base);
         // The line's number, from the row on (vim's relativenumber).
-        let number = format!("{:>3} ", index.abs_diff(self.on));
+        let number = format!("{:>3} ", index.abs_diff(self.on)); // ascii: a number
         let number_style = if on {
             base.add_modifier(Modifier::BOLD)
         } else {
@@ -427,18 +427,12 @@ impl Explorer {
         // at its edge, never drawn on the border.
         let left = usize::from(list.right().saturating_sub(x));
         crate::text::put(buf, x, y, mark, left.min(2), name_style);
-        let spans: Vec<Span<'_>> = name
-            .chars()
-            .enumerate()
-            .map(|(at, c)| {
-                let style = if node.hits.contains(&at) {
-                    name_style.fg(theme.indicator)
-                } else {
-                    name_style
-                };
-                Span::styled(c.to_string(), style)
-            })
-            .collect();
+        let spans = crate::text::marked(
+            &name,
+            |at| node.hits.contains(&at),
+            name_style.fg(theme.indicator),
+            name_style,
+        );
         crate::text::put_line(
             buf,
             x + 2,

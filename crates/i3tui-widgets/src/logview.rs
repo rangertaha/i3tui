@@ -75,7 +75,7 @@ impl Level {
     /// `level=debug`); info when none.
     #[must_use]
     pub fn of_line(line: &str) -> Self {
-        let head: String = line.chars().take(40).collect::<String>().to_lowercase();
+        let head: String = line.chars().take(40).collect::<String>().to_lowercase(); // not drawn: words to read a level from
         let found = head
             .split(|c: char| !c.is_alphanumeric())
             .find_map(|word| match word {
@@ -321,7 +321,7 @@ fn shown(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if c == '\t' {
-            let at = unicode_width::UnicodeWidthStr::width(out.as_str());
+            let at = i3tui_tiles::text::width(&out);
             out.extend(std::iter::repeat_n(' ', TAB - at % TAB));
         } else if !c.is_control() {
             out.push(c);
@@ -393,11 +393,10 @@ impl Widget for LogView<'_> {
             if !log.filter.is_empty()
                 && let Some(found) = find_ignoring_case(&line.text, &log.filter)
             {
-                let before =
-                    unicode_width::UnicodeWidthStr::width(shown(&line.text[..found]).as_str());
+                let before = i3tui_tiles::text::width(&shown(&line.text[..found]));
                 let x = 6 + before;
                 if x < width {
-                    let wide = unicode_width::UnicodeWidthStr::width(log.filter.as_str());
+                    let wide = i3tui_tiles::text::width(&log.filter);
                     let mark = Rect::new(
                         area.x + u16::try_from(x).unwrap_or(0),
                         y,
@@ -738,6 +737,7 @@ mod tests {
         let Some(at) = row.find("needle") else {
             panic!("{row:?}: no needle drawn");
         };
+        // ascii: the row drawn is
         let Ok(x) = u16::try_from(row[..at].chars().count()) else {
             panic!("a narrow row");
         };

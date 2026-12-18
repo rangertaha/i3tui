@@ -3,10 +3,10 @@
 //! chooses the one under it. A [`super::SelectInput`] shows only the one
 //! chosen, for options too many for a row.
 
+use i3tui_tiles::text;
 use i3tui_tiles::{Chord, Key, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
-use unicode_width::UnicodeWidthStr;
 
 use super::{FieldInput, Value, chosen_style};
 use crate::choice::Look;
@@ -54,7 +54,7 @@ pub(super) fn spans(options: &[String], x: u16) -> Vec<(u16, u16)> {
     options
         .iter()
         .map(|option| {
-            let wide = 4 + u16::try_from(option.width()).unwrap_or(u16::MAX);
+            let wide = 4 + u16::try_from(text::width(option)).unwrap_or(u16::MAX);
             let span = (at, at.saturating_add(wide));
             at = span.1.saturating_add(GAP);
             span

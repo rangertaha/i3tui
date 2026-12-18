@@ -1007,6 +1007,7 @@ fn key_of(value: &Value) -> Option<String> {
 /// `text` cut to `most` characters.
 #[must_use]
 pub fn cut(text: &str, most: usize) -> String {
+    // not drawn: a cap on what is kept
     match text.char_indices().nth(most) {
         Some((at, _)) => text[..at].to_owned(),
         None => text.to_owned(),
@@ -1045,6 +1046,7 @@ fn row_of(row: &Value, keyless: impl FnOnce() -> String) -> Result<Row, String> 
         })
         .map(|(name, value)| {
             let value = match value {
+                // not drawn: a cap on what is kept
                 Value::String(text) if text.chars().count() > LONGEST_CELL => {
                     Value::String(cut(text, LONGEST_CELL))
                 }

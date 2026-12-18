@@ -362,7 +362,7 @@ fn zip_listing_of(file: &mut (impl std::io::Read + std::io::Seek), len: u64) -> 
         }
         lines.push(Line {
             spans: vec![
-                (format!("{:>10}  ", size_text(size)), Role::Muted),
+                (format!("{:>10}  ", size_text(size)), Role::Muted), // ascii: a size
                 (String::from_utf8_lossy(&name).into_owned(), Role::Plain),
             ],
         });
@@ -455,7 +455,7 @@ fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Doc
         });
         lines.push(Line {
             spans: vec![
-                (format!("{:>10}  ", size_text(size)), Role::Muted),
+                (format!("{:>10}  ", size_text(size)), Role::Muted), // ascii: a size
                 (name, Role::Plain),
             ],
         });

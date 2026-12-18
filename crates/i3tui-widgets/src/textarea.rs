@@ -28,7 +28,6 @@ use i3tui_tiles::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
-use unicode_width::UnicodeWidthChar;
 
 /// How many edits undo goes back at most.
 const HISTORY: usize = 200;
@@ -552,9 +551,35 @@ impl TextArea {
     }
 }
 
-/// The cells `c` takes: a tab one, another control character none.
-fn cells_of(c: char) -> usize {
-    if c == '\t' { 1 } else { c.width().unwrap_or(0) }
+/// A grapheme of a line, as the buffer draws it.
+struct Unit {
+    /// The character it starts at.
+    start: usize,
+    /// How many characters it holds.
+    chars: usize,
+    cells: usize,
+    text: String,
+}
+
+/// A line's graphemes: char by char an emoji's variation selector or a
+/// flag's second letter would take a cell of their own. A tab is a cell
+/// of its own; another control character takes none and has no unit.
+fn units(line: &[char]) -> Vec<Unit> {
+    let text: String = line
+        .iter()
+        .map(|c| if *c == '\t' { ' ' } else { *c })
+        .collect();
+    // Each character's byte, to give a grapheme's byte as a character.
+    let bytes: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+    let char_of = |byte: usize| bytes.binary_search(&byte).unwrap_or_else(|at| at);
+    i3tui_tiles::text::grapheme_indices(&text)
+        .map(|(at, grapheme, cells)| Unit {
+            start: char_of(at),
+            chars: char_of(at + grapheme.len()) - char_of(at),
+            cells,
+            text: grapheme.to_owned(),
+        })
+        .collect()
 }
 
 /// A line cut into the rows it takes at `width` cells, between words
@@ -562,29 +587,59 @@ fn cells_of(c: char) -> usize {
 /// row's first character.
 fn rows_of(line: &[char], width: usize) -> Vec<usize> {
     let width = width.max(1);
-    let cells = |chars: &[char]| -> usize { chars.iter().map(|c| cells_of(*c)).sum() };
+    let units = units(line);
     let mut starts = vec![0];
     let mut used = 0;
-    for (at, c) in line.iter().enumerate() {
-        let wide = cells_of(*c);
+    for (at, unit) in units.iter().enumerate() {
         let start = starts.last().copied().unwrap_or(0);
-        // A row's first character wider than a row (a wide one in a row
+        // A row's first grapheme wider than a row (a wide one in a row
         // of one cell): on that row alone, never a second start there.
-        if used + wide > width && at > start {
+        if used + unit.cells > width && unit.start > start {
             // After the row's last space, when the row has one past its
             // start: the word moves down whole.
-            let next = line[start..at]
+            let next = units[..at]
                 .iter()
-                .rposition(|c| *c == ' ')
-                .map(|space| start + space + 1)
-                .filter(|next| *next > start && !c.is_whitespace())
-                .unwrap_or(at);
+                .rev()
+                .take_while(|before| before.start >= start)
+                .find(|before| line[before.start] == ' ')
+                .map(|space| space.start + space.chars)
+                .filter(|_| !line[unit.start].is_whitespace())
+                .unwrap_or(unit.start);
             starts.push(next);
-            used = cells(&line[next..at]);
+            used = units[..at]
+                .iter()
+                .filter(|before| before.start >= next)
+                .map(|before| before.cells)
+                .sum();
         }
-        used += wide;
+        used += unit.cells;
     }
     starts
+}
+
+/// Every screen row of `text` at `width` cells: its line, and its first
+/// character.
+fn screen_rows(text: &TextArea, width: usize) -> Vec<(usize, usize)> {
+    let (cursor_row, cursor_col) = text.cursor();
+    text.lines
+        .iter()
+        .enumerate()
+        .flat_map(|(row, line)| {
+            let mut starts = rows_of(line, width);
+            // Typing after a line whose last row is full: the cursor
+            // goes where the next character will, the next row.
+            let last = starts.last().copied().unwrap_or(0);
+            let used: usize = units(line)
+                .iter()
+                .filter(|unit| unit.start >= last)
+                .map(|unit| unit.cells)
+                .sum();
+            if row == cursor_row && cursor_col == line.len() && used >= width {
+                starts.push(line.len());
+            }
+            starts.into_iter().map(move |start| (row, start))
+        })
+        .collect()
 }
 
 /// Draws a [`TextArea`]: a gutter of line numbers, its lines wrapped,
@@ -636,23 +691,7 @@ impl<'a> TextAreaView<'a> {
             return None;
         }
         let (cursor_row, cursor_col) = text.cursor();
-        // Every screen row: its line, and its first character.
-        let rows: Vec<(usize, usize)> = text
-            .lines
-            .iter()
-            .enumerate()
-            .flat_map(|(row, line)| {
-                let mut starts = rows_of(line, width);
-                // Typing after a line whose last row is full: the cursor
-                // goes where the next character will, the next row.
-                let last = starts.last().copied().unwrap_or(0);
-                let used: usize = line[last..].iter().map(|c| cells_of(*c)).sum();
-                if row == cursor_row && cursor_col == line.len() && used >= width {
-                    starts.push(line.len());
-                }
-                starts.into_iter().map(move |start| (row, start))
-            })
-            .collect();
+        let rows = screen_rows(text, width);
         let at = rows
             .iter()
             .rposition(|(row, start)| *row == cursor_row && *start <= cursor_col)
@@ -666,7 +705,7 @@ impl<'a> TextAreaView<'a> {
         let matches = text
             .search
             .as_deref()
-            .map(|pattern| (text.matches(pattern), pattern.chars().count()))
+            .map(|pattern| (text.matches(pattern), pattern.chars().count())) // not drawn: a match's length in the line's chars
             .unwrap_or_default();
         let marked = |row: usize, col: usize| {
             matches
@@ -675,6 +714,7 @@ impl<'a> TextAreaView<'a> {
                 .any(|(r, c)| *r == row && (*c..*c + matches.1).contains(&col))
         };
         let mut cursor = None;
+        let mut line_units: Option<(usize, Vec<Unit>)> = None;
         for (y, (n, &(row, start))) in
             (area.y..area.bottom()).zip(rows.iter().enumerate().skip(*self.top))
         {
@@ -688,7 +728,7 @@ impl<'a> TextAreaView<'a> {
                 buf.set_stringn(
                     area.x,
                     y,
-                    format!("{:>digits$}", row + 1),
+                    format!("{:>digits$}", row + 1), // ascii: a number
                     digits,
                     number_style,
                 );
@@ -698,36 +738,54 @@ impl<'a> TextAreaView<'a> {
             let end = next.map_or(line.len(), |(_, s)| *s);
             let mut x = area.x + u16::try_from(gutter).unwrap_or(0);
             let mut before: Option<Position> = None;
-            for (col, &c) in line.iter().enumerate().take(end).skip(start) {
-                let style = if marked(row, col) {
+            // A long line wraps to many rows: its graphemes found once.
+            if line_units.as_ref().is_none_or(|(of, _)| *of != row) {
+                line_units = Some((row, units(line)));
+            }
+            let all = line_units
+                .as_ref()
+                .map_or(&[][..], |(_, all)| all.as_slice());
+            for unit in all {
+                if unit.start < start || unit.start >= end {
+                    continue;
+                }
+                let chars = unit.start..unit.start + unit.chars;
+                let style = if chars.clone().any(|col| marked(row, col)) {
                     Theme::coloured(self.theme.warning).add_modifier(Modifier::REVERSED)
                 } else {
                     self.theme.plain()
                 };
-                if row == cursor_row && col == cursor_col {
-                    cursor = Some(cursor_on(c, before, Position::new(x, y), area));
+                let here = Position::new(x, y);
+                // A control character (a carriage return) has no unit: in
+                // a cell it would move the terminal's own cursor. The
+                // cursor on one is on the grapheme before it.
+                if row == cursor_row && cursor_col < unit.start && cursor_col >= start {
+                    cursor.get_or_insert(on_screen(before.unwrap_or(here), area));
                 }
-                if c.is_control() && c != '\t' {
-                    // A carriage return or other control character: in a
-                    // cell it would move the terminal's own cursor.
+                if row == cursor_row && chars.contains(&cursor_col) {
+                    let at = if unit.cells == 0 {
+                        before.unwrap_or(here)
+                    } else {
+                        here
+                    };
+                    cursor = Some(on_screen(at, area));
+                }
+                if unit.cells == 0 {
+                    // A mark with nothing to join in its grapheme (a line
+                    // starting with one, or one after a control character)
+                    // is left out: glued to the cell before, it could make
+                    // that cell another glyph, wider than counted.
                     continue;
                 }
-                let wide = cells_of(c);
-                if wide == 0 {
-                    // A combining mark: joined to the character before,
-                    // as drawn alone it would vanish.
-                    if let Some(cell) = before.and_then(|at| buf.cell_mut(at)) {
-                        let joined = format!("{}{c}", cell.symbol());
-                        cell.set_symbol(&joined);
-                    }
-                    continue;
-                }
-                // Inside the area: a wide character with one cell left
-                // is not drawn half outside it.
-                let shown = if c == '\t' { ' ' } else { c };
-                crate::put_in(buf, area, (x, y), &shown.to_string(), 2, style);
-                before = (x < area.right()).then_some(Position::new(x, y));
-                x += u16::try_from(wide).unwrap_or(0);
+                // Inside the area: a wide grapheme with one cell left is
+                // not drawn half outside it.
+                crate::put_in(buf, area, (x, y), &unit.text, 2, style);
+                before = (x < area.right()).then_some(here);
+                x += u16::try_from(unit.cells).unwrap_or(0);
+            }
+            if row == cursor_row && cursor_col >= start && cursor_col < end && cursor.is_none() {
+                // On a control character after the row's last grapheme.
+                cursor = Some(on_screen(before.unwrap_or(Position::new(x, y)), area));
             }
             if row == cursor_row && cursor_col >= end && next.is_none() {
                 cursor.get_or_insert(Position::new(x.min(area.right().saturating_sub(1)), y));
@@ -737,13 +795,9 @@ impl<'a> TextAreaView<'a> {
     }
 }
 
-/// Where the cursor shows on `c`, drawn at `at`, `before` the cell of the
-/// character before it. On one with no cell of its own (a combining
-/// mark, a control character) it is on the one it joins: a full row
-/// never wraps it, and its own place may be past the area.
-fn cursor_on(c: char, before: Option<Position>, at: Position, area: Rect) -> Position {
-    let no_cell = c != '\t' && (c.is_control() || cells_of(c) == 0);
-    let at = before.filter(|_| no_cell).unwrap_or(at);
+/// `at` kept inside `area`: a cursor past a full row's last cell would
+/// be off it.
+fn on_screen(at: Position, area: Rect) -> Position {
     Position::new(at.x.min(area.right().saturating_sub(1)), at.y)
 }
 
@@ -1047,7 +1101,7 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for TextAreaWidget<A> {
             // wide glyph two) and kept in the line as a form's is.
             let typed = format!("/{typed}");
             let room = usize::from(area.width).saturating_sub(1);
-            let (shown, x) = crate::in_sight(&typed, typed.chars().count(), room);
+            let (shown, x) = i3tui_tiles::text::scrolled(&typed, typed.len(), room);
             buf.set_stringn(
                 area.x,
                 y,

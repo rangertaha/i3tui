@@ -479,7 +479,7 @@ impl Menu {
                 let mut lines = vec![format!("  {}", item.label), String::new()];
                 for (name, value) in [("where", path), ("key", &item.key), ("runs", &runs)] {
                     if !value.is_empty() {
-                        lines.push(format!("  {name:<6} {value}"));
+                        lines.push(format!("  {} {value}", crate::text::pad(name, 6)));
                     }
                 }
                 Preview::Lines("Menu item".to_owned(), lines)
@@ -749,8 +749,8 @@ impl Menu {
         if let Some((at, c)) = letter
             && text.chars().nth(at + 1) == Some(c)
         {
-            let before: String = text.chars().take(at + 1).collect();
-            if let Some(cell) = buf.cell_mut((x.saturating_add(cells(width(&before))), y)) {
+            let before = crate::text::cursor_cell(text, at + 1);
+            if let Some(cell) = buf.cell_mut((x.saturating_add(cells(before)), y)) {
                 cell.set_style(style.add_modifier(Modifier::UNDERLINED));
             }
         }

@@ -27,11 +27,11 @@
 
 use std::cell::Cell;
 
+use i3tui_tiles::text;
 use i3tui_tiles::{Chord, Key, LineEdit, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
-use unicode_width::UnicodeWidthStr;
 
 use crate::choice::Look;
 use crate::textarea::{Motion, TextArea, TextAreaView};
@@ -145,12 +145,11 @@ fn draw_line(
     focused: bool,
     buf: &mut Buffer,
 ) -> Option<Position> {
-    let cursor = line.text()[..line.cursor()].chars().count();
-    draw_typed(line.text(), cursor, area, theme, focused, buf)
+    draw_typed(line.text(), line.cursor(), area, theme, focused, buf)
 }
 
-/// Draws `text` as typed in `area`'s first row, the cursor `cursor`
-/// characters in and in sight.
+/// Draws `text` as typed in `area`'s first row, the cursor at byte
+/// `cursor` and in sight.
 fn draw_typed(
     text: &str,
     cursor: usize,
@@ -165,7 +164,7 @@ fn draw_typed(
     let room = usize::from(area.width);
     let style = typed_style(theme);
     buf.set_stringn(area.x, area.y, " ".repeat(room), room, style);
-    let (visible, x) = crate::in_sight(text, cursor, room);
+    let (visible, x) = i3tui_tiles::text::scrolled(text, cursor, room);
     crate::put_in(buf, area, (area.x, area.y), &visible, room, style);
     focused.then(|| Position::new(area.x + u16::try_from(x).unwrap_or(0), area.y))
 }
@@ -462,7 +461,7 @@ impl FieldInput for SelectInput {
     /// `‹` (or anywhere left of the option's middle) the one before, the
     /// rest the next.
     fn click(&mut self, at: Position, area: Rect) -> bool {
-        let wide = 4 + self.chosen().width();
+        let wide = 4 + text::width(self.chosen());
         let middle = area.x + u16::try_from(wide / 2).unwrap_or(0);
         let shown = area.x + u16::try_from(wide).unwrap_or(u16::MAX);
         if at.x >= shown {

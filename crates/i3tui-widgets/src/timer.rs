@@ -521,7 +521,7 @@ impl Widget for TimerView<'_> {
             // No room for segments: the time as text, in the same colour.
             if let Some(lit) = lit {
                 buf.set_stringn(
-                    centre(text.len()),
+                    centre(i3tui_tiles::text::width(&text)),
                     area.y,
                     &text,
                     width,

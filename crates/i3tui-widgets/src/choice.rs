@@ -241,7 +241,7 @@ impl Widget for ChoicesView<'_> {
                 self.theme.plain()
             };
             buf.set_stringn(area.x, y, mark, width, mark_style);
-            let used = mark.chars().count() + 1;
+            let used = i3tui_tiles::text::width(mark) + 1;
             if width > used {
                 buf.set_stringn(
                     area.x + u16::try_from(used).unwrap_or(0),

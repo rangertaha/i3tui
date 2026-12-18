@@ -29,11 +29,11 @@
 
 use std::cmp::Ordering;
 
+use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
-use unicode_width::UnicodeWidthStr;
 
 use i3tui_tiles::Theme;
 
@@ -203,8 +203,8 @@ impl ListModel {
                     .rows
                     .iter()
                     .filter_map(|row| row.cells.get(column))
-                    .map(|cell| cell.width())
-                    .chain([self.headings[column].width() + 2])
+                    .map(|cell| text::width(cell))
+                    .chain([text::width(&self.headings[column]) + 2])
                     .max()
                     .unwrap_or(0)
                     .min(WIDEST);

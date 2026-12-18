@@ -8,11 +8,11 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use i3tui_tiles::Theme;
+use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, Borders, Clear, Widget};
-use unicode_width::UnicodeWidthStr;
 
 use super::colours;
 use super::model::{self, ColumnKind, Stats, Tone};
@@ -25,12 +25,11 @@ const WIDEST: usize = 32;
 
 /// `text` cut to `width` cells, padded to it: from the right for numbers.
 fn fit(text: &str, width: usize, right: bool) -> String {
-    let cut = i3tui_tiles::text::fit(text, width);
-    let pad = width.saturating_sub(cut.width());
+    let cut = text::fit(text, width);
     if right {
-        format!("{}{cut}", " ".repeat(pad))
+        text::pad_left(&cut, width)
     } else {
-        format!("{cut}{}", " ".repeat(pad))
+        text::pad(&cut, width)
     }
 }
 
@@ -307,8 +306,8 @@ impl Table {
             (Popup::Menu { .. }, _) => "tab · jk · esc",
             (Popup::Form { .. }, _) => "tab · ^s submit · esc",
         };
-        let keys_width = keys.width() + 1;
-        if left.width() + keys_width + 2 <= width {
+        let keys_width = text::width(keys) + 1;
+        if text::width(&left) + keys_width + 2 <= width {
             let x = area.right() - u16::try_from(keys_width).unwrap_or(0);
             buf.set_stringn(x, y, keys, keys_width, theme.on_bar());
         }
@@ -335,7 +334,9 @@ impl Table {
                     .iter()
                     .find(|seen| seen.key == *action)
                     .map_or_else(String::new, |action| format!("{} parameters", action.name));
-                let width = u16::try_from(name.width() + 6).unwrap_or(u16::MAX).max(44);
+                let width = u16::try_from(text::width(&name) + 6)
+                    .unwrap_or(u16::MAX)
+                    .max(44);
                 let height = FormView::height(form) + 2;
                 let (outer, inside) = float(area, width, height, &name, &self.theme, buf);
                 self.drawn.popup = Some(outer);
@@ -357,7 +358,12 @@ impl Table {
             .iter()
             .map(|action| format!("{} - {}", action.key, action.name))
             .collect();
-        let width = lines.iter().map(|line| line.width()).max().unwrap_or(0) + 4;
+        let width = lines
+            .iter()
+            .map(|line| text::width(line))
+            .max()
+            .unwrap_or(0)
+            + 4;
         let width = u16::try_from(width).unwrap_or(u16::MAX).max(16);
         let height = u16::try_from(lines.len())
             .unwrap_or(u16::MAX)
@@ -405,7 +411,7 @@ impl Table {
             };
             let room = usize::from(inside.right().saturating_sub(x));
             crate::put_in(buf, inside, (x, inside.y), &name, room, style);
-            let name_width = u16::try_from(name.width()).unwrap_or(0);
+            let name_width = u16::try_from(text::width(&name)).unwrap_or(0);
             self.drawn.tabs.push((each, x, name_width));
             x += name_width + 1;
         }
@@ -464,7 +470,7 @@ impl Table {
         let names = self
             .sources
             .iter()
-            .map(|source| source.name.width())
+            .map(|source| text::width(&source.name))
             .max()
             .unwrap_or(0)
             .min(width / 3);
@@ -635,7 +641,8 @@ impl Table {
                 .row
                 .as_deref()
                 .map_or_else(String::new, |row| format!(" [{row}]"));
-            let text = format!("{} {:<7} {}{row}", alert.at, alert.level, alert.text);
+            let level = text::pad(&alert.level, 7);
+            let text = format!("{} {level} {}{row}", alert.at, alert.text);
             buf.set_stringn(body.x, y, fit(&text, width, false), width, style);
         }
     }
@@ -788,8 +795,8 @@ fn widths(shown: &[Shown], in_sight: &[&model::Row], room: usize) -> Vec<usize> 
             let arrow = usize::from(column.trend);
             in_sight
                 .iter()
-                .map(|row| model::shown(row.cells.get(&column.key)).width() + arrow)
-                .chain([column.name.width() + 1])
+                .map(|row| text::width(&model::shown(row.cells.get(&column.key))) + arrow)
+                .chain([text::width(&column.name) + 1])
                 .max()
                 .unwrap_or(0)
         })

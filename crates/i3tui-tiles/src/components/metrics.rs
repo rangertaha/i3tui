@@ -63,12 +63,15 @@ impl<A: App> Component<A> for Metrics {
             ));
         }
         lines.push(Line::Heading(format!(
-            "{:<28} {:>9} {:>9} {:>9}",
-            "series (ms, MB, count)", "last", "p50", "p95"
+            "{} {} {} {}",
+            crate::text::pad("series (ms, MB, count)", 28),
+            crate::text::pad_left("last", 9),
+            crate::text::pad_left("p50", 9),
+            crate::text::pad_left("p95", 9)
         )));
         for summary in pane.metrics.summaries() {
             lines.push(Line::Value(format!(
-                "{} {:>9.2} {:>9.2} {:>9.2}",
+                "{} {:>9.2} {:>9.2} {:>9.2}", // ascii: numbers
                 crate::text::pad(&fit(&summary.name, 28), 28),
                 summary.last,
                 summary.p50,
@@ -79,7 +82,7 @@ impl<A: App> Component<A> for Metrics {
             lines.push(Line::Heading(name.clone()));
             for (counter, count) in counters {
                 lines.push(Line::Value(format!(
-                    "  {} {count:>9}",
+                    "  {} {count:>9}", // ascii: a number
                     crate::text::pad(counter, 26)
                 )));
             }

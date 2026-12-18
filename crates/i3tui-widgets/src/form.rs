@@ -39,11 +39,11 @@
 //! assert_eq!(values[1], ("age".to_owned(), Value::Number(41.0)));
 //! ```
 
+use i3tui_tiles::text;
 use i3tui_tiles::{Chord, Key, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
-use unicode_width::UnicodeWidthStr;
 
 pub use crate::input::{Check, LINES, Value};
 use crate::input::{
@@ -587,7 +587,7 @@ impl<'a> FormView<'a> {
             .form
             .fields
             .iter()
-            .map(|field| field.label.width() + 2)
+            .map(|field| text::width(&field.label) + 2)
             .max()
             .unwrap_or(0);
         let value_x = area.x + u16::try_from(labels + 1).unwrap_or(0);

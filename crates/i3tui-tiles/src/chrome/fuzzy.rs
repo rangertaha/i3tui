@@ -425,7 +425,7 @@ pub fn filter_by<T>(
             let shown = text(&item);
             let mut matched = query.matches(shown)?;
             matched.score += boost(&item);
-            let length = shown.chars().count();
+            let length = shown.chars().count(); // not drawn: a tiebreak, shorter first
             Some((item, matched, length))
         })
         .collect();

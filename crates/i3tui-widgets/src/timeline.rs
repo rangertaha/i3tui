@@ -39,12 +39,12 @@
 //! assert!(text.contains("Port deal") && text.contains("1970-01-11"));
 //! ```
 
+use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::Span;
 use ratatui::widgets::{Block, BorderType, Widget};
-use unicode_width::UnicodeWidthStr;
 
 use i3tui_tiles::Theme;
 
@@ -461,11 +461,11 @@ impl Timeline {
     /// The width card `card` wants, its border in.
     fn card_width(&self, card: &Card) -> u16 {
         let inner = match self.shape(card) {
-            Shape::Line => self.line_text(card).width(),
+            Shape::Line => text::width(&self.line_text(card)),
             Shape::List | Shape::Table => {
                 let widths = self.widths(card);
                 let cells = widths.iter().sum::<usize>() + widths.len().saturating_sub(1) * 3;
-                cells.max(self.title(card).width() + 2)
+                cells.max(text::width(&self.title(card)) + 2)
             }
         };
         u16::try_from(inner + 2).unwrap_or(u16::MAX)
@@ -512,8 +512,8 @@ impl Timeline {
                     .iter()
                     .take(ROWS)
                     .filter_map(|at| source.entries[*at].cells.get(column))
-                    .map(|cell| cell.width())
-                    .chain(headed.then(|| heading.width()))
+                    .map(|cell| text::width(cell))
+                    .chain(headed.then(|| text::width(heading)))
                     .max()
                     .unwrap_or(0)
             })
@@ -786,7 +786,7 @@ impl Widget for TimelineView<'_> {
             let text = if label.date {
                 label.text.clone()
             } else {
-                format!("{:>room$}", label.text)
+                text::pad_left(&label.text, room)
             };
             buf.set_stringn(area.x, label.y, text, room, style);
         }
@@ -846,8 +846,7 @@ fn draw_card(timeline: &Timeline, placed: &Placed, focused: bool, theme: &Theme,
         cells
             .iter()
             .zip(&widths)
-            // Padded by cells, not chars: a wide character takes two.
-            .map(|(cell, wide)| format!("{cell}{}", " ".repeat(wide.saturating_sub(cell.width()))))
+            .map(|(cell, wide)| text::pad(cell, *wide))
             .collect::<Vec<_>>()
             .join(" │ ")
     };

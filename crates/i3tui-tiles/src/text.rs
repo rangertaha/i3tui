@@ -1,6 +1,9 @@
-//! Text in cells: how wide it is, cutting it to fit, and writing it
-//! where the screen is. [`width`] and [`fit`] are a host's too, so a
-//! component cuts a title or a cell the way i3tui cuts its own.
+//! Text in cells: how wide it is, cutting, padding and wrapping it to
+//! fit, the cell a cursor is on, and writing it where the screen is.
+//! Every width i3tui and its widgets draw by comes from here, grapheme by
+//! grapheme as ratatui's buffer draws, never from bytes, chars or
+//! `format!`'s padding. They are a host's too, so a component cuts a
+//! title or a cell the way i3tui cuts its own.
 //!
 //! ratatui's buffer panics when written outside its area, and a terminal
 //! can be any size, one cell included. Everything i3tui draws goes through
@@ -15,6 +18,7 @@ use ratatui::buffer::CellWidth;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Widget};
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Whether the cell at `x`, `y` is on the screen.
 fn on_screen(buf: &Buffer, x: u16, y: u16) -> bool {
@@ -54,40 +58,40 @@ pub fn clear(buf: &mut Buffer, area: Rect) {
 /// shows, as what is around it is what is being typed.
 #[must_use]
 pub fn shown(line: &i3tui_core::line::LineEdit, room: usize) -> (String, usize) {
-    // Grapheme by grapheme, as the buffer draws it: char by char an
-    // emoji's variation selector counts nothing, and the cursor drifts.
-    let graphemes = |text: &str| -> Vec<(String, usize)> {
-        Span::raw(text)
-            .styled_graphemes(Style::default())
-            .map(|grapheme| {
-                let cells = usize::from(grapheme.symbol.cell_width());
-                (grapheme.symbol.to_owned(), cells)
-            })
-            .collect()
-    };
-    let (before, after) = line.split();
-    let before = graphemes(before);
+    let (before, _) = line.split();
+    let text = line.text();
+    // A cursor inside a grapheme (after an emoji, before its variation
+    // selector) is put after it: cut there, each half would be measured
+    // apart and drawn together.
+    let at = text
+        .grapheme_indices(true)
+        .map(|(start, _)| start)
+        .chain([text.len()])
+        .find(|start| *start >= before.len())
+        .unwrap_or(text.len());
+    let (before, after) = text.split_at(at);
     // The cursor's cell needs room too, at the end.
-    let mut used: usize = before.iter().map(|(_, cells)| cells).sum();
-    let fits = room.saturating_sub(1);
-    let mut from = 0;
-    while used > fits && from < before.len() {
-        used -= before[from].1;
-        from += 1;
-    }
-    let mut shown: String = before[from..]
-        .iter()
-        .map(|(text, _)| text.as_str())
-        .collect();
-    let cursor = used;
-    for (text, cells) in graphemes(after) {
-        if used + cells > room {
-            break;
-        }
-        used += cells;
-        shown.push_str(&text);
-    }
+    let kept = last(before, room.saturating_sub(1));
+    let cursor = width(kept);
+    let mut shown = kept.to_owned();
+    shown.push_str(cut(after, room.saturating_sub(cursor)));
     (shown, cursor)
+}
+
+/// Each grapheme of `text` and the cells it takes, as ratatui's buffer
+/// draws it. Char by char an emoji's variation selector counts nothing
+/// and a flag's two letters are two glyphs, so a column counted that way
+/// drifts from what is drawn. A grapheme holding a control character is
+/// left out, as the buffer leaves it out.
+pub fn graphemes(text: &str) -> impl Iterator<Item = (&str, usize)> {
+    grapheme_indices(text).map(|(_, grapheme, cells)| (grapheme, cells))
+}
+
+/// [`graphemes`] with the byte each starts at.
+pub fn grapheme_indices(text: &str) -> impl DoubleEndedIterator<Item = (usize, &str, usize)> {
+    text.grapheme_indices(true)
+        .filter(|(_, grapheme)| !grapheme.contains(char::is_control))
+        .map(|(at, grapheme)| (at, grapheme, usize::from(grapheme.cell_width())))
 }
 
 /// How many cells `text` takes as ratatui's buffer draws it: grapheme by
@@ -96,10 +100,150 @@ pub fn shown(line: &i3tui_core::line::LineEdit, room: usize) -> (String, usize) 
 /// area measured that way drifts from what is drawn.
 #[must_use]
 pub fn width(text: &str) -> usize {
-    Span::raw(text)
-        .styled_graphemes(Style::default())
-        .map(|grapheme| usize::from(grapheme.symbol.cell_width()))
+    graphemes(text).map(|(_, cells)| cells).sum()
+}
+
+/// The longest start of `text` in at most `cells` cells, cut between
+/// graphemes.
+#[must_use]
+pub fn cut(text: &str, cells: usize) -> &str {
+    let mut used = 0;
+    let mut end = 0;
+    for (at, grapheme, wide) in grapheme_indices(text) {
+        if used + wide > cells {
+            return &text[..end];
+        }
+        used += wide;
+        end = at + grapheme.len();
+    }
+    text
+}
+
+/// The longest end of `text` in at most `cells` cells, cut between
+/// graphemes.
+#[must_use]
+pub fn last(text: &str, cells: usize) -> &str {
+    let mut used = 0;
+    let mut start = text.len();
+    for (at, _, wide) in grapheme_indices(text).rev() {
+        if used + wide > cells {
+            return &text[start..];
+        }
+        used += wide;
+        start = at;
+    }
+    text
+}
+
+/// The cell a cursor after `chars` characters of `text` is drawn on. A
+/// cursor inside a grapheme (between an emoji and its variation selector)
+/// is put after it.
+#[must_use]
+pub fn cursor_cell(text: &str, chars: usize) -> usize {
+    let byte = text
+        .char_indices()
+        .nth(chars)
+        .map_or(text.len(), |(at, _)| at);
+    byte_cell(text, byte)
+}
+
+/// [`cursor_cell`] for a cursor at a byte offset.
+#[must_use]
+pub fn byte_cell(text: &str, byte: usize) -> usize {
+    grapheme_indices(text)
+        .take_while(|(at, _, _)| *at < byte)
+        .map(|(_, _, cells)| cells)
         .sum()
+}
+
+/// `text` as spans, a grapheme a span: `on` the style of one holding a
+/// character `hit` gives true for (by its index, as a fuzzy match gives
+/// them), `off` of the rest. A span a character would split an emoji
+/// from its variation selector, and the buffer would draw them apart.
+#[must_use]
+pub fn marked(
+    text: &str,
+    hit: impl Fn(usize) -> bool,
+    on: Style,
+    off: Style,
+) -> Vec<Span<'static>> {
+    let mut chars = 0;
+    let mut spans = Vec::new();
+    for grapheme in text.graphemes(true) {
+        let count = grapheme.chars().count();
+        if !grapheme.contains(char::is_control) {
+            let style = if (chars..chars + count).any(&hit) {
+                on
+            } else {
+                off
+            };
+            spans.push(Span::styled(grapheme.to_owned(), style));
+        }
+        chars += count;
+    }
+    spans
+}
+
+/// A one-line field's text in `room` cells, its cursor at byte `cursor`
+/// in sight: the text from the first grapheme shown, and the cursor's
+/// column in it. Whole graphemes are skipped, so the cursor sits where
+/// its text is drawn.
+#[must_use]
+pub fn scrolled(text: &str, cursor: usize, room: usize) -> (String, usize) {
+    let at = cursor.min(text.len());
+    let all: Vec<(usize, &str, usize)> = grapheme_indices(text).collect();
+    let before = byte_cell(text, at);
+    // The grapheme under the cursor whole too (a wide glyph two cells),
+    // else the buffer leaves its cell blank.
+    let under = all
+        .iter()
+        .find(|(start, _, _)| *start >= at)
+        .map_or(1, |(_, _, cells)| *cells)
+        .max(1);
+    let need = (before + under).saturating_sub(room).min(before);
+    let mut skipped = 0;
+    let mut from = 0;
+    while skipped < need && from < all.len() {
+        skipped += all[from].2;
+        from += 1;
+    }
+    // A slice of the text, not its graphemes joined: with a control
+    // character between them gone, two could join into another.
+    let shown = all.get(from).map_or("", |(start, _, _)| &text[*start..]);
+    (shown.to_owned(), before - skipped)
+}
+
+/// `text` in lines of at most `cells` cells, broken between words, and a
+/// word wider than a line between its graphemes. A glyph wider than a
+/// whole line can't be drawn in it and is left out, and so is a mark
+/// with nothing to join (in the text, a control character before it).
+#[must_use]
+pub fn wrap(text: &str, cells: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        for word in words(paragraph) {
+            if !line.is_empty() && width(&line) + 1 + width(word) > cells {
+                lines.push(std::mem::take(&mut line));
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            for (grapheme, wide) in graphemes(word) {
+                if wide == 0 || wide > cells {
+                    continue;
+                }
+                // Measured joined: with a control character gone from
+                // between them, two graphemes can join into another.
+                if width(&format!("{line}{grapheme}")) > cells {
+                    lines.push(std::mem::take(&mut line));
+                }
+                line.push_str(grapheme);
+            }
+        }
+        lines.push(line);
+    }
+    lines
 }
 
 /// `text` as a screen shows it, never driving the terminal: an escape
@@ -176,6 +320,26 @@ fn skip_string(chars: &mut std::iter::Peekable<impl Iterator<Item = char>>) {
     }
 }
 
+/// `text`'s words: runs of graphemes between ones all whitespace.
+/// `split_whitespace` would cut a space from a mark joined to it.
+fn words(text: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    let mut start = None;
+    for (at, grapheme) in text.grapheme_indices(true) {
+        if grapheme.chars().all(char::is_whitespace) {
+            if let Some(from) = start.take() {
+                words.push(&text[from..at]);
+            }
+        } else if start.is_none() {
+            start = Some(at);
+        }
+    }
+    if let Some(from) = start {
+        words.push(&text[from..]);
+    }
+    words
+}
+
 /// `text` cut to at most `cells` cells, an ellipsis in its last cell
 /// when something was cut.
 #[must_use]
@@ -183,31 +347,41 @@ pub fn fit(text: &str, cells: usize) -> String {
     if width(text) <= cells {
         return text.to_owned();
     }
-    // Cut between graphemes, as the buffer draws them: an emoji and its
-    // variation selector is wider than its parts, and cut between them
-    // the emoji left is drawn as another glyph.
-    let mut out = String::new();
-    let mut used = 0;
-    for grapheme in Span::raw(text).styled_graphemes(Style::default()) {
-        let wide = usize::from(grapheme.symbol.cell_width());
-        if used + wide + 1 > cells {
-            break;
-        }
-        used += wide;
-        out.push_str(grapheme.symbol);
+    if cells == 0 {
+        return String::new();
     }
-    if cells > 0 {
-        out.push('…');
-    }
+    let mut out = cut(text, cells - 1).to_owned();
+    out.push('…');
     out
 }
 
 /// `text` with spaces after it up to `cells` cells: `format!`'s `{:<n}`
 /// counts characters, and a wide one would push what follows right.
+/// Longer text is left whole, as `format!` leaves it.
 #[must_use]
-pub(crate) fn pad(text: &str, cells: usize) -> String {
+pub fn pad(text: &str, cells: usize) -> String {
     let mut out = text.to_owned();
     out.extend(std::iter::repeat_n(' ', cells.saturating_sub(width(text))));
+    out
+}
+
+/// `text` with spaces before it up to `cells` cells, set right, as
+/// `{:>n}` would in cells.
+#[must_use]
+pub fn pad_left(text: &str, cells: usize) -> String {
+    let mut out: String = std::iter::repeat_n(' ', cells.saturating_sub(width(text))).collect();
+    out.push_str(text);
+    out
+}
+
+/// `text` centred in `cells` cells, as `{:^n}` would in cells: the odd
+/// space goes after it.
+#[must_use]
+pub fn centre(text: &str, cells: usize) -> String {
+    let spare = cells.saturating_sub(width(text));
+    let mut out: String = std::iter::repeat_n(' ', spare / 2).collect();
+    out.push_str(text);
+    out.extend(std::iter::repeat_n(' ', spare - spare / 2));
     out
 }
 
@@ -220,6 +394,20 @@ pub(crate) fn cells(count: usize) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wide_text_scrolled_keeps_its_cursor_on_its_end() {
+        // Six glyphs of two cells in ten: the first two skipped (four
+        // cells, the three needed and the rest of a glyph), eight shown,
+        // the cursor right after them.
+        let wide = "日本語の文字";
+        let (shown, x) = scrolled(wide, wide.len(), 10);
+        assert_eq!((shown.as_str(), x), ("語の文字", 8));
+        assert_eq!(scrolled("abc", 3, 10), ("abc".to_owned(), 3));
+        assert_eq!(scrolled("abcdef", 6, 4), ("def".to_owned(), 3));
+        // The cursor in the middle: what is after it stays.
+        assert_eq!(scrolled("abcdef", 2, 4), ("abcdef".to_owned(), 2));
+    }
 
     #[test]
     fn a_long_line_is_shown_around_the_cursor() {

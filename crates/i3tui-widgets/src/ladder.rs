@@ -452,10 +452,10 @@ impl Ladder {
         // The headings.
         let y = area.y + 1;
         let side = usize::from(cols.side);
-        let bid = format!("{:>side$}", "Bid");
+        let bid = i3tui_tiles::text::pad_left("Bid", side);
         crate::put_in(buf, area, (cols.bid, y), &bid, side, dim);
         let width = usize::from(cols.price_width);
-        let price = format!("{:^width$}", "Price");
+        let price = i3tui_tiles::text::centre("Price", width);
         crate::put_in(buf, area, (cols.price, y), &price, width, dim);
         crate::put_in(buf, area, (cols.ask, y), "Ask", side, dim);
         if prices.is_empty() {
@@ -583,9 +583,8 @@ impl Ladder {
             style = style.add_modifier(Modifier::REVERSED);
         }
         let text = format!(
-            " {:^w$} ",
-            format!("{price:.d$}"),
-            w = usize::from(cols.price_width - 2)
+            " {} ",
+            i3tui_tiles::text::centre(&format!("{price:.d$}"), usize::from(cols.price_width - 2))
         );
         let width = usize::from(cols.price_width);
         crate::put_in(buf, row.area, (cols.price, row.y), &text, width, style);
@@ -612,7 +611,7 @@ impl Ladder {
                 .map(|o| o.qty)
                 .sum();
             if qty > 0.0 {
-                let text = format!("{:^width$}", size_said(qty));
+                let text = i3tui_tiles::text::centre(&size_said(qty), width);
                 let style = colours::row(Tone::Info, false);
                 crate::put_in(buf, row.area, (x, row.y), &text, width, style);
             }
@@ -647,7 +646,9 @@ fn draw_size(row: &Row, cols: &Columns, side: Side, share: f64, amount: f64, buf
     for x in bar {
         buf[(x, row.y)].set_symbol(" ").set_style(style);
     }
-    let w = u16::try_from(text.len()).unwrap_or(0).min(cols.side);
+    let w = u16::try_from(i3tui_tiles::text::width(&text))
+        .unwrap_or(0)
+        .min(cols.side);
     let x = match side {
         Side::Buy => cols.price - w,
         Side::Sell => cols.ask,

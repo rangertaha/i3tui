@@ -225,7 +225,7 @@ impl Timer {
             area,
             bar_x + filled,
             y,
-            bar.chars().skip(usize::from(filled)).collect::<String>(),
+            bar.chars().skip(usize::from(filled)).collect::<String>(), // ascii: one-cell blocks
             usize::from(bar_wide - filled),
             theme.dim(),
         );

@@ -34,11 +34,11 @@
 use std::time::{Duration, Instant};
 
 use i3tui_tiles::Theme;
+use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
-use unicode_width::UnicodeWidthStr;
 
 /// The narrowest a bar is drawn: below it the text gives way.
 pub const BAR_MIN: usize = 10;
@@ -210,14 +210,15 @@ impl Progress {
         let label = if label_width > 0 {
             label_width
         } else {
-            UnicodeWidthStr::width(self.label.as_str())
+            i3tui_tiles::text::width(&self.label)
         };
         let tail = |parts: &[String]| -> usize {
             if parts.is_empty() {
                 0
             } else {
                 // " " before, " · " between.
-                1 + parts.iter().map(|part| part.width()).sum::<usize>() + 3 * (parts.len() - 1)
+                1 + parts.iter().map(|part| text::width(part)).sum::<usize>()
+                    + 3 * (parts.len() - 1)
             }
         };
         // Leave out from the least needed, keeping the first.
@@ -268,9 +269,7 @@ fn duration_text(duration: Duration) -> String {
 
 /// `text` cut to `cells` cells, padded to them.
 fn fit(text: &str, cells: usize) -> String {
-    let cut = i3tui_tiles::text::fit(text, cells);
-    let pad = cells.saturating_sub(cut.width());
-    format!("{cut}{}", " ".repeat(pad))
+    i3tui_tiles::text::pad(&i3tui_tiles::text::fit(text, cells), cells)
 }
 
 /// A cell count as a buffer offset.
@@ -406,7 +405,7 @@ impl Widget for ProgressBar<'_> {
         let mut x = area.x;
         if !layout.label.is_empty() {
             buf.set_stringn(x, area.y, &layout.label, width, self.theme.plain());
-            x = x.saturating_add(cells(layout.label.width() + 1));
+            x = x.saturating_add(cells(text::width(&layout.label) + 1));
         }
         for (symbol, style) in self.bar(layout.bar) {
             if x >= area.right() {
@@ -448,7 +447,7 @@ impl Widget for ProgressGroup<'_> {
         let widest = self
             .bars
             .iter()
-            .map(|bar| bar.label().width())
+            .map(|bar| text::width(bar.label()))
             .max()
             .unwrap_or(0)
             .min(usize::from(area.width) / 3);

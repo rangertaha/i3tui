@@ -150,16 +150,7 @@ pub(crate) fn draw_chipped(
         } else {
             Theme::coloured(theme.focused)
         };
-        let spans: Vec<Span<'_>> = label
-            .chars()
-            .enumerate()
-            .map(|(at, c)| {
-                Span::styled(
-                    c.to_string(),
-                    if row.hits.contains(&at) { marked } else { base },
-                )
-            })
-            .collect();
+        let spans = crate::text::marked(&label, |at| row.hits.contains(&at), marked, base);
         let spans = if row.chip.is_empty() {
             spans
         } else {
@@ -217,16 +208,7 @@ pub(crate) fn draw_columns(
         } else {
             Theme::coloured(theme.focused)
         };
-        let spans: Vec<Span<'_>> = label
-            .chars()
-            .enumerate()
-            .map(|(at, c)| {
-                Span::styled(
-                    c.to_string(),
-                    if row.hits.contains(&at) { marked } else { base },
-                )
-            })
-            .collect();
+        let spans = crate::text::marked(&label, |at| row.hits.contains(&at), marked, base);
         crate::text::put_line(buf, area.x + 1, y, &Line::from(spans), cells(label_width));
         if note_room > 0 {
             let note_style = note_style(row.tone, selected, base, theme);

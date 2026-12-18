@@ -22,8 +22,8 @@ ratatui.workspace = true
 serde.workspace = true
 # A component's saved state is a JSON value, and the state file is JSON.
 serde_json.workspace = true
-# The width of text in cells, to truncate a title or a row to its column.
-unicode-width.workspace = true
+# Graphemes, to measure and cut text the way ratatui's buffer draws it.
+unicode-segmentation.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

@@ -255,7 +255,7 @@ mod tests {
         let row: String = (0..30).map(|x| buf[(x, 0)].symbol()).collect();
         // The name ends at its column; the value after it.
         let name_end = spot.x + spot.name;
-        let name: String = row.chars().take(name_end).collect();
+        let name: String = row.chars().take(name_end).collect(); // ascii: the row drawn is
         assert!(name.trim_end().ends_with(':'), "{row:?}");
         assert_eq!(row.chars().nth(name_end), Some('x'), "{row:?}");
     }
