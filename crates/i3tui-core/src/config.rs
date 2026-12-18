@@ -3018,15 +3018,7 @@ impl Config {
         // As they will be bound: with `$mod` as Alt, `Mod1+t` is `$mod+t`
         // ([`Self::mod_for_alt`]), the same key a line bound twice.
         let keys: Vec<Chord> = if self.modkey == ModKey::Alt {
-            keys.into_iter()
-                .map(|mut chord| {
-                    if chord.alt {
-                        chord.alt = false;
-                        chord.modifier = true;
-                    }
-                    chord
-                })
-                .collect()
+            keys.into_iter().map(as_mod).collect()
         } else {
             keys
         };
@@ -3105,9 +3097,8 @@ impl Config {
         // later line winning and a `nop` taking away, as for one key.
         for bound in self.sequences.values_mut() {
             for (chords, _) in bound.iter_mut() {
-                for chord in chords.iter_mut().filter(|chord| chord.alt) {
-                    chord.alt = false;
-                    chord.modifier = true;
+                for chord in chords.iter_mut() {
+                    *chord = as_mod(*chord);
                 }
             }
             let mut seen: Vec<Vec<Chord>> = Vec::new();
@@ -3121,17 +3112,13 @@ impl Config {
             bound.retain(|(_, command)| *command != Command::Nop);
         }
         for (_, keys) in &mut self.passthrough {
-            for chord in keys.iter_mut().filter(|chord| chord.alt) {
-                chord.alt = false;
-                chord.modifier = true;
+            for chord in keys.iter_mut() {
+                *chord = as_mod(*chord);
             }
         }
         for keys in self.modes.values_mut() {
             for (chord, _) in keys.iter_mut() {
-                if chord.alt {
-                    chord.alt = false;
-                    chord.modifier = true;
-                }
+                *chord = as_mod(*chord);
             }
             // A key now bound twice (`$mod+z` by default, `Mod1+z` read
             // after it): the later line wins, as any binding read over
@@ -3157,12 +3144,12 @@ impl Config {
     ///
     /// No terminal sends it.
     pub fn binding_chord(&self, chord: Chord) -> Result<Chord, String> {
-        let mut chord = sendable(chord)?;
-        if self.modkey == ModKey::Alt && chord.alt {
-            chord.alt = false;
-            chord.modifier = true;
-        }
-        Ok(chord)
+        let chord = sendable(chord)?;
+        Ok(if self.modkey == ModKey::Alt {
+            as_mod(chord)
+        } else {
+            chord
+        })
     }
 
     /// The chords that run `command` in the default mode, for a list that
@@ -3342,13 +3329,19 @@ fn unreachable_lead(keys: &[Key]) -> Option<String> {
         .then(|| "Tab turns the leader panel's tabs: no first leader key".to_owned())
 }
 
-/// `chord` as it is with `$mod` as Alt: `Alt+z` is `$mod+z`.
-fn as_mod(mut chord: Chord) -> Chord {
+/// `chord` as it is with `$mod` as Alt: `Alt+z` is `$mod+z`, and the
+/// character over a digit the digit with Shift (`Alt+!` is
+/// `$mod+Shift+1`), as it arrives.
+fn as_mod(chord: Chord) -> Chord {
     if chord.alt {
-        chord.alt = false;
-        chord.modifier = true;
+        Chord {
+            alt: false,
+            ..chord
+        }
+        .under_mod()
+    } else {
+        chord
     }
-    chord
 }
 
 /// `chord` as a terminal sends it ([`Chord::as_sent`]), when one can: the
@@ -4874,6 +4867,21 @@ mod tests {
         // With a prefix for $mod no Alt key is taken.
         let prefixed = Config::parse("set $mod Ctrl+a\n").unwrap_or_else(|err| panic!("{err}"));
         assert_eq!(prefixed.shadowed(), Vec::new());
+    }
+
+    #[test]
+    fn an_alt_key_over_a_digit_binds_the_mod_key_that_arrives() {
+        let config = Config::parse("bindsym Mod1+exclam kill\npassthrough vim Alt+percent\n")
+            .unwrap_or_else(|err| panic!("{err}"));
+        assert_eq!(
+            config.binding(DEFAULT_MODE, &chord("$mod+Shift+1")),
+            Some(&Command::Kill)
+        );
+        assert!(config.passes("vim", &chord("$mod+Shift+5")));
+        let Ok(bound) = config.binding_chord(chord("Alt+asterisk")) else {
+            panic!("Alt+* arrives");
+        };
+        assert_eq!(bound, chord("$mod+Shift+8"));
     }
 
     #[test]
