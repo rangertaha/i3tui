@@ -8,15 +8,15 @@ Checking what was entered, and saying what's wrong next to the field it's about.
 
 ```text
 Email
-┌──────────────────────────────┐
+╭──────────────────────────────╮
 │ ada@example                  │
-└──────────────────────────────┘
+╰──────────────────────────────╯
 That doesn't look like an email address.
 
 Port
-┌──────────┐
+╭──────────╮
 │ 5432     │
-└──────────┘
+╰──────────╯
 ```
 
 ```rust

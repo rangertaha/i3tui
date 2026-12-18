@@ -8,10 +8,10 @@ Several lines of text, with vim keys when you want them.
 
 ```text
 Message
-┌──────────────────────────────┐
+╭──────────────────────────────╮
 │ Hi all,                      │
 │ the build is green again.▏   │
-└──────────────────────────────┘
+╰──────────────────────────────╯
 ```
 
 ```rust

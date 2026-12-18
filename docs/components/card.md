@@ -7,12 +7,12 @@ A bordered box with an optional header, body and footer. The container you'll us
 ![Card drawn in the i3tui theme](../img/components/card.svg)
 
 ```text
-┌─ CPU ─────────────────────── 4 cores ┐
+╭─ CPU ─────────────────────── 4 cores ╮
 │ ▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇▆▅▃▂▁▁▂▃▅▇           │
 │ 42 %   load 1.20 0.98 0.80           │
 ├──────────────────────────────────────┤
 │ updated 2 s ago                      │
-└──────────────────────────────────────┘
+╰──────────────────────────────────────╯
 ```
 
 ```rust

@@ -7,7 +7,7 @@ Browse folders five ways: a navigator of Miller columns, columns of names, a det
 ![File browser drawn in the i3tui theme](../img/components/file-browser.svg)
 
 ```text
-┌────────────────────────────────────────────────────────────────────┐
+╭────────────────────────────────────────────────────────────────────╮
 │ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KB                  │
 │▌▮ i3tui/     │   ▮ crates/    │ # i3tui                            │
 │ ▮ imux/      │ ▌ ▮ docs/      │                                    │
@@ -16,7 +16,7 @@ Browse folders five ways: a navigator of Miller columns, columns of names, a det
 ├────────────────────────────────────────────────────────────────────┤
 │ NAVIGATOR  ~/projects/i3tui                             hjkl ⏎ / v │
 │ ›                                                                  │
-└────────────────────────────────────────────────────────────────────┘
+╰────────────────────────────────────────────────────────────────────╯
 ```
 
 ```rust
@@ -40,7 +40,7 @@ A file browser has four parts, top to bottom:
 
 <!-- svg: file-browser-narrow -->
 ```text
-┌──────────────────────────────────────┐
+╭──────────────────────────────────────╮
 │▌▮ crates/                            │
 │                                      │
 │                                      │
@@ -48,7 +48,7 @@ A file browser has four parts, top to bottom:
 ├──────────────────────────────────────┤
 │ NAVIGATOR  ~/projects/i3tui          │
 │ / cra_                               │
-└──────────────────────────────────────┘
+╰──────────────────────────────────────╯
 ```
 
 Narrow, with `/cra` typed: the status bar has no room for keys, and the body shows only the names that match.
@@ -96,7 +96,7 @@ Names run down the first column, then on into the next. They aren't rows: only t
 
 <!-- svg: file-browser-columns -->
 ```text
-┌────────────────────────────────────────────────────────────────────┐
+╭────────────────────────────────────────────────────────────────────╮
 │ ▮ bus.rs         ▮ element.rs     ▮ layout.rs      ▮ scroll.rs     │
 │ ▮ callback.rs    ▮ emit.rs        ▮ lib.rs         ▮ sender.rs     │
 │ ▮ component….rs  ▮ event_bub….rs  ▮ module.rs      ▮ shared.rs     │
@@ -106,7 +106,7 @@ Names run down the first column, then on into the next. They aren't rows: only t
 ├────────────────────────────────────────────────────────────────────┤
 │ COLUMNS  ~/projects/i3tui/crates/i3tui-kernel/src       hjkl ⏎ / v │
 │ ›                                                                  │
-└────────────────────────────────────────────────────────────────────┘
+╰────────────────────────────────────────────────────────────────────╯
 ```
 
 ### List
@@ -115,7 +115,7 @@ Names run down the first column, then on into the next. They aren't rows: only t
 
 <!-- svg: file-browser-list -->
 ```text
-┌────────────────────────────────────────────────────────────────────┐
+╭────────────────────────────────────────────────────────────────────╮
 │   NAME ▾            SIZE   MODIFIED          PERMS                 │
 │ ▮ crates/              -   2026-12-17 20:14  drwxr-xr-x            │
 │▌▮ docs/                -   2026-12-17 21:02  drwxr-xr-x            │
@@ -126,7 +126,7 @@ Names run down the first column, then on into the next. They aren't rows: only t
 ├────────────────────────────────────────────────────────────────────┤
 │ LIST  ~/projects/i3tui                                hjkl ⏎ / v s │
 │ ›                                                                  │
-└────────────────────────────────────────────────────────────────────┘
+╰────────────────────────────────────────────────────────────────────╯
 ```
 
 ### Permissions
@@ -139,7 +139,7 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 
 <!-- svg: file-browser-tree -->
 ```text
-┌────────────────────────────────────────────────────────────────────┐
+╭────────────────────────────────────────────────────────────────────╮
 │ ▾ ▮ i3tui/                                                         │
 │ │ ▸ ▮ crates/                                                      │
 │ │ ▾ ▮ docs/                                                        │
@@ -150,7 +150,7 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 ├────────────────────────────────────────────────────────────────────┤
 │ TREE  ~/projects/i3tui                                hjkl ⏎ / v ␣ │
 │ ›                                                                  │
-└────────────────────────────────────────────────────────────────────┘
+╰────────────────────────────────────────────────────────────────────╯
 ```
 
 ### Folder
@@ -159,16 +159,16 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 
 <!-- svg: file-browser-folder -->
 ```text
-┌────────────────────────────────────────────────────────────────────┐
-│ ┌────────┐  ┏━━━━━━━━┓  ┌────────┐  ┌────────┐  ┌────────┐         │
+╭────────────────────────────────────────────────────────────────────╮
+│ ╭────────╮  ┏━━━━━━━━┓  ╭────────╮  ╭────────╮  ╭────────╮         │
 │ │  DIR   │  ┃  DIR   ┃  │  DIR   │  │  TOML  │  │   MD   │         │
 │ │        │  ┃        ┃  │        │  │ 1.9 KB │  │ 2.1 KB │         │
-│ └────────┘  ┗━━━━━━━━┛  └────────┘  └────────┘  └────────┘         │
+│ ╰────────╯  ┗━━━━━━━━┛  ╰────────╯  ╰────────╯  ╰────────╯         │
 │   crates/     docs/       examples/   Cargo.toml  README.md        │
 ├────────────────────────────────────────────────────────────────────┤
 │ FOLDER  ~/projects/i3tui                                hjkl ⏎ / v │
 │ ›                                                                  │
-└────────────────────────────────────────────────────────────────────┘
+╰────────────────────────────────────────────────────────────────────╯
 ```
 
 ## Variants

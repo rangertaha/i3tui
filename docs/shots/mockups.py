@@ -363,6 +363,7 @@ def render(name, title, text):
             out.append(rect(c, y, k - c, row[c].bg))
             c = k
         out.extend(runs(row, y))
+        out.extend(strokes(row, y))
     # The status line: the mode chip, the pane's place and its name.
     y = PAD + (rows - 1) * CH
     status = [Cell(ch) for ch in (" I  1>1".ljust(COLS - 1 - len(name)) + name + " ")]
@@ -378,16 +379,55 @@ def rect(c, y, w, fill):
         fmt(PAD + c * CW), fmt(y), fmt(w * CW), CH, fill)
 
 
+# Box drawing as strokes, the way a terminal font joins its box glyphs:
+# the arms each character reaches out to (up, right, down, left) and
+# whether it's heavy. Lines join with no gaps; ╭╮╰╯ curve, ┌┐└┘ stay square.
+_LIGHT = {"─": "rl", "│": "ud", "┌": "rd", "┐": "ld", "└": "ur", "┘": "ul", "├": "udr",
+          "┤": "udl", "┬": "lrd", "┴": "lru", "┼": "udlr", "╭": "rd", "╮": "ld", "╰": "ur",
+          "╯": "ul", "╴": "l", "╶": "r", "╵": "u", "╷": "d", "═": "rl", "║": "ud"}
+_HEAVY = {"━": "rl", "┃": "ud", "┏": "rd", "┓": "ld", "┗": "ur", "┛": "ul", "┣": "udr",
+          "┫": "udl", "┳": "lrd", "┻": "lru", "╋": "udlr", "╸": "l", "╺": "r", "╹": "u", "╻": "d"}
+ARMS = {**{k: (v, False) for k, v in _LIGHT.items()}, **{k: (v, True) for k, v in _HEAVY.items()}}
+
+
+def strokes(row, y):
+    """The row's line characters as SVG paths, one per colour and weight."""
+    paths = {}
+    for c, cell in enumerate(row):
+        if cell.ch not in ARMS:
+            continue
+        arms, heavy = ARMS[cell.ch]
+        x0, cx, cy = PAD + c * CW, PAD + c * CW + CW / 2, y + CH / 2
+        ends = {"u": (cx, y), "d": (cx, y + CH), "l": (x0, cy), "r": (x0 + CW, cy)}
+        d = []
+        vert = [a for a in arms if a in "ud"]
+        horiz = [a for a in arms if a in "lr"]
+        if cell.ch in "╭╮╰╯":
+            # A rounded corner, as ratatui's BorderType::Rounded draws it:
+            # one smooth curve from one arm's end to the other's.
+            (hx, hy), (vx, vy) = ends[horiz[0]], ends[vert[0]]
+            d.append("M%s %sQ%s %s %s %s" % (fmt(hx), fmt(hy), fmt(cx), fmt(cy), fmt(vx), fmt(vy)))
+        else:
+            for a in arms:
+                ex, ey = ends[a]
+                d.append("M%s %sL%s %s" % (fmt(cx), fmt(cy), fmt(ex), fmt(ey)))
+        paths.setdefault((cell.fg, heavy), []).extend(d)
+    return ['<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="round"/>'
+            % ("".join(d), fg, "2.2" if heavy else "1.2") for (fg, heavy), d in paths.items()]
+
+
+
 def runs(row, y):
     """One <text> per word of one style, split as the shots split them."""
     res, c = [], 0
     while c < COLS:
-        if row[c].ch == " ":
+        if row[c].ch == " " or row[c].ch in ARMS:
             c += 1
             continue
         key = (row[c].fg, row[c].bold, row[c].under)
         k = c + 1
-        while k < COLS and row[k].ch != " " and (row[k].fg, row[k].bold, row[k].under) == key:
+        while (k < COLS and row[k].ch != " " and row[k].ch not in ARMS
+               and (row[k].fg, row[k].bold, row[k].under) == key):
             k += 1
         s = "".join(cell.ch for cell in row[c:k])
         extra = (' font-weight="bold"' if key[1] else "") + (' text-decoration="underline"' if key[2] else "")

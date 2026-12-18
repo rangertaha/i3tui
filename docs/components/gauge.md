@@ -7,12 +7,12 @@ One value against its range, as a ring segment or a bar, with thresholds.
 ![Gauge drawn in the i3tui theme](../img/components/gauge.svg)
 
 ```text
-┌─ Memory ──────────┐
+╭─ Memory ──────────╮
 │     ╭───────╮     │
 │   ╭─╯ 71 %  ╰─╮   │
 │   ╰           ╯   │
 │   11.4 / 16 GB    │
-└───────────────────┘
+╰───────────────────╯
 ```
 
 ```rust
