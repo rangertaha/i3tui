@@ -3,18 +3,18 @@ source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
 MENU  1
-▸ crates
+▾ crates
+  ▸ i3tui
+  ▸ i3tui-kernel
+  ▾ i3tui-widgets
+    ▾ src
+        chart.rs
+        lib.rs
+        list.rs
+        tree.rs
+    ▸ tests
+      Cargo.toml
+      README.md
 ▸ docs
-  README.md
-
-
-
-
-
-
-
-
-
-
  I  1>1                                                            tree
 New pane: tree

@@ -128,7 +128,24 @@ type Scene = (
     &'static str,
 );
 
-const SCREENS: [Scene; 15] = [
+const SCREENS: [Scene; 16] = [
+    (
+        "desktop",
+        "a workspace at work: a list, a chart, sparklines, a log and tasks",
+        120,
+        28,
+        &[
+            "split h",
+            "open tasks",
+            "focus left",
+            "focus left",
+            "split v",
+            "open sparks",
+            "focus up",
+            "nop",
+        ],
+        "",
+    ),
     (
         "screen",
         "the bar, three panes, each with its frame and status line",
@@ -238,18 +255,25 @@ const SCREENS: [Scene; 15] = [
     ),
 ];
 
+/// A widget's picture, in cells: every one the same size, so they line
+/// up in a grid.
+const WIDGET: (u16, u16) = (60, 16);
+
 /// Every picture: a widget each, alone, then the screen's parts.
 fn shots() -> Vec<Shot> {
     let widgets = parts::TABS
         .iter()
         .filter(|(name, _)| *name != "spinner")
         .map(|(name, what)| {
+            // A row more for the bar. `nop` clears "New pane", which would
+            // sit over the pane's last row.
+            let open = format!("open {name}");
             let mut shot = Shot::new(
                 &format!("widget-{name}"),
                 what,
-                72,
-                16,
-                &[&format!("open {name}")],
+                WIDGET.0,
+                WIDGET.1 + 1,
+                &[&open, "nop"],
             );
             shot.alone = true;
             shot
@@ -272,8 +296,10 @@ fn shots() -> Vec<Shot> {
 /// `shot` drawn: its buffer.
 fn draw(shot: &Shot) -> Buffer {
     let config = if shot.alone {
+        // No status line, so the crop below can trim to the component.
         Config {
             mode_chip: false,
+            statusbars: i3tui_tiles::config::Bars::Off,
             ..Config::default()
         }
     } else {
@@ -300,15 +326,15 @@ fn draw(shot: &Shot) -> Buffer {
     }
 }
 
-/// The component in `screen`, a pane filling it under the bar: the rows
-/// between the bar and the line under the pane, less the blank rows and
-/// columns at its edges (blank: no glyph, on the pane's own ground).
+/// The component in `screen`, a pane filling it under the bar, less the
+/// blank rows and columns at its edges (blank: no glyph, on the pane's
+/// own ground), then centred on the pane's ground at the pane's size.
 fn component_only(screen: &Buffer) -> Buffer {
     let (cols, rows) = (screen.area.width, screen.area.height);
-    if rows < 3 {
+    if rows < 2 {
         return screen.clone();
     }
-    let (top, bottom) = (1, rows - 1);
+    let (top, bottom) = (1, rows);
     // The pane's ground: its most common background.
     let mut grounds: Vec<(Option<String>, usize)> = Vec::new();
     for y in top..bottom {
@@ -346,11 +372,19 @@ fn component_only(screen: &Buffer) -> Buffer {
     while right > left && col_blank(right - 1, first, last) {
         right -= 1;
     }
-    let area = ratatui::layout::Rect::new(0, 0, right - left, last - first);
-    let mut out = Buffer::empty(area);
-    for y in 0..area.height {
-        for x in 0..area.width {
-            out[(x, y)] = screen[(left + x, first + y)].clone();
+    let Some(fill) = (top..bottom)
+        .flat_map(|y| (0..cols).map(move |x| (x, y)))
+        .find(|(x, y)| blank(*x, *y))
+        .map(|at| screen[at].clone())
+    else {
+        return screen.clone();
+    };
+    let mut out = Buffer::filled(ratatui::layout::Rect::new(0, 0, cols, bottom - top), fill);
+    let (width, height) = (right - left, last - first);
+    let (dx, dy) = ((cols - width) / 2, (bottom - top - height) / 2);
+    for y in 0..height {
+        for x in 0..width {
+            out[(dx + x, dy + y)] = screen[(left + x, first + y)].clone();
         }
     }
     out
@@ -482,8 +516,22 @@ fn bare_svg(buffer: &Buffer, title: &str) -> String {
     let (cols, rows) = (buffer.area.width, buffer.area.height);
     let width = f64::from(cols).mul_add(CELL_W, MARGIN * 2.0);
     let height = f64::from(rows).mul_add(CELL_H, MARGIN * 2.0);
+    // The margin on the component's own ground, so it shows no seam.
+    let mut grounds: Vec<(Option<String>, usize)> = Vec::new();
+    for cell in buffer.content() {
+        let bg = look(cell).bg;
+        match grounds.iter_mut().find(|(seen, _)| *seen == bg) {
+            Some((_, count)) => *count += 1,
+            None => grounds.push((bg, 1)),
+        }
+    }
+    let ground = grounds
+        .into_iter()
+        .max_by_key(|(_, count)| *count)
+        .and_then(|(bg, _)| bg)
+        .unwrap_or_else(|| GROUND.to_owned());
     let mut out = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" width="{width:.0}" height="{height:.0}" role="img" aria-label="{title}"><rect width="{width:.0}" height="{height:.0}" rx="8" fill="{GROUND}"/>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" width="{width:.0}" height="{height:.0}" role="img" aria-label="{title}"><rect width="{width:.0}" height="{height:.0}" rx="8" fill="{ground}"/>"#,
         title = escape(title),
     );
     let _ = write!(
