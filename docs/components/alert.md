@@ -61,6 +61,10 @@ Light and Dark only change the ground behind the line, so they have no picture o
 | `.variant(v)` | `Variant` | `Info` | colour and word |
 | `.dismissible(b)` | `bool` | `false` | draws `✕` and takes `Esc`/`x` |
 | `.action(e)` | `Element` | none | one control at the right of the line, such as a button |
+| `.on_dismiss(f)` | `Fn()` | none | called when it's dismissed; hide it here |
+| `.hidden(b)` | `bool` | `false` | not drawn, and takes no room |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Actions
 
@@ -95,14 +99,14 @@ Only the word at the start is coloured. By default it's the variant's own word: 
 
 An alert is always one line. A message too long for the line is cut with `…`, and `?` on a focused alert shows it whole. Several alerts stack one per line, newest at the top.
 
-`Xs`, 36 columns: the word is dropped and the coloured bar alone says the variant, so the message keeps the room. The action and the `✕` stay.
+`Xs`, 36 columns: the word shrinks to the variant's letter after the bar, `E`, `W`, `I`, `D` or `N`, so the message keeps the room and the variant still reads without colour. The action and the `✕` stay.
 
 ![alert xs](../img/components/alert-xs.svg)
 
 <!-- svg: alert-xs -->
 ```text
-┃ Settings written to ~/.config/…  ✕
-┃ db.local:5432 didn't a…  Retry   ✕
+┃ D Settings written to ~/.confi…  ✕
+┃ E db.local:5432 didn't…  Retry   ✕
 ```
 
 `Sm`, 60 columns: the word is back. Both messages are cut, and the action keeps its place at the right.

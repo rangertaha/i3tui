@@ -26,7 +26,7 @@ Card::new()
 
 ## Variants
 
-The variant colours the border and title. `Variant::Primary` also marks the card as the one that matters on a dashboard. Without colour the title keeps the variant's word, and a focused card has a heavy border (`┏━┓`).
+The variant colours the border and title. `Variant::Primary` also marks the card as the one that matters on a dashboard. Without colour the title keeps the variant's word, and a focused card's name is a chip.
 
 ![card variants](../img/components/card-variants.svg)
 
@@ -47,7 +47,7 @@ The footer is a shaded band across the bottom of the card, not a line.
 
 ### Borders
 
-`.border(b)` picks the lines. `Plain` is the default. A card with no border still keeps its title and padding.
+`.border(b)` picks the lines. `Auto` is the default: plain lines, dropped when the card sits alone inside a bordered parent. A card with no border still keeps its title and padding.
 
 ![card borders](../img/components/card-borders.svg)
 
@@ -61,7 +61,7 @@ The footer is a shaded band across the bottom of the card, not a line.
 
 ### Focus
 
-A card that takes focus draws a heavy border in the focus colour, so you can see where `Tab` is.
+A card that takes focus keeps its thin lines and shows focus by colour: its lines turn green and its name is a chip, so you can see where `Tab` is. `focus_lines` in the config can make them heavy or double.
 
 ![card focus](../img/components/card-focus.svg)
 
@@ -71,9 +71,9 @@ A card that takes focus draws a heavy border in the focus colour, so you can see
 │ Not focused                    │
 └────────────────────────────────┘
 
-┏━ Restore ━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Focused, a heavy border        ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌─ Restore ──────────────────────┐
+│ Focused, green lines           │
+└────────────────────────────────┘
 ```
 
 ## Options
@@ -83,11 +83,15 @@ A card that takes focus draws a heavy border in the focus colour, so you can see
 | `.title(s)` | `impl Into<String>` | none | text on the top border, left |
 | `.subtitle(s)` | `impl Into<String>` | none | text on the top border, right |
 | `.child(e)` | `Element` | none | body content, stacked top to bottom |
+| `.children(it)` | `impl IntoIterator<Item = impl Into<Element>>` | none | several children at once |
 | `.footer(e)` | `Element` | none | a shaded row at the bottom |
 | `.variant(v)` | `Variant` | none | border and title colour |
 | `.border(b)` | `Border` | `Auto` | `Auto`, `Plain`, `Heavy`, `Double`, `Rounded`, `None`; see [Borders on or off](../customize/look.md#borders-on-or-off) |
 | `.padding(x, y)` | `(u16, u16)` | `(1, 0)` | cells inside the border |
 | `.focusable(b)` | `bool` | `false` | takes focus as a whole, for a card that acts as a button |
+| `.on_key(k, f)` | `char`, `Fn(&KeyEvent)` | none | a key of the card's own, while it or a child has focus |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
