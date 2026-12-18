@@ -621,11 +621,11 @@ pub fn unquoted(text: &str) -> &str {
 }
 
 /// `text` written as a text argument [`text_of`] reads back as itself:
-/// bare when it reads so, else in quotes (a `;`, a space or a quote at
-/// an end, nothing at all), as [`unquoted`] takes them off. The one
-/// writer of what `text_of` reads. A text with a quote of its own that
-/// would need quotes is none `text_of` gives (its quotes are kept whole,
-/// a `;` cut by the chain before): written bare.
+/// bare when it reads so, else in quotes (a `;` a chain cuts at, a
+/// space or a quote at an end, nothing at all), as [`unquoted`] takes
+/// them off. The one writer of what `text_of` reads. A text with a quote
+/// of its own that would need quotes is none `text_of` gives (its quotes
+/// are kept whole, a `;` cut by the chain before): written bare.
 pub(crate) fn text_arg(text: &str) -> std::borrow::Cow<'_, str> {
     text_arg_unless(text, |_| false)
 }
@@ -644,8 +644,10 @@ fn mode_arg(name: &str) -> std::borrow::Cow<'_, str> {
 /// As [`text_arg`], quoted too where `also` says the bare text would read
 /// otherwise (the timer's: a span, `cancel`).
 fn text_arg_unless(text: &str, also: impl Fn(&str) -> bool) -> std::borrow::Cow<'_, str> {
+    // A `;` the chain cuts at needs quotes, an escaped one (`\;`) none:
+    // quoted, `\;\` would end in `\"` and read the rest of a chain in.
     let bare = !text.is_empty()
-        && !text.contains(';')
+        && chained(text) == [text]
         && text.trim() == text
         && unquoted(text) == text
         && !also(text);
@@ -832,6 +834,7 @@ fn pane_own(text: &str) -> Option<Command> {
         .split_once(char::is_whitespace)
         .map_or((rest.trim(), ""), |(what, command)| (what, command.trim()));
     let chord = || what.parse::<crate::keys::Chord>().ok();
+    let command = own_unquoted(command);
     match (word, command.is_empty()) {
         ("bind", false) => Some(Command::PaneBind(chord()?, Box::new(command.parse().ok()?))),
         ("unbind", true) => Some(Command::PaneUnbind(chord()?)),
@@ -841,6 +844,34 @@ fn pane_own(text: &str) -> Option<Command> {
         )),
         _ => None,
     }
+}
+
+/// A bind's or define's command in quotes, as a chain holds one with a
+/// chain of its own (`kill; define x "split h; open"`): its `\` and `"`
+/// escaped, so the chain's cut and [`own_unquoted`] read it back whole.
+fn own_quoted(command: &str) -> String {
+    format!("\"{}\"", command.replace('\\', r"\\").replace('"', r#"\""#))
+}
+
+/// `text` as [`own_quoted`] writes it, its escapes taken off, when it is
+/// one quoted whole; else itself. No command starts with a quote, so
+/// none reads otherwise.
+fn own_unquoted(text: &str) -> std::borrow::Cow<'_, str> {
+    let Some(inner) = text.strip_prefix('"').and_then(|t| t.strip_suffix('"')) else {
+        return std::borrow::Cow::Borrowed(text);
+    };
+    let (mut out, mut chars) = (String::with_capacity(inner.len()), inner.chars());
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next() {
+                Some(next) => out.push(next),
+                None => return std::borrow::Cow::Borrowed(text),
+            },
+            '"' => return std::borrow::Cow::Borrowed(text),
+            c => out.push(c),
+        }
+    }
+    std::borrow::Cow::Owned(out)
 }
 
 /// A command line's commands, as a chain reads them: cut at each `;`
@@ -1395,7 +1426,17 @@ impl fmt::Display for Command {
                     if at > 0 {
                         f.write_str(if last_escapes { " ; " } else { "; " })?;
                     }
-                    let text = command.to_string();
+                    // A bind's or define's own chain goes in quotes, else
+                    // this chain's cut would take it apart.
+                    let text = match command {
+                        Self::PaneBind(chord, own) if chained(&own.to_string()).len() > 1 => {
+                            format!("bind {chord} {}", own_quoted(&own.to_string()))
+                        }
+                        Self::PaneDefine(name, own) if chained(&own.to_string()).len() > 1 => {
+                            format!("define {name} {}", own_quoted(&own.to_string()))
+                        }
+                        command => command.to_string(),
+                    };
                     last_escapes = text.ends_with('\\');
                     f.write_str(&text)?;
                 }

@@ -146,3 +146,54 @@ fn a_mode_with_a_quote_inside_reads_back_as_itself() {
         );
     }
 }
+
+fn reads_back(typed: &str) {
+    let command: Command = typed.parse().unwrap_or_else(|err| panic!("{typed}: {err}"));
+    let shown = command.to_string();
+    assert_eq!(
+        shown.parse::<Command>().ok(),
+        Some(command.clone()),
+        "{typed} -> {command:?} -> {shown:?}"
+    );
+}
+
+/// A define or bind holding a chain, in a chain, keeps its chain whole.
+#[test]
+fn a_define_holding_a_chain_reads_back_as_itself() {
+    for typed in [
+        "notices ; define x vs",
+        "notices ; bind q vs",
+        "; define x vs; kill",
+        "; bind q vs; kill",
+        "notices; define x define y vs",
+        "notices; define x bind q vs",
+        r#"kill; define x "; notify info a; vs""#,
+        r#"kill; define x "mode \"a b\"; vs"; kill"#,
+        r#"kill; define x mode "a b"; vs"#,
+        "define x vs",
+        "bind q vs",
+    ] {
+        reads_back(typed);
+    }
+}
+
+/// A text ending in a lone `\` is written so its `\` escapes no quote
+/// that would read the rest of the chain into it.
+#[test]
+fn a_text_ending_in_a_backslash_reads_back_as_itself() {
+    for typed in [
+        r"open \;\ ;exec bind",
+        r"open \;\ ; kill",
+        r"rename workspace to \;\ ; kill",
+        r"timer \;\ ; kill",
+        r"mode \;\ ; kill",
+        r#"label " \""#,
+        r#"open " \"; kill"#,
+        r#"open "a;b\""#,
+        r"open a\ ; kill",
+        r"open a\; ; kill",
+        r"kill; define x open \;\ ; vs",
+    ] {
+        reads_back(typed);
+    }
+}
