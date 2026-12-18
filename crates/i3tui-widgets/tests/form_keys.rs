@@ -6,9 +6,7 @@ use i3tui_widgets::form::{Field, Form, FormWidget};
 
 fn form(fields: Vec<Field>) -> i3tui_tiles::Manager {
     let widget: FormWidget<NoApp> = FormWidget::new(Form::new(fields), Theme::default());
-    let mut manager = host::host(widget, None);
-    host::press(&mut manager, "i");
-    manager
+    host::host(widget, None)
 }
 
 fn shown(manager: &mut i3tui_tiles::Manager) -> String {

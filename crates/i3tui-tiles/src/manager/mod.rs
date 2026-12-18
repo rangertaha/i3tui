@@ -438,11 +438,12 @@ impl<A: App> Pane<A> {
     fn make_keymaps(&self, config: &Config) -> Keymaps {
         let mut keymaps = self.instance.keymaps();
         // `gt` / `gT` in every pane's default mode: the tabs it is in;
-        // not where `g` is a key itself, which would then wait.
+        // not where `g` is a key itself, which would then wait, nor in
+        // a mode taking text, where they are typed.
         if let Some(first) = keymaps
             .modes
             .first_mut()
-            .filter(|first| !first.binds.iter().any(|bind| bind.keys_text() == "g"))
+            .filter(|first| !first.text && !first.binds.iter().any(|bind| bind.keys_text() == "g"))
         {
             for (keys, action, help) in [
                 ("gt", "tab-next", "the next tab"),

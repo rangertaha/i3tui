@@ -394,3 +394,12 @@ fn a_key_marked_to_enter_a_mode_puts_the_pane_in_it() {
     type_in(&mut m, "ab");
     assert!(screen(&mut m, 40, 6).contains("marked:ab"));
 }
+
+#[test]
+fn a_first_mode_taking_text_types_gt_and_zs() {
+    let mut m = manager();
+    assert!(m.open(Some("typed")).is_some(), "the pane opens");
+    type_in(&mut m, "gt zS");
+    let shown = screen(&mut m, 40, 6);
+    assert!(shown.contains("marked:gt zS"), "{shown}");
+}

@@ -358,6 +358,12 @@ impl Components for Registry {
         if name == "marked" {
             return Some(Box::new(Marked::default()));
         }
+        if name == "typed" {
+            return Some(Box::new(Marked {
+                typing_first: true,
+                ..Marked::default()
+            }));
+        }
         if let Some(says) = name.strip_prefix("rows") {
             return Some(Box::new(Rows {
                 says: (says == "-saying").then(|| "said".to_owned()),
@@ -386,10 +392,12 @@ impl Components for Registry {
 }
 
 /// A pane whose `i` is marked to enter INPUT and sets no mode itself;
-/// it draws `marked:` then the text it was handed.
+/// it draws `marked:` then the text it was handed. Made as `typed`, its
+/// first mode is INPUT, as a form's is.
 #[derive(Default)]
 struct Marked {
     typed: String,
+    typing_first: bool,
 }
 
 impl Component for Marked {
@@ -408,13 +416,17 @@ impl Component for Marked {
     }
 
     fn keymaps(&self) -> Keymaps {
+        let mut modes = vec![
+            ModeMap::new("normal", "NORMAL")
+                .binds([Bind::act("i", "insert", "take text").enters_mode("input")]),
+            ModeMap::new("input", "INPUT").text(),
+        ];
+        if self.typing_first {
+            modes.reverse();
+        }
         Keymaps {
             component: "marked".to_owned(),
-            modes: vec![
-                ModeMap::new("normal", "NORMAL")
-                    .binds([Bind::act("i", "insert", "take text").enters_mode("input")]),
-                ModeMap::new("input", "INPUT").text(),
-            ],
+            modes,
         }
     }
 
