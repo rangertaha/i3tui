@@ -44,7 +44,7 @@ use crate::keys::{Chord, Key, ModKey};
 /// none.
 #[must_use]
 pub fn uncommented(line: &str) -> &str {
-    use crate::command::{DoubleQuotes, Quoting};
+    use crate::lex::{DoubleQuotes, Quoting};
     // Double quotes and `\` as the chain's cut reads them, one scanner.
     let mut quotes = DoubleQuotes::default();
     let mut single = false;
@@ -255,7 +255,7 @@ impl ModeOptions {
                         time.push(' ');
                         time.push_str(part);
                     }
-                    options.timeout = Some(duration(&time)?);
+                    options.timeout = Some(crate::duration::parse(&time)?);
                 }
                 "--colour" | "--color" => {
                     options.colour = Some(value.parse::<Rgb>()?);
@@ -267,33 +267,23 @@ impl ModeOptions {
     }
 }
 
-/// A length of time, as every config line and the kernel read one
-/// ([`crate::duration`]): `3s`, `500ms`, `2m`, `1.5h`, or `3` (seconds).
-fn duration(text: &str) -> Result<std::time::Duration, String> {
-    crate::duration::parse(text)
-}
-
 /// A colour, as `#rrggbb`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
 
 /// The role an i3 `client.CLASS` line of `more` colours past its first
 /// sets: i3's window classes as the panes have them (`focused`,
-/// `unfocused`; `background`, the ground), and none for the ones a pane
-/// has no part for (`urgent`, `placeholder`, the tab title's), read and
-/// left. Only i3's classes take more than one colour, the first, its
-/// border, the one used.
-fn client_role(line: &str, more: usize) -> Result<Option<Role>, String> {
+/// `unfocused`; `background`, the ground). Only i3's classes take more
+/// than one colour, the first, its border, the one used. i3's classes a
+/// pane has no part for are [`crate::i3`]'s, read and left before this.
+fn client_role(line: &str, more: usize) -> Result<Role, String> {
     let name = line.strip_prefix("client.").unwrap_or(line);
     let (role, i3) = match name {
-        "focused_inactive" | "focused_tab_title" | "urgent" | "placeholder" => (None, true),
         "background" => (Some(Role::Ground), true),
         "focused" | "unfocused" => (Role::named(name), true),
-        _ => (
-            Some(Role::named(name).ok_or_else(|| format!("no colour is named {line}"))?),
-            false,
-        ),
+        _ => (Role::named(name), false),
     };
+    let role = role.ok_or_else(|| format!("no colour is named {line}"))?;
     if more > if i3 { 4 } else { 0 } {
         return Err(format!("{line} takes one colour"));
     }
@@ -445,47 +435,6 @@ impl fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
-/// Why i3's config line starting `word` is read and not used here, if it
-/// is one of i3's for what a terminal has no use for.
-fn i3_unused(word: &str) -> Option<&'static str> {
-    Some(match word {
-        "floating_modifier" | "tiling_drag" => {
-            "a pane is moved with the keys, or its top line dragged"
-        }
-        "focus_follows_mouse" => "a pane takes the focus on a click",
-        "mouse_warping" => "a terminal has no pointer to move",
-        "hide_edge_borders" | "default_border" | "default_floating_border" | "smart_borders" => {
-            "a pane's lines are set with lines, focus_border and focus_lines"
-        }
-        "gaps" | "smart_gaps" => "panes share their lines, with no gap between",
-        "focus_on_window_activation" | "popup_during_fullscreen" | "force_display_urgency_hint" => {
-            "no program's window asks for the focus here"
-        }
-        "include" => "include reads files only as a config file is read",
-        _ => return None,
-    })
-}
-
-/// Why a key bound to `command`, one of i3's with nothing like it here,
-/// is read and binds nothing.
-fn i3_command_unused(command: &[&str]) -> Option<String> {
-    let what = match command {
-        ["reload"] => "reload",
-        ["restart"] => "restart",
-        ["scratchpad", "show"] => "scratchpad show",
-        ["move", "scratchpad"] | ["move", "container" | "window", "to", "scratchpad"] => {
-            "move scratchpad"
-        }
-        _ => return None,
-    };
-    let why = match what {
-        "reload" => "the app reads its config again itself",
-        "restart" => "the app is started again by you",
-        _ => "there is no scratchpad",
-    };
-    Some(format!("{what} is i3's and not bound: {why}"))
-}
-
 /// `cells` read as a minimum (`min_width`, `min_height` named `which`):
 /// 1 to 500.
 fn min_cells(which: &str, cells: &str) -> Result<u16, String> {
@@ -494,10 +443,7 @@ fn min_cells(which: &str, cells: &str) -> Result<u16, String> {
     } else {
         "lines"
     };
-    cells
-        .parse::<u16>()
-        .ok()
-        .filter(|n| (1..=500).contains(n))
+    crate::number::whole_in(cells, 1, 500)
         .ok_or_else(|| format!("{which} is a number of {most}, 1 to 500, not {cells:?}"))
 }
 
@@ -1378,10 +1324,11 @@ impl Config {
             "speculate" => on(self.speculate),
             "desktop-notices" => on(self.desktop_notices),
             "input-history" => on(self.input_history),
-            "default_pane" => self
-                .default_pane
-                .clone()
-                .unwrap_or_else(|| "terminal".to_owned()),
+            // A name, written as the line reads it back.
+            "default_pane" => self.default_pane.as_deref().map_or_else(
+                || "terminal".to_owned(),
+                |kind| crate::lex::word_arg(kind).into_owned(),
+            ),
             "iterm_editor" => self
                 .iterm_editor
                 .clone()
@@ -1548,7 +1495,7 @@ impl TimerConfig {
             }
             ["colour" | "color", colour] => self.colour = Some(colour_of(colour)?),
             ["text" | "label", text @ ..] => {
-                self.text = crate::command::text_of(src, text);
+                self.text = crate::lex::text_of(src, text);
             }
             _ => {
                 return Err(
@@ -1623,7 +1570,7 @@ fn opens_block(words: &[&str]) -> bool {
 /// tell its top level ([`closes_block`] the other end).
 #[must_use]
 pub fn opens_a_block(line: &str) -> bool {
-    let words = crate::command::words(uncommented(line.trim()));
+    let words = crate::lex::words(uncommented(line.trim()));
     matches!(words.as_slice(), ["os", _, "{"]) || opens_block(&words)
 }
 
@@ -1678,6 +1625,21 @@ enum Block {
     /// i3bar's `colors { … }` in a bar block: read, and not used.
     BarColours,
     Timer,
+}
+
+impl Block {
+    /// Where in i3's grammar a line of this block is, for one of i3's
+    /// lines to be looked up ([`crate::i3::directive`]): none for a block
+    /// of i3tui's own.
+    const fn i3_place(&self) -> Option<crate::i3::Place> {
+        match self {
+            Self::Top => Some(crate::i3::Place::Top),
+            Self::Mode(_) => Some(crate::i3::Place::Mode),
+            Self::Bar => Some(crate::i3::Place::Bar),
+            Self::BarColours => Some(crate::i3::Place::BarColours),
+            Self::Pane(_) | Self::Channel(_) | Self::Intent(_) | Self::Timer => None,
+        }
+    }
 }
 
 /// Where the reading of a text is, from one line to the next.
@@ -1807,7 +1769,7 @@ impl Config {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            match self.line(inner, line, &crate::command::words(line), vars) {
+            match self.line(inner, line, &crate::lex::words(line), vars) {
                 Ok(block) => inner = block,
                 Err(err) => {
                     read = Err(err);
@@ -2067,7 +2029,7 @@ impl Config {
         // `setting` lines, kept from `:set`: read again after every text
         // and its blocks, so the value set is the one in use.
         for line in std::mem::take(&mut config.reading.settings) {
-            let words = crate::command::words(&line);
+            let words = crate::lex::words(&line);
             let _ = config.line(Block::Top, &line, &words, &mut BTreeMap::new());
         }
         for (at, source) in sources
@@ -2303,7 +2265,7 @@ impl Config {
             why: brief(why),
         };
         let line = substitute(line, &place.vars).map_err(fail)?;
-        let words = crate::command::words(&line);
+        let words = crate::lex::words(&line);
         let top = matches!(place.block, Block::Top);
         if place.os.is_some() && top {
             if words == ["}"] {
@@ -2335,7 +2297,7 @@ impl Config {
         let unquoted = || {
             words
                 .iter()
-                .map(|word| crate::command::unquoted(word).to_owned())
+                .map(|word| crate::lex::unquote(word).into_owned())
                 .collect::<Vec<_>>()
         };
         if let Some(first) = words.first().filter(|first| ours(first)) {
@@ -2383,6 +2345,33 @@ impl Config {
         words: &[&str],
         vars: &mut BTreeMap<String, String>,
     ) -> Result<Block, String> {
+        // One of i3's lines: used whole, or listed or refused with why,
+        // never read half by an arm below.
+        if let Some(place) = block.i3_place()
+            && let Some(entry) = crate::i3::directive(place, words)
+        {
+            let first = words.first().copied().unwrap_or_default();
+            match entry.support {
+                crate::i3::Support::Supported => {}
+                crate::i3::Support::Unused(why) => {
+                    return Ok(match block {
+                        // Its lines are the block's, listed with it.
+                        Block::BarColours => block,
+                        Block::Bar if first == "colors" => {
+                            self.ignore(format!("colors is read and not used: {why}"));
+                            Block::BarColours
+                        }
+                        block => {
+                            self.ignore(format!("{first} is read and not used: {why}"));
+                            block
+                        }
+                    });
+                }
+                crate::i3::Support::Refused(why) => {
+                    return Err(format!("{first} is i3's and not read here: {why}"));
+                }
+            }
+        }
         match (block, words) {
             // A preset: its lines read here, as if written in its place.
             (Block::Top, ["keys", preset @ ("simple" | "i3" | "tmux")]) => {
@@ -2427,10 +2416,25 @@ impl Config {
                 Err("$mod is one key: write set $mod Alt, or set $mod Ctrl+a".to_owned())
             }
             (Block::Top, ["set", ..]) if set_var(vars, src, words) => Ok(Block::Top),
-            (Block::Top, ["mode", name, options @ .., "{"]) => {
+            // A terminal has no X resources: the fallback is the value.
+            (Block::Top, ["set_from_resource", name, _, fallback @ ..])
+                if name.starts_with('$') && *name != "$mod" && !fallback.is_empty() =>
+            {
+                vars.insert(
+                    (*name).to_owned(),
+                    crate::lex::span(src, fallback).into_owned(),
+                );
+                Ok(Block::Top)
+            }
+            // i3's Pango markup in a mode's name: the bar shows it as text.
+            (
+                Block::Top,
+                ["mode", "--pango_markup", name, options @ .., "{"]
+                | ["mode", name, options @ .., "{"],
+            ) => {
                 // Read as the command line reads `mode NAME`, escapes and
                 // all, or its key enters another mode than this.
-                let name = crate::command::text_of(src, &[name]);
+                let name = crate::lex::text_of(src, &[name]);
                 let name = mode_name(&name).to_owned();
                 if name == HOME_MODE {
                     return Err(
@@ -2455,17 +2459,12 @@ impl Config {
                 Ok(Block::Mode(name))
             }
             (Block::Top, ["bar", "{"]) | (Block::BarColours, ["}"]) => Ok(Block::Bar),
-            (Block::Bar, ["colors", "{"]) => {
-                self.ignore("colors is i3bar's and not used: the theme colours the bar".to_owned());
-                Ok(Block::BarColours)
-            }
-            (Block::BarColours, _) => Ok(Block::BarColours),
             (Block::Top, ["timer", "{"]) => Ok(Block::Timer),
             (Block::Top, ["pane", component, "{"]) => {
-                Ok(Block::Pane(crate::command::text_of(src, &[component])))
+                Ok(Block::Pane(crate::lex::text_of(src, &[component])))
             }
             (Block::Top, ["channel", id, "{"]) => {
-                let id = crate::command::text_of(src, &[id]);
+                let id = crate::lex::text_of(src, &[id]);
                 if id.is_empty() || id.chars().count() > 64 || id.chars().any(char::is_control) {
                     return Err(format!("{id:?} is not a channel's id: 1 to 64 characters"));
                 }
@@ -2484,8 +2483,8 @@ impl Config {
                     rest @ ..,
                 ],
             ) if !rest.is_empty() => {
-                let text = rest.join(" ");
-                let text = text.trim_matches('"');
+                let text = crate::lex::text_of(src, rest);
+                let text = text.as_str();
                 let colour = if matches!(*which, "colour" | "color") {
                     Some(channel_colour(text)?)
                 } else {
@@ -2502,7 +2501,7 @@ impl Config {
                 Ok(Block::Channel(id))
             }
             (Block::Top, ["intent", name, rest @ .., "{"]) => {
-                let name = crate::command::text_of(src, &[name]);
+                let name = crate::lex::text_of(src, &[name]);
                 let name = name.as_str();
                 if name.is_empty()
                     || name.chars().count() > 128
@@ -2519,19 +2518,18 @@ impl Config {
                     intent: name.to_owned(),
                     contexts: rest
                         .iter()
-                        .map(|kind| kind.trim_matches('"').to_owned())
+                        .map(|kind| crate::lex::unquote(kind).into_owned())
                         .collect(),
                     run: String::new(),
                 });
                 Ok(Block::Intent(self.intents.len() - 1))
             }
             (Block::Intent(at), ["run", command @ ..]) if !command.is_empty() => {
-                let command = command.join(" ");
-                let command = command.trim_matches('"');
+                let command = crate::lex::text_of(src, command);
                 if command.is_empty() {
                     return Err("run needs a command".to_owned());
                 }
-                command.clone_into(&mut self.intents[at].run);
+                self.intents[at].run = command;
                 Ok(Block::Intent(at))
             }
             (Block::Intent(at), ["}"]) => {
@@ -2550,12 +2548,13 @@ impl Config {
                 Ok(Block::Pane(component))
             }
             (Block::Pane(component), ["command", name, command @ ..]) if !command.is_empty() => {
-                let command: Command = crate::command::span(src, command)
+                let command: Command = crate::lex::span(src, command)
                     .parse()
                     .map_err(|err| format!("{err}"))?;
+                let name = crate::lex::text_of(src, &[name]);
                 let commands = self.pane_commands.entry(component.clone()).or_default();
-                commands.retain(|(known, _)| known != name);
-                commands.push(((*name).to_owned(), command));
+                commands.retain(|(known, _)| *known != name);
+                commands.push((name, command));
                 Ok(Block::Pane(component))
             }
             (Block::Timer, line) => self.timer.line(src, line).map(|()| Block::Timer),
@@ -2585,26 +2584,16 @@ impl Config {
                 };
                 Ok(Block::Bar)
             }
-            // i3's monitor for a workspace: a terminal has one screen, so
-            // the line reads and does nothing (never the workspace's name).
-            (Block::Top, ["workspace", n, "output", _, ..])
-                if crate::command::number_of_workspace(crate::command::unquoted(n)).is_some() =>
-            {
-                self.ignore(
-                    "workspace output is read and not used: a terminal has one screen".to_owned(),
-                );
-                Ok(Block::Top)
-            }
             (Block::Top, ["workspace", n, name @ ..]) if !name.is_empty() => {
-                let n = crate::command::number_of_workspace(crate::command::unquoted(n))
-                    .ok_or_else(|| {
+                let n = crate::command::number_of_workspace(crate::lex::unquoted(n)).ok_or_else(
+                    || {
                         format!(
                             "a workspace is numbered 1 to {}",
                             crate::tree::Tree::WORKSPACES
                         )
-                    })?;
-                self.workspaces
-                    .insert(n, crate::command::text_of(src, name));
+                    },
+                )?;
+                self.workspaces.insert(n, crate::lex::text_of(src, name));
                 Ok(Block::Top)
             }
             // A setting kept from `:set`, as the host writes it: read
@@ -2615,8 +2604,8 @@ impl Config {
                 if !self.settings().iter().any(|setting| setting.name == *name) {
                     return Err(format!("no setting {name}"));
                 }
-                let line = format!("{name} {}", crate::command::span(src, value));
-                let words = crate::command::words(&line);
+                let line = format!("{name} {}", crate::lex::span(src, value));
+                let words = crate::lex::words(&line);
                 self.line(Block::Top, &line, &words, vars)?;
                 if *name != "os" && self.reading.defer {
                     self.reading.settings.push(line);
@@ -2644,7 +2633,7 @@ impl Config {
                 Ok(Block::Top)
             }
             (Block::Top, ["default_pane", kind]) => {
-                self.default_pane = Some((*kind).to_owned());
+                self.default_pane = Some(crate::lex::text_of(src, &[kind]));
                 Ok(Block::Top)
             }
             // `imux` is the name imux's own configs give the host's editor.
@@ -2660,7 +2649,7 @@ impl Config {
                 // flags are words (`editor code --wait`).
                 self.editor = match command {
                     ["none"] => None,
-                    words => Some(crate::command::span(src, words).into_owned()),
+                    words => Some(crate::lex::span(src, words).into_owned()),
                 };
                 Ok(Block::Top)
             }
@@ -2704,6 +2693,11 @@ impl Config {
                 ],
             ) => {
                 self.focus_wrapping = matches!(*on, "yes" | "on" | "workspace" | "force");
+                Ok(Block::Top)
+            }
+            // i3's older name for `focus_wrapping force`.
+            (Block::Top, ["force_focus_wrapping", on @ ("yes" | "no" | "on" | "off")]) => {
+                self.focus_wrapping = matches!(*on, "yes" | "on");
                 Ok(Block::Top)
             }
             (
@@ -2817,35 +2811,27 @@ impl Config {
             // time is written.
             (Block::Top, ["timeoutlen", parts @ ..]) if !parts.is_empty() => {
                 // A time may be written in parts (`1s 500ms`).
-                let ms = &parts.join(" ");
-                let bare = parts.len() == 1 && !ms.chars().any(char::is_alphabetic);
-                self.timeoutlen = if bare {
-                    ms.parse::<f64>()
-                        .ok()
-                        .filter(|ms| ms.is_finite() && *ms >= 0.0)
-                        .and_then(|ms| duration(&format!("{ms}ms")).ok())
-                        .ok_or_else(|| {
-                            format!("timeoutlen is milliseconds, or a time, not {ms:?}")
-                        })?
-                } else {
-                    duration(ms).map_err(|_| {
+                let ms = crate::lex::span(src, parts);
+                let time = crate::duration::parse_bare(&ms, crate::duration::Unit::Millis)
+                    .map_err(|_| {
                         format!("timeoutlen is milliseconds, or a time (400ms, 1s), not {ms:?}")
-                    })?
-                }
-                .as_millis()
-                .try_into()
-                .unwrap_or(u64::MAX);
+                    })?;
+                // Under [`crate::duration::LONGEST`], whose milliseconds a
+                // u64 holds.
+                self.timeoutlen = time.as_millis().try_into().unwrap_or(u64::MAX);
                 Ok(Block::Top)
             }
             // The keys are the words between the mode and the action, as
             // bindsym's sequence is (`map list.normal Ctrl+d Enter act`),
             // quoted or not.
             (Block::Top, ["map", target, keys @ .., action]) if !keys.is_empty() => {
-                let keys: Vec<&str> = keys
+                let keys: Vec<String> = keys
                     .iter()
-                    .map(|key| crate::command::unquoted(key))
+                    .map(|key| crate::lex::unquote(key).into_owned())
                     .collect();
-                self.map(target, &keys.join(" "), action)?;
+                let target = crate::lex::text_of(src, &[target]);
+                let action = crate::lex::text_of(src, &[action]);
+                self.map(&target, &keys.join(" "), &action)?;
                 Ok(Block::Top)
             }
             (Block::Top, ["map", ..]) => {
@@ -2866,7 +2852,7 @@ impl Config {
                         }
                     })
                     .collect::<Result<Vec<_>, String>>()?;
-                let program = crate::command::unquoted(program).to_owned();
+                let program = crate::lex::text_of(src, &[program]);
                 self.passthrough.retain(|(known, _)| *known != program);
                 self.passthrough.push((program, keys));
                 Ok(Block::Top)
@@ -2882,68 +2868,8 @@ impl Config {
                 self.theme = Some((*name).to_owned());
                 Ok(Block::Top)
             }
-            // i3's font: a terminal draws in its own one.
-            (Block::Top, ["font", _, ..]) => {
-                self.ignore("font is read and not used: a terminal has one font".to_owned());
-                Ok(Block::Top)
-            }
-            // i3's lines with no use here: read, so an i3 config loads,
-            // and listed. A config handed to a library starts no program.
-            (Block::Top, [word @ ("exec" | "exec_always"), _, ..]) => {
-                self.ignore(format!("{word} runs nothing from a config"));
-                Ok(Block::Top)
-            }
-            (Block::Top, [word @ ("for_window" | "assign"), _, ..]) => {
-                self.ignore(format!("{word} is read and not used"));
-                Ok(Block::Top)
-            }
-            (Block::Top, [word, _, ..]) if i3_unused(word).is_some() => {
-                let why = i3_unused(word).unwrap_or_default();
-                self.ignore(format!("{word} is read and not used: {why}"));
-                Ok(Block::Top)
-            }
-            (
-                Block::Bar,
-                [
-                    word @ ("status_command"
-                    | "i3bar_command"
-                    | "tray_output"
-                    | "tray_padding"
-                    | "separator_symbol"
-                    | "workspace_buttons"
-                    | "workspace_min_width"
-                    | "strip_workspace_numbers"
-                    | "strip_workspace_name"
-                    | "binding_mode_indicator"
-                    | "hidden_state"
-                    | "modifier"
-                    | "mode"
-                    | "id"
-                    | "output"
-                    | "font"
-                    | "padding"),
-                    _,
-                    ..,
-                ],
-            ) => {
-                self.ignore(format!(
-                    "{word} is i3bar's and not used: the app sets the bar's text"
-                ));
-                Ok(Block::Bar)
-            }
-            (block @ (Block::Top | Block::Mode(_)), ["bindcode", _, ..]) => {
-                self.ignore(
-                    "bindcode is read and not used: a terminal sends no key codes".to_owned(),
-                );
-                Ok(block)
-            }
             (Block::Top, [role, colour, more @ ..]) if role.starts_with("client.") => {
-                let Some(role) = client_role(role, more.len())? else {
-                    self.ignore(format!(
-                        "{role} is read and not used: a pane has no part it colours"
-                    ));
-                    return Ok(Block::Top);
-                };
+                let role = client_role(role, more.len())?;
                 for colour in more {
                     colour_of(colour)?;
                 }
@@ -2989,40 +2915,33 @@ impl Config {
     }
 
     fn bind(&mut self, mode: &str, chord: &str, src: &str, command: &[&str]) -> Result<(), String> {
-        // i3's `--release`: a terminal sends no key's release, so it binds
-        // the press. `--whole-window`, `--border` and `--exclude-titlebar`
-        // say where a mouse button is pressed: a key has no where.
-        let (mut chord, mut command) = (chord, command);
-        while let (
-            "--release" | "--whole-window" | "--border" | "--exclude-titlebar",
-            [next, rest @ ..],
-        ) = (chord, command)
-        {
-            (chord, command) = (*next, rest);
-        }
-        // A key no terminal sends, or a command of i3's with nothing like
-        // it here: the line is read, listed, and binds nothing.
-        let key = chord.rsplit('+').next().unwrap_or(chord);
-        if key.starts_with("XF86") {
-            self.ignore(format!(
-                "{key} is read and not used: a terminal sends no media keys"
-            ));
-            return Ok(());
-        }
-        if key
-            .strip_prefix("button")
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        {
-            self.ignore(format!(
-                "{key} is read and not used: a mouse button is not bound here"
-            ));
-            return Ok(());
-        }
-        if let Some(why) = i3_command_unused(command) {
-            self.ignore(why);
-            return Ok(());
+        // i3's flags before the key ([`crate::i3::BINDSYM_FLAGS`]).
+        let mut words = vec![chord];
+        words.extend_from_slice(command);
+        let Some((chord, command)) = crate::i3::bindsym(&words) else {
+            return Err("bindsym takes a key and a command".to_owned());
+        };
+        // A key no terminal sends, or a command of i3's i3tui does not
+        // take: the line is read and listed, or refused, and binds nothing.
+        if let Some((what, entry)) = crate::i3::binding(chord, &crate::lex::span(src, command)) {
+            let is_key = crate::i3::KEYS.contains(entry);
+            return match entry.support {
+                crate::i3::Support::Unused(why) if is_key => {
+                    self.ignore(format!("{what} is read and not used: {why}"));
+                    Ok(())
+                }
+                crate::i3::Support::Unused(why) => {
+                    self.ignore(format!("{what} is i3's and not bound: {why}"));
+                    Ok(())
+                }
+                crate::i3::Support::Refused(why) => {
+                    Err(format!("{what} is i3's and not read here: {why}"))
+                }
+                crate::i3::Support::Supported => Ok(()),
+            };
         }
         let chord_word = chord;
+        let key = chord.rsplit('+').next().unwrap_or(chord);
         let chord: Chord = chord.parse().map_err(|err| format!("{err}"))?;
         // A keypad key reaches a terminal as the plain key it types: one
         // another line bound keeps its binding, written before or after.
@@ -3039,7 +2958,7 @@ impl Config {
             ));
             return Ok(());
         }
-        let reads = |part: &[&str]| crate::command::span(src, part).parse::<Command>();
+        let reads = |part: &[&str]| crate::lex::span(src, part).parse::<Command>();
         // A sequence: the keys before the first word that begins a
         // command (`bindsym bracketright e errors next`).
         if reads(command).is_err()
@@ -3122,7 +3041,7 @@ impl Config {
                 sendable(chord)
             })
             .collect::<Result<Vec<_>, String>>()?;
-        let command: Command = crate::command::span(src, command)
+        let command: Command = crate::lex::span(src, command)
             .parse()
             .map_err(|err| format!("{err}"))?;
         self.read_bound(mode, keys.clone(), command == Command::Nop);
@@ -3179,7 +3098,7 @@ impl Config {
                 .is_some_and(|word| word.starts_with('+') && word.len() > 1)
                 || words
                     .get(*at..)
-                    .is_some_and(|rest| crate::command::span(src, rest).parse::<Command>().is_ok())
+                    .is_some_and(|rest| crate::lex::span(src, rest).parse::<Command>().is_ok())
         });
         let (keys, rest) = split
             .map(|at| words.split_at(at))
@@ -3194,7 +3113,7 @@ impl Config {
         let (last, path) = keys
             .split_last()
             .ok_or("leader takes keys, then a command")?;
-        let text = crate::command::span(src, rest).into_owned();
+        let text = crate::lex::span(src, rest).into_owned();
         if text.parse::<Command>() == Ok(Command::Nop) {
             // `nop` takes the key away, as bindsym's does, and a group
             // it leaves empty with it.
@@ -3476,7 +3395,7 @@ fn set_var(vars: &mut BTreeMap<String, String>, src: &str, words: &[&str]) -> bo
         {
             vars.insert(
                 (*name).to_owned(),
-                crate::command::span(src, value).into_owned(),
+                crate::lex::span(src, value).into_owned(),
             );
             true
         }
@@ -3504,13 +3423,15 @@ fn substitute(line: &str, vars: &BTreeMap<String, String>) -> Result<String, Str
     let longest = LONGEST_LINE.max(line.len());
     let mut out = String::new();
     let mut rest = line;
-    if let Some(after) = line
-        .strip_prefix("set")
-        .filter(|after| after.starts_with(char::is_whitespace))
+    let setter = ["set_from_resource", "set"]
+        .into_iter()
+        .find_map(|word| Some((word, line.strip_prefix(word)?)));
+    if let Some((word, after)) = setter.filter(|(_, after)| after.starts_with(char::is_whitespace))
     {
         let after = after.trim_start();
         let (name, tail) = after.split_at(after.find(char::is_whitespace).unwrap_or(after.len()));
-        out.push_str("set ");
+        out.push_str(word);
+        out.push(' ');
         out.push_str(name);
         rest = tail;
     }
@@ -3751,7 +3672,7 @@ fn unlead(keys: &mut BTreeMap<Key, Leader>, path: &[Key]) {
 fn command_line(src: &str, words: &[&str]) -> Option<String> {
     match words {
         ["none"] => None,
-        _ => Some(crate::command::text_of(src, words)),
+        _ => Some(crate::lex::text_of(src, words)),
     }
 }
 
@@ -4859,7 +4780,7 @@ mod tests {
         );
         for (text, timeout) in [("500ms", 500), ("2m", 120_000), ("4", 4000)] {
             assert_eq!(
-                duration(text),
+                crate::duration::parse(text),
                 Ok(std::time::Duration::from_millis(timeout))
             );
         }

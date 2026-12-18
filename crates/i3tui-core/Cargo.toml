@@ -21,3 +21,8 @@ slotmap = { workspace = true, features = ["serde"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# Print and parse round trips of names and durations, and lines that
+# must read without panicking, over generated input.
+proptest.workspace = true

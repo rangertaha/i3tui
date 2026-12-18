@@ -12,6 +12,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+pub use crate::lex::{arg, unquoted, word_arg};
+use crate::lex::{arg_unless, chained, quote, span, text_of, unquote, words};
 use crate::ops::{Dimension, LayoutArg};
 use crate::tree::{Direction, Layout};
 
@@ -151,35 +153,16 @@ impl TimerSpan {
 impl fmt::Display for TimerSpan {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let sign = if self.up { '+' } else { '-' };
-        let (h, m, s) = (self.secs / 3600, self.secs / 60 % 60, self.secs % 60);
-        write!(f, "{sign}")?;
-        if h > 0 {
-            write!(f, "{h}h")?;
-        }
-        if m > 0 {
-            write!(f, "{m}m")?;
-        }
-        if s > 0 || self.secs == 0 {
-            write!(f, "{s}s")?;
-        }
-        Ok(())
+        let time = crate::duration::format(std::time::Duration::from_secs(self.secs));
+        write!(f, "{sign}{time}")
     }
 }
 
 /// `1h30m`, `90s`, `1.5h`, `10m`, `10` (minutes): whole seconds, read
 /// as every time a config holds is ([`crate::duration`]), but a number
-/// alone.
+/// alone is minutes.
 fn span_secs(text: &str) -> Option<u64> {
-    if text.is_empty() {
-        return None;
-    }
-    // A number with no unit, whole or not, is minutes.
-    let text = if text.bytes().any(|b| b.is_ascii_alphabetic()) {
-        text.to_owned()
-    } else {
-        format!("{text}m")
-    };
-    crate::duration::parse(&text)
+    crate::duration::parse_bare(text, crate::duration::Unit::Minutes)
         .ok()
         .map(|time| time.as_secs())
 }
@@ -503,7 +486,18 @@ pub struct CommandError(pub String);
 
 impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "no command {:?}", self.0)
+        write!(f, "no command {:?}", self.0)?;
+        // One of i3's commands i3tui does not take: why.
+        let why = parts(&self.0).into_iter().find_map(|part| {
+            match crate::i3::command(&words(part))?.support {
+                crate::i3::Support::Unused(why) | crate::i3::Support::Refused(why) => Some(why),
+                crate::i3::Support::Supported => None,
+            }
+        });
+        match why {
+            Some(why) => write!(f, ": i3's, and {why}"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -532,7 +526,7 @@ fn workspace_number(words: &[&str]) -> Option<u16> {
 /// `10 px or 10 ppt`, a bare number too.
 fn i3_amounts(words: &[&str]) -> bool {
     let amount = |words: &[&str]| match words {
-        [n] | [n, "px" | "ppt"] => n.parse::<u32>().is_ok(),
+        [n] | [n, "px" | "ppt"] => crate::number::whole::<u32>(n).is_some(),
         _ => false,
     };
     match words {
@@ -547,12 +541,7 @@ fn i3_amounts(words: &[&str]) -> bool {
 /// A workspace's number written as digits alone, 1 to
 /// [`Tree::WORKSPACES`]: no sign, nothing past the last workspace.
 pub(crate) fn number_of_workspace(text: &str) -> Option<u16> {
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    text.parse::<u16>()
-        .ok()
-        .filter(|n| (1..=crate::tree::Tree::WORKSPACES).contains(n))
+    crate::number::whole_in(text, 1, crate::tree::Tree::WORKSPACES)
 }
 
 /// Whether a command line starting `line` takes the rest of it as its
@@ -577,143 +566,6 @@ fn takes_rest(line: &str) -> bool {
                 | "describe"
                 | "label"
         )
-}
-
-/// `line` split at spaces, as i3 reads a line: a word in quotes is one,
-/// spaces and all (`mode "my resize"`), its quotes kept.
-pub(crate) fn words(line: &str) -> Vec<&str> {
-    let mut words = Vec::new();
-    let mut rest = line.trim_start();
-    while !rest.is_empty() {
-        let end = if let Some(quoted) = rest.strip_prefix('"') {
-            // To the quote that ends a word: one before a space or the end.
-            quoted
-                .match_indices('"')
-                .map(|(at, _)| at + 2)
-                .find(|&at| rest[at..].is_empty() || rest[at..].starts_with(char::is_whitespace))
-                .unwrap_or_else(|| rest.find(char::is_whitespace).unwrap_or(rest.len()))
-        } else {
-            rest.find(char::is_whitespace).unwrap_or(rest.len())
-        };
-        words.push(&rest[..end]);
-        rest = rest[end..].trim_start();
-    }
-    words
-}
-
-/// The text of `src` that `part` spans, as written, spaces and quotes
-/// kept: `part` words of `src` as [`words`] cut it (`exec printf 'a  b'`
-/// keeps its two spaces). The words joined by one space when they are
-/// not of `src`.
-pub(crate) fn span<'a>(src: &'a str, part: &[&str]) -> std::borrow::Cow<'a, str> {
-    let (Some(first), Some(last)) = (part.first(), part.last()) else {
-        return std::borrow::Cow::Borrowed("");
-    };
-    let base = src.as_ptr().addr();
-    let start = first.as_ptr().addr().wrapping_sub(base);
-    let end = last
-        .as_ptr()
-        .addr()
-        .wrapping_sub(base)
-        .wrapping_add(last.len());
-    match src.get(start..end) {
-        Some(text) if start <= end => std::borrow::Cow::Borrowed(text),
-        _ => std::borrow::Cow::Owned(part.join(" ")),
-    }
-}
-
-/// The text words `part` of `src` give as one argument (a name, a
-/// timer's text): as written ([`span`]), trimmed, one pair of quotes
-/// around the whole of it taken off, and inside them `\"` read as `"`
-/// and `\\` as `\` (i3's escapes; any other `\` is kept). The one
-/// reader of a text argument, the command line's and the config's alike.
-pub(crate) fn text_of(src: &str, part: &[&str]) -> String {
-    let text = span(src, part);
-    let text = text.trim();
-    let inner = unquoted(text);
-    if inner.len() == text.len() {
-        return text.to_owned();
-    }
-    let (mut out, mut chars) = (String::with_capacity(inner.len()), inner.chars().peekable());
-    while let Some(c) = chars.next() {
-        if c == '\\'
-            && let Some(&next @ ('"' | '\\')) = chars.peek()
-        {
-            out.push(next);
-            chars.next();
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// `text` in quotes, its `\` and `"` escaped, as [`text_of`] reads it back.
-fn quoted_text(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', r"\\").replace('"', r#"\""#))
-}
-
-/// `text` without the one pair of quotes around the whole of it, when it
-/// has them: `"a;b"` is `a;b`, `say "hi"` is itself.
-///
-/// The one rule of a quoted whole, the command line's, the config's and
-/// `exec`'s: a pair of quotes comes off only when no quote inside is
-/// unescaped (`"a; b"`, `"say \\"hi\\""`); `"a" "b"` and `"my "big" one"`
-/// are words quoted each, kept as written.
-#[must_use]
-pub fn unquoted(text: &str) -> &str {
-    let one_whole = |inner: &str| {
-        let mut escaped = false;
-        inner.chars().all(|c| {
-            let ok = c != '"' || escaped;
-            escaped = c == '\\' && !escaped;
-            ok
-        })
-    };
-    text.strip_prefix('"')
-        .and_then(|inner| inner.strip_suffix('"'))
-        .filter(|inner| one_whole(inner))
-        .unwrap_or(text)
-}
-
-/// `text` written as a text argument [`text_of`] reads back as itself:
-/// bare when it reads so, else in quotes (a `;` a chain cuts at, a
-/// space or a quote at an end, nothing at all), its `\` and `"` escaped
-/// inside them. The one writer of what `text_of` reads.
-pub(crate) fn text_arg(text: &str) -> std::borrow::Cow<'_, str> {
-    text_arg_unless(text, |_| false)
-}
-
-/// A text that takes the rest of the line (`notify`'s) as [`text_of`]
-/// reads it back: as [`text_arg`], but a `;` is its own, so bare.
-fn rest_arg(text: &str) -> std::borrow::Cow<'_, str> {
-    if !text.is_empty() && text.trim() == text && unquoted(text) == text {
-        std::borrow::Cow::Borrowed(text)
-    } else {
-        std::borrow::Cow::Owned(quoted_text(text))
-    }
-}
-
-/// A mode's name as a command's argument: as [`text_arg`], quoted too
-/// where it holds a space, as i3 writes it.
-fn mode_arg(name: &str) -> std::borrow::Cow<'_, str> {
-    text_arg_unless(name, |name| name.contains(char::is_whitespace))
-}
-
-/// As [`text_arg`], quoted too where `also` says the bare text would read
-/// otherwise (the timer's: a span, `cancel`).
-fn text_arg_unless(text: &str, also: impl Fn(&str) -> bool) -> std::borrow::Cow<'_, str> {
-    // A `;` the chain cuts at needs quotes, an escaped one (`\;`) none.
-    let bare = !text.is_empty()
-        && chained(text) == [text]
-        && text.trim() == text
-        && unquoted(text) == text
-        && !also(text);
-    if bare {
-        std::borrow::Cow::Borrowed(text)
-    } else {
-        std::borrow::Cow::Owned(quoted_text(text))
-    }
 }
 
 impl FromStr for Command {
@@ -892,7 +744,7 @@ fn pane_own(text: &str) -> Option<Command> {
         .split_once(char::is_whitespace)
         .map_or((rest.trim(), ""), |(what, command)| (what, command.trim()));
     let chord = || what.parse::<crate::keys::Chord>().ok();
-    let command = own_unquoted(command);
+    let command = unquote(command);
     match (word, command.is_empty()) {
         ("bind", false) => Some(Command::PaneBind(chord()?, Box::new(command.parse().ok()?))),
         ("unbind", true) => Some(Command::PaneUnbind(chord()?)),
@@ -902,34 +754,6 @@ fn pane_own(text: &str) -> Option<Command> {
         )),
         _ => None,
     }
-}
-
-/// A bind's or define's command in quotes, as a chain holds one with a
-/// chain of its own (`kill; define x "split h; open"`): its `\` and `"`
-/// escaped, so the chain's cut and [`own_unquoted`] read it back whole.
-fn own_quoted(command: &str) -> String {
-    format!("\"{}\"", command.replace('\\', r"\\").replace('"', r#"\""#))
-}
-
-/// `text` as [`own_quoted`] writes it, its escapes taken off, when it is
-/// one quoted whole; else itself. No command starts with a quote, so
-/// none reads otherwise.
-fn own_unquoted(text: &str) -> std::borrow::Cow<'_, str> {
-    let Some(inner) = text.strip_prefix('"').and_then(|t| t.strip_suffix('"')) else {
-        return std::borrow::Cow::Borrowed(text);
-    };
-    let (mut out, mut chars) = (String::with_capacity(inner.len()), inner.chars());
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => match chars.next() {
-                Some(next) => out.push(next),
-                None => return std::borrow::Cow::Borrowed(text),
-            },
-            '"' => return std::borrow::Cow::Borrowed(text),
-            c => out.push(c),
-        }
-    }
-    std::borrow::Cow::Owned(out)
 }
 
 /// A command line's commands, as a chain reads them: cut at each `;`
@@ -943,77 +767,6 @@ pub fn parts(text: &str) -> Vec<&str> {
         vec![text.trim()]
     } else {
         chained(text)
-    }
-}
-
-/// `text` cut at each `;` outside double quotes ([`DoubleQuotes`]: a
-/// `\` takes the character after it, `\"` no quote, `\;` no cut), each
-/// part trimmed, the empty ones left out. Single quotes keep no `;`, as
-/// in i3: `exec sh -c 'a; b'` is cut; `exec sh -c "a; b"` is not.
-fn chained(text: &str) -> Vec<&str> {
-    let (mut parts, mut from, mut quotes) = (Vec::new(), 0, DoubleQuotes::default());
-    for (at, c) in text.char_indices() {
-        if quotes.read(c) == Quoting::Plain && c == ';' {
-            parts.push(&text[from..at]);
-            from = at + 1;
-        }
-    }
-    parts.push(&text[from..]);
-    parts
-        .into_iter()
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .collect()
-}
-
-/// What a character of a line is to its double quotes ([`DoubleQuotes`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Quoting {
-    /// Outside them, as it is: the one kind a `;` cuts at or a `#`
-    /// starts a comment at.
-    Plain,
-    /// A quote that ends a string.
-    Closes,
-    /// Any other: in a string, a quote opening one, a `\` or the
-    /// character it takes.
-    Held,
-}
-
-/// Double quotes as a line's reading tells them, the one rule the chain's
-/// cut ([`chained`]) and the config's comments
-/// ([`crate::config::uncommented`]) share, as the shell an `exec` line
-/// goes to reads them: a `"` opens a string and the next ends it; a `\`,
-/// in one or outside, takes the character after it as it is (`"a \" b"`
-/// is one string, `\"` opens none).
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct DoubleQuotes {
-    open: bool,
-    escaped: bool,
-}
-
-impl DoubleQuotes {
-    /// What `c`, the line's next character, is.
-    pub(crate) fn read(&mut self, c: char) -> Quoting {
-        if self.escaped {
-            self.escaped = false;
-            return Quoting::Held;
-        }
-        match c {
-            '\\' => {
-                self.escaped = true;
-                Quoting::Held
-            }
-            '"' if self.open => {
-                self.open = false;
-                Quoting::Closes
-            }
-            '"' => {
-                self.open = true;
-                Quoting::Held
-            }
-            _ if self.open => Quoting::Held,
-            _ => Quoting::Plain,
-        }
     }
 }
 
@@ -1062,6 +815,12 @@ fn vim(src: &str, words: &[&str]) -> Option<Command> {
 /// Reads `words`, cut from `src` ([`words`]): a command taking the
 /// rest of the line takes it as written ([`span`]).
 fn parse(src: &str, words: &[&str]) -> Option<Command> {
+    // One of i3's i3tui does not take is none, whatever an arm below
+    // would make of it.
+    if crate::i3::command(words).is_some_and(|entry| entry.support != crate::i3::Support::Supported)
+    {
+        return None;
+    }
     if let Some(command) = vim(src, words) {
         return Some(command);
     }
@@ -1076,7 +835,7 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
     };
     Some(match words {
         ["focus", "child", n] => {
-            Command::Focus(FocusArg::ChildAt(n.parse().ok().filter(|n: &u16| *n > 0)?))
+            Command::Focus(FocusArg::ChildAt(crate::number::whole_in(n, 1, u16::MAX)?))
         }
         ["focus", "pane", which] => Command::Focus(FocusArg::Pane(match *which {
             "next" => true,
@@ -1113,8 +872,12 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         // i3's other ways of writing it: `move window to`, `move to`.
         ["move", "container" | "window", "to", "workspace", n @ ..]
         | ["move", "to", "workspace", n @ ..] => Command::MoveToWorkspace(workspace_number(n)?),
-        ["move", word] => Command::Move(direction(word)?),
+        // i3's amount, for a floating window: the step is i3tui's own.
+        ["move", word, amounts @ ..] if i3_amounts(amounts) => Command::Move(direction(word)?),
         ["workspace", "back_and_forth"] => Command::Workspace(WorkspaceArg::BackAndForth),
+        // A terminal has one screen: its next is the next.
+        ["workspace", "next_on_output"] => Command::Workspace(WorkspaceArg::Next),
+        ["workspace", "prev_on_output"] => Command::Workspace(WorkspaceArg::Prev),
         ["workspace", "predicted"] => Command::Workspace(WorkspaceArg::Predicted),
         ["workspace", n @ ..] => Command::Workspace(WorkspaceArg::Number(workspace_number(n)?)),
         ["rename", "workspace", "to", ..] => Command::RenameWorkspace(rest(3)?),
@@ -1133,7 +896,8 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["layout", "stacked" | "stacking"] => Command::Layout(LayoutArg::Set(Layout::Stacking)),
         ["layout", "cards"] => Command::Layout(LayoutArg::Set(Layout::Cards)),
         ["layout", "carousel"] => Command::Layout(LayoutArg::Set(Layout::Carousel)),
-        ["kill"] => Command::Kill,
+        // i3's window and client: a pane's program is both.
+        ["kill"] | ["kill", "window" | "client"] => Command::Kill,
         ["resize", "even"] => Command::ResizeEven,
         // i3's amounts (`10 px or 10 ppt`) are read and the step is
         // i3tui's own: a terminal's cells are not pixels. i3's `left` and
@@ -1153,7 +917,10 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ),
         ["floating", "toggle"] => Command::FloatingToggle,
         ["floating", "back"] => Command::FloatingBack,
-        ["fullscreen"] | ["fullscreen", "toggle"] => Command::FullscreenToggle,
+        // `global` is across screens, and a terminal has one.
+        ["fullscreen"] | ["fullscreen", "toggle"] | ["fullscreen", "toggle", "global"] => {
+            Command::FullscreenToggle
+        }
         // The rest of the line, as any name: `"x;y"z` keeps its quotes, so
         // it is written back as itself.
         ["mode", "--once", _, ..] => {
@@ -1180,10 +947,7 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
                 None => ScrollBy::Lines(1),
                 Some("half") => ScrollBy::Half,
                 Some("page") => ScrollBy::Page,
-                Some(n) => match n.parse() {
-                    Ok(n) if n > 0 => ScrollBy::Lines(n),
-                    _ => return None,
-                },
+                Some(n) => ScrollBy::Lines(crate::number::whole_in(n, 1, u16::MAX)?),
             };
             Command::Scroll(*way == "down", by)
         }
@@ -1229,7 +993,7 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         },
         ["notices"] => Command::Notices(NoticesArg::List),
         ["notices", "clear"] => Command::Notices(NoticesArg::Clear),
-        ["notices", "go", n] => Command::Notices(NoticesArg::Go(n.parse().ok()?)),
+        ["notices", "go", n] => Command::Notices(NoticesArg::Go(crate::number::whole(n)?)),
         ["watch", "off"] => Command::Watch(None),
         ["watch", pattern @ ..] if !pattern.is_empty() => Command::Watch(Some(as_written(pattern))),
         ["rank", way @ ("more" | "less"), rest @ ..] if matches!(rest, [] | ["session"]) => {
@@ -1258,11 +1022,11 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
                 }
                 _ => (None, rest),
             };
+            // As any name: spaces in its quotes are its own.
             let line = text_of(src, line);
-            let line = line.trim();
             Command::Timer(TimerArg::Start {
                 span,
-                exec: (!line.is_empty()).then(|| line.to_owned()),
+                exec: (!line.is_empty()).then_some(line),
             })
         }
         ["exec", line @ ..] if !line.is_empty() => {
@@ -1271,7 +1035,8 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["pane-cmdline", typed @ ..] => Command::PaneCommandLine(as_written(typed)),
         ["pane", line @ ..] if !line.is_empty() => Command::Pane(as_written(line)),
         ["exit"] => Command::Exit,
-        ["nop"] => Command::Nop,
+        // i3's comment after it: `nop no key here`.
+        ["nop", ..] => Command::Nop,
         _ => return None,
     })
 }
@@ -1323,7 +1088,7 @@ impl fmt::Display for Command {
             Self::Workspace(WorkspaceArg::Next) => f.write_str("workspace next"),
             Self::Workspace(WorkspaceArg::Prev) => f.write_str("workspace prev"),
             Self::Workspace(WorkspaceArg::New) => f.write_str("workspace new"),
-            Self::RenameWorkspace(name) => write!(f, "rename workspace to {}", text_arg(name)),
+            Self::RenameWorkspace(name) => write!(f, "rename workspace to {}", arg(name)),
             Self::Split(layout) => {
                 write!(
                     f,
@@ -1364,11 +1129,12 @@ impl fmt::Display for Command {
             Self::FullscreenToggle => f.write_str("fullscreen toggle"),
             // In quotes where a `;` or a space would cut it from what
             // follows, as every text argument is (one rule, read back).
-            Self::Mode(name) => write!(f, "mode {}", mode_arg(name)),
-            Self::ModeOnce(name) => write!(f, "mode --once {}", mode_arg(name)),
+            // Quoted where it holds a space too, as i3 writes a mode's.
+            Self::Mode(name) => write!(f, "mode {}", word_arg(name)),
+            Self::ModeOnce(name) => write!(f, "mode --once {}", word_arg(name)),
             Self::Pass => f.write_str("pass"),
             Self::Open(None) => f.write_str("open"),
-            Self::Open(Some(component)) => write!(f, "open {}", text_arg(component)),
+            Self::Open(Some(component)) => write!(f, "open {}", arg(component)),
             Self::Collapse => f.write_str("collapse"),
             Self::Expand => f.write_str("expand"),
             Self::FoldToggle => f.write_str("fold toggle"),
@@ -1390,11 +1156,11 @@ impl fmt::Display for Command {
             }
             Self::Restore => f.write_str("restore"),
             Self::Label(None) => f.write_str("label"),
-            Self::Label(Some(text)) => write!(f, "label {}", text_arg(text)),
+            Self::Label(Some(text)) => write!(f, "label {}", arg(text)),
             Self::Describe(None) => f.write_str("describe"),
-            Self::Describe(Some(text)) => write!(f, "describe {}", text_arg(text)),
+            Self::Describe(Some(text)) => write!(f, "describe {}", arg(text)),
             Self::Startup(None) => f.write_str("startup"),
-            Self::Startup(Some(text)) => write!(f, "startup {}", text_arg(text)),
+            Self::Startup(Some(text)) => write!(f, "startup {}", arg(text)),
             Self::Picker(tab) => write!(f, "picker {}", tab.word()),
             Self::Map => f.write_str("map"),
             Self::Explore => f.write_str("explore"),
@@ -1423,7 +1189,15 @@ impl fmt::Display for Command {
             Self::Errors(ErrorsArg::Previous) => f.write_str("errors previous"),
             Self::Errors(ErrorsArg::Clear) => f.write_str("errors clear"),
             Self::Notify { level, text } => {
-                write!(f, "notify {} {}", level.name(), rest_arg(text))
+                // Its text is the rest of the line, `;` and all, but in a
+                // chain ([`Self::Chain`] writes its parts alternate),
+                // where a `;` cuts.
+                let text = if f.alternate() {
+                    arg(text)
+                } else {
+                    crate::lex::rest_arg(text)
+                };
+                write!(f, "notify {} {text}", level.name())
             }
             Self::Notices(NoticesArg::List) => f.write_str("notices"),
             Self::Notices(NoticesArg::Clear) => f.write_str("notices clear"),
@@ -1468,7 +1242,7 @@ impl fmt::Display for Command {
                     let read_otherwise = |text: &str| {
                         text.starts_with(['+', '-']) || matches!(text, "cancel" | "stop")
                     };
-                    write!(f, " {}", text_arg_unless(exec, read_otherwise))?;
+                    write!(f, " {}", arg_unless(exec, read_otherwise))?;
                 }
                 Ok(())
             }
@@ -1496,12 +1270,12 @@ impl fmt::Display for Command {
                     // this chain's cut would take it apart.
                     let text = match command {
                         Self::PaneBind(chord, own) if chained(&own.to_string()).len() > 1 => {
-                            format!("bind {chord} {}", own_quoted(&own.to_string()))
+                            format!("bind {chord} {}", quote(&own.to_string()))
                         }
                         Self::PaneDefine(name, own) if chained(&own.to_string()).len() > 1 => {
-                            format!("define {name} {}", own_quoted(&own.to_string()))
+                            format!("define {name} {}", quote(&own.to_string()))
                         }
-                        command => command.to_string(),
+                        command => format!("{command:#}"),
                     };
                     last_escapes = text.ends_with('\\');
                     f.write_str(&text)?;
@@ -1616,6 +1390,7 @@ mod words_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lex::words;
 
     fn again(command: &Command) -> Command {
         command

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5b7de77033d46b25a9d61b09cf81ea0f3e25d9ac01d73e21762282461c9c9007 # shrinks to chord = Chord { modifier: false, ctrl: false, alt: false, shift: false, key: Char('#') }

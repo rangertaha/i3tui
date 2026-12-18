@@ -21,6 +21,7 @@ re-exports its modules and adds the terminal, the chrome and the
 | [`keymap`](#keymap-a-component-s-modes-and-keys) | a component's modes and keys, and the `Reader` that reads them |
 | [`line`](#line-a-line-being-typed) | `LineEdit`, `Recall` |
 | [`config`](#config-i3-s-grammar) | `Config`: keys, modes, the leader, settings, colours |
+| [`i3`](#i3-each-of-i3-s-lines-as-i3tui-takes-it) | the table of i3's config lines and commands, each supported, unused or refused |
 | [`include`](#include-files-read-in-place) | `include` lines, files read in place |
 | [`duration`](#duration-a-length-of-time) | a length of time as a person writes one |
 | [`model`, `hmm`, `operator`, `usage`](#what-you-do-model-hmm-operator-usage) | what follows what, learned as you work |
@@ -245,27 +246,37 @@ would, for a host to read each part as its own or i3tui's;
 argument in one pair of quotes loses them, `notify "done"` as `label
 "done"`, and inside them `\"` is a quote and `\\` a backslash.
 
+A line is cut into words and a name read from them one way, for a
+command and a config line alike: a word in double quotes is one, and
+in it a `\` takes the character after it. `command::arg(name)` writes a
+name back so it reads as itself on a command line, in a chain and in a
+config file: bare when it can be, else quoted with `\` and `"` escaped.
+It quotes a `;`, a quote, a `\`, a `#` that would start a comment and a
+`'` that would open a string. `command::word_arg(name)` is the same for
+a name that is one word where it is written (`mode NAME {`), so it
+quotes a space too. Every command's `Display` writes its names this way.
+
 | text | does |
 |---|---|
 | `focus left\|right\|up\|down` | the pane that way (with a container focused, the node) |
 | `focus parent`, `focus child` | up a level, down a level |
 | `focus child N` | the focused container's child N (from 1) |
 | `focus sibling next\|prev\|first\|last` | the focused node's sibling (also `focus next sibling`) |
-| `focus next\|prev` | i3's: along the focused node's container |
+| `focus next\|prev` | i3's: along the focused node's container (`focus next sibling` too) |
 | `focus pane next\|prev` | the next tiled pane in tree order, round the end |
 | `focus mode_toggle`, `focus floating`, `focus tiling` | between the tiling and the floating layer |
 | `focus back`, `focus forward` | the jump list, as vim's Ctrl+o and Ctrl+i |
 | `focus predicted` | the pane the model finds likeliest next |
-| `move left\|right\|up\|down` | moves the focused node |
+| `move left\|right\|up\|down` | moves the focused node; i3's amount after it (`20 px`) is read, the step is i3tui's own |
 | `move container to workspace N` | sends it there (`number N` too, the number quoted or not); `move window to` and `move to` too |
 | `workspace N` | 1 to 10 (`number N` too, `number "1"` as i3 writes it; with `number` a name's leading digits, `number "2: www"` is 2) |
-| `workspace back_and_forth\|predicted\|next\|prev\|new` | the one before, the likeliest, round the numbers, the first free |
+| `workspace back_and_forth\|predicted\|next\|prev\|new` | the one before, the likeliest, round the numbers, the first free; i3's `next_on_output` and `prev_on_output` are `next` and `prev` |
 | `rename workspace to NAME` | names the workspace showing |
 | `split h\|v` | `horizontal`, `vertical` too |
 | `layout default\|toggle split\|splith\|splitv\|tabbed …\|stacking\|cards\|carousel` | the focused container's layout |
-| `kill` | closes the focused node |
+| `kill` | closes the focused node (i3's `kill window` and `kill client` too) |
 | `resize grow\|shrink width\|height`, `resize even` | sizes; i3's amounts after it (`10 px or 10 ppt`) are read, the step is i3tui's own; i3's `left\|right` is the width, `up\|down` the height |
-| `floating toggle`, `fullscreen [toggle]` | |
+| `floating toggle`, `fullscreen [toggle]` | `fullscreen toggle global` too |
 | `mode NAME`, `mode --once NAME` | a binding mode; `--once` for one key, then back |
 | `pass` | the next key to the program as typed, a `$mod` key too |
 | `open [COMPONENT]` | a new pane, of the default component when none is named |
@@ -297,7 +308,7 @@ argument in one pair of quotes loses them, `notify "done"` as `label
 | `bind KEY COMMAND`, `unbind KEY`, `define NAME COMMAND` | the focused pane's own keys and commands |
 | `host TEXT`, `exec LINE`, `!LINE` | handed to the host (imux runs `exec` in a pane) |
 | `pane LINE` | runs a line in the focused pane's component |
-| `exit`, `nop` | asks the host to end; nothing (to unbind a key) |
+| `exit`, `nop` | asks the host to end; nothing (to unbind a key), a comment after it allowed |
 
 The command line also takes Neovim's names, read before the rest:
 
@@ -313,6 +324,11 @@ The command line also takes Neovim's names, read before the rest:
 | `term`, `terminal`, `ter` | `open` |
 | `h` | `help` |
 | `ls`, `buffers`, `files` | `host panes` |
+
+An i3 command i3tui does not take (`floating enable`, `layout toggle
+all`, `[class="x"] focus`) is never read as something else: the parser
+looks it up in the [`i3`](#i3-each-of-i3-s-lines-as-i3tui-takes-it)
+table first, and its `CommandError` says why.
 
 `command::WORDS` lists every word an i3tui command starts with, and
 `is_word(word)` tests one: no host, script or extension may name a
@@ -628,30 +644,19 @@ The lines a config reads:
 | `map COMPONENT.MODE KEYS ACTION` | a person's own key for a component's action: `map list.normal J row-down` |
 | `passthrough PROGRAM [$mod+KEY …]` | the `$mod` keys a program has in INPUT, every one when none is named |
 | `keys tmux` | tmux's letters in COMMAND |
-| `workspace N NAME` | names workspace N (i3's `workspace N output NAME` reads and does nothing: a terminal has one screen) |
+| `workspace N NAME` | names workspace N |
 | `theme NAME` | `tron` (the default), `amber`, `mono`, `light` (`THEMES`) |
 | `client.ROLE #rrggbb`, `client.ROLE transparent` | a colour, or the terminal's own (`none`, `default` too) |
-| `client.focused`, `client.unfocused` with i3's five colours | the first, the border, is the role's colour; `client.background` is `ground`; `client.focused_inactive`, `focused_tab_title`, `urgent` and `placeholder` read and do nothing |
-| `font …` | reads and does nothing: a terminal has one font |
-| `exec …`, `exec_always …` | reads and runs nothing: a config handed to a library starts no program |
-| `for_window …`, `assign …`, `bindcode …` | reads and does nothing (a terminal sends no key codes) |
-| `floating_modifier`, `tiling_drag`, `focus_follows_mouse`, `mouse_warping` | read and do nothing: i3's mouse settings |
-| `hide_edge_borders`, `default_border`, `default_floating_border`, `smart_borders`, `gaps`, `smart_gaps` | read and do nothing: a pane's lines are `lines`, `focus_border` and `focus_lines` |
-| `focus_on_window_activation`, `popup_during_fullscreen`, `force_display_urgency_hint` | read and do nothing: no program's window asks for the focus |
-| `include …` | reads and does nothing in a text: a config file's includes are put in as it is read (`include::expand`) |
-| `bindsym --whole-window`, `--border`, `--exclude-titlebar` | bind the key, as `--release` does |
-| `bindsym XF86…`, `bindsym buttonN` | read and bind nothing: a terminal sends no media keys, and mouse buttons are not bound |
-| `bindsym KEY reload`, `restart`, `scratchpad show`, `move scratchpad` | read and bind nothing: i3's commands with nothing like them here |
-| `bar {` `status_command …` `}` | reads and does nothing, as i3bar's other lines: the app sets the bar's text |
+| `client.focused`, `client.unfocused` with i3's five colours | the first, the border, is the role's colour; `client.background` is `ground` |
+| i3's other lines | as the [`i3`](#i3-each-of-i3-s-lines-as-i3tui-takes-it) table says: used, read and listed in `ignored`, or refused |
 | `bar {` `position top\|bottom` `}` | where the bar is |
-| `bar {` `colors {` … `}` `}` | reads and does nothing, its lines too: the theme colours the bar |
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
 | `os nix\|win\|mac {` … `}` | lines for one system, read in their place as if written there; the system is the one the config ends up on (`os`), set outside the blocks |
 | `setting NAME VALUE` | a setting as `:set` hands it to the host to keep: read again after every text and its `os` blocks, so a kept setting wins over a block's; `setting os …` is read in place, as it says which blocks are read |
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
-| `focus_wrapping workspace`, `focus_wrapping force` | i3's: both wrap, a terminal has one screen |
+| `focus_wrapping workspace`, `focus_wrapping force` | i3's: both wrap, a terminal has one screen; `force_focus_wrapping yes` too |
 | `default_orientation horizontal\|vertical\|auto` | how a new workspace opens its panes: side by side, or one below another; `auto` is side by side, a terminal being wider than tall |
 | `workspace_layout default\|stacking\|tabbed` | a new workspace opens its panes in a stack or tabs, as `layout tabbed` on an empty one does |
 
@@ -743,6 +748,33 @@ level is. `host_words` lets a host keep lines of its own: a top-level
 line starting with one of them is put in `host_lines` for the host to
 read (imux's `exec-service` and `service`).
 
+## i3: each of i3's lines, as i3tui takes it
+
+`i3` holds one table of i3's config lines (`DIRECTIVES`, by where they
+are: the top level, a `mode` block, a `bar` block, a bar's `colors`
+block), its commands (`COMMANDS`) and keys no terminal sends (`KEYS`).
+Each `Entry` is a pattern and a `Support`: `Supported`, `Unused(why)`
+(read, listed in `Config::ignored` with why, the rest read) or
+`Refused(why)` (an error, as a line that does not read). The config
+reader looks every line of i3's places up before anything else reads
+it, a `bindsym`'s key and each part of its command too, and the command
+parser looks a command up first, so none is half read.
+
+```rust
+use i3tui_core::i3::{self, Place, Support};
+
+let hits = i3::classify(Place::Top, "bindsym $mod+x floating enable");
+assert!(matches!(i3::support(&hits), Some(Support::Unused(_))));
+```
+
+`classify(place, line)` gives the entries a line hits, `support` what
+that comes to; `directive`, `command` and `key` look one up. A pattern's
+words are matched in turn: `a|b` one of those, `*` any word, `client.*`
+a word starting so, `<n>` a workspace's number, `...` the rest. A test
+reads i3's stock config and the lines of its user's guide against the
+table: every line is in it, each reads as it says, and every entry is
+some line.
+
 ## include: files read in place
 
 `include` is i3's: a line that reads other files in its place. A
@@ -777,11 +809,18 @@ pattern an `include` line names.
 ## duration: a length of time
 
 `duration::parse(text)` reads a length of time the one way every part
-of imux takes one (a config, a plan's timeout, an agent's budget): a
-number, whole or not, then `ms`, `s`, `m`, `h` or `d`, seconds when
-there is none, or several such added (`1h30m`, `1h 30m`). In a sum every term
-names its unit. `duration::FORMS` is the forms, for an error to name:
-`90s, 500ms, 10m, 1.5h, 1h30m, 7d or seconds`.
+of imux takes one (a config, a mode's timeout, `timeoutlen`, a timer, a
+plan's timeout, an agent's budget): a number, whole or not, then `ms`,
+`s`, `m`, `h` or `d`, seconds when there is none, or several such added
+(`1h30m`, `1h 30m`). In a sum every term names its unit.
+`duration::parse_bare(text, unit)` counts a number alone in another
+`Unit` (`timeoutlen 400` is milliseconds, a timer's `-5` minutes).
+`duration::format(time)` writes one back as `parse` reads it (`1h30m`,
+`2m30s500ms`, `1.5ms`). The arithmetic is whole nanoseconds, checked,
+with no floating point, and `LONGEST` (100 years) is the most read, so
+a deadline made from one never overflows. `duration::FORMS` is the
+forms, for an error to name: `90s, 500ms, 10m, 1.5h, 1h30m, 7d or
+seconds`.
 
 ```rust
 use std::time::Duration;
