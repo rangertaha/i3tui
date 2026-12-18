@@ -699,9 +699,11 @@ impl Kernel {
             {
                 // A row the window leaves out, one with no height, is
                 // passed over like a row with nothing to focus.
+                let was = self.tree.scroll_mark(scroller);
                 self.mount_row(scroller, row);
                 self.lay_out(view);
                 let tried = past.entry(scroller).or_default();
+                tried.was = tried.was.or(was);
                 tried.mounts += 1;
                 // The row itself too, in case the window left it out.
                 tried.ranges.push(row..row + 1);
@@ -713,11 +715,39 @@ impl Kernel {
                 (None, Some(next)) => self.set_focus_in(view, Some(next), true, within),
                 (None, None) => {}
             }
+            self.unscroll_searched(view, past);
             // Tab may land where focus is, scrolled out of view since, or
             // have nowhere to go, as in a modal with nothing to focus.
             self.reveal_focus(view);
             return;
         }
+    }
+
+    /// Puts each list Tab scrolled to look through back where it was,
+    /// unless focus is in it now. Only what's around the new focus
+    /// scrolls, the rest stays where the user left it.
+    fn unscroll_searched(&mut self, view: ViewId, past: HashMap<NodeId, crate::scroll::Tried>) {
+        let trail = &self.views[view].focus.trail;
+        let searched: Vec<_> = past
+            .into_iter()
+            .filter(|(id, _)| !trail.contains(id))
+            .filter_map(|(id, tried)| Some((id, tried.was?)))
+            .collect();
+        if searched.is_empty() {
+            return;
+        }
+        for (id, mark) in searched {
+            // A list inside one put back already may be unmounted now.
+            if self.tree.get(id).is_none() {
+                continue;
+            }
+            self.tree.scroll_reset(id, mark);
+            self.note_kept();
+            self.tree.window(id);
+            self.drop_removed();
+        }
+        self.render();
+        self.lay_out(view);
     }
 
     /// The placement focus went into its shared container by, when the
@@ -727,9 +757,10 @@ impl Kernel {
     fn entered_by(&self, view: ViewId) -> Option<(NodeId, NodeId)> {
         let focus = &self.views[view].focus;
         let node = focus.node?;
-        if self.tree.room_at.contains_key(&node) {
-            return None;
-        }
+        // A control with no room where its shared container counts is a
+        // stop at the placement that gives it room. That placement isn't
+        // one focus went in by, but a container placed around it may be.
+        let room = self.tree.room_at.get(&node);
         let picked = self.tree.placements_kept(self.scope(view));
         let mut entered = None;
         for (at, id) in focus.trail.iter().enumerate() {
@@ -737,6 +768,7 @@ impl Kernel {
                 continue;
             }
             if let Some(mount) = focus.trail.get(at + 1)
+                && room != Some(mount)
                 && picked.get(id).is_some_and(|counted| counted != mount)
             {
                 entered = Some((*id, *mount));
@@ -762,8 +794,16 @@ impl Kernel {
         let top = old.iter().position(|id| *id == outer)?;
         let mut from = focus.node?;
         let mut left = None;
+        // A control with no room where its shared container counts is a
+        // stop of the container around the placement that gives it room,
+        // so the turn starts there.
+        let room = self
+            .tree
+            .room_at
+            .get(&from)
+            .and_then(|room| old.iter().position(|id| id == room));
         for (at, holder) in old[..=top].iter().enumerate() {
-            if !self.tree.is_holder(*holder) {
+            if !self.tree.is_holder(*holder) || room.is_some_and(|room| at < room) {
                 continue;
             }
             if let Some(next) = self.next_in(*holder, from, left, forward) {
@@ -796,9 +836,15 @@ impl Kernel {
         forward: bool,
     ) -> Option<NodeId> {
         let places = self.tab_places(holder);
-        let at = *places.get(&from)?;
+        let left = left.filter(|left| self.tree.placements_kept(holder).get(left) == Some(&from));
+        // Out of `left` where it counts, Tab goes on from `left` itself.
+        // The stops its placement gives room to come before what's in it,
+        // and aren't passed yet going back.
+        let at = match left.and_then(|left| places.get(&left)) {
+            Some(at) => *at,
+            None => *places.get(&from)?,
+        };
         let done = left
-            .filter(|left| self.tree.placements_kept(holder).get(left) == Some(&from))
             .map(|left| self.tree.focusables(left))
             .unwrap_or_default();
         let mut stops = self

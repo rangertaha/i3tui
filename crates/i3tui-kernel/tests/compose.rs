@@ -1410,3 +1410,41 @@ fn check_lets_a_scroll_a_narrow_width_let_go_come_back_at_its_top() {
         panic!("{violation}");
     }
 }
+
+#[test]
+fn tab_stays_at_the_placement_clicked_through_a_button_squeezed_where_it_counts() {
+    // The pair counts in a row one line tall, so its second button gets
+    // room only in the nested container. That container is placed twice,
+    // and focus goes in at the second placement.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let rows = sample(c, "RowsOf").wrap(
+        Fragment::new()
+            .child(sample(c, "Text").sample(0))
+            .child(sample(c, "Shared").sample(611))
+            .child(sample(c, "Text").sample(0))
+            .into(),
+        0,
+    );
+    let nested = sample(c, "Responsive").wrap(sample(c, "Shared").sample(947), 0);
+    let page = Fragment::new().child(rows).child(nested).into();
+    let mut t = compose::app(sample(c, "Fragment").wrap(page, 5), 180, 12);
+    let at = t.rect("root/responsive/Stack/Stack/Mount[1]");
+    t.click(at.x + 1, at.y);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("shared/nested_content#2/Stack/button[0]/Label")
+    );
+    for want in [
+        "shared/pair_content#1/Stack/button[1]/Label",
+        "shared/pair_content#1/Stack/button[0]/Label",
+        "shared/nested_content#2/Stack/button[1]/Label",
+    ] {
+        t.press(KeyCode::Tab);
+        assert_eq!(t.focused().as_deref(), Some(want));
+    }
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}

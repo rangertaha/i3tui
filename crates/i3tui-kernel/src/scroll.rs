@@ -747,6 +747,33 @@ impl Tree {
         self.get(id)?.scroll.as_ref().map(|scroller| scroller.want)
     }
 
+    /// Where scrolling container `id` wants to be and whether it follows
+    /// its end, to put it back with [`Tree::scroll_reset`].
+    pub(crate) fn scroll_mark(&self, id: NodeId) -> Option<ScrollMark> {
+        self.get(id)?
+            .scroll
+            .as_ref()
+            .map(|scroller| (scroller.want, scroller.following))
+    }
+
+    /// Puts scrolling container `id` back to `mark`, as it was before a
+    /// search through its rows moved it. Its window is left to mount.
+    pub(crate) fn scroll_reset(&mut self, id: NodeId, mark: ScrollMark) {
+        let Some(scroller) = self.get_mut(id).and_then(|node| node.scroll.as_mut()) else {
+            return;
+        };
+        let (want, following) = mark;
+        scroller.want = want;
+        scroller.following = following;
+        scroller.restore();
+        // Following, the end is where it is. The window goes by the
+        // offset, so it's put there now, not at the next layout.
+        if following {
+            scroller.offset = scroller.max_offset();
+        }
+        self.touch(id);
+    }
+
     /// Whether the rows on `trail`, a node and what's above it nearest
     /// first, are each in their scroller's viewport, by where the
     /// scrollers are now. A row with no height counts by where it starts.
@@ -1132,7 +1159,13 @@ pub(crate) struct Tried {
     pub(crate) ranges: Vec<Range<u64>>,
     /// Windows mounted.
     pub(crate) mounts: u32,
+    /// Where it was before Tab first scrolled it to look, see
+    /// [`Tree::scroll_mark`].
+    pub(crate) was: Option<ScrollMark>,
 }
+
+/// Where a scrolling container wants to be, and whether it follows its end.
+pub(crate) type ScrollMark = ((u64, u64), bool);
 
 /// The first row of `rows` not in any of `tried` that `focusable` takes,
 /// or the last when not `forward`. With no `focusable` any row will do.

@@ -1890,3 +1890,87 @@ fn a_bottom_list_empty_at_first_shows_its_end_once_rows_come() {
     t.press(KeyCode::Char('a'));
     assert_eq!(last(&t), "row 29");
 }
+
+/// Children one under another, each the same number of rows tall.
+struct Fixed(u16);
+
+impl Layout for Fixed {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let n = u16::try_from(children.len()).unwrap_or(u16::MAX);
+        limits.clamp(Size {
+            width: limits.max.width,
+            height: self.0.saturating_mul(n),
+        })
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let mut y = area.y;
+        for _ in 0..children.len() {
+            out.push(Rect::new(area.x, y, area.width, self.0));
+            y += self.0;
+        }
+    }
+}
+
+fn lines(t: &TestApp) -> Vec<String> {
+    t.screen().lines().map(str::to_owned).collect()
+}
+
+/// Tab from `a` to `b` looks through a list with nothing to focus. The
+/// list isn't around where focus lands, so it stays at its top.
+#[test]
+fn tab_past_a_searched_list_leaves_it_where_it_was() {
+    let page = Stack::new()
+        .child(Element::from(Text::new("a")).key("a").focusable(true))
+        .child(Element::from(VirtualList::new(10_000_000, line)).key("list"))
+        .child(Element::from(Text::new("b")).key("b").focusable(true));
+    let mut t = TestApp::new(Element::from(page).layout(Fixed(4))).size(20, 12);
+    assert_eq!(lines(&t)[4], "row 0");
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#a"));
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#b"));
+    assert_eq!(lines(&t)[4], "row 0", "screen:\n{}", t.screen());
+}
+
+/// Shift+Tab from the first row of a list wraps round to the last row
+/// of another. The first list stays as it was.
+#[test]
+fn back_tab_wrap_leaves_the_other_list_alone() {
+    let row = |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(true) };
+    let page = Stack::new()
+        .child(Element::from(VirtualList::new(10_000_000, row)).key("one"))
+        .child(Element::from(Text::new("mid")).key("mid").focusable(true))
+        .child(Element::from(VirtualList::new(10_000_000, row)).key("two"));
+    let mut t = TestApp::new(Element::from(page).layout(Fixed(4))).size(20, 12);
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/VirtualList#one/Text#0")
+    );
+    let before = lines(&t);
+    t.press(KeyCode::BackTab);
+    assert_eq!(lines(&t)[0], before[0], "screen:\n{}", t.screen());
+}
+
+/// Shift+Tab from the first row of a list wraps round, looks through
+/// the tail of a list with nothing to focus and lands on `mid`. The
+/// list it looked through stays at its top.
+#[test]
+fn back_tab_wrap_past_a_searched_list_leaves_it_alone() {
+    let row = |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(true) };
+    let page = Stack::new()
+        .child(Element::from(VirtualList::new(10_000_000, row)).key("one"))
+        .child(Element::from(Text::new("mid")).key("mid").focusable(true))
+        .child(Element::from(VirtualList::new(10_000_000, line)).key("two"));
+    let mut t = TestApp::new(Element::from(page).layout(Fixed(4))).size(20, 12);
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/VirtualList#one/Text#0")
+    );
+    assert_eq!(lines(&t)[8], "row 0");
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#mid"));
+    assert_eq!(lines(&t)[8], "row 0", "screen:\n{}", t.screen());
+}
