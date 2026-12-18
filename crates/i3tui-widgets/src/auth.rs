@@ -6,8 +6,9 @@
 //! a check the application gives and answers with an [`Attempt`]. After
 //! [`Policy::tries`] wrong ones in a row it locks out for
 //! [`Policy::wait`], twice as long each lockout after (up to
-//! [`Policy::most`]); [`LoginView`] then draws the lockout screen, the
-//! time left counting down, instead of the form.
+//! [`Policy::most`], and back to the first once let in); [`LoginView`]
+//! then draws the lockout screen, the time left counting down, instead
+//! of the form.
 //!
 //! [`Logout`] is a confirm to log out: Log out or Stay, and, if given a
 //! time, a countdown that logs out when it runs out (an idle session,
@@ -209,7 +210,7 @@ impl Login {
         self.failures
     }
 
-    /// The lockouts so far.
+    /// The lockouts since the last let in.
     #[must_use]
     pub const fn lockouts(&self) -> u32 {
         self.lockouts
@@ -308,7 +309,9 @@ impl Login {
         wipe(secret.into_bytes());
         self.forget_secret();
         if right {
+            // Let in, it starts over: the next lockout is the first.
             self.failures = 0;
+            self.lockouts = 0;
             self.message = None;
             return Attempt::Granted(user);
         }
