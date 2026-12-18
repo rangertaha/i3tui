@@ -355,9 +355,12 @@ impl Drawing<'_, '_> {
                 Value::String(text) => text.clone(),
                 other => other.to_string(),
             };
+            // The whole row blanked first: text padded by chars comes up
+            // short where marks combine.
             let width = usize::from(area.width);
             self.buf
-                .set_stringn(area.x, y, format!("{text:width$}"), width, style);
+                .set_stringn(area.x, y, " ".repeat(width), width, style);
+            self.buf.set_stringn(area.x, y, &text, width, style);
             self.drawn.hits.push(Hit {
                 area: Rect::new(area.x, y, area.width, 1),
                 id: id.clone(),
