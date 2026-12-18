@@ -202,7 +202,7 @@ fn every_entry_of_the_table_is_a_line_of_i3_s() {
         );
     }
     // i3tui's own, kept from i3's `workspace` catch-all.
-    let own = ["workspace predicted|new"];
+    let own = ["workspace predicted|new|previous"];
     for entry in i3::COMMANDS.iter().chain(i3::KEYS) {
         assert!(
             own.contains(&entry.pattern) || seen.contains(entry),

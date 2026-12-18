@@ -119,3 +119,18 @@ fn a_quoted_default_pane_is_its_name_and_reads_back() {
         .unwrap_or_else(|err| panic!("{shown}: {err}"));
     assert_eq!(again.default_pane.as_deref(), Some("my pane"));
 }
+
+#[test]
+fn a_workspace_s_name_i3_would_read_as_its_own_line_reads_back() {
+    // `workspace 2 output HDMI` and `workspace 2 gaps inner 4` are i3's
+    // lines, so a name starting so is written in quotes.
+    for name in ["output", "output HDMI", "gaps", "gaps inner 4"] {
+        let line = format!("workspace 2 {}\n", i3tui_core::command::arg(name));
+        let config = read(&line);
+        assert_eq!(
+            config.workspaces.get(&2).map(String::as_str),
+            Some(name),
+            "{line}"
+        );
+    }
+}

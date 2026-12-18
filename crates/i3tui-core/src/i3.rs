@@ -216,7 +216,7 @@ pub const DIRECTIVES: &[(Place, Entry)] = &[
     (
         Place::Bar,
         unused(
-            "status_command|i3bar_command|tray_output|tray_padding|separator_symbol|workspace_buttons|workspace_min_width|strip_workspace_numbers|strip_workspace_name|binding_mode_indicator|hidden_state|modifier|mode|id|output|font|padding|height|verbose|bindsym ...",
+            "status_command|i3bar_command|socket_path|tray_output|tray_padding|separator_symbol|workspace_buttons|workspace_min_width|strip_workspace_numbers|strip_workspace_name|binding_mode_indicator|hidden_state|modifier|mode|id|output|font|padding|height|verbose|bindsym ...",
             I3BAR,
         ),
     ),
@@ -256,19 +256,23 @@ pub const COMMANDS: &[Entry] = &[
     unused("focus output ...", ONE_SCREEN),
     yes("focus left|right|up|down|parent|child|floating|tiling|mode_toggle|next|prev"),
     yes("focus next|prev sibling"),
+    // `move`'s words that say nothing are taken off first ([`plain`]).
     unused("move scratchpad", SCRATCHPAD),
-    unused("move container|window to scratchpad", SCRATCHPAD),
     unused("scratchpad ...", SCRATCHPAD),
-    yes("move container|window to workspace <n>"),
-    yes("move container|window to workspace number <n…> ..."),
-    yes("move to workspace <n>"),
     unused(
-        "move container|window to workspace back_and_forth|next|prev|next_on_output|prev_on_output|current",
+        "move --no-auto-back-and-forth ...",
+        "workspace_auto_back_and_forth says for every workspace key",
+    ),
+    yes("move workspace <n>"),
+    yes("move workspace number <n…> ..."),
+    unused(
+        "move workspace back_and_forth|next|prev|next_on_output|prev_on_output|current",
         "a pane is sent to a workspace by its number: move container to workspace N",
     ),
-    refused("move container|window to workspace ...", NUMBERED),
-    unused("move container|window|workspace to output ...", ONE_SCREEN),
-    unused("move container|window to mark ...", NO_MARKS),
+    unused("move workspace to output ...", ONE_SCREEN),
+    refused("move workspace ...", NUMBERED),
+    unused("move output ...", ONE_SCREEN),
+    unused("move mark ...", NO_MARKS),
     unused(
         "move position|absolute ...",
         "a floating pane is moved with the keys or the mouse, not to a place",
@@ -287,7 +291,7 @@ pub const COMMANDS: &[Entry] = &[
     yes("workspace number <n…> ..."),
     yes("workspace back_and_forth|next|prev|next_on_output|prev_on_output"),
     // i3tui's own.
-    yes("workspace predicted|new"),
+    yes("workspace predicted|new|previous"),
     unused(
         "workspace --no-auto-back-and-forth ...",
         "workspace_auto_back_and_forth says for every workspace key",
@@ -312,6 +316,7 @@ pub const COMMANDS: &[Entry] = &[
     // `global` is across screens, and a terminal has one.
     yes("fullscreen toggle"),
     yes("fullscreen toggle global"),
+    yes("fullscreen global"),
     unused(
         "fullscreen enable|disable ...",
         "fullscreen toggle puts a pane over the screen or back; nothing keeps which to set",
@@ -388,6 +393,19 @@ fn matches(pattern: &str, words: &[&str]) -> bool {
     words.next().is_none()
 }
 
+/// Whether a config line naming something with a name that starts with
+/// `word`, the name written bare, reads as one of i3's lines instead:
+/// `workspace 2 output HDMI` puts a workspace on a monitor, it names
+/// none. Any word a pattern has right after a `*`.
+pub(crate) fn read_after_a_name(word: &str) -> bool {
+    DIRECTIVES.iter().any(|(_, entry)| {
+        let parts: Vec<&str> = entry.pattern.split(' ').collect();
+        parts.windows(2).any(|pair| {
+            pair[0] == "*" && !matches!(pair[1], "*" | "...") && word_matches(pair[1], word)
+        })
+    })
+}
+
 /// The entry config line `words` at `place` is, if it is one of i3's.
 #[must_use]
 pub fn directive(place: Place, words: &[&str]) -> Option<&'static Entry> {
@@ -400,7 +418,34 @@ pub fn directive(place: Place, words: &[&str]) -> Option<&'static Entry> {
 /// The entry command `words` is, if it is one of i3's.
 #[must_use]
 pub fn command(words: &[&str]) -> Option<&'static Entry> {
-    COMMANDS.iter().find(|entry| matches(entry.pattern, words))
+    let words = plain(words);
+    COMMANDS.iter().find(|entry| matches(entry.pattern, &words))
+}
+
+/// `words` with `move`'s words that say nothing taken off: i3 skips
+/// `window`, `container` and `to` after `move`, as many and in any order
+/// (`move window to workspace 3`, `move to workspace 3`, `move workspace
+/// 3`). A `--no-auto-back-and-forth` among them is kept, first. The one
+/// form the table and the command parser match.
+pub(crate) fn plain<'a>(words: &[&'a str]) -> Vec<&'a str> {
+    let ["move", rest @ ..] = words else {
+        return words.to_vec();
+    };
+    let noise = rest
+        .iter()
+        .take_while(|word| {
+            matches!(
+                **word,
+                "window" | "container" | "to" | "--no-auto-back-and-forth"
+            )
+        })
+        .count();
+    let mut out = vec!["move"];
+    if rest[..noise].contains(&"--no-auto-back-and-forth") {
+        out.push("--no-auto-back-and-forth");
+    }
+    out.extend_from_slice(&rest[noise..]);
+    out
 }
 
 /// The entry key `key` is, by the first of its parts that no terminal
@@ -507,6 +552,9 @@ mod tests {
         for text in [
             "workspace predicted",
             "workspace new",
+            "workspace previous",
+            "fullscreen global",
+            "move container left",
             "layout cards",
             "layout tabbed bottom",
             "move container to workspace 3",

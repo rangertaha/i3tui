@@ -142,7 +142,13 @@ pub fn word_arg(text: &str) -> Cow<'_, str> {
 /// As [`arg`], quoted too where `also` says the bare text would read
 /// otherwise where it is written (a timer's line taken for a span).
 pub(crate) fn arg_unless(text: &str, also: impl Fn(&str) -> bool) -> Cow<'_, str> {
-    if reads_bare(text, true) && !also(text) {
+    // A name starting with a word i3 reads after a workspace's name as
+    // its own line (`workspace 2 output HDMI`) would name no workspace.
+    let i3s = text
+        .split_whitespace()
+        .next()
+        .is_some_and(crate::i3::read_after_a_name);
+    if reads_bare(text, true) && !also(text) && !i3s {
         Cow::Borrowed(text)
     } else {
         Cow::Owned(quote(text))

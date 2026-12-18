@@ -122,6 +122,7 @@ smart_borders no_gaps
 bar {
     status_command i3status
     i3bar_command i3bar --transparency
+    socket_path /tmp/i3-ipc.sock
     mode hide
     hidden_state hide
     modifier Mod1
@@ -222,6 +223,9 @@ bindsym Ctrl+Shift+F23 move workspace to output primary
 bindsym Ctrl+Shift+F24 move container to mark target
 bindsym Ctrl+Shift+F25 move window to workspace number "2: www"
 bindsym Alt+Shift+F29 move to workspace 5
+bindsym Alt+Shift+F30 move --no-auto-back-and-forth container to workspace 6
+bindsym Alt+Shift+F31 move window left
+bindsym Alt+Shift+F32 move to output right
 
 # Swapping, sticky
 bindsym Ctrl+Shift+F26 swap container with mark target
@@ -266,6 +270,7 @@ bindsym Ctrl+Alt+F21 fullscreen enable
 bindsym Ctrl+Alt+F22 fullscreen disable
 bindsym Ctrl+Alt+F23 fullscreen toggle global
 bindsym Ctrl+Alt+F24 fullscreen enable global
+bindsym Ctrl+Alt+F25 fullscreen global
 
 # Killing, modes, nop, reload, restart, exit
 bindsym Ctrl+Alt+F25 kill

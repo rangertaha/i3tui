@@ -869,11 +869,14 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
             "forward" => FocusArg::Forward,
             word => FocusArg::Direction(direction(word)?),
         }),
-        // i3's other ways of writing it: `move window to`, `move to`.
-        ["move", "container" | "window", "to", "workspace", n @ ..]
-        | ["move", "to", "workspace", n @ ..] => Command::MoveToWorkspace(workspace_number(n)?),
-        // i3's amount, for a floating window: the step is i3tui's own.
-        ["move", word, amounts @ ..] if i3_amounts(amounts) => Command::Move(direction(word)?),
+        // `move container to workspace`, i3's words that say nothing
+        // taken off as i3 skips them.
+        ["move", ..] => match crate::i3::plain(words).as_slice() {
+            ["move", "workspace", n @ ..] => Command::MoveToWorkspace(workspace_number(n)?),
+            // i3's amount, for a floating window: the step is i3tui's own.
+            ["move", word, amounts @ ..] if i3_amounts(amounts) => Command::Move(direction(word)?),
+            _ => return None,
+        },
         ["workspace", "back_and_forth"] => Command::Workspace(WorkspaceArg::BackAndForth),
         // A terminal has one screen: its next is the next.
         ["workspace", "next_on_output"] => Command::Workspace(WorkspaceArg::Next),
@@ -918,9 +921,9 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["floating", "toggle"] => Command::FloatingToggle,
         ["floating", "back"] => Command::FloatingBack,
         // `global` is across screens, and a terminal has one.
-        ["fullscreen"] | ["fullscreen", "toggle"] | ["fullscreen", "toggle", "global"] => {
-            Command::FullscreenToggle
-        }
+        ["fullscreen"]
+        | ["fullscreen", "toggle" | "global"]
+        | ["fullscreen", "toggle", "global"] => Command::FullscreenToggle,
         // The rest of the line, as any name: `"x;y"z` keeps its quotes, so
         // it is written back as itself.
         ["mode", "--once", _, ..] => {
