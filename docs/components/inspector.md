@@ -239,7 +239,7 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | `za`, `zo`, `zc` | toggle, open, close the node you're on |
 | `zR`, `zM` | open everything, close everything |
 | `y` | copy its value as JSON |
-| `Shift+y` | copy its path |
+| `Shift+y` | copy its path (the root has none, so nothing is copied) |
 | `/`, `n`, `N` | search keys and values; the next and last match |
 | `:` | the command line, this component's commands first |
 
