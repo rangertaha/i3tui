@@ -678,7 +678,17 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             press_enter(r, step, focus)?;
         }
         let paint = Paint::new(r);
-        let unsure = model::focus_trail(r).iter().any(|id| paint.unsure(*id));
+        // Inside a shared container laid out at another placement the
+        // model can't tell what shows, but the placement focus went in
+        // by, the next on the trail, must show.
+        let trail = model::focus_trail(r);
+        let unsure = trail.iter().any(|id| paint.unsure(*id))
+            && trail.iter().enumerate().all(|(at, id)| {
+                !paint.unsure(*id)
+                    || trail
+                        .get(at + 1)
+                        .is_some_and(|mount| paint.shown(*mount).is_some())
+            });
         if paint.shown(focus).is_none() && !unsure {
             return Err(Violation::Focus {
                 step,
@@ -694,7 +704,9 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         if !first_try && let Some(len) = repeated(&keys) {
             let round = stops[stops.len() - len..].to_vec();
             judge(r, step, &round)?;
-            return back_round(r, step, &round, round.len() - 1);
+            back_round(r, step, &round, round.len() - 1)?;
+            // Rows mounted again don't move where the first Tab went.
+            return first_stop(r, step, started, first.as_deref());
         }
     }
     Err(Violation::TabOrder {

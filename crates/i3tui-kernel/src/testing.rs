@@ -22,6 +22,8 @@ pub mod compose;
 #[cfg(feature = "testing")]
 mod invariants;
 mod model;
+#[cfg(test)]
+pub(crate) mod plant;
 
 /// How many frames [`TestApp::settle`] draws before it gives up.
 const SETTLE_ROUNDS: u32 = 100;

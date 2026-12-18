@@ -10,6 +10,8 @@ use crate::element::Element;
 use crate::hooks::{StoreId, with_store};
 use crate::kernel::{Kernel, View, ViewId, Viewport};
 use crate::shared::MAX_NESTING;
+#[cfg(test)]
+use crate::testing::plant::{Fault, planted};
 use crate::tree::{NodeId, NodeKind, Tree};
 
 /// What [`Cx::use_focus`] gives: whether focus is here, and a way to ask
@@ -551,6 +553,8 @@ impl Kernel {
         match (self.top_modal_of(view), scope) {
             (Some(modal), Some(scope)) if self.tree.within(root, scope, modal) => scope,
             (Some(modal), _) => modal,
+            #[cfg(test)]
+            (None, _) if planted(Fault::ScopeLeaks) => view.root,
             (None, scope) => scope.unwrap_or(view.root),
         }
     }
@@ -562,6 +566,8 @@ impl Kernel {
     /// one comes before the next focusable, it's mounted and scrolled to,
     /// and the walk goes on from there, so Tab reaches every row in order.
     pub(crate) fn tab(&mut self, view: ViewId, forward: bool) {
+        #[cfg(test)]
+        let forward = forward || planted(Fault::BackTabForward);
         // The rows each scrolling container mounted this Tab, so rows
         // passed over and unmounted again aren't tried twice. Each round
         // mounts a row not tried before, so it ends.
@@ -653,6 +659,12 @@ impl Kernel {
                 }
             }
             (Some(at), false) => at.checked_sub(1).unwrap_or(last),
+        };
+        #[cfg(test)]
+        let next = if at.is_none() && forward && planted(Fault::FirstTabSkips) {
+            last.min(1)
+        } else {
+            next
         };
         Some(order[next])
     }

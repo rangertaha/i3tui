@@ -8,6 +8,8 @@ use crate::context::type_of;
 use crate::element::{AnyProps, Attrs, Element, ElementKind, Key};
 use crate::instrument::{Level, Why};
 use crate::layout::LayoutRef;
+#[cfg(test)]
+use crate::testing::plant::{Fault, planted};
 use crate::tree::{Node, NodeId, NodeKind, Tree};
 use crate::wrappers::{Boundary, guard};
 
@@ -54,6 +56,11 @@ impl Tree {
                 Some(key) => keyed.get_mut(key).and_then(VecDeque::pop_front),
                 None => unkeyed.next(),
             };
+            #[cfg(test)]
+            let candidate = candidate.filter(|id| {
+                let moved = old.get(children.len()) != Some(id);
+                !(moved && element.key.is_some() && planted(Fault::KeysIgnored))
+            });
             let segment: Rc<str> = segment.into();
             let path: Rc<str> = if element.attrs.transparent {
                 Rc::clone(&parent_path)

@@ -8,6 +8,8 @@ use std::rc::Rc;
 use crate::element::Element;
 use crate::instrument::{Link, SpanKind};
 use crate::kernel::{Kernel, ViewId, Viewport};
+#[cfg(test)]
+use crate::testing::plant::{Fault, planted};
 use crate::tree::{Node, NodeId, Tree};
 use crate::wrappers::guard;
 
@@ -490,6 +492,16 @@ impl Kernel {
         };
         // A shown modal traps the mouse, what's behind it hears nothing.
         let modal = self.top_modal(view);
+        #[cfg(test)]
+        let modal = modal.filter(|_| {
+            let wheel = matches!(mouse.kind, MouseKind::ScrollUp | MouseKind::ScrollDown);
+            let leaks = if wheel {
+                Fault::WheelThroughModal
+            } else {
+                Fault::ClickThroughModal
+            };
+            !planted(leaks)
+        });
         if modal.is_some_and(|modal| !hit.contains(&modal)) {
             return;
         }
