@@ -465,6 +465,14 @@ pub struct Tree {
     /// back to the one shown before. Off, as in i3.
     #[serde(skip)]
     pub auto_back_and_forth: bool,
+    /// i3's `default_orientation vertical`: a workspace made opens its
+    /// panes one below another, not side by side.
+    #[serde(skip)]
+    vertical: bool,
+    /// i3's `workspace_layout`: a workspace made opens its panes in a
+    /// container of this layout (tabs or a stack).
+    #[serde(skip)]
+    workspace_layout: Option<Layout>,
 }
 
 impl Default for Tree {
@@ -493,6 +501,8 @@ impl Tree {
             history: Vec::new(),
             names: BTreeMap::new(),
             auto_back_and_forth: false,
+            vertical: false,
+            workspace_layout: None,
         };
         tree.ensure_workspace(1);
         tree
@@ -605,7 +615,7 @@ impl Tree {
         if let Some(ws) = self.workspaces.get(&n) {
             return ws.root;
         }
-        let root = self.new_container(Layout::SplitH, None);
+        let root = self.new_container(self.orientation(), None);
         let name = self.names.get(&n).cloned().unwrap_or_default();
         self.workspaces.insert(
             n,
@@ -616,10 +626,51 @@ impl Tree {
                 floating: Vec::new(),
                 float_focus: None,
                 scope: None,
-                layout: None,
+                layout: self.workspace_layout,
             },
         );
         root
+    }
+
+    /// The split a workspace made opens its panes along.
+    const fn orientation(&self) -> Layout {
+        if self.vertical {
+            Layout::SplitV
+        } else {
+            Layout::SplitH
+        }
+    }
+
+    /// How a workspace made from now on opens its panes: one below
+    /// another when `vertical` (i3's `default_orientation`), in a
+    /// container of `layout` when given (i3's `workspace_layout`). An
+    /// empty one there now takes them too, when they change.
+    pub fn set_new_workspace_layout(&mut self, vertical: bool, layout: Option<Layout>) {
+        if (vertical, layout) == (self.vertical, self.workspace_layout) {
+            return;
+        }
+        self.vertical = vertical;
+        self.workspace_layout = layout;
+        let orientation = self.orientation();
+        let empty: Vec<(u16, NodeId)> = self
+            .workspaces
+            .iter()
+            .filter(|(_, ws)| {
+                ws.floating.is_empty()
+                    && self
+                        .container(ws.root)
+                        .is_some_and(|root| root.children.is_empty())
+            })
+            .map(|(n, ws)| (*n, ws.root))
+            .collect();
+        for (n, root) in empty {
+            if let Some(con) = self.con_mut(root) {
+                con.layout = orientation;
+            }
+            if let Some(ws) = self.ws_mut(n) {
+                ws.layout = layout;
+            }
+        }
     }
 
     /// The names the config gives workspaces, each named so when it is

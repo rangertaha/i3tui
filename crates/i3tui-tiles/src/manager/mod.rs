@@ -857,7 +857,7 @@ impl<A: App> Manager<A> {
         let theme = Theme::of(&config);
         let statusbars = config.statusbars;
         let mut tree = Tree::new();
-        tree.set_names(&config.workspaces);
+        configure_tree(&mut tree, &config);
         let channels = channels::looks_of(&config);
         let home = config.home.clone();
         let mut manager = Self {
@@ -2104,8 +2104,7 @@ impl<A: App> Manager<A> {
     fn view_reconfigured(&mut self) {
         // A workspace named as the config named it before takes its new
         // name; a name given at runtime is kept.
-        let names = self.config.workspaces.clone();
-        self.tree.set_names(&names);
+        configure_tree(&mut self.tree, &self.config);
         self.hints.clear();
         self.kept.clear();
         let known = self.mode == DEFAULT_MODE
@@ -5615,4 +5614,11 @@ struct Edges {
     right: bool,
     top: bool,
     bottom: bool,
+}
+
+/// `tree` as `config` has a tree: its workspaces named, and how a new
+/// one opens its panes.
+pub(super) fn configure_tree(tree: &mut Tree, config: &Config) {
+    tree.set_names(&config.workspaces);
+    tree.set_new_workspace_layout(config.vertical, config.workspace_layout);
 }

@@ -170,6 +170,7 @@ assert_eq!(tree.tiled(1), [b, a]);
 | `resize(dimension, grow)`, `resize_even()` | `resize grow\|shrink width\|height`, `resize even` |
 | `fullscreen_toggle()` | `fullscreen toggle` |
 | `collapse()`, `expand()`, `fold_toggle()`, `fold_all(fold)` | `collapse`, `expand`, `fold toggle`, `collapse all`, `expand all` |
+| `set_new_workspace_layout(vertical, layout)` | how a workspace made from now on opens its panes (`default_orientation`, `workspace_layout`); an empty one there takes them too |
 | `goto_workspace(n)`, `back_and_forth()` | `workspace N`, `workspace back_and_forth` |
 | `step_workspace(forward)` | `workspace next`, `workspace prev` |
 | `show_workspace(n)` | shows workspace N, made if need be, never back and forth (`auto_back_and_forth` is for `workspace N` naming the one showing) |
@@ -609,6 +610,8 @@ The lines a config reads:
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
 | `focus_wrapping workspace`, `focus_wrapping force` | i3's: both wrap, a terminal has one screen |
+| `default_orientation horizontal\|vertical\|auto` | how a new workspace opens its panes: side by side, or one below another; `auto` is side by side, a terminal being wider than tall |
+| `workspace_layout default\|stacking\|tabbed` | a new workspace opens its panes in a stack or tabs, as `layout tabbed` on an empty one does |
 
 Every line above that reads and does nothing is listed in `ignored`, its line's number and why, so none is
 dropped unsaid. It holds the last text read's, its system's `os` blocks'

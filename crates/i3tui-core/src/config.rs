@@ -641,6 +641,13 @@ pub struct Config {
     /// i3's `focus_wrapping`: a focus key past the workspace's edge goes
     /// round to the far side (`yes`), or stays (`no`, the default).
     pub focus_wrapping: bool,
+    /// i3's `default_orientation vertical`: a new workspace opens its
+    /// panes one below another; `horizontal` and `auto` (the default),
+    /// side by side.
+    pub vertical: bool,
+    /// i3's `workspace_layout tabbed|stacking`: a new workspace opens its
+    /// panes in tabs or a stack; `default`, none.
+    pub workspace_layout: Option<crate::tree::Layout>,
     /// i3's `workspace_auto_back_and_forth`: `workspace N` naming the one
     /// showing goes back to the one shown before (`yes`), or stays (`no`,
     /// the default); `move container to workspace N` sends there too.
@@ -1596,6 +1603,8 @@ impl Config {
             confirm_kill: true,
             focus_wrapping: false,
             workspace_auto_back_and_forth: false,
+            vertical: false,
+            workspace_layout: None,
             min_width: 1,
             min_height: 1,
             pane_min: BTreeMap::new(),
@@ -2393,6 +2402,34 @@ impl Config {
                 ],
             ) => {
                 self.workspace_auto_back_and_forth = matches!(*on, "yes" | "on");
+                Ok(Block::Top)
+            }
+            (Block::Top, ["default_orientation", way]) => {
+                self.vertical = match *way {
+                    "vertical" => true,
+                    // A terminal is wider than it is tall: `auto` is i3's
+                    // choice for a wide screen.
+                    "horizontal" | "auto" => false,
+                    other => {
+                        return Err(format!(
+                            "default_orientation is horizontal, vertical or auto, not {other}"
+                        ));
+                    }
+                };
+                Ok(Block::Top)
+            }
+            (Block::Top, ["workspace_layout", layout]) => {
+                use crate::tree::Layout;
+                self.workspace_layout = match *layout {
+                    "default" => None,
+                    "tabbed" => Some(Layout::TabbedH),
+                    "stacking" | "stacked" => Some(Layout::Stacking),
+                    other => {
+                        return Err(format!(
+                            "workspace_layout is default, stacking or tabbed, not {other}"
+                        ));
+                    }
+                };
                 Ok(Block::Top)
             }
             (Block::Top, [which @ ("min_width" | "min_height"), cells]) => {

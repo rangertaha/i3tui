@@ -36,6 +36,7 @@ mod menu_keys;
 mod modes;
 mod mouse;
 mod moves;
+mod new_workspace_layout;
 mod notices;
 mod operator;
 mod overlay_tops;
