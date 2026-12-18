@@ -30,6 +30,11 @@ pub const MAX_SPANS: usize = 200_000;
 /// How many failures are kept between drains, the oldest dropped first.
 const MAX_FAILURES: usize = 1_000;
 
+/// How many unmounted containers keep their metrics, the oldest dropped
+/// first. List rows come and go as you scroll, so keeping all would grow
+/// without bound.
+pub const MAX_GONE: usize = 512;
+
 /// The clock spans read, given by the host.
 type Clock = Arc<dyn Fn() -> Duration + Send + Sync>;
 
@@ -209,7 +214,8 @@ pub struct MetricsSnapshot {
     /// For the app.
     pub app: AppMetrics,
     /// Per container. Containers in several views share their path and
-    /// add up together. A container that's gone keeps its numbers.
+    /// add up together. The last [`MAX_GONE`] containers that went keep
+    /// their numbers.
     pub containers: BTreeMap<String, ContainerMetrics>,
 }
 
@@ -263,6 +269,48 @@ struct Raw {
 struct Metrics {
     app: AppMetrics,
     containers: HashMap<Rc<str>, ContainerMetrics>,
+    /// Paths of containers that went, by when. One measured again is
+    /// taken out, so it isn't dropped while it's back.
+    gone: HashMap<Rc<str>, u64>,
+    /// The same, oldest first, with entries `gone` no longer has.
+    gone_order: VecDeque<(u64, Rc<str>)>,
+    went: u64,
+}
+
+impl Metrics {
+    /// The metrics of the container at `path`, back if it had gone.
+    fn entry(&mut self, path: &Rc<str>) -> &mut ContainerMetrics {
+        if !self.gone.is_empty() {
+            self.gone.remove(path);
+        }
+        self.containers.entry(Rc::clone(path)).or_default()
+    }
+
+    /// Notes that the container at `path` went. Past [`MAX_GONE`], the
+    /// oldest gone one's metrics go too.
+    fn went(&mut self, path: &Rc<str>) {
+        if !self.containers.contains_key(path) {
+            return;
+        }
+        self.went += 1;
+        self.gone.insert(Rc::clone(path), self.went);
+        self.gone_order.push_back((self.went, Rc::clone(path)));
+        while self.gone.len() > MAX_GONE {
+            let Some((when, path)) = self.gone_order.pop_front() else {
+                break;
+            };
+            if self.gone.get(&path) == Some(&when) {
+                self.gone.remove(&path);
+                self.containers.remove(&path);
+            }
+        }
+        // Entries for paths that came back pile up otherwise.
+        if self.gone_order.len() > 2 * MAX_GONE {
+            let gone = &self.gone;
+            self.gone_order
+                .retain(|(when, path)| gone.get(path) == Some(when));
+        }
+    }
 }
 
 /// What a span links to as its parent.
@@ -445,7 +493,7 @@ impl Instr {
         let len = self.now().saturating_sub(open.start);
         {
             let mut metrics = self.metrics.borrow_mut();
-            let m = metrics.containers.entry(Rc::clone(&open.path)).or_default();
+            let m = metrics.entry(&open.path);
             match open.kind {
                 SpanKind::Render => {
                     m.renders += 1;
@@ -486,7 +534,14 @@ impl Instr {
     /// Runs `f` on the metrics of the container at `path`.
     pub(crate) fn container(&self, path: &Rc<str>, f: impl FnOnce(&mut ContainerMetrics)) {
         let mut metrics = self.metrics.borrow_mut();
-        f(metrics.containers.entry(Rc::clone(path)).or_default());
+        f(metrics.entry(path));
+    }
+
+    /// Notes that the container at `path` was unmounted.
+    pub(crate) fn unmounted(&self, path: &Rc<str>) {
+        if ENABLED {
+            self.metrics.borrow_mut().went(path);
+        }
     }
 
     /// Records a panic caught at `at`, when the level there says so.

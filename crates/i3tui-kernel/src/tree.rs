@@ -535,6 +535,7 @@ impl Tree {
     pub(crate) fn remove(&mut self, id: NodeId) {
         if let Some(node) = self.nodes.remove(id) {
             self.removed.push(id);
+            self.instr.unmounted(&node.path);
             if let Some(level) = node.instrument {
                 self.instr.count_override(level, false);
             }

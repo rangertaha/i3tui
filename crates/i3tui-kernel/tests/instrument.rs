@@ -434,3 +434,68 @@ fn levels_parse_from_their_names() {
     // Unused without the feature, keeps the helpers built either way.
     let _ = (leaf, card, tree);
 }
+
+#[cfg(feature = "instrument")]
+#[test]
+fn metrics_for_list_rows_stay_bounded_as_you_scroll() {
+    let mut kernel = Kernel::new();
+    kernel.instrument(Level::Metrics);
+    let list = i3tui_kernel::VirtualList::new(10_000_000, |i| Text::new(format!("row {i}")).into());
+    let mut t = TestApp::from_kernel(kernel, list.into());
+    for _ in 0..500 {
+        t.press(KeyCode::PageDown);
+    }
+    let kept = t.with(Kernel::drain).metrics.containers.len();
+    // About 120 rows are mounted at a time.
+    assert!(
+        kept < 1_000,
+        "{kept} containers' metrics kept after scrolling"
+    );
+}
+
+#[cfg(feature = "instrument")]
+fn comes_and_goes(cx: &mut Cx, _: &()) -> Element {
+    let shown = cx.use_state(|| true);
+    let list = i3tui_kernel::VirtualList::new(10_000_000, |i| Text::new(format!("row {i}")).into());
+    let mut stack = Stack::new();
+    if shown.get() {
+        stack = stack.child(component(leaf, ()));
+    }
+    Element::from(stack.child(Element::from(list).focusable(true))).on_key(move |key| {
+        if key.code == KeyCode::Char('t') {
+            shown.update(|s| *s = !*s);
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[cfg(feature = "instrument")]
+#[test]
+fn a_container_mounted_again_keeps_its_metrics_however_many_go() {
+    let mut kernel = Kernel::new();
+    kernel.instrument(Level::Metrics);
+    let mut t = TestApp::from_kernel(kernel, component(comes_and_goes, ()));
+    let path = "root/comes_and_goes/Stack/leaf";
+    let renders = |t: &mut TestApp| {
+        t.with(Kernel::drain)
+            .metrics
+            .containers
+            .get(path)
+            .map(|m| m.renders)
+    };
+    assert_eq!(renders(&mut t), Some(1));
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('t'));
+    t.press(KeyCode::Char('t'));
+    assert_eq!(renders(&mut t), Some(2));
+    for _ in 0..500 {
+        t.press(KeyCode::PageDown);
+    }
+    assert_eq!(
+        renders(&mut t),
+        Some(2),
+        "a mounted container's metrics went"
+    );
+}
