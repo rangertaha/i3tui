@@ -117,7 +117,7 @@ Search works like the [File browser](file-browser.md)'s and the [Editor](editor.
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-Built in: `clear`, `reset`, `close`, `restart`, `rename NAME`, `copy`, `paste`, `send TEXT`, `save FILE` (the scrollback to a file) and `split h` or `split v` (another terminal beside it). Your own come from the config, a Rune plugin or a module, the same way as the file browser's:
+Built in: `history`, `clear`, `reset`, `close`, `restart`, `rename NAME`, `copy`, `paste`, `send TEXT`, `save FILE` (the scrollback to a file) and `split h` or `split v` (another terminal beside it). Your own come from the config, a Rune plugin or a module, the same way as the file browser's:
 
 ```
 command build   "cargo build"        # typed into the program, then Enter
@@ -127,6 +127,38 @@ command logs    "tail -f %d/log"     # %d: the folder the program is in
 ```rust
 reg.terminal_command("deploy", |term, args| term.send(format!("make deploy ENV={}\n", args[0])));
 ```
+
+## History
+
+The terminal keeps a history of the commands you run in it, and you can search it. In command mode, `Ctrl+r` or `:history` opens it at the bottom of the pane: newest first, each with how it ended, how long it took and when. Type and it narrows, fuzzy, like the file browser's `/`, with the matched letters in orange.
+
+![terminal history](../img/components/terminal-history.svg)
+
+<!-- svg: terminal-history -->
+```text
+┌─ zsh  ~/projects/i3tui ─────────────────────────────────── COMMAND ──┐
+│ $ cargo test -p i3tui-kernel                                         │
+│    Finished test profile [unoptimized] target(s) in 0.42s            │
+│     Running tests/compose.rs                                         │
+│▌cargo test -p i3tui-kernel             0    0.4 s     2 min ago      │
+│ cargo test --release perf_gate         1     12 s       1 h ago      │
+│ cargo test --doc                       0    3.1 s     yesterday      │
+│ cargo fmt && cargo test                0    8.0 s    2 days ago      │
+│ history  cargo t_                            4 of 212   ⏎ Tab ⎋      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+`Enter` types the command into the program and goes back to terminal mode, without running it, so you can change it first. `Tab` types it and stays, to pick more. The exit code is the one coloured word: `0` in `ok`, anything else in `danger`. In command mode `[` and `]` also jump the cursor to the command before or after in the scrollback, and `o` selects that command's output, so `o` then `y` copies just what one command printed.
+
+The terminal knows where a command starts and ends from shell integration: the prompt marks (OSC 133) that zsh, bash and fish send with a few lines in their rc file. `i3tui shell-init zsh` prints them. Without it, the history is each line you typed before `Enter` at what looks like a prompt, without exit codes or times.
+
+What it never records:
+
+- anything typed while the program has echo turned off, like a password at a `sudo` or `ssh` prompt
+- a line that starts with a space, the way shells' `ignorespace` works
+- anything, with `.history(false)`
+
+History is kept for the app, shared by its terminals, inside the persistence store ([Persistence](../kernel/persistence.md)), and capped by `.history_limit(n)`. `.import_shell_history(true)` starts it from your shell's own history file.
 
 ## Variants
 
@@ -145,6 +177,9 @@ It takes no variant. Its colours are the program's, read through the theme's 16-
 | `.commands(b)` | `bool` | `true` | the `:` command line in command mode |
 | `.clipboard(c)` | `Clipboard` | `WriteOnly` | whether the program may set the clipboard; it can never read it |
 | `.links(b)` | `bool` | `true` | links the program prints can be opened, after you confirm |
+| `.history(b)` | `bool` | `true` | keep a searchable history of the commands run |
+| `.history_limit(n)` | `usize` | `10_000` | commands kept, oldest dropped first |
+| `.import_shell_history(b)` | `bool` | `false` | start from your shell's history file |
 
 ## Responsive
 
@@ -169,6 +204,9 @@ In command mode:
 | `V` | visual mode, by whole lines |
 | `/`, `n`, `N` | search, the next and last match |
 | `:` | a command |
+| `Ctrl+r` | search the history |
+| `[`, `]` | the command before, after, in the scrollback |
+| `o` | select the output of the command the cursor is in |
 | `p` | paste into the program |
 | `i`, `Esc` | back to terminal mode |
 
@@ -185,6 +223,7 @@ The wheel scrolls the scrollback, unless the program asked for the mouse, and th
 | `TerminalTitle` | `title` | the program set its title |
 | `TerminalBell` |  | the program rang the bell |
 | `TerminalExited` | `code` | the program ended |
+| `CommandFinished` | `command`, `code`, `duration`, `cwd` | a command finished, with shell integration |
 | `TerminalLink` | `url` | you opened a link it printed |
 | `ActionDenied` | `action`, `reason` | the program tried something it may not, like reading the clipboard |
 
