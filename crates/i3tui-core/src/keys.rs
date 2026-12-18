@@ -368,15 +368,32 @@ impl Chord {
     /// Whether a terminal can ever send this chord: Shift with a key that
     /// is neither a letter nor a digit arrives as the character it makes
     /// (`Shift+comma` is `<`), and `$mod` with the character over a digit
-    /// arrives as `$mod+Shift+` the digit. Bound as written, either would
-    /// never fire.
+    /// arrives as `$mod+Shift+` the digit. Ctrl+i, Ctrl+m and Ctrl+[ are
+    /// the bytes of Tab, Enter and Esc, and read as those keys
+    /// ([`Self::control_byte`]). Bound as written, any of them would never
+    /// fire.
     #[must_use]
     pub fn can_arrive(&self) -> bool {
         let Key::Char(c) = self.key else { return true };
         let symbol_with_shift = self.shift && !c.is_alphabetic() && !c.is_ascii_digit();
         let digit_symbol_under_mod =
             self.modifier && SHIFTED_DIGITS.iter().any(|(over, _)| *over == c);
-        !(symbol_with_shift || digit_symbol_under_mod)
+        !(symbol_with_shift || digit_symbol_under_mod || self.control_byte().is_some())
+    }
+
+    /// The key a terminal sends for this chord when it is Ctrl alone with
+    /// `i`, `m` or `[`: Tab, Enter or Esc. None for any other chord.
+    #[must_use]
+    pub const fn control_byte(&self) -> Option<Key> {
+        if !self.ctrl || self.alt || self.shift || self.modifier {
+            return None;
+        }
+        match self.key {
+            Key::Char('i') => Some(Key::Tab),
+            Key::Char('m') => Some(Key::Enter),
+            Key::Char('[') => Some(Key::Esc),
+            _ => None,
+        }
     }
 
     /// This chord as typed with `$mod` let go: what under [`Self::under_mod`]

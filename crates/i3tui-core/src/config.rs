@@ -3391,6 +3391,11 @@ fn sendable(chord: Chord) -> Result<Chord, String> {
     let chord = chord.as_sent();
     if chord.can_arrive() {
         Ok(chord)
+    } else if let Some(key) = chord.control_byte() {
+        let key = Chord::plain(key);
+        Err(format!(
+            "no terminal sends {chord}: it arrives as {key}, bind {key}"
+        ))
     } else {
         Err(format!(
             "no terminal sends {chord}: write the character it makes, or Shift with the digit"

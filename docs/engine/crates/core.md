@@ -370,7 +370,8 @@ binds `$mod+:`, `Shift+minus` binds `_`, `Shift+1` binds `!`), except a
 digit with `$mod` or Alt, which arrives as written. `as_sent()` does
 that. If two lines bind the same key this way, the later wins and the
 earlier is listed as doubled. `can_arrive()` says whether a terminal
-can ever send a chord (`Shift+question` never arrives); a config
+can ever send a chord (`Shift+question` never arrives, nor `Ctrl+i`,
+`Ctrl+m` or `Ctrl+bracketleft`, which arrive as Tab, Enter and Esc); a config
 refuses a key that cannot. `typed()` is the character a chord types into a line,
 `erases()` whether it is Backspace either way a terminal sends it.
 `under_mod()` and `as_typed()` turn a chord into and out of the `$mod`
