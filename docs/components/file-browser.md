@@ -276,7 +276,7 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 
 ### Folder
 
-A grid of dark tiles with thin glowing edges, one per entry, each two rows tall: the name, then the size or how many items a folder holds. Files have square corners and a dim teal edge. A folder has two layers, a back sheet half a row above and one column to the right, and the front, both edged in cyan with the top right corner cut at 45 degrees, two cells across and a row down. The selected tile glows brighter. In a terminal the edges are box and diagonal block characters from Unicode's legacy computing set, and the glow is left out; where the font doesn't have the diagonals, the corner is square.
+A grid of dark tiles with thin glowing edges, one per entry, each two rows tall: the name, then the size or how many items a folder holds. Every tile has its top right corner cut at 45 degrees, two cells across and a row down. Files have a dim teal edge. A folder is edged in cyan and has a second layer, a back sheet half a row above and one column to the right, cut the same way. The selected tile glows brighter. In a terminal the edges are box and diagonal block characters from Unicode's legacy computing set, and the glow is left out; where the font doesn't have the diagonals, the corner is square.
 
 ![file browser folder](../img/components/file-browser-folder.svg)
 

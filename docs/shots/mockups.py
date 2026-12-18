@@ -467,9 +467,9 @@ def render(name, title, text):
                 grid[row_i][k].bg = FIELD if row_i in FIELD_HINTS.get(name, []) else BAR
 
     # Tiles, Tron style: a dark tile with a thin glowing edge, its name and
-    # size. A folder has two layers, a back sheet half a row up and one column
-    # right and the front, both with the top right corner cut at 45 degrees,
-    # two cells across and a row down. The selected tile glows brighter.
+    # size, its top right corner cut at 45 degrees, two cells across and a row
+    # down. A folder has a second layer, a back sheet half a row up and one
+    # column right, cut the same way. The selected tile glows brighter.
     shapes = []
     for t in TILE_HINTS.get(name, []):
         r0, c0, r1, c1, sel, tag_row, tag_colour, size_row, folder = t
@@ -485,12 +485,10 @@ def render(name, title, text):
         yt, yb = PAD + (r0 + 1) * CH, PAD + r1 * CH
         edge = GLOW if sel else (TRON if folder else FILE_EDGE)
         fill = FIELD if sel else (FOLDER_FILL if folder else FILE_FILL)
+        cut = lambda x0, x1, y0, y1: [(x0, y0), (x1 - 2 * CW, y0), (x1, y0 + CH), (x1, y1), (x0, y1)]
         if folder:
-            cut = lambda x0, x1, y0, y1: [(x0, y0), (x1 - 2 * CW, y0), (x1, y0 + CH), (x1, y1), (x0, y1)]
             shapes.append((cut(xl + CW, xr + CW, yt - CH / 2, yb - CH), SHEET_FILL, edge, 0.45, sel))
-            shapes.append((cut(xl, xr, yt, yb), fill, edge, 1, sel))
-        else:
-            shapes.append(([(xl, yt), (xr, yt), (xr, yb), (xl, yb)], fill, edge, 1, sel))
+        shapes.append((cut(xl, xr, yt, yb), fill, edge, 1, sel))
 
     # A file's kind swatch: ▮ before a name is a blank cell coloured by
     # what the name is, drawn last so a selection band keeps it.
