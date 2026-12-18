@@ -397,7 +397,16 @@ impl Drawing<'_, '_> {
     }
 
     fn buttons(&mut self, part: &Value, labels: &[Value], area: Rect) {
-        let labels: Vec<&str> = labels.iter().filter_map(Value::as_str).collect();
+        // Each label in its place, one that is no string written out:
+        // `chosen` counts them as the JSON has them.
+        let labels: Vec<String> = labels
+            .iter()
+            .map(|label| match label {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            })
+            .collect();
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         let chosen = part
             .get("chosen")
             .and_then(Value::as_u64)

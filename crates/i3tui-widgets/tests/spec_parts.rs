@@ -27,3 +27,13 @@ fn a_list_with_its_selection_past_its_end_still_shows() {
     };
     assert_eq!(hit.value, json!(1));
 }
+
+#[test]
+fn a_button_s_label_that_is_no_string_keeps_its_place() {
+    let (lines, drawn) = drawn(&json!({"buttons": [1, "OK", "Cancel"], "chosen": 1}));
+    assert!(lines[0].starts_with("[ 1 ] [ OK ] [ Cancel ]"), "{lines:?}");
+    let Some(hit) = drawn.at(Position::new(7, 0)) else {
+        panic!("OK answers a click");
+    };
+    assert_eq!(hit.value, json!("OK"));
+}
