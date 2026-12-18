@@ -48,6 +48,8 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [Order ticket](order-ticket.md): a small, fast order form with a live quote and limits
 - [Treemap](treemap.md): tiles sized by weight and coloured by change
 - [Ticker tape](ticker-tape.md): one scrolling line of prices or headlines
+- [Diff viewer](diff.md): two texts, files or a git diff, unified or side by side
+- [Graph view](graph.md): nodes and edges as a DAG or a free layout, with states
 - [Log view](log-view.md): log lines with levels, a filter and follow mode
 - [Inspector](inspector.md): any JSON value as a tree
 - [Markdown reader](markdown.md): CommonMark, laid out for the terminal
@@ -98,6 +100,8 @@ ladder
 order-ticket
 treemap
 ticker-tape
+diff
+graph
 log-view
 inspector
 markdown
