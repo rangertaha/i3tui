@@ -63,7 +63,8 @@ pub trait Application {
     /// It ends: the person asked to leave, or a signal did.
     fn exit(&mut self);
 
-    /// What it has to say over the bar's last line, if anything.
+    /// What it has to say on the bar's last line, if anything: shown while
+    /// nothing else is there.
     fn notice(&self) -> Option<&str> {
         None
     }
@@ -487,22 +488,27 @@ fn draw<T: Application>(terminal: &mut ratatui::DefaultTerminal, app: &mut T) ->
     terminal.draw(|frame| {
         app.manager().view(frame);
         if let Some(notice) = app.notice() {
-            let area = frame.area();
-            let line = Rect::new(
-                area.x,
-                area.y + area.height.saturating_sub(1),
-                area.width,
-                1,
-            );
-            let room = usize::from(line.width.saturating_sub(1));
-            if !line.is_empty() {
-                frame
-                    .buffer_mut()
-                    .set_stringn(line.x + 1, line.y, notice, room, Style::default());
-            }
+            put_notice(frame.buffer_mut(), notice);
         }
     })?;
     Ok(())
+}
+
+/// Writes `notice` on the bar's last line of `buf`, when nothing else is
+/// on it: the command line, a question or a message there come first.
+fn put_notice(buf: &mut ratatui::buffer::Buffer, notice: &str) {
+    let area = buf.area;
+    let line = Rect::new(
+        area.x,
+        area.y + area.height.saturating_sub(1),
+        area.width,
+        1,
+    );
+    if line.is_empty() || (line.x..line.right()).any(|x| buf[(x, line.y)].symbol() != " ") {
+        return;
+    }
+    let room = usize::from(line.width.saturating_sub(1));
+    buf.set_stringn(line.x + 1, line.y, notice, room, Style::default());
 }
 
 /// Whether the runner opens `url` in the system's browser: only an http
@@ -644,6 +650,68 @@ fn hand<T: Application>(app: &mut T, read: &event::Event) -> bool {
         app.exit();
     }
     true
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+    use ratatui::backend::TestBackend;
+
+    struct Nothing;
+
+    impl i3tui_tiles::Components for Nothing {
+        fn names(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn default_name(&self) -> String {
+            String::new()
+        }
+
+        fn title(&self, _: &str) -> Option<String> {
+            None
+        }
+
+        fn create(
+            &mut self,
+            _: &str,
+            _: Option<&serde_json::Value>,
+        ) -> Option<Box<dyn i3tui_tiles::Component>> {
+            None
+        }
+    }
+
+    fn last_line(manager: &mut i3tui_tiles::Manager) -> String {
+        let Ok(mut terminal) = ratatui::Terminal::new(TestBackend::new(40, 6));
+        let drawn = terminal.draw(|frame| {
+            manager.view(frame);
+            put_notice(frame.buffer_mut(), "the hint");
+        });
+        assert!(drawn.is_ok());
+        let buf = terminal.backend().buffer();
+        (0..40).map(|x| buf[(x, 5)].symbol()).collect()
+    }
+
+    #[test]
+    fn the_notice_gives_way_to_the_command_line_and_a_message() {
+        let mut manager =
+            i3tui_tiles::Manager::new(i3tui_tiles::Config::default(), Box::new(Nothing));
+        assert!(last_line(&mut manager).contains("the hint"), "shown idle");
+        let _ = manager.command("cmdline");
+        let line = last_line(&mut manager);
+        assert!(
+            line.starts_with(':') && !line.contains("the hint"),
+            "{line:?}"
+        );
+        let mut manager =
+            i3tui_tiles::Manager::new(i3tui_tiles::Config::default(), Box::new(Nothing));
+        manager.say("saved".to_owned());
+        let line = last_line(&mut manager);
+        assert!(
+            line.contains("saved") && !line.contains("the hint"),
+            "{line:?}"
+        );
+    }
 }
 
 #[cfg(all(test, unix))]
