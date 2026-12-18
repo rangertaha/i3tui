@@ -302,3 +302,9 @@ PAGE_BAND_HINTS['date-picker-with-form-sm'] = []
 PAGE_FIELD_HINTS['date-picker-with-form-sm'] = []
 PAGE_BOX_HINTS['date-picker-with-form-sm'] = [(0, UNFOCUSED), (2, UNFOCUSED), (6, FOCUSED)]
 PAGE_PANEL_HINTS['date-picker-with-form-sm'] = [{'at': (9, 2, 16, 26), 'selected': []}]
+
+# the date and time range selector
+PAGE_HINTS['date-picker-time-range'] = [("@1-21", "chip " + SELECT, 4), ("@1-21", "bold " + GLOW, 4), ("When", "fg " + MUTED, 0), ("Last 24 hours", "bold " + TEXT, 0), ("▾", "fg " + TRON, 0), ("PRESETS", "bold " + GLOW, 1), ("FROM", "fg " + MUTED, 1), ("TO", "fg " + MUTED, 1), ("@27-45", "chip " + FIELD, 1), ("@28-44", "bold " + TEXT, 1), ("@49-67", "chip " + FIELD, 1), ("@50-66", "bold " + TEXT, 1), ("<<", "bold " + TRON, 2), (">>", "bold " + TRON, 2), ("December 2026", "bold " + TEXT, 2), ("Mo  Tu  We  Th  Fr  Sa  Su", "fg " + MUTED, 3), ("@35-39", "chip " + TRON, 6), ("@39-43", "chip " + TRON, 6), ("UTC ▾", "fg " + TRON, 9), (" Cancel ", "chip " + "#1c2b33", 9), ("Cancel", "fg " + TEXT, 9), (" Apply ", "chip " + TRON, 9)]
+PAGE_BAND_HINTS['date-picker-time-range'] = [0]
+PAGE_FIELD_HINTS['date-picker-time-range'] = [0]
+PAGE_PANEL_HINTS['date-picker-time-range'] = [{'at': (1, 0, 10, 72)}]

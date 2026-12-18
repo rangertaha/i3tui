@@ -49,6 +49,42 @@ With `.time(true)`, `Enter` on a day doesn't close the picker. It turns the same
 
 `j` and `k` move the focused column, `h` and `l` switch between the hour and the minute, and the wheel turns whichever column the mouse is over. Minutes go in steps of 5, or `.step(m)`. Typing digits sets it directly, so `1425` is 14:25. `Enter` picks the time and closes. `<<` or `>>` in the bar turns it back to the calendar, and so do `Esc`, `Backspace` and clicking the day.
 
+## Date and time ranges
+
+For a range with times at both ends, the way a dashboard or a trading screen picks what to show, the field says the range in words, like `Last 24 hours`, and opens a panel with three parts: presets on the left, the from and to with their times at the top, and the calendar with the range marked under them.
+
+![date picker time range](../img/components/date-picker-time-range.svg)
+
+<!-- svg: date-picker-time-range -->
+```text
+ When   Last 24 hours                                        ▾          
+ PRESETS               FROM 2026-12-17 09:00   TO 2026-12-18 17:30      
+  Last 15 minutes      <<          December 2026          >>            
+  Last 1 hour           Mo  Tu  We  Th  Fr  Sa  Su                      
+  Last 24 hours              1   2   3   4   5   6                      
+  Last 7 days            7   8   9  10  11  12  13                      
+  Today                 14  15  16  17  18  19  20                      
+  Yesterday             21  22  23  24  25  26  27                      
+  This week             28  29  30  31                                  
+  Custom                UTC ▾              Cancel    Apply              
+```
+
+- **Presets** are relative: `Last 24 hours` moves with the clock, so a view left open keeps showing the last day. Pick one and the from, the to and the calendar follow. `Custom` is any range you set yourself, and it stays where you set it.
+- **From and to** each take a date and a time. Type into them, `2026-12-17 09:00`, or words, `yesterday 9:00`, `now-24h`, `monday`; click a day in the calendar for the from, another for the to; or `Tab` to a time and turn it with `j` and `k`, as in the time face.
+- **The time zone** at the bottom left, `UTC ▾`, says how the times are read and shown. Changing it changes the times you see, not the range.
+- **Apply** sets the range and closes; **Cancel** or `Esc` keeps the one you had. Nothing changes until you apply, so a range half set never reaches your data.
+
+```rust
+DatePicker::range_time(Range::last(Duration::from_secs(24 * 3600)))
+    .label("When")
+    .presets([Preset::last_minutes(15), Preset::last_hours(1), Preset::last_hours(24),
+              Preset::last_days(7), Preset::today(), Preset::yesterday(), Preset::this_week()])
+    .zone(Zone::Utc)
+    .on::<RangeChanged>(move |r| { from.set(r.from); to.set(r.to); Handled::No })
+```
+
+`RangeChanged` carries `from`, `to`, the preset if there is one, and whether it's relative. A relative range sends a new `RangeChanged` as it moves, at most once a minute, or `.follow_every(d)`, and only when something listens.
+
 ## Variants
 
 Today is underlined and the chosen day is a block of the variant's colour (default `Primary`, Tron cyan).
@@ -120,6 +156,9 @@ The month and year sit in a shaded bar at the top, with `<<` at its left and `>>
 | `.step(m)` | `u8` | `5` | minutes between times |
 | `.min(d)` / `.max(d)` | `Date` | none | days outside are muted and skipped |
 | `DatePicker::range(from, to)` | `(Date, Date)` |  | a first and last day, in the same widget |
+| `DatePicker::range_time(r)` | `Range` |  | a range with times at both ends, with presets |
+| `.presets(p)` | `impl IntoIterator<Item = Preset>` | the common ones | the quick picks, relative or fixed |
+| `.zone(z)` | `Zone` | local | the time zone times are read and shown in |
 
 ## Responsive
 
