@@ -695,3 +695,28 @@ fn hunt_table_cell_that_fits_keeps_its_combining_mark() {
     let line = row_text(&buf, 1);
     assert!(line.contains("Cafe\u{301}"), "drawn {line:?}");
 }
+
+/// Ctrl+u (half a page up) from row 3 of a long table leaves the rows
+/// for the headings, where row 0 is half a page up, clamped.
+#[test]
+fn hunt_table_half_page_up_from_near_the_top_lands_on_the_first_row() {
+    let rows: Vec<_> = (0..50)
+        .map(|n| json!({"key": n.to_string(), "a": n}))
+        .collect();
+    let mut table = table_with(&json!(rows));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 30, 22));
+    table.render(buf.area, &mut buf);
+    for _ in 0..4 {
+        table.key(Chord::plain(i3tui_tiles::Key::Char('j')));
+    }
+    assert_eq!(table.cursor().row, Some(3));
+    let Ok(up) = "ctrl+u".parse::<Chord>() else {
+        panic!("ctrl+u reads");
+    };
+    table.key(up);
+    assert_eq!(
+        table.cursor().row,
+        Some(0),
+        "half a page up, held at the top"
+    );
+}
