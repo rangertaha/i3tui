@@ -26,7 +26,7 @@ Row::new()
         Button::new("Delete")
             .variant(Variant::Danger)
             .on_press(ask)
-            .tooltip(Tooltip::new("Move 3 files to the trash").hint("Press u to undo it").key("Del")),
+            .tooltip(Tooltip::new("Move 3 files to the trash").hint("Press u to undo it").shortcut("Del")),
     )
 ```
 
@@ -130,7 +130,7 @@ A popover takes a variant for its edge, like a [Modal](modal.md): `Warning` and 
 | `Tooltip::new(text)` | `impl Into<String>` |  | the first line |
 | `.hint(s)` | `impl Into<String>` | none | a second, muted line |
 | `.title(s)` | `impl Into<String>` | none | a bold title above the text |
-| `.key(s)` | `&str` | none | a key at the right, like `Del` |
+| `.shortcut(s)` | `&str` | none | a key at the right, like `Del` |
 | `.placement(p)` | `Placement` | `Below` | the side to try first: `Below`, `Above`, `Left`, `Right` |
 | `.delay(d)` | `Duration` | `500 ms` | how long the pointer rests before it shows |
 | `.on_focus(b)` | `bool` | `true` | also show when the target gets the focus from the keyboard |

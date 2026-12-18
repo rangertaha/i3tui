@@ -221,7 +221,7 @@ The views are `Month`, `Week` and `Agenda`, one at a time. `.variant(v)` doesn't
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel days go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the day on pick, on every select, or never |
 | `.context(f)` | `Fn(Date, &[Event]) -> Context` | `fdc3.timeRange` | the context a day goes out as |
-| `.draggable(b)` | `bool` | `false` | can be moved when it floats; moving is `$mod+Shift+hjkl` |
+| `.draggable(b)` | `bool` | `false` | not its own; in a Modal or another floating container, it's the floating container around it that moves |
 | `.expose(name)` | `&str` | none | lets programs outside the app read what's picked and add events through the control socket |
 
 Plus the [common options](../kernel/composition.md#common-options).

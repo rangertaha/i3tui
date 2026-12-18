@@ -213,7 +213,7 @@ The centre floats, so it can be dragged by its title with the left mouse button,
 | `.keep(n)` | `usize` | `500` | how many to keep |
 | `.persist(path)` | `impl AsRef<Path>` | none | keep them across runs in a JSON lines file |
 | `.group(g)` | `Group` | `Source` | `Source`, or `None` for one list by time |
-| `.key(k)` | `Key` | `$mod+n` | opens and closes it |
+| `.toggle_key(k)` | `Key` | `$mod+n` | opens and closes it |
 | `.mute_for(d)` | `Duration` | `1 h` | what the first choice in the mute menu is |
 | `Notifications::badge()` | | | a `Badge` of the unread count, `U:5`, for a bar |
 | `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `$mod+Shift+hjkl` |

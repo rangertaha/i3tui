@@ -23,7 +23,7 @@ A context is what's being talked about: a typed JSON object, like an instrument,
 {"type": "fdc3.instrument", "name": "Apple", "id": {"ticker": "AAPL"}}
 ```
 
-A channel is a group of containers that follow each other. A container joins one user channel, or none, and its border takes the channel's colour. A context broadcast on a channel is told to every other container on it, and one that joins later gets the newest context at once.
+A channel is a group of containers that follow each other. A container joins one user channel, or none, and its title chip takes the channel's colour. A context broadcast on a channel is told to every other container on it, and one that joins later gets the newest context at once.
 
 An intent asks for something to be done with a context, by whoever handles it: `ViewChart`, `ViewNews`, `StartChat`. It goes to one handler, and may come back with a result.
 

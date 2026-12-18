@@ -97,6 +97,7 @@ Left is the default, the one above. The other three edges:
 | `.width(n)` / `.height(n)` | `u16` | `30` / `10` | its size in cells, capped at 90 % of the screen |
 | `.open(b)` | `bool` | `false` | shown or not |
 | `.backdrop(b)` | `bool` | `true` | dims what's under it and closes on a click there |
+| `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `$mod+Shift+hjkl` |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

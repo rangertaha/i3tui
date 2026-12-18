@@ -154,7 +154,7 @@ It takes no variant. Bids and asks use the table's `Buy` and `Sell` tones and yo
 | `.tick(t)` | `Decimal` | the source's | the price step |
 | `.qty(n)` | `u64` | `100` | what a click or a key sends |
 | `.lot(n)` | `u64` | `1` | the step for `+` and `-` |
-| `.follow(f)` | `Follow` | `Last` | keep the last trade in the middle, or `Never` |
+| `.recentre(r)` | `Recentre` | `Last` | keep the last trade in the middle, or `Never` |
 | `.bars(b)` | `Bars` | `Size` | bars sized by each level's size, or by the running total |
 | `.limits(l)` | `Limits` | none | the size and value that ask again, and a hard limit |
 | `.intent(name)` | `&str` | none | raise this FDC3 intent when an order is requested |

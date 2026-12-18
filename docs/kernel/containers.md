@@ -94,8 +94,7 @@ The keyboard can do the same: `$mod+Shift` with `h`, `j`, `k` or `l` moves the i
 
 A few are draggable by default, and `.draggable(false)` turns it off:
 
-- Modal, Toast, Offcanvas and Popover, because they float and you often need to see what's under them ([Floating](../layout/floating.md#moving))
-- the Notification centre, which floats too
+- everything that floats, because you often need to see what's under it ([Floating](../layout/floating.md#moving)): Modal, Toast, Offcanvas, Popover, the Notification centre, the picker, the leader panel, help, settings and your own `Floating` containers
 - Kanban cards, since moving them is what a board is for
 
 A move emits `Dragged { from, to, index }` up the tree and to the bus, and a drop a target refused emits `ActionDenied`, only when something listens. Your app keeps the new order in its state: the kernel shows the move, your state says it's final, so a list your app sorts can still refuse a reorder.

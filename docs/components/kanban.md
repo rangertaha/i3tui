@@ -113,7 +113,7 @@ A column can have a limit, the most cards you want in it at once.
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-A column at its limit says `AT LIMIT` in words on its header, in warning colour. One over it says `OVER LIMIT` in danger colour, and the bar says it too, `DOING  4/3  OVER LIMIT`. By default a card can still be dropped on a full column, and the board just says so. `.limits(Limits::Block)` refuses instead: the card slides back and `ActionDenied` carries `DOING is at its limit`. A limit comes from the code, `Column::limit(n)`, from the config, or at runtime with `:kanban limit doing 3`.
+A column at its limit says `AT LIMIT` in words on its header, in warning colour. One over it says `OVER LIMIT` in danger colour, and the bar says it too, `DOING  4/3  OVER LIMIT`. By default a card can still be dropped on a full column, and the board just says so. `.limits(LimitMode::Block)` refuses instead: the card slides back and `ActionDenied` carries `DOING is at its limit`. A limit comes from the code, `Column::limit(n)`, from the config, or at runtime with `:kanban limit doing 3`.
 
 ## Collapsing
 
@@ -210,7 +210,7 @@ It takes no variant. A card's labels take variants, `Variant::Danger` for `bug`,
 | `Card::done(a, b)` | `usize`, `usize` | none | the count, `a/b` |
 | `Card::context(c)` | `Context` | none | what goes out on the channel when it's picked |
 | `.draggable(b)` | `bool` | `true` | cards move by drag and by `$mod+Shift+hjkl`; off for a board that's only read |
-| `.limits(l)` | `Limits` | `Warn` | `Warn` lets a card in and says so, `Block` refuses it |
+| `.limits(m)` | `LimitMode` | `Warn` | `LimitMode::Warn` lets a card in and says so, `LimitMode::Block` refuses it |
 | `.detail(f)` | `Fn(&Card) -> Element` | the built-in panel | the body of the card's panel |
 | `.source(s)` / `.json_lines(r)` | `Source` / `AsyncRead` | none | cards from a stream |
 | `.events_to(w)` | `impl AsyncWrite` | none | the events as JSON lines |

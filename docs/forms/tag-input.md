@@ -124,7 +124,7 @@ The list can be a fixed set, or a source that answers as you type, `.complete_fr
 | `.placeholder(s)` | `impl Into<String>` | none | shown while there are no chips and no text |
 | `.on_change(f)` | `Fn(Vec<String>)` | none | after any add or remove |
 | `.expose(name)` | `&str` | none | lets programs outside the app read and set the tags through the control socket |
-| `.draggable(b)` | `bool` | `false` | can be moved when it floats |
+| `.draggable(b)` | `bool` | `false` | not its own; in a Modal or another floating container, it's the floating container around it that moves |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

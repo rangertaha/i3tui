@@ -70,6 +70,7 @@ With `NO_COLOR` set, the word stays.
 | `.variant(v)` | `Variant` | `Info` | colour and word |
 | `.timeout(d)` | `Duration` | `4 s` | how long it stays |
 | `.sticky(b)` | `bool` | `false` | stays until dismissed |
+| `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `$mod+Shift+hjkl` |
 | `Toasts::corner(c)` | `Corner` | `BottomRight` | where they stack |
 | `Toasts::max(n)` | `usize` | `4` | older ones fold into `+n more` |
 

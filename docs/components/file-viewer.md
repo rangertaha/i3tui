@@ -159,15 +159,15 @@ A file it can't read shows the error where the text would be, and the border tak
 
 ## Following a file browser
 
-Give it `.follow()` and it listens on the bus for `FileSelected` and `FileOpen`, and shows whatever file was picked last:
+Give it `.follow_bus()` and it listens on the bus for `FileSelected` and `FileOpen`, and shows whatever file was picked last:
 
 ```rust
 Split::h()
     .child(FileBrowser::new("~/projects/i3tui"))
-    .child(FileViewer::new().follow())
+    .child(FileViewer::new().follow_bus())
 ```
 
-`.follow_on::<FileOpen>()` follows only opens, so moving the cursor doesn't change what it shows. Without `.follow()` it shows only the path you give it.
+`.follow_on::<FileOpen>()` follows only opens, so moving the cursor doesn't change what it shows. Without `.follow_bus()` it shows only the path you give it.
 
 ## Openers
 
@@ -197,7 +197,7 @@ It takes no variant.
 | builder method | type | default | does |
 |---|---|---|---|
 | `.path(p)` | `impl AsRef<Path>` | none | the file to show |
-| `.follow()` | | off | show the last `FileSelected` or `FileOpen` on the bus |
+| `.follow_bus()` | | off | show the last `FileSelected` or `FileOpen` on the bus |
 | `.follow_on::<E>()` | | | follow only that event |
 | `.view(kind, v)` | `&str`, `View` | | use this view for a kind, in this viewer only |
 | `.line_numbers(b)` | `bool` | `true` | numbers on text files |
@@ -298,7 +298,7 @@ Below `Md` the bar drops the keys and the size, then shortens the kind to its fi
 
 ## With other components
 
-At `Lg`, beside a [File browser](file-browser.md) with `.follow()`. The browser has focus, and the viewer shows the file under its cursor.
+At `Lg`, beside a [File browser](file-browser.md) with `.follow_bus()`. The browser has focus, and the viewer shows the file under its cursor.
 
 ![file viewer with file browser lg](../img/components/file-viewer-with-file-browser-lg.svg)
 
