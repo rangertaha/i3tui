@@ -138,6 +138,7 @@ impl Document {
         let width = width.max(1);
         let mut rows = Vec::new();
         for (at, line) in self.lines.iter().enumerate() {
+            let line = shown(line);
             let mut row = Line::default();
             let mut used = 0;
             for (text, role) in &line.spans {
@@ -177,6 +178,38 @@ impl Document {
         }
         rows
     }
+}
+
+/// Cells between tab stops.
+const TAB: usize = 8;
+
+/// `line` as drawn: tabs out to the next stop, control characters gone.
+/// A tab is a cell wide to `width()` but draws as nothing, which would
+/// leave stale cells and put search marks off by one.
+fn shown(line: &Line) -> std::borrow::Cow<'_, Line> {
+    if !line
+        .spans
+        .iter()
+        .any(|(text, _)| text.chars().any(char::is_control))
+    {
+        return std::borrow::Cow::Borrowed(line);
+    }
+    let mut out = Line::default();
+    let mut used = 0;
+    for (text, role) in &line.spans {
+        let mut span = String::with_capacity(text.len());
+        for c in text.chars() {
+            if c == '\t' {
+                let pad = TAB - (used + span.width()) % TAB;
+                span.extend(std::iter::repeat_n(' ', pad));
+            } else if !c.is_control() {
+                span.push(c);
+            }
+        }
+        used += span.width();
+        out.push(&span, *role);
+    }
+    std::borrow::Cow::Owned(out)
 }
 
 /// A document read: the top line and a search.
