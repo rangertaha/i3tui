@@ -90,7 +90,7 @@ pub(crate) fn rows<A: App>(manager: &Manager<A>, mode: &str) -> Vec<HelpRow> {
         modes.sort_by_key(|of| of.name != current);
         for of in modes {
             let place = format!("{title} · {}", of.word);
-            for bind in &of.binds {
+            for bind in of.binds.iter().filter(|bind| !bind.unlisted) {
                 let row = HelpRow {
                     place: place.clone(),
                     keys: bind.keys_text(),

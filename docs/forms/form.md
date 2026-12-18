@@ -251,7 +251,7 @@ Beside a Table at `Lg`. Pick a row and its form opens in a Card next to it. The 
 | `Esc` | cancel it |
 | `:` | the command line, this component's commands first |
 
-Inside a field, the field's own keys apply first, and the arrows belong to the field. Every key but the ones above goes to the field, Ctrl and Alt ones too: a line's readline keys (`Ctrl+w`, `Ctrl+u`, `Alt+b`, `Delete`), a password's `Ctrl+r`, `Up` and `Down` between a textarea's lines. `Up` and `Down` a field doesn't take move to the field before or the next. `Esc` closes the innermost open thing, like a Select's list, before it cancels the form. See [Where a key goes](../kernel/events-and-focus.md#where-a-key-goes).
+Inside a field, the field's own keys apply first, and the arrows belong to the field. Every key but the ones above goes to the field, Ctrl and Alt ones too: a line's readline keys (`Ctrl+w`, `Ctrl+u`, `Alt+b`, `Delete`), a password's `Ctrl+r`, `Up` and `Down` between a textarea's lines. Help and the leader's panel list the keys a field here takes, not every Ctrl and Alt letter passed on. `Up` and `Down` a field doesn't take move to the field before or the next. `Esc` closes the innermost open thing, like a Select's list, before it cancels the form. See [Where a key goes](../kernel/events-and-focus.md#where-a-key-goes).
 
 ## Events
 
