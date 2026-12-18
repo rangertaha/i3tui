@@ -281,15 +281,14 @@ pub(crate) fn focus(t: &TestApp) -> Option<NodeId> {
     t.kernel.views[t.view].focus.node
 }
 
-/// The newest modal the kernel has open that's still there.
+/// The modal drawn on top, the last shown in tree order that the kernel
+/// has open, whichever opened last.
 pub(crate) fn top_modal(t: &TestApp) -> Option<NodeId> {
-    t.kernel.views[t.view]
-        .focus
-        .modals
-        .iter()
+    let open = &t.kernel.views[t.view].focus.modals;
+    modals(&t.kernel.tree, view_root(t))
+        .into_iter()
         .rev()
-        .map(|(modal, _)| *modal)
-        .find(|modal| t.kernel.tree.get(*modal).is_some())
+        .find(|shown| open.iter().any(|(modal, _)| modal == shown))
 }
 
 /// The focusables under `from`, `from` too, in tree order: hidden ones,
