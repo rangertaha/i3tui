@@ -222,13 +222,15 @@ impl Ladder {
     }
 
     /// The price the cursor is on: as moved, else the best bid (else the
-    /// best ask, the last price).
+    /// best ask, the last price, the first price drawn).
     #[must_use]
     pub fn cursor_price(&self) -> Option<f64> {
         self.cursor
             .or_else(|| self.bids.first().map(|level| level.0))
             .or_else(|| self.asks.first().map(|level| level.0))
             .or(self.last)
+            // A ladder of only your orders still has prices to move on.
+            .or_else(|| self.prices().first().copied())
     }
 
     /// Takes one message from its source.

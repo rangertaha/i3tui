@@ -39,3 +39,16 @@ fn keys_on_a_level_that_went_do_nothing() {
     ladder.key(Chord::plain(Key::Char('b')));
     assert_eq!(ladder.take_events().len(), 1);
 }
+
+#[test]
+fn a_ladder_of_only_orders_moves_its_cursor() {
+    let mut ladder = Ladder::new(Theme::default());
+    let orders = json!({"orders": [
+        {"price": 100.0, "side": "buy", "qty": 1},
+        {"price": 99.0, "side": "buy", "qty": 1}
+    ]});
+    assert_eq!(ladder.apply(&orders), Ok(()));
+    assert_eq!(ladder.cursor_price(), Some(100.0));
+    ladder.key(Chord::plain(Key::Char('j')));
+    assert_eq!(ladder.cursor_price(), Some(99.0));
+}
