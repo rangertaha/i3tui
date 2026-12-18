@@ -99,6 +99,10 @@ pub(crate) struct Demo {
     manager: Manager,
     hint: String,
     exiting: bool,
+    /// What a pane copied, for the runner to put on the clipboard.
+    copied: Option<String>,
+    /// A link a pane asked for, for the runner to open.
+    browse: Option<String>,
     /// Where its session is kept, when it keeps one.
     session: Option<std::path::PathBuf>,
 }
@@ -113,6 +117,8 @@ impl Demo {
             manager: Manager::new(config, Box::new(registry)),
             hint: hint.to_owned(),
             exiting: false,
+            copied: None,
+            browse: None,
             session: None,
         }
     }
@@ -156,6 +162,8 @@ impl Application for Demo {
         for effect in self.manager.update(event) {
             match effect {
                 Effect::Exit => self.exiting = true,
+                Effect::Copy(text) => self.copied = Some(text),
+                Effect::Browse(url) => self.browse = Some(url),
                 Effect::Host(command) => {
                     let outline = command
                         .strip_prefix("borders")
@@ -184,6 +192,14 @@ impl Application for Demo {
 
     fn notice(&self) -> Option<&str> {
         Some(&self.hint)
+    }
+
+    fn take_clipboard(&mut self) -> Option<String> {
+        self.copied.take()
+    }
+
+    fn take_browse(&mut self) -> Option<String> {
+        self.browse.take()
     }
 
     fn save(&mut self) {
