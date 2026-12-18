@@ -16,6 +16,7 @@ use crate::height_index::HeightIndex;
 use crate::hooks::Slot;
 use crate::kernel::{Kernel, Viewport};
 use crate::layout::{Limits, Size};
+use crate::placing::Order;
 use crate::reconcile::{flatten, name, segments};
 use crate::tree::{NodeId, Shown, Tree};
 use crate::virtual_list::{Edge, ListSpec};
@@ -922,24 +923,27 @@ impl Tree {
     /// or its start when it's longer than the viewport. Rects are from
     /// the last layout, which is where it is until the next one.
     pub(crate) fn reveal(&mut self, trail: &[NodeId]) {
-        let Some(node) = trail.first().and_then(|id| self.get(*id)) else {
+        // In a shared container, where each is at the placement the trail
+        // goes through.
+        let rects = self.rects_along(trail);
+        let Some(first) = rects.first() else {
             return;
         };
         // Where it is from the top left of `child`, and its size.
         let (mut x, mut y) = (0u64, 0u64);
-        let mut width = u64::from(node.rect.width.max(1));
-        let mut height = u64::from(node.rect.height.max(1));
-        for pair in trail.windows(2) {
+        let mut width = u64::from(first.width.max(1));
+        let mut height = u64::from(first.height.max(1));
+        for (at, pair) in trail.windows(2).enumerate() {
             let (child, parent) = (pair[0], pair[1]);
-            let (Some(at), Some(above)) = (self.get(child), self.get(parent)) else {
+            let Some(node) = self.get(child) else {
                 return;
             };
             // A shared container fills the placement it shows in.
-            if at.parent != Some(parent) {
+            if node.parent != Some(parent) {
                 continue;
             }
-            let row = at.row;
-            let (rect, parent_rect) = (at.rect, above.rect);
+            let row = node.row;
+            let (rect, parent_rect) = (rects[at], rects[at + 1]);
             let Some(scroller) = self.node_mut(parent).scroll.as_mut() else {
                 x += u64::from(rect.x.saturating_sub(parent_rect.x));
                 y += u64::from(rect.y.saturating_sub(parent_rect.y));
@@ -1194,79 +1198,27 @@ fn untried(
 /// the same place can be told apart by depth.
 const GAP_STEP: i64 = 1 << 18;
 
-/// The nodes under a Tab scope in walk order, hidden subtrees not
-/// entered, shared containers at the placement they count at.
-#[derive(Default)]
-struct Walk {
-    /// Each node's place in the walk.
-    pre: HashMap<NodeId, i64>,
-    /// The place of the last node under each scrolling container.
-    last: HashMap<NodeId, i64>,
-    /// The scrolling containers, with their depth.
-    scrollers: Vec<(NodeId, i64)>,
-    /// Where each shared container counts, see [`Tree::placements`].
-    picked: HashMap<NodeId, NodeId>,
-}
-
-impl Walk {
-    fn visit(&mut self, tree: &Tree, id: NodeId, depth: i64) {
-        let Some(node) = tree.get(id) else {
-            return;
-        };
-        let at = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4);
-        // A focusable with no room where its shared container counts is
-        // placed at the placement that gives it room.
-        if !tree.room_at.contains_key(&id) {
-            self.pre.insert(id, at);
-        }
-        if node.hidden {
-            return;
-        }
-        // Into a shared container at the placement it counts at, as Tab
-        // order goes.
-        if let crate::tree::NodeKind::Mount(shared) = node.kind {
-            for there in tree.room_by_mount.get(&id).into_iter().flatten() {
-                let at = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4);
-                self.pre.insert(*there, at);
-            }
-            if let Some(holder) = tree.holder(shared)
-                && self.picked.get(&holder).is_none_or(|at| *at == id)
-                && !self.pre.contains_key(&holder)
-            {
-                self.visit(tree, holder, depth + 1);
-            }
-            return;
-        }
-        for child in &node.children {
-            self.visit(tree, *child, depth + 1);
-        }
-        if node.scroll.is_some() {
-            let last = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4) - 1;
-            self.last.insert(id, last);
-            self.scrollers.push((id, depth));
-        }
-    }
-
+impl Order {
     /// The runs of rows that aren't mounted, each with its place in Tab
     /// order: just before the mounted row after it, or after the last
     /// node under its container. Runs at one place go deepest first.
     fn gaps(&self, tree: &Tree) -> Vec<(i64, NodeId, Range<u64>)> {
         let mut gaps = Vec::new();
-        for (scroller, depth) in &self.scrollers {
+        for ((scroller, p), depth) in &self.scrollers {
             let node = tree.node(*scroller);
             let len = node.scroll.as_ref().map_or(0, |s| s.heights.len());
             let mut next = 0;
             for child in &node.children {
                 let row = tree.node(*child).row;
                 if row > next
-                    && let Some(at) = self.pre.get(child)
+                    && let Some(at) = self.pre.get(&(*child, *p))
                 {
                     gaps.push((at * 2 * GAP_STEP, *scroller, next..row));
                 }
                 next = next.max(row + 1);
             }
             if next < len {
-                let last = self.last[scroller];
+                let last = self.last[&(*scroller, *p)];
                 // After everything under it, deeper ones first.
                 let key = (last * 2 + 1) * GAP_STEP + GAP_STEP / 4 - (*depth).min(GAP_STEP / 8);
                 gaps.push((key, *scroller, next..len));
@@ -1430,32 +1382,26 @@ impl Kernel {
         self.drop_removed();
     }
 
-    /// The first row of a scrolling container in `scope` that isn't
-    /// mounted and comes between a Tab's `from` and `to` in Tab order,
-    /// going `forward` or back and wrapping round the scope. With no
+    /// The first row of a scrolling container in a Tab scope's `order`
+    /// that isn't mounted and comes between a Tab's `from` and `to`,
+    /// places in that walk, going `forward` or back and wrapping round
+    /// the scope. With no
     /// `to` (nothing mounted to focus) the whole way round counts. Rows
     /// in `past`, those this Tab mounted already, don't count.
     pub(crate) fn unmounted_between(
         &self,
-        from: Option<NodeId>,
-        to: Option<NodeId>,
-        scope: NodeId,
+        order: &Order,
+        from: Option<i64>,
+        to: Option<i64>,
         forward: bool,
         past: &HashMap<NodeId, Tried>,
     ) -> Option<(NodeId, u64)> {
-        let mut walk = Walk {
-            picked: self.tree.placements(scope),
-            ..Walk::default()
-        };
-        walk.visit(&self.tree, scope, 0);
         // Each place in Tab order as a number: a node at twice its walk
-        // index, rows that aren't mounted between, see `Walk::gaps`.
-        let span = i64::try_from(walk.pre.len()).unwrap_or(i64::MAX / 4) * 2 + 2;
+        // index, rows that aren't mounted between, see `Order::gaps`.
+        let span = i64::try_from(order.pre.len()).unwrap_or(i64::MAX / 4) * 2 + 2;
         let whole = span * GAP_STEP;
-        let place = |id: NodeId| walk.pre.get(&id).map(|at| at * 2 * GAP_STEP + GAP_STEP / 2);
-        let start = from
-            .and_then(place)
-            .unwrap_or(if forward { -1 } else { whole });
+        let place = |at: i64| at * 2 * GAP_STEP + GAP_STEP / 2;
+        let start = from.map_or(if forward { -1 } else { whole }, place);
         let far = |key: i64| {
             if forward {
                 (key - start).rem_euclid(whole)
@@ -1463,12 +1409,12 @@ impl Kernel {
                 (start - key).rem_euclid(whole)
             }
         };
-        let end = match to.and_then(place).map(far) {
+        let end = match to.map(place).map(far) {
             Some(0) | None => whole,
             Some(end) => end,
         };
         let mut best: Option<(i64, NodeId, u64)> = None;
-        for (key, scroller, rows) in walk.gaps(&self.tree) {
+        for (key, scroller, rows) in order.gaps(&self.tree) {
             let distance = far(key);
             if distance == 0
                 || distance >= end
@@ -1501,17 +1447,6 @@ impl Kernel {
             }
         }
         best.map(|(_, scroller, row)| (scroller, row))
-    }
-
-    /// Each node's place in the Tab order walk of `scope`, through the
-    /// placements shared containers count at, placements themselves too.
-    pub(crate) fn tab_places(&self, scope: NodeId) -> HashMap<NodeId, i64> {
-        let mut walk = Walk {
-            picked: self.tree.placements(scope),
-            ..Walk::default()
-        };
-        walk.visit(&self.tree, scope, 0);
-        walk.pre
     }
 
     /// Scrolls `scroller` to show `row`, mounts its window and renders

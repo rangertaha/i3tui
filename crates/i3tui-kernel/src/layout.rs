@@ -3,7 +3,6 @@
 //! it changes. See docs/kernel/layout-protocol.md.
 
 use std::any::TypeId;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use ratatui_core::layout::Rect;
@@ -246,111 +245,11 @@ impl Tree {
         })
     }
 
-    /// Lays out the view rooted at `root` in `area`, each shared
-    /// container last at the placement it counts at, so what's inside has
-    /// the rects that placement gives.
+    /// Lays out the view rooted at `root` in `area`, then notes where
+    /// each shared container in it shows, see [`Tree::place_holders`].
     pub(crate) fn layout_view(&mut self, root: NodeId, area: Rect, viewport: Viewport) {
         self.layout(root, area, viewport);
         self.place_holders(root, viewport);
-    }
-
-    /// Lays each shared container in the view rooted at `root` out at the
-    /// placement it counts at, see [`Tree::placements`], after noting at
-    /// each placement that shows it which of its focusables get room.
-    pub(crate) fn place_holders(&mut self, root: NodeId, viewport: Viewport) {
-        // With the view laid out as last time and nothing changed since,
-        // what this found is what it would find. Each holder only goes
-        // back where it counts, a click may have moved it.
-        let key = (root, self.node(root).arranged, self.changes());
-        if self.counted_now(root).is_some() {
-            self.put_holders_back(root, viewport);
-            return;
-        }
-        // Views that went leave theirs behind, cleared here.
-        let mut placed = std::mem::take(&mut self.placed);
-        placed.retain(|((at, _, _), _)| *at == root || self.get(*at).is_some());
-        self.placed = placed;
-        let at = self
-            .placed
-            .iter()
-            .position(|((at, _, _), _)| *at == root)
-            .unwrap_or_else(|| {
-                self.placed.push((key, Vec::new()));
-                self.placed.len() - 1
-            });
-        // A placement inside a shared container has the rect the last
-        // layout of that container gave it, maybe at another placement
-        // than the one it counts at. So where each counts is found
-        // again once they're all back where they count, until it holds.
-        // Each round settles one more level of nesting.
-        let mut picked = HashMap::new();
-        let mut seen = Vec::new();
-        for _ in 0..=MAX_NESTING {
-            let shown;
-            (picked, shown) = self.placements_and_shown(root);
-            // Where each focusable inside gets room, for Tab to stop at
-            // it where it shows: every placement that shows its
-            // container, drawn or in a row out of view.
-            seen.clear();
-            for (holder, mount) in shown {
-                let Some(rect) = self.get(mount).map(|node| node.rect) else {
-                    continue;
-                };
-                if holder != mount && !rect.is_empty() {
-                    self.layout(holder, rect, viewport);
-                    seen.extend(self.room_in(holder, mount));
-                }
-            }
-            let counted = &mut self.placed[at].1;
-            counted.clear();
-            counted.extend(picked.iter().map(|(holder, mount)| (*holder, *mount)));
-            self.put_holders_back(root, viewport);
-            if self.placements(root) == picked {
-                break;
-            }
-        }
-        self.settle_room(root, &picked, seen);
-        self.placed[at].0 = (root, self.node(root).arranged, self.changes());
-    }
-
-    /// Each shared container in the view rooted at `root` and the
-    /// placement it counts at, when the last [`Tree::place_holders`] for
-    /// the view is still how things are.
-    pub(crate) fn counted_now(&self, root: NodeId) -> Option<&[(NodeId, NodeId)]> {
-        let key = (root, self.get(root)?.arranged, self.changes());
-        self.placed
-            .iter()
-            .find(|(placed, _)| *placed == key)
-            .map(|(_, counted)| counted.as_slice())
-    }
-
-    /// Lays each shared container out again at the placement it counts
-    /// at, as the last [`Tree::place_holders`] found it. Drawing lays one
-    /// out at each placement, and focus goes by where it counts.
-    pub(crate) fn put_holders_back(&mut self, root: NodeId, viewport: Viewport) {
-        let Some(view) = self.placed.iter().position(|((at, _, _), _)| *at == root) else {
-            return;
-        };
-        let n = self.placed[view].1.len();
-        // One laid out at its placement lays out again what's placed in
-        // it, there, so it goes round until none moves.
-        for _ in 0..=n {
-            let mut moved = false;
-            for at in 0..n {
-                let (holder, mount) = self.placed[view].1[at];
-                let Some(rect) = self.get(mount).map(|node| node.rect) else {
-                    continue;
-                };
-                if holder != mount && !rect.is_empty() {
-                    let before = self.node(holder).arranged;
-                    self.layout(holder, rect, viewport);
-                    moved |= self.node(holder).arranged != before;
-                }
-            }
-            if !moved {
-                break;
-            }
-        }
     }
 
     /// Places node `id` in `area` and its children by its layout. A node
@@ -394,7 +293,7 @@ impl Tree {
             let nesting = self.nesting.get();
             if let Some(holder) = self
                 .holder(shared)
-                .filter(|_| nesting < MAX_NESTING && !area.is_empty())
+                .filter(|_| nesting < MAX_NESTING && !area.is_empty() && !self.shallow)
             {
                 self.nesting.set(nesting + 1);
                 self.layout(holder, area, viewport);

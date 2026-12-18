@@ -168,9 +168,10 @@ fn check_lets_the_wheel_go_up_while_rows_above_grow() {
 }
 
 #[test]
-fn check_skips_a_shared_container_it_cant_place() {
+fn check_places_a_shared_container_laid_out_at_two_sizes() {
     // Placed at two sizes, the shared container was last laid out at
-    // the other one, so the model can't say what of it shows.
+    // the other one. What shows at each comes from where the layout put
+    // it there, not from its nodes' own rects.
     let catalog = Catalog::kernel();
     let first = sample(&catalog, "Stack").wrap(sample(&catalog, "Shared").sample(0), 0);
     let second = sample(&catalog, "Columns").wrap(sample(&catalog, "Shared").sample(0), 0);
@@ -1317,11 +1318,10 @@ fn tab_reaches_a_pair_in_a_nested_container_last_drawn_where_the_pair_has_no_roo
 }
 
 #[test]
-fn a_pair_in_a_nested_container_that_counts_where_it_has_no_room_isnt_in_the_view() {
+fn a_pair_that_shows_only_at_a_nested_containers_other_placement_keeps_focus() {
     // Short and wide, the nested container counts where the pair inside
-    // it gets no room, though another placement shows it. Focus on the
-    // pair's button went up through a placement with no room, every
-    // frame, and was neither in the view nor handed on.
+    // it gets no room, though its other placement shows it. Focus on the
+    // pair's button stays there, and Tab still stops at it.
     let catalog = Catalog::kernel();
     let c = &catalog;
     let s = |n: &str, seed: u64| sample(c, n).sample(seed);
@@ -1342,6 +1342,15 @@ fn a_pair_in_a_nested_container_that_counts_where_it_has_no_room_isnt_in_the_vie
         Some("shared/pair_content#1/Stack/button[0]/Label")
     );
     t.apply(Step::Resize(140, 8));
+    let pair = "shared/pair_content#1/Stack/button[0]/Label";
+    assert_eq!(t.focused().as_deref(), Some(pair));
+    let round: Vec<_> = (0..3)
+        .map(|_| {
+            t.press(KeyCode::Tab);
+            t.focused()
+        })
+        .collect();
+    assert!(round.contains(&Some(pair.to_owned())), "{round:?}");
     if let Err(violation) = compose::check(&mut t) {
         panic!("{violation}");
     }
@@ -1437,12 +1446,249 @@ fn tab_stays_at_the_placement_clicked_through_a_button_squeezed_where_it_counts(
         Some("shared/nested_content#2/Stack/button[0]/Label")
     );
     for want in [
-        "shared/pair_content#1/Stack/button[1]/Label",
         "shared/pair_content#1/Stack/button[0]/Label",
+        "shared/pair_content#1/Stack/button[1]/Label",
         "shared/nested_content#2/Stack/button[1]/Label",
     ] {
         t.press(KeyCode::Tab);
         assert_eq!(t.focused().as_deref(), Some(want));
+    }
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
+#[test]
+fn shift_tab_leaves_a_shared_pair_placed_in_every_row_of_a_list() {
+    // The pair is placed twice in each of a list's rows. Shift+Tab went
+    // from one of its buttons to the other and back, and never on to
+    // the button before the list.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let list = sample(c, "ListOf").wrap(s("Shared", 501), 219);
+    let inner =
+        sample(c, "Stack").wrap(Fragment::new().child(s("Button", 0)).child(list).into(), 0);
+    let mut t = compose::app(sample(c, "Stack").wrap(inner, 0), 40, 8);
+    let k = |code| Step::Key(code, Mods::NONE);
+    let mut steps = vec![k(KeyCode::Tab); 18];
+    steps.extend([
+        Step::Signal(Signal::Set(11)),
+        k(KeyCode::Down),
+        Step::Resize(180, 8),
+        k(KeyCode::PageUp),
+        k(KeyCode::Right),
+        Step::Click(29, 4),
+        Step::Wheel {
+            x: 82,
+            y: 8,
+            down: true,
+        },
+        Step::ClickFocusable(2417),
+        k(KeyCode::End),
+        k(KeyCode::Right),
+        k(KeyCode::Tab),
+        k(KeyCode::Left),
+        Step::Signal(Signal::Reorder(71)),
+        k(KeyCode::Down),
+        k(KeyCode::Home),
+        Step::ClickFocusable(4072),
+        k(KeyCode::End),
+        k(KeyCode::Down),
+        Step::Signal(Signal::Post(477)),
+        Step::Click(40, 13),
+        k(KeyCode::PageDown),
+        k(KeyCode::Right),
+        k(KeyCode::Left),
+        k(KeyCode::Up),
+        Step::Signal(Signal::Set(758)),
+        Step::Resize(100, 30),
+        Step::Wheel {
+            x: 122,
+            y: 18,
+            down: true,
+        },
+        Step::Wheel {
+            x: 127,
+            y: 22,
+            down: false,
+        },
+        Step::Signal(Signal::Post(692)),
+        k(KeyCode::PageUp),
+        Step::Signal(Signal::Reorder(104)),
+        k(KeyCode::End),
+    ]);
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("at the start: {violation}");
+    }
+    for (i, step) in steps.into_iter().enumerate() {
+        t.apply(step);
+        if let Err(violation) = compose::check(&mut t) {
+            panic!("after {i}: {violation}");
+        }
+    }
+}
+
+#[test]
+fn focus_in_a_later_row_stays_there_as_page_down_scrolls_the_first_away() {
+    // The nested container counts at the first row that shows it. Focus
+    // was clicked into it in a later row, and PageDown dropped the first
+    // row from the window. Focus went to where it counted, which was
+    // gone, and the scroll went back to show it.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let stack = sample(c, "Stack").wrap(
+        Fragment::new()
+            .child(s("KeyedList", 944))
+            .child(s("Shared", 351))
+            .child(s("Rows", 887))
+            .into(),
+        4,
+    );
+    let root = sample(c, "ListOf").wrap(
+        Fragment::new().child(stack).child(s("Shared", 762)).into(),
+        431,
+    );
+    let mut t = compose::app(root, 140, 12);
+    let k = |code| Step::Key(code, Mods::NONE);
+    let steps = [
+        k(KeyCode::PageUp),
+        k(KeyCode::Right),
+        k(KeyCode::BackTab),
+        Step::Signal(Signal::Reorder(564)),
+        k(KeyCode::BackTab),
+        Step::Wheel {
+            x: 12,
+            y: 24,
+            down: false,
+        },
+        k(KeyCode::Enter),
+    ];
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("at the start: {violation}");
+    }
+    for (i, step) in steps.into_iter().enumerate() {
+        t.apply(step);
+        if let Err(violation) = compose::check(&mut t) {
+            panic!("after {i}: {violation}");
+        }
+    }
+}
+
+#[test]
+fn tab_reaches_a_shared_container_in_a_list_once_rows_before_it_mount() {
+    // Each row places the container twice before its button. Tab from
+    // the last row mounts the first one again, which shows the container
+    // first, so it counts there and Tab goes to it there.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let root = sample(c, "ListOf").wrap(
+        Fragment::new()
+            .child(s("Shared", 0))
+            .child(s("Button", 0))
+            .into(),
+        511,
+    );
+    let mut t = compose::app(root, 40, 8);
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("at the start: {violation}");
+    }
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("after: {violation}");
+    }
+}
+
+#[test]
+fn shift_tab_retraces_tab_through_a_pair_squeezed_inside_another_container() {
+    // In rows, the pair counts inside the nested container, where its
+    // second button gets no room, so that button is a stop at the pair's
+    // own placement further down. Focus on it there doesn't move where
+    // the pair counts, so Shift+Tab goes back the way Tab came.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let stack = sample(c, "Stack").wrap(s("Shared", 264), 0);
+    let root = sample(c, "ScrollView").wrap(
+        Fragment::new().child(s("Shared", 152)).child(stack).into(),
+        0,
+    );
+    let mut t = compose::app(root, 100, 8);
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("at the start: {violation}");
+    }
+    t.apply(Step::Key(KeyCode::End, Mods::NONE));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("after: {violation}");
+    }
+}
+
+#[test]
+fn focus_moved_to_another_placement_by_a_width_goes_back_with_the_width() {
+    // At 60 the responsive row gives the shared button no room where focus
+    // went in, so focus goes to its other placement, scrolled to. Back at
+    // 140 it goes back the way it went in, and the scroll goes back.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let row = Fragment::new()
+        .child(s("Rows", 44))
+        .child(s("Shared", 5))
+        .child(s("Text", 0))
+        .child(s("Text", 0));
+    let page = Fragment::new()
+        .child(sample(c, "Responsive").wrap(row.into(), 0))
+        .child(s("Shared", 203));
+    let mut t = compose::app(sample(c, "ScrollView").wrap(page.into(), 0), 40, 8);
+    let k = |code| Step::Key(code, Mods::NONE);
+    let wheel = |x, y, down| Step::Wheel { x, y, down };
+    let steps = [
+        Step::ClickFocusable(121),
+        Step::Signal(Signal::Set(246)),
+        k(KeyCode::PageDown),
+        k(KeyCode::BackTab),
+        Step::ClickFocusable(51074),
+        Step::Signal(Signal::Post(363)),
+        k(KeyCode::Enter),
+        Step::Signal(Signal::Set(336)),
+        Step::Resize(140, 12),
+        k(KeyCode::PageDown),
+        k(KeyCode::Up),
+        wheel(33, 0, true),
+        wheel(177, 16, true),
+        k(KeyCode::End),
+        Step::ClickFocusable(64465),
+        Step::ClickFocusable(439),
+        k(KeyCode::Up),
+        Step::Signal(Signal::Set(509)),
+        k(KeyCode::Left),
+        Step::Click(11, 2),
+        wheel(30, 26, false),
+        wheel(28, 12, true),
+        Step::ClickFocusable(10593),
+        Step::ClickFocusable(14600),
+        wheel(148, 18, false),
+        Step::Signal(Signal::Reorder(893)),
+        k(KeyCode::PageDown),
+        Step::Signal(Signal::Post(686)),
+        k(KeyCode::Tab),
+        wheel(99, 19, true),
+        k(KeyCode::Down),
+        k(KeyCode::Home),
+        k(KeyCode::Right),
+        Step::Signal(Signal::Set(94)),
+        Step::Signal(Signal::Set(375)),
+        Step::ClickFocusable(14836),
+    ];
+    for step in steps {
+        t.apply(step);
     }
     if let Err(violation) = compose::check(&mut t) {
         panic!("{violation}");

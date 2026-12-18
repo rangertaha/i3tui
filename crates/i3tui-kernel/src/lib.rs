@@ -37,6 +37,7 @@ mod kernel;
 mod layout;
 mod module;
 mod persist;
+mod placing;
 mod reconcile;
 mod scroll;
 mod sender;
