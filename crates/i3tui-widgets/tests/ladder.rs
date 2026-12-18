@@ -25,3 +25,17 @@ fn a_step_from_a_level_that_went_moves_to_the_one_beside_it() {
     up.key(Chord::plain(Key::Char('k')));
     assert_eq!(up.cursor_price(), Some(98.0));
 }
+
+#[test]
+fn keys_on_a_level_that_went_do_nothing() {
+    let mut ladder = ladder();
+    for key in ['b', 's', 'x'] {
+        assert!(ladder.key(Chord::plain(Key::Char(key))));
+    }
+    assert!(ladder.key(Chord::plain(Key::Enter)));
+    assert!(ladder.take_events().is_empty(), "no order at 97");
+    // On a level that is there they act.
+    ladder.key(Chord::plain(Key::Char('j')));
+    ladder.key(Chord::plain(Key::Char('b')));
+    assert_eq!(ladder.take_events().len(), 1);
+}
