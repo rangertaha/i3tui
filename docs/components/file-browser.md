@@ -736,11 +736,73 @@ Nothing opens in a new pane or window. `h`, `Backspace` or the mouse's back butt
 
 ## Events
 
-| callback | gets | when |
+Everything you do in the browser emits an event: moving, opening, finding, running a command, changing a file. An action that's refused emits one too, so your app always hears about it.
+
+Each event goes up through the browser's ancestors and then to the bus, like `FileOpen` above. Catch one kind with `.on::<FileDeleted>()`, or every kind with `.on::<FileEvent>()`, an enum with a variant per row below.
+
+| action | event | carries |
 |---|---|---|
-| `on_open` | `&Path` | a file was opened, by `Enter` or a double click (also emitted as `FileOpen`) |
-| `on_select` | `&Path` | the cursor moved to a file (also emitted as `FileSelected`) |
-| `on_enter` | `&Path` | a folder was opened, by `l`, `Enter` or a click |
+| the cursor lands on a file | `FileSelected` | `path`, `kind` |
+| open a file | `FileOpen` | `path`, `kind`, `how` |
+| open a folder | `FolderEntered` | `path` |
+| go up, `h` or `../` | `FolderLeft` | `from`, `to` |
+| read it again, `r` | `FolderReloaded` | `path`, `entries` |
+| change the view | `ViewChanged` | `from`, `to` |
+| sort the list | `SortChanged` | `by`, `reversed` |
+| show or hide dot files | `HiddenToggled` | `shown` |
+| filter or find with `/` | `FindChanged` | `query`, `matches` |
+| go to a path with `/` | `PathJumped` | `from`, `to` |
+| run a `:` command | `CommandRun` | `name`, `args`, `paths` |
+| `mkdir`, `touch` | `FileCreated` | `path`, `kind` |
+| `rename` | `FileRenamed` | `from`, `to` |
+| `copy` | `FileCopied` | `from`, `to` |
+| `move` | `FileMoved` | `from`, `to` |
+| `delete` | `FileDeleted` | `paths`, `trashed` |
+| `chmod` | `PermsChanged` | `path`, `from`, `to` |
+| anything that was refused | `ActionDenied` | `action`, `path`, `reason` |
+
+### Refused actions
+
+When an action can't happen, nothing changes and the browser emits `ActionDenied` instead of the action's own event. The `reason` says why:
+
+| reason | when |
+|---|---|
+| `Permission` | the system said no: no read, write or run permission on the file or its folder |
+| `ReadOnly` | the disk or the folder is mounted read-only |
+| `Locked` | another program holds the file |
+| `Policy` | your app said no, with `.allow(...)` |
+
+The bar says it in one line, with one word in the `danger` colour. It goes back to the path on the next key.
+
+![file browser denied](../img/components/file-browser-denied.svg)
+
+<!-- svg: file-browser-denied -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│   NAME ▾            SIZE   MODIFIED          PERMS                 │
+│ ▮ ../                  -   2026-12-17 21:40  drwxr-xr-x            │
+│ ▮ crates/              -   2026-12-17 20:14  drwxr-xr-x            │
+│▌▮ secrets/             -   2026-12-17 08:02  d---------            │
+│ ▮ build.sh        1.2 KB   2026-12-17 09:31  -rwxr-xr-x            │
+│ ▮ Cargo.toml      1.9 KB   2026-12-17 11:40  -rw-r--r--            │
+│ ▮ README.md       2.1 KB   2026-12-17 12:05  -rw-------            │
+│ DENIED  can't open secrets/, no read permission                    │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+Your app decides what's allowed with `.allow(...)`. A denied action still emits `ActionDenied`, with `reason: Policy`, so you can log it or explain it:
+
+```rust
+FileBrowser::new("~/projects/i3tui")
+    .allow(Action::Delete, false)                 // no deleting here
+    .allow(Action::Rename, |p: &Path| !p.starts_with("crates"))
+    .on::<ActionDenied>(|e| {
+        audit.push(format!("{:?} {} {:?}", e.action, e.path.display(), e.reason));
+        Handled::No
+    })
+```
+
+`.read_only()` is `.allow(...)` turned off for every action that changes a file. Moving around, opening and finding are always allowed.
 
 ## Accessibility
 

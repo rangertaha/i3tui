@@ -53,6 +53,7 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
+    "file-browser-denied": [("NAME ▾            SIZE   MODIFIED          PERMS", "bold " + MUTED, 1), ("DENIED", "bold " + DANGER, 8)],
     "file-browser-columns-xs": [('hjkl', 'fg ' + MUTED, 7), ('1/25', 'fg ' + MUTED, 7)],
     "file-browser-columns-sm": [('persist.rs', 'chip ' + TEXT, 5), ('hjkl', 'fg ' + MUTED, 7), ('1/25', 'fg ' + MUTED, 7)],
     "file-browser-columns-md": [('persist.rs', 'chip ' + TEXT, 2), ('hjkl', 'fg ' + MUTED, 7)],
@@ -117,6 +118,7 @@ BAR = "#101c24"
 FIELD = "#0b2a33"
 FIELD_HINTS = {"file-browser-command": [6], "file-browser-find": [8], "file-browser-find-tree": [11], "file-browser-input": [6], "file-browser-narrow": [5]}
 BAND_HINTS = {
+    "file-browser-denied": [1, 8],
     "file-browser-columns-xs": [7],
     "file-browser-columns-sm": [7],
     "file-browser-columns-md": [7],
@@ -157,6 +159,7 @@ BOX_HINTS = {"file-browser-command": [(0, UNFOCUSED)], "file-browser-find": [(0,
              "file-browser-list": [(0, UNFOCUSED)],
              "file-browser-tree": [(0, UNFOCUSED)],
              "file-browser-folder": [(0, UNFOCUSED)],
+             "file-browser-denied": [(0, UNFOCUSED)],
              "file-browser-columns-xs": [(0, UNFOCUSED)],
              "file-browser-columns-sm": [(0, UNFOCUSED)],
              "file-browser-columns-md": [(0, UNFOCUSED)],
