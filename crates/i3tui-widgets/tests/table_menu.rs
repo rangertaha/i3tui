@@ -59,3 +59,47 @@ fn a_click_on_the_second_source_picks_it() {
         "Enter on the source clicked"
     );
 }
+
+#[test]
+fn a_click_on_a_scrolled_columns_list_hides_the_column_clicked() {
+    let columns: Vec<_> = (0..30)
+        .map(|n| json!({"key": format!("c{n:02}"), "name": format!("Col{n:02}")}))
+        .collect();
+    let mut table = Table::new(Theme::default());
+    assert_eq!(
+        table.apply(&json!({"schema": {"columns": columns}}), "09:00:00"),
+        Ok(())
+    );
+    table.open_menu(Tab::Columns);
+    // Down to the 26th column: the list scrolls.
+    for _ in 0..25 {
+        table.key(Chord::plain(Key::Char('j')));
+    }
+    let lines = screen(&mut table, 72, 16);
+    let menu: Vec<String> = lines.iter().skip(4).cloned().collect();
+    assert!(
+        !menu.iter().any(|line| line.contains("Col00")),
+        "scrolled: {lines:#?}"
+    );
+    let first_shown = menu
+        .iter()
+        .find_map(|line| {
+            let at = line.find("Col")?;
+            Some(line[at..at + 5].to_owned())
+        })
+        .unwrap_or_default();
+    let mut spot = at(&menu, &first_shown);
+    spot.y += 4;
+    table.click(spot);
+    let key = format!("c{}", &first_shown[3..]);
+    assert!(
+        table.model().is_hidden(&key),
+        "clicked {first_shown}; hidden instead: {:?}",
+        table
+            .model()
+            .order()
+            .iter()
+            .filter(|k| table.model().is_hidden(k))
+            .collect::<Vec<_>>()
+    );
+}

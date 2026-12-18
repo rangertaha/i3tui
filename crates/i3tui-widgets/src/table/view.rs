@@ -534,6 +534,7 @@ impl Table {
         let sort = self.model.sort().map(|(key, up)| (key.to_owned(), up));
         let stats = self.column_stats().to_vec();
         let skip = on.saturating_sub(usize::from(rows.height).saturating_sub(1));
+        self.drawn.popup_skip = skip;
         let order: Vec<String> = self.model.order().to_vec();
         for (at, key) in order
             .iter()
@@ -595,6 +596,7 @@ impl Table {
             return;
         }
         let skip = on.saturating_sub(usize::from(body.height).saturating_sub(1));
+        self.drawn.popup_skip = skip;
         for (at, alert) in self
             .model
             .alerts

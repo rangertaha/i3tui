@@ -940,7 +940,7 @@ impl Table {
                     self.set_menu_line(line);
                 }
             }
-            Popup::Menu { .. } => self.set_menu_line(line),
+            Popup::Menu { .. } if line < self.model.alerts.len() => self.set_menu_line(line),
             _ => {}
         }
     }
