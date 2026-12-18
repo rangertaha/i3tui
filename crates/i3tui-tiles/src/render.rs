@@ -383,7 +383,18 @@ impl<A: App> Manager<A> {
                 .title(Span::styled(name, style));
             ratatui::widgets::Widget::render(block, area, buf);
             if hits {
-                self.hits.put(area, Target::Group(*node));
+                // Its outline alone: what is inside (its panes, their tabs,
+                // a floating pane over it) took its hits already, and keeps
+                // them.
+                let sides = [
+                    Rect::new(area.x, area.y, area.width, 1),
+                    Rect::new(area.x, area.bottom().saturating_sub(1), area.width, 1),
+                    Rect::new(area.x, area.y, 1, area.height),
+                    Rect::new(area.right().saturating_sub(1), area.y, 1, area.height),
+                ];
+                for side in sides {
+                    self.hits.put(side.intersection(area), Target::Group(*node));
+                }
             }
         }
     }

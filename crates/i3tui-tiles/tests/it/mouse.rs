@@ -1559,3 +1559,31 @@ fn a_tab_labelled_with_lam_alef_is_clicked_where_drawn() {
     );
     assert_eq!(now(m.tree()), "h[t[1* 2]]", "the tab drawn there: {line}");
 }
+
+#[test]
+fn exploded_a_click_on_a_pane_inside_a_group_focuses_the_pane() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+v $mod+Return");
+    assert_eq!(now(m.tree()), "h[1 v[2 3*]]");
+    assert!(m.command("explode").is_ok());
+    let shown = crate::support::screen(&mut m, 80, 24);
+    let rows: Vec<&str> = shown.lines().collect();
+    // Pane 2, the top one of the group on the right: in from its corner.
+    let Some((y, line)) = rows
+        .iter()
+        .enumerate()
+        .find(|(_, row)| row.contains("Table 2"))
+    else {
+        panic!("pane 2 drawn: {shown}");
+    };
+    let Some(byte) = line.find("Table 2") else {
+        unreachable!()
+    };
+    let x = line[..byte].chars().count() + 2;
+    click(
+        &mut m,
+        u16::try_from(x).unwrap_or(0),
+        u16::try_from(y + 2).unwrap_or(0),
+    );
+    assert_eq!(now(m.tree()), "h[1 v[2* 3]]", "{shown}");
+}
