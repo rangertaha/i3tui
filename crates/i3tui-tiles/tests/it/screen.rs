@@ -904,6 +904,19 @@ fn an_edge_lit_when_the_last_pane_closes_stops_drawing_again() {
 }
 
 #[test]
+fn an_edge_lit_past_its_time_asks_for_the_frame_that_clears_it() {
+    let mut m = crate::support::manager();
+    crate::support::press(&mut m, "$mod+Return");
+    let _ = m.command("focus left");
+    assert!(crate::support::screen(&mut m, 80, 24).contains('\u{258f}'));
+    std::thread::sleep(i3tui_tiles::EDGE_FLASH + std::time::Duration::from_millis(50));
+    assert!(m.animating(), "still on the screen");
+    let shown = crate::support::screen(&mut m, 80, 24);
+    assert!(!shown.contains('\u{258f}'), "{shown}");
+    assert!(!m.animating());
+}
+
+#[test]
 fn a_focus_key_with_no_pane_that_way_lights_that_edge_while_held() {
     let column = |shown: &str, x: usize| -> String {
         shown

@@ -1195,11 +1195,9 @@ impl<A: App> Manager<A> {
     pub fn animating(&self) -> bool {
         self.panes.values().any(|pane| pane.instance.animating())
             || self.panel_rise() < 1.0
-            // Only drawing clears a flash, and with no pane left nothing
-            // draws it: one past its time is done.
-            || self
-                .edge_flash
-                .is_some_and(|(_, _, at)| at.elapsed() <= crate::render::EDGE_FLASH)
+            // Set until a frame clears it, one past its time too, so the
+            // frame that takes it off the screen is drawn.
+            || self.edge_flash.is_some()
     }
 
     /// Opens a chooser over `source`, as a component's

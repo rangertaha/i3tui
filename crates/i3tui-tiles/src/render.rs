@@ -551,6 +551,9 @@ impl<A: App> Manager<A> {
         // Nothing open: an empty screen; the picker or `?` says what to do.
         if placement.panes.is_empty() {
             self.cursors.clear();
+            // No pane to light: a flash ends here, or the host would draw
+            // again for it forever.
+            self.edge_flash = None;
             return;
         }
         self.draw_tab_lines(&placement, theme, buf);
