@@ -32,7 +32,8 @@ Heatmap::days(commits_by_day)            // impl IntoIterator<Item = (Date, u64)
 - **Squares**: one per day, `■`, Sunday at the top of each week's column. A day with nothing is the dark ground's square; busier days step up through four shades of Tron cyan to the brightest.
 - **Months** along the top, at the week each starts in, and **Mon**, **Wed** and **Fri** down the left, in muted text.
 - **The bar** at the bottom, shaded: the selected day and its count, `Fri 13 Nov 2026  19 commits`, and at the right the scale, `Less ■ ■ ■ ■ ■ More`.
-- **The selected day** is a bright block. Its count is always in the bar as a number, so nothing rests on telling shades apart.
+- **Today** is an orange square, wherever it is in the scroll.
+- **The selected day** is a white square, with nothing drawn around it. Its date and count are always in the bar as words, so nothing rests on telling shades apart.
 
 ## Scale
 
