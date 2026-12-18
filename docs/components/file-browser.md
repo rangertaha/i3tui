@@ -781,7 +781,7 @@ List keeps the name and the permissions, and shows more rows.
 │ ▮ Cargo.toml         -rw-r--r--  │
 │ ▮ CHANGELOG.md       -rw-r--r--  │
 │ ▮ README.md          -rw-------  │
-│ ▮ rust-toolchain.toml-rw-r--r--  │
+│ ▮ rust-toolc….toml  -rw-r--r--  │
 │                                  │
 │                                  │
 │                                  │
