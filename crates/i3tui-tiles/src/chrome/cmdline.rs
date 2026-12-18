@@ -353,6 +353,9 @@ impl<A: App> Overlay<A> for CmdLine {
                 let history = manager.command_history().to_vec();
                 self.recall
                     .step(&mut self.text, chord.key == Key::Up, &history);
+                // The line recalled is what Enter runs, not a row moved to
+                // before it.
+                self.on = 0;
                 self.wild = None;
                 return Flow::Stay;
             }

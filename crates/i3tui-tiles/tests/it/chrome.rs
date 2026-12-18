@@ -124,6 +124,27 @@ fn the_command_line_runs_what_is_typed() {
 }
 
 #[test]
+fn a_line_recalled_after_moving_down_the_list_runs_as_recalled() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+Return colon");
+    type_in(&mut m, "kill");
+    press(&mut m, "Return");
+    assert_eq!(m.tree().panes().len(), 2);
+    // A row moved to on the empty line, then the line before recalled:
+    // `kill`, whose second row is `set confirm_kill`.
+    press(&mut m, "colon Ctrl+n Up");
+    let shown = screen(&mut m, 80, 24);
+    assert!(shown.contains(":kill"), "the line recalled: {shown}");
+    press(&mut m, "Return");
+    assert_eq!(
+        m.tree().panes().len(),
+        1,
+        "kill ran again: {:?}",
+        m.message()
+    );
+}
+
+#[test]
 fn with_nothing_typed_the_command_line_lists_what_usually_comes_next_first() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
