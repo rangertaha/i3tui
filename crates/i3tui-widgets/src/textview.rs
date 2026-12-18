@@ -183,6 +183,18 @@ impl Document {
 /// Cells between tab stops.
 const TAB: usize = 8;
 
+/// The wrapped row `row` rows into line `top`: held to that line's own
+/// rows, as `row` was counted at the width last drawn.
+fn row_at<T>(rows: &[(usize, T)], top: usize, row: usize) -> Option<usize> {
+    let first = rows.iter().position(|(line, _)| *line >= top)?;
+    let line = rows[first].0;
+    let own = rows[first..]
+        .iter()
+        .take_while(|(of, _)| *of == line)
+        .count();
+    Some(first + row.min(own.saturating_sub(1)))
+}
+
 /// `line` as drawn: tabs out to the next stop, control characters gone.
 /// A tab is a cell wide to `width()` but draws as nothing, which would
 /// leave stale cells and put search marks off by one.
@@ -277,10 +289,10 @@ impl Reader {
             return;
         }
         let rows = self.document.wrapped(width);
-        let Some(first) = rows.iter().position(|(line, _)| *line >= self.top) else {
+        let Some(first) = row_at(&rows, self.top, self.row) else {
             return;
         };
-        let at = (first + self.row)
+        let at = first
             .saturating_add_signed(by)
             .min(rows.len().saturating_sub(1));
         if let Some((line, _)) = rows.get(at) {
@@ -378,12 +390,8 @@ impl Widget for ReaderView<'_> {
         }
         self.reader.width.set(usize::from(area.width));
         let rows = self.reader.document.wrapped(usize::from(area.width));
-        let first = rows
-            .iter()
-            .position(|(line, _)| *line >= self.reader.top)
-            .map_or(0, |first| {
-                (first + self.reader.row).min(rows.len().saturating_sub(1))
-            });
+        let first = row_at(&rows, self.reader.top, self.reader.row)
+            .map_or(0, |first| first.min(rows.len().saturating_sub(1)));
         let wanted = self.reader.search.as_deref();
         for (y, (_, row)) in (area.y..area.bottom()).zip(rows.iter().skip(first)) {
             let mut x = area.x;
