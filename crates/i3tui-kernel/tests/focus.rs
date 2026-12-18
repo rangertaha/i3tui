@@ -488,6 +488,43 @@ fn nested_modals_return_focus_in_order() {
     );
 }
 
+/// `x` and `y`, then side by side modals `A` holding `p` and `B` holding
+/// `q`, as many as the state says.
+fn siblings(cx: &mut Cx, _: &()) -> Element {
+    let open = cx.use_state(|| 0u8);
+    SHOWN.with(|s| s.set(Some(open)));
+    let open = open.get();
+    let mut children = vec![item("x"), item("y")];
+    if open >= 1 {
+        children.push(rows([item("p")]).key("A").modal(true));
+    }
+    if open >= 2 {
+        children.push(rows([item("q")]).key("B").modal(true));
+    }
+    rows(children)
+}
+
+#[test]
+fn sibling_modals_closed_together_give_focus_back_to_before_the_first() {
+    let mut t = TestApp::new(component(siblings, ())).size(10, 4);
+    t.press(KeyCode::Tab);
+    let mut steps = vec![focused(&t)];
+    for open in [1, 2, 0] {
+        shown().set(open);
+        t.frame();
+        steps.push(focused(&t));
+    }
+    assert_eq!(
+        steps,
+        [
+            "root/siblings/Stack/Text#x",
+            "root/siblings/Stack/Stack#A/Text#p",
+            "root/siblings/Stack/Stack#B/Text#q",
+            "root/siblings/Stack/Text#x",
+        ]
+    );
+}
+
 #[test]
 fn on_click_hears_only_presses_and_on_mouse_hears_everything() {
     let root: Element = Stack::new()

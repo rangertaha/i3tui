@@ -1236,6 +1236,10 @@ impl Kernel {
     fn sync_shown_modals(&mut self, view: ViewId, shown: &[NodeId]) {
         let root = self.views[view].root;
         let top = shown.last().copied();
+        // Focus was in a modal that closed and couldn't give it back, most
+        // likely because it went back into an older modal closing too. That
+        // one gives focus back in its place.
+        let mut handed = false;
         loop {
             let modals = &self.views[view].focus.modals;
             let Some(at) = modals.iter().rposition(|(modal, _)| !shown.contains(modal)) else {
@@ -1245,12 +1249,15 @@ impl Kernel {
             let focus = &self.views[view].focus;
             // Only when focus was in it. Where it can't go back, the
             // usual hand-off finds it a place.
-            if (focus.node.is_none() || focus.trail.contains(&modal))
-                && let Some(back) = back
-                    .filter(|back| self.tree.can_focus(root, *back))
-                    .filter(|back| top.is_none_or(|top| self.tree.within_through(root, *back, top)))
-            {
-                self.set_focus(view, Some(back), false);
+            if !(handed || focus.node.is_none() || focus.trail.contains(&modal)) {
+                continue;
+            }
+            let back = back
+                .filter(|back| self.tree.can_focus(root, *back))
+                .filter(|back| top.is_none_or(|top| self.tree.within_through(root, *back, top)));
+            handed = back.is_none();
+            if back.is_some() {
+                self.set_focus(view, back, false);
             }
         }
         let before = self.views[view].focus.node;
