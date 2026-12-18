@@ -1,82 +1,350 @@
 # Table
 
-Rows and columns you can sort, move through and choose from. Built for big data.
+Rows and columns of live data you can sort, search, act on and move through, at any size. Every table speaks the same colour code, taken from trading screens, so a price that rose, a bid or an alert looks the same in every table of every app.
 
 ## Example
 
 ![Table drawn in the i3tui theme](../img/components/table.svg)
 
 ```text
- PID ▾   NAME            CPU %   MEM      STATE
- 1204    firefox          12.4   1.2 GB   ● run
-▌ 877    cargo             8.1   640 MB   ● run
- 33      systemd           0.0   12 MB    ○ sleep
- 4410    rust-analyzer     3.2   2.1 GB   ● run
-                                      4 of 312 
+┌──────────────────────────────────────────────────────────────────────┐
+│ Symbol Name            Bid      Ask     Last  Chg %   Volume        M│
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217        A│
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304        A│
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824        A│
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067        A│
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680        A│
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288        A│
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432        A│
+│ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
 ```rust
 Table::new(vec![
-        Column::new("PID").width(6).align(Align::Right).sort(SortBy::Num),
-        Column::new("NAME").fill(),
-        Column::new("CPU %").width(6).align(Align::Right),
-        Column::new("MEM").width(8).hidden_below(Breakpoint::Sm),
-        Column::new("STATE").width(8).hidden_below(Breakpoint::Md),
+        Column::new("Symbol").width(6),
+        Column::new("Name").fill().priority(2),
+        Column::number("Bid").trend(true).tone(Tone::Buy),
+        Column::number("Ask").trend(true).tone(Tone::Sell),
+        Column::number("Last").trend(true),
+        Column::number("Chg %").sign(true),
+        Column::number("Volume").priority(3),
     ])
-    .rows(procs.get())
-    .key_by(|p| p.pid)
-    .sorted_by(0, Order::Desc)
-    .on_activate(move |p| inspect(p))
+    .source(quotes)                       // rows by key, live
+    .title("Quotes")
+    .action('b', Action::new("Buy").form(buy_form()).intent("fdc3.Trade"))
+    .action('w', Action::new("Chart").intent("fdc3.ViewChart"))
 ```
+
+## Parts
+
+- **Headings**: bold, on a shaded band across the top, as far as the `M` at the right, whatever the columns' width.
+- **Rows**: on the pane's own ground. Only the cursor's row, a highlighted row and a flashing cell get a ground of their own. An `A` at the right of a row means it has actions.
+- **The bar**: a shaded band along the bottom with the title, the status, where the cursor is, the sort, the alerts as a badge, and the keys at `Md` and up. It's drawn only while the table has the focus. A table without the focus gives that row to its rows, so a desk of tables side by side shows data, not bars.
+
+## The colour code
+
+| tone | means | text | row ground |
+|---|---|---|---|
+| `Up` | gained, ticked up | `ok` | dark green |
+| `Down` | lost, ticked down | `danger` | dark red |
+| `Buy` | a bid, a long, a buy fill | light green | dark green |
+| `Sell` | an ask, a short, a sell fill | light red | dark red |
+| `Warn` | near a limit: a big move, a partial fill | `warning` | dark amber |
+| `Alert` | needs action now: an alert hit, a reject | bold white | red |
+| `Info` | yours or working: your order, the inside market | `info` | dark blue |
+| `Muted` | done or stale: filled, cancelled, halted | `muted` | none |
+
+What a column or a row can ask for:
+
+- `.trend(true)` on a number column: each time a cell's number changes, `▲` or `▼` follows it in the up or down colour, and the cell flashes for 0.8 s, white on green going up, white on red going down. The same number again isn't a tick.
+- `.sign(true)`: above zero in the up colour, below in the down colour, zero plain. For a net change, P&L or a position.
+- `.tone(t)` on a column: all its cells in that tone, like a book's bids and asks.
+- A row's `highlight`: the whole row in that tone's ground and text, edge to edge. Columns still colour their text on it, except on an `Alert` row, which stays white on red.
+- `.colours(Colours::RedUp)` swaps up and down, as markets in China, Japan and Korea draw them.
+
+On the cursor's row, its ground replaces the row's, and the coloured text stays.
+
+![table book](../img/components/table-book.svg)
+
+<!-- svg: table-book -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ Bid size     Bid     Ask Ask size Level                              │
+│     3400  189.22  189.23     1400     1                              │
+│     1600  189.20  189.25     3200     2                              │
+│     1200  189.18  189.27    11700     3                              │
+│     9200  189.16  189.29    11600     4                              │
+│     9500  189.14  189.31    17500     5                              │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+An order book: bids in `Buy`, asks in `Sell`, the inside market highlighted `Info`. Not focused, so no bar.
+
+![table positions](../img/components/table-positions.svg)
+
+<!-- svg: table-positions -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ Symbol      Qty  Avg cost      Last      Value       P&L  P&L %     M│
+│ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91     A│
+│ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07     A│
+│ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55     A│
+│ TSLA         80    251.90   237.65▼   19012.00  -1140.00  -5.66     A│
+│ BTC-USD     0.5   61200.0 66883.43▲   33441.71   2841.71   9.29     A│
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Positions: quantity, P&L and P&L % by sign, and a position down more than 5% highlighted `Warn`.
+
+## Actions
+
+`a` on a row shows its actions, and an action's key runs it. Without a form it runs at once. With a form, the form opens first, as a [Modal](modal.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. An action can raise an FDC3 intent with the row's context ([FDC3](../fdc3/index.md)).
+
+![table actions](../img/components/table-actions.svg)
+
+<!-- svg: table-actions -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ Symbol Name            Bid      Ask     Last  Chg %   Volume        M│
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217        A│
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼  ┌─ NVDA ──────────┐   A│
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲  │ b  Buy          │   A│
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  │ s  Sell         │   A│
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  │ w  Chart        │   A│
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲  │ e  Edit alert   │   A│
+│ IBM    IBM         186.63▲  186.65▲  186.64▲  └─────────────────┘   A│
+│ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+## The menu
+
+`m`, or a click on the `M`, opens the table's menu with three tabs:
+
+- **Columns**: `j` and `k` move, `h` and `l` move a column left and right, `Enter` hides it or shows it.
+- **Alerts**: what the source has raised, newest first, each with the row it's about.
+- **Sources**: what's filling the table, how many updates came, and the last one that was refused and why.
+
+![table menu](../img/components/table-menu.svg)
+
+<!-- svg: table-menu -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ Symbol Name     ┌──────────────────────────────────┐  Volume        M│
+│ AAPL   Apple    │ COLUMNS   ALERTS   SOURCES       │   37217        A│
+│ MSFT   Microsoft│ Symbol                     shown │   16304        A│
+│ NVDA   Nvidia   │ Name                       shown │   13824        A│
+│ AMZN   Amazon   │ Bid                        shown │    7067        A│
+│ TSLA   Tesla    │ High                      hidden │   15680        A│
+│ NFLX   Netflix  │ Volume                     shown │   21288        A│
+│ IBM    IBM      └──────────────────────────────────┘    8432        A│
+│ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+A table keeps its column order, its hidden columns and its sort with the app's [persisted state](../kernel/persistence.md).
+
+## Finding
+
+`/` turns the bar into a search box, like the [File browser](file-browser.md)'s: rows narrow as you type, fuzzy, with matched letters in orange, and the bar says how many match. `n` and `N` go to the next and last. `Esc` gives the bar back and keeps the cursor where it is.
+
+![table find](../img/components/table-find.svg)
+
+<!-- svg: table-find -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ Symbol Name            Bid      Ask     Last  Chg %   Volume        M│
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217        A│
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304        A│
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824        A│
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067        A│
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680        A│
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288        A│
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432        A│
+│ / nv_                                                 1 of 1  n N ⎋ │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+`:` opens the command line with completion: `sort COLUMN`, `hide COLUMN`, `show COLUMN`, `menu`, `alerts`, `export FILE` (as CSV), and your app's own.
+
+## Live data
+
+A table reads from a source, any [data source](../kernel/large-data.md#data-sources), and every row has a key. A source can:
+
+| it says | what happens |
+|---|---|
+| `rows` | every row, in place of those there |
+| `upsert` | rows by key: changed, or added |
+| `remove` | keys of rows to take away |
+| `alert` | an alert, `Info`, `Warn` or `Error`, maybe about a row |
+| `status` | what the source is doing, shown on the bar |
+
+Updates are applied once a frame, in a batch, and the cursor stays on the same row by its key as rows come, go and move. Only the rows on screen are drawn, and a sort is made again only when the rows or the sort change, so ten million rows scroll like a hundred.
 
 ## Variants
 
-Rows can take a variant (`row_variant(|row| ...)`), which colours them and puts the variant's glyph in a gutter column. The cursor row has the `▌` bar.
+It takes no variant. Its colours are the colour code above, from the theme.
 
 ## Options
 
 | builder method | type | default | does |
 |---|---|---|---|
 | `Table::new(columns)` | `Vec<Column>` |  | the columns |
-| `.rows(r)` | `impl Into<Rows>` |  | the data; any `Vec<T>` where `T: Row` |
-| `.key_by(f)` | `Fn(&T) -> K` | index | keeps the cursor on the same row when data changes |
+| `.rows(r)` / `.source(s)` | `impl Into<Rows>` / `impl Source` |  | fixed rows, or a live source |
+| `.key_by(f)` | `Fn(&T) -> K` | index | the key that keeps the cursor on the same row |
+| `.title(s)` | `impl Into<String>` | none | on the bar |
 | `.sorted_by(col, order)` | `(usize, Order)` | none | the starting sort |
-| `.striped(b)` | `bool` | `false` | every other row on the `heading` ground |
+| `.action(key, a)` | `char`, `Action` | none | an action on a row; any key but `j`, `k`, `a`, `m` |
+| `.menu(b)` / `.actions(b)` / `.bar(b)` | `bool` | `true` | leave out the menu, the actions or the bar |
+| `.colours(c)` | `Colours` | `GreenUp` | `GreenUp` or `RedUp` |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
-| `Column::hidden_below(bp)` | `Breakpoint` | none | drops the column on small screens |
+| `Column::number(name)` | `&str` |  | right-aligned, sorted as numbers, its min, max and mean in the menu |
+| `Column::trend(b)`, `sign(b)`, `tone(t)` | | | the colour code, above |
+| `Column::priority(n)` | `u8` | `1` | which columns go first when it's narrow: the highest number goes first |
 
 ## Responsive
 
-Columns marked `hidden_below` drop first, then `fill` columns shrink to their minimum, then the table scrolls sideways. Rows are virtualized, so a million rows cost the same per frame as the twenty you see.
+Columns go by priority as the table narrows, the highest first, until what's left fits. The bar shortens the same way: the keys go below `Md`, the sort and the alerts below `Sm`.
+
+`Xs`, 36 columns: the symbol, the last price and the change.
+
+![table xs](../img/components/table-xs.svg)
+
+<!-- svg: table-xs -->
+```text
+┌──────────────────────────────────┐
+│ Symbol     Last  Chg %          M│
+│ AAPL    188.77▼  -0.91          A│
+│ MSFT    411.18▼   0.29          A│
+│ NVDA    120.63▲   0.27          A│
+│ AMZN    179.34▼  -0.48          A│
+│ IBM     186.64▲   0.67          A│
+│ Quotes  live  3/5                │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: the bid and ask come back, and the sort and alerts on the bar.
+
+![table sm](../img/components/table-sm.svg)
+
+<!-- svg: table-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│ Symbol      Bid      Ask     Last  Chg %                M│
+│ AAPL    188.76▼  188.78▼  188.77▼  -0.91                A│
+│ MSFT    411.16▼  411.20▼  411.18▼   0.29                A│
+│ NVDA    120.62▲  120.63▲  120.63▲   0.27                A│
+│ AMZN    179.33▼  179.35▼  179.34▼  -0.48                A│
+│ IBM     186.63▲  186.65▲  186.64▲   0.67                A│
+│ Quotes  live  3/5  Chg % ▾  E:1                          │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: the name, the day's high and low, the volume, and the keys.
+
+![table md](../img/components/table-md.svg)
+
+<!-- svg: table-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Symbol Name            Bid      Ask     Last  Chg %    High     Low   Volume                    M│
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91  190.50  188.01    37217                    A│
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29  411.81  409.91    16304                    A│
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27  120.88  120.18    13824                    A│
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48  180.59  179.34     7067                    A│
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67  186.64  185.17     8432                    A│
+│ Quotes  live  3/5  Chg % ▾  E:1                                                     hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: the open, the previous close, the time of the last tick and the exchange.
+
+![table lg](../img/components/table-lg.svg)
+
+<!-- svg: table-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Symbol Name            Bid      Ask     Last  Chg %    High     Low   Volume    Open    Prev     Time Exch                              M│
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91  190.50  188.01    37217  189.70  189.68 23:22:07 NASDAQ                            A│
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29  411.81  409.91    16304  410.00  409.99 23:22:07 NASDAQ                            A│
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27  120.88  120.18    13824  120.30  120.31 23:22:06 NASDAQ                            A│
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48  180.59  179.34     7067  180.20  180.20 23:22:05 NASDAQ                            A│
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67  186.64  185.17     8432  185.40  185.40 23:22:01 NYSE                              A│
+│ Quotes  live  3/5  Chg % ▾  E:1                                                                                             hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## With other components
+
+![table with desk](../img/components/table-with-desk.svg)
+
+<!-- svg: table-with-desk -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ Symbol Name            Bid      Ask     Last  Chg %   Volume        M│
+│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217        A│
+│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼   0.29    16304        A│
+│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲   0.27    13824        A│
+│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  -0.48     7067        A│
+│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  -3.23    15680        A│
+│ NFLX   Netflix     599.81▲  599.87▲  599.84▲   1.67    21288        A│
+│ IBM    IBM         186.63▲  186.65▲  186.64▲   0.67     8432        A│
+│ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
+└──────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│ Symbol      Qty  Avg cost      Last      Value       P&L  P&L %     M│
+│ AAPL        300    182.10   189.23▼   56767.62   2137.62   3.91     A│
+│ MSFT        120    395.40   411.49▲   49379.16   1931.16   4.07     A│
+│ NVDA        500    101.75   120.63▲   60314.34   9439.34  18.55     A│
+│ TSLA         80    251.90   237.65▼   19012.00  -1140.00  -5.66     A│
+│ BTC-USD     0.5   61200.0 66883.43▲   33441.71   2841.71   9.29     A│
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+A desk: the quotes have the focus and their bar; the positions below don't, so they use that row for data. Put tables in [tiled panes](../layout/tiling.md) or a [Card](card.md) the same way.
 
 ## Keys
 
 | keys | does |
 |---|---|
-| `j`, `Down` | the row below |
-| `k`, `Up` | the row above |
-| `g g`, `Home` | the first row |
-| `Shift+g`, `End` | the last row |
-| `Ctrl+d`, `Ctrl+u` | half a page down, up |
-| `PageDown`, `PageUp` | a page down, up |
-| `h`, `l` | the column left, right |
-| `s` | sort by this column: up, down, off |
-| `Return` | activate the row |
-| `Space` | choose it, when multi |
-| `/` | filter rows by text |
+| `h j k l`, arrows | move; `k` from the first row goes up to the headings |
+| `g g`, `G`, `Ctrl+d`, `Ctrl+u` | the first row, the last, half a page down, up |
+| `s` on the headings | sort by that column: up, down, off |
+| `Enter` | pick the row; on the headings, sort |
+| `a` | the row's actions; then an action's key runs it |
+| `m` | the menu |
+| `/`, `n`, `N` | search rows, the next and last match |
+| `:` | the command line |
+| `Space` | choose the row, when multi |
+
+## Mouse
+
+Click a heading to sort by it, a row to move to it, a double click to pick it. Click the `M` for the menu and a row's `A` for its actions. The wheel scrolls.
 
 ## Events
 
-| callback | gets | when |
+Every action emits an event, a refused one too, and only when someone is listening ([Events](../kernel/events-and-focus.md#only-when-someone-s-listening)).
+
+| event | carries | when |
 |---|---|---|
-| `on_select` | `&T` | the cursor moved |
-| `on_activate` | `&T` | `Return` or a double click |
-| `on_sort` | `(usize, Order)` | the sort changed |
+| `RowSelected` | `key`, `context` | the cursor moved to a row; coalesced to one a frame |
+| `RowPicked` | `key`, `cells`, `context` | `Enter` or a double click |
+| `ActionRun` | `action`, `values`, `key`, `cells`, `context` | an action ran, with its form's values |
+| `SortChanged` | `column`, `order` | the sort changed |
+| `ColumnsChanged` | `order`, `hidden` | columns were moved, hidden or shown |
+| `ActionDenied` | `action`, `key`, `reason` | an action was refused, like a form that didn't validate |
+
+A row picked with a context broadcasts it on the table's FDC3 channel, and a context on the channel moves the cursor to the row with the same context.
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's glyph or word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: a tick has its `▲` or `▼`, a sign column has its `-`, and alerts are words. With `NO_COLOR` the cursor's row is reversed and a flash is bold.
+
+## Limits
+
+100,000 rows kept by default (`.keep(n)`), 256 columns, 36 actions, the newest 200 alerts, and 1,024 characters of a cell.
 
 ## Made from
 
-ctm-widgets' `table`.
+ctm-widgets' `table`, as imux's table panes use it.

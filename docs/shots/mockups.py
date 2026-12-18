@@ -15,7 +15,7 @@ from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent.parent
 OUT = DOCS / "img" / "components"
-DIRS = ["components", "forms"]
+DIRS = ["components", "forms", "layout"]
 
 # Roles, from docs/customize/look.md.
 GROUND, TEXT, MUTED = "#05070a", "#d8f6ff", "#7a9aa8"
@@ -666,33 +666,46 @@ def main():
             md = page.read_text()
             h1 = re.search(r"^# (.+)$", md, re.M)
             title = "%s drawn in the i3tui theme" % (h1.group(1).strip() if h1 else page.stem)
-            block = example_block(md)
+            # Layout pages have no main picture, only the marked ones below.
+            block = example_block(md) if d != "layout" else None
             if block is None:
-                print("no mockup in", page)
-                continue
-            svg = render(page.stem, title, block)
-            target = OUT / (page.stem + ".svg")
-            if not target.exists() or target.read_text() != svg:
-                target.write_text(svg)
-            line = "![%s](../img/components/%s.svg)" % (title, page.stem)
-            if "../img/components/%s.svg" % page.stem not in md:
-                md = re.sub(r"^(## Example[ \t]*\n)", lambda m: m.group(1) + "\n" + line + "\n", md, count=1, flags=re.M)
-                page.write_text(md)
-            count += 1
-            # More pictures on the page: a text block right after a
-            # <!-- svg: NAME --> marker is drawn to NAME.svg too.
-            for extra in re.finditer(r"<!-- svg: ([a-z0-9-]+) -->\n```text\n(.*?)```", md, re.S):
-                name, body = extra.group(1), extra.group(2)
-                svg = render(name, "%s drawn in the i3tui theme" % name, body)
-                target = OUT / (name + ".svg")
-                if not target.exists() or target.read_text() != svg:
-                    target.write_text(svg)
-                ref = "../img/components/%s.svg" % name
-                if ref not in md:
-                    md = md.replace("<!-- svg: %s -->" % name, "![%s](%s)\n\n<!-- svg: %s -->" % (name.replace("-", " "), ref, name), 1)
-                    page.write_text(md)
-                count += 1
+                if d != "layout":
+                    print("no mockup in", page)
+                    continue
+            else:
+                count += draw_main(page, md, title, block)
+                md = page.read_text()
+            count += draw_marked(page, md)
     print("drew %d pictures" % count)
+
+
+def draw_main(page, md, title, block):
+    svg = render(page.stem, title, block)
+    target = OUT / (page.stem + ".svg")
+    if not target.exists() or target.read_text() != svg:
+        target.write_text(svg)
+    line = "![%s](../img/components/%s.svg)" % (title, page.stem)
+    if "../img/components/%s.svg" % page.stem not in md:
+        md = re.sub(r"^(## Example[ \t]*\n)", lambda m: m.group(1) + "\n" + line + "\n", md, count=1, flags=re.M)
+        page.write_text(md)
+    return 1
+
+
+def draw_marked(page, md):
+    """A text block right after a <!-- svg: NAME --> marker is drawn to NAME.svg."""
+    count = 0
+    for extra in re.finditer(r"<!-- svg: ([a-z0-9-]+) -->\n```text\n(.*?)```", md, re.S):
+        name, body = extra.group(1), extra.group(2)
+        svg = render(name, "%s drawn in the i3tui theme" % name, body)
+        target = OUT / (name + ".svg")
+        if not target.exists() or target.read_text() != svg:
+            target.write_text(svg)
+        ref = "../img/components/%s.svg" % name
+        if ref not in md:
+            md = md.replace("<!-- svg: %s -->" % name, "![%s](%s)\n\n<!-- svg: %s -->" % (name.replace("-", " "), ref, name), 1)
+            page.write_text(md)
+        count += 1
+    return count
 
 
 if __name__ == "__main__":
