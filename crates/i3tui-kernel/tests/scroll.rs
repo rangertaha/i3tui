@@ -1177,3 +1177,26 @@ fn prepending_to_a_capped_list_keeps_mounted_rows_on_their_items() {
     }
     assert_eq!(first(&t), "item 10 10");
 }
+
+#[test]
+fn end_shows_the_last_row_when_rows_are_taller_than_the_estimate() {
+    let mut t = TestApp::new(VirtualList::new(1000, |i| leaf(Tall(i))).into()).size(10, 4);
+    t.press(KeyCode::End);
+    assert_eq!(t.screen().lines().last(), Some("999 2"), "{}", t.screen());
+}
+
+#[test]
+fn start_at_bottom_shows_the_last_row_when_rows_are_taller_than_the_estimate() {
+    let list = VirtualList::new(1000, |i| leaf(Tall(i))).start_at(Edge::Bottom);
+    let t = TestApp::new(list.into()).size(10, 4);
+    assert_eq!(t.screen().lines().last(), Some("999 2"), "{}", t.screen());
+}
+
+#[test]
+fn end_in_a_horizontal_list_shows_the_last_column() {
+    let row = |i: u64| -> Element { Text::new(format!("[{i}]")).into() };
+    let list = Element::from(VirtualList::new(1000, row)).scroll(Scroll::Horizontal);
+    let mut t = TestApp::new(list).size(7, 1);
+    t.press(KeyCode::End);
+    assert!(t.screen().ends_with("[999]"), "{:?}", t.screen());
+}

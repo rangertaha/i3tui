@@ -115,6 +115,11 @@ pub(crate) struct Scroller {
 /// The state of a row's components: each one's path, with its slots.
 pub(crate) type RowState = Vec<(Rc<str>, Vec<Slot>)>;
 
+/// Where a scroller wants to be once End, or a start at the bottom, put
+/// it at the end: still the end as rows measure taller or shorter than
+/// the estimate.
+const AT_END: (u64, u64) = (u64::MAX, 0);
+
 /// How many windows of rows a scroller stashes the state of.
 const STASHED_WINDOWS: u64 = 4;
 
@@ -189,6 +194,10 @@ impl Scroller {
         if self.following || self.heights.is_empty() {
             return;
         }
+        if self.want == AT_END {
+            self.offset = self.max_offset();
+            return;
+        }
         let (row, into) = self.want;
         if row >= self.heights.len() {
             // Rows went from under it, the last there is will do.
@@ -227,6 +236,7 @@ impl Scroller {
 
     fn go_end(&mut self) {
         self.go(self.max_offset());
+        self.want = AT_END;
         self.following = self.list().is_some_and(|list| list.follow);
     }
 
@@ -255,7 +265,7 @@ impl Scroller {
         // length may not grow at all.
         let shift = if added > 0 && added <= new.len {
             self.heights.push_front(added, new.estimate);
-            if self.want != (0, 0) {
+            if self.want != (0, 0) && self.want != AT_END {
                 self.want.0 += added;
             }
             added
