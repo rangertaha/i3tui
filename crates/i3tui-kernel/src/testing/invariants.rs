@@ -18,8 +18,10 @@ use super::{Signal, Step, TestApp};
 use crate::event::{KeyCode, Mods};
 use crate::tree::{Audit, NodeId, NodeKind, Tree};
 
-/// How many Tab presses a round may take before it counts as lost.
-const TAB_LIMIT: usize = 400;
+/// How many Tab presses a round may take before it counts as lost. A
+/// round that's judged again takes three times round, and nested lists
+/// can hold a few hundred stops.
+const TAB_LIMIT: usize = 2000;
 
 /// How far a scrolling container may go for the wheel and the page
 /// keys to be run to its end and back. Longer ones are skipped.
@@ -389,7 +391,7 @@ fn focus_shown(t: &TestApp, step: usize) -> Result<(), Violation> {
     let Some(node) = tree.get(focus) else {
         return wrong("it's gone");
     };
-    let trail = model::trail(tree, root, focus);
+    let trail = model::focus_trail(t);
     if trail.last() != Some(&root) {
         return wrong("it's not in the view");
     }

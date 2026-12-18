@@ -823,3 +823,103 @@ fn a_scroll_with_no_room_keeps_its_rows() {
     let t = t.size(10, 2).size(10, 3);
     assert_eq!(t.screen(), "a\ncount 1\n");
 }
+
+/// The first child over the last line, the second on it, given no room
+/// when there are under four lines.
+struct LastLine;
+
+impl Layout for LastLine {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        if area.height < 4 {
+            out.push(area);
+            out.push(Rect::ZERO);
+        } else {
+            let above = area.height - 1;
+            out.push(Rect::new(area.x, area.y, area.width, above));
+            out.push(Rect::new(area.x, area.y + above, area.width, 1));
+        }
+    }
+}
+
+#[test]
+fn a_scroll_focus_was_handed_to_goes_back_when_focus_does() {
+    let row = |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(true) };
+    let page = Stack::new()
+        .child(Element::from(VirtualList::new(20, row)).key("list"))
+        .child(
+            Element::from(Text::new("button"))
+                .key("button")
+                .focusable(true),
+        );
+    let mut t = TestApp::new(Element::from(page).layout(LastLine)).size(10, 4);
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#button"));
+    let before = t.screen();
+    // The button gets no room, so a row of the list takes focus and is
+    // scrolled to.
+    let t = t.size(10, 3);
+    assert_ne!(first(&t), "row 0");
+    // The button takes it back, and the list goes back to where it was.
+    let t = t.size(10, 4);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#button"));
+    assert_eq!(t.screen(), before);
+}
+
+/// The first child over the last line, the second on it. Under four
+/// lines the first gets no room.
+struct FirstHides;
+
+impl Layout for FirstHides {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let above = area.height.saturating_sub(1);
+        out.push(if area.height < 4 {
+            Rect::ZERO
+        } else {
+            Rect::new(area.x, area.y, area.width, above)
+        });
+        out.push(Rect::new(area.x, area.y + above, area.width, 1));
+    }
+}
+
+#[test]
+fn focus_comes_back_to_a_row_as_it_was_scrolled() {
+    let row = |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(true) };
+    let page = Stack::new()
+        .child(
+            Element::from(VirtualList::new(40, row))
+                .key("list")
+                .overscan(0),
+        )
+        .child(
+            Element::from(Text::new("button"))
+                .key("button")
+                .focusable(true),
+        );
+    let mut t = TestApp::new(Element::from(page).layout(FirstHides)).size(10, 4);
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/VirtualList#list/Text#0")
+    );
+    // Scrolled away from the focused row on purpose.
+    for _ in 0..3 {
+        t.press(KeyCode::PageDown);
+    }
+    let before = t.screen();
+    let t = t.size(10, 3);
+    assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#button"));
+    let t = t.size(10, 4);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/Stack/VirtualList#list/Text#0")
+    );
+    assert_eq!(t.screen(), before);
+}

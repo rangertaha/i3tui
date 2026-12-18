@@ -8,7 +8,7 @@ use std::rc::Rc;
 use crate::element::Element;
 use crate::instrument::{Link, SpanKind};
 use crate::kernel::{Kernel, ViewId, Viewport};
-use crate::tree::{Node, NodeId, Tree};
+use crate::tree::{Node, NodeId, NodeKind, Tree};
 use crate::wrappers::guard;
 
 /// What the runner hands the kernel.
@@ -433,7 +433,15 @@ impl Kernel {
         let from = self.key_target(view)?;
         let root = Some(self.views.get(view)?.root);
         let modal = self.top_modal(view);
-        let trail = self.tree.trail(root, from);
+        // Up the way focus came, through the placement it was reached by.
+        let focus = &self.views.get(view)?.focus;
+        let trail = if focus.trail.first() == Some(&from)
+            && focus.trail.iter().all(|id| self.tree.get(*id).is_some())
+        {
+            focus.trail.clone()
+        } else {
+            self.tree.trail(root, from)
+        };
         match modal {
             Some(modal) if !trail.contains(&modal) => {
                 Some((self.tree.trail(root, modal), Some(modal)))
@@ -499,7 +507,15 @@ impl Kernel {
                 .copied()
                 .find(|id| self.tree.get(*id).is_some_and(|node| node.focusable));
             if let Some(target) = target {
-                self.set_focus(view, Some(target), true);
+                // Through the placement that was clicked, the nearest
+                // above what takes focus.
+                let above = hit.iter().position(|id| *id == target).unwrap_or(0);
+                let placement = hit[above..].iter().copied().find(|id| {
+                    self.tree
+                        .get(*id)
+                        .is_some_and(|node| matches!(node.kind, NodeKind::Mount(_)))
+                });
+                self.set_focus_in(view, Some(target), true, placement);
             }
             let handlers = self
                 .tree

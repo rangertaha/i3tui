@@ -356,17 +356,73 @@ fn first_placement(tree: &Tree, root: NodeId, holder: NodeId) -> Option<NodeId> 
     found
 }
 
+/// The focused container and what's above it, nearest first, up to the
+/// view's root. A shared container is shown in several places and focus
+/// went in through one of them: inside the focus scope Tab was in, the
+/// open modal, or where it was clicked. That's the kernel's to say, so
+/// its trail is followed where it goes up from a shared container to a
+/// placement of it that shows, and the first placement taken where it
+/// doesn't.
+pub(crate) fn focus_trail(t: &TestApp) -> Vec<NodeId> {
+    let tree = &t.kernel.tree;
+    let root = view_root(t);
+    let Some(focus) = focus(t) else {
+        return Vec::new();
+    };
+    let said = &t.kernel.views[t.view].focus.trail;
+    let mut trail = Vec::new();
+    let mut at = tree.get(focus).map(|_| focus);
+    while let Some(id) = at {
+        if trail.contains(&id) {
+            break;
+        }
+        trail.push(id);
+        let node = tree.node(id);
+        at = match node.parent {
+            Some(parent) => Some(parent),
+            None if id != root => said
+                .iter()
+                .position(|said| *said == id)
+                .and_then(|at| said.get(at + 1))
+                .copied()
+                .filter(|mount| placement_of(tree, root, *mount, id))
+                .or_else(|| first_placement(tree, root, id)),
+            None => None,
+        };
+    }
+    trail
+}
+
+/// Whether `mount` is a placement of the shared container under
+/// `holder` that shows in the view rooted at `root`.
+fn placement_of(tree: &Tree, root: NodeId, mount: NodeId, holder: NodeId) -> bool {
+    let Some(node) = tree.get(mount) else {
+        return false;
+    };
+    let NodeKind::Mount(shared) = node.kind else {
+        return false;
+    };
+    if tree.holder(shared) != Some(holder) {
+        return false;
+    }
+    let mut seen = HashSet::new();
+    let mut shows = false;
+    collect(tree, root, &mut seen, &mut |id| shows |= id == mount);
+    shows
+}
+
 /// Where Tab moves with focus on `focus`: the innermost focus scope
 /// around it, the open modal over any scope outside it, else the root.
 pub(crate) fn scope(t: &TestApp, focus: Option<NodeId>) -> NodeId {
     let tree = &t.kernel.tree;
     let root = view_root(t);
     let modal = top_modal(t);
-    let scope = focus
-        .map(|focus| trail(tree, root, focus))
-        .unwrap_or_default()
-        .into_iter()
-        .find(|id| tree.node(*id).focus_scope);
+    let around = match focus {
+        Some(at) if Some(at) == self::focus(t) => focus_trail(t),
+        Some(at) => trail(tree, root, at),
+        None => Vec::new(),
+    };
+    let scope = around.into_iter().find(|id| tree.node(*id).focus_scope);
     match (modal, scope) {
         (Some(modal), Some(scope)) if trail(tree, root, scope).contains(&modal) => scope,
         (Some(modal), _) => modal,

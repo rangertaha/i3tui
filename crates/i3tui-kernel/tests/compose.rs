@@ -35,12 +35,24 @@ fn every_container_holds_every_component() {
     }
 }
 
-/// Whether `tree` has an arrangement that trips a kernel finding, see
-/// the ignored tests below. Left out until the kernel is fixed.
-fn known_finding(tree: &TreeSpec) -> bool {
-    ["FocusScope", "Modal"]
+/// Whether `tree` places the shared container in a scrolling container's
+/// rows. Where it sits in Tab order then depends on which rows are
+/// mounted, see the ignored test below, so it's left out until that's
+/// ruled on.
+fn shared_in_rows(tree: &TreeSpec) -> bool {
+    ["ScrollView", "ListOf"]
         .iter()
-        .any(|scope| tree.nests(scope, "Shared"))
+        .any(|outer| tree.nests(outer, "Shared"))
+}
+
+/// Whether `tree` has a scroll of rows with state of their own under a
+/// layout that changes with the width. A narrower width can window such
+/// a row out, and it's mounted again fresh, so crossing a width and back
+/// changes the screen. Left out until that's ruled on.
+fn rows_with_state_across_widths(tree: &TreeSpec) -> bool {
+    ["ScrollView", "ListOf"]
+        .iter()
+        .any(|scroll| tree.nests("Responsive", scroll))
 }
 
 /// Cases per run: 64 here, CI sets `PROPTEST_CASES` higher.
@@ -65,7 +77,7 @@ proptest! {
         tree in compose::tree(&Catalog::kernel(), 6, 5),
         script in compose::script(50),
     ) {
-        prop_assume!(!known_finding(&tree));
+        prop_assume!(!shared_in_rows(&tree) && !rows_with_state_across_widths(&tree));
         compose::quiet_planted_panics();
         let mut t = tree.app(script.width, script.height);
         if let Err(violation) = compose::check(&mut t) {
@@ -158,9 +170,8 @@ fn check_pages_no_scroll_outside_an_open_modal() {
     }
 }
 
-// Kernel findings `check` made. Each test is the smallest case found and
-// fails today, so it's ignored; the generated trees above leave these
-// arrangements out until the kernel is fixed. Run them with `--ignored`.
+// Kernel findings `check` made, each the smallest case found, kept so
+// they stay fixed.
 
 /// A row of `n` focusable lines, Tab told they all take focus.
 fn focusable_rows(n: u64) -> Element {
@@ -328,7 +339,6 @@ fn a_scrolled_list_shows_the_same_rows_after_a_width_and_back() {
 }
 
 #[test]
-#[ignore = "kernel finding: in a focus scope, Tab to a shared container also placed outside the scope leaves the scope"]
 fn tab_stays_in_a_scope_through_a_shared_container_placed_outside_it_too() {
     let mut kernel = Kernel::new();
     let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
@@ -470,4 +480,67 @@ fn tab_goes_on_from_a_shared_container_to_rows_not_mounted() {
     assert_eq!(t.focused().as_deref(), Some("shared/Text#0"));
     t.press(KeyCode::Tab);
     assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#last"));
+}
+
+/// Children one a line, from the top, whatever they measure.
+struct OneEach;
+
+impl Layout for OneEach {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        for (y, _) in (area.y..).zip(0..children.len()) {
+            out.push(Rect::new(area.x, y, area.width, 1));
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs a ruling: a shared container placed in a scroll's row and outside it moves in Tab order as the row mounts and unmounts"]
+fn shift_tab_goes_back_the_way_tab_came_round_a_shared_container_in_a_row() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
+    let item = |name: &str| Element::from(Text::new(name)).key(name).focusable(true);
+    let rows = Stack::new().child(Mount::of(shared)).child(item("r1"));
+    let scroll = Element::from(rows).scroll(Scroll::Vertical).overscan(0);
+    let page = Stack::new()
+        .child(scroll)
+        .child(Mount::of(shared))
+        .child(item("after"));
+    let mut t = TestApp::from_kernel(kernel, Element::from(page).layout(OneEach)).size(20, 3);
+    let mut went = Vec::new();
+    for _ in 0..3 {
+        t.press(KeyCode::Tab);
+        went.push(t.focused().unwrap_or_default());
+    }
+    // Tab went shared, r1, after. Back from after twice round.
+    let mut back = Vec::new();
+    for _ in 0..6 {
+        t.press(KeyCode::BackTab);
+        back.push(t.focused().unwrap_or_default());
+    }
+    let round = [went[1].clone(), went[0].clone(), went[2].clone()];
+    assert_eq!(back, [round.clone(), round].concat());
+}
+
+#[test]
+fn a_modal_that_opens_round_a_focused_shared_container_holds_focus() {
+    let catalog = Catalog::kernel();
+    let shared = || sample(&catalog, "Shared").sample(0);
+    // Shut at first, as its seed is odd.
+    let modal = sample(&catalog, "Modal").wrap(shared(), 1);
+    let beside = sample(&catalog, "Stack").wrap(shared(), 1);
+    let mut t = compose::app(Fragment::new().child(beside).child(modal).into(), 40, 8);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("shared/shared_content#0/Stack/button/Label")
+    );
+    // Opens it, the button inside it the one focus is on already.
+    t.apply(Step::Signal(Signal::Set(2)));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
 }

@@ -531,6 +531,27 @@ impl Tree {
         Some((scroller.offset, scroller.max_offset()))
     }
 
+    /// Where scrolling container `id` wants to be: a row and how far
+    /// into it.
+    pub(crate) fn scroll_want(&self, id: NodeId) -> Option<(u64, u64)> {
+        self.get(id)?.scroll.as_ref().map(|scroller| scroller.want)
+    }
+
+    /// Puts scrolling container `id` back where it wanted to be, `to`,
+    /// if it's still where it was put, `from`. Otherwise something moved
+    /// it since, and that stays.
+    pub(crate) fn scroll_back(&mut self, id: NodeId, to: (u64, u64), from: (u64, u64)) {
+        let Some(scroller) = self.get_mut(id).and_then(|node| node.scroll.as_mut()) else {
+            return;
+        };
+        if scroller.want != from {
+            return;
+        }
+        scroller.want = to;
+        scroller.restore();
+        self.touch(id);
+    }
+
     /// Takes the scrolling containers whose window is out of date.
     pub(crate) fn take_stale(&mut self) -> Vec<NodeId> {
         std::mem::take(&mut self.stale)
@@ -1056,15 +1077,17 @@ impl Kernel {
     }
 
     /// Tells the tree which nodes a window must not unmount: those with
-    /// focus in some view or under them, and those holding
-    /// `use_persisted` state or above one.
+    /// focus in some view or under them, those waiting to get focus
+    /// back, and those holding `use_persisted` state or above one.
     pub(crate) fn note_kept(&mut self) {
         let (chain, live) = crate::hooks::with_store(self.store, |store| {
             (store.focus_chain.clone(), store.kept.nodes())
         })
         .unwrap_or_default();
         let mut keep: HashSet<NodeId> = chain.into_iter().collect();
-        for node in live {
+        // A container waiting to get focus back stays, or it couldn't.
+        let lost = self.views.values().filter_map(|view| view.focus.lost);
+        for node in live.into_iter().chain(lost) {
             let mut at = Some(node);
             while let Some(id) = at {
                 if !keep.insert(id) {
