@@ -826,19 +826,27 @@ impl Model {
     /// when none does.
     #[must_use]
     pub fn stats(&self, key: &str) -> Option<Stats> {
+        let numbers = || {
+            self.rows
+                .iter()
+                .filter_map(|row| number_of(row.cells.get(key)?))
+        };
         let mut count = 0_u32;
-        let (mut min, mut max, mut mean) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
-        for value in self
-            .rows
-            .iter()
-            .filter_map(|row| number_of(row.cells.get(key)?))
-        {
+        let (mut min, mut max, mut sum) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
+        for value in numbers() {
             count += 1;
             min = min.min(value);
             max = max.max(value);
-            // A running mean: a sum of huge numbers would overflow.
-            mean += (value - mean) / f64::from(count);
+            sum += value;
         }
+        let rows = f64::from(count);
+        // The sum as it is, so whole numbers keep a whole mean; each number
+        // shared out first only when a sum of huge ones overflows.
+        let mean = if sum.is_finite() {
+            sum / rows
+        } else {
+            numbers().map(|value| value / rows).sum()
+        };
         (count > 0).then_some(Stats { min, max, mean })
     }
 
@@ -1332,6 +1340,15 @@ mod tests {
         ]);
         let mean = m.stats("n").map(|stats| stats.mean);
         assert_eq!(mean, Some(1.5e308));
+    }
+
+    #[test]
+    fn the_mean_of_whole_numbers_is_whole() {
+        let m = model(&[
+            json!({"schema": {"columns": ["n"]}}),
+            json!({"rows": [{"n": 0}, {"n": 1}, {"n": 6}, {"n": 1}]}),
+        ]);
+        assert_eq!(m.stats("n").map(|stats| stats.mean), Some(2.0));
     }
 
     #[test]
