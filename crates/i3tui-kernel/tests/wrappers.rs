@@ -876,3 +876,35 @@ fn a_fallback_equal_to_the_failed_child_is_shown() {
     t.frame();
     assert_eq!(t.screen(), "ERROR boom");
 }
+
+fn first_fallback(message: &str) -> Element {
+    Text::new(format!("first: {message}")).into()
+}
+
+fn second_fallback(message: &str) -> Element {
+    Text::new(format!("second: {message}")).into()
+}
+
+/// A boundary round a child that fails, its fallback picked by state.
+fn picks_a_fallback(cx: &mut Cx, _: &()) -> Element {
+    let pick = cx.use_state(|| 0u32);
+    FLAG.with(|f| f.set(Some(pick)));
+    let fallback = if pick.get() == 0 {
+        first_fallback
+    } else {
+        second_fallback
+    };
+    ErrorBoundary::new(component(bomb, ()))
+        .fallback(fallback)
+        .into()
+}
+
+#[test]
+fn a_boundary_showing_its_fallback_shows_a_new_fallback() {
+    let mut t = TestApp::new(component(picks_a_fallback, ())).size(20, 1);
+    t.frame();
+    assert_eq!(t.screen(), "first: boom");
+    flag().set(1);
+    t.frame();
+    assert_eq!(t.screen(), "second: boom");
+}

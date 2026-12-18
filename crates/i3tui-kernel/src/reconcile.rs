@@ -270,14 +270,20 @@ impl Tree {
                 }
                 // A boundary showing its fallback keeps it until its key
                 // changes, which mounts a new one. Its parent rendering
-                // again would only mount the child to fail again.
-                let showing = match (&mut self.node_mut(id).boundary, element.attrs.boundary) {
-                    (Some(boundary), Some(fallback)) => {
-                        boundary.fallback = fallback;
-                        boundary.showing
-                    }
-                    _ => false,
-                };
+                // again would only mount the child to fail again. A new
+                // fallback is mounted in place of the one showing.
+                let (showing, new_fallback) =
+                    match (&mut self.node_mut(id).boundary, element.attrs.boundary) {
+                        (Some(boundary), Some(fallback)) => {
+                            let new = !std::ptr::fn_addr_eq(boundary.fallback, fallback);
+                            boundary.fallback = fallback;
+                            (boundary.showing, new)
+                        }
+                        _ => (false, false),
+                    };
+                if showing && new_fallback && !self.caught.contains(&id) {
+                    self.caught.push(id);
+                }
                 if !showing {
                     self.reconcile(id, children);
                 }

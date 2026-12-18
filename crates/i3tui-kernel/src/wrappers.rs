@@ -66,7 +66,8 @@ pub(crate) fn draw_failure(rect: Rect, buf: &mut Buffer, message: &str, cx: &Dra
 /// What an [`ErrorBoundary`] node keeps.
 pub(crate) struct Boundary {
     pub(crate) fallback: fn(&str) -> Element,
-    /// What failed below it, until its next update.
+    /// What failed below it. Kept while the fallback shows, so a new
+    /// fallback gets the same message; a new key mounts a new boundary.
     pub(crate) caught: Option<String>,
     /// The fallback is mounted in place of its child.
     pub(crate) showing: bool,
