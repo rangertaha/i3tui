@@ -521,6 +521,46 @@ fn tab_goes_on_from_a_shared_container_to_rows_not_mounted() {
     assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#last"));
 }
 
+/// Children two lines each, from the top, whatever they measure.
+struct TwoEach;
+
+impl Layout for TwoEach {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        for (y, _) in (area.y..).step_by(2).zip(0..children.len()) {
+            out.push(Rect::new(area.x, y, area.width, 2));
+        }
+    }
+}
+
+#[test]
+fn tab_round_starts_where_a_later_placement_was_clicked() {
+    let make = || {
+        let mut kernel = Kernel::new();
+        let item = |name: &str| Element::from(Text::new(name)).key(name).focusable(true);
+        let pair = Stack::new().child(item("s0")).child(item("s1"));
+        kernel.spawn(Element::from(pair).layout(OneEach));
+        kernel
+    };
+    // A kernel gives its first shared container the same id each time.
+    let shared = Kernel::new().spawn(Text::new("first").into());
+    let mid = Element::from(Text::new("mid")).key("mid").focusable(true);
+    let page = Stack::new()
+        .child(Mount::of(shared))
+        .child(mid)
+        .child(Mount::of(shared));
+    let mut t = TestApp::from_maker(make, Element::from(page).layout(TwoEach)).size(20, 6);
+    // On s0 by the second placement, the container counts at the first.
+    t.click(0, 4);
+    assert_eq!(t.focused().as_deref(), Some("shared/Stack#0/Text#s0"));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
 /// Children one a line, from the top, whatever they measure.
 struct OneEach;
 

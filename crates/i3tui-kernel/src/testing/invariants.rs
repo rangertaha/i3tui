@@ -654,6 +654,12 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     // first focusable among them.
     let mut first_rows = HashSet::new();
     let mut first_want: Option<String> = None;
+    // The trail focus went up by at each stop. Focus clicked into a
+    // shared container by a placement other than the one it counts at
+    // goes through the rest of it first, then on from that placement.
+    // Those stops come again by the counted placement, so a round closed
+    // on one of them may have left out what Tab goes through next.
+    let mut ways: Vec<Vec<NodeId>> = Vec::new();
     for _ in 0..TAB_LIMIT {
         probe(r, Step::Key(KeyCode::Tab, Mods::NONE))?;
         let tree = &r.kernel.tree;
@@ -677,13 +683,15 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
                 .map(|id| model::path(tree, *id));
         }
         let key = (path.clone(), model::scope(r, Some(focus)));
+        let way = model::focus_trail(r);
         if first_try && let Some(at) = keys.iter().position(|stop| *stop == key) {
             let round = stops[at..].to_vec();
             let shifted = !same_rows(&sets[at..], &mounted_rows(&r.kernel.tree));
+            let moved = ways[at] != way;
             let judged = judge(r, step, &round, true)
                 .and_then(|()| back_round(r, step, &round, 0))
                 .and_then(|()| first_stop(r, step, started, first.as_deref()));
-            if judged.is_ok() || !(remounted(&r.kernel.tree, &ids) || shifted) {
+            if judged.is_ok() || !(remounted(&r.kernel.tree, &ids) || shifted || moved) {
                 return judged;
             }
             first_try = false;
@@ -691,6 +699,7 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             stops.clear();
             keys.clear();
             sets.clear();
+            ways.clear();
             continue;
         }
         ids.entry(path.clone()).or_insert(focus);
@@ -723,6 +732,7 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         stops.push(path);
         keys.push(key);
         sets.push(mounted_rows(&r.kernel.tree));
+        ways.push(way);
         if !first_try && let Some(len) = repeated(&keys) {
             let round = stops[stops.len() - len..].to_vec();
             // A round over the same rows all the way round is held to
