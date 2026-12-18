@@ -5,10 +5,11 @@
 
 use std::cell::{Cell, RefCell};
 
+use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
-    Children, Cx, Draw, DrawCx, Element, Event, Focus, Handled, Kernel, KeyCode, KeyEvent, Layout,
-    Limits, Module, ModuleError, Mount, MouseEvent, MouseKind, Registry, SharedId, Size, Stack,
-    State, Text, ViewId, Viewport, component, leaf,
+    Children, Cx, Draw, DrawCx, Element, Event, Focus, Handled, KeepAlive, Kernel, KeyCode,
+    KeyEvent, Layout, Limits, Module, ModuleError, Mount, MouseEvent, MouseKind, Registry,
+    SharedId, Size, Stack, State, Text, ViewId, Viewport, component, leaf,
 };
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -865,4 +866,48 @@ fn a_key_after_a_click_goes_up_the_placement_clicked_nested() {
     frame(&mut kernel, view, 4, 2);
     key(&mut kernel, view, KeyCode::Char('y'));
     assert_eq!(take_log(), ["p2:y"]);
+}
+
+thread_local! {
+    static HIDE: Cell<Option<State<bool>>> = const { Cell::new(None) };
+}
+
+fn hides_a_placement(cx: &mut Cx, shared: &SharedId) -> Element {
+    let hide = cx.use_state(|| false);
+    HIDE.with(|h| h.set(Some(hide)));
+    let a = Element::from(Stack::new().child(Mount::of(*shared)))
+        .key("a")
+        .on_key(|_| {
+            log("a");
+            Handled::No
+        });
+    let b = Element::from(Stack::new().child(Mount::of(*shared)))
+        .key("b")
+        .on_key(|_| {
+            log("b");
+            Handled::No
+        });
+    Stack::new()
+        .child(KeepAlive::new(a).hidden(hide.get()))
+        .child(b)
+        .into()
+}
+
+#[test]
+fn keys_dont_go_through_a_placement_that_hid() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
+    let mut t = TestApp::from_kernel(kernel, component(hides_a_placement, shared)).size(20, 2);
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("shared/Text#0"));
+    take_log();
+    t.press(KeyCode::Char('x'));
+    assert_eq!(take_log(), ["a"]);
+    HIDE.with(Cell::get)
+        .unwrap_or_else(|| panic!("the component rendered"))
+        .set(true);
+    t.frame();
+    assert_eq!(t.focused().as_deref(), Some("shared/Text#0"));
+    t.press(KeyCode::Char('x'));
+    assert_eq!(take_log(), ["b"]);
 }

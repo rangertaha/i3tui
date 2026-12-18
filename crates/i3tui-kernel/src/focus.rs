@@ -220,6 +220,35 @@ impl Tree {
                 .all(|id| self.get(*id).is_some_and(|node| node.failed.is_none()))
     }
 
+    /// Whether `trail`, kept from when focus moved, still leads up to
+    /// `root` the same way: each node there and under the next, nothing
+    /// on it hidden or given no room, nothing above its first failed.
+    /// A placement focus went in by can hide or go while another still
+    /// shows the node.
+    fn trail_holds(&self, root: NodeId, trail: &[NodeId]) -> bool {
+        if trail.last() != Some(&root) {
+            return false;
+        }
+        trail.iter().enumerate().all(|(at, id)| {
+            let Some(node) = self.get(*id) else {
+                return false;
+            };
+            if node.hidden || self.laid_out_empty(*id) || (at > 0 && node.failed.is_some()) {
+                return false;
+            }
+            let Some(next) = trail.get(at + 1) else {
+                return true;
+            };
+            match node.parent {
+                Some(parent) => parent == *next,
+                None => matches!(
+                    self.get(*next).map(|next| &next.kind),
+                    Some(NodeKind::Mount(shared)) if self.holder(*shared) == Some(*id)
+                ),
+            }
+        })
+    }
+
     /// Where focus goes when something above `id` failed: the topmost
     /// failed container above it, if that one is shown. Keys then reach
     /// the failed container and what's above it, never what's inside.
@@ -769,6 +798,11 @@ impl Kernel {
                 continue;
             };
             if self.tree.can_focus(root, node) || self.tree.holds_failed(root, node) {
+                // Still shown, but maybe not the way focus went in. Keys
+                // go up the trail, so it goes by where it's shown now.
+                if !self.tree.trail_holds(root, &focus.trail) {
+                    self.move_focus(view, Some(node), false, None, true);
+                }
                 continue;
             }
             // Focus inside a failed container goes to it, and comes back
