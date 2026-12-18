@@ -641,7 +641,18 @@ def example_block(md):
     return None
 
 
+# Each page can keep its pictures' hints in shots/hints/PAGE.py, using the
+# colour names above. Its tables are merged into the ones here.
+def load_hints():
+    for f in sorted((Path(__file__).resolve().parent / "hints").glob("*.py")):
+        ns = dict(globals())
+        exec(compile(f.read_text(), str(f), "exec"), ns)
+        for table in ("HINTS", "BAND_HINTS", "FIELD_HINTS", "BOX_HINTS", "TILE_HINTS"):
+            globals()[table].update(ns.get("PAGE_" + table, {}))
+
+
 def main():
+    load_hints()
     OUT.mkdir(parents=True, exist_ok=True)
     count = 0
     for d in DIRS:
