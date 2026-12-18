@@ -100,7 +100,7 @@ Left is the default, the one above. The other three edges:
 
 ## Moving
 
-It floats, so you can drag it by its title or border with the left mouse button, or move it with `Alt+hjkl`. Dragged away from its edge, it stays where you drop it until it closes; `Alt+c` slides it back. See [Floating](../layout/floating.md#moving).
+It floats, so you can drag it by its title or border with the left mouse button, or move it with `$mod+Shift+hjkl`. Dragged away from its edge, it stays where you drop it until it closes; `$mod+Shift+c` slides it back. See [Floating](../layout/floating.md#moving).
 
 ## Responsive
 

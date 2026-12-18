@@ -76,7 +76,7 @@ With `NO_COLOR` set, the title and the button words carry the rest.
 | `.button(label, v)` / `.button_primary(..)` | `(&str, T)` |  | answers, right to left in reading order |
 | `.size(s)` | `ModalSize` | `Md` | `Sm` 40, `Md` 60, `Lg` 90 cells wide |
 | `.open(b)` | `bool` | `false` | shown or not |
-| `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `Alt+hjkl` |
+| `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `$mod+Shift+hjkl` |
 | `.remember_position(b)` | `bool` | `false` | opens where it was last dropped |
 
 ## Moving it
@@ -101,7 +101,7 @@ A modal floats over the screen, it isn't tiled with the rest. Grab its title or 
                                                                                 
 ```
 
-It can't be dragged off the screen: at least its title stays in view, so you can always grab it again. `Alt` with `h`, `j`, `k` or `l` moves it a cell from the keyboard, and `Alt+c` centres it again. It opens centred each time, unless you give it `.remember_position(true)`, and then it opens where you left it. Every floating thing moves this way, see [Floating](../layout/floating.md#moving).
+It can't be dragged off the screen: at least its title stays in view, so you can always grab it again. `$mod+Shift` with `h`, `j`, `k` or `l` moves it a cell from the keyboard, and `$mod+Shift+c` centres it again. It opens centred each time, unless you give it `.remember_position(true)`, and then it opens where you left it. Every floating thing moves this way, see [Floating](../layout/floating.md#moving).
 
 ## Responsive
 It opens centred and is capped at the screen minus 2 cells each side. It has three sizes, `Sm` 40 cells wide, `Md` 60 and `Lg` 90. Below `Sm` it takes the full width and its buttons stack, the answer you want most on top. The screen behind it is dimmed.
@@ -255,8 +255,8 @@ At `Xs`, an Alert in the body and an Input under it, the buttons stacked.
 | `Return` | press the focused button |
 | `Esc` | cancel (the first button's answer) |
 | `y`, `n` | yes, no, when the answers are yes and no |
-| `Alt+h`, `Alt+j`, `Alt+k`, `Alt+l` | move it a cell |
-| `Alt+c` | centre it again |
+| `$mod+Shift+h`, `j`, `k`, `l` | move it a cell |
+| `$mod+Shift+c` | centre it again |
 | `:` | the command line, this component's commands first |
 
 ## Events

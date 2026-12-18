@@ -75,7 +75,7 @@ With `NO_COLOR` set, the word stays.
 
 ## Moving
 
-A toast floats, so you can drag it with the left mouse button, or move it with `Alt+hjkl` while it's focused. A toast you've moved stays until you close it, instead of going away by itself. See [Floating](../layout/floating.md#moving).
+A toast floats, so you can drag it with the left mouse button, or move it with `$mod+Shift+hjkl` while it's focused. A toast you've moved stays until you close it, instead of going away by itself. See [Floating](../layout/floating.md#moving).
 
 ## Responsive
 Toasts are at most 40 cells wide, and full width below `Sm`. They stack from the corner, and past `.max` the older ones fold into `+n more`. They never cover the focused element's cursor row: they move to the other corner instead.

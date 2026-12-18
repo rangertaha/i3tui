@@ -164,7 +164,7 @@ Chrome takes no variant. It uses the theme's roles: `bar` for the status bar's g
 
 ## Moving
 
-The picker, the leader panel, help and the settings panel float, so you can drag them by their title or border with the left mouse button, or move them with `Alt+hjkl`. See [Floating](../layout/floating.md#moving).
+The picker, the leader panel, help and the settings panel float, so you can drag them by their title or border with the left mouse button, or move them with `$mod+Shift+hjkl`. See [Floating](../layout/floating.md#moving).
 
 ## Responsive
 
