@@ -420,19 +420,22 @@ impl Tree {
         }
     }
 
-    /// Sets a kept node's segment and path, and its descendants' paths
-    /// when it changed, say from `Text` to `Text[0]` when a sibling of the
-    /// same name came.
     /// Gives node `id` the callbacks and focus flags of `attrs`, keeping
     /// count of the modals.
     fn set_input(&mut self, id: NodeId, attrs: &mut Attrs) {
         let node = self.node_mut(id);
         let was = node.modal;
         node.set_input(attrs);
-        let now = node.modal;
-        self.modal_nodes = self.modal_nodes + usize::from(now) - usize::from(was);
+        match (was, node.modal) {
+            (false, true) => self.modal_nodes.push(id),
+            (true, false) => self.modal_nodes.retain(|modal| *modal != id),
+            _ => {}
+        }
     }
 
+    /// Sets a kept node's segment and path, and its descendants' paths
+    /// when it changed, say from `Text` to `Text[0]` when a sibling of the
+    /// same name came.
     pub(crate) fn set_path(&mut self, id: NodeId, segment: Rc<str>, path: Rc<str>) {
         let node = self.node_mut(id);
         node.segment = segment;

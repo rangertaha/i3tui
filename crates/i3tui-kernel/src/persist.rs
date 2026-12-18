@@ -178,8 +178,8 @@ impl Kept {
     }
 
     /// The nodes holding `use_persisted` state.
-    pub(crate) fn nodes(&self) -> Vec<NodeId> {
-        self.live.iter().map(|live| live.node).collect()
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.live.iter().map(|live| live.node)
     }
 
     /// Forgets the slots of `removed` nodes.

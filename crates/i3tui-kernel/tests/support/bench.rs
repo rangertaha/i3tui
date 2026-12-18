@@ -190,6 +190,27 @@ pub(crate) fn shared_grid(n: usize, slot: usize, id: Option<SharedId>, k: usize)
     Element::from(grid).layout(Rows)
 }
 
+/// What an app's screen holds besides a grid: a list of focusable
+/// rows, shared container `id` placed twice, each beside a button, and
+/// an open modal with a button in it.
+#[must_use]
+pub(crate) fn app_tree(id: SharedId) -> Element {
+    let rows = VirtualList::new(1000, |i| {
+        Element::from(Text::new(format!("row {i}"))).focusable(true)
+    })
+    .focusable_rows(|_| true);
+    let placed = || Element::from(Stack::new().child(button()).child(Mount::of(id))).layout(Cols);
+    Element::from(
+        Stack::new()
+            .child(bench_tree(100))
+            .child(rows)
+            .child(placed())
+            .child(placed())
+            .child(Element::from(Stack::new().child(button())).modal(true)),
+    )
+    .layout(Rows)
+}
+
 /// What [`shared_grid`]'s shared container shows: two buttons.
 #[must_use]
 pub(crate) fn shared_content() -> Element {
@@ -277,7 +298,7 @@ impl Layout for Rows {
     }
 
     fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
-        for (y, height) in share(area.y, area.height, children.len()) {
+        for (y, height) in share(area.y, area.height, children) {
             out.push(Rect::new(area.x, y, area.width, height));
         }
     }
@@ -292,20 +313,31 @@ impl Layout for Cols {
     }
 
     fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
-        for (x, width) in share(area.x, area.width, children.len()) {
+        for (x, width) in share(area.x, area.width, children) {
             out.push(Rect::new(x, area.y, width, area.height));
         }
     }
 }
 
-/// `length` cells from `start` shared out among `n`, the first ones a
-/// cell longer when it doesn't divide.
-fn share(start: u16, length: u16, n: usize) -> impl Iterator<Item = (u16, u16)> {
-    let n16 = u16::try_from(n.max(1)).unwrap_or(u16::MAX);
+/// `length` cells from `start` shared out among the shown children, the
+/// first ones a cell longer when it doesn't divide. A hidden child gets
+/// none, so hiding one gives its room to the rest.
+fn share<'a>(
+    start: u16,
+    length: u16,
+    children: &'a Children<'_>,
+) -> impl Iterator<Item = (u16, u16)> + 'a {
+    let shown = (0..children.len()).filter(|i| !children.hidden(*i)).count();
+    let n16 = u16::try_from(shown.max(1)).unwrap_or(u16::MAX);
     let (each, extra) = (length / n16, length % n16);
     let mut at = start;
-    (0..n16).take(n).map(move |i| {
-        let size = each + u16::from(i < extra);
+    let mut nth = 0;
+    (0..children.len()).map(move |i| {
+        if children.hidden(i) {
+            return (at, 0);
+        }
+        let size = each + u16::from(nth < extra);
+        nth += 1;
         let here = at;
         at += size;
         (here, size)

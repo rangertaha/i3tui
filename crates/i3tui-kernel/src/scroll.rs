@@ -1261,11 +1261,25 @@ impl Kernel {
     /// focus in some view or under them, those waiting to get focus
     /// back, and those holding `use_persisted` state or above one.
     pub(crate) fn note_kept(&mut self) {
-        let (chain, live) = crate::hooks::with_store(self.store, |store| {
-            (store.focus_chain.clone(), store.kept.nodes())
-        })
-        .unwrap_or_default();
-        let mut keep: HashSet<NodeId> = chain.into_iter().collect();
+        // Filled again in place, so a frame needn't allocate.
+        let mut keep = std::mem::take(&mut self.tree.keep);
+        keep.clear();
+        let tree = &self.tree;
+        let up_from = |keep: &mut HashSet<NodeId>, node: NodeId| {
+            let mut at = Some(node);
+            while let Some(id) = at {
+                if !keep.insert(id) {
+                    break;
+                }
+                at = tree.get(id).and_then(|node| node.parent);
+            }
+        };
+        crate::hooks::with_store(self.store, |store| {
+            keep.extend(store.focus_chain.iter().copied());
+            for node in store.kept.nodes() {
+                up_from(&mut keep, node);
+            }
+        });
         // A container waiting to get focus back stays, or it couldn't,
         // and so does the one focus goes back to if it hides again.
         let lost = self
@@ -1273,14 +1287,8 @@ impl Kernel {
             .values()
             .flat_map(|view| [view.focus.lost, view.focus.gave])
             .flatten();
-        for node in live.into_iter().chain(lost) {
-            let mut at = Some(node);
-            while let Some(id) = at {
-                if !keep.insert(id) {
-                    break;
-                }
-                at = self.tree.get(id).and_then(|node| node.parent);
-            }
+        for node in lost {
+            up_from(&mut keep, node);
         }
         self.tree.keep = keep;
     }

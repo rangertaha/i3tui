@@ -40,6 +40,8 @@ Spans are named by the container's path in the tree, `root/main/Card#stats/Table
 
 Per container: renders, render time, layout time, draw time, events handled, state updates.
 
+At `Metrics` draw times are sampled: draws are timed one frame in `DRAW_SAMPLE` (4), every container on those frames, and added to each container's metrics at drain. So `draw_time.count` counts the timed draws, not all of them. Draws next to each other share clock reads, so what a container does before its first child is counted in that child, and what it does after its last child isn't counted.
+
 For the app: frame time, key to frame, dirty containers per frame, live containers.
 
 Your own, from any component:

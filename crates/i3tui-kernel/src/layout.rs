@@ -257,6 +257,14 @@ impl Tree {
     /// placement it counts at, see [`Tree::placements`], after noting at
     /// each placement that shows it which of its focusables get room.
     pub(crate) fn place_holders(&mut self, root: NodeId, viewport: Viewport) {
+        // With the view laid out as last time and nothing changed since,
+        // what this found is what it would find. Each holder only goes
+        // back where it counts, a click may have moved it.
+        let key = (root, self.node(root).arranged, self.changes());
+        if self.placed == Some(key) {
+            self.put_holders_back(viewport);
+            return;
+        }
         let (picked, shown) = self.placements_and_shown(root);
         // Where each focusable inside gets room, for Tab to stop at it
         // where it shows: every placement that shows its container,
@@ -276,6 +284,7 @@ impl Tree {
             .extend(picked.iter().map(|(holder, mount)| (*holder, *mount)));
         self.put_holders_back(viewport);
         self.settle_room(root, &picked, seen);
+        self.placed = Some((root, self.node(root).arranged, self.changes()));
     }
 
     /// Lays each shared container out again at the placement it counts

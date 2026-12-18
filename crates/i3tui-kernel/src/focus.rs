@@ -180,14 +180,48 @@ impl Tree {
     /// Whether `id` is `ancestor` or under it, in the view rooted at
     /// `root`.
     pub(crate) fn within(&self, root: NodeId, id: NodeId, ancestor: NodeId) -> bool {
-        self.trail(Some(root), id).contains(&ancestor)
+        let mut found = false;
+        self.up_each(Some(root), id, &Picks::default(), |at| {
+            found = at == ancestor;
+            !found
+        });
+        found
     }
 
     /// [`Tree::within`], a shared container going up through a placement
     /// under `ancestor` when it has one there, as focus in a modal does.
     pub(crate) fn within_through(&self, root: NodeId, id: NodeId, ancestor: NodeId) -> bool {
-        self.trail_in(Some(root), id, Some(ancestor))
-            .contains(&ancestor)
+        let mut found = false;
+        self.up_each(Some(root), id, &Picks::inside(Some(ancestor)), |at| {
+            found = at == ancestor;
+            !found
+        });
+        found
+    }
+
+    /// Goes up [`Tree::trail_picked`] without keeping it, calling `f` on
+    /// each node from `id` until it says to stop. Focus checks this on
+    /// every frame, so it allocates nothing.
+    fn up_each(
+        &self,
+        root: Option<NodeId>,
+        id: NodeId,
+        picks: &Picks,
+        mut f: impl FnMut(NodeId) -> bool,
+    ) {
+        let prefer = self.room_at.get(&id).copied();
+        let mut at = self.get(id).map(|_| id);
+        // A shared container placed inside itself would loop: no trail
+        // is longer than the tree.
+        for _ in 0..=self.len() {
+            let Some(id) = at else {
+                return;
+            };
+            if !f(id) {
+                return;
+            }
+            at = self.up_in(root, id, picks, prefer);
+        }
     }
 
     /// `id` and what's above it in the view rooted at `root`, nearest
@@ -277,15 +311,14 @@ impl Tree {
         if self.laid_out_empty(id) {
             return false;
         }
-        let trail = self.trail(Some(root), id);
-        trail.last() == Some(&root)
-            && trail
-                .iter()
-                .all(|id| self.get(*id).is_some_and(|node| !node.hidden))
-            && trail
-                .iter()
-                .skip(1)
-                .all(|id| self.get(*id).is_some_and(|node| node.failed.is_none()))
+        let (mut last, mut shown) = (None, true);
+        self.up_each(Some(root), id, &Picks::default(), |at| {
+            last = Some(at);
+            let node = self.node(at);
+            shown = !node.hidden && (at == id || node.failed.is_none());
+            shown
+        });
+        shown && last == Some(root)
     }
 
     /// Whether `trail`, kept from when focus moved, still leads up to
@@ -370,13 +403,30 @@ impl Tree {
         found
     }
 
-    /// The shown modals under `root`, in tree order. One its layout gave
-    /// no room is hidden.
-    fn modals(&self, root: NodeId) -> Vec<NodeId> {
-        let mut found = Vec::new();
-        if self.modal_nodes == 0 {
-            return found;
+    /// Puts the shown modals under `root` in `found`, in tree order. One
+    /// its layout gave no room is hidden. Focus asks on every frame, so
+    /// with one modal or none it allocates nothing.
+    fn modals(&self, root: NodeId, found: &mut Vec<NodeId>) {
+        found.clear();
+        let shown = |id: NodeId| {
+            // As a walk down from `root` would find it: nothing on the
+            // way hidden or given no room, nothing above it failed.
+            let (mut last, mut shown) = (None, true);
+            self.up_each(Some(root), id, &Picks::default(), |at| {
+                last = Some(at);
+                let node = self.node(at);
+                shown =
+                    !node.hidden && !self.laid_out_empty(at) && (at == id || node.failed.is_none());
+                shown
+            });
+            shown && last == Some(root)
+        };
+        found.extend(self.modal_nodes.iter().copied().filter(|id| shown(*id)));
+        if found.len() < 2 {
+            return;
         }
+        // Several: their order is the tree's.
+        found.clear();
         self.walk(root, |id, node| {
             if node.hidden || self.laid_out_empty(id) {
                 return false;
@@ -386,7 +436,6 @@ impl Tree {
             }
             node.failed.is_none()
         });
-        found
     }
 
     /// What's under `(x, y)`, deepest first up to `id`, later siblings
@@ -995,8 +1044,17 @@ impl Kernel {
     /// Focus never stays behind the top modal.
     fn sync_modals(&mut self, view: ViewId) {
         let root = self.views[view].root;
-        // In tree order, so the last is drawn on top.
-        let shown = self.tree.modals(root);
+        // In tree order, so the last is drawn on top. A list kept from
+        // frame to frame, so a frame needn't allocate.
+        let mut shown = std::mem::take(&mut self.shown_modals);
+        self.tree.modals(root, &mut shown);
+        self.sync_shown_modals(view, &shown);
+        self.shown_modals = shown;
+    }
+
+    /// [`Kernel::sync_modals`] with the modals `shown` in `view`.
+    fn sync_shown_modals(&mut self, view: ViewId, shown: &[NodeId]) {
+        let root = self.views[view].root;
         let top = shown.last().copied();
         loop {
             let modals = &self.views[view].focus.modals;
@@ -1017,7 +1075,7 @@ impl Kernel {
         }
         let before = self.views[view].focus.node;
         let mut opened = false;
-        for modal in shown {
+        for modal in shown.iter().copied() {
             if self.views[view]
                 .focus
                 .modals

@@ -54,6 +54,8 @@ pub struct Kernel {
     /// Room to list the views in while focus settles, kept so a frame
     /// needn't allocate.
     pub(crate) view_ids: Vec<ViewId>,
+    /// Room to list the shown modals in, kept for the same reason.
+    pub(crate) shown_modals: Vec<NodeId>,
     /// A frame was drawn, so it's too late to restore.
     pub(crate) framed: bool,
     /// What modules save in snapshots, by module name.
@@ -82,6 +84,7 @@ impl Default for Kernel {
             input_view: None,
             view_order: Vec::new(),
             view_ids: Vec::new(),
+            shown_modals: Vec::new(),
             framed: false,
             module_data: BTreeMap::new(),
             unplaced: Vec::new(),

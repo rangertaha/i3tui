@@ -264,6 +264,10 @@ pub(crate) struct DrawPass {
     pub(crate) focus: Option<NodeId>,
 }
 
+/// What [`Tree::placed`] keeps: a view's root, how it was last arranged,
+/// and the tree's change count.
+pub(crate) type Placed = (NodeId, Option<(Rect, Viewport, u64)>, u64);
+
 /// A row that left a window: its scroller, its segment, and each
 /// component under it with its path.
 pub(crate) type Stashing = (NodeId, Rc<str>, Vec<(NodeId, Rc<str>)>);
@@ -296,11 +300,14 @@ pub(crate) struct Tree {
     /// Dropping shared containers whose last placement went. They're
     /// dropped at the end of the pass if no new placement came.
     pub(crate) orphans: Vec<SharedId>,
-    /// How many nodes are modals, so with none focus needn't look for one.
-    pub(crate) modal_nodes: usize,
+    /// The nodes that are modals, so focus finds them without a walk.
+    pub(crate) modal_nodes: Vec<NodeId>,
     /// Each shared container and the placement it counts at, as the last
     /// [`Tree::place_holders`] found them.
     pub(crate) counted_at: Vec<(NodeId, NodeId)>,
+    /// The view, its layout and the tree's change count the last
+    /// [`Tree::place_holders`] ran for.
+    pub(crate) placed: Option<Placed>,
     /// How many placements deep a measure is, see [`crate::shared::MAX_NESTING`].
     pub(crate) nesting: Cell<u8>,
     /// Scrolling containers whose last layout wants other rows mounted.
@@ -677,8 +684,12 @@ impl Tree {
 
     /// Adds `node` with no parent yet, the caller links it.
     pub(crate) fn insert(&mut self, node: Node) -> NodeId {
-        self.modal_nodes += usize::from(node.modal);
-        self.nodes.insert(node)
+        let modal = node.modal;
+        let id = self.nodes.insert(node);
+        if modal {
+            self.modal_nodes.push(id);
+        }
+        id
     }
 
     /// Removes node `id` and everything under it. Their hooks go once the
@@ -687,7 +698,9 @@ impl Tree {
         if let Some(node) = self.nodes.remove(id) {
             self.instr.flush_draws(id, &node.path);
             self.removed.push(id);
-            self.modal_nodes -= usize::from(node.modal);
+            if node.modal {
+                self.modal_nodes.retain(|modal| *modal != id);
+            }
             self.went.push(Rc::clone(&node.path));
             if let Some(level) = node.instrument {
                 self.instr.count_override(level, false);

@@ -3,21 +3,25 @@
 //! The timed tests are ignored by default, a debug build would fail
 //! them. `make perf-gate` runs them in release, one at a time, as the
 //! allocator counts every thread.
+//!
+//! Rows named `ratio_` compare two runs on the same machine, and a busy
+//! machine can tip one over its bound. `make perf-gate` tries those up
+//! to three times, the others once.
 
 use std::alloc::System;
 use std::time::Duration;
 
 use i3tui_kernel::{Event, Kernel, KeyCode, KeyEvent, Level, Mods, MouseEvent, MouseKind};
 use ratatui_core::buffer::Buffer;
-use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
+use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 
 #[path = "support/bench.rs"]
 mod bench;
 
 use bench::{
-    HEIGHT, OVERSCAN, WIDTH, bench_tree, bench_tree_in, buttons, change, clock, list, mean,
-    measured_list, median, medians, middle, mount, mount_at, samples, shared_content, shared_grid,
-    time, with_hidden,
+    HEIGHT, OVERSCAN, WIDTH, app_tree, bench_tree, bench_tree_in, buttons, change, clock, list,
+    mean, measured_list, median, medians, middle, mount, mount_at, samples, shared_content,
+    shared_grid, time, with_hidden,
 };
 
 #[global_allocator]
@@ -47,6 +51,21 @@ fn the_bench_tree_has_n_containers() {
     for n in [6, 7, 8, 23, 24, 25, 300, 10_000] {
         assert_eq!(live(n) - own, n as u64, "bench_tree({n})");
     }
+}
+
+#[cfg(feature = "instrument")]
+#[test]
+fn the_hidden_tree_hides_300_containers_that_take_no_room() {
+    let drawn = |hidden| {
+        let mut kernel = Kernel::new();
+        kernel.instrument(Level::Metrics);
+        let (mut kernel, view, mut buf) = mount(kernel, with_hidden(N, hidden, 0));
+        kernel.frame(view, &mut buf);
+        (kernel.drain().metrics.app.live, buf)
+    };
+    let ((plain, plain_buf), (hiding, hiding_buf)) = (drawn(0), drawn(300));
+    assert_eq!(hiding - plain, 300);
+    assert_eq!(plain_buf, hiding_buf, "hidden containers take no room");
 }
 
 #[test]
@@ -80,7 +99,7 @@ fn one_change_takes_under_200_micros() {
 
 #[test]
 #[ignore = "timed, run by make perf-gate in release"]
-fn metrics_cost_at_most_a_tenth_more() {
+fn ratio_metrics_cost_at_most_a_tenth_more() {
     let (mut off, off_view, mut off_buf) = mount(Kernel::new(), bench_tree_in(N, 0));
     let mut kernel = Kernel::new();
     kernel.set_clock(clock());
@@ -134,28 +153,52 @@ fn a_container_holds_under_a_kilobyte() {
     drop(kernel);
 }
 
+/// The cells that changed and the allocator's count over 100 frames
+/// of a kernel that has drawn twice, nothing changed since.
+fn steady(kernel: &mut Kernel, view: i3tui_kernel::ViewId, buf: &mut Buffer) -> (usize, Stats) {
+    kernel.frame(view, buf);
+    kernel.frame(view, buf);
+    let before = buf.clone();
+    let mut differ = 0;
+    let region = Region::new(GLOBAL);
+    for _ in 0..100 {
+        kernel.frame(view, buf);
+        // Comparing allocates nothing, a diff might.
+        differ += usize::from(*buf != before);
+    }
+    let stats = region.change();
+    (differ + before.diff(buf).len(), stats)
+}
+
 #[test]
 #[ignore = "counts the allocator, run by make perf-gate one test at a time"]
 fn a_steady_frame_allocates_and_draws_nothing() {
     let (mut kernel, view, mut buf) = mount(Kernel::new(), bench_tree(N));
-    kernel.frame(view, &mut buf);
-    kernel.frame(view, &mut buf);
-    let before = buf.clone();
-    let mut changed = 0;
-    let region = Region::new(GLOBAL);
-    for _ in 0..100 {
-        kernel.frame(view, &mut buf);
-        changed += before.diff(&buf).len();
-    }
-    let stats = region.change();
+    let (changed, stats) = steady(&mut kernel, view, &mut buf);
     println!("100 steady frames: {stats:?}, {changed} cells changed");
     assert_eq!(stats.bytes_allocated, 0, "{stats:?}");
     assert_eq!(changed, 0);
 }
 
 #[test]
+#[ignore = "counts the allocator, run by make perf-gate one test at a time"]
+fn a_steady_app_frame_allocates_and_draws_nothing() {
+    // A shared container placed twice, a list, focusables and an open
+    // modal, each with work of its own a frame.
+    let mut kernel = Kernel::new();
+    let id = kernel.spawn(shared_content());
+    let (mut kernel, view, mut buf) = mount(kernel, app_tree(id));
+    kernel.frame(view, &mut buf);
+    kernel.event(view, Event::Key(KeyEvent::new(KeyCode::Tab, Mods::NONE)));
+    let (changed, stats) = steady(&mut kernel, view, &mut buf);
+    println!("100 steady app frames: {stats:?}, {changed} cells changed");
+    assert_eq!(stats.bytes_allocated, 0, "{stats:?}");
+    assert_eq!(changed, 0);
+}
+
+#[test]
 #[ignore = "timed, run by make perf-gate in release"]
-fn ten_million_rows_frame_like_a_hundred() {
+fn ratio_ten_million_rows_frame_like_a_hundred() {
     // Both mount the same rows, the viewport and the overscan below it,
     // so what differs is the length alone.
     assert!(
@@ -213,11 +256,12 @@ fn ten_million_rows_frame_like_a_hundred() {
 
 #[test]
 #[ignore = "timed, run by make perf-gate in release"]
-fn hidden_containers_cost_nothing_a_frame() {
+fn ratio_hidden_containers_cost_nothing_a_frame() {
     let (mut plain, plain_view, mut plain_buf) = mount(Kernel::new(), with_hidden(N, 0, 0));
     let (mut hiding, hiding_view, mut hiding_buf) = mount(Kernel::new(), with_hidden(N, 300, 1));
     plain.frame(plain_view, &mut plain_buf);
     hiding.frame(hiding_view, &mut hiding_buf);
+    assert_eq!(plain_buf, hiding_buf, "hidden containers take no room");
     let mut value = 0;
     let [without, with] = medians(WARM, RUNS, || {
         value += 1;
@@ -237,7 +281,7 @@ fn hidden_containers_cost_nothing_a_frame() {
 
 #[test]
 #[ignore = "timed, run by make perf-gate in release"]
-fn a_shared_container_costs_what_its_copies_do() {
+fn ratio_a_shared_container_costs_what_its_copies_do() {
     // Each placement that shows a shared container lays it out and draws
     // it there, which is what a copy of it in each place costs. More
     // than a quarter over that is work a copy doesn't do.
@@ -269,7 +313,7 @@ fn a_shared_container_costs_what_its_copies_do() {
 
 #[test]
 #[ignore = "timed, run by make perf-gate in release"]
-fn tab_costs_in_proportion_to_the_tree() {
+fn ratio_tab_costs_in_proportion_to_the_tree() {
     // Tab goes by the focusables in the scope, so a walk of the tree a
     // press is the most it may do. A walk per focusable, or per step up
     // from a shared container, grows with the square of the tree: ten

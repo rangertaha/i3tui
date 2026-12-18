@@ -23,9 +23,17 @@ bench: ## Run the kernel's benches
 	$(CARGO) bench -p i3tui-kernel --bench frame
 
 # Timed in release, one test at a time, as the allocator it counts with
-# counts every thread.
+# counts every thread. Frame times and memory count on the first run.
+# The ratio rows compare two runs on one machine, a busy one can tip
+# them over, so they get three tries and all of them must pass in one.
+PERF_GATE = $(CARGO) test --release -p i3tui-kernel --test perf_gate -- --ignored --test-threads=1
+
 perf-gate: ## Check the kernel's frame times and memory
-	$(CARGO) test --release -p i3tui-kernel --test perf_gate -- --ignored --test-threads=1
+	$(PERF_GATE) --skip ratio_
+	@for try in 1 2 3; do \
+		$(PERF_GATE) ratio_ && exit 0; \
+		echo "ratio rows failed on try $$try"; \
+	done; exit 1
 
 clippy: ## Lint, warnings as errors
 	$(CARGO) clippy --workspace --all-targets --all-features -- -D warnings

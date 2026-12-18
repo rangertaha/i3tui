@@ -207,7 +207,9 @@ pub struct ContainerMetrics {
     /// Time laying it out, what's under it included.
     pub layout_time: Timing,
     /// Time drawing it, what's under it included. At `Metrics` it's
-    /// timed one frame in [`DRAW_SAMPLE`].
+    /// timed one frame in [`DRAW_SAMPLE`], and draws next to each other
+    /// share clock reads: what it does before its first child counts in
+    /// that child, and what it does after its last child isn't counted.
     pub draw_time: Timing,
     /// Events its callbacks handled.
     pub events: u64,
