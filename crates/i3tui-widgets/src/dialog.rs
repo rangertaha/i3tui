@@ -319,19 +319,23 @@ impl<'a> DialogView<'a> {
         row.place(inside, inside.x, y)
     }
 
-    /// Where a prompt's cursor is drawn in `area`.
+    /// Where a prompt's cursor is drawn in `area`: none when the input
+    /// has no room to be drawn.
     #[must_use]
     pub fn cursor(&self, area: Rect) -> Option<Position> {
-        if self.dialog.kind != Kind::Prompt {
+        if self.dialog.kind != Kind::Prompt || area.width < 8 || area.height < 4 {
             return None;
         }
         let (at, lines) = self.placed(area);
         let room = usize::from(at.width.saturating_sub(4));
         let (_, x) = crate::in_sight(&self.dialog.text(), self.dialog.cursor_chars(), room);
-        Some(Position::new(
-            at.x + 2 + u16::try_from(x).unwrap_or(0),
-            at.y + 1 + u16::try_from(lines.len()).unwrap_or(0),
-        ))
+        // The input's line, under the message as far as the box shows it.
+        let last = at.bottom() - 1;
+        let y =
+            at.y.saturating_add(1)
+                .saturating_add(u16::try_from(lines.len()).unwrap_or(u16::MAX))
+                .min(last);
+        (y < last).then(|| Position::new(at.x + 2 + u16::try_from(x).unwrap_or(0), y))
     }
 }
 
