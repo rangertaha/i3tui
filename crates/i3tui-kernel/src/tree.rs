@@ -252,12 +252,6 @@ pub(crate) struct Tree {
     /// State stashed for rows mounting again, by path, taken as each
     /// component under them mounts.
     pub(crate) restoring: HashMap<Rc<str>, Vec<crate::hooks::Slot>>,
-    /// Each shared container's placements in rows, by scrolling container
-    /// and row, kept while the row is still in the data.
-    pub(crate) row_mounts: HashMap<NodeId, Vec<(NodeId, u64)>>,
-    /// How many rows are mounting, one inside another, not knowing their
-    /// row numbers yet.
-    pub(crate) mounting_row: u32,
     /// Components that mounted with stashed state, for the kernel to put
     /// back before they first render.
     pub(crate) restored: Vec<(NodeId, Vec<crate::hooks::Slot>)>,

@@ -200,62 +200,6 @@ impl Tree {
         if let Some(shared) = self.shared.get_mut(&id) {
             shared.mounts.push(mount);
         }
-        // A placement in a row is remembered by its row, so it still
-        // counts in Tab order once the window drops the row.
-        // A row being mounted has no row number yet, its mounts are
-        // noted once it has, see `Tree::note_row_mounts`.
-        if self.mounting_row == 0 {
-            self.note_row_mount(mount);
-        }
-    }
-
-    /// Forgets the rows of the placements at and under `id`, which is
-    /// going for good.
-    pub(crate) fn forget_row_mounts(&mut self, id: NodeId) {
-        if self.row_mounts.is_empty() {
-            return;
-        }
-        let mut stack = vec![id];
-        while let Some(at) = stack.pop() {
-            let Some(node) = self.get(at) else {
-                continue;
-            };
-            if let NodeKind::Mount(shared) = node.kind {
-                if let (Some(holder), Some(row)) = (self.holder(shared), self.row_above(at))
-                    && let Some(rows) = self.row_mounts.get_mut(&holder)
-                {
-                    rows.retain(|at| *at != row);
-                }
-                continue;
-            }
-            stack.extend(node.children.iter().copied());
-        }
-    }
-
-    /// Notes `mount`'s row, if it's in one.
-    pub(crate) fn note_row_mount(&mut self, mount: NodeId) {
-        let Some(NodeKind::Mount(id)) = self.get(mount).map(|node| &node.kind) else {
-            return;
-        };
-        if let (Some(holder), Some(row)) = (self.holder(*id), self.row_above(mount)) {
-            let rows = self.row_mounts.entry(holder).or_default();
-            if !rows.contains(&row) {
-                rows.push(row);
-            }
-        }
-    }
-
-    /// The scrolling container whose row `id` is in, the nearest, with
-    /// the row.
-    fn row_above(&self, id: NodeId) -> Option<(NodeId, u64)> {
-        let mut at = id;
-        loop {
-            let parent = self.get(at)?.parent?;
-            if self.get(parent)?.scroll.is_some() {
-                return Some((parent, self.node(at).row));
-            }
-            at = parent;
-        }
     }
 
     /// Forgets `mount` as a placement of `id`. A dropping one left with
@@ -298,19 +242,12 @@ impl Tree {
     }
 
     /// Where each shared container under `id` counts, for Tab order and
-    /// for going up from it: its first shown placement in tree order
-    /// that isn't in a scrolling container's rows, as rows come and go
-    /// with the window; else its first in rows, by row order. One that's
-    /// hidden, given no room, or inside a failed container, isn't where
-    /// it shows.
+    /// for going up from it: its first placement in tree order that shows
+    /// it and isn't in a scrolling container's rows, as rows come and go
+    /// with the window; else its first that shows it in rows. One that's
+    /// hidden, given no room, inside a failed container or in a row out
+    /// of the window doesn't show it.
     pub(crate) fn placements(&self, id: NodeId) -> HashMap<NodeId, NodeId> {
-        self.placements_for(id, true)
-    }
-
-    /// [`Tree::placements`]; `tab` false for going up from inside one,
-    /// which goes through its first mounted placement in rows even when
-    /// an earlier row out of the window holds the one Tab counts.
-    pub(crate) fn placements_for(&self, id: NodeId, tab: bool) -> HashMap<NodeId, NodeId> {
         if self.shared.is_empty() {
             return HashMap::new();
         }
@@ -346,39 +283,17 @@ impl Tree {
         found
             .into_iter()
             .map(|(holder, (first, outside))| {
-                let at = match outside {
-                    Some(outside) => outside,
-                    // An earlier row out of the window holds one: it
-                    // counts there, so nowhere that's mounted.
-                    None if tab && self.earlier_row_mount(holder, first) => holder,
-                    None => first,
-                };
+                // A placement in a row out of the window shows nothing,
+                // so it counts where one shows it.
+                let at = outside.unwrap_or(first);
                 (holder, at)
             })
             .collect()
     }
 
-    /// Whether a row before the one `mount` is in, in the same scrolling
-    /// container and not mounted, holds a placement of `holder`.
-    fn earlier_row_mount(&self, holder: NodeId, mount: NodeId) -> bool {
-        let Some((scroller, row)) = self.row_above(mount) else {
-            return false;
-        };
-        self.row_mounts.get(&holder).is_some_and(|rows| {
-            rows.iter().any(|(at, earlier)| {
-                *at == scroller
-                    && *earlier < row
-                    && self.row_count(scroller).is_some_and(|len| *earlier < len)
-                    && !self.row_mounted(scroller, *earlier)
-                    // A row with no height shows nothing, nor counts.
-                    && self.row_height(scroller, *earlier) > 0
-            })
-        })
-    }
-
     /// The placement the shared container held by `holder` counts at in
     /// the view rooted at `root`, see [`Tree::placements`].
     pub(crate) fn first_mount(&self, root: NodeId, holder: NodeId) -> Option<NodeId> {
-        self.placements_for(root, false).get(&holder).copied()
+        self.placements(root).get(&holder).copied()
     }
 }

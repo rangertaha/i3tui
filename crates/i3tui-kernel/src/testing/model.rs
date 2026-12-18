@@ -356,8 +356,8 @@ fn collect_at(
 }
 
 /// The shared containers under `from` placed only in rows, where a row
-/// before the first one mounted isn't mounted, so it may hold the
-/// placement they count at.
+/// before the first one mounted isn't mounted, so it may hold a
+/// placement they count at once Tab mounts it.
 pub(crate) fn unplaced(tree: &Tree, from: NodeId) -> Vec<NodeId> {
     let mut found = Vec::new();
     for (holder, mount) in picked(tree, from) {

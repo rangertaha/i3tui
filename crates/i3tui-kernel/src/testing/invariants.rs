@@ -855,9 +855,10 @@ fn judge(r: &TestApp, step: usize, round: &[String]) -> Result<(), Violation> {
             ),
         });
     }
-    // A shared container placed only in rows counts at its first row,
-    // which may be out of the window now: where it goes in the order
-    // can't be told from what's mounted, only that Tab reached it.
+    // A shared container placed only in rows counts at the first row
+    // that shows it, which changes as Tab mounts rows out of the window:
+    // where it goes in the order can't be told from what's mounted, only
+    // that Tab reached it.
     let unsure: Vec<String> = model::unplaced(tree, scope)
         .into_iter()
         .map(|holder| format!("{}/", model::path(tree, holder)))

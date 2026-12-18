@@ -478,21 +478,6 @@ impl Tree {
             let path = format!("{parent_path}/{segment}").into();
             self.set_path(child, segment, path);
         }
-        // Placements remembered by row move with their rows, mounted or
-        // not. Those a capped list pushed off the bottom go.
-        let len = self
-            .node(id)
-            .scroll
-            .as_ref()
-            .map_or(u64::MAX, |scroller| scroller.heights.len());
-        for rows in self.row_mounts.values_mut() {
-            for (scroller, row) in rows.iter_mut() {
-                if *scroller == id {
-                    *row += by;
-                }
-            }
-            rows.retain(|(scroller, row)| *scroller != id || *row < len);
-        }
         self.touch(id);
     }
 
@@ -657,27 +642,6 @@ impl Tree {
             }
         }
         rows
-    }
-
-    /// How many rows scrolling container `id` has.
-    pub(crate) fn row_count(&self, id: NodeId) -> Option<u64> {
-        Some(self.get(id)?.scroll.as_ref()?.heights.len())
-    }
-
-    /// How tall row `row` of scrolling container `id` was last measured.
-    pub(crate) fn row_height(&self, id: NodeId, row: u64) -> u16 {
-        self.get(id)
-            .and_then(|node| node.scroll.as_ref())
-            .map_or(0, |scroller| scroller.heights.get(row))
-    }
-
-    /// Whether row `row` of scrolling container `id` is mounted.
-    pub(crate) fn row_mounted(&self, id: NodeId, row: u64) -> bool {
-        self.get(id).is_some_and(|node| {
-            node.children
-                .iter()
-                .any(|child| self.node(*child).row == row)
-        })
     }
 
     /// The rows scrolling container `id` mounted at its last windowing.

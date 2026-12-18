@@ -917,3 +917,25 @@ fn keys_dont_go_through_a_placement_that_hid() {
     t.press(KeyCode::Char('x'));
     assert_eq!(take_log(), ["b"]);
 }
+
+#[test]
+fn tab_goes_to_a_shared_container_where_it_shows_not_to_a_row_out_of_the_window() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
+    let list = i3tui_kernel::VirtualList::new(200, move |i| match i {
+        0 | 198 => Mount::of(shared),
+        197 => Element::from(Text::new("row 197")).focusable(true),
+        _ => Text::new(format!("row {i}")).into(),
+    });
+    let mut t = TestApp::from_kernel(kernel, Element::from(list).focusable(true)).size(20, 6);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::End);
+    let end = t.screen();
+    assert_eq!(end.lines().nth(3), Some("row 197"), "{end}");
+    t.click(0, 3);
+    assert_eq!(t.focused().as_deref(), Some("root/VirtualList/Text#197"));
+    // Row 0 is out of the window, row 198 shows it.
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some("shared/Text#0"));
+    assert_eq!(t.screen(), end);
+}

@@ -593,7 +593,7 @@ fn a_modal_that_opens_round_a_focused_shared_container_holds_focus() {
 }
 
 #[test]
-fn a_shared_container_only_in_rows_counts_at_its_first_row() {
+fn a_shared_container_only_in_rows_counts_at_the_row_that_shows_it() {
     let mut kernel = Kernel::new();
     let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
     let item = |name: &str| Element::from(Text::new(name)).key(name).focusable(true);
@@ -605,28 +605,32 @@ fn a_shared_container_only_in_rows_counts_at_its_first_row() {
     let scroll = Element::from(rows).scroll(Scroll::Vertical).overscan(0);
     let mut t = TestApp::from_kernel(kernel, scroll).size(20, 1);
     let mut went = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         t.press(KeyCode::Tab);
-        went.push(t.focused().unwrap_or_default());
+        went.push((t.focused().unwrap_or_default(), t.screen()));
     }
+    let mut back = Vec::new();
+    for _ in 0..4 {
+        t.press(KeyCode::BackTab);
+        back.push((t.focused().unwrap_or_default(), t.screen()));
+    }
+    // Each placement is a stop where its row shows it, both ways.
+    let (x, y, shared) = (
+        ("root/Stack/Text#x".to_owned(), "x".to_owned()),
+        ("root/Stack/Text#y".to_owned(), "y".to_owned()),
+        ("shared/Text#0".to_owned(), "shared".to_owned()),
+    );
     assert_eq!(
         went,
         [
-            "root/Stack/Text#x",
-            "shared/Text#0",
-            "root/Stack/Text#y",
-            "root/Stack/Text#x"
+            x.clone(),
+            shared.clone(),
+            y.clone(),
+            shared.clone(),
+            x.clone()
         ]
     );
-    let mut back = Vec::new();
-    for _ in 0..3 {
-        t.press(KeyCode::BackTab);
-        back.push(t.focused().unwrap_or_default());
-    }
-    assert_eq!(
-        back,
-        ["root/Stack/Text#y", "shared/Text#0", "root/Stack/Text#x"]
-    );
+    assert_eq!(back, [shared.clone(), y, shared, x]);
 }
 
 #[test]

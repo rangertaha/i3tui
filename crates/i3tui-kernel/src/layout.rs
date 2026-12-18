@@ -252,7 +252,7 @@ impl Tree {
     /// Lays each shared container in the view rooted at `root` out at the
     /// placement it counts at, see [`Tree::placements`].
     pub(crate) fn place_holders(&mut self, root: NodeId, viewport: Viewport) {
-        for (holder, mount) in self.placements_for(root, false) {
+        for (holder, mount) in self.placements(root) {
             let Some(rect) = self.get(mount).map(|node| node.rect) else {
                 continue;
             };
