@@ -2738,13 +2738,10 @@ impl<A: App> Manager<A> {
             return None;
         }
         let found = self.panes.get(&self.tree.focused()?)?;
-        // Looked up as Config::binding does: a terminal may send the
-        // chord bound as the character it makes, or the reverse.
-        let find = |wanted: Chord| found.own_keys.iter().find(|(bound, _)| *bound == wanted);
-        let own = find(chord)
-            .or_else(|| find(chord.as_sent()))
-            .or_else(|| chord.shifted_digit().and_then(find));
-        match own {
+        // By the normal form, as Config::binding looks up and as `bind`
+        // kept the key ([`Chord::normal`]).
+        let chord = chord.normal();
+        match found.own_keys.iter().find(|(bound, _)| *bound == chord) {
             // Let go here (`unbind`): COMMAND's, as if never bound.
             Some((_, Command::Nop)) => None,
             Some((_, command)) => Some(command.clone()),

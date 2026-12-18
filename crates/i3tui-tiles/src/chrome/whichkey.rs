@@ -279,24 +279,19 @@ impl<A: App> Overlay<A> for WhichKey {
             };
             return Flow::Stay;
         }
-        // Shift with a letter is the upper-case letter, as a leader key
-        // is written (`leader F …` beside `leader f …`).
-        let key = match chord.key {
-            Key::Char(c) if chord.shift => Key::Char(c.to_uppercase().next().unwrap_or(c)),
-            key => key,
+        // Read as a leader line's key is ([`Chord::leader_key`]): Shift
+        // with a letter is the upper-case letter (`leader F …` beside
+        // `leader f …`). Ctrl+x and `$mod`+x are not `x`, as in the menu,
+        // and Shift with a key that is no character is no leader key
+        // either (Shift+Up is not Up), as the config refuses it.
+        let (key, modified) = match chord.leader_key() {
+            Some(key) => (key, false),
+            None => (chord.key, true),
         };
         let chord = Chord { key, ..chord };
         // A pane's tab: the leader's own keys first (Space l, Space q);
         // any other key of the pane goes on to it, as if Space had not
         // been pressed.
-        // A leader key is a plain one: Ctrl+x and `$mod`+x are not `x`,
-        // as in the menu.
-        // Shift with a key that is no character is no leader key either
-        // (Shift+Up is not Up), as the config refuses it.
-        let modified = chord.ctrl
-            || chord.alt
-            || chord.modifier
-            || (chord.shift && !matches!(chord.key, Key::Char(_)));
         if !self.on_app() && !matches!(chord.key, Key::Esc | Key::Backspace) {
             let leader = !modified && manager.config().leader.contains_key(&chord.key);
             if !leader && (modified || self.firsts.contains(&chord.key)) {

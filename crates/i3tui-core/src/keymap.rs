@@ -299,17 +299,20 @@ impl std::error::Error for KeysError {}
 /// The chords `text` writes: words split at spaces, each a chord
 /// (`g g`, `Ctrl+d Enter`); one word that is a chord is that chord
 /// (`Ctrl+d`, `Enter`, `Esc`); else each character is one (`zg`, `G`).
-/// Shift with a digit or a sign is the character it makes, as a terminal
-/// sends it (`Shift+semicolon` is `:`).
+/// Each in its normal form ([`Chord::normal`]), as a key pressed is read:
+/// `Shift+semicolon` is `:`.
 ///
 /// # Errors
 ///
 /// A word is no chord, or the text is empty.
 pub fn keys_of(text: &str) -> Result<Vec<Chord>, KeysError> {
-    keys_as_written(text).map(|keys| keys.into_iter().map(Chord::as_sent).collect())
+    keys_as_written(text).map(|keys| keys.into_iter().map(Chord::normal).collect())
 }
 
-fn keys_as_written(text: &str) -> Result<Vec<Chord>, KeysError> {
+/// The chords `text` writes, as [`keys_of`] reads them but as written,
+/// before [`Chord::normal`]: for a binder that refuses a key no terminal
+/// sends.
+pub(crate) fn keys_as_written(text: &str) -> Result<Vec<Chord>, KeysError> {
     let text = text.trim();
     let refuse = || KeysError(text.to_owned());
     if text.is_empty() {
@@ -409,6 +412,8 @@ impl ModeMap {
     /// The person's own key for `action` in this mode (`map`): `keys`
     /// takes it, the action's own keys and anything else on `keys` go.
     pub fn remap(&mut self, keys: &[Chord], action: &str) {
+        let keys: Vec<Chord> = keys.iter().copied().map(Chord::normal).collect();
+        let keys = keys.as_slice();
         let role = self
             .binds
             .iter()
@@ -688,8 +693,9 @@ impl Reader {
         self.retyped(mode)
     }
 
-    /// Reads `chord` in `mode`.
+    /// Reads `chord` in `mode`, by its normal form as the keys are kept.
     pub fn feed(&mut self, mode: &ModeMap, chord: Chord) -> Step {
+        let chord = chord.normal();
         if let Some(text) = self.typed_before(mode, chord) {
             let then = self.feed(mode, chord);
             return Step::TypedThen(text, Box::new(then));

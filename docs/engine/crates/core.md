@@ -361,22 +361,34 @@ also give a key by its X11 name:
 | `exclam` `at` `numbersign` `dollar` `percent` `asciicircum` `ampersand` `asterisk` `parenleft` `parenright` | `!` `@` `#` `$` `%` `^` `&` `*` `(` `)` |
 | `underscore` `braceleft` `braceright` `quotedbl` `apostrophe` `asciitilde` `less` `greater` | `_` `{` `}` `"` `'` `~` `<` `>` |
 
-A terminal sends characters, not keys, so a chord read from an event is
-normalised: an upper-case letter is the letter with Shift, and with
-`$mod` the characters over the digits (`!` … `)`) are the digits with
-Shift. A config reads a key the same way, US layout: Shift with a
-digit or symbol key is the character it makes (`$mod+Shift+semicolon`
-binds `$mod+:`, `Shift+minus` binds `_`, `Shift+1` binds `!`), except a
-digit with `$mod` or Alt, which arrives as written. `as_sent()` does
-that. If two lines bind the same key this way, the later wins and the
-earlier is listed as doubled. `can_arrive()` says whether a terminal
-can ever send a chord (`Shift+question` never arrives, nor `Ctrl+i`,
-`Ctrl+m` or `Ctrl+bracketleft`, which arrive as Tab, Enter and Esc); a config
-refuses a key that cannot. `typed()` is the character a chord types into a line,
-`erases()` whether it is Backspace either way a terminal sends it.
-`under_mod()` and `as_typed()` turn a chord into and out of the `$mod`
-layer. `keys::shifted_char`, `lower_of` and `upper_of` are the
-character helpers they use.
+A terminal sends characters, not keys, so one key comes several ways:
+`Shift+1` is reported as `1` with Shift by one terminal and as `!` by
+another, and a config may write it `Shift+1`, `!` or `exclam`.
+`normal()` is the one place they become one chord, read as US layout:
+
+- an upper-case letter is the letter with Shift (`H` is `Shift+h`)
+- Shift with a digit or sign is the character it makes (`Shift+1` is
+  `!`, `Alt+Shift+1` is `Alt+!`, `$mod+Shift+semicolon` is `$mod+:`)
+- with `$mod`, the character over a digit is the digit with Shift
+  (`$mod+!` is `$mod+Shift+1`), as i3 writes a workspace key
+- `Ctrl+i`, `Ctrl+m` and `Ctrl+bracketleft` are Tab, Enter and Esc,
+  the bytes a terminal sends for them
+
+Every binder keeps a key in that form (`bindsym`, a sequence, `leader`,
+`map`, `passthrough`, the timer's `unlock`, `:bind`, a component's
+`Bind`), and every lookup makes the key pressed normal first
+(`Config::binding`, `Config::sequence`, `Reader::feed`, the leader's
+`leader_key()`), so each lookup is an exact match. If two lines bind
+the same key this way, the later wins and the earlier is listed as
+doubled. `can_arrive()` says whether a terminal can ever send a chord
+as written (`Shift+question` never arrives, nor `$mod+exclam`, nor
+`Ctrl+i`, `Ctrl+m` or `Ctrl+bracketleft`); a config refuses such a key
+before making it normal, so it is never bound as some other key.
+`typed()` is the character a chord types into a line, `erases()`
+whether it is Backspace either way a terminal sends it. `under_mod()`
+(the normal form with `$mod`) and `as_typed()` turn a chord into and
+out of the `$mod` layer. `keys::shifted_char`, `lower_of` and
+`upper_of` are the character helpers they use.
 
 `ModKey` is what `$mod` is: `Alt`, held with the key (i3's `Mod1`), or
 `Prefix(chord)`, a chord pressed before it as tmux's prefix is, for the
@@ -408,7 +420,9 @@ the leader's panel and the menu, for a key only passed on to what the
 component holds (a form's Ctrl and Alt letters no field takes). The keys are written as `keys_of` reads
 them: words split at spaces, each a chord (`g g`, `Ctrl+d Enter`); one
 word that is a chord is that chord (`Ctrl+d`, `Esc`); else each
-character is one (`zg`, `G`). The counter from `make example
+character is one (`zg`, `G`), each made normal as a key pressed is
+(`Shift+semicolon` is `:`). A `map` line reads its keys the same way,
+and refuses one no terminal sends as `bindsym` does. The counter from `make example
 NAME=tutorial-3`, through i3tui's re-exports:
 
 ```rust

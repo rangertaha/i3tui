@@ -2973,7 +2973,12 @@ impl Config {
             .split_once('.')
             .filter(|(component, mode)| !component.is_empty() && !mode.is_empty())
             .ok_or("map names a component's mode: map list.normal J row-down")?;
-        let keys = crate::keymap::keys_of(keys).map_err(|err| err.to_string())?;
+        // Refused as bindsym refuses a key no terminal sends.
+        let keys = crate::keymap::keys_as_written(keys)
+            .map_err(|err| err.to_string())?
+            .into_iter()
+            .map(sendable)
+            .collect::<Result<Vec<_>, String>>()?;
         self.maps.push(Map {
             component: component.to_owned(),
             mode: mode.to_owned(),
@@ -3152,6 +3157,8 @@ impl Config {
         let Some(bound) = self.sequences.get(mode) else {
             return (false, None);
         };
+        let keys: Vec<Chord> = keys.iter().copied().map(Chord::normal).collect();
+        let keys = keys.as_slice();
         let longer = bound
             .iter()
             .any(|(seq, _)| seq.len() > keys.len() && seq.starts_with(keys));
@@ -3207,20 +3214,16 @@ impl Config {
         Ok(())
     }
 
-    /// What `chord` does in `mode`. Shift with a digit or symbol is also
-    /// the character it makes, and the character over a digit the digit
-    /// with Shift, as a terminal may send either.
+    /// What `chord` does in `mode`, looked up by its normal form
+    /// ([`Chord::normal`]), the form every binding is kept in.
     #[must_use]
     pub fn binding(&self, mode: &str, chord: &Chord) -> Option<&Command> {
-        let keys = self.modes.get(mode)?;
-        let find = |wanted: &Chord| {
-            keys.iter()
-                .find(|(bound, _)| bound == wanted)
-                .map(|(_, command)| command)
-        };
-        find(chord)
-            .or_else(|| find(&chord.as_sent()))
-            .or_else(|| chord.shifted_digit().and_then(|digit| find(&digit)))
+        let chord = chord.normal();
+        self.modes
+            .get(mode)?
+            .iter()
+            .find(|(bound, _)| *bound == chord)
+            .map(|(_, command)| command)
     }
 
     /// What `chord` runs in mode `mode`: the mode's own binding; else,
@@ -3304,9 +3307,9 @@ impl Config {
     /// (`passthrough`): every one when it names none.
     #[must_use]
     pub fn passes(&self, program: &str, chord: &Chord) -> bool {
-        self.passthrough
-            .iter()
-            .any(|(known, keys)| known == program && (keys.is_empty() || keys.contains(chord)))
+        self.passthrough.iter().any(|(known, keys)| {
+            known == program && (keys.is_empty() || keys.contains(&chord.normal()))
+        })
     }
 
     /// With `$mod` as Alt, a binding written with `Alt+` or `Mod1+` (as
@@ -3577,31 +3580,20 @@ fn in_group(
 }
 
 /// A leader key as written: a key, or a chord with at most Shift
-/// (`W` or `Shift+w`, the upper-case letter a leader key is matched as).
+/// (`W` or `Shift+w`, the upper-case letter a leader key is matched as),
+/// read as the panel reads a key pressed ([`Chord::leader_key`]).
 fn leader_key(word: &str) -> Result<Key, String> {
-    if let Ok(key) = word.parse::<Key>() {
-        return Ok(key);
-    }
     let chord: Chord = word.parse().map_err(|err| format!("{err}"))?;
     if chord.ctrl || chord.alt || chord.modifier {
         return Err(format!(
             "a leader key is a plain key, or one with Shift, not {word}"
         ));
     }
-    // Shift with a digit or a sign is the character it makes, as a
-    // terminal sends it ([`Chord::as_sent`]).
-    let chord = chord.as_sent();
-    // Shift with a letter is the upper-case letter; with anything else
-    // it is no leader key (Shift+Tab, Shift+Up are not Tab, Up).
-    match chord.key {
-        Key::Char(c) if chord.shift && c.is_alphabetic() => {
-            Ok(Key::Char(c.to_uppercase().next().unwrap_or(c)))
-        }
-        _ if chord.shift => Err(format!(
-            "a leader key with Shift is a letter, a digit or a sign, not {word}"
-        )),
-        key => Ok(key),
-    }
+    // Shift with anything but a letter, digit or sign is no leader key
+    // (Shift+Tab, Shift+Up are not Tab, Up).
+    chord.leader_key().ok_or_else(|| {
+        format!("a leader key with Shift is a letter, a digit or a sign, not {word}")
+    })
 }
 
 /// Why the leader's panel could never reach key path `keys`, if it could
@@ -3633,18 +3625,17 @@ fn as_mod(chord: Chord) -> Chord {
     }
 }
 
-/// `chord` as a terminal sends it ([`Chord::as_sent`]), when one can: the
-/// one check of every key a config or a runtime binding names
-/// (`bindsym`, `:bind`, the timer's `unlock`), so a key none can press
-/// is refused, never bound.
+/// `chord` in its normal form ([`Chord::normal`]), when a terminal can
+/// send it as written: the one check of every key a config or a runtime
+/// binding names (`bindsym`, `:bind`, the timer's `unlock`), so a key
+/// none can press is refused, never bound as some other key.
 ///
 /// # Errors
 ///
 /// No terminal sends it.
 fn sendable(chord: Chord) -> Result<Chord, String> {
-    let chord = chord.as_sent();
     if chord.can_arrive() {
-        Ok(chord)
+        Ok(chord.normal())
     } else if let Some(key) = chord.control_byte() {
         let key = Chord::plain(key);
         Err(format!(
