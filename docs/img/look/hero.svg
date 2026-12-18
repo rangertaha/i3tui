@@ -468,7 +468,7 @@
 <text x="525.4" y="623" fill="#39ff14" textLength="8.6" lengthAdjust="spacing" opacity="0.6">│</text>
 <text x="534.0" y="623" fill="#c9d1d9" textLength="8.6" lengthAdjust="spacing">│</text>
 <text x="568.4" y="623" fill="#c9d1d9" textLength="25.8" lengthAdjust="spacing">├──</text>
-<text x="602.8" y="623" fill="#c9d1d9" textLength="146.2" lengthAdjust="spacing">claude.Dockerfile</text>
+<text x="602.8" y="623" fill="#c9d1d9" textLength="146.2" lengthAdjust="spacing">server.Dockerfile</text>
 <text x="783.4" y="623" fill="#2f8a99" textLength="8.6" lengthAdjust="spacing" opacity="0.6">│</text>
 <rect x="18.0" y="628" width="508.0" height="18" fill="#c4c6cd"/>
 <text x="18.0" y="641" fill="#2c2e33" textLength="25.8" lengthAdjust="spacing">[No</text>

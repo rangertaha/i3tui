@@ -575,7 +575,7 @@ mod tests {
     /// The inspector's path for a key holding a dot reads as two keys; for
     /// an empty key, it vanishes.
     #[test]
-    fn hunt_inspector_path_of_a_key_with_a_dot_or_empty_names_it() {
+    fn inspector_path_of_a_key_with_a_dot_or_empty_names_it() {
         let dotted = [Step::Key("a.b".into())];
         let nested = [Step::Key("a".into()), Step::Key("b".into())];
         assert_ne!(

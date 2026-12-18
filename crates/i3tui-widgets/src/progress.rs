@@ -651,7 +651,7 @@ mod tests {
     /// A group's bars are lined up: a label wider than a third of the width
     /// pushes its own bar along instead of being cut to the others' column.
     #[test]
-    fn hunt_progress_group_lines_its_bars_up_with_a_long_label() {
+    fn progress_group_lines_its_bars_up_with_a_long_label() {
         let now = Instant::now();
         let bars = [
             Progress::new("a", Some(10), now),

@@ -550,7 +550,7 @@
 <text x="568.4" y="533" fill="#2f8a99" textLength="8.6" lengthAdjust="spacing" opacity="0.6">│</text>
 <text x="577.0" y="533" fill="#c9d1d9" textLength="8.6" lengthAdjust="spacing">│</text>
 <text x="611.4" y="533" fill="#c9d1d9" textLength="25.8" lengthAdjust="spacing">├──</text>
-<text x="645.8" y="533" fill="#c9d1d9" textLength="137.6" lengthAdjust="spacing">claude.Dockerfil</text>
+<text x="645.8" y="533" fill="#c9d1d9" textLength="137.6" lengthAdjust="spacing">server.Dockerfil</text>
 <text x="783.4" y="533" fill="#2f8a99" textLength="17.2" lengthAdjust="spacing" opacity="0.6">││</text>
 <text x="809.2" y="533" fill="#c9d1d9" textLength="8.6" lengthAdjust="spacing">·</text>
 <text x="826.4" y="533" fill="#c9d1d9" textLength="17.2" lengthAdjust="spacing">ws</text>

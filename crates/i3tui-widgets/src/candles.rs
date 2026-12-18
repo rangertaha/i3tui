@@ -721,7 +721,7 @@ mod tests {
     /// `h` on an empty chart sets the crosshair on candle 0; candles coming
     /// after keep it there, on the oldest, not following the newest.
     #[test]
-    fn hunt_candles_h_on_an_empty_chart_does_not_pin_the_oldest() {
+    fn candles_h_on_an_empty_chart_does_not_pin_the_oldest() {
         let mut chart = CandleChart::new(Theme::default());
         chart.key(Chord::plain(Key::Char('h')));
         let applied = chart

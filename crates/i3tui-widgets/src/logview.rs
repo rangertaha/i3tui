@@ -707,7 +707,7 @@ mod tests {
     /// The filter's match is marked where it is drawn: a tab before it is
     /// counted a cell by its width, but drawn as none.
     #[test]
-    fn hunt_logview_filter_mark_lands_on_the_match_after_a_tab() {
+    fn logview_filter_mark_lands_on_the_match_after_a_tab() {
         let mut log = Log::new(10);
         log.push_line("INFO a\tneedle");
         log.set_filter("needle");
