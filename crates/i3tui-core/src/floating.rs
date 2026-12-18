@@ -75,10 +75,12 @@ impl Tree {
             match index.checked_sub(1) {
                 Some(before) => children.get(before).map(|beside| Back {
                     beside: *beside,
+                    pane: self.pane_at(*beside),
                     after: true,
                 }),
                 None => children.get(index + 1).map(|beside| Back {
                     beside: *beside,
+                    pane: self.pane_at(*beside),
                     after: false,
                 }),
             }
@@ -114,8 +116,12 @@ impl Tree {
         // Beside that node, as every insert anchors: outside a locked
         // group it is in (after the group), never into one.
         let place = float.back.and_then(|back| {
-            let anchor = self.outside_lock(back.beside);
-            let after = back.after || anchor != back.beside;
+            let beside = back
+                .pane
+                .and_then(|pane| self.leaf(pane))
+                .unwrap_or(back.beside);
+            let anchor = self.outside_lock(beside);
+            let after = back.after || anchor != beside;
             (self.workspace_of_node(anchor) == Some(n))
                 .then(|| self.place(anchor))
                 .flatten()

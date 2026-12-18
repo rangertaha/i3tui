@@ -344,6 +344,10 @@ pub struct Float {
 pub struct Back {
     /// The node it was beside.
     pub beside: NodeId,
+    /// The pane that node was, when it was one: a pane that floats and
+    /// is tiled again is a new node, and is found by this.
+    #[serde(default)]
+    pub pane: Option<PaneId>,
     /// Whether it came after that node.
     pub after: bool,
 }

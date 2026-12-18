@@ -705,3 +705,20 @@ fn key_mod_shift_f_puts_a_floating_pane_back_where_it_floated_from() {
     press(&mut m, "$mod+Shift+f");
     assert_eq!(now(m.tree()), "h[1 2* 3]", "back from INPUT");
 }
+
+/// The pane a float went back beside may have floated and come back
+/// itself meanwhile: it's still the one to go back beside.
+#[test]
+fn floating_back_finds_its_neighbour_after_that_neighbour_floated_too() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return");
+    assert_eq!(now(m.tree()), "h[1 2*]", "setup");
+    press(&mut m, "$mod+h $mod+Shift+f");
+    assert_eq!(now(m.tree()), "h[2] ~1*", "1 floated, before 2");
+    press(&mut m, "$mod+space $mod+Shift+f");
+    assert_eq!(now(m.tree()), "h[] ~1 ~2*", "2 floated too");
+    press(&mut m, "$mod+Shift+f");
+    assert_eq!(now(m.tree()), "h[2*] ~1", "2 back");
+    press(&mut m, "$mod+space $mod+Shift+f");
+    assert_eq!(now(m.tree()), "h[1* 2]", "1 back before 2");
+}
