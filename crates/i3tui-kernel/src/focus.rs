@@ -1,6 +1,7 @@
 //! Focus: which container keys go to, Tab order, scopes, and handing
 //! focus on when the focused container hides or goes.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use ratatui_core::layout::Position;
@@ -109,13 +110,45 @@ pub(crate) struct ViewFocus {
     pub(crate) unrevealed: Option<NodeId>,
 }
 
+/// Where each shared container counts under the root and under
+/// `inside`, see [`Tree::placements`], each worked out when first asked.
+#[derive(Default)]
+pub(crate) struct Picks {
+    inside: Option<NodeId>,
+    under_inside: OnceCell<HashMap<NodeId, NodeId>>,
+    under_root: OnceCell<HashMap<NodeId, NodeId>>,
+}
+
+impl Picks {
+    /// Picks for trails through the placements under `inside`.
+    pub(crate) fn inside(inside: Option<NodeId>) -> Self {
+        Self {
+            inside,
+            ..Self::default()
+        }
+    }
+
+    /// The placement `holder` counts at under `inside`, if there's one.
+    fn in_inside(&self, tree: &Tree, holder: NodeId) -> Option<NodeId> {
+        let inside = self.inside?;
+        let picked = self.under_inside.get_or_init(|| tree.placements(inside));
+        picked.get(&holder).copied()
+    }
+
+    /// The placement `holder` counts at under `root`, the view's root.
+    fn in_root(&self, tree: &Tree, root: NodeId, holder: NodeId) -> Option<NodeId> {
+        let picked = self.under_root.get_or_init(|| tree.placements(root));
+        picked.get(&holder).copied()
+    }
+}
+
 impl Tree {
     /// The node above `id` in the view rooted at `root`: its parent, or
     /// for a shared container's holder, the placement it counts at in
     /// the view, see [`Tree::placements`].
     /// With no `root`, only parents.
     pub(crate) fn up(&self, root: Option<NodeId>, id: NodeId) -> Option<NodeId> {
-        self.up_in(root, id, None, None)
+        self.up_in(root, id, &Picks::default(), None)
     }
 
     /// [`Tree::up`], a holder going up through the placement it counts at under
@@ -126,7 +159,7 @@ impl Tree {
         &self,
         root: Option<NodeId>,
         id: NodeId,
-        inside: Option<NodeId>,
+        picks: &Picks,
         prefer: Option<NodeId>,
     ) -> Option<NodeId> {
         let node = self.get(id)?;
@@ -134,10 +167,10 @@ impl Tree {
             return node.parent;
         }
         match root {
-            Some(root) if root != id && self.is_holder(id) => inside
-                .and_then(|inside| self.first_mount(inside, id))
+            Some(root) if root != id && self.is_holder(id) => picks
+                .in_inside(self, id)
                 .or_else(|| prefer.filter(|mount| self.places(*mount, id)))
-                .or_else(|| self.first_mount(root, id)),
+                .or_else(|| picks.in_root(self, root, id)),
             _ => None,
         }
     }
@@ -169,6 +202,17 @@ impl Tree {
         id: NodeId,
         inside: Option<NodeId>,
     ) -> Vec<NodeId> {
+        self.trail_picked(root, id, &Picks::inside(inside))
+    }
+
+    /// [`Tree::trail_in`] with where shared containers count worked out
+    /// once in `picks`, for many trails at a time.
+    pub(crate) fn trail_picked(
+        &self,
+        root: Option<NodeId>,
+        id: NodeId,
+        picks: &Picks,
+    ) -> Vec<NodeId> {
         let mut trail = Vec::new();
         let prefer = self.room_at.get(&id).copied();
         let mut at = self.get(id).map(|_| id);
@@ -178,7 +222,7 @@ impl Tree {
                 break;
             }
             trail.push(id);
-            at = self.up_in(root, id, inside, prefer);
+            at = self.up_in(root, id, picks, prefer);
         }
         trail
     }
@@ -328,6 +372,9 @@ impl Tree {
     /// no room is hidden.
     fn modals(&self, root: NodeId) -> Vec<NodeId> {
         let mut found = Vec::new();
+        if self.modal_nodes == 0 {
+            return found;
+        }
         self.walk(root, |id, node| {
             if node.hidden || self.laid_out_empty(id) {
                 return false;
@@ -532,11 +579,14 @@ impl Kernel {
         let root = self.views[view].root;
         // What holds a stop of the Tab order, through the placements
         // shared containers count at.
+        // Where shared containers count is worked out once for all the
+        // trails, not a walk of the tree for each.
+        let picks = Picks::inside(Some(scope));
         let holding: HashSet<NodeId> = self
             .tree
             .focusables(scope)
             .into_iter()
-            .flat_map(|id| self.tree.trail_in(Some(root), id, Some(scope)))
+            .flat_map(|id| self.tree.trail_picked(Some(root), id, &picks))
             .collect();
         let mut empty = Vec::new();
         self.tree.walk(scope, |id, node| {
@@ -820,7 +870,10 @@ impl Kernel {
     /// that lost focus by hiding gets it back if it can, then focus that
     /// went or hid is handed on.
     pub(crate) fn settle_focus(&mut self) {
-        let views: Vec<ViewId> = self.views.keys().collect();
+        // A list kept from frame to frame, so a frame needn't allocate.
+        let mut views = std::mem::take(&mut self.view_ids);
+        views.clear();
+        views.extend(self.views.keys());
         // Modals first, so one that opens remembers the focus from before
         // this render, and a request from inside it wins over its own
         // first focusable.
@@ -829,7 +882,7 @@ impl Kernel {
         }
         self.take_focus_requests();
         let gone = self.tree.take_gone();
-        for view in views {
+        for view in views.iter().copied() {
             let root = self.views[view].root;
             let top = self.top_modal(view);
             let focus = &self.views[view].focus;
@@ -909,6 +962,7 @@ impl Kernel {
                 self.views[view].focus.scrolled = scrolled;
             }
         }
+        self.view_ids = views;
     }
 
     /// Puts each scroll in `scrolled` back where it was, when it's still

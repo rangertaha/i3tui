@@ -473,6 +473,9 @@ impl Kernel {
     /// of a scrolling container mount at its first layout, so focus in
     /// one waits for that.
     pub(crate) fn restore_focus(&mut self) {
+        if self.views.values().all(|view| view.restore_focus.is_none()) {
+            return;
+        }
         let views: Vec<ViewId> = self.view_order.clone();
         for id in views {
             let Some(view) = self.views.get_mut(id) else {

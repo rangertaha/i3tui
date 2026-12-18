@@ -1215,7 +1215,7 @@ impl Kernel {
             let Some(node) = self.tree.get(*id) else {
                 break;
             };
-            if let Some(handler) = node.on_key.clone()
+            if let Some(handler) = node.on_key().cloned()
                 && self.run_handler(*id, || handler(key)) == Handled::Yes
             {
                 return Handled::Yes;
@@ -1242,7 +1242,7 @@ impl Kernel {
             let Some(node) = self.tree.get(*id) else {
                 break;
             };
-            if let Some(handler) = node.on_mouse.clone()
+            if let Some(handler) = node.on_mouse().cloned()
                 && self.run_handler(*id, || handler(&mouse)) == Handled::Yes
             {
                 return Handled::Yes;

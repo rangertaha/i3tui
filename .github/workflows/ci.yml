@@ -33,6 +33,7 @@ jobs:
       - run: make fmt-check
       - run: make clippy
       - run: make test
+      - run: make perf-gate
       - run: cargo doc --workspace --all-features --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings

@@ -54,12 +54,8 @@ pub(crate) struct Node {
     pub(crate) hidden: bool,
     /// For its parent's layout, one of each type.
     pub(crate) hints: Vec<Rc<dyn AnyProps>>,
-    /// What a provider gives the nodes below it.
-    pub(crate) provides: Option<Rc<dyn AnyProps>>,
-    /// Components that read what this node provides in their last render.
-    pub(crate) readers: Vec<NodeId>,
-    /// The providers this component read in its last render.
-    pub(crate) reads: Vec<NodeId>,
+    /// What it provides and reads, see [`Ctx`].
+    pub(crate) ctx: Option<Box<Ctx>>,
     /// Changes when anything under it that a layout could see changes:
     /// its children, their layouts, hints, hidden flags or leaves.
     pub(crate) version: u64,
@@ -77,11 +73,8 @@ pub(crate) struct Node {
     pub(crate) depth: u16,
     /// Renders since it was mounted.
     pub(crate) renders: usize,
-    pub(crate) on_key: Option<Handler<KeyEvent>>,
-    pub(crate) on_click: Option<Handler<MouseEvent>>,
-    pub(crate) on_mouse: Option<Handler<MouseEvent>>,
-    pub(crate) on_paste: Option<Handler<str>>,
-    pub(crate) on: Vec<(TypeId, Handler<dyn Any>)>,
+    /// Its callbacks, see [`Input`].
+    pub(crate) input: Option<Box<Input>>,
     pub(crate) focusable: bool,
     /// Keeps Tab and clicks inside it once focus is in it.
     pub(crate) focus_scope: bool,
@@ -108,7 +101,7 @@ pub(crate) struct Node {
     pub(crate) pause_when_hidden: bool,
     pub(crate) keep_alive: bool,
     /// Set on an [`crate::ErrorBoundary`].
-    pub(crate) boundary: Option<Boundary>,
+    pub(crate) boundary: Option<Box<Boundary>>,
     /// The level it set on itself.
     pub(crate) instrument: Option<Level>,
     /// The nearest level set at or above it, `None` for the app's.
@@ -135,9 +128,7 @@ impl Node {
             layout,
             hidden: false,
             hints: Vec::new(),
-            provides: None,
-            readers: Vec::new(),
-            reads: Vec::new(),
+            ctx: None,
             version: 0,
             arranged: None,
             rect: Rect::default(),
@@ -146,11 +137,7 @@ impl Node {
             path,
             depth,
             renders: 0,
-            on_key: None,
-            on_click: None,
-            on_mouse: None,
-            on_paste: None,
-            on: Vec::new(),
+            input: None,
             focusable: false,
             focus_scope: false,
             modal: false,
@@ -173,11 +160,22 @@ impl Node {
     /// Takes the callbacks and focus flags of `attrs`. Callbacks are
     /// always the newest, so a closure sees what its render saw.
     pub(crate) fn set_input(&mut self, attrs: &mut Attrs) {
-        self.on_key = attrs.on_key.take();
-        self.on_click = attrs.on_click.take();
-        self.on_mouse = attrs.on_mouse.take();
-        self.on_paste = attrs.on_paste.take();
-        self.on = std::mem::take(&mut attrs.on);
+        let takes = attrs.on_key.is_some()
+            || attrs.on_click.is_some()
+            || attrs.on_mouse.is_some()
+            || attrs.on_paste.is_some()
+            || !attrs.on.is_empty();
+        if takes {
+            // The box it had is filled again, a render needn't allocate.
+            let input = self.input.get_or_insert_default();
+            input.on_key = attrs.on_key.take();
+            input.on_click = attrs.on_click.take();
+            input.on_mouse = attrs.on_mouse.take();
+            input.on_paste = attrs.on_paste.take();
+            input.on = std::mem::take(&mut attrs.on);
+        } else {
+            self.input = None;
+        }
         self.focusable = attrs.focusable;
         self.focus_scope = attrs.focus_scope || attrs.modal;
         self.modal = attrs.modal;
@@ -186,6 +184,66 @@ impl Node {
         self.pause_when_hidden = attrs.pause_when_hidden;
         self.keep_alive = attrs.keep_alive;
     }
+}
+
+impl Node {
+    /// Its key handler.
+    pub(crate) fn on_key(&self) -> Option<&Handler<KeyEvent>> {
+        self.input.as_ref()?.on_key.as_ref()
+    }
+
+    /// Its click handler.
+    pub(crate) fn on_click(&self) -> Option<&Handler<MouseEvent>> {
+        self.input.as_ref()?.on_click.as_ref()
+    }
+
+    /// Its mouse handler.
+    pub(crate) fn on_mouse(&self) -> Option<&Handler<MouseEvent>> {
+        self.input.as_ref()?.on_mouse.as_ref()
+    }
+
+    /// Its paste handler.
+    pub(crate) fn on_paste(&self) -> Option<&Handler<str>> {
+        self.input.as_ref()?.on_paste.as_ref()
+    }
+
+    /// Its handlers of emitted events, by type.
+    pub(crate) fn on(&self) -> &[(TypeId, Handler<dyn Any>)] {
+        self.input.as_ref().map_or(&[], |input| &input.on)
+    }
+
+    /// What it provides to the nodes below it.
+    pub(crate) fn provides(&self) -> Option<&Rc<dyn AnyProps>> {
+        self.ctx.as_ref()?.provides.as_ref()
+    }
+
+    /// Its context, made when first needed.
+    pub(crate) fn ctx_mut(&mut self) -> &mut Ctx {
+        self.ctx.get_or_insert_default()
+    }
+}
+
+/// A node's callbacks. Boxed, as most nodes have none and a node is
+/// kept for every container.
+#[derive(Default)]
+pub(crate) struct Input {
+    pub(crate) on_key: Option<Handler<KeyEvent>>,
+    pub(crate) on_click: Option<Handler<MouseEvent>>,
+    pub(crate) on_mouse: Option<Handler<MouseEvent>>,
+    pub(crate) on_paste: Option<Handler<str>>,
+    pub(crate) on: Vec<(TypeId, Handler<dyn Any>)>,
+}
+
+/// What a node gives to and reads from context. Boxed, as most nodes
+/// do neither.
+#[derive(Default)]
+pub(crate) struct Ctx {
+    /// What a provider gives the nodes below it.
+    pub(crate) provides: Option<Rc<dyn AnyProps>>,
+    /// Components that read what this node provides in their last render.
+    pub(crate) readers: Vec<NodeId>,
+    /// The providers this component read in its last render.
+    pub(crate) reads: Vec<NodeId>,
 }
 
 /// Where a scrolled row laid out at its own origin shows on screen.
@@ -238,6 +296,11 @@ pub(crate) struct Tree {
     /// Dropping shared containers whose last placement went. They're
     /// dropped at the end of the pass if no new placement came.
     pub(crate) orphans: Vec<SharedId>,
+    /// How many nodes are modals, so with none focus needn't look for one.
+    pub(crate) modal_nodes: usize,
+    /// Each shared container and the placement it counts at, as the last
+    /// [`Tree::place_holders`] found them.
+    pub(crate) counted_at: Vec<(NodeId, NodeId)>,
     /// How many placements deep a measure is, see [`crate::shared::MAX_NESTING`].
     pub(crate) nesting: Cell<u8>,
     /// Scrolling containers whose last layout wants other rows mounted.
@@ -511,6 +574,15 @@ impl Tree {
         std::mem::take(&mut self.removed)
     }
 
+    /// Adds the draw times kept by node to each container's metrics.
+    pub(crate) fn flush_draws(&self) {
+        for id in self.instr.drawn_nodes() {
+            if let Some(node) = self.nodes.get(id) {
+                self.instr.flush_draws(id, &node.path);
+            }
+        }
+    }
+
     /// Notes the metrics of the nodes removed since the last call as gone.
     pub(crate) fn note_went(&mut self) {
         for path in std::mem::take(&mut self.went) {
@@ -605,6 +677,7 @@ impl Tree {
 
     /// Adds `node` with no parent yet, the caller links it.
     pub(crate) fn insert(&mut self, node: Node) -> NodeId {
+        self.modal_nodes += usize::from(node.modal);
         self.nodes.insert(node)
     }
 
@@ -612,7 +685,9 @@ impl Tree {
     /// kernel takes them from [`Tree::take_removed`].
     pub(crate) fn remove(&mut self, id: NodeId) {
         if let Some(node) = self.nodes.remove(id) {
+            self.instr.flush_draws(id, &node.path);
             self.removed.push(id);
+            self.modal_nodes -= usize::from(node.modal);
             self.went.push(Rc::clone(&node.path));
             if let Some(level) = node.instrument {
                 self.instr.count_override(level, false);
@@ -620,7 +695,7 @@ impl Tree {
             if let NodeKind::Mount(shared) = node.kind {
                 self.unplace(shared, id);
             }
-            for provider in node.reads {
+            for provider in node.ctx.map(|ctx| ctx.reads).unwrap_or_default() {
                 self.forget_reader(provider, id);
             }
             for child in node.children {
@@ -678,13 +753,27 @@ impl Tree {
         if node.rect.is_empty() {
             return;
         }
-        let _span = self.instr.span(
-            self.instr.level(node.level),
-            &node.path,
-            SpanKind::Draw,
-            None,
-            Link::Enclosing,
-        );
+        let level = self.instr.level(node.level);
+        let _span = (level == Level::Trace).then(|| {
+            self.instr
+                .span(level, &node.path, SpanKind::Draw, None, Link::Enclosing)
+        });
+        // Timed apart from spans at `Metrics`, see `Instr::draw_start`.
+        let started = self.instr.draw_start(level);
+        self.draw_node(id, buf, pass, near, nesting);
+        self.instr.draw_end(id, started);
+    }
+
+    /// [`Tree::draw_here`] once it's measured.
+    fn draw_node(
+        &mut self,
+        id: NodeId,
+        buf: &mut Buffer,
+        pass: DrawPass,
+        near: Option<NodeId>,
+        nesting: u8,
+    ) {
+        let node = &self.nodes[id];
         let rect = node.rect;
         let near = if node.focusable { Some(id) } else { near };
         let focused = near.is_some() && near == pass.focus;

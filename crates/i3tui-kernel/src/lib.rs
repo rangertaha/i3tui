@@ -61,9 +61,9 @@ pub use focus::Focus;
 pub use height_index::HeightIndex;
 pub use hooks::{Dispatch, Ref, State};
 pub use instrument::{
-    AppMetrics, ContainerMetrics, Counter, Drained, Failure, Gauge, Histogram, Level, MAX_GONE,
-    MAX_SPANS, MetricsSnapshot, Origin, ParseLevelError, SpanGuard, SpanKind, SpanRecord, Timing,
-    Why,
+    AppMetrics, ContainerMetrics, Counter, DRAW_SAMPLE, Drained, Failure, Gauge, Histogram, Level,
+    MAX_GONE, MAX_SPANS, MetricsSnapshot, Origin, ParseLevelError, SpanGuard, SpanKind, SpanRecord,
+    Timing, Why,
 };
 pub use kernel::Kernel;
 pub use layout::{Children, Layout, Limits, Size};

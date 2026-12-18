@@ -302,10 +302,4 @@ impl Tree {
             .collect();
         (picked, shown)
     }
-
-    /// The placement the shared container held by `holder` counts at in
-    /// the view rooted at `root`, see [`Tree::placements`].
-    pub(crate) fn first_mount(&self, root: NodeId, holder: NodeId) -> Option<NodeId> {
-        self.placements(root).get(&holder).copied()
-    }
 }

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use crate::context::type_of;
-use crate::element::{AnyProps, Element, ElementKind, Key};
+use crate::element::{AnyProps, Attrs, Element, ElementKind, Key};
 use crate::instrument::{Level, Why};
 use crate::layout::LayoutRef;
 use crate::tree::{Node, NodeId, NodeKind, Tree};
@@ -178,9 +178,7 @@ impl Tree {
                 },
             ) => {
                 // A provider of another type is another provider.
-                a == b
-                    && self.node(id).provides.as_ref().map(type_of)
-                        == provides.as_ref().map(type_of)
+                a == b && self.node(id).provides().map(type_of) == provides.as_ref().map(type_of)
             }
             // Another shared container is another placement.
             (NodeKind::Mount(a), ElementKind::Mount(b)) => a == b,
@@ -192,7 +190,7 @@ impl Tree {
     /// when its props changed, or it's dirty already.
     fn update(&mut self, id: NodeId, mut element: Element, segment: Rc<str>, path: Rc<str>) {
         self.set_path(id, segment, path);
-        self.node_mut(id).set_input(&mut element.attrs);
+        self.set_input(id, &mut element.attrs);
         self.set_instrument(id, element.attrs.instrument);
         if !matches!(element.kind, ElementKind::Leaf(_) | ElementKind::Mount(_)) {
             self.set_scroll(id, &element.attrs);
@@ -351,10 +349,12 @@ impl Tree {
         node.parent = Some(parent);
         node.set_input(&mut attrs);
         if children.is_some() {
-            node.boundary = attrs.boundary.map(|fallback| Boundary {
-                fallback,
-                caught: None,
-                showing: false,
+            node.boundary = attrs.boundary.map(|fallback| {
+                Box::new(Boundary {
+                    fallback,
+                    caught: None,
+                    showing: false,
+                })
             });
         }
         node.hidden = attrs.hidden;
@@ -364,7 +364,9 @@ impl Tree {
             self.instr.count_override(level, true);
         }
         node.hints = std::mem::take(&mut attrs.hints);
-        node.provides = provides;
+        if provides.is_some() {
+            node.ctx_mut().provides = provides;
+        }
         let id = self.insert(node);
         if scrolls {
             self.set_scroll(id, &attrs);
@@ -414,12 +416,26 @@ impl Tree {
     /// Sets a kept node's segment and path, and its descendants' paths
     /// when it changed, say from `Text` to `Text[0]` when a sibling of the
     /// same name came.
+    /// Gives node `id` the callbacks and focus flags of `attrs`, keeping
+    /// count of the modals.
+    fn set_input(&mut self, id: NodeId, attrs: &mut Attrs) {
+        let node = self.node_mut(id);
+        let was = node.modal;
+        node.set_input(attrs);
+        let now = node.modal;
+        self.modal_nodes = self.modal_nodes + usize::from(now) - usize::from(was);
+    }
+
     pub(crate) fn set_path(&mut self, id: NodeId, segment: Rc<str>, path: Rc<str>) {
         let node = self.node_mut(id);
         node.segment = segment;
         if node.path == path {
             return;
         }
+        // Draw times so far are the old path's.
+        let old = Rc::clone(&node.path);
+        self.instr.flush_draws(id, &old);
+        let node = self.node(id);
         let children = node.children.clone();
         for child in children {
             let child_node = self.node(child);

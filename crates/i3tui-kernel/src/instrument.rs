@@ -8,6 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ use crate::cx::Cx;
 use crate::element::Element;
 use crate::kernel::Kernel;
 use crate::tree::NodeId;
+use slotmap::SecondaryMap;
 
 /// Whether the `instrument` feature is on. Off, every check below is a
 /// constant false and the optimiser drops the rest.
@@ -29,6 +31,12 @@ pub const MAX_SPANS: usize = 200_000;
 
 /// How many failures are kept between drains, the oldest dropped first.
 const MAX_FAILURES: usize = 1_000;
+
+/// At `Metrics`, draws are timed one frame in this many. A frame draws
+/// every container, and timing each costs a clock read a leaf, about as
+/// much as drawing it: every frame would be a tenth slower. Every
+/// container is still timed on the frames that are.
+pub const DRAW_SAMPLE: u64 = 4;
 
 /// How many unmounted containers keep their metrics, the oldest dropped
 /// first. List rows come and go as you scroll, so keeping all would grow
@@ -75,6 +83,16 @@ impl FromStr for Level {
             _ => Err(ParseLevelError(s.to_owned())),
         }
     }
+}
+
+/// Draw times kept by node, in nanoseconds, the sums cheaper than a
+/// [`Timing`]'s.
+#[derive(Clone, Copy)]
+struct Kept {
+    count: u64,
+    total: u64,
+    min: u64,
+    max: u64,
 }
 
 /// What a span timed.
@@ -143,6 +161,21 @@ pub struct Timing {
 }
 
 impl Timing {
+    /// Adds what `other` recorded.
+    fn add(&mut self, other: Self) {
+        if other.count == 0 {
+            return;
+        }
+        self.min = if self.count == 0 {
+            other.min
+        } else {
+            self.min.min(other.min)
+        };
+        self.max = self.max.max(other.max);
+        self.total += other.total;
+        self.count += other.count;
+    }
+
     fn record(&mut self, len: Duration) {
         self.min = if self.count == 0 {
             len
@@ -173,7 +206,8 @@ pub struct ContainerMetrics {
     pub render_time: Timing,
     /// Time laying it out, what's under it included.
     pub layout_time: Timing,
-    /// Time drawing it, what's under it included.
+    /// Time drawing it, what's under it included. At `Metrics` it's
+    /// timed one frame in [`DRAW_SAMPLE`].
     pub draw_time: Timing,
     /// Events its callbacks handled.
     pub events: u64,
@@ -265,13 +299,38 @@ struct Raw {
     id: u64,
 }
 
+/// A map by path, hashed the cheap way: a span closing looks its
+/// container up, hundreds of times a frame, and paths come from the app.
+type ByPath<V> = HashMap<Rc<str>, V, BuildHasherDefault<Fx>>;
+
+/// The hash rustc uses, a multiply and a rotate a word.
+#[derive(Default)]
+struct Fx(u64);
+
+impl Hasher for Fx {
+    fn write(&mut self, bytes: &[u8]) {
+        const K: u64 = 0xf135_7aea_2e62_a9c5;
+        let (words, rest) = bytes.as_chunks::<8>();
+        for word in words {
+            self.0 = (self.0.rotate_left(5) ^ u64::from_le_bytes(*word)).wrapping_mul(K);
+        }
+        for byte in rest {
+            self.0 = (self.0.rotate_left(5) ^ u64::from(*byte)).wrapping_mul(K);
+        }
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
 #[derive(Default)]
 struct Metrics {
     app: AppMetrics,
-    containers: HashMap<Rc<str>, ContainerMetrics>,
+    containers: ByPath<ContainerMetrics>,
     /// Paths of containers that went, by when. One measured again is
     /// taken out, so it isn't dropped while it's back.
-    gone: HashMap<Rc<str>, u64>,
+    gone: ByPath<u64>,
     /// The same, oldest first, with entries `gone` no longer has.
     gone_order: VecDeque<(u64, Rc<str>)>,
     went: u64,
@@ -344,6 +403,20 @@ pub(crate) struct Instr {
     renders: RefCell<HashMap<NodeId, u64>>,
     /// Renders this frame.
     dirty: Cell<u64>,
+    /// What the clock said last, and how many times it was read. Draw
+    /// spans share reads, see [`Instr::draw_open`].
+    last: Cell<Duration>,
+    reads: Cell<u64>,
+    /// Draw spans open.
+    drawing: Cell<u32>,
+    /// Frames started, and whether this one times its draws at
+    /// `Metrics`, see [`DRAW_SAMPLE`].
+    frames: Cell<u64>,
+    timing_draws: Cell<bool>,
+    /// Draw times at `Metrics` not yet added to their container's, by
+    /// node: a frame draws every container, and looking each up by path
+    /// costs more than the draw.
+    draws: RefCell<SecondaryMap<NodeId, Kept>>,
 }
 
 impl Instr {
@@ -404,9 +477,16 @@ impl Instr {
     }
 
     fn now(&self) -> Duration {
-        // Cloned out, so a clock that reads anything here can.
-        let clock = self.clock.borrow().clone();
-        clock.map_or(Duration::ZERO, |clock| clock())
+        // Only `Kernel::set_clock` borrows it mutably, and a clock can't
+        // reach the kernel, so it's read in place.
+        let now = self
+            .clock
+            .borrow()
+            .as_ref()
+            .map_or(Duration::ZERO, |clock| clock());
+        self.last.set(now);
+        self.reads.set(self.reads.get() + 1);
+        now
     }
 
     /// Opens a span of node `path` at `level`, linked as `link` says.
@@ -446,6 +526,11 @@ impl Instr {
         } else {
             (0, None)
         };
+        let (start, reads) = if kind == SpanKind::Draw {
+            self.draw_open()
+        } else {
+            (self.now(), self.reads.get())
+        };
         SpanGuard(Some(Open {
             instr: Rc::clone(self),
             path: Rc::clone(path),
@@ -454,8 +539,96 @@ impl Instr {
             level,
             id,
             parent,
-            start: self.now(),
+            start,
+            reads,
         }))
+    }
+
+    /// When a draw starts, and the clock's reads so far.
+    ///
+    /// A frame draws every leaf, and a clock read on each side of each
+    /// draw would cost more than the draws. Nothing much happens between
+    /// one draw's edge and the next, so inside another draw one starts
+    /// at the last read, and one that saw a read inside it ends at the
+    /// last read, see [`Instr::draw_close`]. A leaf costs one read.
+    fn draw_open(&self) -> (Duration, u64) {
+        let start = if self.drawing.get() > 0 {
+            self.last.get()
+        } else {
+            self.now()
+        };
+        self.drawing.set(self.drawing.get() + 1);
+        (start, self.reads.get())
+    }
+
+    /// How long a draw [`Instr::draw_open`] gave `start` and `reads` took.
+    fn draw_close(&self, start: Duration, reads: u64) -> Duration {
+        let end = if self.reads.get() == reads {
+            self.now()
+        } else {
+            self.last.get()
+        };
+        self.drawing.set(self.drawing.get().saturating_sub(1));
+        end.saturating_sub(start)
+    }
+
+    /// Starts timing a draw at `level`, for [`Instr::draw_end`]. Only at
+    /// `Metrics`, on the frames [`DRAW_SAMPLE`] picks: traced draws are
+    /// spans, see [`Instr::span`]. A frame draws every container, so
+    /// these skip what a span costs: no path, no guard, and the time
+    /// kept by node until a drain.
+    #[inline]
+    pub(crate) fn draw_start(&self, level: Level) -> Option<(Duration, u64)> {
+        (level == Level::Metrics && self.timing_draws.get()).then(|| self.draw_open())
+    }
+
+    /// Records the draw of `node` that [`Instr::draw_start`] started.
+    #[inline]
+    pub(crate) fn draw_end(&self, node: NodeId, started: Option<(Duration, u64)>) {
+        let Some((start, reads)) = started else {
+            return;
+        };
+        let len = self.draw_close(start, reads);
+        let len = u64::try_from(len.as_nanos()).unwrap_or(u64::MAX);
+        let mut draws = self.draws.borrow_mut();
+        if let Some(kept) = draws.get_mut(node) {
+            kept.count += 1;
+            kept.total = kept.total.saturating_add(len);
+            kept.min = kept.min.min(len);
+            kept.max = kept.max.max(len);
+        } else {
+            draws.insert(
+                node,
+                Kept {
+                    count: 1,
+                    total: len,
+                    min: len,
+                    max: len,
+                },
+            );
+        }
+    }
+
+    /// Adds the draw times kept for `node` to the container at `path`.
+    pub(crate) fn flush_draws(&self, node: NodeId, path: &Rc<str>) {
+        if !ENABLED {
+            return;
+        }
+        let Some(kept) = self.draws.borrow_mut().remove(node) else {
+            return;
+        };
+        let mut metrics = self.metrics.borrow_mut();
+        metrics.entry(path).draw_time.add(Timing {
+            count: kept.count,
+            total: Duration::from_nanos(kept.total),
+            min: Duration::from_nanos(kept.min),
+            max: Duration::from_nanos(kept.max),
+        });
+    }
+
+    /// The nodes with draw times kept, for the tree to flush.
+    pub(crate) fn drawn_nodes(&self) -> Vec<NodeId> {
+        self.draws.borrow().keys().collect()
     }
 
     /// The span a render of `node` links to: the render this frame of
@@ -490,7 +663,11 @@ impl Instr {
     }
 
     fn close(&self, open: Open) {
-        let len = self.now().saturating_sub(open.start);
+        let len = if open.kind == SpanKind::Draw {
+            self.draw_close(open.start, open.reads)
+        } else {
+            self.now().saturating_sub(open.start)
+        };
         {
             let mut metrics = self.metrics.borrow_mut();
             let m = metrics.entry(&open.path);
@@ -580,6 +757,11 @@ impl Instr {
         // measured, so this frame starts with none of the last one's.
         self.renders.borrow_mut().clear();
         self.dirty.set(0);
+        // A draw a kernel bug unwound out of never ended.
+        self.drawing.set(0);
+        let frame = self.frames.get();
+        self.frames.set(frame + 1);
+        self.timing_draws.set(frame.is_multiple_of(DRAW_SAMPLE));
         (self.app_level() != Level::Off).then(|| self.now())
     }
 
@@ -641,6 +823,8 @@ struct Open {
     id: u64,
     parent: Option<u64>,
     start: Duration,
+    /// How many times the clock was read when it opened.
+    reads: u64,
 }
 
 /// An open span. It ends, and is recorded, when dropped.
@@ -818,6 +1002,7 @@ impl Kernel {
         if !ENABLED {
             return Drained::default();
         }
+        self.tree.flush_draws();
         self.tree.instr.drain()
     }
 }

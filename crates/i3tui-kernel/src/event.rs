@@ -454,9 +454,7 @@ impl Kernel {
         let Some((from, last)) = self.typing_target(view) else {
             return;
         };
-        let handlers = self
-            .tree
-            .handlers(&from, last, |node| node.on_paste.as_ref());
+        let handlers = self.tree.handlers(&from, last, |node| node.on_paste());
         self.bubble_through(&handlers, text);
     }
 
@@ -512,9 +510,7 @@ impl Kernel {
                 let above = hit.iter().position(|id| *id == target).unwrap_or(0);
                 self.set_focus_along(view, hit[above..].to_vec());
             }
-            let handlers = self
-                .tree
-                .handlers(&hit, modal, |node| node.on_click.as_ref());
+            let handlers = self.tree.handlers(&hit, modal, |node| node.on_click());
             self.bubble_through(&handlers, &mouse);
         }
         self.bubble_mouse(&hit, modal, mouse);

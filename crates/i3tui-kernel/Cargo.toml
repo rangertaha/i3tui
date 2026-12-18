@@ -39,6 +39,14 @@ proptest = { workspace = true, optional = true }
 i3tui-kernel = { path = ".", default-features = false, features = ["testing"] }
 # Property tests of the height index.
 proptest.workspace = true
+# The benches. No plots, no threads.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+# Counts what the perf gate allocates.
+stats_alloc = "0.1.10"
+
+[[bench]]
+name = "frame"
+harness = false
 
 [lints]
 workspace = true

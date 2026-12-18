@@ -76,7 +76,7 @@ impl Tree {
         let mut at = Some(id);
         while let Some(id) = at {
             let node = self.node(id);
-            if let Some(value) = &node.provides {
+            if let Some(value) = node.provides() {
                 provided.push(Provided {
                     ty: type_of(value),
                     by: id,
@@ -93,20 +93,21 @@ impl Tree {
     pub(crate) fn provide(&mut self, id: NodeId, value: Rc<dyn AnyProps>) {
         let node = self.node_mut(id);
         // A `==` that panics counts as changed, and the provider shows it.
-        let same = node
-            .provides
-            .as_ref()
-            .map(|old| guard(|| old.eq_dyn(&*value)));
+        let same = node.provides().map(|old| guard(|| old.eq_dyn(&*value)));
         if same == Some(Ok(true)) {
             return;
         }
-        node.provides = Some(value);
+        node.ctx_mut().provides = Some(value);
         if let Some(Err(message)) = same {
             self.failures.get_mut().push((id, message));
         }
         let node = self.node_mut(id);
         // They read it again as they render, and say so again then.
-        let readers = std::mem::take(&mut node.readers);
+        let readers = node
+            .ctx
+            .as_mut()
+            .map(|ctx| std::mem::take(&mut ctx.readers))
+            .unwrap_or_default();
         for reader in readers {
             self.mark_dirty(reader, crate::Why::Context);
         }
@@ -116,15 +117,26 @@ impl Tree {
     /// renders again when one of them changes, and not for the others.
     pub(crate) fn set_reads(&mut self, id: NodeId, reads: Vec<NodeId>) {
         for provider in &reads {
-            if let Some(node) = self.get_mut(*provider)
-                && !node.readers.contains(&id)
-            {
-                node.readers.push(id);
+            if let Some(node) = self.get_mut(*provider) {
+                let readers = &mut node.ctx_mut().readers;
+                if !readers.contains(&id) {
+                    readers.push(id);
+                }
             }
         }
-        let old = std::mem::replace(&mut self.node_mut(id).reads, reads);
+        let node = self.node_mut(id);
+        // Most components read nothing, and get no context for it.
+        if reads.is_empty() && node.ctx.is_none() {
+            return;
+        }
+        let old = std::mem::replace(&mut node.ctx_mut().reads, reads);
         for provider in old {
-            if !self.node(id).reads.contains(&provider) {
+            let still = self
+                .node(id)
+                .ctx
+                .as_ref()
+                .is_some_and(|ctx| ctx.reads.contains(&provider));
+            if !still {
                 self.forget_reader(provider, id);
             }
         }
@@ -132,8 +144,8 @@ impl Tree {
 
     /// Takes `reader` off the readers of `provider`, if it's still there.
     pub(crate) fn forget_reader(&mut self, provider: NodeId, reader: NodeId) {
-        if let Some(node) = self.get_mut(provider) {
-            node.readers.retain(|id| *id != reader);
+        if let Some(ctx) = self.get_mut(provider).and_then(|node| node.ctx.as_mut()) {
+            ctx.readers.retain(|id| *id != reader);
         }
     }
 }

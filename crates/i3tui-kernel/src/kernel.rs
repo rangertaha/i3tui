@@ -51,6 +51,9 @@ pub struct Kernel {
     pub(crate) input_view: Option<ViewId>,
     /// Views in the order they were added, what snapshots index them by.
     pub(crate) view_order: Vec<ViewId>,
+    /// Room to list the views in while focus settles, kept so a frame
+    /// needn't allocate.
+    pub(crate) view_ids: Vec<ViewId>,
     /// A frame was drawn, so it's too late to restore.
     pub(crate) framed: bool,
     /// What modules save in snapshots, by module name.
@@ -78,6 +81,7 @@ impl Default for Kernel {
             modules: Modules::default(),
             input_view: None,
             view_order: Vec::new(),
+            view_ids: Vec::new(),
             framed: false,
             module_data: BTreeMap::new(),
             unplaced: Vec::new(),
@@ -227,7 +231,8 @@ impl Kernel {
             self.tree.draw(root, buf, pass, None, 0);
             // Drawing lays each shared container out at each placement,
             // the last one drawn wins; focus goes by the one it counts at.
-            self.tree.place_holders(root, viewport);
+            // Where each counts is as the layout before the draw found it.
+            self.tree.put_holders_back(viewport);
             if !self.charge_tree_failures() {
                 break;
             }

@@ -173,7 +173,11 @@ impl LayoutRef {
     }
 
     pub(crate) fn stack() -> Self {
-        Self::new(StackLayout)
+        // One for every node that has no layout of its own, shared.
+        thread_local! {
+            static STACK: LayoutRef = LayoutRef::new(StackLayout);
+        }
+        STACK.with(Clone::clone)
     }
 
     /// Whether `other` surely places children as this does.
@@ -267,15 +271,26 @@ impl Tree {
                 seen.extend(self.room_in(holder, mount));
             }
         }
-        for (holder, mount) in &picked {
-            let Some(rect) = self.get(*mount).map(|node| node.rect) else {
+        self.counted_at.clear();
+        self.counted_at
+            .extend(picked.iter().map(|(holder, mount)| (*holder, *mount)));
+        self.put_holders_back(viewport);
+        self.settle_room(root, &picked, seen);
+    }
+
+    /// Lays each shared container out again at the placement it counts
+    /// at, as the last [`Tree::place_holders`] found it. Drawing lays one
+    /// out at each placement, and focus goes by where it counts.
+    pub(crate) fn put_holders_back(&mut self, viewport: Viewport) {
+        for at in 0..self.counted_at.len() {
+            let (holder, mount) = self.counted_at[at];
+            let Some(rect) = self.get(mount).map(|node| node.rect) else {
                 continue;
             };
             if holder != mount && !rect.is_empty() {
-                self.layout(*holder, rect, viewport);
+                self.layout(holder, rect, viewport);
             }
         }
-        self.settle_room(root, &picked, seen);
     }
 
     /// Places node `id` in `area` and its children by its layout. A node

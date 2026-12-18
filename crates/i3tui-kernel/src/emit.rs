@@ -81,7 +81,7 @@ impl Element {
 
 fn handler_for(ty: TypeId) -> impl Fn(&Node) -> Option<&Handler<dyn Any>> {
     move |node| {
-        node.on
+        node.on()
             .iter()
             .find(|(found, _)| *found == ty)
             .map(|(_, handler)| handler)

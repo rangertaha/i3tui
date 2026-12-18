@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: help build test clippy fmt fmt-check example examples-list shots pictures docs site
+.PHONY: help build test bench perf-gate clippy fmt fmt-check example examples-list shots pictures docs site
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -18,6 +18,14 @@ build: ## Build every crate
 test: ## Run every test
 	$(CARGO) test --workspace --all-features
 	$(CARGO) test -p i3tui-kernel --no-default-features
+
+bench: ## Run the kernel's benches
+	$(CARGO) bench -p i3tui-kernel --bench frame
+
+# Timed in release, one test at a time, as the allocator it counts with
+# counts every thread.
+perf-gate: ## Check the kernel's frame times and memory
+	$(CARGO) test --release -p i3tui-kernel --test perf_gate -- --ignored --test-threads=1
 
 clippy: ## Lint, warnings as errors
 	$(CARGO) clippy --workspace --all-targets --all-features -- -D warnings

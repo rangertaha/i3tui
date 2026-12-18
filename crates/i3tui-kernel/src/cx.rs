@@ -305,6 +305,10 @@ impl Cx {
         let (short, cut) = with_store(self.store, |store| {
             let hooks = store.hooks.entry(self.node)?.or_default();
             let short = hooks.rendered && called < hooks.slots.len();
+            if !hooks.rendered {
+                // Kept for as long as it's mounted, so no room to spare.
+                hooks.slots.shrink_to_fit();
+            }
             hooks.rendered = true;
             Some((short, cut_slots(store, self.node, called)))
         })
