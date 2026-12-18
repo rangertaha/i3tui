@@ -726,8 +726,10 @@ include ~/.config/imux/conf.d/*.conf
 `Config::parse` does not read files. `Config::load_file(path, home)`
 reads one as `Config::load` reads a text: its includes put in, and each
 line it does not use named by the file and line it is on. It is an
-error only when the file itself does not read: not there, a folder, or
-too big. A line not in UTF-8 (a file saved as Latin-1) is left out and
+error when the file does not read (not there, a folder, or too big), or
+a file an include names outright does not. One a pattern matched that
+does not open, or a pattern that matches nothing, is left out and
+listed. A line not in UTF-8 (a file saved as Latin-1) is left out and
 listed; a comment such a line is kept. Under it is
 `include::expand(path, home)`, which gives an `Expanded`: `text` with
 every include put in, `origin(line)` (the file and line a line of it

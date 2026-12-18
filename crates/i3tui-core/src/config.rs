@@ -1789,8 +1789,8 @@ impl Config {
     /// # Errors
     ///
     /// `path` does not read (it is not there, a folder, not to be read),
-    /// or it and its includes are too big
-    /// ([`crate::include::LARGEST`]).
+    /// nor a file one of its includes names outright, or it and its
+    /// includes are too big ([`crate::include::LARGEST`]).
     pub fn load_file(
         path: &std::path::Path,
         home: Option<&std::path::Path>,
@@ -2519,6 +2519,9 @@ impl Config {
             (Block::Top, ["workspace", n, "output", _, ..])
                 if crate::command::number_of_workspace(crate::command::unquoted(n)).is_some() =>
             {
+                self.ignore(
+                    "workspace output is read and not used: a terminal has one screen".to_owned(),
+                );
                 Ok(Block::Top)
             }
             (Block::Top, ["workspace", n, name @ ..]) if !name.is_empty() => {
@@ -2811,7 +2814,10 @@ impl Config {
                 Ok(Block::Top)
             }
             // i3's font: a terminal draws in its own one.
-            (Block::Top, ["font", _, ..]) => Ok(Block::Top),
+            (Block::Top, ["font", _, ..]) => {
+                self.ignore("font is read and not used: a terminal has one font".to_owned());
+                Ok(Block::Top)
+            }
             // i3's lines with no use here: read, so an i3 config loads,
             // and listed. A config handed to a library starts no program.
             (Block::Top, [word @ ("exec" | "exec_always"), _, ..]) => {
@@ -2864,6 +2870,9 @@ impl Config {
             }
             (Block::Top, [role, colour, more @ ..]) if role.starts_with("client.") => {
                 let Some(role) = client_role(role, more.len())? else {
+                    self.ignore(format!(
+                        "{role} is read and not used: a pane has no part it colours"
+                    ));
                     return Ok(Block::Top);
                 };
                 for colour in more {
