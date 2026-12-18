@@ -666,6 +666,12 @@ pub struct Config {
     /// winning: `line 12: $mod+h in COMMAND, bound on line 4 too`. Said
     /// when a config is read, and by `keys --conflicts`.
     pub doubled: Vec<String>,
+    /// The lines of the last text read that read and do nothing, each
+    /// its line's number and why: i3's `exec` and `exec_always` (a
+    /// config starts no program), `for_window`, `assign` and `bindcode`
+    /// (a terminal sends no key codes). For the host to show, so none is
+    /// left out unsaid.
+    pub ignored: Vec<(usize, String)>,
     /// The `os NAME { ... }` blocks read: those of [`Self::os`] read
     /// after all the rest, so their keys win over the others'.
     pub os_blocks: Vec<OsBlock>,
@@ -1522,6 +1528,7 @@ impl Config {
             pane_commands: BTreeMap::new(),
             passthrough: Vec::new(),
             doubled: Vec::new(),
+            ignored: Vec::new(),
             os_blocks: Vec::new(),
             added: Vec::new(),
             before_os: None,
@@ -1695,6 +1702,8 @@ impl Config {
         // A block's lines are read without the host's words: its own are
         // kept apart ([`OsBlock::host`]).
         let host_words = std::mem::take(&mut applied.host_words);
+        // The text's own lines read and not used, its system's blocks' too.
+        let mut ignored = self.ignored.clone();
         for (at, block) in self.os_blocks.iter().enumerate() {
             if block.os != self.os {
                 continue;
@@ -1707,6 +1716,8 @@ impl Config {
                 })?;
             if at >= fresh {
                 applied.host_lines.extend(block.host.iter().cloned());
+                let read = std::mem::take(&mut applied.ignored).into_iter();
+                ignored.extend(read.map(|(line, why)| (block.opened + line, why)));
             }
         }
         for (_, text) in &self.added {
@@ -1719,6 +1730,8 @@ impl Config {
         applied.os_blocks.clone_from(&self.os_blocks);
         applied.host_words = host_words;
         applied.doubled.clone_from(&self.doubled);
+        ignored.sort_by_key(|(line, _)| *line);
+        applied.ignored = ignored;
         applied.before_os = Some(Box::new(self));
         Ok(applied)
     }
@@ -1778,6 +1791,7 @@ impl Config {
         let mut next = self.clone();
         next.before_os = None;
         next.doubled.clear();
+        next.ignored.clear();
         next.reading = Reading::default();
         let mut block = Block::Top;
         let mut vars: BTreeMap<String, String> = BTreeMap::new();
@@ -2320,6 +2334,22 @@ impl Config {
             }
             // i3's font: a terminal draws in its own one.
             (Block::Top, ["font", _, ..]) => Ok(Block::Top),
+            // i3's lines with no use here: read, so an i3 config loads,
+            // and listed. A config handed to a library starts no program.
+            (Block::Top, [word @ ("exec" | "exec_always"), _, ..]) => {
+                self.ignore(format!("{word} runs nothing from a config"));
+                Ok(Block::Top)
+            }
+            (Block::Top, [word @ ("for_window" | "assign"), _, ..]) => {
+                self.ignore(format!("{word} is read and not used"));
+                Ok(Block::Top)
+            }
+            (block @ (Block::Top | Block::Mode(_)), ["bindcode", _, ..]) => {
+                self.ignore(
+                    "bindcode is read and not used: a terminal sends no key codes".to_owned(),
+                );
+                Ok(block)
+            }
             (Block::Top, [role, colour, more @ ..]) if role.starts_with("client.") => {
                 let Some(role) = client_role(role, more.len())? else {
                     return Ok(Block::Top);
@@ -2339,6 +2369,11 @@ impl Config {
             }
             (_, words) => Err(format!("{:?} does not read here", words.join(" "))),
         }
+    }
+
+    /// Lists the line being read as read and not used, for `why`.
+    fn ignore(&mut self, why: String) {
+        self.ignored.push((self.reading.line, why));
     }
 
     /// Reads `map <component>.<mode> <keys> <action>`: the person's keys

@@ -583,12 +583,19 @@ The lines a config reads:
 | `client.ROLE #rrggbb`, `client.ROLE transparent` | a colour, or the terminal's own (`none`, `default` too) |
 | `client.focused`, `client.unfocused` with i3's five colours | the first, the border, is the role's colour; `client.background` is `ground`; `client.focused_inactive`, `focused_tab_title`, `urgent` and `placeholder` read and do nothing |
 | `font …` | reads and does nothing: a terminal has one font |
+| `exec …`, `exec_always …` | reads and runs nothing: a config handed to a library starts no program |
+| `for_window …`, `assign …`, `bindcode …` | reads and does nothing (a terminal sends no key codes) |
 | `bar {` `position top\|bottom` `}` | where the bar is |
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
 | `os nix\|win\|mac {` … `}` | lines for one system, read after the rest |
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
+
+Every `exec`, `exec_always`, `for_window`, `assign` and `bindcode` line
+read is listed in `ignored`, its line's number and why, for the host to
+show, so none is dropped unsaid. It holds the last text read's, its
+system's `os` blocks' lines too.
 
 A `#` starts a comment at a line's start, or as a word of its own after
 a space, outside quotes (`config::uncommented`): a colour (`#00e5ff`)
