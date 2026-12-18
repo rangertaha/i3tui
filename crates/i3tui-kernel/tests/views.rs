@@ -816,3 +816,53 @@ fn tab_reaches_a_shared_placement_in_a_row_after_rows_are_prepended() {
     t.press(KeyCode::Tab);
     assert_eq!(t.focused(), want);
 }
+
+/// Logs the letters that reach it and handles every key.
+fn key_pane(name: &'static str, element: Element) -> Element {
+    element.on_key(move |key| {
+        if let KeyCode::Char(c) = key.code {
+            log(format!("{name}:{c}"));
+        }
+        Handled::Yes
+    })
+}
+
+fn focusable_line(name: &str) -> Element {
+    Element::from(Text::new(name)).key(name).focusable(true)
+}
+
+#[test]
+fn a_key_after_a_click_goes_up_the_placement_clicked() {
+    let mut kernel = Kernel::new();
+    let s1 = kernel.spawn(focusable_line("i"));
+    let view = kernel.add_view(
+        lines([key_pane("p1", Mount::of(s1)), key_pane("p2", Mount::of(s1))]),
+        viewport(4, 2),
+    );
+    frame(&mut kernel, view, 4, 2);
+    click(&mut kernel, view, 0, 1);
+    take_log();
+    key(&mut kernel, view, KeyCode::Char('x'));
+    assert_eq!(take_log(), ["p2:x"]);
+}
+
+#[test]
+fn a_key_after_a_click_goes_up_the_placement_clicked_nested() {
+    let mut kernel = Kernel::new();
+    let s2 = kernel.spawn(focusable_line("i"));
+    let s1 = kernel.spawn(Stack::new().child(Mount::of(s2)).into());
+    let view = kernel.add_view(
+        lines([key_pane("p1", Mount::of(s1)), key_pane("p2", Mount::of(s1))]),
+        viewport(4, 2),
+    );
+    frame(&mut kernel, view, 4, 2);
+    // The second placement of s1, on row 1.
+    click(&mut kernel, view, 0, 1);
+    take_log();
+    key(&mut kernel, view, KeyCode::Char('x'));
+    assert_eq!(take_log(), ["p2:x"]);
+    // A frame in between keeps the way the click came.
+    frame(&mut kernel, view, 4, 2);
+    key(&mut kernel, view, KeyCode::Char('y'));
+    assert_eq!(take_log(), ["p2:y"]);
+}

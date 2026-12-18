@@ -8,7 +8,7 @@ use std::rc::Rc;
 use crate::element::Element;
 use crate::instrument::{Link, SpanKind};
 use crate::kernel::{Kernel, ViewId, Viewport};
-use crate::tree::{Node, NodeId, NodeKind, Tree};
+use crate::tree::{Node, NodeId, Tree};
 use crate::wrappers::guard;
 
 /// What the runner hands the kernel.
@@ -507,15 +507,10 @@ impl Kernel {
                 .copied()
                 .find(|id| self.tree.get(*id).is_some_and(|node| node.focusable));
             if let Some(target) = target {
-                // Through the placement that was clicked, the nearest
-                // above what takes focus.
+                // Up the way the click came, through every placement it
+                // went through, nested ones too.
                 let above = hit.iter().position(|id| *id == target).unwrap_or(0);
-                let placement = hit[above..].iter().copied().find(|id| {
-                    self.tree
-                        .get(*id)
-                        .is_some_and(|node| matches!(node.kind, NodeKind::Mount(_)))
-                });
-                self.set_focus_in(view, Some(target), true, placement);
+                self.set_focus_along(view, hit[above..].to_vec());
             }
             let handlers = self
                 .tree

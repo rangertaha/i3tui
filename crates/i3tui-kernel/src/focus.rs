@@ -559,6 +559,13 @@ impl Kernel {
         self.move_focus(view, node, by_user, inside, true);
     }
 
+    /// Focuses the node `trail` starts with, going up by `trail`: the
+    /// placements a click went through, all the way up.
+    pub(crate) fn set_focus_along(&mut self, view: ViewId, trail: Vec<NodeId>) {
+        let node = trail.first().copied();
+        self.move_focus_along(view, node, true, Some(trail), None, true);
+    }
+
     /// [`Kernel::set_focus_in`], scrolling to show `node` when `reveal`.
     fn move_focus(
         &mut self,
@@ -568,13 +575,27 @@ impl Kernel {
         inside: Option<NodeId>,
         reveal: bool,
     ) {
+        self.move_focus_along(view, node, by_user, None, inside, reveal);
+    }
+
+    /// [`Kernel::move_focus`], going up by `along` when given.
+    fn move_focus_along(
+        &mut self,
+        view: ViewId,
+        node: Option<NodeId>,
+        by_user: bool,
+        along: Option<Vec<NodeId>>,
+        inside: Option<NodeId>,
+        reveal: bool,
+    ) {
         let Some(root) = self.views.get(view).map(|view| view.root) else {
             return;
         };
         let inside = inside.or_else(|| self.top_modal(view));
-        let trail = node
-            .map(|node| self.tree.trail_in(Some(root), node, inside))
-            .unwrap_or_default();
+        let trail = along.unwrap_or_else(|| {
+            node.map(|node| self.tree.trail_in(Some(root), node, inside))
+                .unwrap_or_default()
+        });
         let focus = &mut self.views[view].focus;
         if by_user {
             focus.lost = None;
