@@ -307,6 +307,19 @@ impl<A: App> Overlay<A> for Settings {
         self.colours.closed(manager);
     }
 
+    /// Only while a label or a colour's hex is typed: elsewhere a
+    /// character is a key that does something.
+    fn takes_paste(&self) -> bool {
+        self.editing.is_some() || (self.tab == Tab::Colours && self.colours.editing())
+    }
+
+    fn closes_with(&self) -> Option<PaneId> {
+        match self.target {
+            Target::Pane(pane) => Some(pane),
+            Target::Container(_) => None,
+        }
+    }
+
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
         if self.editing.is_some() {
             return self.edit(chord, manager);

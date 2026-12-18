@@ -173,6 +173,13 @@ pub(crate) trait Overlay<A: App> {
     fn pane(&self) -> Option<crate::tree::PaneId> {
         None
     }
+
+    /// The pane it acts on, drawn in it or not: it closes when that pane
+    /// is gone (the settings of a pane, the explorer's pane a path goes
+    /// into), as nothing is left for it to act on.
+    fn closes_with(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
 }
 
 /// A line of text being typed: the picker's, the map's, the command

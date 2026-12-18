@@ -542,6 +542,16 @@ impl<A: App> Overlay<A> for Explorer {
         "explorer"
     }
 
+    /// Only while the filter is typed: in the list, a character is a key
+    /// that does something.
+    fn takes_paste(&self) -> bool {
+        self.filtering && self.choosing.is_none()
+    }
+
+    fn closes_with(&self) -> Option<PaneId> {
+        self.target
+    }
+
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
         if self.choosing.is_some() {
             return self.choose_key(chord);

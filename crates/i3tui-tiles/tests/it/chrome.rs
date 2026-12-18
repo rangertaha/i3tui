@@ -1380,3 +1380,32 @@ fn the_first_tab_after_a_setting_s_name_gives_a_value() {
         "Tab put back what was typed: {shown}"
     );
 }
+
+#[test]
+fn a_paste_types_into_a_label_or_a_colour_being_edited() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return Space t l Ctrl+u");
+    m.update(i3tui_tiles::Event::Paste("work".to_owned()));
+    press(&mut m, "Return");
+    assert_eq!(m.pane_name(focused(&m)), "work");
+    // On the rows, a character is a key: a paste does nothing there.
+    press(&mut m, "Space s comma");
+    m.update(i3tui_tiles::Event::Paste("q".to_owned()));
+    assert!(m.overlay_open(), "not q pressed");
+    press(&mut m, "Tab Return Ctrl+u");
+    m.update(i3tui_tiles::Event::Paste("transparent".to_owned()));
+    press(&mut m, "Return");
+    assert_eq!(
+        m.theme().colour(i3tui_tiles::Role::Focused),
+        ratatui::style::Color::Reset
+    );
+}
+
+#[test]
+fn a_pane_s_settings_close_when_the_pane_closes() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return Space s comma");
+    assert!(m.overlay_open());
+    m.close_pane(focused(&m));
+    assert!(!m.overlay_open(), "nothing left to set");
+}

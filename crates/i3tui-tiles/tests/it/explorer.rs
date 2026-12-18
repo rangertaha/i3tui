@@ -189,3 +189,28 @@ fn a_file_s_uri_escapes_what_a_uri_cannot_hold() {
     assert!(uri.starts_with("file:///"), "{uri}");
     assert!(uri.ends_with("/u/my%20file%231%C3%A9.txt"), "{uri}");
 }
+
+#[test]
+fn a_paste_goes_into_the_filter_being_typed() {
+    let (_dir, root) = files();
+    let mut m = explorer(&root);
+    // In the list, a character is a key: a paste does nothing there.
+    m.update(i3tui_tiles::Event::Paste("q".to_owned()));
+    assert!(m.overlay_open(), "not q pressed");
+    press(&mut m, "slash");
+    m.update(i3tui_tiles::Event::Paste("main".to_owned()));
+    assert!(screen(&mut m, 80, 24).contains("> main"));
+}
+
+#[test]
+fn the_explorer_closes_when_its_pane_closes() {
+    let (_dir, root) = files();
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return");
+    m.explore(root);
+    let Some(pane) = m.tree().focused() else {
+        panic!("a pane has the focus");
+    };
+    m.close_pane(pane);
+    assert!(!m.overlay_open(), "no pane left for a path to go into");
+}
