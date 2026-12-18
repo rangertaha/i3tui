@@ -743,3 +743,24 @@ fn table_sorted_down_keeps_empty_cells_last() {
         .collect();
     assert_eq!(keys.last().map(String::as_str), Some("y"), "{keys:?}");
 }
+
+#[test]
+fn the_alert_highlighted_stays_as_alerts_come_and_after_a_clear() {
+    let mut table = prices();
+    let alert = |table: &mut Table, text: &str, row: &str| {
+        let message = json!({"alert": {"level": "warn", "text": text, "row": row}});
+        assert_eq!(table.apply(&message, "09:31:00"), Ok(()));
+    };
+    alert(&mut table, "one", "a");
+    alert(&mut table, "two", "m");
+    press(&mut table, "m 3 j");
+    alert(&mut table, "three", "g");
+    press(&mut table, "Return");
+    assert!(!table.has_popup());
+    assert_eq!(table.position(), "1/3", "on AAPL, the alert highlighted");
+    press(&mut table, "m 3 j c");
+    alert(&mut table, "four", "m");
+    press(&mut table, "Return");
+    assert!(!table.has_popup(), "the new alert is highlighted");
+    assert_eq!(table.position(), "2/3", "on MSFT");
+}

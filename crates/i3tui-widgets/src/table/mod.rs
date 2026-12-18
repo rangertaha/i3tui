@@ -363,12 +363,25 @@ impl Table {
     ///
     /// Why the message does not read ([`Model::apply`]).
     pub fn apply(&mut self, message: &Json, now: &str) -> Result<(), String> {
-        self.keeping_row(|table| {
+        let taken = self.model.alerts_taken();
+        let applied = self.keeping_row(|table| {
             let applied = table.model.apply(message, now);
             let ticks = table.model.take_ticks();
             table.flash(ticks);
             applied
-        })
+        });
+        // The Alerts tab counts its lines from the newest, so the line
+        // highlighted moves down as alerts come in to stay on its alert.
+        let came = usize::try_from(self.model.alerts_taken() - taken).unwrap_or(usize::MAX);
+        let last = self.model.alerts.len().saturating_sub(1);
+        if let Popup::Menu {
+            tab: Tab::Alerts,
+            on,
+        } = &mut self.popup
+        {
+            *on = on.saturating_add(came).min(last);
+        }
+        applied
     }
 
     /// Sorts by column `key` as `s` on it does (up, down, then as sent),
@@ -753,7 +766,10 @@ impl Table {
                     None => self.say("that alert is about no row here"),
                 }
             }
-            (Tab::Alerts, Key::Char('c')) => self.model.alerts.clear(),
+            (Tab::Alerts, Key::Char('c')) => {
+                self.model.alerts.clear();
+                self.set_menu_line(0);
+            }
             (Tab::Input, Key::Enter | Key::Char('e')) => {
                 self.ask_source(on, pressed != Key::Enter);
             }

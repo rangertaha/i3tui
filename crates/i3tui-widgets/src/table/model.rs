@@ -258,6 +258,9 @@ pub struct Model {
     pub actions: Vec<Action>,
     /// Newest last.
     pub alerts: VecDeque<Alert>,
+    /// How many alerts it has taken, so a holder can tell how many came
+    /// in when the oldest drop off at [`MOST_ALERTS`].
+    alerts_taken: u64,
     /// The columns' keys in the order shown: this pane's, kept as the
     /// source's columns change.
     order: Vec<String>,
@@ -290,6 +293,12 @@ pub struct Model {
 }
 
 impl Model {
+    /// How many alerts it has taken, the ones gone included.
+    #[must_use]
+    pub const fn alerts_taken(&self) -> u64 {
+        self.alerts_taken
+    }
+
     /// Takes one message its source sent, at `now` (`HH:MM:SS`, an
     /// alert's time).
     ///
@@ -677,6 +686,7 @@ impl Model {
         if self.alerts.len() >= MOST_ALERTS {
             self.alerts.pop_front();
         }
+        self.alerts_taken += 1;
         self.alerts.push_back(Alert {
             level,
             text: cut(&text, LONGEST_CELL),
