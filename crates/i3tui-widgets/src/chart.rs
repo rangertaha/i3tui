@@ -314,6 +314,9 @@ fn number_text(value: f64) -> String {
     }
 }
 
+/// The height a bar's value is scaled to, the tallest drawn at this.
+const BAR_STEPS: f64 = 1000.0;
+
 /// `values` counted into `buckets` equal ranges from their least to their
 /// greatest: each range's label (its start) and count. Values that are
 /// not finite are left out.
@@ -328,12 +331,14 @@ pub fn histogram(values: &[f64], buckets: usize) -> Vec<(String, u64)> {
     if !low.is_finite() {
         return Vec::new();
     }
+    // Worked in halves: `high - low` overflows to an infinity when the
+    // values span most of an f64.
     #[allow(clippy::cast_precision_loss)]
-    let width = ((high - low) / buckets as f64).max(f64::MIN_POSITIVE);
+    let half = ((high / 2.0 - low / 2.0) / buckets as f64).max(f64::MIN_POSITIVE);
     let mut counts = vec![0_u64; buckets];
     for value in &values {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let at = (((value - low) / width) as usize).min(buckets - 1);
+        let at = (((value / 2.0 - low / 2.0) / half) as usize).min(buckets - 1);
         counts[at] += 1;
     }
     counts
@@ -341,7 +346,7 @@ pub fn histogram(values: &[f64], buckets: usize) -> Vec<(String, u64)> {
         .enumerate()
         .map(|(at, count)| {
             #[allow(clippy::cast_precision_loss)]
-            let start = low + width * at as f64;
+            let start = (low / 2.0 + half * at as f64) * 2.0;
             (number_text(start), count)
         })
         .collect()
@@ -433,18 +438,35 @@ impl<'a> PlotView<'a> {
     fn bars(&self, area: Rect, buf: &mut Buffer) {
         let plot = self.plot;
         let theme = self.theme;
+        let values: Vec<f64> = plot
+            .series
+            .iter()
+            .map(|series| {
+                plot.cursor
+                    .and_then(|x| series.at(x))
+                    .or_else(|| series.points.last().map(|(_, y)| *y))
+                    .unwrap_or(0.0)
+            })
+            .collect();
+        // Bars take whole numbers, so values are scaled to the tallest
+        // first: else 0.4 draws nothing and 0.6 and 1.4 draw the same.
+        let tallest = values
+            .iter()
+            .copied()
+            .filter(|v| v.is_finite())
+            .fold(0.0, f64::max);
         let bars: Vec<Bar<'_>> = plot
             .series
             .iter()
+            .zip(&values)
             .enumerate()
-            .map(|(at, series)| {
-                let value = plot
-                    .cursor
-                    .and_then(|x| series.at(x))
-                    .or_else(|| series.points.last().map(|(_, y)| *y))
-                    .unwrap_or(0.0);
+            .map(|(at, (series, &value))| {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let height = value.max(0.0).round() as u64;
+                let height = if tallest > 0.0 && value.is_finite() {
+                    (value.max(0.0) / tallest * BAR_STEPS).round() as u64
+                } else {
+                    0
+                };
                 let colour = theme.series[at % theme.series.len()];
                 Bar::default()
                     .value(height)
