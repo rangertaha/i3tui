@@ -707,3 +707,35 @@ fn focus_drawn_per_view() {
     assert_eq!(frame(&mut kernel, a, 4, 2), "[f]\nx");
     assert_eq!(frame(&mut kernel, b, 4, 2), " f\nx");
 }
+
+/// A focusable row that shows `*` while `Focus::has` says so.
+fn marks(cx: &mut Cx, name: &&'static str) -> Element {
+    let mark = if cx.use_focus().has() { "*" } else { " " };
+    Element::from(Text::new(format!("{mark}{name}"))).focusable(true)
+}
+
+fn first_line(kernel: &mut Kernel, view: ViewId) -> String {
+    let mut buf = Buffer::empty(Rect::new(0, 0, 4, 1));
+    kernel.frame(view, &mut buf);
+    (0..4)
+        .map(|x| buf[(x, 0)].symbol().to_owned())
+        .collect::<String>()
+        .trim_end()
+        .to_owned()
+}
+
+#[test]
+fn removing_the_view_that_had_focus_clears_focus_has() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(component(marks, "s"));
+    let a = kernel.add_view(Mount::of(shared), Viewport::new(4, 1));
+    let b = kernel.add_view(Mount::of(shared), Viewport::new(4, 1));
+    first_line(&mut kernel, a);
+    first_line(&mut kernel, b);
+    kernel.event(a, Event::Key(KeyEvent::from(KeyCode::Tab)));
+    assert_eq!(first_line(&mut kernel, a), "*s");
+    assert_eq!(first_line(&mut kernel, b), "*s");
+    kernel.remove_view(a);
+    // No view has focus in it now.
+    assert_eq!(first_line(&mut kernel, b), " s");
+}

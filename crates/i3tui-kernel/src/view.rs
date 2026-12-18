@@ -82,6 +82,18 @@ impl Kernel {
         self.drop_removed();
         self.drop_orphans();
         self.share_focus();
+        // Shared containers on its focus trail that stay mounted may have
+        // lost focus with it. Those that read focus render again.
+        let held: Vec<NodeId> = self
+            .views
+            .values()
+            .flat_map(|view| view.focus.trail.iter().copied())
+            .collect();
+        for id in removed.focus.trail {
+            if !held.contains(&id) && self.tree.get(id).is_some_and(|node| node.watches_focus) {
+                self.tree.mark_dirty(id, crate::Why::Context);
+            }
+        }
     }
 
     /// The key mode of `view`, `normal` until [`Kernel::set_mode`]
