@@ -8,24 +8,26 @@ Keys drawn as small key shapes. `Ctrl+s` becomes a chip for `Ctrl`, a `+`, and a
 
 ```text
 ┌─ shortcuts ──────────────────────────────────────────────────────────┐
-│ DOES                        KEYS                  WRITTEN AS         │
+│ DOES                  KEYS                     WRITTEN AS            │
 │                                                                      │
-│ Save the file                Ctrl  +  s           Ctrl+s             │
-│ Split right                  Alt  +  Shift  +  l  $mod+Shift+l       │
-│ Go to the top                g    g               g g                │
-│ Open the picker              Space    p           Space p            │
-│ Quit                         :    q    ⏎          : q Enter          │
+│ Save the file          Ctrl  +  s              Ctrl+s                │
+│ Split right            Alt  +  b               $mod+b                │
+│ Go to the top          g    g                  g g                   │
+│ Open the picker        Alt  +  Space    Space  $mod+Space Space      │
+│ Quit                   :    q    ⏎             : q Enter             │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
 ```rust
 Card::new().title("shortcuts")
     .child(Kbd::new("Ctrl+s"))
-    .child(Kbd::new("$mod+Shift+l"))
+    .child(Kbd::new("$mod+b"))
     .child(Kbd::new("g g"))
-    .child(Kbd::new("Space p"))
+    .child(Kbd::new("$mod+Space Space"))
     .child(Kbd::new(": q Enter"))
 ```
+
+The pictures draw `$mod` as `Alt`, with the default `$mod`. See [`$mod`](#mod) for the other ways.
 
 ## Parts
 
@@ -44,11 +46,11 @@ Write keys the way the keymap files do. `Kbd::new` reads one binding:
 | `Ctrl+s` | `Ctrl + s` | hold `Ctrl`, press `s` |
 | `Ctrl+Shift+s` | `Ctrl + Shift + s` | hold both, press `s` |
 | `g g` | `g  g` | press `g`, then `g` |
-| `Space l h` | `Space  l  h` | the leader, then `l`, then `h` |
+| `$mod+Space l h` | `Alt + Space  l  h` | the leader, then `l`, then `h`, with the default `$mod` |
 | `Ctrl+a r` | `Ctrl + a  r` | a prefix, then `r` |
 | `Enter`, `Esc`, `Tab` | `⏎`, `Esc`, `⇥` | the key by that name |
 
-Names are `Ctrl`, `Alt`, `Shift`, `Super`, `Space`, `Enter`, `Esc`, `Tab`, `Bksp`, `Up`, `Down`, `Left`, `Right`, `F1` to `F12`, and any single character. `Enter`, `Tab`, `Bksp` and the arrows draw as symbols, `⏎ ⇥ ⌫ ↑ ↓ ← →`, since those are short and everyone knows them. `.symbols(false)` spells them out. `Shift+h` is drawn as written. It isn't turned into `H`, since a vim `H` and `Shift+h` are the same key press and the keymap says which one it means.
+Names are `Ctrl`, `Alt`, `Shift`, `Super`, `Space`, `Enter`, `Esc`, `Tab`, `Backspace`, `Up`, `Down`, `Left`, `Right`, `F1` to `F12`, and any single character. `Enter`, `Tab`, `Backspace` and the arrows draw as symbols, `⏎ ⇥ ⌫ ↑ ↓ ← →`, since those are short and everyone knows them. `.symbols(false)` spells them out. `Shift+h` is drawn as written. It isn't turned into `H`, since a vim `H` and `Shift+h` are the same key press and the keymap says which one it means.
 
 To show what a key does right now, ask the keymap and not your own text: `Kbd::action("split-h")` draws whatever `split-h` is bound to, so it's never out of date when someone rebinds it. An action with more than one binding draws the first, and `Kbd::action("split-h").all()` draws them all with `or` between. An action with no binding draws `unbound` in muted text, which is a reminder and not an error.
 
@@ -75,7 +77,7 @@ A prefix, like tmux's, is a chord pressed first, so it draws as its own step: `$
 
 ## Chords and sequences
 
-A chord is keys held together, and `+` joins them. A sequence is keys pressed one after another, and a gap separates them. A leader key is a sequence that starts with the leader, so `Space l h` is three caps in a row.
+A chord is keys held together, and `+` joins them. A sequence is keys pressed one after another, and a gap separates them. A leader key is a sequence that starts with the leader, so `$mod+Space l h` is the chord `Alt + Space`, with the default `$mod`, then `l`, then `h`.
 
 While someone is partway through a sequence, the caps for the keys already pressed are lit, Tron cyan with dark text, and the line says so in words. It's the leader panel and the sequence hints in the chrome that do this.
 
@@ -116,13 +118,13 @@ It takes no variant. The cap's colour is one muted shade, so a help screen full 
 ```text
 ┌─ kinds ──────────────────────────────────────────────────────────────┐
 │                                                                      │
-│ caps         Ctrl  +  s                   Kbd::new("Ctrl+s")         │
-│ compact      Ctrl+s                       .compact(true)             │
-│ bare         Ctrl+s                       .bare(true)                │
-│ pressed      Ctrl  +  s                   .lit(true)                 │
-│ sequence     g    g                       Kbd::seq("g g")            │
-│ symbols      ⏎    ⇥    ⌫    ↑             .symbols(true)             │
-│ words        Enter    Tab    Bksp    Up   .symbols(false)            │
+│ caps         Ctrl  +  s                       Kbd::new("Ctrl+s")     │
+│ compact      Ctrl+s                           .compact(true)         │
+│ bare         Ctrl+s                           .bare(true)            │
+│ pressed      Ctrl  +  s                       .lit(true)             │
+│ sequence     g    g                           Kbd::seq("g g")        │
+│ symbols      ⏎    ⇥    ⌫    ↑                 .symbols(true)         │
+│ words        Enter    Tab    Backspace    Up  .symbols(false)        │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -162,10 +164,10 @@ It's inline, so it never lays itself out. A parent decides where it goes. What c
                                     
                                     
    KEYS                             
-   Split right       Alt+Shift+l    
+   Split right             Alt+b    
    Save                   Ctrl+s    
    Top                    g    g    
-   Picker             Space    p    
+   Picker     Alt+Space    Space    
    Quit              :    q    ⏎    
    Help                        ?    
                                     
@@ -182,13 +184,13 @@ It's inline, so it never lays itself out. A parent decides where it goes. What c
                                                             
    KEYS                                                     
                                                             
-   Split right         Alt  +  Shift  +  l   $mod+Shift+l   
-   Split down          Alt  +  Shift  +  j   $mod+Shift+j   
-   Save                Ctrl  +  s            Ctrl+s         
-   Go to the top       g    g                g g            
-   Open the picker     Space    p            Space p        
-   Quit                :    q    ⏎           : q Enter      
-   Help                ?                     ?              
+   Split right   Alt  +  b                $mod+b            
+   Split down    Alt  +  v                $mod+v            
+   Save          Ctrl  +  s               Ctrl+s            
+   Top           g    g                   g g               
+   Picker        Alt  +  Space    Space   $mod+Space Space  
+   Quit          :    q    ⏎              : q Enter         
+   Help          ?                        ?                 
                                                             
                                                             
 ```
@@ -203,9 +205,9 @@ It's inline, so it never lays itself out. A parent decides where it goes. What c
                                                                                                     
    KEYS                                                                                             
                                                                                                     
-   Split right       Alt  +  Shift  +  l            Save               Ctrl  +  s                   
-   Split down        Alt  +  Shift  +  j            Go to the top      g    g                       
-   Close pane        Alt  +  q                      Open the picker    Space    p                   
+   Split right       Alt  +  b                      Save               Ctrl  +  s                   
+   Split down        Alt  +  v                      Go to the top      g    g                       
+   Close pane        Alt  +  q                      Open the picker    Alt  +  Space    Space       
    Full screen       Alt  +  f                      Quit               :    q    ⏎                  
    Next pane         Alt  +  l                      Help               ?                            
                                                                                                     
@@ -223,9 +225,9 @@ It's inline, so it never lays itself out. A parent decides where it goes. What c
    KEYS                                                                                                                                     
                                                                                                                                             
    PANES                                         FILES                                         MOVE                                         
-   Split right      Alt  +  Shift  +  l          Save             Ctrl  +  s                   Top              g    g                      
-   Split down       Alt  +  Shift  +  j          Open             Ctrl  +  o                   Bottom           G                           
-   Close pane       Alt  +  q                    Picker           Space    p                   Next pane        Alt  +  l                   
+   Split right      Alt  +  b                    Save             Ctrl  +  s                   Top              g    g                      
+   Split down       Alt  +  v                    Open             Ctrl  +  o                   Bottom           G                           
+   Close pane       Alt  +  q                    Picker           Alt  +  Space    Space       Next pane        Alt  +  l                   
    Full screen      Alt  +  f                    Find             /                            Command line     :                           
                                                                                                                                             
                                                                                                                                             
@@ -244,11 +246,11 @@ A [List group](list-group.md) in a [Card](card.md), with the keys at the right o
 ```text
 ┌─ layout ─────────────────────────────────────────────────┐
 │                                                          │
-│  Split right               Alt  +  Shift  +  l           │
-│▌ Split down                Alt  +  Shift  +  j           │
+│  Split right               Alt  +  b                     │
+│▌ Split down                Alt  +  v                     │
 │  Close pane                Alt  +  q                     │
 │  Full screen               Alt  +  f                     │
-│  Save layout               Space    l    s               │
+│  Save layout               Alt  +  Space    l    s       │
 │ 2 of 5                                                   │
 └──────────────────────────────────────────────────────────┘
 ```
@@ -264,8 +266,8 @@ The chrome's [help](chrome.md) at `Md`, floating over the panes as a Tron panel,
   12:0   help                                                                                       
   12:0   / split                                                                   2 of 214         
   test                                                                                              
-  ~/pr   split horizontal                         tiling           Space    l    h                  
-  12:0   split vertical                           tiling           Space    l    v                  
+  ~/pr   split horizontal                         tiling           Alt  +  Space    l    h          
+  12:0   split vertical                           tiling           Alt  +  Space    l    v          
   12:0                                                                                              
   test                                                                                              
   ~/pr                                                                                              

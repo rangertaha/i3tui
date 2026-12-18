@@ -157,7 +157,7 @@ fn room(cx: &mut Cx, (client, id): &(Client, RoomId)) -> Element {
 | `Shift+Enter` | new line |
 | `Ctrl+b` | open or close the chat list below md |
 | `Ctrl+k` | jump to a chat by name |
-| `Alt+↑`, `Alt+↓` | previous, next chat |
+| `$mod+Up`, `$mod+Down` | previous, next chat |
 | `PageUp`, `PageDown` | scroll messages |
 | `Esc` | back to the message box |
 
