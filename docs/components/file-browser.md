@@ -33,11 +33,11 @@ A file browser has three parts, top to bottom:
 - **Body**: the view, one of the five below.
 - **Bar**: one row that's the status bar or the input line.
   - As the status bar it shows the view's name, then the path. The keys for the view sit at the right as bare symbols, `hjkl ⏎ / v`, only when the browser is at least `Md` wide.
-  - Type `:` and it turns into an input line for a path to go to; type `/` and it's a filter that narrows the body as you type. The prompt sits in the chip where the view's name was. `Enter` goes, `Esc` gives the status bar back.
+  - Type `/` and it turns into the input line, the `/` in the chip where the view's name was. A name filters the body as you type; a path that starts with `~`, `/` or `./` is somewhere to go, with `Tab` to complete it and `Enter` to go. `Esc` gives the status bar back.
 
 ![file browser narrow](../img/components/file-browser-narrow.svg)
 
-Typing `:` hides the status and takes a path. `Tab` completes it, and `Enter` goes there.
+Typing `/` hides the status. A path that starts with `~`, `/` or `./` is somewhere to go: `Tab` completes it and `Enter` goes there.
 
 ![file browser input](../img/components/file-browser-input.svg)
 
@@ -49,7 +49,7 @@ Typing `:` hides the status and takes a path. `Tab` completes it, and `Enter` go
 │ ▮ imux/      │ ▌ ▮ docs/      │                                    │
 │ ▮ exfil/     │   ▮ Cargo.toml │ A microkernel for                  │
 │              │   ▮ README.md  │ terminal UIs.                      │
-│ :  ~/Projects/GH/i3tui/crates/i3tui-ker_                           │
+│ /  ~/Projects/GH/i3tui/crates/i3tui-ker_                           │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -314,9 +314,8 @@ The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and on
 | `1` … `5` | navigator, columns, list, tree, folder |
 | `s` | the list's next sort column; again reverses |
 | `Space` | in the tree, open or close a folder |
-| `/` | filter in the input bar |
-| `:` | type a path to go to |
-| `Esc` | clear the input bar |
+| `/` | the input line: a name filters, a path goes there |
+| `Esc` | the status bar back |
 
 ## Events
 

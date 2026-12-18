@@ -51,7 +51,7 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
-    "file-browser-input": [(" : ", "chip " + TRON, 6)],
+    "file-browser-input": [(" / ", "chip " + TRON, 6)],
     "file-browser-xs": [(" N ", "chip " + TRON, 5), ("1/24", "fg " + MUTED, 5)],
     "file-browser-sm": [(" N ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
     "file-browser-md": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
