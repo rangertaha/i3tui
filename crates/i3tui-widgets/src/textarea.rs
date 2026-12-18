@@ -580,18 +580,24 @@ impl<'a> TextAreaView<'a> {
         if width == 0 || area.height == 0 {
             return None;
         }
+        let (cursor_row, cursor_col) = text.cursor();
         // Every screen row: its line, and its first character.
         let rows: Vec<(usize, usize)> = text
             .lines
             .iter()
             .enumerate()
             .flat_map(|(row, line)| {
-                rows_of(line, width)
-                    .into_iter()
-                    .map(move |start| (row, start))
+                let mut starts = rows_of(line, width);
+                // Typing after a line whose last row is full: the cursor
+                // goes where the next character will, the next row.
+                let last = starts.last().copied().unwrap_or(0);
+                let used: usize = line[last..].iter().map(|c| c.width().unwrap_or(0)).sum();
+                if row == cursor_row && cursor_col == line.len() && used >= width {
+                    starts.push(line.len());
+                }
+                starts.into_iter().map(move |start| (row, start))
             })
             .collect();
-        let (cursor_row, cursor_col) = text.cursor();
         let at = rows
             .iter()
             .rposition(|(row, start)| *row == cursor_row && *start <= cursor_col)
@@ -633,10 +639,8 @@ impl<'a> TextAreaView<'a> {
                 );
             }
             let line = &text.lines[row];
-            let end = rows
-                .get(n + 1)
-                .filter(|(r, _)| *r == row)
-                .map_or(line.len(), |(_, s)| *s);
+            let next = rows.get(n + 1).filter(|(r, _)| *r == row);
+            let end = next.map_or(line.len(), |(_, s)| *s);
             let mut x = area.x + u16::try_from(gutter).unwrap_or(0);
             let mut before: Option<Position> = None;
             for (col, &c) in line.iter().enumerate().take(end).skip(start) {
@@ -664,7 +668,7 @@ impl<'a> TextAreaView<'a> {
                 before = (x < area.right()).then_some(Position::new(x, y));
                 x += u16::try_from(wide).unwrap_or(0);
             }
-            if row == cursor_row && cursor_col >= end && (end == line.len()) {
+            if row == cursor_row && cursor_col >= end && next.is_none() {
                 cursor.get_or_insert(Position::new(x.min(area.right().saturating_sub(1)), y));
             }
         }
@@ -1149,6 +1153,34 @@ mod tests {
         assert!(
             !read.modes.iter().any(|mode| mode.name == "insert"),
             "read-only: no INSERT"
+        );
+    }
+
+    /// In INSERT at the end of a line that fills its row exactly, the cursor
+    /// is drawn on the last character, not after it.
+    #[test]
+    fn hunt_textarea_cursor_after_a_full_row_is_not_on_its_last_character() {
+        let mut text = TextArea::new("abcde");
+        text.motion(Motion::LineEnd, 1);
+        text.insert_at(true);
+        assert_eq!(text.cursor(), (0, 5));
+        let theme = Theme::default();
+        let area = Rect::new(0, 0, 5, 3);
+        let mut buf = Buffer::empty(area);
+        let mut top = 0;
+        let at = TextAreaView::new(&text, &theme, &mut top)
+            .gutter(false)
+            .focused(true)
+            .draw(area, &mut buf);
+        let Some(at) = at else {
+            panic!("no cursor drawn");
+        };
+        // On 'e' (4, 0) is where the next character does not go: typing
+        // there wraps it to the next row.
+        assert_ne!(
+            (at.x, at.y),
+            (4, 0),
+            "the cursor sits on the last character"
         );
     }
 }
