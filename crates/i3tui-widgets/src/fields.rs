@@ -539,14 +539,10 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FieldList<A> {
             .collect();
         let width = usize::from(area.width);
         let laid = FieldView::lay(&items, width, self.layout);
-        // The cursor's line in sight.
-        let height = usize::from(area.height).max(1);
+        // The cursor's line in sight, and no blank rows below while lines
+        // above are hidden (a pane grown, a layout of fewer lines).
         let line = laid.spots.get(self.on).map_or(0, |spot| spot.line);
-        if line < self.top {
-            self.top = line;
-        } else if line >= self.top + height {
-            self.top = line + 1 - height;
-        }
+        self.top = crate::list::in_sight(self.top, line, laid.height(), usize::from(area.height));
         ratatui::widgets::Widget::render(
             FieldsView::new(&items, &laid, &self.theme)
                 .cursor(view.focused.then_some(self.on))
