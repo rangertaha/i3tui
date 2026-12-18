@@ -327,7 +327,11 @@ impl<A: App> Overlay<A> for WhichKey {
                     .collect();
                 // A miss, as a key bound to nothing in a mode is.
                 manager.operator_missed(&format!("SPC {}", keys.join(" ")));
-                manager.say(format!("SPC {}: not bound", keys.join(" ")));
+                // Said with the key that opened it (`Alt+Space` with
+                // `keys simple`), SPC where that is Space.
+                let lead = manager.leader_key();
+                let lead = if lead == "Space" { "SPC" } else { &lead };
+                manager.say(format!("{lead} {}: not bound", keys.join(" ")));
                 Flow::Close
             }
         }

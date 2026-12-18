@@ -209,3 +209,10 @@ fn with_hints_on_the_basic_keys_show_until_each_is_learned() {
     press(&mut plain, "$mod+Return");
     assert_eq!(line(&mut plain), "");
 }
+
+#[test]
+fn the_leader_names_its_own_key_when_one_is_not_bound() {
+    let mut m = simple_manager();
+    press(&mut m, "$mod+Return $mod+space z");
+    assert_eq!(m.message(), Some("Alt+Space z: not bound"));
+}
