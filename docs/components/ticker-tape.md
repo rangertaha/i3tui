@@ -29,6 +29,7 @@ TickerTape::quotes(prices)                   // symbol, last and change, live
 - **The edges**: the first and last three cells fade, so items slide in and out instead of being cut off.
 - **The item under the pointer or the cursor**: lit on a selected block with bright bold text.
 - **A word when it stops**: `PAUSED` on a block of colour at the left, so you can tell a stopped line from a quiet market.
+- **No border**: with `.border(Border::None)` the tape's name goes to its parent's top line or its bar, and focus shows by the glow on the item you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## Quotes and headlines
 

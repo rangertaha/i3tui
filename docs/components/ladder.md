@@ -44,6 +44,7 @@ Ladder::new("AAPL")
 - **The header**: a shaded band with the column names.
 - **The bar**: a shaded band along the bottom with the symbol, the quantity a click sends, the last price, the spread, whether the ladder is following the last trade (`following`) or not (`FREE`), and the keys at `Md` and up.
 - **Total**: at `Lg`, a column of running totals beside each side, counted from the inside market outwards.
+- **No border**: with `.border(Border::None)` the ladder's name goes to its parent's top line or its bar, and focus shows by the glowing row at the cursor, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 `ARMED` shows on the border in the danger colour while orders can go out.
 

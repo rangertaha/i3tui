@@ -35,6 +35,7 @@ Row::new()
 - **The panel**: a Tron panel, a dark fill with a thin glowing edge in Tron cyan and square corners, like the app's menus. A tooltip has no box lines and no buttons.
 - **The text**: the first line in text colour, the second muted. A tooltip can have a title above them, bold in the glow colour, and a key at the right in Tron cyan.
 - **The target**: the thing it's about. The panel sits next to it and never covers it, so you can still see and press what the tooltip describes.
+- **No border**: a tooltip's edge is its panel's glow, not a border. With `.border(Border::None)` a popover's title goes to its bar, and focus shows by the glowing row you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 A popover has the same panel with a title row, its content under it, and `Esc` at the right of the title. It holds anything: a form, a list, a Table, a Calendar.
 

@@ -37,6 +37,7 @@ Graph::new()
 - **Edges**: lines between nodes with an arrowhead where they arrive, `▶` or `▼`. Several edges leaving or reaching one node share a line and split with `┬ ┴ ├ ┤`. The edges of the node you're on are Tron cyan.
 - **The bar** at the bottom, shaded: the layout as a cyan chip, `DAG`, `FREE` or `MAP`, then the node you're on with its state and what it needs and blocks, and at the right the keys, from `Md` up.
 - **The map**, when there's room: the whole graph as a letter for each node, with the part the pane shows shaded.
+- **No border**: with `.border(Border::None)` the graph's name goes to its parent's top line or its bar, and focus shows by the glow on the node you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## States
 

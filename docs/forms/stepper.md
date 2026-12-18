@@ -40,6 +40,7 @@ Stepper::new()
 - **The steps**: on a shaded band across the top. A finished step is the word `DONE` in green and its name. The current step is its number and name on a Tron cyan block. The rest are muted, with their number.
 - **The body**: the current step's fields. It's any component, usually a [Form](form.md)'s fields.
 - **The bar**: a shaded band along the bottom with `Back`, `Next` (`Create` on the last step), and where you are, `Step 2 of 3`. The keys show at `Md` and up.
+- **No border**: with `.border(Border::None)` the stepper's name goes to its parent's top line or its bar, and focus shows by the focused field's glow, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## The steps
 

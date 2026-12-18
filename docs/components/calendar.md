@@ -45,6 +45,7 @@ Calendar::month()
 - **Days**: a number each. The days of other months are muted. Today is an orange block, and the selected day is a white block, with nothing drawn around either. When today is the selected day, the bottom bar also says `TODAY`.
 - **Events**: under each day, a letter for the kind on a block of the kind's colour, then the title. A day with more events than fit shows the first and `+2 more`. The event you're on has the cyan selection glow.
 - **The bottom bar**: a shaded band with the selected day and how many events it has, then, from `Md`, what the letters mean and the keys.
+- **No border**: with `.border(Border::None)` the calendar's name goes to its parent's top line or its bar, and focus shows by the glow on the day or event you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## Kinds
 

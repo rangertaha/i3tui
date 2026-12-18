@@ -34,6 +34,7 @@ The pictures draw `$mod` as `Alt`, with the default `$mod`. See [`$mod`](#mod) f
 - **Cap**: one key as a chip, a single-colour block in a muted shade with the key's name in text colour. It has a space of padding each side, so `s` is three cells wide.
 - **Plus**: `+` between the caps of a chord, in muted text, with a space each side. Keys you hold together.
 - **Gap**: two spaces between the steps of a sequence. Keys you press one after another.
+- **No border**: a cap is a chip, not a box, so `.border(Border::None)` changes nothing, and it never takes focus. A panel full of caps follows [Borders on or off](../customize/look.md#borders-on-or-off) like any other component.
 
 The caps are one row tall, so they sit in a line of text without changing its height. They're chips, not boxes, because borders only go around components.
 

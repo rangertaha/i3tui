@@ -51,6 +51,7 @@ Treemap::new(stocks)                         // impl IntoIterator<Item = Stock>
 - **The selected tile**: its top row turns to a Tron block with a `▸` in front.
 - **The bar**: a shaded band along the bottom with the selected tile, its name, weight and change, and at `Md` and up the colour scale.
 - **The title**: the path you're at, `market`, or `market › Technology` when drilled in.
+- **No border**: with `.border(Border::None)` the treemap's name goes to its parent's top line or its bar, and focus shows by the glow on the tile you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## The colour scale
 

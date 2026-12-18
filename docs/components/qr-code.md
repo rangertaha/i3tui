@@ -43,6 +43,7 @@ The code, with its quiet zone, and a caption you choose.
 - **Modules**: the small squares that hold the data. Each is one column wide and half a row tall, which is close to square in most fonts, because a cell is about twice as tall as it is wide. A `▀`, `▄` or `█` holds two of them, one above the other.
 - **Quiet zone**: four modules of empty border all round. A scanner needs it to tell where the code stops, so it's drawn even when it looks like wasted room.
 - **Caption**: one or two lines under or beside the code, in your words. Anything else in the pane, like buttons or a countdown, comes from other components around it.
+- **No border**: with `.border(Border::None)` the code's name goes to its parent's top line or its bar. It has no rows to pick, so focus shows by the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 A code is `17 + 4 x version` modules each way. Version 1 is 21 x 21 and version 2 is 25 x 25. The quiet zone adds eight, so a version 2 code takes 33 columns and 17 rows. The rows come out odd, so the last half row is quiet zone too.
 

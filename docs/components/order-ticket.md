@@ -43,6 +43,7 @@ OrderTicket::new("AAPL")
 - **The message line**: the estimated value against your limit, or the first thing wrong with the order.
 - **The buttons**: Reset, and the submit button, which says what it will do, `Buy 100 AAPL`. It follows the side: green for Buy, red for Sell, and shaded when it can't send.
 - **The bar**: a shaded band along the bottom with the keys.
+- **No border**: with `.border(Border::None)` the ticket's name goes to its parent's top line or its bar, and focus shows by the focused field's glow, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 `ARMED` shows on the border in the danger colour while the ticket can send. Fields are single rows on a shaded ground, so the whole ticket stays small.
 

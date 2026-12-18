@@ -45,6 +45,7 @@ It's a Tron panel, a dark fill with a thin glowing edge, over the app. What's be
 - **Group headers**: a source's name in capitals, muted, and how many of its notifications are unread. `▾` means it's open and `▸` that it's folded. A muted source says so on its header, `muted, 1 held back`.
 - **Notifications**: one row each. A `●` in front means unread, and unread rows are bold. Then the level as a word, `ERROR`, `WARNING`, `INFO` or `DONE`, in its colour, the time, and the message. The row you're on glows.
 - **The bar** at the bottom, shaded: how many are unread and how many are kept, and from `Md` up the keys.
+- **No border**: with `.border(Border::None)` the centre's name goes to its parent's top line or its bar, and focus shows by the glow on the notification you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 Groups are ordered by their newest notification, and each group's rows run newest first. Today's rows show the time, `12:04`, older ones the day, `17 Dec`. A message too long for the panel is cut with `…`, and the whole of it shows in the detail ([Responsive](#responsive)).
 

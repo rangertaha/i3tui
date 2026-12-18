@@ -52,6 +52,7 @@ Card::new("T-14", "Fix login loop")
 - **Who and count**: the person at the left of the last row, `nobody` when there isn't one, and a count at the right, `1/3`, the subtasks done of the subtasks there are. Cards can show a count of their own with `.count(s)`.
 - **More**: when a column has more cards than fit, `+1 more` under the last one. Scroll the column to reach them.
 - **The bar** at the bottom, shaded: the card you're on with its key, its column and its place, and at the right the keys, from `Md` up.
+- **No border**: with `.border(Border::None)` the board's name goes to its parent's top line or its bar, and focus shows by the glow on the card you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## Dragging
 
