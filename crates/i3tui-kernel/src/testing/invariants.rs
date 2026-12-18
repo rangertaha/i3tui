@@ -678,7 +678,8 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             press_enter(r, step, focus)?;
         }
         let paint = Paint::new(r);
-        if paint.shown(focus).is_none() {
+        let unsure = model::focus_trail(r).iter().any(|id| paint.unsure(*id));
+        if paint.shown(focus).is_none() && !unsure {
             return Err(Violation::Focus {
                 step,
                 path,
@@ -772,7 +773,14 @@ fn press_enter(r: &mut TestApp, step: usize, focus: NodeId) -> Result<(), Violat
 fn click(r: &mut TestApp, step: usize, focus: NodeId, paint: &Paint) -> Result<(), Violation> {
     let path = model::path(&r.kernel.tree, focus);
     let modal = model::top_modal(r);
-    let Some(cell) = paint.cell_for(&r.kernel.tree, focus, modal) else {
+    // Through the placements focus went in by: a click through another
+    // one moves focus there, out of a scope Tab was in say.
+    let tree = &r.kernel.tree;
+    let through: Vec<NodeId> = model::focus_trail(r)
+        .into_iter()
+        .filter(|id| matches!(tree.node(*id).kind, NodeKind::Mount(_)))
+        .collect();
+    let Some(cell) = paint.cell_through(tree, focus, modal, &through) else {
         // Covered by what's drawn over it, nothing to click.
         return Ok(());
     };
@@ -840,9 +848,20 @@ fn judge(r: &TestApp, step: usize, round: &[String]) -> Result<(), Violation> {
             ),
         });
     }
+    // A shared container placed only in rows counts at its first row,
+    // which may be out of the window now: where it goes in the order
+    // can't be told from what's mounted, only that Tab reached it.
+    let unsure: Vec<String> = model::unplaced(tree, scope)
+        .into_iter()
+        .map(|holder| format!("{}/", model::path(tree, holder)))
+        .collect();
     let mut places = Vec::with_capacity(expected.len());
     for path in &expected {
+        let floats = unsure
+            .iter()
+            .any(|holder| path.starts_with(holder.as_str()));
         match round.iter().position(|stop| stop == path) {
+            Some(_) if floats => {}
             Some(at) => places.push(at),
             None => {
                 return Err(Violation::TabOrder {

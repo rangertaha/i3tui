@@ -25,6 +25,9 @@ pub(crate) struct Paint {
     trails: Vec<Vec<NodeId>>,
     /// Where each container shows, its first placement for a shared one.
     shown: HashMap<NodeId, Rect>,
+    /// Shared containers shown at a size they weren't last laid out at,
+    /// so what's inside them can't be placed.
+    unsure: HashSet<NodeId>,
 }
 
 /// A container where it shows on screen.
@@ -46,6 +49,7 @@ impl Paint {
             drawn: Vec::new(),
             trails: Vec::new(),
             shown: HashMap::new(),
+            unsure: HashSet::new(),
         };
         let tree = &t.kernel.tree;
         let root = t.kernel.views[t.view].root;
@@ -115,6 +119,7 @@ impl Paint {
                         self.visit(tree, holder, offset, rect, trail, nesting + 1);
                     } else {
                         self.drawn[at].unknown = true;
+                        self.unsure.insert(holder);
                     }
                 }
             } else {
@@ -136,6 +141,12 @@ impl Paint {
             .rev()
             .find(|drawn| drawn.rect.contains(cell))?;
         (!drawn.unknown).then(|| self.trails[drawn.trail].as_slice())
+    }
+
+    /// Whether what's in the shared container held by `holder` shows
+    /// somewhere the model can't place.
+    pub(crate) fn unsure(&self, holder: NodeId) -> bool {
+        self.unsure.contains(&holder)
     }
 
     /// Where container `id` shows on screen, nothing when it doesn't.
@@ -177,6 +188,26 @@ impl Paint {
             return None;
         }
         cells(rect).find(|cell| hits(cell))
+    }
+
+    /// [`Paint::cell_for`], on a cell shown through every placement in
+    /// `through`, so a click there reaches `id` the way focus did.
+    pub(crate) fn cell_through(
+        &self,
+        tree: &Tree,
+        id: NodeId,
+        modal: Option<NodeId>,
+        through: &[NodeId],
+    ) -> Option<(u16, u16)> {
+        if through.is_empty() {
+            return self.cell_for(tree, id, modal);
+        }
+        self.cells().find(|(x, y)| {
+            self.at(*x, *y).is_some_and(|trail| {
+                click_target(tree, trail, modal) == Some(id)
+                    && through.iter().all(|mount| trail.contains(mount))
+            })
+        })
     }
 
     /// The `n`th focusable, counted round, that a click can reach, and
@@ -323,6 +354,39 @@ fn collect_at(
     for child in &node.children {
         collect_at(tree, *child, picked, seen, visit);
     }
+}
+
+/// The shared containers under `from` placed only in rows, where a row
+/// before the first one mounted isn't mounted, so it may hold the
+/// placement they count at.
+pub(crate) fn unplaced(tree: &Tree, from: NodeId) -> Vec<NodeId> {
+    let mut found = Vec::new();
+    for (holder, mount) in picked(tree, from) {
+        let mut at = mount;
+        // The row the placement is in, and its scrolling container.
+        let row = loop {
+            let Some(parent) = tree.get(at).and_then(|node| node.parent) else {
+                break None;
+            };
+            if tree.node(parent).scroll.is_some() {
+                break Some((parent, tree.node(at).row));
+            }
+            at = parent;
+        };
+        let Some((scroller, row)) = row else {
+            continue;
+        };
+        let mounted: HashSet<u64> = tree
+            .node(scroller)
+            .children
+            .iter()
+            .map(|child| tree.node(*child).row)
+            .collect();
+        if (0..row).any(|earlier| !mounted.contains(&earlier)) {
+            found.push(holder);
+        }
+    }
+    found
 }
 
 /// Where each shared container under `from` counts: the first placement
