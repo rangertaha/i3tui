@@ -17,7 +17,7 @@ A form in steps. The steps run along the top, the ones you've finished say `DONE
 │  The name the server answers to.                                     │
 │                                                                      │
 │                                                                      │
-│  Back   Next                   Ctrl+p back  Ctrl+n next    Step 2 of 3 │
+│  Back   Next                 Ctrl+p back  Ctrl+n next    Step 2 of 3 │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -213,7 +213,7 @@ The steps shorten as the pane narrows, and fields that sat side by side stack. W
 │  The name the server answers to.                                                                 │
 │                                                                                                  │
 │                                                                                                  │
-│  Back   Next                                              Ctrl+p back  Ctrl+n next     Step 2 of 3 │
+│  Back   Next                                            Ctrl+p back  Ctrl+n next     Step 2 of 3 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -234,7 +234,7 @@ The steps shorten as the pane narrows, and fields that sat side by side stack. W
 │  The name the server answers to.                                                                                                         │
 │                                                                                                                                          │
 │                                                                                                                                          │
-│  Back   Next                                                                            Ctrl+p back  Ctrl+n next               Step 2 of 3 │
+│  Back   Next                                                                          Ctrl+p back  Ctrl+n next               Step 2 of 3 │
 │                                                                                                                                          │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
