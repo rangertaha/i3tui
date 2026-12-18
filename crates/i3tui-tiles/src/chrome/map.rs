@@ -333,7 +333,8 @@ impl Map {
 
     /// The row a plain motion key goes to from the row on, if it is one:
     /// `j` `k` (and the arrows) a row, `h` the parent, `l` the first
-    /// child, `G` the last, `gg` the first, a page with Ctrl+d Ctrl+u.
+    /// child, `G` the last, `gg` the first, half a page with Ctrl+d
+    /// Ctrl+u, a page with Ctrl+f Ctrl+b and Page Down Page Up.
     fn motion(&mut self, key: Key, ctrl: bool, rows: &[MapRow], page: usize) -> Option<usize> {
         let last = rows.len().checked_sub(1)?;
         let on = self.on.min(last);
@@ -357,8 +358,10 @@ impl Map {
                 self.g = true;
                 return None;
             }
-            (Key::Char('d'), true) | (Key::PageDown, false) => (on + page / 2).min(last),
-            (Key::Char('u'), true) | (Key::PageUp, false) => on.saturating_sub(page / 2),
+            (Key::Char('d'), true) => (on + page / 2).min(last),
+            (Key::Char('u'), true) => on.saturating_sub(page / 2),
+            (Key::Char('f'), true) | (Key::PageDown, false) => (on + page.max(1)).min(last),
+            (Key::Char('b'), true) | (Key::PageUp, false) => on.saturating_sub(page.max(1)),
             _ => return None,
         })
     }

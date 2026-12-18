@@ -29,6 +29,7 @@ mod items;
 mod kept;
 mod layers;
 mod manager;
+mod map_keys;
 mod menu_keys;
 mod modes;
 mod mouse;
