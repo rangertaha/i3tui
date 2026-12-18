@@ -232,7 +232,8 @@ impl ListModel {
 
 /// The first row in sight of `rows` rows from `top`: the cursor in them,
 /// and no blank rows below while rows above are hidden (the list shrunk).
-fn in_sight(top: usize, cursor: usize, len: usize, rows: usize) -> usize {
+/// The top moves only when the cursor would leave the view.
+pub(crate) fn in_sight(top: usize, cursor: usize, len: usize, rows: usize) -> usize {
     let rows = rows.max(1);
     let top = if cursor < top {
         cursor
