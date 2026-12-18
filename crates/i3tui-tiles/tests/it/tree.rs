@@ -538,3 +538,43 @@ fn growing_one_of_many_panes_takes_ten_points_each_time_it_can() {
     }
     valid(&tree);
 }
+
+#[test]
+fn resize_even_on_a_focused_container_evens_its_children() {
+    let mut tree = opened(2);
+    tree.split(Layout::SplitV);
+    open(&mut tree);
+    tree.resize(Dimension::Height, true);
+    tree.resize(Dimension::Width, true);
+    let weights = |tree: &Tree, id| -> Vec<f32> {
+        let children = tree.container(id).map(|con| con.children.clone());
+        children
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|child| tree.node(*child).map(|node| node.weight))
+            .collect()
+    };
+    let Some(inner) = tree
+        .focused()
+        .and_then(|pane| tree.leaf(pane))
+        .and_then(|leaf| tree.parent(leaf))
+    else {
+        panic!("a pane in a container");
+    };
+    let held = weights(&tree, inner);
+    tree.focus_parent();
+    tree.focus_parent();
+    assert_eq!(now(&tree), "^h[1 v[2 3*]]");
+    let Some(root) = tree.scope_node() else {
+        panic!("a focused container");
+    };
+    assert_ne!(weights(&tree, root), vec![1.0, 1.0]);
+    assert_eq!(tree.resize_even(), Some(Note::Even));
+    assert_eq!(weights(&tree, root), vec![1.0, 1.0]);
+    assert_eq!(
+        weights(&tree, inner),
+        held,
+        "the pane's own siblings keep their sizes"
+    );
+    valid(&tree);
+}

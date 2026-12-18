@@ -906,11 +906,15 @@ impl Tree {
         true
     }
 
-    /// `resize even`: gives the focused pane and its siblings the same
-    /// weight.
+    /// `resize even`: gives the focused container's children the same
+    /// weight, or the focused pane and its siblings.
     pub fn resize_even(&mut self) -> Option<Note> {
-        let leaf = self.leaf(self.focused()?)?;
-        let parent = self.parent(leaf)?;
+        let node = self.scope_node()?;
+        let parent = if self.container(node).is_some() {
+            node
+        } else {
+            self.parent(node)?
+        };
         for child in self.container(parent)?.children.clone() {
             self.set_weight(child, 1.0);
         }
