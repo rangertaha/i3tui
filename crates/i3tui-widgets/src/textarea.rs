@@ -748,11 +748,14 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
         }
     }
 
-    /// Its text replaced by `text`, the cursor kept where it can be.
+    /// Its text replaced by `text`, the cursor kept where it can be and
+    /// typing kept on: the cursor may stay past the last character.
     pub fn set_text(&mut self, text: &str) {
         let (row, col) = self.text.cursor();
         let search = self.text.search().map(str::to_owned);
+        let inserting = self.text.inserting;
         self.text = TextArea::new(text);
+        self.text.inserting = inserting;
         // A motion moves once at least: none asked for none.
         if row > 0 {
             self.text.motion(Motion::Down, row);
