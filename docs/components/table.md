@@ -105,16 +105,30 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
-│ AAPL   Apple       188.76▼  188.78▼  188.77▼  -0.91    37217         │
-│ MSFT   Microsoft   411.16▼  411.20▼  411.18▼  ┌─ NVDA ──────────┐    │
-│ NVDA   Nvidia      120.62▲  120.63▲  120.63▲  │ b  Buy          │    │
-│ AMZN   Amazon      179.33▼  179.35▼  179.34▼  │ s  Sell         │    │
-│ TSLA   Tesla       237.64▼  237.66▼  237.65▼  │ w  Chart        │    │
-│ NFLX   Netflix     599.81▲  599.87▲  599.84▲  │ e  Edit alert   │    │
-│ IBM    IBM         186.63▲  186.65▲  186.64▲  └─────────────────┘    │
+│ AAPL   Apple       188.76▼  188.78▼  188.7┌─ NVDA ───────────────┐   │
+│ MSFT   Microsoft   411.16▼  411.20▼  411.1│ b  Buy               │   │
+│ NVDA   Nvidia      120.62▲  120.63▲  120.6│ s  Sell              │   │
+│ AMZN   Amazon      179.33▼  179.35▼  179.3│ c  Chart             │   │
+│ TSLA   Tesla       237.64▼  237.66▼  237.6│ w  Watch          on │   │
+│ NFLX   Netflix     599.81▲  599.87▲  599.8│ p  Pin           off │   │
+│ IBM    IBM         186.63▲  186.65▲  186.6└──────────────────────┘   │
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ```
+
+### Actions with a state
+
+An action can be on or off for each row, like watching a symbol, pinning a row to the top, or muting its alerts. The panel shows its state at the right, `on` as a green block and `off` in muted text, and running it flips it. The state is the row's, so it comes from your data and goes back to it:
+
+```rust
+.action('w', Action::toggle("Watch")
+    .state(|row: &Quote| row.watched)              // read it for each row
+    .on_toggle(move |row, on| watch.set(row.key(), on)))
+.action('p', Action::toggle("Pin").pins())        // a built-in: pinned rows stay at the top
+```
+
+A toggle can also be a choice of more than two, like an alert level: `Action::cycle("Alert", ["off", "price", "volume"])` steps through them, and the panel shows the current one. Running a toggle emits `ActionToggled` with the row, the action and its new state. If your app refuses the change, the state stays where it was and `ActionDenied` says why. `:` runs one by name too: `:watch` flips it for the cursor's row, `:watch on` sets it.
+
 
 ## The menu
 
@@ -194,6 +208,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.title(s)` | `impl Into<String>` | none | on the bar |
 | `.sorted_by(col, order)` | `(usize, Order)` | none | the starting sort |
 | `.action(key, a)` | `char`, `Action` | none | an action on a row; any key but `j`, `k`, `a`, `m` |
+| `Action::toggle(name)` / `Action::cycle(name, states)` |  |  | an action with an on and off state, or several states, per row |
 | `.menu(b)` / `.actions(b)` / `.bar(b)` | `bool` | `true` | leave out the menu, the actions or the bar |
 | `.headings(h)` | `Headings` | `WhenFocused` | `WhenFocused`, `Always` or `Never` |
 | `.colours(c)` | `Colours` | `GreenUp` | `GreenUp` or `RedUp` |
@@ -330,6 +345,7 @@ Every action emits an event, a refused one too, and only when someone is listeni
 | `RowSelected` | `key`, `context` | the cursor moved to a row; coalesced to one a frame |
 | `RowPicked` | `key`, `cells`, `context` | `Enter` or a double click |
 | `ActionRun` | `action`, `values`, `key`, `cells`, `context` | an action ran, with its form's values |
+| `ActionToggled` | `action`, `key`, `state` | a toggle or cycle action changed a row's state |
 | `SortChanged` | `column`, `order` | the sort changed |
 | `ColumnsChanged` | `order`, `hidden` | columns were moved, hidden or shown |
 | `ActionDenied` | `action`, `key`, `reason` | an action was refused, like a form that didn't validate |
