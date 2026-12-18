@@ -85,6 +85,9 @@ impl Table {
         Clear.render(area, buf);
         let rows = usize::from(area.height - 1 - bar);
         self.drawn.rows = rows;
+        // The model may have changed through `model_mut` since the last
+        // key: its cursor back on a row and a column it has.
+        self.clamp();
         self.keep_in_sight(rows);
         // The headings' band, to the marks column.
         let band = usize::from(area.width - 1);

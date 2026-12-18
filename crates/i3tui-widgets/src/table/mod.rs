@@ -484,7 +484,7 @@ impl Table {
     }
 
     /// The cursor kept on a column and row that are there.
-    fn clamp(&mut self) {
+    pub(super) fn clamp(&mut self) {
         let shown = self.model.shown().len();
         self.cursor.col = self.cursor.col.min(shown.saturating_sub(1));
         let len = self.model.len();
