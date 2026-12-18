@@ -228,6 +228,21 @@ pub(crate) fn draw_columns(
 
 /// Clears `area` and draws a bordered box titled `title` there; gives
 /// the inside.
+/// The first row in sight of `rows` rows from `top`: the cursor in them,
+/// and no blank rows below while rows above are hidden. The top moves
+/// only when the cursor would leave the view.
+pub(crate) fn in_sight(top: usize, cursor: usize, len: usize, rows: usize) -> usize {
+    let rows = rows.max(1);
+    let top = if cursor < top {
+        cursor
+    } else if cursor >= top + rows {
+        cursor + 1 - rows
+    } else {
+        top
+    };
+    top.min(len.saturating_sub(rows))
+}
+
 pub(crate) fn frame(title: &str, area: Rect, theme: &Theme, buf: &mut Buffer) -> Rect {
     crate::text::clear(buf, area);
     let block = Block::bordered()

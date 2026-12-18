@@ -99,6 +99,9 @@ pub(crate) struct Explorer {
     /// Where it was drawn, the list in it and its first row: what a click
     /// picks, and how far a page goes.
     drawn: Option<(Rect, Rect, usize)>,
+    /// The first row in sight: it moves only when the cursor would leave
+    /// the view.
+    top: usize,
 }
 
 impl Explorer {
@@ -120,6 +123,7 @@ impl Explorer {
             last: None,
             nav: super::NavKeys::default(),
             drawn: None,
+            top: 0,
         };
         explorer.refresh();
         explorer
@@ -670,7 +674,8 @@ impl<A: App> Overlay<A> for Explorer {
         );
         let list = Rect::new(inner.x, inner.y + 2, inner.width, inner.height - 2);
         let height = usize::from(list.height).max(1);
-        let top = (self.on + 1).saturating_sub(height);
+        let top = super::list::in_sight(self.top, self.on, self.rows.len(), height);
+        self.top = top;
         self.drawn = Some((area, list, top));
         for (line, (index, node)) in self
             .rows
