@@ -666,3 +666,32 @@ fn flashes_ended_or_of_rows_gone_never_pile_up_undrawn() {
         "an ended one forgotten"
     );
 }
+
+fn table_with(rows: &serde_json::Value) -> Table {
+    let mut table = Table::new(Theme::default());
+    let schema = json!({"schema": {"columns": [
+        {"key": "a", "name": "a", "type": "text"},
+        {"key": "b", "name": "b", "type": "text"}]}});
+    for message in [schema, json!({ "rows": rows })] {
+        if let Err(error) = table.apply(&message, "09:00:00") {
+            panic!("{error}");
+        }
+    }
+    table
+}
+
+fn row_text(buf: &Buffer, y: u16) -> String {
+    (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect()
+}
+
+/// A cell whose text fits its column loses a combining mark: the cut is
+/// by characters, not cells.
+#[test]
+fn hunt_table_cell_that_fits_keeps_its_combining_mark() {
+    // "Cafe\u{301}" is four cells, five characters.
+    let mut table = table_with(&json!([{"key": "1", "a": "Cafe\u{301}", "b": "x"}]));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 30, 4));
+    table.render(buf.area, &mut buf);
+    let line = row_text(&buf, 1);
+    assert!(line.contains("Cafe\u{301}"), "drawn {line:?}");
+}
