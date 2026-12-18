@@ -42,7 +42,7 @@ Per container: renders, render time, layout time, draw time, events handled, sta
 
 At `Metrics` draw times are sampled: draws are timed one frame in `DRAW_SAMPLE` (4), every container on those frames, and added to each container's metrics at drain. So `draw_time.count` counts the timed draws, not all of them. Draws next to each other share clock reads, so what a container does before its first child is counted in that child, and what it does after its last child isn't counted.
 
-For the app: frame time, key to frame, dirty containers per frame, live containers.
+For the app: frames drawn, frame time, renders per frame (the last and the most) and over all frames, live containers.
 
 Your own, from any component:
 

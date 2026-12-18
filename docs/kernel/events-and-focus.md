@@ -128,7 +128,7 @@ A container is focusable if it says so (`.focusable(true)`); buttons, inputs, li
 
 `Focus::has()` is true when focus is there in any view, so use it for structure, like opening an editor row. To draw focus, a leaf reads `DrawCx::focused()`, which is per view: true when the view being drawn has focus on the leaf or on the nearest focusable above it.
 
-A focused container that gets hidden, for example by `.hidden_below(Sm)`, passes focus to its nearest visible sibling. When it shows again, it gets focus back, and scrolls that moved to show the sibling go back. If it was in view when it hid, it's scrolled into view. If you had scrolled it out of view, it stays where you left it.
+A focused container that gets hidden, for example by `.hidden_below(Sm)`, passes focus to the visible focusable before it, else the one after it. When it shows again, it gets focus back, and scrolls that moved to show the sibling go back. If it was in view when it hid, it's scrolled into view. If you had scrolled it out of view, it stays where you left it.
 
 ## Input first
 

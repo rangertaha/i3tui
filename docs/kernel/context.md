@@ -30,6 +30,5 @@ So switching from a dark theme to a light one renders every container that uses 
 | `Breakpoint` | `i3tui-layout` | the breakpoint of the terminal's width |
 | `Breakpoints` | `i3tui-layout` | the widths each breakpoint starts at |
 | `Viewport` | the kernel | the terminal's size in cells |
-| `Instrument` | the kernel | the instrumentation level for this subtree |
 | `Toasts` | `i3tui` | the toast stack, to show a toast from anywhere |
 | `ThemeSwitch` | `i3tui-theme` | changes the theme at run time |
