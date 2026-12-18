@@ -51,6 +51,10 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
+    "file-browser-xs": [(" NAV ", "chip " + TRON, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5), ("›", "fg " + MUTED, 6)],
+    "file-browser-sm": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
+    "file-browser-md": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
+    "file-browser-lg": [(" NAVIGATOR ", "chip " + TRON, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8)],
     "file-browser": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
     "file-browser-columns": [(" COLUMNS ", "chip " + TRON, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8), ("persist.rs", "chip " + TEXT, 4)],
     "file-browser-list": [("NAME ▾            SIZE   MODIFIED          PERMS", "bold " + MUTED, 1), (" LIST ", "chip " + TRON, 8), ("hjkl ⏎ / v s", "fg " + MUTED, 8), ("›", "fg " + MUTED, 9)],
@@ -87,6 +91,10 @@ HINTS = {
 # place of a rule line (look.md: bars are shades, not lines).
 BAR = "#101c24"
 BAND_HINTS = {
+    "file-browser-lg": [7],
+    "file-browser-md": [6],
+    "file-browser-sm": [6],
+    "file-browser-xs": [5],
     "file-browser": [6],
     "file-browser-narrow": [5],
     "file-browser-columns": [7],
@@ -95,7 +103,7 @@ BAND_HINTS = {
     "file-browser-tree": [8],
     "file-browser-folder": [6],
 }
-BOX_HINTS = {"validation": [(1, DANGER), (7, OK)],
+BOX_HINTS = {"file-browser-lg": [(0, UNFOCUSED)], "file-browser-md": [(0, UNFOCUSED)], "file-browser-sm": [(0, UNFOCUSED)], "file-browser-xs": [(0, UNFOCUSED)], "validation": [(1, DANGER), (7, OK)],
              "file-browser": [(0, UNFOCUSED)],
              "file-browser-narrow": [(0, UNFOCUSED)],
              "file-browser-columns": [(0, UNFOCUSED)],
@@ -198,7 +206,12 @@ def paint(grid, r, c0, c1, col, bold=None):
 
 
 def render(name, title, text):
+    global COLS
     lines = [ln.rstrip() for ln in text.rstrip("\n").split("\n")]
+    # A pane is 72 columns, wider when a picture is drawn at a wider breakpoint.
+    widest = max((len(ln) for ln in lines), default=0) + 2
+    # A picture of one breakpoint is exactly as wide as the component.
+    COLS = widest if re.search(r"-(xs|sm|md|lg|xl)$", name) else max(72, widest)
     lines = [ln.ljust(COLS)[:COLS] for ln in lines]
     n = len(lines)
     grid = [[Cell(ch) for ch in ln] for ln in lines]

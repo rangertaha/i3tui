@@ -207,6 +207,76 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 
 ## Responsive
 
+The same browser at four widths. The cursor stays on the same entry as you resize, and nothing is lost.
+
+`Xs`, 36 columns: one column, the current folder. The path is cut from the middle, and there's no room for keys.
+
+![file browser xs](../img/components/file-browser-xs.svg)
+
+<!-- svg: file-browser-xs -->
+```text
+┌──────────────────────────────────┐
+│▌▮ crates/                        │
+│ ▮ docs/                          │
+│ ▮ Cargo.toml                     │
+│ ▮ README.md                      │
+│ NAV  ~/p…/i3tui                  │
+│ ›                                │
+└──────────────────────────────────┘
+```
+
+`Sm`, 60 columns: the current folder and what's inside the selected one. No parent, no keys.
+
+![file browser sm](../img/components/file-browser-sm.svg)
+
+<!-- svg: file-browser-sm -->
+```text
+┌──────────────────────────────────────────────────────────┐
+│▌▮ crates/       │ ▮ i3tui-kernel/                        │
+│ ▮ docs/         │ ▮ i3tui-tiles/                         │
+│ ▮ Cargo.toml    │ ▮ i3tui-widgets/                       │
+│ ▮ README.md     │ ▮ i3tui-data/                          │
+│                 │ ▮ i3tui-app/                           │
+│ NAVIGATOR  ~/projects/i3tui                              │
+│ ›                                                        │
+└──────────────────────────────────────────────────────────┘
+```
+
+`Md`, 100 columns: the parent, the current folder and the next level down, with how many items each holds. The keys show.
+
+![file browser md](../img/components/file-browser-md.svg)
+
+<!-- svg: file-browser-md -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▮ projects/       │ ▮ crates/         │ ▮ i3tui-kernel/      7 items                             │
+│▌▮ i3tui/          │▌▮ docs/           │ ▮ i3tui-tiles/      31 items                             │
+│ ▮ imux/           │ ▮ Cargo.toml      │ ▮ i3tui-widgets/    44 items                             │
+│ ▮ exfil/          │ ▮ README.md       │ ▮ i3tui-data/        9 items                             │
+│                   │                   │ ▮ i3tui-app/        12 items                             │
+│ NAVIGATOR  ~/projects/i3tui/crates                                                    hjkl ⏎ / v │
+│ ›                                                                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`Lg`, 140 columns: four columns, the last a wide preview of the selected file with its size and date.
+
+![file browser lg](../img/components/file-browser-lg.svg)
+
+<!-- svg: file-browser-lg -->
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▮ GH/              │ ▮ projects/       │ ▮ crates/         │ README.md  2.1 KB  2026-12-17 12:05                                         │
+│ ▮ Documents/       │▌▮ i3tui/          │ ▮ docs/           │                                                                             │
+│ ▮ Downloads/       │ ▮ imux/           │ ▮ Cargo.toml      │ # i3tui                                                                     │
+│▌▮ Projects/        │ ▮ exfil/          │▌▮ README.md       │                                                                             │
+│ ▮ Pictures/        │                   │                   │ A microkernel for terminal UIs. Everything on                               │
+│                    │                   │                   │ screen is a container.                                                      │
+│ NAVIGATOR  ~/Projects/GH/i3tui/README.md   6 items                                                                            hjkl ⏎ / v │
+│ ›                                                                                                                                        │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
 The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and one below. Columns and Folder reflow to the width. List drops the kind column below `Md` and the modified column below `Sm`. Tree is the same at every width. Folders are read off the UI thread; a slow disk shows a Placeholder, never a frozen screen.
 
 ## Keys
