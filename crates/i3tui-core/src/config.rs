@@ -2837,6 +2837,14 @@ impl Config {
         }
         let chord_word = chord;
         let chord: Chord = chord.parse().map_err(|err| format!("{err}"))?;
+        // A keypad key reaches a terminal as the plain key it types: one
+        // bound already keeps its binding, written before or after.
+        if key.to_ascii_lowercase().starts_with("kp_") && self.binding(mode, &chord).is_some() {
+            self.ignore(format!(
+                "{key} is read and not used: the keypad sends {chord}, which is bound already"
+            ));
+            return Ok(());
+        }
         let reads = |part: &[&str]| crate::command::span(src, part).parse::<Command>();
         // A sequence: the keys before the first word that begins a
         // command (`bindsym bracketright e errors next`).

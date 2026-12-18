@@ -35,3 +35,25 @@ fn the_keypad_reads_as_the_characters_it_sends() {
     assert_eq!(read("KP_Equal"), Some(Key::Char('=')));
     assert_eq!("$mod+KP_1".parse::<Chord>().ok(), "$mod+1".parse().ok());
 }
+
+#[test]
+fn a_keypad_line_leaves_the_plain_key_its_binding() {
+    use i3tui_core::config::{Config, DEFAULT_MODE};
+    let bound = |text: &str| {
+        let config = Config::load(text);
+        let chord: Chord = "$mod+minus".parse().unwrap_or_else(|_| unreachable!());
+        config
+            .binding(DEFAULT_MODE, &chord)
+            .map(ToString::to_string)
+    };
+    let volume = "bindsym $mod+KP_Subtract exec pactl set-sink-volume @DEFAULT_SINK@ -5%";
+    let plain = "bindsym $mod+minus split v";
+    assert_eq!(
+        bound(&format!("{plain}\n{volume}\n")).as_deref(),
+        Some("split v")
+    );
+    assert_eq!(
+        bound(&format!("{volume}\n{plain}\n")).as_deref(),
+        Some("split v")
+    );
+}
