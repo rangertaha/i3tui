@@ -97,6 +97,33 @@ fn a_carousels_open_card_is_boxed_all_round() {
 }
 
 #[test]
+fn a_long_pane_name_stops_short_of_its_top_right_corner() {
+    for config in [
+        "",
+        "focus_lines heavy",
+        "focus_lines double",
+        "focus_border box",
+    ] {
+        for label in [
+            "a name much longer than the pane is wide, past its corner",
+            "日本語日本語日本語日本語日本語日本語日本語日本語",
+        ] {
+            let mut m = manager_with(config);
+            press(&mut m, "$mod+Return $mod+Return $mod+h");
+            ok(m.command(&format!("label {label}")), "a label");
+            // Two panes side by side, 25 wide each: the left one's top
+            // right corner at 24.
+            let terminal = terminal(&mut m, 50, 10);
+            let corner = terminal.backend().buffer()[(24, 1)].symbol().to_owned();
+            assert!(
+                "┐╮┓╗┬┳╦".contains(corner.as_str()) && corner != " ",
+                "{config} {label}: {corner:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_timer_counts_over_the_whole_screen() {
     let mut m = manager();
     press(&mut m, "$mod+Return");

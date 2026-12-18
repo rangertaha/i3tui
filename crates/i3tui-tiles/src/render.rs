@@ -1104,7 +1104,7 @@ impl<A: App> Manager<A> {
         // name: the focused pane's a chip, the others' in their lines'
         // colour.
         let letter = self.corner_letter(placed.floating, focused, faint, colour, sides, theme);
-        let grip = self.draw_top_left(placed.area, letter, named, theme, buf);
+        let grip = self.draw_top_left(placed.area, letter, named, sides, theme, buf);
         let grip = grip_or_corner(grip, placed.area, sides);
         // A floating pane's progress as it is drawn; a tiled one's over
         // the outline ([`Self::draw_lines`]).
@@ -1147,7 +1147,7 @@ impl<A: App> Manager<A> {
             } else {
                 Letter::In(Theme::coloured(theme.unfocused))
             };
-            let grip = self.draw_top_left(at, letter, None, theme, buf);
+            let grip = self.draw_top_left(at, letter, None, Borders::NONE, theme, buf);
             self.hits.grip(placed.pane, grip);
         }
     }
@@ -1186,13 +1186,15 @@ impl<A: App> Manager<A> {
 
     /// A pane's top left: the mode's letter (`C`, `I`) in its corner as
     /// `letter` says, then its `named` name right of it, else over the
-    /// corner. Where the letter was drawn: the pane's grip (none, when it
+    /// corner, short of the top right corner when `sides` has a right
+    /// line. Where the letter was drawn: the pane's grip (none, when it
     /// has none).
     fn draw_top_left(
         &self,
         area: Rect,
         letter: Letter,
         named: Option<(String, Style)>,
+        sides: Borders,
         theme: &Theme,
         buf: &mut Buffer,
     ) -> Rect {
@@ -1216,7 +1218,8 @@ impl<A: App> Manager<A> {
         }
         if let Some((title, style)) = named {
             let skip = u16::from(lettered);
-            let room = area.width.saturating_sub(skip);
+            let corner = u16::from(sides.contains(Borders::RIGHT));
+            let room = area.width.saturating_sub(skip + corner);
             crate::text::put(buf, area.x + skip, area.y, &title, usize::from(room), style);
         }
         let held = u16::from(lettered);
