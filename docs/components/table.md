@@ -134,7 +134,7 @@ A toggle can also be a choice of more than two, like an alert level: `Action::cy
 
 `m`, or a right-click on the headings, opens the table's menu with three tabs:
 
-- **Columns**: `j` and `k` move, `h` and `l` move a column left and right, `Enter` hides it or shows it.
+- **Columns**: each column is a toggle, its row lit green when it's shown and red when it's hidden. `j` and `k` move, `h` and `l` move a column left and right, `Enter` or `Space` hides it or shows it.
 - **Alerts**: what the source has raised, newest first, each with the row it's about.
 - **Sources**: what's filling the table, how many updates came, and the last one that was refused and why.
 
@@ -143,14 +143,14 @@ A toggle can also be a choice of more than two, like an alert level: `Action::cy
 <!-- svg: table-menu -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ SYMBOL NAME     ┌──────────────────────────────────┐  VOLUME         │
-│ AAPL   Apple    │ COLUMNS   ALERTS   SOURCES       │   37217         │
-│ MSFT   Microsoft│ Symbol                     shown │   16304         │
-│ NVDA   Nvidia   │ Name                       shown │   13824         │
-│ AMZN   Amazon   │ Bid                        shown │    7067         │
-│ TSLA   Tesla    │ High                      hidden │   15680         │
-│ NFLX   Netflix  │ Volume                     shown │   21288         │
-│ IBM    IBM      └──────────────────────────────────┘    8432         │
+│ SYMBOL NAME            BID      ASK     LAST  CHG %   VOLUME         │
+│ AAPL   Apple     COLUMNS  ALERTS  SOURCES     -0.91    37217         │
+│ MSFT   Microsoft Symbol                    on  0.29    16304         │
+│ NVDA   Nvidia    Name                      on  0.27    13824         │
+│ AMZN   Amazon    Bid                       on -0.48     7067         │
+│ TSLA   Tesla     High                     off -3.23    15680         │
+│ NFLX   Netflix   Low                      off  1.67    21288         │
+│ IBM    IBM       Volume                    on  0.67     8432         │
 │ Quotes  live  3/7  Chg % ▾  E:1                         hjkl / : a m │
 └──────────────────────────────────────────────────────────────────────┘
 ```

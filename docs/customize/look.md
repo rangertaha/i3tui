@@ -39,7 +39,7 @@ A bar that belongs to a component, its status bar, a header or its input line, i
 ## Bars and hints
 
 - The top bar holds the menu (`M`), the workspaces as numbers with the current one a chip, and the clock at the right.
-- A menubar is uppercase, each item's key underlined, the open one a chip. Its menus are dark panels (`tabs`) with each item's key at the right in `focused`.
+- A menubar is uppercase, each item's key underlined, the open one a cyan chip. Its menus are Tron panels, below.
 - The last line, when there are hints, is `muted`, items split by ` · `: `hjkl move · s sort · m menu`.
 
 ![A table pane: a heading band, rows that flash as they change, ▲ and ▼](../img/look/tables.svg)
@@ -47,11 +47,25 @@ A bar that belongs to a component, its status bar, a header or its input line, i
 ## Tables and lists
 
 - The heading is a `heading` band with bold `text`. The sorted column says so with `▲` or `▼`.
-- The selected row is a `column` band across the whole width, its cells keeping their own colours.
+- The selected row glows: a dark cyan ground under a thin glowing edge, its plain text bright cyan and bold, its coloured text and blocks kept as they are.
 - Numbers that go up are `ok` with `▲`, down are `danger` with `▼`. A cell that just changed flashes: filled with its colour for a moment, then plain.
 - Identifiers that matter (hashes, symbols) can take `warning`'s amber, the rest stays `text` or `muted`.
 
 ![A menu open over a pane: dark panels, keys on the right, the chosen item a chip](../img/look/menu.svg)
+
+## The Tron look
+
+Every component shares one look, after the grid of *Tron*: dark grounds, thin glowing lines, one cyan that means "you are here".
+
+- **Panels.** Everything that floats over something else is a dark panel with a thin glowing cyan edge and square corners: menus and drop-downs, a Select's list, completion panels, the picker, help, modals, toasts and offcanvas panels. A panel has no box lines of its own; the glow is its edge. What's behind it dims. A danger panel's edge is `danger`, a warning's `warning`.
+- **Selection glows.** The row you're on, in any list, table, menu or tree, is a dark cyan ground with a glowing edge and bright text. Its own colours stay.
+- **Toggles light their whole row.** On is a dark green row with a glowing green edge and green text; off a dark red row with a faint red edge and muted text. The words `on` and `off` stay at the right.
+- **Keys are cyan.** A shortcut at the right of a menu item, a group's `›`, the keys in a bar: Tron cyan. An item's own key letter is underlined.
+- **Chips are blocks of one colour.** A button, a badge, a mode, the open menu: dark text on its colour, no brackets.
+- **Tiles have cut corners.** A folder tile in the file browser is the one place with a 45 degree corner, on both its layers.
+- **Fixed containers keep their lines.** A card, a pane or a table is drawn with thin lines blended into the ground, bright corners, and its name in its top line.
+
+The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes only the colours that clash for colour-blind eyes.
 
 ## Components in this look
 
