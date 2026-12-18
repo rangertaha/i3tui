@@ -32,6 +32,44 @@ The Bootstrap variants map onto these: `Primary` is `focused`, `Secondary` is `u
 - Containers stacked in a column share one line between them, so there's never a double rule.
 - Corners are sharp by default, as ratatui's `BorderType::Plain` draws them (`┌┐└┘`). `lines rounded` in the config, or `.border(Border::Rounded)`, rounds them.
 
+## Borders on or off
+
+Every component can draw its border or not, so it can sit flush inside another one. `.border(b)` takes `Border::Auto`, the default, or `Plain`, `Heavy`, `Double`, `Rounded` and `None`.
+
+`Auto` draws the border unless the component is the only thing inside a container that already draws one, so a Table in a Card, a Log view in a tiled pane or a Tree in a Modal never shows two lines. Without its border, a component's name moves into its parent's top line if the parent has none of its own, and otherwise into its bar.
+
+Two borders, what `Auto` avoids:
+
+![look border double](../img/components/look-border-double.svg)
+
+<!-- svg: look-border-double -->
+```text
+┌─ processes ──────────────────────────────────────────────────────────┐
+│ ┌──────────────────────────────────────────────────────────────────┐ │
+│ │ PID ▾   NAME            CPU %   MEM                              │ │
+│ │▌877     cargo             8.1   640 MB                           │ │
+│ │ 1204    firefox          12.4   1.2 GB                           │ │
+│ │ 33      systemd           0.0   12 MB                            │ │
+│ └──────────────────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+With `Auto`, the Table inside the Card has no border of its own:
+
+![look border auto](../img/components/look-border-auto.svg)
+
+<!-- svg: look-border-auto -->
+```text
+┌─ processes ──────────────────────────────────────────────────────────┐
+│ PID ▾   NAME            CPU %   MEM                                  │
+│▌877     cargo             8.1   640 MB                               │
+│ 1204    firefox          12.4   1.2 GB                               │
+│ 33      systemd           0.0   12 MB                                │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+`Border::None` turns it off anywhere, like a row of Sparks in a Card's body or a Progress bar in a Toast. A component without a border still shows focus: its selected row still glows, its name chip still lights in its parent's line or its bar, and a component with nothing else to show it gets a thin focused bar at its left edge, `▏`, the height of the component. In the config, `borders auto` or `borders none` sets the default for the whole app.
+
 ## Bars are shades, not lines
 
 A bar that belongs to a component, its status bar, a header or its input line, is set apart by a band of a slightly lighter ground (`heading`, `#101c24`), never by a rule line across the box. Lines are for the outside of a component, and for columns that sit side by side. This keeps a screen calm: one border around each thing, and shades inside it.

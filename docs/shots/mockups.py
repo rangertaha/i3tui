@@ -15,7 +15,7 @@ from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent.parent
 OUT = DOCS / "img" / "components"
-DIRS = ["components", "forms", "layout"]
+DIRS = ["components", "forms", "layout", "customize"]
 
 # Roles, from docs/customize/look.md.
 GROUND, TEXT, MUTED = "#05070a", "#d8f6ff", "#7a9aa8"
@@ -729,9 +729,9 @@ def main():
             h1 = re.search(r"^# (.+)$", md, re.M)
             title = "%s drawn in the i3tui theme" % (h1.group(1).strip() if h1 else page.stem)
             # Layout pages have no main picture, only the marked ones below.
-            block = example_block(md) if d != "layout" else None
+            block = example_block(md) if d not in ("layout", "customize") else None
             if block is None:
-                if d != "layout":
+                if d not in ("layout", "customize"):
                     print("no mockup in", page)
                     continue
             else:

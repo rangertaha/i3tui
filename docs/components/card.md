@@ -85,7 +85,7 @@ A card that takes focus draws a heavy border in the focus colour, so you can see
 | `.child(e)` | `Element` | none | body content, stacked top to bottom |
 | `.footer(e)` | `Element` | none | a shaded row at the bottom |
 | `.variant(v)` | `Variant` | none | border and title colour |
-| `.border(b)` | `Border` | `Plain` | `Plain`, `Heavy`, `Double`, `None` |
+| `.border(b)` | `Border` | `Auto` | `Auto`, `Plain`, `Heavy`, `Double`, `Rounded`, `None`; see [Borders on or off](../customize/look.md#borders-on-or-off) |
 | `.padding(x, y)` | `(u16, u16)` | `(1, 0)` | cells inside the border |
 | `.focusable(b)` | `bool` | `false` | takes focus as a whole, for a card that acts as a button |
 
