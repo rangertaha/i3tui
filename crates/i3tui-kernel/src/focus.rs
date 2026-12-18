@@ -133,6 +133,13 @@ impl Tree {
         self.trail(Some(root), id).contains(&ancestor)
     }
 
+    /// [`Tree::within`], a shared container going up through a placement
+    /// under `ancestor` when it has one there, as focus in a modal does.
+    pub(crate) fn within_through(&self, root: NodeId, id: NodeId, ancestor: NodeId) -> bool {
+        self.trail_in(Some(root), id, Some(ancestor))
+            .contains(&ancestor)
+    }
+
     /// `id` and what's above it in the view rooted at `root`, nearest
     /// first. It ends at `root` when `id` is shown in that view.
     pub(crate) fn trail(&self, root: Option<NodeId>, id: NodeId) -> Vec<NodeId> {
@@ -714,7 +721,7 @@ impl Kernel {
                 if self.tree.get(lost).is_none() {
                     self.views[view].focus.lost = None;
                 } else if self.tree.can_focus(root, lost)
-                    && top.is_none_or(|modal| self.tree.within(root, lost, modal))
+                    && top.is_none_or(|modal| self.tree.within_through(root, lost, modal))
                 {
                     let from = self.views[view].focus.node;
                     // Back where it was, the scrolls as they were: it may
@@ -741,7 +748,9 @@ impl Kernel {
             let back = focus
                 .gave
                 .filter(|gave| self.tree.can_focus(root, *gave))
-                .filter(|gave| top.is_none_or(|modal| self.tree.within(root, *gave, modal)));
+                .filter(|gave| {
+                    top.is_none_or(|modal| self.tree.within_through(root, *gave, modal))
+                });
             let failed = self.tree.failed_above(root, node);
             let to =
                 failed.or_else(|| back.or_else(|| self.tree.hand_off(root, &focus.trail, &gone)));

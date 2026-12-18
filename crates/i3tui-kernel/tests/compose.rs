@@ -837,3 +837,123 @@ fn a_placement_a_failure_took_away_doesnt_hold_tabs_place() {
         panic!("{violation}");
     }
 }
+
+#[test]
+fn focus_in_a_modal_comes_back_to_a_shared_container_placed_in_it() {
+    // Found by the generated trees: a button in a shared container placed
+    // in a modal and outside it loses its room at one width and gets it
+    // back at the next; focus goes back to it through the modal.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let resp = sample(c, "Responsive").wrap(
+        Fragment::new()
+            .child(s("Text", 0))
+            .child(s("Text", 0))
+            .child(s("Text", 0))
+            .child(s("Shared", 0))
+            .into(),
+        0,
+    );
+    let modal = sample(c, "Modal").wrap(
+        Fragment::new()
+            .child(s("Reader", 897))
+            .child(s("Shared", 318))
+            .child(s("BigList", 622))
+            .child(s("Panicky", 309))
+            .into(),
+        975,
+    );
+    let mut t = compose::app(
+        sample(c, "Stack").wrap(Fragment::new().child(resp).child(modal).into(), 0),
+        40,
+        30,
+    );
+    let steps = modal_script();
+    for (i, step) in steps.into_iter().enumerate() {
+        t.apply(step);
+        if let Err(violation) = compose::check(&mut t) {
+            panic!("after script step {i}: {violation}");
+        }
+    }
+}
+
+/// The steps the generated trees found for
+/// [`focus_in_a_modal_comes_back_to_a_shared_container_placed_in_it`], up
+/// to the one that broke it.
+fn modal_script() -> Vec<Step> {
+    vec![
+        Step::Wheel {
+            x: 123,
+            y: 25,
+            down: true,
+        },
+        Step::Wheel {
+            x: 0,
+            y: 24,
+            down: false,
+        },
+        Step::Signal(Signal::Set(780)),
+        Step::Wheel {
+            x: 99,
+            y: 24,
+            down: true,
+        },
+        Step::Key(KeyCode::Home, Mods::NONE),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Click(83, 20),
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Click(48, 16),
+        Step::Signal(Signal::Set(955)),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::Resize(40, 20),
+        Step::Click(149, 11),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Signal(Signal::Reorder(255)),
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+        Step::Wheel {
+            x: 166,
+            y: 21,
+            down: false,
+        },
+        Step::Click(51, 9),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::ClickFocusable(44495),
+        Step::ClickFocusable(30024),
+        Step::Signal(Signal::Reorder(356)),
+        Step::Resize(60, 20),
+        Step::Key(KeyCode::Home, Mods::NONE),
+        Step::Wheel {
+            x: 48,
+            y: 11,
+            down: true,
+        },
+        Step::ClickFocusable(43627),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Key(KeyCode::Home, Mods::NONE),
+        Step::Wheel {
+            x: 28,
+            y: 26,
+            down: false,
+        },
+        Step::Signal(Signal::Post(674)),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Wheel {
+            x: 65,
+            y: 0,
+            down: false,
+        },
+        Step::Signal(Signal::Post(899)),
+        Step::Resize(140, 12),
+        Step::Signal(Signal::Set(922)),
+    ]
+}
