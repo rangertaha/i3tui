@@ -119,10 +119,9 @@ HINTS = {
 # Rows shaded as bars: a band of a lighter ground across the box, in
 # place of a rule line (look.md: bars are shades, not lines).
 BAR = "#101c24"
-# A folder tile: the info blue, mostly blended into the ground.
-FOLDER_TILE = "#122236"
-# The folder's back sheet, darker than the front; lighter when selected.
-FOLDER_SHEET, SHEET_SELECTED = "#0b1522", "#8fb3c4"
+# Folder view tiles: dark fills under a thin glowing edge.
+FOLDER_FILL, SHEET_FILL, FILE_FILL = "#08161d", "#060f15", "#0a1117"
+FILE_EDGE, GLOW = "#1f5560", "#7df9ff"
 # Rows that are an input field while you type: the field ground, darker than a bar.
 FIELD = "#0b2a33"
 FIELD_HINTS = {"file-browser-command": [6], "file-browser-find": [8], "file-browser-find-tree": [11], "file-browser-input": [6], "file-browser-narrow": [5]}
@@ -467,31 +466,31 @@ def render(name, title, text):
             if grid[row_i][k].bg == GROUND:
                 grid[row_i][k].bg = FIELD if row_i in FIELD_HINTS.get(name, []) else BAR
 
-    # Tiles: a shaded block per entry, its name and size, the selected one
-    # inverted like a row.
-    # A folder has two layers: a back sheet half a row up and one column right,
-    # and the front. Both have the top right corner cut at 45 degrees, two
-    # cells across and a row down; drawn as shapes under the text.
+    # Tiles, Tron style: a dark tile with a thin glowing edge, its name and
+    # size. A folder has two layers, a back sheet half a row up and one column
+    # right and the front, both with the top right corner cut at 45 degrees,
+    # two cells across and a row down. The selected tile glows brighter.
     shapes = []
     for t in TILE_HINTS.get(name, []):
         r0, c0, r1, c1, sel, tag_row, tag_colour, size_row, folder = t
-        front = TEXT if sel else (FOLDER_TILE if folder else BAR)
-        for r in range(r0, r1):
-            for k in range(c0, c1):
+        for r in range(r0 + 1, r1):
+            for k in range(c0, c1 - 1):
                 cell = grid[r][k]
-                if r >= r0 + 1 and k < c1 - 1:
-                    cell.bg = GROUND if folder else front
-                    cell.fg = GROUND if sel else (MUTED if r == size_row else TEXT)
-                    cell.bold = r == tag_row and tag_colour != TEXT
-                    if r == tag_row and not sel:
-                        cell.fg = tag_colour
+                cell.bg = GROUND
+                cell.fg = MUTED if r == size_row else TEXT
+                cell.bold = r == tag_row and (tag_colour != TEXT or sel)
+                if r == tag_row:
+                    cell.fg = GLOW if sel else (TRON if folder else tag_colour)
+        xl, xr = PAD + c0 * CW, PAD + (c1 - 1) * CW
+        yt, yb = PAD + (r0 + 1) * CH, PAD + r1 * CH
+        edge = GLOW if sel else (TRON if folder else FILE_EDGE)
+        fill = FIELD if sel else (FOLDER_FILL if folder else FILE_FILL)
         if folder:
-            back = SHEET_SELECTED if sel else FOLDER_SHEET
-            xl, xr = PAD + c0 * CW, PAD + (c1 - 1) * CW
-            yt, yb = PAD + (r0 + 1) * CH, PAD + r1 * CH
             cut = lambda x0, x1, y0, y1: [(x0, y0), (x1 - 2 * CW, y0), (x1, y0 + CH), (x1, y1), (x0, y1)]
-            shapes.append((cut(xl + CW, xr + CW, yt - CH / 2, yb - CH), back))
-            shapes.append((cut(xl, xr, yt, yb), front))
+            shapes.append((cut(xl + CW, xr + CW, yt - CH / 2, yb - CH), SHEET_FILL, edge, 0.45, sel))
+            shapes.append((cut(xl, xr, yt, yb), fill, edge, 1, sel))
+        else:
+            shapes.append(([(xl, yt), (xr, yt), (xr, yb), (xl, yb)], fill, edge, 1, sel))
 
     # A file's kind swatch: ▮ before a name is a blank cell coloured by
     # what the name is, drawn last so a selection band keeps it.
@@ -538,8 +537,13 @@ def render(name, title, text):
                 k += 1
             out.append(rect(c, y, k - c, row[c].bg))
             c = k
-    for points, colour in shapes:
-        out.append('<polygon points="%s" fill="%s"/>' % (" ".join("%s,%s" % (fmt(x), fmt(y)) for x, y in points), colour))
+    for points, fill, edge, strength, sel in shapes:
+        pts = " ".join("%s,%s" % (fmt(x), fmt(y)) for x, y in points)
+        # The glow: a wide faint stroke under the thin one.
+        out.append('<polygon points="%s" fill="none" stroke="%s" stroke-width="%s" stroke-opacity="%s" stroke-linejoin="round"/>'
+                   % (pts, edge, 6 if sel else 4, fmt((0.35 if sel else 0.16) * strength)))
+        out.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.2" stroke-opacity="%s"/>'
+                   % (pts, fill, edge, fmt(strength)))
     for r, row in enumerate(grid + blank):
         y = PAD + r * CH
         out.extend(runs(row, y))
