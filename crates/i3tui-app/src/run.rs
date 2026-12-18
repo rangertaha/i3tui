@@ -282,12 +282,18 @@ fn turn<T: Application>(
     let (sender, wakes) = mpsc::channel();
     let ended = Arc::new(AtomicBool::new(false));
     let reader = read_input(sender.clone(), Arc::clone(&ended));
+    // One wake on its way at most: work that wakes faster than the loop
+    // turns would queue wakes without end, and the keys behind them.
+    let woken = Arc::new(AtomicBool::new(false));
     if let Some(waker) = app.waker() {
+        let woken = Arc::clone(&woken);
         waker.set(move || {
-            let _ = sender.send(Wake::Data);
+            if !woken.swap(true, Ordering::SeqCst) {
+                let _ = sender.send(Wake::Data);
+            }
         });
     }
-    let turned = turn_until_ended(terminal, app, stop, &wakes);
+    let turned = turn_until_ended(terminal, app, stop, &wakes, &woken);
     ended.store(true, Ordering::SeqCst);
     let _ = reader.join();
     turned
@@ -332,6 +338,7 @@ fn turn_until_ended<T: Application>(
     app: &mut T,
     stop: &AtomicBool,
     wakes: &mpsc::Receiver<Wake>,
+    woken: &AtomicBool,
 ) -> io::Result<()> {
     let mut dirty = true;
     let mut minute = String::new();
@@ -376,12 +383,13 @@ fn turn_until_ended<T: Application>(
             Ok(Wake::Input(read)) => {
                 waiting.get_or_insert_with(Instant::now);
                 dirty |= hand(app, &read);
-                dirty |= drain(app, wakes);
+                dirty |= drain(app, wakes, woken);
                 if app.exiting() {
                     return Ok(());
                 }
             }
-            Ok(Wake::Data) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Ok(Wake::Data) => woken.store(false, Ordering::SeqCst),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
             // Nobody to show it to: it ends, as a signal would end it.
             Ok(Wake::Gone) => {
                 app.exit();
@@ -462,13 +470,13 @@ fn resident_megabytes() -> Option<f64> {
 /// Hands the application every event already waiting, for up to
 /// [`DRAIN`]: a held key or a paste answered by one frame. Whether any
 /// was one the screen answers.
-fn drain<T: Application>(app: &mut T, wakes: &mpsc::Receiver<Wake>) -> bool {
+fn drain<T: Application>(app: &mut T, wakes: &mpsc::Receiver<Wake>, woken: &AtomicBool) -> bool {
     let began = Instant::now();
     let mut dirty = false;
     while !app.exiting() && began.elapsed() < DRAIN {
         match wakes.try_recv() {
             Ok(Wake::Input(read)) => dirty |= hand(app, &read),
-            Ok(Wake::Data) => {}
+            Ok(Wake::Data) => woken.store(false, Ordering::SeqCst),
             Ok(Wake::Gone) => app.exit(),
             Err(_) => break,
         }

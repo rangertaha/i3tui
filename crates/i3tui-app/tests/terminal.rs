@@ -249,3 +249,37 @@ fn a_signal_to_end_after_the_run_ends_the_process() {
     );
     assert!(!running.output().contains("still here"));
 }
+
+#[test]
+fn a_key_is_answered_while_background_work_wakes_the_loop_without_rest() {
+    if part().is_some() {
+        let waker = Waker::default();
+        let busy = waker.clone();
+        std::thread::spawn(move || {
+            let began = Instant::now();
+            while began.elapsed() < Duration::from_secs(20) {
+                busy.wake();
+            }
+        });
+        let mut app = Test::new();
+        app.waker = Some(waker);
+        let _ = i3tui_app::run(&mut app);
+        println!("ran");
+        return;
+    }
+    let mut running = Running::start(
+        "a_key_is_answered_while_background_work_wakes_the_loop_without_rest",
+        "child",
+    );
+    assert!(
+        running.shows("hello", Duration::from_secs(10)),
+        "{}",
+        running.output()
+    );
+    std::thread::sleep(Duration::from_millis(500));
+    running.send("q");
+    assert!(
+        running.shows("ran", Duration::from_secs(3)),
+        "the key waits behind the wakes"
+    );
+}
