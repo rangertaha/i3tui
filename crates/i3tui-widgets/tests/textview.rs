@@ -47,3 +47,22 @@ fn a_span_after_a_tab_starts_where_the_last_one_ended() {
     let row: String = (0..10).map(|x| buf[(x, 0)].symbol().to_owned()).collect();
     assert!(!row[..4].contains('#'), "a cell left from before: {row:?}");
 }
+
+#[test]
+fn a_list_in_a_quote_keeps_the_quote_s_bar() {
+    let doc = Document::markdown("> said:\n>\n> - one\n> - two\n");
+    let lines: Vec<String> = doc
+        .lines
+        .iter()
+        .map(i3tui_widgets::textview::Line::text)
+        .collect();
+    let items: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("one") || line.contains("two"))
+        .collect();
+    assert_eq!(items.len(), 2, "{lines:?}");
+    assert!(
+        items.iter().all(|line| line.starts_with("│ ")),
+        "each quoted line has the bar: {lines:?}"
+    );
+}

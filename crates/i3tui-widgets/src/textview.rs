@@ -679,12 +679,17 @@ mod markdown {
             }
         }
 
+        /// A quote's bar, one a quote it is in.
+        fn bar(&mut self) {
+            if self.quote > 0 {
+                self.line.push(&"│ ".repeat(self.quote), Role::Muted);
+            }
+        }
+
         /// A line begun: a quote's bar, a list item's indent.
         fn lead(&mut self) {
             if self.line.spans.is_empty() {
-                if self.quote > 0 {
-                    self.line.push(&"│ ".repeat(self.quote), Role::Muted);
-                }
+                self.bar();
                 if !self.lists.is_empty() {
                     self.line.push(&"  ".repeat(self.lists.len()), Role::Plain);
                 }
@@ -773,6 +778,7 @@ mod markdown {
                         }
                         _ => "• ".to_owned(),
                     };
+                    self.bar();
                     self.line.push(&"  ".repeat(depth), Role::Plain);
                     self.line.push(&mark, Role::Muted);
                 }
