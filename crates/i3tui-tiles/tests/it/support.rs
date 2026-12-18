@@ -657,6 +657,20 @@ pub(crate) fn keys_of(manager: &Manager, id: i3tui_tiles::PaneId) -> String {
 }
 
 /// Types `text`, a key a character.
+/// Closes what overlay is open as a person would, with Escape, and a
+/// timer's lock, which takes every key, with `timer cancel`: never a loop
+/// that waits for ever on a lock a run of keys put up.
+pub(crate) fn close_overlays(manager: &mut Manager) {
+    for _ in 0..32 {
+        if !manager.overlay_open() {
+            return;
+        }
+        press(manager, "Escape");
+    }
+    let _ = manager.command("timer cancel");
+    assert!(!manager.overlay_open(), "an overlay nothing closes");
+}
+
 pub(crate) fn type_in(manager: &mut Manager, text: &str) {
     for c in text.chars() {
         let key = if c == ' ' {
