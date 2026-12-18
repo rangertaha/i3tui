@@ -9,13 +9,6 @@
 [Chart](../../components/chart.md)
 :::
 
-:::{figure} ../../img/shots/widget-gauge.svg
-:target: gauge.html
-:alt: Gauge
-
-[Gauge](../../components/gauge.md)
-:::
-
 :::{figure} ../../img/shots/widget-sparks.svg
 :target: sparks.html
 :alt: Sparks
@@ -51,7 +44,6 @@
 | [Chart](../../components/chart.md) | series as lines |
 | [Candles](../../components/candles.md) | a candlestick chart with volume |
 | [Ladder](ladder.md) | a depth-of-market ladder |
-| [Gauge](../../components/gauge.md) | a reading against its range |
 | [Sparks](../../components/sparks.md) | small inline charts |
 | [Timeline](../../components/timeline.md) | events on a time axis |
 

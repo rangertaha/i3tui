@@ -108,8 +108,6 @@ HINTS = {
               ("───╯  ╰─╯", "fg " + FOCUSED, 4), ("● api", "fg " + FOCUSED, None),
               ("○ web", "fg " + MUTED, None)],
     "chrome": [("MENU", "fg " + MUTED, 0), (" COMMAND", "chip " + MODE, 0)],
-    "gauge": [("╭───────╮", "fg " + WARNING, None), ("╭─╯ 71 %  ╰─╮", "fg " + WARNING, None),
-              ("╰           ╯", "fg " + WARNING, None)],
     "markdown": [("# Install", "bold " + FOCUSED, None), ("cargo add i3tui", "fg " + WARNING, None),
                  ("•", "fg " + MUTED, 6), ("•", "fg " + MUTED, 7)],
     "inspector": [("200", "fg " + INFO, None), ("41", "fg " + INFO, None)],

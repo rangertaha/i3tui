@@ -45,7 +45,7 @@ Each has a page of its own under [UI Components](../../components/index.md): its
 - **Lists and records**: [list](../components/list.md), [fields](../components/fields.md), [inspector](../../components/inspector.md), [table](../../components/table.md)
 - **Choosing and entering**: [choices](../components/choices.md), [form](../components/form.md), [inputs](../components/inputs.md), [textarea](../components/textarea.md), [date](../components/date.md), [range](../components/range.md), [buttons](../../components/buttons.md)
 - **Trees and text**: [tree](../../components/tree.md), [browser](../components/browser.md), [reader](../components/reader.md), [log](../components/log.md)
-- **Charts and readings**: [chart](../../components/chart.md), [candles](../../components/candles.md), [ladder](../components/ladder.md), [gauge](../../components/gauge.md), [sparks](../../components/sparks.md), [timeline](../../components/timeline.md)
+- **Charts and readings**: [chart](../../components/chart.md), [candles](../../components/candles.md), [ladder](../components/ladder.md), [sparks](../../components/sparks.md), [timeline](../../components/timeline.md)
 - **Work going on**: [tasks](../components/tasks.md), [progress](../../components/progress.md), [spinner](../../components/spinner.md), [clock](../components/clock.md), [toasts](../components/toasts.md)
 - **Dialogs and screens**: [dialog](../components/dialog.md), [Login](../components/login.md)
 - **Panes described as JSON**: [spec](../components/spec.md)

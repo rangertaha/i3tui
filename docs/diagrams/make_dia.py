@@ -290,7 +290,7 @@ groups = [
     ("Layout (i3tui-layout)", MOD, ["Container", "Row", "Col", "Split", "Tabbed", "Stacked", "Carousel", "Floating", "Stack (kernel)"]),
     ("Bootstrap components", COMP, ["Alert", "Badge", "Card", "Breadcrumb", "Pagination", "Accordion", "Navbar", "Nav / Tabs", "ListGroup", "Placeholder", "Offcanvas", "Modal", "Toast", "Progress", "Spinner", "Button", "ButtonGroup", "Table"]),
     ("Forms", COMP, ["Form", "Input", "Textarea", "Select", "Check", "Range", "DatePicker"]),
-    ("Extras", COMP, ["Chart", "Candles", "Sparks", "Gauge", "Timeline", "Tree", "File browser", "Log view", "Inspector", "Image", "Markdown reader", "Login"]),
+    ("Extras", COMP, ["Chart", "Candles", "Sparks", "Timeline", "Tree", "File browser", "Log view", "Inspector", "Markdown reader", "Login"]),
     ("Chrome (i3tui-tiles)", TILE, ["Status bar", "Command line", "Menu", "Picker", "Help (?)", "Leader / which-key", "Settings", "Map", "Inspector (devtools)"]),
 ]
 gx = 2.5

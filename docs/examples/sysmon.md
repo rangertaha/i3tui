@@ -1,6 +1,6 @@
 # System monitor
 
-A dashboard for one machine: CPU and memory charts, gauges, sparklines and a process table. It shows off the grid with breakpoints, Cards, live data feeds as hooks, and a big table that stays fast because it only draws the rows you can see.
+A dashboard for one machine: CPU and memory charts, usage bars, sparklines and a process table. It shows off the grid with breakpoints, Cards, live data feeds as hooks, and a big table that stays fast because it only draws the rows you can see.
 
 ## The screen
 
@@ -90,10 +90,10 @@ App
     ├── Navbar                          brand, tabs, menu below md
     ├── Row
     │   ├── Col(12).md(6) ── Card "CPU" ── Chart
-    │   └── Col(12).md(6) ── Card "Memory" ── Chart | Gauge below sm
+    │   └── Col(12).md(6) ── Card "Memory" ── Chart | Progress below sm
     ├── Row                             .hidden_below(Sm), moves to menu
     │   ├── Col(6).md(3) ── Card "Load" ── Sparks
-    │   ├── Col(6).md(3) ── Card "Disk /" ── Gauge
+    │   ├── Col(6).md(3) ── Card "Disk /" ── Progress
     │   ├── Col(6).md(3) ── Card "Net in" ── Sparks
     │   └── Col(6).md(3) ── Card "Net out" ── Sparks
     └── Row
@@ -182,4 +182,4 @@ fn processes(cx: &mut Cx, procs: &Procs) -> Element {
 
 ## Uses
 
-Navbar, Container, Row, Col, Card, Chart, Gauge, Sparks, Table, Modal. Modules: layout, theme, widgets, data, app.
+Navbar, Container, Row, Col, Card, Chart, Progress, Sparks, Table, Modal. Modules: layout, theme, widgets, data, app.

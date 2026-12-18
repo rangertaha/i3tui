@@ -28,7 +28,6 @@ Form controls have their own section: [Forms](../forms/index.md).
 
 - [Chart](chart.md): lines or bars over time
 - [Sparks](sparks.md): a one-row trend
-- [Gauge](gauge.md): one value against its range
 - [Candles](candles.md): open, high, low, close
 - [Timeline](timeline.md): events and spans along a time axis
 - [Tree](tree.md): nested rows, loaded as you open them
@@ -64,7 +63,6 @@ modal
 offcanvas
 chart
 sparks
-gauge
 candles
 timeline
 tree

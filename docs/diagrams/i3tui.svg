@@ -757,55 +757,43 @@
     <g>
       <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="1878" width="205" height="38" rx="6" ry="6"/>
       <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="1899.91">
-        <tspan x="1288.5" y="1899.91">Gauge</tspan>
+        <tspan x="1288.5" y="1899.91">Timeline</tspan>
       </text>
     </g>
     <g>
       <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="1928" width="205" height="38" rx="6" ry="6"/>
       <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="1949.91">
-        <tspan x="1288.5" y="1949.91">Timeline</tspan>
+        <tspan x="1288.5" y="1949.91">Tree</tspan>
       </text>
     </g>
     <g>
       <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="1978" width="205" height="38" rx="6" ry="6"/>
       <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="1999.91">
-        <tspan x="1288.5" y="1999.91">Tree</tspan>
+        <tspan x="1288.5" y="1999.91">File browser</tspan>
       </text>
     </g>
     <g>
       <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="2028" width="205" height="38" rx="6" ry="6"/>
       <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="2049.91">
-        <tspan x="1288.5" y="2049.91">File browser</tspan>
+        <tspan x="1288.5" y="2049.91">Log view</tspan>
       </text>
     </g>
     <g>
       <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="2078" width="205" height="38" rx="6" ry="6"/>
       <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="2099.91">
-        <tspan x="1288.5" y="2099.91">Log view</tspan>
+        <tspan x="1288.5" y="2099.91">Inspector</tspan>
       </text>
     </g>
     <g>
       <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1186" y="2128" width="205" height="38" rx="6" ry="6"/>
       <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1288.5" y="2149.91">
-        <tspan x="1288.5" y="2149.91">Inspector</tspan>
+        <tspan x="1288.5" y="2149.91">Markdown reader</tspan>
       </text>
     </g>
     <g>
       <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1403" y="1728" width="205" height="38" rx="6" ry="6"/>
       <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1505.5" y="1749.91">
-        <tspan x="1505.5" y="1749.91">Image</tspan>
-      </text>
-    </g>
-    <g>
-      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1403" y="1778" width="205" height="38" rx="6" ry="6"/>
-      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1505.5" y="1799.91">
-        <tspan x="1505.5" y="1799.91">Markdown reader</tspan>
-      </text>
-    </g>
-    <g>
-      <rect style="fill: #fff7e6; fill-opacity: 1; stroke-opacity: 1; stroke-width: 1.2; stroke: #333333" x="1403" y="1828" width="205" height="38" rx="6" ry="6"/>
-      <text font-size="9.6" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:middle;font-family:sans-serif;font-style:normal;font-weight:normal" x="1505.5" y="1849.91">
-        <tspan x="1505.5" y="1849.91">Login</tspan>
+        <tspan x="1505.5" y="1749.91">Login</tspan>
       </text>
     </g>
     <text font-size="10.4" style="fill: #000000; fill-opacity: 1; stroke: none;text-anchor:start;font-family:sans-serif;font-style:normal;font-weight:700" x="1678" y="1712">
