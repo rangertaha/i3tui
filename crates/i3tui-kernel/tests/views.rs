@@ -835,9 +835,12 @@ fn focusable_line(name: &str) -> Element {
 #[test]
 fn a_key_after_a_click_goes_up_the_placement_clicked() {
     let mut kernel = Kernel::new();
-    let s1 = kernel.spawn(focusable_line("i"));
+    let line = kernel.spawn(focusable_line("i"));
     let view = kernel.add_view(
-        lines([key_pane("p1", Mount::of(s1)), key_pane("p2", Mount::of(s1))]),
+        lines([
+            key_pane("p1", Mount::of(line)),
+            key_pane("p2", Mount::of(line)),
+        ]),
         viewport(4, 2),
     );
     frame(&mut kernel, view, 4, 2);
@@ -850,14 +853,17 @@ fn a_key_after_a_click_goes_up_the_placement_clicked() {
 #[test]
 fn a_key_after_a_click_goes_up_the_placement_clicked_nested() {
     let mut kernel = Kernel::new();
-    let s2 = kernel.spawn(focusable_line("i"));
-    let s1 = kernel.spawn(Stack::new().child(Mount::of(s2)).into());
+    let line = kernel.spawn(focusable_line("i"));
+    let shared = kernel.spawn(Stack::new().child(Mount::of(line)).into());
     let view = kernel.add_view(
-        lines([key_pane("p1", Mount::of(s1)), key_pane("p2", Mount::of(s1))]),
+        lines([
+            key_pane("p1", Mount::of(shared)),
+            key_pane("p2", Mount::of(shared)),
+        ]),
         viewport(4, 2),
     );
     frame(&mut kernel, view, 4, 2);
-    // The second placement of s1, on row 1.
+    // The second placement of `shared`, on row 1.
     click(&mut kernel, view, 0, 1);
     take_log();
     key(&mut kernel, view, KeyCode::Char('x'));

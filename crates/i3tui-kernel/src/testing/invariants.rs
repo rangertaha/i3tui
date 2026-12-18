@@ -978,10 +978,10 @@ fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     Ok(())
 }
 
-/// The rows of `scroller` that show, each with where and from where in
-/// it. Rows, not the screen, as a row scrolled out and back is mounted
-/// again with fresh state.
-fn shown_rows(r: &TestApp, scroller: NodeId) -> Vec<(String, Rect, (u16, u16))> {
+/// The rows of `scroller` that show, each with where on screen, where
+/// in the scroller and from where in it. Rows, not the screen, as a row
+/// scrolled out and back is mounted again with fresh state.
+fn shown_rows(r: &TestApp, scroller: NodeId) -> Vec<(String, Rect, Rect, (u16, u16))> {
     let paint = Paint::new(r);
     let tree = &r.kernel.tree;
     tree.get(scroller)
@@ -989,9 +989,13 @@ fn shown_rows(r: &TestApp, scroller: NodeId) -> Vec<(String, Rect, (u16, u16))> 
         .unwrap_or_default()
         .iter()
         .filter_map(|row| {
+            let node = tree.node(*row);
             // Which part of a row taller than the viewport shows too.
-            let from = tree.node(*row).shown.map_or((0, 0), |shown| shown.from);
-            Some((model::path(tree, *row), paint.shown(*row)?, from))
+            let from = node.shown.map_or((0, 0), |shown| shown.from);
+            // A scroller cut by one round it can move its rows while what
+            // shows of them on screen stays the same size and place.
+            let on = node.shown.map_or(node.rect, |shown| shown.on);
+            Some((model::path(tree, *row), paint.shown(*row)?, on, from))
         })
         .collect()
 }

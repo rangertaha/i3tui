@@ -209,8 +209,8 @@ fn check_doesnt_place_a_shared_container_whose_placements_left_the_window() {
     }
 }
 
-// Kernel findings `check` made, each the smallest case found, kept so
-// they stay fixed.
+// Kernel bugs `check` caught, each as the smallest case that shows it,
+// kept so they stay fixed.
 
 /// A row of `n` focusable lines, Tab told they all take focus.
 fn focusable_rows(n: u64) -> Element {
@@ -956,4 +956,50 @@ fn modal_script() -> Vec<Step> {
         Step::Resize(140, 12),
         Step::Signal(Signal::Set(922)),
     ]
+}
+
+#[test]
+fn check_sees_the_wheel_move_rows_in_a_scroll_cut_by_a_list_round_it() {
+    // A scroll in a list's row, taller than the list shows: the wheel
+    // moves its rows while what shows of the last one keeps its place.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let lists = Fragment::new()
+        .child(sample(c, "KeyedList").sample(0))
+        .child(sample(c, "KeyedList").sample(0))
+        .into();
+    let tree = sample(c, "ListOf").wrap(sample(c, "ScrollView").wrap(lists, 0), 97);
+    let mut t = compose::app(tree, 40, 8);
+    let tab = Step::Key(KeyCode::Tab, Mods::NONE);
+    let back = Step::Key(KeyCode::BackTab, Mods::NONE);
+    let steps = [
+        tab.clone(),
+        tab.clone(),
+        tab.clone(),
+        tab.clone(),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        tab.clone(),
+        tab.clone(),
+        Step::Signal(Signal::Post(0)),
+        Step::ClickFocusable(0),
+        back.clone(),
+        tab,
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Resize(100, 12),
+        Step::Signal(Signal::Reorder(984)),
+        Step::Wheel {
+            x: 135,
+            y: 25,
+            down: false,
+        },
+        back,
+        Step::Resize(140, 20),
+        Step::Signal(Signal::Reorder(260)),
+    ];
+    for step in steps {
+        t.apply(step);
+    }
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
 }
