@@ -421,7 +421,7 @@ The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and on
 
 | where | click | double-click |
 |---|---|---|
-| a folder, in any view | opens it | |
+| a folder | opens it in place: the tree unfolds it under itself (a second click folds it), the other views show it where they are | |
 | a file | selects it and shows its preview | opens it, as `Enter` does |
 | the navigator's parent column | goes to that folder | |
 | a folder in the status bar's path | goes up to it | |
@@ -429,7 +429,7 @@ The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and on
 | the scrollbar | jumps there; drag the thumb to scroll | |
 | the list's column header | sorts by that column; again reverses | |
 
-The wheel scrolls the column under the pointer, wherever focus is. A right click opens the `:` panel with the commands that make sense for that entry. Clicking also moves focus to the browser, as it does for any container.
+Nothing opens in a new pane or window. `h`, `Backspace` or the mouse's back button goes back, with the cursor where it was. The wheel scrolls the column under the pointer, wherever focus is. A right click opens the `:` panel with the commands that make sense for that entry. Clicking also moves focus to the browser, as it does for any container.
 
 ## Events
 
