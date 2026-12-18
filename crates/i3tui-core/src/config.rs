@@ -1279,7 +1279,8 @@ impl Config {
     /// # Errors
     ///
     /// No such setting, or a value it does not take: one with a control
-    /// character (a newline) among them, which would be more lines.
+    /// character (a newline) among them, which would be more lines, or
+    /// one ending in `\`, which would join the config file's next line.
     pub fn with_setting(&self, name: &str, value: &str) -> Result<Self, String> {
         let names: Vec<&str> = self.settings().iter().map(|setting| setting.name).collect();
         if !names.contains(&name) {
@@ -1288,6 +1289,13 @@ impl Config {
         if value.contains(char::is_control) {
             return Err(format!(
                 "{name}: a value is one line, no control characters"
+            ));
+        }
+        // Kept in the config file as `name value`: a `\` at its end
+        // would join the line after it.
+        if value.trim_end().ends_with('\\') {
+            return Err(format!(
+                "{name}: a value does not end in \\, the config would read the next line onto it"
             ));
         }
         let mut config = self.clone();
