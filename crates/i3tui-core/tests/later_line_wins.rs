@@ -137,3 +137,28 @@ fn an_os_block_in_lines_added_at_run_time_is_read() {
         Some(&Command::Kill)
     );
 }
+
+#[test]
+fn an_os_block_s_keys_stay_as_they_were_after_more_lines() {
+    use i3tui_core::keys::Chord;
+    let key = |config: &i3tui_core::config::Config, keys: &str| {
+        let chord: Chord = keys.parse().unwrap_or_else(|_| unreachable!());
+        config
+            .binding(i3tui_core::config::DEFAULT_MODE, &chord)
+            .map(ToString::to_string)
+    };
+    let held = "bindsym $mod+h kill\nos nix {\n    set $mod Ctrl+a\n}\n";
+    let keypad = "bindsym $mod+KP_Subtract kill\nos nix {\n    bindsym $mod+KP_Subtract fullscreen toggle\n}\n";
+    for (text, keys) in [(held, "$mod+h"), (keypad, "$mod+minus")] {
+        let Ok(config) = i3tui_core::config::Config::parse(text) else {
+            panic!("{text} reads");
+        };
+        let mut more = config.clone();
+        assert!(more.extend("hints on\n").is_ok());
+        assert_eq!(key(&more, keys), key(&config, keys), "{text}");
+        let Ok(again) = config.clone().with_setting("os", "nix") else {
+            panic!("os nix reads");
+        };
+        assert_eq!(key(&again, keys), key(&config, keys), "{text}");
+    }
+}

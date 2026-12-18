@@ -1477,6 +1477,11 @@ pub struct OsBlock {
     /// with its number: taken once, when the block is read with the
     /// host's words, not each time the block is read over again.
     pub host: Vec<(usize, Vec<String>)>,
+    /// The keys the text it is in bound, as [`Reading`] keeps them: what
+    /// it is read over again with, whatever text is read after it.
+    written: Vec<(String, Chord)>,
+    /// The keys that text's keypad lines bound.
+    keypad: Vec<(String, Chord)>,
 }
 
 impl OsBlock {
@@ -1970,6 +1975,12 @@ impl Config {
         if self.added.is_empty() && !self.os_blocks.iter().any(|block| block.os == self.os) {
             return Ok(self);
         }
+        // The blocks this text brought are read over again, later, with
+        // the keys this text bound, not those of a text read after it.
+        for block in self.os_blocks.iter_mut().skip(fresh) {
+            block.written.clone_from(&kept.written);
+            block.keypad.clone_from(&kept.keypad);
+        }
         let mut applied = self.clone();
         applied.reading = kept;
         // A block's lines are read without the host's words: its own are
@@ -1979,11 +1990,20 @@ impl Config {
         let mut ignored = self.ignored.clone();
         let mut skipped = self.skipped.clone();
         let mut doubled = self.doubled.clone();
+        let mut last_seed = None;
         for (at, block) in self.os_blocks.iter().enumerate() {
             if block.os != self.os {
                 continue;
             }
             let named = |why: &str| format!("os {}: {why}", block.os.name());
+            // Blocks of one text are read on from each other, as its
+            // lines were; one from another text starts from that text's.
+            let seed = (&block.written, &block.keypad);
+            if last_seed != Some(seed) {
+                applied.reading.written.clone_from(&block.written);
+                applied.reading.keypad.clone_from(&block.keypad);
+                last_seed = Some(seed);
+            }
             applied = applied
                 .read(&block.text(), false, skip)
                 .map_err(|err| ConfigError {
@@ -2255,6 +2275,8 @@ impl Config {
                     opened: index + 1,
                     lines: Vec::new(),
                     host: Vec::new(),
+                    written: Vec::new(),
+                    keypad: Vec::new(),
                 },
                 0,
                 vars.clone(),
