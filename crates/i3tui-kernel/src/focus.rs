@@ -685,7 +685,27 @@ impl Kernel {
         if let Some(node) = focus.unrevealed.take()
             && focus.node == Some(node)
         {
+            let handed = focus.lost.is_some();
+            let before: Vec<(NodeId, (u64, u64))> = focus
+                .trail
+                .iter()
+                .filter_map(|id| Some((*id, self.tree.scroll_want(*id)?)))
+                .collect();
             self.reveal_focus(view);
+            // Focus handed on from what hid: what this scrolled goes back
+            // with the rest when it gets focus back.
+            if handed {
+                for (id, was) in before {
+                    let Some(now) = self.tree.scroll_want(id).filter(|now| *now != was) else {
+                        continue;
+                    };
+                    let scrolled = &mut self.views[view].focus.scrolled;
+                    match scrolled.iter_mut().find(|(at, ..)| *at == id) {
+                        Some((_, _, after)) => *after = now,
+                        None => scrolled.push((id, was, now)),
+                    }
+                }
+            }
         }
     }
 

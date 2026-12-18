@@ -1185,3 +1185,42 @@ fn focus_given_back_to_what_was_out_of_view_when_it_hid_isnt_scrolled_to() {
     assert_eq!(focused(&t), X);
     assert_eq!(t.screen(), away);
 }
+
+/// A scroll of lines with `x` on the second. While `x` is hidden a
+/// focusable `new` shows on the ninth, below the view.
+fn x_and_new_in_a_scroll(cx: &mut Cx, _: &()) -> Element {
+    let hidden = cx.use_state(|| false);
+    X_HIDDEN.with(|h| h.set(Some(hidden)));
+    let mut lines = Stack::new();
+    for i in 0..12u64 {
+        lines = lines.child(match i {
+            1 => item("x").hidden(hidden.get()),
+            8 if hidden.get() => item("new"),
+            _ => Element::from(Text::new(format!("line {i}"))).key(i),
+        });
+    }
+    Element::from(lines).scroll(i3tui_kernel::Scroll::Vertical)
+}
+
+#[test]
+fn a_scroll_to_focus_handed_to_a_new_row_goes_back_when_focus_does() {
+    let mut t = TestApp::new(component(x_and_new_in_a_scroll, ())).size(10, 4);
+    t.press(KeyCode::Tab);
+    let x = "root/x_and_new_in_a_scroll/Stack/Text#x";
+    assert_eq!(focused(&t), x);
+    let before = t.screen();
+    // Focus goes to the new row, mounted as x hid, and it's scrolled to.
+    hide_x(true);
+    t.frame();
+    assert_eq!(focused(&t), "root/x_and_new_in_a_scroll/Stack/Text#new");
+    assert!(
+        t.screen().lines().any(|line| line == "new"),
+        "{}",
+        t.screen()
+    );
+    // Focus goes back to x, and the scroll goes back where it was.
+    hide_x(false);
+    t.frame();
+    assert_eq!(focused(&t), x);
+    assert_eq!(t.screen(), before);
+}
