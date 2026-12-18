@@ -1,0 +1,9 @@
+/target
+/docs/_build
+/.venv
+
+# Local notes and plans
+plans/
+.claude/plans/
+PLAN.md
+*.plan.md

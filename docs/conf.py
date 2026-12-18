@@ -1,7 +1,7 @@
 """Sphinx configuration for i3tui's docs: Markdown (MyST) pages in the
 pydata theme, which is Bootstrap 5 underneath, laid out the way
 getbootstrap.com's docs are. Built by `make docs`, published to GitHub
-Pages from main by .github/workflows/pages.yml."""
+Pages on release tags by .github/workflows/pages.yml."""
 
 project = "i3tui"
 author = "Rangertaha"
