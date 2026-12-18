@@ -606,7 +606,9 @@ impl<A: App> Manager<A> {
                 break;
             };
             self.tree.set_focus(pane);
-            self.run(&Command::Kill);
+            // Not through `run`: these kills are not the person's, so they
+            // are not counted as kills nor stepped in the tour.
+            let _ = self.as_group(Self::kill);
         }
         // What went, read from the tree and the pool, not from the kills'
         // entries, which the undo depth may have cut short: each place
@@ -648,8 +650,8 @@ impl<A: App> Manager<A> {
             .into_iter()
             .find(|pane| self.pane_component(*pane) == Some(crate::METRICS));
         if let Some(pane) = open {
-            self.tree.set_focus(pane);
-            self.kill();
+            // Closed where it is: the focus and the workspace showing stay.
+            self.kill_of(pane);
             self.metrics.set_on(false);
             self.message = Some("metrics: off".to_owned());
             return;

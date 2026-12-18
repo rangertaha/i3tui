@@ -1483,3 +1483,73 @@ fn a_setting_kept_in_the_config_file_wins_over_an_os_block_on_the_next_start() {
     assert!(next.issues().is_empty(), "{:?}", next.issues());
     assert!(!next.hints, "the setting kept is the one in use");
 }
+
+/// `close workspace` is counted as itself: the kills it runs to close
+/// each pane are not the person's.
+#[test]
+fn closing_a_workspace_counts_no_kills() {
+    let mut m = manager();
+    for _ in 0..3 {
+        assert!(m.command("open").is_ok());
+    }
+    assert!(m.command("close workspace").is_ok());
+    assert!(m.tree().panes().is_empty(), "every pane closed");
+    let report = m.usage_report();
+    let commands = report["commands"].as_array().cloned().unwrap_or_default();
+    let names: Vec<&str> = commands
+        .iter()
+        .filter_map(|command| command["name"].as_str())
+        .collect();
+    assert!(!names.contains(&"kill"), "{names:?}");
+    assert!(names.contains(&"close workspace"), "{names:?}");
+}
+
+/// `metrics` again closes the metrics pane where it is: the person stays
+/// on the workspace they are on.
+#[test]
+fn closing_metrics_from_another_workspace_stays_there() {
+    let mut m = manager();
+    assert!(m.command("open").is_ok());
+    assert!(m.command("metrics").is_ok());
+    assert!(m.command("workspace 2").is_ok());
+    assert!(m.command("metrics").is_ok());
+    assert_eq!(m.tree().current(), 2);
+    assert!(
+        m.tree()
+            .panes()
+            .iter()
+            .all(|pane| m.pane_component(*pane) != Some(i3tui_tiles::METRICS)),
+        "closed"
+    );
+}
+
+/// A floating pane in the ranking is still shown: the walk keeps its
+/// ranking and steps on, never back to where it began.
+#[test]
+fn rank_walks_on_past_a_floating_pane() {
+    let mut m = manager();
+    let ok = |m: &mut i3tui_tiles::Manager, line: &str| {
+        m.command(line)
+            .unwrap_or_else(|err| panic!("{line}: {err}"));
+    };
+    for line in [
+        "open",
+        "open",
+        "open",
+        "floating toggle",
+        "focus mode_toggle",
+    ] {
+        ok(&mut m, line);
+    }
+    let Some(one) = m.tree().panes().into_iter().find(|id| id.get() == 1) else {
+        panic!("pane 1 is open");
+    };
+    assert!(m.focus_pane(one));
+    let mut seen = vec![focused(&m).get()];
+    ok(&mut m, "rank less");
+    seen.push(focused(&m).get());
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    ok(&mut m, "rank less");
+    seen.push(focused(&m).get());
+    assert_eq!(seen, [1, 2, 3]);
+}
