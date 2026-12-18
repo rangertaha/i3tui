@@ -2,7 +2,7 @@
 //! gutter of line numbers, a search.
 //!
 //! [`TextArea`] is the model: its lines, the cursor (a line and a
-//! character in it), a register of lines yanked or deleted, an undo
+//! character in it), a register of what was yanked or deleted, an undo
 //! history, and the search. Its edits are calls, as vim names them
 //! ([`TextArea::motion`], [`TextArea::insert`], [`TextArea::delete_line`]
 //! …), so it is tested without keys. [`TextAreaView`] draws it, long
@@ -90,6 +90,9 @@ pub struct TextArea {
     /// character.
     inserting: bool,
     register: Vec<String>,
+    /// Whether the register holds whole lines (`dd`, `yy`), else text
+    /// from inside one (`x`, `D`).
+    linewise: bool,
     undo: Vec<(Vec<Vec<char>>, usize, usize)>,
     search: Option<String>,
 }
@@ -107,6 +110,7 @@ impl TextArea {
             col: 0,
             inserting: false,
             register: Vec::new(),
+            linewise: false,
             undo: Vec::new(),
             search: None,
         }
@@ -387,6 +391,7 @@ impl TextArea {
         let end = (self.col + times.max(1)).min(self.line().len());
         let gone: String = self.lines[self.row].drain(self.col..end).collect();
         self.register = vec![gone];
+        self.linewise = false;
         self.clamp();
     }
 
@@ -395,6 +400,7 @@ impl TextArea {
         self.keep();
         let gone: String = self.lines[self.row].drain(self.col..).collect();
         self.register = vec![gone];
+        self.linewise = false;
         self.clamp();
     }
 
@@ -407,6 +413,7 @@ impl TextArea {
             .drain(self.row..end)
             .map(|line| line.into_iter().collect())
             .collect();
+        self.linewise = true;
         if self.lines.is_empty() {
             self.lines.push(Vec::new());
         }
@@ -421,11 +428,30 @@ impl TextArea {
             .iter()
             .map(|line| line.iter().collect())
             .collect();
+        self.linewise = true;
     }
 
-    /// `p` / `P`: the register's lines put below (or above) the cursor's.
+    /// `p` / `P`: the register's lines put below (or above) the cursor's;
+    /// text from inside a line put after (or before) the cursor.
     pub fn put(&mut self, below: bool) {
         if self.register.is_empty() {
+            return;
+        }
+        if !self.linewise {
+            let chars: Vec<char> = self.register.concat().chars().collect();
+            if chars.is_empty() {
+                return;
+            }
+            self.keep();
+            let at = if below && !self.line().is_empty() {
+                (self.col + 1).min(self.line().len())
+            } else {
+                self.col
+            };
+            let count = chars.len();
+            self.lines[self.row].splice(at..at, chars);
+            // On the last character put, as vim leaves it.
+            self.col = at + count - 1;
             return;
         }
         self.keep();
@@ -807,8 +833,8 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
                 Bind::act("D", "delete-end", "delete to the line's end"),
                 Bind::act("dd", "delete-line", "delete the line"),
                 Bind::act("yy", "yank-line", "yank the line"),
-                Bind::act("p", "put-below", "put the yanked lines below"),
-                Bind::act("P", "put-above", "put the yanked lines above"),
+                Bind::act("p", "put-below", "put what was yanked after"),
+                Bind::act("P", "put-above", "put what was yanked before"),
                 Bind::act("u", "undo", "undo the last edit"),
             ],
             Self::edited,
@@ -1182,5 +1208,15 @@ mod tests {
             (4, 0),
             "the cursor sits on the last character"
         );
+    }
+
+    /// `x` then `p` in vim puts the deleted character after the cursor; here
+    /// the register is always lines, so it opens a new line.
+    #[test]
+    fn hunt_textarea_x_then_p_puts_the_character_back_in_the_line() {
+        let mut text = TextArea::new("ab");
+        text.delete_char(1);
+        text.put(true);
+        assert_eq!(text.text(), "ba");
     }
 }
