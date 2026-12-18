@@ -164,20 +164,72 @@ fn an_os_block_s_keys_stay_as_they_were_after_more_lines() {
 }
 
 #[test]
-fn a_key_an_earlier_os_block_bound_stays_past_a_later_set_mod() {
-    let after = |first: &str| {
-        let Ok(mut config) = Config::parse(first) else {
-            panic!("{first} reads");
+fn os_blocks_read_as_their_lines_written_plainly_in_their_place() {
+    // Each case: texts read one after another, with os blocks, then the
+    // same lines written plainly where the blocks are (this is nix).
+    let block = |lines: &str| format!("os nix {{\n{lines}}}\n");
+    let cases: Vec<(Vec<String>, Vec<String>, &str)> = vec![
+        (
+            vec![
+                format!("bindsym $mod+x nop\n{}", block("    bindsym $mod+h kill\n")),
+                block("    set $mod Ctrl+a\n"),
+            ],
+            vec![
+                "bindsym $mod+x nop\nbindsym $mod+h kill\n".to_owned(),
+                "set $mod Ctrl+a\n".to_owned(),
+            ],
+            "$mod+h",
+        ),
+        (
+            vec![format!(
+                "bindsym Ctrl+KP_Add kill\n{}{}",
+                block("    bindsym Ctrl+plus fullscreen toggle\n"),
+                block("    bindsym Ctrl+KP_Add split h\n"),
+            )],
+            vec![
+                "bindsym Ctrl+KP_Add kill\nbindsym Ctrl+plus fullscreen toggle\nbindsym Ctrl+KP_Add split h\n"
+                    .to_owned(),
+            ],
+            "Ctrl+plus",
+        ),
+        (
+            vec![
+                format!("{}bindsym Ctrl+KP_Add kill\n", block("    bindsym F12 nop\n")),
+                format!(
+                    "bindsym Ctrl+plus fullscreen toggle\n{}",
+                    block("    bindsym Ctrl+KP_Add split h\n")
+                ),
+            ],
+            vec![
+                "bindsym F12 nop\nbindsym Ctrl+KP_Add kill\n".to_owned(),
+                "bindsym Ctrl+plus fullscreen toggle\nbindsym Ctrl+KP_Add split h\n".to_owned(),
+            ],
+            "Ctrl+plus",
+        ),
+        (
+            vec![
+                format!("{}bindsym $mod+h kill\n", block("    bindsym F12 nop\n")),
+                block("    set $mod Ctrl+a\n"),
+            ],
+            vec![
+                "bindsym F12 nop\nbindsym $mod+h kill\n".to_owned(),
+                "set $mod Ctrl+a\n".to_owned(),
+            ],
+            "$mod+h",
+        ),
+    ];
+    let read = |texts: &[String], keys: &str| {
+        let Ok(mut config) = Config::parse(&texts[0]) else {
+            panic!("{} reads", texts[0]);
         };
-        assert!(config.extend("os nix {\n    set $mod Ctrl+a\n}\n").is_ok());
+        for text in &texts[1..] {
+            assert!(config.extend(text).is_ok(), "{text}");
+        }
         config
-            .binding(DEFAULT_MODE, &chord("$mod+h"))
+            .binding(DEFAULT_MODE, &chord(keys))
             .map(ToString::to_string)
     };
-    for first in [
-        "os nix {\n    bindsym $mod+h kill\n}\n",
-        "bindsym $mod+x nop\nos nix {\n    bindsym $mod+h kill\n}\n",
-    ] {
-        assert_eq!(after(first).as_deref(), Some("kill"), "{first}");
+    for (blocks, plain, keys) in &cases {
+        assert_eq!(read(blocks, keys), read(plain, keys), "{blocks:?}");
     }
 }

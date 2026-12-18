@@ -1480,6 +1480,9 @@ pub struct OsBlock {
     /// The keys the text it is in bound, as [`Reading`] keeps them: what
     /// it is read over again with, whatever text is read after it.
     written: Vec<(String, Chord)>,
+    /// The first block of the text it is in, by place: blocks of one text
+    /// read on from each other, as its lines did.
+    text: usize,
     /// The keys that text's keypad lines bound.
     keypad: Vec<(String, Chord)>,
 }
@@ -1980,10 +1983,9 @@ impl Config {
         for block in self.os_blocks.iter_mut().skip(fresh) {
             block.written.clone_from(&kept.written);
             block.keypad.clone_from(&kept.keypad);
+            block.text = fresh;
         }
         let mut applied = self.clone();
-        // Each block brings its own text's keys as it is read.
-        applied.reading = Reading::default();
         // A block's lines are read without the host's words: its own are
         // kept apart ([`OsBlock::host`]).
         let host_words = std::mem::take(&mut applied.host_words);
@@ -1991,23 +1993,20 @@ impl Config {
         let mut ignored = self.ignored.clone();
         let mut skipped = self.skipped.clone();
         let mut doubled = self.doubled.clone();
+        let mut last_text = None;
         for (at, block) in self.os_blocks.iter().enumerate() {
             if block.os != self.os {
                 continue;
             }
             let named = |why: &str| format!("os {}: {why}", block.os.name());
-            // A block reads with the keys its own text bound and those the
-            // blocks read before it bound, as the lines came: never the
-            // keys of a text read after it.
-            for key in &block.written {
-                if !applied.reading.written.contains(key) {
-                    applied.reading.written.push(key.clone());
-                }
-            }
-            for key in &block.keypad {
-                if !applied.reading.keypad.contains(key) {
-                    applied.reading.keypad.push(key.clone());
-                }
+            // A block reads as if written where it is in its text: with
+            // the keys its text bound, and on from the blocks before it
+            // there. Plain lines keep only the keys their own text bound,
+            // so a block of another text starts from that text's alone.
+            if last_text != Some(block.text) {
+                applied.reading.written.clone_from(&block.written);
+                applied.reading.keypad.clone_from(&block.keypad);
+                last_text = Some(block.text);
             }
             applied = applied
                 .read(&block.text(), false, skip)
@@ -2282,6 +2281,7 @@ impl Config {
                     host: Vec::new(),
                     written: Vec::new(),
                     keypad: Vec::new(),
+                    text: 0,
                 },
                 0,
                 vars.clone(),
