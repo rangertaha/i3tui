@@ -249,6 +249,8 @@ fn chip_name<A: App>(manager: &Manager<A>, n: u16, name: &str) -> String {
         .workspace_progress(n)
         .map_or_else(String::new, |progress| format!("·{}", progress.text()));
     let dot = format!("{dot}{errors}{matches}{notices}{progress}");
+    // Measured as drawn: a control character in a name takes no cell.
+    let name = crate::text::printable(name);
     if name.is_empty() {
         format!(" {n}{dot} ")
     } else {

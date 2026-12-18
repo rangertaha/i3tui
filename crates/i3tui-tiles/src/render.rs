@@ -1572,6 +1572,8 @@ impl<A: App> Manager<A> {
                     .map(|pane| self.pane_caption(*pane))
                     .unwrap_or_default(),
             };
+            // Measured as drawn: a control character takes no cell.
+            let name = crate::text::printable(&name);
             // A tab locked in its place: the lock's mark before its name.
             let locked = panes.len() == 1
                 && panes
