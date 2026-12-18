@@ -671,8 +671,10 @@ impl LogoutView<'_> {
             lines.len() + 1
         };
         let countdown_rows = if logout.deadline.is_some() { 2 } else { 0 };
-        let rows = 4 + u16::try_from(message).unwrap_or(0) + countdown_rows;
-        let inside = framed(area, rows + 2, "Log out", edge, theme, buf);
+        let rows = u16::try_from(message)
+            .unwrap_or(u16::MAX)
+            .saturating_add(4 + countdown_rows);
+        let inside = framed(area, rows.saturating_add(2), "Log out", edge, theme, buf);
         let mut y = inside.y + 1;
         let question = if logout.user.is_empty() {
             "Log out?".to_owned()
