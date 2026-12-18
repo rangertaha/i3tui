@@ -317,8 +317,10 @@ impl Scroller {
         };
         let added = new.prepended.saturating_sub(old.prepended);
         // End holds the end only for a list that follows: one that
-        // doesn't stays on the rows it shows as rows come.
-        if !new.follow && self.want == AT_END && (new.len != old.len || added > 0) {
+        // doesn't stays on the rows it shows as rows come. Not when it
+        // showed none, so a list that starts at the bottom still opens
+        // at its end once its first rows load.
+        if !new.follow && self.want == AT_END && old.len > 0 && (new.len != old.len || added > 0) {
             self.go(self.offset);
         }
         let bottom = self.at_bottom();

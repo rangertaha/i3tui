@@ -1869,3 +1869,24 @@ fn a_list_that_does_not_follow_stays_put_at_its_end_as_rows_come() {
     t.press(KeyCode::Char('a'));
     assert_eq!(t.screen(), shown);
 }
+
+fn loaded_later(cx: &mut Cx, _: &()) -> Element {
+    let len = cx.use_state(|| 0u64);
+    let list = VirtualList::new(len.get(), line).start_at(Edge::Bottom);
+    Element::from(Stack::new().child(Element::from(list).focusable(true))).on_key(move |key| {
+        if key.code == KeyCode::Char('a') {
+            len.update(|n| *n += 30);
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[test]
+fn a_bottom_list_empty_at_first_shows_its_end_once_rows_come() {
+    let mut t = TestApp::new(component(loaded_later, ())).size(10, 3);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('a'));
+    assert_eq!(last(&t), "row 29");
+}
