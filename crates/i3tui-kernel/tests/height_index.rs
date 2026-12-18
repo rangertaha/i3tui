@@ -49,3 +49,17 @@ proptest! {
         prop_assert_eq!(index.len(), heights.len() as u64 + n);
     }
 }
+
+#[test]
+fn truncate_drops_the_rows_past_the_end() {
+    let mut index = HeightIndex::new(10, 1);
+    index.set(2, 4);
+    index.set(8, 6);
+    index.truncate(5);
+    assert_eq!(index.len(), 5);
+    assert_eq!(index.total(), 8);
+    assert_eq!(index.get(8), 0);
+    index.push_back(5, 1);
+    assert_eq!(index.get(8), 1);
+    assert_eq!(index.total(), 13);
+}

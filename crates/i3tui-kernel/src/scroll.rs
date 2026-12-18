@@ -249,11 +249,11 @@ impl Scroller {
             return 0;
         };
         let added = new.prepended.saturating_sub(old.prepended);
-        let had = self.heights.len();
         let bottom = self.at_bottom();
         // At the very top the new rows show, as there's nowhere above to
-        // keep them.
-        let shift = if added > 0 && had + added <= new.len {
+        // keep them. A capped list drops as many off the bottom, so its
+        // length may not grow at all.
+        let shift = if added > 0 && added <= new.len {
             self.heights.push_front(added, new.estimate);
             if self.want != (0, 0) {
                 self.want.0 += added;
@@ -265,6 +265,11 @@ impl Scroller {
         let len = self.heights.len();
         if new.len >= len {
             self.heights.push_back(new.len - len, new.estimate);
+        } else if shift > 0 && new.len >= added {
+            // Rows went off the bottom to make room for the new ones.
+            self.heights.truncate(new.len);
+            self.stash
+                .retain(|(segment, _)| row_of(segment).is_some_and(|row| row < new.len));
         } else {
             self.heights = HeightIndex::new(new.len, new.estimate);
             // Rows that went from the data take their state with them.

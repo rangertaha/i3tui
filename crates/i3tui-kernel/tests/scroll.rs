@@ -1103,3 +1103,77 @@ fn a_row_with_an_effect_before_its_state_keeps_it() {
     // Mounted twice, so its effect ran twice.
     assert_eq!(EFFECTS_RUN.with(std::cell::Cell::get), 2);
 }
+
+/// A capped feed: 5 rows go on top and the 5 oldest drop off the bottom,
+/// so the length stays 100 while the prepended count grows.
+fn capped(cx: &mut Cx, _: &()) -> Element {
+    let added = cx.use_state(|| 0u64);
+    let shown = added.get();
+    let list = VirtualList::new(100, move |i| {
+        let id = i64::try_from(i).unwrap_or(0) - i64::try_from(shown).unwrap_or(0);
+        Text::new(format!("item {id}")).into()
+    })
+    .prepended(shown);
+    Element::from(Stack::new().child(Element::from(list).focusable(true))).on_key(move |key| {
+        if key.code == KeyCode::Char('p') {
+            added.update(|n| *n += 5);
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[test]
+fn prepending_to_a_capped_list_keeps_the_visible_row_still() {
+    let mut t = TestApp::new(component(capped, ()));
+    t.press(KeyCode::Tab);
+    for _ in 0..10 {
+        t.press(KeyCode::Down);
+    }
+    assert_eq!(first(&t), "item 10");
+    t.press(KeyCode::Char('p'));
+    assert_eq!(first(&t), "item 10");
+    assert_eq!(last(&t), "item 33");
+}
+
+/// Shows its item and the item it was mounted for, which match while
+/// the row stays on its item.
+fn feed_row(cx: &mut Cx, id: &i64) -> Element {
+    let mounted_for = cx.use_state(|| *id);
+    Text::new(format!("item {id} {}", mounted_for.get())).into()
+}
+
+fn capped_stateful(cx: &mut Cx, _: &()) -> Element {
+    let added = cx.use_state(|| 0u64);
+    let shown = added.get();
+    let list = VirtualList::new(100, move |i| {
+        let id = i64::try_from(i).unwrap_or(0) - i64::try_from(shown).unwrap_or(0);
+        component(feed_row, id)
+    })
+    .prepended(shown);
+    Element::from(Stack::new().child(Element::from(list).focusable(true))).on_key(move |key| {
+        if key.code == KeyCode::Char('p') {
+            added.update(|n| *n += 5);
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[test]
+fn prepending_to_a_capped_list_keeps_mounted_rows_on_their_items() {
+    let mut t = TestApp::new(component(capped_stateful, ()));
+    t.press(KeyCode::Tab);
+    for _ in 0..10 {
+        t.press(KeyCode::Down);
+    }
+    t.press(KeyCode::Char('p'));
+    t.press(KeyCode::Char('p'));
+    for line in t.screen().lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(words.get(1), words.get(2), "{line}");
+    }
+    assert_eq!(first(&t), "item 10 10");
+}

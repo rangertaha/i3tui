@@ -158,6 +158,27 @@ impl HeightIndex {
         }
     }
 
+    /// Drops the rows from `len` on. Each dropped row not at the estimate
+    /// costs O(log n).
+    pub fn truncate(&mut self, len: u64) {
+        if len >= self.len {
+            return;
+        }
+        let end = self.base + len;
+        let mut cut: Vec<(u64, u16)> = self
+            .heights
+            .iter()
+            .filter(|(place, _)| **place >= end)
+            .map(|(place, height)| (*place, *height))
+            .collect();
+        cut.sort_unstable();
+        for (place, height) in cut {
+            self.heights.remove(&place);
+            self.add(place, i64::from(self.estimate) - i64::from(height));
+        }
+        self.len = len;
+    }
+
     /// The sum of the first `place` places' heights, the estimate for
     /// each place nothing was stored at.
     fn prefix(&self, mut place: u64) -> u64 {
