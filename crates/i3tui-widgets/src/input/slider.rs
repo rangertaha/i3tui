@@ -55,6 +55,10 @@ impl SliderInput {
     /// Set to `at`, held to the range and put on the nearest step; at
     /// or past an end, that end, on a step or not.
     pub fn set(&mut self, at: f64) {
+        // NaN gets through a clamp, and an infinity has no step to sit on.
+        if !at.is_finite() {
+            return;
+        }
         if at >= self.max {
             self.at = self.max;
             return;
