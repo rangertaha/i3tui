@@ -8,7 +8,6 @@ At 100 columns (md), the conversation list on the left:
 
 ```text
  chat  ● online                                                           3 unread   ? help         
-────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ Chats ──────────────────┐┌─ # kernel ───────────────────────────────────────────────────────────┐
 │ ▶ # kernel          3    ││ sam      11:02  hooks land today?                                    │
 │   # docs                 ││ you      11:03  yes, use_effect is in review                         │
@@ -23,17 +22,16 @@ At 100 columns (md), the conversation list on the left:
 │                          ││                                                                      │
 │                          ││                                                                      │
 │                          │└──────────────────────────────────────────────────────────────────────┘
-│                          │┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│                          │┃ message #kernel                              Enter send  ⇧Enter line ┃
-│   + new chat             │┃                                                                      ┃
-└──────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                          │┌──────────────────────────────────────────────────────────────────────┐
+│                          ││ message #kernel                              Enter send  ⇧Enter line │
+│   + new chat             ││                                                                      │
+└──────────────────────────┘└──────────────────────────────────────────────────────────────────────┘
 ```
 
 At 60 columns (sm), the list moves into an Offcanvas. `≡` or `Ctrl+b` opens it:
 
 ```text
  ≡  # kernel            ● online          ? help            
-────────────────────────────────────────────────────────────
 ┌──────────────────────────────────────────────────────────┐
 │ sam   hooks land today?                                  │
 │ you   yes, use_effect is in review                       │
@@ -47,31 +45,30 @@ At 60 columns (sm), the list moves into an Offcanvas. `≡` or `Ctrl+b` opens it
 │                                                          │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ message #kernel                       Enter send         ┃
-┃                                                          ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────┐
+│ message #kernel                       Enter send         │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
 ```
 
 At 40 columns (xs), here with the Offcanvas open over the chat:
 
 ```text
  ≡  # kernel             ?              
-────────────────────────────────────────
-┏━ Chats ━━━━━━━━━━━━━━━━┓┌────────────┐
-┃ ▶ # kernel     3       ┃│ sam  hooks │
-┃   # docs               ┃│ you  yes, u│
-┃   @ sam        1       ┃│ alex does a│
-┃   @ alex               ┃│ you  yes, u│
-┃   # random             ┃│ sam  the sc│
-┃                        ┃│            │
-┃                        ┃│            │
-┃                        ┃│            │
-┃                        ┃│            │
-┃                        ┃│            │
-┃                        ┃│            │
-┃                        ┃│            │
-┗━━━━━━━━━━━━━━━━━━━━━━━━┛└────────────┘
+┌─ Chats ────────────────┐┌────────────┐
+│ ▶ # kernel     3       ││ sam  hooks │
+│   # docs               ││ you  yes, u│
+│   @ sam        1       ││ alex does a│
+│   @ alex               ││ you  yes, u│
+│   # random             ││ sam  the sc│
+│                        ││            │
+│                        ││            │
+│                        ││            │
+│                        ││            │
+│                        ││            │
+│                        ││            │
+│                        ││            │
+└────────────────────────┘└────────────┘
 ┌──────────────────────────────────────┐
 │ message…                 ⏎           │
 └──────────────────────────────────────┘
@@ -157,7 +154,7 @@ fn room(cx: &mut Cx, (client, id): &(Client, RoomId)) -> Element {
 | `Shift+Enter` | new line |
 | `Ctrl+b` | open or close the chat list below md |
 | `Ctrl+k` | jump to a chat by name |
-| `Alt+↑`, `Alt+↓` | previous, next chat |
+| `$mod+Up`, `$mod+Down` | previous, next chat |
 | `PageUp`, `PageDown` | scroll messages |
 | `Esc` | back to the message box |
 

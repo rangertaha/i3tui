@@ -44,6 +44,7 @@ Ladder::new("AAPL")
 - **The header**: a shaded band with the column names.
 - **The bar**: a shaded band along the bottom with the symbol, the quantity a click sends, the last price, the spread, whether the ladder is following the last trade (`following`) or not (`FREE`), and the keys at `Md` and up.
 - **Total**: at `Lg`, a column of running totals beside each side, counted from the inside market outwards.
+- **No border**: with `.border(Border::None)` the ladder's name goes to its parent's top line or its bar, and focus shows by the glowing row at the cursor, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 `ARMED` shows on the border in the danger colour while orders can go out.
 
@@ -154,7 +155,7 @@ It takes no variant. Bids and asks use the table's `Buy` and `Sell` tones and yo
 | `.tick(t)` | `Decimal` | the source's | the price step |
 | `.qty(n)` | `u64` | `100` | what a click or a key sends |
 | `.lot(n)` | `u64` | `1` | the step for `+` and `-` |
-| `.follow(f)` | `Follow` | `Last` | keep the last trade in the middle, or `Never` |
+| `.recentre(r)` | `Recentre` | `Last` | keep the last trade in the middle, or `Never` |
 | `.bars(b)` | `Bars` | `Size` | bars sized by each level's size, or by the running total |
 | `.limits(l)` | `Limits` | none | the size and value that ask again, and a hard limit |
 | `.intent(name)` | `&str` | none | raise this FDC3 intent when an order is requested |
@@ -162,8 +163,9 @@ It takes no variant. Bids and asks use the table's `Buy` and `Sell` tones and yo
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the price on pick, on every select, or never |
 | `.context(f)` | `Fn(Price) -> Context` | `i3tui.price` | the context a price goes out as |
 | `.orders_to(w)` | `impl AsyncWrite` | none | requests as JSON lines |
+| `.events_to(w)` | `impl AsyncWrite` | none | what the person does, as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
-| `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events |
+| `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events through the control socket |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

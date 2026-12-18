@@ -8,24 +8,22 @@ At 100 columns (md), parent, current and child columns:
 
 ```text
  ~ › Projects › i3tui › crates                                         412 GiB free   ? help        
-────────────────────────────────────────────────────────────────────────────────────────────────────
-┌────────────────────┐┌────────────────────────┐┏━ crates/ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│   Documents/       ││   imux/                │┃ ▶ i3tui-kernel/                                  ┃
-│ ▶ Projects/        ││ ▶ i3tui/               │┃   i3tui-layout/                                  ┃
-│   Downloads/       ││   exfil/               │┃   i3tui-theme/                                   ┃
-│   Music/           ││   urlinsane/           │┃   i3tui-widgets/                                 ┃
-│   Pictures/        ││                        │┃   i3tui-tiles/                                   ┃
-│   .config/         ││                        │┃   Cargo.toml          1.2 KB                     ┃
-│                    ││                        │┃   README.md           3.4 KB                     ┃
-│                    ││                        │┃                                                  ┃
-│                    ││                        │┃                                                  ┃
-│                    ││                        │┃                                                  ┃
-│                    ││                        │┃                                                  ┃
-│                    ││                        │┃                                                  ┃
-│                    ││                        │┃                                                  ┃
-│                    ││                        │┃                                                  ┃
-└────────────────────┘└────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-────────────────────────────────────────────────────────────────────────────────────────────────────
+┌────────────────────┐┌────────────────────────┐┌─ crates/ ────────────────────────────────────────┐
+│   Documents/       ││   imux/                ││ ▶ i3tui-kernel/                                  │
+│ ▶ Projects/        ││ ▶ i3tui/               ││   i3tui-layout/                                  │
+│   Downloads/       ││   exfil/               ││   i3tui-theme/                                   │
+│   Music/           ││   urlinsane/           ││   i3tui-widgets/                                 │
+│   Pictures/        ││                        ││   i3tui-tiles/                                   │
+│   .config/         ││                        ││   Cargo.toml          1.2 KB                     │
+│                    ││                        ││   README.md           3.4 KB                     │
+│                    ││                        ││                                                  │
+│                    ││                        ││                                                  │
+│                    ││                        ││                                                  │
+│                    ││                        ││                                                  │
+│                    ││                        ││                                                  │
+│                    ││                        ││                                                  │
+│                    ││                        ││                                                  │
+└────────────────────┘└────────────────────────┘└──────────────────────────────────────────────────┘
  drwxr-xr-x  ranger  7 items   2026-12-17 11:02         y copy  d delete  r rename  / find          
 ```
 
@@ -33,21 +31,19 @@ At 60 columns (sm), the parent column is hidden:
 
 ```text
  … › i3tui › crates                     ? help              
-────────────────────────────────────────────────────────────
-┌──────────────────────┐┏━ crates/ ━━━━━━━━━━━━━━━━━━━━━━━━┓
-│   imux/              │┃ ▶ i3tui-kernel/                  ┃
-│ ▶ i3tui/             │┃   i3tui-layout/                  ┃
-│   exfil/             │┃   i3tui-theme/                   ┃
-│   urlinsane/         │┃   i3tui-widgets/                 ┃
-│                      │┃   Cargo.toml  1.2 KB             ┃
-│                      │┃                                  ┃
-│                      │┃                                  ┃
-│                      │┃                                  ┃
-│                      │┃                                  ┃
-│                      │┃                                  ┃
-│                      │┃                                  ┃
-└──────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-────────────────────────────────────────────────────────────
+┌──────────────────────┐┌─ crates/ ────────────────────────┐
+│   imux/              ││ ▶ i3tui-kernel/                  │
+│ ▶ i3tui/             ││   i3tui-layout/                  │
+│   exfil/             ││   i3tui-theme/                   │
+│   urlinsane/         ││   i3tui-widgets/                 │
+│                      ││   Cargo.toml  1.2 KB             │
+│                      ││                                  │
+│                      ││                                  │
+│                      ││                                  │
+│                      ││                                  │
+│                      ││                                  │
+│                      ││                                  │
+└──────────────────────┘└──────────────────────────────────┘
  7 items          y copy  d delete  p preview               
 ```
 
@@ -55,21 +51,19 @@ At 40 columns (xs), one column, with `‹ back` to go up. Here a Modal confirms 
 
 ```text
  crates/                   ‹ back  ?    
-────────────────────────────────────────
 ┌──────────────────────────────────────┐
 │   i3tui-kernel/                      │
 │   i3tui-layout/                      │
-│  ┏━ Delete? ━━━━━━━━━━━━━━━━━━━━━━┓  │
-│ ▶┃ Delete Cargo.toml?             ┃  │
-│  ┃ It goes to the trash.          ┃  │
-│  ┃                                ┃  │
-│  ┃   [ Cancel ]  [ Delete ]       ┃  │
-│  ┃                                ┃  │
-│  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  │
+│  ┌─ Delete? ──────────────────────┐  │
+│ ▶│ Delete Cargo.toml?             │  │
+│  │ It goes to the trash.          │  │
+│  │                                │  │
+│  │     Cancel      Delete         │  │
+│  │                                │  │
+│  └────────────────────────────────┘  │
 │                                      │
 └──────────────────────────────────────┘
-────────────────────────────────────────
- ▸ Trashed README.md.bak        [undo]  
+ ▸ Trashed README.md.bak         undo   
 ```
 
 At lg and up a preview pane opens on the right (highlighted text). At xl it shows file details under the preview.

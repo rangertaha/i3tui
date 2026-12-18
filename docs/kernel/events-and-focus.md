@@ -98,13 +98,15 @@ rows.iter().map(|r| component(row, RowProps { id: r.id, on_open: on_open.clone()
 
 A `$mod` key is never typed into anything. It's matched against `$mod` bindings innermost first: the focused component's own, then its parents', then the app's, then the tiling module's. The first match wins, so a terminal or an editor can't take it ([The `$mod` key](../customize/keys.md#the-mod-key)).
 
-Any other key goes to the innermost component first:
+In the chrome's default INPUT mode, any other key goes to the innermost component first:
 
 1. The focused component. In a form that's a Select's open list, then the field, then the Form, then a Stepper, then the Modal they're in.
 2. If it returns `Handled::No`, its parent, and up to the root.
 3. If nothing handled it, the keymaps modules registered (tiling, chrome).
 
-In a Form, `Return` moves to the next field and submits on the last. So an Input's `on_submit` fires only when it's not in a Form. `Tab` and `Shift+Tab` move between fields, and the arrows belong to the field. `Esc` closes the innermost open thing.
+In the chrome's [COMMAND mode](../customize/keys.md#command-mode) the chrome's keymap goes first for its bare keys (`h j k l`, `v`, `b`, `w`, `s`, `e`, `f`, the digits, and `Space` the leader), before the focused component. Any other key goes down the same list.
+
+In a Form, `Enter` moves to the next field and submits on the last. So an Input's `on_submit` fires only when it's not in a Form. `Tab` and `Shift+Tab` move between fields, and the arrows belong to the field. `Esc` closes the innermost open thing.
 
 Mouse events go to the container under the pointer, then bubble the same way.
 

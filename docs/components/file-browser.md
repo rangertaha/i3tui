@@ -919,7 +919,7 @@ Folder lays its tiles two wide, running down.
 | `Shift+g`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
 | `PageDown`, `PageUp` | a page down, up |
-| `l`, `Return` | into it; a file, opened |
+| `l`, `Enter` | into it; a file, opened |
 | `h` | up a level |
 | `r` | read it again |
 | `z h` | hidden files shown, or not |

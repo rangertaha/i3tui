@@ -34,6 +34,7 @@ TagInput::new(labels.get())
 - **Chips**: one colour each, a block of Tron cyan with dark text and the tag's name. The chip you're on, when you've stepped onto one, is white with an `x` after its name.
 - **Completion**: a Tron panel under the field with what matches what you typed. Matched letters are bold orange, the row you're on glows, and the count at the right is how often it's used.
 - **The help line**: how many you have and how many you can, `3 of 5`, and the keys that matter. It's muted.
+- **No border**: with `.border(Border::None)` the field's name goes to its parent's top line or its bar, and focus shows by the glow on the chip you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## Adding
 
@@ -124,7 +125,7 @@ The list can be a fixed set, or a source that answers as you type, `.complete_fr
 | `.placeholder(s)` | `impl Into<String>` | none | shown while there are no chips and no text |
 | `.on_change(f)` | `Fn(Vec<String>)` | none | after any add or remove |
 | `.expose(name)` | `&str` | none | lets programs outside the app read and set the tags through the control socket |
-| `.draggable(b)` | `bool` | `false` | can be moved when it floats |
+| `.draggable(b)` | `bool` | `false` | not its own; in a Modal or another floating container, it's the floating container around it that moves |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

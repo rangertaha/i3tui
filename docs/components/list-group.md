@@ -244,7 +244,7 @@ Tall and narrow, with a Toast over the bottom of the list. The toast floats, so 
 | `Shift+g`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
 | `PageDown`, `PageUp` | a page down, up |
-| `Return` | activate the row |
+| `Enter` | activate the row |
 | `Space` | choose it, when multi |
 | `/` | find a row by its text |
 | `:` | the command line, this component's commands first |
@@ -254,7 +254,7 @@ Tall and narrow, with a Toast over the bottom of the list. The toast floats, so 
 | callback | gets | when |
 |---|---|---|
 | `on_select` | `usize` | the selection moved |
-| `on_activate` | `usize` | `Return` or a double click |
+| `on_activate` | `usize` | `Enter` or a double click |
 
 ## Accessibility
 

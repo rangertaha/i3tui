@@ -43,8 +43,9 @@ Calendar::month()
 - **The bar**: a shaded band across the top with `<<` and `>>` for the month before and after, the month, and the view's name in a chip, `MONTH`, `WEEK` or `AGENDA`.
 - **The weekdays**: a second shaded band with `Sun` to `Sat`, in muted bold.
 - **Days**: a number each. The days of other months are muted. Today is an orange block, and the selected day is a white block, with nothing drawn around either. When today is the selected day, the bottom bar also says `TODAY`.
-- **Events**: under each day, a letter for the kind on a block of the kind's colour, then the title. A day with more events than fit shows the first and `+2 more`.
+- **Events**: under each day, a letter for the kind on a block of the kind's colour, then the title. A day with more events than fit shows the first and `+2 more`. The event you're on has the cyan selection glow.
 - **The bottom bar**: a shaded band with the selected day and how many events it has, then, from `Md`, what the letters mean and the keys.
+- **No border**: with `.border(Border::None)` the calendar's name goes to its parent's top line or its bar, and focus shows by the glow on the day or event you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## Kinds
 
@@ -55,14 +56,14 @@ An event's kind is its colour and its letter in the month, and its word in the w
 | `meeting` | `M` | `MEETING` | blue, `info` |
 | `deadline` | `D` | `DEADLINE` | red, `danger` |
 | `release` | `R` | `RELEASE` | green, `ok` |
-| `focus` | `F` | `FOCUS` | Tron cyan |
+| `focus` | `F` | `FOCUS` | purple, `#b48cff` |
 | anything else | `O` | `OTHER` | muted |
 
 You can add your own with `.kind(name, Kind::new(letter, word))`, and the bar's legend lists them. Orange is kept for today, so no kind uses it.
 
 ## Week
 
-A week is seven columns of hours. An event is a block in its kind's colour as tall as it lasts, with its letter and title at the top. The header of today's column is orange, and the picked event is white. The bar at the bottom says what it is in words.
+A week is seven columns of hours. An event is a block in its kind's colour as tall as it lasts, with its letter and title at the top. The header of today's column is orange, and the picked event has the cyan selection glow, a dark cyan block with a thin glowing edge and its title bold. The bar at the bottom says what it is in words.
 
 ![calendar week](../img/components/calendar-week.svg)
 
@@ -220,8 +221,8 @@ The views are `Month`, `Week` and `Agenda`, one at a time. `.variant(v)` doesn't
 | `.hours(a, b)` | `u8, u8` | `8, 18` | the hours the week shows |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel days go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the day on pick, on every select, or never |
-| `.context(f)` | `Fn(Date, &[Event]) -> Context` | `fdc3.timeRange` | the context a day goes out as |
-| `.draggable(b)` | `bool` | `false` | can be moved when it floats; moving is `$mod+Shift+hjkl` |
+| `.context(f)` | `Fn(TimeRange, &[Event]) -> Context` | `fdc3.timeRange` | the context a day, or a week in the week view, goes out as |
+| `.draggable(b)` | `bool` | `false` | not its own; in a Modal or another floating container, it's the floating container around it that moves |
 | `.expose(name)` | `&str` | none | lets programs outside the app read what's picked and add events through the control socket |
 
 Plus the [common options](../kernel/composition.md#common-options).

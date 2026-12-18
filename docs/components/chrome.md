@@ -2,6 +2,8 @@
 
 The parts around your containers that come with the tiling module: the status bar, the command line, the menu, the picker, help, the leader keys, settings and the map. Each is a container, so you can leave any of them out or put your own in its place.
 
+The pictures on this page show the chrome in [COMMAND mode](../customize/keys.md#command-mode), so their keys are bare letters.
+
 ## Example
 
 ![Chrome drawn in the i3tui theme](../img/components/chrome.svg)
@@ -37,7 +39,7 @@ App::builder()
 | Menu | click `MENU`, right-click, `$mod+Space s m` | every command in menus, each showing its key; `/` searches them |
 | Picker | `$mod+Space Space` | everything to go to, open or run, in tabs; typing finds across all of them |
 | Help | `?` | every key and command, read from the keymaps as they are, so it's never out of date |
-| Leader | `$mod+Space`, or `Space` in COMMAND mode | a which-key panel listing the keys that can follow; `›` marks a group, `BackSpace` goes back |
+| Leader | `$mod+Space`, or `Space` in COMMAND mode | a which-key panel listing the keys that can follow; `›` marks a group, `Backspace` goes back |
 | Settings | `$mod+Space s ,` | the focused container's settings, and the theme's colours with their contrast |
 | Map | `$mod+Space g` | every workspace's tree as one list, the node under the cursor previewed |
 
@@ -45,7 +47,7 @@ App::builder()
 
 The menu, picker, leader panel, help, settings, map and the command line's completions all float over the panes, so they're Tron panels: a dark fill with a thin glowing edge, and the row you're on lit. Nothing relies on colour alone. A group ends in `›`, a toggle says `on` or `off`.
 
-The menu is a bar of menus. The pictures here are in COMMAND mode, so their keys are bare letters. Each one opens a panel of groups (`›` opens a group) and commands, with their keys at the right. A toggle shows `on` or `off`. Type the underlined letter to pick one, or press `/` to search:
+The menu is a bar of menus. Each one opens a panel of groups (`›` opens a group) and commands, with their keys at the right. A toggle shows `on` or `off`. Type the underlined letter to pick one, or press `/` to search:
 
 ![chrome menu](../img/components/chrome-menu.svg)
 
@@ -172,7 +174,7 @@ The picker, the leader panel, help and the settings panel float, so you can drag
 
 Below `Sm` the status bar drops the clock, then folds the workspaces into `[4/6]`. The leader panel and the picker take the full width below `Md`. The command line always uses the last row.
 
-The leader panel lists its keys in columns: one at `Xs`, two at `Sm`, three at `Md` and four at `Lg`. At `Md` and wider it floats in the middle, 72 columns at `Md` and 100 at `Lg`, and shows `BackSpace` and `Esc` at the bottom.
+The leader panel lists its keys in columns: one at `Xs`, two at `Sm`, three at `Md` and four at `Lg`. At `Md` and wider it floats in the middle, 72 columns at `Md` and 100 at `Lg`, and shows `Backspace` and `Esc` at the bottom.
 
 `Xs`, 36 columns: the workspaces folded, no clock, one pane.
 
@@ -282,7 +284,7 @@ The leader panel at each size:
   test any_tre e  ERRORS ›            p  picker              ?  help                                
   test wheel_s l  LAYOUT ›            s  SETTINGS ›                                                 
   test tab_rea n  NAV ›               g  map                                                        
-  test result: BackSpace back  Esc close                                                            
+  test result: Backspace back  Esc close                                                            
 ```
 
 ![chrome leader lg](../img/components/chrome-leader-lg.svg)
@@ -295,7 +297,7 @@ The leader panel at each size:
        Running tests next key                                                                                                               
   test any_tree_keep e  ERRORS ›             n  NAV ›                s  SETTINGS ›           ?  help                                        
   test wheel_scrolls l  LAYOUT ›             p  picker               g  map                                                                 
-  test tab_reaches_a BackSpace back  Esc close                                                                                              
+  test tab_reaches_a Backspace back  Esc close                                                                                              
 ```
 
 The picker fills the width at `Xs`, with short tab names, and floats at `Md` with the keys at the bottom:

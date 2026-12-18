@@ -218,7 +218,7 @@ At `Xs` and tall, cards stack and each keeps its own title. Padding drops to zer
 
 | keys | does |
 |---|---|
-| `Return` | press it, when focusable |
+| `Enter` | press it, when focusable |
 | `Tab` | into its first focusable child |
 | `:` | the command line, this component's commands first |
 
@@ -226,7 +226,7 @@ At `Xs` and tall, cards stack and each keeps its own title. Padding drops to zer
 
 | callback | gets | when |
 |---|---|---|
-| `on_press` | nothing | `Return` or a click, when focusable |
+| `on_press` | nothing | `Enter` or a click, when focusable |
 
 ## Accessibility
 

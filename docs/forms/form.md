@@ -246,7 +246,7 @@ Beside a Table at `Lg`. Pick a row and its form opens in a Card next to it. The 
 |---|---|
 | `Tab` | the next field |
 | `Shift+Tab` | the field before |
-| `Return` | the next field; on the last one, submit; on a button, press it |
+| `Enter` | the next field; on the last one, submit; on a button, press it |
 | `Ctrl+s` | submit it |
 | `Esc` | cancel it |
 | `:` | the command line, this component's commands first |

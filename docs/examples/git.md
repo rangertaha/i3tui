@@ -8,16 +8,15 @@ At 100 columns (md), two columns of panes, the command line open at the bottom:
 
 ```text
  1 i3tui        2 imux                        main ↑2 ↓0   NORMAL   :w commit  :push  ? help        
-────────────────────────────────────────────────────────────────────────────────────────────────────
-┏━ Status ━━━━━━━━━━━━━━━━━━━┓┌─ Log ──────────────────────────────────────────────────────────────┐
-┃ M kernel/src/lib.rs        ┃│ ▶ a1b2c3d  Added the kernel's hooks            2h                  │
-┃ M docs/index.md            ┃│   9f8e7d6  Renamed the ctm crates to i3tui      1d                 │
-┃ ? docs/examples/           ┃│   5a4b3c2  Added the docs site                  1d                 │
-┃                            ┃│                                                                    │
-┃ staged 0  changed 2  new 1 ┃│                                                                    │
-┃                            ┃└────────────────────────────────────────────────────────────────────┘
-┃                            ┃┌─ Diff  kernel/src/lib.rs ──────────────────────────────────────────┐
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│ @@ -12,6 +12,9 @@ pub struct Kernel {                              │
+┌─ Status ───────────────────┐┌─ Log ──────────────────────────────────────────────────────────────┐
+│ M kernel/src/lib.rs        ││ ▶ a1b2c3d  Added the kernel's hooks            2h                  │
+│ M docs/index.md            ││   9f8e7d6  Renamed the ctm crates to i3tui      1d                 │
+│ ? docs/examples/           ││   5a4b3c2  Added the docs site                  1d                 │
+│                            ││                                                                    │
+│ staged 0  changed 2  new 1 ││                                                                    │
+│                            │└────────────────────────────────────────────────────────────────────┘
+│                            │┌─ Diff  kernel/src/lib.rs ──────────────────────────────────────────┐
+└────────────────────────────┘│ @@ -12,6 +12,9 @@ pub struct Kernel {                              │
 ┌─ Branches ─────────────────┐│    tree: Tree,                                                     │
 │ ▶ main                     ││ +  hooks: Slab<HookState>,                                         │
 │   kernel-hooks             ││ +  dirty: DirtySet,                                                │
@@ -26,7 +25,6 @@ At 100 columns (md), two columns of panes, the command line open at the bottom:
 │                            ││                                                                    │
 │                            ││                                                                    │
 └────────────────────────────┘└────────────────────────────────────────────────────────────────────┘
-────────────────────────────────────────────────────────────────────────────────────────────────────
  :commit -m "Added the kernel's hooks"█                                                             
 ```
 
@@ -34,18 +32,17 @@ At 60 columns (sm), the left column turns into tabs and the diff stacks under th
 
 ```text
  i3tui       main ↑2              NORMAL   ? help           
-────────────────────────────────────────────────────────────
  [Status]  Branches  Log  Diff                              
                                                             
-┏━ Status ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ M kernel/src/lib.rs                                      ┃
-┃ M docs/index.md                                          ┃
-┃ ? docs/examples/                                         ┃
-┃                                                          ┃
-┃ staged 0  changed 2  new 1                               ┃
-┃                                                          ┃
-┃                                                          ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌─ Status ─────────────────────────────────────────────────┐
+│ M kernel/src/lib.rs                                      │
+│ M docs/index.md                                          │
+│ ? docs/examples/                                         │
+│                                                          │
+│ staged 0  changed 2  new 1                               │
+│                                                          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
 ┌─ Diff  lib.rs ───────────────────────────────────────────┐
 │ +  hooks: Slab<HookState>,                               │
 │ +  dirty: DirtySet,                                      │
@@ -61,18 +58,17 @@ At 40 columns (xs), one pane at a time, as tabs:
 
 ```text
  i3tui       main ↑2         ?          
-────────────────────────────────────────
  [Status]  Branches  Log  Diff  ›       
-┏━ Status ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ M kernel/lib.rs                      ┃
-┃ M docs/index.md                      ┃
-┃ ? docs/examples/                     ┃
-┃                                      ┃
-┃ staged 0  changed 2                  ┃
-┃                                      ┃
-┃                                      ┃
-┃                                      ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌─ Status ─────────────────────────────┐
+│ M kernel/lib.rs                      │
+│ M docs/index.md                      │
+│ ? docs/examples/                     │
+│                                      │
+│ staged 0  changed 2                  │
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
  a stage  c commit  [ ] tabs            
 ```
 

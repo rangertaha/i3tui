@@ -42,6 +42,7 @@ Diff::files("src/render.rs.orig", "src/render.rs")
 - **The cursor** is a glowing row, like any list.
 - **The bar** at the bottom, shaded: the layout as a cyan chip, `UNIFIED` or `SPLIT`, which hunk you're on, the totals, and at the right the keys, from `Md` up.
 - **A file strip** at the left, when the diff has more than one file and there's room: a letter for what happened to each file (`M` changed, `A` added, `D` deleted, `R` renamed), its name and its `+n -n`.
+- **No border**: with `.border(Border::None)` the diff's name goes to its parent's top line or its bar, and focus shows by the glowing line you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## Where it comes from
 

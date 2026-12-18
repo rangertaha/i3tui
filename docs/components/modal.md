@@ -254,7 +254,7 @@ At `Xs`, an Alert in the body and an Input under it, the buttons stacked.
 | keys | does |
 |---|---|
 | `Tab`, `Shift+Tab` | the next, previous button |
-| `Return` | press the focused button |
+| `Enter` | press the focused button |
 | `Esc` | cancel (the first button's answer) |
 | `y`, `n` | yes, no, when the answers are yes and no |
 | `$mod+Shift+h`, `j`, `k`, `l` | move it a cell |

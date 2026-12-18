@@ -40,6 +40,7 @@ Stepper::new()
 - **The steps**: on a shaded band across the top. A finished step is the word `DONE` in green and its name. The current step is its number and name on a Tron cyan block. The rest are muted, with their number.
 - **The body**: the current step's fields. It's any component, usually a [Form](form.md)'s fields.
 - **The bar**: a shaded band along the bottom with `Back`, `Next` (`Create` on the last step), and where you are, `Step 2 of 3`. The keys show at `Md` and up.
+- **No border**: with `.border(Border::None)` the stepper's name goes to its parent's top line or its bar, and focus shows by the focused field's glow, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## The steps
 
@@ -148,7 +149,7 @@ A step can be `.optional(true)`, which adds the word `OPTIONAL` after its name a
 | `.on_done(f)` | `Fn(Values)` | none | called with every step's values when the last step's button is pressed |
 | `.finish(s)` | `impl Into<String>` | `Done` | the last step's button |
 | `.persist(name)` | `&str` | none | keep the draft and the step with the app's [persisted state](../kernel/persistence.md) |
-| `.draggable(b)` | `bool` | `false` | can be moved; on by default when it floats, like in a Modal |
+| `.draggable(b)` | `bool` | `false` | not its own; in a Modal or another floating container, it's the floating container around it that moves |
 | `.expose(name)` | `&str` | none | lets programs outside the app read the step and the values through the control socket |
 
 Plus the [common options](../kernel/composition.md#common-options).

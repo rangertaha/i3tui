@@ -43,6 +43,7 @@ OrderTicket::new("AAPL")
 - **The message line**: the estimated value against your limit, or the first thing wrong with the order.
 - **The buttons**: Reset, and the submit button, which says what it will do, `Buy 100 AAPL`. It follows the side: green for Buy, red for Sell, and shaded when it can't send.
 - **The bar**: a shaded band along the bottom with the keys.
+- **No border**: with `.border(Border::None)` the ticket's name goes to its parent's top line or its bar, and focus shows by the focused field's glow, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 `ARMED` shows on the border in the danger colour while the ticket can send. Fields are single rows on a shaded ground, so the whole ticket stays small.
 
@@ -210,9 +211,12 @@ It takes no variant. The submit button follows the side, Success for Buy and Dan
 | `.after(a)` | `After` | `Keep` | keep the values after a send, or clear them |
 | `.intent(name)` | `&str` | none | raise this FDC3 intent on submit |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel it follows |
+| `.broadcast(b)` | `Broadcast` | `OnPick` | send the symbol when you commit it, on every change, or never |
+| `.context(f)` | `Fn(&Symbol) -> Context` | `fdc3.instrument` | the context a symbol goes out as |
 | `.orders_to(w)` | `impl AsyncWrite` | none | submitted orders as JSON lines |
+| `.events_to(w)` | `impl AsyncWrite` | none | what the person does, as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
-| `.expose(name)` | `&str` | none | lets programs outside the app fill it and read its events |
+| `.expose(name)` | `&str` | none | lets programs outside the app fill it and read its events through the control socket |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

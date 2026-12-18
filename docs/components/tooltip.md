@@ -26,7 +26,7 @@ Row::new()
         Button::new("Delete")
             .variant(Variant::Danger)
             .on_press(ask)
-            .tooltip(Tooltip::new("Move 3 files to the trash").hint("Press u to undo it").key("Del")),
+            .tooltip(Tooltip::new("Move 3 files to the trash").hint("Press u to undo it").shortcut("Del")),
     )
 ```
 
@@ -35,6 +35,7 @@ Row::new()
 - **The panel**: a Tron panel, a dark fill with a thin glowing edge in Tron cyan and square corners, like the app's menus. A tooltip has no box lines and no buttons.
 - **The text**: the first line in text colour, the second muted. A tooltip can have a title above them, bold in the glow colour, and a key at the right in Tron cyan.
 - **The target**: the thing it's about. The panel sits next to it and never covers it, so you can still see and press what the tooltip describes.
+- **No border**: a tooltip's edge is its panel's glow, not a border. With `.border(Border::None)` a popover's title goes to its bar, and focus shows by the glowing row you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 A popover has the same panel with a title row, its content under it, and `Esc` at the right of the title. It holds anything: a form, a list, a Table, a Calendar.
 
@@ -130,7 +131,7 @@ A popover takes a variant for its edge, like a [Modal](modal.md): `Warning` and 
 | `Tooltip::new(text)` | `impl Into<String>` |  | the first line |
 | `.hint(s)` | `impl Into<String>` | none | a second, muted line |
 | `.title(s)` | `impl Into<String>` | none | a bold title above the text |
-| `.key(s)` | `&str` | none | a key at the right, like `Del` |
+| `.shortcut(s)` | `&str` | none | a key at the right, like `Del` |
 | `.placement(p)` | `Placement` | `Below` | the side to try first: `Below`, `Above`, `Left`, `Right` |
 | `.delay(d)` | `Duration` | `500 ms` | how long the pointer rests before it shows |
 | `.on_focus(b)` | `bool` | `true` | also show when the target gets the focus from the keyboard |

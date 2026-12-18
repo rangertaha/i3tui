@@ -8,24 +8,23 @@ At 100 columns (md), the form and a live preview side by side:
 
 ```text
  Setup                                    ‹ 1 Account  [2 Theme]  3 Keys  4 Done ›                  
-────────────────────────────────────────────────────────────────────────────────────────────────────
- ⚠ Accent must be a colour like #1f6f7d or a name like teal.                                        
-┏━ Theme ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─ Preview ────────────────────────────┐
-┃ Theme          ( ) bootstrap-light  (●) i3tui            ┃│ ┌─ Card ───────────────────────┐     │
-┃                ( ) tron  ( ) amber  ( ) mono             ┃│ │ primary  [ Button ]          │     │
-┃                                                          ┃│ │ ▸ Alert: saved               │     │
-┃ Accent         [ #1f6f7d          ]  ERROR not a colour  ┃│ │ Badge [3]  ████░░ 66%        │     │
-┃                                                          ┃│ └──────────────────────────────┘     │
-┃ Breakpoints    sm [ 60 ]  md [ 100 ]  lg [ 140 ]         ┃│                                      │
-┃                                                          ┃│ Shown at md (100 cols)               │
-┃ Font glyphs    [✓] box drawing   [ ] nerd font           ┃│                                      │
-┃                                                          ┃│                                      │
-┃                [ Back ]                  [ Next ]        ┃│                                      │
-┃                                                          ┃│                                      │
-┃                                                          ┃│                                      │
-┃                                                          ┃│                                      │
-┃                                                          ┃│                                      │
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────┘
+ WARNING Accent must be a colour like #1f6f7d or a name like teal.                                  
+┌─ Theme ──────────────────────────────────────────────────┐┌─ Preview ────────────────────────────┐
+│ Theme          ( ) bootstrap-light  (●) i3tui            ││ ┌─ Card ───────────────────────┐     │
+│                ( ) tron  ( ) amber  ( ) mono             ││ │ primary    Button            │     │
+│                                                          ││ │ ▸ Alert: saved               │     │
+│ Accent         [ #1f6f7d          ]  ERROR not a colour  ││ │ Badge [3]  ████░░ 66%        │     │
+│                                                          ││ └──────────────────────────────┘     │
+│ Breakpoints    sm [ 60 ]  md [ 100 ]  lg [ 140 ]         ││                                      │
+│                                                          ││ Shown at md (100 cols)               │
+│ Font glyphs    [x] box drawing   [ ] nerd font           ││                                      │
+│                                                          ││                                      │
+│                  Back                      Next          ││                                      │
+│                                                          ││                                      │
+│                                                          ││                                      │
+│                                                          ││                                      │
+│                                                          ││                                      │
+└──────────────────────────────────────────────────────────┘└──────────────────────────────────────┘
  Tab next field   Enter next step   Esc back                                  2 of 4                
 ```
 
@@ -33,21 +32,20 @@ At 60 columns (sm), the preview moves behind `p` and fields go two to a line:
 
 ```text
  Setup        ‹  [2 Theme]  ›                      2 of 4   
-────────────────────────────────────────────────────────────
- ⚠ Accent must be a colour like #1f6f7d.                    
-┏━ Theme ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Theme     (●) i3tui                                      ┃
-┃           ( ) bootstrap-light  ( ) more…                 ┃
-┃ Accent    [ #1f6f7d     ]  ERROR                         ┃
-┃ sm [ 60 ]  md [ 100 ]  lg [ 140 ]                        ┃
-┃ [✓] box drawing   [ ] nerd font                          ┃
-┃                                                          ┃
-┃ [ Back ]                            [ Next ]             ┃
-┃                                                          ┃
-┃                                                          ┃
-┃                                                          ┃
-┃                                                          ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ WARNING Accent must be a colour like #1f6f7d.              
+┌─ Theme ──────────────────────────────────────────────────┐
+│ Theme     (●) i3tui                                      │
+│           ( ) bootstrap-light  ( ) more…                 │
+│ Accent    [ #1f6f7d     ]  ERROR                         │
+│ sm [ 60 ]  md [ 100 ]  lg [ 140 ]                        │
+│ [x] box drawing   [ ] nerd font                          │
+│                                                          │
+│   Back                                Next               │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+└──────────────────────────────────────────────────────────┘
  p preview                                                  
 ```
 
@@ -55,22 +53,21 @@ At 40 columns (xs), one field to a line, breakpoints in a sub-page:
 
 ```text
  Setup    ‹ 2 of 4 ›                    
-────────────────────────────────────────
- ⚠ Accent must be a colour.             
-┏━ Theme ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Theme                                ┃
-┃ (●) i3tui                            ┃
-┃ ( ) bootstrap-light                  ┃
-┃ Accent                               ┃
-┃ [ #1f6f7d          ]  ERROR          ┃
-┃ Breakpoints  ›                       ┃
-┃ [✓] box drawing                      ┃
-┃                                      ┃
-┃ [ Back ]          [ Next ]           ┃
-┃                                      ┃
-┃                                      ┃
-┃                                      ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ WARNING Accent must be a colour.       
+┌─ Theme ──────────────────────────────┐
+│ Theme                                │
+│ (●) i3tui                            │
+│ ( ) bootstrap-light                  │
+│ Accent                               │
+│ [ #1f6f7d          ]  ERROR          │
+│ Breakpoints  ›                       │
+│ [x] box drawing                      │
+│                                      │
+│   Back              Next             │
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
 ```
 
 At lg and up the preview shows the same Card at sm, md and lg widths side by side. At xl the steps list sits on the left.

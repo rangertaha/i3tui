@@ -122,7 +122,7 @@ Every component takes these, so its own page doesn't list them again:
 | `.hidden(b)`, `.hidden_below(bp)` | `bool`, `Breakpoint` | `false`, none | hides it, always or below a breakpoint ([Visibility](../layout/visibility.md)) |
 | `.variant(v)` | `Variant` | per component | its colour, where it has variants |
 | `.border(b)` | `Border` | `Auto` | its lines; `Auto` drops them inside a bordered parent ([Borders on or off](../customize/look.md#borders-on-or-off)) |
-| `.draggable(b)` | `bool` | `false` | can be picked up and moved ([Dragging](containers.md#dragging)); on by default for Modal, Toast, Offcanvas, Popover, the Notification centre and Kanban cards |
+| `.draggable(b)` | `bool` | `false` | can be picked up and moved ([Dragging](containers.md#dragging)); on by default for everything that floats (Modal, Toast, Offcanvas, Popover, the Notification centre, the picker, the leader panel, help, settings and your own `Floating` containers) and Kanban cards |
 | `.on::<E>(f)` | `Fn(&E) -> Handled` | none | handles an event raised inside it ([Your own events](events-and-focus.md#your-own-events)) |
 
 ## Restyle without rewriting

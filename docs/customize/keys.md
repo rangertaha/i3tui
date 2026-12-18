@@ -86,7 +86,11 @@ bindsym $mod+r reload
 
 ## COMMAND mode
 
-With the tiling module, the chrome has a COMMAND mode. `$mod+;` enters it, and `Esc` or `i` leaves it. The mode chip says `COMMAND` while you're in it. In COMMAND mode the tiling keys work as bare letters, without `$mod`: `h j k l` focus, `v` splits, `Space` is the leader. Everywhere else they're `$mod` keys, so they never get in the way of what you type. See [Tiling](../layout/tiling.md#i3-commands).
+The chrome has two modes. INPUT is the default: every key goes to the focused component first, in the order [Where a key goes](../kernel/events-and-focus.md#where-a-key-goes) gives.
+
+With the tiling module, the chrome also has a COMMAND mode. `$mod+;` enters it, and `Esc` or `i` leaves it. The mode chip says `COMMAND` while you're in it. In COMMAND mode the chrome's keymap goes first for its bare keys, before the focused component: `h j k l` focus, `v` and `b` split, `w`, `s` and `e` change the layout, `f` goes full screen, the digits go to a workspace, and `Space` is the leader. In INPUT mode they're `$mod` keys, so they never get in the way of what you type. See [Tiling](../layout/tiling.md#i3-commands).
+
+A [Terminal](../components/terminal.md#modes) has modes of its own, `TERMINAL`, `COMMAND` and `VISUAL`. Its mode is on its border and is its own, apart from the chrome's mode on the bar.
 
 ## Moving things
 

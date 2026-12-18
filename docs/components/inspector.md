@@ -25,7 +25,7 @@ Inspector::new(serde_json::to_value(&response)?)
 
 Value types use theme roles: strings `ok`, numbers `info`, `null` `muted`. The value's own form (quotes, `{}`, `[]`) carries the type without colour.
 
-A long string, opened with `Return`, wraps under its key:
+A long string, opened with `Enter`, wraps under its key:
 
 ![inspector string](../img/components/inspector-string.svg)
 
@@ -54,7 +54,7 @@ Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
-Long strings are cut with `…` at the edge. Open one with `Return` to read it whole. The tree is drawn the same at every size, and what you see beside it changes:
+Long strings are cut with `…` at the edge. Open one with `Enter` to read it whole. The tree is drawn the same at every size, and what you see beside it changes:
 
 - `Xs` and `Sm` show the tree and nothing else.
 - `Md` adds a muted type column at the right and a shaded bar at the bottom with the path of the row you're on and the keys.
@@ -234,7 +234,7 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | `Shift+g`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
 | `PageDown`, `PageUp` | a page down, up |
-| `l`, `Return` | open it |
+| `l`, `Enter` | open it |
 | `h` | close it, or up to its parent |
 | `za`, `zo`, `zc` | toggle, open, close the node you're on |
 | `zR`, `zM` | open everything, close everything |

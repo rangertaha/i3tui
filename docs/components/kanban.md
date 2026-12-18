@@ -46,12 +46,13 @@ Card::new("T-14", "Fix login loop")
 ## Parts
 
 - **Column headers**: each column's name and its count on a shaded band. The focused column's name is a Tron cyan chip. A column with a limit shows `2/2`, and says `AT LIMIT` or `OVER LIMIT` in words when it is.
-- **Cards**: a thin box each, in a stack under its header. The card you're on has its box in the focused green and `▌` in front of its title, so it shows with no colour.
+- **Cards**: a thin box each, in a stack under its header. The card you're on has the cyan selection glow, thin lines and its title bold, and `▌` in front of its title, so it shows with no colour.
 - **Title**: the card's first row, bold. Cut with `…` when it's longer than the card.
 - **Labels**: a word or two on single-colour blocks, ` bug ` ` auth `. The colour comes from the label's variant, and the word is the label, so nothing rests on the colour.
 - **Who and count**: the person at the left of the last row, `nobody` when there isn't one, and a count at the right, `1/3`, the subtasks done of the subtasks there are. Cards can show a count of their own with `.count(s)`.
 - **More**: when a column has more cards than fit, `+1 more` under the last one. Scroll the column to reach them.
 - **The bar** at the bottom, shaded: the card you're on with its key, its column and its place, and at the right the keys, from `Md` up.
+- **No border**: with `.border(Border::None)` the board's name goes to its parent's top line or its bar, and focus shows by the glow on the card you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
 ## Dragging
 
@@ -113,7 +114,7 @@ A column can have a limit, the most cards you want in it at once.
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-A column at its limit says `AT LIMIT` in words on its header, in warning colour. One over it says `OVER LIMIT` in danger colour, and the bar says it too, `DOING  4/3  OVER LIMIT`. By default a card can still be dropped on a full column, and the board just says so. `.limits(Limits::Block)` refuses instead: the card slides back and `ActionDenied` carries `DOING is at its limit`. A limit comes from the code, `Column::limit(n)`, from the config, or at runtime with `:kanban limit doing 3`.
+A column at its limit says `AT LIMIT` in words on its header, in warning colour. One over it says `OVER LIMIT` in danger colour, and the bar says it too, `DOING  4/3  OVER LIMIT`. By default a card can still be dropped on a full column, and the board just says so. `.limits(LimitMode::Block)` refuses instead: the card slides back and `ActionDenied` carries `DOING is at its limit`. A limit comes from the code, `Column::new(..).limit(n)`, from the config, or at runtime with `:kanban limit doing 3`.
 
 ## Collapsing
 
@@ -148,7 +149,7 @@ The panel is a Tron panel over the board, and the board behind it is dimmed. Lik
 
 ## Finding
 
-`/` searches the cards. Cards that don't match are hidden and the letters that matched are orange, so `lo` in `Fix login loop` shows. Columns keep their counts, `2 of 3`. `n` and `N` go to the next and last match, and `Esc` leaves the cards filtered until you clear it. `:` opens the command line with its commands first: `kanban filter @ana`, `kanban limit doing 3`, `kanban collapse done`, `kanban move T-14 doing`.
+`/` searches the cards. Cards that don't match are hidden and the letters that matched are orange, so `lo` in `Fix login loop` shows. Columns keep their counts, `2 of 3`. `n` and `N` go to the next and last match, and `Esc` clears the search and shows every card again. `:` opens the command line with its commands first: `kanban filter @ana`, `kanban limit doing 3`, `kanban collapse done`, `kanban move T-14 doing`.
 
 ## Context
 
@@ -201,7 +202,7 @@ It takes no variant. A card's labels take variants, `Variant::Danger` for `bug`,
 | `.title(s)` | `impl Into<String>` | none | on the border |
 | `.column(c)` | `Column` | none | add a column, left to right |
 | `Column::new(key, name)` | `&str`, `&str` |  | a column |
-| `Column::limit(n)` | `usize` | none | the most cards it should hold |
+| `Column::new(..).limit(n)` | `usize` | none | the most cards it should hold |
 | `Column::collapsed(b)` | `bool` | `false` | starts as a strip |
 | `.cards(c)` | `impl IntoIterator<Item = Card>` | none | the cards, each in its `.column(key)` |
 | `Card::new(key, title)` | `&str`, `&str` |  | a card |
@@ -210,7 +211,7 @@ It takes no variant. A card's labels take variants, `Variant::Danger` for `bug`,
 | `Card::done(a, b)` | `usize`, `usize` | none | the count, `a/b` |
 | `Card::context(c)` | `Context` | none | what goes out on the channel when it's picked |
 | `.draggable(b)` | `bool` | `true` | cards move by drag and by `$mod+Shift+hjkl`; off for a board that's only read |
-| `.limits(l)` | `Limits` | `Warn` | `Warn` lets a card in and says so, `Block` refuses it |
+| `.limits(m)` | `LimitMode` | `Warn` | `LimitMode::Warn` lets a card in and says so, `LimitMode::Block` refuses it |
 | `.detail(f)` | `Fn(&Card) -> Element` | the built-in panel | the body of the card's panel |
 | `.source(s)` / `.json_lines(r)` | `Source` / `AsyncRead` | none | cards from a stream |
 | `.events_to(w)` | `impl AsyncWrite` | none | the events as JSON lines |
@@ -415,6 +416,7 @@ At `Sm`, deleting a card asks first in a [Modal](modal.md) with a danger edge. T
 | `1` to `9` | the column by its place |
 | `$mod+Shift+h/j/k/l` | move the card: to the column on the left or right, up or down |
 | `Enter` | pick the card and open it |
+| `e` | edit the card |
 | `[`, `]` | in the panel: the previous or next card |
 | `c` | collapse or expand the column |
 | `a` | a new card in the column |
