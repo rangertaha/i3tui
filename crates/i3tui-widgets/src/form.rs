@@ -261,8 +261,19 @@ impl Field {
 
     /// Takes `chord` into its input; an error said goes once it changes.
     fn key(&mut self, chord: Chord) -> bool {
+        // A day steps with PageUp and PageDown in a form, Up and Down
+        // move between the fields.
+        if matches!(self.input, Input::Date(_))
+            && matches!(chord.key, Key::Up | Key::Down)
+            && chord == Chord::plain(chord.key)
+        {
+            return false;
+        }
+        // A line takes the keys that only move its cursor too, which
+        // change nothing the error was about.
+        let before = self.error.is_some().then(|| self.value());
         let took = self.input.key(chord);
-        if took {
+        if took && before.is_some_and(|before| before != self.value()) {
             self.error = None;
         }
         took

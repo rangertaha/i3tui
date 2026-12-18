@@ -121,6 +121,11 @@ fn decimals(x: f64) -> usize {
 
 impl FieldInput for SliderInput {
     fn key(&mut self, chord: Chord) -> bool {
+        // A Ctrl or Alt chord is a line's editing key (Ctrl+h deletes),
+        // not this input's.
+        if chord.ctrl || chord.alt || chord.modifier {
+            return false;
+        }
         match chord.key {
             Key::Right | Key::Char('l') => self.nudge(1.0),
             Key::Left | Key::Char('h') => self.nudge(-1.0),

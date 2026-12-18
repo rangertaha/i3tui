@@ -1,6 +1,7 @@
-//! A day typed, `2026-12-13`, or stepped: `PageUp` and `PageDown` (Up and
-//! Down alone, where a form does not move between fields with them) a
-//! day, with Shift a month (to the same day, or the month's last).
+//! A day typed, `2026-12-13`, or stepped: `PageUp` and `PageDown` a day,
+//! with Shift a month (to the same day, or the month's last). Up and Down
+//! step it too on its own, but a form keeps them for moving between its
+//! fields.
 //! Checked as it is taken: a day that is no date is wrong, and so is one
 //! outside its range when it has one. [`crate::datepick`] picks a day on
 //! a calendar, for a pane with room for one.

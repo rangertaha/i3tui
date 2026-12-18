@@ -442,6 +442,11 @@ impl SelectInput {
 
 impl FieldInput for SelectInput {
     fn key(&mut self, chord: Chord) -> bool {
+        // A Ctrl or Alt chord is a line's editing key (Ctrl+h deletes),
+        // not this input's.
+        if chord.ctrl || chord.alt || chord.modifier {
+            return false;
+        }
         match chord.key {
             Key::Right | Key::Space | Key::Char(' ' | 'l') => self.step(true),
             Key::Left | Key::Char('h') => self.step(false),
@@ -491,6 +496,11 @@ pub struct ToggleInput {
 
 impl FieldInput for ToggleInput {
     fn key(&mut self, chord: Chord) -> bool {
+        // A Ctrl or Alt chord is a line's editing key (Ctrl+h deletes),
+        // not this input's.
+        if chord.ctrl || chord.alt || chord.modifier {
+            return false;
+        }
         match chord.key {
             Key::Space | Key::Char(' ') => self.on = !self.on,
             Key::Left => self.on = false,
