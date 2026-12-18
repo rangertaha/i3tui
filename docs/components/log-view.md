@@ -41,7 +41,7 @@ With some levels off. Here `d`, `t` and `i` are off, so only errors and warnings
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-With a filter. `/` opens the field and only lines holding the text stay. The matches are highlighted and the bar counts the lines kept.
+With a filter. `/` opens the field, holding the filter in force, and only lines holding the text stay. The matches are highlighted and the bar counts the lines kept.
 
 ![log view filter](../img/components/log-view-filter.svg)
 

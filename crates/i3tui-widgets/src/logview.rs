@@ -528,7 +528,8 @@ impl<A: i3tui_tiles::App> LogWidget<A> {
             return i3tui_tiles::Outcome::Handled;
         }
         match act.action.as_str() {
-            "filter" => self.typing = Some(String::new()),
+            // From the filter in force: what shows is what is edited.
+            "filter" => self.typing = Some(self.log.filter().to_owned()),
             "type" => {
                 if let (Some(line), Some(c)) = (self.typing.as_mut(), act.text) {
                     line.push(c);
