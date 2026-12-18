@@ -634,11 +634,11 @@ pub struct Manager<A: App = NoApp> {
     /// with the change it refused.
     undoing: Option<Undo>,
     /// The colours kept in Settings › Colours (Ctrl+s): a theme, and each
-    /// role's colour (none: the theme's own), read over the config each
-    /// time it is put in place, until the session ends.
+    /// role's colour or the terminal's own (none: the theme's), read over
+    /// the config each time it is put in place, until the session ends.
     kept_colours: (
         Option<String>,
-        std::collections::BTreeMap<crate::config::Role, Option<crate::config::Rgb>>,
+        std::collections::BTreeMap<crate::config::Role, Option<crate::chrome::colours::Paint>>,
     ),
     /// The last session, offered to be restored.
     offered: Option<State>,
@@ -1443,7 +1443,10 @@ impl<A: App> Manager<A> {
     pub(crate) fn keep_colours(
         &mut self,
         theme: Option<&str>,
-        changed: &std::collections::BTreeMap<crate::config::Role, Option<crate::config::Rgb>>,
+        changed: &std::collections::BTreeMap<
+            crate::config::Role,
+            Option<crate::chrome::colours::Paint>,
+        >,
     ) {
         if let Some(theme) = theme {
             self.kept_colours.0 = Some(theme.to_owned());
@@ -1468,11 +1471,18 @@ impl<A: App> Manager<A> {
             config.theme.clone_from(theme);
             config.colours.clear();
         }
-        for (role, rgb) in roles {
-            if let Some(rgb) = rgb {
-                // Over the config's `transparent`, which would win.
-                config.colours.insert(*role, *rgb);
-                config.clear.remove(role);
+        for (role, paint) in roles {
+            match paint {
+                Some(crate::chrome::colours::Paint::Rgb(rgb)) => {
+                    // Over the config's `transparent`, which would win.
+                    config.colours.insert(*role, *rgb);
+                    config.clear.remove(role);
+                }
+                Some(crate::chrome::colours::Paint::Clear) => {
+                    config.colours.remove(role);
+                    config.clear.insert(*role);
+                }
+                None => {}
             }
         }
         Theme::of(&config)

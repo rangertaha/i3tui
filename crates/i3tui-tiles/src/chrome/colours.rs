@@ -1,7 +1,8 @@
 //! The Colours tab of the settings overlay: every role with a swatch,
 //! its hex and its contrast, edited with the change shown at once.
 //!
-//! `Enter` edits a role's hex, `t` cycles the named themes, `r` puts a
+//! `Enter` edits a role's hex (or `transparent`, the terminal's own
+//! colour, as the config's `client.ROLE transparent`), `t` cycles the named themes, `r` puts a
 //! role back to its theme's colour. Nothing is kept until `Ctrl+s`,
 //! which keeps them for the session (over the config, read again or
 //! not) and says the config's lines that keep them for good; leaving any
@@ -30,6 +31,35 @@ pub(crate) enum Step {
     Kept,
 }
 
+/// What a role is set to: a colour, or the terminal's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Paint {
+    /// A colour of its own.
+    Rgb(Rgb),
+    /// The terminal's own colour (`transparent`).
+    Clear,
+}
+
+impl Paint {
+    /// What is typed: `#rrggbb`, or the words the config takes for the
+    /// terminal's own (`transparent`, `none`, `default`).
+    fn read(text: &str) -> Option<Self> {
+        match text {
+            "transparent" | "none" | "default" => Some(Self::Clear),
+            hex => hex.parse().ok().map(Self::Rgb),
+        }
+    }
+}
+
+impl std::fmt::Display for Paint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rgb(rgb) => write!(f, "{rgb}"),
+            Self::Clear => f.write_str("transparent"),
+        }
+    }
+}
+
 /// The tab's state while the overlay is open.
 pub(crate) struct Colours {
     /// The colours when the overlay opened, put back unless kept.
@@ -39,8 +69,8 @@ pub(crate) struct Colours {
     /// The colours the config gives (its theme and `client.*` lines): a
     /// role reset (`r`) shows this, as `Ctrl+s` then keeps it.
     configured: Theme,
-    /// Each role changed: its colour, or none to reset it.
-    changed: BTreeMap<Role, Option<Rgb>>,
+    /// Each role changed: what it is set to, or none to reset it.
+    changed: BTreeMap<Role, Option<Paint>>,
     /// The role under the cursor.
     on: usize,
     /// The first role in view, kept while the cursor's is in sight.
@@ -97,13 +127,17 @@ impl Colours {
         // A role reset is the theme `t` chose, else the config's.
         let reset = self.theme.and_then(Theme::named).unwrap_or(self.configured);
         let mut theme = base;
-        for (role, colour) in &self.changed {
-            let Color::Rgb(r, g, b) =
-                colour.map_or_else(|| reset.colour(*role), |Rgb(r, g, b)| Color::Rgb(r, g, b))
-            else {
-                continue;
+        for (role, paint) in &self.changed {
+            let colour = match paint {
+                Some(Paint::Rgb(Rgb(r, g, b))) => Color::Rgb(*r, *g, *b),
+                Some(Paint::Clear) => Color::Reset,
+                None => reset.colour(*role),
             };
-            theme = theme.with_colours([(role, &Rgb(r, g, b))]);
+            theme = match colour {
+                Color::Rgb(r, g, b) => theme.with_colours([(role, &Rgb(r, g, b))]),
+                Color::Reset => theme.with_clear([role]),
+                _ => theme,
+            };
         }
         theme
     }
@@ -127,19 +161,17 @@ impl Colours {
     pub(crate) fn key<A: App>(&mut self, chord: Chord, manager: &mut Manager<A>) -> Step {
         if let Some((input, why)) = &mut self.editing {
             match chord.key {
-                Key::Enter => match input.text().trim().parse::<Rgb>() {
-                    Ok(rgb) => {
+                Key::Enter => match Paint::read(input.text().trim()) {
+                    Some(paint) => {
                         if let Some(role) = Self::roles().get(self.on) {
-                            self.changed.insert(*role, Some(rgb));
+                            self.changed.insert(*role, Some(paint));
                         }
                         self.editing = None;
                         self.preview(manager);
                     }
-                    // Only a hex here: the config's `transparent` is not
-                    // one this tab keeps.
-                    Err(_) => {
+                    None => {
                         *why = Some(format!(
-                            "{:?} is not a colour: write #rrggbb",
+                            "{:?} is not a colour: write #rrggbb or transparent",
                             input.text().trim()
                         ));
                     }
@@ -159,12 +191,14 @@ impl Colours {
                 return Step::Kept;
             }
             Key::Enter | Key::Char('i') => {
-                // A colour with no hex (the terminal's own) starts empty.
+                // The terminal's own colour is `transparent`.
                 let now = roles
                     .get(self.on)
-                    .map(|role| self.draft().colour(*role))
-                    .filter(|colour| matches!(colour, Color::Rgb(..)))
-                    .map(hex);
+                    .and_then(|role| match self.draft().colour(*role) {
+                        Color::Reset => Some("transparent".to_owned()),
+                        colour @ Color::Rgb(..) => Some(hex(colour)),
+                        _ => None,
+                    });
                 self.editing = Some((Input::of(&now.unwrap_or_default()), None));
             }
             Key::Char('t') => {
@@ -201,7 +235,7 @@ impl Colours {
             .into_iter()
             .collect();
         lines.extend(self.changed.iter().filter_map(|(role, colour)| {
-            colour.map(|rgb| format!("client.{} {rgb}", role.name()))
+            colour.map(|paint| format!("client.{} {paint}", role.name()))
         }));
         if !lines.is_empty() {
             manager.say(format!(
@@ -275,7 +309,9 @@ impl Colours {
             ]);
             crate::text::put_line(buf, row.x, row.y, &line, row.width);
             if on && let Some((input, why)) = &self.editing {
-                let hint = why.as_deref().unwrap_or("#rrggbb · Enter sets · Esc");
+                let hint = why
+                    .as_deref()
+                    .unwrap_or("#rrggbb or transparent · Enter sets · Esc");
                 cursor = Some(list::input(
                     &format!(" {}: ", role.name()),
                     input,

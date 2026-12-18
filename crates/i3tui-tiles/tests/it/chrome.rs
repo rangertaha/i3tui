@@ -1210,23 +1210,48 @@ fn set_theme_after_colours_kept_shows_that_theme() {
 }
 
 #[test]
-fn the_colours_tab_never_offers_a_colour_it_refuses() {
+fn the_colours_tab_takes_transparent_and_says_so() {
     let mut m = manager();
+    let focused = i3tui_tiles::Role::Focused;
     press(&mut m, "$mod+Return Space s comma Tab Return Ctrl+u");
+    let shown = screen(&mut m, 160, 30);
+    assert!(shown.contains("#rrggbb or transparent"), "{shown}");
     type_in(&mut m, "transparent");
     press(&mut m, "Return");
-    let shown = screen(&mut m, 160, 30);
-    assert!(shown.contains("#rrggbb"), "{shown}");
-    assert!(!shown.contains("or transparent"), "{shown}");
+    assert_eq!(
+        m.theme().colour(focused),
+        ratatui::style::Color::Reset,
+        "shown"
+    );
+    press(&mut m, "Ctrl+s");
+    assert_eq!(
+        m.theme().colour(focused),
+        ratatui::style::Color::Reset,
+        "kept"
+    );
+    assert!(
+        m.message()
+            .is_some_and(|said| said.contains("client.focused transparent")),
+        "{:?}",
+        m.message()
+    );
+    m.set_config(m.config().clone());
+    assert_eq!(
+        m.theme().colour(focused),
+        ratatui::style::Color::Reset,
+        "and over a reload"
+    );
 }
 
 #[test]
 fn a_colour_kept_over_a_transparent_role_shows() {
-    let mut m = crate::support::manager_with("client.focused transparent
-");
+    let mut m = crate::support::manager_with(
+        "client.focused transparent
+",
+    );
     let focused = i3tui_tiles::Role::Focused;
     assert_eq!(m.theme().colour(focused), ratatui::style::Color::Reset);
-    press(&mut m, "$mod+Return Space s comma Tab Return");
+    press(&mut m, "$mod+Return Space s comma Tab Return Ctrl+u");
     type_in(&mut m, "#ff0000");
     press(&mut m, "Return Ctrl+s");
     assert_eq!(
