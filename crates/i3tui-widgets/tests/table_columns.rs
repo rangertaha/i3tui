@@ -27,3 +27,21 @@ fn hiding_the_cursor_s_column_through_the_model_keeps_it_drawable() {
     render(&mut table);
     assert_eq!(table.cursor().col, 3, "on the last column left");
 }
+
+#[test]
+fn a_view_saved_before_a_column_came_still_shows_that_column() {
+    let mut table = Table::new(Theme::default());
+    let schema =
+        json!({"schema": {"columns": [{"key": "a"}, {"key": "b"}, {"key": "c"}, {"key": "d"}]}});
+    assert_eq!(table.apply(&schema, "09:00:00"), Ok(()));
+    table
+        .model_mut()
+        .set_view(&json!({"order": ["b", "gone", "a", "b", "c"]}));
+    let shown: Vec<String> = table
+        .model()
+        .shown()
+        .iter()
+        .map(|column| column.key.clone())
+        .collect();
+    assert_eq!(shown, ["b", "a", "c", "d"]);
+}
