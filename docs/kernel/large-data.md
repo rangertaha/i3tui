@@ -87,12 +87,20 @@ A source with `changes()` streams. New items are applied once per frame, however
 |---|---|---|
 | `.follow(true)` | on for logs | stays at the bottom as rows arrive, like `tail -f` |
 | `.keep(n)` | unlimited | keeps the newest `n` items in a ring; older ones drop off |
-| `.on_overflow(Policy)` | `Coalesce` | what to do when items arrive faster than frames: `Coalesce` (apply all at the next frame), `DropOldest`, `Sample(n)`, `Block` (the producer waits) |
+| `.on_overflow(Policy)` | `Coalesce` | what to do when items arrive faster than frames: `Coalesce` (apply all at the next frame), `DropOldest`, `Sample(n)` (keep one in `n` of those past the buffer, in place of the oldest), `Block` (the producer waits) |
 | `.buffer(n)` | `65_536` items | how many items may wait for the next frame before the overflow policy acts |
 
 Scrolling up while following pauses following and shows a Badge with the count of new rows. `End` or `G` goes back to following.
 
 The stream is read off the UI thread and applied once a frame, in one batch. A flood of items never delays a key press. When more than `.buffer(n)` items are waiting, the overflow policy acts: `Block` makes the producer wait, so a fast process slows to the speed you can show instead of filling memory.
+
+Under the source is the kernel's `use_stream`. It gives a sender any thread can send items with, and on each render the items that came since, oldest first:
+
+```rust
+let (sender, items) = cx.use_stream::<Line>(Stream::new().buffer(4096).on_overflow(Policy::Block));
+```
+
+When the container goes, a producer waiting on it gets its item back.
 
 ## Rows of different heights
 

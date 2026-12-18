@@ -36,7 +36,7 @@ Use a callback prop when only the parent cares, `emit` when some ancestor furthe
 
 ### Only when something listens
 
-An event nobody listens for costs nothing. The kernel keeps, for each event type, whether any ancestor has an `.on::<E>()` for it or anything on the bus subscribes to it, and updates that when handlers come and go. If nothing does, `emit` drops the event on the spot: it's never queued, never walked up the tree, never put on the bus.
+An event nobody listens for costs nothing. The kernel keeps, for each event type, whether any container has an `.on::<E>()` for it or anything on the bus subscribes to it, and updates that when handlers come and go. If nothing does, `emit` drops the event on the spot: it's never queued, never walked up the tree, never put on the bus.
 
 Building the event can cost something too, like a path or a list of the files that changed. Use `emit_with` and the event is only built when someone would get it:
 
@@ -48,13 +48,17 @@ if cx.is_heard::<CursorMoved>() {
 }
 ```
 
-Some events come fast and only the last one matters, like where the cursor is. Mark the type with `Coalesce` and listeners get one per emitter per frame, the latest:
+Some events come fast and only the last one matters, like where the cursor is. Mark the type with `Coalesce`, raise it with `emit_latest`, and listeners get one per emitter per frame, the latest:
 
 ```rust
 #[derive(Clone)]
 struct CursorMoved { line: usize, column: usize }
 impl Coalesce for CursorMoved {}
+
+cx.emit_latest(CursorMoved { line, column });
 ```
+
+`Bus::send_with` does the same for the bus: the message is only built when something subscribes to it.
 
 Holding `j` in a long list then sends one `CursorMoved` a frame, not one per key repeat.
 

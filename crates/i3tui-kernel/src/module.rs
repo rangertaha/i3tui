@@ -175,6 +175,9 @@ impl Kernel {
         }
         let mut reg = Registry::default();
         m.register(&mut reg);
+        for (ty, _) in &reg.subscribers {
+            self.tree.heard.bus(*ty, true);
+        }
         let modules = &mut self.modules;
         modules.names.push(name);
         modules.layouts.extend(reg.layouts);

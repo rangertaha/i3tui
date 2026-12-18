@@ -50,4 +50,4 @@ bus.send(Saved { path });
 cx.use_subscribe(|msg: &Saved| toast.set(Some(format!("Saved {}", msg.path.display()))));
 ```
 
-Messages are delivered between frames, in order. A message type with no subscriber is dropped when it's sent, and `bus.send_with(|| ...)` doesn't even build it, see [Only when something listens](events-and-focus.md#only-when-something-listens). The tiling module takes its commands (`focus left`, `split h`, `layout tabbed`) as bus messages, so anything can drive it.
+Messages are delivered between frames, in order. A message type with no subscriber reaches nobody, and `bus.send_with(|| ...)` doesn't even build it, see [Only when something listens](events-and-focus.md#only-when-something-listens). The tiling module takes its commands (`focus left`, `split h`, `layout tabbed`) as bus messages, so anything can drive it.

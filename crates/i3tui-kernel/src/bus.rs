@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::cx::Cx;
-use crate::hooks::{HookKind, StoreId, with_store};
+use crate::hooks::{HookKind, Store, StoreId, with_store};
 use crate::kernel::{Kernel, MAX_PASSES};
 use crate::tree::NodeId;
 use crate::wrappers::guard;
@@ -40,10 +40,20 @@ pub struct Bus {
 
 impl Bus {
     /// Queues `message`. It's delivered between render passes, after the
-    /// ones sent before it. Quiet when the kernel is gone.
+    /// ones sent before it, to whoever subscribes by then. Quiet when the
+    /// kernel is gone.
     pub fn send<M: 'static>(&self, message: M) {
         let value: Rc<dyn Any> = Rc::new(message);
         with_store(self.store, |store| store.send(TypeId::of::<M>(), value));
+    }
+
+    /// Sends the message `f` builds, only when something subscribes to
+    /// it now. With no subscriber `f` never runs.
+    pub fn send_with<M: 'static>(&self, f: impl FnOnce() -> M) {
+        let heard = with_store(self.store, |store| store.heard.on_bus(TypeId::of::<M>()));
+        if heard == Some(true) {
+            self.send(f());
+        }
     }
 }
 
@@ -119,9 +129,8 @@ impl Cx {
             };
             let node = self.node;
             let old = with_store(self.store, |store| {
-                let old = take_subscriptions(&mut store.subscriptions, |s| {
-                    s.node == node && s.slot == slot
-                });
+                let old = take_subscriptions(store, |s| s.node == node && s.slot == slot);
+                store.heard.bus(subscription.ty, true);
                 store.subscriptions.push(subscription);
                 old
             });
@@ -133,14 +142,19 @@ impl Cx {
     }
 }
 
-/// Takes the subscriptions `gone` picks out of `all`, for the caller to
-/// drop after the store's borrow.
+/// Takes the subscriptions `gone` picks out of the store's, for the
+/// caller to drop after the store's borrow.
 pub(crate) fn take_subscriptions(
-    all: &mut Vec<Subscription>,
+    store: &mut Store,
     gone: impl Fn(&Subscription) -> bool,
 ) -> Vec<Subscription> {
-    let (taken, kept) = std::mem::take(all).into_iter().partition(gone);
-    *all = kept;
+    let (taken, kept): (Vec<Subscription>, _) = std::mem::take(&mut store.subscriptions)
+        .into_iter()
+        .partition(gone);
+    store.subscriptions = kept;
+    for subscription in &taken {
+        store.heard.bus(subscription.ty, false);
+    }
     taken
 }
 

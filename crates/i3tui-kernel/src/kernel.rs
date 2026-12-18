@@ -74,7 +74,11 @@ impl Default for Kernel {
         let inbox = Arc::new(Inbox::default());
         let tree = Tree::default();
         Self {
-            store: hooks::new_store(Arc::clone(&inbox), Rc::clone(&tree.instr)),
+            store: hooks::new_store(
+                Arc::clone(&inbox),
+                Rc::clone(&tree.instr),
+                Rc::clone(&tree.heard),
+            ),
             tree,
             views: SlotMap::with_key(),
             now: Duration::ZERO,
@@ -333,6 +337,7 @@ impl Kernel {
                 !store.dirty.is_empty()
                     || !store.focus_requests.is_empty()
                     || !store.emitted.is_empty()
+                    || !store.latest.is_empty()
                     || !store.unhandled.is_empty()
                     || !store.bus.is_empty()
                     || !store.failures.is_empty()
@@ -423,7 +428,7 @@ impl Kernel {
             self.charge_tree_failures();
             self.apply_caught();
             self.restore_focus();
-            self.deliver_emitted();
+            self.deliver_frame_events();
             self.hand_to_bus();
             self.settle_focus();
             self.take_writes();
@@ -621,9 +626,8 @@ impl Kernel {
                 .filter_map(|id| store.posted.remove(*id))
                 .collect::<Vec<_>>();
             store.kept.forget(&removed);
-            let subscriptions = crate::bus::take_subscriptions(&mut store.subscriptions, |s| {
-                removed.contains(&s.node)
-            });
+            let subscriptions =
+                crate::bus::take_subscriptions(store, |s| removed.contains(&s.node));
             (slots, effects, posted, subscriptions)
         });
         // Dropped after the store's borrow, as a value's Drop may use a

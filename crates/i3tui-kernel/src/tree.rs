@@ -341,6 +341,8 @@ pub(crate) struct Tree {
     /// What the composition test kit watches while a frame draws.
     #[cfg(feature = "testing")]
     pub(crate) audit: Option<Audit>,
+    /// Who listens for each event type, shared with the store.
+    pub(crate) heard: Rc<crate::emit::Heard>,
     /// Components that got dirty while hidden, each with why. They
     /// render once they show, see [`Tree::wake`].
     pub(crate) deferred: Vec<(NodeId, Option<Why>)>,
@@ -711,6 +713,9 @@ impl Tree {
             self.removed.push(id);
             if node.modal {
                 self.modal_nodes.retain(|modal| *modal != id);
+            }
+            for (ty, _) in node.on() {
+                self.heard.on(*ty, false);
             }
             self.went.push(Rc::clone(&node.path));
             if let Some(level) = node.instrument {

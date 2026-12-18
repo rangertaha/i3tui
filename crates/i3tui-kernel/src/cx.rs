@@ -493,8 +493,6 @@ fn cut_slots(store: &mut Store, node: NodeId, index: usize) -> Cut {
         .into_iter()
         .partition(|e| e.node == node && e.slot >= index);
     store.effects = kept;
-    let subscriptions = take_subscriptions(&mut store.subscriptions, |s| {
-        s.node == node && s.slot >= index
-    });
+    let subscriptions = take_subscriptions(store, |s| s.node == node && s.slot >= index);
     (slots, cut, subscriptions)
 }

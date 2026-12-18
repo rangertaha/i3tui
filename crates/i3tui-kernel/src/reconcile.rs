@@ -356,6 +356,9 @@ impl Tree {
         let mut node = Node::new(kind, element.key, layout, segment, path, depth);
         node.parent = Some(parent);
         node.set_input(&mut attrs);
+        for (ty, _) in node.on() {
+            self.heard.on(*ty, true);
+        }
         if children.is_some() {
             node.boundary = attrs.boundary.map(|fallback| {
                 Box::new(Boundary {
@@ -424,9 +427,16 @@ impl Tree {
     /// Gives node `id` the callbacks and focus flags of `attrs`, keeping
     /// count of the modals.
     fn set_input(&mut self, id: NodeId, attrs: &mut Attrs) {
+        let heard = Rc::clone(&self.heard);
         let node = self.node_mut(id);
         let was = node.modal;
+        for (ty, _) in node.on() {
+            heard.on(*ty, false);
+        }
         node.set_input(attrs);
+        for (ty, _) in node.on() {
+            heard.on(*ty, true);
+        }
         match (was, node.modal) {
             (false, true) => self.modal_nodes.push(id),
             (true, false) => self.modal_nodes.retain(|modal| *modal != id),

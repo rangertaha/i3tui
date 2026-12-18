@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
-    Children, Cx, Draw, DrawCx, Element, KeepAlive, Layout, Limits, Provider, Sender, Size, Stack,
-    State, Text, component, leaf,
+    Bus, Children, Coalesce, Cx, Draw, DrawCx, Element, Emitter, Event, Handled, KeepAlive,
+    KeyCode, KeyEvent, Layout, Limits, Mods, Policy, Provider, Sender, Size, Stack, State, Stream,
+    StreamSender, Text, component, leaf,
 };
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -454,4 +455,376 @@ fn a_container_that_reads_part_of_a_context_renders_only_when_that_part_changes(
     state("a").set(4);
     t.frame();
     assert_eq!(take_log(), ["whole b=2"]);
+}
+
+// ---- Events only when heard ----
+
+#[derive(Clone, Debug, PartialEq)]
+struct Ping(u32);
+
+#[derive(Clone, Debug, PartialEq)]
+struct Pong(u32);
+
+thread_local! {
+    static BUILT: Cell<u32> = const { Cell::new(0) };
+    static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static WHAT: Cell<Option<Emitter>> = const { Cell::new(None) };
+    static BUS: Cell<Option<Bus>> = const { Cell::new(None) };
+}
+
+fn built() -> u32 {
+    BUILT.with(Cell::get)
+}
+
+fn heard() -> Vec<String> {
+    HEARD.with(|heard| std::mem::take(&mut *heard.borrow_mut()))
+}
+
+fn build(n: u32) -> Ping {
+    BUILT.with(|b| b.set(b.get() + 1));
+    Ping(n)
+}
+
+/// Raises a `Ping` each render, and says whether one is heard.
+fn pinger(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    keep_state("pinger", n);
+    WHAT.with(|w| w.set(Some(cx.emitter())));
+    BUS.with(|b| b.set(Some(cx.use_bus())));
+    let value = n.get();
+    cx.emit_with(move || build(value));
+    let heard = cx.is_heard::<Ping>();
+    Text::new(format!("heard {heard}")).into()
+}
+
+fn on_ping(e: &Ping) -> Handled {
+    HEARD.with(|heard| heard.borrow_mut().push(format!("on {}", e.0)));
+    Handled::Yes
+}
+
+/// The pinger, under a listener while `listen` is 1.
+fn listens(cx: &mut Cx, _: &()) -> Element {
+    let listen = cx.use_state(|| 0u32);
+    keep_state("listen", listen);
+    let inner = Element::from(Stack::new().child(component(pinger, ())));
+    if listen.get() == 1 {
+        inner.on::<Ping>(on_ping)
+    } else {
+        inner
+    }
+}
+
+#[test]
+fn an_event_nobody_hears_is_never_built() {
+    let mut t = TestApp::new(component(listens, ())).size(12, 1);
+    assert_eq!(t.screen(), "heard false");
+    assert_eq!(built(), 0, "nothing listens, so it isn't built");
+    assert!(!t.with(|k| k.needs_frame()), "nothing was queued");
+
+    state("listen").set(1);
+    t.frame();
+    state("pinger").set(1);
+    t.frame();
+    assert_eq!(t.screen(), "heard true");
+    assert_eq!(heard(), ["on 1"]);
+    let made = built();
+    assert!(made > 0);
+
+    state("listen").set(0);
+    t.frame();
+    heard();
+    state("pinger").set(2);
+    t.frame();
+    assert_eq!(t.screen(), "heard false");
+    assert_eq!(heard(), [] as [String; 0]);
+    assert_eq!(
+        built(),
+        made,
+        "once the listener went, it isn't built again"
+    );
+}
+
+fn subscribes(cx: &mut Cx, _: &()) -> Element {
+    cx.use_subscribe(|p: &Ping| {
+        HEARD.with(|heard| heard.borrow_mut().push(format!("bus {}", p.0)));
+    });
+    Text::new("").into()
+}
+
+/// The pinger, and a bus subscriber while `listen` is 1.
+fn bus_listens(cx: &mut Cx, _: &()) -> Element {
+    let listen = cx.use_state(|| 0u32);
+    keep_state("listen", listen);
+    let mut stack = Stack::new().child(component(pinger, ()));
+    if listen.get() == 1 {
+        stack = stack.child(component(subscribes, ()));
+    }
+    stack.into()
+}
+
+#[test]
+fn a_bus_subscriber_hears_and_send_with_builds_only_then() {
+    let mut t = TestApp::new(component(bus_listens, ())).size(12, 1);
+    let bus = BUS
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("pinger rendered"));
+    let before = built();
+    bus.send_with(|| build(7));
+    t.frame();
+    assert_eq!(built(), before, "nobody subscribes");
+    state("listen").set(1);
+    t.frame();
+    heard();
+    let before = built();
+    bus.send_with(|| build(8));
+    t.frame();
+    assert_eq!(built(), before + 1);
+    assert!(heard().contains(&"bus 8".to_owned()));
+    // An event nobody handles goes to the bus, so a subscriber hears it.
+    let what = WHAT
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("pinger rendered"));
+    assert!(what.is_heard::<Ping>());
+    state("listen").set(0);
+    t.frame();
+    assert!(!what.is_heard::<Ping>());
+}
+
+// ---- Coalesce ----
+
+#[derive(Clone, Debug, PartialEq)]
+struct CursorMoved(u32);
+
+impl Coalesce for CursorMoved {}
+
+/// Moves on each `j`, raising `CursorMoved` to keep the latest of, and
+/// `Pong` to keep every one of.
+fn cursor(cx: &mut Cx, name: &&'static str) -> Element {
+    let at = cx.use_state(|| 0u32);
+    let emitter = cx.emitter();
+    Element::from(Text::new(*name))
+        .focusable(true)
+        .on_key(move |key| {
+            if key.code != KeyCode::Char('j') {
+                return Handled::No;
+            }
+            at.update(|n| *n += 1);
+            let n = at.get();
+            emitter.emit_latest(CursorMoved(n));
+            emitter.emit(Pong(n));
+            Handled::Yes
+        })
+}
+
+fn on_moved(e: &CursorMoved) -> Handled {
+    HEARD.with(|heard| heard.borrow_mut().push(format!("moved {}", e.0)));
+    Handled::Yes
+}
+
+fn on_pong(e: &Pong) -> Handled {
+    HEARD.with(|heard| heard.borrow_mut().push(format!("pong {}", e.0)));
+    Handled::Yes
+}
+
+fn cursors(_cx: &mut Cx, _: &()) -> Element {
+    lines([component(cursor, "a"), component(cursor, "b")])
+        .on::<CursorMoved>(on_moved)
+        .on::<Pong>(on_pong)
+}
+
+fn key(t: &mut TestApp, code: KeyCode) {
+    let view = t.view();
+    t.with(|k| k.event(view, Event::Key(KeyEvent::new(code, Mods::NONE))));
+}
+
+#[test]
+fn a_coalesced_event_reaches_a_listener_once_a_frame_per_emitter() {
+    let mut t = TestApp::new(component(cursors, ())).size(10, 2);
+    t.press(KeyCode::Tab);
+    heard();
+    for _ in 0..30 {
+        key(&mut t, KeyCode::Char('j'));
+    }
+    t.frame();
+    let got = heard();
+    let moved: Vec<_> = got.iter().filter(|h| h.starts_with("moved")).collect();
+    let pongs: Vec<_> = got.iter().filter(|h| h.starts_with("pong")).collect();
+    assert_eq!(moved, ["moved 30"], "one, the last");
+    let all: Vec<String> = (1..=30).map(|n| format!("pong {n}")).collect();
+    assert_eq!(
+        pongs,
+        all.iter().collect::<Vec<_>>(),
+        "a plain event keeps every one, in order"
+    );
+
+    for _ in 0..3 {
+        key(&mut t, KeyCode::Char('j'));
+    }
+    key(&mut t, KeyCode::Tab);
+    for _ in 0..2 {
+        key(&mut t, KeyCode::Char('j'));
+    }
+    t.frame();
+    let moved: Vec<_> = heard()
+        .into_iter()
+        .filter(|h| h.starts_with("moved"))
+        .collect();
+    assert_eq!(moved, ["moved 33", "moved 2"], "one from each emitter");
+}
+
+// ---- Streams ----
+
+thread_local! {
+    static BATCHES: RefCell<Vec<Vec<u32>>> = const { RefCell::new(Vec::new()) };
+    static STREAM: RefCell<Option<StreamSender<u32>>> = const { RefCell::new(None) };
+}
+
+fn batches() -> Vec<Vec<u32>> {
+    BATCHES.with(|b| std::mem::take(&mut *b.borrow_mut()))
+}
+
+fn stream_sender() -> StreamSender<u32> {
+    STREAM
+        .with(|s| s.borrow().clone())
+        .unwrap_or_else(|| panic!("the reader never rendered"))
+}
+
+/// Takes a stream of numbers, keeping each batch it gets.
+fn reader(cx: &mut Cx, stream: &Stream) -> Element {
+    let (sender, items) = cx.use_stream::<u32>(*stream);
+    STREAM.with(|s| *s.borrow_mut() = Some(sender));
+    if !items.is_empty() {
+        BATCHES.with(|b| b.borrow_mut().push(items));
+    }
+    Text::new("reader").into()
+}
+
+#[test]
+fn items_arriving_between_frames_are_applied_in_one_batch() {
+    let mut t = TestApp::new(component(reader, Stream::new())).size(10, 1);
+    batches();
+    let renders = t.renders("root/reader");
+    let sender = stream_sender();
+    std::thread::spawn(move || {
+        for n in 0..10 {
+            sender
+                .send(n)
+                .unwrap_or_else(|_| panic!("the reader is there"));
+        }
+    })
+    .join()
+    .unwrap_or_else(|_| panic!("the producer finished"));
+    assert!(t.with(|k| k.needs_frame()));
+    t.frame();
+    assert_eq!(batches(), [(0..10).collect::<Vec<_>>()]);
+    assert_eq!(
+        t.renders("root/reader"),
+        renders + 1,
+        "one render for the lot"
+    );
+    assert!(!t.with(|k| k.needs_frame()));
+}
+
+#[test]
+fn a_blocking_stream_holds_the_producer_back_and_loses_nothing() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let stream = Stream::new().buffer(4).on_overflow(Policy::Block);
+    let mut t = TestApp::new(component(reader, stream)).size(10, 1);
+    batches();
+    let sender = stream_sender();
+    let sent = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&sent);
+    let producer = std::thread::spawn(move || {
+        for n in 0..100 {
+            sender
+                .send(n)
+                .unwrap_or_else(|_| panic!("the reader is there"));
+            counted.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    // With no frame to take them, it stops once the buffer is full.
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(sent.load(Ordering::SeqCst), 4, "the producer waits");
+
+    let mut got = Vec::new();
+    for _ in 0..10_000 {
+        t.frame();
+        for batch in batches() {
+            assert!(batch.len() <= 4, "a batch of {}", batch.len());
+            got.extend(batch);
+        }
+        if producer.is_finished() && got.len() == 100 {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    producer
+        .join()
+        .unwrap_or_else(|_| panic!("the producer finished"));
+    assert_eq!(got, (0..100).collect::<Vec<_>>(), "none lost, in order");
+}
+
+#[test]
+fn drop_oldest_and_sample_keep_their_meaning() {
+    let send_all = |t: &mut TestApp, items: std::ops::Range<u32>| {
+        let sender = stream_sender();
+        for n in items {
+            sender
+                .send(n)
+                .unwrap_or_else(|_| panic!("the reader is there"));
+        }
+        t.frame();
+        batches()
+    };
+    let oldest = Stream::new().buffer(4).on_overflow(Policy::DropOldest);
+    let mut t = TestApp::new(component(reader, oldest)).size(10, 1);
+    batches();
+    assert_eq!(
+        send_all(&mut t, 0..10),
+        [vec![6, 7, 8, 9]],
+        "the newest four"
+    );
+
+    let sample = Stream::new().buffer(4).on_overflow(Policy::Sample(3));
+    let mut t = TestApp::new(component(reader, sample)).size(10, 1);
+    batches();
+    // 0 to 3 fill the buffer, then one in three of what comes past it
+    // takes the oldest one's place.
+    assert_eq!(send_all(&mut t, 0..13), [vec![3, 6, 9, 12]]);
+
+    let coalesce = Stream::new().buffer(4);
+    let mut t = TestApp::new(component(reader, coalesce)).size(10, 1);
+    batches();
+    assert_eq!(
+        send_all(&mut t, 0..10),
+        [(0..10).collect::<Vec<_>>()],
+        "all of them"
+    );
+}
+
+#[test]
+fn a_producer_waiting_on_a_container_that_goes_gets_its_item_back() {
+    fn maybe(cx: &mut Cx, _: &()) -> Element {
+        let shown = cx.use_state(|| 1u32);
+        keep_state("shown", shown);
+        let stream = Stream::new().buffer(1).on_overflow(Policy::Block);
+        if shown.get() == 1 {
+            component(reader, stream)
+        } else {
+            Text::new("gone").into()
+        }
+    }
+    let mut t = TestApp::new(component(maybe, ())).size(10, 1);
+    let sender = stream_sender();
+    let producer = std::thread::spawn(move || (sender.send(1), sender.send(2)));
+    std::thread::sleep(Duration::from_millis(20));
+    state("shown").set(0);
+    t.frame();
+    let (first, second) = producer
+        .join()
+        .unwrap_or_else(|_| panic!("the producer finished"));
+    assert_eq!(first, Ok(()));
+    assert_eq!(second, Err(2));
 }
