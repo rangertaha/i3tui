@@ -269,7 +269,17 @@ impl Scroller {
         if bottom <= top {
             return 0..0;
         }
-        self.heights.row_at(top)..self.heights.row_at(bottom - 1) + 1
+        // `row_at` gives the last row starting at `top`: rows measured 0
+        // tall before it start there too, and are taken in, else they
+        // are never mounted to be measured again.
+        let mut first = self.heights.row_at(top);
+        while first > 0
+            && self.heights.get(first - 1) == 0
+            && self.heights.offset_of(first - 1) >= top
+        {
+            first -= 1;
+        }
+        first..self.heights.row_at(bottom - 1) + 1
     }
 
     /// Moves the offset by `by` rows. Going up stops following.

@@ -1703,3 +1703,41 @@ fn tab_goes_on_from_each_placement_focus_went_in_by() {
         [g1, f2, g2, g1, f1, "root/VirtualList/Stack#3/Text"]
     );
 }
+
+fn maybe(_cx: &mut Cx, version: &u32) -> Element {
+    if *version == 0 {
+        Stack::new().into()
+    } else {
+        Text::new(format!("shown {version}")).into()
+    }
+}
+
+fn empty_first(cx: &mut Cx, _: &()) -> Element {
+    let version = cx.use_state(|| 0u32);
+    let now = version.get();
+    let rows = Stack::new()
+        .child(component(maybe, now).key(0u64))
+        .child(Element::from(Text::new("b")).key(1u64))
+        .child(Element::from(Text::new("c")).key(2u64));
+    Element::from(rows)
+        .scroll(Scroll::Vertical)
+        .focusable(true)
+        .on_key(move |key| {
+            if key.code == KeyCode::Char('u') {
+                version.update(|v| *v += 1);
+                Handled::Yes
+            } else {
+                Handled::No
+            }
+        })
+}
+
+#[test]
+fn a_row_drawn_empty_at_the_top_shows_once_it_has_lines() {
+    let mut t = TestApp::new(component(empty_first, ())).size(20, 5);
+    assert_eq!(first(&t), "b");
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('u'));
+    t.frame();
+    assert_eq!(first(&t), "shown 1");
+}
