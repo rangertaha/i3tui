@@ -790,8 +790,11 @@ impl Kernel {
                     // there.
                     let scrolled = std::mem::take(&mut self.views[view].focus.scrolled);
                     let scrolled = self.scroll_back(scrolled);
-                    // Back where it was, scrolled to if it was in view.
-                    let reveal = self.views[view].focus.lost_in_view;
+                    // Back where it was, scrolled to if it was in view
+                    // and isn't now. Shown in part, it's left as it is.
+                    let trail = self.tree.trail_in(Some(root), lost, top);
+                    let reveal =
+                        self.views[view].focus.lost_in_view && !self.tree.trail_in_view(&trail);
                     self.move_focus(view, Some(lost), false, None, reveal);
                     self.views[view].focus.lost = None;
                     self.views[view].focus.gave = from;
