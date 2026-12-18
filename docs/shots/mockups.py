@@ -432,7 +432,8 @@ def render(name, title, text):
         span = re.fullmatch(r"@(\d+)-(\d+)", text_)
         for r, line in enumerate(lines):
             if span:
-                k, text_ = int(span.group(1)), " " * (int(span.group(2)) - int(span.group(1)))
+                k = int(span.group(1))
+                text_ = " " * max(0, min(int(span.group(2)), COLS) - k)
             else:
                 k = line.find(text_)
             if k < 0 or (only is not None and r != only):

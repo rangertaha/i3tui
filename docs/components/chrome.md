@@ -56,6 +56,10 @@ Chrome takes no variant. It uses the theme's roles: `bar` for the status bar's g
 | `Leader::delay(d)` | `Duration` | `0` | how long before the panel shows; `0` shows it at once |
 | `Help::key(k)` | `Key` | `?` | the help key |
 
+## Moving
+
+The picker, the leader panel, help and the settings panel float, so you can drag them by their title or border with the left mouse button, or move them with `Alt+hjkl`. See [Floating](../layout/floating.md#moving).
+
 ## Responsive
 
 Below `Sm` the status bar drops the clock, then folds the workspaces into `[4/6]`. The leader panel and the picker take the full width below `Md`. The command line always uses the last row.

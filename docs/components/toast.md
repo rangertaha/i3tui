@@ -50,6 +50,10 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 | `Toasts::corner(c)` | `Corner` | `BottomRight` | where they stack |
 | `Toasts::max(n)` | `usize` | `4` | older ones fold into `+n more` |
 
+## Moving
+
+A toast floats, so you can drag it with the left mouse button, or move it with `Alt+hjkl` while it's focused. A toast you've moved stays until you close it, instead of going away by itself. See [Floating](../layout/floating.md#moving).
+
 ## Responsive
 
 Toasts are at most 40 cells wide, and full width below `Sm`. They never cover the focused element's cursor row: they move to the other corner instead.

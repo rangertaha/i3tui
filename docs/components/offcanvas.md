@@ -40,6 +40,10 @@ It takes no variant. It's drawn over the content with the theme's `bar` ground a
 | `.open(b)` | `bool` | `false` | shown or not |
 | `.backdrop(b)` | `bool` | `true` | dims what's under it and closes on a click there |
 
+## Moving
+
+It floats, so you can drag it by its title or border with the left mouse button, or move it with `Alt+hjkl`. Dragged away from its edge, it stays where you drop it until it closes; `Alt+c` slides it back. See [Floating](../layout/floating.md#moving).
+
 ## Responsive
 
 Below `Sm` it takes the full width (or height). It's usually paired with `.hidden_below(Md)` on a sidebar, so the sidebar moves into an Offcanvas on small screens.
