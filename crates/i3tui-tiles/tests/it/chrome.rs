@@ -1198,3 +1198,13 @@ fn tab_after_recalling_a_line_steps_the_completions() {
         "Down after Tab is a completion: {shown}"
     );
 }
+
+#[test]
+fn set_theme_after_colours_kept_shows_that_theme() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return Space s comma Tab t Ctrl+s");
+    assert!(m.command("set theme light").is_ok());
+    let light = crate::support::some(i3tui_tiles::Theme::named("light"), "the light theme");
+    assert_eq!(m.theme().ground, light.ground);
+    assert_eq!(m.theme().text, light.text);
+}
