@@ -3,6 +3,7 @@
 //! it changes. See docs/kernel/layout-protocol.md.
 
 use std::any::TypeId;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use ratatui_core::layout::Rect;
@@ -265,20 +266,6 @@ impl Tree {
             self.put_holders_back(root, viewport);
             return;
         }
-        let (picked, shown) = self.placements_and_shown(root);
-        // Where each focusable inside gets room, for Tab to stop at it
-        // where it shows: every placement that shows its container,
-        // drawn or in a row out of view.
-        let mut seen = Vec::new();
-        for (holder, mount) in shown {
-            let Some(rect) = self.get(mount).map(|node| node.rect) else {
-                continue;
-            };
-            if holder != mount && !rect.is_empty() {
-                self.layout(holder, rect, viewport);
-                seen.extend(self.room_in(holder, mount));
-            }
-        }
         // Views that went leave theirs behind, cleared here.
         let mut placed = std::mem::take(&mut self.placed);
         placed.retain(|((at, _, _), _)| *at == root || self.get(*at).is_some());
@@ -291,10 +278,37 @@ impl Tree {
                 self.placed.push((key, Vec::new()));
                 self.placed.len() - 1
             });
-        let counted = &mut self.placed[at].1;
-        counted.clear();
-        counted.extend(picked.iter().map(|(holder, mount)| (*holder, *mount)));
-        self.put_holders_back(root, viewport);
+        // A placement inside a shared container has the rect the last
+        // layout of that container gave it, maybe at another placement
+        // than the one it counts at. So where each counts is found
+        // again once they're all back where they count, until it holds.
+        // Each round settles one more level of nesting.
+        let mut picked = HashMap::new();
+        let mut seen = Vec::new();
+        for _ in 0..=MAX_NESTING {
+            let shown;
+            (picked, shown) = self.placements_and_shown(root);
+            // Where each focusable inside gets room, for Tab to stop at
+            // it where it shows: every placement that shows its
+            // container, drawn or in a row out of view.
+            seen.clear();
+            for (holder, mount) in shown {
+                let Some(rect) = self.get(mount).map(|node| node.rect) else {
+                    continue;
+                };
+                if holder != mount && !rect.is_empty() {
+                    self.layout(holder, rect, viewport);
+                    seen.extend(self.room_in(holder, mount));
+                }
+            }
+            let counted = &mut self.placed[at].1;
+            counted.clear();
+            counted.extend(picked.iter().map(|(holder, mount)| (*holder, *mount)));
+            self.put_holders_back(root, viewport);
+            if self.placements(root) == picked {
+                break;
+            }
+        }
         self.settle_room(root, &picked, seen);
         self.placed[at].0 = (root, self.node(root).arranged, self.changes());
     }

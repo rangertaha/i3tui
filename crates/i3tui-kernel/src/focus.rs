@@ -1011,26 +1011,36 @@ impl Kernel {
         if let Some(node) = focus.unrevealed
             && focus.node == Some(node)
         {
-            let handed = focus.lost.is_some();
-            let before: Vec<(NodeId, (u64, u64))> = focus
-                .trail
-                .iter()
-                .filter_map(|id| Some((*id, self.tree.scroll_want(*id)?)))
-                .collect();
+            // Focus handed on from what hid, or given back to it: what
+            // this scrolled goes back with the rest when focus goes back.
+            let handed = focus.lost.is_some() || focus.gave.is_some();
+            let before = self.scroll_wants(&self.views[view].focus.trail);
             self.reveal_focus(view);
-            // Focus handed on from what hid: what this scrolled goes back
-            // with the rest when it gets focus back.
             if handed {
-                for (id, was) in before {
-                    let Some(now) = self.tree.scroll_want(id).filter(|now| *now != was) else {
-                        continue;
-                    };
-                    let scrolled = &mut self.views[view].focus.scrolled;
-                    match scrolled.iter_mut().find(|(at, ..)| *at == id) {
-                        Some((_, _, after)) => *after = now,
-                        None => scrolled.push((id, was, now)),
-                    }
-                }
+                self.note_scrolled(view, before);
+            }
+        }
+    }
+
+    /// Where each scrolling container on `trail` wants to be.
+    fn scroll_wants(&self, trail: &[NodeId]) -> Vec<(NodeId, (u64, u64))> {
+        trail
+            .iter()
+            .filter_map(|id| Some((*id, self.tree.scroll_want(*id)?)))
+            .collect()
+    }
+
+    /// Adds the scrolls that moved since `before` to those that go back
+    /// when focus goes back.
+    fn note_scrolled(&mut self, view: ViewId, before: Vec<(NodeId, (u64, u64))>) {
+        for (id, was) in before {
+            let Some(now) = self.tree.scroll_want(id).filter(|now| *now != was) else {
+                continue;
+            };
+            let scrolled = &mut self.views[view].focus.scrolled;
+            match scrolled.iter_mut().find(|(at, ..)| *at == id) {
+                Some((_, _, after)) => *after = now,
+                None => scrolled.push((id, was, now)),
             }
         }
     }
@@ -1144,10 +1154,13 @@ impl Kernel {
                     let trail = self.tree.trail_in(Some(root), lost, top);
                     let reveal =
                         self.views[view].focus.lost_in_view && !self.tree.trail_in_view(&trail);
+                    let before = self.scroll_wants(&trail);
                     self.move_focus(view, Some(lost), false, None, reveal);
                     self.views[view].focus.lost = None;
                     self.views[view].focus.gave = from;
                     self.views[view].focus.scrolled = scrolled;
+                    // What showing it scrolled goes back too.
+                    self.note_scrolled(view, before);
                 }
             }
             let focus = &self.views[view].focus;
@@ -1278,11 +1291,18 @@ impl Kernel {
         let Some(top) = top else {
             return;
         };
-        let inside = self.views[view]
-            .focus
+        let focus = &self.views[view].focus;
+        let inside = focus
             .node
             .is_some_and(|node| self.tree.within_through(root, node, top));
-        if opened || !inside {
+        // Focus in the modal on something that hid or lost its room is
+        // handed on after this, the way that gives it back once it shows.
+        let hid = focus.node.is_some_and(|node| {
+            self.tree.get(node).is_some()
+                && focus.trail.contains(&top)
+                && !self.tree.can_focus(root, node)
+        });
+        if opened || !(inside || hid) {
             let target = self.tree.focusables(top).first().copied().unwrap_or(top);
             self.set_focus(view, Some(target), false);
         }

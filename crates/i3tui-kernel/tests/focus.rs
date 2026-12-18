@@ -1223,6 +1223,31 @@ fn focus_given_back_to_what_was_out_of_view_when_it_hid_isnt_scrolled_to() {
     assert_eq!(t.screen(), away);
 }
 
+#[test]
+fn a_scroll_to_focus_given_back_goes_back_when_it_hides_again() {
+    let mut t = TestApp::new(component(x_in_a_scroll, ())).size(10, 4);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), X);
+    hide_x(true);
+    t.frame();
+    for _ in 0..10 {
+        t.scroll(1, 2, true);
+    }
+    let away = t.screen();
+    // Given back, x is scrolled to. Hidden again, focus goes back where
+    // it was and so does that scroll, as a width crossed and crossed back
+    // would do.
+    hide_x(false);
+    t.frame();
+    assert_eq!(focused(&t), X);
+    assert_ne!(t.screen(), away);
+    hide_x(true);
+    t.frame();
+    assert_ne!(focused(&t), X);
+    assert_eq!(t.screen(), away);
+}
+
 /// A scroll of lines with `x` on the second. While `x` is hidden a
 /// focusable `new` shows on the ninth, below the view.
 fn x_and_new_in_a_scroll(cx: &mut Cx, _: &()) -> Element {

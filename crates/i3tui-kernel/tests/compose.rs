@@ -1253,6 +1253,101 @@ fn a_control_with_room_only_inside_another_shared_container_is_one_stop() {
 }
 
 #[test]
+fn focus_in_a_modal_that_loses_its_room_gets_it_back_with_the_room() {
+    // Narrow, the pair placed in the nested container in the modal gets
+    // no room. The modal moved focus to its first focusable itself, so
+    // nothing remembered the pair's button to give focus back to.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let modal = sample(c, "Modal").wrap(s("Shared", 2), 14);
+    let root = sample(c, "Responsive").wrap(
+        Fragment::new()
+            .child(modal)
+            .child(s("Text", 0))
+            .child(s("Text", 0))
+            .child(s("Text", 0))
+            .into(),
+        0,
+    );
+    let mut t = compose::app(root, 100, 12);
+    let pair = "shared/pair_content#1/Stack/button[0]/Label";
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    assert_eq!(t.focused().as_deref(), Some(pair));
+    t.apply(Step::Resize(60, 12));
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("shared/nested_content#2/Stack/button[0]/Label")
+    );
+    t.apply(Step::Resize(100, 12));
+    assert_eq!(t.focused().as_deref(), Some(pair));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
+#[test]
+fn tab_reaches_a_pair_in_a_nested_container_last_drawn_where_the_pair_has_no_room() {
+    // The pair counts where the nested container counts, but where it
+    // counts was worked out from rects the nested container's last draw
+    // gave, in a row with no room for it. Tab found the pair's button
+    // and couldn't go up from it.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let rows = sample(c, "RowsOf").wrap(
+        Fragment::new()
+            .child(s("Shared", 2))
+            .child(s("Text", 0))
+            .into(),
+        0,
+    );
+    let top = sample(c, "Stack").wrap(s("Shared", 2), 0);
+    let root = sample(c, "Stack").wrap(Fragment::new().child(top).child(rows).into(), 0);
+    let mut t = compose::app(root, 40, 8);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("shared/pair_content#1/Stack/button[0]/Label")
+    );
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
+#[test]
+fn a_pair_in_a_nested_container_that_counts_where_it_has_no_room_isnt_in_the_view() {
+    // Short and wide, the nested container counts where the pair inside
+    // it gets no room, though another placement shows it. Focus on the
+    // pair's button went up through a placement with no room, every
+    // frame, and was neither in the view nor handed on.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let rows = sample(c, "RowsOf").wrap(
+        Fragment::new()
+            .child(s("Shared", 2))
+            .child(s("Text", 0))
+            .into(),
+        0,
+    );
+    let root =
+        sample(c, "Fragment").wrap(Fragment::new().child(rows).child(s("Shared", 2)).into(), 1);
+    let mut t = compose::app(root, 40, 30);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("shared/pair_content#1/Stack/button[0]/Label")
+    );
+    t.apply(Step::Resize(140, 8));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
+#[test]
 fn tab_into_a_scroll_in_a_scroll_shows_the_row_after_a_failed_draw_shrinks_another() {
     // The Tab scrolls the inner scroll so a leaf that panics in its draw
     // shows. Its failure takes one line, not the viewport it had, which
