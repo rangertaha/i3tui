@@ -1185,7 +1185,7 @@ mod tests {
     /// In INSERT at the end of a line that fills its row exactly, the cursor
     /// is drawn on the last character, not after it.
     #[test]
-    fn hunt_textarea_cursor_after_a_full_row_is_not_on_its_last_character() {
+    fn textarea_cursor_after_a_full_row_is_not_on_its_last_character() {
         let mut text = TextArea::new("abcde");
         text.motion(Motion::LineEnd, 1);
         text.insert_at(true);
@@ -1213,7 +1213,7 @@ mod tests {
     /// `x` then `p` in vim puts the deleted character after the cursor; here
     /// the register is always lines, so it opens a new line.
     #[test]
-    fn hunt_textarea_x_then_p_puts_the_character_back_in_the_line() {
+    fn textarea_x_then_p_puts_the_character_back_in_the_line() {
         let mut text = TextArea::new("ab");
         text.delete_char(1);
         text.put(true);

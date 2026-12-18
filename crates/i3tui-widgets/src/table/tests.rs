@@ -687,7 +687,7 @@ fn row_text(buf: &Buffer, y: u16) -> String {
 /// A cell whose text fits its column loses a combining mark: the cut is
 /// by characters, not cells.
 #[test]
-fn hunt_table_cell_that_fits_keeps_its_combining_mark() {
+fn table_cell_that_fits_keeps_its_combining_mark() {
     // "Cafe\u{301}" is four cells, five characters.
     let mut table = table_with(&json!([{"key": "1", "a": "Cafe\u{301}", "b": "x"}]));
     let mut buf = Buffer::empty(Rect::new(0, 0, 30, 4));
@@ -699,7 +699,7 @@ fn hunt_table_cell_that_fits_keeps_its_combining_mark() {
 /// Ctrl+u (half a page up) from row 3 of a long table leaves the rows
 /// for the headings, where row 0 is half a page up, clamped.
 #[test]
-fn hunt_table_half_page_up_from_near_the_top_lands_on_the_first_row() {
+fn table_half_page_up_from_near_the_top_lands_on_the_first_row() {
     let rows: Vec<_> = (0..50)
         .map(|n| json!({"key": n.to_string(), "a": n}))
         .collect();
@@ -724,7 +724,7 @@ fn hunt_table_half_page_up_from_near_the_top_lands_on_the_first_row() {
 /// Sorted down, the empty cells come first, though the order says empty
 /// cells go last.
 #[test]
-fn hunt_table_sorted_down_keeps_empty_cells_last() {
+fn table_sorted_down_keeps_empty_cells_last() {
     let mut table = table_with(&json!([
         {"key": "x", "a": "apple"},
         {"key": "y"},

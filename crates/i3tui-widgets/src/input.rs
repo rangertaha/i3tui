@@ -652,7 +652,7 @@ mod tests {
     /// End in a lines input (always typing) goes before the line's last
     /// character, so what is typed next lands inside the line.
     #[test]
-    fn hunt_lines_input_end_goes_after_the_last_character() {
+    fn lines_input_end_goes_after_the_last_character() {
         let mut lines = LinesInput::new("abc");
         lines.key(Chord::plain(Key::Home));
         lines.key(Chord::plain(Key::End));
