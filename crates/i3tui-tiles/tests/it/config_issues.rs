@@ -78,7 +78,7 @@ fn config_issues_lists_each_line_with_its_number_and_why() {
     assert!(shown.contains("line 2"), "{shown}");
     assert!(shown.contains("nope"), "{shown}");
     assert!(shown.contains("line 3"), "{shown}");
-    assert!(shown.contains("exec runs nothing"), "{shown}");
+    assert!(shown.contains("a config starts no program"), "{shown}");
 }
 
 #[test]

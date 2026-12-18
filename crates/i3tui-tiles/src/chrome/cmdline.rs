@@ -18,7 +18,7 @@
 //! row instead ([`CmdLine::in_pane`]): the same line, drawn where the
 //! typing is.
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
 use ratatui::layout::{Position, Rect};
 
 use super::list::{self, Row};
@@ -457,7 +457,7 @@ impl<A: App> Overlay<A> for CmdLine {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let matches = self.matches(manager);
         self.on = self.on.min(matches.len().saturating_sub(1));
@@ -505,7 +505,9 @@ impl<A: App> Overlay<A> for CmdLine {
         let x = (line.x + 1)
             .min((tiling.x + tiling.width).saturating_sub(wide))
             .max(tiling.x);
-        let menu = Rect::new(x, y, wide, height);
+        let menu = buf.place(Rect::new(x, y, wide, height));
+        let line = buf.place(line);
+        buf.typing(line);
         crate::text::clear(buf, menu);
         buf.set_style(menu, theme.on_bar());
         self.top = list::draw_columns(&rows, Some(self.on), self.top, menu, theme, buf);

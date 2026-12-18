@@ -21,6 +21,8 @@
 //! `spl` finds the splits and `detach` finds Detach; Enter runs the one
 //! on, Esc goes back to the menu.
 
+use super::Canvas;
+use crate::manager::Spot;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
@@ -451,7 +453,7 @@ impl Menu {
         &mut self,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let kept = self.listed_found.take().map_or(0, |listed| listed.start());
         let finding = self.finding.as_ref()?;
@@ -640,15 +642,15 @@ impl Menu {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) {
-        let line = screen.line;
-        if line.is_empty() {
-            return;
-        }
         let Some(text) = self.teaching(manager) else {
             return;
         };
+        let line = buf.place(screen.line);
+        if line.is_empty() {
+            return;
+        }
         buf.set_style(line, theme.dim());
         for x in line.x..line.x + line.width {
             buf[(x, line.y)].set_symbol(" ");
@@ -756,11 +758,17 @@ impl Menu {
         }
     }
 
+    /// Item `path` drawn in `area`: a click there chooses it.
+    fn choice(&mut self, area: Rect, path: Vec<usize>, buf: &mut Canvas<'_>) {
+        buf.hit(area, Spot::Choice(self.drawn.len()));
+        self.drawn.push((area, path));
+    }
+
     /// Draws the drop-down of level `depth` at `area`, recording where
     /// each item went.
-    fn draw_box(&mut self, depth: usize, area: Rect, theme: &Theme, buf: &mut Buffer) -> usize {
+    fn draw_box(&mut self, depth: usize, area: Rect, theme: &Theme, buf: &mut Canvas<'_>) -> usize {
         // Within the screen, or not at all.
-        let area = area.intersection(buf.area);
+        let area = buf.place(area);
         if area.width < 3 || area.height < 1 {
             return 0;
         }
@@ -820,8 +828,7 @@ impl Menu {
             Self::put(buf, (key_x, y), edge, &more, None, key_style);
             let mut path: Vec<usize> = self.open.iter().take(depth).copied().collect();
             path.push(at);
-            self.drawn
-                .push((Rect::new(inner.x, y, inner.width, 1), path));
+            self.choice(Rect::new(inner.x, y, inner.width, 1), path, buf);
         }
         first
     }
@@ -988,9 +995,9 @@ impl<A: App> Overlay<A> for Menu {
         Flow::Stay
     }
 
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
         if self.finding.is_some() {
-            return match telescope::Click::of(self.listed_found, at) {
+            return match telescope::Click::of(spot) {
                 telescope::Click::Row(row) => {
                     if let Some(finding) = self.finding.as_mut() {
                         finding.on = row;
@@ -1001,13 +1008,11 @@ impl<A: App> Overlay<A> for Menu {
                 telescope::Click::Outside => self.finding_key(Chord::plain(Key::Esc), manager),
             };
         }
-        let Some(path) = self
-            .drawn
-            .iter()
-            .rev()
-            .find(|(area, _)| area.contains(at))
-            .map(|(_, path)| path.clone())
-        else {
+        let chosen = match spot {
+            Some(Spot::Choice(at)) => self.drawn.get(at).map(|(_, path)| path.clone()),
+            _ => None,
+        };
+        let Some(path) = chosen else {
             return Flow::Close;
         };
         self.open = path;
@@ -1019,7 +1024,7 @@ impl<A: App> Overlay<A> for Menu {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         self.drawn.clear();
         let tiling = screen.tiling;
@@ -1049,10 +1054,8 @@ impl<A: App> Overlay<A> for Menu {
         let mut x = right.saturating_sub(1 + total.min(room));
         let start = x;
         let band = Self::band(theme);
-        buf.set_style(
-            Rect::new(start, y, right.saturating_sub(1) - start, 1),
-            band,
-        );
+        let strip = buf.place(Rect::new(start, y, right.saturating_sub(1) - start, 1));
+        buf.set_style(strip, band);
         for (at, label) in labels.iter().enumerate() {
             let wide = cells(width(label)).min(right.saturating_sub(1).saturating_sub(x));
             if wide == 0 {
@@ -1071,7 +1074,7 @@ impl<A: App> Overlay<A> for Menu {
                 letters[at],
                 style,
             );
-            self.drawn.push((Rect::new(x, y, wide, 1), vec![at]));
+            self.choice(Rect::new(x, y, wide, 1), vec![at], buf);
             x += wide;
         }
         if self.finding.is_some() {

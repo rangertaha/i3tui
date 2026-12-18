@@ -5,9 +5,9 @@
 //! The keys most likely to follow the last one, by the model's chain of
 //! keys, come first.
 
+use super::Canvas;
 use std::collections::BTreeMap;
 
-use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
 
@@ -58,7 +58,7 @@ pub(crate) fn panel(
     rise: f32,
     screen: &Screen,
     theme: &Theme,
-    buf: &mut Buffer,
+    buf: &mut Canvas<'_>,
 ) {
     // Above the command line, which shows the keys pending: over the
     // tiling's last row when the screen has no status line of its own.
@@ -93,12 +93,12 @@ pub(crate) fn panel(
     if full == 0 {
         return;
     }
-    let area = Rect::new(
+    let area = buf.place(Rect::new(
         tiling.x,
         tiling.y + tiling.height - height,
         tiling.width,
         height,
-    );
+    ));
     if area.is_empty() {
         return;
     }
@@ -364,7 +364,7 @@ impl<A: App> Overlay<A> for WhichKey {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let likely = manager.model().keys.next();
         let chance = |key: Key| {

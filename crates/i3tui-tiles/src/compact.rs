@@ -154,7 +154,11 @@ impl<A: App> Manager<A> {
         crate::text::clear(buf, area);
         buf.set_style(area, theme.plain());
         // The box over the panes, then its rows over it.
-        self.hits.put(area, crate::manager::Target::Monitor);
+        self.hits.put(
+            crate::manager::Layer::Monitor,
+            area,
+            crate::manager::Target::Monitor,
+        );
         let title = format!(" Monitor · {count} in progress");
         crate::text::put(buf, area.x, area.y, &title, usize::from(width), theme.dim());
         if count == 0 {
@@ -179,7 +183,11 @@ impl<A: App> Manager<A> {
             };
             let state = self.compact_state(id, theme);
             draw_row(&name, &self.compact_text(id), state, row, theme, buf);
-            self.hits.put(row, crate::manager::Target::Reach(id));
+            self.hits.put(
+                crate::manager::Layer::Monitor,
+                row,
+                crate::manager::Target::Reach(id),
+            );
         }
         // Read where they are, never copied: as many as rows are left.
         for (y, task) in ys.zip(&self.tasks) {

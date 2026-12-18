@@ -9,7 +9,7 @@
 //! nothing, closes. The app's commands are the global
 //! command line's (`:`).
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
 use ratatui::layout::{Position, Rect};
 
 use super::list::{self, Row};
@@ -159,9 +159,9 @@ impl<A: App> Overlay<A> for PaneBox {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
-        let area = manager.pane_inside(self.pane, screen.tiling)?;
+        let area = buf.place(manager.pane_inside(self.pane, screen.tiling)?);
         if area.is_empty() {
             return None;
         }
@@ -186,6 +186,7 @@ impl<A: App> Overlay<A> for PaneBox {
         }
         crate::text::clear(buf, row);
         buf.set_style(row, theme.on_bar());
+        buf.typing(row);
         Some(list::input(":", &self.text, "", row, theme, buf))
     }
 }

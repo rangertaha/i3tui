@@ -5,7 +5,8 @@
 //! them) and Commands. Typing finds in every tab, by name; the tab
 //! showing changes to the first that has a match.
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
+use crate::manager::Spot;
 use ratatui::layout::Position;
 
 use super::list::Row;
@@ -424,8 +425,8 @@ impl<A: App> Overlay<A> for Picker {
     }
 
     /// A click on a row picks it, as Enter on it; one outside closes.
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
-        match telescope::Click::of(self.listed, at) {
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        match telescope::Click::of(spot) {
             telescope::Click::Row(row) => {
                 self.on = row;
                 self.key(Chord::plain(Key::Enter), manager)
@@ -440,7 +441,7 @@ impl<A: App> Overlay<A> for Picker {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         self.refresh(manager);
         let View {

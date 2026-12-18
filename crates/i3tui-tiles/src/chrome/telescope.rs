@@ -14,9 +14,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
 use super::list::{self, Row};
-use super::{Input, Nav, typing_nav};
+use super::{Canvas, Input, Nav, typing_nav};
 use crate::keys::Chord;
 use crate::layout::{self, Screen};
+use crate::manager::Spot;
 use crate::theme::Theme;
 
 /// How wide a finder is at least for the row on to be previewed beside
@@ -66,30 +67,19 @@ pub(crate) struct Look<'a> {
     pub(crate) foot: Option<&'a str>,
 }
 
-/// Where a finder's rows were drawn: what a click picks.
+/// Where a finder's rows were drawn: what its paging reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Listed {
-    /// The whole finder: a click in it off the rows keeps it open.
-    whole: Rect,
     area: Rect,
     /// The first row shown.
     start: usize,
-    /// How many rows were drawn from it: a click past them picks none.
-    drawn: usize,
     order: Order,
 }
 
 impl Listed {
-    /// `drawn` rows drawn in `area` of the finder drawn in `whole`,
-    /// running `order`, `start` the first.
-    pub(crate) fn new(whole: Rect, area: Rect, start: usize, drawn: usize, order: Order) -> Self {
-        Self {
-            whole,
-            area,
-            start,
-            drawn,
-            order,
-        }
+    /// Rows drawn in `area`, running `order`, `start` the first.
+    pub(crate) fn new(area: Rect, start: usize, order: Order) -> Self {
+        Self { area, start, order }
     }
 
     /// The first row shown.
@@ -106,27 +96,6 @@ impl Listed {
     pub(crate) fn order(&self) -> Order {
         self.order
     }
-
-    /// What a click at `at` is on.
-    pub(crate) fn click(&self, at: Position) -> Click {
-        match self.row_at(at) {
-            Some(row) => Click::Row(row),
-            None if self.whole.contains(at) => Click::Inside,
-            None => Click::Outside,
-        }
-    }
-
-    /// The row at `at`, when one is drawn there.
-    pub(crate) fn row_at(&self, at: Position) -> Option<usize> {
-        if !self.area.contains(at) {
-            return None;
-        }
-        let shown = usize::from(match self.order {
-            Order::Up => self.area.y + self.area.height - 1 - at.y,
-            Order::Down => at.y - self.area.y,
-        });
-        (shown < self.drawn).then_some(self.start + shown)
-    }
 }
 
 /// What a click in a finder is on, as every finder takes it: a row picks
@@ -140,9 +109,13 @@ pub(crate) enum Click {
 }
 
 impl Click {
-    /// A click at `at` on a finder drawn as `listed` (none: not drawn).
-    pub(crate) fn of(listed: Option<Listed>, at: Position) -> Self {
-        listed.map_or(Self::Outside, |listed| listed.click(at))
+    /// A click on `spot`, as the finder's draw recorded it.
+    pub(crate) const fn of(spot: Option<Spot>) -> Self {
+        match spot {
+            Some(Spot::Row(row)) => Self::Row(row),
+            Some(_) => Self::Inside,
+            None => Self::Outside,
+        }
     }
 }
 
@@ -163,9 +136,9 @@ pub(crate) fn draw(
     look: &Look<'_>,
     screen: &Screen,
     theme: &Theme,
-    buf: &mut Buffer,
+    buf: &mut Canvas<'_>,
 ) -> (Position, Option<Listed>) {
-    let area = layout::floating(screen.whole());
+    let area = buf.place(layout::floating(screen.whole()));
     let below = u16::from(!look.tabs.is_empty()) * 2 + u16::from(look.foot.is_some());
     let boxes = Rect::new(
         area.x,
@@ -203,8 +176,8 @@ pub(crate) fn draw(
         ),
     };
     let inner = framed("Results", results, theme, buf);
-    let listed = draw_rows(look, inner, theme, buf)
-        .map(|(start, drawn)| Listed::new(area, inner, start, drawn, look.order));
+    let listed =
+        draw_rows(look, inner, theme, buf).map(|start| Listed::new(inner, start, look.order));
     let typed = framed(look.title, prompt, theme, buf);
     let count = format!(" {} / {} ", look.rows.len(), look.total);
     let room = Rect::new(
@@ -215,6 +188,7 @@ pub(crate) fn draw(
             .saturating_sub(crate::text::cells(crate::text::width(&count))),
         typed.height,
     );
+    buf.typing(room);
     let cursor = list::input("> ", look.query, look.hint, room, theme, buf);
     crate::text::put(
         buf,
@@ -261,14 +235,9 @@ fn clear_row(area: Rect, y: u16, theme: &Theme, buf: &mut Buffer) {
     buf.set_style(row, theme.plain());
 }
 
-/// The rows in the results' `inner`, the one on marked: the first drawn
-/// and how many were, none when there is no room.
-fn draw_rows(
-    look: &Look<'_>,
-    inner: Rect,
-    theme: &Theme,
-    buf: &mut Buffer,
-) -> Option<(usize, usize)> {
+/// The rows in the results' `inner`, the one on marked, each recorded
+/// for a click: the first drawn, none when there is no room.
+fn draw_rows(look: &Look<'_>, inner: Rect, theme: &Theme, buf: &mut Canvas<'_>) -> Option<usize> {
     if inner.height == 0 || inner.width == 0 {
         return None;
     }
@@ -283,7 +252,7 @@ fn draw_rows(
             Order::Down => inner,
         };
         list::line(" nothing matches", at, theme.dim(), buf);
-        return Some((0, 0));
+        return Some(0);
     }
     let height = usize::from(inner.height).max(1);
     let start = list::in_sight(look.top, look.on, look.rows.len(), height);
@@ -295,6 +264,7 @@ fn draw_rows(
             Order::Down => inner.y + shown,
         };
         let line = Rect::new(inner.x, y, inner.width, 1);
+        buf.hit(line, Spot::Row(index));
         let selected = index == look.on;
         list::draw_chipped(
             std::slice::from_ref(row),
@@ -309,7 +279,7 @@ fn draw_rows(
             crate::text::put(buf, inner.x, y, ">", 1, theme.selected_row());
         }
     }
-    Some((start, look.rows.len().saturating_sub(start).min(height)))
+    Some(start)
 }
 
 /// The tabs' line at row `y` of `area`, `Panes | Output | History |`,

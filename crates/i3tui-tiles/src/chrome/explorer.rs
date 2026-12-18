@@ -14,6 +14,8 @@
 //! the files a filter searches when it is first typed; a filter that
 //! only grows searches what the last one found.
 
+use super::Canvas;
+use crate::manager::Spot;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -633,9 +635,9 @@ impl<A: App> Overlay<A> for Explorer {
         _: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
-        let area = layout::floating(screen.whole());
+        let area = buf.place(layout::floating(screen.whole()));
         let inner = framed("Explorer", area, theme, buf);
         if inner.height < 3 {
             return None;
@@ -692,8 +694,25 @@ impl<A: App> Overlay<A> for Explorer {
         {
             self.draw_row(node, index, list.y + cells(line), list, theme, buf);
         }
+        if self.choosing.is_some() {
+            // A form clicked is picked as its number would be; the list
+            // under them takes no click.
+            let forms = Self::forms_area(area);
+            let inner = Rect::new(
+                forms.x + 1,
+                forms.y + 1,
+                forms.width.saturating_sub(2),
+                forms.height.saturating_sub(2),
+            );
+            for (line, form) in inner.rows().zip(0..FORMS.len()) {
+                buf.hit(line, Spot::Choice(form));
+            }
+        } else {
+            buf.rows(list, top, self.rows.len());
+        }
         self.draw_choosing(area, theme, buf);
         if self.filtering {
+            buf.typing(Rect::new(inner.x, inner.y, inner.width, 1));
             let typed = crate::text::width("> ") + crate::text::width(self.query.split().0);
             let at = inner.x + cells(typed).min(inner.width.saturating_sub(1));
             return Some(Position::new(at, inner.y));
@@ -707,52 +726,27 @@ impl<A: App> Overlay<A> for Explorer {
 
     /// A click on a row opens it, as Enter on it; one elsewhere in it is
     /// nothing; one outside it is Esc, as in every finder.
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
-        let Some((area, list, top)) = self.drawn else {
-            return Flow::Close;
-        };
-        if self.choosing.is_some() {
-            // A row picked as Enter on it picks it, as in every list.
-            let forms = Self::forms_area(area);
-            let inner = Rect::new(
-                forms.x + 1,
-                forms.y + 1,
-                forms.width.saturating_sub(2),
-                forms.height.saturating_sub(2),
-            );
-            if inner.contains(at) {
-                let row = usize::from(at.y - inner.y);
-                return match u8::try_from(row)
-                    .ok()
-                    .filter(|row| usize::from(*row) < FORMS.len())
-                {
-                    Some(row) => self.choose_key(Chord::plain(Key::Char(char::from(b'1' + row)))),
-                    None => Flow::Stay,
-                };
-            }
-            return if area.contains(at) {
-                Flow::Stay
-            } else {
-                self.choose_key(Chord::plain(Key::Esc))
-            };
-        }
-        if list.contains(at) {
-            let row = top + usize::from(at.y - list.y);
-            if row < self.rows.len() {
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        let choosing = self.choosing.is_some();
+        match spot {
+            // A form picked as its number picks it, as in every list.
+            Some(Spot::Choice(form)) if choosing => match u8::try_from(form) {
+                Ok(form) => self.choose_key(Chord::plain(Key::Char(char::from(b'1' + form)))),
+                Err(_) => Flow::Stay,
+            },
+            None if choosing => self.choose_key(Chord::plain(Key::Esc)),
+            Some(Spot::Row(row)) if !choosing => {
                 self.on = row;
                 // Opened as Enter in the list opens it, the filter kept.
                 if self.filtering {
                     self.query.remember(manager);
                     self.filtering = false;
                 }
-                return self.key(Chord::plain(Key::Enter), manager);
+                self.key(Chord::plain(Key::Enter), manager)
             }
-            return Flow::Stay;
+            Some(_) => Flow::Stay,
+            None => self.key(Chord::plain(Key::Esc), manager),
         }
-        if area.contains(at) {
-            return Flow::Stay;
-        }
-        self.key(Chord::plain(Key::Esc), manager)
     }
 }
 

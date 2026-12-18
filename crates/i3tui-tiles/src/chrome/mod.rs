@@ -12,6 +12,7 @@
 
 pub(crate) mod away;
 pub(crate) mod bar;
+pub(crate) mod canvas;
 pub(crate) mod chooser;
 pub(crate) mod cmdline;
 pub(crate) mod colours;
@@ -31,7 +32,6 @@ pub(crate) mod telescope;
 pub(crate) mod timer;
 pub(crate) mod whichkey;
 
-use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
 use crate::app::App;
@@ -39,9 +39,10 @@ use crate::chrome::map::MapNode;
 use crate::command::Command;
 use crate::keys::{Chord, Key};
 use crate::layout::Screen;
-use crate::manager::Manager;
+use crate::manager::{Manager, Spot};
 use crate::theme::Theme;
 use crate::tree::PaneId;
+pub(crate) use canvas::Canvas;
 
 /// What an overlay asks for after a key.
 pub(crate) enum Flow {
@@ -67,14 +68,15 @@ pub(crate) trait Overlay<A: App> {
     /// Takes a key, `$mod` already told from the key.
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow;
 
-    /// Draws itself, and gives where the text cursor is when it has a
-    /// line of text.
+    /// Draws itself, each box placed on `buf` ([`Canvas::place`]) and
+    /// what a click there means recorded ([`Canvas::hit`]), and gives
+    /// where the text cursor is when it has a line of text.
     fn draw(
         &mut self,
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position>;
 
     /// What the bar's chip says while it is open.
@@ -108,10 +110,10 @@ pub(crate) trait Overlay<A: App> {
         false
     }
 
-    /// Takes a left click at `at`, on the screen: by default a click
-    /// anywhere closes it, as Esc would.
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
-        let _ = (at, manager);
+    /// Takes a left click on `spot`, as its last draw recorded it (none:
+    /// off it): by default a click anywhere closes it, as Esc would.
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        let _ = (spot, manager);
         Flow::Close
     }
 

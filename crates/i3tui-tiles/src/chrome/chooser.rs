@@ -9,7 +9,8 @@
 //! them ignores them. What a pick, an add or a more comes to is a
 //! command: one of i3tui's, or the host's.
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
+use crate::manager::Spot;
 use ratatui::layout::{Position, Rect};
 
 use super::list::{self, Row};
@@ -156,7 +157,7 @@ impl<A: App> Chooser<A> {
         cell: Rect,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Position {
         let several = self.source.several();
         let mut rows: Vec<Row> = self
@@ -201,7 +202,9 @@ impl<A: App> Chooser<A> {
             cell.y.saturating_sub(height).max(tiling.y)
         };
         let x = cell.x.min((tiling.x + tiling.width).saturating_sub(width));
-        let area = Rect::new(x, y, width, height.min(tiling.height));
+        let area = buf.place(Rect::new(x, y, width, height.min(tiling.height)));
+        let cell = buf.place(cell);
+        buf.typing(cell);
         crate::text::clear(buf, area);
         let block = ratatui::widgets::Block::bordered()
             .border_set(theme.lines())
@@ -224,8 +227,9 @@ impl<A: App> Chooser<A> {
             list::line(" nothing matches", inner, theme.dim(), buf);
         } else {
             list::draw(&view, Some(self.on - first), 0, inner, theme, buf);
+            buf.rows(inner, first, first + view.len());
         }
-        self.listed = Some(Listed::new(area, inner, first, view.len(), Order::Down));
+        self.listed = Some(Listed::new(inner, first, Order::Down));
         // What is typed, in the cell itself.
         crate::text::clear(buf, cell);
         buf.set_style(cell, theme.plain());
@@ -391,7 +395,7 @@ impl<A: App> Overlay<A> for Chooser<A> {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         self.read_boosts(manager);
         if let Some(cell) = self.source.anchor() {
@@ -468,8 +472,8 @@ impl<A: App> Overlay<A> for Chooser<A> {
     }
 
     /// A click on a row picks it, as Enter on it; one outside closes.
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
-        match telescope::Click::of(self.listed, at) {
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        match telescope::Click::of(spot) {
             // Where it picks several, a click ticks the row as Tab does.
             telescope::Click::Row(row) if self.source.several() => {
                 self.on = row;

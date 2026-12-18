@@ -10,9 +10,10 @@ use ratatui::widgets::{Block, Borders, Widget};
 
 use crate::app::App;
 use crate::chrome::bar;
+use crate::chrome::canvas::{clipped, on_canvas};
 use crate::component::{PaneView, STATS};
 use crate::layout::{Placed, Screen, Tabs, place};
-use crate::manager::{Manager, Target};
+use crate::manager::{Edges, Layer, Manager, Target};
 use crate::text::{cells, fit};
 use crate::theme::Theme;
 use crate::tree::{Axis, NodeId, PaneId};
@@ -100,7 +101,7 @@ pub const EDGE_FLASH: std::time::Duration = std::time::Duration::from_millis(600
 fn draw_or_keep<A: App>(
     instance: &mut dyn crate::component::Component<A>,
     (at, paced): (KeptKey, bool),
-    view: &PaneView<'_>,
+    (view, theme): (&PaneView<'_>, &Theme),
     (kept, cursors, pane): (
         &mut std::collections::HashMap<PaneId, Kept>,
         &mut std::collections::HashMap<PaneId, Option<Position>>,
@@ -140,6 +141,7 @@ fn draw_or_keep<A: App>(
         was.restore(buf);
         return true;
     }
+    instance.set_theme(theme);
     instance.render(area, buf, view);
     cursors.insert(
         pane,
@@ -197,12 +199,11 @@ impl<A: App> Manager<A> {
         self.running_drawn.set(i3tui_core::usage::now_ms() / 1000);
         let _span = crate::trace::span("i3tui.render");
         let theme = *self.theme();
-        self.retheme_panes(&theme);
         let screen = Screen::of(area, self.config().bar, self.statusbars.screen());
         buf.set_style(area, theme.plain());
         // What the focused pane matched of the watch is seen.
         self.see_matches();
-        self.hits = crate::manager::Hits::default();
+        self.hits = crate::manager::Hits::on(area);
         // A tab with nothing to show gives way before anything is placed.
         self.settle_tabs();
         {
@@ -235,7 +236,7 @@ impl<A: App> Manager<A> {
         let drawn = bar::draw(self, screen.bar, status_says_mode, &theme, buf);
         drop(bar_span);
         for (area, target) in drawn {
-            self.hits.put(area, target);
+            self.hits.put(Layer::Bar, area, target);
         }
         // Over the bar: the progress of panes whose top line it is.
         for (cells, colour) in self.bar_progress.take() {
@@ -263,7 +264,10 @@ impl<A: App> Manager<A> {
         }
         // A pane's keys pending past `timeoutlen`: what can follow.
         if let Some((title, rows)) = pending {
-            crate::chrome::whichkey::panel(&title, &rows, self.panel_rise(), &screen, &theme, buf);
+            let rise = self.panel_rise();
+            on_canvas(buf, area, |canvas| {
+                crate::chrome::whichkey::panel(&title, &rows, rise, &screen, &theme, canvas);
+            });
         }
         // The focused pane's text cursor, where it types (a cell being
         // edited), unless an overlay types instead.
@@ -279,29 +283,31 @@ impl<A: App> Manager<A> {
         if let Some((node, area)) = overlay.preview_tree(self, &screen) {
             self.draw_tree_preview(node, area, &theme, buf);
         }
-        let cursor = {
+        let (cursor, drawn) = {
             let _span = crate::trace::span_with("i3tui.overlay", || overlay.chip().to_owned());
             self.shot = overlay
                 .preview_pane()
                 .and_then(|number| self.pane_shot(number, screen.tiling));
-            overlay.draw(self, &screen, &theme, buf)
+            // Only the areas it placed reach the screen.
+            let me = &*self;
+            on_canvas(buf, area, |canvas| {
+                overlay.draw(me, &screen, &theme, canvas)
+            })
         };
         self.overlay = Some(overlay);
-        // An overlay's line on a screen too small for it may be placed
-        // past the screen: no cursor then, never one off it.
-        cursor.filter(|at| area.contains(*at))
-    }
-
-    /// Hands `theme` to every pane when it changed since they last had
-    /// it: a pane made under another keeps that one's colours else.
-    fn retheme_panes(&mut self, theme: &Theme) {
-        if self.panes_themed == Some(*theme) {
-            return;
+        self.hits.set_typing(drawn.typing);
+        for (spot_area, spot) in &drawn.hits {
+            for placed in &drawn.placed {
+                self.hits.put(
+                    Layer::Overlay,
+                    spot_area.intersection(*placed),
+                    Target::Overlay(*spot),
+                );
+            }
         }
-        self.panes_themed = Some(*theme);
-        for pane in self.panes.values_mut() {
-            pane.instance.set_theme(theme);
-        }
+        // A cursor only in the line it types in, on the screen: never
+        // one over a pane or off the screen however small it is.
+        cursor.and_then(|at| drawn.cursor(at))
     }
 
     /// What a frame with no pane on it leaves: no cursor, and no edge
@@ -416,7 +422,8 @@ impl<A: App> Manager<A> {
                     Rect::new(area.right().saturating_sub(1), area.y, 1, area.height),
                 ];
                 for side in sides {
-                    self.hits.put(side.intersection(area), Target::Group(*node));
+                    self.hits
+                        .put(Layer::Lines, side.intersection(area), Target::Group(*node));
                 }
             }
         }
@@ -490,6 +497,7 @@ impl<A: App> Manager<A> {
             .into_iter()
             .chain(self.panes.places().keys().copied())
             .find(|id| id.get() == number)?;
+        let theme = *self.theme();
         let size = self.kept.remove(&id).map_or(room, |kept| kept.key.area);
         let area = Rect::new(0, 0, size.width.max(1), size.height.max(1));
         let name = self.pane_name(id);
@@ -506,6 +514,7 @@ impl<A: App> Manager<A> {
         };
         let mut shot = Buffer::empty(area);
         let _span = crate::trace::span_with("i3tui.shot", || format!("pane {id}"));
+        pane.instance.set_theme(&theme);
         pane.instance.render(area, &mut shot, &view);
         Some(shot)
     }
@@ -549,23 +558,26 @@ impl<A: App> Manager<A> {
 
     /// The current workspace laid out in `area`, its carousels' open
     /// cards kept for the lines drawn round them.
+    /// The time it took kept when the metrics are on, and a screen too
+    /// small said.
     fn place_tiling(&mut self, area: Rect) -> crate::layout::Placement {
+        self.tiling = Some(area);
+        let began = std::time::Instant::now();
         let placement = place(self.tree(), self.tree().current(), area, &*self);
         self.cards.clone_from(&placement.cards);
-        placement
-    }
-
-    fn draw_tiling(&mut self, area: Rect, theme: &Theme, buf: &mut Buffer) {
-        self.tiling = Some(area);
-        let recording = self.metrics.on();
-        let began = std::time::Instant::now();
-        let placement = self.place_tiling(area);
-        if recording {
+        if self.metrics.on() {
             self.metrics.time("frame.layout", began.elapsed(), began);
         }
         if placement.too_small {
             self.say_unless_said("the terminal is too small: the focused pane alone");
         }
+        placement
+    }
+
+    fn draw_tiling(&mut self, area: Rect, theme: &Theme, buf: &mut Buffer) {
+        let recording = self.metrics.on();
+        let began = std::time::Instant::now();
+        let placement = self.place_tiling(area);
         // Set afresh each frame, before anything returns: an empty
         // workspace has no pane's line, never the last frame's (a row
         // past this size, in another view).
@@ -587,7 +599,11 @@ impl<A: App> Manager<A> {
         let biggest = self.biggest_places(&placement);
         // Drawn this frame: only theirs is a cursor (compact: none).
         let mut drawn = std::collections::HashSet::new();
+        let mut floats = 0u16;
+        // What each pane's component draws on, the screen's size.
+        let mut scratch = Buffer::empty(Rect::default());
         for placed in &placement.panes {
+            let layer = self.layer_of(placed, &mut floats);
             // The tiled panes drawn: the selected node's outline over
             // their faint lines, under the floating panes.
             if placed.floating && !outlined {
@@ -602,7 +618,7 @@ impl<A: App> Manager<A> {
             }
             let name = self.pane_name(placed.pane);
             let is_focused = focused == Some(placed.pane);
-            let inner = self.draw_frame_gripped(placed, is_focused, theme, buf);
+            let inner = self.draw_frame_gripped(placed, (is_focused, layer), theme, buf);
             // A pane too small to have an inside is its border alone: a
             // component is never handed an empty area to write past.
             if inner.is_empty() {
@@ -634,10 +650,9 @@ impl<A: App> Manager<A> {
                 numbers,
             };
             let rendering = std::time::Instant::now();
-            let body = if held {
-                Rect::new(inner.x, inner.y, inner.width, inner.height - 1)
-            } else {
-                inner
+            let body = Rect {
+                height: inner.height - u16::from(held),
+                ..inner
             };
             // What its program sees, its status line not: a click there is
             // i3tui's, never a row past the program's screen.
@@ -645,8 +660,9 @@ impl<A: App> Manager<A> {
                 .inside(placed.pane, body, pane.instance.margin(body, &view));
             let _span = crate::trace::span_with("i3tui.pane", || placed.pane.to_string());
             if let Some(big) = cropped {
-                let (from, cursor) =
-                    draw_cropped(&mut *pane.instance, &view, (big, body, pan), buf);
+                let (from, cursor) = clipped(buf, &mut scratch, &[body], |buf| {
+                    draw_cropped(&mut *pane.instance, (&view, theme), (big, body, pan), buf)
+                });
                 self.pans.insert(placed.pane, from.x);
                 self.hits.cropped(placed.pane, from);
                 self.cursors.insert(placed.pane, cursor);
@@ -655,8 +671,12 @@ impl<A: App> Manager<A> {
                 let at = KeptKey::at(body, is_focused, &name, &pane.mode, themed);
                 let kept = (&mut self.kept, &mut self.cursors, placed.pane);
                 let paced = (at, !is_focused && paced.contains(&placed.pane));
-                self.kept_draws +=
-                    u64::from(draw_or_keep(&mut *pane.instance, paced, &view, kept, buf));
+                // Held to its inside: a component that writes past its
+                // area marks nothing of its lines or its neighbours.
+                let kept = clipped(buf, &mut scratch, &[body], |buf| {
+                    draw_or_keep(&mut *pane.instance, paced, (&view, theme), kept, buf)
+                });
+                self.kept_draws += u64::from(kept);
             }
             if recording {
                 took.push((name, rendering.elapsed(), pane.instance.metrics()));
@@ -671,6 +691,19 @@ impl<A: App> Manager<A> {
         }
         self.draw_edge_flash(&placement, theme, buf);
         self.tiling_drawn(&placement, &drawn, recording.then_some((took, began)));
+    }
+
+    /// The layer `placed`'s lines and grip are drawn on: the tiled
+    /// panes' lines, or a floating pane's own, over the one before it
+    /// (`floats` counts them), its whole place recorded there.
+    fn layer_of(&mut self, placed: &Placed, floats: &mut u16) -> Layer {
+        if !placed.floating {
+            return Layer::Lines;
+        }
+        *floats += 1;
+        let layer = Layer::Float(*floats);
+        self.hits.put(layer, placed.area, Target::Pane(placed.pane));
+        layer
     }
 
     /// `message` said, unless another is already.
@@ -999,13 +1032,72 @@ impl<A: App> Manager<A> {
     fn draw_frame_gripped(
         &mut self,
         placed: &Placed,
-        focused: bool,
+        (focused, layer): (bool, Layer),
         theme: &Theme,
         buf: &mut Buffer,
     ) -> Rect {
         let (inner, grip) = self.draw_frame(placed, focused, theme, buf);
-        self.hits.grip(placed.pane, grip);
+        if placed.floating {
+            self.record_edges(placed, inner, layer);
+        }
+        self.hits.put(layer, grip, Target::Grip(placed.pane));
         inner
+    }
+
+    /// A floating pane's lines round `inner`, each cell the edges it
+    /// sizes when held: a corner two.
+    fn record_edges(&mut self, placed: &Placed, inner: Rect, layer: Layer) {
+        let area = placed.area;
+        if inner == area || area.is_empty() {
+            return;
+        }
+        let (right, bottom) = (area.right() - 1, area.bottom() - 1);
+        let edges = |left, right, top, bottom| Edges {
+            left,
+            right,
+            top,
+            bottom,
+        };
+        let strips = [
+            (
+                Rect::new(area.x, area.y, area.width, 1),
+                edges(false, false, true, false),
+            ),
+            (
+                Rect::new(area.x, bottom, area.width, 1),
+                edges(false, false, false, true),
+            ),
+            (
+                Rect::new(area.x, area.y, 1, area.height),
+                edges(true, false, false, false),
+            ),
+            (
+                Rect::new(right, area.y, 1, area.height),
+                edges(false, true, false, false),
+            ),
+            (
+                Rect::new(area.x, area.y, 1, 1),
+                edges(true, false, true, false),
+            ),
+            (
+                Rect::new(right, area.y, 1, 1),
+                edges(false, true, true, false),
+            ),
+            (
+                Rect::new(area.x, bottom, 1, 1),
+                edges(true, false, false, true),
+            ),
+            (
+                Rect::new(right, bottom, 1, 1),
+                edges(false, true, false, true),
+            ),
+        ];
+        for (strip, held) in strips {
+            // Its lines alone: never a cell of its inside.
+            if !inner.contains(strip.as_position()) {
+                self.hits.put(layer, strip, Target::Edge(placed.pane, held));
+            }
+        }
     }
 
     /// Pane `placed`'s lines, mode's letter and name: its inside, and its
@@ -1171,7 +1263,7 @@ impl<A: App> Manager<A> {
                 Letter::In(Theme::coloured(theme.unfocused))
             };
             let grip = self.draw_top_left(at, letter, None, Borders::NONE, theme, buf);
-            self.hits.grip(placed.pane, grip);
+            self.hits.put(Layer::Lines, grip, Target::Grip(placed.pane));
         }
     }
 
@@ -1262,7 +1354,8 @@ impl<A: App> Manager<A> {
         // click on what shows of one turns the carousel to it.
         for behind in &placement.behind {
             self.draw_behind(behind, theme, buf);
-            self.hits.put(behind.area, Target::Tab(behind.node));
+            self.hits
+                .put(Layer::Tiling, behind.area, Target::Tab(behind.node));
         }
         // The open card over them, from a clear ground.
         if !placement.behind.is_empty() {
@@ -1272,15 +1365,160 @@ impl<A: App> Manager<A> {
             }
         }
         for placed in placement.panes.iter().filter(|placed| !placed.floating) {
-            self.hits.put(placed.area, Target::Pane(placed.pane));
+            self.hits
+                .put(Layer::Tiling, placed.area, Target::Pane(placed.pane));
         }
         for tabs in &placement.tabs {
             for (area, node) in self.draw_tabs(tabs, theme, buf) {
-                self.hits.put(area, Target::Tab(node));
+                self.hits.put(Layer::Tiling, area, Target::Tab(node));
             }
         }
-        for placed in placement.panes.iter().filter(|placed| placed.floating) {
-            self.hits.put(placed.area, Target::Pane(placed.pane));
+        self.record_borders(placement);
+    }
+
+    /// The lines between tiled panes as drawn: each pane's top line with
+    /// a pane above it, then its right line with one right of it (the
+    /// corner the right line's), held to move the line between the two
+    /// siblings that share it.
+    fn record_borders(&mut self, placement: &crate::layout::Placement) {
+        let Some(tiling) = self.tiling else {
+            return;
+        };
+        for placed in placement.panes.iter().filter(|placed| !placed.floating) {
+            let area = placed.area;
+            if area.is_empty() {
+                continue;
+            }
+            for across in [false, true] {
+                let (line, beyond) = if across {
+                    (
+                        Rect::new(area.right() - 1, area.y, 1, area.height),
+                        area.right() < tiling.right(),
+                    )
+                } else {
+                    (Rect::new(area.x, area.y, area.width, 1), area.y > tiling.y)
+                };
+                if !beyond {
+                    continue;
+                }
+                if let Some(target) = self.border_of(placement, placed, across) {
+                    self.hits.put(Layer::Lines, line, target);
+                }
+            }
+        }
+    }
+
+    /// The line `placed` draws on its right (`across`) or its top, as the
+    /// line between two siblings: the nearest container split that way
+    /// where its side has a sibling past the line. None when what is
+    /// drawn of the sibling before it goes past the line (a tab column
+    /// at its right): the pane's line is no divider then.
+    fn border_of(
+        &self,
+        placement: &crate::layout::Placement,
+        placed: &Placed,
+        across: bool,
+    ) -> Option<Target> {
+        let tree = self.tree();
+        let split = if across {
+            crate::tree::Layout::SplitH
+        } else {
+            crate::tree::Layout::SplitV
+        };
+        let mut branch = tree.leaf(placed.pane)?;
+        while let Some((parent, at_place)) = tree.place(branch) {
+            let con = tree.container(parent)?;
+            if con.layout == split {
+                let pair = if across {
+                    con.children.get(at_place + 1).map(|after| (branch, *after))
+                } else {
+                    at_place
+                        .checked_sub(1)
+                        .and_then(|before| con.children.get(before))
+                        .map(|before| (*before, branch))
+                };
+                if let Some((before, after)) = pair {
+                    // An exploded outline is round the line, and leaves
+                    // it the line.
+                    let edge = if across {
+                        self.drawn_span(placement, before, true, false)
+                            .map(|(_, end)| end)
+                            == Some(placed.area.right())
+                    } else {
+                        self.drawn_span(placement, after, false, false)
+                            .map(|(start, _)| start)
+                            == Some(placed.area.y)
+                    };
+                    if !edge {
+                        return None;
+                    }
+                    let span = |node| self.drawn_span(placement, node, across, true);
+                    let ((start, _), (_, end)) = (span(before)?, span(after)?);
+                    return Some(Target::Border {
+                        pane: placed.pane,
+                        before,
+                        after,
+                        across,
+                        span: (start, end),
+                    });
+                }
+            }
+            branch = parent;
+        }
+        None
+    }
+
+    /// Node `node`'s cells along a row (`across`) or a column, start and
+    /// end: what is drawn for it, exploded outlines too when `outlined`.
+    /// Its panes alone fall short of a tabbed or stacked container, whose
+    /// tabs and titles are no pane's.
+    fn drawn_span(
+        &self,
+        placement: &crate::layout::Placement,
+        node: NodeId,
+        across: bool,
+        outlined: bool,
+    ) -> Option<(u16, u16)> {
+        let tree = self.tree();
+        let panes = tree.panes_under(node);
+        let under = |other: NodeId| other == node || tree.ancestors(other).contains(&node);
+        let areas: Vec<Rect> = placement
+            .panes
+            .iter()
+            .filter(|placed| !placed.floating && panes.contains(&placed.pane))
+            .map(|placed| placed.area)
+            .chain(
+                placement
+                    .tabs
+                    .iter()
+                    .filter(|tabs| under(tabs.node))
+                    .map(|tabs| tabs.area),
+            )
+            .chain(
+                placement
+                    .behind
+                    .iter()
+                    .filter(|card| under(card.node))
+                    .map(|card| card.area),
+            )
+            .chain(
+                placement
+                    .groups
+                    .iter()
+                    .filter(|(group, _)| outlined && under(*group))
+                    .map(|(_, area)| *area),
+            )
+            .collect();
+        if across {
+            Some((
+                areas.iter().map(|a| a.x).min()?,
+                areas.iter().map(|a| a.right()).max()?,
+            ))
+        } else {
+            Some((
+                areas.iter().map(|a| a.y).min()?,
+                areas.iter().map(|a| a.bottom()).max()?,
+            ))
         }
     }
 
@@ -2011,11 +2249,12 @@ fn sized(sizing: Option<&std::collections::HashSet<PaneId>>, id: PaneId) -> bool
 /// column.
 fn draw_cropped<A: App>(
     instance: &mut dyn crate::component::Component<A>,
-    view: &PaneView<'_>,
+    (view, theme): (&PaneView<'_>, &Theme),
     (big, body, pan): (Rect, Rect, u16),
     buf: &mut Buffer,
 ) -> (Position, Option<Position>) {
     let mut shot = Buffer::empty(Rect::new(0, 0, big.width.max(1), big.height.max(1)));
+    instance.set_theme(theme);
     instance.render(shot.area, &mut shot, view);
     let from = draw_panned(&shot, body, pan, buf);
     let cursor = shown_cursor(instance.cursor(), shot.area, from, body);

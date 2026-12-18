@@ -147,6 +147,13 @@ pub trait Widget<A: App = NoApp> {
         false
     }
 
+    /// The theme its pane draws in now, handed before each draw
+    /// ([`Component::set_theme`]): a part that keeps colours takes them
+    /// from it, never from the theme it was made with.
+    fn set_theme(&mut self, theme: &Theme) {
+        let _ = theme;
+    }
+
     /// A word for the bar while its pane has the focus
     /// ([`Component::bar_word`]): tasks running.
     fn bar_word(&self) -> Option<String> {
@@ -211,6 +218,9 @@ impl<A: App> Widget<A> for Box<dyn Widget<A>> {
     }
     fn take_refocus(&mut self) -> bool {
         (**self).take_refocus()
+    }
+    fn set_theme(&mut self, theme: &Theme) {
+        (**self).set_theme(theme);
     }
     fn bar_word(&self) -> Option<String> {
         (**self).bar_word()
@@ -315,6 +325,9 @@ impl<A: App, W: Widget<A>> Component<A> for WidgetPane<W> {
     }
     fn take_refocus(&mut self) -> bool {
         self.widget.take_refocus()
+    }
+    fn set_theme(&mut self, theme: &Theme) {
+        self.widget.set_theme(theme);
     }
     fn bar_word(&self) -> Option<String> {
         self.widget.bar_word()
@@ -673,6 +686,12 @@ impl<A: App> Widget<A> for Stack<A> {
         self.parts.arrange(saved);
     }
 
+    fn set_theme(&mut self, theme: &Theme) {
+        for part in self.parts.iter_mut() {
+            part.set_theme(theme);
+        }
+    }
+
     /// Its own focus, or that of a part that holds parts of its own.
     fn take_refocus(&mut self) -> bool {
         // Every part asked, none left set to be read later.
@@ -948,6 +967,13 @@ impl<A: App> Widget<A> for Tabs<A> {
 
     fn arrange(&mut self, saved: &serde_json::Value) {
         self.parts.arrange(saved);
+    }
+
+    fn set_theme(&mut self, theme: &Theme) {
+        self.theme = *theme;
+        for (_, part) in self.parts.iter_mut() {
+            part.set_theme(theme);
+        }
     }
 
     fn take_refocus(&mut self) -> bool {

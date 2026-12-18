@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d8cd2d4a7096a1eec6eb980d69b9fc12ca7fa7234773486ae3c22c93e4a9f025 # shrinks to shape = Shape { config: "statusbars screen\nmode_chip on", steps: [17, 9], overlay: 0 }, (width, height) = (4, 1)

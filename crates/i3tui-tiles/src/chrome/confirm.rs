@@ -2,7 +2,7 @@
 //! pane by hand (`confirm_kill on`): `y` closes it; `n`, Esc and every
 //! other key keep it, so a stray key never closes anything.
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
 use ratatui::layout::Position;
 use ratatui::style::{Modifier, Style};
 
@@ -86,9 +86,10 @@ impl<A: App> Overlay<A> for Confirm {
         _manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
-        let line = screen.line.intersection(buf.area);
+        let line = buf.place(screen.line);
+        buf.typing(line);
         if line.is_empty() {
             return None;
         }

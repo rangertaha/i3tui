@@ -3,7 +3,8 @@
 //! pane's own badge (its new rows, its rules matched), filled in as the
 //! panes read. Enter on a line goes to that workspace; Esc dismisses it.
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
+use crate::manager::Spot;
 use ratatui::layout::Position;
 
 use super::list::{self, Row};
@@ -21,8 +22,6 @@ pub(crate) struct Away {
     on: usize,
     /// The first line in view, kept while `on` is in sight.
     top: usize,
-    /// Where its rows were last drawn: the card inside and its frame.
-    drawn: Option<(ratatui::layout::Rect, ratatui::layout::Rect)>,
 }
 
 /// Each workspace with something to say, and its panes' badges.
@@ -86,20 +85,15 @@ impl<A: App> Overlay<A> for Away {
 
     /// As every finder's: a row goes as Enter does, the card elsewhere
     /// does nothing, outside it is Esc.
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
-        let Some((inner, area)) = self.drawn else {
-            return Flow::Close;
-        };
-        if !area.contains(at) {
-            return Flow::Close;
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        match spot {
+            Some(Spot::Row(row)) => {
+                self.on = row;
+                self.key(Chord::plain(Key::Enter), manager)
+            }
+            Some(_) => Flow::Stay,
+            None => Flow::Close,
         }
-        let lines = lines(manager);
-        let row = self.top + usize::from(at.y.saturating_sub(inner.y));
-        if inner.contains(at) && row < lines.len() {
-            self.on = row;
-            return self.key(Chord::plain(Key::Enter), manager);
-        }
-        Flow::Stay
     }
 
     fn draw(
@@ -107,7 +101,7 @@ impl<A: App> Overlay<A> for Away {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let lines = lines(manager);
         let rows: Vec<Row> = if lines.is_empty() {
@@ -122,9 +116,8 @@ impl<A: App> Overlay<A> for Away {
         let height = u16::try_from(rows.len())
             .unwrap_or(u16::MAX)
             .saturating_add(2);
-        let area = layout::overlay(screen.tiling, 48, height);
+        let area = buf.place(layout::overlay(screen.tiling, 48, height));
         let inner = list::frame("since you were away — Enter goes · Esc", area, theme, buf);
-        self.drawn = Some((inner, area));
         self.top = list::draw(
             &rows,
             (!lines.is_empty()).then_some(self.on),
@@ -133,6 +126,9 @@ impl<A: App> Overlay<A> for Away {
             theme,
             buf,
         );
+        if !lines.is_empty() {
+            buf.rows(inner, self.top, lines.len());
+        }
         None
     }
 

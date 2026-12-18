@@ -23,7 +23,8 @@
 //! screen, as do COMMAND's moves (`$mod+Shift+…`, `$mod+Shift+1…0` to a
 //! workspace); `u` undoes a kill.
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
+use crate::manager::Spot;
 use ratatui::layout::Position;
 
 use ratatui::layout::Rect;
@@ -477,7 +478,7 @@ impl Map {
     /// The panel's rows, drawn in `area` from its second line (the first
     /// is its rule): the row on kept in view, `>` before it, `+` before
     /// each marked.
-    fn draw_rows(&mut self, rows: &[MapRow], area: Rect, theme: &Theme, buf: &mut Buffer) {
+    fn draw_rows(&mut self, rows: &[MapRow], area: Rect, theme: &Theme, buf: &mut Canvas<'_>) {
         // Between the divider and the status line (none on a panel too
         // short for it).
         let foot = u16::from(area.height >= 3);
@@ -527,8 +528,8 @@ impl Map {
             );
             crate::text::put_line(buf, inner.x, y, &line, inner.width);
         }
-        let drawn = rows.len().saturating_sub(start).min(height);
-        self.listed = Some(Listed::new(area, inner, start, drawn, Order::Down));
+        buf.rows(inner, start, rows.len());
+        self.listed = Some(Listed::new(inner, start, Order::Down));
     }
 }
 
@@ -623,8 +624,8 @@ impl<A: App> Overlay<A> for Map {
     }
 
     /// A click on a row goes there, as Enter on it; one outside is Esc.
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
-        match telescope::Click::of(self.listed, at) {
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        match telescope::Click::of(spot) {
             telescope::Click::Row(row) => {
                 self.on = row;
                 self.key(Chord::plain(Key::Enter), manager)
@@ -639,13 +640,13 @@ impl<A: App> Overlay<A> for Map {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let rows = rows(manager);
         self.on = self.on.min(rows.len().saturating_sub(1));
         self.marked
             .retain(|node| rows.iter().any(|row| row.node == *node));
-        let panel = panel_area(manager, screen.tiling, rows.len());
+        let panel = buf.place(panel_area(manager, screen.tiling, rows.len()));
         if panel.is_empty() {
             return None;
         }
