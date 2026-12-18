@@ -1298,3 +1298,66 @@ fn a_theme_kept_from_the_colours_tab_is_the_one_it_showed() {
     press(&mut m, "r");
     assert_eq!(m.theme().colour(ground), shown, "reset to the theme kept");
 }
+
+/// A menu item whose label is wide characters is padded by cells: its row
+/// stays inside the drop-down, not spilled over what is beside it.
+#[test]
+fn a_wide_menu_label_stays_inside_its_box() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    assert!(m.command("rename workspace to 日本語日本語日本語").is_ok());
+    let _ = m.command("menu workspace");
+    let terminal = crate::support::terminal(&mut m, 80, 24);
+    let buffer = terminal.backend().buffer();
+    let row = |y: u16| {
+        (0..80u16)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<String>()
+    };
+    let Some(chosen) = (0..24u16).find(|&y| row(y).contains('日')) else {
+        panic!("the workspace's item is drawn");
+    };
+    // The row below is a plain item: where its band ends is the box's edge.
+    let below = chosen + 1;
+    let Some(left) = (1..80u16).find(|&x| buffer[(x, below)].bg != buffer[(0, below)].bg) else {
+        panic!("the box is drawn");
+    };
+    let right = (left..80u16)
+        .find(|&x| buffer[(x, below)].bg != buffer[(left, below)].bg)
+        .unwrap_or(80);
+    for x in right..80 {
+        assert_eq!(
+            buffer[(x, chosen)].bg,
+            buffer[(x, below)].bg,
+            "column {x} past the box's edge at {right}: {}",
+            row(chosen)
+        );
+    }
+}
+
+/// What is wrong with a colour typed in the settings shows once, after
+/// what is typed, never over it.
+#[test]
+fn a_bad_colour_s_reason_shows_once_after_the_typing() {
+    let row = |m: &mut i3tui_tiles::Manager| -> String {
+        let shown = screen(m, 80, 24);
+        shown
+            .lines()
+            .find(|line| line.contains("focused:"))
+            .unwrap_or_else(|| panic!("the row being typed in: {shown}"))
+            .to_owned()
+    };
+    let mut m = manager();
+    assert!(m.command("open table").is_ok());
+    assert!(m.command("settings").is_ok());
+    press(&mut m, "Tab Return");
+    press(&mut m, &["BackSpace"; 10].join(" "));
+    press(&mut m, "Return");
+    let line = row(&mut m);
+    assert_eq!(line.matches("is not").count(), 1, "{line}");
+    type_in(&mut m, "#123456789abc");
+    press(&mut m, "Return");
+    let line = row(&mut m);
+    assert!(line.contains("focused: #123456789abc "), "{line}");
+    assert!(line.contains("is not a colour"), "{line}");
+}

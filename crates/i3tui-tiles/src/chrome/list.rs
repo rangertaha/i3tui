@@ -120,7 +120,11 @@ pub(crate) fn draw_chipped(
         let mut inner = usize::from(area.width.saturating_sub(2));
         let mut x = area.x + 1;
         if !row.chip.is_empty() {
-            let chip = format!(" {:<chips$} ", fit(&row.chip, inner / 3));
+            // Padded by cells: a wide chip padded by chars pushes its
+            // label out of line with the others.
+            let shown = fit(&row.chip, inner / 3);
+            let pad = " ".repeat(chips.saturating_sub(width(&shown)));
+            let chip = format!(" {shown}{pad} ");
             let colour = tone_colour(row.tone, theme).unwrap_or(theme.muted);
             let style = Style::default()
                 .fg(theme.ground)

@@ -1287,3 +1287,55 @@ fn a_colour_on_the_terminal_s_own_is_not_said_to_be_too_faint() {
     assert_eq!(theme.contrast_issue(i3tui_tiles::Role::Text), None);
     assert_eq!(theme.contrast_issue(i3tui_tiles::Role::Muted), None);
 }
+
+/// Two rows, one with a chip of wide characters.
+struct Chipped;
+
+impl i3tui_tiles::ChooserSource for Chipped {
+    fn title(&self) -> String {
+        "Find".to_owned()
+    }
+
+    fn rows(&mut self, _: &str) -> Vec<i3tui_tiles::Choice> {
+        [("alpha", "日本"), ("bravo", "ok")]
+            .iter()
+            .map(|(name, chip)| i3tui_tiles::Choice {
+                id: (*name).to_owned(),
+                label: (*name).to_owned(),
+                note: String::new(),
+                ticked: false,
+                tone: i3tui_tiles::Tone::Plain,
+                chip: (*chip).to_owned(),
+            })
+            .collect()
+    }
+
+    fn pick(&mut self, _: Vec<String>) -> i3tui_tiles::Outcome {
+        i3tui_tiles::Outcome::Handled
+    }
+}
+
+#[test]
+fn a_wide_chip_is_padded_by_cells_so_the_labels_line_up() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    m.choose(Box::new(Chipped));
+    let terminal = crate::support::terminal(&mut m, 100, 30);
+    let buffer = terminal.backend().buffer();
+    // The column `word` starts at, on whatever row it is drawn.
+    let column = |word: &str| -> u16 {
+        let first = word.chars().next().map(String::from).unwrap_or_default();
+        for y in 0..30u16 {
+            for x in 0..100u16 {
+                let here: String = (x..(x + 5).min(100))
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect();
+                if buffer[(x, y)].symbol() == first && here == word {
+                    return x;
+                }
+            }
+        }
+        panic!("{word} is drawn");
+    };
+    assert_eq!(column("alpha"), column("bravo"));
+}

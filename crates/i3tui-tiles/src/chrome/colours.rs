@@ -21,7 +21,7 @@ use crate::app::App;
 use crate::config::{Rgb, Role, THEMES};
 use crate::keys::{Chord, Key};
 use crate::manager::Manager;
-use crate::text::fit;
+use crate::text::{cells, fit, width};
 use crate::theme::{Theme, contrast};
 
 /// What a key in the tab comes to.
@@ -342,9 +342,17 @@ impl Colours {
                     theme,
                     buf,
                 ));
-                if let Some(why) = why {
-                    let x = row.x + u16::try_from(role.name().len() + 12).unwrap_or(0);
-                    let room = usize::from(row.width.saturating_sub(x - row.x));
+                // With nothing typed it is the placeholder already; else it
+                // goes after what is typed, measured as drawn.
+                if let Some(why) = why
+                    && !input.is_empty()
+                {
+                    let prompt = width(&format!(" {}: ", role.name()));
+                    let (shown, _) =
+                        crate::text::shown(input, usize::from(row.width).saturating_sub(prompt));
+                    let used = prompt + width(&shown) + 1;
+                    let room = usize::from(row.width).saturating_sub(used);
+                    let x = row.x + cells(used.min(usize::from(row.width)));
                     crate::text::put(buf, x, row.y, fit(why, room), room, theme.dim());
                 }
             }

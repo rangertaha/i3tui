@@ -732,6 +732,7 @@ impl Menu {
     fn put(
         buf: &mut Buffer,
         (x, y): (u16, u16),
+        right: u16,
         text: &str,
         letter: Option<(usize, char)>,
         style: Style,
@@ -740,7 +741,8 @@ impl Menu {
         if !buf.area.contains(Position::new(x, y)) {
             return;
         }
-        let room = usize::from(buf.area.right() - x);
+        // No further than `right`, the edge of what it is drawn in.
+        let room = usize::from(buf.area.right().min(right).saturating_sub(x));
         buf.set_stringn(x, y, text, room, style);
         // The letter's cell, past the space before the label: counted in
         // cells, a wide glyph before it two. None when a cut label lost it.
@@ -806,11 +808,16 @@ impl Menu {
                 wide.saturating_sub(width(&item.label).min(wide / 2) + 3),
             );
             let label_room = wide.saturating_sub(width(&more) + 3);
-            let label = format!(" {:<label_room$} ", fit(&item.label, label_room));
+            // Padded by cells, not chars: a wide label padded by chars
+            // runs past the box.
+            let shown = fit(&item.label, label_room);
+            let pad = " ".repeat(label_room.saturating_sub(width(&shown)));
+            let label = format!(" {shown}{pad} ");
             buf.set_style(Rect::new(inner.x, y, inner.width, 1), label_style);
-            Self::put(buf, (inner.x, y), &label, letters[at], label_style);
+            let edge = inner.right();
+            Self::put(buf, (inner.x, y), edge, &label, letters[at], label_style);
             let key_x = inner.x + inner.width.saturating_sub(cells(width(&more) + 1));
-            Self::put(buf, (key_x, y), &more, None, key_style);
+            Self::put(buf, (key_x, y), edge, &more, None, key_style);
             let mut path: Vec<usize> = self.open.iter().take(depth).copied().collect();
             path.push(at);
             self.drawn
@@ -1036,6 +1043,7 @@ impl<A: App> Overlay<A> for Menu {
             Self::put(
                 buf,
                 (x, y),
+                x + wide,
                 &fit(label, usize::from(wide)),
                 letters[at],
                 style,
