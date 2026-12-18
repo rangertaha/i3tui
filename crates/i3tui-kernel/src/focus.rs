@@ -534,9 +534,10 @@ impl Kernel {
             }
             if let Some(next) = next {
                 self.set_focus_in(view, Some(next), true, within);
-                // Tab may land where focus is, scrolled out of view since.
-                self.reveal_focus(view);
             }
+            // Tab may land where focus is, scrolled out of view since, or
+            // have nowhere to go, as in a modal with nothing to focus.
+            self.reveal_focus(view);
             return;
         }
     }

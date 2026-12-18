@@ -1082,3 +1082,19 @@ fn an_open_modal_keeps_focus_when_a_modal_round_it_opens() {
     t.press(KeyCode::Tab);
     assert_eq!(focused(&t), b1);
 }
+
+#[test]
+fn tab_in_a_modal_with_nothing_to_focus_shows_it() {
+    let mut page = Stack::new();
+    for i in 0..5 {
+        page = page.child(Text::new(format!("line {i}")));
+    }
+    let page = page.child(Element::from(Stack::new().child(Text::new("modal"))).modal(true));
+    let t = TestApp::new(Element::from(page).scroll(i3tui_kernel::Scroll::Vertical)).size(10, 8);
+    assert!(t.screen().contains("modal"));
+    // A short screen keeps the scroll where it was, the modal out of view.
+    let mut t = t.size(10, 2);
+    assert!(!t.screen().contains("modal"));
+    t.press(KeyCode::Tab);
+    assert!(t.screen().contains("modal"), "{}", t.screen());
+}
