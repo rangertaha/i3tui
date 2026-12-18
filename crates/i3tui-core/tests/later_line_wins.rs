@@ -162,3 +162,22 @@ fn an_os_block_s_keys_stay_as_they_were_after_more_lines() {
         assert_eq!(key(&again, keys), key(&config, keys), "{text}");
     }
 }
+
+#[test]
+fn a_key_an_earlier_os_block_bound_stays_past_a_later_set_mod() {
+    let after = |first: &str| {
+        let Ok(mut config) = Config::parse(first) else {
+            panic!("{first} reads");
+        };
+        assert!(config.extend("os nix {\n    set $mod Ctrl+a\n}\n").is_ok());
+        config
+            .binding(DEFAULT_MODE, &chord("$mod+h"))
+            .map(ToString::to_string)
+    };
+    for first in [
+        "os nix {\n    bindsym $mod+h kill\n}\n",
+        "bindsym $mod+x nop\nos nix {\n    bindsym $mod+h kill\n}\n",
+    ] {
+        assert_eq!(after(first).as_deref(), Some("kill"), "{first}");
+    }
+}
