@@ -662,6 +662,11 @@ pub struct Reading {
     /// said to be bound twice (by a line of the person's after it).
     preset: bool,
     bound: Vec<(String, Vec<Chord>, usize)>,
+    /// The keys a line of the text bound, a `nop` too, as written: what
+    /// the shell's keys read again on a `set $mod` leave as they are.
+    written: Vec<(String, Chord)>,
+    /// The shell's keys are read again for a `set $mod`.
+    reshell: bool,
 }
 
 /// One part of a pane's status line, as lualine has its sections.
@@ -1854,18 +1859,23 @@ impl Config {
                 "keys {preset}: the presets are simple, i3 and tmux"
             )),
             (Block::Top, ["set", "$mod", value]) => {
+                let was = self.modkey;
                 self.modkey = value
                     .parse()
                     .map_err(|_| format!("$mod cannot be {value:?}"))?;
                 // `keys simple` leaves Alt's keys to the shell; a prefix
-                // clashes with none of them, and keeps i3's.
-                if self.home == INPUT_MODE {
+                // clashes with none of them, and keeps i3's. A key a line
+                // bound before this one keeps what that line said.
+                if self.home == INPUT_MODE && self.modkey != was {
                     let shell = if self.modkey == ModKey::Alt {
                         SHELL_KEYS_LEFT
                     } else {
                         I3_SHELL_KEYS
                     };
-                    self.read_preset(&[shell], vars)?;
+                    self.reading.reshell = true;
+                    let read = self.read_preset(&[shell], vars);
+                    self.reading.reshell = false;
+                    read?;
                 }
                 Ok(Block::Top)
             }
@@ -2298,6 +2308,18 @@ impl Config {
         }
         sendable(chord)?;
         let command: Command = reads(command).map_err(|err| format!("{err}"))?;
+        if self.reading.reshell
+            && self
+                .reading
+                .written
+                .iter()
+                .any(|(known, written)| known == mode && *written == chord)
+        {
+            return Ok(());
+        }
+        if !self.reading.preset {
+            self.reading.written.push((mode.to_owned(), chord));
+        }
         self.read_bound(mode, vec![chord], command == Command::Nop);
         let keys = self.modes.entry(mode.to_owned()).or_default();
         // `Mod1+z` and `$mod+z` both bound: one key if `$mod` is Alt

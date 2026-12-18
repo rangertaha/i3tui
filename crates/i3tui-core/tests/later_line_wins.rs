@@ -49,3 +49,17 @@ fn a_later_mod_sequence_wins_over_an_alt_one_between() {
     let (_, exact) = config.sequence(DEFAULT_MODE, &[chord("$mod+F9"), chord("g")]);
     assert_eq!(exact, Some(&Command::Kill));
 }
+
+#[test]
+fn a_mod_key_bound_before_set_mod_alt_stays_bound() {
+    // `set $mod Alt` again (the default already is Alt) takes the
+    // person's own $mod+h away.
+    let got = runs("bindsym $mod+h kill\nset $mod Alt", "$mod+h");
+    assert_eq!(got, Some(Command::Kill));
+}
+
+#[test]
+fn a_mod_key_bound_before_set_mod_prefix_stays_bound() {
+    let got = runs("bindsym $mod+h kill\nset $mod Ctrl+a", "$mod+h");
+    assert_eq!(got, Some(Command::Kill));
+}
