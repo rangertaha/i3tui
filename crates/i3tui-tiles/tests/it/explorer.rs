@@ -88,3 +88,30 @@ fn enter_on_a_folder_found_by_the_filter_goes_into_it() {
     );
     assert!(!shown.contains("> zeta"), "{shown}");
 }
+
+#[test]
+fn a_deep_folder_s_mark_stays_inside_the_box() {
+    let Ok(dir) = tempfile::tempdir() else {
+        panic!("a folder to test in");
+    };
+    let deep: PathBuf = (0..24).map(|n| format!("d{n}")).collect();
+    std::fs::create_dir_all(dir.path().join(&deep).join("x")).unwrap_or_else(|err| panic!("{err}"));
+    let mut m = explorer(dir.path());
+    for _ in 0..25 {
+        press(&mut m, "j l");
+        let _ = screen(&mut m, 40, 20);
+    }
+    let shown = screen(&mut m, 40, 20);
+    let right = shown
+        .lines()
+        .find_map(|line| line.chars().position(|c| c == '╮'))
+        .unwrap_or_else(|| panic!("a box: {shown}"));
+    for line in shown.lines().filter(|line| line.contains('│')) {
+        let chars: Vec<char> = line.chars().collect();
+        assert_eq!(chars.get(right), Some(&'│'), "its right line: {shown}");
+        assert!(
+            !chars[right..].iter().any(|c| matches!(c, '▸' | '▾')),
+            "a mark past the box: {shown}"
+        );
+    }
+}

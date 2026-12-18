@@ -415,7 +415,10 @@ impl Explorer {
         } else {
             base
         };
-        crate::text::put(buf, x, y, mark, 2, name_style);
+        // Deep in a narrow box the guides fill the row: the mark is cut
+        // at its edge, never drawn on the border.
+        let left = usize::from(list.right().saturating_sub(x));
+        crate::text::put(buf, x, y, mark, left.min(2), name_style);
         let spans: Vec<Span<'_>> = name
             .chars()
             .enumerate()
