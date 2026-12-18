@@ -10,20 +10,24 @@ pub const FORMS: &str = "90s, 500ms, 10m, 1.5h, 1h30m, 7d or seconds";
 
 /// `text` as a duration: a number, whole or not, then `ms`, `s`, `m`,
 /// `h` or `d` (seconds when none; spaces around it allowed), or several
-/// such, each with its unit, added (`1h30m`).
+/// such, each with its unit, added (`1h30m`, `1h 30m`).
 pub fn parse(text: &str) -> Result<Duration, String> {
     let bad = || format!("{text:?} is no duration ({FORMS})");
     let trimmed = text.trim();
     // Each term a number and its unit: where a digit follows a letter,
-    // the next begins.
+    // spaces between or not, the next begins.
     let mut terms = Vec::new();
     let mut start = 0;
-    let bytes = trimmed.as_bytes();
-    for at in 1..bytes.len() {
-        if bytes[at].is_ascii_digit() && bytes[at - 1].is_ascii_alphabetic() {
+    let mut last = None;
+    for (at, byte) in trimmed.bytes().enumerate() {
+        if byte.is_ascii_whitespace() {
+            continue;
+        }
+        if byte.is_ascii_digit() && last.is_some_and(|it: u8| it.is_ascii_alphabetic()) {
             terms.push(&trimmed[start..at]);
             start = at;
         }
+        last = Some(byte);
     }
     terms.push(&trimmed[start..]);
     if terms.len() == 1 {

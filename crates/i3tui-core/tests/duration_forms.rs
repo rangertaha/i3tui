@@ -1,0 +1,20 @@
+//! A duration reads with spaces between its parts.
+
+use std::time::Duration;
+
+use i3tui_core::duration::parse;
+
+#[test]
+fn spaces_between_the_parts_of_a_duration_are_read() {
+    assert_eq!(parse("1h 30m"), Ok(Duration::from_mins(90)));
+    assert_eq!(parse("1h  30m 15s"), Ok(Duration::from_secs(5415)));
+    assert_eq!(parse("1 h 30 m"), Ok(Duration::from_mins(90)));
+    assert_eq!(parse("2m\t30.5s"), Ok(Duration::from_millis(150_500)));
+}
+
+#[test]
+fn garbage_with_spaces_is_still_refused() {
+    for bad in ["1 30m", "1h 30", "1h x", "h 30m", "1h 30m x", "1 2"] {
+        assert!(parse(bad).is_err(), "{bad}");
+    }
+}
