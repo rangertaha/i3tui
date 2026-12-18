@@ -389,7 +389,7 @@ impl Picker {
             telescope::nav(chord, Order::Up).and_then(|nav| nav.moved(self.on, shown.len(), page))
         {
             self.on = on;
-        } else if self.query.key(chord, manager) {
+        } else if self.query.edit(chord, manager) {
             self.on = 0;
         }
         Flow::Stay

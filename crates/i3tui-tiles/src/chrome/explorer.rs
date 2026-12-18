@@ -534,7 +534,7 @@ impl<A: App> Overlay<A> for Explorer {
                         .and_then(|nav| nav.moved(self.on, self.rows.len(), self.page()))
                     {
                         self.on = on;
-                    } else if self.query.key(chord, manager) {
+                    } else if self.query.edit(chord, manager) {
                         self.on = 0;
                         self.refresh();
                     }

@@ -350,7 +350,7 @@ impl<A: App> Overlay<A> for Help {
             self.on = on;
         } else {
             let was_empty = self.query.text().is_empty();
-            if self.query.key(chord, manager) {
+            if self.query.edit(chord, manager) {
                 self.on = 0;
                 // A search starts in every tab (All); Tab narrows it.
                 if was_empty && !self.query.text().is_empty() {
