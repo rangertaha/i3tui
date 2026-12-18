@@ -48,6 +48,8 @@ pub struct Timer {
     foot: String,
     /// The seconds shown when last drawn: a new second makes it stale.
     drawn: Cell<Option<u64>>,
+    /// The theme its pane draws in, handed before each draw.
+    theme: Theme,
 }
 
 impl Timer {
@@ -62,6 +64,7 @@ impl Timer {
             colour: None,
             foot: String::new(),
             drawn: Cell::new(None),
+            theme: Theme::default(),
         }
     }
 
@@ -254,7 +257,11 @@ impl Timer {
 
 impl<A: App> Widget<A> for Timer {
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &PaneView<'_>) {
-        self.draw(area, buf, &Theme::default());
+        self.draw(area, buf, &self.theme);
+    }
+
+    fn set_theme(&mut self, theme: &Theme) {
+        self.theme = *theme;
     }
 
     fn stale(&self) -> bool {

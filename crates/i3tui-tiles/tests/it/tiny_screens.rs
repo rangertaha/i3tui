@@ -131,17 +131,14 @@ fn check(shape: &Shape, width: u16, height: u16) -> Result<(), TestCaseError> {
             hit
         );
     }
-    // The map previews the panes over the workspace, drawn as they show.
-    let previews = OVERLAYS[shape.overlay] == Some("map");
-    if !previews {
-        for at in screen.positions() {
-            if buf[at].symbol() == MARK {
-                prop_assert!(
-                    insides.iter().chain(&overlay).any(|area| area.contains(at)),
-                    "a pane's cell at {:?}, outside every pane's inside and the overlay",
-                    at
-                );
-            }
+    // The map's preview of the panes is the overlay's: it is in there.
+    for at in screen.positions() {
+        if buf[at].symbol() == MARK {
+            prop_assert!(
+                insides.iter().chain(&overlay).any(|area| area.contains(at)),
+                "a pane's cell at {:?}, outside every pane's inside and the overlay",
+                at
+            );
         }
     }
     if let Some(at) = cursor {

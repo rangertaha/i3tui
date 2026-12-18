@@ -10,10 +10,10 @@ use ratatui::widgets::{Block, Borders, Widget};
 
 use crate::app::App;
 use crate::chrome::bar;
-use crate::chrome::canvas::{clipped, on_canvas};
+use crate::chrome::canvas::{Canvas, Drawn, clipped, on_canvas};
 use crate::component::{PaneView, STATS};
 use crate::layout::{Placed, Screen, Tabs, place};
-use crate::manager::{Edges, Layer, Manager, Target};
+use crate::manager::{Edges, Layer, Manager, Spot, Target};
 use crate::text::{cells, fit};
 use crate::theme::Theme;
 use crate::tree::{Axis, NodeId, PaneId};
@@ -220,7 +220,11 @@ impl<A: App> Manager<A> {
                 ..screen
             }
         } else {
-            self.draw_screen_status(screen.status, &theme, buf);
+            let ((), drawn) = on_canvas(buf, area, Some(Target::Status), |canvas| {
+                let line = canvas.place(screen.status);
+                self.draw_screen_status(line, &theme, canvas);
+            });
+            self.record_drawn(Layer::Bar, &drawn);
             screen
         };
         let bar_span = crate::trace::span("i3tui.bar");
@@ -233,21 +237,28 @@ impl<A: App> Manager<A> {
                 .chain(&line.right)
                 .any(|segment| *segment == crate::config::Segment::Mode)
         };
-        let drawn = bar::draw(self, screen.bar, status_says_mode, &theme, buf);
+        let ((), drawn) = on_canvas(buf, area, Some(Target::Bar), |canvas| {
+            let bar = canvas.place(screen.bar);
+            bar::draw(self, bar, status_says_mode, &theme, canvas);
+            // Over the bar: the progress of panes whose top line it is.
+            for (cells, colour) in self.bar_progress.take() {
+                canvas.set_style(
+                    cells.intersection(bar),
+                    Style::default()
+                        .underline_color(colour)
+                        .add_modifier(Modifier::UNDERLINED),
+                );
+            }
+        });
         drop(bar_span);
-        for (area, target) in drawn {
-            self.hits.put(Layer::Bar, area, target);
-        }
-        // Over the bar: the progress of panes whose top line it is.
-        for (cells, colour) in self.bar_progress.take() {
-            buf.set_style(
-                cells,
-                Style::default()
-                    .underline_color(colour)
-                    .add_modifier(Modifier::UNDERLINED),
-            );
-        }
-        self.draw_line(screen.line, &theme, buf);
+        self.record_drawn(Layer::Bar, &drawn);
+        // The idle line is a message over what it lies on (the focused
+        // pane's status line, the tiling's last row) for a moment: a click
+        // there is on what is under it.
+        on_canvas(buf, area, None, |canvas| {
+            let line = canvas.place(screen.line);
+            self.draw_line(line, &theme, canvas);
+        });
         // A which-key panel, the leader's or a pane's: timed from when it
         // first shows, so it rises from the command line.
         let pending = if self.overlay.is_none() {
@@ -265,7 +276,7 @@ impl<A: App> Manager<A> {
         // A pane's keys pending past `timeoutlen`: what can follow.
         if let Some((title, rows)) = pending {
             let rise = self.panel_rise();
-            on_canvas(buf, area, |canvas| {
+            on_canvas(buf, area, None, |canvas| {
                 crate::chrome::whichkey::panel(&title, &rows, rise, &screen, &theme, canvas);
             });
         }
@@ -279,9 +290,15 @@ impl<A: App> Manager<A> {
                 .focused()
                 .and_then(|id| self.cursors.get(&id).copied().flatten());
         };
-        // A node previewed as a tree (the map's), under the overlay.
-        if let Some((node, area)) = overlay.preview_tree(self, &screen) {
-            self.draw_tree_preview(node, area, &theme, buf);
+        // A node previewed as a tree (the map's), under the overlay: part
+        // of it, a click there is on it.
+        if let Some((node, preview)) = overlay.preview_tree(self, &screen) {
+            let inside = Some(Target::Overlay(Spot::Inside));
+            let ((), drawn) = on_canvas(buf, area, inside, |canvas| {
+                let preview = canvas.place(preview);
+                self.draw_tree_preview(node, preview, &theme, canvas);
+            });
+            self.record_drawn(Layer::Overlay, &drawn);
         }
         let (cursor, drawn) = {
             let _span = crate::trace::span_with("i3tui.overlay", || overlay.chip().to_owned());
@@ -290,24 +307,26 @@ impl<A: App> Manager<A> {
                 .and_then(|number| self.pane_shot(number, screen.tiling));
             // Only the areas it placed reach the screen.
             let me = &*self;
-            on_canvas(buf, area, |canvas| {
+            on_canvas(buf, area, Some(Target::Overlay(Spot::Inside)), |canvas| {
                 overlay.draw(me, &screen, &theme, canvas)
             })
         };
         self.overlay = Some(overlay);
         self.hits.set_typing(drawn.typing);
-        for (spot_area, spot) in &drawn.hits {
-            for placed in &drawn.placed {
-                self.hits.put(
-                    Layer::Overlay,
-                    spot_area.intersection(*placed),
-                    Target::Overlay(*spot),
-                );
-            }
-        }
+        self.record_drawn(Layer::Overlay, &drawn);
         // A cursor only in the line it types in, on the screen: never
         // one over a pane or off the screen however small it is.
         cursor.and_then(|at| drawn.cursor(at))
+    }
+
+    /// Records what a canvas drew, on `layer`: each target held to the
+    /// areas placed, the only cells that reached the screen.
+    fn record_drawn(&mut self, layer: Layer, drawn: &Drawn) {
+        for (area, target) in &drawn.hits {
+            for placed in &drawn.placed {
+                self.hits.put(layer, area.intersection(*placed), *target);
+            }
+        }
     }
 
     /// What a frame with no pane on it leaves: no cursor, and no edge
@@ -619,6 +638,7 @@ impl<A: App> Manager<A> {
             let name = self.pane_name(placed.pane);
             let is_focused = focused == Some(placed.pane);
             let inner = self.draw_frame_gripped(placed, (is_focused, layer), theme, buf);
+            self.hits.framed(placed.pane, inner);
             // A pane too small to have an inside is its border alone: a
             // component is never handed an empty area to write past.
             if inner.is_empty() {
@@ -683,7 +703,8 @@ impl<A: App> Manager<A> {
             }
             if held {
                 let line = Rect::new(inner.x, inner.y + inner.height - 1, inner.width, 1);
-                self.draw_status_line(placed.pane, line, is_focused, theme, buf);
+                let pane = (placed.pane, is_focused);
+                self.draw_status_held(pane, line, theme, (buf, &mut scratch));
             }
         }
         if !outlined {
@@ -1350,12 +1371,18 @@ impl<A: App> Manager<A> {
         theme: &Theme,
         buf: &mut Buffer,
     ) {
+        let screen = buf.area;
         // A carousel's cards behind its open one, under everything: a
         // click on what shows of one turns the carousel to it.
-        for behind in &placement.behind {
-            self.draw_behind(behind, theme, buf);
-            self.hits
-                .put(Layer::Tiling, behind.area, Target::Tab(behind.node));
+        if !placement.behind.is_empty() {
+            let ((), drawn) = on_canvas(buf, screen, None, |canvas| {
+                for behind in &placement.behind {
+                    let card = canvas.place(behind.area);
+                    self.draw_behind(behind, card, theme, canvas);
+                    canvas.target(card, Target::Tab(behind.node));
+                }
+            });
+            self.record_drawn(Layer::Tiling, &drawn);
         }
         // The open card over them, from a clear ground.
         if !placement.behind.is_empty() {
@@ -1368,10 +1395,13 @@ impl<A: App> Manager<A> {
             self.hits
                 .put(Layer::Tiling, placed.area, Target::Pane(placed.pane));
         }
-        for tabs in &placement.tabs {
-            for (area, node) in self.draw_tabs(tabs, theme, buf) {
-                self.hits.put(Layer::Tiling, area, Target::Tab(node));
-            }
+        if !placement.tabs.is_empty() {
+            let ((), drawn) = on_canvas(buf, screen, None, |canvas| {
+                for tabs in &placement.tabs {
+                    self.draw_tabs(tabs, theme, canvas);
+                }
+            });
+            self.record_drawn(Layer::Tiling, &drawn);
         }
         self.record_borders(placement);
     }
@@ -1524,9 +1554,14 @@ impl<A: App> Manager<A> {
 
     /// A carousel's card behind the open one: faint, its pane's
     /// name on its top line and its last lines inside.
-    fn draw_behind(&self, behind: &crate::layout::Behind, theme: &Theme, buf: &mut Buffer) {
+    fn draw_behind(
+        &self,
+        behind: &crate::layout::Behind,
+        area: Rect,
+        theme: &Theme,
+        buf: &mut Buffer,
+    ) {
         use ratatui::widgets::{Block, Widget as _};
-        let area = behind.area;
         if area.is_empty() {
             return;
         }
@@ -1851,11 +1886,12 @@ impl<A: App> Manager<A> {
         crate::chrome::bar::mode_style(self, &word, theme).bg
     }
 
-    /// Draws a tabbed container's tabs, or a stacking one's titles; gives
-    /// where each is, and the node it shows.
-    fn draw_tabs(&self, tabs: &Tabs, theme: &Theme, buf: &mut Buffer) -> Vec<(Rect, NodeId)> {
+    /// Draws a tabbed container's tabs, or a stacking one's titles, each
+    /// recorded with the node it shows.
+    fn draw_tabs(&self, tabs: &Tabs, theme: &Theme, buf: &mut Canvas<'_>) {
         let focused = self.tree().focused();
         let mut drawn = Vec::new();
+        let strip = buf.place(tabs.area);
         // The tab line: a band on its own colour, the labels packed from
         // the left, the selected one inverted (in the accent where the
         // focus is, else muted), the others muted on the band.
@@ -1870,7 +1906,7 @@ impl<A: App> Manager<A> {
         }
         // A tab still settling: the band alone, its labels once known.
         if tabs.nodes.iter().any(|node| self.any_settling(*node)) {
-            return Vec::new();
+            return;
         }
         let mut x = tabs.area.x;
         let end = tabs.area.x + tabs.area.width;
@@ -1964,7 +2000,9 @@ impl<A: App> Manager<A> {
         {
             drawn.insert(0, (band, *shown));
         }
-        drawn
+        for (area, node) in drawn {
+            buf.target(area.intersection(strip), Target::Tab(node));
+        }
     }
 
     /// Draws the command line, idle: the message, or what the keys do
@@ -2013,6 +2051,20 @@ impl<A: App> Manager<A> {
         if focused {
             self.focus_bar = Some(line);
         }
+    }
+
+    /// [`Self::draw_status_line`] held to `line`, as the chrome's lines
+    /// are: drawn on `scratch` and only the row's cells copied back.
+    fn draw_status_held(
+        &mut self,
+        (id, focused): (PaneId, bool),
+        line: Rect,
+        theme: &Theme,
+        (buf, scratch): (&mut Buffer, &mut Buffer),
+    ) {
+        clipped(buf, scratch, &[line], |buf| {
+            self.draw_status_line(id, line, focused, theme, buf);
+        });
     }
 
     /// Draws the screen's status line on `line`: the focused pane's, the

@@ -512,6 +512,10 @@ fn framed(title: &str, area: Rect, theme: &Theme, buf: &mut Buffer) -> Rect {
 }
 
 impl<A: App> Overlay<A> for Explorer {
+    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
+        Some(self.query.state(manager))
+    }
+
     fn kind(&self) -> &'static str {
         "explorer"
     }

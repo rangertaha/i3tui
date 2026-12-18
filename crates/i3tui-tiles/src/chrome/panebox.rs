@@ -13,11 +13,12 @@ use super::Canvas;
 use ratatui::layout::{Position, Rect};
 
 use super::list::{self, Row};
-use super::{Flow, Input, Overlay};
+use super::typed::Typed;
+use super::{Flow, Overlay};
 use crate::app::App;
 use crate::keys::{Chord, Key};
 use crate::layout::Screen;
-use crate::manager::Manager;
+use crate::manager::{Manager, Spot};
 use crate::text::cells;
 use crate::theme::Theme;
 use crate::tree::PaneId;
@@ -25,16 +26,11 @@ use crate::tree::PaneId;
 /// The box while a command is typed.
 pub(crate) struct PaneBox {
     pane: PaneId,
-    text: Input,
-    /// The completion `Tab` takes next.
-    on: usize,
+    /// The line, its step through the history and its completion.
+    text: Typed,
     /// The completions' first row in view, kept while the one shown is
     /// in sight.
     top: usize,
-    /// What `Tab` completed from, so a second `Tab` cycles.
-    from: Option<String>,
-    /// Where `Up` / `Down` are in the history, as the command line's.
-    recall: i3tui_core::line::Recall,
 }
 
 impl PaneBox {
@@ -45,42 +41,24 @@ impl PaneBox {
     pub(crate) fn typed(pane: PaneId, typed: &str) -> Self {
         Self {
             pane,
-            text: Input::of(typed),
-            on: 0,
+            text: Typed::of(typed),
             top: 0,
-            from: None,
-            recall: i3tui_core::line::Recall::default(),
         }
     }
 
-    /// The completions of what is typed (or what `Tab` started from).
+    /// The completions of what is typed, or of what the completion in
+    /// the line was taken from.
     fn completions<A: App>(&self, manager: &Manager<A>) -> Vec<String> {
-        let line = self.from.as_deref().unwrap_or(self.text.text());
-        let mut found = manager.pane_complete(self.pane, line);
+        let mut found = manager.pane_complete(self.pane, self.text.base().text());
         found.truncate(Self::ROWS);
         found
     }
 
-    /// `Tab`: the completion shown, then the next.
     /// `Tab` (or `Shift+Tab`, `back`): the next completion (the one
     /// before).
     fn take<A: App>(&mut self, back: bool, manager: &Manager<A>) {
         let found = self.completions(manager);
-        if found.is_empty() {
-            return;
-        }
-        let count = found.len();
-        let at = if self.from.is_none() {
-            self.from = Some(self.text.text().to_owned());
-            if back { count - 1 } else { 0 }
-        } else if back {
-            // `on` is the one after the one shown.
-            (self.on + 2 * count - 2) % count
-        } else {
-            self.on % count
-        };
-        self.text = Input::of(&found[at]);
-        self.on = at + 1;
+        self.text.complete(back, 0, &found);
     }
 }
 
@@ -106,45 +84,53 @@ impl<A: App> Overlay<A> for PaneBox {
         Flow::Stay
     }
 
+    /// A completion clicked is put in the line, as Tab puts it; a click
+    /// on the box keeps it open; one off it closes it.
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        match spot {
+            Some(Spot::Row(row)) => {
+                let found = self.completions(manager);
+                self.text.choose(row, &found);
+                Flow::Stay
+            }
+            Some(_) => Flow::Stay,
+            None => Flow::Close,
+        }
+    }
+
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
         match chord.key {
             Key::Esc => return Flow::Close,
             Key::Char('c') if chord.ctrl => return Flow::Close,
             _ if chord.erases() && self.text.text().is_empty() => return Flow::Close,
             Key::Enter => {
-                let line = self.text.text().trim().to_owned();
-                if !line.is_empty() {
+                // The line as shown is what runs and what is kept.
+                if let Some(line) = self.text.entered() {
+                    let line = line.to_owned();
                     manager.run_in_pane(self.pane, &line);
                 }
                 return Flow::Close;
             }
             Key::Tab => {
-                self.recall.reset();
+                self.text.settle();
                 self.take(chord.shift, manager);
             }
             // After Tab: the completions, as Tab steps them.
-            Key::Up | Key::Down if !chord.ctrl && self.from.is_some() => {
+            Key::Up | Key::Down if !chord.ctrl && self.text.completing() => {
                 self.take(chord.key == Key::Up, manager);
             }
             Key::Up | Key::Down if !chord.ctrl => {
                 let history = manager.pane_history(self.pane);
-                self.recall
-                    .step(&mut self.text, chord.key == Key::Up, &history);
-                self.from = None;
+                self.text.step(chord.key == Key::Up, &history);
             }
             Key::Char('r') if chord.ctrl => {
                 if let Some(value) = manager.pane_value(self.pane) {
                     let text = format!("{}{value}", self.text.text());
-                    self.text = Input::of(&text);
+                    self.text.set(&text);
                 }
-                self.from = None;
             }
             _ => {
-                if self.text.key(chord) {
-                    self.from = None;
-                    self.recall.reset();
-                    self.on = 0;
-                }
+                self.text.key(chord);
             }
         }
         Flow::Stay
@@ -154,14 +140,23 @@ impl<A: App> Overlay<A> for PaneBox {
         Some(self.pane)
     }
 
+    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
+        let history = manager.pane_history(self.pane);
+        let rows = self.completions(manager);
+        Some(
+            self.text
+                .state(&manager.pane_kind(self.pane), &history, rows),
+        )
+    }
+
     fn draw(
         &mut self,
         manager: &Manager<A>,
-        screen: &Screen,
+        _screen: &Screen,
         theme: &Theme,
         buf: &mut Canvas<'_>,
     ) -> Option<Position> {
-        let area = buf.place(manager.pane_inside(self.pane, screen.tiling)?);
+        let area = buf.place(manager.pane_inside(self.pane)?);
         if area.is_empty() {
             return None;
         }
@@ -178,11 +173,9 @@ impl<A: App> Overlay<A> for PaneBox {
                 .collect();
             crate::text::clear(buf, menu);
             buf.set_style(menu, theme.on_bar());
-            let shown = self
-                .from
-                .as_ref()
-                .map(|_| (self.on + found.len() - 1) % found.len());
+            let shown = self.text.completed_row();
             self.top = list::draw(&rows, shown, self.top, menu, theme, buf);
+            buf.rows(menu, self.top, rows.len());
         }
         crate::text::clear(buf, row);
         buf.set_style(row, theme.on_bar());

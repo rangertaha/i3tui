@@ -164,6 +164,7 @@ const KEPT: &[(&str, &str)] = &[
     ("components/stats.rs", "theme: Theme"),
     ("components/metrics.rs", "theme: Theme"),
     ("widget.rs", "theme: Theme"),
+    ("widget/timer.rs", "theme: Theme"),
     // The host's own colour for a timer's digits, not the theme's.
     ("widget/timer.rs", "colour: Option<Color>"),
     // Worked out each frame from the theme it is drawn in.
@@ -246,4 +247,57 @@ fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
         }
     }
     files
+}
+
+/// A timer held in a pane as a widget draws in the theme its pane is
+/// drawn in, nested in a stack too, never the default one.
+#[test]
+fn a_timer_widget_in_a_pane_draws_in_the_theme_in_force() {
+    use i3tui_tiles::widget::{Axis, Stack, Timer, WidgetPane};
+    use i3tui_tiles::{Components, TimerSpan};
+
+    struct Timers;
+
+    impl Components for Timers {
+        fn names(&self) -> Vec<String> {
+            vec!["timers".to_owned()]
+        }
+
+        fn default_name(&self) -> String {
+            "timers".to_owned()
+        }
+
+        fn title(&self, _name: &str) -> Option<String> {
+            Some("Timers".to_owned())
+        }
+
+        fn create(
+            &mut self,
+            _name: &str,
+            _saved: Option<&serde_json::Value>,
+        ) -> Option<Box<dyn i3tui_tiles::Component>> {
+            let span = TimerSpan {
+                up: false,
+                secs: 300,
+            };
+            Some(Box::new(WidgetPane::new(
+                "Timers",
+                Stack::new(Axis::Across)
+                    .part(Timer::new(span, "tea"))
+                    .part(Timer::new(span, "eggs")),
+            )))
+        }
+    }
+
+    let after = tagged(2);
+    let mut m = Manager::new(crate::support::i3_config(), Box::new(Timers));
+    assert!(m.open(None).is_some(), "the pane opens");
+    m.set_theme(after);
+    let (shown, _) = draw(&mut m, 100, 30);
+    let stale = stale_cells(&shown, &colours(&Theme::default()));
+    assert!(
+        stale.is_empty(),
+        "cells in the default theme's colours:\n{}",
+        stale.join("\n")
+    );
 }

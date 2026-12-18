@@ -263,6 +263,10 @@ fn run<A: App>(outcome: Outcome<A>, manager: &mut Manager<A>) -> Flow {
 }
 
 impl<A: App> Overlay<A> for Chooser<A> {
+    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
+        Some(self.query.state(manager))
+    }
+
     fn kind(&self) -> &'static str {
         "chooser"
     }

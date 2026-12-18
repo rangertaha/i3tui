@@ -3979,11 +3979,8 @@ impl<A: App> Manager<A> {
         }
     }
 
-    /// How many lines a kind of pane's command history keeps.
-    const HISTORY: usize = 50;
-
     /// The kind of pane `id`: its keymaps' component, the history's key.
-    fn pane_kind(&self, id: PaneId) -> String {
+    pub(crate) fn pane_kind(&self, id: PaneId) -> String {
         self.panes
             .get(&id)
             .map(|pane| pane.keymaps(&self.config).component.clone())
@@ -4011,24 +4008,11 @@ impl<A: App> Manager<A> {
         self.panes.get(&id)?.instance.cursor_value()
     }
 
-    /// Pane `id`'s inside on a tiling of `tiling`: below its top line, left
-    /// of its right line.
-    pub(crate) fn pane_inside(
-        &self,
-        id: PaneId,
-        tiling: ratatui::layout::Rect,
-    ) -> Option<ratatui::layout::Rect> {
-        let placed = crate::layout::place(&self.tree, self.tree.current(), tiling, self)
-            .panes
-            .into_iter()
-            .find(|placed| placed.pane == id)?;
-        let area = placed.area;
-        Some(ratatui::layout::Rect::new(
-            area.x,
-            area.y + 1,
-            area.width.saturating_sub(1),
-            area.height.saturating_sub(1),
-        ))
+    /// Pane `id`'s inside within its lines, its status line too, as the
+    /// tiling was drawn this frame: where an overlay drawn in the pane
+    /// goes. None when it was not drawn.
+    pub(crate) fn pane_inside(&self, id: PaneId) -> Option<ratatui::layout::Rect> {
+        self.hits.framed_of(id)
     }
 
     /// What pane `id` shows, as text ([`Component::text`]).
@@ -4342,6 +4326,21 @@ impl<A: App> Manager<A> {
         self.histories.get(what).map_or(&[], Vec::as_slice)
     }
 
+    /// The open overlay's typed line, as a test reads it.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn line_state(&self) -> Option<crate::chrome::typed::LineState> {
+        self.overlay.as_ref()?.line_state(self)
+    }
+
+    /// The lines typed into `what` (`:`, a pane kind, `find:help`), the
+    /// oldest first, as a test reads them.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn typed_history(&self, what: &str) -> Vec<String> {
+        self.history(what).to_vec()
+    }
+
     /// `name` picked in finder `what`: counted, as frecency.
     pub(crate) fn picked(&mut self, what: &str, name: &str) {
         self.model
@@ -4353,16 +4352,10 @@ impl<A: App> Manager<A> {
 
     /// `line`, typed into `what`: last in its history, once.
     pub(crate) fn remember(&mut self, what: &str, line: &str) {
-        let line = line.trim();
-        if line.is_empty() {
+        if line.trim().is_empty() {
             return;
         }
-        let past = self.histories.entry(what.to_owned()).or_default();
-        past.retain(|old| old != line);
-        past.push(line.to_owned());
-        if past.len() > Self::HISTORY {
-            past.remove(0);
-        }
+        crate::chrome::typed::record(self.histories.entry(what.to_owned()).or_default(), line);
     }
 
     /// Runs `line` typed in pane `id`'s box, kept in its kind's history:
@@ -4674,7 +4667,14 @@ impl<A: App> Manager<A> {
             self.tree.forget_pane(pane);
         }
         self.model = state.model;
-        self.histories = state.histories;
+        // Held to the rules a line typed now is kept by: a file from an
+        // older build, or edited, may hold a line twice or too many.
+        self.histories = state
+            .histories
+            .iter()
+            .map(|(what, past)| (what.clone(), crate::chrome::typed::tidy(past)))
+            .filter(|(_, past)| !past.is_empty())
+            .collect();
         self.model.begin_session();
         // The session restored is no longer offered: `restore` would bring
         // the file back over the live one.

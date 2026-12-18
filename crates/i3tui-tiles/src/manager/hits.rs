@@ -87,6 +87,10 @@ pub(crate) enum Target {
     /// The monitor's box (its title, what no row covers): over the
     /// panes, so a press there is on neither their grips nor their lines.
     Monitor,
+    /// The bar, off its chips: a click there does nothing.
+    Bar,
+    /// The screen's status line: a click there does nothing.
+    Status,
     /// The open overlay.
     Overlay(Spot),
 }
@@ -114,6 +118,8 @@ impl Target {
             Self::Notices => "notices",
             Self::Group(_) => "group",
             Self::Reach(_) | Self::Monitor => "monitor",
+            Self::Bar => "bar",
+            Self::Status => "status line",
             Self::Overlay(_) => "overlay",
         }
     }
@@ -137,6 +143,9 @@ pub(crate) struct Hits {
     /// its component drew that shows at its corner (a place cropped and
     /// panned: not its first).
     insides: Vec<(PaneId, Rect, Rect, Position)>,
+    /// Each pane's inside within its lines as drawn, its status line too:
+    /// where an overlay drawn in the pane goes.
+    framed: Vec<(PaneId, Rect)>,
     /// The overlay's line typed in, when it has one.
     typing: Option<Rect>,
     /// The screen drawn on: nothing past it is a target.
@@ -171,6 +180,22 @@ impl Hits {
         let margin = margin.min(area.width);
         let program = Rect::new(area.x + margin, area.y, area.width - margin, area.height);
         self.insides.push((pane, area, program, Position::ORIGIN));
+    }
+
+    /// Records that pane `pane` was drawn with `inner` inside its lines.
+    pub(crate) fn framed(&mut self, pane: PaneId, inner: Rect) {
+        self.framed.push((pane, inner.intersection(self.screen)));
+    }
+
+    /// Pane `pane`'s inside within its lines as drawn, its status line
+    /// too: none when it was not drawn, or has no inside.
+    pub(crate) fn framed_of(&self, pane: PaneId) -> Option<Rect> {
+        self.framed
+            .iter()
+            .rev()
+            .find(|(id, _)| *id == pane)
+            .map(|(_, inner)| *inner)
+            .filter(|inner| !inner.is_empty())
     }
 
     /// Records that pane `pane`'s inside, last recorded, shows what its

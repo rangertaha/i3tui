@@ -315,6 +315,10 @@ impl Help {
 }
 
 impl<A: App> Overlay<A> for Help {
+    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
+        Some(self.query.state(manager))
+    }
+
     fn kind(&self) -> &'static str {
         "help"
     }

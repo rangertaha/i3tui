@@ -1,32 +1,35 @@
-//! What an overlay draws on: the screen, held to the areas it places.
+//! What the chrome draws on: the screen, held to the areas it places.
 //!
-//! An overlay places each box it draws through [`Canvas::place`], which
-//! holds it to the screen; only the cells of the areas placed reach the
-//! screen, so nothing it draws lands on a pane or past the screen
-//! however small that is. What a click on it means is recorded as it
-//! draws ([`Canvas::hit`]), into the frame's hit map, so a click reads
-//! what was drawn and never works out the rows again.
+//! Everything i3tui draws that is not a pane's own (an overlay, the bar,
+//! a status line, the tabs, the map's preview) places each box it draws
+//! through [`Canvas::place`], which holds it to the screen; only the
+//! cells of the areas placed reach the screen, so nothing it draws lands
+//! on a pane or past the screen however small that is. What a click on
+//! it means is recorded as it draws ([`Canvas::hit`], [`Canvas::target`]),
+//! into the frame's hit map, so a click reads what was drawn and never
+//! works out the rows again.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
-use crate::manager::Spot;
+use crate::manager::{Spot, Target};
 
-/// The screen as an overlay draws on it.
+/// The screen as the chrome draws on it.
 pub(crate) struct Canvas<'a> {
     buf: &'a mut Buffer,
     screen: Rect,
+    /// What a click on an area placed is on, off any target drawn there.
+    ground: Option<Target>,
     placed: Vec<Rect>,
-    hits: Vec<(Rect, Spot)>,
+    hits: Vec<(Rect, Target)>,
     typing: Option<Rect>,
 }
 
-/// What an overlay drew: the areas it placed, its targets, and the line
-/// it types in.
+/// What was drawn: the areas placed, the targets, and the line typed in.
 #[derive(Debug, Default)]
 pub(crate) struct Drawn {
     pub(crate) placed: Vec<Rect>,
-    pub(crate) hits: Vec<(Rect, Spot)>,
+    pub(crate) hits: Vec<(Rect, Target)>,
     pub(crate) typing: Option<Rect>,
 }
 
@@ -48,34 +51,44 @@ impl Drawn {
 }
 
 impl<'a> Canvas<'a> {
-    /// A canvas over `buf`, the screen being `screen`.
-    pub(crate) fn new(buf: &'a mut Buffer, screen: Rect) -> Self {
+    /// A canvas over `buf`, the screen being `screen`, a click on what
+    /// it places on `ground` (none: on nothing, or what is under it).
+    pub(crate) fn new(buf: &'a mut Buffer, screen: Rect, ground: Option<Target>) -> Self {
         let screen = screen.intersection(buf.area);
         Self {
             buf,
             screen,
+            ground,
             placed: Vec::new(),
             hits: Vec::new(),
             typing: None,
         }
     }
 
-    /// `area` held to the screen and kept as the overlay's own: what it
-    /// draws there shows. A click anywhere on it is on the overlay.
+    /// `area` held to the screen and kept as its own: what is drawn
+    /// there shows. A click anywhere on it is on its ground.
     pub(crate) fn place(&mut self, area: Rect) -> Rect {
         let area = area.intersection(self.screen);
         if !area.is_empty() {
             self.placed.push(area);
-            self.hits.push((area, Spot::Inside));
+            if let Some(ground) = self.ground {
+                self.hits.push((area, ground));
+            }
         }
         area
     }
 
-    /// Records that a click in `area` is on `spot`, over what is there.
+    /// Records that a click in `area` is on the overlay's `spot`, over
+    /// what is there.
     pub(crate) fn hit(&mut self, area: Rect, spot: Spot) {
+        self.target(area, Target::Overlay(spot));
+    }
+
+    /// Records that a click in `area` is on `target`, over what is there.
+    pub(crate) fn target(&mut self, area: Rect, target: Target) {
         let area = area.intersection(self.screen);
         if !area.is_empty() {
-            self.hits.push((area, spot));
+            self.hits.push((area, target));
         }
     }
 
@@ -116,16 +129,17 @@ impl std::ops::DerefMut for Canvas<'_> {
     }
 }
 
-/// Draws with `draw` on a canvas over `buf`, the screen being `screen`:
-/// only the areas it placed reach `buf`. What it drew, with what `draw`
-/// gave.
+/// Draws with `draw` on a canvas over `buf`, the screen being `screen`,
+/// a click on what it places on `ground`: only the areas it placed reach
+/// `buf`. What it drew, with what `draw` gave.
 pub(crate) fn on_canvas<R>(
     buf: &mut Buffer,
     screen: Rect,
+    ground: Option<Target>,
     draw: impl FnOnce(&mut Canvas<'_>) -> R,
 ) -> (R, Drawn) {
     let mut scratch = buf.clone();
-    let mut canvas = Canvas::new(&mut scratch, screen);
+    let mut canvas = Canvas::new(&mut scratch, screen, ground);
     let out = draw(&mut canvas);
     let drawn = canvas.finish();
     copy(&scratch, buf, &drawn.placed);
@@ -191,7 +205,7 @@ mod tests {
     #[test]
     fn a_box_placed_past_the_screen_is_held_to_it() {
         let mut buf = Buffer::empty(Rect::new(0, 0, 4, 2));
-        let mut canvas = Canvas::new(&mut buf, Rect::new(0, 0, 4, 2));
+        let mut canvas = Canvas::new(&mut buf, Rect::new(0, 0, 4, 2), None);
         let placed = canvas.place(Rect::new(2, 1, 10, 10));
         assert_eq!(placed, Rect::new(2, 1, 2, 1));
         assert!(canvas.place(Rect::new(9, 9, 3, 3)).is_empty());

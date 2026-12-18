@@ -354,6 +354,8 @@ impl<A: App> Manager<A> {
             }
             Some(
                 Target::Monitor
+                | Target::Bar
+                | Target::Status
                 | Target::Overlay(_)
                 | Target::Grip(_)
                 | Target::Border { .. }

@@ -30,6 +30,7 @@ pub(crate) mod settings;
 pub(crate) mod statusline;
 pub(crate) mod telescope;
 pub(crate) mod timer;
+pub(crate) mod typed;
 pub(crate) mod whichkey;
 
 use ratatui::layout::{Position, Rect};
@@ -138,6 +139,12 @@ pub(crate) trait Overlay<A: App> {
         None
     }
 
+    /// Its typed line, as a test reads it, when it has one with a
+    /// history ([`typed::Typed`]).
+    fn line_state(&self, _manager: &Manager<A>) -> Option<typed::LineState> {
+        None
+    }
+
     /// Whether it is a which-key panel, which rises from the command line.
     fn rises(&self) -> bool {
         false
@@ -193,8 +200,7 @@ pub(crate) use i3tui_core::line::LineEdit as Input;
 /// session, as the command line's history is). Read as its line.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Query {
-    line: Input,
-    recall: i3tui_core::line::Recall,
+    line: typed::Typed,
     /// Whose history it is: `find:help`, `find:picker`.
     what: String,
 }
@@ -212,16 +218,11 @@ impl Query {
     /// its history. True when the line changed or the cursor moved.
     pub(crate) fn key<A: App>(&mut self, chord: Chord, manager: &Manager<A>) -> bool {
         if let Some(back) = i3tui_core::line::Recall::key_of(chord) {
-            let before = self.line.clone();
-            let history = manager.history(&self.what);
-            self.recall.step(&mut self.line, back, history);
-            return self.line != before;
+            let before = (*self.line).clone();
+            self.line.step(back, manager.history(&self.what));
+            return *self.line != before;
         }
-        let took = self.line.key(chord);
-        if took {
-            self.recall.reset();
-        }
-        took
+        self.line.key(chord)
     }
 
     /// Takes a key as [`Self::key`] does. True only when what is typed
@@ -235,7 +236,9 @@ impl Query {
     /// What is typed, kept last in this finder's history: a pick was made
     /// with it.
     pub(crate) fn remember<A: App>(&self, manager: &mut Manager<A>) {
-        manager.remember(&self.what, self.line.text());
+        if let Some(line) = self.line.entered() {
+            manager.remember(&self.what, line);
+        }
     }
 
     /// `name` picked, with what is typed: both counted, the one ranked
@@ -269,6 +272,12 @@ impl Query {
         }
     }
 
+    /// Where its line is, as a test reads it ([`Overlay::line_state`]).
+    pub(crate) fn state<A: App>(&self, manager: &Manager<A>) -> typed::LineState {
+        self.line
+            .state(&self.what, manager.history(&self.what), Vec::new())
+    }
+
     /// The key its history and picks are kept under.
     pub(crate) fn what(&self) -> &str {
         &self.what
@@ -277,7 +286,6 @@ impl Query {
     /// Empties it.
     pub(crate) fn clear(&mut self) {
         self.line.clear();
-        self.recall.reset();
     }
 }
 

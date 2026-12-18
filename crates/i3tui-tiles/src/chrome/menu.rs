@@ -887,6 +887,12 @@ fn box_width(items: &[Item], most: u16) -> u16 {
 }
 
 impl<A: App> Overlay<A> for Menu {
+    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
+        self.finding
+            .as_ref()
+            .map(|finding| finding.query.state(manager))
+    }
+
     fn kind(&self) -> &'static str {
         "menu"
     }

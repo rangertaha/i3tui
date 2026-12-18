@@ -398,6 +398,10 @@ impl Picker {
 }
 
 impl<A: App> Overlay<A> for Picker {
+    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
+        Some(self.query.state(manager))
+    }
+
     fn kind(&self) -> &'static str {
         "picker"
     }

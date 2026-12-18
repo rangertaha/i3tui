@@ -480,3 +480,36 @@ fn click_bodies(text: &str) -> Vec<String> {
     }
     bodies
 }
+
+/// The map's preview of the node on is the map's: a click there keeps
+/// the map open (it was a click off it, which closed it), and the
+/// preview's cells are recorded as the overlay's.
+#[test]
+fn a_click_on_the_map_s_preview_keeps_the_map_open() {
+    let mut m = manager_with("");
+    for command in ["open", "open", "split v", "open", "map"] {
+        let _ = m.command(command);
+    }
+    let _ = draw(&mut m, 80, 30);
+    let top = Position::new(10, 3);
+    assert_eq!(
+        m.hit_at(top).as_deref(),
+        Some("Overlay(Inside)"),
+        "{:?}",
+        m.hit_areas()
+    );
+    let _ = m.update(press_at(top));
+    assert!(m.overlay_open(), "the map stays open");
+}
+
+/// The bar and the screen's status line are recorded where drawn: a
+/// click off their chips is on them, never on what is under them.
+#[test]
+fn the_bar_and_the_status_line_are_recorded_where_drawn() {
+    let mut m = manager_with("statusbars screen");
+    let _ = m.command("open");
+    let _ = draw(&mut m, 60, 20);
+    assert_eq!(m.hit_at(Position::new(40, 0)).as_deref(), Some("Bar"));
+    assert_eq!(m.hit_at(Position::new(0, 0)).as_deref(), Some("Menu"));
+    assert_eq!(m.hit_at(Position::new(30, 18)).as_deref(), Some("Status"));
+}

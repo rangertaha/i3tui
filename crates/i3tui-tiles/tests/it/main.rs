@@ -68,6 +68,7 @@ mod support;
 mod theme_drift;
 mod tiny_screens;
 mod tree;
+mod typed_lines;
 mod views;
 mod visual;
 mod weights;
