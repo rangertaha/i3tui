@@ -92,6 +92,10 @@ A terminal whose font has no `●` or `▎`, such as the Linux text console or a
 
 `v` goes to the next view. The cursor stays on the same entry when you switch, and each view remembers its own scroll.
 
+### Scrolling
+
+Every view scrolls. When there are more entries than fit, a thin scrollbar shows at the body's right edge: a muted track `│` and a cyan thumb `┃` whose size and place say how much you see and where you are. The status bar adds the position, `1/24`. The wheel, `PageUp` and `PageDown`, `Ctrl+d` and `Ctrl+u`, `g g` and `G` move through it, and a folder of a hundred thousand entries scrolls as fast as one of ten: only the rows in view are drawn ([Large and streaming data](../kernel/large-data.md)).
+
 ### Navigator
 
 The example above.
@@ -209,35 +213,41 @@ With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
 
 The same browser at four widths. The cursor stays on the same entry as you resize, and nothing is lost.
 
-`Xs`, 36 columns: one column, the current folder. The path is cut from the middle, and there's no room for keys.
+Below `Md`, three things shrink so the names keep the room:
+
+- **The view** becomes its first letter: `N` navigator, `C` columns, `L` list, `T` tree, `F` folder.
+- **The path** is cut from the middle with `…`, keeping `~/` or `/` and as many of the last folders as fit: `~/P…/i3tui-widgets/src`.
+- **Long names** are cut before their extension, so the kind still shows: `component_….rs`. The whole name shows in the status bar when the cursor is on it.
+
+`Xs`, 36 columns: one column, the current folder, scrolled to the first of 24 entries. The view is one letter, the path is cut from the middle, long names are cut before their extension, and there's no room for keys.
 
 ![file browser xs](../img/components/file-browser-xs.svg)
 
 <!-- svg: file-browser-xs -->
 ```text
 ┌──────────────────────────────────┐
-│▌▮ crates/                        │
-│ ▮ docs/                          │
-│ ▮ Cargo.toml                     │
-│ ▮ README.md                      │
-│ NAV  ~/p…/i3tui                  │
+│▌▮ button_group.rs               ┃│
+│ ▮ component_registry_and_….rs   ││
+│ ▮ event_bubbling_and_coal….rs   ││
+│ ▮ lib.rs                        ││
+│ N  ~/P…/i3tui-widgets/src  1/24  │
 │ ›                                │
 └──────────────────────────────────┘
 ```
 
-`Sm`, 60 columns: the current folder and what's inside the selected one. No parent, no keys.
+`Sm`, 60 columns: the current folder and a preview of the selected file. The view is one letter, and a long path keeps its last folders.
 
 ![file browser sm](../img/components/file-browser-sm.svg)
 
 <!-- svg: file-browser-sm -->
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│▌▮ crates/       │ ▮ i3tui-kernel/                        │
-│ ▮ docs/         │ ▮ i3tui-tiles/                         │
-│ ▮ Cargo.toml    │ ▮ i3tui-widgets/                       │
-│ ▮ README.md     │ ▮ i3tui-data/                          │
-│                 │ ▮ i3tui-app/                           │
-│ NAVIGATOR  ~/projects/i3tui                              │
+│▌▮ button_gro….rs│ button_group.rs  2.4 KB                │
+│ ▮ component_….rs│                                        │
+│ ▮ event_bubb….rs│ pub struct ButtonGroup {               │
+│ ▮ lib.rs        │     buttons: Vec<Button>,              │
+│                 │ }                                      │
+│ N  ~/Projects/GH/i3tui/crates/i3tui-widgets/src          │
 │ ›                                                        │
 └──────────────────────────────────────────────────────────┘
 ```

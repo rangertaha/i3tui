@@ -51,8 +51,8 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
-    "file-browser-xs": [(" NAV ", "chip " + TRON, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5), ("›", "fg " + MUTED, 6)],
-    "file-browser-sm": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
+    "file-browser-xs": [(" N ", "chip " + TRON, 5), ("1/24", "fg " + MUTED, 5), ("›", "fg " + MUTED, 6)],
+    "file-browser-sm": [(" N ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
     "file-browser-md": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
     "file-browser-lg": [(" NAVIGATOR ", "chip " + TRON, 7), ("hjkl ⏎ / v", "fg " + MUTED, 7), ("›", "fg " + MUTED, 8)],
     "file-browser": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6), ("›", "fg " + MUTED, 7)],
@@ -354,6 +354,13 @@ def render(name, title, text):
             for k in range(lo, hi):
                 cell = grid[r][k]
                 cell.bg, cell.fg, cell.bold = TEXT, GROUND, False
+
+    # A scrollbar: a heavy ┃ just inside a box's right border is the thumb,
+    # in the view chip's cyan; the light │ above and below it is the track.
+    for r, line in enumerate(lines):
+        for c in range(1, COLS - 1):
+            if line[c] == "┃" and line[c + 1] == "│":
+                grid[r][c].fg = TRON  # scrollbar thumb
 
     # Bars: a shaded band inside the box, never a line.
     for row_i in BAND_HINTS.get(name, []):
