@@ -8,13 +8,13 @@ Pick one option, or several, from a list that opens under the field.
 
 ```text
 Theme
-╭──────────────────────────────╮
+┌──────────────────────────────┐
 │ i3tui                      ▾ │
 ├──────────────────────────────┤
 │ ▌ i3tui                      │
 │   bootstrap-light            │
 │   amber                      │
-╰──────────────────────────────╯
+└──────────────────────────────┘
 ```
 
 ```rust

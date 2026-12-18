@@ -7,11 +7,11 @@ Grey bars that hold a component's shape while its data loads, so the screen neve
 ![Placeholder drawn in the i3tui theme](../img/components/placeholder.svg)
 
 ```text
-╭─ Processes ──────────────────────────╮
+┌─ Processes ──────────────────────────┐
 │ ░░░░░░░░░░░░  ░░░░░░  ░░░░  ░░░░░░░  │
 │ ░░░░░░░░      ░░░░░   ░░░   ░░░░░░   │
 │ ░░░░░░░░░░    ░░░░░░  ░░░░  ░░░░░    │
-╰──────────────────────────────────────╯
+└──────────────────────────────────────┘
 ```
 
 ```rust

@@ -7,12 +7,12 @@ A list of rows you move through and choose from, with optional badges and action
 ![List group drawn in the i3tui theme](../img/components/list-group.svg)
 
 ```text
-╭──────────────────────────────╮
+┌──────────────────────────────┐
 │ ▌ general               [12] │
 │   random                     │
 │   releases               [1] │
 │   design                     │
-╰──────────────────────────────╯
+└──────────────────────────────┘
 ```
 
 ```rust

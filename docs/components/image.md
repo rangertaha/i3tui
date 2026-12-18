@@ -7,11 +7,11 @@ A picture, drawn with the terminal's own graphics where it has them and half blo
 ![Image drawn in the i3tui theme](../img/components/image.svg)
 
 ```text
-╭─ logo.png ───────────╮
+┌─ logo.png ───────────┐
 │ ▄▄▄▄▀▀▀▀▄▄▄▄         │
 │ █  i3tui   █         │
 │ ▀▀▀▀▄▄▄▄▀▀▀▀         │
-╰──────────────────────╯
+└──────────────────────┘
 ```
 
 ```rust

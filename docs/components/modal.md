@@ -7,13 +7,13 @@ A dialog over the screen that asks something and waits for an answer.
 ![Modal drawn in the i3tui theme](../img/components/modal.svg)
 
 ```text
-        ╭─ Delete 3 files? ───────────────────────╮
+        ┌─ Delete 3 files? ───────────────────────┐
         │                                         │
         │ They'll go to the trash. You can get    │
         │ them back from there.                   │
         │                                         │
         │                  [ Cancel ]  [ Delete ] │
-        ╰─────────────────────────────────────────╯
+        └─────────────────────────────────────────┘
 ```
 
 ```rust

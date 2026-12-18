@@ -7,18 +7,18 @@ Fields together, with their labels lined up, `Tab` between them, validation, and
 ![Form drawn in the i3tui theme](../img/components/form.svg)
 
 ```text
-╭─ New server ─────────────────────────────────╮
-│ Name      ╭──────────────────────────────╮   │
+┌─ New server ─────────────────────────────────┐
+│ Name      ┌──────────────────────────────┐   │
 │           │ db-primary                   │   │
-│           ╰──────────────────────────────╯   │
-│ Port      ╭──────────╮                       │
+│           └──────────────────────────────┘   │
+│ Port      ┌──────────┐                       │
 │           │ 5432     │                       │
-│           ╰──────────╯                       │
+│           └──────────┘                       │
 │ Region    eu-west-1                      ▾   │
 │ [x] Back up every night                      │
 │                                              │
 │                       [ Cancel ]  [ Create ] │
-╰──────────────────────────────────────────────╯
+└──────────────────────────────────────────────┘
 ```
 
 ```rust
