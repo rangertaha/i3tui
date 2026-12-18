@@ -276,7 +276,7 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 
 ### Folder
 
-A grid of dark tiles with thin glowing edges, one per entry, each two rows tall: the name, then the size or how many items a folder holds. Every tile has its top right corner cut at 45 degrees, two cells across and a row down. Files have a dim teal edge. A folder is edged in cyan and has a second layer, a back sheet half a row above and one column to the right, cut the same way. The selected tile glows brighter. In a terminal the edges are box and diagonal block characters from Unicode's legacy computing set, and the glow is left out; where the font doesn't have the diagonals, the corner is square.
+A grid of dark tiles with thin glowing edges, one per entry, each two rows tall: the name, then the size, or for a folder just the number of entries in it. Every tile has its top right corner cut at 45 degrees, two cells across and a row down. Files have a dim teal edge. A folder is edged in cyan and has a second layer, a back sheet half a row above and one column to the right, cut the same way. The selected tile glows brighter. In a terminal the edges are box and diagonal block characters from Unicode's legacy computing set, and the glow is left out; where the font doesn't have the diagonals, the corner is square.
 
 ![file browser folder](../img/components/file-browser-folder.svg)
 
@@ -285,7 +285,7 @@ A grid of dark tiles with thin glowing edges, one per entry, each two rows tall:
 ┌────────────────────────────────────────────────────────────────────┐
 │                                                                   ┃│
 │    crates/          docs/         examples/        build.sh       ┃│
-│    7 items         6 items         3 items          1.2 KB        ││
+│       7               6               3             1.2 KB        ││
 │                                                                   ││
 │                                                                   ││
 │ ~/projects/i3tui  2/9                                   hjkl ⏎ / v │
@@ -363,18 +363,18 @@ Below `Md`, two things shrink so the names keep the room:
 └──────────────────────────────────────────────────────────┘
 ```
 
-`Md`, 100 columns: the parent, the current folder and the next level down, with how many items each holds. The keys show.
+`Md`, 100 columns: the parent, the current folder and the next level down, with how many entries each holds. The keys show.
 
 ![file browser md](../img/components/file-browser-md.svg)
 
 <!-- svg: file-browser-md -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ▮ projects/       │ ▮ crates/         │ ▮ i3tui-kernel/      7 items                             │
-│▌▮ i3tui/          │▌▮ docs/           │ ▮ i3tui-tiles/      31 items                             │
-│ ▮ imux/           │ ▮ Cargo.toml      │ ▮ i3tui-widgets/    44 items                             │
-│ ▮ exfil/          │ ▮ README.md       │ ▮ i3tui-data/        9 items                             │
-│                   │                   │ ▮ i3tui-app/        12 items                             │
+│ ▮ projects/       │ ▮ crates/         │ ▮ i3tui-kernel/      7                                   │
+│▌▮ i3tui/          │▌▮ docs/           │ ▮ i3tui-tiles/      31                                   │
+│ ▮ imux/           │ ▮ Cargo.toml      │ ▮ i3tui-widgets/    44                                   │
+│ ▮ exfil/          │ ▮ README.md       │ ▮ i3tui-data/        9                                   │
+│                   │                   │ ▮ i3tui-app/        12                                   │
 │ ~/projects/i3tui/crates                                                               hjkl ⏎ / v │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -392,7 +392,7 @@ Below `Md`, two things shrink so the names keep the room:
 │▌▮ Projects/        │ ▮ exfil/          │▌▮ README.md       │                                                                             │
 │ ▮ Pictures/        │                   │                   │ A microkernel for terminal UIs. Everything on                               │
 │                    │                   │                   │ screen is a container.                                                      │
-│ ~/Projects/GH/i3tui/README.md   6 items                                                                                       hjkl ⏎ / v │
+│ ~/Projects/GH/i3tui/README.md   6                                                                                             hjkl ⏎ / v │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -623,7 +623,7 @@ The navigator's sizes are above. The other four views at the same widths:
 ┌──────────────────────────────────┐
 │                                 ┃│
 │    crates/          docs/       ││
-│    7 items         6 items      ││
+│       7               6         ││
 │                                 ││
 │                                 ││
 │                                 ││
@@ -640,7 +640,7 @@ The navigator's sizes are above. The other four views at the same widths:
 ┌──────────────────────────────────────────────────────────┐
 │                                                         ┃│
 │    crates/          docs/         examples/             ┃│
-│    7 items         6 items         3 items              ││
+│       7               6               3                 ││
 │                                                         ││
 │                                                         ││
 │                                                         ││
@@ -657,7 +657,7 @@ The navigator's sizes are above. The other four views at the same widths:
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                 ┃│
 │    crates/          docs/         examples/        build.sh       Cargo.lock      Cargo.toml    ┃│
-│    7 items         6 items         3 items          1.2 KB         41.2 KB          1.9 KB      ┃│
+│       7               6               3             1.2 KB         41.2 KB          1.9 KB      ┃│
 │                                                                                                 ┃│
 │                                                                                                 ││
 │                                                                                                 ││
@@ -674,7 +674,7 @@ The navigator's sizes are above. The other four views at the same widths:
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                                                         ┃│
 │    crates/          docs/         examples/        build.sh       Cargo.lock      Cargo.toml     CHANGEL….md      README.md             ┃│
-│    7 items         6 items         3 items          1.2 KB         41.2 KB          1.9 KB          3.4 KB          2.1 KB              ┃│
+│       7               6               3             1.2 KB         41.2 KB          1.9 KB          3.4 KB          2.1 KB              ┃│
 │                                                                                                                                         ┃│
 │                                                                                                                                         ┃│
 │                                                                                                                                         ││
@@ -853,11 +853,11 @@ Folder lays its tiles two wide, running down.
 ┌──────────────────────────────────┐
 │                                  │
 │    crates/          docs/        │
-│    7 items         6 items       │
+│       7               6          │
 │                                  │
 │                                  │
 │   examples/        build.sh      │
-│    3 items          1.2 KB       │
+│       3             1.2 KB       │
 │                                  │
 │                                  │
 │   Cargo.lock      Cargo.toml     │
