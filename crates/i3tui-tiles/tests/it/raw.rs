@@ -546,3 +546,13 @@ fn tab_after_recalling_a_line_in_the_pane_box_steps_the_completions() {
     press(&mut m, "Up Tab Down Return");
     assert_eq!(seen.borrow().lines, ["zap 1", "split", "split"]);
 }
+
+#[test]
+fn help_on_a_pane_with_no_keys_of_its_own_opens_on_keys_there_are() {
+    let (mut m, _) = raw_manager();
+    press(&mut m, "Return");
+    assert!(m.command("help").is_ok());
+    let shown = screen(&mut m, 100, 30);
+    assert!(!shown.contains("nothing matches"), "{shown}");
+    assert!(!shown.contains("0 / 0"), "{shown}");
+}

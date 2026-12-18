@@ -443,7 +443,14 @@ impl<A: App> Manager<A> {
                 }
             }
             Command::Help => {
-                let has_pane = self.tree.focused().is_some();
+                // This pane's tab only when the pane has keys of its own
+                // to list: else it would open on nothing.
+                let has_pane = self.focused_keymaps().is_some_and(|(_, _, keymaps)| {
+                    keymaps
+                        .modes
+                        .iter()
+                        .any(|mode| mode.binds.iter().any(|bind| !bind.unlisted))
+                });
                 self.open_overlay(Box::new(Help::new(&self.mode, has_pane)));
             }
             Command::Leader => self.open_overlay(Box::new(WhichKey::of(self))),
