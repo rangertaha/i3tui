@@ -350,10 +350,10 @@ also give a key by its X11 name:
 
 | names | key |
 |---|---|
-| `Return`, `Enter` / `Escape`, `Esc` | Enter / Esc |
+| `Return`, `Enter`, `KP_Enter` / `Escape`, `Esc` | Enter / Esc |
 | `Tab`, `space`, `BackSpace`, `Delete`, `Insert` | those keys |
 | `Left`, `Right`, `Up`, `Down`, `Home`, `End` | those keys |
-| `Prior`, `PageUp` / `Next`, `PageDown` | Page Up / Page Down |
+| `Prior`, `PageUp`, `Page_Up` / `Next`, `PageDown`, `Page_Down` | Page Up / Page Down |
 | `comma` `period` `colon` `semicolon` `question` `slash` | `,` `.` `:` `;` `?` `/` |
 | `plus` `minus` `equal` `bracketleft` `bracketright` `backslash` `bar` `grave` | `+` `-` `=` `[` `]` `\` `\|` `` ` `` |
 | `exclam` `at` `numbersign` `dollar` `percent` `asciicircum` `ampersand` `asterisk` `parenleft` `parenright` | `!` `@` `#` `$` `%` `^` `&` `*` `(` `)` |

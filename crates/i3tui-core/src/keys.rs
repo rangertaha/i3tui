@@ -83,6 +83,8 @@ pub fn upper_of(c: char) -> Option<char> {
 const NAMES: &[(&str, Key)] = &[
     ("return", Key::Enter),
     ("enter", Key::Enter),
+    // The keypad's Enter sends a terminal's Enter.
+    ("kp_enter", Key::Enter),
     ("escape", Key::Esc),
     ("esc", Key::Esc),
     ("tab", Key::Tab),
@@ -98,8 +100,10 @@ const NAMES: &[(&str, Key)] = &[
     ("end", Key::End),
     ("prior", Key::PageUp),
     ("pageup", Key::PageUp),
+    ("page_up", Key::PageUp),
     ("next", Key::PageDown),
     ("pagedown", Key::PageDown),
+    ("page_down", Key::PageDown),
     ("comma", Key::Char(',')),
     ("period", Key::Char('.')),
     ("colon", Key::Char(':')),
