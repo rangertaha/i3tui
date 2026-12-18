@@ -2029,6 +2029,13 @@ impl Config {
                 };
                 Ok(Block::Bar)
             }
+            // i3's monitor for a workspace: a terminal has one screen, so
+            // the line reads and does nothing (never the workspace's name).
+            (Block::Top, ["workspace", n, "output", _, ..])
+                if crate::command::number_of_workspace(n).is_some() =>
+            {
+                Ok(Block::Top)
+            }
             (Block::Top, ["workspace", n, name @ ..]) if !name.is_empty() => {
                 let n = crate::command::number_of_workspace(n).ok_or_else(|| {
                     format!(

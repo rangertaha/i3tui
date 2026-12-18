@@ -578,7 +578,7 @@ The lines a config reads:
 | `map COMPONENT.MODE KEYS ACTION` | a person's own key for a component's action: `map list.normal J row-down` |
 | `passthrough PROGRAM [$mod+KEY …]` | the `$mod` keys a program has in INPUT, every one when none is named |
 | `keys tmux` | tmux's letters in COMMAND |
-| `workspace N NAME` | names workspace N |
+| `workspace N NAME` | names workspace N (i3's `workspace N output NAME` reads and does nothing: a terminal has one screen) |
 | `theme NAME` | `tron` (the default), `amber`, `mono`, `light` (`THEMES`) |
 | `client.ROLE #rrggbb`, `client.ROLE transparent` | a colour, or the terminal's own (`none`, `default` too) |
 | `bar {` `position top\|bottom` `}` | where the bar is |
