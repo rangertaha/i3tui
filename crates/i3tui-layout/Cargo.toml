@@ -1,0 +1,19 @@
+[package]
+name = "i3tui-layout"
+description = "Layouts for i3tui: split, tabbed, stacked, carousel and floating, the 12-column grid and breakpoints"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "layout", "grid", "responsive", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+i3tui-kernel.workspace = true
+
+[lints]
+workspace = true

@@ -843,6 +843,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui"
+version = "0.1.0"
+dependencies = [
+ "i3tui-app",
+ "i3tui-data",
+ "i3tui-kernel",
+ "i3tui-layout",
+ "i3tui-theme",
+ "i3tui-tiles",
+ "i3tui-widgets",
+]
+
+[[package]]
 name = "i3tui-app"
 version = "0.1.0"
 dependencies = [
@@ -888,6 +901,20 @@ dependencies = [
  "serde_json",
  "slotmap",
  "unicode-width",
+]
+
+[[package]]
+name = "i3tui-layout"
+version = "0.1.0"
+dependencies = [
+ "i3tui-kernel",
+]
+
+[[package]]
+name = "i3tui-theme"
+version = "0.1.0"
+dependencies = [
+ "i3tui-kernel",
 ]
 
 [[package]]

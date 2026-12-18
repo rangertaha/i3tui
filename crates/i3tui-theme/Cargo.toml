@@ -1,0 +1,19 @@
+[package]
+name = "i3tui-theme"
+description = "Themes for i3tui: roles, the palette, the eight Bootstrap variants, built-in light and dark themes and themes from TOML"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "theme", "bootstrap", "colors", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+i3tui-kernel.workspace = true
+
+[lints]
+workspace = true
