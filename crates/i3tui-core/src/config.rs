@@ -749,6 +749,10 @@ pub struct Config {
     /// another `os` is read over it.
     #[doc(hidden)]
     pub skipping: bool,
+    /// The variables its texts set (`set $name value`), by name: a value
+    /// kept with `:set` that names one would read back as its value.
+    #[doc(hidden)]
+    pub variables: std::collections::BTreeSet<String>,
     /// Where the text being read is: empty once it is read.
     #[doc(hidden)]
     pub reading: Reading,
@@ -1289,8 +1293,8 @@ impl Config {
     /// No such setting, or a value it does not take: one with a control
     /// character (a newline) among them, which would be more lines, or
     /// one ending in `\`, which would join the config file's next line,
-    /// or one with a `$name`, which the config file would read as a
-    /// variable.
+    /// or one naming a variable the config sets (`$name`), which the
+    /// config file would read back as that variable's value.
     pub fn with_setting(&self, name: &str, value: &str) -> Result<Self, String> {
         let names: Vec<&str> = self.settings().iter().map(|setting| setting.name).collect();
         if !names.contains(&name) {
@@ -1308,15 +1312,18 @@ impl Config {
                 "{name}: a value does not end in \\, the config would read the next line onto it"
             ));
         }
-        // Nor a variable's name: the value is used as written, and read
-        // back from the config file the variable would be put in.
-        if value
-            .split('$')
-            .skip(1)
-            .any(|after| after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
-        {
+        // Nor a variable the config sets: the value is used as written,
+        // and read back from the config file the variable would be put
+        // in. Any other `$name` (a shell's `$HOME`) is kept as written.
+        let names = value.split('$').skip(1).map(|after| {
+            let end = after
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(after.len());
+            format!("${}", &after[..end])
+        });
+        if names.into_iter().any(|name| self.variables.contains(&name)) {
             return Err(format!(
-                "{name}: a value does not hold a $name, the config would read a variable there"
+                "{name}: a value does not name a variable the config sets, it would read back as its value"
             ));
         }
         let mut config = self.clone();
@@ -1692,6 +1699,7 @@ impl Config {
             added: Vec::new(),
             before_os: None,
             skipping: false,
+            variables: std::collections::BTreeSet::new(),
             reading: Reading::default(),
         }
     }
@@ -2249,6 +2257,7 @@ impl Config {
             }
             next.skipped.push((err.line, err.why));
         }
+        next.variables.extend(vars.into_keys());
         next.reading = next.kept_reading();
         Ok(next)
     }
