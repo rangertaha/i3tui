@@ -478,6 +478,8 @@ def render(name, title, text):
             # Half a row of the sheet shows above the front, and a column beside it.
             for k in range(c0 + 1, c1):
                 grid[r0][k].ch, grid[r0][k].fg, grid[r0][k].bg = "▄", back, GROUND
+            # The sheet's corner is cut on the diagonal too.
+            grid[r0][c1 - 1].ch = "⊿"
             for r in range(r0 + 1, r1 - 1):
                 grid[r][c1 - 1].bg = back
         for r in range(r0 + 1, r1):
@@ -605,6 +607,12 @@ def runs(row, y):
             res.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>' % (
                 fmt(PAD + c * CW), fmt(y + CH / 2), fmt((k - c) * CW), fmt(CH / 2), row[c].fg))
             c = k
+            continue
+        if row[c].ch == "⊿":
+            x0, x1 = PAD + c * CW, PAD + (c + 1) * CW
+            res.append('<polygon points="%s,%s %s,%s %s,%s" fill="%s"/>' % (
+                fmt(x0), fmt(y + CH / 2), fmt(x0), fmt(y + CH), fmt(x1), fmt(y + CH), row[c].fg))
+            c += 1
             continue
         if row[c].ch == "◣":
             x0, x1 = PAD + c * CW, PAD + (c + 1) * CW
