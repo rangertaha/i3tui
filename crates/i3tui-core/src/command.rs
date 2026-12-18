@@ -299,7 +299,8 @@ pub enum Command {
     /// `kill`: closes the focused node.
     Kill,
     /// `resize grow|shrink width|height`: the focused node made bigger or
-    /// smaller that way.
+    /// smaller that way. i3's amounts after it (`10 px or 10 ppt`) are
+    /// read, the step i3tui's own.
     Resize(Dimension, bool),
     /// `resize even`: the focused container's children given the same size.
     ResizeEven,
@@ -373,6 +374,10 @@ pub enum Command {
     Map,
     /// `settings`: opens the settings of the focused node.
     Settings,
+    /// `config issues` (`config`): lists each line of the config read
+    /// that is not used as written, its number and why: one that does not
+    /// read, one read and not used, a key bound twice.
+    ConfigIssues,
     /// `explode`, `implode`, `explode toggle` (none): the tree drawn
     /// exploded, each container outlined with a gap inside it and each
     /// pane boxed, or back as it was.
@@ -508,8 +513,25 @@ fn direction(word: &str) -> Option<Direction> {
 
 fn workspace_number(words: &[&str]) -> Option<u16> {
     match words {
-        ["number", n] | [n] => number_of_workspace(n),
+        // i3's default config quotes its numbers: `set $ws1 "1"`.
+        ["number", n] | [n] => number_of_workspace(unquoted(n)),
         _ => None,
+    }
+}
+
+/// Whether `words` are i3's resize amounts, or none: `10 px`, `10 ppt`,
+/// `10 px or 10 ppt`, a bare number too.
+fn i3_amounts(words: &[&str]) -> bool {
+    let amount = |words: &[&str]| match words {
+        [n] | [n, "px" | "ppt"] => n.parse::<u32>().is_ok(),
+        _ => false,
+    };
+    match words {
+        [] => true,
+        _ => match words.iter().position(|word| *word == "or") {
+            Some(at) => amount(&words[..at]) && amount(&words[at + 1..]),
+            None => amount(words),
+        },
     }
 }
 
@@ -756,6 +778,7 @@ pub const WORDS: &[&str] = &[
     "close",
     "cmdline",
     "collapse",
+    "config",
     "define",
     "delete",
     "describe",
@@ -1103,11 +1126,14 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["layout", "carousel"] => Command::Layout(LayoutArg::Set(Layout::Carousel)),
         ["kill"] => Command::Kill,
         ["resize", "even"] => Command::ResizeEven,
+        // i3's amounts (`10 px or 10 ppt`) are read and the step is
+        // i3tui's own: a terminal's cells are not pixels.
         [
             "resize",
             change @ ("grow" | "shrink"),
             dimension @ ("width" | "height"),
-        ] => Command::Resize(
+            amounts @ ..,
+        ] if i3_amounts(amounts) => Command::Resize(
             if *dimension == "width" {
                 Dimension::Width
             } else {
@@ -1166,6 +1192,7 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["map"] => Command::Map,
         ["explore" | "Explore" | "Ex" | "Explorer" | "Lexplore" | "Lex"] => Command::Explore,
         ["settings"] => Command::Settings,
+        ["config"] | ["config", "issues"] => Command::ConfigIssues,
         ["explode"] => Command::Explode(Some(true)),
         ["implode"] => Command::Explode(Some(false)),
         ["explode", "toggle"] => Command::Explode(None),
@@ -1362,6 +1389,7 @@ impl fmt::Display for Command {
             Self::Map => f.write_str("map"),
             Self::Explore => f.write_str("explore"),
             Self::Settings => f.write_str("settings"),
+            Self::ConfigIssues => f.write_str("config issues"),
             Self::Explode(Some(true)) => f.write_str("explode"),
             Self::Explode(Some(false)) => f.write_str("implode"),
             Self::Explode(None) => f.write_str("explode toggle"),
@@ -1515,6 +1543,7 @@ impl Command {
             | Self::Picker(_)
             | Self::Map
             | Self::Settings
+            | Self::ConfigIssues
             | Self::Set(_)
             | Self::Help
             | Self::Tour(_)
@@ -1855,6 +1884,7 @@ mod tests {
         "map",
         "explore",
         "settings",
+        "config issues",
         "set",
         "set hints on",
         "set editor code --wait",

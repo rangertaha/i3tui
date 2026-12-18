@@ -1,0 +1,78 @@
+//! A config loaded with `Config::load` keeps every line that reads: a
+//! line that does not is listed, with its number and why, and left out,
+//! as i3 does.
+
+use i3tui_core::config::{Config, DEFAULT_MODE};
+use i3tui_core::keys::Chord;
+
+fn bound(config: &Config, keys: &str) -> Option<String> {
+    let chord: Chord = keys.parse().ok()?;
+    config
+        .mode_binding(DEFAULT_MODE, &chord)
+        .map(ToString::to_string)
+}
+
+#[test]
+fn a_bad_line_is_listed_and_the_rest_of_the_config_loads() {
+    let config = Config::load("bindsym $mod+x kill\nnot_a_directive yes\nhints on\n");
+    assert_eq!(bound(&config, "$mod+x").as_deref(), Some("kill"));
+    assert!(config.hints, "the line after the bad one is read");
+    let lines: Vec<usize> = config.skipped.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [2], "{:?}", config.skipped);
+    assert!(
+        config.skipped[0].1.contains("not_a_directive"),
+        "{:?}",
+        config.skipped
+    );
+    assert_eq!(config.lines_read, 2);
+}
+
+#[test]
+fn parse_still_stops_at_the_first_bad_line() {
+    let Err(err) = Config::parse("hints on\nnot_a_directive yes\n") else {
+        panic!("parse refuses a bad line");
+    };
+    assert_eq!(err.line, 2);
+}
+
+#[test]
+fn a_config_of_bad_lines_alone_is_the_defaults_with_each_listed() {
+    let config = Config::load("nope one\nnope two\n");
+    assert_eq!(config.skipped.len(), 2, "{:?}", config.skipped);
+    assert_eq!(config.lines_read, 0);
+    let defaults = Config::default();
+    assert_eq!(config.modes, defaults.modes);
+    assert_eq!(config.hints, defaults.hints);
+}
+
+#[test]
+fn a_block_left_open_is_listed_and_its_lines_kept() {
+    let config = Config::load("mode \"x\" {\nbindsym a kill\n");
+    assert_eq!(
+        config
+            .skipped
+            .iter()
+            .map(|(line, _)| *line)
+            .collect::<Vec<_>>(),
+        [1],
+        "{:?}",
+        config.skipped
+    );
+    assert!(config.modes.contains_key("x"));
+}
+
+#[test]
+fn a_bad_line_in_this_system_s_os_block_is_listed_at_its_own_line() {
+    let config = Config::load("hints on\nos nix {\nnope\nnumbers on\n}\n");
+    assert!(config.hints);
+    assert!(config.numbers, "the block's good line is read");
+    let lines: Vec<usize> = config.skipped.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [3], "{:?}", config.skipped);
+}
+
+#[test]
+fn issues_list_bad_ignored_and_doubled_lines_by_number() {
+    let config = Config::load("bindsym $mod+t kill\nexec nm-applet\nnope\nbindsym $mod+t open\n");
+    let lines: Vec<usize> = config.issues().iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [2, 3, 4], "{:?}", config.issues());
+}

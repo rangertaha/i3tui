@@ -85,7 +85,7 @@ impl<A: App> Manager<A> {
         // The config's workspace names, as a fresh tree has them: a tree
         // read back from a file holds none, so a workspace made after a
         // restore would be nameless.
-        view.tree.set_names(&self.config.workspaces);
+        super::configure_tree(&mut view.tree, &self.config);
         // Its new panes numbered past every pane there is: an id a stored
         // pane holds (one kept unshown) is never given again.
         if let Some(last) = self.panes.last_id() {
@@ -99,7 +99,7 @@ impl<A: App> Manager<A> {
     #[must_use]
     pub fn new_view(&self) -> View<A> {
         let mut tree = Tree::new();
-        tree.set_names(&self.config.workspaces);
+        super::configure_tree(&mut tree, &self.config);
         View {
             tree,
             mode: self.config.home.clone(),

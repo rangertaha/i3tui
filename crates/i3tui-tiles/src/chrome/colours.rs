@@ -6,7 +6,8 @@
 //! role back to its theme's colour. Nothing is kept until `Ctrl+s`,
 //! which keeps them for the session (over the config, read again or
 //! not) and says the config's lines that keep them for good; leaving any
-//! other way puts the colours back as they were.
+//! other way puts the colours back as they were, or as a config read
+//! again while it was open has them.
 
 use std::collections::BTreeMap;
 
@@ -62,8 +63,12 @@ impl std::fmt::Display for Paint {
 
 /// The tab's state while the overlay is open.
 pub(crate) struct Colours {
-    /// The colours when the overlay opened, put back unless kept.
+    /// The colours when the overlay opened, put back unless kept: those
+    /// of a config read since, when one was.
     before: Theme,
+    /// The colours the tab last put on the screen: others there now were
+    /// put by a config read again while it was open.
+    shown: Theme,
     /// The theme `t` chose, when it did.
     theme: Option<&'static str>,
     /// The colours the config gives (its theme and `client.*` lines): a
@@ -97,6 +102,7 @@ impl Colours {
     pub(crate) fn of<A: App>(manager: &Manager<A>) -> Self {
         Self {
             before: *manager.theme(),
+            shown: *manager.theme(),
             theme: None,
             configured: manager.reset_theme(),
             changed: BTreeMap::new(),
@@ -143,8 +149,19 @@ impl Colours {
     }
 
     /// Shows the draft on the screen at once.
-    fn preview<A: App>(&self, manager: &mut Manager<A>) {
-        manager.set_theme(self.draft());
+    fn preview<A: App>(&mut self, manager: &mut Manager<A>) {
+        self.shown = self.draft();
+        manager.set_theme(self.shown);
+    }
+
+    /// Over the colours of a config read again while the tab was open,
+    /// if one was: they are what it changes, and what it puts back.
+    fn rebase<A: App>(&mut self, manager: &Manager<A>) {
+        if *manager.theme() != self.shown {
+            self.before = *manager.theme();
+            self.shown = self.before;
+            self.configured = manager.reset_theme();
+        }
     }
 
     /// The next named theme after the one shown.
@@ -159,6 +176,7 @@ impl Colours {
 
     /// A key; `Kept` once `Ctrl+s` has kept the changes.
     pub(crate) fn key<A: App>(&mut self, chord: Chord, manager: &mut Manager<A>) -> Step {
+        self.rebase(manager);
         if let Some((input, why)) = &mut self.editing {
             match chord.key {
                 Key::Enter => match Paint::read(input.text().trim()) {
@@ -247,7 +265,8 @@ impl Colours {
     }
 
     /// The overlay is going: unless kept, the colours as they were.
-    pub(crate) fn closed<A: App>(&self, manager: &mut Manager<A>) {
+    pub(crate) fn closed<A: App>(&mut self, manager: &mut Manager<A>) {
+        self.rebase(manager);
         if !self.kept {
             manager.set_theme(self.before);
         }

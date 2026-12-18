@@ -302,6 +302,54 @@ impl<A: App> Manager<A> {
         }
     }
 
+    /// Says once, as a notice, that the config read has lines it does
+    /// not use: `config issues` lists them. A config that read no line
+    /// at all is the defaults, and says so.
+    pub(crate) fn say_config_issues(&mut self) {
+        let count = self.config.issues().len();
+        if count == 0 {
+            return;
+        }
+        let text = if self.config.lines_read == 0 && !self.config.skipped.is_empty() {
+            "no config line read, the defaults are used · config issues lists why".to_owned()
+        } else {
+            format!(
+                "{count} config line{} not used · config issues lists {}",
+                if count == 1 { "" } else { "s" },
+                if count == 1 { "it" } else { "them" }
+            )
+        };
+        self.notify(Level::Warn, None, &text, None, "config");
+    }
+
+    /// `config issues`: each line of the config read that is not used
+    /// as written, by its number, with why.
+    pub(crate) fn config_issues_command(&mut self) {
+        let rows: Vec<Choice> = self
+            .config
+            .issues()
+            .into_iter()
+            .enumerate()
+            .map(|(at, (line, why))| Choice {
+                id: at.to_string(),
+                label: if line == 0 {
+                    why
+                } else {
+                    format!("line {line}  {why}")
+                },
+                note: String::new(),
+                ticked: false,
+                tone: crate::component::Tone::Plain,
+                chip: String::new(),
+            })
+            .collect();
+        if rows.is_empty() {
+            self.message = Some("every config line is used".to_owned());
+            return;
+        }
+        self.choose(Box::new(ConfigIssueList { rows }));
+    }
+
     /// A notice as the list shows it.
     fn notice_row(&self, notice: &Notice) -> Choice {
         let mark = match notice.level {
@@ -362,5 +410,31 @@ impl<A: App> ChooserSource<A> for NoticeList {
             .map_or(Outcome::Handled, |n| {
                 Outcome::Run(crate::command::Command::Notices(NoticesArg::Go(n)))
             })
+    }
+}
+
+/// The config's lines not used, as a chooser lists them.
+struct ConfigIssueList {
+    rows: Vec<Choice>,
+}
+
+impl<A: App> ChooserSource<A> for ConfigIssueList {
+    fn title(&self) -> String {
+        "Config lines not used".to_owned()
+    }
+
+    fn rows(&mut self, text: &str) -> Vec<Choice> {
+        crate::chrome::fuzzy::filter(text.trim(), self.rows.clone(), |row| &row.label)
+            .into_iter()
+            .map(|(row, _)| row)
+            .collect()
+    }
+
+    fn total(&mut self) -> Option<usize> {
+        Some(self.rows.len())
+    }
+
+    fn pick(&mut self, _: Vec<String>) -> Outcome<A> {
+        Outcome::Handled
     }
 }

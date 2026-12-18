@@ -857,10 +857,10 @@ impl<A: App> Manager<A> {
         let theme = Theme::of(&config);
         let statusbars = config.statusbars;
         let mut tree = Tree::new();
-        tree.set_names(&config.workspaces);
+        configure_tree(&mut tree, &config);
         let channels = channels::looks_of(&config);
         let home = config.home.clone();
-        Self {
+        let mut manager = Self {
             config,
             components,
             tree,
@@ -944,7 +944,9 @@ impl<A: App> Manager<A> {
             pans: HashMap::new(),
             sized: HashMap::new(),
             cursors: HashMap::new(),
-        }
+        };
+        manager.say_config_issues();
+        manager
     }
 
     /// Starts a session: nothing is open, and the picker shows, offering
@@ -2076,8 +2078,14 @@ impl<A: App> Manager<A> {
         if !self.channels_from_host {
             self.channels = channels::looks_of(&config);
         }
+        // Said once: a config with the same lines not used (a setting
+        // changed, the same file read again) says nothing new.
+        let new_issues = config.issues() != self.config.issues();
         self.config = config;
         self.view_reconfigured();
+        if new_issues {
+            self.say_config_issues();
+        }
     }
 
     /// View `view` (one not shown now: another client's) made over the
@@ -2096,8 +2104,7 @@ impl<A: App> Manager<A> {
     fn view_reconfigured(&mut self) {
         // A workspace named as the config named it before takes its new
         // name; a name given at runtime is kept.
-        let names = self.config.workspaces.clone();
-        self.tree.set_names(&names);
+        configure_tree(&mut self.tree, &self.config);
         self.hints.clear();
         self.kept.clear();
         let known = self.mode == DEFAULT_MODE
@@ -5607,4 +5614,11 @@ struct Edges {
     right: bool,
     top: bool,
     bottom: bool,
+}
+
+/// `tree` as `config` has a tree: its workspaces named, and how a new
+/// one opens its panes.
+pub(super) fn configure_tree(tree: &mut Tree, config: &Config) {
+    tree.set_names(&config.workspaces);
+    tree.set_new_workspace_layout(config.vertical, config.workspace_layout);
 }
