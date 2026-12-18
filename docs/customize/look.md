@@ -58,13 +58,13 @@ A bar that belongs to a component, its status bar, a header or its input line, i
 | component | looks like |
 |---|---|
 | Card | a top line with its name, the body under it; focused, the line and name chip turn `focused` |
-| Badge, chip | filled: dark text on the variant's colour, one space each side |
-| Button | `[ Save ]` in `muted`; focused, a `focused` chip; pressed, reversed for one frame |
-| Alert | a line in the variant's colour on its left, the glyph (`✓ ✗ ! i`) and the text |
+| Badge, chip | filled: dark text on the variant's colour, one space each side; a count is a letter and the number, ` E:3 ` |
+| Button | its label on a block of the variant's colour, no brackets; Secondary is a dark shade; focused, reversed; pressed, reversed for one frame |
+| Alert | one line: a line in the variant's colour on its left, one word in that colour (`DONE`, `ERROR`, `WARNING`, `INFO`, `NOTE`), then the text |
 | Navbar, Tabs | uppercase names, the active one a chip, the rest `muted` on `tabs` |
-| Modal, Offcanvas | a `tabs` panel with a `focused` line, over a dimmed screen |
-| Toast | a small `tabs` panel in a corner, its variant's glyph first |
-| Progress | `━━━━━━╺───` in `focused` on `unfocused` |
+| Modal, Offcanvas | a `tabs` panel with a `focused` line, over a dimmed screen; drag it by its title or border |
+| Toast | a small `tabs` panel in a corner, its variant's word first |
+| Progress | one block: the done part in the variant's colour, the rest a dark shade, with the label, percent and detail written inside |
 | Spinner | the braille spinner in `focused` |
 | Input | text on `column`, cursor a `focused` block, placeholder `muted` |
 | Table, List | as above |
