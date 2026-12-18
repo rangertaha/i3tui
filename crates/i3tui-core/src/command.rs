@@ -299,7 +299,8 @@ pub enum Command {
     /// `kill`: closes the focused node.
     Kill,
     /// `resize grow|shrink width|height`: the focused node made bigger or
-    /// smaller that way.
+    /// smaller that way. i3's amounts after it (`10 px or 10 ppt`) are
+    /// read, the step i3tui's own.
     Resize(Dimension, bool),
     /// `resize even`: the focused container's children given the same size.
     ResizeEven,
@@ -515,6 +516,22 @@ fn workspace_number(words: &[&str]) -> Option<u16> {
         // i3's default config quotes its numbers: `set $ws1 "1"`.
         ["number", n] | [n] => number_of_workspace(unquoted(n)),
         _ => None,
+    }
+}
+
+/// Whether `words` are i3's resize amounts, or none: `10 px`, `10 ppt`,
+/// `10 px or 10 ppt`, a bare number too.
+fn i3_amounts(words: &[&str]) -> bool {
+    let amount = |words: &[&str]| match words {
+        [n] | [n, "px" | "ppt"] => n.parse::<u32>().is_ok(),
+        _ => false,
+    };
+    match words {
+        [] => true,
+        _ => match words.iter().position(|word| *word == "or") {
+            Some(at) => amount(&words[..at]) && amount(&words[at + 1..]),
+            None => amount(words),
+        },
     }
 }
 
@@ -1109,11 +1126,14 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["layout", "carousel"] => Command::Layout(LayoutArg::Set(Layout::Carousel)),
         ["kill"] => Command::Kill,
         ["resize", "even"] => Command::ResizeEven,
+        // i3's amounts (`10 px or 10 ppt`) are read and the step is
+        // i3tui's own: a terminal's cells are not pixels.
         [
             "resize",
             change @ ("grow" | "shrink"),
             dimension @ ("width" | "height"),
-        ] => Command::Resize(
+            amounts @ ..,
+        ] if i3_amounts(amounts) => Command::Resize(
             if *dimension == "width" {
                 Dimension::Width
             } else {

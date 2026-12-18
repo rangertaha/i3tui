@@ -263,7 +263,7 @@ argument in one pair of quotes loses them, `notify "done"` as `label
 | `split h\|v` | `horizontal`, `vertical` too |
 | `layout default\|toggle split\|splith\|splitv\|tabbed …\|stacking\|cards\|carousel` | the focused container's layout |
 | `kill` | closes the focused node |
-| `resize grow\|shrink width\|height`, `resize even` | sizes |
+| `resize grow\|shrink width\|height`, `resize even` | sizes; i3's amounts after it (`10 px or 10 ppt`) are read, the step is i3tui's own |
 | `floating toggle`, `fullscreen [toggle]` | |
 | `mode NAME`, `mode --once NAME` | a binding mode; `--once` for one key, then back |
 | `pass` | the next key to the program as typed, a `$mod` key too |

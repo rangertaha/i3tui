@@ -19,7 +19,7 @@ their own, listed by `:` and Tab. How the command line works is in
 | `split h\|v` (`horizontal`, `vertical`) | Where the next pane opens, beside the focused one or below it. |
 | `layout default\|toggle split\|splith\|splitv\|stacked\|cards\|carousel`, `layout tabbed [top\|left\|bottom\|right]` | The focused container's layout, its tabs on the side named. `stacking`, i3's name, works too. `cards` is a deck, one child open with the titles of those before it above and of those after it below. |
 | `kill` | Closes the focused node. |
-| `resize grow\|shrink width\|height` | The focused node made bigger or smaller that way. |
+| `resize grow\|shrink width\|height` | The focused node made bigger or smaller that way. i3's amounts after it (`10 px or 10 ppt`) are read, the step i3tui's own. |
 | `resize even` | The focused container's children given the same size. |
 | `floating toggle` | The focused pane floated over the tiling, or put back in it. |
 | `floating back` | A floating pane put back in the tiling where it floated from (beside the node it was next to), or a tiled one floated. i3tui's own: i3's `floating toggle` tiles a pane beside the focused one instead. |
