@@ -1460,6 +1460,35 @@ fn without_host(text: &str, host_words: &[String], comment_off: fn(&str) -> &str
         .join("\n")
 }
 
+/// `text`'s lines, each with the index of the line it starts on. With
+/// `join`, as i3 reads a config: a `\` as a line's last character joins
+/// the next line on in its place, spaces and all; a comment's joins
+/// none, and a `\` with a space after it is the line's own.
+fn joined(text: &str, join: bool) -> Vec<(usize, std::borrow::Cow<'_, str>)> {
+    use std::borrow::Cow;
+    let mut lines = Vec::new();
+    let mut open: Option<(usize, String)> = None;
+    for (index, raw) in text.lines().enumerate() {
+        let goes_on = join.then(|| raw.strip_suffix('\\')).flatten();
+        match (open.take(), goes_on) {
+            (Some((start, mut line)), Some(part)) => {
+                line.push_str(part);
+                open = Some((start, line));
+            }
+            (Some((start, mut line)), None) => {
+                line.push_str(raw);
+                lines.push((start, Cow::Owned(line)));
+            }
+            (None, Some(part)) if !raw.trim_start().starts_with('#') => {
+                open = Some((index, part.to_owned()));
+            }
+            (None, _) => lines.push((index, Cow::Borrowed(raw))),
+        }
+    }
+    lines.extend(open.map(|(start, line)| (start, Cow::Owned(line))));
+    lines
+}
+
 /// Which block a line is in.
 enum Block {
     Top,
@@ -1625,7 +1654,7 @@ impl Config {
         // added, then they over it again: the system may be another now.
         let base = self.base();
         let fresh = base.os_blocks.len();
-        *self = base.read(text, uncommented)?.with_os(fresh)?;
+        *self = base.read(text, true)?.with_os(fresh)?;
         Ok(())
     }
 
@@ -1656,7 +1685,7 @@ impl Config {
 
     /// [`Self::extend_lines`], `text` kept for `what` when given.
     fn extend_added(&mut self, what: Option<&str>, text: &str) -> Result<(), ConfigError> {
-        let mut next = self.read(text, |line| line)?;
+        let mut next = self.read(text, false)?;
         let mut base = self.base();
         if let Some(what) = what {
             base.added
@@ -1709,7 +1738,7 @@ impl Config {
                 continue;
             }
             applied = applied
-                .read(&block.text(), |line| line)
+                .read(&block.text(), false)
                 .map_err(|err| ConfigError {
                     line: block.opened + err.line,
                     why: format!("os {}: {}", block.os.name(), err.why),
@@ -1723,7 +1752,7 @@ impl Config {
         for (_, text) in &self.added {
             // One that no longer reads over what changed under it is
             // left out, not the change refused.
-            if let Ok(next) = applied.read(text, |line| line) {
+            if let Ok(next) = applied.read(text, false) {
                 applied = next;
             }
         }
@@ -1748,11 +1777,10 @@ impl Config {
         words: &[&str],
     ) -> Result<bool, ConfigError> {
         if words == ["}"] && *depth == 0 {
-            self.read(&os.text(), |line| line)
-                .map_err(|err| ConfigError {
-                    line: os.opened + err.line,
-                    why: format!("os {}: {}", os.os.name(), err.why),
-                })?;
+            self.read(&os.text(), false).map_err(|err| ConfigError {
+                line: os.opened + err.line,
+                why: format!("os {}: {}", os.os.name(), err.why),
+            })?;
             return Ok(true);
         }
         if words.first() == Some(&"os") && words.last() == Some(&"{") {
@@ -1786,8 +1814,10 @@ impl Config {
     }
 
     /// `text` read over this config: a new one, its system's blocks not
-    /// read yet ([`Self::with_os`]).
-    fn read(&self, text: &str, comment_off: fn(&str) -> &str) -> Result<Self, ConfigError> {
+    /// read yet ([`Self::with_os`]). A text a person `written` has its
+    /// comments taken off and its lines ending in `\` joined ([`joined`]);
+    /// one made of commands is read as it is.
+    fn read(&self, text: &str, written: bool) -> Result<Self, ConfigError> {
         let mut next = self.clone();
         next.before_os = None;
         next.doubled.clear();
@@ -1800,8 +1830,9 @@ impl Config {
         // it is, and its variables: the top level's as it opened, and
         // those it sets itself, which its own lines after them read.
         let mut os_block: Option<(OsBlock, usize, BTreeMap<String, String>)> = None;
-        for (index, raw) in text.lines().enumerate() {
-            let line = comment_off(raw.trim());
+        for (index, raw) in joined(text, written) {
+            let raw = raw.trim();
+            let line = if written { uncommented(raw) } else { raw };
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }

@@ -603,6 +603,11 @@ A `#` starts a comment at a line's start, or as a word of its own after
 a space, outside quotes (`config::uncommented`): a colour (`#00e5ff`)
 is not one.
 
+A line ending in `\` goes on on the next, as in i3: the `\` must be the
+line's last character, and the next line is joined in its place, its
+leading spaces kept. A comment's `\` joins nothing. An error in a
+joined line names the line it starts on.
+
 The settings, each a line of its own and each changed by `:set` while
 you work (`settings()` lists them with their values now):
 
