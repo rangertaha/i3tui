@@ -120,7 +120,18 @@ impl Tree {
                     self.update(id, element, segment, path);
                     id
                 }
-                _ => self.mount(parent, element, segment, path),
+                _ => {
+                    self.mounting_row = true;
+                    let id = self.mount(parent, element, segment, path);
+                    self.mounting_row = false;
+                    self.node_mut(id).row = row;
+                    let mut stack = vec![id];
+                    while let Some(at) = stack.pop() {
+                        self.note_row_mount(at);
+                        stack.extend(self.node(at).children.iter().copied());
+                    }
+                    id
+                }
             };
             self.node_mut(id).row = row;
             children.push(id);
@@ -134,6 +145,12 @@ impl Tree {
                 if !shown.contains(&segment) && in_data(&segment) {
                     let components = self.components_under(*id);
                     self.stashing.push((parent, segment, components));
+                } else if !in_data(&segment) {
+                    // Gone from the data, so are its placements.
+                    let row = self.node(*id).row;
+                    for rows in self.row_mounts.values_mut() {
+                        rows.retain(|at| *at != (parent, row));
+                    }
                 }
                 self.mark_gone(*id, before);
                 self.remove(*id);

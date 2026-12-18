@@ -516,7 +516,6 @@ impl Layout for OneEach {
 }
 
 #[test]
-#[ignore = "needs a ruling: a shared container placed in a scroll's row and outside it moves in Tab order as the row mounts and unmounts"]
 fn shift_tab_goes_back_the_way_tab_came_round_a_shared_container_in_a_row() {
     let mut kernel = Kernel::new();
     let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
@@ -533,7 +532,16 @@ fn shift_tab_goes_back_the_way_tab_came_round_a_shared_container_in_a_row() {
         t.press(KeyCode::Tab);
         went.push(t.focused().unwrap_or_default());
     }
-    // Tab went shared, r1, after. Back from after twice round.
+    // The shared container counts at its placement outside the rows.
+    assert_eq!(
+        went,
+        [
+            "root/Stack/Stack/Text#r1",
+            "shared/Text#0",
+            "root/Stack/Text#after"
+        ]
+    );
+    // Back from after, twice round.
     let mut back = Vec::new();
     for _ in 0..6 {
         t.press(KeyCode::BackTab);
@@ -561,4 +569,41 @@ fn a_modal_that_opens_round_a_focused_shared_container_holds_focus() {
     if let Err(violation) = compose::check(&mut t) {
         panic!("{violation}");
     }
+}
+
+#[test]
+fn a_shared_container_only_in_rows_counts_at_its_first_row() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(Element::from(Text::new("shared")).focusable(true));
+    let item = |name: &str| Element::from(Text::new(name)).key(name).focusable(true);
+    let rows = Stack::new()
+        .child(item("x"))
+        .child(Mount::of(shared))
+        .child(item("y"))
+        .child(Mount::of(shared));
+    let scroll = Element::from(rows).scroll(Scroll::Vertical).overscan(0);
+    let mut t = TestApp::from_kernel(kernel, scroll).size(20, 1);
+    let mut went = Vec::new();
+    for _ in 0..4 {
+        t.press(KeyCode::Tab);
+        went.push(t.focused().unwrap_or_default());
+    }
+    assert_eq!(
+        went,
+        [
+            "root/Stack/Text#x",
+            "shared/Text#0",
+            "root/Stack/Text#y",
+            "root/Stack/Text#x"
+        ]
+    );
+    let mut back = Vec::new();
+    for _ in 0..3 {
+        t.press(KeyCode::BackTab);
+        back.push(t.focused().unwrap_or_default());
+    }
+    assert_eq!(
+        back,
+        ["root/Stack/Text#y", "shared/Text#0", "root/Stack/Text#x"]
+    );
 }

@@ -1,7 +1,7 @@
 //! Focus: which container keys go to, Tab order, scopes, and handing
 //! focus on when the focused container hides or goes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ratatui_core::layout::Position;
 
@@ -105,13 +105,14 @@ pub(crate) struct ViewFocus {
 
 impl Tree {
     /// The node above `id` in the view rooted at `root`: its parent, or
-    /// for a shared container's holder, its first placement in the view.
+    /// for a shared container's holder, the placement it counts at in
+    /// the view, see [`Tree::placements`].
     /// With no `root`, only parents.
     pub(crate) fn up(&self, root: Option<NodeId>, id: NodeId) -> Option<NodeId> {
         self.up_in(root, id, None)
     }
 
-    /// [`Tree::up`], a holder going up through its first placement under
+    /// [`Tree::up`], a holder going up through the placement it counts at under
     /// `inside` when there's one.
     fn up_in(&self, root: Option<NodeId>, id: NodeId, inside: Option<NodeId>) -> Option<NodeId> {
         let node = self.get(id)?;
@@ -230,7 +231,7 @@ impl Tree {
 
     /// The focusables under `id`, `id` too, in Tab order. Hidden
     /// subtrees, and those a layout gave no room, are skipped, and a
-    /// shared container counts once, at its first placement.
+    /// shared container counts once, at the placement it counts at.
     pub(crate) fn focusables(&self, id: NodeId) -> Vec<NodeId> {
         let mut found = Vec::new();
         self.walk(id, |id, node| {
@@ -436,21 +437,34 @@ impl Kernel {
         // Tab goes by where things are now: what has no room is skipped,
         // and a list just mounted has rows to look in.
         self.lay_out(view);
-        // Rows mounted before the press are in the Tab order already. One
-        // a later mount scrolls out of the window is no gap to fill:
-        // between where Tab starts and where it lands it has nothing to
-        // focus, or Tab would land there.
+        // Rows mounted before the press with nothing to focus are no gap
+        // to fill when a later mount scrolls them out of the window. One
+        // with something to focus still counts, it may be where Tab lands.
         let scope = self.scope(view);
+        let root = self.views[view].root;
+        // What holds a stop of the Tab order, through the placements
+        // shared containers count at.
+        let holding: HashSet<NodeId> = self
+            .tree
+            .focusables(scope)
+            .into_iter()
+            .flat_map(|id| self.tree.trail_in(Some(root), id, Some(scope)))
+            .collect();
+        let mut empty = Vec::new();
         self.tree.walk(scope, |id, node| {
             if node.scroll.is_some() {
-                let rows = node.children.iter().map(|child| {
-                    let row = self.tree.node(*child).row;
-                    row..row + 1
-                });
-                past.entry(id).or_default().ranges.extend(rows);
+                for child in &node.children {
+                    if !holding.contains(child) {
+                        let row = self.tree.node(*child).row;
+                        empty.push((id, row..row + 1));
+                    }
+                }
             }
             !node.hidden
         });
+        for (id, rows) in empty {
+            past.entry(id).or_default().ranges.push(rows);
+        }
         loop {
             let next = self.next_focusable(view, forward);
             let from = self.views[view].focus.node;

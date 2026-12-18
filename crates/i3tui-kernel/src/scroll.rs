@@ -614,6 +614,20 @@ impl Tree {
         rows
     }
 
+    /// How many rows scrolling container `id` has.
+    pub(crate) fn row_count(&self, id: NodeId) -> Option<u64> {
+        Some(self.get(id)?.scroll.as_ref()?.heights.len())
+    }
+
+    /// Whether row `row` of scrolling container `id` is mounted.
+    pub(crate) fn row_mounted(&self, id: NodeId, row: u64) -> bool {
+        self.get(id).is_some_and(|node| {
+            node.children
+                .iter()
+                .any(|child| self.node(*child).row == row)
+        })
+    }
+
     /// The rows scrolling container `id` mounted at its last windowing.
     pub(crate) fn window_of(&self, id: NodeId) -> Option<Range<u64>> {
         self.get(id)?.scroll.as_ref().map(|s| s.window.clone())
@@ -1014,7 +1028,7 @@ fn untried(
 const GAP_STEP: i64 = 1 << 18;
 
 /// The nodes under a Tab scope in walk order, hidden subtrees not
-/// entered, shared containers at their first placement.
+/// entered, shared containers at the placement they count at.
 #[derive(Default)]
 struct Walk {
     /// Each node's place in the walk.
@@ -1023,6 +1037,8 @@ struct Walk {
     last: HashMap<NodeId, i64>,
     /// The scrolling containers, with their depth.
     scrollers: Vec<(NodeId, i64)>,
+    /// Where each shared container counts, see [`Tree::placements`].
+    picked: HashMap<NodeId, NodeId>,
 }
 
 impl Walk {
@@ -1035,10 +1051,11 @@ impl Walk {
         if node.hidden {
             return;
         }
-        // Into a shared container the first time it comes up, as Tab
+        // Into a shared container at the placement it counts at, as Tab
         // order goes.
         if let crate::tree::NodeKind::Mount(shared) = node.kind {
             if let Some(holder) = tree.holder(shared)
+                && self.picked.get(&holder).is_none_or(|at| *at == id)
                 && !self.pre.contains_key(&holder)
             {
                 self.visit(tree, holder, depth + 1);
@@ -1223,7 +1240,10 @@ impl Kernel {
         forward: bool,
         past: &HashMap<NodeId, Tried>,
     ) -> Option<(NodeId, u64)> {
-        let mut walk = Walk::default();
+        let mut walk = Walk {
+            picked: self.tree.placements(scope),
+            ..Walk::default()
+        };
         walk.visit(&self.tree, scope, 0);
         // Each place in Tab order as a number: a node at twice its walk
         // index, rows that aren't mounted between, see `Walk::gaps`.

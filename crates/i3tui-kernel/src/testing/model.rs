@@ -290,6 +290,17 @@ pub(crate) fn modals(tree: &Tree, from: NodeId) -> Vec<NodeId> {
 /// Visits what's shown under `id` in tree order, into placements the
 /// first time each shared container comes up.
 fn collect(tree: &Tree, id: NodeId, seen: &mut HashSet<NodeId>, visit: &mut impl FnMut(NodeId)) {
+    let picked = picked(tree, id);
+    collect_at(tree, id, &picked, seen, visit);
+}
+
+fn collect_at(
+    tree: &Tree,
+    id: NodeId,
+    picked: &HashMap<NodeId, NodeId>,
+    seen: &mut HashSet<NodeId>,
+    visit: &mut impl FnMut(NodeId),
+) {
     let Some(node) = tree.get(id) else {
         return;
     };
@@ -302,15 +313,62 @@ fn collect(tree: &Tree, id: NodeId, seen: &mut HashSet<NodeId>, visit: &mut impl
     }
     if let NodeKind::Mount(shared) = node.kind {
         if let Some(holder) = tree.holder(shared)
+            && picked.get(&holder).is_none_or(|at| *at == id)
             && seen.insert(holder)
         {
-            collect(tree, holder, seen, visit);
+            collect_at(tree, holder, picked, seen, visit);
         }
         return;
     }
     for child in &node.children {
-        collect(tree, *child, seen, visit);
+        collect_at(tree, *child, picked, seen, visit);
     }
+}
+
+/// Where each shared container under `from` counts: the first placement
+/// that shows and isn't in a scrolling container's rows, else the first
+/// in rows. Rows come and go with the window, so a placement outside
+/// them is the one that stays put.
+fn picked(tree: &Tree, from: NodeId) -> HashMap<NodeId, NodeId> {
+    fn look(
+        tree: &Tree,
+        id: NodeId,
+        in_rows: bool,
+        entered: &mut HashSet<NodeId>,
+        found: &mut HashMap<NodeId, (NodeId, Option<NodeId>)>,
+    ) {
+        let Some(node) = tree.get(id) else {
+            return;
+        };
+        if node.hidden || no_room(tree, id) {
+            return;
+        }
+        if let NodeKind::Mount(shared) = node.kind {
+            if let Some(holder) = tree.holder(shared) {
+                let first = found.entry(holder).or_insert((id, None));
+                if !in_rows && first.1.is_none() {
+                    first.1 = Some(id);
+                }
+                if entered.insert(holder) {
+                    look(tree, holder, in_rows, entered, found);
+                }
+            }
+            return;
+        }
+        if node.failed.is_some() {
+            return;
+        }
+        let in_rows = in_rows || node.scroll.is_some();
+        for child in &node.children {
+            look(tree, *child, in_rows, entered, found);
+        }
+    }
+    let mut found = HashMap::new();
+    look(tree, from, false, &mut HashSet::new(), &mut found);
+    found
+        .into_iter()
+        .map(|(holder, (first, outside))| (holder, outside.unwrap_or(first)))
+        .collect()
 }
 
 /// Whether the last layout gave `id` no room, which hides it.
@@ -340,20 +398,10 @@ pub(crate) fn trail(tree: &Tree, root: NodeId, id: NodeId) -> Vec<NodeId> {
     trail
 }
 
-/// The first placement in tree order of the shared container under
-/// `holder`.
+/// The placement the shared container under `holder` counts at, see
+/// [`picked`].
 fn first_placement(tree: &Tree, root: NodeId, holder: NodeId) -> Option<NodeId> {
-    let mut found = None;
-    let mut seen = HashSet::new();
-    collect(tree, root, &mut seen, &mut |id| {
-        if found.is_none()
-            && let NodeKind::Mount(shared) = tree.node(id).kind
-            && tree.holder(shared) == Some(holder)
-        {
-            found = Some(id);
-        }
-    });
-    found
+    picked(tree, root).get(&holder).copied()
 }
 
 /// The focused container and what's above it, nearest first, up to the

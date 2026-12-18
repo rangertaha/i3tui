@@ -6,9 +6,9 @@
 //! with no children: drawing it lays the holder out in the placement's
 //! rect and draws it there. Focus, hit tests and Tab order cross from a
 //! placement into the holder, and from the holder back out through its
-//! first placement in the view.
+//! placement it counts at in the view, see `Tree::placements`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -200,6 +200,39 @@ impl Tree {
         if let Some(shared) = self.shared.get_mut(&id) {
             shared.mounts.push(mount);
         }
+        // A placement in a row is remembered by its row, so it still
+        // counts in Tab order once the window drops the row.
+        // A row being mounted has no row number yet, its mounts are
+        // noted once it has, see `Tree::note_row_mounts`.
+        if !self.mounting_row {
+            self.note_row_mount(mount);
+        }
+    }
+
+    /// Notes `mount`'s row, if it's in one.
+    pub(crate) fn note_row_mount(&mut self, mount: NodeId) {
+        let Some(NodeKind::Mount(id)) = self.get(mount).map(|node| &node.kind) else {
+            return;
+        };
+        if let (Some(holder), Some(row)) = (self.holder(*id), self.row_above(mount)) {
+            let rows = self.row_mounts.entry(holder).or_default();
+            if !rows.contains(&row) {
+                rows.push(row);
+            }
+        }
+    }
+
+    /// The scrolling container whose row `id` is in, the nearest, with
+    /// the row.
+    fn row_above(&self, id: NodeId) -> Option<(NodeId, u64)> {
+        let mut at = id;
+        loop {
+            let parent = self.get(at)?.parent?;
+            if self.get(parent)?.scroll.is_some() {
+                return Some((parent, self.node(at).row));
+            }
+            at = parent;
+        }
     }
 
     /// Forgets `mount` as a placement of `id`. A dropping one left with
@@ -214,10 +247,11 @@ impl Tree {
     }
 
     /// Visits `id` and what's under it, parents first, children in order.
-    /// A placement is followed into its shared container the first time
-    /// that container comes up, so each node is visited once. `visit`
-    /// says whether to go under a node.
+    /// A placement is followed into its shared container only at the
+    /// placement [`Tree::placements`] picks, so each node is visited once.
+    /// `visit` says whether to go under a node.
     pub(crate) fn walk(&self, id: NodeId, mut visit: impl FnMut(NodeId, &Node) -> bool) {
+        let picked = self.placements(id);
         let mut seen = HashSet::new();
         let mut stack = vec![id];
         while let Some(id) = stack.pop() {
@@ -229,6 +263,7 @@ impl Tree {
             }
             if let NodeKind::Mount(shared) = node.kind {
                 if let Some(holder) = self.holder(shared)
+                    && picked.get(&holder).is_none_or(|at| *at == id)
                     && seen.insert(holder)
                 {
                     stack.push(holder);
@@ -239,23 +274,79 @@ impl Tree {
         }
     }
 
-    /// The first shown placement of the shared container held by
-    /// `holder` in the view rooted at `root`, in tree order. One that's
+    /// Where each shared container under `id` counts, for Tab order and
+    /// for going up from it: its first shown placement in tree order
+    /// that isn't in a scrolling container's rows, as rows come and go
+    /// with the window; else its first in rows, by row order. One that's
     /// hidden, given no room, or inside a failed container, isn't where
     /// it shows.
-    pub(crate) fn first_mount(&self, root: NodeId, holder: NodeId) -> Option<NodeId> {
-        let mut found = None;
-        self.walk(root, |id, node| {
-            if found.is_some() || node.hidden || self.laid_out_empty(id) {
-                return false;
+    pub(crate) fn placements(&self, id: NodeId) -> HashMap<NodeId, NodeId> {
+        if self.shared.is_empty() {
+            return HashMap::new();
+        }
+        // Each holder's first placement anywhere, and first out of rows.
+        let mut found: HashMap<NodeId, (NodeId, Option<NodeId>)> = HashMap::new();
+        let mut entered = HashSet::new();
+        let mut stack = vec![(id, false)];
+        while let Some((at, in_rows)) = stack.pop() {
+            let Some(node) = self.get(at) else {
+                continue;
+            };
+            if node.hidden || self.laid_out_empty(at) {
+                continue;
             }
-            if let NodeKind::Mount(shared) = node.kind
-                && self.holder(shared) == Some(holder)
-            {
-                found = Some(id);
+            if let NodeKind::Mount(shared) = node.kind {
+                if let Some(holder) = self.holder(shared) {
+                    let first = found.entry(holder).or_insert((at, None));
+                    if !in_rows && first.1.is_none() {
+                        first.1 = Some(at);
+                    }
+                    if entered.insert(holder) {
+                        stack.push((holder, in_rows));
+                    }
+                }
+                continue;
             }
-            node.failed.is_none()
-        });
+            if node.failed.is_some() {
+                continue;
+            }
+            let in_rows = in_rows || node.scroll.is_some();
+            stack.extend(node.children.iter().rev().map(|child| (*child, in_rows)));
+        }
         found
+            .into_iter()
+            .map(|(holder, (first, outside))| {
+                let at = match outside {
+                    Some(outside) => outside,
+                    // An earlier row out of the window holds one: it
+                    // counts there, so nowhere that's mounted.
+                    None if self.earlier_row_mount(holder, first) => holder,
+                    None => first,
+                };
+                (holder, at)
+            })
+            .collect()
+    }
+
+    /// Whether a row before the one `mount` is in, in the same scrolling
+    /// container and not mounted, holds a placement of `holder`.
+    fn earlier_row_mount(&self, holder: NodeId, mount: NodeId) -> bool {
+        let Some((scroller, row)) = self.row_above(mount) else {
+            return false;
+        };
+        self.row_mounts.get(&holder).is_some_and(|rows| {
+            rows.iter().any(|(at, earlier)| {
+                *at == scroller
+                    && *earlier < row
+                    && self.row_count(scroller).is_some_and(|len| *earlier < len)
+                    && !self.row_mounted(scroller, *earlier)
+            })
+        })
+    }
+
+    /// The placement the shared container held by `holder` counts at in
+    /// the view rooted at `root`, see [`Tree::placements`].
+    pub(crate) fn first_mount(&self, root: NodeId, holder: NodeId) -> Option<NodeId> {
+        self.placements(root).get(&holder).copied()
     }
 }
