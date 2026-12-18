@@ -170,3 +170,28 @@ fn a_restored_session_names_its_new_workspaces_as_the_config_does() {
         Some("mail")
     );
 }
+
+#[test]
+fn a_session_that_deletes_a_pane_twice_does_not_read() {
+    // Put would show the pane twice, and the next save would not read.
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+Return");
+    let _ = m.command("delete");
+    let Some(text) = m.state().to_json() else {
+        panic!("a session is JSON");
+    };
+    let key = "\"deleted\": [";
+    let (Some(start), Some(end)) = (text.find(key), text.rfind(']')) else {
+        panic!("the session holds what was deleted");
+    };
+    let shapes = &text[start + key.len()..end];
+    let doubled = format!(
+        "{}{shapes},{shapes}{}",
+        &text[..start + key.len()],
+        &text[end..]
+    );
+    assert!(matches!(
+        i3tui_tiles::State::from_json(&doubled),
+        Err(StateError::Panes)
+    ));
+}
