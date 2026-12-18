@@ -130,5 +130,9 @@ fn a_mode_named_with_escaped_quotes_is_the_one_its_key_enters() {
         panic!("the command reads");
     };
     assert_eq!(name, "a \"b\"");
-    assert!(config.modes.contains_key(&name), "{:?}", config.modes.keys());
+    assert!(
+        config.modes.contains_key(&name),
+        "{:?}",
+        config.modes.keys()
+    );
 }
