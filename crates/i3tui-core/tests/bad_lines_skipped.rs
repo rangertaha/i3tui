@@ -136,3 +136,18 @@ fn a_bar_s_colors_block_is_listed_and_the_bar_read_on() {
     assert_eq!(lines, [2, 3], "{:?}", config.ignored);
     assert!(i3tui_core::config::opens_a_block("    colors {"));
 }
+
+#[test]
+fn an_intent_block_left_open_with_no_run_line_launches_nothing() {
+    let open = Config::load("intent ViewChart fdc3.instrument {\n");
+    assert_eq!(open.intent_launcher("ViewChart", "fdc3.instrument"), None);
+    assert!(
+        open.skipped
+            .iter()
+            .any(|(_, why)| why.contains("not closed")),
+        "{:?}",
+        open.skipped
+    );
+    let closed = Config::load("intent ViewChart fdc3.instrument {\n}\n");
+    assert_eq!(closed.intent_launcher("ViewChart", "fdc3.instrument"), None);
+}

@@ -1288,7 +1288,9 @@ impl Config {
     ///
     /// No such setting, or a value it does not take: one with a control
     /// character (a newline) among them, which would be more lines, or
-    /// one ending in `\`, which would join the config file's next line.
+    /// one ending in `\`, which would join the config file's next line,
+    /// or one with a `$name`, which the config file would read as a
+    /// variable.
     pub fn with_setting(&self, name: &str, value: &str) -> Result<Self, String> {
         let names: Vec<&str> = self.settings().iter().map(|setting| setting.name).collect();
         if !names.contains(&name) {
@@ -1304,6 +1306,17 @@ impl Config {
         if value.trim_end().ends_with('\\') {
             return Err(format!(
                 "{name}: a value does not end in \\, the config would read the next line onto it"
+            ));
+        }
+        // Nor a variable's name: the value is used as written, and read
+        // back from the config file the variable would be put in.
+        if value
+            .split('$')
+            .skip(1)
+            .any(|after| after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+        {
+            return Err(format!(
+                "{name}: a value does not hold a $name, the config would read a variable there"
             ));
         }
         let mut config = self.clone();
@@ -1919,6 +1932,7 @@ impl Config {
     /// [`Self::extend_lines`], `text` kept for `what` when given.
     fn extend_added(&mut self, what: Option<&str>, text: &str) -> Result<(), ConfigError> {
         let mut next = self.read_added(text)?;
+        next.mod_for_alt();
         next.reading = Reading::default();
         let mut base = self.base();
         if let Some(what) = what {
@@ -1976,7 +1990,10 @@ impl Config {
             self.list_other_os(fresh);
         }
         if self.added.is_empty() && !self.os_blocks.iter().any(|block| block.os == self.os) {
-            return Ok(self);
+            let mut applied = self.clone();
+            applied.mod_for_alt();
+            applied.before_os = Some(Box::new(self));
+            return Ok(applied);
         }
         // The blocks this text brought are read over again, later, with
         // the keys this text bound, not those of a text read after it.
@@ -2040,6 +2057,10 @@ impl Config {
         applied.skipped = skipped;
         applied.lines_read = self.lines_read;
         applied.reading = Reading::default();
+        // Alt keys fold into `$mod` once every line is read: a block or a
+        // later text may set `$mod` to another key, and then they stay Alt.
+        // What is read over again keeps them as written.
+        applied.mod_for_alt();
         applied.before_os = Some(Box::new(self));
         Ok(applied)
     }
@@ -2208,6 +2229,13 @@ impl Config {
             }
         }
 
+        // An intent block left open with no run line launches nothing,
+        // as one closed without it.
+        if let Block::Intent(at) = block
+            && next.intents[at].run.is_empty()
+        {
+            next.intents.remove(at);
+        }
         let open = os_block
             .map(|(os, ..)| os.opened)
             .or_else(|| (!matches!(block, Block::Top)).then_some(opened));
@@ -2221,7 +2249,6 @@ impl Config {
             }
             next.skipped.push((err.line, err.why));
         }
-        next.mod_for_alt();
         next.reading = next.kept_reading();
         Ok(next)
     }

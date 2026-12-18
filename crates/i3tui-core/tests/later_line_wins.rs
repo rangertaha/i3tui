@@ -218,6 +218,28 @@ fn os_blocks_read_as_their_lines_written_plainly_in_their_place() {
             "$mod+h",
         ),
     ];
+    // An Alt key bound before a block sets `$mod` to another key stays
+    // Alt, read in one text or in two.
+    let alt = "bindsym Mod1+F9 kill\n";
+    let plain = vec![format!("{alt}set $mod Ctrl+a\n")];
+    let mut cases = cases;
+    for keys in ["Mod1+F9", "$mod+F9"] {
+        cases.push((
+            vec![format!("{alt}{}", block("    set $mod Ctrl+a\n"))],
+            plain.clone(),
+            keys,
+        ));
+        cases.push((
+            vec![alt.to_owned(), block("    set $mod Ctrl+a\n")],
+            plain.clone(),
+            keys,
+        ));
+        cases.push((
+            vec![alt.to_owned(), "set $mod Ctrl+a\n".to_owned()],
+            plain.clone(),
+            keys,
+        ));
+    }
     let read = |texts: &[String], keys: &str| {
         let Ok(mut config) = Config::parse(&texts[0]) else {
             panic!("{} reads", texts[0]);
@@ -232,4 +254,27 @@ fn os_blocks_read_as_their_lines_written_plainly_in_their_place() {
     for (blocks, plain, keys) in &cases {
         assert_eq!(read(blocks, keys), read(plain, keys), "{blocks:?}");
     }
+}
+
+#[test]
+fn an_alt_key_stays_alt_when_os_picks_a_block_that_sets_mod() {
+    let text = "bindsym Mod1+F9 kill\nos mac {\n    set $mod Ctrl+a\n}\n";
+    let plain = runs("bindsym Mod1+F9 kill\nset $mod Ctrl+a\n", "Mod1+F9");
+    assert_eq!(plain, Some(Command::Kill));
+    let Ok(config) = Config::parse(&format!("os nix\n{text}")) else {
+        panic!("{text} reads");
+    };
+    let Ok(mac) = config.with_setting("os", "mac") else {
+        panic!("os mac reads");
+    };
+    assert_eq!(mac.binding(DEFAULT_MODE, &chord("Mod1+F9")).cloned(), plain);
+    assert_eq!(mac.binding(DEFAULT_MODE, &chord("$mod+F9")), None);
+    // Back on a system with no such block, Alt is `$mod` again.
+    let Ok(nix) = mac.with_setting("os", "nix") else {
+        panic!("os nix reads");
+    };
+    assert_eq!(
+        nix.binding(DEFAULT_MODE, &chord("$mod+F9")),
+        Some(&Command::Kill)
+    );
 }

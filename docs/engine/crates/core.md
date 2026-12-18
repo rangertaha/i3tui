@@ -562,7 +562,7 @@ and the rest is read. A config of bad lines alone is the defaults
 | `extend_skipping(&mut self, text)` | as `extend`, a line that does not read listed and left out |
 | `issues()` | every line of the last text not used as written, by number, each with why: `skipped`, `ignored` and `doubled` together |
 | `extend_lines(text)`, `extend_lines_for(what, text)` | lines made of commands (keys bound at run time, a script's), read as they are, after the `os` blocks; `_for` keeps one text per `what` |
-| `with_setting(name, value)` | this config with one setting changed, as `:set` does, read after the `os` blocks so the value set is the one in use; a value ending in `\` is refused, as the line kept in the config file would join the next |
+| `with_setting(name, value)` | this config with one setting changed, as `:set` does, read after the `os` blocks so the value set is the one in use; a value ending in `\` is refused, as the line kept in the config file would join the next, and one with a `$name`, as the config file would read a variable there |
 | `settings()` | the settings `:set` changes, each a `Setting` (`name`, `value`, `choices`) |
 | `binding(mode, chord)`, `mode_binding(mode, chord)` | what a key runs in a mode (`mode_binding` falls back to the `$mod` layer) |
 | `sequence(mode, keys)` | whether a longer sequence goes on from `keys`, and what `keys` runs |
