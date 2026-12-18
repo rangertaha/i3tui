@@ -325,3 +325,39 @@ fn a_panic_in_the_loop_leaves_no_thread_reading_the_terminal() {
     assert!(before.is_some(), "{output}");
     assert_eq!(before, after, "the terminal's reader still runs");
 }
+
+#[test]
+fn a_background_panic_as_the_run_starts_leaves_the_terminal_set_up() {
+    if part().is_some() {
+        let mut app = Test::new();
+        let began = Instant::now();
+        let worker = std::thread::spawn(move || {
+            while began.elapsed() < Duration::from_secs(2) {
+                let _ = std::panic::catch_unwind(|| panic!("a background hiccup"));
+            }
+        });
+        let _ = i3tui_app::run(&mut app);
+        let _ = worker.join();
+        println!("run over");
+        return;
+    }
+    let mut running = Running::start(
+        "a_background_panic_as_the_run_starts_leaves_the_terminal_set_up",
+        "child",
+    );
+    assert!(
+        running.shows("hello", Duration::from_secs(10)),
+        "{}",
+        running.output()
+    );
+    std::thread::sleep(Duration::from_millis(500));
+    let output = running.output();
+    let set_up = output.rfind("\u{1b}[?1049h");
+    assert!(set_up.is_some(), "{output}");
+    assert!(
+        !output[set_up.unwrap_or(0)..].contains("\u{1b}[?1049l"),
+        "the alternate screen left while it runs: {output}"
+    );
+    running.send("q");
+    assert!(running.shows("run over", Duration::from_secs(10)));
+}

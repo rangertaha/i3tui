@@ -129,13 +129,14 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError> {
             std::panic::set_hook(Box::new(move |info| before(info)));
         }
     };
-    put_back();
-    let mut terminal = ratatui::try_init().map_err(|_| {
+    // The hook in place before the terminal is set up: a background
+    // panic in between would put it back under the running interface.
+    restore_only_from_main(Arc::clone(&before));
+    let mut terminal = set_up().map_err(|_| {
         ratatui::restore();
         put_back();
         RunError::Terminal
     })?;
-    restore_only_from_main();
     let ending = ending_signals();
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _mouse = MouseCapture::on();
@@ -164,17 +165,29 @@ type PanicHook = dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send + 'static;
 /// went on: told on stderr once the terminal is put back.
 static BACKGROUND_PANICS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
-/// Keeps ratatui's panic hook (put the terminal back, then report) to
-/// the main thread: putting the terminal back for a background thread's
+/// The terminal as ratatui sets it up (raw mode, the alternate screen),
+/// without the panic hook it would set: [`restore_only_from_main`] is
+/// the one.
+fn set_up() -> io::Result<ratatui::DefaultTerminal> {
+    ratatui::crossterm::terminal::enable_raw_mode()?;
+    execute!(
+        io::stdout(),
+        ratatui::crossterm::terminal::EnterAlternateScreen
+    )?;
+    ratatui::Terminal::new(ratatui::backend::CrosstermBackend::new(io::stdout()))
+}
+
+/// A panic on the main thread puts the terminal back, then is reported
+/// by `report`. Putting the terminal back for a background thread's
 /// panic would leave the interface running in a terminal no longer set
 /// up for it. A background panic is kept instead, and told when the run
 /// ends: never lost, as printing it now (over the screen) would be.
-fn restore_only_from_main() {
-    let restore_then_report = std::panic::take_hook();
+fn restore_only_from_main(report: Arc<PanicHook>) {
     let main = std::thread::current().id();
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().id() == main {
-            restore_then_report(info);
+            ratatui::restore();
+            report(info);
         } else if let Ok(mut said) = BACKGROUND_PANICS.lock() {
             let thread = std::thread::current();
             said.push(format!(
