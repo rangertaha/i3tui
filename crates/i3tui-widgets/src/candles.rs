@@ -212,9 +212,16 @@ impl CandleChart {
             self.cursor = None;
         }
         if let Some(all) = all {
+            // The crosshair stays on its candle, found again by its time;
+            // gone, it follows the newest.
+            let on = self
+                .cursor
+                .and_then(|at| self.candles.get(at))
+                .map(|candle| candle.time.clone());
             self.candles = all.into_iter().collect();
+            self.cursor =
+                on.and_then(|time| self.candles.iter().position(|candle| candle.time == time));
             self.trim();
-            self.cursor = self.cursor.filter(|at| *at < self.candles.len());
         }
         if let Some(one) = one {
             match self.candles.back_mut() {

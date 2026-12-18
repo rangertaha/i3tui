@@ -66,3 +66,23 @@ fn a_list_in_a_quote_keeps_the_quote_s_bar() {
         "each quoted line has the bar: {lines:?}"
     );
 }
+
+#[test]
+fn a_wider_reader_still_shows_the_line_it_was_scrolled_into() {
+    let mut reader = Reader::new(Document::plain("aa bb cc dd ee ff\nlast\nthird"));
+    let theme = Theme::default();
+    let narrow = Rect::new(0, 0, 6, 2);
+    ReaderView::new(&reader, &theme).render(narrow, &mut Buffer::empty(narrow));
+    reader.scroll(1);
+    reader.scroll(1);
+    let wide = Rect::new(0, 0, 40, 3);
+    let mut buf = Buffer::empty(wide);
+    ReaderView::new(&reader, &theme).render(wide, &mut buf);
+    let top: String = (0..40).map(|x| buf[(x, 0)].symbol().to_owned()).collect();
+    assert_eq!(top.trim_end(), "aa bb cc dd ee ff");
+    reader.scroll(1);
+    let mut buf = Buffer::empty(wide);
+    ReaderView::new(&reader, &theme).render(wide, &mut buf);
+    let top: String = (0..40).map(|x| buf[(x, 0)].symbol().to_owned()).collect();
+    assert_eq!(top.trim_end(), "last", "one row down from there");
+}

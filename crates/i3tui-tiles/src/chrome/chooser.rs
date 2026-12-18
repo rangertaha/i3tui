@@ -359,7 +359,7 @@ impl<A: App> Overlay<A> for Chooser<A> {
             })
         {
             self.on = on;
-        } else if self.query.key(chord, manager) {
+        } else if self.query.edit(chord, manager) {
             self.on = 0;
         }
         Flow::Stay

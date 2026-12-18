@@ -63,3 +63,25 @@ fn a_mod_key_bound_before_set_mod_prefix_stays_bound() {
     let got = runs("bindsym $mod+h kill\nset $mod Ctrl+a", "$mod+h");
     assert_eq!(got, Some(Command::Kill));
 }
+
+#[test]
+fn a_leader_key_that_ran_a_command_becomes_a_group_for_a_later_line() {
+    use i3tui_core::config::Leader;
+    use i3tui_core::keys::Key;
+    let config = match Config::parse("leader a kill\nleader a b fullscreen toggle") {
+        Ok(config) => config,
+        Err(err) => panic!("reads: {err:?}"),
+    };
+    let a: Key = match "a".parse() {
+        Ok(key) => key,
+        Err(err) => panic!("a: {err}"),
+    };
+    let b: Key = match "b".parse() {
+        Ok(key) => key,
+        Err(err) => panic!("b: {err}"),
+    };
+    let Some(Leader::Group(_, keys)) = config.leader.get(&a) else {
+        panic!("a is a group: {:?}", config.leader.get(&a));
+    };
+    assert!(matches!(keys.get(&b), Some(Leader::Run(_))));
+}

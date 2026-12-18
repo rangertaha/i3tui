@@ -432,7 +432,7 @@ impl Menu {
                     .and_then(|nav| nav.moved(finding.on, finding.found.len(), page))
                 {
                     finding.on = on;
-                } else if finding.query.key(chord, manager) {
+                } else if finding.query.edit(chord, manager) {
                     self.find(manager);
                 }
             }

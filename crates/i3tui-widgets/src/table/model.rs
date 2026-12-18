@@ -868,7 +868,21 @@ impl Model {
                 })
                 .unwrap_or_default()
         };
-        self.order = keys(&view["order"]);
+        // Each key once; with a schema, only its columns, and those the
+        // view was saved without after them.
+        let mut order: Vec<String> = Vec::new();
+        for key in keys(&view["order"]) {
+            let known = self.columns.is_empty() || self.columns.iter().any(|c| c.key == key);
+            if known && !order.contains(&key) {
+                order.push(key);
+            }
+        }
+        for column in &self.columns {
+            if !order.contains(&column.key) {
+                order.push(column.key.clone());
+            }
+        }
+        self.order = order;
         self.hidden = keys(&view["hidden"]).into_iter().collect();
         self.sort = view["sort"]["column"]
             .as_str()

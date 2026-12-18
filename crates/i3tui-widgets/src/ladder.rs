@@ -355,16 +355,27 @@ impl Ladder {
             return false;
         }
         let prices = self.prices();
-        let at = self
-            .cursor_price()
-            .and_then(|price| prices.iter().position(|p| same(*p, price)));
         let price = self.cursor_price();
+        // The cursor's row, or where its level was (that level gone): the
+        // first price at or under it, prices running down.
+        let on = price.map(|price| {
+            let at = prices
+                .iter()
+                .position(|p| *p < price || same(*p, price))
+                .unwrap_or(prices.len());
+            (at, prices.get(at).is_some_and(|p| same(*p, price)))
+        });
+        let last = prices.len().saturating_sub(1);
         match chord.key {
             Key::Char('j') | Key::Down => {
-                self.cursor = at.and_then(|at| prices.get(at + 1).or(prices.get(at)).copied());
+                self.cursor = on.and_then(|(at, exact)| {
+                    let to = if exact { at + 1 } else { at };
+                    prices.get(to.min(last)).copied()
+                });
             }
             Key::Char('k') | Key::Up => {
-                self.cursor = at.and_then(|at| prices.get(at.saturating_sub(1)).copied());
+                self.cursor =
+                    on.and_then(|(at, _)| prices.get(at.saturating_sub(1).min(last)).copied());
             }
             Key::Char('c') | Key::Esc => self.cursor = None,
             Key::Char(c @ ('b' | 's')) => {

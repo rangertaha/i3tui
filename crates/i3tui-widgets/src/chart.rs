@@ -220,8 +220,15 @@ impl Plot {
             return;
         }
         let to = if let Some(cursor) = self.cursor {
-            let at = xs.iter().position(|x| *x >= cursor).unwrap_or(xs.len() - 1);
-            at.saturating_add_signed(by).min(xs.len() - 1)
+            // Between points (the series fed since), the first step
+            // lands on the point beside it.
+            let after = xs.iter().position(|x| *x > cursor).unwrap_or(xs.len());
+            let (from, by) = match after.checked_sub(1) {
+                Some(on) if xs[on].total_cmp(&cursor).is_eq() => (on, by),
+                _ if by > 0 => (after, by - 1),
+                _ => (after, by),
+            };
+            from.saturating_add_signed(by).min(xs.len() - 1)
         } else {
             // The first step lands on the window's first point.
             let start = self.window().0;
@@ -308,10 +315,14 @@ fn number_text(value: f64) -> String {
 }
 
 /// `values` counted into `buckets` equal ranges from their least to their
-/// greatest: each range's label (its start) and count.
+/// greatest: each range's label (its start) and count. Values that are
+/// not finite are left out.
 #[must_use]
 pub fn histogram(values: &[f64], buckets: usize) -> Vec<(String, u64)> {
     let buckets = buckets.max(1);
+    // An infinity would stretch the ranges to nothing, a NaN fall in the
+    // first: neither is counted.
+    let values: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
     let low = values.iter().copied().fold(f64::INFINITY, f64::min);
     let high = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     if !low.is_finite() {
@@ -320,7 +331,7 @@ pub fn histogram(values: &[f64], buckets: usize) -> Vec<(String, u64)> {
     #[allow(clippy::cast_precision_loss)]
     let width = ((high - low) / buckets as f64).max(f64::MIN_POSITIVE);
     let mut counts = vec![0_u64; buckets];
-    for value in values {
+    for value in &values {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let at = (((value - low) / width) as usize).min(buckets - 1);
         counts[at] += 1;

@@ -246,6 +246,7 @@ impl Inspector {
 
     /// `zR`: every container open.
     pub fn open_all(&mut self) {
+        let on = self.path();
         let mut stack = vec![(Vec::new(), &self.value)];
         while let Some((path, value)) = stack.pop() {
             match value {
@@ -266,6 +267,10 @@ impl Inspector {
                 _ => continue,
             }
             self.open.insert(path);
+        }
+        // Lines came above the cursor's: found again by its path.
+        if let Some(at) = self.shown().iter().position(|line| line.path == on) {
+            self.cursor = at;
         }
     }
 

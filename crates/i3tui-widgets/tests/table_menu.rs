@@ -166,3 +166,18 @@ fn the_actions_list_scrolls_to_the_one_on_and_a_click_runs_the_one_shown() {
         .collect();
     assert_eq!(ran, ['n'], "the action clicked");
 }
+
+#[test]
+fn the_alerts_tab_in_a_short_table_draws_inside_it() {
+    let mut table = Table::new(Theme::default());
+    assert_eq!(
+        table.apply(&json!({"schema": {"columns": [{"key": "a"}]}}), "09:00:00"),
+        Ok(())
+    );
+    table.open_menu(Tab::Alerts);
+    // The table at the bottom of the screen, no row below it to draw on.
+    for height in 1..=4 {
+        let lines = screen(&mut table, 40, height);
+        assert_eq!(lines.len(), usize::from(height));
+    }
+}

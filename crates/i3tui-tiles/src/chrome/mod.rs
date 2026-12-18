@@ -208,6 +208,14 @@ impl Query {
         took
     }
 
+    /// Takes a key as [`Self::key`] does. True only when what is typed
+    /// changed: a move in the line keeps the row on where it is.
+    pub(crate) fn edit<A: App>(&mut self, chord: Chord, manager: &Manager<A>) -> bool {
+        let before = self.line.text().to_owned();
+        self.key(chord, manager);
+        self.line.text() != before
+    }
+
     /// What is typed, kept last in this finder's history: a pick was made
     /// with it.
     pub(crate) fn remember<A: App>(&self, manager: &mut Manager<A>) {
