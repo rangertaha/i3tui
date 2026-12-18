@@ -166,6 +166,10 @@ pub fn of_file(path: &Path) -> Document {
         return Document::plain("cannot be read");
     };
     if meta.is_dir() {
+        // Told apart from an empty one.
+        if fs::read_dir(path).is_err() {
+            return Document::plain("cannot be read");
+        }
         let names: Vec<Node> = Files::new(path).children(&[]);
         return Document {
             lines: names
