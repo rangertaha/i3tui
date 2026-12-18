@@ -1178,3 +1178,23 @@ fn enter_on_an_empty_command_line_runs_nothing() {
     assert!(!m.overlay_open(), "Enter closes the line");
     assert_eq!(m.tree().panes().len(), 3, "and runs nothing");
 }
+
+#[test]
+fn tab_after_recalling_a_line_steps_the_completions() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return colon");
+    type_in(&mut m, "layout tabbed");
+    press(&mut m, "Return");
+    // A line recalled, then Tab: Down is the next completion, not a step
+    // back to the empty line the recall started from.
+    press(&mut m, "colon");
+    type_in(&mut m, "layout stacking");
+    press(&mut m, "Return colon Up");
+    assert!(screen(&mut m, 80, 24).contains(":layout stacking"));
+    press(&mut m, "Tab Down");
+    let shown = screen(&mut m, 80, 24);
+    assert!(
+        shown.contains(":layout"),
+        "Down after Tab is a completion: {shown}"
+    );
+}

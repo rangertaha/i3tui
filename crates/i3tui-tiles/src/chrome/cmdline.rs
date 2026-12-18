@@ -11,7 +11,8 @@
 //! a whole command (`workspace 3`) is offered first, whether or not the
 //! menu lists it. Tab and Shift+Tab, and Down and Up once something is
 //! typed, put the next completion (the one before) in the line; on an
-//! empty line Up and Down step through the lines run before.
+//! empty line Up and Down step through the lines run before, until Tab
+//! completes the line recalled.
 //!
 //! A pane with an input box of its own (an iterm) has it on its last
 //! row instead ([`CmdLine::in_pane`]): the same line, drawn where the
@@ -347,6 +348,9 @@ impl<A: App> Overlay<A> for CmdLine {
         // vim's command-line keys.
         match (chord.key, chord.ctrl, chord.shift) {
             (Key::Tab, _, shift) => {
+                // The line recalled is now one to complete: Up and Down
+                // step the completions from here.
+                self.recall.reset();
                 self.wild(shift, &matches);
                 return Flow::Stay;
             }

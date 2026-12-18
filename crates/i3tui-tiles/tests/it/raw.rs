@@ -529,3 +529,20 @@ fn with_keys_simple_passthrough_keeps_the_menu_imux_s() {
         seen.borrow().keys
     );
 }
+
+#[test]
+fn tab_after_recalling_a_line_in_the_pane_box_steps_the_completions() {
+    let (mut m, seen) = raw_manager();
+    press(&mut m, "Return");
+    for line in ["zap 1", "split"] {
+        assert!(m.command("pane-cmdline").is_ok());
+        type_in(&mut m, line);
+        press(&mut m, "Return");
+    }
+    assert_eq!(seen.borrow().lines, ["zap 1", "split"]);
+    // `split` recalled, then Tab: Down is the next completion, not a step
+    // back to the empty line the recall started from.
+    assert!(m.command("pane-cmdline").is_ok());
+    press(&mut m, "Up Tab Down Return");
+    assert_eq!(seen.borrow().lines, ["zap 1", "split", "split"]);
+}
