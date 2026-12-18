@@ -625,6 +625,10 @@ fn modal_traps(r: &mut TestApp, step: usize) -> Result<(), Violation> {
 fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     let started = model::focus(r);
     let mut stops: Vec<String> = Vec::new();
+    // Each stop with the scope Tab was in there: a shared container
+    // placed outside a scope and in it too is a stop of each, and only
+    // the same stop in the same scope closes a round.
+    let mut keys: Vec<(String, NodeId)> = Vec::new();
     let mut first: Option<String> = None;
     let mut tried = HashSet::new();
     // The node each stop was when Tab reached it.
@@ -653,7 +657,8 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         if first.is_none() {
             first = Some(path.clone());
         }
-        if first_try && let Some(at) = stops.iter().position(|stop| *stop == path) {
+        let key = (path.clone(), model::scope(r, Some(focus)));
+        if first_try && let Some(at) = keys.iter().position(|stop| *stop == key) {
             let round = stops[at..].to_vec();
             let judged = judge(r, step, &round)
                 .and_then(|()| back_round(r, step, &round, 0))
@@ -664,6 +669,7 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             first_try = false;
             // Shift+Tab may have moved focus, the next stops start over.
             stops.clear();
+            keys.clear();
             continue;
         }
         ids.entry(path.clone()).or_insert(focus);
@@ -683,8 +689,9 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             click(r, step, focus, &paint)?;
         }
         stops.push(path);
-        if !first_try && let Some(round) = repeated(&stops) {
-            let round = round.to_vec();
+        keys.push(key);
+        if !first_try && let Some(len) = repeated(&keys) {
+            let round = stops[stops.len() - len..].to_vec();
             judge(r, step, &round)?;
             return back_round(r, step, &round, round.len() - 1);
         }
@@ -729,16 +736,13 @@ fn first_stop(
     }
 }
 
-/// The round at the end of `stops` once Tab went round it twice the
-/// same way. Coming back to a stop isn't always enough: a row scrolled
+/// How long the round at the end of `stops` is once Tab went round it
+/// twice the same way. Coming back to a stop isn't always enough: a row scrolled
 /// out of a list and mounted again starts over with fresh state, so the
 /// first time round may differ from the rest.
-fn repeated(stops: &[String]) -> Option<&[String]> {
+fn repeated<T: PartialEq>(stops: &[T]) -> Option<usize> {
     let n = stops.len();
-    (1..=n / 2).find_map(|len| {
-        let (first, second) = (&stops[n - 2 * len..n - len], &stops[n - len..]);
-        (first == second).then_some(second)
-    })
+    (1..=n / 2).find(|len| stops[n - 2 * len..n - len] == stops[n - len..])
 }
 
 /// Counts what `focus` shows, when it's a button.
