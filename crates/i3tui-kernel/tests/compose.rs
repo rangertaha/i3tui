@@ -601,3 +601,31 @@ fn a_shared_container_only_in_rows_counts_at_its_first_row() {
         ["root/Stack/Text#y", "shared/Text#0", "root/Stack/Text#x"]
     );
 }
+
+#[test]
+fn a_shared_container_keeps_focus_where_another_placement_gives_it_no_room() {
+    // The second placement is too short for the button, the first has
+    // room for it, and focus goes by the first.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let text = || sample(&catalog, "Text").sample(0);
+    let roomy = sample(&catalog, "FocusScope").wrap(sample(&catalog, "Shared").sample(0), 0);
+    let squeezed = sample(&catalog, "Responsive").wrap(
+        Fragment::new()
+            .child(text())
+            .child(sample(&catalog, "Shared").sample(0))
+            .child(text())
+            .into(),
+        0,
+    );
+    let rows = Fragment::new().child(roomy).child(squeezed).into();
+    let mut t = compose::app(sample(&catalog, "ScrollView").wrap(rows, 0), 40, 8);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("shared/shared_content#0/Stack/button/Label")
+    );
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}

@@ -196,7 +196,7 @@ impl Kernel {
             viewport,
             focus: view.focus.node,
         };
-        self.tree.layout(root, area, viewport);
+        self.tree.layout_view(root, area, viewport);
         self.settle_layout(id, root, area, viewport);
         // A layout or measure that panicked fails its owner, which is
         // then laid out again with its failure in place of its children.
@@ -206,7 +206,7 @@ impl Kernel {
                 break;
             }
             self.render();
-            self.tree.layout(root, area, viewport);
+            self.tree.layout_view(root, area, viewport);
         }
         // A leaf whose draw panics fails its owner, and the view is drawn
         // again with the failure shown, so the frame never ends on a leaf
@@ -223,12 +223,15 @@ impl Kernel {
                 }
             }
             self.tree.draw(root, buf, pass, None, 0);
+            // Drawing lays each shared container out at each placement,
+            // the last one drawn wins; focus goes by the one it counts at.
+            self.tree.place_holders(root, viewport);
             if !self.charge_tree_failures() {
                 break;
             }
             // A boundary that caught one mounts its fallback.
             self.render();
-            self.tree.layout(root, area, viewport);
+            self.tree.layout_view(root, area, viewport);
         }
     }
 
@@ -249,7 +252,7 @@ impl Kernel {
                 break;
             }
             self.render();
-            self.tree.layout(root, area, viewport);
+            self.tree.layout_view(root, area, viewport);
         }
     }
 
@@ -266,13 +269,13 @@ impl Kernel {
             return;
         }
         let area = node.rect;
-        self.tree.layout(root, area, viewport);
+        self.tree.layout_view(root, area, viewport);
         for _ in 0..crate::scroll::MAX_REWINDOWS {
             if self.tree.stale.is_empty() {
                 break;
             }
             self.render();
-            self.tree.layout(root, area, viewport);
+            self.tree.layout_view(root, area, viewport);
         }
     }
 

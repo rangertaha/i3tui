@@ -241,6 +241,27 @@ impl Tree {
         })
     }
 
+    /// Lays out the view rooted at `root` in `area`, each shared
+    /// container last at the placement it counts at, so what's inside has
+    /// the rects that placement gives.
+    pub(crate) fn layout_view(&mut self, root: NodeId, area: Rect, viewport: Viewport) {
+        self.layout(root, area, viewport);
+        self.place_holders(root, viewport);
+    }
+
+    /// Lays each shared container in the view rooted at `root` out at the
+    /// placement it counts at, see [`Tree::placements`].
+    pub(crate) fn place_holders(&mut self, root: NodeId, viewport: Viewport) {
+        for (holder, mount) in self.placements(root) {
+            let Some(rect) = self.get(mount).map(|node| node.rect) else {
+                continue;
+            };
+            if holder != mount && !rect.is_empty() {
+                self.layout(holder, rect, viewport);
+            }
+        }
+    }
+
     /// Places node `id` in `area` and its children by its layout. A node
     /// laid out before in the same area, viewport and version, with
     /// nothing under it changed, is skipped with all it holds.
