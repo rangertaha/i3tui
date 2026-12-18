@@ -1844,3 +1844,28 @@ fn a_page_down_after_tab_before_a_frame_stays() {
     assert_eq!(t.focused().as_deref(), Some("root/Stack/Text#1"));
     assert_eq!(first(&t), "row 4");
 }
+
+fn unfollowed(cx: &mut Cx, _: &()) -> Element {
+    let len = cx.use_state(|| 30u64);
+    let list = VirtualList::new(len.get(), line)
+        .start_at(Edge::Bottom)
+        .follow(false);
+    Element::from(Stack::new().child(Element::from(list).focusable(true))).on_key(move |key| {
+        if key.code == KeyCode::Char('a') {
+            len.update(|n| *n += 5);
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[test]
+fn a_list_that_does_not_follow_stays_put_at_its_end_as_rows_come() {
+    let mut t = TestApp::new(component(unfollowed, ())).size(10, 3);
+    t.press(KeyCode::Tab);
+    let shown = t.screen();
+    assert_eq!(last(&t), "row 29");
+    t.press(KeyCode::Char('a'));
+    assert_eq!(t.screen(), shown);
+}

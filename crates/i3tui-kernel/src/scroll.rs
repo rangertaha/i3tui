@@ -316,6 +316,11 @@ impl Scroller {
             return 0;
         };
         let added = new.prepended.saturating_sub(old.prepended);
+        // End holds the end only for a list that follows: one that
+        // doesn't stays on the rows it shows as rows come.
+        if !new.follow && self.want == AT_END && (new.len != old.len || added > 0) {
+            self.go(self.offset);
+        }
         let bottom = self.at_bottom();
         // At the very top the new rows show, as there's nowhere above to
         // keep them. A capped list drops as many off the bottom, so its
