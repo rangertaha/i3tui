@@ -553,11 +553,16 @@ fn moving(n: u64) -> u64 {
         .unwrap_or(n)
 }
 
-/// The text of each keyed row's label, by path.
+/// The text of each keyed row's label, by path, for the rows that
+/// render now. One put aside while it had no room shows its state once
+/// it has some.
 fn keyed_labels(tree: &Tree) -> HashMap<String, String> {
     tree.nodes()
         .filter_map(|(id, _)| {
             let label = label(tree, id).filter(|label| label.keyed)?;
+            if tree.asleep(tree.owner(id)) {
+                return None;
+            }
             Some((model::path(tree, id), label.text.clone()))
         })
         .collect()
@@ -630,6 +635,8 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     // the same stop in the same scope closes a round.
     let mut keys: Vec<(String, NodeId)> = Vec::new();
     let mut first: Option<String> = None;
+    // The first stop's ancestors as they were then, by path.
+    let mut first_above: Vec<(String, NodeId)> = Vec::new();
     let mut tried = HashSet::new();
     // The node each stop was when Tab reached it.
     let mut ids: HashMap<String, NodeId> = HashMap::new();
@@ -656,13 +663,14 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         let path = model::path(tree, focus);
         if first.is_none() {
             first = Some(path.clone());
+            first_above = above(tree, focus);
         }
         let key = (path.clone(), model::scope(r, Some(focus)));
         if first_try && let Some(at) = keys.iter().position(|stop| *stop == key) {
             let round = stops[at..].to_vec();
             let judged = judge(r, step, &round)
                 .and_then(|()| back_round(r, step, &round, 0))
-                .and_then(|()| first_stop(r, step, started, first.as_deref()));
+                .and_then(|()| first_stop(r, step, started, first.as_deref(), &first_above));
             if judged.is_ok() || !remounted(&r.kernel.tree, &ids) {
                 return judged;
             }
@@ -706,7 +714,7 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             judge(r, step, &round)?;
             back_round(r, step, &round, round.len() - 1)?;
             // Rows mounted again don't move where the first Tab went.
-            return first_stop(r, step, started, first.as_deref());
+            return first_stop(r, step, started, first.as_deref(), &first_above);
         }
     }
     Err(Violation::TabOrder {
@@ -722,14 +730,30 @@ fn remounted(tree: &Tree, ids: &HashMap<String, NodeId>) -> bool {
     ids.iter().any(|(path, id)| tree.find(path) != Some(*id))
 }
 
+/// Node `id` and each node above it, with its path.
+fn above(tree: &Tree, id: NodeId) -> Vec<(String, NodeId)> {
+    let mut found = Vec::new();
+    let mut at = Some(id);
+    while let Some(node) = at.and_then(|id| tree.get(id).map(|node| (id, node))) {
+        found.push((model::path(tree, node.0), node.0));
+        at = node.1.parent;
+    }
+    found
+}
+
 /// With nothing focused before, the first Tab goes to the first
 /// focusable of the scope. A stop that's no longer mounted, a row Tab
 /// mounted and scrolled away from since, can't be placed and passes.
+/// So does one whose nearest container in common with the first
+/// focusable was mounted again since, as a row mounted again may have
+/// put what's in it in another order. `first_above` is the first stop
+/// and what was above it when Tab got there.
 fn first_stop(
     r: &TestApp,
     step: usize,
     started: Option<NodeId>,
     first: Option<&str>,
+    first_above: &[(String, NodeId)],
 ) -> Result<(), Violation> {
     let (None, Some(first)) = (started, first) else {
         return Ok(());
@@ -739,10 +763,19 @@ fn first_stop(
         return Ok(());
     }
     let scope = model::scope(r, None);
-    match model::focusables(tree, scope).first() {
-        Some(want) if model::path(tree, *want) != first => Err(Violation::TabOrder {
+    let want = model::focusables(tree, scope).first().copied();
+    let common = want.and_then(|want| {
+        above(tree, want)
+            .into_iter()
+            .find_map(|(path, id)| Some((id, first_above.iter().find(|(p, _)| *p == path)?.1)))
+    });
+    if common.is_some_and(|(now, then)| now != then) {
+        return Ok(());
+    }
+    match want {
+        Some(want) if model::path(tree, want) != first => Err(Violation::TabOrder {
             step,
-            path: model::path(tree, *want),
+            path: model::path(tree, want),
             problem: format!("the first Tab from no focus went to {first}"),
         }),
         _ => Ok(()),

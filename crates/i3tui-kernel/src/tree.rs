@@ -100,6 +100,8 @@ pub(crate) struct Node {
     pub(crate) failed: Option<String>,
     pub(crate) pause_when_hidden: bool,
     pub(crate) keep_alive: bool,
+    /// Dirty while hidden, waiting in [`Tree::deferred`] to show.
+    pub(crate) deferred: bool,
     /// Set on an [`crate::ErrorBoundary`].
     pub(crate) boundary: Option<Box<Boundary>>,
     /// The level it set on itself.
@@ -150,6 +152,7 @@ impl Node {
             failed: None,
             pause_when_hidden: false,
             keep_alive: false,
+            deferred: false,
             boundary: None,
             instrument: None,
             level: None,
@@ -242,6 +245,8 @@ pub(crate) struct Ctx {
     pub(crate) provides: Option<Rc<dyn AnyProps>>,
     /// Components that read what this node provides in their last render.
     pub(crate) readers: Vec<NodeId>,
+    /// Components that read only part of it, see [`crate::context::Select`].
+    pub(crate) selects: Vec<crate::context::Select>,
     /// The providers this component read in its last render.
     pub(crate) reads: Vec<NodeId>,
 }
@@ -336,6 +341,12 @@ pub(crate) struct Tree {
     /// What the composition test kit watches while a frame draws.
     #[cfg(feature = "testing")]
     pub(crate) audit: Option<Audit>,
+    /// Components that got dirty while hidden, each with why. They
+    /// render once they show, see [`Tree::wake`].
+    pub(crate) deferred: Vec<(NodeId, Option<Why>)>,
+    /// Something hidden showed, or a layout gave room to a node that had
+    /// none, since the last [`Tree::wake`].
+    pub(crate) showed: bool,
     /// Focusables inside a shared container that get no room at the
     /// placement it counts at, each with the first placement that gives
     /// them room. Tab stops at them there.

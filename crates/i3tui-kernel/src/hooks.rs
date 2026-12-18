@@ -36,6 +36,7 @@ pub(crate) enum HookKind {
     Persisted,
     Reducer,
     Memo,
+    Select,
     Ref,
     Callback,
     Subscribe,

@@ -16,9 +16,9 @@ use ratatui_core::style::{Color, Style};
 use crate::draw::{Draw, DrawCx, Text};
 use crate::element::{Element, ElementKind, Stack};
 use crate::hooks::with_store;
-use crate::instrument::{Level, Origin};
+use crate::instrument::{Level, Origin, Why};
 use crate::kernel::Kernel;
-use crate::layout::LayoutRef;
+use crate::layout::{LayoutRef, Limits, Size};
 use crate::tree::{NodeId, NodeKind, Tree};
 
 /// Runs `f`, giving back the first line of its panic message if it panics.
@@ -238,6 +238,103 @@ impl Tree {
             at = node.parent;
         }
         false
+    }
+
+    /// Whether component `id` waits to render: it or a container above
+    /// it is hidden, or got no room from a layout though it wants some,
+    /// a background tab say, with no [`KeepAlive`] in between.
+    ///
+    /// No room counts only outside shared containers, where each
+    /// placement lays them out again. One that wants no room, nothing
+    /// to show yet, still renders, or it could never grow.
+    pub(crate) fn asleep(&self, id: NodeId) -> bool {
+        let mut kept = false;
+        let mut empty = None;
+        let mut top = id;
+        let mut at = Some(id);
+        while let Some(node) = at.and_then(|id| self.get(id)) {
+            let here = at.unwrap_or(id);
+            kept |= node.keep_alive;
+            if !kept {
+                if node.hidden {
+                    return true;
+                }
+                if empty.is_none() && self.no_room(here) {
+                    empty = Some(here);
+                }
+            }
+            top = here;
+            at = node.parent;
+        }
+        let Some(empty) = empty else {
+            return false;
+        };
+        !self.holders.contains_key(&top) && self.wants_room(empty)
+    }
+
+    /// Whether `id` was laid out with no room while its parent had some.
+    fn no_room(&self, id: NodeId) -> bool {
+        let Some(node) = self.get(id) else {
+            return false;
+        };
+        node.arranged.is_some()
+            && node.rect.is_empty()
+            && node.shown.is_none()
+            && node
+                .parent
+                .and_then(|parent| self.get(parent))
+                .is_some_and(|parent| !parent.rect.is_empty())
+    }
+
+    /// Whether `id` would take room inside its parent's rect.
+    fn wants_room(&self, id: NodeId) -> bool {
+        let Some(parent) = self.get(id).and_then(|node| node.parent) else {
+            return false;
+        };
+        let area = self.node(parent).rect;
+        let limits = Limits {
+            min: Size::default(),
+            max: Size {
+                width: area.width,
+                height: area.height,
+            },
+        };
+        let size = self.measure(id, limits);
+        size.width > 0 && size.height > 0
+    }
+
+    /// Puts dirty component `id` aside until it shows.
+    pub(crate) fn defer(&mut self, id: NodeId) {
+        let node = self.node_mut(id);
+        if !node.deferred {
+            node.deferred = true;
+            let why = node.why;
+            self.deferred.push((id, why));
+        }
+    }
+
+    /// Queues the components put aside that show now. Quick when nothing
+    /// showed since the last call.
+    pub(crate) fn wake(&mut self) {
+        if !self.showed {
+            return;
+        }
+        self.showed = false;
+        if self.deferred.is_empty() {
+            return;
+        }
+        let deferred = std::mem::take(&mut self.deferred);
+        for (id, why) in deferred {
+            if self.get(id).is_none() {
+                continue;
+            }
+            if self.asleep(id) {
+                self.deferred.push((id, why));
+                continue;
+            }
+            self.node_mut(id).deferred = false;
+            self.mark_dirty(id, why.unwrap_or(Why::State));
+        }
     }
 
     /// The nearest [`ErrorBoundary`] above `id` that can still catch, `None`

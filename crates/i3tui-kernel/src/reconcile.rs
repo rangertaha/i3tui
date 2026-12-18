@@ -305,6 +305,7 @@ impl Tree {
             self.touch(id);
         }
         if shows {
+            self.showed = true;
             // Hidden, it was laid out with no room. That's not where it
             // shows now, and focus mustn't think so until it's laid out.
             self.forget_layout(id);

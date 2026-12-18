@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::bus::{Subscription, take_subscriptions};
 use crate::callback::{Callback, Stable};
-use crate::context::{self, Provided};
+use crate::context::{self, Picked, Provided, Selected, Selector};
 use crate::effect::{Cleanup, PendingEffect};
 use crate::focus::Focus;
 use crate::hooks::{
@@ -35,6 +35,9 @@ pub struct Cx {
     /// The providers this render read, so the kernel renders it again
     /// when one of them changes.
     reads: Vec<NodeId>,
+    /// The parts of providers' values it picked, each checked when its
+    /// provider changes.
+    selects: Vec<Picked>,
     /// Called [`Cx::use_focus`], so moving focus renders it again.
     watches_focus: bool,
     /// The root of its view, `None` in a shared container. Only set on a
@@ -72,6 +75,7 @@ impl Cx {
             next: 0,
             provided,
             reads: Vec::new(),
+            selects: Vec::new(),
             watches_focus: false,
             place: None,
             instr,
@@ -92,6 +96,53 @@ impl Cx {
         Some(value)
     }
 
+    /// The part `f` picks from the nearest [`Provider`] of a `C` above
+    /// this container. It renders again only when that part changes, not
+    /// for a change elsewhere in the value. It's a hook, call it at the
+    /// top of a render.
+    ///
+    /// # Panics
+    ///
+    /// When no `C` is provided above it. The container shows the panic.
+    ///
+    /// [`Provider`]: crate::Provider
+    pub fn use_context_select<C: 'static, T: PartialEq + Clone + 'static>(
+        &mut self,
+        f: impl Fn(&C) -> T + 'static,
+    ) -> T {
+        let found = self
+            .provided
+            .iter()
+            .find(|p| p.ty == TypeId::of::<C>())
+            .map(|p| (p.by, Rc::clone(&p.value)));
+        let Some((by, value)) = found else {
+            panic!(
+                "no {} is provided above {}",
+                crate::short_name(std::any::type_name::<C>()),
+                self.path
+            );
+        };
+        let f: Selector<C, T> = Rc::new(f);
+        let slot = self.slot(HookKind::Select, || {
+            Rc::new(Selected {
+                f: RefCell::new(Rc::clone(&f)),
+                last: RefCell::new(None),
+            })
+        });
+        let selected = self
+            .read(slot, |selected: &Rc<Selected<C, T>>| Rc::clone(selected))
+            .unwrap_or_else(|| unreachable!("the slot was just checked"));
+        let Some(provided) = (*value).as_any().downcast_ref::<C>() else {
+            unreachable!("found by its type")
+        };
+        let part = f(provided);
+        let old_f = selected.f.replace(f);
+        let old_part = selected.last.replace(Some(part.clone()));
+        drop((old_f, old_part));
+        self.selects.push((by, selected));
+        part
+    }
+
     /// Whether focus is on this container or under it, and a way to ask
     /// for it. Once called, focus coming or going renders it again.
     pub fn use_focus(&mut self) -> Focus {
@@ -107,9 +158,12 @@ impl Cx {
         self.watches_focus
     }
 
-    /// The providers this render read.
-    pub(crate) fn take_reads(&mut self) -> Vec<NodeId> {
-        std::mem::take(&mut self.reads)
+    /// The providers this render read, and the parts it picked.
+    pub(crate) fn take_reads(&mut self) -> (Vec<NodeId>, Vec<Picked>) {
+        (
+            std::mem::take(&mut self.reads),
+            std::mem::take(&mut self.selects),
+        )
     }
 
     /// This container's path, the one tests and traces name it by.

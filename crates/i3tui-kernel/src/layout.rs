@@ -311,6 +311,10 @@ impl Tree {
         if node.arranged == Some(key) {
             return;
         }
+        if node.rect.is_empty() && !area.is_empty() {
+            self.showed = true;
+        }
+        let node = self.node_mut(id);
         node.rect = area;
         node.arranged = Some(key);
         let node = self.node(id);
@@ -348,6 +352,15 @@ impl Tree {
             return;
         }
         if node.children.is_empty() {
+            return;
+        }
+        // No room, so no child gets any: the layout isn't asked.
+        if area.is_empty() {
+            let ids = std::mem::take(&mut node.children);
+            for child in &ids {
+                self.layout(*child, Rect::ZERO, viewport);
+            }
+            self.node_mut(id).children = ids;
             return;
         }
         // Taken out while the layout reads the tree, put back after.

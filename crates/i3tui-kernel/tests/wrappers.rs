@@ -378,9 +378,13 @@ fn a_hidden_container_keeps_ticking_unless_it_pauses() {
     flag().set(1);
     t.settle();
     take_log();
-    t.advance(Duration::from_secs(1));
+    t.with(|k| k.advance(Duration::from_secs(2)));
+    assert!(t.with(|k| k.needs_frame()), "its tick still comes due");
     t.settle();
-    assert_eq!(take_log(), ["h"]);
+    assert_eq!(take_log(), [] as [String; 0], "hidden, it doesn't render");
+    flag().set(0);
+    t.settle();
+    assert_eq!(take_log(), ["h"], "it renders once it shows");
 }
 
 fn scoped(_cx: &mut Cx, _: &()) -> Element {

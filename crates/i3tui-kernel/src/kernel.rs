@@ -264,6 +264,8 @@ impl Kernel {
     fn settle_layout(&mut self, view: ViewId, root: NodeId, area: Rect, viewport: Viewport) {
         for _ in 0..crate::scroll::MAX_REWINDOWS {
             let version = self.tree.node(root).version;
+            // What the layout gave room renders before it's drawn.
+            self.tree.wake();
             self.settle_focus();
             self.reveal_late(view);
             if self.tree.stale.is_empty()
@@ -446,6 +448,7 @@ impl Kernel {
         loop {
             self.take_writes();
             self.restore_rows();
+            self.tree.wake();
             let Some(id) = self.tree.take_dirty() else {
                 break;
             };
@@ -453,6 +456,11 @@ impl Kernel {
             let NodeKind::Component { component, props } = &node.kind else {
                 continue;
             };
+            // Hidden, it renders once it shows.
+            if self.tree.asleep(id) {
+                self.tree.defer(id);
+                continue;
+            }
             let (component, props) = (Rc::clone(component), Rc::clone(props));
             let path = Rc::clone(&node.path);
             let node_renders = node.renders;
@@ -490,7 +498,7 @@ impl Kernel {
                 let rendered = guard(|| component.render(&mut cx, props.as_any()));
                 // Kept on a failed render too, so a change to what it read
                 // tries it again.
-                let reads = cx.take_reads();
+                let (reads, selects) = cx.take_reads();
                 let watches_focus = cx.watches_focus();
                 // Not finished after a panic: the hooks it didn't reach
                 // keep their state.
@@ -502,7 +510,7 @@ impl Kernel {
                 });
                 // Closed before reconciling, children render on spans of their own.
                 drop(span);
-                self.tree.set_reads(id, reads);
+                self.tree.set_reads(id, reads, selects);
                 let node = self.tree.node_mut(id);
                 node.renders += 1;
                 node.watches_focus = watches_focus;
