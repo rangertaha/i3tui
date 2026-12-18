@@ -1079,7 +1079,7 @@ const SETTINGS: [(&str, &[&str], &str); 26] = [
     (
         "timeoutlen",
         &[],
-        "how long a key waits for the next of a sequence: milliseconds, or a time (400ms, 1s)",
+        "how long a key waits for the next of a sequence: milliseconds, or a time (400ms, 1s, 1s 500ms)",
     ),
     (
         "min_width",
@@ -2193,8 +2193,10 @@ impl Config {
             }
             // A bare number is milliseconds, as neovim's; a unit as any
             // time is written.
-            (Block::Top, ["timeoutlen", ms]) => {
-                let bare = !ms.chars().any(char::is_alphabetic);
+            (Block::Top, ["timeoutlen", parts @ ..]) if !parts.is_empty() => {
+                // A time may be written in parts (`1s 500ms`).
+                let ms = &parts.join(" ");
+                let bare = parts.len() == 1 && !ms.chars().any(char::is_alphabetic);
                 self.timeoutlen = if bare {
                     ms.parse::<f64>()
                         .ok()

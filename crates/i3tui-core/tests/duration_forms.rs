@@ -18,3 +18,12 @@ fn garbage_with_spaces_is_still_refused() {
         assert!(parse(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn timeoutlen_reads_a_time_with_spaces_between_its_parts() {
+    let read = |line: &str| i3tui_core::config::Config::parse(line).map(|config| config.timeoutlen);
+    assert_eq!(read("timeoutlen 1s 500ms\n"), Ok(1500));
+    assert_eq!(read("timeoutlen 1 s\n"), Ok(1000));
+    assert_eq!(read("timeoutlen 250\n"), Ok(250));
+    assert!(read("timeoutlen 1 2\n").is_err());
+}

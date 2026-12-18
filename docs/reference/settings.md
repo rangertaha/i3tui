@@ -31,7 +31,7 @@ with their values now). How the config is read is in
 | `input-history` | Everything typed and pasted into terminals kept, to find again | `on`, `off` | `on` |
 | `default_pane` | What a new pane is: a terminal, or an iterm | `terminal`, `iterm` | `terminal` |
 | `iterm_editor` | Whose line editor an iterm's box is: the host's, or the shell's | `host`, `shell` | `host` |
-| `timeoutlen` | How long a key waits for the next of a sequence: milliseconds, or a time (400ms, 1s) | see what it does | `400` |
+| `timeoutlen` | How long a key waits for the next of a sequence: milliseconds, or a time (400ms, 1s, 1s 500ms) | see what it does | `400` |
 | `min_width` | The fewest cells across every pane's inside, 1 to 500 | see what it does | `1` |
 | `min_height` | The fewest lines down every pane's inside, 1 to 500 | see what it does | `1` |
 | `editor` | The editor notes and scripts open in: a command, or none for $VISUAL, $EDITOR, then nvim, vim, vi, nano | see what it does | `none` |
