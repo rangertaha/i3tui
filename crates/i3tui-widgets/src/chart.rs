@@ -564,7 +564,7 @@ impl<'a> PlotView<'a> {
 }
 
 fn theme_heading(theme: &Theme) -> ratatui::style::Style {
-    Theme::coloured(theme.heading).add_modifier(Modifier::BOLD)
+    Theme::coloured(theme.title).add_modifier(Modifier::BOLD)
 }
 
 impl Widget for PlotView<'_> {

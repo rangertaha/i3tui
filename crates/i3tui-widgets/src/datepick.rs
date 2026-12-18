@@ -32,7 +32,7 @@ use i3tui_tiles::Theme;
 use i3tui_tiles::time::{DAY, HOUR, MINUTE, civil, days_from_civil};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
 /// The months' names.
@@ -449,7 +449,7 @@ impl Widget for MonthView<'_> {
             area.y,
             &name,
             usize::from(MONTH_WIDTH),
-            Theme::coloured(theme.heading).add_modifier(Modifier::BOLD),
+            Theme::coloured(theme.title).add_modifier(Modifier::BOLD),
         );
         buf.set_stringn(area.x, area.y + 1, "Mo Tu We Th Fr Sa Su", 20, theme.dim());
         let first = days_from_civil(self.year, self.month, 1);
@@ -470,11 +470,11 @@ impl Widget for MonthView<'_> {
                 theme.plain()
             };
             if (self.shaded)(day) {
-                style = Style::default().fg(theme.text).bg(theme.scope);
+                style = theme.plain().patch(theme.column);
             }
             if day == self.today {
                 style = style
-                    .fg(theme.focused)
+                    .patch(theme.focused)
                     .add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
             }
             if self.cursor == Some(day) {

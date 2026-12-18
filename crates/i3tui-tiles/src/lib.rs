@@ -69,7 +69,7 @@ pub use crate::component::{
 };
 pub use crate::manager::{ChannelLook, Effect, Event, Manager, Notice, Signal, View};
 pub use crate::state::{PaneState, State, StateError, keeping_shapes};
-pub use crate::theme::{Glyphs, THEMES, Theme, contrast};
+pub use crate::theme::{Bg, Fg, Glyphs, Hue, Ink, Stroke, THEMES, Theme, contrast};
 pub use i3tui_core::command::{
     Command, CommandError, ErrorsArg, FocusArg, Level, NoticesArg, PickerTab, ScrollBy, Sibling,
     TimerArg, TimerSpan, WorkspaceArg, unquoted,

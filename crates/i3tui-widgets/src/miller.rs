@@ -262,7 +262,7 @@ impl<'a, S: TreeSource, P: Previewer + ?Sized> MillerView<'a, S, P> {
         let width = usize::from(area.width);
         for (y, (at, node)) in (area.y..area.bottom()).zip(nodes.iter().enumerate().skip(top)) {
             let mut style = if node.branch {
-                Theme::coloured(self.theme.heading).add_modifier(Modifier::BOLD)
+                Theme::coloured(self.theme.title).add_modifier(Modifier::BOLD)
             } else {
                 self.theme.plain()
             };
@@ -270,7 +270,7 @@ impl<'a, S: TreeSource, P: Previewer + ?Sized> MillerView<'a, S, P> {
                 style = if here && self.focused {
                     style.add_modifier(Modifier::REVERSED)
                 } else {
-                    style.bg(self.theme.scope)
+                    style.patch(self.theme.column)
                 };
                 buf.set_style(Rect::new(area.x, y, area.width, 1), style);
             }

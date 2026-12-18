@@ -388,7 +388,7 @@ impl<A: App> Manager<A> {
         for y in cells.top()..cells.bottom() {
             for x in cells.left()..cells.right() {
                 if let Some(cell) = buf.cell_mut(Position::new(x, y)) {
-                    cell.set_symbol(glyph).set_fg(theme.focused);
+                    cell.set_symbol(glyph).set_fg(theme.focused.colour());
                 }
             }
         }
@@ -416,8 +416,11 @@ impl<A: App> Manager<A> {
             let holds_focus =
                 focused.is_some_and(|pane| self.tree().panes_under(*node).contains(&pane));
             let style = if selected == Some(*node) {
-                Theme::coloured(self.mode_colour_for_lines(theme).unwrap_or(theme.focused))
-                    .add_modifier(Modifier::BOLD)
+                Theme::coloured(
+                    self.mode_colour_for_lines(theme)
+                        .unwrap_or(theme.focused.colour()),
+                )
+                .add_modifier(Modifier::BOLD)
             } else if holds_focus {
                 Theme::coloured(theme.focused)
             } else {
@@ -927,6 +930,7 @@ impl<A: App> Manager<A> {
             Progress::Paused(p) => (theme.warning, p),
             Progress::Busy => (theme.info, 100),
         };
+        let colour = colour.colour();
         let area = placed.area;
         let filled = u32::from(area.width) * u32::from(percent.min(100)) / 100;
         let filled = u16::try_from(filled).unwrap_or(area.width);
@@ -1143,9 +1147,9 @@ impl<A: App> Manager<A> {
         let errors = self.pane_errors(placed.pane);
         let danger = self.pane_danger(placed.pane);
         let colour = match (placed.scoped, focused) {
-            (true, _) => theme.scope,
-            (false, true) => theme.focused,
-            (false, false) => theme.unfocused,
+            (true, _) => theme.scope.colour(),
+            (false, true) => theme.focused.colour(),
+            (false, false) => theme.unfocused.colour(),
         };
         // Only the selected node outlined (`:set borders focus`): every
         // tiled pane's lines faint here, the outline drawn over after.
@@ -1216,9 +1220,11 @@ impl<A: App> Manager<A> {
             } else {
                 // Brighter the more it is used, of its workspace's panes.
                 match self.pane_heat(placed.pane) {
-                    heat if heat > 0.0 => {
-                        Theme::coloured(Theme::between(theme.unfocused, theme.text, heat))
-                    }
+                    heat if heat > 0.0 => Theme::coloured(Theme::between(
+                        theme.unfocused.colour(),
+                        theme.text.colour(),
+                        heat,
+                    )),
                     _ => theme.dim(),
                 }
             };
@@ -1634,7 +1640,8 @@ impl<A: App> Manager<A> {
             // In the mode's colour, as its frame is drawn.
             (
                 placed.area,
-                self.mode_colour_for_lines(theme).unwrap_or(theme.focused),
+                self.mode_colour_for_lines(theme)
+                    .unwrap_or(theme.focused.colour()),
             )
         } else {
             let area = scoped
@@ -1642,7 +1649,7 @@ impl<A: App> Manager<A> {
                 .copied()
                 .reduce(Rect::union)
                 .unwrap_or_default();
-            (area, theme.scope)
+            (area, theme.scope.colour())
         };
         // The containers round the focused node, the nearest first; the
         // workspace's root, round the whole tiling, left out.
@@ -1677,7 +1684,12 @@ impl<A: App> Manager<A> {
         let mut colours = std::collections::HashMap::new();
         for (level, (id, outer)) in around.iter().enumerate().rev() {
             // Nearest the scope's colour, farther the faint lines'.
-            let shade = shade(theme.scope, theme.unfocused, level + 1, levels + 1);
+            let shade = shade(
+                theme.scope.colour(),
+                theme.unfocused.colour(),
+                level + 1,
+                levels + 1,
+            );
             colours.insert(*id, shade);
             for (x, y) in self.outline(*outer, tiling) {
                 if on_line(x, y) {
@@ -1711,7 +1723,7 @@ impl<A: App> Manager<A> {
         let colours: std::collections::HashMap<_, _> = self
             .tree()
             .scoped_container()
-            .map(|focused| (focused, theme.scope))
+            .map(|focused| (focused, theme.scope.colour()))
             .into_iter()
             .collect();
         self.draw_container_labels(&tiled, &colours, theme, buf);
@@ -1764,7 +1776,10 @@ impl<A: App> Manager<A> {
                 continue;
             }
             *used += wide;
-            let colour = colours.get(&id).copied().unwrap_or(theme.unfocused);
+            let colour = colours
+                .get(&id)
+                .copied()
+                .unwrap_or(theme.unfocused.colour());
             crate::text::put(
                 buf,
                 x,
@@ -1895,7 +1910,7 @@ impl<A: App> Manager<A> {
         // The tab line: a band on its own colour, the labels packed from
         // the left, the selected one inverted (in the accent where the
         // focus is, else muted), the others muted on the band.
-        let band = Style::default().fg(theme.muted).bg(theme.tabs);
+        let band = Style::from(theme.muted).patch(theme.tabs);
         if tabs.axis == Axis::Horizontal {
             buf.set_style(
                 Rect::new(tabs.area.x, tabs.area.y, tabs.area.width, 1),
@@ -2015,10 +2030,10 @@ impl<A: App> Manager<A> {
         // nothing: the tiling shows through.
         let pending = self.pending_keys();
         let (text, style) = match self.message() {
-            Some(message) => (message.to_owned(), Style::default().fg(theme.text)),
+            Some(message) => (message.to_owned(), Style::from(theme.text)),
             None if !pending.is_empty() => (format!("{pending}…"), theme.plain()),
             None => match self.tour_line() {
-                Some(step) => (step, Style::default().fg(theme.focused)),
+                Some(step) => (step, Style::from(theme.focused)),
                 None => match self.start_hint() {
                     Some(hint) => (hint, theme.dim()),
                     None => return,
@@ -2546,9 +2561,9 @@ pub(crate) fn signal_colour(
 ) -> ratatui::style::Color {
     match signal {
         crate::manager::Signal::Errors | crate::manager::Signal::Notices => {
-            theme.weighed(weight, crate::manager::FULL)
+            theme.weighed(weight, crate::manager::FULL).colour()
         }
-        crate::manager::Signal::Matches => theme.info,
+        crate::manager::Signal::Matches => theme.info.colour(),
     }
 }
 

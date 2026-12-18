@@ -399,7 +399,7 @@ impl Widget for InspectorView<'_> {
             let head_style = if on {
                 self.theme.plain().add_modifier(Modifier::REVERSED)
             } else {
-                Theme::coloured(self.theme.heading)
+                Theme::coloured(self.theme.title)
             };
             buf.set_stringn(area.x, y, &head, width, head_style);
             let used = i3tui_tiles::text::width(&head);
@@ -613,7 +613,7 @@ mod tests {
         assert_eq!(row(0), "▾");
         assert_eq!(row(1), "    name: \"Ada\"");
         assert_eq!(row(5), "  ▸ links: [2]");
-        assert_eq!(buf[(10, 1)].fg, theme.ok, "text in its colour");
+        assert_eq!(buf[(10, 1)].fg, theme.ok.colour(), "text in its colour");
     }
 
     #[test]

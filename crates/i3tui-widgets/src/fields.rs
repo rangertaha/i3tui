@@ -421,7 +421,7 @@ impl ratatui::widgets::Widget for FieldsView<'_> {
                 y,
                 item.value,
                 spot.value.min(room.saturating_sub(taken)),
-                reversed(Style::default().fg(self.theme.text)),
+                reversed(Style::from(self.theme.text)),
             );
         }
     }

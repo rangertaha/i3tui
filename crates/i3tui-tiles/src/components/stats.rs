@@ -10,14 +10,14 @@ use std::borrow::Cow;
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier};
+use ratatui::style::Modifier;
 
 use crate::app::App;
 use crate::component::{Component, Outcome, PaneCtx, PaneView, STATS};
 use crate::keymap::{Act, Bind, Keymaps, ModeMap};
 use crate::model::LevelStats;
 use crate::text::{cells, fit, width};
-use crate::theme::Theme;
+use crate::theme::{Fg, Theme};
 
 /// The stats component: how far it is scrolled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,7 +213,7 @@ impl<A: App> Component<A> for Stats {
             .max()
             .unwrap_or(0);
         let theme = &self.theme;
-        let hue = |hue: Hue| -> Color {
+        let hue = |hue: Hue| -> Fg {
             match hue {
                 Hue::Right => theme.ok,
                 Hue::Next => theme.focused,
@@ -231,7 +231,7 @@ impl<A: App> Component<A> for Stats {
                 }
                 Row::Heading(text) => {
                     let room = total.saturating_sub(2);
-                    let style = Theme::coloured(theme.heading).add_modifier(Modifier::BOLD);
+                    let style = Theme::coloured(theme.title).add_modifier(Modifier::BOLD);
                     crate::text::put(buf, area.x + 2, y, fit(text, room), room, style);
                 }
                 Row::Note(text) => {

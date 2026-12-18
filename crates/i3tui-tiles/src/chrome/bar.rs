@@ -171,7 +171,7 @@ pub(crate) fn draw<A: App>(
             (false, false) => theme.on_bar(),
             (false, true) => theme
                 .on_bar()
-                .fg(weighed)
+                .patch(weighed)
                 .add_modifier(ratatui::style::Modifier::BOLD),
         };
         let wide = cells(width(&name));
@@ -230,7 +230,7 @@ pub(crate) fn mode_style<A: App>(
     match word {
         "COMMAND" => Theme::chip(theme.focused),
         "INPUT" | "PREFIX" => Theme::chip(theme.indicator),
-        _ => Theme::chip(manager.mode_colour().unwrap_or(theme.mode)),
+        _ => Theme::chip(manager.mode_colour().unwrap_or(theme.mode.colour())),
     }
 }
 

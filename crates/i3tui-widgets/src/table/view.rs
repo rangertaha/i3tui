@@ -150,7 +150,7 @@ impl Table {
         self.drawn.top = top;
         let heading_style = heading_style();
         // Text on the terminal's own ground: the table is see-through.
-        let plain = Style::default().fg(theme.text);
+        let plain = Style::from(theme.text);
         let selected = theme.selected_row();
         let mut x = area.x;
         for (at, column) in shown.iter().enumerate().skip(first) {
@@ -406,7 +406,7 @@ impl Table {
         for each in Tab::ALL {
             let name = format!(" {} ", each.name());
             let style = if each == tab {
-                Theme::coloured(self.theme.tabs).add_modifier(Modifier::REVERSED | Modifier::BOLD)
+                Theme::chip(self.theme.tabs)
             } else {
                 self.theme.dim()
             };
@@ -544,7 +544,7 @@ impl Table {
             body.y,
             &heading,
             width,
-            Theme::coloured(self.theme.heading).add_modifier(Modifier::BOLD),
+            Theme::coloured(self.theme.title).add_modifier(Modifier::BOLD),
         );
         let rows = Rect::new(body.x, body.y + 1, body.width, body.height - 1);
         self.drawn.popup_rows = Some(rows);

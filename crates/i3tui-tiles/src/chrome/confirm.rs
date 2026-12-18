@@ -4,7 +4,7 @@
 
 use super::Canvas;
 use ratatui::layout::Position;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Modifier;
 
 use super::{Flow, Overlay};
 use crate::app::App;
@@ -97,9 +97,7 @@ impl<A: App> Overlay<A> for Confirm {
         for x in line.x..line.x + line.width {
             buf[(x, line.y)].set_symbol(" ");
         }
-        let style = Style::default()
-            .fg(theme.warning)
-            .add_modifier(Modifier::BOLD);
+        let style = Theme::coloured(theme.warning).add_modifier(Modifier::BOLD);
         crate::text::put(
             buf,
             line.x,

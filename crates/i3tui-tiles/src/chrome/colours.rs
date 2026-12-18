@@ -304,8 +304,10 @@ impl Colours {
                 || match role {
                     Role::Ground | Role::Bar => String::new(),
                     // The terminal's own colour: nothing to measure.
-                    _ if colour == Color::Reset || draft.ground == Color::Reset => String::new(),
-                    _ => format!("{:.1}:1", contrast(colour, draft.ground)),
+                    _ if colour == Color::Reset || draft.ground.colour() == Color::Reset => {
+                        String::new()
+                    }
+                    _ => format!("{:.1}:1", contrast(colour, draft.ground.colour())),
                 },
                 |issue| format!("⚠ {issue}"),
             );

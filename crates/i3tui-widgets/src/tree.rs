@@ -323,7 +323,7 @@ impl Widget for TreeView<'_> {
             let style = if self.focused && at == self.cursor {
                 self.theme.plain().add_modifier(Modifier::REVERSED)
             } else if line.node.branch {
-                Theme::coloured(self.theme.heading)
+                Theme::coloured(self.theme.title)
             } else {
                 self.theme.plain()
             };

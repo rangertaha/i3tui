@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use i3tui_tiles::{Manager, Theme};
+use i3tui_tiles::{Bg, Fg, Manager, Stroke, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::style::Color;
 
@@ -22,29 +22,35 @@ fn tagged(tag: u8) -> Theme {
     let mut theme = Theme::default();
     for role in [
         &mut theme.focused,
-        &mut theme.selected,
-        &mut theme.unfocused,
-        &mut theme.indicator,
-        &mut theme.scope,
-        &mut theme.bar,
-        &mut theme.ground,
-        &mut theme.tabs,
-        &mut theme.heading,
-        &mut theme.column,
+        &mut theme.title,
         &mut theme.text,
         &mut theme.muted,
-        &mut theme.mode,
         &mut theme.danger,
         &mut theme.warning,
         &mut theme.ok,
         &mut theme.info,
         &mut theme.new,
         &mut theme.target,
-    ] {
-        *role = next();
+    ]
+    .into_iter()
+    .chain(theme.rule.iter_mut())
+    .chain(theme.series.iter_mut())
+    {
+        *role = Fg::new(next());
     }
-    for role in theme.rule.iter_mut().chain(theme.series.iter_mut()) {
-        *role = next();
+    for role in [&mut theme.unfocused, &mut theme.indicator, &mut theme.scope] {
+        *role = Stroke::new(next());
+    }
+    for role in [
+        &mut theme.selected,
+        &mut theme.bar,
+        &mut theme.ground,
+        &mut theme.tabs,
+        &mut theme.heading,
+        &mut theme.column,
+        &mut theme.mode,
+    ] {
+        *role = Bg::new(next());
     }
     theme
 }
@@ -53,18 +59,9 @@ fn tagged(tag: u8) -> Theme {
 fn colours(theme: &Theme) -> HashSet<Color> {
     [
         theme.focused,
-        theme.selected,
-        theme.unfocused,
-        theme.indicator,
-        theme.scope,
-        theme.bar,
-        theme.ground,
-        theme.tabs,
-        theme.heading,
-        theme.column,
+        theme.title,
         theme.text,
         theme.muted,
-        theme.mode,
         theme.danger,
         theme.warning,
         theme.ok,
@@ -75,6 +72,20 @@ fn colours(theme: &Theme) -> HashSet<Color> {
     .into_iter()
     .chain(theme.rule)
     .chain(theme.series)
+    .map(Fg::colour)
+    .chain([theme.unfocused, theme.indicator, theme.scope].map(Stroke::colour))
+    .chain(
+        [
+            theme.selected,
+            theme.bar,
+            theme.ground,
+            theme.tabs,
+            theme.heading,
+            theme.column,
+            theme.mode,
+        ]
+        .map(Bg::colour),
+    )
     .filter(|colour| *colour != Color::Reset)
     .collect()
 }

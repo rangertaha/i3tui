@@ -58,9 +58,9 @@ impl Role {
         match self {
             Self::Plain => theme.plain(),
             Self::Heading(1) => {
-                Theme::coloured(theme.heading).add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+                Theme::coloured(theme.title).add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
             }
-            Self::Heading(_) => Theme::coloured(theme.heading).add_modifier(Modifier::BOLD),
+            Self::Heading(_) => Theme::coloured(theme.title).add_modifier(Modifier::BOLD),
             Self::Emphasis => theme.plain().add_modifier(Modifier::ITALIC),
             Self::Strong => theme.plain().add_modifier(Modifier::BOLD),
             Self::Code => Theme::coloured(theme.info),

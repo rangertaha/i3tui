@@ -117,7 +117,7 @@ impl Widget for SparksView<'_> {
         let spark_width = usize::from(area.width).saturating_sub(name_width + total_width + 3);
         let lines = self.sparks.series.iter().enumerate().skip(self.top);
         for ((at, (name, values)), y) in lines.zip(area.y..area.bottom()) {
-            let mut style = Style::default().fg(self.theme.text);
+            let mut style = Style::from(self.theme.text);
             if self.on == Some(at) {
                 style = style.add_modifier(Modifier::REVERSED);
             }
@@ -132,7 +132,7 @@ impl Widget for SparksView<'_> {
             );
             let x = area.x + 2 + u16::try_from(name_width).unwrap_or(0);
             let line = sparkline(values, spark_width);
-            buf.set_stringn(x, y, &line, spark_width, style.fg(self.theme.series[0]));
+            buf.set_stringn(x, y, &line, spark_width, style.patch(self.theme.series[0]));
             let total = crate::num::compact(crate::num::sum(values), total_width);
             let total = i3tui_tiles::text::pad_left(&total, total_width);
             let x = x + u16::try_from(spark_width).unwrap_or(0);

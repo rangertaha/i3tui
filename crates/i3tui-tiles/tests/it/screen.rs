@@ -289,7 +289,7 @@ fn colours_tell_the_focused_pane_every_line_of_it_one_colour() {
     for y in [1, 10, 20] {
         assert_eq!(
             colour_at(&mut m, 39, y),
-            Some(theme.focused),
+            Some(theme.focused.colour()),
             "pane 1's line, row {y}"
         );
     }
@@ -306,7 +306,7 @@ fn the_panes_of_a_focused_container_are_outlined_as_one() {
     press(&mut m, "$mod+Return $mod+Return $mod+v $mod+Return $mod+a");
     assert_eq!(
         colour_at(&mut m, 39, 1),
-        Some(theme.unfocused),
+        Some(theme.unfocused.colour()),
         "pane 1, outside it"
     );
     // Pane 2 at the top right has no line; pane 3's top line is in it.
@@ -315,7 +315,7 @@ fn the_panes_of_a_focused_container_are_outlined_as_one() {
     };
     assert_eq!(
         colour_at(&mut m, 60, y),
-        Some(theme.scope),
+        Some(theme.scope.colour()),
         "pane 3, inside it"
     );
 }
@@ -347,11 +347,11 @@ fn by_default_the_focused_pane_alone_is_outlined_in_the_accent() {
     // the lines' weight kept, on the terminal's own background.
     // At the screen's top no top lines; at its right edge none.
     assert_eq!(symbol_at(&mut m, 52, 1), "│", "{}", screen(&mut m, 80, 24));
-    assert_eq!(colour_at(&mut m, 52, 5), Some(theme.focused));
+    assert_eq!(colour_at(&mut m, 52, 5), Some(theme.focused.colour()));
     assert_eq!(symbol_at(&mut m, 52, 5), "│");
     assert_eq!(symbol_at(&mut m, 79, 5), " ", "no line at the edge");
     assert_eq!(symbol_at(&mut m, 26, 5), "│", "pane 1's: faint");
-    assert_eq!(colour_at(&mut m, 26, 5), Some(theme.unfocused));
+    assert_eq!(colour_at(&mut m, 26, 5), Some(theme.unfocused.colour()));
     assert_eq!(background_at(&mut m, 52, 5), Some(Color::Reset));
     // The titles stay: pane 1's name on its line.
     assert!(screen(&mut m, 80, 24).contains("Table 1"));
@@ -377,7 +377,11 @@ fn the_focus_s_lines_are_heavy_by_default_or_thin_or_double_as_set() {
         press(&mut m, keys);
         let shown = screen(&mut m, 80, 24);
         assert_eq!(symbol_at(&mut m, 52, 5), focus, "{config}{shown}");
-        assert_eq!(colour_at(&mut m, 52, 5), Some(theme.focused), "{config}");
+        assert_eq!(
+            colour_at(&mut m, 52, 5),
+            Some(theme.focused.colour()),
+            "{config}"
+        );
         assert_eq!(
             symbol_at(&mut m, 26, 5),
             "│",
@@ -427,13 +431,13 @@ fn a_focused_container_is_outlined_round_its_whole_area() {
     let shown = screen(&mut m, 80, 24);
     assert_eq!(
         colour_at(&mut m, 39, 5),
-        Some(theme.scope),
+        Some(theme.scope.colour()),
         "its left: {shown}"
     );
     // At the screen's top and right edge it has no lines of its own.
     assert_eq!(
         colour_at(&mut m, 60, 13),
-        Some(theme.unfocused),
+        Some(theme.unfocused.colour()),
         "between its panes: faint"
     );
 }
@@ -450,7 +454,7 @@ fn a_mode_s_line_is_thin_in_the_mode_s_colour() {
     };
     let y = u16::try_from(row + 2).unwrap_or(0);
     assert_eq!(symbol_at(&mut m, 40, y), "─", "{shown}");
-    assert_eq!(colour_at(&mut m, 40, y), Some(theme.indicator));
+    assert_eq!(colour_at(&mut m, 40, y), Some(theme.indicator.colour()));
 }
 
 #[test]
@@ -730,7 +734,7 @@ fn each_container_round_the_focus_is_outlined_a_shade_fainter() {
     );
     assert_ne!(
         colour_at(&mut m, 60, 1),
-        Some(theme.unfocused),
+        Some(theme.unfocused.colour()),
         "in TERM too"
     );
     // In COMMAND, where it climbs (`a`), the same.
@@ -739,13 +743,13 @@ fn each_container_round_the_focus_is_outlined_a_shade_fainter() {
     let four = colour_at(&mut m, 70, 13);
     let inner = colour_at(&mut m, 45, 13);
     let outer = colour_at(&mut m, 60, 1);
-    assert_eq!(four, Some(theme.focused), "pane 4: {shown}");
-    assert_ne!(inner, Some(theme.unfocused), "h[3 4]: {shown}");
-    assert_ne!(outer, Some(theme.unfocused), "v[2 …]: {shown}");
+    assert_eq!(four, Some(theme.focused.colour()), "pane 4: {shown}");
+    assert_ne!(inner, Some(theme.unfocused.colour()), "h[3 4]: {shown}");
+    assert_ne!(outer, Some(theme.unfocused.colour()), "v[2 …]: {shown}");
     assert_ne!(inner, outer, "a shade a level: {shown}");
     assert_eq!(
         colour_at(&mut m, 20, 1),
-        Some(theme.unfocused),
+        Some(theme.unfocused.colour()),
         "pane 1, round nothing focused: {shown}"
     );
     // Climbing: the focused container in the scope's colour, its own
@@ -753,12 +757,12 @@ fn each_container_round_the_focus_is_outlined_a_shade_fainter() {
     press(&mut m, "a");
     assert_eq!(
         colour_at(&mut m, 45, 13),
-        Some(theme.scope),
+        Some(theme.scope.colour()),
         "h[3 4] focused"
     );
     assert_ne!(
         colour_at(&mut m, 60, 1),
-        Some(theme.unfocused),
+        Some(theme.unfocused.colour()),
         "v[2 …] round it"
     );
 }
@@ -875,7 +879,7 @@ fn every_overlay_s_chip_is_in_the_indicator_whatever_its_word() {
     let Some(theme) = Theme::named("amber") else {
         panic!("the amber palette");
     };
-    assert_ne!(theme.mode, theme.indicator);
+    assert_ne!(theme.mode.colour(), theme.indicator.colour());
     for (command, word) in [("cmdline", "PROMPT"), ("help", "HELP")] {
         let mut m = manager();
         m.set_theme(theme);
@@ -899,7 +903,11 @@ fn every_overlay_s_chip_is_in_the_indicator_whatever_its_word() {
         let Some((x, y)) = found else {
             panic!("{word} on the bar");
         };
-        assert_eq!(buffer[(x, y)].style().bg, Some(theme.indicator), "{word}");
+        assert_eq!(
+            buffer[(x, y)].style().bg,
+            Some(theme.indicator.colour()),
+            "{word}"
+        );
     }
 }
 
@@ -989,7 +997,11 @@ fn focus_border_box_closes_every_pane_and_the_focused_one_s_box_is_whole() {
     assert_eq!(symbol_at(&mut m, 79, 1), "╮", "{shown}");
     assert_eq!(symbol_at(&mut m, 0, 23), "╰", "{shown}");
     assert_eq!(symbol_at(&mut m, 79, 23), "╯", "{shown}");
-    assert_eq!(colour_at(&mut m, 0, 10), Some(theme.focused), "{shown}");
+    assert_eq!(
+        colour_at(&mut m, 0, 10),
+        Some(theme.focused.colour()),
+        "{shown}"
+    );
     // h[1* 2]: pane 1's box in the accent, the line it shares with pane 2
     // one line, joined to the tiling's top and foot.
     press(&mut m, "$mod+Return $mod+h");
@@ -1008,13 +1020,13 @@ fn focus_border_box_closes_every_pane_and_the_focused_one_s_box_is_whole() {
     for (at, y) in [(0, 10), (x, 10), (x / 2, 1), (x / 2, 23)] {
         assert_eq!(
             colour_at(&mut m, at, y),
-            Some(theme.focused),
+            Some(theme.focused.colour()),
             "{at},{y}: {shown}"
         );
     }
     assert_eq!(
         colour_at(&mut m, 79, 10),
-        Some(theme.unfocused),
+        Some(theme.unfocused.colour()),
         "pane 2's right: {shown}"
     );
     // The focus moving resizes nothing: the lines stay where they are.
@@ -1022,9 +1034,21 @@ fn focus_border_box_closes_every_pane_and_the_focused_one_s_box_is_whole() {
     let _ = m.command("nop");
     let moved = screen(&mut m, 80, 24);
     assert_eq!(symbol_at(&mut m, x, 10), "│", "{moved}");
-    assert_eq!(colour_at(&mut m, 79, 10), Some(theme.focused), "{moved}");
-    assert_eq!(colour_at(&mut m, 60, 23), Some(theme.focused), "{moved}");
-    assert_eq!(colour_at(&mut m, 0, 10), Some(theme.unfocused), "{moved}");
+    assert_eq!(
+        colour_at(&mut m, 79, 10),
+        Some(theme.focused.colour()),
+        "{moved}"
+    );
+    assert_eq!(
+        colour_at(&mut m, 60, 23),
+        Some(theme.focused.colour()),
+        "{moved}"
+    );
+    assert_eq!(
+        colour_at(&mut m, 0, 10),
+        Some(theme.unfocused.colour()),
+        "{moved}"
+    );
 }
 
 #[test]
@@ -1075,19 +1099,19 @@ fn the_focused_pane_s_title_is_a_chip_in_its_mode_s_colour_the_others_plain() {
     assert_eq!(symbol_at(&mut m, 0, 1), " ", "no corner before it: {shown}");
     assert_eq!(
         background_at(&mut m, two, 1),
-        Some(theme.focused),
+        Some(theme.focused.colour()),
         "{shown}"
     );
     assert_ne!(
         background_at(&mut m, one, 1),
-        Some(theme.focused),
+        Some(theme.focused.colour()),
         "{shown}"
     );
     // In INPUT: INPUT's colour.
     press(&mut m, "i");
     assert_eq!(
         background_at(&mut m, two, 1),
-        Some(theme.indicator),
+        Some(theme.indicator.colour()),
         "{shown}"
     );
 }
@@ -1114,7 +1138,7 @@ fn a_pane_with_no_top_line_shows_the_mode_s_letter_on_the_line_left_of_it() {
     let at = u16::try_from(line).unwrap_or(0);
     assert_eq!(
         background_at(&mut m, at, 1),
-        Some(Theme::default().focused),
+        Some(Theme::default().focused.colour()),
         "the focused pane's a chip: {shown}"
     );
     ok(m.command("set mode_chip off"), "set mode_chip off");
@@ -1147,10 +1171,14 @@ fn each_pane_s_corner_shows_the_mode_s_letter_and_mode_chip_off_none() {
     // The focused pane's letter a chip in the mode's colour.
     assert_eq!(
         background_at(&mut m, two, 1),
-        Some(theme.focused),
+        Some(theme.focused.colour()),
         "{shown}"
     );
-    assert_ne!(background_at(&mut m, 0, 1), Some(theme.focused), "{shown}");
+    assert_ne!(
+        background_at(&mut m, 0, 1),
+        Some(theme.focused.colour()),
+        "{shown}"
+    );
     // Off: the corner and the name back where they were.
     ok(m.command("set mode_chip off"), "set mode_chip off");
     let _ = m.command("nop");

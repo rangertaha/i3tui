@@ -50,13 +50,13 @@ impl<A: App> Manager<A> {
         let progress = self.pane_progress(id);
         let danger = self.pane_danger(id);
         let colour = match progress {
-            Some(Progress::Percent(_)) => theme.ok,
-            Some(Progress::Error(_)) => theme.danger,
-            Some(Progress::Paused(_)) => theme.warning,
-            Some(Progress::Busy) => theme.info,
-            None if danger > 0 => theme.weighed(danger, crate::manager::FULL),
-            None if self.pane_running(id).is_some() => theme.ok,
-            None => theme.unfocused,
+            Some(Progress::Percent(_)) => theme.ok.colour(),
+            Some(Progress::Error(_)) => theme.danger.colour(),
+            Some(Progress::Paused(_)) => theme.warning.colour(),
+            Some(Progress::Busy) => theme.info.colour(),
+            None if danger > 0 => theme.weighed(danger, crate::manager::FULL).colour(),
+            None if self.pane_running(id).is_some() => theme.ok.colour(),
+            None => theme.unfocused.colour(),
         };
         State { colour, progress }
     }
@@ -193,10 +193,10 @@ impl<A: App> Manager<A> {
         for (y, task) in ys.zip(&self.tasks) {
             let row = Rect::new(area.x, y, width, 1);
             let colour = match task.progress {
-                Progress::Busy => theme.info,
-                Progress::Error(_) => theme.danger,
-                Progress::Paused(_) => theme.warning,
-                Progress::Percent(_) => theme.ok,
+                Progress::Busy => theme.info.colour(),
+                Progress::Error(_) => theme.danger.colour(),
+                Progress::Paused(_) => theme.warning.colour(),
+                Progress::Percent(_) => theme.ok.colour(),
             };
             let state = State {
                 colour,
@@ -270,7 +270,7 @@ pub(crate) fn draw_row(
         said.push_str(&" ".repeat(pad + 1));
         said.push_str(percent);
     }
-    let plain = Style::default().fg(theme.text);
+    let plain = Style::from(theme.text);
     crate::text::put(
         buf,
         strip.x,

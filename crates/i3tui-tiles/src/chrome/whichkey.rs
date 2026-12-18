@@ -112,7 +112,7 @@ pub(crate) fn panel(
     );
     let header = Line::from(Span::styled(
         rule,
-        Theme::coloured(theme.focused).bg(theme.bar),
+        Theme::coloured(theme.focused).patch(theme.bar),
     ));
     crate::text::put_line(buf, area.x, area.y, &header, area.width);
     for (index, (key, label)) in rows.iter().enumerate() {
@@ -124,14 +124,14 @@ pub(crate) fn panel(
         let line = Line::from(vec![
             Span::styled(
                 format!(" {key} "),
-                Theme::coloured(theme.focused).bg(theme.bar),
+                Theme::coloured(theme.focused).patch(theme.bar),
             ),
             Span::styled(
                 fit(
                     label,
                     usize::from(cell).saturating_sub(crate::text::width(key) + 3),
                 ),
-                theme.plain().bg(theme.bar),
+                theme.plain().patch(theme.bar),
             ),
         ]);
         crate::text::put_line(buf, area.x + column * cell, area.y + 1 + row, &line, cell);

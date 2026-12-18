@@ -175,7 +175,7 @@ fn a_failing_pane_s_lines_take_its_weight_s_colour_up_to_the_workspace_s_edge() 
     let area = Rect::new(0, 0, 80, 12);
     let mut buf = Buffer::empty(area);
     let _ = m.render(area, &mut buf);
-    let hot = m.theme().weighed(4, 4);
+    let hot = m.theme().weighed(4, 4).colour();
     let lines = area
         .rows()
         .flat_map(Rect::columns)

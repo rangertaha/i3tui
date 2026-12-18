@@ -381,10 +381,12 @@ impl CandleChart {
         if area.width < 16 || area.height < 6 {
             return;
         }
-        let plain = Style::default().fg(self.theme.text);
+        let plain = Style::from(self.theme.text);
         // The top line: the readout, the shown candle's change coloured.
         let readout = self.readout();
-        let tone = self.shown().map_or(self.theme.text, |c| self.tone(c.up()));
+        let tone = self
+            .shown()
+            .map_or(self.theme.text.colour(), |c| self.tone(c.up()));
         crate::put_in(
             buf,
             area,
@@ -585,7 +587,7 @@ impl CandleChart {
             };
             let x = x.min(plot.right().saturating_sub(room));
             shown_at = Some(x);
-            let plain = Style::default().fg(self.theme.text);
+            let plain = Style::from(self.theme.text);
             crate::put_in(buf, area, (x, bottom), &c.time, usize::from(room), plain);
         }
         if let Some(first) = first {

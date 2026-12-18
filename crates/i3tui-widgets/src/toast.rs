@@ -26,7 +26,6 @@ use std::time::{Duration, Instant};
 use i3tui_tiles::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Color;
 use ratatui::widgets::{Block, BorderType, Borders, Widget};
 
 /// How many toasts show at most: older ones wait under them.
@@ -73,7 +72,7 @@ impl Level {
 
     /// Its colour in `theme`.
     #[must_use]
-    pub const fn colour(self, theme: &Theme) -> Color {
+    pub const fn colour(self, theme: &Theme) -> i3tui_tiles::Fg {
         match self {
             Self::Info => theme.info,
             Self::Ok => theme.ok,

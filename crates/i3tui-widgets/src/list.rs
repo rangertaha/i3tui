@@ -303,9 +303,7 @@ impl Widget for ListView<'_> {
         }
         let list = self.list;
         let fitted = list.fitted(usize::from(area.width));
-        let heading = Style::default()
-            .fg(self.theme.heading)
-            .add_modifier(Modifier::BOLD);
+        let heading = Theme::coloured(self.theme.title).add_modifier(Modifier::BOLD);
         let mut x = area.x;
         for (column, wide) in &fitted {
             let arrow = match list.sort {
@@ -330,11 +328,9 @@ impl Widget for ListView<'_> {
             let y = area.y + 1 + u16::try_from(line - top).unwrap_or(0);
             let row = &list.rows[at];
             let style = if self.focused && line == cursor {
-                Style::default()
-                    .fg(self.theme.text)
-                    .add_modifier(Modifier::REVERSED)
+                Style::from(self.theme.text).add_modifier(Modifier::REVERSED)
             } else {
-                Style::default().fg(self.theme.text)
+                Style::from(self.theme.text)
             };
             buf.set_style(Rect::new(area.x, y, area.width, 1), style);
             let mut x = area.x;

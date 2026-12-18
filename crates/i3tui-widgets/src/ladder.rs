@@ -532,9 +532,7 @@ impl Ladder {
             (area.x, area.y),
             head.trim_start(),
             usize::from(area.width),
-            Style::default()
-                .fg(self.theme.text)
-                .add_modifier(Modifier::BOLD),
+            Style::from(self.theme.text).add_modifier(Modifier::BOLD),
         );
     }
 
@@ -570,7 +568,7 @@ impl Ladder {
     fn draw_price(&self, row: &Row, cols: &Columns, sized: bool, buf: &mut Buffer) {
         let (price, d) = (row.price, self.places());
         let (best_bid, best_ask) = self.inside();
-        let plain = Style::default().fg(self.theme.text);
+        let plain = Style::from(self.theme.text);
         let mut style = if best_bid.is_some_and(|b| same(b.0, price)) {
             colours::row(Tone::Buy, false).add_modifier(Modifier::BOLD)
         } else if best_ask.is_some_and(|a| same(a.0, price)) {

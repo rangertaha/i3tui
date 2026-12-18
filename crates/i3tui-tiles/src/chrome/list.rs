@@ -58,14 +58,14 @@ impl Row {
 /// row's ground when it is that one; a plain one dim, or as the row.
 fn note_style(tone: crate::component::Tone, selected: bool, base: Style, theme: &Theme) -> Style {
     match tone_colour(tone, theme) {
-        Some(colour) => base.fg(colour),
+        Some(colour) => base.patch(colour),
         None if selected => base,
         None => theme.dim(),
     }
 }
 
 /// The theme's colour for `tone`: none for a plain one.
-const fn tone_colour(tone: crate::component::Tone, theme: &Theme) -> Option<ratatui::style::Color> {
+const fn tone_colour(tone: crate::component::Tone, theme: &Theme) -> Option<crate::theme::Fg> {
     use crate::component::Tone;
     match tone {
         Tone::Plain => None,
@@ -126,10 +126,7 @@ pub(crate) fn draw_chipped(
             let pad = " ".repeat(chips.saturating_sub(width(&shown)));
             let chip = format!(" {shown}{pad} ");
             let colour = tone_colour(row.tone, theme).unwrap_or(theme.muted);
-            let style = Style::default()
-                .fg(theme.ground)
-                .bg(colour)
-                .add_modifier(Modifier::BOLD);
+            let style = Theme::chip(colour);
             crate::text::put(buf, x, y, &chip, inner, style);
             let used = width(&chip) + 1;
             x += cells(used);

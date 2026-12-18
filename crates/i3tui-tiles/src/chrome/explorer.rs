@@ -363,7 +363,7 @@ impl Explorer {
     ) {
         let on = index == self.on;
         let base = if on {
-            theme.plain().bg(theme.tabs)
+            theme.plain().patch(theme.tabs)
         } else {
             theme.plain()
         };
@@ -399,7 +399,7 @@ impl Explorer {
         crate::text::put(buf, x, y, &guides, usize::from(room), theme.dim());
         let x = x + cells(crate::text::width(&guides));
         let name_style = if node.dir {
-            base.fg(theme.focused).add_modifier(Modifier::BOLD)
+            base.patch(theme.focused).add_modifier(Modifier::BOLD)
         } else {
             base
         };
@@ -410,7 +410,7 @@ impl Explorer {
         let spans = crate::text::marked(
             &name,
             |at| node.hits.contains(&at),
-            name_style.fg(theme.indicator),
+            name_style.patch(theme.indicator),
             name_style,
         );
         crate::text::put_line(

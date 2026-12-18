@@ -163,7 +163,7 @@ impl Timer {
         buf.set_style(area, theme.plain());
         let shown = self.shown_at(now);
         let digits = Style::default()
-            .fg(self.colour.unwrap_or(theme.focused))
+            .fg(self.colour.unwrap_or(theme.focused.colour()))
             .add_modifier(Modifier::BOLD);
         // The font's glyphs, a column apart.
         let big: Vec<String> = (0..ROWS)

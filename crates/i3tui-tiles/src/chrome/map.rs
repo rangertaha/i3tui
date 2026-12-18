@@ -510,21 +510,21 @@ impl Map {
             let back = if on {
                 theme.tabs
             } else if marked {
-                theme.unfocused
+                theme.column
             } else {
                 theme.bar
             };
             let line = Line::from(vec![
-                Span::styled(lead, Theme::coloured(theme.focused).bg(back)),
+                Span::styled(lead, Theme::coloured(theme.focused).patch(back)),
                 Span::styled(
                     format!("{}{branch}{}  ", "  ".repeat(row.depth), row.name),
-                    theme.plain().bg(back),
+                    theme.plain().patch(back),
                 ),
-                Span::styled(format!("{}{focused}", row.what), theme.dim().bg(back)),
+                Span::styled(format!("{}{focused}", row.what), theme.dim().patch(back)),
             ]);
             buf.set_style(
                 Rect::new(inner.x, y, inner.width, 1),
-                theme.plain().bg(back),
+                theme.plain().patch(back),
             );
             crate::text::put_line(buf, inner.x, y, &line, inner.width);
         }
@@ -678,7 +678,7 @@ impl<A: App> Overlay<A> for Map {
             panel.y,
             &Line::from(Span::styled(
                 rule,
-                Theme::coloured(theme.focused).bg(theme.bar),
+                Theme::coloured(theme.focused).patch(theme.bar),
             )),
             panel.width,
         );
@@ -705,18 +705,18 @@ impl<A: App> Overlay<A> for Map {
             for (key, does) in fit_hints(&hints, usize::from(panel.width)) {
                 spans.push(Span::styled(
                     key.to_owned(),
-                    Theme::coloured(theme.focused).bg(theme.bar),
+                    Theme::coloured(theme.focused).patch(theme.bar),
                 ));
                 spans.push(Span::styled(
                     format!(" {does}  "),
-                    theme.dim().bg(theme.bar),
+                    theme.dim().patch(theme.bar),
                 ));
             }
             // On the terminal's own background, as the bar is.
             let foot = panel.y + panel.height - 1;
             buf.set_style(
                 Rect::new(panel.x, foot, panel.width, 1),
-                theme.plain().bg(theme.bar),
+                theme.plain().patch(theme.bar),
             );
             crate::text::put_line(buf, panel.x, foot, &Line::from(spans), panel.width);
         }

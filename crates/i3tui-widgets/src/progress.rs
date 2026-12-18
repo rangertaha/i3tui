@@ -607,7 +607,7 @@ mod tests {
             first.contains("100% · 4 of 4") && !first.contains("left"),
             "{first}"
         );
-        assert_eq!(buf[(18, 0)].fg, theme.ok, "done: in the ok colour");
+        assert_eq!(buf[(18, 0)].fg, theme.ok.colour(), "done: in the ok colour");
     }
 
     /// A group's bars are lined up: a label wider than a third of the width

@@ -312,7 +312,7 @@ fn draw_preview(preview: &[String], title: &str, area: Rect, theme: &Theme, buf:
     for (row, line) in preview.iter().take(usize::from(inner.height)).enumerate() {
         // The row's own line, highlighted across.
         let (text, style) = match line.strip_prefix("▶ ") {
-            Some(text) => (text, theme.plain().bg(theme.tabs)),
+            Some(text) => (text, theme.plain().patch(theme.tabs)),
             None => (line.strip_prefix("  ").unwrap_or(line), theme.plain()),
         };
         let y = inner.y + crate::text::cells(row);

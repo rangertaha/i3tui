@@ -355,7 +355,7 @@ fn an_open_stats_pane_takes_a_theme_chosen_after_it() {
             .buffer()
             .content()
             .iter()
-            .filter(|cell| cell.fg == tron.focused || cell.fg == tron.ok)
+            .filter(|cell| cell.fg == tron.focused.colour() || cell.fg == tron.ok.colour())
             .count()
     };
     m.set_theme(tron);

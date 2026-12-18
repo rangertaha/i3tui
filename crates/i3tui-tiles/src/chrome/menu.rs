@@ -605,7 +605,7 @@ impl Menu {
 
     /// The menu's ground: the tab line's band, its text muted.
     fn band(theme: &Theme) -> Style {
-        Style::default().fg(theme.muted).bg(theme.tabs)
+        Style::from(theme.muted).patch(theme.tabs)
     }
 
     /// The items of the level `depth` levels down the open path.
@@ -797,13 +797,13 @@ impl Menu {
                 let chosen = theme.selected_row().add_modifier(Modifier::BOLD);
                 (chosen, chosen)
             } else if matches!(item.does, Does::Dimmed) {
-                let dim = band.fg(theme.muted).add_modifier(Modifier::DIM);
+                let dim = band.patch(theme.muted).add_modifier(Modifier::DIM);
                 (dim, dim)
             } else if matches!(item.does, Does::Here) {
-                let here = band.fg(theme.text).add_modifier(Modifier::BOLD);
+                let here = band.patch(theme.text).add_modifier(Modifier::BOLD);
                 (here, here)
             } else {
-                (band.fg(theme.text), band.fg(theme.focused))
+                (band.patch(theme.text), band.patch(theme.focused))
             };
             let more = if matches!(item.does, Does::Open(_)) {
                 "›"

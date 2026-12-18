@@ -28,7 +28,7 @@ use std::collections::VecDeque;
 use i3tui_tiles::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier};
+use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
 use crate::selection::{Selection, Viewport};
@@ -97,7 +97,7 @@ impl Level {
 
     /// Its colour in `theme`.
     #[must_use]
-    pub const fn colour(self, theme: &Theme) -> Color {
+    pub const fn colour(self, theme: &Theme) -> i3tui_tiles::Fg {
         match self {
             Self::Error => theme.danger,
             Self::Warn => theme.warning,
@@ -722,7 +722,7 @@ mod tests {
         LogView::new(&log, &theme).render(buf.area, &mut buf);
         let row: String = (0..30).map(|x| buf[(x, 0)].symbol()).collect();
         assert_eq!(row.trim_end(), "WARN  cache nearly full");
-        assert_eq!(buf[(0, 0)].fg, theme.warning);
+        assert_eq!(buf[(0, 0)].fg, theme.warning.colour());
         assert!(buf[(19, 0)].modifier.contains(Modifier::BOLD), "the match");
     }
 
@@ -751,7 +751,7 @@ mod tests {
         let Ok(x) = u16::try_from(row[..at].chars().count()) else {
             panic!("a narrow row");
         };
-        let marked = Theme::default().warning;
+        let marked = Theme::default().warning.colour();
         assert_eq!(
             buf[(x, 0)].fg,
             marked,

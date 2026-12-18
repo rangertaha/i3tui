@@ -791,7 +791,7 @@ impl Widget for TimelineView<'_> {
         }
         for label in &layout.labels {
             let style = if label.date {
-                Style::default().fg(theme.text)
+                Style::from(theme.text)
             } else {
                 muted
             };
@@ -822,9 +822,9 @@ fn draw_card(timeline: &Timeline, placed: &Placed, focused: bool, theme: &Theme,
     }
     let on = placed.card == timeline.card();
     let colour = match (on, focused) {
-        (true, true) => theme.focused,
-        (true, false) => theme.muted,
-        (false, _) => theme.unfocused,
+        (true, true) => theme.focused.colour(),
+        (true, false) => theme.muted.colour(),
+        (false, _) => theme.unfocused.colour(),
     };
     let shape = timeline.shape(card);
     let mut block = Block::bordered()
@@ -843,7 +843,7 @@ fn draw_card(timeline: &Timeline, placed: &Placed, focused: bool, theme: &Theme,
         return;
     }
     let room = usize::from(inner.width);
-    let text = Style::default().fg(theme.text);
+    let text = Style::from(theme.text);
     if shape == Shape::Line {
         let style = if on && timeline.row.is_some() {
             text.add_modifier(Modifier::REVERSED)
@@ -865,9 +865,7 @@ fn draw_card(timeline: &Timeline, placed: &Placed, focused: bool, theme: &Theme,
     };
     let mut y = inner.y;
     if shape == Shape::Table {
-        let heading = Style::default()
-            .fg(theme.heading)
-            .add_modifier(Modifier::BOLD);
+        let heading = Theme::coloured(theme.title).add_modifier(Modifier::BOLD);
         let headings: Vec<String> = source
             .columns
             .iter()
