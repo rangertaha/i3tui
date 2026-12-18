@@ -83,6 +83,31 @@ struct Held {
     status: Status,
     /// What changed since a view last took it.
     applied: Vec<Applied>,
+    /// More changed than [`Held::MOST_APPLIED`] since then: `applied` is
+    /// one [`Applied::Reset`], all the rows new.
+    overflowed: bool,
+}
+
+impl Held {
+    /// The most changes kept for a view that has not looked (a pane on
+    /// another tab): past it they are one [`Applied::Reset`].
+    const MOST_APPLIED: usize = 1024;
+
+    /// Keeps what `applied` did for the view, none of what did nothing.
+    fn note(&mut self, applied: impl IntoIterator<Item = Applied>) {
+        if self.overflowed {
+            return;
+        }
+        self.applied.extend(
+            applied
+                .into_iter()
+                .filter(|applied| *applied != Applied::Nothing),
+        );
+        if self.applied.len() > Self::MOST_APPLIED {
+            self.applied = vec![Applied::Reset];
+            self.overflowed = true;
+        }
+    }
 }
 
 /// A source read in the background, its rows kept.
@@ -133,7 +158,9 @@ impl Feed {
     /// What changed since this was last asked, oldest first.
     #[must_use]
     pub fn take_applied(&self) -> Vec<Applied> {
-        std::mem::take(&mut lock(&self.held).applied)
+        let mut held = lock(&self.held);
+        held.overflowed = false;
+        std::mem::take(&mut held.applied)
     }
 }
 
@@ -171,7 +198,7 @@ async fn run(source: Arc<dyn Source>, held: Arc<Mutex<Held>>, pace: Arc<Pace>, e
             match read {
                 Ok(records) => {
                     let applied = held.rows.merge(records);
-                    held.applied.extend(applied);
+                    held.note(applied);
                     held.status = Status::Live;
                 }
                 Err(Failure(said)) => held.status = Status::Failed(said),
@@ -212,7 +239,7 @@ async fn follow(changes: &mut dyn Changes, held: &Mutex<Held>, pace: &Pace) -> b
                 Some(Ok(change)) => {
                     let mut held = lock(held);
                     let applied = held.rows.apply(change);
-                    held.applied.push(applied);
+                    held.note([applied]);
                     held.status = Status::Live;
                 }
                 Some(Err(Failure(said))) => lock(held).status = Status::Failed(said),
@@ -510,5 +537,18 @@ mod tests {
         let _ = sender.send(Ok(Change::Upsert(row("b", "B"))));
         until(&feed, |feed| feed.rows().len() == 2);
         assert_eq!(feed.status(), Status::Live);
+    }
+
+    #[test]
+    fn past_the_most_kept_what_was_applied_is_one_reset_until_taken() {
+        let mut held = Held::default();
+        held.note((0..=Held::MOST_APPLIED).map(Applied::Inserted));
+        assert_eq!(held.applied, [Applied::Reset]);
+        held.note([Applied::Deleted(0)]);
+        assert_eq!(held.applied, [Applied::Reset], "all new already");
+        held.overflowed = false;
+        held.applied.clear();
+        held.note([Applied::Nothing, Applied::Updated(2)]);
+        assert_eq!(held.applied, [Applied::Updated(2)]);
     }
 }
