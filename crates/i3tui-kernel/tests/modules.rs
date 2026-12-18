@@ -177,6 +177,57 @@ fn wrap_root_wraps_every_view_s_root() {
     assert!(t.mounted("root/bar"));
 }
 
+fn mark_a(_cx: &mut Cx, _: &()) -> Element {
+    Text::new("a").into()
+}
+
+fn mark_bb(_cx: &mut Cx, _: &()) -> Element {
+    Text::new("bb").into()
+}
+
+/// The root with `a` drawn over its first cell.
+fn with_a(root: Element) -> Element {
+    Stack::new().child(root).child(component(mark_a, ())).into()
+}
+
+/// The root with `bb` drawn over its first two cells.
+fn with_bb(root: Element) -> Element {
+    Stack::new()
+        .child(root)
+        .child(component(mark_bb, ()))
+        .into()
+}
+
+struct Wraps(&'static str, fn(Element) -> Element);
+
+impl Module for Wraps {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+
+    fn register(&self, reg: &mut Registry) {
+        reg.wrap_root(self.1);
+    }
+}
+
+#[test]
+fn a_later_module_s_wrap_goes_around_an_earlier_one_s() {
+    let mut kernel = Kernel::new();
+    assert_eq!(kernel.module(Wraps("first", with_a)), Ok(()));
+    assert_eq!(kernel.module(Wraps("second", with_bb)), Ok(()));
+    let view = kernel.add_view(
+        component(app, "x"),
+        Viewport {
+            width: 6,
+            height: 1,
+        },
+    );
+    let mut buf = Buffer::empty(Rect::new(0, 0, 6, 1));
+    kernel.frame(view, &mut buf);
+    // The outermost wrap draws last, so its `bb` covers the `a`.
+    assert_eq!(screen(&buf), "bb..x");
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct Accent(&'static str);
 
