@@ -578,7 +578,8 @@ fn keys_table(name: &str) -> Option<String> {
     for mode in &keymaps.modes {
         // A thing done once, every key that does it on its row.
         let mut rows: Vec<(String, Vec<String>)> = Vec::new();
-        for bind in &mode.binds {
+        // Only what help lists: a key handed on to a field is not one.
+        for bind in mode.binds.iter().filter(|bind| !bind.unlisted) {
             let keys = bind
                 .keys
                 .iter()

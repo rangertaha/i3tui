@@ -425,8 +425,11 @@ fn turn_until_ended<T: Application>(
             let drawn = Instant::now();
             let keyed = waiting.take();
             draw(terminal, app)?;
-            if let Some(text) = app.take_clipboard() {
-                copy(&text);
+            if let Some(text) = app.take_clipboard()
+                && let Err(why) = copy(&text)
+            {
+                app.manager().say(why);
+                dirty = true;
             }
             // The browser opened apart: the loop does not wait on it, and
             // a failure to open is the opener's to say.
@@ -543,15 +546,42 @@ pub fn browsable(url: &str) -> Result<(), String> {
     if fine { Ok(()) } else { refused() }
 }
 
-/// Puts `text` on the system clipboard by OSC 52: the terminal's own, so
-/// over SSH too.
-fn copy(text: &str) {
+/// The most base64 bytes sent in one OSC 52: many terminals drop or cut
+/// a longer one.
+const CLIPBOARD_MOST: usize = 100_000;
+
+/// What puts `text` on the system clipboard: OSC 52, the terminal's own,
+/// so over SSH too. Under tmux (`tmux`) it goes in tmux's passthrough,
+/// which hands it to the terminal outside.
+///
+/// # Errors
+///
+/// Text whose base64 is over 100 000 bytes is not sent: why, to show.
+pub fn clipboard_sequence(text: &str, tmux: bool) -> Result<String, String> {
     use base64::Engine as _;
     let encoded = base64::engine::general_purpose::STANDARD.encode(text);
-    let _ = execute!(
-        io::stdout(),
-        ratatui::crossterm::style::Print(format!("\u{1b}]52;c;{encoded}\u{7}"))
-    );
+    if encoded.len() > CLIPBOARD_MOST {
+        return Err("Too large to copy".to_owned());
+    }
+    let osc = format!("\u{1b}]52;c;{encoded}\u{7}");
+    Ok(if tmux {
+        // tmux's passthrough: every ESC inside doubled, ended by ST.
+        format!(
+            "\u{1b}Ptmux;{}\u{1b}\\",
+            osc.replace('\u{1b}', "\u{1b}\u{1b}")
+        )
+    } else {
+        osc
+    })
+}
+
+/// Puts `text` on the system clipboard ([`clipboard_sequence`]); why not
+/// when it is too large.
+fn copy(text: &str) -> Result<(), String> {
+    let tmux = std::env::var_os("TMUX").is_some_and(|tmux| !tmux.is_empty());
+    let sequence = clipboard_sequence(text, tmux)?;
+    let _ = execute!(io::stdout(), ratatui::crossterm::style::Print(sequence));
+    Ok(())
 }
 
 /// Adds a frame's costs to the metrics, while they record: the draw and

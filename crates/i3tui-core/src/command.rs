@@ -485,7 +485,8 @@ pub enum Command {
     Explore,
     /// `a; b`: commands run one after another, as i3 chains them
     /// (`layout tabbed; mode "default"`). A `;` inside double quotes is
-    /// the command's own.
+    /// the command's own. In a quoted name or text, `\"` is a quote and
+    /// `\\` a backslash (`rename workspace to "say \"hi\""`).
     Chain(Vec<Command>),
 }
 
@@ -592,10 +593,33 @@ pub(crate) fn span<'a>(src: &'a str, part: &[&str]) -> std::borrow::Cow<'a, str>
 
 /// The text words `part` of `src` give as one argument (a name, a
 /// timer's text): as written ([`span`]), trimmed, one pair of quotes
-/// around the whole of it taken off. The one reader of a text argument,
-/// the command line's and the config's alike.
+/// around the whole of it taken off, and inside them `\"` read as `"`
+/// and `\\` as `\` (i3's escapes; any other `\` is kept). The one
+/// reader of a text argument, the command line's and the config's alike.
 pub(crate) fn text_of(src: &str, part: &[&str]) -> String {
-    unquoted(span(src, part).trim()).to_owned()
+    let text = span(src, part);
+    let text = text.trim();
+    let inner = unquoted(text);
+    if inner.len() == text.len() {
+        return text.to_owned();
+    }
+    let (mut out, mut chars) = (String::with_capacity(inner.len()), inner.chars().peekable());
+    while let Some(c) = chars.next() {
+        if c == '\\'
+            && let Some(&next @ ('"' | '\\')) = chars.peek()
+        {
+            out.push(next);
+            chars.next();
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// `text` in quotes, its `\` and `"` escaped, as [`text_of`] reads it back.
+fn quoted_text(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', r"\\").replace('"', r#"\""#))
 }
 
 /// `text` without the one pair of quotes around the whole of it, when it
@@ -623,40 +647,31 @@ pub fn unquoted(text: &str) -> &str {
 
 /// `text` written as a text argument [`text_of`] reads back as itself:
 /// bare when it reads so, else in quotes (a `;` a chain cuts at, a
-/// space or a quote at an end, nothing at all), as [`unquoted`] takes
-/// them off. The one writer of what `text_of` reads. A text with a quote
-/// of its own that would need quotes is none `text_of` gives (its quotes
-/// are kept whole, a `;` cut by the chain before): written bare.
+/// space or a quote at an end, nothing at all), its `\` and `"` escaped
+/// inside them. The one writer of what `text_of` reads.
 pub(crate) fn text_arg(text: &str) -> std::borrow::Cow<'_, str> {
     text_arg_unless(text, |_| false)
 }
 
 /// A mode's name as a command's argument: as [`text_arg`], quoted too
-/// where it holds a space, as i3 writes it. Not where it ends in a lone
-/// `\`: that would escape the closing quote and read the rest of a chain
-/// into the name, and the name is the rest of the line bare anyway.
+/// where it holds a space, as i3 writes it.
 fn mode_arg(name: &str) -> std::borrow::Cow<'_, str> {
-    let escapes_end = name.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1;
-    text_arg_unless(name, |name| {
-        name.contains(char::is_whitespace) && !escapes_end
-    })
+    text_arg_unless(name, |name| name.contains(char::is_whitespace))
 }
 
 /// As [`text_arg`], quoted too where `also` says the bare text would read
 /// otherwise (the timer's: a span, `cancel`).
 fn text_arg_unless(text: &str, also: impl Fn(&str) -> bool) -> std::borrow::Cow<'_, str> {
-    // A `;` the chain cuts at needs quotes, an escaped one (`\;`) none:
-    // quoted, `\;\` would end in `\"` and read the rest of a chain in.
+    // A `;` the chain cuts at needs quotes, an escaped one (`\;`) none.
     let bare = !text.is_empty()
         && chained(text) == [text]
         && text.trim() == text
         && unquoted(text) == text
         && !also(text);
-    let quoted = format!("\"{text}\"");
-    if bare || unquoted(&quoted) != text {
+    if bare {
         std::borrow::Cow::Borrowed(text)
     } else {
-        std::borrow::Cow::Owned(quoted)
+        std::borrow::Cow::Owned(quoted_text(text))
     }
 }
 
@@ -1196,8 +1211,8 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
                 }
                 _ => (None, rest),
             };
-            let line = as_written(line);
-            let line = unquoted(line.trim()).trim();
+            let line = text_of(src, line);
+            let line = line.trim();
             Command::Timer(TimerArg::Start {
                 span,
                 exec: (!line.is_empty()).then(|| line.to_owned()),

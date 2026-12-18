@@ -223,7 +223,8 @@ pub(crate) struct Help {
 }
 
 impl Help {
-    /// Help for binding mode `mode`, on This pane (Tree with no pane).
+    /// Help for binding mode `mode`, on This pane (Tree with no pane, or
+    /// one with no keys of its own).
     pub(crate) fn new(mode: &str, has_pane: bool) -> Self {
         Self {
             mode: mode.to_owned(),

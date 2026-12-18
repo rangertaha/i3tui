@@ -56,7 +56,7 @@ pub trait Application {
 | `tick` | each time the loop wakes | does its work as time passes (a save due, settings changed on disk); true when the screen changed |
 | `minute` | when the clock's minute changes, with `HH:MM` | by default puts it on the bar |
 | `notice` | each draw | text to show over the bar's last line, if any |
-| `take_clipboard` | after each draw | text it copied, which the runner sends by OSC 52 |
+| `take_clipboard` | after each draw | text it copied, which the runner sends by OSC 52 (through tmux when `$TMUX` is set; over 100 000 base64 bytes it says "Too large to copy" instead) |
 | `take_browse` | after each draw | a URL to open in the system's browser |
 | `browse_refused` | when the URL it gave is not opened | shows why, by default on the command line |
 | `save` | once, however the run ended | writes what it keeps |

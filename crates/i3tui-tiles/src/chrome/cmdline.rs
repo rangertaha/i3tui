@@ -6,11 +6,13 @@
 //! narrow as nvim's: the picker's entries by name, those beginning with
 //! what is typed first, and what the focused pane completes the line to.
 //! With nothing typed they are ordered by what usually follows the last
-//! command, the likeliest first, each with its probability. Text that is
+//! command, the likeliest first, each with its probability; Enter runs
+//! one only once moved onto, else it closes the line. Text that is
 //! a whole command (`workspace 3`) is offered first, whether or not the
 //! menu lists it. Tab and Shift+Tab, and Down and Up once something is
 //! typed, put the next completion (the one before) in the line; on an
-//! empty line Up and Down step through the lines run before.
+//! empty line Up and Down step through the lines run before, until Tab
+//! completes the line recalled.
 //!
 //! A pane with an input box of its own (an iterm) has it on its last
 //! row instead ([`CmdLine::in_pane`]): the same line, drawn where the
@@ -42,6 +44,9 @@ pub(crate) struct CmdLine {
     wild: Option<(Vec<String>, usize)>,
     /// Up and Down through the history.
     recall: i3tui_core::line::Recall,
+    /// Whether a row was moved onto since the line last changed: on an
+    /// empty line Enter runs a row only then.
+    moved: bool,
     /// The pane whose last row it is on, when a pane asked for it there
     /// ([`crate::Outcome::CommandLine`]); else the status line.
     pane: Option<crate::tree::PaneId>,
@@ -343,6 +348,9 @@ impl<A: App> Overlay<A> for CmdLine {
         // vim's command-line keys.
         match (chord.key, chord.ctrl, chord.shift) {
             (Key::Tab, _, shift) => {
+                // The line recalled is now one to complete: Up and Down
+                // step the completions from here.
+                self.recall.reset();
                 self.wild(shift, &matches);
                 return Flow::Stay;
             }
@@ -356,6 +364,7 @@ impl<A: App> Overlay<A> for CmdLine {
                 // The line recalled is what Enter runs, not a row moved to
                 // before it.
                 self.on = 0;
+                self.moved = false;
                 self.wild = None;
                 return Flow::Stay;
             }
@@ -369,6 +378,11 @@ impl<A: App> Overlay<A> for CmdLine {
         if chord.key == Key::Enter {
             let typed = self.text.text().trim().to_owned();
             let typed = typed.as_str();
+            // Nothing typed and no row moved onto: the likeliest rows are
+            // a guess, never run on a bare Enter (it may be `kill`).
+            if typed.is_empty() && !self.moved && self.wild.is_none() {
+                return Flow::Close;
+            }
             // Read as every way of running a line reads it (the pane's,
             // the host's, i3tui's: `Manager::resolve`); a line none takes,
             // or one whose rows the person moved down, is the row picked.
@@ -407,9 +421,11 @@ impl<A: App> Overlay<A> for CmdLine {
             typing_nav(chord).and_then(|nav| nav.moved(self.on, matches.len(), Self::ROWS))
         {
             self.on = on;
+            self.moved = true;
             self.wild = None;
         } else if self.text.key(chord) {
             self.on = 0;
+            self.moved = false;
             self.wild = None;
             self.recall.reset();
         }
