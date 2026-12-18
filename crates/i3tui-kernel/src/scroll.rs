@@ -167,6 +167,16 @@ impl Scroller {
         }
     }
 
+    /// Whether row `row` meets the viewport along the way it scrolls.
+    fn row_in_view(&self, row: u64) -> bool {
+        if row >= self.heights.len() {
+            return false;
+        }
+        let start = self.heights.offset_of(row);
+        let end = start + u64::from(self.heights.get(row).max(1));
+        start < self.offset + u64::from(self.view) && end > self.offset
+    }
+
     fn max_offset(&self) -> u64 {
         self.heights.total().saturating_sub(u64::from(self.view))
     }
@@ -661,6 +671,21 @@ impl Tree {
     /// into it.
     pub(crate) fn scroll_want(&self, id: NodeId) -> Option<(u64, u64)> {
         self.get(id)?.scroll.as_ref().map(|scroller| scroller.want)
+    }
+
+    /// Whether the rows on `trail`, a node and what's above it nearest
+    /// first, are each in their scroller's viewport, by where the
+    /// scrollers are now. A row with no height counts by where it starts.
+    pub(crate) fn trail_in_view(&self, trail: &[NodeId]) -> bool {
+        trail.windows(2).all(|pair| {
+            let (Some(child), Some(parent)) = (self.get(pair[0]), self.get(pair[1])) else {
+                return false;
+            };
+            match &parent.scroll {
+                Some(scroller) if child.parent == Some(pair[1]) => scroller.row_in_view(child.row),
+                _ => true,
+            }
+        })
     }
 
     /// Puts scrolling container `id` back where it wanted to be, `to`,

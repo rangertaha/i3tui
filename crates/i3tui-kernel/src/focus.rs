@@ -87,6 +87,9 @@ pub(crate) struct ViewFocus {
     /// A container that lost focus by hiding. It gets focus back when it
     /// can take it again, unless the user moved focus since.
     pub(crate) lost: Option<NodeId>,
+    /// Whether `lost` was in view when it lost focus. Given back, it's
+    /// scrolled to only then: out of view it was scrolled away on purpose.
+    pub(crate) lost_in_view: bool,
     /// Where focus was when `lost` got it back. If it loses it the same
     /// way again, focus goes back there, so a hide and show and back,
     /// a width crossed and crossed back say, leaves focus where it was.
@@ -782,16 +785,17 @@ impl Kernel {
                     && top.is_none_or(|modal| self.tree.within_through(root, lost, modal))
                 {
                     let from = self.views[view].focus.node;
-                    // Back where it was, the scrolls as they were: it may
-                    // have been scrolled out of view on purpose.
-                    self.move_focus(view, Some(lost), false, None, false);
-                    self.views[view].focus.lost = None;
-                    self.views[view].focus.gave = from;
                     // The scrolls that showed where focus was handed go
                     // back, and go the other way again if focus goes back
                     // there.
                     let scrolled = std::mem::take(&mut self.views[view].focus.scrolled);
-                    self.views[view].focus.scrolled = self.scroll_back(scrolled);
+                    let scrolled = self.scroll_back(scrolled);
+                    // Back where it was, scrolled to if it was in view.
+                    let reveal = self.views[view].focus.lost_in_view;
+                    self.move_focus(view, Some(lost), false, None, reveal);
+                    self.views[view].focus.lost = None;
+                    self.views[view].focus.gave = from;
+                    self.views[view].focus.scrolled = scrolled;
                 }
             }
             let focus = &self.views[view].focus;
@@ -827,6 +831,7 @@ impl Kernel {
                 .into_iter()
                 .filter_map(|id| Some((id, self.tree.scroll_want(id)?)))
                 .collect::<Vec<_>>();
+            let in_view = self.tree.trail_in_view(&focus.trail);
             let undone = std::mem::take(&mut self.views[view].focus.scrolled);
             self.move_focus(view, to, false, None, !returning);
             let scrolled = if returning {
@@ -842,6 +847,7 @@ impl Kernel {
             };
             if self.tree.get(node).is_some() {
                 self.views[view].focus.lost = Some(node);
+                self.views[view].focus.lost_in_view = in_view;
                 self.views[view].focus.scrolled = scrolled;
             }
         }

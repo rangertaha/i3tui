@@ -1098,3 +1098,90 @@ fn tab_in_a_modal_with_nothing_to_focus_shows_it() {
     t.press(KeyCode::Tab);
     assert!(t.screen().contains("modal"), "{}", t.screen());
 }
+
+thread_local! {
+    static X_HIDDEN: Cell<Option<State<bool>>> = const { Cell::new(None) };
+}
+
+/// The first child on the top line, the second under it.
+struct TopLine;
+
+impl Layout for TopLine {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(area.x, area.y, area.width, 1));
+        out.push(Rect::new(
+            area.x,
+            area.y + 1,
+            area.width,
+            area.height.saturating_sub(1),
+        ));
+    }
+}
+
+/// `other` on top, under it a scroll of twenty lines with `x` on the
+/// third, hidden while the state says.
+fn x_in_a_scroll(cx: &mut Cx, _: &()) -> Element {
+    let hidden = cx.use_state(|| false);
+    X_HIDDEN.with(|h| h.set(Some(hidden)));
+    let mut lines = Stack::new();
+    for i in 0..20u64 {
+        lines = lines.child(if i == 2 {
+            item("x").hidden(hidden.get())
+        } else {
+            Element::from(Text::new(format!("line {i}"))).key(i)
+        });
+    }
+    let scroll = Element::from(lines).scroll(i3tui_kernel::Scroll::Vertical);
+    Element::from(Stack::new().child(item("other")).child(scroll)).layout(TopLine)
+}
+
+fn hide_x(hidden: bool) {
+    X_HIDDEN
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("the component rendered"))
+        .set(hidden);
+}
+
+const X: &str = "root/x_in_a_scroll/Stack/Stack/Text#x";
+
+#[test]
+fn focus_given_back_to_what_was_in_view_when_it_hid_is_scrolled_to() {
+    let mut t = TestApp::new(component(x_in_a_scroll, ())).size(10, 4);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), X);
+    hide_x(true);
+    t.frame();
+    assert_ne!(focused(&t), X);
+    // Scrolled away while it's hidden.
+    for _ in 0..10 {
+        t.scroll(1, 2, true);
+    }
+    hide_x(false);
+    t.frame();
+    assert_eq!(focused(&t), X);
+    assert!(t.screen().lines().any(|line| line == "x"), "{}", t.screen());
+}
+
+#[test]
+fn focus_given_back_to_what_was_out_of_view_when_it_hid_isnt_scrolled_to() {
+    let mut t = TestApp::new(component(x_in_a_scroll, ())).size(10, 4);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), X);
+    // Scrolled away from it on purpose, then it hides and shows.
+    for _ in 0..10 {
+        t.scroll(1, 2, true);
+    }
+    let away = t.screen();
+    hide_x(true);
+    t.frame();
+    hide_x(false);
+    t.frame();
+    assert_eq!(focused(&t), X);
+    assert_eq!(t.screen(), away);
+}
