@@ -214,11 +214,13 @@ impl<A: App> Chooser<A> {
         let fits = usize::from(shown.min(inner.height)).max(1);
         let first = self.on.saturating_sub(fits - 1);
         let view: Vec<Row> = rows.into_iter().skip(first).take(fits).collect();
-        list::draw(&view, Some(self.on - first), inner, theme, buf);
-        self.listed = Some(Listed::new(area, inner, first, view.len(), Order::Down));
+        // Nothing matches: said once, dim, not a row to pick.
         if count == 0 && !self.offers_add() {
             list::line(" nothing matches", inner, theme.dim(), buf);
+        } else {
+            list::draw(&view, Some(self.on - first), inner, theme, buf);
         }
+        self.listed = Some(Listed::new(area, inner, first, view.len(), Order::Down));
         // What is typed, in the cell itself.
         crate::text::clear(buf, cell);
         buf.set_style(cell, theme.plain());

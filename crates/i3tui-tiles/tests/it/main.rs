@@ -17,6 +17,7 @@
 )]
 
 mod channels;
+mod chooser_empty;
 mod chrome;
 mod command_mode;
 mod esc_in_pane;
