@@ -602,7 +602,7 @@ pub struct Config {
     pub focus_wrapping: bool,
     /// i3's `workspace_auto_back_and_forth`: `workspace N` naming the one
     /// showing goes back to the one shown before (`yes`), or stays (`no`,
-    /// the default).
+    /// the default); `move container to workspace N` sends there too.
     pub workspace_auto_back_and_forth: bool,
     /// The fewest cells across a pane's inside is given (`min_width 20`;
     /// 1 by default): a resize or a new pane that would give less is
@@ -1048,7 +1048,7 @@ const SETTINGS: [(&str, &[&str], &str); 27] = [
     (
         "workspace_auto_back_and_forth",
         &["yes", "no"],
-        "`workspace N` naming the one showing stays (no) or goes back to the one before (yes)",
+        "`workspace N`, and a move there, naming the one showing stays (no) or goes to the one before (yes)",
     ),
     (
         "focus_border",

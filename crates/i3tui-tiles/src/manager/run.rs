@@ -195,7 +195,8 @@ impl<A: App> Manager<A> {
                 self.as_group(|manager| manager.tree.move_direction(*dir))
             }
             Command::MoveToWorkspace(n) => {
-                self.as_group(|manager| manager.tree.move_to_workspace(*n))
+                let n = self.auto_back_and_forth(*n);
+                self.as_group(|manager| manager.tree.move_to_workspace(n))
             }
             Command::Lock if self.on_items() => {
                 let locked = self
@@ -906,6 +907,19 @@ impl<A: App> Manager<A> {
             self.open(None);
         }
         None
+    }
+
+    /// Workspace `n` as i3's `workspace_auto_back_and_forth` reads it for
+    /// a move: the one shown before when `n` is the one showing.
+    fn auto_back_and_forth(&self, n: u16) -> u16 {
+        match self.tree.previous() {
+            Some(before)
+                if n == self.tree.current() && self.config.workspace_auto_back_and_forth =>
+            {
+                before
+            }
+            _ => n,
+        }
     }
 
     /// Goes to the workspace `arg` names, made if need be.

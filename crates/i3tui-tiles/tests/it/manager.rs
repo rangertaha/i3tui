@@ -1452,3 +1452,15 @@ fn workspace_auto_back_and_forth_is_a_setting() {
             .any(|s| s.name == "workspace_auto_back_and_forth" && s.value == "no")
     );
 }
+
+#[test]
+fn with_auto_back_and_forth_a_move_to_the_workspace_showing_goes_to_the_one_before() {
+    let mut m = manager_with("workspace_auto_back_and_forth yes\n");
+    press(&mut m, "$mod+Return $mod+2 $mod+Return $mod+Return");
+    assert!(m.command("move container to workspace 2").is_ok());
+    assert_eq!(m.tree().current(), 2, "the focus stays");
+    assert_eq!(crate::shape::shape(m.tree(), 1), "h[1 4]", "sent to 1");
+    assert!(m.command("set workspace_auto_back_and_forth no").is_ok());
+    assert!(m.command("move container to workspace 2").is_ok());
+    assert_eq!(m.message(), Some("Already on workspace 2"));
+}
