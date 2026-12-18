@@ -2373,8 +2373,16 @@ impl Config {
                 self.numbers = *on == "on";
                 Ok(Block::Top)
             }
-            (Block::Top, ["focus_wrapping", on @ ("yes" | "no" | "on" | "off")]) => {
-                self.focus_wrapping = matches!(*on, "yes" | "on");
+            // i3's `workspace` wraps inside the workspace and `force` past
+            // a container's edge too: with one screen, both wrap.
+            (
+                Block::Top,
+                [
+                    "focus_wrapping",
+                    on @ ("yes" | "no" | "on" | "off" | "workspace" | "force"),
+                ],
+            ) => {
+                self.focus_wrapping = matches!(*on, "yes" | "on" | "workspace" | "force");
                 Ok(Block::Top)
             }
             (

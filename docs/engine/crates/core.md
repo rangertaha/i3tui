@@ -608,6 +608,7 @@ The lines a config reads:
 | `os nix\|win\|mac {` … `}` | lines for one system, read after the rest |
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
+| `focus_wrapping workspace`, `focus_wrapping force` | i3's: both wrap, a terminal has one screen |
 
 Every line above that reads and does nothing is listed in `ignored`, its line's number and why, so none is
 dropped unsaid. It holds the last text read's, its system's `os` blocks'
