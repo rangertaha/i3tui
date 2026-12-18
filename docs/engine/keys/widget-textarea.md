@@ -27,8 +27,8 @@ In NORMAL:
 | `Shift+d` | delete to the line's end |
 | `d d` | delete the line |
 | `y y` | yank the line |
-| `p` | put the yanked lines below |
-| `Shift+p` | put the yanked lines above |
+| `p` | put what was yanked after |
+| `Shift+p` | put what was yanked before |
 | `u` | undo the last edit |
 
 In INSERT:

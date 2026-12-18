@@ -200,11 +200,16 @@ impl Progress {
         parts
     }
 
-    /// How it fits in `width` cells, its label at least `label_width`
-    /// wide (to line bars up): the label, the bar's width, the text after.
+    /// How it fits in `width` cells, its label `label_width` wide (to line
+    /// bars up; 0 for its own width): the label, the bar's width, the text
+    /// after.
     fn layout(&self, width: usize, label_width: usize) -> Layout {
         let mut parts = self.parts();
-        let label = UnicodeWidthStr::width(self.label.as_str()).max(label_width);
+        let label = if label_width > 0 {
+            label_width
+        } else {
+            UnicodeWidthStr::width(self.label.as_str())
+        };
         let tail = |parts: &[String]| -> usize {
             if parts.is_empty() {
                 0
@@ -332,7 +337,7 @@ impl<'a> ProgressBar<'a> {
         }
     }
 
-    /// Its label padded to at least `cells` cells: bars one under another
+    /// Its label padded or cut to `cells` cells: bars one under another
     /// line up.
     #[must_use]
     pub const fn label_width(mut self, cells: usize) -> Self {
@@ -641,5 +646,37 @@ mod tests {
             "{first}"
         );
         assert_eq!(buf[(18, 0)].fg, theme.ok, "done: in the ok colour");
+    }
+
+    /// A group's bars are lined up: a label wider than a third of the width
+    /// pushes its own bar along instead of being cut to the others' column.
+    #[test]
+    fn hunt_progress_group_lines_its_bars_up_with_a_long_label() {
+        let now = Instant::now();
+        let bars = [
+            Progress::new("a", Some(10), now),
+            Progress::new("a much longer label here", Some(10), now),
+        ];
+        let theme = Theme::default();
+        let area = Rect::new(0, 0, 40, 2);
+        let mut buf = Buffer::empty(area);
+        ProgressGroup::new(&bars, &theme, now).render(area, &mut buf);
+        let row_text = |y: u16| (0..40).map(|x| buf[(x, y)].symbol()).collect::<String>();
+        let starts: Vec<usize> = (0..2)
+            .map(|y| {
+                let row = row_text(y);
+                let Some(at) = row.chars().position(|c| c == '░' || c == '█') else {
+                    panic!("{row:?}: no bar");
+                };
+                at
+            })
+            .collect();
+        assert_eq!(
+            starts[0],
+            starts[1],
+            "{:?} / {:?}",
+            row_text(0),
+            row_text(1)
+        );
     }
 }

@@ -25,7 +25,7 @@ const WIDEST: usize = 32;
 
 /// `text` cut to `width` cells, padded to it: from the right for numbers.
 fn fit(text: &str, width: usize, right: bool) -> String {
-    let cut = model::cut(text, width);
+    let cut = i3tui_tiles::text::fit(text, width);
     let pad = width.saturating_sub(cut.width());
     if right {
         format!("{}{cut}", " ".repeat(pad))

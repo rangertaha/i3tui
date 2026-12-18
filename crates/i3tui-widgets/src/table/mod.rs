@@ -557,7 +557,8 @@ impl Table {
     }
 
     /// Moves the cursor down `by` rows (up, negative): from the headings
-    /// onto the first row; up from the first onto the headings.
+    /// onto the first row; one up from the first onto the headings, more
+    /// held at the first.
     fn move_rows(&mut self, by: isize) {
         let len = self.model.len();
         if len == 0 {
@@ -569,7 +570,13 @@ impl Table {
             None => None,
             Some(row) => {
                 let to = isize::try_from(row).unwrap_or(0) + by;
-                (to >= 0).then(|| usize::try_from(to).unwrap_or(0).min(len - 1))
+                if to >= 0 {
+                    Some(usize::try_from(to).unwrap_or(0).min(len - 1))
+                } else if by == -1 {
+                    None
+                } else {
+                    Some(0)
+                }
             }
         };
     }

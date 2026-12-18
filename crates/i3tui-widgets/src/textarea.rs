@@ -2,7 +2,7 @@
 //! gutter of line numbers, a search.
 //!
 //! [`TextArea`] is the model: its lines, the cursor (a line and a
-//! character in it), a register of lines yanked or deleted, an undo
+//! character in it), a register of what was yanked or deleted, an undo
 //! history, and the search. Its edits are calls, as vim names them
 //! ([`TextArea::motion`], [`TextArea::insert`], [`TextArea::delete_line`]
 //! …), so it is tested without keys. [`TextAreaView`] draws it, long
@@ -90,6 +90,9 @@ pub struct TextArea {
     /// character.
     inserting: bool,
     register: Vec<String>,
+    /// Whether the register holds whole lines (`dd`, `yy`), else text
+    /// from inside one (`x`, `D`).
+    linewise: bool,
     undo: Vec<(Vec<Vec<char>>, usize, usize)>,
     search: Option<String>,
 }
@@ -107,6 +110,7 @@ impl TextArea {
             col: 0,
             inserting: false,
             register: Vec::new(),
+            linewise: false,
             undo: Vec::new(),
             search: None,
         }
@@ -207,7 +211,7 @@ impl TextArea {
                     .position(|c| !c.is_whitespace())
                     .unwrap_or(0);
             }
-            Motion::LineEnd => self.col = self.line().len().saturating_sub(1),
+            Motion::LineEnd => self.col = self.last_col(),
             Motion::Top => self.row = 0,
             Motion::Bottom => self.row = self.lines.len() - 1,
             Motion::WordNext => self.word_next(),
@@ -387,6 +391,7 @@ impl TextArea {
         let end = (self.col + times.max(1)).min(self.line().len());
         let gone: String = self.lines[self.row].drain(self.col..end).collect();
         self.register = vec![gone];
+        self.linewise = false;
         self.clamp();
     }
 
@@ -395,6 +400,7 @@ impl TextArea {
         self.keep();
         let gone: String = self.lines[self.row].drain(self.col..).collect();
         self.register = vec![gone];
+        self.linewise = false;
         self.clamp();
     }
 
@@ -407,6 +413,7 @@ impl TextArea {
             .drain(self.row..end)
             .map(|line| line.into_iter().collect())
             .collect();
+        self.linewise = true;
         if self.lines.is_empty() {
             self.lines.push(Vec::new());
         }
@@ -421,11 +428,30 @@ impl TextArea {
             .iter()
             .map(|line| line.iter().collect())
             .collect();
+        self.linewise = true;
     }
 
-    /// `p` / `P`: the register's lines put below (or above) the cursor's.
+    /// `p` / `P`: the register's lines put below (or above) the cursor's;
+    /// text from inside a line put after (or before) the cursor.
     pub fn put(&mut self, below: bool) {
         if self.register.is_empty() {
+            return;
+        }
+        if !self.linewise {
+            let chars: Vec<char> = self.register.concat().chars().collect();
+            if chars.is_empty() {
+                return;
+            }
+            self.keep();
+            let at = if below && !self.line().is_empty() {
+                (self.col + 1).min(self.line().len())
+            } else {
+                self.col
+            };
+            let count = chars.len();
+            self.lines[self.row].splice(at..at, chars);
+            // On the last character put, as vim leaves it.
+            self.col = at + count - 1;
             return;
         }
         self.keep();
@@ -580,18 +606,24 @@ impl<'a> TextAreaView<'a> {
         if width == 0 || area.height == 0 {
             return None;
         }
+        let (cursor_row, cursor_col) = text.cursor();
         // Every screen row: its line, and its first character.
         let rows: Vec<(usize, usize)> = text
             .lines
             .iter()
             .enumerate()
             .flat_map(|(row, line)| {
-                rows_of(line, width)
-                    .into_iter()
-                    .map(move |start| (row, start))
+                let mut starts = rows_of(line, width);
+                // Typing after a line whose last row is full: the cursor
+                // goes where the next character will, the next row.
+                let last = starts.last().copied().unwrap_or(0);
+                let used: usize = line[last..].iter().map(|c| c.width().unwrap_or(0)).sum();
+                if row == cursor_row && cursor_col == line.len() && used >= width {
+                    starts.push(line.len());
+                }
+                starts.into_iter().map(move |start| (row, start))
             })
             .collect();
-        let (cursor_row, cursor_col) = text.cursor();
         let at = rows
             .iter()
             .rposition(|(row, start)| *row == cursor_row && *start <= cursor_col)
@@ -633,10 +665,8 @@ impl<'a> TextAreaView<'a> {
                 );
             }
             let line = &text.lines[row];
-            let end = rows
-                .get(n + 1)
-                .filter(|(r, _)| *r == row)
-                .map_or(line.len(), |(_, s)| *s);
+            let next = rows.get(n + 1).filter(|(r, _)| *r == row);
+            let end = next.map_or(line.len(), |(_, s)| *s);
             let mut x = area.x + u16::try_from(gutter).unwrap_or(0);
             let mut before: Option<Position> = None;
             for (col, &c) in line.iter().enumerate().take(end).skip(start) {
@@ -664,7 +694,7 @@ impl<'a> TextAreaView<'a> {
                 before = (x < area.right()).then_some(Position::new(x, y));
                 x += u16::try_from(wide).unwrap_or(0);
             }
-            if row == cursor_row && cursor_col >= end && (end == line.len()) {
+            if row == cursor_row && cursor_col >= end && next.is_none() {
                 cursor.get_or_insert(Position::new(x.min(area.right().saturating_sub(1)), y));
             }
         }
@@ -803,8 +833,8 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
                 Bind::act("D", "delete-end", "delete to the line's end"),
                 Bind::act("dd", "delete-line", "delete the line"),
                 Bind::act("yy", "yank-line", "yank the line"),
-                Bind::act("p", "put-below", "put the yanked lines below"),
-                Bind::act("P", "put-above", "put the yanked lines above"),
+                Bind::act("p", "put-below", "put what was yanked after"),
+                Bind::act("P", "put-above", "put what was yanked before"),
                 Bind::act("u", "undo", "undo the last edit"),
             ],
             Self::edited,
@@ -1150,5 +1180,43 @@ mod tests {
             !read.modes.iter().any(|mode| mode.name == "insert"),
             "read-only: no INSERT"
         );
+    }
+
+    /// In INSERT at the end of a line that fills its row exactly, the cursor
+    /// is drawn on the last character, not after it.
+    #[test]
+    fn hunt_textarea_cursor_after_a_full_row_is_not_on_its_last_character() {
+        let mut text = TextArea::new("abcde");
+        text.motion(Motion::LineEnd, 1);
+        text.insert_at(true);
+        assert_eq!(text.cursor(), (0, 5));
+        let theme = Theme::default();
+        let area = Rect::new(0, 0, 5, 3);
+        let mut buf = Buffer::empty(area);
+        let mut top = 0;
+        let at = TextAreaView::new(&text, &theme, &mut top)
+            .gutter(false)
+            .focused(true)
+            .draw(area, &mut buf);
+        let Some(at) = at else {
+            panic!("no cursor drawn");
+        };
+        // On 'e' (4, 0) is where the next character does not go: typing
+        // there wraps it to the next row.
+        assert_ne!(
+            (at.x, at.y),
+            (4, 0),
+            "the cursor sits on the last character"
+        );
+    }
+
+    /// `x` then `p` in vim puts the deleted character after the cursor; here
+    /// the register is always lines, so it opens a new line.
+    #[test]
+    fn hunt_textarea_x_then_p_puts_the_character_back_in_the_line() {
+        let mut text = TextArea::new("ab");
+        text.delete_char(1);
+        text.put(true);
+        assert_eq!(text.text(), "ba");
     }
 }

@@ -666,3 +666,80 @@ fn flashes_ended_or_of_rows_gone_never_pile_up_undrawn() {
         "an ended one forgotten"
     );
 }
+
+fn table_with(rows: &serde_json::Value) -> Table {
+    let mut table = Table::new(Theme::default());
+    let schema = json!({"schema": {"columns": [
+        {"key": "a", "name": "a", "type": "text"},
+        {"key": "b", "name": "b", "type": "text"}]}});
+    for message in [schema, json!({ "rows": rows })] {
+        if let Err(error) = table.apply(&message, "09:00:00") {
+            panic!("{error}");
+        }
+    }
+    table
+}
+
+fn row_text(buf: &Buffer, y: u16) -> String {
+    (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect()
+}
+
+/// A cell whose text fits its column loses a combining mark: the cut is
+/// by characters, not cells.
+#[test]
+fn hunt_table_cell_that_fits_keeps_its_combining_mark() {
+    // "Cafe\u{301}" is four cells, five characters.
+    let mut table = table_with(&json!([{"key": "1", "a": "Cafe\u{301}", "b": "x"}]));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 30, 4));
+    table.render(buf.area, &mut buf);
+    let line = row_text(&buf, 1);
+    assert!(line.contains("Cafe\u{301}"), "drawn {line:?}");
+}
+
+/// Ctrl+u (half a page up) from row 3 of a long table leaves the rows
+/// for the headings, where row 0 is half a page up, clamped.
+#[test]
+fn hunt_table_half_page_up_from_near_the_top_lands_on_the_first_row() {
+    let rows: Vec<_> = (0..50)
+        .map(|n| json!({"key": n.to_string(), "a": n}))
+        .collect();
+    let mut table = table_with(&json!(rows));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 30, 22));
+    table.render(buf.area, &mut buf);
+    for _ in 0..4 {
+        table.key(Chord::plain(i3tui_tiles::Key::Char('j')));
+    }
+    assert_eq!(table.cursor().row, Some(3));
+    let Ok(up) = "ctrl+u".parse::<Chord>() else {
+        panic!("ctrl+u reads");
+    };
+    table.key(up);
+    assert_eq!(
+        table.cursor().row,
+        Some(0),
+        "half a page up, held at the top"
+    );
+}
+
+/// Sorted down, the empty cells come first, though the order says empty
+/// cells go last.
+#[test]
+fn hunt_table_sorted_down_keeps_empty_cells_last() {
+    let mut table = table_with(&json!([
+        {"key": "x", "a": "apple"},
+        {"key": "y"},
+        {"key": "z", "a": "pear"}
+    ]));
+    table.step_sort("a");
+    table.step_sort("a");
+    assert_eq!(table.model().sort(), Some(("a", false)));
+    let keys: Vec<String> = (0..3)
+        .map(|n| {
+            let Some(row) = table.model_mut().row(n) else {
+                panic!("row {n}");
+            };
+            row.key.clone()
+        })
+        .collect();
+    assert_eq!(keys.last().map(String::as_str), Some("y"), "{keys:?}");
+}

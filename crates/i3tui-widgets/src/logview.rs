@@ -298,6 +298,25 @@ impl Log {
     }
 }
 
+/// How many cells apart a line's tab stops are.
+const TAB: usize = 8;
+
+/// `text` as it is drawn: tabs out to their stops, other control
+/// characters gone. The buffer drops control characters, so the filter's
+/// mark is measured on this too, or it lands off its match.
+fn shown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c == '\t' {
+            let at = unicode_width::UnicodeWidthStr::width(out.as_str());
+            out.extend(std::iter::repeat_n(' ', TAB - at % TAB));
+        } else if !c.is_control() {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Draws a [`Log`]'s kept lines, the cursor's in sight.
 pub struct LogView<'a> {
     log: &'a Log,
@@ -355,13 +374,14 @@ impl Widget for LogView<'_> {
                 if on { base } else { tag },
             );
             if width > 6 {
-                buf.set_stringn(area.x + 6, y, &line.text, width - 6, base);
+                buf.set_stringn(area.x + 6, y, shown(&line.text), width - 6, base);
             }
             // The filter's first match, marked.
             if !log.filter.is_empty()
                 && let Some(found) = find_ignoring_case(&line.text, &log.filter)
             {
-                let before = unicode_width::UnicodeWidthStr::width(&line.text[..found]);
+                let before =
+                    unicode_width::UnicodeWidthStr::width(shown(&line.text[..found]).as_str());
                 let x = 6 + before;
                 if x < width {
                     let wide = unicode_width::UnicodeWidthStr::width(log.filter.as_str());
@@ -682,5 +702,31 @@ mod tests {
     fn every_key_does_something() {
         let actions = LogWidget::<i3tui_tiles::NoApp>::actions();
         assert_eq!(actions.unhandled(), Vec::<String>::new());
+    }
+
+    /// The filter's match is marked where it is drawn: a tab before it is
+    /// counted a cell by its width, but drawn as none.
+    #[test]
+    fn hunt_logview_filter_mark_lands_on_the_match_after_a_tab() {
+        let mut log = Log::new(10);
+        log.push_line("INFO a\tneedle");
+        log.set_filter("needle");
+        let theme = Theme::default();
+        let area = Rect::new(0, 0, 30, 1);
+        let mut buf = Buffer::empty(area);
+        LogView::new(&log, &theme).render(area, &mut buf);
+        let row: String = (0..buf.area.width).map(|x| buf[(x, 0)].symbol()).collect();
+        let Some(at) = row.find("needle") else {
+            panic!("{row:?}: no needle drawn");
+        };
+        let Ok(x) = u16::try_from(row[..at].chars().count()) else {
+            panic!("a narrow row");
+        };
+        let marked = Theme::default().warning;
+        assert_eq!(
+            buf[(x, 0)].fg,
+            marked,
+            "{row:?}: the mark is not on the match"
+        );
     }
 }

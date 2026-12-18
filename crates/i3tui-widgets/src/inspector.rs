@@ -62,25 +62,38 @@ pub struct Inspector {
     cursor: usize,
 }
 
-/// `path` as text: `a.b[2].c`.
+/// `path` as text: `a.b[2].c`, a key that is not a plain name quoted in
+/// brackets (`a["x.y"][""]`).
 #[must_use]
 pub fn path_text(path: &[Step]) -> String {
+    use std::fmt::Write as _;
     let mut text = String::new();
     for step in path {
         match step {
-            Step::Key(key) => {
+            Step::Key(key) if plain_name(key) => {
                 if !text.is_empty() {
                     text.push('.');
                 }
                 text.push_str(key);
             }
+            Step::Key(key) => {
+                let quoted = serde_json::to_string(key).unwrap_or_default();
+                let _ = write!(text, "[{quoted}]");
+            }
             Step::Index(at) => {
-                use std::fmt::Write as _;
                 let _ = write!(text, "[{at}]");
             }
         }
     }
     text
+}
+
+/// Whether `key` reads as itself after a dot: a letter or `_`, then
+/// letters, digits and `_`.
+fn plain_name(key: &str) -> bool {
+    let mut chars = key.chars();
+    chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
+        && chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
 impl Inspector {
@@ -557,5 +570,20 @@ mod tests {
     fn every_key_does_something() {
         let actions = InspectorWidget::<i3tui_tiles::NoApp>::actions();
         assert_eq!(actions.unhandled(), Vec::<String>::new());
+    }
+
+    /// The inspector's path for a key holding a dot reads as two keys; for
+    /// an empty key, it vanishes.
+    #[test]
+    fn hunt_inspector_path_of_a_key_with_a_dot_or_empty_names_it() {
+        let dotted = [Step::Key("a.b".into())];
+        let nested = [Step::Key("a".into()), Step::Key("b".into())];
+        assert_ne!(
+            path_text(&dotted),
+            path_text(&nested),
+            "two paths read the same"
+        );
+        let empty = [Step::Key(String::new()), Step::Key("x".into())];
+        assert_ne!(path_text(&empty), "x", "the empty key vanished");
     }
 }
