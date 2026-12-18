@@ -14,14 +14,14 @@ Button::new("Delete").variant(Variant::Danger).outline()
 |---|---|---|---|
 | `Primary` | `#39ff14` | the main action, focus | bold |
 | `Secondary` | `#2f8a99` | other actions | plain |
-| `Success` | `#3dff9a` | done, ok | `✓` |
-| `Danger` | `#ff4d5e` | errors, destructive actions | `✗` |
-| `Warning` | `#ff9a1f` | needs a look | `!` |
-| `Info` | `#4d9dff` | neutral news | `i` |
+| `Success` | `#3dff9a` | done, ok | `DONE`, or `S` before a count |
+| `Danger` | `#ff4d5e` | errors, destructive actions | `ERROR`, or `E` |
+| `Warning` | `#ff9a1f` | needs a look | `WARNING`, or `W` |
+| `Info` | `#4d9dff` | neutral news | `INFO`, or `I` |
 | `Light` | `#d8f6ff` | quiet surfaces | plain |
 | `Dark` | `#05070a` | strong surfaces | reversed |
 
-No meaning rests on colour alone. Every variant that means something also has a glyph or a word.
+No meaning rests on colour alone. Every variant that means something also has a word, or a letter where there's only room for one, like a badge's `E:3`. Up and down have `▲` and `▼`, on and off have their words, and the focused container has its name chip as well as its colour.
 
 ## Roles
 
@@ -38,3 +38,31 @@ Components don't use palette colours directly. They use roles, which the theme m
 | `series.1` … `series.5` | primary, info, success, warning, danger | chart series |
 
 You can map any role to any colour in a theme file.
+
+## Colour blindness
+
+About one in twelve men and one in two hundred women see red and green as one colour, and a few people mix up blue and yellow. Two things look after them.
+
+First, nothing means something by colour alone, as above. Every page's pictures are drawn to that rule, so the docs check it.
+
+Second, the `i3tui-cb` theme keeps the Tron look and swaps the colours that clash for ones that stay apart for every common kind of colour blindness. It's built on the Okabe-Ito colours, the set made for this, lightened to read on the dark ground:
+
+| role | `i3tui` | `i3tui-cb` | |
+|---|---|---|---|
+| `focused` | `#39ff14` green | `#f0e442` yellow | the focused container, the active item |
+| `ok`, up, buy | `#3dff9a` green | `#56b4e9` sky blue | done, a price that rose |
+| `danger`, down, sell | `#ff4d5e` red | `#e8743b` vermillion | errors, a price that fell |
+| `warning` | `#ff9a1f` orange | `#cc79a7` reddish purple | needs a look |
+| `info` | `#4d9dff` blue | `#2fc79b` bluish green | neutral news, your own orders |
+| `mode`, matches | `#ff9a1f` orange | `#e69f00` orange | the mode chip, matched letters |
+| `scope`, glow, the Tron cyan | `#7df9ff` | `#7df9ff` | unchanged, it stays apart from all of these |
+
+```
+theme i3tui-cb
+```
+
+```rust
+App::builder().theme("i3tui-cb")
+```
+
+Tables keep their own switch too, `.colours(Colours::BlueOrange)`, for a desk that wants only its up and down changed. The [Table](../components/table.md#colour-blind-traders) page shows it.

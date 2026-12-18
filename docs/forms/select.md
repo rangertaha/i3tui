@@ -240,7 +240,7 @@ A Select as the rows-per-page control under a Table and a Pagination, in a Card,
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's glyph or word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 

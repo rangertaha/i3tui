@@ -294,7 +294,7 @@ A range picker beside a Table in a Card, at `Md`. The table keeps the jobs insid
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's glyph or word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 

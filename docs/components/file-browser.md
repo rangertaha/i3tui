@@ -319,20 +319,20 @@ A name too long for one line wraps onto a second, after a `_` or `-`, or before 
 
 ## Variants
 
-Every variant takes its colour from the theme's palette. Each one also has a glyph or word, so it reads the same with no colour.
+Every variant takes its colour from the theme's palette. Each one also has a word, so it reads the same with no colour.
 
-| variant | glyph | use it for |
+| variant | word | use it for |
 |---|---|---|
-| `Variant::Primary` | `●` | the main thing on the screen |
-| `Variant::Secondary` | `○` | something that matters less |
-| `Variant::Success` | `✓` | done, saved, healthy |
-| `Variant::Danger` | `✗` | failed, removed, can't undo |
-| `Variant::Warning` | `!` | needs a look |
-| `Variant::Info` | `i` | for your information |
+| `Variant::Primary` | none, bold | the main thing on the screen |
+| `Variant::Secondary` | none | something that matters less |
+| `Variant::Success` | `DONE` | done, saved, healthy |
+| `Variant::Danger` | `ERROR` | failed, removed, can't undo |
+| `Variant::Warning` | `WARNING` | needs a look |
+| `Variant::Info` | `INFO` | for your information |
 | `Variant::Light` | none | a quiet surface on a dark theme |
 | `Variant::Dark` | none | a strong surface on a light theme |
 
-With `NO_COLOR` set, the glyph stays and the border weight carries the rest.
+With `NO_COLOR` set, the word stays and the border weight carries the rest.
 
 ## Options
 
@@ -1032,7 +1032,7 @@ FileBrowser::new("~/projects/i3tui")
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's glyph or word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 

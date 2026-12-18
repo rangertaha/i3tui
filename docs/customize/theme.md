@@ -14,6 +14,7 @@ App::builder().theme("i3tui")
 | `bootstrap-dark` | Bootstrap's colours on a dark ground |
 | `bootstrap-light` | the same on a light ground |
 | `amber`, `mono`, `light` | ctm's other themes (`tron` is the old name of `i3tui`) |
+| `i3tui-cb` | the Tron look in colours that stay apart for colour-blind eyes ([Colour blindness](colors.md#colour-blindness)) |
 
 ## From a file
 

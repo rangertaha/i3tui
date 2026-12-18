@@ -131,7 +131,7 @@ A Check on every row of a Table, at `Md`. A bar under it says how many are selec
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's glyph or word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 

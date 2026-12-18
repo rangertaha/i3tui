@@ -249,7 +249,7 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's glyph or word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 
