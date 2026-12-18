@@ -39,7 +39,7 @@ A bar that belongs to a component, its status bar, a header or its input line, i
 ## Bars and hints
 
 - The top bar holds the menu (`M`), the workspaces as numbers with the current one a chip, and the clock at the right.
-- A menubar is uppercase, each item's key underlined, the open one a cyan chip. Its menus are Tron panels, below.
+- A desktop menu, across the top, is uppercase, each menu's key letter underlined, the open one a cyan chip. The app menu is one `MENU` chip. Their menus are Tron panels, below.
 - The last line, when there are hints, is `muted`, items split by ` · `: `hjkl move · s sort · m menu`.
 
 ![A table pane: a heading band, rows that flash as they change, ▲ and ▼](../img/look/tables.svg)
