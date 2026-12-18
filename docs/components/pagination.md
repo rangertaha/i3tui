@@ -54,6 +54,8 @@ At the first page `‹ Prev` is muted and does nothing, and so is `Next ›` at 
 | `.labels(prev, next)` | `(&str, &str)` | `("‹ Prev", "Next ›")` | the end buttons |
 | `.variant(v)` | `Variant` | `Primary` | the current page's colour |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 It shows as many pages as fit. Below `Sm` it becomes `‹ 12 / 40 ›`. At `Sm` it shows one page either side and arrows with no words. From `Md` it has its words, and `.window(n)` pages either side. At `Lg` there's room for two more pages each side. The bar is a shaded row, centred under what it pages.

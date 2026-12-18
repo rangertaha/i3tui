@@ -68,6 +68,8 @@ With `NO_COLOR` set, the done part is drawn reversed and the text stays, so the 
 | `.show_percent(b)` | `bool` | `true` | the percentage, after the label |
 | `.stacked(parts)` | `&[(f64, Variant)]` | none | several bars in one, like a disk's used and cached |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 The bar takes the whole width it's given. The text inside it gives way first: below `Sm` the detail is dropped, then the label, and the percentage stays. It has no tall layout, a taller area just holds more bars.
 

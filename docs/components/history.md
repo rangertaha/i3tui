@@ -75,6 +75,8 @@ It takes no variant.
 | `.preview(b)` | `bool` | `true` | the preview panel |
 | `.dedupe(b)` | `bool` | `true` | the same text once, at its newest |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Below `Md` the preview goes and its first line shows under the results. Below `Sm` the tabs become the current kind's name with `‹ ›`, and the details after each entry shorten to its age.

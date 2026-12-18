@@ -48,12 +48,15 @@ A form takes no variant. The submit button is `Variant::Primary`; a form whose s
 | builder method | type | default | does |
 |---|---|---|---|
 | `Form::new(form)` | `&FormState<T>` | | the value being edited |
+| `.title(s)` | `impl Into<String>` | none | its name on the border |
 | `.field(label, e)` | `(&str, Element)` | | a labelled field |
 | `.field_bare(e)` | `Element` | | a field with no label column |
 | `.section(title)` | `&str` | | a heading between fields |
 | `.layout(l)` | `FormLayout` | `Horizontal` | labels beside fields, or `Vertical` above them |
 | `.submit(label)` / `.cancel(label)` | `&str` | `Submit` / none | the buttons |
 | `.submit_variant(v)` | `Variant` | `Primary` | the submit button's colour |
+
+Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 

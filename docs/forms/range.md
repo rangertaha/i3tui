@@ -72,6 +72,8 @@ Info       ├──────────────────●───
 | `.unit(s)` | `&str` | none | after the number |
 | `.show_value(b)` | `bool` | `true` | the number at the right |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 The track takes what's left after the label and value. Below `Sm` the label moves above it.

@@ -47,6 +47,8 @@ It takes no variant. Validation colours its border. With `.vim(true)` the mode s
 | `.vim(b)` | `bool` | `false` | normal and insert modes, like the ctm textarea |
 | `.wrap(b)` | `bool` | `true` | soft wrap |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 It fills its column and wraps to the width, so the same text takes fewer rows as the screen gets wider. Below `Sm` the label floats on the border and `max_rows` halves, so a long text scrolls sooner.

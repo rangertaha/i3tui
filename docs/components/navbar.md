@@ -129,6 +129,8 @@ Either way:
 | `Navbar::desktop_menu(menus)` | `Vec<Menu>` |  | the desktop menu: your named menus across the top |
 | `.position(p)` | `Position` | `Top` | `Top` or `Bottom`, see below |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Below its collapse breakpoint the links fold into a `≡` menu button that opens them as an Offcanvas. The brand and the end content stay.

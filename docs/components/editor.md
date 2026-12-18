@@ -138,6 +138,8 @@ It takes no variant. Syntax colours come from the theme: keywords in `info`, str
 | `.tab_width(n)` | `u8` | `4` | spaces a tab takes |
 | `.read_only(b)` | `bool` | `false` | can be read, searched and copied, not changed |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Large files
 
 The text is kept in pieces, so a change in a 2 GB log costs the same as in a small file. Only what's on screen, and a little around it, gets syntax colours, worked out off the UI thread. A language's rules load the first time a file of it opens, from a file compiled ahead of time, so an app with the Editor in it starts as fast as one without. A file still loading shows what it has so far.

@@ -53,6 +53,8 @@ Password                           Search
 | `.max_len(n)` | `usize` | none | characters allowed |
 | `.floating(b)` | `bool` | `false` | the label sits on the border, saving a row |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 It fills its column. Below `Sm` the label floats on the border to save a row. From `Sm` up it sits above the box, and wider screens only make the box wider.

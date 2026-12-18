@@ -203,6 +203,8 @@ It takes no variant.
 | `.line_numbers(b)` | `bool` | `true` | numbers on text files |
 | `.wrap(b)` | `bool` | `false` | wrap long lines |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 Below `Md` the bar drops the keys and the size, then shortens the kind to its first letter. The file name in the border is cut in the middle so the extension stays.

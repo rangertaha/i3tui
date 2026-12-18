@@ -67,6 +67,8 @@ There are three styles. From the top: `Tabs` puts the row on a shaded bar, `Pill
 | `.vertical(b)` | `bool` | `false` | tabs down the left, like ctm's vertical tabs |
 | `.keep_alive(b)` | `bool` | `true` | hidden tabs keep their state |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 The same tabs at four widths. When the labels don't fit, the row scrolls and shows `‹ ›` at the ends, and the selected tab always stays in view. Vertical tabs turn horizontal below `Sm`, so there's no separate tall layout.
 

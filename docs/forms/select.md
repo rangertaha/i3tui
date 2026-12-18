@@ -112,6 +112,8 @@ Near the bottom of the screen the list opens above the field. The best match sta
 | `.search(b)` | `bool` | `true` | the field is a search box when open |
 | `.matcher(m)` | `Matcher` | `Fuzzy` | `Fuzzy`, `Prefix` or `Contains` |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 The list opens under the field, or over it when there's no room below. Below `Sm` it opens full width as a Modal. The field is as wide as its column and the list is as wide as the field.

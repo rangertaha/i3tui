@@ -234,6 +234,8 @@ When the graph is wider than the pane, a map shows the whole of it beside the gr
 | `.expose(name)` | `&str` | none | lets programs outside the app read and write the graph through the control socket |
 | `.draggable(b)` | `bool` | `false` | the whole component can be moved with the mouse or `$mod+Shift+hjkl` |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 The zoom follows the width, and the flow follows the shape. The bar shortens as the room goes: the keys go below `Md`. The pictures use two pipelines: the five nodes of the example at `Sm` and tall, and a bigger one of eleven nodes at `Xs`, `Md` and `Lg`.

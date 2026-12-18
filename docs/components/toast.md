@@ -73,6 +73,8 @@ With `NO_COLOR` set, the word stays.
 | `Toasts::corner(c)` | `Corner` | `BottomRight` | where they stack |
 | `Toasts::max(n)` | `usize` | `4` | older ones fold into `+n more` |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Moving
 
 A toast floats, so you can drag it with the left mouse button, or move it with `$mod+Shift+hjkl` while it's focused. A toast you've moved stays until you close it, instead of going away by itself. See [Floating](../layout/floating.md#moving).

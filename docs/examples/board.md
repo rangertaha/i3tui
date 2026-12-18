@@ -124,7 +124,8 @@ fn column(cx: &mut Cx, (col, dragging): &(Column, State<Option<TaskId>>)) -> Ele
                 .key(id)                                  // keeps focus and state when it moves
                 .title(&t.title)
                 .footer(Badge::new(&t.tag).variant(Variant::Secondary))
-                .draggable(move || dragging.set(Some(id)))
+                .draggable(true)
+                .on::<Dragged>(move |_| { dragging.set(Some(id)); Handled::No })
                 .on_key('m', move |_| dragging.set(Some(id)))
         }))
         .into()

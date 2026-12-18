@@ -56,6 +56,8 @@ The first six on the same data. The label names the variant, so the picture read
 | `.last_value(b)` | `bool` | `false` | the newest value after it |
 | `.max(f)` | `f64` | from data | the top of the scale |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 It shows as many of the newest values as fit, one per cell. The label and the last value keep their width, so a narrower screen shows a shorter history, never a squeezed one. It never wraps and has no keys, so only its length changes. Here it's in a panel with three rows.

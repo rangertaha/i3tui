@@ -112,6 +112,19 @@ fn use_selection<T: Clone + PartialEq + 'static>(cx: &mut Cx) -> Selection<T> {
 }
 ```
 
+## Common options
+
+Every component takes these, so its own page doesn't list them again:
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `.key(k)` | `impl Into<Key>` | none | keeps its state when its siblings move ([Children and keys](containers.md#children-and-keys)) |
+| `.hidden(b)`, `.hidden_below(bp)` | `bool`, `Breakpoint` | `false`, none | hides it, always or below a breakpoint ([Visibility](../layout/visibility.md)) |
+| `.variant(v)` | `Variant` | per component | its colour, where it has variants |
+| `.border(b)` | `Border` | `Auto` | its lines; `Auto` drops them inside a bordered parent ([Borders on or off](../customize/look.md#borders-on-or-off)) |
+| `.draggable(b)` | `bool` | `false` | can be picked up and moved ([Dragging](containers.md#dragging)); on by default for Modal, Toast, Offcanvas, Popover, the Notification centre and Kanban cards |
+| `.on::<E>(f)` | `Fn(&E) -> Handled` | none | handles an event raised inside it ([Your own events](events-and-focus.md#your-own-events)) |
+
 ## Restyle without rewriting
 
 Every built-in component takes `.variant()`, `.size()`, `.border()`, `.padding()` and `.class(name)`. A class is a named style from the theme file, so one theme change restyles every component that uses it:

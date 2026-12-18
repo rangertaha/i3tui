@@ -64,6 +64,8 @@ Dots     ⣾ ⣽ ⣻ ⢿ ⡿ ⣟ ⣯ ⣷
 | `.style(s)` | `SpinnerStyle` | `Braille` | `Braille`, `Line` (`|/-\\`, ASCII), `Dots` |
 | `.interval(d)` | `Duration` | `80 ms` | time per frame |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 It's one cell plus its label, and it looks the same at every size. The label is cut with `…` when there's no room, and the glyph always stays. Here it is in a status line at two widths.
 

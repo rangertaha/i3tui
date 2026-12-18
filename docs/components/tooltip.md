@@ -146,6 +146,8 @@ A popover takes a variant for its edge, like a [Modal](modal.md): `Warning` and 
 | `.draggable(b)` | `bool` | `true` | can be moved; it floats, so it's on unless you turn it off |
 | `.expose(name)` | `&str` | none | lets programs outside the app open and close it through the control socket |
 
+Plus the [common options](../kernel/composition.md#common-options).
+
 ## Responsive
 
 A tooltip is as wide as its text, up to `.max_width` (40 columns) and never wider than the pane minus four columns. Narrow panes wrap its text, and wide panes leave it alone and give it room on more sides. A popover is as wide as its content needs, and on `Xs` it becomes a sheet.
