@@ -39,9 +39,10 @@ pub(crate) struct CmdLine {
     on: usize,
     /// The menu's first row in view, kept while `on` is in sight.
     top: usize,
-    /// Tab's completions, as they were when it was first pressed, and the
-    /// one in the line: Tab and Shift+Tab step through them.
-    wild: Option<(Vec<String>, usize)>,
+    /// Tab's completions, each with its row in the menu, as they were when
+    /// it was first pressed, and the one in the line: Tab and Shift+Tab
+    /// step through them.
+    wild: Option<(Vec<(usize, String)>, usize)>,
     /// Up and Down through the history.
     recall: i3tui_core::line::Recall,
     /// Whether a row was moved onto since the line last changed: on an
@@ -299,9 +300,16 @@ impl CmdLine {
                 (list, at)
             }
             _ => {
-                let list: Vec<String> = matches
+                // A completion that is the line already is left out, else
+                // the first Tab puts back what was typed (`set theme `,
+                // the setting's own row first). Each keeps its row, for
+                // the menu to light.
+                let typed = self.text.text();
+                let list: Vec<(usize, String)> = matches
                     .iter()
                     .map(|(item, _, _)| completion(item))
+                    .enumerate()
+                    .filter(|(_, line)| line != typed)
                     .collect();
                 if list.is_empty() {
                     return;
@@ -309,13 +317,16 @@ impl CmdLine {
                 let at = if back {
                     list.len() - 1
                 } else {
-                    self.on.min(list.len() - 1)
+                    list.iter()
+                        .position(|(row, _)| *row >= self.on)
+                        .unwrap_or(list.len() - 1)
                 };
                 (list, at)
             }
         };
-        self.text.set(&list[at]);
-        self.on = at;
+        let (row, line) = &list[at];
+        self.text.set(line);
+        self.on = *row;
         self.wild = Some((list, at));
     }
 }

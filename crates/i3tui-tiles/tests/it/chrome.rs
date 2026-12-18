@@ -1361,3 +1361,22 @@ fn a_bad_colour_s_reason_shows_once_after_the_typing() {
     assert!(line.contains("focused: #123456789abc "), "{line}");
     assert!(line.contains("is not a colour"), "{line}");
 }
+
+#[test]
+fn the_first_tab_after_a_setting_s_name_gives_a_value() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return colon");
+    type_in(&mut m, "set theme ");
+    press(&mut m, "Tab");
+    let shown = screen(&mut m, 80, 24);
+    let line = shown
+        .lines()
+        .find(|row| row.trim_start().starts_with(":set theme"))
+        .unwrap_or_default()
+        .trim_end();
+    assert_ne!(
+        line.trim_start(),
+        ":set theme",
+        "Tab put back what was typed: {shown}"
+    );
+}
