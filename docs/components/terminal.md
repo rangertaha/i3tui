@@ -7,7 +7,7 @@ A shell, or any program, running in a pane. It's a real terminal: colours, the c
 ![Terminal drawn in the i3tui theme](../img/components/terminal.svg)
 
 ```text
-┌─ zsh  ~/projects/i3tui ──────────────────────────────────────────────┐
+┌─ zsh  ~/projects/i3tui ────────────────────────────────── TERMINAL ──┐
 │ $ cargo test -p i3tui-kernel                                         │
 │    Finished test profile [unoptimized] target(s) in 0.42s            │
 │     Running tests/compose.rs                                         │
@@ -37,11 +37,11 @@ A terminal has three modes, like vim:
 
 | mode | on the border | keys go to |
 |---|---|---|
-| Input | nothing | the program. This is the default. |
+| Terminal | `TERMINAL` | the program. This is the default. |
 | Command | `COMMAND` | the terminal: move through the screen and the scrollback, `:` for a command, `/` to search |
 | Visual | `VISUAL` | the terminal: what you move over is selected, `y` copies it |
 
-Every key you type in input mode goes to the program, except `$mod` keys, so the terminal's way out is one of those: `$mod+Esc` ([The `$mod` key](../customize/keys.md#the-mod-key)). You're in command mode, and a block cursor shows where you are in the scrollback. `i` or `Esc` goes back to input mode at the bottom. The program keeps running in every mode.
+Every key you type in terminal mode goes to the program, except `$mod` keys, so the terminal's way out is one of those: `$mod+Esc` ([The `$mod` key](../customize/keys.md#the-mod-key)). You're in command mode, and a block cursor shows where you are in the scrollback. `i` or `Esc` goes back to terminal mode at the bottom. The program keeps running in every mode.
 
 ![terminal command mode](../img/components/terminal-command-mode.svg)
 
@@ -79,13 +79,13 @@ From command mode, `v` starts visual mode where the cursor is, and `V` starts it
 
 ## Commands and search
 
-`:` works only in command mode. `/` works in command mode, and in visual mode it moves the selection's end to the match. In input mode both are keys like any other and go to the program. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done.
+`:` works only in command mode. `/` works in command mode, and in visual mode it moves the selection's end to the match. In terminal mode both are keys like any other and go to the program. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done.
 
 ![terminal search](../img/components/terminal-search.svg)
 
 <!-- svg: terminal-search -->
 ```text
-┌─ zsh  ~/projects/i3tui ──────────────────────────────────────────────┐
+┌─ zsh  ~/projects/i3tui ─────────────────────────────────── COMMAND ──┐
 │ $ cargo test -p i3tui-kernel                                         │
 │    Finished test profile [unoptimized] target(s) in 0.42s            │
 │     Running tests/compose.rs                                         │
@@ -105,7 +105,7 @@ Search works like the [File browser](file-browser.md)'s and the [Editor](editor.
 
 <!-- svg: terminal-command -->
 ```text
-┌─ zsh  ~/projects/i3tui ──────────────────────────────────────────────┐
+┌─ zsh  ~/projects/i3tui ─────────────────────────────────── COMMAND ──┐
 │ $ cargo test -p i3tui-kernel                                         │
 │    Finished test profile [unoptimized] target(s) in 0.42s            │
 │     Running tests/compose.rs                                         │
@@ -141,7 +141,7 @@ It takes no variant. Its colours are the program's, read through the theme's 16-
 | `.cwd(path)` | `impl Into<PathBuf>` | the app's | where it starts |
 | `.env(key, value)` | `&str`, `&str` | the app's | adds to its environment |
 | `.scrollback(n)` | `usize` | `10_000` | lines kept above the screen |
-| `.command_key(k)` | `Key` | `$mod+Esc` | the key that takes you from input mode to command mode |
+| `.command_key(k)` | `Key` | `$mod+Esc` | the key that takes you from terminal mode to command mode |
 | `.commands(b)` | `bool` | `true` | the `:` command line in command mode |
 | `.clipboard(c)` | `Clipboard` | `WriteOnly` | whether the program may set the clipboard; it can never read it |
 | `.links(b)` | `bool` | `true` | links the program prints can be opened, after you confirm |
@@ -152,7 +152,7 @@ The program is told its new size each time the pane changes, the way a terminal 
 
 ## Keys
 
-In input mode every key goes to the program, except `$mod` keys:
+In terminal mode every key goes to the program, except `$mod` keys:
 
 | keys | does |
 |---|---|
@@ -170,7 +170,7 @@ In command mode:
 | `/`, `n`, `N` | search, the next and last match |
 | `:` | a command |
 | `p` | paste into the program |
-| `i`, `Esc` | back to input mode |
+| `i`, `Esc` | back to terminal mode |
 
 In visual mode the moving keys and `/` work the same, and the selection follows. `y` copies and goes back to command mode, and `Esc` goes back without copying. `:` does nothing in visual mode: commands are only for command mode.
 
