@@ -1210,12 +1210,91 @@ fn set_theme_after_colours_kept_shows_that_theme() {
 }
 
 #[test]
-fn the_colours_tab_never_offers_a_colour_it_refuses() {
+fn the_colours_tab_takes_transparent_and_says_so() {
     let mut m = manager();
+    let focused = i3tui_tiles::Role::Focused;
     press(&mut m, "$mod+Return Space s comma Tab Return Ctrl+u");
+    let shown = screen(&mut m, 160, 30);
+    assert!(shown.contains("#rrggbb or transparent"), "{shown}");
     type_in(&mut m, "transparent");
     press(&mut m, "Return");
+    assert_eq!(
+        m.theme().colour(focused),
+        ratatui::style::Color::Reset,
+        "shown"
+    );
+    press(&mut m, "Ctrl+s");
+    assert_eq!(
+        m.theme().colour(focused),
+        ratatui::style::Color::Reset,
+        "kept"
+    );
+    assert!(
+        m.message()
+            .is_some_and(|said| said.contains("client.focused transparent")),
+        "{:?}",
+        m.message()
+    );
+    m.set_config(m.config().clone());
+    assert_eq!(
+        m.theme().colour(focused),
+        ratatui::style::Color::Reset,
+        "and over a reload"
+    );
+}
+
+#[test]
+fn a_colour_kept_over_a_transparent_role_shows() {
+    let mut m = crate::support::manager_with(
+        "client.focused transparent
+",
+    );
+    let focused = i3tui_tiles::Role::Focused;
+    assert_eq!(m.theme().colour(focused), ratatui::style::Color::Reset);
+    press(&mut m, "$mod+Return Space s comma Tab Return Ctrl+u");
+    type_in(&mut m, "#ff0000");
+    press(&mut m, "Return Ctrl+s");
+    assert_eq!(
+        m.theme().colour(focused),
+        ratatui::style::Color::Rgb(0xff, 0, 0)
+    );
+}
+
+#[test]
+fn the_colour_being_typed_shows_alone_on_its_row() {
+    let mut m = manager();
+    press(
+        &mut m,
+        "$mod+Return Space s comma Tab Return BackSpace BackSpace",
+    );
     let shown = screen(&mut m, 160, 30);
-    assert!(shown.contains("#rrggbb"), "{shown}");
-    assert!(!shown.contains("or transparent"), "{shown}");
+    let row = crate::support::some(
+        shown.lines().find(|line| line.contains(" focused: ")),
+        "the row being edited",
+    );
+    let typed = crate::support::some(row.split(" focused: ").nth(1), "what is typed");
+    assert_eq!(typed.trim_end_matches([' ', '│']), "#39ff", "{row}");
+}
+
+#[test]
+fn a_theme_kept_from_the_colours_tab_is_the_one_it_showed() {
+    let mut m = crate::support::manager_with("client.ground transparent\n");
+    let ground = i3tui_tiles::Role::Ground;
+    assert_eq!(m.theme().colour(ground), ratatui::style::Color::Reset);
+    press(&mut m, "$mod+Return Space s comma Tab t");
+    let shown = m.theme().colour(ground);
+    assert_ne!(
+        shown,
+        ratatui::style::Color::Reset,
+        "the theme's own ground"
+    );
+    press(&mut m, "Ctrl+s");
+    assert_eq!(m.theme().colour(ground), shown, "kept as shown");
+    // A role reset after it is that theme's, as shown.
+    press(&mut m, "Space s comma Tab");
+    for _ in 0..6 {
+        press(&mut m, "j");
+    }
+    press(&mut m, "r");
+    assert_eq!(m.theme().colour(ground), shown, "reset to the theme kept");
 }

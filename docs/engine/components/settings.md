@@ -11,6 +11,8 @@ its contrast, changed with the result shown at once. `Tab` changes tab.
 
 ![the settings' colours](../../img/shots/colours.svg)
 
-On Colours, `Enter` edits a role's hex, `t` goes through the named
+On Colours, `Enter` edits a role's hex, or takes `transparent` for the
+terminal's own colour, as the config's `client.ROLE transparent` does.
+`t` goes through the named
 themes and `r` puts a role back to its theme's colour. Nothing is kept
 until `Ctrl+s`, which keeps the colours for the session.

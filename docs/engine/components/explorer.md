@@ -8,3 +8,7 @@ relative to the row on, as snacks.nvim draws its explorer. A file picked
 opens a list of what to put in the pane (its name, its path from here or
 from home, as a URI…), and that is typed into the pane it was opened
 from.
+
+A link to a folder opens as a folder. The filter searches the folders
+under the root but not through links, so a link back up can't make it
+go round.

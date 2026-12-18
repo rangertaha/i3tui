@@ -76,3 +76,50 @@ fn a_release_binding_binds_the_press() {
             .is_some()
     );
 }
+
+#[test]
+fn exec_for_window_assign_and_bindcode_lines_read_and_are_listed() {
+    let config = read(
+        "exec --no-startup-id nm-applet\n\
+         exec_always ~/bin/x\n\
+         for_window [class=\"x\"] floating enable\n\
+         assign [class=\"Firefox\"] 2\n\
+         bindcode 214 kill\n\
+         mode \"resize\" {\n\
+         \x20   bindcode 36 mode \"default\"\n\
+         }\n\
+         bindsym $mod+x kill\n",
+    );
+    let lines: Vec<usize> = config.ignored.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [1, 2, 3, 4, 5, 7], "{:?}", config.ignored);
+    assert!(
+        config.ignored[0].1.starts_with("exec"),
+        "{:?}",
+        config.ignored
+    );
+    assert!(config.host_lines.is_empty(), "nothing kept to run");
+    let chord = "$mod+x".parse().unwrap_or_else(|err| panic!("{err:?}"));
+    assert!(
+        config
+            .mode_binding(i3tui_core::config::DEFAULT_MODE, &chord)
+            .is_some(),
+        "the lines after them are read"
+    );
+}
+
+#[test]
+fn a_config_read_again_lists_only_its_own_ignored_lines() {
+    let mut config = read("exec nm-applet\n");
+    assert_eq!(config.ignored.len(), 1);
+    config
+        .extend("bindsym $mod+x kill\n")
+        .unwrap_or_else(|err| panic!("{err:?}"));
+    assert!(config.ignored.is_empty(), "{:?}", config.ignored);
+}
+
+#[test]
+fn an_exec_line_in_the_system_s_os_block_is_listed_with_its_line() {
+    let config = read("os nix {\n    exec nm-applet\n}\nos win {\n    exec x\n}\nos nix\n");
+    let lines: Vec<usize> = config.ignored.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [2], "{:?}", config.ignored);
+}

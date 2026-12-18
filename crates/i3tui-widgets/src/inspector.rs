@@ -167,7 +167,13 @@ impl Inspector {
                 for (key, member) in map {
                     let mut at = path.to_vec();
                     at.push(Step::Key(key.clone()));
-                    self.walk(member, &at, key.clone(), depth + 1, lines);
+                    // A key with a newline or an escape in it quoted, as JSON.
+                    let name = if key.contains(char::is_control) {
+                        Value::String(key.clone()).to_string()
+                    } else {
+                        key.clone()
+                    };
+                    self.walk(member, &at, name, depth + 1, lines);
                 }
             }
             Value::Array(items) => {
@@ -303,7 +309,8 @@ fn preview(value: &Value, open: Option<bool>, theme: &Theme) -> (String, Style) 
         (Value::Object(map), Some(false)) => (format!("{{{}}}", map.len()), theme.dim()),
         (Value::Array(items), Some(false)) => (format!("[{}]", items.len()), theme.dim()),
         (Value::Object(_) | Value::Array(_), _) => (String::new(), theme.dim()),
-        (Value::String(text), _) => (format!("\"{text}\""), Theme::coloured(theme.ok)),
+        // As JSON writes it: a newline or an escape shows, never drawn.
+        (Value::String(_), _) => (value.to_string(), Theme::coloured(theme.ok)),
         (Value::Number(n), _) => (n.to_string(), Theme::coloured(theme.info)),
         (Value::Bool(b), _) => (b.to_string(), Theme::coloured(theme.warning)),
         (Value::Null, _) => ("null".to_owned(), theme.dim()),
