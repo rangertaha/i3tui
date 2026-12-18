@@ -1288,7 +1288,7 @@ impl Kernel {
                 return Handled::Yes;
             }
             if self.tree.scroll_key(*id, key) == Handled::Yes {
-                self.scrolled_by_user();
+                self.scrolled_by_user(*id);
                 return Handled::Yes;
             }
             if Some(*id) == last {
@@ -1316,7 +1316,7 @@ impl Kernel {
                 return Handled::Yes;
             }
             if self.tree.scroll_wheel(*id, mouse) == Handled::Yes {
-                self.scrolled_by_user();
+                self.scrolled_by_user(*id);
                 return Handled::Yes;
             }
             if Some(*id) == last {
@@ -1326,11 +1326,16 @@ impl Kernel {
         Handled::No
     }
 
-    /// Leaves where the user scrolled to: focus moved since the last
-    /// frame isn't scrolled back into view after its layout.
-    fn scrolled_by_user(&mut self) {
-        if let Some(view) = self.input_view.and_then(|view| self.views.get_mut(view)) {
-            view.focus.unrevealed = None;
+    /// Leaves where the user scrolled `scroller` to: focus moved since
+    /// the last frame isn't scrolled back into view after its layout. In
+    /// every view whose focus is inside it, as a shared one shows in
+    /// several and any of them would scroll it back.
+    fn scrolled_by_user(&mut self, scroller: NodeId) {
+        let input = self.input_view;
+        for (id, view) in &mut self.views {
+            if Some(id) == input || view.focus.trail.contains(&scroller) {
+                view.focus.unrevealed = None;
+            }
         }
     }
 
