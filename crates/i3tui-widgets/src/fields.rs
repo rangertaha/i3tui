@@ -123,13 +123,17 @@ impl FieldView {
         let mut spots = Vec::with_capacity(items.len());
         let (mut line, mut x) = (0, LEFT);
         for item in items {
+            // An empty value still has a cell to put the cursor on.
+            let mut value = i3tui_tiles::text::width(item.value).max(1);
+            // A long name gives way to its value, down to a third of the
+            // line, as in a list.
+            let line_room = width.saturating_sub(LEFT);
             let name = if names {
-                i3tui_tiles::text::width(item.name) + 2
+                (i3tui_tiles::text::width(item.name) + 2)
+                    .min(line_room.saturating_sub(value + 2).max(line_room / 3))
             } else {
                 0
             };
-            // An empty value still has a cell to put the cursor on.
-            let mut value = i3tui_tiles::text::width(item.value).max(1);
             let room = width.saturating_sub(LEFT + name + 2).max(1);
             value = value.min(room);
             let wide = name + value + 2;
@@ -149,27 +153,25 @@ impl FieldView {
     }
 
     /// Equal cells, as many a line as fit, each as wide as the widest
-    /// field (within the width): names and values line up.
+    /// name and the widest value (within the width): names and values
+    /// line up.
     fn grid(items: &[Item<'_>], width: usize) -> Self {
         let room = width.saturating_sub(LEFT);
-        let cell = items
-            .iter()
-            .map(|item| {
-                i3tui_tiles::text::width(item.name)
-                    + 2
-                    + i3tui_tiles::text::width(item.value).max(1)
-                    + 2
-            })
-            .max()
-            .unwrap_or(1)
-            .min(room.max(1));
-        let a_line = ((room + GAP) / (cell + GAP)).max(1);
         let name = items
             .iter()
             .map(|item| i3tui_tiles::text::width(item.name) + 2)
             .max()
-            .unwrap_or(2)
-            .min(cell / 2);
+            .unwrap_or(2);
+        let value = items
+            .iter()
+            .map(|item| i3tui_tiles::text::width(item.value).max(1))
+            .max()
+            .unwrap_or(1);
+        let cell = (name + value + 2).min(room.max(1));
+        let a_line = ((room + GAP) / (cell + GAP)).max(1);
+        // Too wide for the line, the names give way first, down to half
+        // the cell.
+        let name = name.min(cell.saturating_sub(value + 2).max(cell / 2));
         let spots = (0..items.len())
             .map(|at| Spot {
                 line: at / a_line,
