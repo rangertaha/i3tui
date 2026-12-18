@@ -21,4 +21,7 @@ leader l f collapse
 ```
 
 `timeoutlen 400` is how long keys pending in a pane wait before their
-own which-key panel shows, as Neovim's.
+own which-key panel shows, as Neovim's. In a mode taking text, a key
+that begins a sequence (`j` with `jk` mapped) is typed once that time
+passes, or when a key that types nothing (Enter, Tab, Esc) comes next,
+and that key then does what it does.

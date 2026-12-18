@@ -74,8 +74,15 @@ pub trait Application {
     }
 
     /// A URL to open in the system's browser ([`i3tui_tiles::Effect::Browse`]).
+    /// Only http, https and mailto URLs open ([`browsable`]).
     fn take_browse(&mut self) -> Option<String> {
         None
+    }
+
+    /// The runner would not open a URL: `why`, to show. By default it is
+    /// said on the command line.
+    fn browse_refused(&mut self, why: &str) {
+        self.manager().say(why);
     }
 
     /// Writes what it keeps, however the loop ended.
@@ -424,7 +431,15 @@ fn turn_until_ended<T: Application>(
             // The browser opened apart: the loop does not wait on it, and
             // a failure to open is the opener's to say.
             if let Some(url) = app.take_browse() {
-                let _ = open::that_detached(&url);
+                match browsable(&url) {
+                    Ok(()) => {
+                        let _ = open::that_detached(&url);
+                    }
+                    Err(why) => {
+                        app.browse_refused(&why);
+                        dirty = true;
+                    }
+                }
             }
             record(app, drawn, keyed);
         }
@@ -485,6 +500,47 @@ fn draw<T: Application>(terminal: &mut ratatui::DefaultTerminal, app: &mut T) ->
         }
     })?;
     Ok(())
+}
+
+/// Whether the runner opens `url` in the system's browser: only an http
+/// or https URL with a host, or a mailto URL with an address. The
+/// opener would run anything else it is handed, a local file or a
+/// `file://` URL included, so anything else is refused with why.
+///
+/// # Errors
+///
+/// Why `url` is not opened, to show the person.
+pub fn browsable(url: &str) -> Result<(), String> {
+    let refused = || {
+        Err(format!(
+            "not opened, only http, https and mailto links: {url:?}"
+        ))
+    };
+    if url.is_empty() || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return refused();
+    }
+    // The scheme as RFC 3986 spells it: a letter, then letters, digits,
+    // `+`, `-` or `.`, up to the first colon.
+    let Some((scheme, rest)) = url.split_once(':') else {
+        return refused();
+    };
+    let spelled = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    if !spelled {
+        return refused();
+    }
+    let scheme = scheme.to_ascii_lowercase();
+    let fine = match scheme.as_str() {
+        "http" | "https" => rest
+            .strip_prefix("//")
+            .and_then(|after| after.split(['/', '?', '#']).next())
+            .is_some_and(|host| !host.is_empty()),
+        "mailto" => !rest.is_empty(),
+        _ => false,
+    };
+    if fine { Ok(()) } else { refused() }
 }
 
 /// Puts `text` on the system clipboard by OSC 52: the terminal's own, so

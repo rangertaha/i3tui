@@ -509,6 +509,10 @@ pub enum Step {
     /// further, typed: the first, then each after it that begins none
     /// (one that does is pending again), as vim types a mapping's start.
     Typed(String),
+    /// In a mode taking text, printable keys that began a sequence,
+    /// typed, then what the key that broke it off comes to on its own:
+    /// `j` then Enter with `jk` mapped types `j`, then Enter acts.
+    TypedThen(String, Box<Step>),
     /// What was pending was cancelled (Esc).
     Cancelled,
 }
@@ -626,8 +630,52 @@ impl Reader {
         *self = Self::default();
     }
 
+    /// In a mode taking text, the printable keys pending typed, if
+    /// `chord` is no key that types and goes on no sequence with them.
+    fn typed_before(&mut self, mode: &ModeMap, chord: Chord) -> Option<String> {
+        if !mode.text
+            || self.pending.is_empty()
+            || self.count.is_some()
+            || self.operator.is_some()
+            || typed(&chord).is_some()
+            || chord.erases()
+        {
+            return None;
+        }
+        let text: String = self.pending.iter().map(typed).collect::<Option<_>>()?;
+        let mut keys = self.pending.clone();
+        keys.push(chord);
+        if mode.binds.iter().any(|bind| bind.keys.starts_with(&keys)) {
+            return None;
+        }
+        self.pending.clear();
+        Some(text)
+    }
+
+    /// Keys pending past `timeoutlen`: in a mode taking text, printable
+    /// keys are typed, or run as the sequence they make if it is one.
+    /// None where it waits on (a mode taking no text, a count).
+    pub fn time_out(&mut self, mode: &ModeMap) -> Option<Step> {
+        if !mode.text || self.pending.is_empty() || self.count.is_some() || self.operator.is_some()
+        {
+            return None;
+        }
+        let text: String = self.pending.iter().map(typed).collect::<Option<_>>()?;
+        if let Some(bind) = mode.binds.iter().find(|bind| bind.keys == self.pending) {
+            let bind = bind.clone();
+            self.pending.clear();
+            return Some(self.resolve(&bind));
+        }
+        self.pending.clear();
+        Some(Step::Typed(text))
+    }
+
     /// Reads `chord` in `mode`.
     pub fn feed(&mut self, mode: &ModeMap, chord: Chord) -> Step {
+        if let Some(text) = self.typed_before(mode, chord) {
+            let then = self.feed(mode, chord);
+            return Step::TypedThen(text, Box::new(then));
+        }
         if chord.key == Key::Esc && !chord.ctrl && !chord.alt && !self.is_idle() {
             self.reset();
             return Step::Cancelled;

@@ -14,7 +14,7 @@ their own, listed by `:` and Tab. How the command line works is in
 | `move left\|right\|up\|down` | Moves the focused node. |
 | `timer [+\|-TIME] [LINE]`, `timer cancel` | A timer over the whole screen, taking every key until it is done, then `LINE` run where the focused pane runs (what is left out, the config's); `cancel` stops it, its line not run. |
 | `move container to workspace N` | Sends the focused node there. |
-| `workspace N`, `workspace back_and_forth\|predicted\|next\|prev\|new` | To workspace 1 to 10, the one shown before, the likeliest next, the next or the one before round the numbers, or the first free one. |
+| `workspace N`, `workspace back_and_forth\|predicted\|next\|prev\|new` | To workspace 1 to 10, the one shown before, the likeliest next, the next or the one before round the numbers, or the first free one (the empty one showing when the rest are in use). |
 | `rename workspace to NAME` | Names the workspace showing. |
 | `split h\|v` (`horizontal`, `vertical`) | Where the next pane opens, beside the focused one or below it. |
 | `layout default\|toggle split\|splith\|splitv\|stacked\|cards\|carousel`, `layout tabbed [top\|left\|bottom\|right]` | The focused container's layout, its tabs on the side named. `stacking`, i3's name, works too. `cards` is a deck, one child open with the titles of those before it above and of those after it below. |

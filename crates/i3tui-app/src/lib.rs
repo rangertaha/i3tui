@@ -19,4 +19,4 @@
 mod run;
 pub mod testing;
 
-pub use run::{Application, Flow, RunError, run};
+pub use run::{Application, Flow, RunError, browsable, run};

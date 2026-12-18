@@ -898,6 +898,20 @@ impl Tree {
         }
     }
 
+    /// What `workspace new` goes to: the first number no workspace has,
+    /// else the one showing when nothing is on it.
+    #[must_use]
+    pub fn free_workspace(&self) -> Option<u16> {
+        (1..=Self::WORKSPACES)
+            .find(|n| self.workspace(*n).is_none())
+            .or_else(|| {
+                let n = self.current;
+                (self.tiled(n).is_empty()
+                    && self.workspace(n).is_some_and(|ws| ws.floating.is_empty()))
+                .then_some(n)
+            })
+    }
+
     /// The tiled panes of workspace `n`, in order.
     #[must_use]
     pub fn tiled(&self, n: u16) -> Vec<PaneId> {

@@ -1038,7 +1038,22 @@ impl Tree {
     /// one, made again if it went (i3 keeps its name).
     pub fn back_and_forth(&mut self) {
         if let Some(n) = self.previous {
-            self.goto_workspace(n);
+            self.show_workspace(n);
+        }
+    }
+
+    /// `workspace next|prev`: shows the workspace after (`forward`) or
+    /// before this one, round the numbers.
+    pub fn step_workspace(&mut self, forward: bool) {
+        let numbers: Vec<u16> = self.workspaces().map(|(n, _)| n).collect();
+        let at = numbers.iter().position(|n| *n == self.current);
+        let to = match (forward, at) {
+            (_, None) => numbers.first(),
+            (true, Some(at)) => numbers.get((at + 1) % numbers.len()),
+            (false, Some(at)) => numbers.get((at + numbers.len() - 1) % numbers.len()),
+        };
+        if let Some(&n) = to {
+            self.show_workspace(n);
         }
     }
 
@@ -1052,8 +1067,15 @@ impl Tree {
         } else {
             n
         };
-        self.ensure_workspace(target);
-        self.show(target);
+        self.show_workspace(target);
+    }
+
+    /// Shows workspace `n`, making it if it does not exist, never going
+    /// back and forth: what every way to a workspace but `workspace N`
+    /// does.
+    pub fn show_workspace(&mut self, n: u16) {
+        self.ensure_workspace(n);
+        self.show(n);
         self.tidy();
     }
 }

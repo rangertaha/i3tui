@@ -171,6 +171,8 @@ assert_eq!(tree.tiled(1), [b, a]);
 | `fullscreen_toggle()` | `fullscreen toggle` |
 | `collapse()`, `expand()`, `fold_toggle()`, `fold_all(fold)` | `collapse`, `expand`, `fold toggle`, `collapse all`, `expand all` |
 | `goto_workspace(n)`, `back_and_forth()` | `workspace N`, `workspace back_and_forth` |
+| `step_workspace(forward)` | `workspace next`, `workspace prev` |
+| `show_workspace(n)` | shows workspace N, made if need be, never back and forth (`auto_back_and_forth` is for `workspace N` naming the one showing) |
 | `focus_direction(dir)`, `focus_toward(dir, wrap)` | `focus left` … (`focus_direction` always wraps; `focus_toward` as `focus_wrapping` says) |
 | `focus_cycle(forward)`, `focus_pane_cycle(forward)` | `focus next\|prev`, `focus pane next\|prev` |
 | `move_direction(dir)` | `move left` …: swap, go into a container, leave one, as i3 does |
@@ -450,11 +452,15 @@ assert_eq!(
 | `Act(Act)` | an action: `action`, `count`, `motion` (for an operator), `text` (a typed character, action `type`) |
 | `Unbound(keys)` | nothing is bound to the keys pressed, as written |
 | `Typed(text)` | in a mode taking text, keys that began a sequence going no further, typed |
+| `TypedThen(text, step)` | in a mode taking text, keys that began a sequence typed, then what the key that broke it off does on its own (`j` then Enter with `jk` mapped: `j` typed, then Enter) |
 | `Cancelled` | what was pending was cancelled |
 
 `Act::times()` is the count, else once. The reader's `is_idle()`,
 `pending_text()` (`5d…`), `count()`, `operator()`, `pending()` and
-`reset()` say and clear what is pending; `continuations(mode, reader)`
+`reset()` say and clear what is pending; `time_out(mode)` is what
+keys pending past `timeoutlen` come to, in a mode taking text: typed,
+as Vim types a mapping's start, or run when they make a sequence
+(none in a mode taking no text, which waits on); `continuations(mode, reader)`
 lists what can follow, for the which-key panel.
 
 Every pane answers the same navigation. `navigation()` gives its binds,
@@ -572,7 +578,7 @@ The lines a config reads:
 | `map COMPONENT.MODE KEYS ACTION` | a person's own key for a component's action: `map list.normal J row-down` |
 | `passthrough PROGRAM [$mod+KEY …]` | the `$mod` keys a program has in INPUT, every one when none is named |
 | `keys tmux` | tmux's letters in COMMAND |
-| `workspace N NAME` | names workspace N |
+| `workspace N NAME` | names workspace N (i3's `workspace N output NAME` reads and does nothing: a terminal has one screen) |
 | `theme NAME` | `tron` (the default), `amber`, `mono`, `light` (`THEMES`) |
 | `client.ROLE #rrggbb`, `client.ROLE transparent` | a colour, or the terminal's own (`none`, `default` too) |
 | `bar {` `position top\|bottom` `}` | where the bar is |
