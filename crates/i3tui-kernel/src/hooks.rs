@@ -129,6 +129,9 @@ pub(crate) struct Store {
     pub(crate) unhandled: Vec<crate::emit::Emitted>,
     /// Messages sent on the bus and not yet delivered, in send order.
     pub(crate) bus: Vec<crate::bus::Message>,
+    /// How many messages and events were sent or raised, each one's place
+    /// on the bus.
+    pub(crate) sent: u64,
     /// Each `use_subscribe` of a mounted container.
     pub(crate) subscriptions: Vec<crate::bus::Subscription>,
     /// Components modules registered by name, what `registered` opens.
@@ -148,6 +151,18 @@ pub(crate) struct Store {
 }
 
 impl Store {
+    /// The next place on the bus.
+    pub(crate) fn next_place(&mut self) -> u64 {
+        self.sent += 1;
+        self.sent
+    }
+
+    /// Puts `message` on the bus, after everything sent or raised before it.
+    pub(crate) fn send(&mut self, ty: TypeId, value: Rc<dyn Any>) {
+        let place = self.next_place();
+        self.bus.push(crate::bus::Message { ty, value, place });
+    }
+
     pub(crate) fn slot_mut(&mut self, node: NodeId, slot: usize) -> Option<&mut Slot> {
         self.hooks.get_mut(node)?.slots.get_mut(slot)
     }

@@ -17,6 +17,8 @@ pub(crate) struct Emitted {
     pub(crate) from: NodeId,
     pub(crate) ty: TypeId,
     pub(crate) value: Rc<dyn Any>,
+    /// Its place on the bus, should nobody handle it.
+    pub(crate) place: u64,
 }
 
 impl Cx {
@@ -51,12 +53,15 @@ impl Emitter {
     /// once the event being handled has finished bubbling. Quiet when the
     /// container is gone.
     pub fn emit<E: Clone + 'static>(&self, event: E) {
-        let emitted = Emitted {
-            from: self.node,
-            ty: TypeId::of::<E>(),
-            value: Rc::new(event),
-        };
-        with_store(self.store, |store| store.emitted.push(emitted));
+        with_store(self.store, |store| {
+            let emitted = Emitted {
+                from: self.node,
+                ty: TypeId::of::<E>(),
+                value: Rc::new(event),
+                place: store.next_place(),
+            };
+            store.emitted.push(emitted);
+        });
     }
 }
 
@@ -121,14 +126,19 @@ impl Kernel {
     }
 
     /// Hands the events nobody handled to the bus, as messages of their
-    /// own type.
+    /// own type, each at the place it was raised.
     pub(crate) fn hand_to_bus(&mut self) {
         with_store(self.store, |store| {
             let unhandled = std::mem::take(&mut store.unhandled);
+            if unhandled.is_empty() {
+                return;
+            }
             store.bus.extend(unhandled.into_iter().map(|event| Message {
                 ty: event.ty,
                 value: event.value,
+                place: event.place,
             }));
+            store.bus.sort_by_key(|message| message.place);
         });
     }
 

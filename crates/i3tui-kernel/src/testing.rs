@@ -255,11 +255,10 @@ impl TestApp {
                 self.draw();
             }
             Step::Signal(signal) => {
-                let message = crate::bus::Message {
-                    ty: std::any::TypeId::of::<Signal>(),
-                    value: Rc::new(signal),
-                };
-                crate::hooks::with_store(self.kernel.store, |store| store.bus.push(message));
+                let value: Rc<dyn std::any::Any> = Rc::new(signal);
+                crate::hooks::with_store(self.kernel.store, |store| {
+                    store.send(std::any::TypeId::of::<Signal>(), value);
+                });
                 self.draw();
             }
             Step::Frame => self.draw(),

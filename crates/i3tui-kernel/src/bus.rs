@@ -15,6 +15,9 @@ use crate::wrappers::guard;
 pub(crate) struct Message {
     pub(crate) ty: TypeId,
     pub(crate) value: Rc<dyn Any>,
+    /// Its place on the bus. An event nobody handled comes in at the
+    /// place it was raised, not after what was sent while it bubbled.
+    pub(crate) place: u64,
 }
 
 /// A message handler behind `dyn`, its message read back by type.
@@ -39,11 +42,8 @@ impl Bus {
     /// Queues `message`. It's delivered between render passes, after the
     /// ones sent before it. Quiet when the kernel is gone.
     pub fn send<M: 'static>(&self, message: M) {
-        let message = Message {
-            ty: TypeId::of::<M>(),
-            value: Rc::new(message),
-        };
-        with_store(self.store, |store| store.bus.push(message));
+        let value: Rc<dyn Any> = Rc::new(message);
+        with_store(self.store, |store| store.send(TypeId::of::<M>(), value));
     }
 }
 

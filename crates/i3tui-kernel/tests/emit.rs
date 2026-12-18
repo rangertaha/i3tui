@@ -347,3 +347,38 @@ fn an_emitter_of_an_unmounted_container_drops_quietly() {
     t.frame();
     assert_eq!(take_log(), Vec::<String>::new());
 }
+
+#[derive(Clone)]
+struct First;
+#[derive(Clone)]
+struct Second;
+
+/// On Enter it raises `First`, which no ancestor handles, then sends
+/// `Second` on the bus.
+fn raises_then_sends(cx: &mut Cx, _: &()) -> Element {
+    let emitter = cx.emitter();
+    let bus = cx.use_bus();
+    cx.use_subscribe(|_: &First| log("First"));
+    cx.use_subscribe(|_: &Second| log("Second"));
+    Element::from(Text::new("x"))
+        .focusable(true)
+        .on_key(move |key| {
+            if key.code != KeyCode::Enter {
+                return Handled::No;
+            }
+            emitter.emit(First);
+            bus.send(Second);
+            Handled::Yes
+        })
+}
+
+#[test]
+fn an_unhandled_event_keeps_its_place_on_the_bus() {
+    take_log();
+    let mut t = TestApp::new(component(raises_then_sends, ())).size(4, 1);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    t.frame();
+    // Raised before Second was sent, so heard before it.
+    assert_eq!(take_log(), ["First", "Second"]);
+}
