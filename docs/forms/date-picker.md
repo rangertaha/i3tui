@@ -1,6 +1,6 @@
 # Date picker
 
-A date, a time, or a range of dates, chosen from a calendar or typed.
+One widget for a date, a date and time, or a range of dates, chosen from a calendar or typed. The calendar and the time are two faces of the same box, not two components.
 
 ## Example
 
@@ -24,12 +24,12 @@ DatePicker::new(day.get())
     .time(false)
     .on_change(move |d| day.set(d))
 
-DateRange::new(from.get(), to.get()).on_change(set_range)
+DatePicker::range(from.get(), to.get()).on_change(set_range)
 ```
 
 ## Time
 
-With `.time(true)`, `Enter` on a day doesn't close the picker. It switches the same box to a time picker for that day: the hour and the minute in two columns, with the ones before and after shown faint above and below.
+With `.time(true)`, `Enter` on a day doesn't close the picker. It turns the same box to its time face for that day: the hour and the minute in two columns, with the ones before and after shown faint above and below.
 
 ![date picker time](../img/components/date-picker-time.svg)
 
@@ -47,7 +47,7 @@ With `.time(true)`, `Enter` on a day doesn't close the picker. It switches the s
 └──────────────────────┘
 ```
 
-`j` and `k` move the focused column, `h` and `l` switch between the hour and the minute, and the wheel turns whichever column the mouse is over. Minutes go in steps of 5, or `.step(m)`. Typing digits sets it directly, so `1425` is 14:25. `Enter` picks the time and closes. `<<` or `>>` in the bar goes back to the calendar, and so do `Esc`, `Backspace` and clicking the day.
+`j` and `k` move the focused column, `h` and `l` switch between the hour and the minute, and the wheel turns whichever column the mouse is over. Minutes go in steps of 5, or `.step(m)`. Typing digits sets it directly, so `1425` is 14:25. `Enter` picks the time and closes. `<<` or `>>` in the bar turns it back to the calendar, and so do `Esc`, `Backspace` and clicking the day.
 
 ## Variants
 
@@ -62,10 +62,10 @@ The month and year sit in a shaded bar at the top, with `<<` at its left and `>>
 | builder method | type | default | does |
 |---|---|---|---|
 | `DatePicker::new(d)` | `Date` | today | the chosen day |
-| `.time(b)` | `bool` | `false` | `Enter` on a day goes on to a time picker |
-| `.step(m)` | `u8` | `5` | minutes between times in the time picker |
+| `.time(b)` | `bool` | `false` | `Enter` on a day goes on to the time |
+| `.step(m)` | `u8` | `5` | minutes between times |
 | `.min(d)` / `.max(d)` | `Date` | none | days outside are muted and skipped |
-| `DateRange::new(from, to)` | `(Date, Date)` |  | a first and last day |
+| `DatePicker::range(from, to)` | `(Date, Date)` |  | a first and last day, in the same widget |
 
 ## Responsive
 
@@ -81,7 +81,7 @@ Below 22 cells wide it shows a one-line field `2026-12-17 ▾` and opens the cal
 | `m`, or click the month | pick a month and year |
 | `t` | today |
 | `i` | type it |
-| `Enter` | pick the day; with time on, go on to the time picker |
+| `Enter` | pick the day; with time on, go on to the time |
 | `+`, `-` | five minutes later, earlier, with time on |
 | `Space` (range) | its first day, then its last |
 | `d`, `w`, `M` (range) | the last 24 hours, 7 days, 30 days |
@@ -98,4 +98,4 @@ No meaning rests on colour alone: the variant's glyph or word is always drawn. W
 
 ## Made from
 
-ctm-widgets' `datepick` (`date` and `range`).
+ctm-widgets' `datepick`, whose `date` and `range` are one widget here.
