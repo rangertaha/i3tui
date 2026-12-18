@@ -509,3 +509,32 @@ fn expand_all_gives_the_workspace_its_panes_back_as_expand_does() {
     assert_eq!(crate::shape::now(m.tree()), by_one, "no level left over");
     valid(m.tree());
 }
+
+#[test]
+fn growing_one_of_many_panes_takes_ten_points_each_time_it_can() {
+    let mut tree = opened(10);
+    let share = |tree: &Tree| -> f32 {
+        let Some(leaf) = tree.focused().and_then(|pane| tree.leaf(pane)) else {
+            panic!("a focused pane");
+        };
+        let Some(parent) = tree.parent(leaf) else {
+            panic!("in a container");
+        };
+        let children = tree.container(parent).map(|con| con.children.clone());
+        let weights: Vec<f32> = children
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|child| tree.node(*child).map(|node| node.weight))
+            .collect();
+        let mine = tree.node(leaf).map_or(0.0, |node| node.weight);
+        mine / weights.iter().sum::<f32>()
+    };
+    let mut before = share(&tree);
+    for _ in 0..6 {
+        tree.resize(Dimension::Width, true);
+        let after = share(&tree);
+        assert!((after - before - 0.1).abs() < 0.001, "{before} to {after}");
+        before = after;
+    }
+    valid(&tree);
+}

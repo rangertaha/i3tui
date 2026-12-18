@@ -894,8 +894,12 @@ impl Tree {
         if least < Self::LEAST_SHARE || most / least > Self::MAX_WEIGHT / Self::MIN_WEIGHT {
             return false;
         }
-        // Weights of a mean of one, raised so the smallest is in bounds.
-        let scale = count.max(Self::MIN_WEIGHT / least);
+        // Weights of a mean of one, raised so the smallest is in bounds,
+        // and never so far the largest is past them (it would be cut
+        // back, and the shares with it).
+        let scale = count
+            .max(Self::MIN_WEIGHT / least)
+            .min(Self::MAX_WEIGHT / most);
         for (child, share) in children.iter().zip(shares) {
             self.set_weight(*child, share * scale);
         }
