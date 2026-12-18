@@ -598,6 +598,9 @@ impl Table {
     fn draw_alerts(&mut self, body: Rect, on: usize, buf: &mut Buffer) {
         let width = usize::from(body.width);
         self.drawn.popup_rows = Some(body);
+        if body.height == 0 {
+            return;
+        }
         if self.model.alerts.is_empty() {
             buf.set_stringn(body.x, body.y, "no alerts", width, self.theme.dim());
             return;
