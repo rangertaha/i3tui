@@ -340,6 +340,10 @@ impl<A: App> Overlay<A> for CmdLine {
         i3tui_core::operator::Via::Line
     }
 
+    fn takes_paste(&self) -> bool {
+        true
+    }
+
     fn wheel(&mut self, _down: bool, _manager: &mut Manager<A>) -> Flow {
         Flow::Stay
     }

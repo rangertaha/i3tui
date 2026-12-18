@@ -204,3 +204,23 @@ fn a_pane_s_own_q_comes_before_the_quitting_word_every_way() {
         Some(i3tui_tiles::Command::Exit)
     );
 }
+
+#[test]
+fn a_pane_s_own_shifted_digit_key_fires_as_a_terminal_sends_it() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut m = manager_with("set $mod Ctrl+a\n");
+    press(&mut m, "Ctrl+a Return");
+    assert!(m.command("bind Alt+Shift+1 workspace 3").is_ok());
+    // Most terminals send the character over the digit, kitty and
+    // Windows the digit with Shift.
+    for code in [KeyCode::Char('!'), KeyCode::Char('1')] {
+        assert!(m.command("workspace 1").is_ok());
+        let mods = if code == KeyCode::Char('1') {
+            KeyModifiers::ALT | KeyModifiers::SHIFT
+        } else {
+            KeyModifiers::ALT
+        };
+        m.update(i3tui_tiles::Event::Key(KeyEvent::new(code, mods)));
+        assert_eq!(m.tree().current(), 3, "{code:?}");
+    }
+}

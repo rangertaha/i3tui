@@ -148,6 +148,13 @@ pub(crate) trait Overlay<A: App> {
         None
     }
 
+    /// Whether it has a line every character types into (the command
+    /// line, a finder's query): a paste is typed there. One whose keys
+    /// do things (a menu, a question) drops a paste.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
     /// Whether it holds every key, `$mod`'s way out included (the
     /// timer).
     fn locks(&self) -> bool {

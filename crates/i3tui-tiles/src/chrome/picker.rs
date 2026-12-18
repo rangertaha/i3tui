@@ -401,6 +401,10 @@ impl<A: App> Overlay<A> for Picker {
         "picker"
     }
 
+    fn takes_paste(&self) -> bool {
+        true
+    }
+
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
         let flow = self.take_key(chord, manager);
         self.pane_on = self.pane_now(manager);

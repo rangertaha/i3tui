@@ -263,6 +263,10 @@ impl<A: App> Overlay<A> for Chooser<A> {
         "chooser"
     }
 
+    fn takes_paste(&self) -> bool {
+        true
+    }
+
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
         self.read_boosts(manager);
         let rows = self.rows();

@@ -2277,7 +2277,10 @@ impl<A: App> Manager<A> {
                 // types, a password too ([`crate::trace::span_with`]).
                 let _span = crate::trace::span("i3tui.key");
                 self.via = Some(self.via_of(false));
-                if key.code == ratatui::crossterm::event::KeyCode::Esc {
+                // A release (Windows sends one per press) is no second Esc.
+                if key.code == ratatui::crossterm::event::KeyCode::Esc
+                    && key.kind != ratatui::crossterm::event::KeyEventKind::Release
+                {
                     self.operator_escaped();
                 }
                 self.key(key);
@@ -2730,7 +2733,13 @@ impl<A: App> Manager<A> {
             return None;
         }
         let found = self.panes.get(&self.tree.focused()?)?;
-        match found.own_keys.iter().find(|(bound, _)| *bound == chord) {
+        // Looked up as Config::binding does: a terminal may send the
+        // chord bound as the character it makes, or the reverse.
+        let find = |wanted: Chord| found.own_keys.iter().find(|(bound, _)| *bound == wanted);
+        let own = find(chord)
+            .or_else(|| find(chord.as_sent()))
+            .or_else(|| chord.shifted_digit().and_then(find));
+        match own {
             // Let go here (`unbind`): COMMAND's, as if never bound.
             Some((_, Command::Nop)) => None,
             Some((_, command)) => Some(command.clone()),
@@ -3676,10 +3685,17 @@ impl<A: App> Manager<A> {
             .unwrap_or_else(|| ":mode input".to_owned())
     }
 
-    /// Hands pasted `text` to the focused pane, when it takes raw keys
-    /// and is in INPUT: pasting is typing.
+    /// Hands pasted `text` to the open overlay when it has a line to type
+    /// in, else to the focused pane, when it takes raw keys and is in
+    /// INPUT: pasting is typing.
     fn paste(&mut self, text: &str) {
-        if self.overlay.is_some() || !self.focused_takes_raw() {
+        if let Some(overlay) = &self.overlay {
+            if overlay.takes_paste() {
+                self.paste_typed(text);
+            }
+            return;
+        }
+        if !self.focused_takes_raw() {
             return;
         }
         if self.mode != INPUT_MODE {
@@ -3691,6 +3707,32 @@ impl<A: App> Manager<A> {
         }
         if let Some(id) = self.tree.focused() {
             self.paste_in(id, text, true);
+        }
+    }
+
+    /// Types pasted `text` into the open overlay, a key a character. Its
+    /// first line only: a line break would be Enter, and the command line
+    /// would run what was pasted before the person saw it. A tab is a
+    /// space, as Tab completes or ticks there.
+    fn paste_typed(&mut self, text: &str) {
+        let line = text.split(['\n', '\r']).next().unwrap_or_default();
+        for c in line.chars() {
+            let c = if c == '\t' { ' ' } else { c };
+            if c.is_control() {
+                continue;
+            }
+            let event = KeyEvent::new(
+                ratatui::crossterm::event::KeyCode::Char(c),
+                KeyModifiers::NONE,
+            );
+            let Some(chord) = input::chord(&event) else {
+                continue;
+            };
+            let Some(mut overlay) = self.overlay.take() else {
+                return;
+            };
+            let flow = overlay.key(chord, self);
+            self.flow(flow, overlay);
         }
     }
 

@@ -335,6 +335,18 @@ fn pasted_text_and_pane_lines_reach_the_pane() {
 }
 
 #[test]
+fn pasted_text_goes_into_the_command_line_open() {
+    let (mut m, seen) = raw_manager();
+    press(&mut m, "Return colon");
+    // The first line only: a paste never presses Enter for the person.
+    m.update(Event::Paste("workspace 3\nworkspace 5".to_owned()));
+    assert_eq!(seen.borrow().pasted, "", "not the pane's");
+    assert!(m.overlay_open(), "the line stays open");
+    press(&mut m, "Return");
+    assert_eq!(m.tree().current(), 3, "the first line, run once");
+}
+
+#[test]
 fn an_ended_pane_is_reaped() {
     let (mut m, seen) = raw_manager();
     press(&mut m, "Return Return");
