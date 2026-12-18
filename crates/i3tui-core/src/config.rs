@@ -3066,14 +3066,10 @@ impl Config {
                 if !chord.modifier || found.iter().any(|(seen, _, _)| seen == chord) {
                     continue;
                 }
+                // As the key arrives: Alt+* is `$mod+Shift+8`.
                 if let Some((_, what)) = ALT_KEYS.iter().find(|(key, _)| {
-                    key.parse::<Chord>().is_ok_and(|alt| {
-                        Chord {
-                            alt: false,
-                            modifier: true,
-                            ..alt
-                        } == *chord
-                    })
+                    key.parse::<Chord>()
+                        .is_ok_and(|alt| Chord { alt: false, ..alt }.under_mod() == *chord)
                 }) {
                     found.push((*chord, command.clone(), *what));
                 }
@@ -4862,6 +4858,14 @@ mod tests {
             Some(("split h".to_owned(), "readline: back a word"))
         );
         assert_eq!(named("$mod+u"), None, "the program's");
+        // Alt+* arrives as $mod+Shift+8, the key that sends a pane there.
+        assert_eq!(
+            named("$mod+Shift+8"),
+            Some((
+                "move container to workspace 8".to_owned(),
+                "readline: every completion typed in"
+            ))
+        );
         // The pane's settings, from every mode: readline's Alt+c given up.
         assert_eq!(
             named("$mod+c"),
