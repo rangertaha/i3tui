@@ -176,3 +176,24 @@ fn a_define_holding_a_chain_reads_back_as_itself() {
         reads_back(typed);
     }
 }
+
+/// A text ending in a lone `\` is written so its `\` escapes no quote
+/// that would read the rest of the chain into it.
+#[test]
+fn a_text_ending_in_a_backslash_reads_back_as_itself() {
+    for typed in [
+        r"open \;\ ;exec bind",
+        r"open \;\ ; kill",
+        r"rename workspace to \;\ ; kill",
+        r"timer \;\ ; kill",
+        r"mode \;\ ; kill",
+        r#"label " \""#,
+        r#"open " \"; kill"#,
+        r#"open "a;b\""#,
+        r"open a\ ; kill",
+        r"open a\; ; kill",
+        r"kill; define x open \;\ ; vs",
+    ] {
+        reads_back(typed);
+    }
+}
