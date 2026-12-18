@@ -47,6 +47,10 @@ enum Line {
 }
 
 impl<A: App> Component<A> for Metrics {
+    fn set_theme(&mut self, theme: &Theme) {
+        self.theme = *theme;
+    }
+
     fn title(&self) -> Cow<'_, str> {
         Cow::Borrowed("Metrics")
     }

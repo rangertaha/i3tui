@@ -196,6 +196,7 @@ impl<A: App> Manager<A> {
         self.running_drawn.set(i3tui_core::usage::now_ms() / 1000);
         let _span = crate::trace::span("i3tui.render");
         let theme = *self.theme();
+        self.retheme_panes(&theme);
         let screen = Screen::of(area, self.config().bar, self.statusbars.screen());
         buf.set_style(area, theme.plain());
         // What the focused pane matched of the watch is seen.
@@ -286,6 +287,18 @@ impl<A: App> Manager<A> {
         };
         self.overlay = Some(overlay);
         cursor
+    }
+
+    /// Hands `theme` to every pane when it changed since they last had
+    /// it: a pane made under another keeps that one's colours else.
+    fn retheme_panes(&mut self, theme: &Theme) {
+        if self.panes_themed == Some(*theme) {
+            return;
+        }
+        self.panes_themed = Some(*theme);
+        for pane in self.panes.values_mut() {
+            pane.instance.set_theme(theme);
+        }
     }
 
     /// What a frame with no pane on it leaves: no cursor, and no edge

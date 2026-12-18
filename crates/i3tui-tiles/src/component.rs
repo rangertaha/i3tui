@@ -677,6 +677,12 @@ pub trait Component<A: App = NoApp> {
     /// A component keeps what it needs to resume (an edit's draft).
     fn focus_lost(&mut self) {}
 
+    /// i3tui draws with `theme` from now on (a theme chosen, the config
+    /// read again): a component that keeps colours of its own takes it.
+    fn set_theme(&mut self, theme: &crate::theme::Theme) {
+        let _ = theme;
+    }
+
     /// Takes a left click at `at`, inside its pane (its top-left is
     /// 0, 0), the pane focused already; `double`, a second on the same
     /// cell soon after. Ignored by default.

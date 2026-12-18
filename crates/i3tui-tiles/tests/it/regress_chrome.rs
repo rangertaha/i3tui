@@ -336,3 +336,30 @@ fn a_finder_draws_a_huge_tab_label() {
     let shown = screen(&mut m, 80, 24);
     assert!(shown.contains("Results"), "{shown}");
 }
+
+#[test]
+fn an_open_stats_pane_takes_a_theme_chosen_after_it() {
+    let mut m = manager();
+    let _ = m.command("open");
+    let _ = m.command("stats");
+    let Some(tron) = i3tui_tiles::Theme::named("tron") else {
+        panic!("tron is a theme");
+    };
+    let Some(light) = i3tui_tiles::Theme::named("light") else {
+        panic!("light is a theme");
+    };
+    let in_tron = |m: &mut i3tui_tiles::Manager| {
+        let shown = terminal(m, 100, 30);
+        shown
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .filter(|cell| cell.fg == tron.focused || cell.fg == tron.ok)
+            .count()
+    };
+    m.set_theme(tron);
+    assert!(in_tron(&mut m) > 0, "drawn in tron");
+    m.set_theme(light);
+    assert_eq!(in_tron(&mut m), 0);
+}

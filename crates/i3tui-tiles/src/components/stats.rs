@@ -179,6 +179,10 @@ impl Stats {
 }
 
 impl<A: App> Component<A> for Stats {
+    fn set_theme(&mut self, theme: &Theme) {
+        self.theme = *theme;
+    }
+
     fn title(&self) -> Cow<'_, str> {
         Cow::Borrowed("Stats")
     }

@@ -803,6 +803,8 @@ pub struct Manager<A: App = NoApp> {
     /// was pressed on, the side, and when, lit while the key is held
     /// (its repeats light it again).
     pub(crate) edge_flash: Option<(PaneId, crate::tree::Direction, std::time::Instant)>,
+    /// The theme the panes were last handed ([`Component::set_theme`]).
+    pub(crate) panes_themed: Option<Theme>,
     /// Whether the tree is drawn exploded (`explode`): every container
     /// outlined, a gap inside it, each pane boxed.
     pub(crate) exploded: bool,
@@ -931,6 +933,7 @@ impl<A: App> Manager<A> {
             beside: BTreeMap::new(),
             panel_since: None,
             edge_flash: None,
+            panes_themed: None,
             exploded: false,
             resizing: false,
             monitor: false,
