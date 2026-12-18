@@ -47,7 +47,7 @@ With `.time(true)`, `Enter` on a day doesn't close the picker. It switches the s
 └──────────────────────┘
 ```
 
-`j` and `k` move the focused column, `h` and `l` switch between the hour and the minute, and the wheel turns whichever column the mouse is over. Minutes go in steps of 5, or `.step(m)`. Typing digits sets it directly, so `1425` is 14:25. `Enter` picks the time and closes. `Esc` or `Backspace` goes back to the calendar, and so does clicking the day in the bar. In the time picker, `<<` and `>>` move a day back or forward.
+`j` and `k` move the focused column, `h` and `l` switch between the hour and the minute, and the wheel turns whichever column the mouse is over. Minutes go in steps of 5, or `.step(m)`. Typing digits sets it directly, so `1425` is 14:25. `Enter` picks the time and closes. `<<` or `>>` in the bar goes back to the calendar, and so do `Esc`, `Backspace` and clicking the day.
 
 ## Variants
 
