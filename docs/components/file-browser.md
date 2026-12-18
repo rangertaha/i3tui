@@ -204,6 +204,8 @@ reg.command("render-docs", "run docs/build.rn on %d")
 
 `v` goes to the next view. The cursor stays on the same entry when you switch, and each view remembers its own scroll.
 
+List and Columns always start with `../`, the folder above. Open it with `Enter` or a click to go up, the same as `h`. At `/` it isn't there.
+
 ### Scrolling
 
 Every view scrolls. When there are more entries than fit, a thin scrollbar shows at the body's right edge: a muted track `│` and a cyan thumb `┃` whose size and place say how much you see and where you are. The status bar adds the position, `1/24`. The wheel, `PageUp` and `PageDown`, `Ctrl+d` and `Ctrl+u`, `g g` and `G` move through it, and a folder of a hundred thousand entries scrolls as fast as one of ten: only the rows in view are drawn ([Large and streaming data](../kernel/large-data.md)).
@@ -222,13 +224,13 @@ Names run down the first column, then on into the next. They aren't rows: only t
 <!-- svg: file-browser-columns -->
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
-│ ▮ bus.rs         ▮ element.rs     ▮ layout.rs      ▮ scroll.rs     │
-│ ▮ callback.rs    ▮ emit.rs        ▮ lib.rs         ▮ sender.rs     │
-│ ▮ component….rs  ▮ event_bub….rs  ▮ module.rs      ▮ shared.rs     │
-│ ▮ context.rs     ▮ focus.rs       ▮ persist.rs     ▮ testing_c….rs │
-│ ▮ cx.rs          ▮ height_in….rs  ▮ reconcile….rs  ▮ tree.rs       │
-│ ▮ draw.rs        ▮ hooks.rs       ▮ sample.rs      ▮ virtual_l….rs │
-│ ~/projects/i3tui/crates/i3tui-kernel/src                hjkl ⏎ / v │
+│ ▮ ../           ▮ draw.rs       ▮ hooks.rs      ▮ sample.rs       ┃│
+│ ▮ bus.rs        ▮ element.rs    ▮ layout.rs     ▮ scroll.rs       ┃│
+│ ▮ callback.rs   ▮ emit.rs       ▮ lib.rs        ▮ sender.rs       ┃│
+│ ▮ componen….rs  ▮ event_bu….rs  ▮ module.rs     ▮ shared.rs       ┃│
+│ ▮ context.rs    ▮ focus.rs      ▮ persist.rs    ▮ testing_….rs    ┃│
+│ ▮ cx.rs         ▮ height_i….rs  ▮ reconcil….rs  ▮ tree.rs         ┃│
+│ ~/projects/i3tui/crates/i3tui-kernel/src  1/25          hjkl ⏎ / v │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -240,10 +242,10 @@ Names run down the first column, then on into the next. They aren't rows: only t
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
 │   NAME ▾            SIZE   MODIFIED          PERMS                 │
+│ ▮ ../                  -   2026-12-17 21:40  drwxr-xr-x            │
 │ ▮ crates/              -   2026-12-17 20:14  drwxr-xr-x            │
 │▌▮ docs/                -   2026-12-17 21:02  drwxr-xr-x            │
 │ ▮ build.sh        1.2 KB   2026-12-17 09:31  -rwxr-xr-x            │
-│ ▮ Cargo.lock     41.2 KB   2026-12-17 11:40  -rw-r--r--            │
 │ ▮ Cargo.toml      1.9 KB   2026-12-17 11:40  -rw-r--r--            │
 │ ▮ README.md       2.1 KB   2026-12-17 12:05  -rw-------            │
 │ ~/projects/i3tui                                      hjkl ⏎ / v s │
@@ -407,13 +409,13 @@ The navigator's sizes are above. The other four views at the same widths:
 <!-- svg: file-browser-columns-xs -->
 ```text
 ┌──────────────────────────────────┐
+│ ▮ ../           ▮ draw.rs       ┃│
 │ ▮ bus.rs        ▮ element.rs    ┃│
 │ ▮ callback.rs   ▮ emit.rs       ┃│
-│ ▮ componen….rs  ▮ event_bu….rs  ┃│
+│ ▮ componen….rs  ▮ event_bu….rs  ││
 │ ▮ context.rs    ▮ focus.rs      ││
 │ ▮ cx.rs         ▮ height_i….rs  ││
-│ ▮ draw.rs       ▮ hooks.rs      ││
-│ ~/p…/i3tui-kernel/src  1/24      │
+│ ~/p…/i3tui-kernel/src  1/25      │
 └──────────────────────────────────┘
 ```
 
@@ -424,13 +426,13 @@ The navigator's sizes are above. The other four views at the same widths:
 <!-- svg: file-browser-columns-sm -->
 ```text
 ┌──────────────────────────────────────────────────────────┐
+│ ▮ ../           ▮ draw.rs       ▮ hooks.rs              ┃│
 │ ▮ bus.rs        ▮ element.rs    ▮ layout.rs             ┃│
 │ ▮ callback.rs   ▮ emit.rs       ▮ lib.rs                ┃│
 │ ▮ componen….rs  ▮ event_bu….rs  ▮ module.rs             ┃│
-│ ▮ context.rs    ▮ focus.rs      ▮ persist.rs            ┃│
+│ ▮ context.rs    ▮ focus.rs      ▮ persist.rs            ││
 │ ▮ cx.rs         ▮ height_i….rs  ▮ reconcil….rs          ││
-│ ▮ draw.rs       ▮ hooks.rs      ▮ sample.rs             ││
-│ ~/projects/i3tui/crates/i3tui-kernel/src  1/24           │
+│ ~/projects/i3tui/crates/i3tui-kernel/src  1/25           │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -441,11 +443,11 @@ The navigator's sizes are above. The other four views at the same widths:
 <!-- svg: file-browser-columns-md -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▮ ../              ▮ cx.rs            ▮ focus.rs         ▮ module.rs        ▮ sender.rs          │
 │ ▮ bus.rs           ▮ draw.rs          ▮ height_index.rs  ▮ persist.rs       ▮ shared.rs          │
 │ ▮ callback.rs      ▮ element.rs       ▮ hooks.rs         ▮ reconcile_k….rs  ▮ testing_com….rs    │
 │ ▮ component_r….rs  ▮ emit.rs          ▮ layout.rs        ▮ sample.rs        ▮ tree.rs            │
 │ ▮ context.rs       ▮ event_bubbl….rs  ▮ lib.rs           ▮ scroll.rs        ▮ virtual_list.rs    │
-│ ▮ cx.rs            ▮ focus.rs         ▮ module.rs        ▮ sender.rs                             │
 │                                                                                                  │
 │ ~/projects/i3tui/crates/i3tui-kernel/src                                              hjkl ⏎ / v │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -458,10 +460,10 @@ The navigator's sizes are above. The other four views at the same widths:
 <!-- svg: file-browser-columns-lg -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▮ ../              ▮ context.rs       ▮ emit.rs          ▮ hooks.rs         ▮ persist.rs       ▮ sender.rs        ▮ virtual_list.rs      │
 │ ▮ bus.rs           ▮ cx.rs            ▮ event_bubbl….rs  ▮ layout.rs        ▮ reconcile_k….rs  ▮ shared.rs                               │
 │ ▮ callback.rs      ▮ draw.rs          ▮ focus.rs         ▮ lib.rs           ▮ sample.rs        ▮ testing_com….rs                         │
 │ ▮ component_r….rs  ▮ element.rs       ▮ height_index.rs  ▮ module.rs        ▮ scroll.rs        ▮ tree.rs                                 │
-│ ▮ context.rs       ▮ emit.rs          ▮ hooks.rs         ▮ persist.rs       ▮ sender.rs        ▮ virtual_list.rs                         │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │ ~/projects/i3tui/crates/i3tui-kernel/src                                                                                      hjkl ⏎ / v │
@@ -477,13 +479,13 @@ The navigator's sizes are above. The other four views at the same widths:
 <!-- svg: file-browser-list-xs -->
 ```text
 ┌──────────────────────────────────┐
-│   NAME ▾                     SIZE│
-│ ▮ crates/                       ┃│
-│▌▮ docs/                         ┃│
-│ ▮ examples/                     ┃│
-│ ▮ build.sh                 1.2 K││
-│ ▮ Cargo.lock              41.2 K││
-│ ~/projects/i3tui  2/9            │
+│   NAME ▾                   SIZE  │
+│ ▮ ../                         - ┃│
+│ ▮ crates/                     - ┃│
+│▌▮ docs/                       - ┃│
+│ ▮ examples/                   - ││
+│ ▮ build.sh               1.2 KB ││
+│ ~/projects/i3tui  3/10           │
 └──────────────────────────────────┘
 ```
 
@@ -495,12 +497,12 @@ The navigator's sizes are above. The other four views at the same widths:
 ```text
 ┌──────────────────────────────────────────────────────────┐
 │   NAME ▾                       SIZE  PERMS               │
+│ ▮ ../                             -  drwxr-xr-x         ┃│
 │ ▮ crates/                         -  drwxr-xr-x         ┃│
 │▌▮ docs/                           -  drwxr-xr-x         ┃│
-│ ▮ examples/                       -  drwxr-xr-x         ┃│
+│ ▮ examples/                       -  drwxr-xr-x         ││
 │ ▮ build.sh                   1.2 KB  -rwxr-xr-x         ││
-│ ▮ Cargo.lock                41.2 KB  -rw-r--r--         ││
-│ ~/projects/i3tui  2/9                                    │
+│ ~/projects/i3tui  3/10                                   │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -512,12 +514,12 @@ The navigator's sizes are above. The other four views at the same widths:
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │   NAME ▾                       SIZE  MODIFIED            PERMS                                   │
+│ ▮ ../                             -  2026-12-17 21:40    drwxr-xr-x                             ┃│
 │ ▮ crates/                         -  2026-12-17 20:14    drwxr-xr-x                             ┃│
 │▌▮ docs/                           -  2026-12-17 21:02    drwxr-xr-x                             ┃│
-│ ▮ examples/                       -  2026-12-16 18:22    drwxr-xr-x                             ┃│
+│ ▮ examples/                       -  2026-12-16 18:22    drwxr-xr-x                             ││
 │ ▮ build.sh                   1.2 KB  2026-12-17 09:31    -rwxr-xr-x                             ││
-│ ▮ Cargo.lock                41.2 KB  2026-12-17 11:40    -rw-r--r--                             ││
-│ ~/projects/i3tui  2/9                                                               hjkl ⏎ / v s │
+│ ~/projects/i3tui  3/10                                                              hjkl ⏎ / v s │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -529,12 +531,12 @@ The navigator's sizes are above. The other four views at the same widths:
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │   NAME ▾                   KIND          SIZE  MODIFIED            PERMS                                                                 │
+│ ▮ ../                      dir              -  2026-12-17 21:40    drwxr-xr-x                                                           ┃│
 │ ▮ crates/                  dir              -  2026-12-17 20:14    drwxr-xr-x                                                           ┃│
 │▌▮ docs/                    dir              -  2026-12-17 21:02    drwxr-xr-x                                                           ┃│
-│ ▮ examples/                dir              -  2026-12-16 18:22    drwxr-xr-x                                                           ┃│
+│ ▮ examples/                dir              -  2026-12-16 18:22    drwxr-xr-x                                                           ││
 │ ▮ build.sh                 shell       1.2 KB  2026-12-17 09:31    -rwxr-xr-x                                                           ││
-│ ▮ Cargo.lock               lock       41.2 KB  2026-12-17 11:40    -rw-r--r--                                                           ││
-│ ~/projects/i3tui  2/9                                                                                                       hjkl ⏎ / v s │
+│ ~/projects/i3tui  3/10                                                                                                      hjkl ⏎ / v s │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
