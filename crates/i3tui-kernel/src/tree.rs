@@ -574,10 +574,17 @@ impl Tree {
         picked: &HashMap<NodeId, NodeId>,
         seen: Vec<(NodeId, NodeId, NodeId)>,
     ) {
+        // Another view's: a placement neither in this view nor inside a
+        // shared container shown in it.
         let others: Vec<NodeId> = self
             .room_at
             .iter()
-            .filter(|(_, mount)| self.get(**mount).is_some() && self.top(**mount) != root)
+            .filter(|(_, mount)| {
+                self.get(**mount).is_some() && {
+                    let top = self.top(**mount);
+                    top != root && !picked.contains_key(&top)
+                }
+            })
             .map(|(id, _)| *id)
             .collect();
         self.room_at.retain(|id, _| others.contains(id));
@@ -601,7 +608,8 @@ impl Tree {
             }
         }
         self.room_by_mount.clear();
-        for id in order.iter().chain(others.iter()) {
+        let kept = others.iter().filter(|id| !places.contains_key(*id));
+        for id in order.iter().chain(kept) {
             if let Some(mount) = self.room_at.get(id) {
                 self.room_by_mount.entry(*mount).or_default().push(*id);
             }

@@ -317,13 +317,24 @@ impl Tree {
         let Some(view) = self.placed.iter().position(|((at, _, _), _)| *at == root) else {
             return;
         };
-        for at in 0..self.placed[view].1.len() {
-            let (holder, mount) = self.placed[view].1[at];
-            let Some(rect) = self.get(mount).map(|node| node.rect) else {
-                continue;
-            };
-            if holder != mount && !rect.is_empty() {
-                self.layout(holder, rect, viewport);
+        let n = self.placed[view].1.len();
+        // One laid out at its placement lays out again what's placed in
+        // it, there, so it goes round until none moves.
+        for _ in 0..=n {
+            let mut moved = false;
+            for at in 0..n {
+                let (holder, mount) = self.placed[view].1[at];
+                let Some(rect) = self.get(mount).map(|node| node.rect) else {
+                    continue;
+                };
+                if holder != mount && !rect.is_empty() {
+                    let before = self.node(holder).arranged;
+                    self.layout(holder, rect, viewport);
+                    moved |= self.node(holder).arranged != before;
+                }
+            }
+            if !moved {
+                break;
             }
         }
     }

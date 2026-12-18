@@ -512,8 +512,8 @@ impl Tree {
     /// Where focus goes when the focused node, whose ancestors up to the
     /// root are `trail` (nearest first), can't keep it. The search starts
     /// from the topmost of them that's gone or hidden: the previous
-    /// focusable among its siblings' subtrees, else the next, else the
-    /// same a level up. `gone` holds, for a node reconciling removed,
+    /// focusable shown among its siblings' subtrees, else the next, else
+    /// the same a level up. `gone` holds, for a node reconciling removed,
     /// the sibling kept just before it.
     fn hand_off(
         &self,
@@ -543,14 +543,17 @@ impl Tree {
                     .map_or(0, |at| at + 1);
                 siblings.split_at(at)
             };
+            // Only one the view shows: inside a shared container that no
+            // placement shows, rects another placement gave are left.
+            let shown = |id: &NodeId| self.can_focus(root, *id);
             let found = before
                 .iter()
                 .rev()
-                .find_map(|id| self.focusables(*id).last().copied())
+                .find_map(|id| self.focusables(*id).into_iter().rev().find(shown))
                 .or_else(|| {
                     after
                         .iter()
-                        .find_map(|id| self.focusables(*id).first().copied())
+                        .find_map(|id| self.focusables(*id).into_iter().find(shown))
                 });
             if found.is_some() {
                 return found;
@@ -679,8 +682,18 @@ impl Kernel {
             past.entry(id).or_default().ranges.push(rows);
         }
         loop {
-            let next = self.next_focusable(view, forward);
-            let from = self.tab_from(view, next);
+            // Inside a shared container focus went into elsewhere, Tab
+            // goes through its focusables first, then on from where it
+            // went in.
+            let inside = self.tab_inside(view, forward);
+            let next = match &inside {
+                Some(trail) => trail.first().copied(),
+                None => self.next_focusable(view, forward),
+            };
+            let from = match (&inside, self.entered_by(view)) {
+                (None, Some((_, mount))) => Some(mount),
+                _ => self.views[view].focus.node,
+            };
             let scope = self.scope(view);
             if let Some((scroller, row)) = self.unmounted_between(from, next, scope, forward, &past)
             {
@@ -695,11 +708,10 @@ impl Kernel {
                 tried.ranges.extend(self.tree.window_of(scroller));
                 continue;
             }
-            if let Some(next) = next {
-                match self.trail_inside(view, next) {
-                    Some(trail) => self.set_focus_along(view, trail),
-                    None => self.set_focus_in(view, Some(next), true, within),
-                }
+            match (inside, next) {
+                (Some(trail), _) => self.set_focus_along(view, trail),
+                (None, Some(next)) => self.set_focus_in(view, Some(next), true, within),
+                (None, None) => {}
             }
             // Tab may land where focus is, scrolled out of view since, or
             // have nowhere to go, as in a modal with nothing to focus.
@@ -733,43 +745,74 @@ impl Kernel {
         entered
     }
 
-    /// Whether `id` is inside shared container `holder`, as Tab order goes.
-    fn in_holder(&self, view: ViewId, id: NodeId, holder: NodeId) -> bool {
-        let root = self.views[view].root;
-        self.tree.trail(Some(root), id).contains(&holder)
-    }
-
-    /// The trail to `next` when it's in the shared container focus went
-    /// into by a placement other than the one it counts at: up to that
-    /// container, then out by the same placement, so focus stays there.
-    fn trail_inside(&self, view: ViewId, next: NodeId) -> Option<Vec<NodeId>> {
-        let (holder, _) = self.entered_by(view)?;
-        if !self.in_holder(view, next, holder) {
+    /// The trail to where Tab goes, `forward` or back, when focus is in a
+    /// shared container it went into by a placement other than the one
+    /// the container counts at. Each shared container on focus's trail,
+    /// innermost first, gets a turn: its next focusable after where focus
+    /// sits in it, reached by the same placements focus is in by. `None`
+    /// when Tab leaves the outermost one.
+    fn tab_inside(&self, view: ViewId, forward: bool) -> Option<Vec<NodeId>> {
+        let (outer, _) = self.entered_by(view)?;
+        #[cfg(test)]
+        if planted(Fault::SharedLeftEarly) {
             return None;
         }
-        let old = &self.views[view].focus.trail;
-        let out = old.iter().position(|id| *id == holder)?;
-        let mut trail = self.tree.trail(None, next);
-        if trail.last() != Some(&holder) {
-            return None;
-        }
-        trail.extend_from_slice(&old[out + 1..]);
-        Some(trail)
-    }
-
-    /// Where Tab goes on from in `view` on its way to `next`: the
-    /// placement focus went into its shared container by when `next` is
-    /// outside that container, else the focused node.
-    fn tab_from(&self, view: ViewId, next: Option<NodeId>) -> Option<NodeId> {
-        let node = self.views[view].focus.node;
-        match self.entered_by(view) {
-            Some((holder, mount))
-                if !next.is_some_and(|next| self.in_holder(view, next, holder)) =>
-            {
-                Some(mount)
+        let focus = &self.views[view].focus;
+        let old = &focus.trail;
+        let top = old.iter().position(|id| *id == outer)?;
+        let mut from = focus.node?;
+        let mut left = None;
+        for (at, holder) in old[..=top].iter().enumerate() {
+            if !self.tree.is_holder(*holder) {
+                continue;
             }
-            _ => node,
+            if let Some(next) = self.next_in(*holder, from, left, forward) {
+                let mut trail = self.tree.trail_in(Some(*holder), next, Some(*holder));
+                if trail.last() != Some(holder) {
+                    return None;
+                }
+                trail.extend_from_slice(&old[at + 1..]);
+                return Some(trail);
+            }
+            #[cfg(test)]
+            if planted(Fault::SharedOneLevel) {
+                return None;
+            }
+            from = *old.get(at + 1)?;
+            left = Some(*holder);
         }
+        None
+    }
+
+    /// The focusable in shared container `holder` after `from`, or before
+    /// it, without wrapping. `from` is a node in it, or the placement of
+    /// `left`, a container inside it Tab just went through, whose
+    /// focusables don't count again when that's where it counts.
+    fn next_in(
+        &self,
+        holder: NodeId,
+        from: NodeId,
+        left: Option<NodeId>,
+        forward: bool,
+    ) -> Option<NodeId> {
+        let places = self.tab_places(holder);
+        let at = *places.get(&from)?;
+        let done = left
+            .filter(|left| self.tree.placements_kept(holder).get(left) == Some(&from))
+            .map(|left| self.tree.focusables(left))
+            .unwrap_or_default();
+        let mut stops = self
+            .tree
+            .focusables(holder)
+            .into_iter()
+            .filter(|id| *id != from && !done.contains(id))
+            .filter_map(|id| Some((*places.get(&id)?, id)));
+        let found = if forward {
+            stops.find(|(place, _)| *place > at)
+        } else {
+            stops.rfind(|(place, _)| *place < at)
+        };
+        found.map(|(_, id)| id)
     }
 
     /// The next focusable in the mounted Tab order of `view`'s scope.
@@ -779,26 +822,13 @@ impl Kernel {
         if order.is_empty() {
             return None;
         }
-        if let Some((holder, mount)) = self.entered_by(view) {
-            // Through the container's own focusables first, in its order,
-            // then on from the placement focus came in by.
+        let entered = self.entered_by(view);
+        #[cfg(test)]
+        let entered = entered.filter(|_| !planted(Fault::SharedLeftByCounted));
+        if let Some((_, mount)) = entered {
+            // Out of a shared container focus went into elsewhere: on
+            // from the placement it went in by.
             let node = self.views[view].focus.node;
-            let at = node.and_then(|node| order.iter().position(|id| *id == node));
-            let inside = at
-                .and_then(|at| {
-                    if forward {
-                        at.checked_add(1)
-                    } else {
-                        at.checked_sub(1)
-                    }
-                })
-                .and_then(|at| order.get(at).copied())
-                .filter(|next| self.in_holder(view, *next, holder));
-            #[cfg(test)]
-            let inside = inside.filter(|_| !planted(Fault::SharedLeftEarly));
-            if inside.is_some() {
-                return inside;
-            }
             if let Some(next) = self.next_from(scope, &order, mount, forward, node) {
                 return Some(next);
             }

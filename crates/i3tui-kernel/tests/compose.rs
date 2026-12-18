@@ -1106,3 +1106,108 @@ fn tab_reaches_a_shared_button_squeezed_where_its_container_counts() {
         panic!("{violation}");
     }
 }
+
+#[test]
+fn a_shared_container_placed_alone_and_inside_another_keeps_its_room() {
+    // The pair counts at a placement of its own with room for both
+    // buttons. Laying out the other shared container lays the pair out
+    // again inside it, one row high, which left its second button with
+    // no room until the pair went back where it counts.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let pair = sample(c, "Stack").wrap(sample(c, "Shared").sample(511), 0);
+    let both = Fragment::new()
+        .child(pair)
+        .child(sample(c, "Shared").sample(477))
+        .into();
+    let mut t = compose::app(sample(c, "Stack").wrap(both, 0), 40, 8);
+    for _ in 0..3 {
+        t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+        if let Err(violation) = compose::check(&mut t) {
+            panic!("{violation}");
+        }
+    }
+}
+
+#[test]
+fn focus_in_a_shared_container_no_placement_shows_goes_where_it_shows() {
+    // Narrow, the pair's only placement gets no room, but its buttons
+    // keep the rects the wide layout gave. Focus on one went to the
+    // other, which doesn't show either.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let resp = sample(c, "Responsive").wrap(
+        Fragment::new()
+            .child(sample(c, "Text").sample(0))
+            .child(sample(c, "Shared").sample(707))
+            .child(sample(c, "Text").sample(0))
+            .into(),
+        0,
+    );
+    let mut t = compose::app(sample(c, "RowsOf").wrap(resp, 0), 100, 20);
+    let pair = "shared/pair_content#1/Stack/button[0]/Label";
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    assert_eq!(t.focused().as_deref(), Some(pair));
+    t.apply(Step::Resize(60, 20));
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("shared/nested_content#2/Stack/button[0]/Label")
+    );
+    t.apply(Step::Resize(100, 20));
+    assert_eq!(t.focused().as_deref(), Some(pair));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
+#[test]
+fn a_control_with_room_only_inside_another_shared_container_is_one_stop() {
+    // The pair counts where its second button gets no room, so that
+    // button is a stop where the pair shows inside the nested one. That
+    // placement is inside a shared container, not the view, which read
+    // as another view's: the button was a stop twice and Tab stuck on it.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let scroll = sample(c, "ScrollView").wrap(s("Shared", 322), 0);
+    let rows = sample(c, "RowsOf").wrap(
+        Fragment::new()
+            .child(s("Text", 0))
+            .child(s("Shared", 824))
+            .child(s("Reader", 137))
+            .into(),
+        0,
+    );
+    let root = sample(c, "Fragment").wrap(Fragment::new().child(scroll).child(rows).into(), 0);
+    let mut t = compose::app(root, 140, 20);
+    let k = |code| Step::Key(code, Mods::NONE);
+    let steps = [
+        k(KeyCode::Right),
+        Step::ClickFocusable(8419),
+        k(KeyCode::BackTab),
+        k(KeyCode::End),
+        Step::Wheel {
+            x: 81,
+            y: 17,
+            down: true,
+        },
+        k(KeyCode::Down),
+        Step::ClickFocusable(7765),
+        k(KeyCode::Home),
+        k(KeyCode::PageDown),
+        Step::Signal(Signal::Reorder(876)),
+        Step::Signal(Signal::Set(150)),
+        k(KeyCode::Right),
+        Step::Resize(140, 12),
+        Step::Resize(60, 12),
+        Step::Resize(140, 12),
+    ];
+    for (i, step) in steps.into_iter().enumerate() {
+        t.apply(step);
+        if let Err(violation) = compose::check(&mut t) {
+            panic!("after {i}: {violation}");
+        }
+    }
+}

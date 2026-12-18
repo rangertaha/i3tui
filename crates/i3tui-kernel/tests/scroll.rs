@@ -1490,3 +1490,216 @@ fn tab_goes_through_a_shared_container_entered_by_a_later_placement() {
         Some("root/VirtualList/Stack#3/Text")
     );
 }
+
+/// Lines of the given heights, one per child, top to bottom.
+struct Heights(&'static [u16]);
+
+impl Layout for Heights {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.clamp(Size {
+            width: limits.max.width,
+            height: self.0.iter().sum(),
+        })
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let mut y = area.y;
+        for h in self.0 {
+            out.push(Rect::new(area.x, y, area.width, *h).intersection(area));
+            y += h;
+        }
+    }
+}
+
+#[test]
+fn tab_goes_through_nested_shared_containers_entered_by_a_later_placement() {
+    let mut kernel = i3tui_kernel::Kernel::new();
+    // k1 in H3, H2 = [g1, H3], H = [f1, H2, f2], each row [button, H].
+    let h3 = kernel.spawn(Element::from(Text::new("k1")).focusable(true));
+    let h2 = kernel.spawn(
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new("g1")).focusable(true))
+                .child(i3tui_kernel::Mount::of(h3)),
+        )
+        .layout(Heights(&[1, 1])),
+    );
+    let h = kernel.spawn(
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new("f1")).focusable(true))
+                .child(i3tui_kernel::Mount::of(h2))
+                .child(Element::from(Text::new("f2")).focusable(true)),
+        )
+        .layout(Heights(&[1, 2, 1])),
+    );
+    let row = move |i: u64| {
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new(format!("button {i}"))).focusable(true))
+                .child(i3tui_kernel::Mount::of(h)),
+        )
+        .layout(Heights(&[1, 4]))
+    };
+    let list = Element::from(VirtualList::new(4, row).focusable_rows(|_| true)).overscan(0);
+    // Every row shows, so nothing mounts or goes as Tab moves.
+    let mut t = TestApp::from_kernel(kernel, list).size(20, 20);
+    let seen = |t: &mut TestApp, key: KeyCode, n: usize| {
+        let mut out = vec![t.focused().unwrap_or_default()];
+        for _ in 0..n {
+            t.press(key);
+            out.push(t.focused().unwrap_or_default());
+        }
+        out
+    };
+    let (f1, g1, k1, f2) = (
+        "shared/Stack#2/Text[0]",
+        "shared/Stack#1/Text",
+        "shared/Text#0",
+        "shared/Stack#2/Text[1]",
+    );
+    // Row 3 starts at line 15: button, f1, g1, k1, f2.
+    t.click(0, 16);
+    assert_eq!(
+        seen(&mut t, KeyCode::Tab, 4),
+        [f1, g1, k1, f2, "root/VirtualList/Stack#0/Text"]
+    );
+    t.click(0, 19);
+    assert_eq!(
+        seen(&mut t, KeyCode::BackTab, 4),
+        [f2, k1, g1, f1, "root/VirtualList/Stack#3/Text"]
+    );
+    // From the innermost, out through each level.
+    t.click(0, 18);
+    assert_eq!(
+        seen(&mut t, KeyCode::Tab, 2),
+        [k1, f2, "root/VirtualList/Stack#0/Text"]
+    );
+    t.click(0, 17);
+    assert_eq!(
+        seen(&mut t, KeyCode::BackTab, 2),
+        [g1, f1, "root/VirtualList/Stack#3/Text"]
+    );
+}
+
+#[test]
+fn tab_leaves_a_shared_container_in_another_from_the_row_it_went_in_by() {
+    let mut kernel = i3tui_kernel::Kernel::new();
+    let h2 = kernel.spawn(Element::from(Text::new("g1")).focusable(true));
+    let h = kernel.spawn(
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new("f1")).focusable(true))
+                .child(i3tui_kernel::Mount::of(h2))
+                .child(Element::from(Text::new("f2")).focusable(true)),
+        )
+        .layout(Heights(&[1, 1, 1])),
+    );
+    let row = move |i: u64| {
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new(format!("button {i}"))).focusable(true))
+                .child(i3tui_kernel::Mount::of(h)),
+        )
+        .layout(Heights(&[1, 3]))
+    };
+    let list = Element::from(VirtualList::new(4, row).focusable_rows(|_| true)).overscan(0);
+    let mut t = TestApp::from_kernel(kernel, list).size(20, 16);
+    let mut seen = Vec::new();
+    // f1 in the last row, then on round.
+    t.click(0, 13);
+    for _ in 0..4 {
+        t.press(KeyCode::Tab);
+        seen.push(t.focused().unwrap_or_default());
+    }
+    assert_eq!(
+        seen,
+        [
+            "shared/Text#0",
+            "shared/Stack#1/Text[1]",
+            "root/VirtualList/Stack#0/Text",
+            "shared/Stack#1/Text[0]",
+        ]
+    );
+    // f2 in the last row, back round.
+    seen.clear();
+    t.click(0, 15);
+    for _ in 0..3 {
+        t.press(KeyCode::BackTab);
+        seen.push(t.focused().unwrap_or_default());
+    }
+    assert_eq!(
+        seen,
+        [
+            "shared/Text#0",
+            "shared/Stack#1/Text[0]",
+            "root/VirtualList/Stack#3/Text",
+        ]
+    );
+}
+
+#[test]
+fn tab_goes_on_from_each_placement_focus_went_in_by() {
+    let mut kernel = i3tui_kernel::Kernel::new();
+    // H2 = [g1, g2] placed twice in H = [f1, H2, f2, H2], H in each row.
+    let h2 = kernel.spawn(
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new("g1")).focusable(true))
+                .child(Element::from(Text::new("g2")).focusable(true)),
+        )
+        .layout(Heights(&[1, 1])),
+    );
+    let h = kernel.spawn(
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new("f1")).focusable(true))
+                .child(i3tui_kernel::Mount::of(h2))
+                .child(Element::from(Text::new("f2")).focusable(true))
+                .child(i3tui_kernel::Mount::of(h2)),
+        )
+        .layout(Heights(&[1, 2, 1, 2])),
+    );
+    let row = move |i: u64| {
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new(format!("button {i}"))).focusable(true))
+                .child(i3tui_kernel::Mount::of(h)),
+        )
+        .layout(Heights(&[1, 6]))
+    };
+    let list = Element::from(VirtualList::new(4, row).focusable_rows(|_| true)).overscan(0);
+    let mut t = TestApp::from_kernel(kernel, list).size(20, 28);
+    let seen = |t: &mut TestApp, key: KeyCode, n: usize| {
+        let mut out = vec![t.focused().unwrap_or_default()];
+        for _ in 0..n {
+            t.press(key);
+            out.push(t.focused().unwrap_or_default());
+        }
+        out
+    };
+    let names = |t: &mut TestApp, lines: &[u16]| {
+        lines
+            .iter()
+            .map(|y| {
+                t.click(0, *y);
+                t.focused().unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
+    };
+    // Row 3 starts at line 21: button, f1, g1, g2, f2, g1, g2.
+    let n = names(&mut t, &[22, 23, 24, 25]);
+    let (f1, g1, g2, f2) = (&n[0], &n[1], &n[2], &n[3]);
+    // g1 at H2's second placement in the last row: out of H2 by that
+    // placement, out of H by that row.
+    t.click(0, 26);
+    assert_eq!(
+        seen(&mut t, KeyCode::Tab, 2),
+        [g1, g2, "root/VirtualList/Stack#0/Text"]
+    );
+    t.click(0, 26);
+    assert_eq!(
+        seen(&mut t, KeyCode::BackTab, 5),
+        [g1, f2, g2, g1, f1, "root/VirtualList/Stack#3/Text"]
+    );
+}

@@ -305,6 +305,16 @@ pub(crate) fn focusables(tree: &Tree, from: NodeId) -> Vec<NodeId> {
     found
 }
 
+/// What's shown under `from`, `from` too, in tree order: a shared
+/// container's nodes at the placement it counts at, every placement
+/// itself.
+pub(crate) fn shown_in_order(tree: &Tree, from: NodeId) -> Vec<NodeId> {
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    collect(tree, from, &mut seen, &mut |id| found.push(id));
+    found
+}
+
 /// The modals shown under `from`, in tree order.
 pub(crate) fn modals(tree: &Tree, from: NodeId) -> Vec<NodeId> {
     let mut found = Vec::new();

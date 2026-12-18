@@ -22,6 +22,13 @@ pub(crate) enum Fault {
     /// Tab from inside a shared container entered at a placement other
     /// than the one it counts at leaves it before its last focusable.
     SharedLeftEarly,
+    /// Tab out of a shared container entered at a placement other than
+    /// the one it counts at goes on from the one it counts at.
+    SharedLeftByCounted,
+    /// Tab in a shared container entered at a placement other than the
+    /// one it counts at goes through the innermost container only, not
+    /// on through the ones around it.
+    SharedOneLevel,
     /// Tab from the last focusable goes to the second, not the first, so
     /// the second is a stop twice before the first comes round.
     TabRepeats,
@@ -207,6 +214,48 @@ mod tests {
             check(&mut t)
         };
         let (planted, clean) = (with(Fault::SharedLeftEarly, run), run());
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(&planted, Err(Violation::TabOrder { problem, .. }) if problem.contains("entered at")),
+            "{planted:?}"
+        );
+    }
+
+    /// What `check` says of the kit's shared sample made with `seed`,
+    /// under a button, at 40x12, with `fault` planted and with nothing.
+    fn shared_sample_checked(
+        seed: u64,
+        fault: Fault,
+    ) -> (Result<(), Violation>, Result<(), Violation>) {
+        let catalog = Catalog::kernel();
+        let Some(shared) = catalog.components().find(|s| s.name() == "Shared") else {
+            panic!("the kernel's catalog has a shared sample");
+        };
+        let root = split(
+            Stack::new()
+                .child(button("before"))
+                .child(shared.sample(seed))
+                .into(),
+        );
+        checked(&root, &[], fault)
+    }
+
+    #[test]
+    fn tab_out_of_a_shared_sample_from_where_it_counts_is_caught() {
+        // Seed 1 places the pair, seed 2 the pair inside another.
+        for seed in [1, 2] {
+            let (planted, clean) = shared_sample_checked(seed, Fault::SharedLeftByCounted);
+            assert_eq!(clean, Ok(()));
+            assert!(
+                matches!(&planted, Err(Violation::TabOrder { problem, .. }) if problem.contains("out of a shared container")),
+                "{planted:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn tab_through_one_level_of_nested_shared_samples_is_caught() {
+        let (planted, clean) = shared_sample_checked(2, Fault::SharedOneLevel);
         assert_eq!(clean, Ok(()));
         assert!(
             matches!(&planted, Err(Violation::TabOrder { problem, .. }) if problem.contains("entered at")),
