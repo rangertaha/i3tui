@@ -484,11 +484,11 @@ def render(name, title, text):
             c = k
         out.extend(runs(row, y))
         out.extend(strokes(row, y))
-    # The status line: the mode chip, the pane's place and its name.
+    # The status line: the mode chip, the pane's name, and its place at the right.
     y = PAD + (rows - 1) * CH
-    status = [Cell(ch) for ch in (" I  1>1".ljust(COLS - 1 - len(name)) + name + " ")]
+    status = [Cell(ch) for ch in ((" I  " + name).ljust(COLS - 4) + "1>1 ")]
     status[1].fg, status[1].bold = MODE_TEXT, True
-    paint([status], 0, COLS - 1 - len(name), COLS - 1, MUTED)
+    paint([status], 0, 4, 4 + len(name), MUTED)
     out.append(rect(0, y, 3, MODE))
     out.extend(runs(status, y))
     return "".join(out) + "</g></svg>\n"
