@@ -33,17 +33,17 @@ It's the editor a [File browser](file-browser.md) opener hands a file to: `open 
 
 ## Neovim by default
 
-The Editor is your Neovim, with your config, your plugins and your keys. When `nvim` isn't installed it falls back to the built-in editor described above, and the app says so once in a Toast. You can pick another editor per Editor, or let the person pick in the config:
+The Editor is your Neovim, with your config, your plugins and your keys. Whatever editor is chosen, Neovim by default or the one in the config, if it isn't installed or won't start, the Editor opens in our own built-in editor instead and the app says so once in a Toast. An Editor always opens. You can pick another editor per Editor, or let the person pick in the config:
 
 ```rust
 Editor::open("src/main.rs")                         // Neovim, or the built-in editor without it
 Editor::builtin("src/main.rs")                      // always the built-in editor
-Editor::program("vim", "src/main.rs")               // vim, nano, helix, kakoune, ...
-Editor::from_env("src/main.rs")                     // $VISUAL, then $EDITOR
+Editor::program("vim", "src/main.rs")               // vim, nano, helix, kakoune, ...; ours if it's missing
+Editor::from_env("src/main.rs")                     // $VISUAL, then $EDITOR, then ours
 ```
 
 ```
-editor nvim           # the default; or: vim, nano, builtin, env
+editor nvim           # the default; or: vim, nano, builtin, env. Missing? Ours.
 ```
 
 Neovim is run headless, `nvim --embed`, and i3tui talks to it over Neovim's own UI protocol, the way Neovim's graphical front ends do. i3tui draws Neovim's screen itself, so there's no terminal in between: it takes the theme's colours where your colour scheme doesn't set them, resizes with the pane, and tells the app what Neovim is doing. `BufWritePost` becomes `FileSaved`, a mode change becomes `ModeChanged`, and the cursor and text changes become `CursorMoved` and `TextChanged`, the same events as the built-in editor. Neovim's own status line and command line show as Neovim draws them, and the pane's border says `NVIM`.
