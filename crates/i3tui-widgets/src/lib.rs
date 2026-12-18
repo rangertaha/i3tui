@@ -137,7 +137,10 @@ pub(crate) fn in_sight(text: &str, cursor: usize, room: usize) -> (String, usize
     use unicode_width::UnicodeWidthChar;
     let width = |c: char| c.width().unwrap_or(0);
     let before: usize = text.chars().take(cursor).map(width).sum();
-    let need = before.saturating_sub(room.saturating_sub(1));
+    // The character under the cursor whole too (a wide glyph two cells),
+    // else the buffer leaves its cell blank.
+    let under = text.chars().nth(cursor).map_or(1, width).max(1);
+    let need = (before + under).saturating_sub(room).min(before);
     let mut skipped = 0;
     let mut chars = text.chars().peekable();
     while skipped < need
