@@ -128,6 +128,8 @@ pub struct Log {
     kept: VecDeque<u64>,
     /// The cursor, among the kept.
     cursor: usize,
+    /// The kept line drawn first: kept until the cursor leaves the view.
+    top: usize,
     follow: bool,
     next: u64,
 }
@@ -143,6 +145,7 @@ impl Log {
             filter: String::new(),
             kept: VecDeque::new(),
             cursor: 0,
+            top: 0,
             follow: true,
             next: 1,
         }
@@ -174,6 +177,7 @@ impl Log {
         {
             self.kept.pop_front();
             self.cursor = self.cursor.saturating_sub(1);
+            self.top = self.top.saturating_sub(1);
         }
         if self.follow {
             self.cursor = self.kept.len().saturating_sub(1);
@@ -289,6 +293,15 @@ impl Log {
         };
     }
 
+    /// The kept line drawn first in a view of `rows` rows, the cursor
+    /// kept in it: the top moves only when the cursor would leave the
+    /// view, and a log following its tail keeps its last line at the
+    /// bottom.
+    pub fn keep_in_sight(&mut self, rows: usize) -> usize {
+        self.top = crate::list::in_sight(self.top, self.cursor, self.kept.len(), rows);
+        self.top
+    }
+
     /// Follows the end, or not.
     pub fn set_follow(&mut self, follow: bool) {
         self.follow = follow;
@@ -350,7 +363,7 @@ impl Widget for LogView<'_> {
         }
         let rows = usize::from(area.height);
         let log = self.log;
-        let top = log.cursor.saturating_sub(rows.saturating_sub(1));
+        let top = crate::list::in_sight(log.top, log.cursor, log.kept(), rows);
         let width = usize::from(area.width);
         for (y, at) in (area.y..area.bottom()).zip(top..log.kept()) {
             let Some(line) = log.kept_line(at) else {
@@ -478,6 +491,10 @@ impl<A: i3tui_tiles::App> LogWidget<A> {
                 i3tui_tiles::keymap::Move::By(by) => self.log.step(by),
                 i3tui_tiles::keymap::Move::First => self.log.to_end(false),
                 i3tui_tiles::keymap::Move::Last => self.log.to_end(true),
+                i3tui_tiles::keymap::Move::Row(row) => {
+                    self.log.to_end(false);
+                    self.log.step(isize::try_from(row).unwrap_or(isize::MAX));
+                }
             }
             return i3tui_tiles::Outcome::Handled;
         }
@@ -561,6 +578,7 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LogWidget<A> {
             }
             _ => area,
         };
+        self.log.keep_in_sight(usize::from(body.height));
         LogView::new(&self.log, &self.theme)
             .focused(view.focused)
             .render(body, buf);

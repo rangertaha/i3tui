@@ -387,8 +387,10 @@ chords, the action it names, the help, and its `Role`:
 | `Motion` | `Bind::motion(keys, action, help)` | moves, alone or after an operator |
 | `Operator` | `Bind::operator(keys, action, help)` | waits for a motion, then acts on what it covers |
 
-`enters_mode(name)` marks a bind that puts the pane in another mode
-(the leader's panel and the menu list it there); `titled(title)` gives
+`enters_mode(name)` marks a bind that puts the pane in another mode:
+once the component did the action, the pane is in that mode, unless
+the component set a mode itself (the leader's panel and the menu list
+it there); `titled(title)` gives
 it a short title for the menu. The keys are written as `keys_of` reads
 them: words split at spaces, each a chord (`g g`, `Ctrl+d Enter`); one
 word that is a chord is that chord (`Ctrl+d`, `Esc`); else each
@@ -456,7 +458,9 @@ lists what can follow, for the which-key panel.
 Every pane answers the same navigation. `navigation()` gives its binds,
 which a component's default mode starts from; `row_navigation()` the
 same without `h` and `l`, for a pane whose `h` and `l` close and open;
-`Move::of(action, count, page)` turns a row motion into rows to go:
+`Move::of(action, count, page)` turns a row motion into rows to go,
+`By(rows)`, or an end, `First` and `Last`, or `Row(n)` for `G` after a
+count (`5G` is `Row(4)`, the first row 0, held to the last):
 
 | keys | action |
 |---|---|

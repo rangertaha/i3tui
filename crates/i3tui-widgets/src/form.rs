@@ -12,10 +12,13 @@
 //! each field's error on it and the cursor on the first. [`FormView`]
 //! draws it: labels lined up (`*` the required), the values, the errors
 //! under their fields, the buttons. [`FormWidget`] is a pane part: it
-//! types into the field (Space flips a toggle or checks a box, `←` `→`
-//! change an option or move a slider, `PageUp` / `PageDown` step a day or a
-//! slider), Tab / Shift+Tab or ↓ ↑ move, Enter goes on (on a button:
-//! presses it), Ctrl+s submits, Esc cancels, and a click goes to a field
+//! hands every key but its own to the field (Space flips a toggle or
+//! checks a box, `←` `→` change an option or move a slider, `PageUp` /
+//! `PageDown` step a day or a slider, a line takes readline's keys, a
+//! passphrase Ctrl+r, a lines field ↓ ↑ between its lines). Its own:
+//! Tab / Shift+Tab move, as ↓ ↑ do where the field does not take them,
+//! Enter goes on (on a button: presses it), Ctrl+s submits, Esc
+//! cancels. A click goes to a field
 //! (and chooses the option, flips the toggle, sets the slider under it)
 //! or presses a button ([`Form::click`], the buttons [`crate::button`]'s); its
 //! answer is taken with [`FormWidget::take_answer`].
@@ -264,6 +267,42 @@ impl Field {
         }
         took
     }
+}
+
+/// The keys a form hands the field it is on, past its own (Tab,
+/// Shift+Tab, Enter, Ctrl+s, Esc), with their help: the arrows and the
+/// editing keys, and every Ctrl and Alt letter (Ctrl+s aside), so a
+/// line's readline keys and a passphrase's Ctrl+r reach it.
+fn field_keys() -> Vec<(String, &'static str)> {
+    let mut keys: Vec<(String, &'static str)> = [
+        ("Up", "the line above; else the field before"),
+        ("Down", "the line below; else the next field"),
+        ("Left", "left; the option before"),
+        ("Right", "right; the next option"),
+        ("Backspace", "delete before the cursor"),
+        ("Delete", "delete under the cursor"),
+        ("Home", "the start; a slider's least"),
+        ("End", "the end; a slider's most"),
+        ("PageUp", "a day on; a slider ten steps"),
+        ("PageDown", "a day back; a slider ten steps"),
+        ("Shift+PageUp", "a month on"),
+        ("Shift+PageDown", "a month back"),
+        ("Ctrl+Left", "the word before"),
+        ("Ctrl+Right", "the next word"),
+        ("Alt+Left", "the word before"),
+        ("Alt+Right", "the next word"),
+        ("Alt+Backspace", "delete the word before"),
+    ]
+    .into_iter()
+    .map(|(key, help)| (key.to_owned(), help))
+    .collect();
+    keys.extend(
+        ('a'..='z')
+            .filter(|c| *c != 's')
+            .map(|c| (format!("Ctrl+{c}"), "the field's key")),
+    );
+    keys.extend(('a'..='z').map(|c| (format!("Alt+{c}"), "the field's key")));
+    keys
 }
 
 /// What a form's buttons are.
@@ -645,29 +684,23 @@ impl<A: i3tui_tiles::App> FormWidget<A> {
 
     fn actions() -> i3tui_tiles::actions::Actions<Self, A> {
         use i3tui_tiles::Bind;
+        let fields: Vec<Bind> = field_keys()
+            .into_iter()
+            .map(|(key, help)| Bind::act(&key, &format!("key {key}"), help))
+            .collect();
         i3tui_tiles::actions::Actions::new("form")
             .mode(i3tui_tiles::ModeMap::new("form", "FORM").text())
             .bind_all(
                 [
                     Bind::act("Tab", "next", "the next field"),
-                    Bind::act("Down", "next", "the next field"),
                     Bind::act("Shift+Tab", "previous", "the field before"),
-                    Bind::act("Up", "previous", "the field before"),
-                    Bind::act("Left", "left", "left; the option before"),
-                    Bind::act("Right", "right", "right; the next option"),
-                    Bind::act("Backspace", "backspace", "delete before the cursor"),
-                    Bind::act("Home", "key Home", "the start; a slider's least"),
-                    Bind::act("End", "key End", "the end; a slider's most"),
-                    Bind::act("PageUp", "key PageUp", "a day on; a slider ten steps"),
-                    Bind::act("PageDown", "key PageDown", "a day back; a slider ten steps"),
-                    Bind::act("Shift+PageUp", "key Shift+PageUp", "a month on"),
-                    Bind::act("Shift+PageDown", "key Shift+PageDown", "a month back"),
                     Bind::act("Enter", "enter", "the next field; a button pressed"),
                     Bind::act("Ctrl+s", "submit", "submit it"),
                     Bind::act("Esc", "cancel", "cancel it"),
                 ],
                 Self::key,
             )
+            .bind_all(fields, Self::key)
     }
 
     fn key(
@@ -684,11 +717,17 @@ impl<A: i3tui_tiles::App> FormWidget<A> {
             }
             "next" => form.next(true),
             "previous" => form.next(false),
-            "left" | "right" => form.sideways(act.action == "right"),
-            "backspace" => form.backspace(),
             key if key.starts_with("key ") => {
-                if let Ok(chord) = key["key ".len()..].parse::<Chord>() {
-                    form.key(chord);
+                if let Ok(chord) = key["key ".len()..].parse::<Chord>()
+                    && !form.key(chord)
+                    && chord == Chord::plain(chord.key)
+                {
+                    // Up and Down the field does not take move the cursor.
+                    match chord.key {
+                        Key::Up => form.next(false),
+                        Key::Down => form.next(true),
+                        _ => {}
+                    }
                 }
             }
             "enter" if form.newline() => {}

@@ -17,9 +17,11 @@
 )]
 
 mod channels;
+mod chooser_empty;
 mod chrome;
 mod command_mode;
 mod esc_in_pane;
+mod explorer;
 mod finders;
 mod i3;
 mod i3_focus_audit;
@@ -28,6 +30,8 @@ mod items;
 mod kept;
 mod layers;
 mod manager;
+mod map_keys;
+mod menu_keys;
 mod modes;
 mod mouse;
 mod moves;

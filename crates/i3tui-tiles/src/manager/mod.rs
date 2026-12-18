@@ -438,11 +438,12 @@ impl<A: App> Pane<A> {
     fn make_keymaps(&self, config: &Config) -> Keymaps {
         let mut keymaps = self.instance.keymaps();
         // `gt` / `gT` in every pane's default mode: the tabs it is in;
-        // not where `g` is a key itself, which would then wait.
+        // not where `g` is a key itself, which would then wait, nor in
+        // a mode taking text, where they are typed.
         if let Some(first) = keymaps
             .modes
             .first_mut()
-            .filter(|first| !first.binds.iter().any(|bind| bind.keys_text() == "g"))
+            .filter(|first| !first.text && !first.binds.iter().any(|bind| bind.keys_text() == "g"))
         {
             for (keys, action, help) in [
                 ("gt", "tab-next", "the next tab"),
@@ -4257,6 +4258,17 @@ impl<A: App> Manager<A> {
         let span = crate::trace::span_with("i3tui.act", || format!("{} (pane {id})", act.action));
         let outcome = pane.instance.act(act, &mut ctx);
         drop(span);
+        // A bind marked to enter a mode puts the pane there once done,
+        // unless the component chose a mode itself.
+        if pane.mode == before && !matches!(outcome, Outcome::Ignored) {
+            let enters = keymaps
+                .mode(&before)
+                .and_then(|mode| mode.binds.iter().find(|bind| bind.action == act.action))
+                .and_then(|bind| bind.enters.clone());
+            if let Some(enters) = enters {
+                pane.mode = enters;
+            }
+        }
         if keymaps.mode(&pane.mode).is_none() {
             // A mode the component does not have: back to what it was.
             pane.mode.clone_from(&before);

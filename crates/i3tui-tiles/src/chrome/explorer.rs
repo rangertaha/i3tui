@@ -4,10 +4,11 @@
 //! to insert (its name, its path from here, from home, as a URI...), and
 //! that is typed into the pane it was opened from.
 //!
-//! Keys: j / k (↓ / ↑) move, l / Enter open a folder (or a file's list),
-//! h closes one or goes to its folder, - goes up a directory, g / G the
-//! first and last, / filters (typing, Enter or Esc back to the list),
-//! Ctrl+r reads the disk again, Esc or q leaves.
+//! Keys: j / k (↓ / ↑) move, l / Enter open a folder (or a file's list;
+//! a folder the filter found is gone into), h closes one or goes to its
+//! folder, - goes up a directory, g / G the first and last, / filters
+//! (typing, Enter or Esc back to the list; Backspace with nothing left
+//! does nothing), Ctrl+r reads the disk again, Esc or q leaves.
 //!
 //! The disk is read once: each folder's listing when first shown, and
 //! the files a filter searches when it is first typed; a filter that
@@ -414,7 +415,10 @@ impl Explorer {
         } else {
             base
         };
-        crate::text::put(buf, x, y, mark, 2, name_style);
+        // Deep in a narrow box the guides fill the row: the mark is cut
+        // at its edge, never drawn on the border.
+        let left = usize::from(list.right().saturating_sub(x));
+        crate::text::put(buf, x, y, mark, left.min(2), name_style);
         let spans: Vec<Span<'_>> = name
             .chars()
             .enumerate()
@@ -526,9 +530,9 @@ impl<A: App> Overlay<A> for Explorer {
                     self.filtering = false;
                 }
                 Key::Esc => self.filtering = false,
-                // Nothing left to take back: the filter given up, as the
-                // command line's is.
-                Key::Backspace if self.query.is_empty() => self.filtering = false,
+                // Nothing left to take back: nothing done, so a key held
+                // down never climbs out of the folder.
+                Key::Backspace if self.query.is_empty() => {}
                 _ => {
                     if let Some(on) = super::typing_nav(chord)
                         .and_then(|nav| nav.moved(self.on, self.rows.len(), self.page()))
@@ -579,10 +583,18 @@ impl<A: App> Overlay<A> for Explorer {
             (Key::Enter, false) if self.row().is_none() => return Flow::Close,
             (Key::Char('l') | Key::Right | Key::Enter, false) => {
                 if let Some(row) = self.row() {
-                    if row.dir && row.path != self.root {
-                        if !self.open.remove(&row.path) {
-                            self.open.insert(row.path.clone());
-                        }
+                    if row.dir && !self.query.is_empty() {
+                        // A folder the filter found: gone into, the
+                        // filter cleared.
+                        self.open.insert(row.path.clone());
+                        self.root = row.path;
+                        self.query.clear();
+                        self.on = 0;
+                        self.index = None;
+                        self.last = None;
+                        self.refresh();
+                    } else if row.dir && row.path != self.root {
+                        self.open.insert(row.path.clone());
                         self.refresh();
                     } else if !row.dir {
                         self.choosing = Some((row.path, 3));

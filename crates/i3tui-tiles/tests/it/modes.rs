@@ -4,7 +4,7 @@
 
 use i3tui_tiles::{Manager, PaneId};
 
-use crate::support::{keys_of, manager, manager_with, press, screen, some};
+use crate::support::{keys_of, manager, manager_with, press, screen, some, type_in};
 
 fn focused(m: &Manager) -> PaneId {
     some(m.tree().focused(), "a pane is focused")
@@ -384,4 +384,22 @@ fn a_size_chosen_in_one_view_is_kept_when_another_view_resizes() {
     press(&mut m, "$mod+Return");
     assert_ne!(m.message(), Some("refused: no room"));
     assert_eq!(m.tree().panes().len(), 3);
+}
+
+#[test]
+fn a_key_marked_to_enter_a_mode_puts_the_pane_in_it() {
+    let mut m = manager();
+    assert!(m.open(Some("marked")).is_some(), "the pane opens");
+    press(&mut m, "i i");
+    type_in(&mut m, "ab");
+    assert!(screen(&mut m, 40, 6).contains("marked:ab"));
+}
+
+#[test]
+fn a_first_mode_taking_text_types_gt_and_zs() {
+    let mut m = manager();
+    assert!(m.open(Some("typed")).is_some(), "the pane opens");
+    type_in(&mut m, "gt zS");
+    let shown = screen(&mut m, 40, 6);
+    assert!(shown.contains("marked:gt zS"), "{shown}");
 }

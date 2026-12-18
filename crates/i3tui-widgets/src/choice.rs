@@ -283,6 +283,10 @@ impl<A: i3tui_tiles::App> ChoicesWidget<A> {
             Some(i3tui_tiles::keymap::Move::By(by)) => by,
             Some(i3tui_tiles::keymap::Move::First) => isize::MIN,
             Some(i3tui_tiles::keymap::Move::Last) => isize::MAX,
+            Some(i3tui_tiles::keymap::Move::Row(row)) => {
+                self.choices.step(isize::MIN);
+                isize::try_from(row).unwrap_or(isize::MAX)
+            }
             None => return i3tui_tiles::Outcome::Ignored,
         };
         self.choices.step(by);

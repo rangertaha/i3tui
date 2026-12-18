@@ -353,6 +353,10 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> MillerWidget<S, A> {
                 i3tui_tiles::keymap::Move::By(by) => miller.step(by),
                 i3tui_tiles::keymap::Move::First => miller.to_end(true),
                 i3tui_tiles::keymap::Move::Last => miller.to_end(false),
+                i3tui_tiles::keymap::Move::Row(row) => {
+                    miller.to_end(true);
+                    miller.step(isize::try_from(row).unwrap_or(isize::MAX));
+                }
             }
             return i3tui_tiles::Outcome::Handled;
         }

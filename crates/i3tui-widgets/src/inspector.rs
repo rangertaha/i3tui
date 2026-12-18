@@ -60,6 +60,8 @@ pub struct Inspector {
     value: Value,
     open: HashSet<Vec<Step>>,
     cursor: usize,
+    /// The line drawn first: kept until the cursor leaves the view.
+    top: usize,
 }
 
 /// `path` as text: `a.b[2].c`, a key that is not a plain name quoted in
@@ -104,6 +106,7 @@ impl Inspector {
             value,
             open: HashSet::from([Vec::new()]),
             cursor: 0,
+            top: 0,
         }
     }
 
@@ -123,6 +126,13 @@ impl Inspector {
             Step::Key(key) => value.get(key),
             Step::Index(at) => value.get(at),
         })
+    }
+
+    /// The line drawn first in a view of `rows` rows, the cursor kept in
+    /// it: the top moves only when the cursor would leave the view.
+    pub fn keep_in_sight(&mut self, rows: usize) -> usize {
+        self.top = crate::list::in_sight(self.top, self.cursor, self.shown().len(), rows);
+        self.top
     }
 
     /// The lines showing: each open container's members under it.
@@ -334,7 +344,7 @@ impl Widget for InspectorView<'_> {
         let lines = self.inspector.shown();
         let cursor = self.inspector.cursor;
         let rows = usize::from(area.height);
-        let top = cursor.saturating_sub(rows.saturating_sub(1));
+        let top = crate::list::in_sight(self.inspector.top, cursor, lines.len(), rows);
         let width = usize::from(area.width);
         let ascii = self.theme.glyphs.cursor.is_ascii();
         for (y, (at, line)) in (area.y..area.bottom()).zip(lines.iter().enumerate().skip(top)) {
@@ -443,6 +453,10 @@ impl<A: i3tui_tiles::App> InspectorWidget<A> {
                 i3tui_tiles::keymap::Move::By(by) => inspector.step(by),
                 i3tui_tiles::keymap::Move::First => inspector.to_end(true),
                 i3tui_tiles::keymap::Move::Last => inspector.to_end(false),
+                i3tui_tiles::keymap::Move::Row(row) => {
+                    inspector.to_end(true);
+                    inspector.step(isize::try_from(row).unwrap_or(isize::MAX));
+                }
             }
             return i3tui_tiles::Outcome::Handled;
         }
@@ -475,6 +489,7 @@ impl<A: i3tui_tiles::App> InspectorWidget<A> {
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for InspectorWidget<A> {
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
+        self.inspector.keep_in_sight(self.page);
         InspectorView::new(&self.inspector, &self.theme)
             .focused(view.focused)
             .render(area, buf);

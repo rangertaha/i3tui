@@ -803,12 +803,11 @@ impl Table {
                 form.next(!chord.shift);
                 false
             }
-            (Key::Down, false) => {
-                form.next(true);
-                false
-            }
-            (Key::Up, false) => {
-                form.next(false);
+            // The field's first (a lines field's line above or below).
+            (Key::Up | Key::Down, false) => {
+                if !form.key(chord) {
+                    form.next(chord.key == Key::Down);
+                }
                 false
             }
             (Key::Enter, false) if form.on_button(1) => {

@@ -108,6 +108,8 @@ pub enum Move {
     First,
     /// The last row.
     Last,
+    /// That row, the first 0, held to the last: a count before `G`.
+    Row(usize),
 }
 
 impl Move {
@@ -126,7 +128,10 @@ impl Move {
             "page-down" => Self::By(page.saturating_mul(times)),
             "page-up" => Self::By(page.saturating_mul(times).saturating_neg()),
             "first" => Self::First,
-            "last" => Self::Last,
+            "last" => match count {
+                Some(row) => Self::Row(row.saturating_sub(1)),
+                None => Self::Last,
+            },
             _ => return None,
         })
     }
@@ -861,7 +866,7 @@ mod tests {
         assert_eq!(Move::of("page-up", Some(2), 20), Some(Move::By(-40)));
         // A page of one row, or none drawn yet, still moves.
         assert_eq!(Move::of("half-up", None, 0), Some(Move::By(-1)));
-        assert_eq!(Move::of("last", Some(5), 20), Some(Move::Last));
+        assert_eq!(Move::of("last", None, 20), Some(Move::Last));
         assert_eq!(Move::of("column-left", None, 20), None);
         assert!(
             row_navigation()

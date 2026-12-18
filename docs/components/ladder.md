@@ -371,7 +371,7 @@ At `Lg` all three fit in a row.
 | `g g`, `G` | the highest price, the lowest |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
 | `c` | centre on the last trade and follow it |
-| `b`, `s` | buy, sell at the cursor's price |
+| `b`, `s` | buy, sell at the cursor's price; nothing once its level went, until you move |
 | `x`, `X` | cancel yours at the cursor's price, cancel all of yours |
 | `+`, `-` | the quantity, a lot more or less; with `Shift`, ten lots |
 | `q` | type a quantity |

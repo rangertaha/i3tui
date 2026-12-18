@@ -528,6 +528,11 @@ impl<A: i3tui_tiles::App> ReaderWidget<A> {
                 i3tui_tiles::keymap::Move::By(by) => self.reader.scroll(by),
                 i3tui_tiles::keymap::Move::First => self.reader.to_end(true),
                 i3tui_tiles::keymap::Move::Last => self.reader.to_end(false),
+                i3tui_tiles::keymap::Move::Row(row) => {
+                    self.reader.to_end(true);
+                    self.reader
+                        .scroll(isize::try_from(row).unwrap_or(isize::MAX));
+                }
             }
             return i3tui_tiles::Outcome::Handled;
         }

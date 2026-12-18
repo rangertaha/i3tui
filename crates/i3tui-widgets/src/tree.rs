@@ -250,6 +250,7 @@ impl<S: TreeSource> Tree<S> {
 pub struct TreeView<'a> {
     lines: &'a [Shown],
     cursor: usize,
+    top: usize,
     theme: &'a Theme,
     focused: bool,
 }
@@ -262,6 +263,7 @@ impl<'a> TreeView<'a> {
         Self {
             lines,
             cursor,
+            top: 0,
             theme,
             focused: false,
         }
@@ -273,6 +275,21 @@ impl<'a> TreeView<'a> {
         self.focused = focused;
         self
     }
+
+    /// Drawn from line `top`, moved only as far as keeps the cursor in
+    /// sight ([`TreeView::top_of`]).
+    #[must_use]
+    pub const fn top(mut self, top: usize) -> Self {
+        self.top = top;
+        self
+    }
+
+    /// The line it is drawn from in `rows` rows: its top, moved only as
+    /// far as keeps the cursor in sight.
+    #[must_use]
+    pub fn top_of(&self, rows: usize) -> usize {
+        crate::list::in_sight(self.top, self.cursor, self.lines.len(), rows)
+    }
 }
 
 impl Widget for TreeView<'_> {
@@ -281,8 +298,7 @@ impl Widget for TreeView<'_> {
             return;
         }
         let ascii = self.theme.glyphs.cursor.is_ascii();
-        let rows = usize::from(area.height);
-        let top = self.cursor.saturating_sub(rows.saturating_sub(1));
+        let top = self.top_of(usize::from(area.height));
         let width = usize::from(area.width);
         for (y, (at, line)) in (area.y..area.bottom()).zip(self.lines.iter().enumerate().skip(top))
         {
@@ -316,6 +332,8 @@ pub struct TreeWidget<S, A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
     /// The rows last drawn: what half a page and a page move.
     page: usize,
+    /// The line last drawn first: kept until the cursor leaves the view.
+    top: usize,
 }
 
 impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
@@ -327,6 +345,7 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
             theme,
             actions: std::rc::Rc::new(Self::actions()),
             page: 1,
+            top: 0,
         }
     }
 
@@ -361,6 +380,10 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
             Some(i3tui_tiles::keymap::Move::By(by)) => self.tree.step(by),
             Some(i3tui_tiles::keymap::Move::First) => self.tree.to_end(true),
             Some(i3tui_tiles::keymap::Move::Last) => self.tree.to_end(false),
+            Some(i3tui_tiles::keymap::Move::Row(row)) => {
+                self.tree.to_end(true);
+                self.tree.step(isize::try_from(row).unwrap_or(isize::MAX));
+            }
             None => return i3tui_tiles::Outcome::Ignored,
         }
         i3tui_tiles::Outcome::Handled
@@ -394,9 +417,11 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
         let lines = self.tree.shown();
-        TreeView::new(&lines, self.tree.cursor(), &self.theme)
+        let tree = TreeView::new(&lines, self.tree.cursor(), &self.theme)
             .focused(view.focused)
-            .render(area, buf);
+            .top(self.top);
+        self.top = tree.top_of(usize::from(area.height));
+        tree.top(self.top).render(area, buf);
     }
 
     fn keymaps(&self) -> i3tui_tiles::Keymaps {

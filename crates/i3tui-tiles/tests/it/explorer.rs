@@ -1,0 +1,117 @@
+//! The explorer's keys: the filter, and opening and closing folders.
+
+use std::path::PathBuf;
+
+use crate::support::{manager, press, screen, type_in};
+
+/// A folder `proj` with files in it, beside a folder `beside`.
+fn files() -> (tempfile::TempDir, PathBuf) {
+    let Ok(dir) = tempfile::tempdir() else {
+        panic!("a folder to test in");
+    };
+    let root = dir.path().join("proj");
+    for file in [
+        "README.md",
+        "src/main.rs",
+        "src/zeta/inner.txt",
+        "../beside/far.txt",
+    ] {
+        let path = root.join(file);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap_or_else(|err| panic!("{err}"));
+        }
+        std::fs::write(path, "").unwrap_or_else(|err| panic!("{err}"));
+    }
+    (dir, root)
+}
+
+fn explorer(root: &std::path::Path) -> i3tui_tiles::Manager {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    m.explore(root.to_path_buf());
+    m
+}
+
+#[test]
+fn backspace_on_an_empty_filter_does_nothing() {
+    let (_dir, root) = files();
+    let mut m = explorer(&root);
+    press(&mut m, "slash");
+    type_in(&mut m, "ze");
+    press(&mut m, "BackSpace BackSpace BackSpace BackSpace");
+    let shown = screen(&mut m, 80, 24);
+    assert!(
+        shown.contains("▾ proj") && !shown.contains("beside"),
+        "still in proj: {shown}"
+    );
+    // Still filtering: a letter typed goes in the filter.
+    type_in(&mut m, "ze");
+    assert!(screen(&mut m, 80, 24).contains("> ze"));
+}
+
+#[test]
+fn l_and_enter_open_a_folder_and_h_closes_it() {
+    let (_dir, root) = files();
+    let mut m = explorer(&root);
+    press(&mut m, "j l");
+    assert!(screen(&mut m, 80, 24).contains("main.rs"));
+    // Open already: l and Enter each leave it open.
+    for key in ["l", "Return"] {
+        press(&mut m, key);
+        let shown = screen(&mut m, 80, 24);
+        assert!(
+            shown.contains("▾ src") && shown.contains("main.rs"),
+            "{key}: {shown}"
+        );
+    }
+    press(&mut m, "h");
+    let shown = screen(&mut m, 80, 24);
+    assert!(
+        shown.contains("▸ src") && !shown.contains("main.rs"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn enter_on_a_folder_found_by_the_filter_goes_into_it() {
+    let (_dir, root) = files();
+    let mut m = explorer(&root);
+    press(&mut m, "slash");
+    type_in(&mut m, "zeta");
+    press(&mut m, "Return");
+    assert!(screen(&mut m, 80, 24).contains("▸ src/zeta"));
+    press(&mut m, "Return");
+    let shown = screen(&mut m, 80, 24);
+    assert!(
+        shown.contains("▾ zeta") && shown.contains("inner.txt") && !shown.contains("README"),
+        "in zeta, the filter gone: {shown}"
+    );
+    assert!(!shown.contains("> zeta"), "{shown}");
+}
+
+#[test]
+fn a_deep_folder_s_mark_stays_inside_the_box() {
+    let Ok(dir) = tempfile::tempdir() else {
+        panic!("a folder to test in");
+    };
+    let deep: PathBuf = (0..24).map(|n| format!("d{n}")).collect();
+    std::fs::create_dir_all(dir.path().join(&deep).join("x")).unwrap_or_else(|err| panic!("{err}"));
+    let mut m = explorer(dir.path());
+    for _ in 0..25 {
+        press(&mut m, "j l");
+        let _ = screen(&mut m, 40, 20);
+    }
+    let shown = screen(&mut m, 40, 20);
+    let right = shown
+        .lines()
+        .find_map(|line| line.chars().position(|c| c == '╮'))
+        .unwrap_or_else(|| panic!("a box: {shown}"));
+    for line in shown.lines().filter(|line| line.contains('│')) {
+        let chars: Vec<char> = line.chars().collect();
+        assert_eq!(chars.get(right), Some(&'│'), "its right line: {shown}");
+        assert!(
+            !chars[right..].iter().any(|c| matches!(c, '▸' | '▾')),
+            "a mark past the box: {shown}"
+        );
+    }
+}

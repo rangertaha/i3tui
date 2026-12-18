@@ -232,7 +232,8 @@ impl ListModel {
 
 /// The first row in sight of `rows` rows from `top`: the cursor in them,
 /// and no blank rows below while rows above are hidden (the list shrunk).
-fn in_sight(top: usize, cursor: usize, len: usize, rows: usize) -> usize {
+/// The top moves only when the cursor would leave the view.
+pub(crate) fn in_sight(top: usize, cursor: usize, len: usize, rows: usize) -> usize {
     let rows = rows.max(1);
     let top = if cursor < top {
         cursor
@@ -400,6 +401,10 @@ impl<A: i3tui_tiles::App> List<A> {
             Some(i3tui_tiles::keymap::Move::By(by)) => self.model.step(by),
             Some(i3tui_tiles::keymap::Move::First) => self.model.to_end(true),
             Some(i3tui_tiles::keymap::Move::Last) => self.model.to_end(false),
+            Some(i3tui_tiles::keymap::Move::Row(row)) => {
+                self.model.to_end(true);
+                self.model.step(isize::try_from(row).unwrap_or(isize::MAX));
+            }
             None => return i3tui_tiles::Outcome::Ignored,
         }
         i3tui_tiles::Outcome::Handled

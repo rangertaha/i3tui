@@ -334,6 +334,12 @@ impl FieldInput for LinesInput {
             (Key::Backspace, false) | (Key::Char('h'), true) => self.area.backspace(),
             (Key::Left, false) => self.area.motion(Motion::Left, 1),
             (Key::Right, false) => self.area.motion(Motion::Right, 1),
+            // On its first (or last) line the key is not its: a form
+            // moves to the field before (or the next).
+            (Key::Up, false) if self.area.cursor().0 > 0 => self.area.motion(Motion::Up, 1),
+            (Key::Down, false) if self.area.cursor().0 + 1 < self.area.line_count() => {
+                self.area.motion(Motion::Down, 1);
+            }
             (Key::Home, false) => self.area.motion(Motion::LineStart, 1),
             (Key::End, false) => self.area.motion(Motion::LineEnd, 1),
             _ => match chord.typed() {

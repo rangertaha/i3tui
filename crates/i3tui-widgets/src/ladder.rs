@@ -22,7 +22,8 @@
 //!
 //! Keys: `j` `k` move, `c` (or Esc) centres on the inside market and
 //! keeps it there, `b` `s` buy and sell at the cursor's price, `x`
-//! cancels there, Enter picks the price.
+//! cancels there, Enter picks the price. Once the cursor's level went
+//! they do nothing until it is on a price again.
 
 use std::fmt::Write as _;
 
@@ -366,6 +367,9 @@ impl Ladder {
             (at, prices.get(at).is_some_and(|p| same(*p, price)))
         });
         let last = prices.len().saturating_sub(1);
+        // The price a key acts on: the cursor's, while its row is there
+        // (drawn as the cursor); none once its level went.
+        let shown = price.filter(|_| on.is_some_and(|(_, exact)| exact));
         match chord.key {
             Key::Char('j') | Key::Down => {
                 self.cursor = on.and_then(|(at, exact)| {
@@ -379,18 +383,18 @@ impl Ladder {
             }
             Key::Char('c') | Key::Esc => self.cursor = None,
             Key::Char(c @ ('b' | 's')) => {
-                if let Some(price) = price {
+                if let Some(price) = shown {
                     let side = if c == 'b' { Side::Buy } else { Side::Sell };
                     self.events.push(Event::Order { side, price });
                 }
             }
             Key::Char('x') => {
-                if let Some(price) = price {
+                if let Some(price) = shown {
                     self.events.push(Event::Cancel { price });
                 }
             }
             Key::Enter => {
-                if let Some(price) = price {
+                if let Some(price) = shown {
                     self.events.push(Event::Pick { price });
                 }
             }
