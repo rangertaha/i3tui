@@ -85,6 +85,23 @@ const NAMES: &[(&str, Key)] = &[
     ("enter", Key::Enter),
     // The keypad's Enter sends a terminal's Enter.
     ("kp_enter", Key::Enter),
+    // The rest of the keypad sends the characters on its keys.
+    ("kp_0", Key::Char('0')),
+    ("kp_1", Key::Char('1')),
+    ("kp_2", Key::Char('2')),
+    ("kp_3", Key::Char('3')),
+    ("kp_4", Key::Char('4')),
+    ("kp_5", Key::Char('5')),
+    ("kp_6", Key::Char('6')),
+    ("kp_7", Key::Char('7')),
+    ("kp_8", Key::Char('8')),
+    ("kp_9", Key::Char('9')),
+    ("kp_add", Key::Char('+')),
+    ("kp_subtract", Key::Char('-')),
+    ("kp_multiply", Key::Char('*')),
+    ("kp_divide", Key::Char('/')),
+    ("kp_decimal", Key::Char('.')),
+    ("kp_equal", Key::Char('=')),
     ("escape", Key::Esc),
     ("esc", Key::Esc),
     ("tab", Key::Tab),
@@ -215,7 +232,8 @@ impl FromStr for Key {
             return Ok(*key);
         }
         if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u8>().ok())
-            && (1..=12).contains(&n)
+            // X11's range, so every F key a terminal sends binds.
+            && (1..=35).contains(&n)
         {
             return Ok(Self::F(n));
         }
