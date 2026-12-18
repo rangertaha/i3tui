@@ -277,6 +277,29 @@ fn duration(text: &str) -> Result<std::time::Duration, String> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
 
+/// The role an i3 `client.CLASS` line of `more` colours past its first
+/// sets: i3's window classes as the panes have them (`focused`,
+/// `unfocused`; `background`, the ground), and none for the ones a pane
+/// has no part for (`urgent`, `placeholder`, the tab title's), read and
+/// left. Only i3's classes take more than one colour, the first, its
+/// border, the one used.
+fn client_role(line: &str, more: usize) -> Result<Option<Role>, String> {
+    let name = line.strip_prefix("client.").unwrap_or(line);
+    let (role, i3) = match name {
+        "focused_inactive" | "focused_tab_title" | "urgent" | "placeholder" => (None, true),
+        "background" => (Some(Role::Ground), true),
+        "focused" | "unfocused" => (Role::named(name), true),
+        _ => (
+            Some(Role::named(name).ok_or_else(|| format!("no colour is named {line}"))?),
+            false,
+        ),
+    };
+    if more > if i3 { 4 } else { 0 } {
+        return Err(format!("{line} takes one colour"));
+    }
+    Ok(role)
+}
+
 /// The named palettes, the default first: `theme <name>` in the config,
 /// or chosen in Settings › Colours; the theme module holds their colours.
 pub const THEMES: [&str; 4] = ["tron", "amber", "mono", "light"];
@@ -2295,12 +2318,15 @@ impl Config {
                 self.theme = Some((*name).to_owned());
                 Ok(Block::Top)
             }
-            (Block::Top, [role, colour]) if role.starts_with("client.") => {
-                let role = Role::ALL
-                    .iter()
-                    .find(|(name, _)| role.strip_prefix("client.") == Some(name))
-                    .map(|(_, role)| *role)
-                    .ok_or_else(|| format!("no colour is named {role}"))?;
+            // i3's font: a terminal draws in its own one.
+            (Block::Top, ["font", _, ..]) => Ok(Block::Top),
+            (Block::Top, [role, colour, more @ ..]) if role.starts_with("client.") => {
+                let Some(role) = client_role(role, more.len())? else {
+                    return Ok(Block::Top);
+                };
+                for colour in more {
+                    colour_of(colour)?;
+                }
                 // The terminal's own colour shows through.
                 if matches!(*colour, "transparent" | "none" | "default") {
                     self.colours.remove(&role);
@@ -2333,6 +2359,12 @@ impl Config {
     }
 
     fn bind(&mut self, mode: &str, chord: &str, src: &str, command: &[&str]) -> Result<(), String> {
+        // i3's `--release`: a terminal sends no key's release, so it binds
+        // the press.
+        let (chord, command) = match (chord, command) {
+            ("--release", [chord, command @ ..]) => (*chord, command),
+            _ => (chord, command),
+        };
         let chord_word = chord;
         let chord: Chord = chord.parse().map_err(|err| format!("{err}"))?;
         let reads = |part: &[&str]| crate::command::span(src, part).parse::<Command>();

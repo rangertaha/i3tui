@@ -569,7 +569,7 @@ The lines a config reads:
 |---|---|
 | `set $mod Mod1` | `$mod` is Alt (`Alt` too), or a prefix: `set $mod Ctrl+a` |
 | `set $name VALUE` | a variable, put in where `$name` follows |
-| `bindsym KEY COMMAND` | a COMMAND key; `bindsym KEY KEY … COMMAND` a sequence (`bindsym bracketright e errors next`) |
+| `bindsym KEY COMMAND` | a COMMAND key; `bindsym KEY KEY … COMMAND` a sequence (`bindsym bracketright e errors next`); i3's `bindsym --release KEY` binds the press, since a terminal sends no key releases |
 | `bindsym KEY nop` | takes a key away |
 | `mode NAME [--timeout TIME] [--colour #rrggbb] {` … `}` | a binding mode and its `bindsym` lines; back to the default after `--timeout`, the bar's chip in `--colour` |
 | `tabbed bindsym KEY COMMAND` | a container's own keys, by its `keys_word()` (`tabbed-v`, `stacking`, `carousel` …) |
@@ -581,6 +581,8 @@ The lines a config reads:
 | `workspace N NAME` | names workspace N (i3's `workspace N output NAME` reads and does nothing: a terminal has one screen) |
 | `theme NAME` | `tron` (the default), `amber`, `mono`, `light` (`THEMES`) |
 | `client.ROLE #rrggbb`, `client.ROLE transparent` | a colour, or the terminal's own (`none`, `default` too) |
+| `client.focused`, `client.unfocused` with i3's five colours | the first, the border, is the role's colour; `client.background` is `ground`; `client.focused_inactive`, `focused_tab_title`, `urgent` and `placeholder` read and do nothing |
+| `font …` | reads and does nothing: a terminal has one font |
 | `bar {` `position top\|bottom` `}` | where the bar is |
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
