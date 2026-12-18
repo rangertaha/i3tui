@@ -494,3 +494,18 @@ fn a_pop_out_goes_toward_its_side_beside_or_in_a_wrap() {
     assert_eq!(now(&tree), "h[1 v[3* 2]]");
     valid(&tree);
 }
+
+#[test]
+fn expand_all_gives_the_workspace_its_panes_back_as_expand_does() {
+    let mut m = crate::support::manager();
+    crate::support::press(&mut m, "$mod+Return $mod+Return");
+    assert!(m.command("collapse").is_ok());
+    let folded = crate::shape::now(m.tree());
+    assert!(m.command("expand").is_ok());
+    let by_one = crate::shape::now(m.tree());
+    assert!(m.command("collapse").is_ok());
+    assert_eq!(crate::shape::now(m.tree()), folded);
+    assert!(m.command("expand all").is_ok());
+    assert_eq!(crate::shape::now(m.tree()), by_one, "no level left over");
+    valid(m.tree());
+}

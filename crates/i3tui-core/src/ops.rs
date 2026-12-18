@@ -970,6 +970,7 @@ impl Tree {
         let root = self.workspace(self.current)?.root;
         let mut todo = vec![root];
         let mut changed = 0;
+        let mut unfolded = Vec::new();
         while let Some(id) = todo.pop() {
             let Some(con) = self.con_mut(id) else {
                 continue;
@@ -986,8 +987,14 @@ impl Tree {
                 con.layout = Layout::TabbedH;
             } else {
                 con.layout = con.last_split.unwrap_or(Layout::SplitH);
+                unfolded.push(id);
             }
             changed += 1;
+        }
+        // As `expand`: the workspace's panes folded into a container of
+        // their own are given back to it, no level left over.
+        for id in unfolded {
+            self.give_way_to_root(id);
         }
         Some(if fold {
             Note::FoldedAll(changed)
