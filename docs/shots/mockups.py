@@ -53,6 +53,7 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
+    "file-browser-tall-folder-xs": [],
     "file-browser-tall-navigator-xs": [(' docs/  4 folders, 3 files', 'fg ' + MUTED, 12), ('3/10', 'fg ' + MUTED, 27)],
     "file-browser-tall-columns-xs": [('persist.rs', 'chip ' + TEXT, 17), ('17/25', 'fg ' + MUTED, 27)],
     "file-browser-tall-list-xs": [('NAME ▾             PERMS', 'bold ' + MUTED, 1), ('3/10', 'fg ' + MUTED, 27)],
