@@ -613,6 +613,7 @@ The lines a config reads:
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
 | `os nix\|win\|mac {` … `}` | lines for one system, read after the rest |
+| `setting NAME VALUE` | a setting as `:set` hands it to the host to keep: read after the `os` blocks, so a kept setting wins over a block's; `setting os …` is read in place, as it says which blocks are read |
 | `statusline SEGMENTS \| SEGMENTS` | a pane's status line, left and right: `mode`, `git`, `path`, `status`, `keys`, `program`, `host`, `position`, `percent`, or a plugin's own |
 | a setting and its value | one of the settings below |
 | `focus_wrapping workspace`, `focus_wrapping force` | i3's: both wrap, a terminal has one screen |

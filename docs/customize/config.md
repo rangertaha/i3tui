@@ -27,6 +27,8 @@ A config is read as i3 reads one. A line that does not read is left out and the 
 
 Lines that read and do nothing here, like i3's `exec` or `for_window`, and keys bound twice are kept too. When a config has any of these you get one notice, `3 config lines not used · config issues lists them`. `:config issues` lists each line with its number and why. Changing a setting with `:set` or a key with `:bind` keeps the list, and says nothing again.
 
+`:set NAME VALUE` hands the app the line `setting NAME VALUE` to keep at the end of your config file. A `setting` line is read after the `os` blocks, so the value you set is the one in use on the next start too, whatever an `os` block sets.
+
 ## i3 lines
 
 An i3 config loads as it is. `default_orientation`, `workspace_layout`, `focus_wrapping` (`workspace` and `force` too), `workspace number "1"`, `resize grow width 10 px or 10 ppt` and the key names `KP_Enter`, `Page_Up` and `Page_Down` work as in i3. Lines for what a terminal has no use for are read and listed in `:config issues` with why: `exec`, `for_window`, `floating_modifier`, `tiling_drag`, `focus_follows_mouse`, `mouse_warping`, `gaps`, the border lines, `focus_on_window_activation`, `popup_during_fullscreen`, a bar's `status_command`, keys bound to `XF86` keys, mouse buttons, `reload`, `restart` or the scratchpad. An `include` line is read where the config file is read.

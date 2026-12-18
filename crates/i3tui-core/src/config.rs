@@ -2402,6 +2402,24 @@ impl Config {
                     .insert(n, crate::command::text_of(src, name));
                 Ok(Block::Top)
             }
+            // A setting kept from `:set`, as the host writes it: read
+            // after the `os` blocks, so it wins on the next start as it
+            // did when set. `os` says which blocks are read: read now.
+            (Block::Top, ["setting", name, value @ ..]) if !value.is_empty() => {
+                if !self.settings().iter().any(|setting| setting.name == *name) {
+                    return Err(format!("no setting {name}"));
+                }
+                let line = format!("{name} {}", crate::command::span(src, value));
+                let words = crate::command::words(&line);
+                self.line(Block::Top, &line, &words, vars)?;
+                if *name != "os" {
+                    let what = format!("set {name}");
+                    self.added
+                        .retain(|(earlier, _)| earlier.as_deref() != Some(what.as_str()));
+                    self.added.push((Some(what), line));
+                }
+                Ok(Block::Top)
+            }
             (Block::Top, ["hints", on @ ("on" | "off")]) => {
                 self.hints = *on == "on";
                 Ok(Block::Top)
