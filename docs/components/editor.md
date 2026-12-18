@@ -1,6 +1,6 @@
 # Editor
 
-A text file, open for editing in a pane. Line numbers, syntax colours, vim keys or plain ones, search, and files of any size.
+A text file, open for editing in a pane: your Neovim by default, or a built-in editor with line numbers, syntax colours, vim keys or plain ones, search, and files of any size.
 
 ## Example
 
@@ -30,6 +30,69 @@ Editor::open("src/main.rs")
 A border, the body with line numbers, and one shaded bar. The bar shows the mode, the file's name with `+` when it has changes you haven't saved, its language, and where the cursor is as `line:column`. The line the cursor is on is shaded. The keys show at `Md` and wider.
 
 It's the editor a [File browser](file-browser.md) opener hands a file to: `open rs view editor`.
+
+## Neovim by default
+
+The Editor is your Neovim, with your config, your plugins and your keys. When `nvim` isn't installed it falls back to the built-in editor described above, and the app says so once in a Toast. You can pick another editor per Editor, or let the person pick in the config:
+
+```rust
+Editor::open("src/main.rs")                         // Neovim, or the built-in editor without it
+Editor::builtin("src/main.rs")                      // always the built-in editor
+Editor::program("vim", "src/main.rs")               // vim, nano, helix, kakoune, ...
+Editor::from_env("src/main.rs")                     // $VISUAL, then $EDITOR
+```
+
+```
+editor nvim           # the default; or: vim, nano, builtin, env
+```
+
+Neovim is run headless, `nvim --embed`, and i3tui talks to it over Neovim's own UI protocol, the way Neovim's graphical front ends do. i3tui draws Neovim's screen itself, so there's no terminal in between: it takes the theme's colours where your colour scheme doesn't set them, resizes with the pane, and tells the app what Neovim is doing. `BufWritePost` becomes `FileSaved`, a mode change becomes `ModeChanged`, and the cursor and text changes become `CursorMoved` and `TextChanged`, the same events as the built-in editor. Neovim's own status line and command line show as Neovim draws them, and the pane's border says `NVIM`.
+
+![editor nvim](../img/components/editor-nvim.svg)
+
+<!-- svg: editor-nvim -->
+```text
+┌─ nvim  src/main.rs ────────────────────────────────────────── NVIM ──┐
+│   1 use i3tui::prelude::*;                                           │
+│   2                                                                  │
+│   3 fn main() -> Result<()> {                                        │
+│   4     let app = App::new("hello");                                 │
+│   5     app.run(|cx| {                                               │
+│   6         Text::new("Hello, i3tui").into()                         │
+│   7     })                                                           │
+│   8 }                                                                │
+│ NORMAL  main.rs [+]                                     rust  4:9    │
+│ :w                                                                   │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+vim, nano or anything else runs inside a [Terminal](terminal.md), so every program that works in a terminal works here. The terminal's modes apply: `$mod+Esc` takes you to command mode to scroll, search or copy, and the border says `TERMINAL`, `COMMAND` or `VISUAL`. The app learns about saves by watching the file, so `FileSaved` still comes; modes and the cursor aren't known.
+
+![editor nano](../img/components/editor-nano.svg)
+
+<!-- svg: editor-nano -->
+```text
+┌─ nano  notes.txt ──────────────────────────────────────── TERMINAL ──┐
+│  GNU nano 8.2               notes.txt               Modified         │
+│                                                                      │
+│ Release on Friday.                                                   │
+│ Push main first, then develop.                                       │
+│ Pages on a tag only.                                                 │
+│                                                                      │
+│                                                                      │
+│ ^G Help    ^O Write Out ^W Where Is  ^K Cut       ^T Execute         │
+│ ^X Exit    ^R Read File ^\ Replace   ^U Paste     ^J Justify         │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Whichever editor it is:
+
+- `$mod` keys stay the app's, so `$mod+h` still moves focus out of Neovim or nano. Every other key goes to the editor, `:` and `/` included, which are the editor's own command line and search.
+- A [File browser](file-browser.md) opener sends files to it the same way, `open rs view editor`, and `Editor::open_in(path)` opens another file in the one that's running. Neovim gets it over its protocol; other programs start again with the new file.
+- Closing ends the program. If it has changes it hasn't saved, it's asked first, the way it would ask you; nothing is closed behind its back.
+- Its own config is used as is: your `init.lua`, `.vimrc` or `.nanorc`. `.args([...])` passes more, like `--clean` for a known state.
+
+The rest of this page, from Modes down, describes the built-in editor, the one you get with `Editor::builtin` or without Neovim.
 
 ## Modes
 
@@ -64,7 +127,9 @@ It takes no variant. Syntax colours come from the theme: keywords in `info`, str
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `Editor::open(path)` | `impl AsRef<Path>` |  | a file, read off the UI thread |
+| `Editor::open(path)` | `impl AsRef<Path>` |  | a file, in Neovim, or the built-in editor without it |
+| `Editor::builtin(path)` / `Editor::program(cmd, path)` / `Editor::from_env(path)` | | | the built-in editor, another program, or `$VISUAL` / `$EDITOR` |
+| `.args(a)` | `impl IntoIterator<Item = &str>` | none | more arguments for Neovim or the program |
 | `Editor::new(text)` | `impl Into<String>` |  | text that isn't a file yet |
 | `.vim(b)` | `bool` | `true` | vim keys and modes, or plain keys |
 | `.language(l)` | `&str` | from the extension | which syntax colours |

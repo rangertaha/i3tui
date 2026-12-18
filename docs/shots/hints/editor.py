@@ -653,3 +653,16 @@ PAGE_HINTS['editor-with-nav-tabs-xs'] = [
 PAGE_BAND_HINTS['editor-with-nav-tabs-xs'] = [11]
 PAGE_BOX_HINTS['editor-with-nav-tabs-xs'] = []
 
+# embedded editors
+PAGE_HINTS["editor-nvim"] = [("@0-6", "fg " + MUTED, r) for r in range(1, 9)] + [
+    ("use", "bold " + INFO, 1), ("fn", "bold " + INFO, 3), ("let", "bold " + INFO, 4),
+    ("Result", "fg " + SCOPE, 3), ("App", "fg " + SCOPE, 4), ("Text", "fg " + SCOPE, 6),
+    ('"hello"', "fg " + OK, 4), ('"Hello, i3tui"', "fg " + OK, 6), ("a", "chip " + TRON, 4),
+    ("nvim", "bold " + TEXT, 0), ("src/main.rs", "fg " + MUTED, 0), (" NVIM ", "chip " + "#57a143", 0),
+    (" NORMAL ", "chip " + INFO, 9), ("[+]", "fg " + WARNING, 9), ("rust  4:9", "fg " + MUTED, 9), (":w", "fg " + TEXT, 10)]
+PAGE_BAND_HINTS["editor-nvim"] = [9]
+PAGE_BOX_HINTS["editor-nvim"] = [(0, FOCUSED)]
+PAGE_HINTS["editor-nano"] = [("nano", "bold " + TEXT, 0), ("notes.txt", "fg " + MUTED, 0), (" TERMINAL ", "chip " + MODE, 0),
+    ("@1-71", "chip " + TEXT, 1), ("^G", "chip " + TEXT, 8), ("^O", "chip " + TEXT, 8), ("^W", "chip " + TEXT, 8), ("^K", "chip " + TEXT, 8), ("^T", "chip " + TEXT, 8),
+    ("^X", "chip " + TEXT, 9), ("^R", "chip " + TEXT, 9), ("^\\", "chip " + TEXT, 9), ("^U", "chip " + TEXT, 9), ("^J", "chip " + TEXT, 9)]
+PAGE_BOX_HINTS["editor-nano"] = [(0, FOCUSED)]
