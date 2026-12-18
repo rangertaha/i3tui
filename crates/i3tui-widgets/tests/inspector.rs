@@ -52,3 +52,25 @@ fn copying_a_member_s_path_copies_it() {
         "{effects:?}"
     );
 }
+
+#[test]
+fn control_characters_in_a_string_or_a_key_show_as_json_escapes() {
+    use ratatui::widgets::Widget as _;
+    let mut inspector = Inspector::new(json!({"a": "x\ny\tz", "b\nc": "\u{1b}[31mred"}));
+    inspector.open_all();
+    let theme = i3tui_tiles::Theme::default();
+    let area = ratatui::layout::Rect::new(0, 0, 40, 3);
+    let mut buf = ratatui::buffer::Buffer::empty(area);
+    i3tui_widgets::inspector::InspectorView::new(&inspector, &theme).render(area, &mut buf);
+    let rows: Vec<String> = (0..area.height)
+        .map(|y| {
+            (0..area.width)
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(rows[1], r#"    a: "x\ny\tz""#, "{rows:#?}");
+    assert_eq!(rows[2], r#"    "b\nc": "\u001b[31mred""#, "{rows:#?}");
+}
