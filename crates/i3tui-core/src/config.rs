@@ -2052,6 +2052,13 @@ impl Config {
         // it is, and its variables: the top level's as it opened, and
         // those it sets itself, which its own lines after them read.
         let mut os_block: Option<(OsBlock, usize, BTreeMap<String, String>)> = None;
+        // A file saved by Notepad and its kin starts with a byte-order
+        // mark: no part of its first line.
+        let text = if written {
+            text.strip_prefix('\u{feff}').unwrap_or(text)
+        } else {
+            text
+        };
         for (index, raw) in joined(text, written) {
             let raw = raw.trim();
             let line = if written { uncommented(raw) } else { raw };

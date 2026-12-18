@@ -621,6 +621,9 @@ lines too. A setting changed with `with_setting` or a line added with
 module's manager says them in one notice when a config comes in, and
 `config issues` lists them.
 
+A byte-order mark at the start of a text is no part of its first line,
+and a line may end in `\r\n`.
+
 A `#` starts a comment at a line's start, or as a word of its own after
 a space, outside quotes (`config::uncommented`): a colour (`#00e5ff`)
 is not one.
