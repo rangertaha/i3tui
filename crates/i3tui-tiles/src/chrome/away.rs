@@ -42,6 +42,19 @@ impl<A: App> Overlay<A> for Away {
         "away"
     }
 
+    /// Its keys pass on or close it: a paste goes nowhere.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
+    fn pane(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
+    fn closes_with(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
     fn passes_keys_on(&self) -> bool {
         true
     }

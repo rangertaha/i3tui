@@ -89,6 +89,11 @@ impl<A: App> Overlay<A> for PaneBox {
         "pane box"
     }
 
+    /// Drawn in its pane, it goes with it ([`Overlay::pane`]).
+    fn closes_with(&self) -> Option<PaneId> {
+        None
+    }
+
     fn via(&self) -> i3tui_core::operator::Via {
         i3tui_core::operator::Via::Line
     }

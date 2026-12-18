@@ -336,6 +336,11 @@ impl<A: App> Overlay<A> for CmdLine {
         "command line"
     }
 
+    /// The `:` line acts on the focus as it runs, whatever pane that is.
+    fn closes_with(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
     fn via(&self) -> i3tui_core::operator::Via {
         i3tui_core::operator::Via::Line
     }

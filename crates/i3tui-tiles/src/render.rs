@@ -113,7 +113,7 @@ fn draw_or_keep<A: App>(
     let area = at.area;
     cursors
         .entry(pane)
-        .or_insert_with(|| instance.cursor().filter(|at| area.contains(*at)));
+        .or_insert_with(|| shown_cursor(instance.cursor(), area, area.as_position(), area));
     let drawn = if instance.animating() {
         None
     } else {
@@ -141,9 +141,10 @@ fn draw_or_keep<A: App>(
         return true;
     }
     instance.render(area, buf, view);
-    // A cursor outside the pane is none: never shown in another pane's
-    // cells, whatever the component said.
-    cursors.insert(pane, instance.cursor().filter(|at| area.contains(*at)));
+    cursors.insert(
+        pane,
+        shown_cursor(instance.cursor(), area, area.as_position(), area),
+    );
     match key {
         Some(key) => {
             kept.insert(pane, Kept::take(key, buf));
@@ -2017,16 +2018,28 @@ fn draw_cropped<A: App>(
     let mut shot = Buffer::empty(Rect::new(0, 0, big.width.max(1), big.height.max(1)));
     instance.render(shot.area, &mut shot, view);
     let from = draw_panned(&shot, body, pan, buf);
-    // Its cursor where this place shows it, or none: drawn off the
-    // screen, the component's own is of that draw.
-    let cursor = instance.cursor().and_then(|at| {
-        let at = Position::new(
-            (at.x + body.x).checked_sub(from.x)?,
-            (at.y + body.y).checked_sub(from.y)?,
-        );
-        body.contains(at).then_some(at)
-    });
+    let cursor = shown_cursor(instance.cursor(), shot.area, from, body);
     (from, cursor)
+}
+
+/// Where a component's cursor `at` shows on the screen, or none: `at`
+/// is of the draw in `drawn`, and `shown` shows that draw from its cell
+/// `from` on (the same cell, for a pane drawn in place). A cursor
+/// outside what it drew, or outside what shows of it, is none: never in
+/// another pane's cells, whatever the component said, and never past
+/// the screen's edge (a component may say any cell).
+fn shown_cursor(
+    at: Option<Position>,
+    drawn: Rect,
+    from: Position,
+    shown: Rect,
+) -> Option<Position> {
+    let at = at.filter(|at| drawn.contains(*at))?;
+    let at = Position::new(
+        shown.x.checked_add(at.x.checked_sub(from.x)?)?,
+        shown.y.checked_add(at.y.checked_sub(from.y)?)?,
+    );
+    shown.contains(at).then_some(at)
 }
 
 /// Draws `shot` (a pane drawn at a bigger place's size) in `inner`, a

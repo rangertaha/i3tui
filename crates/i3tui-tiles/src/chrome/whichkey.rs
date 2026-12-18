@@ -254,6 +254,19 @@ impl<A: App> Overlay<A> for WhichKey {
         "leader"
     }
 
+    /// Its keys run bindings: a paste would be read as them.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
+    fn pane(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
+    fn closes_with(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
     fn wheel(&mut self, _down: bool, _manager: &mut Manager<A>) -> Flow {
         Flow::Stay
     }

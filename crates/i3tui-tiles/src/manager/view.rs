@@ -28,6 +28,8 @@ pub struct View<A: App = crate::NoApp> {
     pub(super) last_click: Option<(std::time::Instant, PaneId, ratatui::layout::Position)>,
     pub(super) jumps: Jumps,
     pub(super) hits: Hits,
+    // Kept by pane or place: swept with the pool (`panes.rs`), never
+    // cleaned up where a pane ends.
     pub(super) kept: HashMap<PaneId, crate::render::Kept>,
     pub(super) reader: Reader,
     pub(super) last_focused: Option<PaneId>,
@@ -153,9 +155,9 @@ impl<A: App> Manager<A> {
         }
         for pane in gone {
             self.tree.forget_pane(pane);
-            self.kept.remove(&pane);
-            self.beside.remove(&pane);
         }
+        // What it kept for them goes, and an overlay of one closes.
+        self.pool_swept();
         self.number_past_all(&view.tree);
     }
 
@@ -231,9 +233,8 @@ impl<A: App> Manager<A> {
         let gone = self.gone_from(&view.tree);
         for pane in &gone {
             view.tree.forget_pane(*pane);
-            view.kept.remove(pane);
-            view.beside.remove(pane);
         }
+        self.sweep_view(view);
         !gone.is_empty()
     }
 
@@ -242,8 +243,7 @@ impl<A: App> Manager<A> {
     pub fn hide_pane(&mut self, id: PaneId) -> bool {
         let hidden = self.tree.forget_pane(id);
         if hidden {
-            self.kept.remove(&id);
-            self.beside.remove(&id);
+            self.left_view(&[id]);
         }
         hidden
     }
@@ -262,7 +262,7 @@ impl<A: App> Manager<A> {
         }
         // Shown by its own id again: never placeless, so its last place
         // closing leaves it running here.
-        self.panes.set_placed(id);
+        self.set_placed(id);
         if floating {
             self.tree.set_focus(id);
             self.run(&crate::command::Command::FloatingToggle);
@@ -304,8 +304,16 @@ impl<A: App> Manager<A> {
         if let Some(last) = self.panes.last_id() {
             self.tree.number_past(last.get());
         }
+        // Drawn at other sizes: every pane draws again.
         self.kept.clear();
         self.hits = Hits::default();
+        let shown = self.tree.panes();
+        let left: Vec<PaneId> = numbered
+            .panes()
+            .into_iter()
+            .filter(|id| !shown.contains(id))
+            .collect();
+        self.left_view(&left);
     }
 
     /// Every pane open, whichever views show it: the pool.
@@ -375,11 +383,8 @@ impl<A: App> Manager<A> {
         places.push(id);
         for place in places {
             self.tree.forget_pane(place);
-            self.kept.remove(&place);
-            self.beside.remove(&place);
         }
-        let gone = self.panes.end(id);
-        self.pane_ended(id, gone.as_ref())
+        self.end_pane(id)
     }
 
     /// The host's word of what the other views show (`views`, every one

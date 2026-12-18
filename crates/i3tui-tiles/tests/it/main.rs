@@ -46,6 +46,7 @@ mod parts_keys;
 mod paths;
 mod persist;
 mod places;
+mod pool;
 mod progress;
 mod props;
 mod quoting;

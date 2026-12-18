@@ -48,6 +48,21 @@ impl<A: App> Overlay<A> for Confirm {
         "confirm"
     }
 
+    /// `y` and `n` answer it: a paste is no answer.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
+    /// Open with its pane gone, `y` closes nothing: it runs only while
+    /// the focus is on the pane it asked about.
+    fn closes_with(&self) -> Option<PaneId> {
+        None
+    }
+
     fn chip(&self) -> &'static str {
         "CONFIRM"
     }

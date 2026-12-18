@@ -151,12 +151,29 @@ fn a_closed_pane_leaves_its_channel_and_comes_back_on_it_with_undo() {
     press(&mut m, "$mod+Return");
     let b = some(m.tree().focused(), "a pane");
     m.set_pane_channel(b, Some("red".to_owned()));
+    assert_eq!(m.take_channel_changes(), vec![(b, Some("red".to_owned()))]);
     press(&mut m, "$mod+Shift+q");
     assert!(!m.tree().panes().contains(&b));
-    // Never said to join: only that it left.
     assert_eq!(m.take_channel_changes(), vec![(b, None)]);
     let _ = m.command("undo");
     assert!(m.tree().panes().contains(&b));
     assert_eq!(m.pane_channel(b), Some("red"));
+    assert_eq!(m.take_channel_changes(), vec![(b, Some("red".to_owned()))]);
+}
+
+#[test]
+fn what_the_host_is_told_is_what_changed_since_it_last_asked() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return");
+    let b = some(m.tree().focused(), "a pane");
+    // On a channel and closed before the host asked: it never knew.
+    m.set_pane_channel(b, Some("red".to_owned()));
+    press(&mut m, "$mod+Shift+q");
+    assert_eq!(m.take_channel_changes(), Vec::new());
+    // Back with undo, unasked between: a new member, said again.
+    let _ = m.command("undo");
+    assert_eq!(m.take_channel_changes(), vec![(b, Some("red".to_owned()))]);
+    press(&mut m, "$mod+Shift+q");
+    let _ = m.command("undo");
     assert_eq!(m.take_channel_changes(), vec![(b, Some("red".to_owned()))]);
 }

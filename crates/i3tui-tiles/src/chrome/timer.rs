@@ -34,6 +34,19 @@ impl<A: App> Overlay<A> for TimerLock {
         "timer"
     }
 
+    /// It holds every key until it is done: a paste too.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
+    fn pane(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
+    fn closes_with(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
     fn wheel(&mut self, _down: bool, _manager: &mut Manager<A>) -> Flow {
         Flow::Stay
     }

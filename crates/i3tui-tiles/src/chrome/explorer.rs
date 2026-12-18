@@ -514,6 +514,10 @@ impl<A: App> Overlay<A> for Explorer {
         "explorer"
     }
 
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
     /// Only while the filter is typed: in the list, a character is a key
     /// that does something.
     fn takes_paste(&self) -> bool {

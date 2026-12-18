@@ -69,55 +69,53 @@ impl<A: App> Manager<A> {
 
     /// Puts pane `id` on `channel`, or on none: kept with the session,
     /// and said to the host ([`Self::take_channel_changes`]) when it
-    /// changed. Whether the pane is there.
+    /// changed. A place's id puts the pane it shows. Whether the pane is
+    /// there.
     pub fn set_pane_channel(&mut self, id: PaneId, channel: Option<String>) -> bool {
         let Some(pane) = self.panes.get_mut(&id) else {
             return false;
         };
         if pane.channel != channel {
-            pane.channel.clone_from(&channel);
-            self.channel_changes.push((id, channel));
+            pane.channel = channel;
             self.effects.push(super::Effect::Save);
         }
         true
     }
 
     /// The panes whose channel changed since last asked, each with the
-    /// channel it is on now: the host's to tell the channel (the new
-    /// member is sent what was broadcast there last).
+    /// channel it is on now (none: it left, or ended), by the pane's own
+    /// id, never a place's: the host's to tell the channel (the new
+    /// member is sent what was broadcast there last). A pane ended and
+    /// made again since (undo, restore) is a new member, said again.
+    ///
+    /// Worked out here, from what the host was last told and what the
+    /// panes are on now: no path that makes, ends or restores a pane has
+    /// to remember to say it.
     pub fn take_channel_changes(&mut self) -> Vec<(PaneId, Option<String>)> {
-        std::mem::take(&mut self.channel_changes)
+        let now = self.channels_now();
+        let mut changes: Vec<(PaneId, Option<String>)> = self
+            .told
+            .keys()
+            .filter(|id| !now.contains_key(id))
+            .map(|id| (*id, None))
+            .collect();
+        changes.extend(
+            now.iter()
+                .filter(|(id, on)| self.told.get(id) != Some(on))
+                .map(|(id, (_, channel))| (*id, Some(channel.clone()))),
+        );
+        changes.sort_by_key(|(id, _)| *id);
+        self.told = now;
+        changes
     }
 
-    /// Pane or place `id` gone from the pool ([`super::panes::Panes::remove`]):
-    /// whether that ended its pane, the host told when it did.
-    pub(crate) fn remove_pane(&mut self, id: PaneId) -> bool {
-        let of = self.panes.pane_of(id);
-        let gone = self.panes.remove(&id);
-        self.pane_ended(of, gone.as_ref())
-    }
-
-    /// Pane or place `id` closed here as `kill` closes it
-    /// ([`super::panes::Panes::close`]): whether that ended its pane, the
-    /// host told when it did.
-    pub(crate) fn close_pane_here(&mut self, id: PaneId) -> bool {
-        let of = self.panes.pane_of(id);
-        let gone = self.panes.close(&id);
-        self.pane_ended(of, gone.as_ref())
-    }
-
-    /// Pane `id` ended (`gone`, when it did): what was queued for it is
-    /// dropped, the host never told of a pane that is no more, and one
-    /// on a channel is said to have left it. Whether it ended.
-    pub(crate) fn pane_ended(&mut self, id: PaneId, gone: Option<&super::Pane<A>>) -> bool {
-        let Some(gone) = gone else {
-            return false;
-        };
-        self.channel_changes.retain(|(pane, _)| *pane != id);
-        if gone.channel.is_some() {
-            self.channel_changes.push((id, None));
-        }
-        true
+    /// Each running pane on a channel: which making of it ([`super::Pane`]'s
+    /// `serial`) and the channel.
+    fn channels_now(&self) -> std::collections::BTreeMap<PaneId, (u64, String)> {
+        self.panes
+            .iter()
+            .filter_map(|(id, pane)| Some((*id, (pane.serial, pane.channel.clone()?))))
+            .collect()
     }
 
     /// The colour of the channel pane `id` is on, if it is on one i3tui
@@ -165,8 +163,7 @@ impl<A: App> Manager<A> {
         to.label = label;
         to.description = description;
         if channel.is_some() {
-            to.channel.clone_from(&channel);
-            self.channel_changes.push((child, channel));
+            to.channel = channel;
         }
     }
 }

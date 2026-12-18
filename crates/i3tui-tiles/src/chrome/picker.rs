@@ -401,6 +401,14 @@ impl<A: App> Overlay<A> for Picker {
         "picker"
     }
 
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
+    fn closes_with(&self) -> Option<PaneId> {
+        None
+    }
+
     fn takes_paste(&self) -> bool {
         true
     }

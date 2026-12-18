@@ -318,6 +318,14 @@ impl<A: App> Overlay<A> for Help {
         "help"
     }
 
+    fn pane(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
+    fn closes_with(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
     fn takes_paste(&self) -> bool {
         true
     }

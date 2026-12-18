@@ -884,6 +884,22 @@ impl<A: App> Overlay<A> for Menu {
         "menu"
     }
 
+    /// Its letters pick rows, its finder's line aside: a paste would
+    /// be read as picks.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
+    /// A pane's menu stays when the pane ends: an action on it then does
+    /// nothing.
+    fn closes_with(&self) -> Option<PaneId> {
+        None
+    }
+
     fn via(&self) -> i3tui_core::operator::Via {
         i3tui_core::operator::Via::Menu
     }

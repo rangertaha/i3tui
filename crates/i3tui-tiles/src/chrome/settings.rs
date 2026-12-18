@@ -303,6 +303,10 @@ impl<A: App> Overlay<A> for Settings {
         "settings"
     }
 
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
     fn closed(&mut self, manager: &mut Manager<A>) {
         self.colours.closed(manager);
     }

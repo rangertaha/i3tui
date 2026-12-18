@@ -337,6 +337,10 @@ pub(crate) struct Pane<A: App = NoApp> {
     /// The context channel it is on (FDC3's user channel), by id; none:
     /// on none.
     pub(crate) channel: Option<String>,
+    /// Which making of a pane this is, never given twice: one ended and
+    /// made again under its id (undo, restore) is a new member of its
+    /// channel.
+    pub(crate) serial: u64,
     /// Its own keys, bound while it runs (`bind`): before its kind's.
     pub(crate) own_keys: Vec<(Chord, Command)>,
     /// Its own commands, defined while it runs (`define`).
@@ -359,6 +363,9 @@ pub(crate) struct Pane<A: App = NoApp> {
     /// the focus ([`Component::take_refocus`]).
     made: std::cell::OnceCell<std::rc::Rc<Keymaps>>,
 }
+
+/// How many panes were made, in any manager: each pane's `serial`.
+static PANES_MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl<A: App> Pane<A> {
     /// A pane of `instance` as `stored` keeps it: its component, label,
@@ -414,6 +421,7 @@ impl<A: App> Pane<A> {
             bar: None,
             numbers: None,
             channel: None,
+            serial: PANES_MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             own_keys: Vec::new(),
             own_commands: Vec::new(),
             cleared: 0,
@@ -659,9 +667,10 @@ pub struct Manager<A: App = NoApp> {
     pub(crate) channels: Vec<channels::ChannelLook>,
     /// Whether the host set the channels: the config's no longer.
     pub(crate) channels_from_host: bool,
-    /// Panes whose channel changed, for the host to take
-    /// ([`Self::take_channel_changes`]).
-    pub(crate) channel_changes: Vec<(PaneId, Option<String>)>,
+    /// The channel each pane was on as the host was last told, and which
+    /// making of the pane it was: what changed since is worked out from
+    /// it ([`Self::take_channel_changes`]).
+    pub(crate) told: BTreeMap<PaneId, (u64, String)>,
     /// The overlay that is open, which takes every key.
     pub(crate) overlay: Option<Box<dyn Overlay<A>>>,
     /// Set by the yes/no question as `y` runs the command it asked
@@ -885,7 +894,7 @@ impl<A: App> Manager<A> {
             effects: Vec::new(),
             channels,
             channels_from_host: false,
-            channel_changes: Vec::new(),
+            told: BTreeMap::new(),
             overlay: None,
             kill_confirmed: false,
             running: 0,
@@ -4536,22 +4545,10 @@ impl<A: App> Manager<A> {
         }
     }
 
-    /// The groups beside pane `from` still open.
-    fn groups_beside(&mut self, from: PaneId) -> Vec<Shown> {
-        let open: Vec<Shown> = self
-            .beside
-            .get(&from)
-            .into_iter()
-            .flatten()
-            .filter(|shown| self.panes.contains_key(&shown.head))
-            .cloned()
-            .collect();
-        if open.is_empty() {
-            self.beside.remove(&from);
-        } else {
-            self.beside.insert(from, open.clone());
-        }
-        open
+    /// The groups beside pane `from` still open: a group whose head
+    /// ended went with it ([`Self::pool_swept`]).
+    fn groups_beside(&self, from: PaneId) -> Vec<Shown> {
+        self.beside.get(&from).cloned().unwrap_or_default()
     }
 
     /// Shows `group`, of `key` (a row), beside pane `from`: the one of
@@ -5381,24 +5378,10 @@ impl<A: App> Manager<A> {
     /// counts the step, and the host is asked to save.
     pub(crate) fn after(&mut self) {
         self.tree.tidy();
-        // An overlay of a pane (its command box) goes with the pane, however
-        // it went (its program ended, a kill, the host's close): never left
-        // open, drawn nowhere, taking keys for a pane that is not there.
-        if let Some(pane) = self.overlay.as_ref().and_then(|open| open.pane())
-            && (!self.panes.contains_key(&pane) || !self.shows(pane))
-            && let Some(mut open) = self.overlay.take()
-        {
-            open.closed(self);
-        }
-        // One that acts on a pane but is drawn over everything (settings,
-        // the explorer) goes only when the pane is gone: never left acting
-        // on nothing.
-        if let Some(pane) = self.overlay.as_ref().and_then(|open| open.closes_with())
-            && !self.panes.contains_key(&pane)
-            && let Some(mut open) = self.overlay.take()
-        {
-            open.closed(self);
-        }
+        // The step may have taken a pane out of view without ending it (a
+        // delete): what this view kept for it goes, and an overlay drawn
+        // in it closes, as when a pane ends.
+        self.pool_swept();
         // Recording is the metrics pane's: it stops when the pane goes,
         // however it went (kill, q), not only by `:metrics`.
         if self.metrics.on()
@@ -5494,7 +5477,15 @@ impl<A: App> Manager<A> {
             view: None,
             home: None,
             views: BTreeMap::new(),
-            places: self.panes.places().clone(),
+            // Only the places somewhere: one nothing reaches would be
+            // refused when read back.
+            places: self
+                .panes
+                .places()
+                .iter()
+                .filter(|(place, _)| self.reaches(**place))
+                .map(|(place, pane)| (*place, *pane))
+                .collect(),
             // A host keeping other views takes theirs out of this. A pane
             // its places alone show is shown.
             unshown: self
@@ -5508,12 +5499,13 @@ impl<A: App> Manager<A> {
                 })
                 .collect(),
             deleted: match &self.register {
-                // Kept to the panes still running (one closed since goes).
+                // Kept to the panes still running (one closed since goes),
+                // and in no view: one another view shows is that view's.
                 Some(register::Register::Deleted(shapes)) => {
                     crate::state::keeping_shapes(shapes.clone(), &mut |pane| {
                         self.panes.contains_key(&pane)
-                            && self.tree.leaf(pane).is_none()
-                            && self.tree.float(pane).is_none()
+                            && !self.shows(pane)
+                            && !self.panes.shown_elsewhere(pane)
                     })
                 }
                 _ => Vec::new(),
@@ -5550,7 +5542,18 @@ impl<A: App> Manager<A> {
             // Loaded: its startup script runs.
             pane.start();
         }
-        self.panes = panes::Panes::from_map(panes);
+        // A pane the host never heard of that comes back is on its stored
+        // channel already, as the host stored it: nothing to tell. One it
+        // was told of (still running, or ended since) is told what changed.
+        let running: std::collections::BTreeSet<PaneId> = self.panes.keys().copied().collect();
+        for (id, pane) in &panes {
+            if !running.contains(id)
+                && !self.told.contains_key(id)
+                && let Some(channel) = &pane.channel
+            {
+                self.told.insert(*id, (pane.serial, channel.clone()));
+            }
+        }
         // The places that showed a pane again, again: those whose pane
         // came back.
         let trees: Vec<&Tree> = std::iter::once(&state.tree)
@@ -5562,7 +5565,7 @@ impl<A: App> Manager<A> {
             .iter()
             .flat_map(crate::ops::Shape::panes)
             .collect();
-        self.panes.restore_places(&state.places, &|pane| {
+        self.replace_pool(panes, &state.places, &|pane| {
             deleted.contains(&pane)
                 || trees
                     .iter()

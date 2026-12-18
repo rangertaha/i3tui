@@ -116,7 +116,7 @@ impl<A: App> Manager<A> {
             .collect();
         for place in &hidden {
             if self.panes.places().contains_key(place) {
-                self.panes.forget_place(*place);
+                self.forget_place(*place);
             }
         }
         hidden.len()
@@ -186,10 +186,6 @@ impl<A: App> Manager<A> {
             let Some(crate::note::Note::Killed(taken, _)) = killed else {
                 continue;
             };
-            for pane in &taken {
-                self.kept.remove(pane);
-                self.beside.remove(pane);
-            }
             let held = shape.panes();
             shapes.push(shape);
             shapes.extend(
@@ -248,7 +244,7 @@ impl<A: App> Manager<A> {
                             return None;
                         }
                         let place = self.tree.new_pane();
-                        self.panes.place(place, pane).then_some(())?;
+                        self.add_place(place, pane).then_some(())?;
                         made.push(place);
                         Some(place)
                     })

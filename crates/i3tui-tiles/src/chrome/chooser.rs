@@ -263,6 +263,16 @@ impl<A: App> Overlay<A> for Chooser<A> {
         "chooser"
     }
 
+    fn pane(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
+    /// It answers the pane that asked through the host, which is told
+    /// either way: nothing here to close it with.
+    fn closes_with(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
     fn takes_paste(&self) -> bool {
         true
     }

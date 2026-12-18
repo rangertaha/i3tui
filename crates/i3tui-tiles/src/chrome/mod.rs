@@ -148,12 +148,11 @@ pub(crate) trait Overlay<A: App> {
         None
     }
 
-    /// Whether it has a line every character types into (the command
+    /// Whether it has a line every character types into now (the command
     /// line, a finder's query): a paste is typed there. One whose keys
-    /// do things (a menu, a question) drops a paste.
-    fn takes_paste(&self) -> bool {
-        false
-    }
+    /// do things (a menu, a question) drops a paste. No default: each
+    /// says, so a new one never drops a paste by being left out.
+    fn takes_paste(&self) -> bool;
 
     /// Whether it holds every key, `$mod`'s way out included (the
     /// timer).
@@ -169,17 +168,18 @@ pub(crate) trait Overlay<A: App> {
     }
 
     /// The pane it is drawn in, for a pane's command box: that pane's
-    /// mode word is COMMAND while it is open.
-    fn pane(&self) -> Option<crate::tree::PaneId> {
-        None
-    }
+    /// mode word is PROMPT while it is open, and it closes when that pane
+    /// ends or leaves the view. None: drawn over the screen. No default,
+    /// as for [`Self::closes_with`].
+    fn pane(&self) -> Option<crate::tree::PaneId>;
 
     /// The pane it acts on, drawn in it or not: it closes when that pane
-    /// is gone (the settings of a pane, the explorer's pane a path goes
-    /// into), as nothing is left for it to act on.
-    fn closes_with(&self) -> Option<crate::tree::PaneId> {
-        None
-    }
+    /// ends (the settings of a pane, the explorer's pane a path goes
+    /// into), as nothing is left for it to act on. None: it acts on no
+    /// pane, or on whichever has the focus. No default: each says, so a
+    /// new one never outlives what it acts on by being left out. The
+    /// manager closes it as the pool changes ([`Manager::pool_swept`]).
+    fn closes_with(&self) -> Option<crate::tree::PaneId>;
 }
 
 /// A line of text being typed: the picker's, the map's, the command

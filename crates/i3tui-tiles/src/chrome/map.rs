@@ -582,6 +582,22 @@ impl<A: App> Overlay<A> for Map {
         "map"
     }
 
+    /// Its keys move and change the tree: a paste would be read as
+    /// them.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
+    /// It shows the whole tree, a pane gone included: it acts on what
+    /// is there as each key comes.
+    fn closes_with(&self) -> Option<PaneId> {
+        None
+    }
+
     fn rises(&self) -> bool {
         true
     }

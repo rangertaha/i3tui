@@ -1337,7 +1337,7 @@ impl<A: App> Manager<A> {
         let instance = self.make(name, saved)?;
         let id = self.tree.new_pane();
         let pane = Pane::new(name.to_owned(), None, Table::default(), instance);
-        self.panes.insert(id, pane);
+        self.add_to_pool(id, pane);
         // Opened from the focused pane (not in the tree yet, it is still
         // the parent): its settings and context channel taken.
         if let Some(parent) = self.tree.focused() {
@@ -1517,10 +1517,10 @@ impl<A: App> Manager<A> {
                 continue;
             }
             let Some(instance) = self.make(&stored.component, Some(&stored.state)) else {
-                self.panes.put_back(kept);
+                self.put_pool_back(kept);
                 return Err(format!("Cannot undo: no component {}", stored.component));
             };
-            self.panes.insert(*id, Pane::restored(stored, instance));
+            self.add_to_pool(*id, Pane::restored(stored, instance));
             made.push(*id);
         }
         // A place the kill closed shows its pane again, while it runs; a
@@ -1528,14 +1528,14 @@ impl<A: App> Manager<A> {
         for (place, pane) in &state.places {
             if closed.contains(place)
                 && !self.panes.contains_key(place)
-                && self.panes.place(*place, *pane)
+                && self.add_place(*place, *pane)
             {
                 made.push(*place);
                 if state.tree.leaf(*pane).is_none()
                     && state.tree.float(*pane).is_none()
                     && !self.held_deleted(*pane)
                 {
-                    self.panes.set_placeless(*pane);
+                    self.set_placeless(*pane);
                 }
             }
         }
@@ -1575,7 +1575,7 @@ impl<A: App> Manager<A> {
         self.tree.tidy();
         if !self.fits() {
             self.tree = tree;
-            self.panes.put_back(kept);
+            self.put_pool_back(kept);
             return Err(Self::NO_ROOM.to_owned());
         }
         // Placed only when its own place came back: one still shown by
@@ -1583,19 +1583,10 @@ impl<A: App> Manager<A> {
         let shown_now = self.tree.panes();
         for id in revived {
             if shown_now.contains(&id) {
-                self.panes.set_placed(id);
+                self.set_placed(id);
             }
         }
         self.focus_as_it_was(&state.tree, closed, &spots, &now);
-        // A pane made again is back on its channel: the host was told it
-        // left when it closed.
-        for (id, stored) in &state.panes {
-            if made.contains(id)
-                && let Some(channel) = &stored.channel
-            {
-                self.channel_changes.push((*id, Some(channel.clone())));
-            }
-        }
         Ok(())
     }
 
@@ -1711,12 +1702,8 @@ impl Before {
 
     fn put_back<A: App>(self, manager: &mut Manager<A>) {
         manager.tree = self.tree;
-        manager.panes.put_back(self.panes);
-        // What is kept of a pane that ended goes with it.
-        let panes = &manager.panes;
-        manager.kept.retain(|id, _| panes.contains_key(id));
-        manager.beside.retain(|id, _| panes.contains_key(id));
         manager.register = self.register;
+        manager.put_pool_back(self.panes);
         manager.jumps = self.jumps;
         manager.mode = self.mode;
         manager.mode_pane = self.mode_pane;
