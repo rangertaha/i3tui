@@ -899,7 +899,10 @@ impl<A: App> Manager<A> {
     /// Goes to the workspace `arg` names, made if need be.
     fn go_to_workspace(&mut self, arg: WorkspaceArg) {
         match arg {
-            WorkspaceArg::Number(n) => self.tree.goto_workspace(n),
+            WorkspaceArg::Number(n) => {
+                self.tree.auto_back_and_forth = self.config.workspace_auto_back_and_forth;
+                self.tree.goto_workspace(n);
+            }
             WorkspaceArg::BackAndForth => self.tree.back_and_forth(),
             WorkspaceArg::Predicted => self.workspace_predicted(),
             WorkspaceArg::Next | WorkspaceArg::Prev => {

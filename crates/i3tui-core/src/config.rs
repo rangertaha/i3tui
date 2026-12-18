@@ -577,6 +577,10 @@ pub struct Config {
     /// i3's `focus_wrapping`: a focus key past the workspace's edge goes
     /// round to the far side (`yes`), or stays (`no`, the default).
     pub focus_wrapping: bool,
+    /// i3's `workspace_auto_back_and_forth`: `workspace N` naming the one
+    /// showing goes back to the one shown before (`yes`), or stays (`no`,
+    /// the default).
+    pub workspace_auto_back_and_forth: bool,
     /// The fewest cells across a pane's inside is given (`min_width 20`;
     /// 1 by default): a resize or a new pane that would give less is
     /// refused. A pane's own (`min_size`) or its program's, if more, wins.
@@ -982,7 +986,7 @@ const ON_OFF: &[&str] = &["on", "off"];
 
 /// The settings: each one's name (its config line's first word), the
 /// values it takes (none listed: any), and what it does.
-const SETTINGS: [(&str, &[&str], &str); 26] = [
+const SETTINGS: [(&str, &[&str], &str); 27] = [
     (
         "theme",
         &THEMES,
@@ -1017,6 +1021,11 @@ const SETTINGS: [(&str, &[&str], &str); 26] = [
         "focus_wrapping",
         &["yes", "no"],
         "a focus key past the edge stays (no) or goes round (yes)",
+    ),
+    (
+        "workspace_auto_back_and_forth",
+        &["yes", "no"],
+        "`workspace N` naming the one showing stays (no) or goes back to the one before (yes)",
     ),
     (
         "focus_border",
@@ -1141,6 +1150,12 @@ impl Config {
             "glyphs" => self.glyphs().name().to_owned(),
             "option_as_alt" => on(self.option_as_alt),
             "focus_wrapping" => if self.focus_wrapping { "yes" } else { "no" }.to_owned(),
+            "workspace_auto_back_and_forth" => if self.workspace_auto_back_and_forth {
+                "yes"
+            } else {
+                "no"
+            }
+            .to_owned(),
             "focus_border" => if self.focus_box { "box" } else { "lines" }.to_owned(),
             "focus_lines" => self.focus_lines.name().to_owned(),
             "name_chip" => on(self.name_chip),
@@ -1468,6 +1483,7 @@ impl Config {
             node_numbers: false,
             confirm_kill: true,
             focus_wrapping: false,
+            workspace_auto_back_and_forth: false,
             min_width: 1,
             min_height: 1,
             pane_min: BTreeMap::new(),
@@ -2129,6 +2145,16 @@ impl Config {
             }
             (Block::Top, ["focus_wrapping", on @ ("yes" | "no" | "on" | "off")]) => {
                 self.focus_wrapping = matches!(*on, "yes" | "on");
+                Ok(Block::Top)
+            }
+            (
+                Block::Top,
+                [
+                    "workspace_auto_back_and_forth",
+                    on @ ("yes" | "no" | "on" | "off"),
+                ],
+            ) => {
+                self.workspace_auto_back_and_forth = matches!(*on, "yes" | "on");
                 Ok(Block::Top)
             }
             (Block::Top, [which @ ("min_width" | "min_height"), cells]) => {
