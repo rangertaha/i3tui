@@ -631,9 +631,14 @@ pub(crate) fn text_arg(text: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// A mode's name as a command's argument: as [`text_arg`], quoted too
-/// where it holds a space.
+/// where it holds a space, as i3 writes it. Not where it ends in a lone
+/// `\`: that would escape the closing quote and read the rest of a chain
+/// into the name, and the name is the rest of the line bare anyway.
 fn mode_arg(name: &str) -> std::borrow::Cow<'_, str> {
-    text_arg_unless(name, |name| name.contains(char::is_whitespace))
+    let escapes_end = name.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1;
+    text_arg_unless(name, |name| {
+        name.contains(char::is_whitespace) && !escapes_end
+    })
 }
 
 /// As [`text_arg`], quoted too where `also` says the bare text would read
@@ -1056,12 +1061,12 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         ["floating", "toggle"] => Command::FloatingToggle,
         ["floating", "back"] => Command::FloatingBack,
         ["fullscreen"] | ["fullscreen", "toggle"] => Command::FullscreenToggle,
-        ["mode", name] if !name.trim_matches('"').is_empty() => {
-            Command::Mode(crate::config::mode_name(name.trim_matches('"')).to_owned())
+        // The rest of the line, as any name: `"x;y"z` keeps its quotes, so
+        // it is written back as itself.
+        ["mode", "--once", _, ..] => {
+            Command::ModeOnce(crate::config::mode_name(&rest(2)?).to_owned())
         }
-        ["mode", "--once", name] if !name.trim_matches('"').is_empty() => {
-            Command::ModeOnce(crate::config::mode_name(name.trim_matches('"')).to_owned())
-        }
+        ["mode", _, ..] => Command::Mode(crate::config::mode_name(&rest(1)?).to_owned()),
         ["pass"] => Command::Pass,
         ["open"] => Command::Open(None),
         // A component's name may have spaces in it (a relation's, say):
@@ -1556,6 +1561,16 @@ mod tests {
             };
             assert_eq!(again(&command), command, "{typed} as {command}");
         }
+    }
+
+    #[test]
+    fn a_mode_named_with_a_space_and_a_last_backslash_keeps_the_chain_after_it() {
+        let command: Command = r"mode a \ ; kill".parse().unwrap_or(Command::Pass);
+        assert_eq!(
+            command,
+            Command::Chain(vec![Command::Mode(r"a \".to_owned()), Command::Kill])
+        );
+        assert_eq!(again(&command), command);
     }
 
     #[test]

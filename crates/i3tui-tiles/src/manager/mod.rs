@@ -2893,10 +2893,12 @@ impl<A: App> Manager<A> {
             let mut actions: Vec<String> = likely
                 .into_iter()
                 .filter_map(|(chord, _)| {
-                    let chord = chord.rsplit(' ').next().unwrap_or(&chord).to_owned();
+                    // Recorded as the chord writes itself (`Escape`, `Shift+g`),
+                    // not as help does, so compare chords.
+                    let chord: Chord = chord.rsplit(' ').next()?.parse().ok()?;
                     mode.binds
                         .iter()
-                        .find(|bind| bind.keys_text() == chord)
+                        .find(|bind| bind.keys == [chord])
                         .map(|bind| bind.action.clone())
                 })
                 .collect();
@@ -3367,12 +3369,12 @@ impl<A: App> Manager<A> {
     /// Whether the focused pane is in its default mode and binds no Esc
     /// there: Esc then goes up a level.
     fn focused_leaves_on_esc(&self) -> bool {
-        self.focused_lacks("Esc")
+        self.focused_lacks(&[Chord::plain(Key::Esc)])
     }
 
     /// Whether the focused pane is in its default mode and binds no key
     /// `keys` there: what i3tui's own fallbacks (Esc, `t`) wait for.
-    fn focused_lacks(&self, keys: &str) -> bool {
+    fn focused_lacks(&self, keys: &[Chord]) -> bool {
         let Some(pane) = self.tree.focused().and_then(|id| self.panes.get(&id)) else {
             return false;
         };
@@ -3387,7 +3389,7 @@ impl<A: App> Manager<A> {
         }
         keymaps
             .mode(&pane.mode)
-            .is_none_or(|mode| !mode.binds.iter().any(|bind| bind.keys_text() == keys))
+            .is_none_or(|mode| !mode.binds.iter().any(|bind| bind.keys == keys))
     }
 
     fn key_in_default(&mut self, chord: Chord) -> bool {

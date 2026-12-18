@@ -1120,7 +1120,7 @@ fn modes(
                 // Back to the default mode: the key leaving this one.
                 binds
                     .iter()
-                    .filter(|bind| bind.keys_text() == "Esc")
+                    .filter(|bind| bind.keys == [Chord::plain(Key::Esc)])
                     .take(1)
                     .collect()
             } else {
@@ -1160,4 +1160,32 @@ fn modes(
         })
         .collect();
     items
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keymap::{Bind, Keymaps, ModeMap};
+
+    /// In a sub-mode, the default mode's item runs the Esc that leaves it.
+    #[test]
+    fn the_default_mode_item_takes_the_esc_that_leaves_a_sub_mode() {
+        let filter_binds = vec![Bind::act("Esc", "filter-clear", "no filter")];
+        let keymaps = Keymaps {
+            component: "log".to_owned(),
+            modes: vec![
+                ModeMap::new("normal", "NORMAL"),
+                ModeMap::new("filter", "FILTER").binds(filter_binds.clone()),
+            ],
+        };
+        let items = modes(&keymaps, "filter", &filter_binds, &|_| None, None);
+        let normal = items
+            .iter()
+            .find(|item| item.label.contains("NORMAL"))
+            .unwrap_or_else(|| panic!("{items:?}"));
+        assert!(
+            matches!(normal.does, Does::Act(ref action) if action == "filter-clear"),
+            "{normal:?}"
+        );
+    }
 }

@@ -49,10 +49,19 @@ impl Hmm {
     /// Baum-Welch's passes over the sequence.
     const PASSES: usize = 30;
 
-    /// Whether it has been fitted.
+    /// Whether it has been fitted, its matrices the shape [`Hmm::STATES`]
+    /// and its vocabulary give them. One read back from a stored session
+    /// of another shape (another version's, a file cut short) is not.
     #[must_use]
     pub fn fitted(&self) -> bool {
-        !self.vocabulary.is_empty()
+        let n = Self::STATES;
+        let words = self.vocabulary.len();
+        words > 0
+            && self.start.len() == n
+            && self.transitions.len() == n
+            && self.transitions.iter().all(|row| row.len() == n)
+            && self.emissions.len() == n
+            && self.emissions.iter().all(|row| row.len() == words)
     }
 
     /// The index of `action` in the vocabulary, [`OTHER`]'s if it is not.
