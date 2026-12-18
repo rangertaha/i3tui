@@ -173,7 +173,8 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError>
 - watches SIGTERM, SIGINT and SIGHUP. The first ends the loop as a key
   to leave does (`exit`, then `save`); a second, if the loop has not
   ended (a hung draw or `save`), ends the process as the signal would.
-  In the terminal Ctrl+C is a key, not a signal;
+  Once the run is over they end the process again, as they do by
+  default. In the terminal Ctrl+C is a key, not a signal;
 - ends the loop when the terminal goes away (hung up, closed), as a
   signal would;
 - runs the loop below until `exiting` is true;

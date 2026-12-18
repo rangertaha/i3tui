@@ -231,7 +231,11 @@ again. Dropping the feed stops its task.
 | `Live` | it has read, and follows or reads again |
 | `Failed(String)` | its last read failed, in the source's words; the rows held stay |
 
-A change that comes after a failure makes it `Live` again.
+A change that comes after a failure makes it `Live` again. A failure
+right after another waits `Every::failed` before it asks for the next
+change, so a stream that fails at once each time is not asked without
+rest. A source that panics is `Failed` as one that said why, and its
+feed goes on at the failed pace.
 
 `Every` says how often a feed reads a source that cannot follow:
 
@@ -299,8 +303,8 @@ assert_eq!(pace.take(), Seen::Focused, "the most seen since it asked");
 
 A `Waker` wakes the application's loop when background work lands, so
 the loop draws it at once instead of at its next slow look. Make one,
-give clones to the work, and hand it to the runner, which says once
-what waking does (`set`). A `wake()` before that does nothing; every
+give clones to the work, and hand it to the runner, which says what
+waking does (`set`) as it starts. A `wake()` before that does nothing; every
 clone wakes the same loop.
 
 ```rust
@@ -320,7 +324,8 @@ feed.wake();
 assert_eq!(woken.load(Ordering::SeqCst), 1);
 ```
 
-`set` returns whether it was not set before. With
+`set` returns whether it was not set before. Set again (an application
+run a second time), it wakes the loop set last. With
 [i3tui-app](app.md), the application returns the waker from
 `Application::waker`, and `i3tui_app::run` sets it:
 

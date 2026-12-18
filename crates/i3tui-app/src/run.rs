@@ -129,13 +129,14 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError> {
             std::panic::set_hook(Box::new(move |info| before(info)));
         }
     };
-    put_back();
-    let mut terminal = ratatui::try_init().map_err(|_| {
+    // The hook in place before the terminal is set up: a background
+    // panic in between would put it back under the running interface.
+    restore_only_from_main(Arc::clone(&before));
+    let mut terminal = set_up().map_err(|_| {
         ratatui::restore();
         put_back();
         RunError::Terminal
     })?;
-    restore_only_from_main();
     let ending = ending_signals();
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _mouse = MouseCapture::on();
@@ -146,12 +147,20 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError> {
     app.save();
     ratatui::restore();
     put_back();
-    for said in BACKGROUND_PANICS
+    let (told, more) = BACKGROUND_PANICS
         .lock()
-        .map(|mut said| std::mem::take(&mut *said))
-        .unwrap_or_default()
-    {
+        .map(|mut panics| {
+            (
+                std::mem::take(&mut panics.told),
+                std::mem::take(&mut panics.more),
+            )
+        })
+        .unwrap_or_default();
+    for said in told {
         eprintln!("{said}");
+    }
+    if more > 0 {
+        eprintln!("and {more} more background panics");
     }
     let outcome = outcome.unwrap_or_else(|panic| std::panic::resume_unwind(panic));
     outcome.map_err(|_| RunError::Terminal)
@@ -162,22 +171,53 @@ type PanicHook = dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send + 'static;
 
 /// What panicked on threads other than the main one while the run
 /// went on: told on stderr once the terminal is put back.
-static BACKGROUND_PANICS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static BACKGROUND_PANICS: std::sync::Mutex<Panics> = std::sync::Mutex::new(Panics {
+    told: Vec::new(),
+    more: 0,
+});
 
-/// Keeps ratatui's panic hook (put the terminal back, then report) to
-/// the main thread: putting the terminal back for a background thread's
+/// Background panics kept for the end of the run: the first
+/// [`Panics::MOST`] in full, then only counted, so work that panics
+/// again and again (a task restarted) grows nothing for a long run.
+struct Panics {
+    told: Vec<String>,
+    more: usize,
+}
+
+impl Panics {
+    const MOST: usize = 20;
+}
+
+/// The terminal as ratatui sets it up (raw mode, the alternate screen),
+/// without the panic hook it would set: [`restore_only_from_main`] is
+/// the one.
+fn set_up() -> io::Result<ratatui::DefaultTerminal> {
+    ratatui::crossterm::terminal::enable_raw_mode()?;
+    execute!(
+        io::stdout(),
+        ratatui::crossterm::terminal::EnterAlternateScreen
+    )?;
+    ratatui::Terminal::new(ratatui::backend::CrosstermBackend::new(io::stdout()))
+}
+
+/// A panic on the main thread puts the terminal back, then is reported
+/// by `report`. Putting the terminal back for a background thread's
 /// panic would leave the interface running in a terminal no longer set
 /// up for it. A background panic is kept instead, and told when the run
 /// ends: never lost, as printing it now (over the screen) would be.
-fn restore_only_from_main() {
-    let restore_then_report = std::panic::take_hook();
+fn restore_only_from_main(report: Arc<PanicHook>) {
     let main = std::thread::current().id();
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().id() == main {
-            restore_then_report(info);
-        } else if let Ok(mut said) = BACKGROUND_PANICS.lock() {
+            ratatui::restore();
+            report(info);
+        } else if let Ok(mut panics) = BACKGROUND_PANICS.lock() {
+            if panics.told.len() >= Panics::MOST {
+                panics.more += 1;
+                return;
+            }
             let thread = std::thread::current();
-            said.push(format!(
+            panics.told.push(format!(
                 "thread '{}' {info}",
                 thread.name().unwrap_or("<unnamed>")
             ));
@@ -228,8 +268,16 @@ impl Drop for Ending {
         for id in self.ids.drain(..) {
             signal_hook::low_level::unregister(id);
         }
+        if let Some(between) = BETWEEN_RUNS.get() {
+            between.store(true, Ordering::SeqCst);
+        }
     }
 }
+
+/// Set while no run watches the signals to end. signal-hook keeps its
+/// handler once its actions are let go, so without this a signal to end
+/// would do nothing after a run, not end the process.
+static BETWEEN_RUNS: std::sync::OnceLock<Arc<AtomicBool>> = std::sync::OnceLock::new();
 
 /// A flag the signals that ask a program to end set: SIGTERM, SIGINT
 /// (sent from outside: in the terminal Ctrl+C is a key), and SIGHUP where
@@ -241,6 +289,14 @@ fn ending_signals() -> Ending {
     let signals = [SIGTERM, SIGINT, signal_hook::consts::SIGHUP];
     #[cfg(not(unix))]
     let signals = [SIGTERM, SIGINT];
+    let between = BETWEEN_RUNS.get_or_init(|| {
+        let between = Arc::new(AtomicBool::new(true));
+        for signal in signals {
+            let _ = signal_hook::flag::register_conditional_default(signal, Arc::clone(&between));
+        }
+        between
+    });
+    between.store(false, Ordering::SeqCst);
     let mut ids = Vec::new();
     for signal in signals {
         // The flag already set (a signal before this one): the process
@@ -265,16 +321,39 @@ fn turn<T: Application>(
 ) -> io::Result<()> {
     let (sender, wakes) = mpsc::channel();
     let ended = Arc::new(AtomicBool::new(false));
-    let reader = read_input(sender.clone(), Arc::clone(&ended));
+    let _reader = Reader {
+        thread: Some(read_input(sender.clone(), Arc::clone(&ended))),
+        ended,
+    };
+    // One wake on its way at most: work that wakes faster than the loop
+    // turns would queue wakes without end, and the keys behind them.
+    let woken = Arc::new(AtomicBool::new(false));
     if let Some(waker) = app.waker() {
+        let woken = Arc::clone(&woken);
         waker.set(move || {
-            let _ = sender.send(Wake::Data);
+            if !woken.swap(true, Ordering::SeqCst) {
+                let _ = sender.send(Wake::Data);
+            }
         });
     }
-    let turned = turn_until_ended(terminal, app, stop, &wakes);
-    ended.store(true, Ordering::SeqCst);
-    let _ = reader.join();
-    turned
+    turn_until_ended(terminal, app, stop, &wakes, &woken)
+}
+
+/// The terminal's reader, told to end and waited for when dropped: on
+/// any way out of the loop, a panic too, so it never goes on taking
+/// keys meant for whatever runs after.
+struct Reader {
+    thread: Option<std::thread::JoinHandle<()>>,
+    ended: Arc<AtomicBool>,
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        self.ended.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 /// The terminal's reader: sends each event to the loop, until the loop
@@ -316,6 +395,7 @@ fn turn_until_ended<T: Application>(
     app: &mut T,
     stop: &AtomicBool,
     wakes: &mpsc::Receiver<Wake>,
+    woken: &AtomicBool,
 ) -> io::Result<()> {
     let mut dirty = true;
     let mut minute = String::new();
@@ -360,12 +440,13 @@ fn turn_until_ended<T: Application>(
             Ok(Wake::Input(read)) => {
                 waiting.get_or_insert_with(Instant::now);
                 dirty |= hand(app, &read);
-                dirty |= drain(app, wakes);
+                dirty |= drain(app, wakes, woken);
                 if app.exiting() {
                     return Ok(());
                 }
             }
-            Ok(Wake::Data) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Ok(Wake::Data) => woken.store(false, Ordering::SeqCst),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
             // Nobody to show it to: it ends, as a signal would end it.
             Ok(Wake::Gone) => {
                 app.exit();
@@ -446,13 +527,13 @@ fn resident_megabytes() -> Option<f64> {
 /// Hands the application every event already waiting, for up to
 /// [`DRAIN`]: a held key or a paste answered by one frame. Whether any
 /// was one the screen answers.
-fn drain<T: Application>(app: &mut T, wakes: &mpsc::Receiver<Wake>) -> bool {
+fn drain<T: Application>(app: &mut T, wakes: &mpsc::Receiver<Wake>, woken: &AtomicBool) -> bool {
     let began = Instant::now();
     let mut dirty = false;
     while !app.exiting() && began.elapsed() < DRAIN {
         match wakes.try_recv() {
             Ok(Wake::Input(read)) => dirty |= hand(app, &read),
-            Ok(Wake::Data) => {}
+            Ok(Wake::Data) => woken.store(false, Ordering::SeqCst),
             Ok(Wake::Gone) => app.exit(),
             Err(_) => break,
         }

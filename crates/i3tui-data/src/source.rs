@@ -187,32 +187,16 @@ fn lock(held: &Mutex<Held>) -> MutexGuard<'_, Held> {
 /// The feed's task: read, then follow, or read again at the pace.
 async fn run(source: Arc<dyn Source>, held: Arc<Mutex<Held>>, pace: Arc<Pace>, every: Every) {
     loop {
-        // Followed before it is read: a change made while it is read
-        // comes after the read, never lost between the two (one the read
-        // already holds, applied again, changes nothing).
-        let changes = source.follow().await;
-        let read = source.read().await;
-        let failed = read.is_err();
-        {
-            let mut held = lock(&held);
-            match read {
-                Ok(records) => {
-                    let applied = held.rows.merge(records);
-                    held.note(applied);
-                    held.status = Status::Live;
-                }
-                Err(Failure(said)) => held.status = Status::Failed(said),
+        // A source that panics fails as one that said so: its feed goes
+        // on, at the failed pace, rather than loading for ever.
+        let failed = match Caught(Box::pin(round(&*source, &held, &pace, every))).await {
+            Ok(Some(failed)) => failed,
+            Ok(None) => continue,
+            Err(said) => {
+                lock(&held).status = Status::Failed(said);
+                true
             }
-        }
-        // Woken while following, it reads again now; its changes over
-        // (a stream closed or never opened), it waits at the pace, as a
-        // read that follows nothing does.
-        if !failed
-            && let Some(mut changes) = changes
-            && follow(&mut *changes, &held, &pace).await
-        {
-            continue;
-        }
+        };
         // Not drawn, it waits to be, failed or not: a feed works not at
         // all while no one sees it.
         let wait = match pace.take() {
@@ -230,10 +214,80 @@ async fn run(source: Arc<dyn Source>, held: Arc<Mutex<Held>>, pace: Arc<Pace>, e
     }
 }
 
+/// One read, then the changes followed after it: whether the read
+/// failed, or none when a wake asks to read again now.
+async fn round(source: &dyn Source, held: &Mutex<Held>, pace: &Pace, every: Every) -> Option<bool> {
+    // Followed before it is read: a change made while it is read comes
+    // after the read, never lost between the two (one the read already
+    // holds, applied again, changes nothing).
+    let changes = source.follow().await;
+    let read = source.read().await;
+    let failed = read.is_err();
+    {
+        let mut held = lock(held);
+        match read {
+            Ok(records) => {
+                let applied = held.rows.merge(records);
+                held.note(applied);
+                held.status = Status::Live;
+            }
+            Err(Failure(said)) => held.status = Status::Failed(said),
+        }
+    }
+    // Woken while following, it reads again now; its changes over (a
+    // stream closed or never opened), it waits at the pace, as a read
+    // that follows nothing does.
+    if !failed
+        && let Some(mut changes) = changes
+        && follow(&mut *changes, held, pace, every.failed).await
+    {
+        return None;
+    }
+    Some(failed)
+}
+
+/// A future whose panic is caught: what it panicked with, as words.
+struct Caught<F>(std::pin::Pin<Box<F>>);
+
+impl<F: Future> Future for Caught<F> {
+    type Output = Result<F::Output, String>;
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let inner = self.0.as_mut();
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inner.poll(cx))) {
+            Ok(std::task::Poll::Ready(done)) => std::task::Poll::Ready(Ok(done)),
+            Ok(std::task::Poll::Pending) => std::task::Poll::Pending,
+            Err(panic) => {
+                let said = panic
+                    .downcast_ref::<&str>()
+                    .map(|said| (*said).to_owned())
+                    .or_else(|| panic.downcast_ref::<String>().cloned())
+                    .unwrap_or_default();
+                std::task::Poll::Ready(Err(format!("the source panicked: {said}")))
+            }
+        }
+    }
+}
+
 /// Applies `changes` as they come, until they are over (false) or a wake
-/// asks to read again (true). A change after a failure is live again.
-async fn follow(changes: &mut dyn Changes, held: &Mutex<Held>, pace: &Pace) -> bool {
+/// asks to read again (true). A change after a failure is live again. A
+/// failure right after another waits `failed` before it asks again: a
+/// stream whose connection is gone may fail at once each time it is
+/// asked, and would hold its thread for ever.
+async fn follow(
+    changes: &mut dyn Changes,
+    held: &Mutex<Held>,
+    pace: &Pace,
+    failed: Duration,
+) -> bool {
+    let mut failing = false;
     loop {
+        if failing && pace.wait(failed).await {
+            return true;
+        }
         tokio::select! {
             change = changes.next() => match change {
                 Some(Ok(change)) => {
@@ -241,8 +295,13 @@ async fn follow(changes: &mut dyn Changes, held: &Mutex<Held>, pace: &Pace) -> b
                     let applied = held.rows.apply(change);
                     held.note([applied]);
                     held.status = Status::Live;
+                    failing = false;
                 }
-                Some(Err(Failure(said))) => lock(held).status = Status::Failed(said),
+                Some(Err(Failure(said))) => {
+                    let mut held = lock(held);
+                    failing = matches!(held.status, Status::Failed(_));
+                    held.status = Status::Failed(said);
+                }
                 None => return false,
             },
             () = pace.woken() => return true,
