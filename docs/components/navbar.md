@@ -44,6 +44,79 @@ Navbar::new()
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
+## The app menu
+
+A Navbar can carry the app's menu, in one of two styles. Both show the same commands, the ones your app and its modules register, each with its key, and both use the same [Tron panels](../customize/look.md#the-tron-look) as every other menu.
+
+### `MENU`
+
+`MENU` at the Navbar's left, before the page links. It opens the command groups, and a group opens its commands in a second panel beside it. Groups end in `›`, each item has a letter underlined, its key is at the right in cyan, and a toggle lights its whole row. It works in every app, with or without the tiling module; with tiling it's the same menu as the chrome's.
+
+![navbar app menu](../img/components/navbar-app-menu.svg)
+
+<!-- svg: navbar-app-menu -->
+```text
+ MENU  Overview  Processes  Disks  Network                ⟳ 2s  ? help  
+  VIEW               › r Overview             1                         
+  PROCESS            › f Processes            2 (s) in 0.42s            
+  LAYOUT             › m Disks                3                         
+  SETTINGS           › o Network              4                         
+  HELP               › e Show hidden         on                         
+  Refresh now        r ared_container ... ok                            
+  Quit         Shift+q assed; 0 failed                                  
+  ~/projects/i3tui $                                                    
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+```
+
+```rust
+Navbar::new().brand("sysmon").menu(true).link("Overview", ...)
+```
+
+### Menubar
+
+The desktop style: your menus across the top, `FILE EDIT VIEW WINDOW HELP`, each opening its own panel, like a desktop app. You name the menus and say which group of commands goes in each; anything you don't place goes under the last one.
+
+![navbar menubar](../img/components/navbar-menubar.svg)
+
+<!-- svg: navbar-menubar -->
+```text
+ FILE  EDIT  VIEW  WINDOW  HELP                           sysmon  12:04 
+  ~/projects Overview               1 ui-kernel                         
+      Finish Processes              2 ed] target(s) in 0.42s            
+       Runni Disks                  3                                   
+  test any_t Network                4                                   
+  test wheel LAYOUT                 ›  ... ok                           
+  test tab_r SORT BY                › ... ok                            
+  test resul Refresh now            r                                   
+  ~/projects Refresh every    Space r                                   
+             Show hidden           on                                   
+             Follow tail          off                                   
+             Fullscreen             f                                   
+                                                                        
+                                                                        
+                                                                        
+```
+
+```rust
+Navbar::menubar([
+    Menu::new("File").commands(["open", "save", "quit"]),
+    Menu::new("View").group("view").toggle("hidden").toggle("follow"),
+    Menu::new("Help").commands(["keys", "about"]),
+])
+```
+
+Either way:
+
+- `Alt` and a menu's underlined letter opens it, `F10` opens the first, and inside a menu each item's underlined letter runs it. Arrows or `h j k l` move, `Enter` runs, `Esc` closes.
+- A click opens a menu, a click on an item runs it, and a click anywhere else closes it.
+- Below `Md` the menubar folds into `MENU`, its menus becoming groups, so a narrow screen always has the one button.
+- The menus are built from the same commands as `:` and the picker, so a command your app adds shows up in all three.
+
 ## Options
 
 | builder method | type | default | does |
@@ -52,6 +125,8 @@ Navbar::new()
 | `.link(label, active, f)` | `(&str, bool, impl Fn())` |  | a link |
 | `.end(e)` | `Element` | none | content at the right |
 | `.collapse_below(bp)` | `Breakpoint` | `Md` | where links fold into a menu |
+| `.menu(b)` | `bool` | `true` with commands | `MENU` at the left, the app's command menus |
+| `Navbar::menubar(menus)` | `Vec<Menu>` |  | the desktop style: your named menus across the top |
 | `.position(p)` | `Position` | `Top` | `Top` or `Bottom`, see below |
 
 ## Responsive
@@ -202,7 +277,8 @@ A dashboard at `Lg`: the bar over three Cards in a row.
 | keys | does |
 |---|---|
 | `Alt+1`…`Alt+9` | the nth link |
-| `Alt+m` | open the folded menu, when collapsed |
+| `Alt+m` | open `MENU`, or the folded links when collapsed |
+| `Alt` + a menu's letter, `F10` | open that menu, or the first |
 | `:` | the command line, this component's commands first |
 
 ## Events
