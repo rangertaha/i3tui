@@ -27,6 +27,28 @@ DatePicker::new(day.get())
 DateRange::new(from.get(), to.get()).on_change(set_range)
 ```
 
+## Time
+
+With `.time(true)`, `Enter` on a day doesn't close the picker. It switches the same box to a time picker for that day: the hour and the minute in two columns, with the ones before and after shown faint above and below.
+
+![date picker time](../img/components/date-picker-time.svg)
+
+<!-- svg: date-picker-time -->
+```text
+┌──────────────────────┐
+│ <<   Thu 17 Dec   >> │
+│                      │
+│       12    15       │
+│       13    20       │
+│       14 :  25       │
+│       15    30       │
+│       16    35       │
+│                      │
+└──────────────────────┘
+```
+
+`j` and `k` move the focused column, `h` and `l` switch between the hour and the minute, and the wheel turns whichever column the mouse is over. Minutes go in steps of 5, or `.step(m)`. Typing digits sets it directly, so `1425` is 14:25. `Enter` picks the time and closes. `Esc` or `Backspace` goes back to the calendar, and so does clicking the day in the bar. In the time picker, `<<` and `>>` move a day back or forward.
+
 ## Variants
 
 Today is underlined and the chosen day is a block of the variant's colour (default `Primary`, Tron cyan).
@@ -40,7 +62,8 @@ The month and year sit in a shaded bar at the top, with `<<` at its left and `>>
 | builder method | type | default | does |
 |---|---|---|---|
 | `DatePicker::new(d)` | `Date` | today | the chosen day |
-| `.time(b)` | `bool` | `false` | adds hours and minutes |
+| `.time(b)` | `bool` | `false` | `Enter` on a day goes on to a time picker |
+| `.step(m)` | `u8` | `5` | minutes between times in the time picker |
 | `.min(d)` / `.max(d)` | `Date` | none | days outside are muted and skipped |
 | `DateRange::new(from, to)` | `(Date, Date)` |  | a first and last day |
 
@@ -58,6 +81,7 @@ Below 22 cells wide it shows a one-line field `2026-12-17 ▾` and opens the cal
 | `m`, or click the month | pick a month and year |
 | `t` | today |
 | `i` | type it |
+| `Enter` | pick the day; with time on, go on to the time picker |
 | `+`, `-` | five minutes later, earlier, with time on |
 | `Space` (range) | its first day, then its last |
 | `d`, `w`, `M` (range) | the last 24 hours, 7 days, 30 days |
