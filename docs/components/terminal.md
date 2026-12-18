@@ -33,7 +33,7 @@ A border and the program's screen, nothing else: the program gets every row. The
 
 ## Modes
 
-A terminal has three modes, like vim:
+A terminal has three modes, like vim. Its mode is on its border and is its own, apart from the chrome's mode on the bar ([COMMAND mode](../customize/keys.md#command-mode)).
 
 | mode | on the border | keys go to |
 |---|---|---|

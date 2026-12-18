@@ -2,6 +2,8 @@
 
 The parts around your containers that come with the tiling module: the status bar, the command line, the menu, the picker, help, the leader keys, settings and the map. Each is a container, so you can leave any of them out or put your own in its place.
 
+The pictures on this page show the chrome in [COMMAND mode](../customize/keys.md#command-mode), so their keys are bare letters.
+
 ## Example
 
 ![Chrome drawn in the i3tui theme](../img/components/chrome.svg)
@@ -45,7 +47,7 @@ App::builder()
 
 The menu, picker, leader panel, help, settings, map and the command line's completions all float over the panes, so they're Tron panels: a dark fill with a thin glowing edge, and the row you're on lit. Nothing relies on colour alone. A group ends in `›`, a toggle says `on` or `off`.
 
-The menu is a bar of menus. The pictures here are in COMMAND mode, so their keys are bare letters. Each one opens a panel of groups (`›` opens a group) and commands, with their keys at the right. A toggle shows `on` or `off`. Type the underlined letter to pick one, or press `/` to search:
+The menu is a bar of menus. Each one opens a panel of groups (`›` opens a group) and commands, with their keys at the right. A toggle shows `on` or `off`. Type the underlined letter to pick one, or press `/` to search:
 
 ![chrome menu](../img/components/chrome-menu.svg)
 
