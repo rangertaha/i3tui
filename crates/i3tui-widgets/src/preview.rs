@@ -406,7 +406,14 @@ fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Doc
         }
         let size = sized.take().unwrap_or_else(|| tar_size(&header[124..136]));
         let data = at.saturating_add(512);
-        at = at.saturating_add(512 * (1 + size.div_ceil(512)));
+        // A size past what a u64 offset holds ends the listing after this
+        // header. Wrapped, it would read an earlier header again, forever.
+        at = size
+            .div_ceil(512)
+            .checked_add(1)
+            .and_then(|blocks| blocks.checked_mul(512))
+            .and_then(|jump| at.checked_add(jump))
+            .unwrap_or(u64::MAX);
         // Entries that describe the next member, never members.
         match header[156] {
             b'L' | b'x' => {
