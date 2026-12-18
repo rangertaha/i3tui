@@ -9,7 +9,7 @@ DIM = "#3a4a52"
 STRIPE = "#1f5560"
 PAGE_HINTS.update({
     'list-group': [
-        ('@24-29', "chip " + TRON, 3)],
+        ('@24-30', "chip " + TRON, 1), ('@24-29', "chip " + TRON, 3)],
     'list-group-variants': [
         ('@38-42', "chip " + TRON, 1),
         ('general', "fg " + TRON, 1),

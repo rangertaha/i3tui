@@ -127,6 +127,8 @@ BAR = "#101c24"
 # Folder view tiles: dark fills under a thin glowing edge.
 FOLDER_FILL, SHEET_FILL, FILE_FILL = "#08161d", "#060f15", "#0a1117"
 FILE_EDGE, GLOW = "#1f5560", "#7df9ff"
+# A selected row: a dark cyan ground under a glowing edge.
+SELECT = "#0f3b47"
 # Rows that are an input field while you type: the field ground, darker than a bar.
 FIELD = "#0b2a33"
 PANEL_HINTS = {}
@@ -450,10 +452,12 @@ def render(name, title, text):
                 paint(grid, r, k, k + len(text_), col, kind == "bold")
             break
 
-    # Selection: a row with a ▌ outside a button is an inverted band across
-    # its list, the box or column it sits in, or the whole pane.
+    # Selection: a row with a ▌ outside a button is a glowing row across
+    # its list, the box or column it sits in, or the whole pane: a dark cyan
+    # ground, a thin glowing edge and bright text, the Tron look.
     # A column divider runs down every row that has dividers at all, so a
     # header or hint line above or below the columns doesn't hide it.
+    glow_rows = []
     ruled = [ln for ln in lines if ln.count("│") + ln.count("┃") > 2]
     dividers = [c for c in range(COLS) if all(ln[c] in "│┃" for ln in ruled)] if len(ruled) > 1 else []
     for r, line in enumerate(lines):
@@ -467,7 +471,13 @@ def render(name, title, text):
             grid[r][c].ch = " "
             for k in range(lo, hi):
                 cell = grid[r][k]
-                cell.bg, cell.fg, cell.bold = TEXT, GROUND, False
+                # Plain text turns bright; coloured text and blocks on the row stay.
+                if cell.bg == GROUND:
+                    cell.bg = SELECT
+                if cell.fg in (TEXT, MUTED):
+                    cell.fg = GLOW
+                cell.bold = True
+            glow_rows.append((r, lo, hi))
 
     # A scrollbar: a heavy ┃ just inside a box's right border is the thumb,
     # in the view chip's cyan; the light │ above and below it is the track.
@@ -494,6 +504,11 @@ def render(name, title, text):
     # column right, cut the same way. The selected tile glows brighter.
     shapes = []
     on_top = []  # cell grounds inside a panel, drawn over it
+    for r, lo, hi in glow_rows:
+        on_top.extend((r, k, grid[r][k].bg) for k in range(lo, hi) if grid[r][k].bg not in (SELECT, GROUND))
+        y0, y1 = PAD + r * CH + 1, PAD + (r + 1) * CH - 1
+        x0, x1 = PAD + lo * CW + 1, PAD + hi * CW - 1
+        shapes.append(([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], SELECT, GLOW, 0.9, True))
     for t in TILE_HINTS.get(name, []):
         r0, c0, r1, c1, sel, tag_row, tag_colour, size_row, folder = t
         for r in range(r0 + 1, r1):
@@ -515,8 +530,8 @@ def render(name, title, text):
             shapes.append((cut(xl + CW, xr + CW, yt - CH / 2, yb - CH), SHEET_FILL, edge, 0.45, sel))
         shapes.append((cut(xl, xr, yt, yb), fill, edge, 1, sel))
 
-    # Panels, Tron style: a dark panel with a thin glowing edge and its top
-    # right corner cut, like a menu's drop-down. A selected row inside glows.
+    # Panels, Tron style: a dark panel with a thin glowing edge, like a menu's
+    # drop-down. A selected row inside glows.
     for pn in PANEL_HINTS.get(name, []):
         r0, c0, r1, c1 = pn["at"]
         for r in range(r0, r1):
@@ -526,7 +541,8 @@ def render(name, title, text):
                 grid[r][k].bg = GROUND
         xl, xr = PAD + c0 * CW, PAD + c1 * CW
         yt, yb = PAD + r0 * CH, PAD + r1 * CH
-        cut = CW * 2
+        # Square corners unless the panel asks for a cut one, like a folder tile.
+        cut = CW * 2 if pn.get("cut") else 0
         edge = pn.get("edge", TRON)
         shapes.append(([(xl, yt), (xr - cut, yt), (xr, yt + cut), (xr, yb), (xl, yb)], pn.get("fill", "#07141a"), edge, 1, False))
         # A lit row: a toggle's whole row in its state's colour.
