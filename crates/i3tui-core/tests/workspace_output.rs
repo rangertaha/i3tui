@@ -10,3 +10,14 @@ fn an_output_line_reads_and_names_no_workspace() {
     assert_eq!(config.workspaces.get(&1), None);
     assert_eq!(config.workspaces.get(&2).map(String::as_str), Some("mail"));
 }
+
+#[test]
+fn a_quoted_number_reads_as_the_number() {
+    let Ok(config) =
+        Config::parse("set $ws1 \"1\"\nworkspace $ws1 output HDMI-1\nworkspace \"2\" mail\n")
+    else {
+        panic!("the lines read");
+    };
+    assert_eq!(config.workspaces.get(&1), None);
+    assert_eq!(config.workspaces.get(&2).map(String::as_str), Some("mail"));
+}

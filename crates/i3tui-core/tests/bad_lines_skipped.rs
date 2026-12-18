@@ -76,3 +76,30 @@ fn issues_list_bad_ignored_and_doubled_lines_by_number() {
     let lines: Vec<usize> = config.issues().iter().map(|(line, _)| *line).collect();
     assert_eq!(lines, [2, 3, 4], "{:?}", config.issues());
 }
+
+#[test]
+fn a_block_whose_first_line_is_bad_is_left_out_whole() {
+    let config = Config::load(
+        "mode \"resize\" --timeout soon {\n    bindsym $mod+h resize shrink width\n}\nhints on\n",
+    );
+    assert_eq!(
+        bound(&config, "$mod+h"),
+        bound(&Config::default(), "$mod+h")
+    );
+    assert!(config.hints, "the line after the block is read");
+    let lines: Vec<usize> = config.skipped.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [1]);
+
+    let config = Config::load("os freebsd {\n    theme amber\n    mode \"x\" {\n    }\n}\n");
+    assert_eq!(config.theme, None);
+    let lines: Vec<usize> = config.skipped.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [1]);
+}
+
+#[test]
+fn a_channel_id_is_counted_in_characters() {
+    let id = "中".repeat(22);
+    let config = Config::load(&format!("channel \"{id}\" {{\n}}\n"));
+    assert!(config.skipped.is_empty(), "{:?}", config.skipped);
+    assert!(config.channels.iter().any(|def| def.id == id));
+}

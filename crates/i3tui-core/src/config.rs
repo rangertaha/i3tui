@@ -2059,10 +2059,23 @@ impl Config {
         } else {
             text
         };
+        // How deep in a block whose opening line was skipped: its lines
+        // go with it, else they would read as the top level's.
+        let mut dropped: Option<usize> = None;
         for (index, raw) in joined(text, written) {
             let raw = raw.trim();
             let line = if written { uncommented(raw) } else { raw };
             if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(depth) = dropped {
+                dropped = if opens_a_block(line) {
+                    Some(depth + 1)
+                } else if closes_block(line) {
+                    depth.checked_sub(1)
+                } else {
+                    Some(depth)
+                };
                 continue;
             }
             let was_top = matches!(block, Block::Top);
@@ -2074,10 +2087,16 @@ impl Config {
                         opened = index + 1;
                     }
                 }
-                Err(err) if skip => next.skipped.push((err.line, err.why)),
+                Err(err) if skip => {
+                    if os_block.is_none() && opens_a_block(line) {
+                        dropped = Some(0);
+                    }
+                    next.skipped.push((err.line, err.why));
+                }
                 Err(err) => return Err(err),
             }
         }
+
         let open = os_block
             .map(|(os, ..)| os.opened)
             .or_else(|| (!matches!(block, Block::Top)).then_some(opened));
@@ -2269,7 +2288,7 @@ impl Config {
             }
             (Block::Top, ["channel", id, "{"]) => {
                 let id = id.trim_matches('"').to_owned();
-                if id.is_empty() || id.len() > 64 || id.chars().any(char::is_control) {
+                if id.is_empty() || id.chars().count() > 64 || id.chars().any(char::is_control) {
                     return Err(format!("{id:?} is not a channel's id: 1 to 64 characters"));
                 }
                 if !self.channels.iter().any(|def| def.id == id) {
@@ -2306,7 +2325,10 @@ impl Config {
             }
             (Block::Top, ["intent", name, rest @ .., "{"]) => {
                 let name = name.trim_matches('"');
-                if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
+                if name.is_empty()
+                    || name.chars().count() > 128
+                    || name.chars().any(char::is_control)
+                {
                     return Err(format!(
                         "{name:?} is not an intent's name: 1 to 128 characters"
                     ));
@@ -2387,17 +2409,18 @@ impl Config {
             // i3's monitor for a workspace: a terminal has one screen, so
             // the line reads and does nothing (never the workspace's name).
             (Block::Top, ["workspace", n, "output", _, ..])
-                if crate::command::number_of_workspace(n).is_some() =>
+                if crate::command::number_of_workspace(crate::command::unquoted(n)).is_some() =>
             {
                 Ok(Block::Top)
             }
             (Block::Top, ["workspace", n, name @ ..]) if !name.is_empty() => {
-                let n = crate::command::number_of_workspace(n).ok_or_else(|| {
-                    format!(
-                        "a workspace is numbered 1 to {}",
-                        crate::tree::Tree::WORKSPACES
-                    )
-                })?;
+                let n = crate::command::number_of_workspace(crate::command::unquoted(n))
+                    .ok_or_else(|| {
+                        format!(
+                            "a workspace is numbered 1 to {}",
+                            crate::tree::Tree::WORKSPACES
+                        )
+                    })?;
                 self.workspaces
                     .insert(n, crate::command::text_of(src, name));
                 Ok(Block::Top)
