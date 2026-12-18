@@ -14,3 +14,17 @@ fn a_value_ending_in_a_backslash_is_refused() {
     assert!(why.contains('\\'), "{why}");
     assert!(config.with_setting("editor", "code --wait").is_ok());
 }
+
+#[test]
+fn a_setting_changed_at_run_time_wins_over_an_os_block_s() {
+    let Ok(config) =
+        Config::parse("os nix {\nhints on\n}\nos mac {\nhints on\n}\nos win {\nhints on\n}\n")
+    else {
+        panic!("it reads");
+    };
+    assert!(config.hints);
+    let Ok(set) = config.with_setting("hints", "off") else {
+        panic!("hints off is a setting");
+    };
+    assert!(!set.hints, "the setting set is the one in use");
+}

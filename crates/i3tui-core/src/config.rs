@@ -1299,9 +1299,17 @@ impl Config {
             ));
         }
         let mut config = self.clone();
-        config
-            .extend(&format!("{name} {value}\n"))
-            .map_err(|err| err.why)?;
+        // Read after the `os` blocks, as a key bound at run time is: the
+        // value set is the one in use, whatever a block of this system
+        // sets. One kept a setting, the last set. `os` itself says which
+        // blocks are read: under them.
+        let line = format!("{name} {value}");
+        let read = if name == "os" {
+            config.extend(&line)
+        } else {
+            config.extend_lines_for(&format!("set {name}"), uncommented(&line))
+        };
+        read.map_err(|err| err.why)?;
         config.keep_issues(self);
         Ok(config)
     }
