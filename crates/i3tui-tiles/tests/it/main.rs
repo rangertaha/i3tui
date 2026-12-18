@@ -55,6 +55,7 @@ mod screen;
 mod shape;
 mod simple_keys;
 mod startup;
+mod status_keys;
 mod support;
 mod tree;
 mod views;
