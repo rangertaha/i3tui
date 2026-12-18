@@ -10,12 +10,12 @@
     reason = "tests and examples write as they like"
 )]
 
+mod follow;
 #[path = "../support/mod.rs"]
 mod support;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -33,8 +33,9 @@ const POLL: Duration = Duration::from_millis(200);
 /// How many of a file's last lines are read as it opens.
 const LAST: usize = 10_000;
 
-/// A file followed: lines read and not yet shown.
-type Inbox = Arc<Mutex<Vec<String>>>;
+/// A file followed: lines read and not yet shown, as many as a log
+/// keeps (a pane hidden for long drops its oldest).
+type Inbox = Arc<Mutex<follow::Inbox>>;
 
 thread_local! {
     /// The files to follow, each its inbox, made as the app starts.
@@ -42,48 +43,13 @@ thread_local! {
 }
 
 /// Follows `path` on a thread of its own: its last lines, then each new
-/// one as it is written; read again from its start when it shrinks (it
-/// was rotated or emptied).
+/// one as it is written; read again from its start when it shrinks or
+/// another file takes its place (it was rotated or emptied).
 fn follow(path: PathBuf, inbox: Inbox) {
     std::thread::spawn(move || {
-        let mut offset = 0_u64;
-        // The unended line's bytes: a character cut across two reads is
-        // read whole, never as two halves replaced.
-        let mut partial: Vec<u8> = Vec::new();
-        let mut first = true;
+        let mut follower = follow::Follower::new(path, LAST);
         loop {
-            if let Ok(mut file) = std::fs::File::open(&path) {
-                let size = file.metadata().map_or(0, |meta| meta.len());
-                if size < offset {
-                    offset = 0;
-                    partial.clear();
-                }
-                if size > offset && file.seek(SeekFrom::Start(offset)).is_ok() {
-                    let mut bytes = Vec::new();
-                    if file.take(size - offset).read_to_end(&mut bytes).is_ok() {
-                        offset = size;
-                        partial.extend_from_slice(&bytes);
-                        let mut lines: Vec<String> = partial
-                            .split(|byte| *byte == b'\n')
-                            .map(|line| String::from_utf8_lossy(line).into_owned())
-                            .collect();
-                        lines.pop();
-                        let ended = partial.iter().rposition(|byte| *byte == b'\n');
-                        partial.drain(..ended.map_or(0, |at| at + 1));
-                        if first {
-                            let skip = lines.len().saturating_sub(LAST);
-                            lines.drain(..skip);
-                        }
-                        inbox
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .extend(lines);
-                    }
-                }
-                // Its last lines taken once it is there: a file made
-                // later starts at its last lines too.
-                first = false;
-            }
+            follower.poll(&inbox);
             std::thread::sleep(POLL);
         }
     });
@@ -149,7 +115,11 @@ impl Component for Tail {
     }
 
     fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        let lines = std::mem::take(&mut *self.inbox.lock().unwrap_or_else(PoisonError::into_inner));
+        let lines = self
+            .inbox
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         for line in lines {
             self.log.log_mut().push_line(&line);
         }
@@ -165,7 +135,20 @@ impl Component for Tail {
     }
 
     fn status(&self) -> Option<String> {
-        self.log.status()
+        let dropped = self
+            .inbox
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .dropped();
+        if dropped == 0 {
+            return self.log.status();
+        }
+        let status = self.log.status().unwrap_or_default();
+        Some(
+            format!("{status} {dropped} dropped")
+                .trim_start()
+                .to_owned(),
+        )
     }
 
     fn animating(&self) -> bool {
@@ -178,7 +161,7 @@ fn next_tail() -> Box<dyn Component> {
     let (path, inbox) = FILES.with(|files| {
         let mut files = files.borrow_mut();
         if files.is_empty() {
-            (PathBuf::from("(none)"), Inbox::default())
+            (PathBuf::from("(none)"), new_inbox())
         } else {
             files.remove(0)
         }
@@ -188,6 +171,11 @@ fn next_tail() -> Box<dyn Component> {
         inbox,
         log: LogWidget::new(Log::new(MILLION), Theme::default()),
     })
+}
+
+/// An inbox as many lines long as a log keeps.
+fn new_inbox() -> Inbox {
+    Arc::new(Mutex::new(follow::Inbox::new(MILLION)))
 }
 
 fn main() {
@@ -204,7 +192,7 @@ fn main() {
     }
     let count = paths.len();
     for path in paths {
-        let inbox = Inbox::default();
+        let inbox = new_inbox();
         follow(path.clone(), Arc::clone(&inbox));
         FILES.with(|files| files.borrow_mut().push((path, inbox)));
     }
