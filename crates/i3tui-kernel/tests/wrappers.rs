@@ -827,3 +827,52 @@ fn a_frame_never_shows_a_part_drawn_leaf() {
         ]
     );
 }
+
+fn bomb_too(_cx: &mut Cx, _: &()) -> Element {
+    panic!("boom too")
+}
+
+fn outer_fallback(_message: &str) -> Element {
+    Text::new("outer down").into()
+}
+
+#[test]
+fn a_failing_inner_fallback_fails_the_outer_group() {
+    // The inner fallback fails as it renders.
+    let inner = ErrorBoundary::new(component(bomb, ())).fallback(|_| component(bomb_too, ()));
+    let tree = ErrorBoundary::new(inner).fallback(outer_fallback);
+    let mut t = TestApp::new(tree.into()).size(20, 1);
+    t.frame();
+    assert_eq!(t.screen(), "outer down");
+}
+
+#[test]
+fn a_failing_fallback_with_no_boundary_above_shows_its_failure() {
+    let tree = ErrorBoundary::new(component(bomb, ())).fallback(|_| component(bomb_too, ()));
+    let mut t = TestApp::new(tree.into()).size(20, 1);
+    t.frame();
+    assert_eq!(t.screen(), "ERROR boom too");
+}
+
+fn says(_cx: &mut Cx, what: &&'static str) -> Element {
+    assert!(*what != "child", "child failed");
+    Text::new(*what).into()
+}
+
+#[test]
+fn a_fallback_of_the_failed_childs_type_is_shown() {
+    let tree =
+        ErrorBoundary::new(component(says, "child")).fallback(|_| component(says, "fallback"));
+    let mut t = TestApp::new(tree.into()).size(20, 1);
+    t.frame();
+    assert_eq!(t.screen(), "fallback");
+}
+
+#[test]
+fn a_fallback_equal_to_the_failed_child_is_shown() {
+    // Mounted fresh, the fallback renders and fails in its own box.
+    let tree = ErrorBoundary::new(component(bomb, ())).fallback(|_| component(bomb, ()));
+    let mut t = TestApp::new(tree.into()).size(20, 1);
+    t.frame();
+    assert_eq!(t.screen(), "ERROR boom");
+}

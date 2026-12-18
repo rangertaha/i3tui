@@ -240,14 +240,17 @@ impl Tree {
     }
 
     /// The nearest [`ErrorBoundary`] above `id` that can still catch, `None`
-    /// when there's none or the nearest is showing its fallback already,
-    /// as then the fallback itself failed.
+    /// when there's none. One showing its fallback already can't, as then
+    /// the fallback itself failed, so the failure goes on up to the group
+    /// round it.
     fn boundary_above(&self, id: NodeId) -> Option<NodeId> {
         let mut at = self.get(id).and_then(|node| node.parent);
         while let Some(above) = at {
             let node = self.get(above)?;
-            if let Some(boundary) = &node.boundary {
-                return (!boundary.showing).then_some(above);
+            if let Some(boundary) = &node.boundary
+                && !boundary.showing
+            {
+                return Some(above);
             }
             at = node.parent;
         }
@@ -308,6 +311,10 @@ impl Kernel {
             boundary.showing = true;
             let fallback = boundary.fallback;
             let el = guard(|| fallback(&message)).unwrap_or_else(|again| shows_failure(&again));
+            // The fallback mounts fresh. Kept in place of a child equal to
+            // it, it would be the failed node, never rendered again.
+            self.tree.reconcile(at, Vec::new());
+            self.drop_removed();
             self.tree.reconcile(at, vec![el]);
             self.tree.touch(at);
             self.drop_removed();
