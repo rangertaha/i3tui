@@ -23,6 +23,8 @@ FOCUSED, UNFOCUSED, MODE = "#39ff14", "#2f8a99", "#ff9a1f"
 SCOPE = "#7df9ff"
 # The view chip in the file browser's status bar: Tron Legacy's ice cyan.
 TRON = "#40b0bd"
+# Letters a search matched: bold orange, so they stand out of blue folder names.
+MATCH = "#ff9a1f"
 # How a file's kind shows before its name: "shapes" (■ folders, ● files), "bar",
 # "dot", "square", or "" for a coloured cell.
 SWATCH = __import__("os").environ.get("I3TUI_SWATCH", "shapes")
@@ -51,7 +53,8 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
-    "file-browser-find": [("92.0", "fg " + MUTED, 2), ("i3", "bold " + TRON, 2), ("wid", "bold " + TRON, 2), ("31.5", "fg " + MUTED, 3), ("i3", "bold " + TRON, 3), ("wid", "bold " + TRON, 3), ("8.0", "fg " + MUTED, 4), ("i3", "bold " + TRON, 4), ("wid", "bold " + TRON, 4), ("0.5", "fg " + MUTED, 5), ("i3", "bold " + TRON, 5), ("wid", "bold " + TRON, 5), ("i3", "bold " + TRON, 7), ("wid", "bold " + TRON, 7), (" FOLDERS YOU'VE BEEN TO", "bold " + MUTED, 1), (" HERE", "bold " + MUTED, 6), (" / ", "fg " + MUTED, 8), ("4 + 1", "fg " + MUTED, 8), ("_", "chip " + TRON, 8), ("_", "fg " + TRON, 8)],
+    "file-browser-find": [("i3", "bold " + MATCH, 1), ("wid", "bold " + MATCH, 1), ("i3", "bold " + MATCH, 2), ("wid", "bold " + MATCH, 2), ("i3", "bold " + MATCH, 3), ("wid", "bold " + MATCH, 3), ("i3", "bold " + MATCH, 4), ("wid", "bold " + MATCH, 4), ("i3", "bold " + MATCH, 5), ("wid", "bold " + MATCH, 5), ("i3", "bold " + MATCH, 6), ("wid", "bold " + MATCH, 6), ("92.0", "fg " + MUTED, 2), ("31.5", "fg " + MUTED, 3), ("8.0", "fg " + MUTED, 4), ("0.5", "fg " + MUTED, 5), ("here", "fg " + MUTED, 6), (" / ", "fg " + MUTED, 7), ("4 + 1", "fg " + MUTED, 7), ("_", "chip " + TRON, 7), ("_", "fg " + TRON, 7), ("SCORE  NAME                                      MODIFIED", "bold " + MUTED, 1)],
+    "file-browser-find-tree": [("i3", "bold " + MATCH, 1), ("wid", "bold " + MATCH, 1), ("i3", "bold " + MATCH, 2), ("wid", "bold " + MATCH, 2), ("i3", "bold " + MATCH, 3), ("wid", "bold " + MATCH, 3), ("i3", "bold " + MATCH, 4), ("wid", "bold " + MATCH, 4), ("i3", "bold " + MATCH, 5), ("wid", "bold " + MATCH, 5), ("i3", "bold " + MATCH, 6), ("wid", "bold " + MATCH, 6), ("i3", "bold " + MATCH, 7), ("wid", "bold " + MATCH, 7), ("i3", "bold " + MATCH, 8), ("wid", "bold " + MATCH, 8), ("i3", "bold " + MATCH, 9), ("wid", "bold " + MATCH, 9), ("92.0", "fg " + MUTED, 4), ("31.5", "fg " + MUTED, 6), ("8.0", "fg " + MUTED, 7), ("0.5", "fg " + MUTED, 9), (" / ", "fg " + MUTED, 10), ("4 + 1", "fg " + MUTED, 10), ("_", "chip " + TRON, 10), ("_", "fg " + TRON, 10)],
     "file-browser-input": [(" / ", "fg " + MUTED, 6), ("_", "chip " + TRON, 6), ("_", "fg " + TRON, 6)],
     "file-browser-xs": [(" N ", "chip " + TRON, 5), ("1/24", "fg " + MUTED, 5)],
     "file-browser-sm": [(" N ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
@@ -94,9 +97,10 @@ HINTS = {
 BAR = "#101c24"
 # Rows that are an input field while you type: the field ground, darker than a bar.
 FIELD = "#0b2a33"
-FIELD_HINTS = {"file-browser-find": [8], "file-browser-input": [6], "file-browser-narrow": [5]}
+FIELD_HINTS = {"file-browser-find": [7], "file-browser-find-tree": [10], "file-browser-input": [6], "file-browser-narrow": [5]}
 BAND_HINTS = {
-    "file-browser-find": [8],
+    "file-browser-find": [7],
+    "file-browser-find-tree": [10],
     "file-browser-input": [6],
     "file-browser-lg": [7],
     "file-browser-md": [6],
@@ -110,7 +114,7 @@ BAND_HINTS = {
     "file-browser-tree": [8],
     "file-browser-folder": [6],
 }
-BOX_HINTS = {"file-browser-find": [(0, UNFOCUSED)], "file-browser-input": [(0, UNFOCUSED)], "file-browser-lg": [(0, UNFOCUSED)], "file-browser-md": [(0, UNFOCUSED)], "file-browser-sm": [(0, UNFOCUSED)], "file-browser-xs": [(0, UNFOCUSED)], "validation": [(1, DANGER), (7, OK)],
+BOX_HINTS = {"file-browser-find": [(0, UNFOCUSED)], "file-browser-find-tree": [(0, UNFOCUSED)], "file-browser-input": [(0, UNFOCUSED)], "file-browser-lg": [(0, UNFOCUSED)], "file-browser-md": [(0, UNFOCUSED)], "file-browser-sm": [(0, UNFOCUSED)], "file-browser-xs": [(0, UNFOCUSED)], "validation": [(1, DANGER), (7, OK)],
              "file-browser": [(0, UNFOCUSED)],
              "file-browser-narrow": [(0, UNFOCUSED)],
              "file-browser-columns": [(0, UNFOCUSED)],
@@ -398,6 +402,8 @@ def render(name, title, text):
             # The name itself: folders and programs in their colour, the rest plain.
             if word.endswith("/") or ext in EXECUTABLE:
                 for k in range(m.start(1), m.end(1)):
+                    if grid[r][k].fg == MATCH:
+                        continue  # a matched letter keeps its highlight
                     grid[r][k].fg = INFO if word.endswith("/") else OK
                     grid[r][k].bold = word.endswith("/")
         # Permissions: each letter in its own colour, as ls tools draw them.

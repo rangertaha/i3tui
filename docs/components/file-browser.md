@@ -97,7 +97,7 @@ A terminal whose font has no `●` or `▎`, such as the Linux text console or a
 
 ## Finding
 
-`/` finds the way zoxide does. Type a few letters and the body turns into a ranked list:
+`/` finds the way zoxide does. Type a few letters and the matches show in the view you're in, ranked:
 
 - **Folders you've been to**, from anywhere, ranked by how often and how lately you went there. The words you type must show up in the path in order, and the last one must match the last folder, so `i3 wid` finds `~/Projects/GH/i3tui/crates/i3tui-widgets` but not a path where `wid` only shows up halfway. Case doesn't matter.
 - **Here**: names in the current folder that match, fuzzily.
@@ -107,18 +107,35 @@ A terminal whose font has no `●` or `▎`, such as the Linux text console or a
 <!-- svg: file-browser-find -->
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
-│ FOLDERS YOU'VE BEEN TO                                             │
-│▌ 92.0  ~/Projects/GH/i3tui/crates/i3tui-widgets                    │
-│  31.5  ~/Projects/GH/i3tui/docs/widgets                            │
-│   8.0  ~/Projects/GH/i3tui/target/doc/i3tui_widgets                │
-│   0.5  ~/Downloads/i3tui-widgets-demo                              │
-│ HERE                                                               │
-│        ▮ i3tui-widgets/                                            │
+│  SCORE  NAME                                      MODIFIED         │
+│▌ 92.0  ▮ ~/Projects/GH/i3tui/crates/i3tui-widgets/ 2026-12-17      │
+│  31.5  ▮ ~/Projects/GH/i3tui/docs/widgets/         2026-12-16      │
+│   8.0  ▮ ~/P…/i3tui/target/doc/i3tui_widgets/      2026-12-02      │
+│   0.5  ▮ ~/Downloads/i3tui-widgets-demo/           2026-09-14      │
+│    -   ▮ i3tui-widgets/                  here      2026-12-17      │
 │ /  i3 wid_                                                   4 + 1 │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-The matched letters are cyan and each folder's score is muted at the left. The bar counts the matches: `4 + 1`, folders and names here.
+The matches keep the view's shape: the list above gains a `SCORE` column, the tree below opens only the branches that hold a match, the navigator puts them in its middle column with the preview beside it, columns flow them down, and folder shows them as tiles. Matched letters are bold orange, scores muted, and the bar counts the matches: `4 + 1`, folders you've been to and names here.
+
+![file browser find tree](../img/components/file-browser-find-tree.svg)
+
+<!-- svg: file-browser-find-tree -->
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│ ▾ ▮ ~/                                                             │
+│ │ ▾ ▮ Projects/GH/i3tui/                                           │
+│ │ │ ▾ ▮ crates/                                                    │
+│ │ │ │▌▮ i3tui-widgets/                                  92.0       │
+│ │ │ ▾ ▮ docs/                                                      │
+│ │ │ │ ▮ widgets/                                        31.5       │
+│ │ │ ▸ ▮ target/                                          8.0       │
+│ │ ▾ ▮ Downloads/                                                   │
+│ │ │ ▮ i3tui-widgets-demo/                                0.5       │
+│ /  i3 wid_                                                   4 + 1 │
+└────────────────────────────────────────────────────────────────────┘
+```
 
 | keys | do |
 |---|---|
