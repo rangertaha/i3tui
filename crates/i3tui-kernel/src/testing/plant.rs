@@ -19,6 +19,12 @@ pub(crate) enum Fault {
     WheelThroughModal,
     /// A keyed child that moved mounts fresh.
     KeysIgnored,
+    /// Tab from inside a shared container entered at a placement other
+    /// than the one it counts at leaves it before its last focusable.
+    SharedLeftEarly,
+    /// Tab from the last focusable goes to the second, not the first, so
+    /// the second is a stop twice before the first comes round.
+    TabRepeats,
 }
 
 thread_local! {
@@ -172,6 +178,52 @@ mod tests {
         );
     }
 
+    /// A kernel with a shared container holding two buttons, one under
+    /// the other.
+    fn with_shared() -> crate::Kernel {
+        let mut kernel = crate::Kernel::new();
+        kernel.spawn(split(
+            Stack::new().child(button("f1")).child(button("f2")).into(),
+        ));
+        kernel
+    }
+
+    #[test]
+    fn tab_leaving_a_shared_container_entered_at_another_placement_is_caught() {
+        // Spawned the same way each time, so it gets the same id.
+        let id = with_shared().tree.holders.values().next().copied();
+        let Some(id) = id else {
+            panic!("the kernel holds the shared container");
+        };
+        let root = Element::from(
+            Stack::new()
+                .child(crate::Mount::of(id))
+                .child(crate::Mount::of(id))
+                .child(button("after")),
+        )
+        .layout(Pairs);
+        let run = || {
+            let mut t = crate::testing::TestApp::from_maker(with_shared, root.clone()).size(40, 12);
+            check(&mut t)
+        };
+        let (planted, clean) = (with(Fault::SharedLeftEarly, run), run());
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(&planted, Err(Violation::TabOrder { problem, .. }) if problem.contains("entered at")),
+            "{planted:?}"
+        );
+    }
+
+    #[test]
+    fn a_stop_twice_in_a_round_over_the_same_rows_is_caught() {
+        let (planted, clean) = checked(&split(three()), &[], Fault::TabRepeats);
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(&planted, Err(Violation::TabOrder { .. })),
+            "{planted:?}"
+        );
+    }
+
     /// A button over an open modal holding another.
     fn behind_a_modal(behind: Element) -> Element {
         split(
@@ -267,6 +319,32 @@ mod tests {
                     area.width,
                     height,
                 ));
+            }
+        }
+    }
+
+    /// Children one under another, two rows each.
+    struct Pairs;
+
+    impl crate::Layout for Pairs {
+        fn measure(
+            &self,
+            limits: crate::Limits,
+            _children: &mut crate::Children<'_>,
+        ) -> crate::Size {
+            limits.max
+        }
+
+        fn arrange(
+            &self,
+            area: ratatui_core::layout::Rect,
+            children: &mut crate::Children<'_>,
+            out: &mut Vec<ratatui_core::layout::Rect>,
+        ) {
+            let n = u16::try_from(children.len()).unwrap_or(u16::MAX);
+            for i in 0..n {
+                let rect = ratatui_core::layout::Rect::new(area.x, area.y + 2 * i, area.width, 2);
+                out.push(rect.intersection(area));
             }
         }
     }

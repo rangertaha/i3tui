@@ -401,7 +401,7 @@ pub(crate) fn unplaced(tree: &Tree, from: NodeId) -> Vec<NodeId> {
 /// that shows and isn't in a scrolling container's rows, else the first
 /// in rows. Rows come and go with the window, so a placement outside
 /// them is the one that stays put.
-fn picked(tree: &Tree, from: NodeId) -> HashMap<NodeId, NodeId> {
+pub(crate) fn picked(tree: &Tree, from: NodeId) -> HashMap<NodeId, NodeId> {
     fn look(
         tree: &Tree,
         id: NodeId,

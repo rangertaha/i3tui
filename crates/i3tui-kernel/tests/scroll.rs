@@ -1427,3 +1427,66 @@ fn tab_goes_on_from_the_placement_a_shared_container_was_entered_by() {
         Some("root/VirtualList/Stack#0/Text")
     );
 }
+
+/// A line, then two lines: a button over a placement, or two focusables.
+struct OneThenTwo;
+
+impl Layout for OneThenTwo {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.clamp(Size {
+            width: limits.max.width,
+            height: 4,
+        })
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(area.x, area.y, area.width, 1).intersection(area));
+        out.push(Rect::new(area.x, area.y + 1, area.width, 2).intersection(area));
+    }
+}
+
+#[test]
+fn tab_goes_through_a_shared_container_entered_by_a_later_placement() {
+    let mut kernel = i3tui_kernel::Kernel::new();
+    let id = kernel.spawn(
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new("f1")).focusable(true))
+                .child(Element::from(Text::new("f2")).focusable(true)),
+        )
+        .layout(OneThenTwo),
+    );
+    let row = move |i: u64| {
+        Element::from(
+            Stack::new()
+                .child(Element::from(Text::new(format!("button {i}"))).focusable(true))
+                .child(i3tui_kernel::Mount::of(id)),
+        )
+        .layout(OneThenTwo)
+    };
+    let list = Element::from(VirtualList::new(4, row).focusable_rows(|_| true)).overscan(0);
+    // Every row shows, so nothing mounts or goes as Tab moves.
+    let mut t = TestApp::from_kernel(kernel, list).size(20, 16);
+    let (f1, f2) = ("shared/Stack#0/Text[0]", "shared/Stack#0/Text[1]");
+    // In by the last row's placement: on through the container first,
+    // then on from that placement.
+    t.click(0, 13);
+    assert_eq!(t.focused().as_deref(), Some(f1));
+    t.press(KeyCode::Tab);
+    assert_eq!(t.focused().as_deref(), Some(f2));
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/VirtualList/Stack#0/Text")
+    );
+    // And back the other way.
+    t.click(0, 14);
+    assert_eq!(t.focused().as_deref(), Some(f2));
+    t.press(KeyCode::BackTab);
+    assert_eq!(t.focused().as_deref(), Some(f1));
+    t.press(KeyCode::BackTab);
+    assert_eq!(
+        t.focused().as_deref(),
+        Some("root/VirtualList/Stack#3/Text")
+    );
+}
