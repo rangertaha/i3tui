@@ -1275,3 +1275,26 @@ fn the_colour_being_typed_shows_alone_on_its_row() {
     let typed = crate::support::some(row.split(" focused: ").nth(1), "what is typed");
     assert_eq!(typed.trim_end_matches([' ', '│']), "#39ff", "{row}");
 }
+
+#[test]
+fn a_theme_kept_from_the_colours_tab_is_the_one_it_showed() {
+    let mut m = crate::support::manager_with("client.ground transparent\n");
+    let ground = i3tui_tiles::Role::Ground;
+    assert_eq!(m.theme().colour(ground), ratatui::style::Color::Reset);
+    press(&mut m, "$mod+Return Space s comma Tab t");
+    let shown = m.theme().colour(ground);
+    assert_ne!(
+        shown,
+        ratatui::style::Color::Reset,
+        "the theme's own ground"
+    );
+    press(&mut m, "Ctrl+s");
+    assert_eq!(m.theme().colour(ground), shown, "kept as shown");
+    // A role reset after it is that theme's, as shown.
+    press(&mut m, "Space s comma Tab");
+    for _ in 0..6 {
+        press(&mut m, "j");
+    }
+    press(&mut m, "r");
+    assert_eq!(m.theme().colour(ground), shown, "reset to the theme kept");
+}

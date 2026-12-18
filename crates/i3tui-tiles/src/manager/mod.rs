@@ -1468,8 +1468,11 @@ impl<A: App> Manager<A> {
         let mut config = config.clone();
         let (theme, roles) = &self.kept_colours;
         if theme.is_some() {
+            // The theme whole, as the tab showed it: the config's roles,
+            // coloured or transparent, go with the old one.
             config.theme.clone_from(theme);
             config.colours.clear();
+            config.clear.clear();
         }
         for (role, paint) in roles {
             match paint {
@@ -1495,6 +1498,7 @@ impl<A: App> Manager<A> {
         if let Some(theme) = &self.kept_colours.0 {
             config.theme = Some(theme.clone());
             config.colours.clear();
+            config.clear.clear();
         }
         Theme::of(&config)
     }
