@@ -103,3 +103,36 @@ fn a_channel_id_is_counted_in_characters() {
     assert!(config.skipped.is_empty(), "{:?}", config.skipped);
     assert!(config.channels.iter().any(|def| def.id == id));
 }
+
+#[test]
+fn a_loaded_config_with_a_bad_line_in_an_os_block_takes_a_setting_and_more_lines() {
+    let config = Config::load("os nix {\n    bindsym $mod+t nosuch\n    bindsym $mod+y kill\n}\n");
+    assert_eq!(config.skipped.len(), 1, "{:?}", config.skipped);
+    let set = config.with_setting("os", "nix");
+    assert!(set.is_ok(), "{set:?}");
+    let mut more = config.clone();
+    let read = more.extend("hints on\n");
+    assert!(read.is_ok(), "{read:?}");
+    assert_eq!(bound(&more, "$mod+y").as_deref(), Some("kill"));
+    let other = Config::load("os win {\n    bindsym $mod+t nosuch\n    bindsym $mod+y kill\n}\n");
+    let lines: Vec<usize> = other.skipped.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [2], "{:?}", other.skipped);
+    let win = other.with_setting("os", "win");
+    assert_eq!(
+        win.ok().and_then(|win| bound(&win, "$mod+y")).as_deref(),
+        Some("kill")
+    );
+}
+
+#[test]
+fn a_bar_s_colors_block_is_listed_and_the_bar_read_on() {
+    let config = Config::load(
+        "bar {\n    status_command i3status\n    colors {\n        background #000000\n    }\n    position bottom\n}\nhints on\n",
+    );
+    assert!(config.skipped.is_empty(), "{:?}", config.skipped);
+    assert_eq!(format!("{:?}", config.bar), "Bottom");
+    assert!(config.hints);
+    let lines: Vec<usize> = config.ignored.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [2, 3], "{:?}", config.ignored);
+    assert!(i3tui_core::config::opens_a_block("    colors {"));
+}

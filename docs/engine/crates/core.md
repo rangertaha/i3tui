@@ -612,6 +612,7 @@ The lines a config reads:
 | `bindsym KEY reload`, `restart`, `scratchpad show`, `move scratchpad` | read and bind nothing: i3's commands with nothing like them here |
 | `bar {` `status_command …` `}` | reads and does nothing, as i3bar's other lines: the app sets the bar's text |
 | `bar {` `position top\|bottom` `}` | where the bar is |
+| `bar {` `colors {` … `}` `}` | reads and does nothing, its lines too: the theme colours the bar |
 | `timer {` … `}`, `timer LINE` | the timer's `duration -25m`, `exec LINE`, `unlock KEY` (`none`), `colour #rrggbb`, `text TEXT` |
 | `channel ID {` `name …` `colour …` `description …` `}` | a context channel; a colour is `#rrggbb` or one of FDC3's eight by name |
 | `os nix\|win\|mac {` … `}` | lines for one system, read after the rest |

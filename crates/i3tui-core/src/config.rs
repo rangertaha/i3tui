@@ -744,6 +744,11 @@ pub struct Config {
     /// nothing behind.
     #[doc(hidden)]
     pub before_os: Option<Box<Config>>,
+    /// Loaded with [`Self::load`]: its os blocks are read again the same
+    /// way, a line that does not read left out, when another text or
+    /// another `os` is read over it.
+    #[doc(hidden)]
+    pub skipping: bool,
     /// Where the text being read is: empty once it is read.
     #[doc(hidden)]
     pub reading: Reading,
@@ -762,6 +767,9 @@ pub struct Reading {
     /// The keys a line of the text bound, a `nop` too, as written: what
     /// the shell's keys read again on a `set $mod` leave as they are.
     written: Vec<(String, Chord)>,
+    /// The keys a keypad line bound (`$mod+KP_Subtract`), by mode: a
+    /// later keypad line binds them again, as a later line does.
+    keypad: Vec<(String, Chord)>,
     /// The shell's keys are read again for a `set $mod`.
     reshell: bool,
     /// A line that does not read is listed and left out
@@ -1488,20 +1496,24 @@ impl OsBlock {
 }
 
 /// Whether `words` open a block of the config's own (`mode "x" {`, `bar
-/// {`, `timer {`, `pane NAME {`, `channel ID {`, `intent NAME … {`): a
-/// `{` ending another line (`bindsym $mod+b exec echo {`) opens none.
+/// {`, `timer {`, `pane NAME {`, `channel ID {`, `intent NAME … {`, and
+/// i3bar's `colors {` in a bar block): a `{` ending another line
+/// (`bindsym $mod+b exec echo {`) opens none.
 /// Every block [`Config::line`] opens is here, or an `os` block and a
 /// `:set` would take the block's `}` for their own.
 fn opens_block(words: &[&str]) -> bool {
     matches!(
         words,
-        ["mode" | "intent", _, .., "{"] | ["bar" | "timer", "{"] | ["pane" | "channel", _, "{"]
+        ["mode" | "intent", _, .., "{"]
+            | ["bar" | "timer" | "colors", "{"]
+            | ["pane" | "channel", _, "{"]
     )
 }
 
 /// Whether config line `line` opens a block, as the reading tells one:
 /// `os NAME {`, `mode NAME {`, `bar {`, `timer {`, `pane KIND {`,
-/// `channel ID {`, `intent NAME … {`, a comment after it or not; not a line that only ends in `{`
+/// `channel ID {`, `intent NAME … {`, a bar's `colors {`, a comment
+/// after it or not; not a line that only ends in `{`
 /// (`bindsym $mod+b exec echo {`). For a writer of the config's text to
 /// tell its top level ([`closes_block`] the other end).
 #[must_use]
@@ -1514,6 +1526,20 @@ pub fn opens_a_block(line: &str) -> bool {
 #[must_use]
 pub fn closes_block(line: &str) -> bool {
     uncommented(line.trim()) == "}"
+}
+
+/// [`Config::doubled`]'s `said`, its lines' numbers `by` more: an os
+/// block's lines are counted from the line it opened on.
+fn moved_on(said: &str, by: usize) -> String {
+    let moved = || -> Option<String> {
+        let (line, rest) = said.strip_prefix("line ")?.split_once(": ")?;
+        let (before, after) = rest.split_once("bound on line ")?;
+        let (first, tail) = after.split_once(' ')?;
+        let line = line.parse::<usize>().ok()? + by;
+        let first = first.parse::<usize>().ok()? + by;
+        Some(format!("line {line}: {before}bound on line {first} {tail}"))
+    };
+    moved().unwrap_or_else(|| said.to_owned())
 }
 
 /// `text` without the host's own lines (those starting with one of
@@ -1578,6 +1604,8 @@ enum Block {
     /// [`Config::intents`] (`intent ViewChart fdc3.instrument { … }`).
     Intent(usize),
     Bar,
+    /// i3bar's `colors { … }` in a bar block: read, and not used.
+    BarColours,
     Timer,
 }
 
@@ -1642,6 +1670,7 @@ impl Config {
             os_blocks: Vec::new(),
             added: Vec::new(),
             before_os: None,
+            skipping: false,
             reading: Reading::default(),
         }
     }
@@ -1735,7 +1764,8 @@ impl Config {
         // added, then they over it again: the system may be another now.
         let base = self.base();
         let fresh = base.os_blocks.len();
-        *self = base.read(text, true, false)?.with_os(fresh, false)?;
+        let skip = base.skipping;
+        *self = base.read(text, true, false)?.with_os(fresh, skip)?;
         Ok(())
     }
 
@@ -1821,7 +1851,8 @@ impl Config {
     /// As [`Self::extend`], a line that does not read listed in
     /// [`Self::skipped`] and left out, the rest read.
     pub fn extend_skipping(&mut self, text: &str) {
-        let base = self.base();
+        let mut base = self.base();
+        base.skipping = true;
         let fresh = base.os_blocks.len();
         // Neither fails while skipping: each line's error is listed.
         if let Ok(read) = base.read(text, true, true)
@@ -1879,7 +1910,8 @@ impl Config {
 
     /// [`Self::extend_lines`], `text` kept for `what` when given.
     fn extend_added(&mut self, what: Option<&str>, text: &str) -> Result<(), ConfigError> {
-        let mut next = self.read(text, false, false)?;
+        let mut next = self.read_added(text)?;
+        next.reading = Reading::default();
         let mut base = self.base();
         if let Some(what) = what {
             base.added
@@ -1889,8 +1921,8 @@ impl Config {
             what.map(str::to_owned),
             without_host(text, &self.host_words, |line| line),
         ));
-        // An os block among them is read here, not kept: the lines are
-        // read again, and would add it again.
+        // An os block among them is read here ([`Self::read_added`]),
+        // not kept: the lines are read again, and would add it again.
         next.os_blocks.clone_from(&base.os_blocks);
         next.added.clone_from(&base.added);
         next.before_os = Some(Box::new(base));
@@ -1930,17 +1962,23 @@ impl Config {
     /// read before were taken then.
     /// With `skip`, a block's line that does not read is listed
     /// ([`Self::skipped`]) and left out.
-    fn with_os(self, fresh: usize, skip: bool) -> Result<Self, ConfigError> {
+    fn with_os(mut self, fresh: usize, skip: bool) -> Result<Self, ConfigError> {
+        let kept = self.kept_reading();
+        if skip {
+            self.list_other_os(fresh);
+        }
         if self.added.is_empty() && !self.os_blocks.iter().any(|block| block.os == self.os) {
             return Ok(self);
         }
         let mut applied = self.clone();
+        applied.reading = kept;
         // A block's lines are read without the host's words: its own are
         // kept apart ([`OsBlock::host`]).
         let host_words = std::mem::take(&mut applied.host_words);
         // The text's own lines read and not used, its system's blocks' too.
         let mut ignored = self.ignored.clone();
         let mut skipped = self.skipped.clone();
+        let mut doubled = self.doubled.clone();
         for (at, block) in self.os_blocks.iter().enumerate() {
             if block.os != self.os {
                 continue;
@@ -1953,30 +1991,76 @@ impl Config {
                     why: named(&err.why),
                 })?;
             let bad = std::mem::take(&mut applied.skipped).into_iter();
+            let twice = std::mem::take(&mut applied.doubled).into_iter();
             if at >= fresh {
                 applied.host_lines.extend(block.host.iter().cloned());
                 let read = std::mem::take(&mut applied.ignored).into_iter();
                 ignored.extend(read.map(|(line, why)| (block.opened + line, why)));
                 skipped.extend(bad.map(|(line, why)| (block.opened + line, named(&why))));
+                doubled.extend(twice.map(|said| moved_on(&said, block.opened)));
             }
         }
         for (_, text) in &self.added {
             // One that no longer reads over what changed under it is
             // left out, not the change refused.
-            if let Ok(next) = applied.read(text, false, false) {
+            if let Ok(next) = applied.read_added(text) {
                 applied = next;
             }
         }
         applied.os_blocks.clone_from(&self.os_blocks);
         applied.host_words = host_words;
-        applied.doubled.clone_from(&self.doubled);
+        applied.doubled = doubled;
         ignored.sort_by_key(|(line, _)| *line);
         applied.ignored = ignored;
         skipped.sort_by_key(|(line, _)| *line);
         applied.skipped = skipped;
         applied.lines_read = self.lines_read;
+        applied.reading = Reading::default();
         applied.before_os = Some(Box::new(self));
         Ok(applied)
+    }
+
+    /// Lists the lines that do not read of the blocks from `fresh` on
+    /// for another system than this one: never read over it, they are
+    /// read here only to say them, as [`Self::parse`] refuses them.
+    fn list_other_os(&mut self, fresh: usize) {
+        let mut bad = Vec::new();
+        for block in self.os_blocks.iter().skip(fresh) {
+            if block.os == self.os {
+                continue;
+            }
+            if let Ok(read) = self.read(&block.text(), false, true) {
+                let named = |why: &str| format!("os {}: {why}", block.os.name());
+                bad.extend(
+                    read.skipped
+                        .iter()
+                        .map(|(line, why)| (block.opened + line, named(why))),
+                );
+            }
+        }
+        if !bad.is_empty() {
+            self.skipped.extend(bad);
+            self.skipped.sort_by_key(|(line, _)| *line);
+        }
+    }
+
+    /// `text` read as lines added at run time ([`Self::added`]): an os
+    /// block among them for this system read over the rest, as the
+    /// config's own are, and none kept.
+    fn read_added(&self, text: &str) -> Result<Self, ConfigError> {
+        let mut next = self.read(text, false, false)?;
+        let blocks = next.os_blocks.split_off(self.os_blocks.len());
+        let os = next.os;
+        for block in blocks.iter().filter(|block| block.os == os) {
+            next = next
+                .read(&block.text(), false, false)
+                .map_err(|err| ConfigError {
+                    line: block.opened + err.line,
+                    why: format!("os {}: {}", block.os.name(), err.why),
+                })?;
+            next.host_lines.extend(block.host.iter().cloned());
+        }
+        Ok(next)
     }
 
     /// Reads line `at` (`line`, its `words`) of os block `os`, `depth`
@@ -2008,8 +2092,9 @@ impl Config {
             });
         }
         // Only a block the config has opens one (`mode "x" {`, not
-        // `bindsym $mod+b exec echo {`); none opens inside one.
-        if *depth == 0 && opens_block(words) {
+        // `bindsym $mod+b exec echo {`). A bar's `colors {` opens one
+        // inside it, so every one is counted.
+        if opens_block(words) {
             *depth += 1;
         } else if *depth > 0 && words == ["}"] {
             *depth -= 1;
@@ -2043,8 +2128,10 @@ impl Config {
         next.ignored.clear();
         next.skipped.clear();
         next.lines_read = 0;
-        next.reading = Reading::default();
-        next.reading.skip = skip;
+        next.reading = Reading {
+            skip,
+            ..next.kept_reading()
+        };
         let mut block = Block::Top;
         let mut vars: BTreeMap<String, String> = BTreeMap::new();
         let mut opened = 0;
@@ -2111,8 +2198,20 @@ impl Config {
             next.skipped.push((err.line, err.why));
         }
         next.mod_for_alt();
-        next.reading = Reading::default();
+        next.reading = next.kept_reading();
         Ok(next)
+    }
+
+    /// The keys the text read so far bound, kept from one read to the
+    /// next: an os block is read over the rest of its text, and a `set
+    /// $mod` in it or a keypad line keeps to what the lines before it
+    /// bound. Cleared once the text and its blocks are read.
+    fn kept_reading(&mut self) -> Reading {
+        Reading {
+            written: std::mem::take(&mut self.reading.written),
+            keypad: std::mem::take(&mut self.reading.keypad),
+            ..Reading::default()
+        }
     }
 
     /// Reads `line`, at `index` (from 0) of the text, in `block`: the
@@ -2284,7 +2383,12 @@ impl Config {
                 }
                 Ok(Block::Mode(name))
             }
-            (Block::Top, ["bar", "{"]) => Ok(Block::Bar),
+            (Block::Top, ["bar", "{"]) | (Block::BarColours, ["}"]) => Ok(Block::Bar),
+            (Block::Bar, ["colors", "{"]) => {
+                self.ignore("colors is i3bar's and not used: the theme colours the bar".to_owned());
+                Ok(Block::BarColours)
+            }
+            (Block::BarColours, _) => Ok(Block::BarColours),
             (Block::Top, ["timer", "{"]) => Ok(Block::Timer),
             (Block::Top, ["pane", component, "{"]) => {
                 Ok(Block::Pane(crate::command::text_of(src, &[component])))
@@ -2838,8 +2942,15 @@ impl Config {
         let chord_word = chord;
         let chord: Chord = chord.parse().map_err(|err| format!("{err}"))?;
         // A keypad key reaches a terminal as the plain key it types: one
-        // bound already keeps its binding, written before or after.
-        if key.to_ascii_lowercase().starts_with("kp_") && self.binding(mode, &chord).is_some() {
+        // another line bound keeps its binding, written before or after.
+        // A key a keypad line bound, a later keypad line binds again.
+        let keypad = key.to_ascii_lowercase().starts_with("kp_");
+        let by_keypad = self
+            .reading
+            .keypad
+            .iter()
+            .any(|(known, bound)| known == mode && sendable(chord).ok() == Some(*bound));
+        if keypad && !by_keypad && self.binding(mode, &chord).is_some() {
             self.ignore(format!(
                 "{key} is read and not used: the keypad sends {chord}, which is bound already"
             ));
@@ -2873,6 +2984,12 @@ impl Config {
         }
         if !self.reading.preset {
             self.reading.written.push((mode.to_owned(), chord));
+        }
+        self.reading
+            .keypad
+            .retain(|(known, bound)| !(known == mode && *bound == chord));
+        if keypad {
+            self.reading.keypad.push((mode.to_owned(), chord));
         }
         self.read_bound(mode, vec![chord], command == Command::Nop);
         let keys = self.modes.entry(mode.to_owned()).or_default();

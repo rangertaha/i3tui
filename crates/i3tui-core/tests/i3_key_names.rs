@@ -57,3 +57,24 @@ fn a_keypad_line_leaves_the_plain_key_its_binding() {
         Some("split v")
     );
 }
+
+#[test]
+fn a_later_keypad_line_binds_its_key_again() {
+    use i3tui_core::config::{Config, DEFAULT_MODE};
+    let bound = |text: &str| {
+        let config = Config::load(text);
+        let chord: Chord = "$mod+minus".parse().unwrap_or_else(|_| unreachable!());
+        config
+            .binding(DEFAULT_MODE, &chord)
+            .map(ToString::to_string)
+    };
+    let first = "bindsym $mod+KP_Subtract exec pactl a";
+    assert_eq!(
+        bound(&format!("{first}\nbindsym $mod+KP_Subtract exec pactl b\n")).as_deref(),
+        Some("host exec pactl b")
+    );
+    assert_eq!(
+        bound(&format!("{first}\nbindsym $mod+KP_Subtract nop\n")),
+        None
+    );
+}
