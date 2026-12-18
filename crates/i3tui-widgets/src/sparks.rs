@@ -140,11 +140,28 @@ impl Widget for SparksView<'_> {
             let line = sparkline(values, spark_width);
             buf.set_stringn(x, y, &line, spark_width, style.fg(self.theme.series[0]));
             let total: f64 = values.iter().sum();
-            let total = format!("{total:>total_width$.0}");
+            let total = format!("{:>total_width$}", total_text(total, total_width));
             let x = x + u16::try_from(spark_width).unwrap_or(0);
             crate::put_in(buf, area, (x, y), &total, total_width, style);
         }
     }
+}
+
+/// `total` in at most `room` characters: whole when it fits, else in
+/// thousands, millions and on (`123.5M`), never cut to a wrong number.
+fn total_text(total: f64, room: usize) -> String {
+    let whole = format!("{total:.0}");
+    if whole.len() <= room || !total.is_finite() {
+        return whole;
+    }
+    let mut scaled = total;
+    for unit in ["k", "M", "G", "T", "P", "E"] {
+        scaled /= 1000.0;
+        if scaled.abs() < 999.95 {
+            return format!("{scaled:.1}{unit}");
+        }
+    }
+    format!("{total:.1e}")
 }
 
 #[cfg(test)]
