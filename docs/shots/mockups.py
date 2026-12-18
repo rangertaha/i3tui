@@ -534,6 +534,7 @@ def render(name, title, text):
     # drop-down. A selected row inside glows.
     for pn in PANEL_HINTS.get(name, []):
         r0, c0, r1, c1 = pn["at"]
+        r1, c1 = min(r1, len(grid)), min(c1, COLS)
         for r in range(r0, r1):
             for k in range(c0, c1):
                 if grid[r][k].bg != GROUND:
