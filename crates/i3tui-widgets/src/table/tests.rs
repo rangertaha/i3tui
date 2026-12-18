@@ -720,3 +720,26 @@ fn hunt_table_half_page_up_from_near_the_top_lands_on_the_first_row() {
         "half a page up, held at the top"
     );
 }
+
+/// Sorted down, the empty cells come first, though the order says empty
+/// cells go last.
+#[test]
+fn hunt_table_sorted_down_keeps_empty_cells_last() {
+    let mut table = table_with(&json!([
+        {"key": "x", "a": "apple"},
+        {"key": "y"},
+        {"key": "z", "a": "pear"}
+    ]));
+    table.step_sort("a");
+    table.step_sort("a");
+    assert_eq!(table.model().sort(), Some(("a", false)));
+    let keys: Vec<String> = (0..3)
+        .map(|n| {
+            let Some(row) = table.model_mut().row(n) else {
+                panic!("row {n}");
+            };
+            row.key.clone()
+        })
+        .collect();
+    assert_eq!(keys.last().map(String::as_str), Some("y"), "{keys:?}");
+}

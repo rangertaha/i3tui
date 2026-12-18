@@ -818,10 +818,8 @@ impl Model {
             return;
         };
         let rows = &self.rows;
-        self.sorted.sort_by(|a, b| {
-            let order = compare(rows[*a].cells.get(&key), rows[*b].cells.get(&key));
-            if up { order } else { order.reverse() }
-        });
+        self.sorted
+            .sort_by(|a, b| compare(rows[*a].cells.get(&key), rows[*b].cells.get(&key), up));
     }
 
     /// Column `key`'s numbers, over the rows holding one there: none
@@ -902,8 +900,9 @@ pub fn short(number: f64) -> String {
 }
 
 /// Two cells in order: numbers by value, before text; text by its
-/// letters, case aside; empty cells last.
-fn compare(a: Option<&Value>, b: Option<&Value>) -> Ordering {
+/// letters, case aside; reversed when not `up`, but empty cells last
+/// either way.
+fn compare(a: Option<&Value>, b: Option<&Value>, up: bool) -> Ordering {
     let empty = |value: Option<&Value>| matches!(value, None | Some(Value::Null));
     match (empty(a), empty(b)) {
         (true, true) => return Ordering::Equal,
@@ -911,12 +910,13 @@ fn compare(a: Option<&Value>, b: Option<&Value>) -> Ordering {
         (false, true) => return Ordering::Less,
         (false, false) => {}
     }
-    match (a.and_then(number_of), b.and_then(number_of)) {
+    let order = match (a.and_then(number_of), b.and_then(number_of)) {
         (Some(x), Some(y)) => x.total_cmp(&y),
         (Some(_), None) => Ordering::Less,
         (None, Some(_)) => Ordering::Greater,
         (None, None) => shown(a).to_lowercase().cmp(&shown(b).to_lowercase()),
-    }
+    };
+    if up { order } else { order.reverse() }
 }
 
 /// A cell's number: a JSON number, or text that reads as one.
