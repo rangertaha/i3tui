@@ -891,6 +891,19 @@ fn every_overlay_s_chip_is_in_the_indicator_whatever_its_word() {
 }
 
 #[test]
+fn an_edge_lit_when_the_last_pane_closes_stops_drawing_again() {
+    let mut m = crate::support::manager();
+    crate::support::press(&mut m, "$mod+Return");
+    let _ = m.command("focus left");
+    let _ = crate::support::screen(&mut m, 80, 24);
+    assert!(m.animating(), "the edge lit");
+    let _ = m.command("kill");
+    std::thread::sleep(i3tui_tiles::EDGE_FLASH + std::time::Duration::from_millis(50));
+    let _ = crate::support::screen(&mut m, 80, 24);
+    assert!(!m.animating(), "no pane left to light");
+}
+
+#[test]
 fn a_focus_key_with_no_pane_that_way_lights_that_edge_while_held() {
     let column = |shown: &str, x: usize| -> String {
         shown

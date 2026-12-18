@@ -1195,7 +1195,11 @@ impl<A: App> Manager<A> {
     pub fn animating(&self) -> bool {
         self.panes.values().any(|pane| pane.instance.animating())
             || self.panel_rise() < 1.0
-            || self.edge_flash.is_some()
+            // Only drawing clears a flash, and with no pane left nothing
+            // draws it: one past its time is done.
+            || self
+                .edge_flash
+                .is_some_and(|(_, _, at)| at.elapsed() <= crate::render::EDGE_FLASH)
     }
 
     /// Opens a chooser over `source`, as a component's
@@ -1703,32 +1707,47 @@ impl<A: App> Manager<A> {
         // as vim's g, z and Ctrl+w are) take this one with them, as vim
         // drops the rest of a command it does not know: `gd` never runs
         // d.
-        let ran = self.run_waited(&had);
-        if !had.is_empty() && !ran {
+        if had.is_empty() {
+            return false;
+        }
+        if !self.run_waited(&had) {
             self.reader.reset();
             self.path = None;
             let typed: Vec<String> = keys.iter().map(ToString::to_string).collect();
             self.fail(format!("{}: no such keys", typed.join(" ")));
             return true;
         }
-        false
+        // This key may begin a sequence of its own (`] ] e`), or go on
+        // with one the keys read again began.
+        self.sequence_key(chord)
     }
 
-    /// Keys a sequence waited on and that went no further: what they run
-    /// whole when they are a sequence of their own (`$mod+z q` beside
-    /// `$mod+z q q`), as Neovim runs a mapping a longer one begins with;
-    /// else the first key's own binding.
+    /// Keys a sequence waited on and that went no further: the longest
+    /// sequence they begin with runs (`$mod+z q` beside `$mod+z q q q`),
+    /// as Neovim runs a mapping a longer one begins with; else the first
+    /// key's own binding. The keys after it are read again.
     /// Whether they ran anything.
     fn run_waited(&mut self, keys: &[Chord]) -> bool {
-        if keys.len() > 1
-            && let (_, Some(command)) = self.sequence_of(keys)
-        {
-            self.reader.reset();
-            self.path = None;
-            self.run(&command);
-            return true;
+        let whole = (2..=keys.len())
+            .rev()
+            .find_map(|n| match self.sequence_of(&keys[..n]) {
+                (_, Some(command)) => Some((n, command)),
+                (_, None) => None,
+            });
+        let ran = match whole {
+            Some((n, command)) => {
+                self.reader.reset();
+                self.path = None;
+                self.run(&command);
+                n
+            }
+            None if keys.first().is_some_and(|first| self.run_first_of(*first)) => 1,
+            None => return false,
+        };
+        for key in &keys[ran..] {
+            self.read_key(*key);
         }
-        keys.first().is_some_and(|first| self.run_first_of(*first))
+        true
     }
 
     /// Whether a sequence goes on from `keys`, and what `keys` run whole:
@@ -3118,7 +3137,12 @@ impl<A: App> Manager<A> {
         }
         self.message = None;
         // The focus may have moved since the last key (a click, the host):
-        // the mode is the pane's it is on now.
+        // the mode is the pane's it is on now, and keys pending in the
+        // pane it left are dropped, a sequence of the mode's too.
+        if self.tree.focused() != self.last_focused {
+            self.sequence = None;
+        }
+        self.settle_focus();
         self.settle_mode(false);
         if let Some(mut overlay) = self.overlay.take() {
             // The way out works from anywhere: an overlay takes every key
@@ -4337,7 +4361,8 @@ impl<A: App> Manager<A> {
             return false;
         };
         let word = mode.word.clone();
-        self.pending_since = None;
+        // A key read again may be pending once more, with a wait of its own.
+        self.pending_since = (!self.reader.is_idle()).then(std::time::Instant::now);
         self.pane_step(id, step, &word, false);
         self.settle_mode(true);
         self.after();

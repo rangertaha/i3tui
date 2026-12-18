@@ -857,7 +857,7 @@ impl<A: App> Manager<A> {
     }
 
     /// `focus back` / `focus forward`: the pane focused before (or after)
-    /// on the jump list, a closed one passed over.
+    /// on the jump list, a closed one and the one focused now passed over.
     fn jump(&mut self, forward: bool) {
         let mut at = self.jumps.at;
         loop {
@@ -880,7 +880,12 @@ impl<A: App> Manager<A> {
             };
             at = next;
             let pane = self.jumps.panes[at];
-            if self.panes.contains_key(&pane) && self.tree.set_focus(pane) {
+            // After a kill the focus is on a pane the list has next to
+            // the one closed: going there would go nowhere.
+            if Some(pane) != self.tree.focused()
+                && self.panes.contains_key(&pane)
+                && self.tree.set_focus(pane)
+            {
                 if let Some(n) = self.tree.workspace_of(pane)
                     && n != self.tree.current()
                 {
