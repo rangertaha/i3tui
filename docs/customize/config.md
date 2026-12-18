@@ -8,6 +8,7 @@ App::builder().config_file("~/.config/myapp/config")
 
 ```
 # keys
+set $mod Alt
 bindsym $mod+Return open terminal
 bindsym $mod+q kill
 

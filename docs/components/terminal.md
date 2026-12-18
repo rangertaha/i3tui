@@ -41,7 +41,7 @@ A terminal has three modes, like vim:
 | Command | `COMMAND` | the terminal: move through the screen and the scrollback, `:` for a command, `/` to search |
 | Visual | `VISUAL` | the terminal: what you move over is selected, `y` copies it |
 
-Every key you type in input mode goes to the program, except `$mod` keys, so the terminal's way out is one of those: `$mod+Esc`. You're in command mode, and a block cursor shows where you are in the scrollback. `i` or `Esc` goes back to input mode at the bottom. The program keeps running in every mode.
+Every key you type in input mode goes to the program, except `$mod` keys, so the terminal's way out is one of those: `$mod+Esc` ([The `$mod` key](../customize/keys.md#the-mod-key)). You're in command mode, and a block cursor shows where you are in the scrollback. `i` or `Esc` goes back to input mode at the bottom. The program keeps running in every mode.
 
 ![terminal command mode](../img/components/terminal-command-mode.svg)
 

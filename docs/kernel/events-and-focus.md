@@ -96,9 +96,10 @@ rows.iter().map(|r| component(row, RowProps { id: r.id, on_open: on_open.clone()
 
 ## Where a key goes
 
-1. To the focused container.
-2. If it returns `Handled::No`, to its parent, and up to the root.
-3. If nothing handled it, to the keymaps modules registered (tiling, chrome).
+1. A `$mod` key goes to the app's `$mod` bindings first, and stops there if one matches. No container sees it, so a terminal or an editor can't take it ([The `$mod` key](../customize/keys.md#the-mod-key)).
+2. Otherwise, to the focused container.
+3. If it returns `Handled::No`, to its parent, and up to the root.
+4. If nothing handled it, to the keymaps modules registered (tiling, chrome).
 
 Mouse events go to the container under the pointer, then bubble the same way.
 
