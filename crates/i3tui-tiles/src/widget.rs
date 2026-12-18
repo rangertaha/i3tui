@@ -345,7 +345,7 @@ fn part_keys() -> [Bind; 2] {
 /// focused part, so a key two parts bind must name the focused part's
 /// action, and the pane's first mode must be the focused part's.
 fn merged<'a, A: App + 'a>(
-    own: Vec<Bind>,
+    own: &[Bind],
     focus: usize,
     parts: impl Iterator<Item = &'a Box<dyn Widget<A>>>,
 ) -> Keymaps {
@@ -367,7 +367,7 @@ fn merged<'a, A: App + 'a>(
             })
             .collect()
     });
-    let normal = ModeMap::new("normal", "NORMAL").binds(own);
+    let normal = ModeMap::new("normal", "NORMAL").binds(own.to_vec());
     if let Some(at) = modes.iter().position(|mode| mode.name == "normal") {
         modes[at] = normal;
     } else {
@@ -392,6 +392,16 @@ fn merged<'a, A: App + 'a>(
                 if !kept.binds.iter().any(|have| have.keys == bind.keys) {
                     kept.binds.push(bind);
                 }
+            }
+        }
+    }
+    // The composite's own keys (Tab to the next part) in every mode where
+    // no part binds those keys: a part that starts in a mode of its own
+    // is left by them as one in NORMAL is.
+    for mode in modes.iter_mut().filter(|mode| mode.name != "normal") {
+        for bind in own {
+            if !mode.binds.iter().any(|have| have.keys == bind.keys) {
+                mode.binds.push(bind.clone());
             }
         }
     }
@@ -557,7 +567,7 @@ impl<A: App> Widget<A> for Stack<A> {
     }
 
     fn keymaps(&self) -> Keymaps {
-        merged(part_keys().to_vec(), self.parts.focus, self.parts.iter())
+        merged(&part_keys(), self.parts.focus, self.parts.iter())
     }
 
     fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome<A> {
@@ -842,7 +852,7 @@ impl<A: App> Widget<A> for Tabs<A> {
 
     fn keymaps(&self) -> Keymaps {
         merged(
-            part_keys().to_vec(),
+            &part_keys(),
             self.parts.focus,
             self.parts.iter().map(|(_, part)| part),
         )

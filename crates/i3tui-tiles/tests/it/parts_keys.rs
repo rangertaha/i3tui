@@ -24,6 +24,8 @@ struct Logs {
     name: &'static str,
     modes: Vec<ModeMap>,
     log: Log,
+    /// The mode a click on it puts the pane in, if any.
+    click_mode: Option<&'static str>,
 }
 
 impl Logs {
@@ -32,11 +34,19 @@ impl Logs {
             name,
             modes,
             log: Rc::clone(log),
+            click_mode: None,
         }
     }
 }
 
 impl Widget for Logs {
+    fn click(&mut self, _at: ratatui::layout::Position, pane: &mut PaneCtx<'_>) -> Outcome {
+        if let Some(mode) = self.click_mode {
+            pane.set_mode(mode);
+        }
+        Outcome::Handled
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &PaneView<'_>) {
         buf.set_stringn(
             area.x,
@@ -139,6 +149,18 @@ impl Components for Parts {
                 "Parts",
                 Stack::new(Axis::Down).part(form()),
             )),
+            "mixed" => Box::new(WidgetPane::new(
+                "Parts",
+                Stack::new(Axis::Down).part(a()).part(form()),
+            )),
+            "starts" => {
+                let mut starts = edit();
+                starts.click_mode = Some("insert");
+                Box::new(WidgetPane::new(
+                    "Parts",
+                    Stack::new(Axis::Down).part(hit()).part(starts),
+                ))
+            }
             _ => Box::new(WidgetPane::new(
                 "Parts",
                 Stack::new(Axis::Down).part(edit()).part(hit()),
@@ -234,4 +256,22 @@ fn a_part_gone_to_by_tab_or_mod_j_is_driven_from_its_own_first_mode() {
     assert_eq!(mode(&m), "NORMAL", "$mod+j to the next part");
     press(&mut m, "x");
     assert_eq!(*log.borrow(), ["E:insert", "E:normal", "E:insert", "C:hit"]);
+}
+
+#[test]
+fn tab_leaves_a_part_that_starts_in_a_mode_of_its_own() {
+    let (mut m, log) = open("mixed");
+    press(&mut m, "i Tab");
+    assert_eq!(mode(&m), "FORM");
+    press(&mut m, "Tab j");
+    assert_eq!(*log.borrow(), ["A:alpha"]);
+}
+
+#[test]
+fn a_mode_a_part_takes_on_a_click_stays() {
+    let (mut m, _log) = open("starts");
+    press(&mut m, "i");
+    // The lower part, which starts an edit when clicked.
+    click(&mut m, 10, 18);
+    assert_eq!(mode(&m), "INSERT");
 }

@@ -776,7 +776,7 @@ impl<A: App> Manager<A> {
                 .is_some_and(|instance| instance.focus_item(dir))
         {
             if let Some(pane) = self.tree.focused() {
-                self.refocused(pane);
+                self.refocused(pane, None);
             }
             return None;
         }
@@ -793,7 +793,7 @@ impl<A: App> Manager<A> {
                 instance.enter_items(from);
             }
             if let Some(pane) = self.tree.focused() {
-                self.refocused(pane);
+                self.refocused(pane, None);
             }
         }
         note

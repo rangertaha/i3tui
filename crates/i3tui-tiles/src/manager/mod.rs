@@ -2999,6 +2999,7 @@ impl<A: App> Manager<A> {
         let Some(found) = self.panes.get_mut(&pane) else {
             return;
         };
+        let before = found.mode.clone();
         let mut ctx = PaneCtx {
             id: pane,
             name: &name,
@@ -3008,7 +3009,7 @@ impl<A: App> Manager<A> {
             failed: None,
         };
         let outcome = found.instance.click(within, double, &mut ctx);
-        self.refocused(pane);
+        self.refocused(pane, Some(&before));
         self.follow(pane, outcome);
     }
 
@@ -4469,7 +4470,7 @@ impl<A: App> Manager<A> {
         if pane.mode != before {
             self.reader.reset();
         }
-        self.refocused(id);
+        self.refocused(id, Some(&before));
         self.follow(id, outcome);
     }
 
@@ -4477,7 +4478,8 @@ impl<A: App> Manager<A> {
     /// component says the part with the focus changed: a pane of widget
     /// parts takes the focused part's keys and first mode, and a part
     /// driven in the mode another left it in would get none of its own.
-    pub(crate) fn refocused(&mut self, id: PaneId) {
+    /// A mode the part chose itself since `before` stays.
+    pub(crate) fn refocused(&mut self, id: PaneId, before: Option<&str>) {
         let Some(pane) = self.panes.get_mut(&id) else {
             return;
         };
@@ -4485,11 +4487,17 @@ impl<A: App> Manager<A> {
             return;
         }
         pane.made = std::cell::OnceCell::new();
-        let first = pane.keymaps(&self.config);
-        first
-            .default_mode()
-            .unwrap_or_default()
-            .clone_into(&mut pane.mode);
+        let keymaps = pane.keymaps(&self.config);
+        // A mode the part put the pane in itself (a click that starts an
+        // edit) stays, when the part has it.
+        let chose =
+            before.is_some_and(|before| pane.mode != before) && keymaps.mode(&pane.mode).is_some();
+        if !chose {
+            keymaps
+                .default_mode()
+                .unwrap_or_default()
+                .clone_into(&mut pane.mode);
+        }
         self.reader.reset();
     }
 
