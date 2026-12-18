@@ -1000,3 +1000,27 @@ fn focus_handed_back_where_it_came_from_isnt_scrolled_to() {
     assert_ne!(t.focused().as_deref(), Some("root/Stack/Text#button"));
     assert_eq!(first(&t), shown);
 }
+
+#[test]
+fn a_size_and_back_and_again_shows_the_same_each_time() {
+    let row = |i: u64| -> Element { Element::from(Text::new(format!("row {i}"))).focusable(true) };
+    let page = Stack::new()
+        .child(Element::from(VirtualList::new(40, row)).key("list"))
+        .child(
+            Element::from(Text::new("button"))
+                .key("button")
+                .focusable(true),
+        );
+    let mut t = TestApp::new(Element::from(page).layout(LastLine)).size(10, 4);
+    t.press(KeyCode::BackTab);
+    let tall = t.screen();
+    // The button gets no room, so a row takes focus and is scrolled to.
+    let t = t.size(10, 3);
+    let short = t.screen();
+    let t = t.size(10, 4);
+    assert_eq!(t.screen(), tall);
+    let t = t.size(10, 3);
+    assert_eq!(t.screen(), short);
+    let t = t.size(10, 4);
+    assert_eq!(t.screen(), tall);
+}

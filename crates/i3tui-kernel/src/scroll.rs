@@ -648,18 +648,19 @@ impl Tree {
     }
 
     /// Puts scrolling container `id` back where it wanted to be, `to`,
-    /// if it's still where it was put, `from`. Otherwise something moved
-    /// it since, and that stays.
-    pub(crate) fn scroll_back(&mut self, id: NodeId, to: (u64, u64), from: (u64, u64)) {
+    /// if it's still where it was put, `from`, and says whether it did.
+    /// Otherwise something moved it since, and that stays.
+    pub(crate) fn scroll_back(&mut self, id: NodeId, to: (u64, u64), from: (u64, u64)) -> bool {
         let Some(scroller) = self.get_mut(id).and_then(|node| node.scroll.as_mut()) else {
-            return;
+            return false;
         };
         if scroller.want != from {
-            return;
+            return false;
         }
         scroller.want = to;
         scroller.restore();
         self.touch(id);
+        true
     }
 
     /// Takes the scrolling containers whose window is out of date.

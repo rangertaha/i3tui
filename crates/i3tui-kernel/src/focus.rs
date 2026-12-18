@@ -332,7 +332,8 @@ impl Tree {
             .position(|id| self.get(*id).is_none_or(|node| node.hidden))
             .map_or(0, |from_top| trail.len() - 1 - from_top);
         let mut from = *trail.get(lost)?;
-        let mut parent = *trail.get(lost + 1)?;
+        let mut at = lost + 1;
+        let mut parent = *trail.get(at)?;
         loop {
             let siblings = &self.get(parent)?.children;
             let (before, after) = if let Some(at) = siblings.iter().position(|id| *id == from) {
@@ -363,7 +364,13 @@ impl Tree {
                 return Some(parent);
             }
             from = parent;
-            parent = self.up(Some(root), parent)?;
+            // Up the way focus came, through the placement it went in by,
+            // which may be inside a modal another placement isn't.
+            at += 1;
+            parent = match trail.get(at) {
+                Some(next) if self.get(*next).is_some() => *next,
+                _ => self.up(Some(root), parent)?,
+            };
         }
     }
 }
@@ -715,11 +722,11 @@ impl Kernel {
                     self.move_focus(view, Some(lost), false, None, false);
                     self.views[view].focus.lost = None;
                     self.views[view].focus.gave = from;
-                    for (scroller, before, after) in
-                        std::mem::take(&mut self.views[view].focus.scrolled)
-                    {
-                        self.tree.scroll_back(scroller, before, after);
-                    }
+                    // The scrolls that showed where focus was handed go
+                    // back, and go the other way again if focus goes back
+                    // there.
+                    let scrolled = std::mem::take(&mut self.views[view].focus.scrolled);
+                    self.views[view].focus.scrolled = self.scroll_back(scrolled);
                 }
             }
             let focus = &self.views[view].focus;
@@ -748,19 +755,35 @@ impl Kernel {
                 .into_iter()
                 .filter_map(|id| Some((id, self.tree.scroll_want(id)?)))
                 .collect::<Vec<_>>();
+            let undone = std::mem::take(&mut self.views[view].focus.scrolled);
             self.move_focus(view, to, false, None, !returning);
-            let scrolled = scrollers
-                .into_iter()
-                .filter_map(|(id, before)| {
-                    let after = self.tree.scroll_want(id)?;
-                    (after != before).then_some((id, before, after))
-                })
-                .collect();
+            let scrolled = if returning {
+                self.scroll_back(undone)
+            } else {
+                scrollers
+                    .into_iter()
+                    .filter_map(|(id, before)| {
+                        let after = self.tree.scroll_want(id)?;
+                        (after != before).then_some((id, before, after))
+                    })
+                    .collect()
+            };
             if self.tree.get(node).is_some() {
                 self.views[view].focus.lost = Some(node);
                 self.views[view].focus.scrolled = scrolled;
             }
         }
+    }
+
+    /// Puts each scroll in `scrolled` back where it was, when it's still
+    /// where it was put. Gives what it moved, the other way round, so it
+    /// can be put back again.
+    fn scroll_back(&mut self, scrolled: Vec<Scrolled>) -> Vec<Scrolled> {
+        scrolled
+            .into_iter()
+            .filter(|(scroller, before, after)| self.tree.scroll_back(*scroller, *before, *after))
+            .map(|(scroller, before, after)| (scroller, after, before))
+            .collect()
     }
 
     /// Closes modals that hid or went, newest first, giving focus back to

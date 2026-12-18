@@ -736,3 +736,24 @@ fn keys_go_up_from_a_shared_container_clicked_in_a_later_row() {
     t.press(KeyCode::Home);
     assert_eq!(t.screen(), "x");
 }
+
+#[test]
+fn a_modal_whose_shared_button_has_no_room_holds_focus_itself() {
+    // The button inside the modal's shared container gets no line, so
+    // focus goes up the way it came, to the modal, not out of it.
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let shared = || sample(&catalog, "Shared").sample(0);
+    let modal = sample(&catalog, "Modal").wrap(shared(), 0);
+    let inner = Fragment::new()
+        .child(sample(&catalog, "Text").sample(0))
+        .child(
+            sample(&catalog, "Fragment")
+                .wrap(Fragment::new().child(shared()).child(modal).into(), 0),
+        )
+        .child(sample(&catalog, "Text").sample(0));
+    let mut t = compose::app(sample(&catalog, "RowsOf").wrap(inner.into(), 0), 40, 8);
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
