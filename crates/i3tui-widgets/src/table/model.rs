@@ -827,7 +827,7 @@ impl Model {
     #[must_use]
     pub fn stats(&self, key: &str) -> Option<Stats> {
         let mut count = 0_u32;
-        let (mut min, mut max, mut sum) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
+        let (mut min, mut max, mut mean) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
         for value in self
             .rows
             .iter()
@@ -836,13 +836,10 @@ impl Model {
             count += 1;
             min = min.min(value);
             max = max.max(value);
-            sum += value;
+            // A running mean: a sum of huge numbers would overflow.
+            mean += (value - mean) / f64::from(count);
         }
-        (count > 0).then(|| Stats {
-            min,
-            max,
-            mean: sum / f64::from(count),
-        })
+        (count > 0).then_some(Stats { min, max, mean })
     }
 
     /// This pane's view, to keep with the session: the order, the hidden
@@ -907,9 +904,9 @@ pub fn shown(value: Option<&Value>) -> String {
 #[must_use]
 pub fn short(number: f64) -> String {
     if number.fract() == 0.0 && number.abs() < 1e15 {
-        format!("{number:.0}")
+        crate::fixed(number, 0)
     } else {
-        format!("{number:.2}")
+        crate::fixed(number, 2)
     }
 }
 
@@ -1325,6 +1322,23 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn the_mean_of_huge_numbers_stays_finite() {
+        let m = model(&[
+            json!({"schema": {"columns": ["n"]}}),
+            json!({"rows": [{"n": 1.5e308}, {"n": 1.5e308}]}),
+        ]);
+        let mean = m.stats("n").map(|stats| stats.mean);
+        assert_eq!(mean, Some(1.5e308));
+    }
+
+    #[test]
+    fn a_short_number_near_zero_has_no_sign() {
+        assert_eq!(short(-0.004), "0.00");
+        assert_eq!(short(-0.0), "0");
+        assert_eq!(short(-0.5), "-0.50");
     }
 
     #[test]

@@ -129,6 +129,16 @@ pub(crate) fn put_in(
     buf.set_stringn(x, y, text, room, style);
 }
 
+/// `number` to `places` decimals, with no minus sign when it rounds to
+/// zero (`-0.004` reads `0.00`, not `-0.00`).
+pub(crate) fn fixed(number: f64, places: usize) -> String {
+    let text = format!("{number:.places$}");
+    match text.strip_prefix('-') {
+        Some(rest) if rest.bytes().all(|byte| byte == b'0' || byte == b'.') => rest.to_owned(),
+        _ => text,
+    }
+}
+
 /// A one-line field's text in `room` cells, its cursor after `cursor`
 /// characters in sight: the text from the first character shown, and
 /// the cursor's column in it. Counted in cells grapheme by grapheme, as

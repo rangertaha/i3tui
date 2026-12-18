@@ -150,9 +150,9 @@ impl Gauge {
     #[must_use]
     pub fn reading(&self) -> String {
         if (self.value - self.value.round()).abs() < 1e-9 {
-            format!("{:.0}{}", self.value, self.unit)
+            format!("{}{}", crate::fixed(self.value, 0), self.unit)
         } else {
-            format!("{:.1}{}", self.value, self.unit)
+            format!("{}{}", crate::fixed(self.value, 1), self.unit)
         }
     }
 }
@@ -223,6 +223,14 @@ impl Widget for GaugeView<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reading_near_zero_has_no_sign() {
+        let gauge = Gauge::new("load", -10.0, 10.0).unit("%");
+        assert_eq!(gauge.clone().at(-0.04).reading(), "0.0%");
+        assert_eq!(gauge.clone().at(-0.0).reading(), "0%");
+        assert_eq!(gauge.at(-0.4).reading(), "-0.4%");
+    }
 
     #[test]
     fn a_falling_gauge_warns_low_and_its_fraction_stays_in_range() {

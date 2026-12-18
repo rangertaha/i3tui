@@ -20,13 +20,19 @@ const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
 
 /// `values` as a sparkline `width` cells wide: each cell the highest of
 /// the values it covers (all of them when there are more than cells,
-/// the last cells blank when fewer), scaled to the highest of all.
+/// the last cells blank when fewer), scaled to the highest finite one.
+/// An infinite value is a full bar; a NaN or minus infinity is blank,
+/// like a nought.
 #[must_use]
 pub fn sparkline(values: &[f64], width: usize) -> String {
     if values.is_empty() || width == 0 {
         return " ".repeat(width);
     }
-    let most = values.iter().copied().fold(0.0_f64, f64::max);
+    let most = values
+        .iter()
+        .copied()
+        .filter(|value| value.is_finite())
+        .fold(0.0_f64, f64::max);
     let cells = width.min(values.len());
     // Spread over every cell, never fewer chunks than cells (41 values
     // in 40 cells as 21 chunks of two, the rest blank).
@@ -35,6 +41,9 @@ pub fn sparkline(values: &[f64], width: usize) -> String {
         .map(|cell| &values[cell * len / cells..(cell + 1) * len / cells])
         .map(|chunk| {
             let value = chunk.iter().copied().fold(0.0_f64, f64::max);
+            if value == f64::INFINITY {
+                return BARS[BARS.len() - 1];
+            }
             if value <= 0.0 || most <= 0.0 {
                 return " ";
             }
@@ -150,7 +159,7 @@ impl Widget for SparksView<'_> {
 /// `total` in at most `room` characters: whole when it fits, else in
 /// thousands, millions and on (`123.5M`), never cut to a wrong number.
 fn total_text(total: f64, room: usize) -> String {
-    let whole = format!("{total:.0}");
+    let whole = crate::fixed(total, 0);
     if whole.len() <= room || !total.is_finite() {
         return whole;
     }
@@ -181,6 +190,12 @@ mod tests {
         let line = sparkline(&[1.0; 41], 40);
         assert_eq!(line, "█".repeat(40));
         assert_eq!(sparkline(&[1.0; 9], 8), "█".repeat(8));
+    }
+
+    #[test]
+    fn a_total_near_zero_has_no_sign() {
+        assert_eq!(total_text(-0.3, 6), "0");
+        assert_eq!(total_text(-0.7, 6), "-1");
     }
 
     #[test]
