@@ -131,7 +131,10 @@ fn hook_order_change_panics_in_debug_with_the_path() {
         .set(1);
     t.frame();
     // Caught like any panic in a render, and shown in its box.
-    assert_eq!(t.screen(), "✗ hook order changed in root/flaky at hook 1");
+    assert_eq!(
+        t.screen(),
+        "ERROR hook order changed in root/flaky at hook 1"
+    );
 }
 
 #[test]

@@ -38,10 +38,11 @@ pub(crate) fn message(payload: &(dyn Any + Send)) -> String {
         .to_owned()
 }
 
-/// A failure as it's drawn: `✗` and the message in red. The glyph says
-/// it without colour. Red stands in for the theme's danger style.
+/// A failure as it's drawn: `ERROR` and the message in red. The word says
+/// it without colour, where a glyph wouldn't. Red stands in for the
+/// theme's danger style.
 pub(crate) fn failure(message: &str) -> Text {
-    Text::new(format!("✗ {message}")).style(Style::default().fg(Color::Red))
+    Text::new(format!("ERROR {message}")).style(Style::default().fg(Color::Red))
 }
 
 /// What [`ErrorBoundary`] shows when it has no fallback of its own.
@@ -346,7 +347,7 @@ mod tests {
         // A debug build raises it again after the frame is drawn, a
         // release build keeps going.
         assert_eq!(framed.is_err(), cfg!(debug_assertions));
-        assert_eq!(t.screen(), "✗ kernel fault");
+        assert_eq!(t.screen(), "ERROR kernel fault");
         assert_eq!(
             t.with(|k| k.crashed.clone()),
             Some("kernel fault".to_owned())

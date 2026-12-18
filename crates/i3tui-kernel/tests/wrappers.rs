@@ -83,13 +83,26 @@ fn parent(_cx: &mut Cx, _: &()) -> Element {
 #[test]
 fn a_panic_in_a_child_leaves_its_parent_and_siblings_drawing() {
     let t = TestApp::new(component(parent, ())).size(20, 4);
-    assert_eq!(t.screen(), "parent\na\n✗ boom\nb");
+    assert_eq!(t.screen(), "parent\na\nERROR boom\nb");
+}
+
+#[test]
+fn a_failure_says_error_in_red() {
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(component(bomb, ()), Viewport::new(12, 1));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 12, 1));
+    kernel.frame(view, &mut buf);
+    let shown: String = (0..12).map(|x| buf[(x, 0)].symbol().to_owned()).collect();
+    assert_eq!(shown.trim_end(), "ERROR boom");
+    for x in 0..10 {
+        assert_eq!(buf[(x, 0)].fg, ratatui_core::style::Color::Red, "cell {x}");
+    }
 }
 
 #[test]
 fn a_failure_is_cut_to_its_box() {
     let t = TestApp::new(component(parent, ())).size(5, 4);
-    assert_eq!(t.screen(), "pare…\na\n✗ bo…\nb");
+    assert_eq!(t.screen(), "pare…\na\nERRO…\nb");
 }
 
 #[test]
@@ -98,7 +111,7 @@ fn a_payload_that_is_not_a_string_says_panicked() {
         std::panic::panic_any(7u8);
     }
     let t = TestApp::new(component(odd, ())).size(20, 1);
-    assert_eq!(t.screen(), "✗ panicked");
+    assert_eq!(t.screen(), "ERROR panicked");
 }
 
 fn fragile(cx: &mut Cx, _: &()) -> Element {
@@ -126,7 +139,7 @@ fn a_panicking_callback_leaves_the_app_running() {
     t.press(KeyCode::Char('a'));
     assert_eq!(t.screen(), "n=1\nother");
     t.press(KeyCode::Char('x'));
-    assert_eq!(t.screen(), "✗ bad key\nother");
+    assert_eq!(t.screen(), "ERROR bad key\nother");
     assert_eq!(
         take_log(),
         [] as [String; 0],
@@ -137,7 +150,7 @@ fn a_panicking_callback_leaves_the_app_running() {
     assert_eq!(t.focused().as_deref(), Some("root/keyed_app/Stack/fragile"));
     t.press(KeyCode::Char('a'));
     assert_eq!(take_log(), ["outer Char('a')"]);
-    assert_eq!(t.screen(), "✗ bad key\nother");
+    assert_eq!(t.screen(), "ERROR bad key\nother");
 }
 
 fn sour(cx: &mut Cx, _: &()) -> Element {
@@ -151,7 +164,7 @@ fn sour(cx: &mut Cx, _: &()) -> Element {
 fn a_panic_in_an_effect_is_charged_to_its_container() {
     let mut t = TestApp::new(lines([component(sour, ()), Text::new("fine").into()])).size(20, 2);
     t.settle();
-    assert_eq!(t.screen(), "✗ effect failed\nfine");
+    assert_eq!(t.screen(), "ERROR effect failed\nfine");
 }
 
 fn maybe(_cx: &mut Cx, n: &u32) -> Element {
@@ -168,7 +181,7 @@ fn props_host(cx: &mut Cx, _: &()) -> Element {
 #[test]
 fn a_failed_container_recovers_when_its_props_change() {
     let mut t = TestApp::new(component(props_host, ())).size(20, 2);
-    assert_eq!(t.screen(), "✗ n is zero\nnext");
+    assert_eq!(t.screen(), "ERROR n is zero\nnext");
     flag().set(1);
     t.frame();
     assert_eq!(t.screen(), "ok 1\nnext");
@@ -202,7 +215,7 @@ fn a_failed_container_keeps_its_state() {
     assert_eq!(t.screen(), "n=1\ninner 5");
     flag().set(2);
     t.frame();
-    assert_eq!(t.screen(), "✗ two is bad\n");
+    assert_eq!(t.screen(), "ERROR two is bad\n");
     assert!(
         t.mounted("root/keeper/Stack/inner"),
         "children stay mounted"
@@ -281,7 +294,7 @@ fn an_error_boundary_without_a_fallback_shows_the_failure() {
         Text::new("after").into(),
     ]))
     .size(20, 2);
-    assert_eq!(t.screen(), "✗ boom\nafter");
+    assert_eq!(t.screen(), "ERROR boom\nafter");
 }
 
 /// Ticks every second and counts the ticks in an effect.
@@ -411,7 +424,7 @@ fn a_panicking_bus_handler_is_charged_to_its_container() {
     assert_eq!(t.screen(), "listening\nok");
     flag().set(3);
     t.settle();
-    assert_eq!(t.screen(), "✗ three on the bus\nok");
+    assert_eq!(t.screen(), "ERROR three on the bus\nok");
 }
 
 struct Brittle;
@@ -508,7 +521,7 @@ fn smudged(_cx: &mut Cx, _: &()) -> Element {
 #[test]
 fn a_panicking_draw_is_charged_to_the_container_that_rendered_it() {
     let t = TestApp::new(lines([component(smudged, ()), Text::new("fine").into()])).size(20, 2);
-    assert_eq!(t.screen(), "✗ cannot draw\nfine");
+    assert_eq!(t.screen(), "ERROR cannot draw\nfine");
 }
 
 fn caller(cx: &mut Cx, _: &()) -> Element {
@@ -541,7 +554,7 @@ fn a_panicking_use_callback_is_charged_to_the_container_that_made_it() {
     let mut t = TestApp::new(component(caller, ())).size(20, 2);
     t.press(KeyCode::Tab);
     t.press(KeyCode::Char('9'));
-    assert_eq!(t.screen(), "✗ nine\n");
+    assert_eq!(t.screen(), "ERROR nine\n");
     assert_eq!(take_log(), ["after the call"]);
 }
 
@@ -565,7 +578,7 @@ fn badly_laid(_cx: &mut Cx, _: &()) -> Element {
 #[test]
 fn a_panicking_layout_is_charged_to_the_container_that_rendered_it() {
     let t = TestApp::new(lines([component(badly_laid, ()), Text::new("fine").into()])).size(20, 2);
-    assert_eq!(t.screen(), "✗ layout broke\nfine");
+    assert_eq!(t.screen(), "ERROR layout broke\nfine");
 }
 
 thread_local! {
@@ -614,7 +627,7 @@ fn a_panicking_props_eq_fails_only_that_child_and_keeps_its_state() {
     flag().set(1);
     t.frame();
     BOOM.with(|b| b.set(false));
-    assert_eq!(t.screen(), "parent 1\n✗ props eq\nsibling");
+    assert_eq!(t.screen(), "parent 1\nERROR props eq\nsibling");
     assert_eq!(t.children("root/touchy_parent/Stack"), 3);
     flag().set(2);
     t.frame();
@@ -643,7 +656,7 @@ fn a_panicking_row_builder_fails_only_the_list() {
     flag().set(1);
     t.frame();
     BOOM.with(|b| b.set(false));
-    assert_eq!(t.screen(), "top 1\n✗ row builder");
+    assert_eq!(t.screen(), "top 1\nERROR row builder");
     flag().set(2);
     t.frame();
     assert_eq!(t.screen(), "top 2\nrow 0");
@@ -744,12 +757,12 @@ fn a_failed_container_is_measured_as_its_failure() {
         )
         .layout(Measured),
     )
-    .size(20, 3);
-    assert_eq!(t.screen(), "✗ cannot measure\nbelow\n");
+    .size(24, 3);
+    assert_eq!(t.screen(), "ERROR cannot measure\nbelow\n");
     let measured = MEASURES.with(Cell::get);
-    let t = t.size(18, 3).size(16, 3);
+    let t = t.size(22, 3).size(20, 3);
     assert_eq!(MEASURES.with(Cell::get), measured, "not measured again");
-    assert_eq!(t.screen(), "✗ cannot measure\nbelow\n");
+    assert_eq!(t.screen(), "ERROR cannot measure\nbelow\n");
 }
 
 /// Draws part of itself, then panics on the round it's armed for, and
@@ -804,5 +817,13 @@ fn a_frame_never_shows_a_part_drawn_leaf() {
                 .to_owned()
         })
         .collect();
-    assert_eq!(screen, ["✗ leaf 4", "✗ leaf 3", "✗ leaf 2", "✗ leaf 1"]);
+    assert_eq!(
+        screen,
+        [
+            "ERROR leaf 4",
+            "ERROR leaf 3",
+            "ERROR leaf 2",
+            "ERROR leaf 1"
+        ]
+    );
 }
