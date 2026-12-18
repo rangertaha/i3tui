@@ -51,7 +51,7 @@ LEVELS = {"INFO": INFO, "WARN": WARNING, "ERROR": DANGER, "DEBUG": MUTED}
 # What the text can't say on its own: (text to find, style, row or None).
 # A style is "fg COLOUR", "bold COLOUR" or "chip COLOUR".
 HINTS = {
-    "file-browser-input": [(" / ", "chip " + TRON, 6)],
+    "file-browser-input": [(" / ", "bold " + TEXT, 6)],
     "file-browser-xs": [(" N ", "chip " + TRON, 5), ("1/24", "fg " + MUTED, 5)],
     "file-browser-sm": [(" N ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
     "file-browser-md": [(" NAVIGATOR ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
@@ -61,7 +61,7 @@ HINTS = {
     "file-browser-list": [("NAME ▾            SIZE   MODIFIED          PERMS", "bold " + MUTED, 1), (" LIST ", "chip " + TRON, 8), ("hjkl ⏎ / v s", "fg " + MUTED, 8)],
     "file-browser-tree": [(" TREE ", "chip " + TRON, 8), ("hjkl ⏎ / v", "fg " + MUTED, 8)],
     "file-browser-folder": [(" FOLDER ", "chip " + TRON, 6), ("hjkl ⏎ / v", "fg " + MUTED, 6)],
-    "file-browser-narrow": [(" / ", "chip " + TRON, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5)],
+    "file-browser-narrow": [(" / ", "bold " + TEXT, 5), ("hjkl ⏎ / v", "fg " + MUTED, 5)],
     "alert": [("┃ SAVED", "bold " + OK, 0), ("┃ ERROR", "bold " + DANGER, 1),
               ("[ Retry ]", "chip " + DANGER, 1), ("✕", "fg " + MUTED, 0), ("✕", "fg " + MUTED, 1)],
     "badge": [(" 3 ", "chip " + DANGER, None), ("passing", "fg " + OK, None),
