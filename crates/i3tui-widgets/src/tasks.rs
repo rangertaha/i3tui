@@ -351,8 +351,20 @@ impl<A: i3tui_tiles::App> TasksWidget<A> {
                 _ => pane.say("no task running here"),
             }
         } else {
+            // The cursor stays on its task, or on the next one left.
+            let on = tasks.get(self.cursor).map(|task| task.id);
             self.tasks.clear_finished();
-            self.cursor = 0;
+            let left = self.tasks.list();
+            self.cursor = on
+                .and_then(|id| left.iter().position(|task| task.id == id))
+                .unwrap_or_else(|| {
+                    tasks
+                        .iter()
+                        .take(self.cursor)
+                        .filter(|task| task.state == State::Running)
+                        .count()
+                })
+                .min(left.len().saturating_sub(1));
         }
         i3tui_tiles::Outcome::Handled
     }

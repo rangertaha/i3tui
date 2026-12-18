@@ -16,7 +16,10 @@ fn slash_again_edits_the_filter_in_force() {
     host::type_in(&mut manager, "err");
     host::press(&mut manager, "Return slash");
     let screen = host::screen(&mut manager, 60, 10).join("\n");
-    assert!(screen.contains("/err"), "the filter shown as it is: {screen}");
+    assert!(
+        screen.contains("/err"),
+        "the filter shown as it is: {screen}"
+    );
     host::type_in(&mut manager, "o");
     let screen = host::screen(&mut manager, 60, 10).join("\n");
     assert!(screen.contains("error alpha"), "{screen}");
