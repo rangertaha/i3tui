@@ -572,7 +572,13 @@ impl Timeline {
         let mut bottoms: Vec<Vec<u16>> = vec![Vec::new(); self.sources.len()];
         let mut placing: Vec<(usize, u16, usize, u16)> = Vec::new();
         for &(bucket, y) in &bucket_lines {
-            for at in (0..self.cards.len()).filter(|at| self.cards[*at].first == bucket) {
+            // At the top, the spans begun above it too, cut at the top:
+            // go_to can put the cursor on one.
+            let starts_here = |card: &Card| {
+                card.first == bucket
+                    || (bucket == self.top && card.first < bucket && card.last >= bucket)
+            };
+            for at in (0..self.cards.len()).filter(|at| starts_here(&self.cards[*at])) {
                 let card = &self.cards[at];
                 let mut height = self.card_height(card);
                 if card.last > card.first {

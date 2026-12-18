@@ -73,3 +73,28 @@ fn a_new_zone_keeps_the_cursor_on_a_card() {
         timeline.cards().len()
     );
 }
+
+#[test]
+fn go_to_inside_a_span_puts_the_cursor_on_a_card_in_sight() {
+    let mut timeline = Timeline::new();
+    timeline.set_sources(vec![source(
+        "events",
+        &["what"],
+        vec![
+            Entry::span("s", 10 * DAY, 20 * DAY, cells(&["Strike"])),
+            Entry::at("a", 25 * DAY, cells(&["Talks"])),
+        ],
+    )]);
+    timeline.go_to(15 * DAY);
+    let layout = timeline.layout(Rect::new(0, 0, 80, 30));
+    assert!(
+        layout
+            .cards
+            .iter()
+            .any(|placed| placed.card == timeline.card()),
+        "cursor on card {} ({:?}), drawn: {:?}",
+        timeline.card(),
+        timeline.selected().map(|e| &e.key),
+        layout.cards
+    );
+}
