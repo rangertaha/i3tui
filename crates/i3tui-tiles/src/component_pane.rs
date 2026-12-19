@@ -18,10 +18,10 @@
 //!
 //! ```
 //! use i3tui_kernel::Text;
-//! use i3tui_tiles::{Component, ComponentPane};
+//! use i3tui_tiles::{Component, ComponentPane, NoApp};
 //!
 //! let pane = ComponentPane::new("hello", Text::new("Hello"));
-//! assert_eq!(pane.title(), "hello");
+//! assert_eq!(Component::<NoApp>::title(&pane), "hello");
 //! ```
 
 use std::borrow::Cow;
