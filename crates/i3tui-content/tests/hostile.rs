@@ -130,3 +130,25 @@ fn a_word_of_wide_letters_at_one_cell_wraps_a_letter_a_row() {
     let rows = document.wrapped(1);
     assert_eq!(rows.len(), 3, "{rows:?}");
 }
+
+#[test]
+fn a_huge_word_wraps_in_time_to_its_length() {
+    // Each row of a cut word once measured the rest of it again, so a
+    // word of 70k letters took minutes.
+    let word = "x".repeat(200_000);
+    let document = Document::markdown(&format!("a {word}\n"));
+    let start = std::time::Instant::now();
+    let rows = document.wrapped(40);
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(rows[0].1.text(), "a ");
+    assert!(rows.iter().all(|(_, row)| text::width(&row.text()) <= 40));
+    let letters: usize = rows.iter().map(|(_, row)| row.text().len()).sum();
+    assert_eq!(letters, 200_002);
+    let rows = Document::plain("ab 字字字 cd").wrapped(3);
+    let rows: Vec<String> = rows.iter().map(|(_, row)| row.text()).collect();
+    assert_eq!(rows, ["ab ", "字", "字", "字 ", "cd"]);
+}

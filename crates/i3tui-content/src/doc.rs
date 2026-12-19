@@ -101,7 +101,8 @@ impl Document {
     }
 
     /// The lines it takes at `width` cells, wrapped between words: each
-    /// the spans of one row, and the line it is of.
+    /// the spans of one row, and the line it is of. Each grapheme is read
+    /// at most twice, so a line of any length wraps in time to its length.
     #[must_use]
     pub fn wrapped(&self, width: usize) -> Vec<(usize, Line)> {
         let width = width.max(1);
@@ -117,24 +118,25 @@ impl Document {
                         rows.push((at, std::mem::take(&mut row)));
                         used = 0;
                     }
-                    // A word longer than a row, cut.
-                    let mut rest = word;
-                    while text::width(rest) > width.saturating_sub(used) {
-                        let mut cut = text::cut(rest, width.saturating_sub(used)).len();
-                        if cut == 0 {
-                            // A grapheme wider than a row: a row of its own.
-                            cut = text::graphemes(rest).next().map_or(0, |(g, _)| g.len());
-                            if cut == 0 || cut == rest.len() {
-                                break;
-                            }
-                        }
-                        row.push(&rest[..cut], *role);
-                        rows.push((at, std::mem::take(&mut row)));
-                        used = 0;
-                        rest = &rest[cut..];
+                    if used + wide <= width {
+                        row.push(word, *role);
+                        used += wide;
+                        continue;
                     }
-                    row.push(rest, *role);
-                    used += text::width(rest);
+                    // A word longer than a row, cut between graphemes, in
+                    // one pass. A grapheme wider than a row gets a row of
+                    // its own.
+                    let mut start = 0;
+                    for (from, _, cells) in text::grapheme_indices(word) {
+                        if used > 0 && used + cells > width {
+                            row.push(&word[start..from], *role);
+                            rows.push((at, std::mem::take(&mut row)));
+                            used = 0;
+                            start = from;
+                        }
+                        used += cells;
+                    }
+                    row.push(&word[start..], *role);
                 }
             }
             rows.push((at, row));
