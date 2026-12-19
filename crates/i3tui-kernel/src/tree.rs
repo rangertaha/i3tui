@@ -426,8 +426,9 @@ impl Tree {
         &mut self.nodes[id]
     }
 
-    /// Every node mounted, for the test kit.
-    #[cfg(feature = "testing")]
+    /// Every node mounted, for the test kit. The kit's model is built
+    /// without the `testing` feature too, so this is always here.
+    #[cfg_attr(not(feature = "testing"), allow(dead_code))]
     pub(crate) fn nodes(&self) -> impl Iterator<Item = (NodeId, &Node)> {
         self.nodes.iter()
     }
