@@ -51,13 +51,18 @@ The menu and the picker open the other panes by name: `shell`, `files`, `editor`
 
 ## How a pane holds a kernel component
 
-The tiling engine tiles its own panes, and the kernel draws its own tree, so the example joins them. Each pane holds a kernel of its own with one view the size of the pane. When the engine draws the pane, the view draws into a buffer that's copied in. The pane takes every key, so the engine hands it each one that isn't a `$mod` key, and it goes to the kernel as its event. The mouse and pastes do too. A shell's output lands on another thread and wakes the loop, so the pane draws again without a key.
+Each pane is a `ComponentPane` from `i3tui-tiles`: a kernel of its own with one view the size of the pane. When the engine draws the pane, the view draws into a buffer that's copied in. `desk.rs` makes each one as `ComponentPane::new(title, root).with_clock(clock).focus_first()`.
 
-It's in `crates/i3tui-app/examples/desktop/pane.rs`, about 240 lines. The rest of the example is the panes by name in `desk.rs` and what runs in them in `apps.rs`.
+What it hands the kernel:
 
-Some things don't cross over yet:
+- every key the engine doesn't keep, so the `$mod` keys stay the desktop's
+- the mouse, from the pane's own top-left, and pastes
+- the pane's focus, so a pane you've left draws no focus and no cursor
+- the pane's size, and the theme the desktop draws in, so `:theme` reaches the panes
+- the kernel's next tick, so the loop wakes for a timer without a key
 
-- The kernel doesn't know when its pane loses the focus, so an editor's cursor line and a terminal's cursor still show in a pane you've left.
-- A component's own `$mod` keys reach it only when the desktop doesn't use them. `Alt+n` does, a terminal's `$mod+Esc` doesn't.
-- The terminal's cursor is drawn as a cell, not as your terminal's own blinking cursor.
-- Each pane picks the theme when it's made. Changing the desktop's theme leaves the panes as they were.
+A focused Input or text area puts your terminal's own cursor where you type. A shell's output lands on another thread and wakes the loop through `with_waker`, so the pane draws again without a key.
+
+The panes by name are in `desk.rs` and what runs in them is in `apps.rs`.
+
+One thing doesn't cross over yet. A component's own `$mod` keys reach it only when the desktop doesn't use them. `Alt+n` does, a terminal's `$mod+Esc` doesn't.
