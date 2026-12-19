@@ -355,6 +355,14 @@ impl Runtime {
     pub fn add(&self, name: impl Into<String>, spec: Spec) {
         let name = name.into();
         let restart = self.edit(|core| match core.units.get_mut(&name) {
+            // Taken out of the config and still ending: now it's code's.
+            Some(unit) if unit.retired => {
+                unit.retired = false;
+                unit.from_config = false;
+                unit.log.set_cap(spec.log_lines);
+                unit.spec = spec;
+                unit.state.is_live()
+            }
             Some(unit) if unit.spec == spec => false,
             Some(unit) => {
                 unit.log.set_cap(spec.log_lines);
