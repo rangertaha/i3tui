@@ -264,13 +264,17 @@ impl Out {
                 .read_until(b'\n', &mut line)
             {
                 Ok(0) => break,
-                Ok(_) if line.len() > LONGEST_LINE => match skip_line(reader) {
-                    Ok(()) => What::Skipped(format!("a line longer than {LONGEST_LINE} bytes")),
-                    Err(e) => {
-                        let _ = self.send(What::Skipped(format!("the feed stopped: {e}")));
-                        break;
+                // A line just at the cap ends in its newline and reads.
+                // Past it, the rest of the line is still to come.
+                Ok(_) if line.len() > LONGEST_LINE && line.last() != Some(&b'\n') => {
+                    match skip_line(reader) {
+                        Ok(()) => What::Skipped(format!("a line longer than {LONGEST_LINE} bytes")),
+                        Err(e) => {
+                            let _ = self.send(What::Skipped(format!("the feed stopped: {e}")));
+                            break;
+                        }
                     }
-                },
+                }
                 Ok(_) if line.trim_ascii().is_empty() => continue,
                 Ok(_) => match serde_json::from_slice(&line) {
                     Ok(change) => What::Change(change),
