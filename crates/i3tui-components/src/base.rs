@@ -435,8 +435,29 @@ pub(crate) fn put(
         return 0;
     }
     let room = room.min(inside.right() - x);
+    // A number cut short reads as another number, `-0.42` as `-0`, so one
+    // with no room for all of it shows as `…`.
+    let text = if room > 0 && numeric(text) && width(text) > room {
+        "…"
+    } else {
+        text
+    };
     let (end, _) = buf.set_stringn(x, y, text, usize::from(room), style);
     end - x
+}
+
+/// Whether `text` is a number as drawn: a sign, digits with `.` or `,`,
+/// and at most one unit or `%` after, like `-0.42`, `1,204`, `3.1k`.
+pub(crate) fn numeric(text: &str) -> bool {
+    let text = text.trim();
+    let body = text.strip_prefix(['-', '+', '−']).unwrap_or(text);
+    let body = body
+        .strip_suffix(['%', 'k', 'M', 'G', 'T', 'P', 'E'])
+        .unwrap_or(body);
+    body.chars().any(|c| c.is_ascii_digit())
+        && body
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == '.' || c == ',')
 }
 
 /// How a piece gives way when its row is too short.
@@ -463,7 +484,7 @@ pub(crate) fn put_fit(
     shrink: Shrink,
     style: Style,
 ) -> u16 {
-    if width(text) <= room || shrink == Shrink::No || room == 0 {
+    if width(text) <= room || shrink == Shrink::No || room == 0 || numeric(text) {
         return put(buf, area, x, y, text, room, style);
     }
     let ext = match shrink {
@@ -1206,5 +1227,40 @@ impl Layout for ByWidth {
                 Rect::new(area.x, area.y, 0, 0)
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui_core::buffer::Buffer;
+    use ratatui_core::layout::Rect;
+    use ratatui_core::style::Style;
+
+    use super::{Shrink, numeric, put, put_fit};
+
+    #[test]
+    fn a_number_is_never_cut_into_another() {
+        for text in ["-0.42", "1,204", "3.1k", "+12%", "7"] {
+            assert!(numeric(text), "{text}");
+        }
+        for text in ["1/11", "12:00", "2026-12-19", "v0.9", "", "-", "a1"] {
+            assert!(!numeric(text), "{text}");
+        }
+        let area = Rect::new(0, 0, 10, 1);
+        let mut buf = Buffer::empty(area);
+        assert_eq!(put(&mut buf, area, 0, 0, "-0.42", 3, Style::new()), 1);
+        assert_eq!(buf[(0, 0)].symbol(), "…");
+        let mut buf = Buffer::empty(area);
+        put_fit(
+            &mut buf,
+            area,
+            (0, 0),
+            "-0.42",
+            3,
+            Shrink::End,
+            Style::new(),
+        );
+        assert_eq!(buf[(0, 0)].symbol(), "…");
+        assert_eq!(buf[(1, 0)].symbol(), " ");
     }
 }

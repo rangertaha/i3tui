@@ -321,3 +321,27 @@ fn a_table_stays_on_its_headings_through_a_resize() {
     t.apply(Step::Resize(30, 8));
     assert_eq!(t.screen(), before);
 }
+
+/// A number column too narrow for its number shows `…`, never the number
+/// cut into another, `-0.42` into `-0…`.
+#[test]
+fn a_table_never_cuts_a_number_into_another() {
+    use i3tui_components::{Column, Table};
+    use serde_json::json;
+    let rows = [
+        json!({"key": "a", "name": "", "change": -0.422_087_788_551_975}),
+        json!({"key": "b", "name": "漢字かな交じり文", "change": null}),
+    ];
+    let table = Table::new([
+        Column::new("name"),
+        Column::number("change").sign(true).trend(true),
+    ]);
+    for w in 8..30 {
+        let t = app(table.clone().rows(rows.clone()), w, 4);
+        let screen = t.screen();
+        assert!(
+            !screen.contains("-0…") && !screen.contains("-0 "),
+            "{w}:\n{screen}"
+        );
+    }
+}
