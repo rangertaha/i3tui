@@ -65,19 +65,52 @@ pub fn folder(dir: &Path, hidden: bool, most: usize) -> io::Result<Vec<Entry>> {
 ///
 /// It isn't a file, or it can't be read.
 pub fn head(path: &Path, most: usize) -> io::Result<(Vec<u8>, u64)> {
+    let (file, len) = open_file(path)?;
+    let mut bytes = Vec::with_capacity(most.min(READ));
+    file.take(u64::try_from(most).unwrap_or(u64::MAX))
+        .read_to_end(&mut bytes)?;
+    Ok((bytes, len))
+}
+
+/// The file at `path` opened to read, and its length: the one way a
+/// preview opens a file. What it is gets looked at first, so a device is
+/// never opened. Then it's opened without waiting and looked at again
+/// through the handle, so a pipe put in its place in between is refused,
+/// not waited on.
+fn open_file(path: &Path) -> io::Result<(fs::File, u64)> {
     let entry = paths::resolve(path);
     match entry.kind {
         Kind::File => {}
         Kind::Folder => return Err(io::Error::other("a folder, not a file")),
         Kind::Broken if entry.link => return Err(io::Error::other("a broken link")),
         Kind::Broken => return Err(io::Error::new(io::ErrorKind::NotFound, "not found")),
-        Kind::Other => return Err(io::Error::other("not a file: a pipe, a socket or a device")),
+        Kind::Other => return Err(not_a_file()),
     }
-    let mut bytes = Vec::with_capacity(most.min(READ));
-    fs::File::open(path)?
-        .take(u64::try_from(most).unwrap_or(u64::MAX))
-        .read_to_end(&mut bytes)?;
-    Ok((bytes, entry.size))
+    open_checked(path)
+}
+
+/// `path` opened without waiting, and refused unless the handle is a
+/// file's.
+fn open_checked(path: &Path) -> io::Result<(fs::File, u64)> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // A pipe opens at once with no writer, and a terminal swapped in
+        // never becomes this process's.
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    let file = options.open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(not_a_file());
+    }
+    Ok((file, meta.len()))
+}
+
+fn not_a_file() -> io::Error {
+    io::Error::other("not a file: a pipe, a socket or a device")
 }
 
 /// `bytes` as text, or none when they're binary (they hold a 0 byte). A
@@ -153,9 +186,9 @@ pub fn of_file_in(path: &Path, budget: &Budget) -> Document {
     // Archives listed from their headers read where they are: never the
     // whole file, which may be gigabytes, read a frame.
     let listed = |list: fn(&mut fs::File, &Budget) -> Result<Listing, NotArchive>| {
-        fs::File::open(path)
+        open_file(path)
             .ok()
-            .and_then(|mut file| list(&mut file, budget).ok())
+            .and_then(|(mut file, _)| list(&mut file, budget).ok())
             .map(|listing| listing.document())
     };
     if named(&name, ".zip")
@@ -168,10 +201,10 @@ pub fn of_file_in(path: &Path, budget: &Budget) -> Document {
     {
         return listing;
     }
-    let Ok(bytes) = read_head(path) else {
+    let Ok((bytes, len)) = head(path, READ) else {
         return Document::plain("cannot be read");
     };
-    of_bytes(&bytes, &name, entry.size, budget)
+    of_bytes(&bytes, &name, len, budget)
 }
 
 /// A preview of `bytes`, the head of a file called `name` of `len`
@@ -250,11 +283,6 @@ fn named(name: &str, suffix: &str) -> bool {
         .checked_sub(suffix.len())
         .and_then(|from| name.get(from..))
         .is_some_and(|end| end.eq_ignore_ascii_case(suffix))
-}
-
-/// The first [`READ`] bytes of the file at `path`.
-fn read_head(path: &Path) -> io::Result<Vec<u8>> {
-    head(path, READ).map(|(bytes, _)| bytes)
 }
 
 /// `bytes` as people read a size: `812 B`, `3.4 KiB`, `1.2 MiB`.
@@ -375,6 +403,27 @@ mod tests {
         // Opened, it would wait here for a writer for ever.
         let shown = of_file(&fifo);
         assert_eq!(shown.lines.len(), 1);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_pipe_put_in_a_files_place_after_its_look_is_refused_at_once() {
+        let Ok(dir) = tempfile::tempdir() else {
+            return;
+        };
+        let fifo = dir.path().join("pipe");
+        let made = std::process::Command::new("mkfifo").arg(&fifo).status();
+        if !made.is_ok_and(|made| made.success()) {
+            return;
+        }
+        // The open after the look, as it goes when the file was swapped
+        // for a pipe in between: on a thread, so a wait fails the test.
+        let (send, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = send.send(open_checked(&fifo).map(|(_, len)| len).ok());
+        });
+        let opened = heard.recv_timeout(std::time::Duration::from_secs(5));
+        assert_eq!(opened, Ok(None), "a pipe is refused, not waited on");
     }
 
     #[test]

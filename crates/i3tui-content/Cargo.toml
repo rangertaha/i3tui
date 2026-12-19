@@ -25,6 +25,11 @@ pulldown-cmark = { version = "0.13.6", default-features = false, optional = true
 # Text coloured by its language.
 syntect = { version = "5.3.0", default-features = false, features = ["parsing", "default-syntaxes", "default-themes", "regex-fancy", "dump-load"], optional = true }
 
+[target.'cfg(unix)'.dependencies]
+# A file opened without waiting, so a named pipe swapped in for it can't
+# hold the reader up.
+libc = "0.2"
+
 [features]
 default = ["markdown"]
 markdown = ["dep:pulldown-cmark"]
