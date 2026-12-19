@@ -146,7 +146,7 @@ With the `RuntimeUi` module, quitting while work is in flight asks first. See [Q
 A unit's program starts as a path and its arguments. Nothing reads them as a shell would, so `;`, `|`, `$(…)`, quotes and globs reach the program as you wrote them, and a value in your config can't run something else. A `run` with spaces in it is an issue, not a command line: put the arguments in `args`.
 
 - Its standard input is closed. Its output is read a line at a time, and a line longer than 16 KiB is dropped and the log says so. A source's program is the one difference: its input is where events go, and its lines can be 1 MiB ([Connector](connector.md)).
-- On unix it leads a process group of its own, so stopping it stops what it started too.
+- On unix it leads a process group of its own, so stopping it stops what it started too. When it ends, what it left running in its group is asked to end and killed after 1.5 seconds, so a program that forks and exits leaves nothing behind. Something meant to outlive it has to leave the group, with `setsid` say.
 - Only two places in i3tui start programs: the runtime's and the [Terminal](../components/terminal.md)'s. A test reads every crate's sources and fails when a program starts anywhere else, or when anything hands `-c` to a shell.
 
 When you really want a shell, say so in the config, where you can see it: `run = "sh"`, `args = ["-c", "…"]`.
