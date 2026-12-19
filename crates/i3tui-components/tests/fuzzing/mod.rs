@@ -19,7 +19,8 @@ use proptest::prelude::*;
 pub(crate) fn text() -> impl Strategy<Value = String> {
     prop_oneof![
         Just(String::new()),
-        "[a-z ]{1,12}",
+        // Typed text that says `inf` or `nan` isn't a number gone wrong.
+        "[a-z ]{1,12}".prop_filter("reads as a broken number", |s| bad_number(s).is_none()),
         Just("漢字かな交じり文".to_owned()),
         Just("👍🏽👨‍👩‍👧 ok".to_owned()),
         Just("e\u{301}a\u{308}\u{200b}".to_owned()),
