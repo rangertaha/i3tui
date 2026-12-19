@@ -21,6 +21,9 @@
 //!   own decimals, which write `-0` and `NaN`.
 //! - A component that moves Tab among stops of its own does it through
 //!   `base::TabTo`, which lets Tab out past the ends, so it's no trap.
+//! - A terminal's cursor is in cells, and goes to and from the bytes of
+//!   its line only through `col_of` and `bytes_at`, as a wide letter
+//!   takes two cells.
 
 use std::path::{Path, PathBuf};
 
@@ -222,6 +225,30 @@ fn tab_among_own_stops_lets_tab_out() {
         .collect();
     none(
         "Tab goes round stops of its own by hand, use base::TabTo",
+        &hits,
+    );
+}
+
+#[test]
+fn a_terminal_turns_cells_to_bytes_in_one_place() {
+    let hits: Vec<String> = code()
+        .into_iter()
+        .filter(|(name, _)| name == "terminal.rs")
+        .flat_map(|(name, text)| {
+            text.lines()
+                .enumerate()
+                .filter(|(_, line)| {
+                    let code = line.split("//").next().unwrap_or("");
+                    code.contains("graphemes(true).skip(")
+                        || code.contains("graphemes(true).take(")
+                        || code.contains("graphemes(true).count()")
+                })
+                .map(|(n, line)| format!("{name}:{}: {}", n + 1, line.trim()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    none(
+        "a cell column taken as a count of letters, use col_of or bytes_at",
         &hits,
     );
 }

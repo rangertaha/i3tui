@@ -317,13 +317,63 @@ mod imp {
             .collect()
     }
 
-    /// The column of byte `at` in `text`.
+    // The cursor is in cells and text is in bytes. A wide letter takes
+    // two cells, so these two are the only way between them.
+
+    /// The column of byte `at` in `text`: of the letter starting there or
+    /// after, else just past the end.
     fn col_of(text: &str, at: usize) -> u16 {
         columns(text)
             .into_iter()
-            .take_while(|(b, _)| *b < at)
-            .last()
-            .map_or(0, |(b, c)| if b == at { c } else { c + 1 })
+            .find(|(b, _)| *b >= at)
+            .map_or_else(|| width(text), |(_, c)| c)
+    }
+
+    /// The bytes of the letter under column `col` in `text`, or an empty
+    /// range at the end past it.
+    fn bytes_at(text: &str, col: u16) -> std::ops::Range<usize> {
+        let cols = columns(text);
+        let i = cols.iter().rposition(|(_, c)| *c <= col);
+        match i {
+            Some(i) => {
+                let start = cols[i].0;
+                let end = cols.get(i + 1).map_or(text.len(), |(b, _)| *b);
+                if col < cols[i].1 + width(&text[start..end]).max(1) {
+                    start..end
+                } else {
+                    end..end
+                }
+            }
+            None => text.len()..text.len(),
+        }
+    }
+
+    /// Where `q` is in `text` with case ignored, as bytes of `text`. A
+    /// letter can lower to more bytes than it is, `İ` to `i̇`, so the
+    /// places are mapped back.
+    fn found_in(text: &str, q: &str) -> Vec<usize> {
+        let mut lower = String::new();
+        let mut from: Vec<usize> = Vec::new();
+        for (at, ch) in text.char_indices() {
+            for low in ch.to_lowercase() {
+                let before = lower.len();
+                lower.push(low);
+                from.extend(std::iter::repeat_n(at, lower.len() - before));
+            }
+        }
+        let q = q.to_lowercase();
+        let mut hits = Vec::new();
+        let mut start = 0;
+        while let Some(i) = lower[start..].find(&q) {
+            if let Some(at) = from.get(start + i) {
+                hits.push(*at);
+            }
+            start += i + q.len().max(1);
+            if start > lower.len() {
+                break;
+            }
+        }
+        hits
     }
 
     impl Component for Terminal {
@@ -710,8 +760,15 @@ mod imp {
                 let ctrl = key.mods == Mods::CTRL;
                 let half = (rows_n / 2).max(1);
                 let text = line_text(&mut parser, look.at.0);
-                let width_here =
-                    u16::try_from(text.trim_end().graphemes(true).count()).unwrap_or(0);
+                // The column of the last letter on the line.
+                let last_col = {
+                    let kept = text.trim_end();
+                    let start = kept
+                        .grapheme_indices(true)
+                        .next_back()
+                        .map_or(0, |(at, _)| at);
+                    col_of(kept, start)
+                };
                 let (line, col) = look.at;
                 match key.code {
                     KeyCode::Char('u') if ctrl => look.at.0 = line.saturating_sub(half),
@@ -726,7 +783,7 @@ mod imp {
                     KeyCode::Char('j') | KeyCode::Down => look.at.0 = (line + 1).min(total - 1),
                     KeyCode::Char('k') | KeyCode::Up => look.at.0 = line.saturating_sub(1),
                     KeyCode::Char('0') | KeyCode::Home => look.at.1 = 0,
-                    KeyCode::Char('$') | KeyCode::End => look.at.1 = width_here.saturating_sub(1),
+                    KeyCode::Char('$') | KeyCode::End => look.at.1 = last_col,
                     KeyCode::Char('w') => {
                         let cols_of = columns(&text);
                         let next = text
@@ -738,7 +795,7 @@ mod imp {
                         look.at.1 = next.unwrap_or(col);
                     }
                     KeyCode::Char('b') => {
-                        let head: String = text.graphemes(true).take(usize::from(col)).collect();
+                        let head = &text[..bytes_at(&text, col).start];
                         let start = head.trim_end().rfind(' ').map_or(0, |i| i + 1);
                         look.at.1 = col_of(&text, start);
                     }
@@ -773,21 +830,15 @@ mod imp {
                             let from = if whole || l != a.0 {
                                 0
                             } else {
-                                usize::from(a.1)
+                                bytes_at(&t, a.1).start
                             };
                             let to = if whole || l != b.0 {
-                                usize::MAX
+                                t.len()
                             } else {
-                                usize::from(b.1) + 1
+                                bytes_at(&t, b.1).end
                             };
-                            lines.push(
-                                t.graphemes(true)
-                                    .skip(from)
-                                    .take(to.saturating_sub(from))
-                                    .collect::<String>()
-                                    .trim_end()
-                                    .to_owned(),
-                            );
+                            let kept = t.get(from..to.max(from)).unwrap_or_default();
+                            lines.push(kept.trim_end().to_owned());
                         }
                         emit.emit(TerminalCopied {
                             text: lines.join("\n"),
@@ -881,7 +932,6 @@ mod imp {
     ) -> Found {
         let (rows, cols) = parser.screen().size();
         let back = parser.screen().scrollback_len();
-        let q = q.to_lowercase();
         let mut hits: Vec<(usize, u16)> = Vec::new();
         let mut next = 0;
         let mut offset = back;
@@ -894,11 +944,8 @@ mod imp {
                     continue;
                 }
                 next = line + 1;
-                let lower = text.to_lowercase();
-                let mut from = 0;
-                while let Some(i) = lower[from..].find(&q) {
-                    hits.push((line, col_of(&text, from + i)));
-                    from += i + q.len().max(1);
+                for at in found_in(&text, q) {
+                    hits.push((line, col_of(&text, at)));
                 }
             }
             if offset == 0 {

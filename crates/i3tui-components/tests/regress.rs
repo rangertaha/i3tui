@@ -1599,3 +1599,49 @@ fn a_card_moved_down_is_drawn_there() {
     let (a, b) = (screen.find("apple"), screen.find("berry"));
     assert!(a.is_some() && b.is_some() && b < a, "{screen}");
 }
+
+/// What a terminal holding `bytes` copies after `keys` in command mode.
+fn terminal_copies(bytes: &[u8], keys: &str) -> String {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use i3tui_components::Terminal;
+    use i3tui_components::terminal::TerminalCopied;
+    use i3tui_kernel::{Handled, KeyCode, Mods};
+
+    let copied: Rc<RefCell<String>> = Rc::default();
+    let into = Rc::clone(&copied);
+    let root = Element::from(Terminal::output(bytes.to_vec())).on::<TerminalCopied>(move |c| {
+        into.borrow_mut().clone_from(&c.text);
+        Handled::Yes
+    });
+    let mut t = app(root, 40, 8);
+    t.click(5, 3);
+    t.press_with(KeyCode::Esc, Mods::ALT);
+    for c in keys.chars() {
+        match c {
+            '\n' => t.press(KeyCode::Enter),
+            c => t.press(KeyCode::Char(c)),
+        }
+    }
+    copied.borrow().clone()
+}
+
+/// The terminal's cursor is in cells, so a selection over wide letters
+/// copies the letters under it, and `$` goes to the last of them.
+#[test]
+fn a_terminal_copies_wide_letters_by_cell() {
+    let line = "漢字かな交じり文\r\n".as_bytes();
+    assert_eq!(terminal_copies(line, "g0vlllly"), "漢字か");
+    assert_eq!(terminal_copies(line, "g$vy"), "文");
+}
+
+/// A match found after wide letters puts the cursor on it.
+#[test]
+fn a_terminal_search_lands_on_the_match_after_wide_letters() {
+    let line = "漢字needle\r\n".as_bytes();
+    assert_eq!(terminal_copies(line, "g/needle\nv$y"), "needle");
+    // `İ` is longer lowered, which mustn't move the match.
+    let line = "İİ needle\r\n".as_bytes();
+    assert_eq!(terminal_copies(line, "g/needle\nv$y"), "needle");
+}
