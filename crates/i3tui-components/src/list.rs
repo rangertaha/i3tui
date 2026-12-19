@@ -520,8 +520,8 @@ mod imp {
     use std::time::Duration;
 
     use i3tui_kernel::{
-        Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind,
-        Size, Stack, State, Stream, leaf,
+        Callback, Component, Cx, Element, Focus, Handled, KeyCode, KeyEvent, Mods, MouseEvent,
+        MouseKind, Size, Stack, State, Stream, leaf,
     };
     use i3tui_rows::{Model, Row, Tone, number_of, shown};
     use i3tui_theme::{Role, Variant};
@@ -533,14 +533,9 @@ mod imp {
     use crate::base::{Outline, Skin, bold, fire, width};
     use crate::card::{Border, Framed};
     use crate::rows::{
-        Levels, ListEvent, Order, Sinks, View, Window, emit, render_levels, use_feed,
+        FLASH, Levels, ListEvent, Order, SLIDE, Sinks, View, Window, alert_tone, emit, field_text,
+        flash, render_levels, sign_tone, slide_in, use_feed,
     };
-
-    /// How long a row flashes when a trend field moves, or when it's new.
-    const FLASH: Duration = Duration::from_millis(800);
-
-    /// How long a new row takes to slide in.
-    const SLIDE: Duration = Duration::from_millis(150);
 
     /// Rows the wheel moves a step.
     const WHEEL: usize = 3;
@@ -676,6 +671,8 @@ mod imp {
         on_select: Option<Callback<String>>,
         on_choose: Option<Callback<Vec<String>>>,
         multi: bool,
+        /// The List's focus, asked for on a click on its levels.
+        focus: Focus,
     }
 
     impl Ctl {
@@ -960,6 +957,9 @@ mod imp {
             if mouse.kind != MouseKind::Down {
                 return Handled::No;
             }
+            // The levels aren't a Tab stop of their own, so a click on them
+            // focuses the List's rows.
+            self.focus.request();
             let (Some(x), Some(y)) = (
                 mouse.x.checked_sub(mouse.area.x),
                 mouse.y.checked_sub(mouse.area.y),
@@ -1036,22 +1036,13 @@ mod imp {
             .iter()
             .filter(|c| c.trend)
             .find_map(|c| model.tick_of(&row.key, &c.key));
-        let alert = alerts.get(row.key.as_str()).map(|level| match *level {
-            "error" => Tone::Alert,
-            "warn" => Tone::Warn,
-            _ => Tone::Info,
-        });
+        let alert = alerts.get(row.key.as_str()).map(|level| alert_tone(level));
         let sign = || {
-            model.columns().iter().filter(|c| c.sign).find_map(|c| {
-                let n = number_of(row.cells.get(&c.key)?)?;
-                if n > 0.0 {
-                    Some(Tone::Up)
-                } else if n < 0.0 {
-                    Some(Tone::Down)
-                } else {
-                    None
-                }
-            })
+            model
+                .columns()
+                .iter()
+                .filter(|c| c.sign)
+                .find_map(|c| sign_tone(row.cells.get(&c.key)?))
         };
         let tone = row
             .highlight
@@ -1060,16 +1051,6 @@ mod imp {
             .or_else(sign)
             .or_else(|| field.and_then(|f| model.column(f)?.tone));
         (tone, trend)
-    }
-
-    /// A field's value as one row shows it: an object or a list as its
-    /// count.
-    fn row_text(value: Option<&serde_json::Value>) -> String {
-        match value {
-            Some(serde_json::Value::Object(o)) => format!("{{{}}}", o.len()),
-            Some(serde_json::Value::Array(a)) => format!("[{}]", a.len()),
-            other => shown(other),
-        }
     }
 
     /// Whether any of `row`'s fields reads `query`, in lower case.
@@ -1099,7 +1080,8 @@ mod imp {
             let bump = cx.use_state(|| 0u64);
             let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
             let area = cx.use_area();
-            let focused = cx.use_focus().has();
+            let focus = cx.use_focus();
+            let focused = focus.has();
             let now = cx.now();
 
             {
@@ -1230,7 +1212,7 @@ mod imp {
                 .filter(|key| st.levels.row().is_some_and(|row| row != *key))
                 .map(ToOwned::to_owned);
             if let Some(key) = other {
-                st.levels.open(model, &key, field.as_deref());
+                st.levels.follow(model, &key, field.as_deref());
             }
             let inside = Rect::new(
                 area.x + edge,
@@ -1239,7 +1221,7 @@ mod imp {
                 area.height.saturating_sub(edge * 2),
             );
             let stage = st.levels.stage(&skin, inside, model, p.numbers, red_up);
-            let collapsed = st.levels.base();
+            let collapsed = st.levels.collapsed();
 
             // The rows in view.
             let alerts: HashMap<&str, &str> = model
@@ -1293,32 +1275,17 @@ mod imp {
                 }
                 let came = st.news.get(&row.key).copied();
                 let age = came.map(|at| now.saturating_sub(at));
-                if !skin.look.plain {
-                    if let Some(&(up, _)) = st.flashes.get(&row.key) {
-                        let (fg, bg) = skin.theme().flash(up, red_up);
-                        let flash = Style::from(fg).patch(Style::from(bg));
-                        style = flash;
-                        ground = Some(flash);
-                    } else if age.is_some_and(|a| a < FLASH) {
-                        let colour = tone.map_or_else(
-                            || skin.role(Role::New),
-                            |t| skin.theme().tone(t, red_up).text.colour(),
-                        );
-                        let flash = Style::new()
-                            .bg(skin.theme().dimmed(colour))
-                            .fg(skin.role(Role::Text));
-                        style = flash;
-                        ground = Some(flash);
-                    }
+                let flashed = match st.flashes.get(&row.key) {
+                    Some(&(up, _)) => flash(&skin, Some(up), tone, red_up),
+                    None if age.is_some_and(|a| a < FLASH) => flash(&skin, None, tone, red_up),
+                    None => None,
+                };
+                if let Some(flashed) = flashed {
+                    style = flashed;
+                    ground = Some(flashed);
                 }
                 let slide = match age {
-                    Some(a) if !still && a < SLIDE => {
-                        let left = 1.0 - a.as_secs_f64() / SLIDE.as_secs_f64();
-                        // Whole cells, inside the row.
-                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                        let cells = (left * left * f64::from(row_w)).round() as u16;
-                        cells.min(row_w)
-                    }
+                    Some(a) if !still => slide_in(a, row_w),
                     _ => 0,
                 };
                 let number = match p.numbers {
@@ -1352,7 +1319,7 @@ mod imp {
                 lines.push(Some(Line {
                     number,
                     checked: p.multi.then(|| st.checked.contains(&row.key)),
-                    text: row_text(field.as_deref().and_then(|f| row.cells.get(f))),
+                    text: field_text(field.as_deref().and_then(|f| row.cells.get(f)), ""),
                     style,
                     ground,
                     badge,
@@ -1423,7 +1390,7 @@ mod imp {
             if st.widest.0 != model.generation || st.widest.1 != field_key {
                 let widest = (0..model.len())
                     .filter_map(|i| model.sorted_row(i))
-                    .map(|row| width(&row_text(row.cells.get(&field_key))))
+                    .map(|row| width(&field_text(row.cells.get(&field_key), "")))
                     .max()
                     .unwrap_or(0);
                 st.widest = (model.generation, field_key, widest);
@@ -1489,6 +1456,7 @@ mod imp {
                 on_select: p.on_select.clone(),
                 on_choose: p.on_choose.clone(),
                 multi: p.multi,
+                focus,
             };
             let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl.clone());
             let (stage_clicks, stage_wheel) = (ctl.clone(), ctl);

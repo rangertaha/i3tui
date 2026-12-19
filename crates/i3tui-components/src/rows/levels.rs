@@ -19,12 +19,9 @@ use serde_json::{Map, Value};
 use crate::base::{Shrink, Skin, bold, put, put_fit, use_frame, width};
 use crate::layer::{Anchor, Floating, INSET, Panel, Place, Want, Z, use_layer};
 use crate::list::Numbers;
-
-/// How long a level takes to slide in or out.
-const SLIDE: Duration = Duration::from_millis(150);
-
-/// How long a changed value flashes.
-const FLASH: Duration = Duration::from_millis(800);
+use crate::rows::marks::{
+    FLASH, SLIDE, alert_tone, field_text, flash, sign_tone, slide_in, slide_out,
+};
 
 /// Narrower than this (`Sm`), the open level covers all but the strips.
 const SMALL: u16 = 60;
@@ -132,15 +129,24 @@ pub(crate) struct Levels {
     /// Entries that changed, by their path from the row, with which way
     /// a number moved and when.
     flashes: HashMap<Vec<String>, (Option<bool>, Duration)>,
-    /// When the open level opened, for its slide.
-    opened: Duration,
+    /// When the open level opened, for its slide. None until the next
+    /// frame stamps it, so a slide starts on the frame's clock.
+    opened: Option<Duration>,
     /// The open level as last drawn.
     shown: Option<Pane>,
-    /// A level that closed and when, while it slides out.
-    leaving: Option<(Pane, Duration)>,
+    /// The level that was open, drawn under the one sliding in.
+    under: Option<Pane>,
+    /// The cells the List's own rows kept before a level opened, held
+    /// while it slides in.
+    before: Option<u16>,
+    /// A level that closed, and when once a frame stamps it, while it
+    /// slides out.
+    leaving: Option<(Pane, Option<Duration>)>,
     placed: Vec<Drawn>,
     /// The cells the List's own rows kept last frame.
     base: Option<u16>,
+    /// The cells the List draws its own rows in this frame.
+    collapsed: Option<u16>,
     /// Entry lines the open level showed last frame, for page moves.
     lines: usize,
     /// The last frame's time, for what handlers do between frames.
@@ -160,9 +166,39 @@ impl Levels {
         self.is_open().then_some(self.row.as_str())
     }
 
-    /// The cells the List's own rows keep while levels are open.
+    /// The cells the List's own rows keep while levels are open, for
+    /// clicks.
     pub(crate) fn base(&self) -> Option<u16> {
         self.base
+    }
+
+    /// The cells the List draws its own rows in. While a level slides in
+    /// they stay as they were, so it slides over them.
+    pub(crate) fn collapsed(&self) -> Option<u16> {
+        self.collapsed
+    }
+
+    /// A level opened: it slides in from the next frame, over what was
+    /// drawn before.
+    fn opening(&mut self) {
+        self.opened = None;
+        self.leaving = None;
+        self.under.clone_from(&self.shown);
+        self.before = self.base;
+    }
+
+    /// Shows row `key` in place of the open one, when the List's cursor
+    /// moved there. Nothing slides, and flashes keep going.
+    pub(crate) fn follow(&mut self, model: &Model, key: &str, field: Option<&str>) {
+        let opened = self.opened;
+        let flashes = std::mem::take(&mut self.flashes);
+        let (under, before) = (self.under.take(), self.before);
+        if self.open(model, key, field) {
+            self.opened = opened;
+            self.flashes = flashes;
+            self.under = under;
+            self.before = before;
+        }
     }
 
     /// Opens row `key`'s fields not shown as level 1, closing the rest.
@@ -182,8 +218,7 @@ impl Levels {
         key.clone_into(&mut self.row);
         self.labels = labels;
         self.flashes.clear();
-        self.opened = self.now;
-        self.leaving = None;
+        self.opening();
         true
     }
 
@@ -191,14 +226,14 @@ impl Levels {
     pub(crate) fn close(&mut self) {
         if self.is_open() {
             self.stack.clear();
-            self.leaving = self.shown.take().map(|pane| (pane, self.now));
+            self.leaving = self.shown.take().map(|pane| (pane, None));
         }
     }
 
     /// Closes the open level, sliding it out.
     fn back(&mut self) {
         self.stack.pop();
-        self.leaving = self.shown.take().map(|pane| (pane, self.now));
+        self.leaving = self.shown.take().map(|pane| (pane, None));
     }
 
     /// Opens the entry under the open level's cursor as the next level,
@@ -231,8 +266,7 @@ impl Levels {
             value,
             cursor: 0,
         });
-        self.opened = self.now;
-        self.leaving = None;
+        self.opening();
         true
     }
 
@@ -363,8 +397,36 @@ impl Levels {
         }
     }
 
+    /// Starts what opened or closed since the last frame sliding on this
+    /// frame's clock, and drops slides that are done. Says whether the
+    /// open level is sliding in.
+    fn stamp(&mut self, still: bool) -> bool {
+        let now = self.now;
+        if self.is_open() && self.opened.is_none() {
+            self.opened = Some(now);
+        }
+        if let Some((_, at @ None)) = &mut self.leaving {
+            *at = Some(now);
+        }
+        let age = |at: Option<Duration>| now.saturating_sub(at.unwrap_or(now));
+        if still
+            || self
+                .leaving
+                .as_ref()
+                .is_some_and(|(_, at)| age(*at) >= SLIDE)
+        {
+            self.leaving = None;
+        }
+        let entering = self.is_open() && !still && age(self.opened) < SLIDE;
+        if !entering {
+            self.under = None;
+        }
+        entering
+    }
+
     /// What to draw this frame over an inside `size` across and down.
-    /// [`Levels::base`] then says where the List's own rows end.
+    /// [`Levels::base`] and [`Levels::collapsed`] then say where the
+    /// List's own rows end.
     pub(crate) fn stage(
         &mut self,
         skin: &Skin,
@@ -375,23 +437,18 @@ impl Levels {
     ) -> Stage {
         let now = self.now;
         let still = skin.look.still;
-        if still
-            || self
-                .leaving
-                .as_ref()
-                .is_some_and(|(_, at)| now.saturating_sub(*at) >= SLIDE)
-        {
-            self.leaving = None;
-        }
+        let entering = self.stamp(still);
+        let age = |at: Option<Duration>| now.saturating_sub(at.unwrap_or(now));
         self.placed.clear();
         self.base = None;
+        self.collapsed = None;
         let tiny = size.width < LEAST.0 || size.height < LEAST.1;
         let leaving = self.leaving.as_ref().filter(|_| !tiny).map(|(pane, at)| {
-            let gone = progress(now.saturating_sub(*at));
             let mut pane = pane.clone();
-            pane.shift = slide(size.width.saturating_sub(pane.rect.x), gone * gone);
+            pane.shift = slide_out(age(*at), size.width.saturating_sub(pane.rect.x));
             pane
         });
+        let mut sliding = leaving.is_some();
         if self.stack.is_empty() || tiny {
             self.shown = None;
             return Stage {
@@ -399,7 +456,7 @@ impl Levels {
                 open: None,
                 leaving,
                 dim: 0,
-                sliding: leaving_slides(self.leaving.as_ref(), now),
+                sliding,
                 flashing: !self.flashes.is_empty(),
             };
         }
@@ -409,6 +466,7 @@ impl Levels {
         let need = self.need(top, &look, model);
         let rects = layout(size.width, n, need, 0);
         self.base = rects.first().map(|r| r.1);
+        self.collapsed = if entering { self.before } else { self.base };
         let folds = rects.iter().filter(|r| **r == (0, 1)).count();
         let mut behind = Vec::new();
         for (level, &(x, w)) in rects.iter().enumerate().skip(1).map(|(i, r)| (i - 1, r)) {
@@ -427,8 +485,8 @@ impl Levels {
                 Kind::Narrow
             };
             let rect = Rect::new(x, 0, w, size.height);
-            let pane = self.pane(level, rect, kind, &look, model);
-            self.placed.push(Drawn {
+            let mut pane = self.pane(level, rect, kind, &look, model);
+            let mut drawn = Drawn {
                 level,
                 x,
                 width: w,
@@ -436,30 +494,37 @@ impl Levels {
                 first: pane.first,
                 count: pane.rows.len(),
                 fold,
-            });
+            };
             if kind == Kind::Open {
                 self.lines = pane.lines;
-                self.shown = Some(pane);
-            } else {
-                behind.push(pane);
+                self.shown = Some(pane.clone());
+                if entering {
+                    pane.shift = slide_in(age(self.opened), w);
+                    sliding = true;
+                }
+                // Clicks land where it's drawn, sliding or not.
+                drawn.x = x.saturating_add(pane.shift);
+                drawn.width = w.saturating_sub(pane.shift);
+                self.placed.push(drawn);
+                // The level that was open stays under it until it's in.
+                let under = self.under.clone().into_iter();
+                return Stage {
+                    behind: behind.into_iter().chain(under).collect(),
+                    dim: if entering { size.width } else { x },
+                    open: Some(pane),
+                    leaving,
+                    sliding,
+                    flashing: !self.flashes.is_empty(),
+                };
             }
+            self.placed.push(drawn);
+            behind.push(pane);
         }
-        let mut open = self.shown.clone();
-        let mut sliding = leaving_slides(self.leaving.as_ref(), now);
-        if let Some(pane) = open.as_mut() {
-            let age = now.saturating_sub(self.opened);
-            if !still && age < SLIDE {
-                let left = 1.0 - progress(age);
-                pane.shift = slide(size.width.saturating_sub(pane.rect.x), left * left);
-                sliding = true;
-            }
-        }
-        let dim = open.as_ref().map_or(0, |p| p.rect.x);
         Stage {
             behind,
-            open,
+            open: None,
             leaving,
-            dim,
+            dim: 0,
             sliding,
             flashing: !self.flashes.is_empty(),
         }
@@ -478,7 +543,7 @@ impl Levels {
             .unwrap_or(0);
         let values = list
             .iter()
-            .map(|(_, v)| width(&value_text(v)))
+            .map(|(_, v)| width(&field_text(Some(v), "—")))
             .max()
             .unwrap_or(0);
         let row = digits + names + 2 + values + 2;
@@ -538,7 +603,7 @@ impl Levels {
             let mut path = lvl.path.clone();
             path.push(key.clone());
             if let Some(&(dir, _)) = self.flashes.get(&path)
-                && let Some(flash) = look.flash(dir, tone)
+                && let Some(flash) = flash(look.skin, dir, tone, look.red_up)
             {
                 style = flash;
                 name_style = flash;
@@ -568,7 +633,7 @@ impl Levels {
                 number,
                 name: self.name(level, key, model),
                 value: if open {
-                    value_text(value)
+                    field_text(Some(value), "—")
                 } else {
                     String::new()
                 },
@@ -605,23 +670,6 @@ impl Levels {
     }
 }
 
-/// The share of a slide done after `age`, from 0 to 1.
-fn progress(age: Duration) -> f64 {
-    (age.as_secs_f64() / SLIDE.as_secs_f64()).clamp(0.0, 1.0)
-}
-
-/// `part` of `cells`, in whole cells.
-fn slide(cells: u16, part: f64) -> u16 {
-    // Whole cells, at most `cells`.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let shift = (part * f64::from(cells)).round() as u16;
-    shift.min(cells)
-}
-
-fn leaving_slides(leaving: Option<&(Pane, Duration)>, now: Duration) -> bool {
-    leaving.is_some_and(|(_, at)| now.saturating_sub(*at) < SLIDE)
-}
-
 /// The row's fields that aren't shown, schema fields first in schema
 /// order, then the rest by name, and the schema's labels by key.
 fn hidden(
@@ -629,7 +677,8 @@ fn hidden(
     row: &Row,
     field: Option<&str>,
 ) -> (Map<String, Value>, HashMap<String, String>) {
-    let skip = |key: &str| key == "key" || Some(key) == field;
+    // A static item's `variant` is its styling, not a field to show.
+    let skip = |key: &str| key == "key" || key == "variant" || Some(key) == field;
     let mut map = Map::new();
     let mut labels = HashMap::new();
     for column in model.columns() {
@@ -694,17 +743,6 @@ fn opens(value: &Value) -> bool {
     }
 }
 
-/// A value as a level shows it: an object or array as its count, and
-/// nothing as `—`.
-fn value_text(value: &Value) -> String {
-    match value {
-        Value::Null => "—".to_owned(),
-        Value::Object(o) => format!("{{{}}}", o.len()),
-        Value::Array(a) => format!("[{}]", a.len()),
-        other => shown(Some(other)),
-    }
-}
-
 /// Marks each of `new`'s entries that differs from `old`'s, a number
 /// with the way it moved.
 fn flash_changes(
@@ -734,19 +772,7 @@ fn field_tone(model: &Model, row: &str, key: &str, value: &Value) -> (Option<Ton
         return (None, None);
     };
     let trend = column.trend.then(|| model.tick_of(row, key)).flatten();
-    let sign = column
-        .sign
-        .then(|| number_of(value))
-        .flatten()
-        .and_then(|n| {
-            if n > 0.0 {
-                Some(Tone::Up)
-            } else if n < 0.0 {
-                Some(Tone::Down)
-            } else {
-                None
-            }
-        });
+    let sign = column.sign.then(|| sign_tone(value)).flatten();
     let tone = trend
         .map(|up| if up { Tone::Up } else { Tone::Down })
         .or(sign)
@@ -776,12 +802,7 @@ impl<'a> Look<'a> {
             .rev()
             .find(|a| a.row.as_deref() == Some(row))
             .map(|a| {
-                let tone = match a.level.as_str() {
-                    "error" => Tone::Alert,
-                    "warn" => Tone::Warn,
-                    _ => Tone::Info,
-                };
-                let (text, ground) = skin.tone(tone, red_up);
+                let (text, ground) = skin.tone(alert_tone(&a.level), red_up);
                 (a.text.clone(), ground.map_or(text, |g| g.patch(text)))
             });
         Self {
@@ -809,28 +830,6 @@ impl<'a> Look<'a> {
         } else {
             width(&len.max(1).to_string()) + 1
         }
-    }
-
-    /// A changed value's flash: up or down for a number that moved, else
-    /// its tone's colour, dimmed.
-    fn flash(&self, dir: Option<bool>, tone: Option<Tone>) -> Option<Style> {
-        if self.skin.look.plain {
-            return None;
-        }
-        let theme = self.skin.theme();
-        if let Some(up) = dir {
-            let (fg, bg) = theme.flash(up, self.red_up);
-            return Some(Style::from(fg).patch(Style::from(bg)));
-        }
-        let colour = tone.map_or_else(
-            || self.skin.role(Role::New),
-            |t| theme.tone(t, self.red_up).text.colour(),
-        );
-        Some(
-            Style::new()
-                .bg(theme.dimmed(colour))
-                .fg(self.skin.role(Role::Text)),
-        )
     }
 }
 
