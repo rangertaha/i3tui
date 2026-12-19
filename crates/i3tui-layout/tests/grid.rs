@@ -38,3 +38,62 @@ fn an_auto_column_wider_than_its_row_is_cut_to_it() {
     let shown = screen(row, 20, 3);
     assert_eq!(shown, "           aaaaaaaa…\nb\n", "{shown}");
 }
+
+fn probe(_cx: &mut i3tui_kernel::Cx, text: &&'static str) -> i3tui_kernel::Element {
+    Text::new(*text).into()
+}
+
+#[test]
+fn a_row_at_no_width_or_one_cell_lays_out_inside_itself() {
+    use i3tui_kernel::component;
+    use i3tui_layout::{Align, Justify};
+    let row = |justify: Justify, align: Align, gutter: u16, fill: bool| {
+        let row = Row::new()
+            .gutter(gutter, gutter)
+            .justify(justify)
+            .align(align)
+            .child(
+                Col::new(5)
+                    .offset(3)
+                    .child(component(probe, "aaaa").key("a")),
+            )
+            .child(
+                Col::auto()
+                    .offset(11)
+                    .child(component(probe, "字字").key("b")),
+            )
+            .child(Col::fill().child(component(probe, "ccc").key("c")))
+            .child(Col::new(12).child(component(probe, "d").key("d")));
+        if fill { row.fill() } else { row }
+    };
+    for justify in [
+        Justify::Start,
+        Justify::End,
+        Justify::Center,
+        Justify::Between,
+        Justify::Around,
+        Justify::Evenly,
+    ] {
+        for align in [Align::Stretch, Align::Start, Align::Center, Align::End] {
+            for gutter in [0, 1, 3, u16::MAX] {
+                for fill in [false, true] {
+                    for (width, height) in [(0, 0), (0, 3), (1, 0), (1, 1), (1, 5), (2, 2), (3, 1)]
+                    {
+                        let mut app = TestApp::new(row(justify, align, gutter, fill).into())
+                            .size(width, height);
+                        app.frame();
+                        for (i, key) in ["a", "b", "c", "d"].into_iter().enumerate() {
+                            let rect = app.rect(&format!("root/Stack/Stack[{i}]/probe#{key}"));
+                            let inside = rect.area() == 0
+                                || (rect.right() <= width && rect.bottom() <= height);
+                            assert!(
+                                inside,
+                                "{key} at {rect:?} in {width}x{height}, {justify:?} {align:?} {gutter} {fill}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
