@@ -916,6 +916,18 @@ fn lay(
         }
     }
     *scroll = start;
+    // At the last column the ones left of it may not fill the room. The
+    // one before them shows cut in what's left, so no room sits empty.
+    let tail: u32 = rest[start..]
+        .iter()
+        .map(|&i| u32::from(cols[i].0) + 1)
+        .sum();
+    let spare = (u32::from(avail) + 1).saturating_sub(tail);
+    if start > 0 && spare >= 2 {
+        let w = u16::try_from(spare - 1).unwrap_or(0);
+        out.push((rest[start - 1], x, w));
+        x = x.saturating_add(w + 1);
+    }
     for &i in &rest[start..] {
         if x >= room {
             break;
