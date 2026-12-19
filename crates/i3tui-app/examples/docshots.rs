@@ -1144,3 +1144,35 @@ fn main() {
     }
     trading::write(&root, &wanted);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{bare_svg, coding, components, draw, shots, svg};
+
+    /// Every picture drawn, as the bytes it's saved as.
+    fn drawn() -> Vec<(String, String)> {
+        let shots = shots().into_iter().map(|shot| {
+            let bytes = svg(&draw(&shot), &shot.title, shot.alone);
+            (shot.name, bytes)
+        });
+        let pictures = components::pictures()
+            .into_iter()
+            .chain(coding::pictures())
+            .map(|picture| {
+                let bytes = bare_svg(&picture.buffer, picture.title, true);
+                (picture.name.to_owned(), bytes)
+            });
+        shots.chain(pictures).collect()
+    }
+
+    /// A picture waits on its work, never on the clock, so it's the same
+    /// bytes every run, however loaded the machine is.
+    #[test]
+    fn every_picture_comes_out_the_same_twice() {
+        let (one, two) = (drawn(), drawn());
+        assert_eq!(one.len(), two.len());
+        for ((name, a), (_, b)) in one.iter().zip(&two) {
+            assert!(a == b, "{name} came out different the second time");
+        }
+    }
+}

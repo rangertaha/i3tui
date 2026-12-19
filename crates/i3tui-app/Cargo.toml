@@ -62,5 +62,10 @@ tempfile.workspace = true
 # The loop's rules, run against random input and a made-up clock.
 proptest.workspace = true
 
+# Its test draws every picture twice and compares the bytes.
+[[example]]
+name = "docshots"
+test = true
+
 [lints]
 workspace = true

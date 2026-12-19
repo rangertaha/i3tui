@@ -580,6 +580,7 @@ fn forms() -> Vec<Picture> {
 /// their own get the theme's ground and text.
 fn run(root: Element, theme: &Theme, width: u16, height: u16, tabs: usize) -> Buffer {
     run_with(root, theme, width, height, |kernel, view, buffer| {
+        settle(kernel, view, buffer);
         for _ in 0..tabs {
             press(kernel, view, buffer, KeyCode::Tab);
         }
@@ -607,12 +608,7 @@ fn run_with(
     let mut buffer = Buffer::empty(area);
     kernel.frame(view, &mut buffer);
     script(&mut kernel, view, &mut buffer);
-    for _ in 0..20 {
-        if !kernel.needs_frame() {
-            break;
-        }
-        kernel.frame(view, &mut buffer);
-    }
+    settle(&mut kernel, view, &mut buffer);
     let mut buffer = Buffer::empty(area);
     kernel.frame(view, &mut buffer);
     let (ground, text) = (ground(theme), theme.colour(Role::Text));
@@ -964,8 +960,34 @@ fn progress() -> Element {
     ])
 }
 
-/// Presses `key` and draws a frame.
+/// Draws frames until the kernel is idle: no task at work and nothing
+/// left to draw. A picture waits on its work, never on the clock, so it
+/// comes out the same however loaded the machine is.
+///
+/// A feed held back on purpose blocks its task, which counts as at work:
+/// press keys with [`press_now`] until it's let go.
+pub fn settle(kernel: &mut Kernel, view: ViewId, buffer: &mut Buffer) {
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    while !kernel.is_idle() {
+        if std::time::Instant::now() >= end {
+            eprintln!("a picture's work didn't finish in 10 s, it may come out different");
+            return;
+        }
+        kernel.frame(view, buffer);
+        if !kernel.needs_frame() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+/// Presses `key` and draws frames until it's done.
 fn press(kernel: &mut Kernel, view: ViewId, buffer: &mut Buffer, key: KeyCode) {
+    press_now(kernel, view, buffer, key);
+    settle(kernel, view, buffer);
+}
+
+/// Presses `key` and draws a frame, with no wait for work it starts.
+fn press_now(kernel: &mut Kernel, view: ViewId, buffer: &mut Buffer, key: KeyCode) {
     kernel.event(view, Event::Key(KeyEvent::new(key, Mods::NONE)));
     kernel.frame(view, buffer);
 }
@@ -1010,7 +1032,7 @@ fn list() -> Buffer {
         }));
         let buffer = run_with(Layers::new(list).into(), &theme, 64, height, |k, v, b| {
             frame_until(k, v, b, &["Regulator"]);
-            press(k, v, b, KeyCode::Tab);
+            press_now(k, v, b, KeyCode::Tab);
             let _ = go.send(());
             frame_until(k, v, b, &["Port strike", "▲"]);
             for key in keys {
@@ -1089,7 +1111,7 @@ fn table() -> Buffer {
     .sorted_by("chg", Dir::Desc);
     let buffer = run_with(Layers::new(table).into(), &theme, 72, 11, |k, v, b| {
         frame_until(k, v, b, &["NFLX"]);
-        press(k, v, b, KeyCode::Tab);
+        press_now(k, v, b, KeyCode::Tab);
         let _ = go.send(());
         frame_until(k, v, b, &["▲", "▼"]);
         press(k, v, b, KeyCode::Char('j'));
@@ -1240,18 +1262,14 @@ fn shot(
         width,
         height,
         |kernel, view, buffer| {
+            settle(kernel, view, buffer);
             for key in script.keys {
                 press(kernel, view, buffer, key);
             }
             if script.wait > 0 {
                 kernel.advance(Duration::from_secs(script.wait));
                 kernel.frame(view, buffer);
-                // Work on a thread of its own, like a folder read, lands
-                // in a later frame; the clock stays put.
-                for _ in 0..6 {
-                    std::thread::sleep(Duration::from_millis(30));
-                    kernel.frame(view, buffer);
-                }
+                settle(kernel, view, buffer);
             }
         },
     );
