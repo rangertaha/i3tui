@@ -101,17 +101,23 @@ impl<'a> Canvas<'a> {
     /// it. Every list says its cursor here, so a check can find it among
     /// the rows drawn.
     pub(crate) fn rows(&mut self, area: Rect, top: usize, count: usize, on: Option<usize>) {
+        let mut drawn = false;
         for (line, row) in area.rows().zip(top..count) {
             self.hit(line, Spot::Row(row));
+            drawn |= !line.intersection(self.screen).is_empty();
         }
-        // An empty list has no row on, whatever its cursor says.
-        self.row_on = on.filter(|_| count > 0);
+        // An empty list, or one off the screen, has no row on, whatever
+        // its cursor says.
+        self.row_on = on.filter(|_| drawn);
     }
 
-    /// Records the row drawn as the one on, for a list that records its
-    /// rows one at a time.
-    pub(crate) fn row_on(&mut self, row: usize) {
-        self.row_on = Some(row);
+    /// Records the row drawn on `line` as the one on, for a list that
+    /// records its rows one at a time. A line off the screen draws
+    /// nothing, so it is no row on.
+    pub(crate) fn row_on(&mut self, line: Rect, row: usize) {
+        if !line.intersection(self.screen).is_empty() {
+            self.row_on = Some(row);
+        }
     }
 
     /// Records the line it types in: a cursor shows only there.

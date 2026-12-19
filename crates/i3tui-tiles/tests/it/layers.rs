@@ -10,12 +10,15 @@ use std::path::{Path, PathBuf};
 use crate::support::ok;
 
 /// i3tui's crates, in their order: each may depend on those before it.
-const LAYERS: [&str; 9] = [
+const LAYERS: [&str; 12] = [
     "i3tui-kernel",
     "i3tui-layout",
     "i3tui-theme",
+    "i3tui-text",
+    "i3tui-rows",
     "i3tui-core",
     "i3tui-tiles",
+    "i3tui-components",
     "i3tui-data",
     "i3tui-widgets",
     "i3tui-app",
@@ -142,11 +145,12 @@ fn the_core_names_no_terminal() {
             );
         }
     }
+    // The theme only holds colour types (ratatui-core, no terminal I/O).
     let names = dependencies_of("i3tui-core");
     assert!(
         names
             .iter()
-            .all(|name| ["serde", "slotmap"].contains(&name.as_str())),
+            .all(|name| ["i3tui-theme", "serde", "slotmap"].contains(&name.as_str())),
         "the core depends on {names:?}"
     );
 }

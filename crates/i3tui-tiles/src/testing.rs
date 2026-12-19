@@ -440,6 +440,11 @@ pub fn grounds_as_text(buf: &Buffer, theme: &Theme) -> Vec<String> {
         if cell.modifier.contains(Modifier::REVERSED) {
             continue;
         }
+        // A chip's text is picked to read on its colour, and that can be
+        // white, which a light theme's ground is too.
+        if cell.fg == i3tui_theme::on(cell.bg) {
+            continue;
+        }
         if grounds.contains(&cell.fg) {
             let (x, y) = buf.pos_of(at);
             wrong.push(format!(
