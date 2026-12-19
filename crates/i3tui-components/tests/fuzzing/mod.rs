@@ -188,24 +188,15 @@ pub(crate) struct Allow {
     /// fault.
     pub(crate) reading: bool,
     /// A resize there and back may move its view. A terminal rewraps what
-    /// it holds at each width, so its scrollback moves by nature.
+    /// it holds at each width, so its scrollback moves by nature, and a
+    /// folder is read again after a resize.
     pub(crate) crossing: bool,
 }
 
-/// Runs `root` through the script and checks it.
-///
-/// A resize there and back that moves the view is let by for now: at a
-/// width of a cell or two most views still move. The ones fixed keep a
-/// test of their own in `regress.rs`.
+/// Runs `root` through the script and checks it, a resize there and back
+/// included, down to a cell wide.
 pub(crate) fn run(root: Element, script: (u16, u16, Vec<Step>)) -> Result<(), TestCaseError> {
-    run_with(
-        root,
-        script,
-        Allow {
-            crossing: true,
-            ..Allow::default()
-        },
-    )
+    run_with(root, script, Allow::default())
 }
 
 /// [`run`], letting by what `allow` says.

@@ -640,7 +640,7 @@ mod imp {
     #[derive(Clone, Debug, Default, PartialEq)]
     struct Looking {
         at: usize,
-        top: usize,
+        top: crate::reading::Scroll,
         flat: Option<bool>,
         folded: Option<Vec<String>>,
         show_muted: bool,
@@ -835,9 +835,9 @@ mod imp {
                 whole.height.saturating_sub(2),
             );
             let rows = usize::from(list_r.height);
-            look.top = crate::reading::in_view(look.top, look.at, rows, items.len());
-            for (i, item) in items.iter().enumerate().skip(look.top).take(rows) {
-                let y = list_r.y + u16::try_from(i - look.top).unwrap_or(0);
+            let top = look.top.view(look.at, rows, items.len());
+            for (i, item) in items.iter().enumerate().skip(top).take(rows) {
+                let y = list_r.y + u16::try_from(i - top).unwrap_or(0);
                 let on = i == look.at;
                 let row = Rect::new(list_r.x, y, list_r.width, 1);
                 let base = if on {

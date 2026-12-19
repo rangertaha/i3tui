@@ -173,7 +173,7 @@ struct Looking {
     query: String,
     typing: bool,
     /// The first row in view.
-    top: usize,
+    top: crate::reading::Scroll,
 }
 
 /// The window: the code's, else the spans' with a little room.
@@ -263,8 +263,7 @@ mod imp {
             let per = if narrow { 2 } else { 1 };
             let room = usize::from(inner.height.saturating_sub(1 + bar)) / per;
             // The cursor's row kept in view.
-            look.top = crate::reading::in_view(look.top, at, room, p.spans.len());
-            let top = look.top;
+            let top = look.top.view(at, room, p.spans.len());
 
             if let (Some((from, to)), true) = (range, axis.width > 2) {
                 let span = (to - from).num_seconds().max(1);

@@ -191,7 +191,7 @@ struct Lines {
     bar: Style,
     track: Style,
     thumb: Style,
-    top: Shared<usize>,
+    top: Shared<crate::reading::Scroll>,
 }
 
 impl Lines {
@@ -222,8 +222,9 @@ impl Draw for Lines {
             .iter()
             .rposition(|(r, a, _)| *r == crow && *a <= cat)
             .unwrap_or(0);
-        let top = crate::reading::in_view(self.top.get(), at, h, rows.len());
-        self.top.set(top);
+        let mut view = self.top.get();
+        let top = view.view_of(self.cursor, at, h, rows.len());
+        self.top.set(view);
         let room = area.width - u16::from(scroll);
         for (i, y) in (top..rows.len().min(top + h)).zip(area.y..) {
             let (row, a, b) = rows[i];
@@ -327,7 +328,10 @@ mod imp {
             }
             let pending = cx.use_ref(Pending::default);
             let tick = cx.use_state(|| 0u64);
-            let top = cx.use_ref(Shared::<usize>::default).borrow().clone();
+            let top = cx
+                .use_ref(Shared::<crate::reading::Scroll>::default)
+                .borrow()
+                .clone();
             let (text, lines, cursor, inserting) = {
                 let a = area.borrow();
                 (

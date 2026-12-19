@@ -12,8 +12,9 @@
 //! - Files are read through `i3tui_content`'s bounded readers.
 //! - A program runs from `term.rs` only, as a path and its arguments,
 //!   never a line handed to a shell.
-//! - A cursor is kept in view by `reading::in_view`, which also takes
-//!   back a scroll the room no longer needs after a resize.
+//! - A cursor is kept in view by a `reading::Scroll` or a `rows::Window`,
+//!   which keep the view as you left it through a resize, so a resize
+//!   there and back shows the same rows.
 //! - What a component gives you goes through `Common::apply`, so
 //!   `.on::<E>()` on it catches what it emits.
 
@@ -161,11 +162,14 @@ fn components_sit_under_the_element_you_get() {
 #[test]
 fn cursors_are_kept_in_view_by_one_helper() {
     none(
-        "a cursor kept in view by hand, use reading::in_view",
-        // A text line scrolls by cells, a terminal by its scrollback.
-        &found("+ 1 - ", &["reading.rs", "field.rs", "terminal.rs"], |_| {
-            false
-        }),
+        "a cursor kept in view by hand, use reading::Scroll",
+        // A terminal scrolls by its scrollback.
+        &found("+ 1 - ", &["reading.rs", "terminal.rs"], |_| false),
+    );
+    // A heatmap draws from the week it keeps and never stores one back.
+    none(
+        "a view's top stored from in_view, keep it in a reading::Scroll",
+        &found("in_view(", &["reading.rs", "heatmap.rs"], |_| false),
     );
 }
 

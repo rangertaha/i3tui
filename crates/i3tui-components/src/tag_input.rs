@@ -415,8 +415,14 @@ mod imp {
             let pick = cx.use_state(|| None::<usize>);
             let hush = cx.use_state(|| false);
             let notice = cx.use_state(|| None::<Notice>);
-            let left = cx.use_ref(Shared::<u16>::default).borrow().clone();
-            let top = cx.use_ref(Shared::<usize>::default).borrow().clone();
+            let left = cx
+                .use_ref(Shared::<crate::reading::Scroll>::default)
+                .borrow()
+                .clone();
+            let top = cx
+                .use_ref(Shared::<crate::reading::Scroll>::default)
+                .borrow()
+                .clone();
             let spot = cx.use_ref(Spot::default).borrow().clone();
             let list_spot = cx
                 .use_ref(Shared::<ratatui_core::layout::Rect>::default)

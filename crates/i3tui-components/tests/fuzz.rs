@@ -1,15 +1,15 @@
 //! Every component built on rows, plots and text, at random sizes from
 //! 0x0 up, given random data (NaN, empty, huge, emoji, CJK) and random
 //! keys, clicks and wheel steps. After each script the kernel's checks
-//! run, nothing drawn may be outside its rect, and no number may show as
-//! NaN, inf or `-0`.
+//! run, a resize there and back included, nothing drawn may be outside
+//! its rect, and no number may show as NaN, inf or `-0`.
 
 mod fuzzing;
 
 use std::time::Duration;
 
 use chrono::TimeDelta;
-use fuzzing::{Allow, config, date, number, run, run_with, script, text, time};
+use fuzzing::{config, date, number, run, script, text, time};
 use i3tui_components::{
     Calendar, Candles, Chart, Column, Feed, Graph, Heatmap, Inspector, Kanban, Kbd, Ladder,
     Markdown, Ohlc, OrderTicket, Qr, Series, Span, Sparks, Table, TickerTape, Timeline, Timer,
@@ -24,13 +24,6 @@ fn row() -> impl Strategy<Value = Value> {
     })
 }
 
-/// What a component with an open resize gap lets by: a resize there and
-/// back may move its view.
-const OPEN: Allow = Allow {
-    reading: false,
-    crossing: true,
-};
-
 proptest! {
     #![proptest_config(config())]
 
@@ -43,9 +36,7 @@ proptest! {
             Column::new("note").fill(),
         ])
         .rows(rows);
-        // Open: the columns' scroll is cut to the room and kept, so a resize
-        // there and back can show other columns.
-        run_with(table.into(), s, OPEN)?;
+        run(table.into(), s)?;
     }
 
     #[test]
@@ -119,9 +110,7 @@ proptest! {
 
     #[test]
     fn inspector(rows in prop::collection::vec(row(), 0..8), s in script()) {
-        // Open: at a width of one or two cells a resize there and back can
-        // move the view.
-        run_with(Inspector::new(json!({"rows": rows, "deep": {"a": {"b": [1, 2, {"c": null}]}}})).into(), s, OPEN)?;
+        run(Inspector::new(json!({"rows": rows, "deep": {"a": {"b": [1, 2, {"c": null}]}}})).into(), s)?;
     }
 
     #[test]
@@ -130,9 +119,7 @@ proptest! {
         for p in parts {
             doc += &["- ", &p, "\n\n> ", &p, "\n\n```\n", &p, "\n```\n\n| a | b |\n|---|---|\n| ", &p, " | x |\n\n"].concat();
         }
-        // Open: a pane one cell wide can move its scrollbar's thumb after a
-        // resize there and back.
-        run_with(Markdown::new(doc).into(), s, OPEN)?;
+        run(Markdown::new(doc).into(), s)?;
     }
 
     #[test]
@@ -162,8 +149,7 @@ proptest! {
             .column(Lane::new("b", "DOING").limit(1))
             .column(Lane::new("c", "DONE"))
             .cards(cards);
-        // Open: a card's row in view can move after a resize there and back.
-        run_with(board.into(), s, OPEN)?;
+        run(board.into(), s)?;
     }
 
     #[test]

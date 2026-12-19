@@ -273,7 +273,7 @@ pub(crate) struct Choices {
     pub(crate) muted: Style,
     pub(crate) chosen: Style,
     pub(crate) most: u16,
-    pub(crate) top: Shared<usize>,
+    pub(crate) top: Shared<crate::reading::Scroll>,
     pub(crate) spot: Shared<Rect>,
     /// The field it opens from.
     pub(crate) field: Shared<Rect>,
@@ -293,7 +293,7 @@ impl Choices {
         } else {
             line
         };
-        let i = self.top.get() + line;
+        let i = self.top.get().top() + line;
         (i < self.rows.len()).then_some(i)
     }
 
@@ -324,11 +324,9 @@ impl Draw for Choices {
         }
         let h = usize::from(area.height);
         let n = self.rows.len();
-        let top = match self.cursor {
-            Some(c) => crate::reading::in_view(self.top.get(), c, h, n),
-            None => self.top.get().min(n.saturating_sub(h)),
-        };
-        self.top.set(top);
+        let mut scroll = self.top.get();
+        let top = scroll.view(self.cursor.unwrap_or(scroll.top()), h, n);
+        self.top.set(scroll);
         let above = self.above();
         for line in 0..h.min(n - top) {
             let i = top + line;
@@ -439,8 +437,14 @@ mod imp {
             let cursor = cx.use_state(|| 0usize);
             let query = cx.use_ref(|| Editor::line(""));
             let tick = cx.use_state(|| 0u64);
-            let left = cx.use_ref(Shared::<u16>::default).borrow().clone();
-            let top = cx.use_ref(Shared::<usize>::default).borrow().clone();
+            let left = cx
+                .use_ref(Shared::<crate::reading::Scroll>::default)
+                .borrow()
+                .clone();
+            let top = cx
+                .use_ref(Shared::<crate::reading::Scroll>::default)
+                .borrow()
+                .clone();
             let spot = cx.use_ref(Spot::default).borrow().clone();
             let list_spot = cx
                 .use_ref(Shared::<ratatui_core::layout::Rect>::default)

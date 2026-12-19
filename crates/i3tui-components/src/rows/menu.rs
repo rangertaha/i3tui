@@ -282,7 +282,8 @@ impl Menu {
     }
 
     /// What the menu draws this frame.
-    pub(crate) fn shown(&self, facts: &Facts<'_>) -> Shown {
+    /// What it shows, beside the component now in `area`.
+    pub(crate) fn shown(&self, facts: &Facts<'_>, area: Rect) -> Shown {
         let fields = fields(facts.model);
         let model = facts.model;
         let columns: Vec<(String, String)> = model
@@ -369,7 +370,7 @@ impl Menu {
             help: format!("Enter saves as {name}, p types the path"),
             said: self.said.clone(),
             ask: self.ask,
-            at: self.at,
+            at: crate::layer::on_screen(self.at, area),
         }
     }
 }

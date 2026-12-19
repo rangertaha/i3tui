@@ -489,7 +489,11 @@ mod imp {
             if self.kept.borrow().search.typing {
                 let typed = self.kept.borrow_mut().search.key(key);
                 match typed {
-                    Typed::Changed => self.find(true, true),
+                    Typed::Changed => {
+                        // Drawn even when the line is left empty and nothing's found.
+                        self.find(true, true);
+                        self.redraw();
+                    }
                     Typed::Done | Typed::Cancelled => self.redraw(),
                     Typed::Ignored => return self.moves(key),
                 }

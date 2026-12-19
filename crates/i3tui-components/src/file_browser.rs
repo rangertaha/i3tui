@@ -503,7 +503,7 @@ mod imp {
         cursors: HashMap<PathBuf, String>,
         /// The cursor's place, for when its entry goes.
         at: usize,
-        top: usize,
+        top: crate::reading::Scroll,
         search: Search,
         pending: crate::reading::Pending,
         z: bool,
@@ -895,7 +895,7 @@ mod imp {
                 }
                 kept.dir = Some(to.clone());
                 kept.search.clear();
-                kept.top = 0;
+                kept.top.set(0);
                 kept.forest = Forest::new();
                 kept.tree_stale = true;
                 kept.tree_at = 0;
@@ -944,7 +944,7 @@ mod imp {
                 let mut kept = self.kept.borrow_mut();
                 let from = kept.view.unwrap_or(self.props.view);
                 kept.view = Some(to);
-                kept.top = 0;
+                kept.top.set(0);
                 kept.tree_stale = true;
                 from
             };
@@ -1319,11 +1319,17 @@ mod imp {
             } else {
                 1
             };
-            // The folders read: those above this one the navigator shows,
-            // and this one, off the UI thread.
+            // The folders read: those above this one the navigator shows at
+            // its widest, and this one, off the UI thread. Read for the
+            // widest whatever the width, so a resize doesn't read them again.
+            let most = if view == View::Navigator {
+                usize::from(p.columns).max(2)
+            } else {
+                1
+            };
             let mut dirs: Vec<PathBuf> = Vec::new();
             let mut at = Some(dir.as_path());
-            for _ in 0..levels {
+            for _ in 0..most {
                 if let Some(d) = at {
                     dirs.insert(0, d.to_path_buf());
                     at = d.parent();
@@ -1514,12 +1520,14 @@ mod imp {
                         (cur, prev, parent_rects)
                     };
                     let line = skin.ink(skin.role(Role::Unfocused));
+                    // The folders read past those shown.
+                    let above = dirs.len().saturating_sub(levels);
                     for (n, r) in parent_rects.iter().enumerate() {
                         if let Some(Listing { items: Ok(its), .. }) =
-                            listings.as_ref().and_then(|l| l.get(n))
+                            listings.as_ref().and_then(|l| l.get(above + n))
                         {
                             let here = dirs
-                                .get(n + 1)
+                                .get(above + n + 1)
                                 .and_then(|d| d.file_name())
                                 .map(paths::shown);
                             for (it, y) in its.iter().zip(r.y..r.bottom()) {
@@ -1546,8 +1554,8 @@ mod imp {
                         }
                     }
                     let n = slots.len();
-                    k.top = crate::reading::in_view(k.top, cursor, usize::from(cur_rect.height), n);
-                    for (place, y) in (k.top..n).zip(cur_rect.y..cur_rect.bottom()) {
+                    let top = k.top.view(cursor, usize::from(cur_rect.height), n);
+                    for (place, y) in (top..n).zip(cur_rect.y..cur_rect.bottom()) {
                         let rect = Rect::new(cur_rect.x, y, cur_rect.width, 1);
                         entry_row(
                             buf,
@@ -1584,8 +1592,7 @@ mod imp {
                     let cols_fit = usize::from((body.width.saturating_sub(1) / col_w).max(1));
                     let total_cols = n.div_ceil(per.max(1));
                     let cur_col = cursor / per.max(1);
-                    let first = crate::reading::in_view(k.top, cur_col, cols_fit, total_cols);
-                    k.top = first;
+                    let first = k.top.view_of((cursor, 0), cur_col, cols_fit, total_cols);
                     for col in first..(first + cols_fit).min(total_cols) {
                         let x =
                             body.x + u16::try_from((col - first) * usize::from(col_w)).unwrap_or(0);
@@ -1689,10 +1696,10 @@ mod imp {
                         body.height.saturating_sub(1),
                     );
                     let n = slots.len();
-                    k.top = crate::reading::in_view(k.top, cursor, usize::from(list.height), n);
+                    let top = k.top.view(cursor, usize::from(list.height), n);
                     overflow = n > usize::from(list.height);
                     let row_w = list.width.saturating_sub(u16::from(overflow));
-                    for (place, y) in (k.top..n).zip(list.y..list.bottom()) {
+                    for (place, y) in (top..n).zip(list.y..list.bottom()) {
                         let rect = Rect::new(list.x, y, row_w, 1);
                         let slot = slots[place];
                         entry_row(buf, rect, slot, place == cursor, &k, name_w);
@@ -1731,7 +1738,7 @@ mod imp {
                         }
                     }
                     if overflow {
-                        scrollbar(buf, list, (n, k.top), &skin);
+                        scrollbar(buf, list, (n, top), &skin);
                     }
                 }
                 View::Tree => {
@@ -1749,12 +1756,12 @@ mod imp {
                     let n = k.tree_lines.len();
                     k.tree_at = k.tree_at.min(n.saturating_sub(1));
                     let at = k.tree_at;
-                    k.top = crate::reading::in_view(k.top, at, rows, n);
+                    let top = k.top.view(at, rows, n);
                     overflow = n > rows;
                     // The folder itself first, open, then its tree.
                     let name = paths::name_of(&dir);
                     let lines: Vec<Shown<PathBuf>> = k.tree_lines.clone();
-                    for (place, y) in (k.top..n).zip(body.y..body.bottom()) {
+                    for (place, y) in (top..n).zip(body.y..body.bottom()) {
                         let line = &lines[place];
                         let rect = Rect::new(body.x, y, body.width, 1);
                         let cursor = place == at;
@@ -1808,8 +1815,7 @@ mod imp {
                     let rows_fit = usize::from((body.height / tile_h).max(1));
                     let cur_row = cursor / per_row;
                     let total_rows = n.div_ceil(per_row);
-                    let first = crate::reading::in_view(k.top, cur_row, rows_fit, total_rows);
-                    k.top = first;
+                    let first = k.top.view_of((cursor, 0), cur_row, rows_fit, total_rows);
                     overflow = total_rows > rows_fit;
                     for row in first..(first + rows_fit).min(total_rows) {
                         for c in 0..per_row {
@@ -1835,7 +1841,7 @@ mod imp {
                 scrollbar(
                     buf,
                     body,
-                    (slots.len().max(k.tree_lines.len()), k.top),
+                    (slots.len().max(k.tree_lines.len()), k.top.top()),
                     &skin,
                 );
             }

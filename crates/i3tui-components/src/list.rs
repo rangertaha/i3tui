@@ -725,6 +725,7 @@ mod imp {
                         1,
                     )
                 });
+                let at = crate::layer::from_corner(at, kept.placed.screen);
                 Actions::field(&fed.model, row, here.path, here.value, here.title, at)
             };
             self.show_actions(actions);
@@ -1238,7 +1239,7 @@ mod imp {
 
             // Ticks only while something moves or fades.
             let (every, moving) = st.pace(now, still);
-            let actions = st.actions.as_ref().map(Actions::shown);
+            let actions = st.actions.as_ref().map(|a| a.shown(area));
             let view_rows = {
                 let shown_new = if new_for.is_zero() {
                     "off".to_owned()
@@ -1254,7 +1255,7 @@ mod imp {
             let menu = st
                 .menu
                 .as_ref()
-                .map(|menu| menu.shown(&facts(st, fed_now, &p.feed, true, view_rows)));
+                .map(|menu| menu.shown(&facts(st, fed_now, &p.feed, true, view_rows), area));
             let focusable = total > 0;
             drop(guard_kept);
             drop(guard);

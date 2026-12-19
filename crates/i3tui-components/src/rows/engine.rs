@@ -556,6 +556,7 @@ impl<H: Host> Ctl<H> {
                 .map(|row| H::title(&kept, row))
                 .filter(|t| !t.is_empty())
                 .unwrap_or_else(|| key.to_owned());
+            let at = crate::layer::from_corner(at, placed.screen);
             Actions::row(&fed.model, key, title, at)
         };
         self.show_actions(actions);
@@ -722,15 +723,11 @@ impl<H: Host> Ctl<H> {
 
     /// `m`: opens the menu over the rows' top.
     pub(crate) fn open_menu(&self) {
+        // From the component's top left, so it moves with it.
         let at = {
             let kept = self.kept.borrow();
-            let placed = kept.placed;
-            Rect::new(
-                placed.screen.x.saturating_add(placed.rows.x),
-                placed.screen.y.saturating_add(placed.rows.y),
-                placed.rows.width,
-                1,
-            )
+            let rows = kept.placed.rows;
+            Rect::new(rows.x, rows.y, rows.width, 1)
         };
         self.kept.borrow_mut().menu = Some(Menu::open(at, H::TABS));
         self.redraw();

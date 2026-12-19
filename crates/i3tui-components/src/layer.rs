@@ -180,6 +180,30 @@ impl Place {
     }
 }
 
+/// `at`, a rect on the screen, as one from `area`'s top left. A panel
+/// beside a part of a component keeps this, so it moves with the
+/// component when a resize or a layout moves it.
+pub(crate) fn from_corner(at: Rect, area: Rect) -> Rect {
+    Rect::new(
+        at.x.saturating_sub(area.x),
+        at.y.saturating_sub(area.y),
+        at.width,
+        at.height,
+    )
+}
+
+/// A rect kept by [`from_corner`] back on the screen, in `area` as it is
+/// now, cut to it.
+pub(crate) fn on_screen(kept: Rect, area: Rect) -> Rect {
+    Rect::new(
+        area.x.saturating_add(kept.x),
+        area.y.saturating_add(kept.y),
+        kept.width,
+        kept.height,
+    )
+    .intersection(area)
+}
+
 /// `pct` percent of `cells`, rounded down.
 fn share(cells: u16, pct: u16) -> u16 {
     u16::try_from(u32::from(cells) * u32::from(pct) / 100).unwrap_or(cells)
@@ -367,7 +391,14 @@ impl Layout for Inset {
                 height: limits.max.height.saturating_sub(y * 2),
             },
         };
-        let content = children.measure(1, inner);
+        // Content with no room inside isn't rendered, so it would measure
+        // as it was when it last had some. It takes none, so the panel is
+        // the same size whatever it showed before.
+        let content = if inner.max.width == 0 || inner.max.height == 0 {
+            Size::default()
+        } else {
+            children.measure(1, inner)
+        };
         limits.clamp(Size {
             width: content.width + x * 2,
             height: content.height + y * 2,

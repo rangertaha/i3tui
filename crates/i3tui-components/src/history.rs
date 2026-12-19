@@ -368,7 +368,7 @@ mod imp {
         /// What `found` was made for: the query, the tab and the store.
         made_for: Option<(String, usize, usize)>,
         cursor: usize,
-        top: usize,
+        top: crate::reading::Scroll,
         clicks: Clicks,
         /// Where the last frame drew the results and the tabs.
         results: Rect,
@@ -519,8 +519,11 @@ mod imp {
                 KeyCode::Esc => fire(self.props.on_close.as_ref(), ()),
                 _ => {
                     let mut kept = self.kept.borrow_mut();
+                    let was = kept.search.typing;
                     kept.search.typing = true;
                     if kept.search.key(key) != Typed::Changed {
+                        // Not taken, so nothing changes and nothing's drawn.
+                        kept.search.typing = was;
                         return Handled::No;
                     }
                     kept.cursor = 0;
@@ -554,7 +557,7 @@ mod imp {
             }
             // The best is at the bottom, next to the search line.
             let from_bottom = usize::from(results.bottom() - 1 - y);
-            let place = kept.top + from_bottom;
+            let place = kept.top.top() + from_bottom;
             if place >= kept.found.len() {
                 return Handled::No;
             }
@@ -614,8 +617,8 @@ mod imp {
             let search_y = inside.bottom().saturating_sub(1 + extra);
             let list_h = search_y.saturating_sub(inside.y + 1);
             let rows = usize::from(list_h);
-            k.top = crate::reading::in_view(k.top, k.cursor, rows, k.found.len());
-            let top = k.top;
+            let (cursor, found) = (k.cursor, k.found.len());
+            let top = k.top.view(cursor, rows, found);
             k.results = Rect::new(inside.x, inside.y, inside.width, list_h);
             let hit = hit_style(&skin);
             let muted = skin.muted();

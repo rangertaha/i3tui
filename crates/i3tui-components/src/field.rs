@@ -642,7 +642,7 @@ pub(crate) struct TextLine {
     /// A word at the right end, like a count of matches.
     pub(crate) right: String,
     /// The first cell in view, kept between frames.
-    pub(crate) left: Shared<u16>,
+    pub(crate) left: Shared<crate::reading::Scroll>,
 }
 
 impl Draw for TextLine {
@@ -697,14 +697,21 @@ impl Draw for TextLine {
             return;
         }
         let cursor = width(&self.text[..self.cursor.min(self.text.len())]);
-        let mut left = if focused { self.left.get() } else { 0 };
-        if focused {
-            left = left.min(cursor);
-            if cursor >= left + room {
-                left = cursor + 1 - room;
-            }
-            self.left.set(left);
-        }
+        let left = if focused {
+            let mut scroll = self.left.get();
+            // A cell past the text for the bar at its end.
+            let cells = usize::from(width(&self.text)) + 1;
+            let left = scroll.view_of(
+                (self.cursor, 0),
+                usize::from(cursor),
+                usize::from(room),
+                cells,
+            );
+            self.left.set(scroll);
+            u16::try_from(left).unwrap_or(0)
+        } else {
+            0
+        };
         let mut cell = 0u16;
         for (at, g) in self.text.grapheme_indices(true) {
             if g.contains(char::is_control) {

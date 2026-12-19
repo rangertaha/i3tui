@@ -193,7 +193,10 @@ mod imp {
                 }
             }
             let tick = cx.use_state(|| 0u64);
-            let left = cx.use_ref(Shared::<u16>::default).borrow().clone();
+            let left = cx
+                .use_ref(Shared::<crate::reading::Scroll>::default)
+                .borrow()
+                .clone();
             let (text, cursor) = {
                 let e = ed.borrow();
                 (e.text(), e.cursor().1)

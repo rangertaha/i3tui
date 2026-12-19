@@ -640,8 +640,14 @@ mod imp {
             // Ticks only while it moves.
             let every = Duration::from_secs_f64((1.0 / cells_a_second).clamp(0.01, 1.0));
             let moving = !stopped && !still && !fits && total > 0;
+            // A still tape turns its page at each whole step from the start,
+            // so it ticks at the next of them, wherever its tick began.
+            let step_ns = p.step.as_nanos().max(1);
+            let to_page = p.step.saturating_sub(Duration::from_nanos(
+                u64::try_from(now.as_nanos() % step_ns).unwrap_or(0),
+            ));
             let _ = cx.use_tick_when(
-                if still { p.step } else { every },
+                if still { to_page } else { every },
                 moving || (still && !fits && total > 0),
             );
             if look != looking.get() {

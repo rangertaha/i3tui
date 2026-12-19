@@ -306,7 +306,7 @@ impl Actions {
     }
 
     /// What the panel draws this frame.
-    pub(crate) fn shown(&self) -> Shown {
+    pub(crate) fn shown(&self, area: Rect) -> Shown {
         Shown {
             title: self.title.clone(),
             rows: self
@@ -330,7 +330,7 @@ impl Actions {
                 })
                 .collect(),
             on: self.on,
-            at: self.at,
+            at: crate::layer::on_screen(self.at, area),
             form: self.asked.as_ref().map(|asked| AskedForm {
                 title: format!("{}  {}", asked.entry.label, self.title),
                 fields: asked.fields.clone(),

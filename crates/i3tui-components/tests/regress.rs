@@ -437,3 +437,214 @@ fn a_chart_legend_never_cuts_a_number() {
         );
     }
 }
+
+/// A still tape turns its page at each whole step from the start, so
+/// its tick has to come then too, not a step after it began.
+#[test]
+fn a_still_tape_turns_its_page_on_time() {
+    use i3tui_components::{Feed, TickerTape};
+    use i3tui_kernel::testing::Step;
+    let rows = (0..6).map(|i| serde_json::json!({"key": format!("S{i}"), "last": i}));
+    let mut t = app(TickerTape::quotes(Feed::rows(rows)), 80, 1);
+    t.apply(Step::Advance(Duration::from_millis(900)));
+    // Too narrow to fit, so it starts stepping 0.9s in.
+    t.apply(Step::Resize(6, 1));
+    let first = t.screen();
+    // The page turns 4s from the start.
+    t.apply(Step::Advance(Duration::from_millis(3100)));
+    assert_ne!(t.screen(), first, "the page never turned");
+}
+
+/// A key the search line doesn't take changes nothing, so a frame drawn
+/// for some other reason shows what was there.
+#[test]
+fn a_key_the_history_search_leaves_changes_nothing() {
+    use i3tui_components::{Entry, History};
+    use i3tui_kernel::testing::Step;
+    use i3tui_kernel::{Cx, KeyCode, component};
+    #[derive(Clone, PartialEq)]
+    struct Given;
+    fn shown(cx: &mut Cx, _: &Given) -> Element {
+        let store = cx.use_state(Vec::<Entry>::new);
+        History::of(&store).now_at(1_800_000_000).into()
+    }
+    let mut t = app(component(shown, Given), 10, 6);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Left);
+    let before = t.screen();
+    t.apply(Step::Resize(140, 6));
+    t.apply(Step::Resize(10, 6));
+    assert_eq!(t.screen(), before);
+}
+
+/// The layout goes from unified to split as a diff widens, and the
+/// cursor stays on its line, then comes back to it when it narrows.
+#[test]
+fn a_diff_keeps_its_line_through_a_change_of_layout() {
+    use i3tui_components::Diff;
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let a = "one\ntwo\nthree\nfour".to_owned();
+    let b = "one\nTWO\nthree\nfour".to_owned();
+    let mut t = app(Diff::strings(a, b), 40, 12);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::End);
+    t.press(KeyCode::Char('k'));
+    t.press(KeyCode::Char('k'));
+    let cursor = |t: &TestApp| {
+        t.screen()
+            .lines()
+            .find(|l| l.contains('▌'))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let narrow = cursor(&t);
+    assert!(narrow.contains("TWO"), "{}", t.screen());
+    t.apply(Step::Resize(140, 12));
+    assert!(cursor(&t).contains("TWO"), "{}", t.screen());
+    t.apply(Step::Resize(40, 12));
+    assert_eq!(cursor(&t), narrow, "{}", t.screen());
+}
+
+/// From `Md` the inspector's bar takes two of its rows, so a wider pane
+/// shows fewer of them. Back at the width it was, it shows the rows it
+/// showed.
+#[test]
+fn an_inspector_shows_its_rows_again_after_a_resize() {
+    use i3tui_components::Inspector;
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let value = serde_json::json!({"a": 1, "b": 2, "c": 3, "d": 4});
+    let mut t = app(Inspector::new(value), 30, 6);
+    t.press(KeyCode::Tab);
+    for _ in 0..3 {
+        t.press(KeyCode::Char('j'));
+    }
+    let before = t.screen();
+    t.apply(Step::Resize(140, 6));
+    t.apply(Step::Resize(30, 6));
+    assert_eq!(t.screen(), before);
+}
+
+/// Narrow, a timeline gives each span two rows, so fewer show. Back at
+/// the width it was, it shows the spans it showed.
+#[test]
+fn a_timeline_shows_its_spans_again_after_a_resize() {
+    use i3tui_components::{Span, Timeline};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let spans = (0..12).map(|i| {
+        let at = noon() + chrono::TimeDelta::minutes(i * 10);
+        Span::new(&format!("job {i}"), at, at + chrono::TimeDelta::minutes(5))
+    });
+    let mut t = app(Timeline::new(spans).now(false), 120, 10);
+    t.press(KeyCode::Tab);
+    for _ in 0..6 {
+        t.press(KeyCode::Char('j'));
+    }
+    let before = t.screen();
+    t.apply(Step::Resize(30, 10));
+    t.apply(Step::Resize(120, 10));
+    assert_eq!(t.screen(), before);
+}
+
+/// A panel with no room inside doesn't render what's in it, so that
+/// keeps what it last showed. The panel takes its size from its edges
+/// alone then, not from what it showed at some other width.
+#[test]
+fn a_menu_with_no_room_is_the_same_size_after_a_resize() {
+    use i3tui_components::{Column, Table};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let rows = [serde_json::json!({"key": "a", "name": "a"})];
+    let table = Table::new([Column::new("name")]).rows(rows);
+    let mut t = app(table, 1, 1);
+    t.press(KeyCode::Tab);
+    t.type_text("m3");
+    t.apply(Step::Resize(1, 10));
+    t.press(KeyCode::Left);
+    let before = t.screen();
+    t.apply(Step::Resize(140, 10));
+    t.apply(Step::Resize(1, 10));
+    assert_eq!(t.screen(), before);
+}
+
+/// A table's menu sits by the table, and moves with it when a resize
+/// moves the table.
+#[test]
+fn a_menu_moves_with_its_table() {
+    use i3tui_components::{Column, Table};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    use i3tui_layout::Container;
+    let rows = (0..5).map(|i| serde_json::json!({"key": format!("r{i}"), "name": "x"}));
+    let table = Table::new([Column::new("name")]).rows(rows);
+    let mut t = app(Container::fixed().child(table), 100, 20);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('m'));
+    let from_table = |t: &TestApp| {
+        let screen = t.screen();
+        let col = |c: char| {
+            screen
+                .lines()
+                .find_map(|l| l.chars().position(|x| x == c))
+                .unwrap_or(0)
+        };
+        col('▔').abs_diff(col('┌'))
+    };
+    let before = from_table(&t);
+    t.apply(Step::Resize(150, 20));
+    assert_eq!(from_table(&t), before, "{}", t.screen());
+}
+
+/// The navigator shows more folders above as it widens. It reads them
+/// all at the start, so a resize shows them at once, never `reading…`.
+#[test]
+fn a_navigator_reads_nothing_again_on_a_resize() {
+    use i3tui_components::{FileBrowser, View};
+    use i3tui_kernel::testing::Step;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let sub = dir.path().join("inner");
+    std::fs::create_dir(&sub).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(sub.join("note.txt"), "hi").unwrap_or_else(|e| panic!("{e}"));
+    let browser = FileBrowser::new(&sub)
+        .view(View::Navigator)
+        .home(dir.path());
+    let mut t = app(browser, 60, 12);
+    assert!(frames_until(&mut t, "note.txt"), "{}", t.screen());
+    t.apply(Step::Resize(140, 12));
+    assert!(!t.screen().contains("reading…"), "{}", t.screen());
+    t.apply(Step::Resize(60, 12));
+    assert!(!t.screen().contains("reading…"), "{}", t.screen());
+}
+
+/// Taking the last letter off a search finds nothing to go to, and the
+/// line still shows the letter gone.
+#[test]
+fn a_search_emptied_shows_it_at_once() {
+    use i3tui_components::{Diff, Inspector, Tree};
+    use i3tui_kernel::KeyCode;
+    let tree = Tree::new(0usize)
+        .children(|i| if *i == 0 { vec![1, 2] } else { vec![] })
+        .label(|i| format!("node{i}"))
+        .branch(|i| *i == 0);
+    let roots: [(&str, Element); 3] = [
+        ("tree", tree.into()),
+        (
+            "inspector",
+            Inspector::new(serde_json::json!({"a": 1})).into(),
+        ),
+        (
+            "diff",
+            Diff::strings("a\nb".to_owned(), "a\nc".to_owned()).into(),
+        ),
+    ];
+    for (name, root) in roots {
+        let mut t = app(root, 60, 8);
+        t.press(KeyCode::Tab);
+        t.type_text("/q");
+        assert!(t.screen().contains("/ q"), "{name}:\n{}", t.screen());
+        t.press(KeyCode::Backspace);
+        assert!(!t.screen().contains("/ q"), "{name}:\n{}", t.screen());
+    }
+}

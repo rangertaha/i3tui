@@ -29,9 +29,7 @@ proptest! {
         if side {
             d = d.layout(i3tui_components::Layout::Split);
         }
-        // Open: the rows' window can move the cursor's row in view after a
-        // resize there and back.
-        run_with(d.into(), s, Allow { crossing: true, ..Allow::default() })?;
+        run(d.into(), s)?;
     }
 
     #[test]
@@ -46,6 +44,7 @@ proptest! {
             bytes.extend_from_slice(p.as_bytes());
             bytes.extend_from_slice(b"\x1b[1;31m\x1b[2K\x1b[10;200H\x07\r\n");
         }
+        // A terminal rewraps what it holds at each width.
         run_with(Terminal::output(bytes).into(), s, Allow { crossing: true, ..Allow::default() })?;
     }
 
@@ -62,9 +61,7 @@ proptest! {
             let kind = [Kind::Command, Kind::Line, Kind::Paste, Kind::Snippet][usize::from(k)].clone();
             Entry::new(kind, t).at(i64::from(at)).exit(at % 3)
         }).collect();
-        // Open: the cursor's row in view can move after a resize there and
-        // back.
-        run_with(component(shown, Given(entries)), s, Allow { crossing: true, ..Allow::default() })?;
+        run(component(shown, Given(entries)), s)?;
     }
 
     #[test]

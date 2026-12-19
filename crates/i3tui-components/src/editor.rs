@@ -432,7 +432,7 @@ mod imp {
             let version = cx.use_ref(|| 0u64);
             let dirty = cx.use_ref(|| false);
             let tick = cx.use_state(|| 0u64);
-            let top = cx.use_ref(|| 0usize);
+            let top = cx.use_ref(crate::reading::Scroll::default);
             let ext = p
                 .language
                 .clone()
@@ -490,8 +490,7 @@ mod imp {
                 _ => digits.max(3) + 2,
             };
             let rows = usize::from(body.height);
-            let t = crate::reading::in_view(*top.borrow(), row, rows, lines.len());
-            *top.borrow_mut() = t;
+            let t = top.borrow_mut().view(row, rows, lines.len());
             let tab = " ".repeat(usize::from(p.tab_width));
             let hit = skin.block(skin.role(Role::Indicator));
             if let Some(why) = &failed {

@@ -927,9 +927,8 @@ mod imp {
     use crate::card::Border;
     use crate::list::Dir;
     use crate::rows::{
-        Actions, Ctl, FLASH, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Widths,
-        Wiring, facts, field_text, find, flash, settle, shown_order, sign_tone, trend_tone,
-        use_rows,
+        Ctl, FLASH, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Widths, Wiring, facts,
+        field_text, find, flash, settle, shown_order, sign_tone, trend_tone, use_rows,
     };
 
     /// How soon a second press on the same cell makes a double click.
@@ -1913,11 +1912,11 @@ mod imp {
                 every = every.min(Duration::from_secs(1));
                 moving = true;
             }
-            let actions = st.actions.as_ref().map(Actions::shown);
+            let actions = st.actions.as_ref().map(|a| a.shown(area));
             let menu = st
                 .menu
                 .as_ref()
-                .map(|menu| menu.shown(&facts(st, fed_now, &p.feed, false, Vec::new())));
+                .map(|menu| menu.shown(&facts(st, fed_now, &p.feed, false, Vec::new()), area));
             let focusable = total > 0;
             drop(guard_kept);
             drop(guard);

@@ -313,6 +313,9 @@ mod imp {
         top: usize,
         /// Each removed line's added partner and back, by hunk and row.
         partner: HashMap<(usize, usize), usize>,
+        /// The line each split row came from when the layout last went
+        /// split, so going back lands on that line, not its partner.
+        came_from: HashMap<String, String>,
         /// Word marks found for the rows drawn, by hunk and row.
         marks: HashMap<(usize, usize), Vec<(usize, usize)>>,
     }
@@ -458,6 +461,8 @@ mod imp {
                 self.made_for = Some(key);
                 return;
             };
+            let old_rows = std::mem::take(&mut self.rows);
+            let old_places = std::mem::take(&mut self.places);
             self.rows = rows_of(file, layout, &self.folded, self.file);
             self.keys = self
                 .rows
@@ -471,14 +476,68 @@ mod imp {
                 .enumerate()
                 .map(|(n, k)| (k.clone(), n))
                 .collect();
-            if self
+            let same_file = self
                 .made_for
-                .is_none_or(|(i, f, _, _)| i != id || f != self.file)
-            {
+                .is_some_and(|(i, f, _, _)| i == id && f == self.file);
+            if same_file {
+                self.follow_lines(&old_rows, &old_places);
+            } else {
                 self.partner = partners(file);
                 self.marks.clear();
+                self.came_from.clear();
             }
             self.made_for = Some(key);
+        }
+
+        /// Keeps the cursor and the view on the lines they were on when
+        /// the rows are made again in another layout: a line goes to the
+        /// split row holding it, and a split row back to the line it came
+        /// from.
+        fn follow_lines(&mut self, old_rows: &[Row], old_places: &HashMap<String, usize>) {
+            // Where each line is in the new rows.
+            let mut holding: HashMap<(usize, usize), String> = HashMap::new();
+            for (row, key) in self.rows.iter().zip(&self.keys) {
+                match row {
+                    Row::Line(h, r) => {
+                        holding.insert((*h, *r), key.clone());
+                    }
+                    Row::Pair(h, a, b) => {
+                        for r in [a, b].into_iter().flatten() {
+                            holding.entry((*h, *r)).or_insert_with(|| key.clone());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let (places, back) = (&self.places, &self.came_from);
+            let came = std::cell::RefCell::new(HashMap::new());
+            self.win.rekey(|key| {
+                if places.contains_key(key) {
+                    return None;
+                }
+                match old_rows.get(*old_places.get(key)?)? {
+                    Row::Line(h, r) => {
+                        let new = holding.get(&(*h, *r))?.clone();
+                        came.borrow_mut().insert(new.clone(), key.to_owned());
+                        Some(new)
+                    }
+                    Row::Pair(h, a, b) => back
+                        .get(key)
+                        .filter(|line| places.contains_key(*line))
+                        .cloned()
+                        .or_else(|| {
+                            [a, b]
+                                .into_iter()
+                                .flatten()
+                                .find_map(|r| holding.get(&(*h, *r)).cloned())
+                        }),
+                    _ => None,
+                }
+            });
+            let came = came.into_inner();
+            if !came.is_empty() {
+                self.came_from = came;
+            }
         }
 
         fn at(&self) -> usize {
@@ -764,7 +823,11 @@ mod imp {
             if self.kept.borrow().search.typing {
                 let typed = self.kept.borrow_mut().search.key(key);
                 match typed {
-                    Typed::Changed => self.find(true, true),
+                    Typed::Changed => {
+                        // Drawn even when the line is left empty and nothing's found.
+                        self.find(true, true);
+                        self.redraw();
+                    }
                     Typed::Done | Typed::Cancelled => self.redraw(),
                     Typed::Ignored => return Handled::No,
                 }

@@ -38,10 +38,15 @@ pub(crate) struct Window {
     at: usize,
     /// The row on the first line, when the view isn't at the top.
     anchor: Option<String>,
-    /// The first line's row last frame.
+    /// The first line's row, as last kept.
     top: isize,
     /// Lines last drawn, for page moves.
     pub(crate) lines: usize,
+    /// The cursor and the lines when the view was last kept. A frame at
+    /// another size with the cursor where it was shows what fits there
+    /// and keeps the view as it was, so a resize there and back shows
+    /// the same rows.
+    kept: Option<(Option<String>, usize)>,
 }
 
 impl Window {
@@ -72,6 +77,22 @@ impl Window {
         Some(key)
     }
 
+    /// Renames the rows it holds by key, for rows made again in another
+    /// shape where each row is still there under a new key. One `rename`
+    /// has no new key for falls back to its place.
+    pub(crate) fn rekey(&mut self, rename: impl Fn(&str) -> Option<String>) {
+        let swap = |key: &mut Option<String>| {
+            if let Some(new) = key.as_deref().and_then(&rename) {
+                *key = Some(new);
+            }
+        };
+        swap(&mut self.cursor);
+        swap(&mut self.anchor);
+        if let Some((cursor, _)) = &mut self.kept {
+            swap(cursor);
+        }
+    }
+
     /// Puts the cursor at `place` when its row goes, not where it is now.
     pub(crate) fn fall_back(&mut self, place: usize) {
         self.at = place;
@@ -98,6 +119,7 @@ impl Window {
             self.anchor = None;
             self.at = 0;
             self.top = 0;
+            self.kept = None;
             return View::default();
         }
         let cursor = self
@@ -131,11 +153,18 @@ impl Window {
         top = top.max(-cv);
         self.cursor = order.key(cursor).map(ToOwned::to_owned);
         self.at = cursor;
-        self.top = top;
-        self.anchor = usize::try_from(top)
-            .ok()
-            .and_then(|t| order.key(t))
-            .map(ToOwned::to_owned);
+        let keep = match &self.kept {
+            Some((was, kept_lines)) => *was != self.cursor || *kept_lines == lines,
+            None => true,
+        };
+        if keep {
+            self.top = top;
+            self.anchor = usize::try_from(top)
+                .ok()
+                .and_then(|t| order.key(t))
+                .map(ToOwned::to_owned);
+            self.kept = Some((self.cursor.clone(), lines));
+        }
         View { top, cursor }
     }
 }

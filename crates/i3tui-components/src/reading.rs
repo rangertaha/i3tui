@@ -384,8 +384,68 @@ pub(crate) fn hit_style(skin: &Skin) -> Style {
         .patch(crate::base::bold())
 }
 
+/// A view's first row, kept as you left it.
+///
+/// A frame at another size with the cursor where it was shows what fits
+/// there and keeps the view as it was, so a resize there and back shows
+/// the same rows. Only a move of the cursor, or a frame at the size the
+/// view was kept at, keeps a new one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Scroll {
+    /// The first row as kept.
+    kept: usize,
+    /// The cursor, and the rows and how many there were, when it was kept.
+    kept_for: Option<((usize, usize), (usize, usize))>,
+    /// The first row last drawn.
+    shown: usize,
+}
+
+impl Scroll {
+    /// The row the view starts at so the cursor's row `at` shows in
+    /// `rows` of `total` rows, moved from the kept one only as far as it
+    /// must.
+    pub(crate) fn view(&mut self, at: usize, rows: usize, total: usize) -> usize {
+        self.view_of((at, 0), at, rows, total)
+    }
+
+    /// [`Scroll::view`] for rows that wrap, where the cursor's row moves
+    /// with the width: `cursor` is where it is in the text.
+    pub(crate) fn view_of(
+        &mut self,
+        cursor: (usize, usize),
+        at: usize,
+        rows: usize,
+        total: usize,
+    ) -> usize {
+        let top = in_view(self.kept, at, rows, total);
+        let size = (rows, total);
+        if self
+            .kept_for
+            .is_none_or(|(was, kept_size)| was != cursor || kept_size == size)
+        {
+            self.kept = top;
+            self.kept_for = Some((cursor, size));
+        }
+        self.shown = top;
+        top
+    }
+
+    /// The first row last drawn, where a click or the wheel counts from.
+    pub(crate) fn top(&self) -> usize {
+        self.shown
+    }
+
+    /// Starts the view at `top`, kept at the next frame.
+    pub(crate) fn set(&mut self, top: usize) {
+        self.kept = top;
+        self.shown = top;
+        self.kept_for = None;
+    }
+}
+
 /// The row the view starts at so `at` shows in `rows` rows, moved from
-/// `top` only as far as it must.
+/// `top` only as far as it must. Never stored back: a view that keeps its
+/// first row keeps it in a [`Scroll`].
 pub(crate) fn in_view(top: usize, at: usize, rows: usize, total: usize) -> usize {
     let rows = rows.max(1);
     let mut top = top.min(total.saturating_sub(rows));

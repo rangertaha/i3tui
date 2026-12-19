@@ -565,7 +565,10 @@ mod imp {
                 .map(|_| cx.use_ref(Shared::default).borrow().clone())
                 .collect();
             let field_spot = cx.use_ref(Spot::default).borrow().clone();
-            let left = cx.use_ref(Shared::<u16>::default).borrow().clone();
+            let left = cx
+                .use_ref(Shared::<crate::reading::Scroll>::default)
+                .borrow()
+                .clone();
             let shown = match to.get() {
                 Some(end) => format!("{} → {}", from.get(), end),
                 None => from.get().to_string(),

@@ -653,11 +653,11 @@ mod imp {
         card: Option<String>,
         collapsed: Option<Vec<String>>,
         open: bool,
-        first_col: usize,
+        first_col: crate::reading::Scroll,
         typing: Option<String>,
         query: Option<String>,
         /// The first card shown in the focused column.
-        top: usize,
+        top: crate::reading::Scroll,
         g: bool,
     }
 
@@ -909,11 +909,10 @@ mod imp {
                     .collect();
                 // The window of open columns, holding the cursor's.
                 let cur_open = open_cols.iter().position(|i| *i == look.col).unwrap_or(0);
-                look.first_col =
-                    crate::reading::in_view(look.first_col, cur_open, fit, open_cols.len());
+                let first_col = look.first_col.view(cur_open, fit, open_cols.len());
                 let window: Vec<usize> = open_cols
                     .iter()
-                    .skip(look.first_col)
+                    .skip(first_col)
                     .take(fit)
                     .copied()
                     .collect();
@@ -1051,8 +1050,7 @@ mod imp {
                             .as_ref()
                             .and_then(|k| list.iter().position(|x| x == k))
                             .unwrap_or(0);
-                        look.top = crate::reading::in_view(look.top, at, fits, list.len());
-                        look.top
+                        look.top.view_of((i, at), at, fits, list.len())
                     } else {
                         0
                     };
@@ -1518,7 +1516,7 @@ mod imp {
                 look.g = g && !look.g;
                 if let Some(c) = to_col {
                     look.col = c;
-                    look.top = 0;
+                    look.top.set(0);
                     let list = lists_k.get(c).cloned().unwrap_or_default();
                     let i = at.unwrap_or(0).min(list.len().saturating_sub(1));
                     look.card = list.get(i).cloned();
