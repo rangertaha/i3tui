@@ -225,7 +225,10 @@ impl Kernel {
             viewport,
             // A view that lost the window's focus draws none.
             focus: if view.blurred { None } else { view.focus.node },
+            to_screen: crate::cursor::ToScreen::frame(area),
         };
+        // A frame drawn inside a leaf of another keeps that one's cursor.
+        let outer = crate::cursor::take();
         self.tree.layout_view(root, area, viewport);
         self.settle_layout(id, root, area, viewport);
         // A layout or measure that panicked fails its owner, which is
@@ -272,6 +275,7 @@ impl Kernel {
             view.focus.unrevealed = None;
             view.cursor = crate::cursor::take();
         }
+        crate::cursor::restore(outer);
         // After layout and draw, as settling a layout mounts rows and
         // changes the tree. Before, every scroll asked for a spare frame.
         self.drawn(id);
@@ -345,6 +349,7 @@ impl Kernel {
                 now: self.now,
                 viewport,
                 focus: at.focus.node,
+                to_screen: crate::cursor::ToScreen::frame(Rect::default()),
             };
             let node = self.tree.node(root);
             if node.arranged.is_none() {

@@ -305,6 +305,8 @@ pub(crate) struct DrawPass {
     pub(crate) viewport: Viewport,
     /// The view's focused node, for [`DrawCx::focused`].
     pub(crate) focus: Option<NodeId>,
+    /// How the buffer being drawn into maps to the frame's, for the cursor.
+    pub(crate) to_screen: crate::cursor::ToScreen,
 }
 
 /// A view's root, how it was last arranged, and the tree's change count.
@@ -755,6 +757,10 @@ impl Tree {
             // What's under the row goes in first, so cells it leaves alone
             // keep it.
             crate::scroll::copy(buf, (shown.on.x, shown.on.y), &mut scratch, part);
+            let pass = DrawPass {
+                to_screen: pass.to_screen.copied(shown.from, shown.on),
+                ..pass
+            };
             self.draw_here(id, &mut scratch, pass, near, nesting);
             crate::scroll::copy(&scratch, shown.from, buf, shown.on);
             return;
@@ -808,9 +814,10 @@ impl Tree {
         match &node.kind {
             NodeKind::Leaf(draw) => {
                 let draw = Rc::clone(draw);
-                let cx = DrawCx::new(pass.now, rect, focused);
                 // Inside a cut row's scratch a leaf may be part way out.
                 let shows = rect.intersection(buf.area);
+                let to_screen = pass.to_screen.within(buf.area);
+                let cx = DrawCx::mapped(pass.now, rect, focused, to_screen);
                 let drawn = guard(|| {
                     if shows == rect {
                         self.audited(id, rect, buf, (near, focused), |buf| {

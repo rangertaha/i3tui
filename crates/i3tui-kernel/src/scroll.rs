@@ -1126,10 +1126,11 @@ impl Tree {
             &mut scratch,
             Rect::new(at.0, at.1, shows.width, shows.height),
         );
+        let to_screen = cx.to_screen().copied(at, shows);
         draw.draw(
             whole,
             &mut scratch,
-            &DrawCx::new(cx.now(), whole, cx.focused()),
+            &DrawCx::mapped(cx.now(), whole, cx.focused(), to_screen),
         );
         copy(&scratch, at, buf, shows);
     }

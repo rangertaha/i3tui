@@ -10,6 +10,7 @@ use ratatui_core::style::Style;
 use ratatui_core::text::Span;
 use unicode_width::UnicodeWidthStr;
 
+use crate::cursor::ToScreen;
 use crate::element::{Element, ElementKind};
 use crate::layout::{Limits, Size};
 use crate::short_name;
@@ -19,11 +20,27 @@ pub struct DrawCx {
     now: Duration,
     area: Rect,
     focused: bool,
+    to_screen: ToScreen,
 }
 
 impl DrawCx {
+    /// Drawing straight into the frame's buffer.
     pub(crate) fn new(now: Duration, area: Rect, focused: bool) -> Self {
-        Self { now, area, focused }
+        Self::mapped(now, area, focused, ToScreen::frame(area))
+    }
+
+    /// Drawing into a buffer whose cells map to the frame's by `to_screen`.
+    pub(crate) fn mapped(now: Duration, area: Rect, focused: bool, to_screen: ToScreen) -> Self {
+        Self {
+            now,
+            area,
+            focused,
+            to_screen,
+        }
+    }
+
+    pub(crate) fn to_screen(&self) -> ToScreen {
+        self.to_screen
     }
 
     /// Whether the view being drawn has focus on this leaf, or on the
