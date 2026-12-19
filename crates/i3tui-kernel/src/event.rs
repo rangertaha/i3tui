@@ -160,11 +160,25 @@ pub enum MouseKind {
     Move,
 }
 
+/// Which mouse button a press, release or drag is of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum MouseButton {
+    /// The main button, and what a wheel turn or a move says.
+    #[default]
+    Left,
+    /// The second button, for a context menu.
+    Right,
+    /// The wheel pressed.
+    Middle,
+}
+
 /// A mouse event at a cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MouseEvent {
     /// What happened.
     pub kind: MouseKind,
+    /// The button it's of. `Left` for a wheel turn or a move.
+    pub button: MouseButton,
     /// Column, from 0.
     pub x: u16,
     /// Row, from 0.
@@ -184,12 +198,20 @@ impl MouseEvent {
     pub fn new(kind: MouseKind, x: u16, y: u16) -> Self {
         Self {
             kind,
+            button: MouseButton::Left,
             x,
             y,
             mods: Mods::NONE,
             repeat: 1,
             area: Rect::ZERO,
         }
+    }
+
+    /// The same event, of `button`.
+    #[must_use]
+    pub fn with_button(mut self, button: MouseButton) -> Self {
+        self.button = button;
+        self
     }
 
     /// Where it is inside [`MouseEvent::area`], counted from its top left
@@ -642,11 +664,14 @@ impl Kernel {
             let handlers = self.tree.handlers(&hit, modal, |node| node.on_click());
             self.bubble_at(&hit, &handlers, mouse);
             let now = self.now();
-            let double = self.last_down.is_some_and(|(v, x, y, at)| {
-                (v, x, y) == (view, mouse.x, mouse.y) && now.saturating_sub(at) <= DOUBLE_CLICK
-            });
+            // Only the main button makes a double click.
+            let left = mouse.button == MouseButton::Left;
+            let double = left
+                && self.last_down.is_some_and(|(v, x, y, at)| {
+                    (v, x, y) == (view, mouse.x, mouse.y) && now.saturating_sub(at) <= DOUBLE_CLICK
+                });
             // A third press starts over, it isn't a second double.
-            self.last_down = (!double).then_some((view, mouse.x, mouse.y, now));
+            self.last_down = (left && !double).then_some((view, mouse.x, mouse.y, now));
             if double {
                 let handlers = self
                     .tree

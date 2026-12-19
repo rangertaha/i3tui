@@ -121,7 +121,16 @@ leaf(Bar { cells }).on_click(move |mouse| match mouse.local() {
 })
 ```
 
-`on_double_click(f)` runs on a second press on the same cell within half a second, after that press's `on_click`. A third press starts over. The time is the kernel's, as `Kernel::advance` sets it.
+`mouse.button` says which button a press, release or drag is of: `MouseButton::Left`, `Right` or `Middle`. A wheel turn or a move says `Left`. The runner sets it when it makes the event, and `MouseEvent::new(kind, x, y).with_button(MouseButton::Right)` makes a right-click. A right-click is a `Down` like any click, so it focuses what's under the pointer and runs `on_click`. Check `mouse.button` there to open a context menu:
+
+```rust
+leaf(Row { key }).on_click(move |mouse| match mouse.button {
+    MouseButton::Right => { menu.call(()); Handled::Yes }
+    _ => { pick.call(()); Handled::Yes }
+})
+```
+
+`on_double_click(f)` runs on a second press of the left button on the same cell within half a second, after that press's `on_click`. A third press starts over. The time is the kernel's, as `Kernel::advance` sets it.
 
 `on_hover(f)` calls `f(true)` when the pointer comes onto the container or anything under it, and `f(false)` when it leaves. It goes by the mouse events the runner sends, so the terminal has to report moves. A shown modal covers what's behind it, so the pointer leaves that.
 
