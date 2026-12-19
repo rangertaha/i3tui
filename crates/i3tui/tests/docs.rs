@@ -378,3 +378,32 @@ fn the_settings_named_are_the_codes_own() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Every picture and link in the README that points into the repo names a
+/// file or folder that's there, since GitHub shows a broken one as is.
+#[test]
+fn the_readme_s_pictures_and_links_are_there() {
+    let root = docs().join("..");
+    let Ok(readme) = fs::read_to_string(root.join("README.md")) else {
+        panic!("no README.md at {}", root.display());
+    };
+    let mut targets = Vec::new();
+    for (open, close) in [("](", ")"), ("src=\"", "\""), ("href=\"", "\"")] {
+        let mut rest = readme.as_str();
+        while let Some(at) = rest.find(open) {
+            rest = &rest[at + open.len()..];
+            let end = rest.find(close).unwrap_or(rest.len());
+            targets.push(rest[..end].to_owned());
+            rest = &rest[end..];
+        }
+    }
+    let missing: Vec<&String> = targets
+        .iter()
+        .filter(|t| !t.contains("://") && !t.starts_with('#') && !t.starts_with("mailto:"))
+        .filter(|t| !root.join(t.split('#').next().unwrap_or(t)).exists())
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "README points at what isn't there: {missing:?}"
+    );
+}
