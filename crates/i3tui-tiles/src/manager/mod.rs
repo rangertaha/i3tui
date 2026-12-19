@@ -1371,13 +1371,23 @@ impl<A: App> Manager<A> {
         &self.theme
     }
 
-    /// Draws with `theme`. Its glyphs and whether it has colour are the
-    /// host's from then on ([`HostLook`](crate::HostLook)), kept over a
-    /// config read again, a setting and colours kept. Its palette lasts
+    /// Draws with `theme`, the host's look laid over it. Where it has no
+    /// colour or the ASCII glyphs, the host's look takes that on from
+    /// then on ([`HostLook::narrowed_by`](crate::HostLook::narrowed_by)),
+    /// kept over a config read again, a setting and colours kept. A
+    /// palette picked at run time never brings colour back under
+    /// `NO_COLOR`, nor overrides the config's `glyphs`. Its palette lasts
     /// until the config or the colours kept change.
     pub fn set_theme(&mut self, theme: Theme) {
-        self.look = crate::theme::HostLook::of(&theme);
-        self.theme = theme;
+        self.look = self.look.narrowed_by(&theme);
+        self.theme = self.look.over(theme);
+    }
+
+    /// Puts `look` in place of what the host says of the terminal, and
+    /// makes the theme again from the config with it laid over.
+    pub fn set_host_look(&mut self, look: crate::theme::HostLook) {
+        self.look = look;
+        self.theme = self.made_theme(&self.config);
     }
 
     /// What the host says of the terminal, laid over every theme.

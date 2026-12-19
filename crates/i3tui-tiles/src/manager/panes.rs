@@ -306,6 +306,9 @@ struct Keyed<'a> {
     cursors: &'a mut HashMap<PaneId, Option<ratatui::layout::Position>>,
     last_click: &'a mut Option<(std::time::Instant, PaneId, ratatui::layout::Position)>,
     walk: &'a mut Option<(bool, Vec<PaneId>, std::time::Instant)>,
+    last_grip: &'a mut Option<(std::time::Instant, PaneId)>,
+    lifted: &'a mut Option<PaneId>,
+    edge_flash: &'a mut Option<(PaneId, crate::tree::Direction, std::time::Instant)>,
 }
 
 /// The tables of `$view` (a manager or a [`super::View`]: the same
@@ -322,6 +325,9 @@ macro_rules! keyed {
             cursors: &mut $view.cursors,
             last_click: &mut $view.last_click,
             walk: &mut $view.walk,
+            last_grip: &mut $view.last_grip,
+            lifted: &mut $view.lifted,
+            edge_flash: &mut $view.edge_flash,
         }
     };
 }
@@ -353,6 +359,15 @@ impl Keyed<'_> {
             .is_some_and(|(_, ranking, _)| !ranking.iter().all(live))
         {
             *self.walk = None;
+        }
+        if self.last_grip.is_some_and(|(_, id)| !live(&id)) {
+            *self.last_grip = None;
+        }
+        if self.lifted.is_some_and(|id| !live(&id)) {
+            *self.lifted = None;
+        }
+        if self.edge_flash.is_some_and(|(id, ..)| !live(&id)) {
+            *self.edge_flash = None;
         }
     }
 }
@@ -462,16 +477,6 @@ impl<A: App> Manager<A> {
     /// every step ([`Manager::after`]), which may take a pane out of view.
     pub(crate) fn pool_swept(&mut self) {
         keyed!(self).sweep(&self.panes);
-        let live = |id: &PaneId| self.panes.contains_key(id);
-        if self.last_grip.is_some_and(|(_, id)| !live(&id)) {
-            self.last_grip = None;
-        }
-        if self.lifted.is_some_and(|id| !live(&id)) {
-            self.lifted = None;
-        }
-        if self.edge_flash.is_some_and(|(id, ..)| !live(&id)) {
-            self.edge_flash = None;
-        }
         if self.overlay_orphaned()
             && let Some(mut open) = self.overlay.take()
         {

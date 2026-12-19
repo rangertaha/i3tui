@@ -5,6 +5,11 @@
 //! ([`check_frame`]), so a bug where two layers meet shows as the step
 //! that broke it.
 //!
+//! A session saved is restored into a fresh stack and must save the same
+//! JSON again; restored over the run, it must draw as it does fresh. A
+//! layout exported, added to a fresh stack and exported again, must stay
+//! what it became.
+//!
 //! `PROPTEST_CASES` runs more cases than the default.
 #![allow(
     clippy::disallowed_methods,
@@ -179,7 +184,33 @@ const PANE_OPS: &[&str] = &[
     "put",
     "explode",
     "implode",
+    "rename workspace to work",
+    "label mine",
+    "describe a list of people",
+    "startup nop",
+    "numbers on",
+    "statusbar",
+    "layout cards",
+    "layout carousel",
+    "layout tabbed right",
+    "delete",
+    "put before",
+    "resize even",
+    "workspace 3",
+    "workspace back_and_forth",
+    "fold toggle",
+    "collapse",
+    "expand all",
+    "floating back",
+    "fullscreen toggle global",
+    "close workspace",
 ];
+
+/// Lines typed into the focused pane's command box: its history.
+const PANE_LINES: &[&str] = &["one", "two", "one", ""];
+
+/// The channels a pane is put on, or none.
+const CHANNELS: &[Option<&str>] = &[Some("fdc3.channel.1"), Some("red"), None];
 
 /// Ways to open each overlay.
 const OVERLAYS: &[&str] = &[
@@ -250,6 +281,11 @@ enum Step {
     Pane(&'static str),
     Save,
     Restore,
+    /// The session exported as a layout and added to a fresh stack.
+    Layout,
+    /// The nth pane put on a channel.
+    Channel(u8, u8),
+    PaneLine(&'static str),
     Tick,
 }
 
@@ -268,6 +304,9 @@ fn step() -> impl Strategy<Value = Step> {
         6 => prop::sample::select(PANE_OPS).prop_map(Step::Pane),
         1 => Just(Step::Save),
         1 => Just(Step::Restore),
+        1 => Just(Step::Layout),
+        1 => (any::<u8>(), any::<u8>()).prop_map(|(pane, at)| Step::Channel(pane, at)),
+        1 => prop::sample::select(PANE_LINES).prop_map(Step::PaneLine),
         1 => Just(Step::Tick),
     ]
 }
@@ -278,6 +317,11 @@ struct Run {
     size: (u16, u16),
     themes: Themes,
     saved: Option<State>,
+    /// The config lines in force, for a fresh stack to start from.
+    lines: Vec<&'static str>,
+    /// Whether the tree is drawn exploded: the program's, not the
+    /// session's, so a restore keeps it.
+    exploded: bool,
 }
 
 /// The config a run starts from: i3's keys and every confirm off, so a
@@ -318,6 +362,8 @@ impl Run {
             size,
             themes: Themes::default(),
             saved: None,
+            lines: Vec::new(),
+            exploded: false,
         }
     }
 
@@ -369,29 +415,132 @@ impl Run {
                 };
                 m.set_theme(theme);
             }
-            Step::Reload(lines) => m.set_config(config(lines)),
+            Step::Reload(lines) => {
+                m.set_config(config(lines));
+                self.lines.clone_from(lines);
+            }
             Step::Overlay(command) | Step::Pane(command) => {
                 let _ = m.command(command);
+                match *command {
+                    "explode" => self.exploded = true,
+                    "implode" => self.exploded = false,
+                    _ => {}
+                }
             }
             Step::Close => close_overlays(m),
-            Step::Save => {
-                let state = m.state();
-                let json = state.to_json().ok_or("the session writes as JSON")?;
-                let read: State = serde_json::from_str(&json)
-                    .map_err(|err| format!("the session written reads back: {err}"))?;
-                self.saved = Some(read);
-            }
-            Step::Restore => {
-                if let Some(saved) = self.saved.clone() {
-                    m.restore(saved)
-                        .map_err(|err| format!("a session saved is refused: {err:?}"))?;
+            Step::Save => self.save()?,
+            Step::Restore => self.restore()?,
+            Step::Layout => self.layout()?,
+            Step::Channel(pane, at) => {
+                let panes: Vec<_> = m.state().panes.keys().copied().collect();
+                if !panes.is_empty() {
+                    let pane = panes[usize::from(*pane) % panes.len()];
+                    let channel = CHANNELS[usize::from(*at) % CHANNELS.len()];
+                    m.set_pane_channel(pane, channel.map(str::to_owned));
                 }
+            }
+            Step::PaneLine(line) => {
+                let _ = m.command("pane-cmdline");
+                for c in line.chars() {
+                    key(m, KeyCode::Char(c), KeyModifiers::NONE);
+                }
+                key(m, KeyCode::Enter, KeyModifiers::NONE);
             }
             Step::Tick => {
                 let _ = m.tick();
             }
         }
         Ok(())
+    }
+
+    /// Saves the session, and checks that restored into a fresh stack
+    /// it saves as it was saved.
+    fn save(&mut self) -> Result<(), String> {
+        let json = self
+            .m
+            .state()
+            .to_json()
+            .ok_or("the session writes as JSON")?;
+        let read = State::from_json(&json)
+            .map_err(|err| format!("the session written reads back: {err:?}"))?;
+        let mut fresh = self.fresh();
+        fresh
+            .restore(read.clone())
+            .map_err(|err| format!("a session saved is refused: {err:?}"))?;
+        let again = fresh
+            .state()
+            .to_json()
+            .ok_or("the session writes as JSON")?;
+        same_json(&json, &again)?;
+        self.saved = Some(read);
+        Ok(())
+    }
+
+    /// Restores the session saved last, if any.
+    fn restore(&mut self) -> Result<(), String> {
+        if let Some(saved) = self.saved.clone() {
+            let mut fresh = self.fresh();
+            let m = &mut self.m;
+            m.restore(saved.clone())
+                .map_err(|err| format!("a session saved is refused: {err:?}"))?;
+            let _ = fresh.restore(saved);
+            // Restored over a running stack, or into a fresh one,
+            // the screen is the same. The timer is the program's
+            // and stays over a restore, so a run with one open is
+            // not compared.
+            let (width, height) = self.size;
+            let (live, _) = draw(m, width, height);
+            let (anew, _) = draw(&mut fresh, width, height);
+            if live != anew && !m.overlay_open() {
+                return Err(format!(
+                    "restored over the run:\n{}\nrestored fresh:\n{}",
+                    screen(&live),
+                    screen(&anew)
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Exports the session as a layout and adds it to fresh stacks.
+    fn layout(&mut self) -> Result<(), String> {
+        // Added to a fresh stack and exported again, a layout is
+        // what it was from then on: the ids it is given there are
+        // the ones it gives.
+        let json = self
+            .m
+            .layout()
+            .to_json()
+            .ok_or("the layout writes as JSON")?;
+        let read = State::from_json(&json)
+            .map_err(|err| format!("the layout written reads back: {err:?}"))?;
+        let mut once = self.fresh();
+        once.add_layout(&read)
+            .map_err(|err| format!("a layout is refused: {err:?}"))?;
+        let first = once.layout().to_json().ok_or("the layout writes as JSON")?;
+        let read = State::from_json(&first)
+            .map_err(|err| format!("the layout added reads back: {err:?}"))?;
+        let mut twice = self.fresh();
+        twice
+            .add_layout(&read)
+            .map_err(|err| format!("a layout added is refused: {err:?}"))?;
+        let second = twice
+            .layout()
+            .to_json()
+            .ok_or("the layout writes as JSON")?;
+        same_json(&first, &second)?;
+        Ok(())
+    }
+
+    /// A fresh stack with the run's config and theme, no pane open.
+    fn fresh(&self) -> Manager {
+        let mut fresh = Manager::new(config(&self.lines), Box::new(Gallery));
+        fresh.set_host_look(self.m.host_look());
+        fresh.set_theme(*self.m.theme());
+        if self.exploded {
+            let _ = fresh.command("explode");
+        }
+        fresh
     }
 
     /// Draws at the run's size and runs every check on what was drawn.
@@ -401,6 +550,43 @@ impl Run {
         let (buf, cursor) = draw(&mut self.m, width, height);
         check_frame(&self.m, (&buf, cursor), &self.themes)
     }
+}
+
+/// An error naming the first line where two sessions' JSON differ.
+fn same_json(saved: &str, again: &str) -> Result<(), String> {
+    if saved == again {
+        return Ok(());
+    }
+    let at = saved
+        .lines()
+        .zip(again.lines())
+        .position(|(a, b)| a != b)
+        .unwrap_or_else(|| saved.lines().count().min(again.lines().count()));
+    let around = |text: &str| {
+        text.lines()
+            .skip(at.saturating_sub(6))
+            .take(12)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    Err(format!(
+        "a session restored saves otherwise, from line {at}:\nsaved:\n{}\nagain:\n{}",
+        around(saved),
+        around(again)
+    ))
+}
+
+/// The symbols of `buf`, a line a row.
+fn screen(buf: &ratatui::buffer::Buffer) -> String {
+    let area = buf.area;
+    (area.top()..area.bottom())
+        .map(|y| {
+            (area.left()..area.right())
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// How many cases run: `PROPTEST_CASES` when set, else `default`.

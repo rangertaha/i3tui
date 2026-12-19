@@ -91,6 +91,26 @@ fn the_config_s_glyphs_draw_when_the_host_says_none() {
     assert_eq!(m.theme().glyphs, Glyphs::UNICODE, "the file's again");
 }
 
+/// A theme the host picks at run time (a `theme light` command of its
+/// own) keeps what the host said of the terminal, and leaves the
+/// config's `glyphs` working.
+#[test]
+fn a_theme_the_host_picks_at_run_time_keeps_no_colour_and_the_config_s_glyphs() {
+    let mut m = manager();
+    m.set_theme(Theme::of(m.config()).without_colour());
+    let Some(light) = Theme::named("light") else {
+        panic!("the light theme");
+    };
+    m.set_theme(light);
+    assert!(m.theme().no_colour, "still no colour");
+    assert!(m.command("set glyphs ascii").is_ok());
+    assert_eq!(m.theme().glyphs, Glyphs::ASCII, "the config's glyphs");
+    assert!(m.theme().no_colour, "no colour after a setting");
+
+    m.set_host_look(HostLook::default());
+    assert!(!m.theme().no_colour, "the host says colour again");
+}
+
 /// Every `.rs` file under `dir`.
 fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -205,7 +225,9 @@ fn the_theme_in_force_is_made_one_way() {
             let Some((_, rhs)) = line.split_once("self.theme = ") else {
                 continue;
             };
-            let handed = rhs.trim() == "theme;";
+            // The Colours tab's preview, the host's look already on it,
+            // and a theme the host hands in, the look laid over.
+            let handed = rhs.trim() == "theme;" || rhs.trim() == "self.look.over(theme);";
             if !handed && !rhs.trim_start().starts_with("self.made_theme(") {
                 found.push(format!("{}:{}: {}", path.display(), at + 1, line.trim()));
             }

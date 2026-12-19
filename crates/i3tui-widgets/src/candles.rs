@@ -114,7 +114,10 @@ fn candle_of(value: &Value) -> Result<Candle, String> {
     };
     let time = match field("time", "t", 0) {
         Some(Value::String(text)) => text.clone(),
-        Some(Value::Number(n)) => n.to_string(),
+        // By its value: `60` and `60.0` are one time, as a feed may
+        // write the same second either way.
+        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => n.to_string(),
+        Some(Value::Number(n)) => n.as_f64().map_or_else(|| n.to_string(), |f| f.to_string()),
         _ => return Err("a candle has a time".to_owned()),
     };
     let candle = Candle {
@@ -134,7 +137,6 @@ fn candle_of(value: &Value) -> Result<Candle, String> {
     Ok(candle)
 }
 
-/// `price` with `decimals` places.
 /// `candles` with one a time: a time given twice is the later candle, in
 /// the first one's place, as [`CandleChart::put`] would leave them.
 fn one_a_time(candles: Vec<Candle>) -> VecDeque<Candle> {
@@ -152,6 +154,7 @@ fn one_a_time(candles: Vec<Candle>) -> VecDeque<Candle> {
     kept
 }
 
+/// `price` with `decimals` places.
 fn said(price: f64, decimals: usize) -> String {
     crate::num::fixed(price, decimals)
 }
@@ -282,7 +285,6 @@ impl CandleChart {
         Ok(())
     }
 
-    /// The oldest dropped past [`MOST_CANDLES`].
     /// Puts `candle` in place of the one of its time, wherever it is (the
     /// newest still forming, or a late word on one before), else after
     /// the rest. One candle a time: the crosshair is held by its time, so
@@ -300,6 +302,7 @@ impl CandleChart {
         }
     }
 
+    /// The oldest dropped past [`MOST_CANDLES`].
     fn trim(&mut self) {
         while self.candles.len() > MOST_CANDLES {
             self.candles.pop_front();

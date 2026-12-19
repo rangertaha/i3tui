@@ -271,13 +271,21 @@ pub struct HostLook {
 }
 
 impl HostLook {
-    /// What `theme` says of the terminal: its glyphs and whether it has
-    /// colour.
+    /// This, narrowed as far as `theme` is: its ASCII glyphs and its
+    /// lack of colour kept. A theme's Unicode glyphs and its colour are
+    /// what every theme has unless told otherwise, so they never undo
+    /// what the host said; [`Manager::set_host_look`] does that.
+    ///
+    /// [`Manager::set_host_look`]: crate::Manager::set_host_look
     #[must_use]
-    pub const fn of(theme: &Theme) -> Self {
+    pub fn narrowed_by(self, theme: &Theme) -> Self {
         Self {
-            glyphs: Some(theme.glyphs),
-            no_colour: theme.no_colour,
+            glyphs: if *theme.glyphs == *Glyphs::ASCII {
+                Some(Glyphs::ASCII)
+            } else {
+                self.glyphs
+            },
+            no_colour: self.no_colour || theme.no_colour,
         }
     }
 

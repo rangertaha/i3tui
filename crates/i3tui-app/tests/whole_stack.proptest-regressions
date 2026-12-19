@@ -10,3 +10,7 @@ cc a6698efabe6357881fac87ba0ed818aabbe171b2577094b50f6405c0601d17f2 # shrinks to
 cc a7d82cfb345b5e83d62859ce605546be593c9645977ee96352aac00426b8efbe # shrinks to size = (20, 16), steps = [Reload(["mode_chip on"]), Key("$mod+v"), Pane("open")]
 cc ceb1bccf11dd9e69c3265ecb1077431b6ce3e7f8db92133913bd3a146226a377 # shrinks to size = (2, 5), steps = [Theme(2), Theme(4)]
 cc 5e014aee519503419e2a256d9af9f1f74894f9ad182da0d68efc2defb68cff3c # shrinks to size = (0, 0), steps = [Overlay("settings"), Key("Tab"), Resize(15, 4), Theme(4)]
+cc f8e53c6d1952aedc69b9680ad3e508ee97e77bc33a3b50fb575a415d09833921 # shrinks to size = (1, 3), steps = [Key("Right"), Save, Restore]
+cc b2acd3968802ba692a56d6fc04ff57d5482ea86c9038686d712fe4863f9647a3 # shrinks to size = (0, 0), steps = [Pane("explode"), Save, Resize(1, 3), Restore]
+cc cc64202bba31b748797abddba5593a620bd58106676a69a4fdef31e4faaf4462 # shrinks to size = (0, 0), steps = [Overlay("timer 5m"), Save, Resize(1, 1), Restore]
+cc c3808fbdf8c7086bf8134a715f41207e53267c11565bbe3ca62284ace7beaccb # shrinks to size = (0, 0), steps = [Typed("split h"), Key("$mod+Return"), Save, Restore, Tick, Save]

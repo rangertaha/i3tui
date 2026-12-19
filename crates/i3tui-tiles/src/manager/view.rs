@@ -55,6 +55,11 @@ pub struct View<A: App = crate::NoApp> {
     pub(super) pans: HashMap<PaneId, u16>,
     pub(super) sized: HashMap<PaneId, (u16, u16)>,
     pub(super) cursors: HashMap<PaneId, Option<ratatui::layout::Position>>,
+    // What a click, a drag or a focus key just did to one of its panes:
+    // a restore gives the ids to other panes, so none outlives the view.
+    pub(super) last_grip: Option<(std::time::Instant, PaneId)>,
+    pub(super) lifted: Option<PaneId>,
+    pub(super) edge_flash: Option<(PaneId, crate::tree::Direction, std::time::Instant)>,
 }
 
 impl<A: App> View<A> {
@@ -137,6 +142,9 @@ impl<A: App> Manager<A> {
             pans: HashMap::new(),
             sized: HashMap::new(),
             cursors: HashMap::new(),
+            last_grip: None,
+            lifted: None,
+            edge_flash: None,
         }
     }
 
@@ -195,6 +203,9 @@ impl<A: App> Manager<A> {
         std::mem::swap(&mut self.pans, &mut view.pans);
         std::mem::swap(&mut self.sized, &mut view.sized);
         std::mem::swap(&mut self.cursors, &mut view.cursors);
+        std::mem::swap(&mut self.last_grip, &mut view.last_grip);
+        std::mem::swap(&mut self.lifted, &mut view.lifted);
+        std::mem::swap(&mut self.edge_flash, &mut view.edge_flash);
     }
 
     /// New panes numbered past every pane there is, in any view, and past

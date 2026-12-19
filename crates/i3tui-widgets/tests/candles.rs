@@ -79,3 +79,17 @@ fn a_late_candle_puts_right_the_one_of_its_time() {
     assert_eq!(times, ["a", "b"]);
     assert_eq!(chart.candles()[0].close, 2.0);
 }
+
+/// A time sent as a number is one time by its value: `60` and `60.0`
+/// are the same second, never two candles.
+#[test]
+fn a_time_written_as_a_whole_or_a_decimal_number_is_one_candle() {
+    let mut chart = CandleChart::new(Theme::default());
+    let first = json!({"candle": {"time": 60, "open": 1, "high": 2, "low": 0, "close": 1}});
+    let again = json!({"candle": {"time": 60.0, "open": 1, "high": 3, "low": 0, "close": 2}});
+    assert_eq!(chart.apply(&first), Ok(()));
+    assert_eq!(chart.apply(&again), Ok(()));
+    let times: Vec<&str> = chart.candles().iter().map(|c| c.time.as_str()).collect();
+    assert_eq!(times, ["60"]);
+    assert_eq!(chart.candles()[0].close, 2.0);
+}

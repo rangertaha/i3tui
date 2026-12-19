@@ -60,7 +60,9 @@ pub struct Table {
     pub tried: u32,
     /// The judged transitions that went to the likeliest next state.
     pub hit: u32,
-    /// The state it is in.
+    /// The state it is in. Not stored: a session begins in none, so a
+    /// saved one restores as it was saved.
+    #[serde(skip)]
     pub at: Option<String>,
 }
 
