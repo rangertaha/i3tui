@@ -289,7 +289,7 @@ fn a_reader_scrolls_back_after_a_resize() {
     use i3tui_components::Markdown;
     use i3tui_kernel::KeyCode;
     use i3tui_kernel::testing::Step;
-    let text: String = (0..30).map(|i| format!("line {i}\n\n")).collect();
+    let text = (0..30).fold(String::new(), |all, i| all + "line " + &i.to_string() + "\n\n");
     let mut t = app(Markdown::new(text), 30, 8);
     t.press(KeyCode::Tab);
     t.press(KeyCode::End);
