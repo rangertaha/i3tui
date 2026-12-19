@@ -233,7 +233,11 @@ pub(crate) struct Common {
 }
 
 impl Common {
-    pub(crate) fn apply(self, mut el: Element) -> Element {
+    /// The element you get for component `el`. Events start at the
+    /// emitter's parent, so `el` goes one container down: `.on::<E>()`
+    /// on what you get then catches what the component emits.
+    pub(crate) fn apply(self, el: Element) -> Element {
+        let mut el: Element = i3tui_kernel::Stack::new().child(el).into();
         if let Some(key) = self.key {
             el = el.key(key);
         }

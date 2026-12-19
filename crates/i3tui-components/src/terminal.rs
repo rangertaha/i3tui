@@ -373,8 +373,15 @@ mod imp {
                 area.height.saturating_sub(edge * 2).max(1),
                 area.width.saturating_sub(edge * 2).max(1),
             );
+            // Hidden, or with no room inside its border, it keeps the size it
+            // had, or starts at 80x24: a program told it's one column wide
+            // wraps all it prints.
+            let room = area.width > edge * 2 && area.height > edge * 2;
             let screen: Screen = cx
-                .use_ref(|| term::screen(rows, cols, p.scrollback))
+                .use_ref(|| {
+                    let (r, c) = if room { (rows, cols) } else { (24, 80) };
+                    term::screen(r, c, p.scrollback)
+                })
                 .borrow()
                 .clone();
             let running = cx.use_ref(|| None::<Running>);
@@ -382,6 +389,7 @@ mod imp {
             // A recording is read again at each size, so it wraps the way
             // the program's output would.
             if let Some(bytes) = &p.output
+                && room
                 && *replayed.borrow() != Some((rows, cols))
             {
                 let mut parser = lock(&screen);
@@ -393,7 +401,7 @@ mod imp {
                 );
                 parser.process(bytes);
                 *replayed.borrow_mut() = Some((rows, cols));
-            } else if p.output.is_none() {
+            } else if p.output.is_none() && room {
                 let mut parser = lock(&screen);
                 let (r, c) = parser.screen().size();
                 if (r.get(), c.get()) != (rows, cols) {

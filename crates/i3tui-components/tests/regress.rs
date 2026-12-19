@@ -68,3 +68,49 @@ fn a_chart_from_the_start_of_time_to_its_end_draws() {
     }
     assert!(t.screen().contains('┤'), "{}", t.screen());
 }
+
+/// `.on::<E>()` on the element a component gives catches what it emits,
+/// as each component's page shows. Events start at the emitter's parent,
+/// so the component sits one container below the element you get.
+#[test]
+fn a_components_own_element_catches_its_events() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use i3tui_components::Timer;
+    use i3tui_components::timer::TimerZero;
+    use i3tui_kernel::Handled;
+
+    let heard = Rc::new(Cell::new(false));
+    let caught = Rc::clone(&heard);
+    let root = Element::from(Timer::down(Duration::from_secs(1))).on::<TimerZero>(move |_| {
+        caught.set(true);
+        Handled::Yes
+    });
+    let mut t = app(root, 30, 6);
+    for _ in 0..4 {
+        t.advance(Duration::from_millis(600));
+    }
+    assert!(heard.get(), "TimerZero never reached the Timer's element");
+}
+
+/// A Terminal with no room, in a tab not shown or a split shut, keeps its
+/// size: the program isn't told it's one column wide, so what it prints
+/// doesn't wrap.
+#[cfg(all(unix, feature = "terminal"))]
+#[test]
+fn a_terminal_with_no_room_keeps_its_size() {
+    use i3tui_components::Terminal;
+    use i3tui_kernel::testing::Step;
+
+    let term = Terminal::command("/bin/sh", ["-c", "sleep 0.5; stty size; sleep 5"]);
+    let mut t = app(term, 40, 12);
+    t.apply(Step::Resize(0, 0));
+    for _ in 0..100 {
+        t.frame();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    t.apply(Step::Resize(40, 12));
+    let said = frames_until(&mut t, " 38");
+    assert!(said, "the program saw another size:\n{}", t.screen());
+}
