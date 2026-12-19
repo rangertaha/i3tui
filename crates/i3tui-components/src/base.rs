@@ -892,13 +892,27 @@ impl<T: Copy> Shared<T> {
 
 /// A leaf that draws nothing and keeps where it was drawn. A click
 /// handler gets no rect of its own, so it reads this one.
+///
+/// It keeps where it was laid out too. A panel placed beside it reads
+/// that, so after a resize it's placed by where the spot is now, not
+/// where it was drawn a frame ago.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Spot(pub(crate) Shared<Rect>);
+pub(crate) struct Spot(pub(crate) Shared<Rect>, Shared<Rect>, Shared<(i32, i32)>);
 
 impl Spot {
     /// Where it was last drawn, `Rect::ZERO` before the first frame.
     pub(crate) fn rect(&self) -> Rect {
         self.0.get()
+    }
+
+    /// Where it was last laid out, on the screen. Its owner renders
+    /// again after a layout that moves it when it reads its own area, so
+    /// this is where it is in the frame about to be drawn.
+    pub(crate) fn placed(&self) -> Rect {
+        let laid = self.1.get();
+        let (dx, dy) = self.2.get();
+        let at = |v: u16, d: i32| u16::try_from(i32::from(v) + d).unwrap_or(v);
+        Rect::new(at(laid.x, dx), at(laid.y, dy), laid.width, laid.height)
     }
 
     /// `el` with this spot under it, drawn over the same rect.
@@ -909,16 +923,43 @@ impl Spot {
                 .child(i3tui_kernel::leaf(self.clone()))
                 .child(el),
         )
+        .layout(Laid(self.1.clone()))
     }
 }
 
 impl Draw for Spot {
     fn draw(&self, area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {
         self.0.set(area);
+        // In a scrolling container's row a layout is at the row's own
+        // origin, so how far the drawing is from it is kept.
+        let laid = self.1.get();
+        let d = |a: u16, b: u16| i32::from(a) - i32::from(b);
+        self.2.set((d(area.x, laid.x), d(area.y, laid.y)));
     }
 
     fn measure(&self, limits: Limits) -> Size {
         limits.min
+    }
+}
+
+/// Lays its children over each other, as a stack does, and keeps the
+/// rect it was given.
+struct Laid(Shared<Rect>);
+
+impl Layout for Laid {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let mut size = Size::default();
+        for i in 0..children.len() {
+            let child = children.measure(i, limits);
+            size.width = size.width.max(child.width);
+            size.height = size.height.max(child.height);
+        }
+        limits.clamp(size)
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        self.0.set(area);
+        out.extend(std::iter::repeat_n(area, children.len()));
     }
 }
 

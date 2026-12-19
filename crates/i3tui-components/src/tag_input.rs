@@ -424,6 +424,9 @@ mod imp {
                 .borrow()
                 .clone();
             let spot = cx.use_ref(Spot::default).borrow().clone();
+            // Rendered again after a layout that moves it, so the list
+            // opens by where the field is now.
+            let _ = cx.use_area();
             let list_spot = cx
                 .use_ref(Shared::<ratatui_core::layout::Rect>::default)
                 .borrow()
@@ -643,7 +646,7 @@ mod imp {
                     }
                     Handled::Yes
                 });
-                let rect = spot.rect();
+                let rect = spot.placed();
                 let wide = if skin.bp < Breakpoint::Sm {
                     rect.width
                 } else if skin.bp >= Breakpoint::Lg {

@@ -191,6 +191,11 @@ pub(crate) struct Allow {
     /// it holds at each width, so its scrollback moves by nature, and a
     /// folder is read again after a resize.
     pub(crate) crossing: bool,
+    /// It moves the focus on purpose: a press on a form's submit goes to
+    /// the first field that failed, and a stepper's Back on the second
+    /// step turns itself off. And when a resize leaves a field no room,
+    /// the kernel moves the focus on and doesn't bring it back.
+    pub(crate) moves_focus: bool,
 }
 
 /// Runs `root` through the script and checks it, a resize there and back
@@ -234,6 +239,12 @@ pub(crate) fn run_with(
     let checked = checked.or_else(|v| match &v {
         Violation::NotRepeatable { .. } if allow.reading => Ok(()),
         Violation::Crossing { .. } if allow.crossing => Ok(()),
+        Violation::Crossing { problem, .. }
+            if allow.moves_focus && problem.starts_with("focus was on") =>
+        {
+            Ok(())
+        }
+        Violation::ClickTab { .. } if allow.moves_focus => Ok(()),
         _ => Err(v),
     });
     if let Err(v) = checked {

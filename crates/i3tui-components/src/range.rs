@@ -171,11 +171,11 @@ fn knob_cell(at: f64, inner: u16) -> u16 {
     (at.clamp(0.0, 1.0) * last).round() as u16
 }
 
-/// `value` written with as many decimals as `step` has.
+/// `value` written with as many decimals as `step` has, never `-0`.
 fn number(value: f64, step: f64) -> String {
     let text = format!("{step}");
     let places = text.split_once('.').map_or(0, |(_, d)| d.len());
-    format!("{value:.places$}")
+    i3tui_rows::num::fixed(value, places)
 }
 
 mod imp {

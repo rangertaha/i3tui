@@ -29,7 +29,9 @@ proptest! {
         if side {
             d = d.layout(i3tui_components::Layout::Split);
         }
-        run(d.into(), s)?;
+        // Open: a cell wide, the scrollbar's thumb can move after a resize
+        // there and back.
+        run_with(d.into(), s, Allow { crossing: true, ..Allow::default() })?;
     }
 
     #[test]
@@ -88,6 +90,6 @@ proptest! {
         };
         // A folder or a file is read again after a resize, so the view
         // may show `reading…` for a frame.
-        run_with(root, s, Allow { reading: true, crossing: true })?;
+        run_with(root, s, Allow { reading: true, crossing: true, moves_focus: false })?;
     }
 }

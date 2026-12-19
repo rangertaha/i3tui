@@ -765,3 +765,40 @@ fn tabs_keep_what_was_typed_when_they_move() {
     assert!(t.screen().contains("hello"), "{}", t.screen());
     assert_eq!(t.focused().unwrap_or_default(), focus);
 }
+
+/// A range's value is written as the other numbers are, so `-0.0` and a
+/// value that rounds to zero read `0`.
+#[test]
+fn a_range_shows_no_minus_zero() {
+    use i3tui_components::Range;
+    for value in [-0.0, -0.001] {
+        let t = app(
+            Range::new(-1.0..=1.0)
+                .value(value)
+                .step(0.1)
+                .show_value(true),
+            40,
+            3,
+        );
+        assert!(!t.screen().contains("-0"), "{}", t.screen());
+    }
+}
+
+/// A countdown paused part way through a second turns its next second on
+/// time once it goes again, not a whole tick after.
+#[test]
+fn a_resumed_countdown_turns_on_time() {
+    use i3tui_components::Timer;
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let mut t = app(Timer::down(Duration::from_secs(10)), 40, 5);
+    t.press(KeyCode::Tab);
+    t.apply(Step::Advance(Duration::from_millis(400)));
+    t.press(KeyCode::Char(' '));
+    t.apply(Step::Advance(Duration::from_millis(300)));
+    t.press(KeyCode::Char(' '));
+    let before = t.screen();
+    // 9.6s left, so the shown second turns 0.6s on.
+    t.apply(Step::Advance(Duration::from_millis(700)));
+    assert_ne!(t.screen(), before, "{}", t.screen());
+}

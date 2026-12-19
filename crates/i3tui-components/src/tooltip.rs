@@ -313,6 +313,9 @@ mod imp {
             let layer = use_layer(cx);
             let focus = cx.use_focus();
             let spot = cx.use_ref(Spot::default).borrow().clone();
+            // Rendered again after a layout that moves it, so the tip
+            // shows by where its target is now.
+            let _ = cx.use_area();
             let hover = cx.use_state(|| false);
             // Hidden by a key or Esc until the pointer and focus leave.
             let dismissed = cx.use_state(|| false);
@@ -322,7 +325,7 @@ mod imp {
             if !hover.get() && !focused && dismissed.get() {
                 dismissed.set(false);
             }
-            let show = (rested || focused) && !dismissed.get() && !spot.rect().is_empty();
+            let show = (rested || focused) && !dismissed.get() && !spot.placed().is_empty();
             let target = spot.on(Element::from(
                 p.target.iter().fold(Stack::new(), Stack::child),
             ));
@@ -355,7 +358,7 @@ mod imp {
                     rows.push(Para::new(hint.clone(), skin.muted()).max_lines(3).into());
                 }
                 let place = Place {
-                    anchor: Anchor::Beside(spot.rect(), tip.placement),
+                    anchor: Anchor::Beside(spot.placed(), tip.placement),
                     width: Want::Measure(tip.max_width + INSET.0 * 2),
                     height: Want::Measure(u16::MAX),
                 };
@@ -378,6 +381,7 @@ mod imp {
             let skin = Skin::of(cx);
             let layer = use_layer(cx);
             let spot = cx.use_ref(Spot::default).borrow().clone();
+            let _ = cx.use_area();
             let open = cx.use_state(|| p.open.unwrap_or(false));
             let seen = cx.use_ref(|| p.open);
             if *seen.borrow() != p.open {
@@ -471,7 +475,7 @@ mod imp {
                 let anchor = if skin.bp < Breakpoint::Sm {
                     Anchor::Sheet
                 } else {
-                    Anchor::Beside(spot.rect(), p.placement)
+                    Anchor::Beside(spot.placed(), p.placement)
                 };
                 let place = Place {
                     anchor,

@@ -332,6 +332,21 @@ mod imp {
                 Duration::from_secs(1)
             }
             .min(p.every);
+            // The count turns at whole periods of what it shows, which a
+            // pause or a minute added moves off the tick's own, so it ticks
+            // when the next of them comes.
+            let period = if flashing.is_some() {
+                period
+            } else {
+                let unit = period.as_nanos().max(1);
+                let into = st.count.shown(now).as_nanos() % unit;
+                let to_next = match (down, into) {
+                    (true, 0) => unit,
+                    (true, into) => into,
+                    (false, into) => unit - into,
+                };
+                Duration::from_nanos(u64::try_from(to_next).unwrap_or(u64::MAX))
+            };
             let _ = cx.use_tick_when(period, running || flashing.is_some());
             for signal in st.count.tick(now) {
                 match signal {

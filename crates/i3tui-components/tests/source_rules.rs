@@ -17,6 +17,8 @@
 //!   there and back shows the same rows.
 //! - What a component gives you goes through `Common::apply`, so
 //!   `.on::<E>()` on it catches what it emits.
+//! - A number is written through `i3tui_rows::num`, never a format's
+//!   own decimals, which write `-0` and `NaN`.
 
 use std::path::{Path, PathBuf};
 
@@ -181,4 +183,15 @@ fn axis_labels_come_from_the_bounded_helpers() {
             &found(needle, &["plot.rs"], |_| false),
         );
     }
+}
+
+#[test]
+fn numbers_are_written_through_num() {
+    let hits = found(":.", &[], |line| {
+        !(line.contains("format!(") || line.contains("write!("))
+    });
+    none(
+        "a number written by a format's decimals, use i3tui_rows::num",
+        &hits,
+    );
 }
