@@ -14,6 +14,7 @@
 //! key: changed or added), `remove` (keys), `alert` / `alerts`, and
 //! `clear` (`"rows"`, `"alerts"`).
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -262,6 +263,9 @@ pub struct Model {
     hidden: BTreeSet<String>,
     /// The column sorted by and whether up (least first).
     sort: Option<(String, bool)>,
+    /// The field inside the sorted column's cells sorted by, outermost
+    /// first. Empty for the cell itself.
+    sort_inside: Vec<String>,
     /// The rows' places in the order shown, made again only when the
     /// rows or the sort changed.
     sorted: Vec<usize>,
@@ -835,6 +839,18 @@ impl Model {
         self.moves = self.moves.wrapping_add(1);
     }
 
+    /// Sorts by the field `inside` the sorted column's cells, outermost
+    /// first: `["desk"]` with the column `author` sorts by `author.desk`.
+    /// Empty sorts by the cell itself.
+    pub fn set_sort_inside(&mut self, inside: &[String]) {
+        if self.sort_inside == inside {
+            return;
+        }
+        self.sort_inside = inside.to_vec();
+        self.stale_sort = true;
+        self.moves = self.moves.wrapping_add(1);
+    }
+
     /// Whether a row of key `key` is there.
     #[must_use]
     pub fn has_row(&self, key: &str) -> bool {
@@ -915,12 +931,18 @@ impl Model {
         let Some((key, up)) = self.sort.clone() else {
             return;
         };
-        let time = self
-            .column(&key)
-            .is_some_and(|c| c.kind == ColumnKind::Time);
-        let rows = &self.rows;
+        let inside = &self.sort_inside;
+        let time = inside.is_empty()
+            && self
+                .column(&key)
+                .is_some_and(|c| c.kind == ColumnKind::Time);
+        let by: Vec<Option<Cow<'_, Value>>> = self
+            .rows
+            .iter()
+            .map(|row| sort_value(row.cells.get(&key), inside))
+            .collect();
         self.sorted
-            .sort_by(|a, b| compare(rows[*a].cells.get(&key), rows[*b].cells.get(&key), up, time));
+            .sort_by(|a, b| compare(by[*a].as_deref(), by[*b].as_deref(), up, time));
     }
 
     /// Column `key`'s numbers, over the rows holding one there: none
@@ -1005,6 +1027,24 @@ pub fn shown(value: Option<&Value>) -> String {
 #[must_use]
 pub fn short(number: f64) -> String {
     crate::num::number(number, 2)
+}
+
+/// What a row is sorted by: its cell, or the field `inside` it, with
+/// an object or an array as its count.
+fn sort_value<'a>(cell: Option<&'a Value>, inside: &[String]) -> Option<Cow<'a, Value>> {
+    let mut value = cell?;
+    for key in inside {
+        value = match value {
+            Value::Object(o) => o.get(key)?,
+            Value::Array(a) => a.get(key.parse::<usize>().ok()?)?,
+            _ => return None,
+        };
+    }
+    Some(match value {
+        Value::Object(o) => Cow::Owned(Value::from(o.len())),
+        Value::Array(a) => Cow::Owned(Value::from(a.len())),
+        other => Cow::Borrowed(other),
+    })
 }
 
 /// Two cells in order: numbers by value, before text; text by its

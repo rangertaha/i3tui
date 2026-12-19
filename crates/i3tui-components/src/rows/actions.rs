@@ -1,0 +1,734 @@
+//! The small panel of actions on a List's row, or on a field of it in a
+//! level, and the form an action asks for first. One panel serves both.
+//! See the Actions part of docs/components/table.md.
+
+use std::collections::HashMap;
+
+use i3tui_kernel::{
+    Callback, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods,
+    MouseEvent, MouseKind, Size, element, leaf,
+};
+use i3tui_rows::{Action, FieldKind, FieldSpec, Model, shown};
+use i3tui_theme::Role;
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+use ratatui_core::style::Style;
+use serde_json::{Map, Value, json};
+
+use crate::base::{Shrink, Skin, bold, put, put_fit, width};
+use crate::check::{Check, Radio};
+use crate::date_picker::{Date, DatePicker, today};
+use crate::form::{Field, Form, FormState};
+use crate::input::{Input, InputKind};
+use crate::range::Range;
+use crate::select::Select;
+use crate::textarea::Textarea;
+
+/// What the actions are on.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Target {
+    /// A row, by key.
+    Row(String),
+    /// A field of a row: its path from the row, outermost first, and its
+    /// value when the panel opened.
+    Field {
+        row: String,
+        path: Vec<String>,
+        value: Value,
+    },
+}
+
+/// What an action does.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Does {
+    /// `y`: copies the value.
+    Copy,
+    /// `f`: shows only the rows whose field is this value, or that have
+    /// the field.
+    Filter,
+    /// `s`: sorts by the field, or by its count.
+    Sort,
+    /// `d`: shows the field on the rows.
+    Show,
+    /// `e`: edits a leaf, through a one-field form.
+    Edit,
+    /// `o`: opens an object or an array as the next level.
+    Open,
+    /// One the schema declares.
+    Schema(Action),
+}
+
+/// One action in the panel.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Entry {
+    pub(crate) key: char,
+    pub(crate) label: String,
+    pub(crate) does: Does,
+}
+
+/// An action whose form is open.
+#[derive(Clone, Debug, PartialEq)]
+struct Asked {
+    entry: Entry,
+    /// Its fields, each beginning with the row's cell where it says
+    /// `from`.
+    fields: Vec<FieldSpec>,
+}
+
+/// What a key or a click on the panel did.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Step {
+    /// Nothing: the List may use the key.
+    No,
+    /// The panel used it and stays.
+    Held,
+    /// The panel closed.
+    Close,
+    /// Runs this action, with no form.
+    Run(Entry),
+}
+
+/// An actions panel open on a List, kept between frames.
+pub(crate) struct Actions {
+    pub(crate) target: Target,
+    title: String,
+    entries: Vec<Entry>,
+    on: usize,
+    /// What it opens beside, on screen.
+    at: Rect,
+    /// The row's cells, for the fields that begin with one.
+    cells: HashMap<String, Value>,
+    asked: Option<Asked>,
+    /// Counts the forms opened, so each starts fresh.
+    forms: u64,
+}
+
+impl Actions {
+    /// Row `key`'s actions, from the schema. None when it has none.
+    pub(crate) fn row(model: &Model, key: &str, title: String, at: Rect) -> Option<Self> {
+        if model.left_out.actions || model.actions.is_empty() {
+            return None;
+        }
+        let row = model.get(key)?;
+        let entries = model.actions.iter().map(schema_entry).collect();
+        Some(Self::new(
+            Target::Row(key.to_owned()),
+            title,
+            entries,
+            at,
+            row.cells.clone(),
+        ))
+    }
+
+    /// The actions on field `path` of row `row`: the built in ones, then
+    /// the schema's for the field.
+    pub(crate) fn field(
+        model: &Model,
+        row: &str,
+        path: Vec<String>,
+        value: Value,
+        title: String,
+        at: Rect,
+    ) -> Option<Self> {
+        let cells = model.get(row)?.cells.clone();
+        let nested = matches!(value, Value::Object(_) | Value::Array(_));
+        let opens = match &value {
+            Value::Object(o) => !o.is_empty(),
+            Value::Array(a) => !a.is_empty(),
+            _ => false,
+        };
+        // A field's column is its outermost key. Its edit and its schema
+        // actions are for the field itself, not what's inside it.
+        let column = path.first().and_then(|key| model.column(key));
+        let own = path.len() == 1;
+        let built = |key: char, label: &str, does: Does| Entry {
+            key,
+            label: label.to_owned(),
+            does,
+        };
+        let mut entries = vec![built('y', "Copy", Does::Copy)];
+        if nested {
+            entries.push(built('f', "Rows that have it", Does::Filter));
+            entries.push(built('s', "Sort by its count", Does::Sort));
+        } else {
+            entries.push(built('f', "Rows with this value", Does::Filter));
+            entries.push(built('s', "Sort by it", Does::Sort));
+        }
+        entries.push(built('d', "Show it on the rows", Does::Show));
+        if !nested && column.is_some_and(|c| c.editable) {
+            entries.push(built('e', "Edit", Does::Edit));
+        }
+        if opens {
+            entries.push(built('o', "Open", Does::Open));
+        }
+        if own && let Some(column) = column {
+            entries.extend(column.actions.iter().map(schema_entry));
+        }
+        let target = Target::Field {
+            row: row.to_owned(),
+            path,
+            value,
+        };
+        Some(Self::new(target, title, entries, at, cells))
+    }
+
+    fn new(
+        target: Target,
+        title: String,
+        entries: Vec<Entry>,
+        at: Rect,
+        cells: HashMap<String, Value>,
+    ) -> Self {
+        Self {
+            target,
+            title,
+            entries,
+            on: 0,
+            at,
+            cells,
+            asked: None,
+            forms: 0,
+        }
+    }
+
+    /// Whether a form is open, taking the keys.
+    pub(crate) fn asking(&self) -> bool {
+        self.asked.is_some()
+    }
+
+    /// The action whose form was sent, closing the form.
+    pub(crate) fn take_asked(&mut self) -> Option<Entry> {
+        self.asked.take().map(|asked| asked.entry)
+    }
+
+    /// A key while the panel is open: an action's key or Enter runs it,
+    /// `j`, `k` and the arrows move, Esc closes.
+    pub(crate) fn key(&mut self, key: &KeyEvent) -> Step {
+        let none = key.mods.is_empty();
+        let plain = none || key.mods == Mods::SHIFT;
+        let last = self.entries.len().saturating_sub(1);
+        match key.code {
+            KeyCode::Esc if none => Step::Close,
+            KeyCode::Char('j') | KeyCode::Down if none => {
+                self.on = (self.on + 1).min(last);
+                Step::Held
+            }
+            KeyCode::Char('k') | KeyCode::Up if none => {
+                self.on = self.on.saturating_sub(1);
+                Step::Held
+            }
+            KeyCode::Enter if none => self.pick(self.on),
+            KeyCode::Char(c) if plain => match self.entries.iter().position(|e| e.key == c) {
+                Some(at) => self.pick(at),
+                None => Step::Held,
+            },
+            _ => Step::No,
+        }
+    }
+
+    /// Runs entry `at`: at once, or its form first.
+    pub(crate) fn pick(&mut self, at: usize) -> Step {
+        let Some(entry) = self.entries.get(at).cloned() else {
+            return Step::Held;
+        };
+        self.on = at;
+        let fields = match (&entry.does, &self.target) {
+            (Does::Schema(action), _) => action.fields.clone(),
+            (Does::Edit, Target::Field { path, value, .. }) => vec![edit_field(path, value)],
+            _ => Vec::new(),
+        };
+        if fields.is_empty() {
+            return Step::Run(entry);
+        }
+        let fields = fields
+            .into_iter()
+            .map(
+                |spec| match spec.from.as_ref().and_then(|key| self.cells.get(key)) {
+                    Some(cell) => FieldSpec {
+                        default: Some(shown(Some(cell))),
+                        ..spec
+                    },
+                    None => spec,
+                },
+            )
+            .collect();
+        self.forms = self.forms.wrapping_add(1);
+        self.asked = Some(Asked { entry, fields });
+        Step::Held
+    }
+
+    /// What the panel draws this frame.
+    pub(crate) fn shown(&self) -> Shown {
+        Shown {
+            title: self.title.clone(),
+            rows: self
+                .entries
+                .iter()
+                .map(|e| (e.label.clone(), e.key.to_string()))
+                .collect(),
+            on: self.on,
+            at: self.at,
+            form: self.asked.as_ref().map(|asked| AskedForm {
+                title: format!("{}  {}", asked.entry.label, self.title),
+                fields: asked.fields.clone(),
+                serial: self.forms,
+            }),
+        }
+    }
+}
+
+/// A schema action as a panel entry.
+fn schema_entry(action: &Action) -> Entry {
+    Entry {
+        key: action.key,
+        label: action.name.clone(),
+        does: Does::Schema(action.clone()),
+    }
+}
+
+/// The one field an edit's form has, `value`, holding what's there now.
+fn edit_field(path: &[String], value: &Value) -> FieldSpec {
+    let text = shown(Some(value));
+    let kind = match value {
+        Value::Number(_) => FieldKind::Number {
+            min: None,
+            max: None,
+        },
+        Value::Bool(_) => FieldKind::Bool,
+        _ if text.contains('\n') => FieldKind::Text,
+        _ => FieldKind::String,
+    };
+    FieldSpec {
+        name: "value".to_owned(),
+        label: path.last().cloned().unwrap_or_default(),
+        kind,
+        required: false,
+        message: None,
+        default: Some(text),
+        from: None,
+    }
+}
+
+/// The text `y` copies: a leaf as shown, an object or an array as JSON.
+pub(crate) fn copy_text(value: &Value) -> String {
+    match value {
+        Value::Object(_) | Value::Array(_) => value.to_string(),
+        other => shown(Some(other)),
+    }
+}
+
+/// A form being filled, as the panel shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct AskedForm {
+    title: String,
+    fields: Vec<FieldSpec>,
+    serial: u64,
+}
+
+/// The panel as drawn: its title, each action's label and key, the one
+/// the cursor is on, where it opens, and the form open, if any.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Shown {
+    title: String,
+    rows: Vec<(String, String)>,
+    on: usize,
+    at: Rect,
+    form: Option<AskedForm>,
+}
+
+#[derive(Clone, PartialEq)]
+struct Props {
+    shown: Option<Shown>,
+    on_pick: Callback<usize>,
+    on_close: Callback<()>,
+    on_send: Callback<Value>,
+}
+
+/// The actions panel for `shown`, or nothing. A click on an action calls
+/// `on_pick` with its place, a click away or a form cancelled calls
+/// `on_close`, and a form sent calls `on_send` with its values.
+pub(crate) fn actions_panel(
+    shown: Option<Shown>,
+    on_pick: Callback<usize>,
+    on_close: Callback<()>,
+    on_send: Callback<Value>,
+) -> Element {
+    element(
+        imp::Panel,
+        Props {
+            shown,
+            on_pick,
+            on_close,
+            on_send,
+        },
+    )
+}
+
+/// The actions as drawn, one a line under the title, each key at the
+/// right.
+#[derive(Clone, Debug, PartialEq)]
+struct Lines {
+    title: String,
+    rows: Vec<(String, String)>,
+    on: usize,
+    title_style: Style,
+    text: Style,
+    key: Style,
+    chosen: Style,
+}
+
+impl Draw for Lines {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        let area = area.intersection(buf.area);
+        if area.is_empty() {
+            return;
+        }
+        put_fit(
+            buf,
+            area,
+            (area.x, area.y),
+            &self.title,
+            area.width,
+            Shrink::End,
+            self.title_style,
+        );
+        for (i, ((label, key), y)) in self.rows.iter().zip(area.y + 1..area.bottom()).enumerate() {
+            let line = Rect::new(area.x, y, area.width, 1);
+            let (text, key_style) = if i == self.on {
+                buf.set_style(line, self.chosen);
+                (self.chosen, self.chosen)
+            } else {
+                (self.text, self.key)
+            };
+            let kw = width(key);
+            let kx = line.right().saturating_sub(kw);
+            put(buf, line, kx, y, key, kw, key_style);
+            let room = kx.saturating_sub(line.x).saturating_sub(2);
+            put_fit(buf, line, (line.x, y), label, room, Shrink::End, text);
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        let rows = self
+            .rows
+            .iter()
+            .map(|(label, key)| width(label).saturating_add(width(key)).saturating_add(4))
+            .max()
+            .unwrap_or(0);
+        let lines = u16::try_from(self.rows.len()).unwrap_or(u16::MAX);
+        limits.clamp(Size {
+            width: rows.max(width(&self.title)),
+            height: lines.saturating_add(1),
+        })
+    }
+}
+
+/// What a form's fields hold while it's filled, each kind in its own
+/// list, by the field's place.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Answers {
+    text: Vec<String>,
+    on: Vec<bool>,
+    at: Vec<f64>,
+    pick: Vec<usize>,
+    picks: Vec<Vec<usize>>,
+}
+
+impl Answers {
+    /// Each field's value to begin with, from its `default`.
+    fn of(fields: &[FieldSpec]) -> Self {
+        let mut answers = Self::default();
+        for spec in fields {
+            let default = spec.default.clone().unwrap_or_default();
+            let place = |options: &[String]| options.iter().position(|o| *o == default);
+            answers.on.push(default == "true");
+            answers.at.push(match spec.kind {
+                FieldKind::Slider { min, .. } => default.parse().unwrap_or(min),
+                _ => 0.0,
+            });
+            answers.pick.push(match &spec.kind {
+                FieldKind::Choice(options) | FieldKind::Radio(options) => {
+                    place(options).unwrap_or(0)
+                }
+                _ => 0,
+            });
+            answers.picks.push(match &spec.kind {
+                FieldKind::Checks(options) => {
+                    // A list of options as JSON, or one option.
+                    let named = serde_json::from_str::<Vec<String>>(&default)
+                        .unwrap_or_else(|_| vec![default.clone()]);
+                    named
+                        .iter()
+                        .filter_map(|n| options.iter().position(|o| o == n))
+                        .collect()
+                }
+                _ => Vec::new(),
+            });
+            answers.text.push(match spec.kind {
+                FieldKind::Date { .. } if read_day(&default).is_none() => {
+                    today().format("%Y-%m-%d").to_string()
+                }
+                _ => default,
+            });
+        }
+        answers
+    }
+
+    /// The values sent, by each field's name.
+    fn values(&self, fields: &[FieldSpec]) -> Value {
+        let mut out = Map::new();
+        for (i, spec) in fields.iter().enumerate() {
+            let text = self.text.get(i).cloned().unwrap_or_default();
+            let pick = self.pick.get(i).copied().unwrap_or(0);
+            let value = match &spec.kind {
+                FieldKind::String
+                | FieldKind::Text
+                | FieldKind::Password { .. }
+                | FieldKind::Date { .. } => json!(text),
+                FieldKind::Number { .. } => text
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .and_then(serde_json::Number::from_f64)
+                    .map_or(Value::Null, Value::Number),
+                FieldKind::Choice(options) | FieldKind::Radio(options) => {
+                    options.get(pick).map_or(Value::Null, |o| json!(o))
+                }
+                FieldKind::Bool => json!(self.on.get(i).copied().unwrap_or(false)),
+                FieldKind::Slider { .. } => json!(self.at.get(i).copied().unwrap_or(0.0)),
+                FieldKind::Checks(options) => {
+                    let chosen = self.picks.get(i).map(Vec::as_slice).unwrap_or_default();
+                    json!(
+                        chosen
+                            .iter()
+                            .filter_map(|n| options.get(*n))
+                            .collect::<Vec<_>>()
+                    )
+                }
+            };
+            out.insert(spec.name.clone(), value);
+        }
+        Value::Object(out)
+    }
+}
+
+/// A day as `2026-12-13`.
+fn read_day(text: &str) -> Option<Date> {
+    Date::parse_from_str(text.trim(), "%Y-%m-%d").ok()
+}
+
+/// The day `days` after 1970-01-01.
+fn day_of(days: i64) -> Option<Date> {
+    Date::from_ymd_opt(1970, 1, 1)?.checked_add_signed(chrono::TimeDelta::try_days(days)?)
+}
+
+/// Field `i` of one of the answers' lists, for a control's `bind`.
+fn slot<V: Clone + Default + 'static>(
+    form: &FormState<Answers>,
+    list: fn(&mut Answers) -> &mut Vec<V>,
+    i: usize,
+) -> Field<V> {
+    form.field(move |answers| {
+        let all = list(answers);
+        if all.len() <= i {
+            all.resize_with(i + 1, V::default);
+        }
+        &mut all[i]
+    })
+}
+
+/// `form` with the control for field `i`, `spec`, added.
+fn add_field(
+    form: Form<Answers>,
+    state: &FormState<Answers>,
+    i: usize,
+    spec: &FieldSpec,
+) -> Form<Answers> {
+    let label = spec.label.clone();
+    let message = spec.message.clone();
+    let text = slot(state, |a| &mut a.text, i);
+    match &spec.kind {
+        FieldKind::String => form.field(label, Input::bind(text).required(spec.required)),
+        FieldKind::Password { least } => {
+            let least = *least;
+            let input = Input::bind(text)
+                .kind(InputKind::Password)
+                .required(spec.required)
+                .validate(move |typed| {
+                    if typed.chars().count() >= least {
+                        Ok(())
+                    } else {
+                        Err(message
+                            .clone()
+                            .unwrap_or_else(|| format!("Use at least {least} characters.")))
+                    }
+                });
+            form.field(label, input)
+        }
+        FieldKind::Text => {
+            let begin = text.get();
+            form.field(label, Textarea::new(begin).on_change(move |t| text.set(t)))
+        }
+        FieldKind::Number { min, max } => {
+            let (min, max) = (
+                min.unwrap_or(f64::NEG_INFINITY),
+                max.unwrap_or(f64::INFINITY),
+            );
+            let input = Input::bind(text)
+                .kind(InputKind::Number)
+                .required(spec.required)
+                .validate(move |typed| {
+                    let typed = typed.trim();
+                    match typed.parse::<f64>() {
+                        _ if typed.is_empty() => Ok(()),
+                        Ok(n) if n >= min && n <= max => Ok(()),
+                        _ => Err(message
+                            .clone()
+                            .unwrap_or_else(|| "Use a number in range.".into())),
+                    }
+                });
+            form.field(label, input)
+        }
+        FieldKind::Choice(options) => form.field(
+            label,
+            Select::bind(slot(state, |a| &mut a.pick, i), options.clone()),
+        ),
+        FieldKind::Radio(options) => {
+            let radio = Radio::bind(
+                slot(state, |a| &mut a.pick, i),
+                options.iter().map(String::as_str),
+            );
+            form.field(label, radio)
+        }
+        FieldKind::Bool => form.field_bare(Check::bind(slot(state, |a| &mut a.on, i), &label)),
+        FieldKind::Slider { min, max, step } => {
+            let mut range = Range::bind(slot(state, |a| &mut a.at, i), *min..=*max);
+            if *step > 0.0 {
+                range = range.step(*step);
+            }
+            form.field(label, range)
+        }
+        FieldKind::Checks(options) => {
+            let picks = slot(state, |a| &mut a.picks, i);
+            let select = Select::new(options.clone())
+                .multi(true)
+                .chosen(picks.get())
+                .on_choose(move |chosen| picks.set(chosen));
+            form.field(label, select)
+        }
+        FieldKind::Date { first, last } => {
+            let begin = read_day(&text.get()).unwrap_or_else(today);
+            let mut picker = DatePicker::new(begin)
+                .on_change(move |day: Date| text.set(day.format("%Y-%m-%d").to_string()));
+            if let Some(day) = first.and_then(day_of) {
+                picker = picker.min(day);
+            }
+            if let Some(day) = last.and_then(day_of) {
+                picker = picker.max(day);
+            }
+            form.field(label, picker)
+        }
+    }
+}
+
+#[derive(Clone, PartialEq)]
+struct FormProps {
+    form: AskedForm,
+    on_close: Callback<()>,
+    on_send: Callback<Value>,
+}
+
+mod imp {
+    use super::{
+        Answers, Component, Cx, Element, FormProps, Handled, Lines, MouseEvent, MouseKind, Props,
+        Role, Skin, add_field, bold, element, leaf,
+    };
+    use crate::base::fire;
+    use crate::form::{Form, UseForm};
+    use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
+    use crate::modal::Modal;
+
+    /// The widest the panel grows.
+    const WIDEST: u16 = 48;
+
+    pub(super) struct Panel;
+
+    impl Component for Panel {
+        type Props = Props;
+
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            let skin = Skin::of(cx);
+            let layer = use_layer(cx);
+            let Some(shown) = &p.shown else {
+                return layer.hide();
+            };
+            if let Some(form) = &shown.form {
+                let props = FormProps {
+                    form: form.clone(),
+                    on_close: p.on_close.clone(),
+                    on_send: p.on_send.clone(),
+                };
+                // A fresh key each time, so a form's values start over.
+                return element(AskForm, props).key(form.serial);
+            }
+            let lines = Lines {
+                title: shown.title.clone(),
+                rows: shown.rows.clone(),
+                on: shown.on,
+                title_style: skin.ink(skin.role(Role::Title)).patch(bold()),
+                text: skin.text(),
+                key: skin.ink(skin.glow()),
+                chosen: skin.chosen(),
+            };
+            let on_pick = p.on_pick.clone();
+            let content = leaf(lines).on_click(move |mouse: &MouseEvent| {
+                if mouse.kind != MouseKind::Down {
+                    return Handled::No;
+                }
+                // The title takes the first line.
+                let line = mouse.y.saturating_sub(mouse.area.y);
+                if let Some(at) = line.checked_sub(1) {
+                    on_pick.call(usize::from(at));
+                }
+                Handled::Yes
+            });
+            let place = Place {
+                anchor: Anchor::Beside(shown.at, Placement::Below),
+                width: Want::Measure(WIDEST),
+                height: Want::Measure(u16::MAX),
+            };
+            let mut floating = Floating::new(panel(&skin, skin.glow(), content), place);
+            floating.backdrop = true;
+            floating.dim = false;
+            floating.on_backdrop = Some(p.on_close.clone());
+            layer.show(Z::Panel, floating)
+        }
+    }
+
+    /// An action's form in a modal. `Ctrl+s` or its button sends it.
+    struct AskForm;
+
+    impl Component for AskForm {
+        type Props = FormProps;
+
+        fn render(&self, cx: &mut Cx, p: &FormProps) -> Element {
+            let fields = p.form.fields.clone();
+            let state = cx.use_form(Answers::of(&fields));
+            let (send, close) = (p.on_send.clone(), p.on_close.clone());
+            let named = fields.clone();
+            let mut form = Form::new(&state)
+                .submit("Send")
+                .cancel("Cancel")
+                .on_submit(move |answers: Answers| send.call(answers.values(&named)))
+                .on_cancel(move || fire(Some(&close), ()));
+            for (i, spec) in fields.iter().enumerate() {
+                form = add_field(form, &state, i, spec);
+            }
+            Modal::<()>::new("")
+                .title(p.form.title.clone())
+                .open(true)
+                .child(form)
+                .into()
+        }
+    }
+}

@@ -20,7 +20,7 @@ use crate::base::{Shrink, Skin, bold, put, put_fit, use_frame, width};
 use crate::layer::{Anchor, Floating, INSET, Panel, Place, Want, Z, use_layer};
 use crate::list::Numbers;
 use crate::rows::marks::{
-    FLASH, SLIDE, alert_tone, field_text, flash, sign_tone, slide_in, slide_out,
+    FLASH, SLIDE, alert_tone, child, field_text, flash, sign_tone, slide_in, slide_out,
 };
 
 /// Narrower than this (`Sm`), the open level covers all but the strips.
@@ -153,8 +153,29 @@ pub(crate) struct Levels {
     now: Duration,
 }
 
-/// Filled in by the field actions change.
-fn field_actions() {}
+/// What a key did to the levels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Took {
+    /// Nothing: the List may use it.
+    No,
+    /// The levels used it.
+    Yes,
+    /// It asks for the actions on the field under the open level's
+    /// cursor.
+    Actions,
+}
+
+/// The field under the open level's cursor.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Here {
+    /// From the row, outermost first.
+    pub(crate) path: Vec<String>,
+    pub(crate) value: Value,
+    /// The path in words: `NVDA › author › desk`.
+    pub(crate) title: String,
+    /// Its line as last drawn, from the List's inside top left.
+    pub(crate) spot: Option<Rect>,
+}
 
 impl Levels {
     pub(crate) fn is_open(&self) -> bool {
@@ -238,7 +259,7 @@ impl Levels {
 
     /// Opens the entry under the open level's cursor as the next level,
     /// if it's an object or an array with something in it.
-    fn enter(&mut self) -> bool {
+    pub(crate) fn enter(&mut self) -> bool {
         let Some(top) = self.stack.last() else {
             return false;
         };
@@ -284,13 +305,42 @@ impl Levels {
         self.enter();
     }
 
+    /// The field under the open level's cursor, while one is open.
+    pub(crate) fn here(&self, model: &Model) -> Option<Here> {
+        let level = self.stack.len().checked_sub(1)?;
+        let top = &self.stack[level];
+        let (key, value) = entries(&top.value).into_iter().nth(top.cursor)?;
+        let title = format!(
+            "{} › {}",
+            self.breadcrumb(level),
+            self.name(level, &key, model)
+        );
+        let spot = self
+            .placed
+            .iter()
+            .find(|d| d.level == level && !d.fold)
+            .and_then(|d| {
+                let line = top.cursor.checked_sub(d.first).filter(|l| *l < d.count)?;
+                let y = d.first_y.saturating_add(u16::try_from(line).ok()?);
+                Some(Rect::new(d.x, y, d.width, 1))
+            });
+        let mut path = top.path.clone();
+        path.push(key);
+        Some(Here {
+            path,
+            value: value.clone(),
+            title,
+            spot,
+        })
+    }
+
     /// A key while levels are open: the open level takes it.
-    pub(crate) fn key(&mut self, key: &KeyEvent) -> Handled {
+    pub(crate) fn key(&mut self, key: &KeyEvent) -> Took {
         let none = key.mods.is_empty();
         let plain = none || key.mods == Mods::SHIFT;
         let page = self.lines.max(1);
         let Some(top) = self.stack.last_mut() else {
-            return Handled::No;
+            return Took::No;
         };
         let last = entries(&top.value).len().saturating_sub(1);
         let at = top.cursor;
@@ -306,19 +356,24 @@ impl Levels {
         };
         if let Some(to) = to {
             top.cursor = to.min(last);
-            return Handled::Yes;
+            return Took::Yes;
         }
         match key.code {
+            // A leaf has nothing to open, so Enter asks for its actions.
             KeyCode::Enter if none => {
-                if !self.enter() {
-                    field_actions();
+                if self.enter() {
+                    Took::Yes
+                } else {
+                    Took::Actions
                 }
             }
-            KeyCode::Char('a') if none => field_actions(),
-            KeyCode::Esc | KeyCode::Char('h') if none => self.back(),
-            _ => return Handled::No,
+            KeyCode::Char('a') if none => Took::Actions,
+            KeyCode::Esc | KeyCode::Char('h') if none => {
+                self.back();
+                Took::Yes
+            }
+            _ => Took::No,
         }
-        Handled::Yes
     }
 
     /// A click at `(x, y)` from the List's inside top left, past its own
@@ -721,15 +776,6 @@ fn entries(value: &Value) -> Vec<(String, &Value)> {
             .map(|(i, v)| (i.to_string(), v))
             .collect(),
         _ => Vec::new(),
-    }
-}
-
-/// The field `key` of an object, or item `key` of an array.
-fn child<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
-    match value {
-        Value::Object(o) => o.get(key),
-        Value::Array(a) => a.get(key.parse::<usize>().ok()?),
-        _ => None,
     }
 }
 

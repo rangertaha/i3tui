@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use i3tui_rows::{Tone, number_of, shown};
+use i3tui_rows::{Row, Tone, number_of, shown};
 use i3tui_theme::Role;
 use ratatui_core::style::Style;
 use serde_json::Value;
@@ -102,4 +102,20 @@ pub(crate) fn field_text(value: Option<&Value>, nothing: &str) -> String {
         Some(Value::Array(a)) => format!("[{}]", a.len()),
         other => shown(other),
     }
+}
+
+/// The field `key` of an object, or item `key` of an array.
+pub(crate) fn child<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(o) => o.get(key),
+        Value::Array(a) => a.get(key.parse::<usize>().ok()?),
+        _ => None,
+    }
+}
+
+/// The field at `path` in `row`, outermost first: `["author", "desk"]`.
+pub(crate) fn value_at<'a>(row: &'a Row, path: &[String]) -> Option<&'a Value> {
+    let (first, rest) = path.split_first()?;
+    rest.iter()
+        .try_fold(row.cells.get(first)?, |value, key| child(value, key))
 }

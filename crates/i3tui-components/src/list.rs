@@ -527,14 +527,16 @@ mod imp {
     use i3tui_theme::{Role, Variant};
     use ratatui_core::layout::{Position, Rect};
     use ratatui_core::style::{Modifier, Style};
+    use serde_json::{Value, json};
     use unicode_segmentation::UnicodeSegmentation;
 
     use super::{Body, Dir, Header, Line, Looks, Numbers, Props, Writer, badge_text};
     use crate::base::{Outline, Skin, bold, fire, width};
     use crate::card::{Border, Framed};
     use crate::rows::{
-        FLASH, Levels, ListEvent, Order, SLIDE, Sinks, View, Window, alert_tone, emit, field_text,
-        flash, render_levels, sign_tone, slide_in, use_feed,
+        Actions, Does, FLASH, Levels, ListEvent, Order, SLIDE, Sinks, Step, Target, Took, View,
+        Window, actions_panel, alert_tone, copy_text, emit, field_text, flash, render_levels,
+        sign_tone, slide_in, use_feed, value_at,
     };
 
     /// Rows the wheel moves a step.
@@ -599,6 +601,35 @@ mod imp {
         rows: Rect,
         header: bool,
         len: usize,
+        /// The List on screen, and its inside, where levels open.
+        screen: Rect,
+        inside: Rect,
+    }
+
+    /// Rows kept by `f` on a field: those whose field is `value`, or with
+    /// none, those that have the field.
+    struct Filter {
+        path: Vec<String>,
+        value: Option<Value>,
+    }
+
+    impl Filter {
+        fn keeps(&self, row: &Row) -> bool {
+            let here = value_at(row, &self.path).filter(|v| !v.is_null());
+            match &self.value {
+                Some(value) => here == Some(value),
+                None => here.is_some(),
+            }
+        }
+
+        /// What the header says of it: `author.desk = Rates`.
+        fn text(&self) -> String {
+            let name = self.path.join(".");
+            match &self.value {
+                Some(value) => format!("{name} = {}", field_text(Some(value), "—")),
+                None => format!("has {name}"),
+            }
+        }
     }
 
     /// What a List keeps between frames, shared with its handlers.
@@ -617,9 +648,19 @@ mod imp {
         flashes: HashMap<String, (bool, Duration)>,
         /// New rows and when they came.
         news: HashMap<String, Duration>,
-        /// The sort `s` or the code set, none for the default.
-        sort: Option<(String, Dir)>,
+        /// The sort `s` or the code set, none for the default: a field's
+        /// path from the row, outermost first, and its way.
+        sort: Option<(Vec<String>, Dir)>,
         sort_given: Option<(String, Dir)>,
+        /// The field `d` shows on the rows, over the code's.
+        show: Option<Vec<String>>,
+        show_given: Option<String>,
+        /// The field each row shows, as of the last frame.
+        shown: Vec<String>,
+        /// The rows `f` keeps.
+        filter: Option<Filter>,
+        /// The actions panel, open on a row or a field.
+        actions: Option<Actions>,
         selected_given: Option<usize>,
         writer: Option<Writer>,
         /// The widest shown text, by the model's change count and field.
@@ -643,8 +684,13 @@ mod imp {
                 checked: HashSet::new(),
                 flashes: HashMap::new(),
                 news: HashMap::new(),
-                sort: p.sort.clone(),
+                sort: p.sort.clone().map(|(field, dir)| (vec![field], dir)),
                 sort_given: p.sort.clone(),
+                show: None,
+                show_given: p.show.clone(),
+                shown: Vec::new(),
+                filter: None,
+                actions: None,
                 // So the first frame goes to it.
                 selected_given: None,
                 writer: None,
@@ -654,9 +700,6 @@ mod imp {
             }
         }
     }
-
-    /// Filled in by the row actions change.
-    fn open_actions() {}
 
     /// Filled in by the menu change.
     fn open_menu() {}
@@ -769,21 +812,40 @@ mod imp {
                     .filter(|k| *k != "key")
                     .collect();
                 let next = match &inner.sort {
-                    None => fields.first().map(|f| ((*f).to_owned(), Dir::Desc)),
+                    None => fields.first().map(|f| (vec![(*f).to_owned()], Dir::Desc)),
                     Some((f, Dir::Desc)) => Some((f.clone(), Dir::Asc)),
                     Some((f, Dir::Asc)) => fields
                         .iter()
-                        .position(|k| k == f)
+                        .position(|k| f.len() == 1 && f.first().is_some_and(|f| f == k))
                         .and_then(|at| fields.get(at + 1))
-                        .map(|f| ((*f).to_owned(), Dir::Desc)),
+                        .map(|f| (vec![(*f).to_owned()], Dir::Desc)),
                 };
                 inner.sort.clone_from(&next);
                 next
             };
-            let (path, state) = match next {
-                Some((field, dir)) => {
+            self.sorted(next);
+        }
+
+        /// `s` on a field: by it down, or up if it's down already.
+        fn sort_on(&self, path: Vec<String>) {
+            let next = {
+                let mut inner = self.inner.borrow_mut();
+                let dir = match &inner.sort {
+                    Some((on, Dir::Desc)) if *on == path => Dir::Asc,
+                    _ => Dir::Desc,
+                };
+                inner.sort = Some((path, dir));
+                inner.sort.clone()
+            };
+            self.sorted(next);
+        }
+
+        /// Sends the sort that's now on.
+        fn sorted(&self, sort: Option<(Vec<String>, Dir)>) {
+            let (path, state) = match sort {
+                Some((path, dir)) => {
                     let dir = if dir == Dir::Asc { "asc" } else { "desc" };
-                    (vec![field], Some(dir.to_owned()))
+                    (path, Some(dir.to_owned()))
                 }
                 None => (Vec::new(), None),
             };
@@ -795,6 +857,195 @@ mod imp {
             };
             emit(&self.sinks.borrow(), event);
             self.redraw();
+        }
+
+        /// `a` on the rows: the cursor row's actions, under it.
+        fn row_actions(&self) {
+            let actions = {
+                let fed = self.fed.borrow();
+                let inner = self.inner.borrow();
+                let Some(key) = inner.win.cursor() else {
+                    return;
+                };
+                let placed = inner.placed;
+                let line = isize::try_from(placed.view.cursor)
+                    .unwrap_or(isize::MAX)
+                    .saturating_sub(placed.view.top)
+                    .max(0);
+                let line = u16::try_from(line).unwrap_or(u16::MAX);
+                let at = Rect::new(
+                    placed.screen.x.saturating_add(placed.rows.x),
+                    placed
+                        .screen
+                        .y
+                        .saturating_add(placed.rows.y)
+                        .saturating_add(line),
+                    placed.rows.width,
+                    1,
+                );
+                let title = fed
+                    .model
+                    .get(key)
+                    .map(|row| field_text(value_at(row, &inner.shown), ""))
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or_else(|| key.to_owned());
+                Actions::row(&fed.model, key, title, at)
+            };
+            if actions.is_some() {
+                self.inner.borrow_mut().actions = actions;
+                self.redraw();
+            }
+        }
+
+        /// `a`, or Enter on a leaf, in a level: the actions on the field
+        /// under its cursor, beside it.
+        fn field_actions(&self) {
+            let actions = {
+                let fed = self.fed.borrow();
+                let inner = self.inner.borrow();
+                let (Some(row), Some(here)) = (inner.levels.row(), inner.levels.here(&fed.model))
+                else {
+                    return;
+                };
+                let inside = inner.placed.inside;
+                let at = here.spot.map_or(inside, |spot| {
+                    Rect::new(
+                        inside.x.saturating_add(spot.x),
+                        inside.y.saturating_add(spot.y),
+                        spot.width,
+                        1,
+                    )
+                });
+                Actions::field(&fed.model, row, here.path, here.value, here.title, at)
+            };
+            if actions.is_some() {
+                self.inner.borrow_mut().actions = actions;
+                self.redraw();
+            }
+        }
+
+        /// A key while the actions panel is open. While its form is open
+        /// the form has the keys.
+        fn actions_key(&self, key: &KeyEvent) -> Handled {
+            let step = {
+                let mut inner = self.inner.borrow_mut();
+                match inner.actions.as_mut() {
+                    Some(actions) if !actions.asking() => actions.key(key),
+                    _ => return Handled::No,
+                }
+            };
+            self.step(step)
+        }
+
+        /// A click on the panel's action `at`.
+        fn actions_pick(&self, at: usize) {
+            let step = match self.inner.borrow_mut().actions.as_mut() {
+                Some(actions) => actions.pick(at),
+                None => return,
+            };
+            self.step(step);
+        }
+
+        fn step(&self, step: Step) -> Handled {
+            match step {
+                Step::No => return Handled::No,
+                Step::Held => self.redraw(),
+                Step::Close => self.close_actions(),
+                Step::Run(entry) => {
+                    let target = self.inner.borrow_mut().actions.take().map(|a| a.target);
+                    if let Some(target) = target {
+                        self.run(target, &entry.does, entry.key, None);
+                    }
+                }
+            }
+            Handled::Yes
+        }
+
+        fn close_actions(&self) {
+            self.inner.borrow_mut().actions = None;
+            self.redraw();
+        }
+
+        /// An action's form was sent with `values`.
+        fn send_form(&self, values: Value) {
+            let taken = {
+                let mut inner = self.inner.borrow_mut();
+                let entry = inner.actions.as_mut().and_then(Actions::take_asked);
+                let target = inner.actions.take().map(|a| a.target);
+                entry.zip(target)
+            };
+            if let Some((entry, target)) = taken {
+                self.run(target, &entry.does, entry.key, Some(values));
+            }
+        }
+
+        /// Runs action `key` on `target`, with its form's `values`.
+        fn run(&self, target: Target, does: &Does, key: char, values: Option<Value>) {
+            let (row, context) = {
+                let fed = self.fed.borrow();
+                let row = match &target {
+                    Target::Row(row) | Target::Field { row, .. } => row,
+                };
+                // A row that went takes no action.
+                let Some(found) = fed.model.get(row) else {
+                    self.redraw();
+                    return;
+                };
+                (row.clone(), found.context.clone())
+            };
+            let action = Some(key.to_string());
+            let event = match target {
+                Target::Row(_) => ListEvent {
+                    event: "action".to_owned(),
+                    row: Some(row),
+                    action,
+                    values: Some(values.unwrap_or_else(|| json!({}))),
+                    context,
+                    ..ListEvent::default()
+                },
+                Target::Field { path, value, .. } => {
+                    let values = match does {
+                        // No clipboard reaches a component, so the host
+                        // copies this text.
+                        Does::Copy => Some(json!({ "text": copy_text(&value) })),
+                        Does::Schema(_) | Does::Edit => Some(values.unwrap_or_else(|| json!({}))),
+                        Does::Filter | Does::Sort | Does::Show | Does::Open => None,
+                    };
+                    self.field_view(does, &path, &value);
+                    ListEvent {
+                        event: "field_action".to_owned(),
+                        row: Some(row),
+                        path,
+                        value: Some(value),
+                        action,
+                        values,
+                        ..ListEvent::default()
+                    }
+                }
+            };
+            emit(&self.sinks.borrow(), event);
+            self.redraw();
+        }
+
+        /// What a built in field action does to the List's own view.
+        fn field_view(&self, does: &Does, path: &[String], value: &Value) {
+            match does {
+                Does::Filter => {
+                    let nested = matches!(value, Value::Object(_) | Value::Array(_));
+                    let mut inner = self.inner.borrow_mut();
+                    inner.filter = Some(Filter {
+                        path: path.to_vec(),
+                        value: (!nested).then(|| value.clone()),
+                    });
+                    inner.win.fall_back(0);
+                }
+                Does::Sort => self.sort_on(path.to_vec()),
+                Does::Show => self.inner.borrow_mut().show = Some(path.to_vec()),
+                Does::Open => {
+                    self.inner.borrow_mut().levels.enter();
+                }
+                Does::Copy | Does::Edit | Does::Schema(_) => {}
+            }
         }
 
         /// A key while the search line takes typing.
@@ -841,12 +1092,22 @@ mod imp {
             if self.inner.borrow().typing {
                 return self.typing(key);
             }
+            if self.inner.borrow().actions.is_some() {
+                return self.actions_key(key);
+            }
             if self.inner.borrow().levels.is_open() {
-                let handled = self.inner.borrow_mut().levels.key(key);
-                if handled == Handled::Yes {
-                    self.redraw();
-                }
-                return handled;
+                let took = self.inner.borrow_mut().levels.key(key);
+                return match took {
+                    Took::No => Handled::No,
+                    Took::Yes => {
+                        self.redraw();
+                        Handled::Yes
+                    }
+                    Took::Actions => {
+                        self.field_actions();
+                        Handled::Yes
+                    }
+                };
             }
             let none = key.mods.is_empty();
             let plain = none || key.mods == Mods::SHIFT;
@@ -898,6 +1159,7 @@ mod imp {
                 return Handled::Yes;
             }
             let searching = !self.inner.borrow().query.is_empty();
+            let filtered = self.inner.borrow().filter.is_some();
             match key.code {
                 KeyCode::Char('/') if plain => {
                     let mut inner = self.inner.borrow_mut();
@@ -916,10 +1178,14 @@ mod imp {
                     self.inner.borrow_mut().query.clear();
                     self.redraw();
                 }
+                KeyCode::Esc if none && filtered => {
+                    self.inner.borrow_mut().filter = None;
+                    self.redraw();
+                }
                 KeyCode::Char('s') if none => self.step_sort(),
                 KeyCode::Char(' ') if none && self.multi && n > 0 => self.choose(),
                 KeyCode::Enter if none && n > 0 => self.pick(),
-                KeyCode::Char('a') if none => open_actions(),
+                KeyCode::Char('a') if none && n > 0 => self.row_actions(),
                 KeyCode::Char('m') if none => open_menu(),
                 _ => return Handled::No,
             }
@@ -1105,13 +1371,17 @@ mod imp {
             // The sort: the code's or the person's, else newest first.
             if st.sort_given != p.sort {
                 st.sort_given.clone_from(&p.sort);
-                st.sort.clone_from(&p.sort);
+                st.sort = p.sort.clone().map(|(field, dir)| (vec![field], dir));
             }
             let want = match &st.sort {
-                Some((field, dir)) => Some((field.clone(), *dir == Dir::Asc)),
-                None => model.time_field().map(|t| (t.to_owned(), false)),
+                Some((path, dir)) if !path.is_empty() => Some((path.clone(), *dir == Dir::Asc)),
+                _ => model.time_field().map(|t| (vec![t.to_owned()], false)),
             };
-            model.set_sort(want.as_ref().map(|(f, up)| (f.as_str(), *up)));
+            let by = want
+                .as_ref()
+                .and_then(|(path, up)| Some((path.split_first()?, *up)));
+            model.set_sort(by.map(|((field, _), up)| (field.as_str(), up)));
+            model.set_sort_inside(by.map_or(&[][..], |((_, inside), _)| inside));
             model.resort();
 
             // What's new and what moved, since the last frame.
@@ -1130,17 +1400,20 @@ mod imp {
             st.news
                 .retain(|key, at| now.saturating_sub(*at) < new_for && model.has_row(key));
 
-            // The search's matches, found again only when rows or the
-            // query changed.
-            if st.query.is_empty() {
+            // The search's matches and the rows the filter keeps, found
+            // again only when rows, the query or the filter changed.
+            if st.query.is_empty() && st.filter.is_none() {
                 st.found = None;
             } else {
-                let stamp = (model.generation, model.moves(), st.query.clone());
+                let filter = st.filter.as_ref().map(Filter::text).unwrap_or_default();
+                let asked = format!("{}\u{0}{filter}", st.query);
+                let stamp = (model.generation, model.moves(), asked);
                 if st.found.as_ref().map(|f| &f.stamp) != Some(&stamp) {
                     let query = st.query.to_lowercase();
+                    let kept = |row: &Row| st.filter.as_ref().is_none_or(|f| f.keeps(row));
                     let keys: Vec<String> = (0..model.len())
                         .filter_map(|n| model.sorted_row(n))
-                        .filter(|row| matches(row, &query))
+                        .filter(|row| matches(row, &query) && kept(row))
                         .map(|row| row.key.clone())
                         .collect();
                     let places = keys
@@ -1156,10 +1429,24 @@ mod imp {
                 }
             }
 
-            let field = p
-                .show
-                .clone()
-                .or_else(|| model.display_field().map(ToOwned::to_owned));
+            // The field shown: `d`'s, else the code's, else the schema's.
+            if st.show_given != p.show {
+                st.show_given.clone_from(&p.show);
+                st.show = None;
+            }
+            let path: Vec<String> = st.show.clone().unwrap_or_else(|| {
+                p.show
+                    .clone()
+                    .or_else(|| model.display_field().map(ToOwned::to_owned))
+                    .into_iter()
+                    .collect()
+            });
+            // A field inside another hides nothing from the levels.
+            let field = match path.as_slice() {
+                [one] => Some(one.clone()),
+                _ => None,
+            };
+            st.shown.clone_from(&path);
             let total = model.len();
 
             // Geometry.
@@ -1200,6 +1487,13 @@ mod imp {
                 ),
                 header,
                 len: n,
+                screen: area,
+                inside: Rect::new(
+                    area.x + edge,
+                    area.y + edge,
+                    area.width.saturating_sub(edge * 2),
+                    area.height.saturating_sub(edge * 2),
+                ),
             };
 
             // The levels over the rows, read again. If the cursor went to
@@ -1319,7 +1613,7 @@ mod imp {
                 lines.push(Some(Line {
                     number,
                     checked: p.multi.then(|| st.checked.contains(&row.key)),
-                    text: field_text(field.as_deref().and_then(|f| row.cells.get(f)), ""),
+                    text: field_text(value_at(row, &path), ""),
                     style,
                     ground,
                     badge,
@@ -1347,6 +1641,11 @@ mod imp {
                     let style = skin.ink(skin.role(Role::Title)).patch(bold());
                     vec![(format!(" {}", title.unwrap_or_default()), style)]
                 };
+                let mut left = left;
+                if let Some(filter) = &st.filter {
+                    left.push(("  only ".to_owned(), skin.muted()));
+                    left.push((filter.text(), skin.text()));
+                }
                 let count = match &st.found {
                     Some(found) => format!("{}/{total}", found.keys.len()),
                     None => total.to_string(),
@@ -1386,11 +1685,11 @@ mod imp {
             });
 
             // As wide as its widest text, measured again only when rows change.
-            let field_key = field.clone().unwrap_or_default();
+            let field_key = path.join("\u{0}");
             if st.widest.0 != model.generation || st.widest.1 != field_key {
                 let widest = (0..model.len())
                     .filter_map(|i| model.sorted_row(i))
-                    .map(|row| width(&field_text(row.cells.get(&field_key), "")))
+                    .map(|row| width(&field_text(value_at(row, &path), "")))
                     .max()
                     .unwrap_or(0);
                 st.widest = (model.generation, field_key, widest);
@@ -1416,6 +1715,7 @@ mod imp {
                 Duration::from_millis(500)
             };
             let moving = sliding || flashing || !st.news.is_empty();
+            let actions = st.actions.as_ref().map(Actions::shown);
             let focusable = total > 0;
             drop(guard_inner);
             drop(guard);
@@ -1459,7 +1759,14 @@ mod imp {
                 focus,
             };
             let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl.clone());
-            let (stage_clicks, stage_wheel) = (ctl.clone(), ctl);
+            let (stage_clicks, stage_wheel) = (ctl.clone(), ctl.clone());
+            let (picks, closes, sends) = (ctl.clone(), ctl.clone(), ctl);
+            let panel = actions_panel(
+                actions,
+                Callback::new(move |at: usize| picks.actions_pick(at)),
+                Callback::new(move |()| closes.close_actions()),
+                Callback::new(move |values: Value| sends.send_form(values)),
+            );
             let levels = render_levels(
                 cx,
                 inside,
@@ -1472,7 +1779,7 @@ mod imp {
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
                 .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));
-            Element::from(Stack::new().child(rows).child(levels))
+            Element::from(Stack::new().child(rows).child(levels).child(panel))
         }
     }
 }
