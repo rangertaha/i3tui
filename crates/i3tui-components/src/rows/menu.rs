@@ -1,0 +1,598 @@
+//! A List's menu: its sort, how it looks, and what feeds it and where
+//! it exports to. See the Menu part of docs/components/table.md.
+
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+use i3tui_kernel::{
+    Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, Text, element, leaf,
+};
+use i3tui_rows::Model;
+use i3tui_theme::Role;
+use ratatui_core::layout::Rect;
+
+use super::actions::Lines;
+use super::feed::Feed;
+use super::out::{Format, export};
+use crate::base::{Column, Skin, cut, width};
+use crate::input::Input;
+use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
+use crate::list::{Dir, Numbers};
+use crate::tabs::Tabs;
+
+/// The menu's tabs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tab {
+    Sort,
+    View,
+    Sources,
+}
+
+impl Tab {
+    const ALL: [Self; 3] = [Self::Sort, Self::View, Self::Sources];
+
+    fn place(self) -> usize {
+        Self::ALL.iter().position(|t| *t == self).unwrap_or(0)
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Sort => "Sort",
+            Self::View => "View",
+            Self::Sources => "Sources",
+        }
+    }
+}
+
+/// Times the `new` tag cycles through.
+const NEW_FOR: [u64; 4] = [2, 4, 10, 30];
+
+/// The rows of the Sources tab before its exports.
+const INFO: usize = 4;
+
+/// The formats the Sources tab exports, in its order.
+const FORMATS: [(Format, &str); 3] = [
+    (Format::Csv, "csv"),
+    (Format::Json, "json"),
+    (Format::JsonLines, "jsonl"),
+];
+
+/// The most rows a tab shows at once.
+const MOST: usize = 12;
+
+/// What a key or a click on the menu did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Act {
+    /// Nothing: the List may use the key.
+    No,
+    /// The menu used it and stays.
+    Held,
+    /// The menu closed.
+    Close,
+    /// The menu stays and the List takes the keys back.
+    Back,
+    /// Row `.1` of tab `.0` was picked.
+    Pick(Tab, usize),
+    /// An export row was picked.
+    Export(Format),
+}
+
+/// An open menu, kept between frames.
+pub(crate) struct Menu {
+    tab: Tab,
+    /// Each tab's cursor.
+    on: [usize; 3],
+    /// What it opens beside, on screen.
+    at: Rect,
+    path: String,
+    format: Format,
+    /// What the last export did, and whether it worked.
+    said: Option<(String, bool)>,
+    /// The path's Input has the keys.
+    typing: bool,
+    /// Counts the asks for the Input's focus.
+    ask: u64,
+}
+
+/// The fields a List can sort and show by: each column's key and name.
+pub(crate) fn fields(model: &Model) -> Vec<(String, String)> {
+    model
+        .columns()
+        .iter()
+        .filter(|c| c.key != "key")
+        .map(|c| (c.key.clone(), c.name.clone()))
+        .collect()
+}
+
+impl Menu {
+    /// A menu open on the Sort tab, beside `at`.
+    pub(crate) fn open(at: Rect) -> Self {
+        Self {
+            tab: Tab::Sort,
+            on: [0; 3],
+            at,
+            path: String::new(),
+            format: Format::Csv,
+            said: None,
+            typing: false,
+            ask: 0,
+        }
+    }
+
+    /// Shows tab `at`.
+    pub(crate) fn show(&mut self, at: usize) {
+        if let Some(tab) = Tab::ALL.get(at) {
+            self.tab = *tab;
+            self.typing = false;
+        }
+    }
+
+    /// How many rows the tab has, `fields` being how many fields there
+    /// are to sort by.
+    fn len(&self, fields: usize) -> usize {
+        match self.tab {
+            Tab::Sort => fields + 1,
+            Tab::View => 3,
+            Tab::Sources => INFO + FORMATS.len(),
+        }
+    }
+
+    /// Moves to the next tab, or the one before, round the ends.
+    fn step(&mut self, forward: bool) {
+        let n = Tab::ALL.len();
+        let at = self.tab.place();
+        self.show(if forward {
+            (at + 1) % n
+        } else {
+            (at + n - 1) % n
+        });
+    }
+
+    /// The format of the export row the cursor is on, if it's on one.
+    fn sync(&mut self) {
+        let on = self.on[self.tab.place()];
+        if self.tab == Tab::Sources
+            && let Some((format, _)) = on.checked_sub(INFO).and_then(|n| FORMATS.get(n))
+        {
+            self.format = *format;
+        }
+    }
+
+    /// A key while the menu is open. `j`, `k` and the arrows move, `h`,
+    /// `l` and Tab change tabs, Enter picks, `p` types the export's
+    /// path, Esc closes.
+    pub(crate) fn key(&mut self, key: &KeyEvent, fields: usize) -> Act {
+        let none = key.mods.is_empty();
+        if key.code == KeyCode::Esc {
+            if self.typing {
+                self.typing = false;
+                return Act::Back;
+            }
+            return Act::Close;
+        }
+        let back = std::mem::take(&mut self.typing);
+        let act = match key.code {
+            KeyCode::Tab | KeyCode::Right | KeyCode::Char('l') if none => {
+                self.step(true);
+                Act::Held
+            }
+            KeyCode::BackTab | KeyCode::Left | KeyCode::Char('h') => {
+                self.step(false);
+                Act::Held
+            }
+            KeyCode::Tab if key.mods == Mods::SHIFT => {
+                self.step(false);
+                Act::Held
+            }
+            KeyCode::Char('j') | KeyCode::Down if none => {
+                let last = self.len(fields).saturating_sub(1);
+                let on = &mut self.on[self.tab.place()];
+                *on = (*on + 1).min(last);
+                self.sync();
+                Act::Held
+            }
+            KeyCode::Char('k') | KeyCode::Up if none => {
+                let on = &mut self.on[self.tab.place()];
+                *on = on.saturating_sub(1);
+                self.sync();
+                Act::Held
+            }
+            KeyCode::Enter if none => self.pick(self.on[self.tab.place()]),
+            KeyCode::Char('p') if none && self.tab == Tab::Sources => {
+                self.typing = true;
+                self.ask += 1;
+                Act::Held
+            }
+            _ => Act::No,
+        };
+        // A key the Input let go by gives the List the keys back.
+        if back && !self.typing && matches!(act, Act::Held | Act::No) {
+            Act::Back
+        } else {
+            act
+        }
+    }
+
+    /// Picks row `at` of the tab shown.
+    pub(crate) fn pick(&mut self, at: usize) -> Act {
+        self.on[self.tab.place()] = at;
+        self.sync();
+        if self.tab != Tab::Sources {
+            return Act::Pick(self.tab, at);
+        }
+        match at.checked_sub(INFO).and_then(|n| FORMATS.get(n)) {
+            Some((format, _)) => Act::Export(*format),
+            None => Act::Held,
+        }
+    }
+
+    /// What was typed in the path.
+    pub(crate) fn typed(&mut self, path: String) {
+        self.path = path;
+    }
+
+    /// The format an Enter in the path saves as.
+    pub(crate) fn format(&self) -> Format {
+        self.format
+    }
+
+    /// Writes `model`'s rows to the path as `format`, and keeps what
+    /// came of it to show.
+    pub(crate) fn save(&mut self, model: &mut Model, format: Format) {
+        self.format = format;
+        if self.path.trim().is_empty() {
+            self.said = Some(("Type a path first".to_owned(), false));
+            self.typing = true;
+            self.ask += 1;
+            return;
+        }
+        self.said = Some(match write(model, format, &self.path) {
+            Ok(said) => (said, true),
+            Err(said) => (said, false),
+        });
+    }
+
+    /// What the menu draws this frame.
+    pub(crate) fn shown(&self, facts: &Facts<'_>) -> Shown {
+        let fields = fields(facts.model);
+        let on = |tab: Tab| self.on[tab.place()];
+
+        let current = facts.sort.filter(|(path, _)| !path.is_empty());
+        let mut sort: Vec<(String, String)> = fields
+            .iter()
+            .map(|(key, name)| {
+                let way = match current {
+                    Some((path, dir)) if path.len() == 1 && path[0] == *key => way(*dir),
+                    _ => "",
+                };
+                (name.clone(), way.to_owned())
+            })
+            .collect();
+        sort.push((
+            "Default order".to_owned(),
+            if current.is_none() { "on" } else { "" }.to_owned(),
+        ));
+        let sorted = match current {
+            Some((path, dir)) => format!("Sorted by {} {}", name_of(facts.model, path), way(*dir)),
+            None => match facts.model.time_field() {
+                Some(time) => format!("Sorted by {time}, newest first"),
+                None => "Not sorted".to_owned(),
+            },
+        };
+
+        let new_for = if facts.new_for.is_zero() {
+            "off".to_owned()
+        } else {
+            format!("{} s", facts.new_for.as_secs_f64())
+        };
+        let view = vec![
+            ("Shown field".to_owned(), name_of(facts.model, facts.shown)),
+            (
+                "Row numbers".to_owned(),
+                numbers_word(facts.numbers).to_owned(),
+            ),
+            ("New tag for".to_owned(), new_for),
+        ];
+
+        let (count, why) = facts.skipped;
+        let reason = match why {
+            Some(why) if width(why) > 28 => format!("{}…", cut(why, 27)),
+            Some(why) => why.clone(),
+            None => "none".to_owned(),
+        };
+        let mut sources = vec![
+            ("Status".to_owned(), status(facts.feed).to_owned()),
+            ("Lines read".to_owned(), facts.read.to_string()),
+            ("Lines skipped".to_owned(), count.to_string()),
+            ("Last skipped".to_owned(), reason),
+        ];
+        sources.extend(
+            FORMATS
+                .iter()
+                .map(|(_, name)| (format!("Export as {name}"), String::new())),
+        );
+
+        let name = FORMATS
+            .iter()
+            .find(|(f, _)| *f == self.format)
+            .map_or("csv", |(_, name)| name);
+        Shown {
+            tab: self.tab.place(),
+            panes: [
+                Pane::new(sorted, sort, on(Tab::Sort)),
+                Pane::new("How the rows look".to_owned(), view, on(Tab::View)),
+                Pane::new("The source".to_owned(), sources, on(Tab::Sources)),
+            ],
+            path: self.path.clone(),
+            help: format!("Enter saves as {name}, p types the path"),
+            said: self.said.clone(),
+            ask: self.ask,
+            at: self.at,
+        }
+    }
+}
+
+/// What the menu shows, from the List.
+pub(crate) struct Facts<'a> {
+    pub(crate) model: &'a Model,
+    pub(crate) sort: Option<&'a (Vec<String>, Dir)>,
+    /// The field shown, as a path.
+    pub(crate) shown: &'a [String],
+    pub(crate) numbers: Numbers,
+    pub(crate) new_for: Duration,
+    pub(crate) feed: &'a Feed,
+    pub(crate) read: u64,
+    pub(crate) skipped: &'a (u64, Option<String>),
+}
+
+/// The word for a sort's way.
+fn way(dir: Dir) -> &'static str {
+    match dir {
+        Dir::Asc => "up",
+        Dir::Desc => "down",
+    }
+}
+
+/// A numbers setting in words.
+pub(crate) fn numbers_word(numbers: Numbers) -> &'static str {
+    match numbers {
+        Numbers::Off => "off",
+        Numbers::On => "on",
+        Numbers::Relative => "relative",
+    }
+}
+
+/// The setting after `numbers`.
+pub(crate) fn next_numbers(numbers: Numbers) -> Numbers {
+    match numbers {
+        Numbers::Off => Numbers::On,
+        Numbers::On => Numbers::Relative,
+        Numbers::Relative => Numbers::Off,
+    }
+}
+
+/// The `new` tag's time after `time`: the next one up, then off.
+pub(crate) fn next_new_for(time: Duration) -> Duration {
+    NEW_FOR
+        .iter()
+        .map(|s| Duration::from_secs(*s))
+        .find(|s| *s > time)
+        .unwrap_or(Duration::ZERO)
+}
+
+/// A field by its column's name, or its path in dots.
+fn name_of(model: &Model, path: &[String]) -> String {
+    match path {
+        [] => "none".to_owned(),
+        [one] => model
+            .column(one)
+            .map_or_else(|| one.clone(), |c| c.name.clone()),
+        _ => path.join("."),
+    }
+}
+
+/// What feeds the List, in a word.
+fn status(feed: &Feed) -> &'static str {
+    match feed {
+        Feed::Rows(_) => "rows from code",
+        Feed::JsonLines(_) | Feed::Stream(_) => "live",
+    }
+}
+
+/// `path` with a leading `~` made `$HOME`.
+fn expand(path: &str) -> Result<PathBuf, String> {
+    let Some(rest) = path.strip_prefix('~') else {
+        return Ok(PathBuf::from(path));
+    };
+    let home = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .ok_or("There's no HOME to put ~ for")?;
+    match rest.strip_prefix('/') {
+        Some(rest) => Ok(PathBuf::from(home).join(rest)),
+        None if rest.is_empty() => Ok(PathBuf::from(home)),
+        // `~name` is another user's, which isn't looked up.
+        None => Ok(PathBuf::from(path)),
+    }
+}
+
+/// Writes the rows to `path`, and says what it did.
+fn write(model: &mut Model, format: Format, path: &str) -> Result<String, String> {
+    let target = expand(path.trim())?;
+    let shown = target.display();
+    let file = File::create(&target).map_err(|e| format!("Couldn't write {shown}: {e}"))?;
+    let mut out = BufWriter::new(file);
+    export(model, format, &mut out)
+        .and_then(|()| out.flush())
+        .map_err(|e| format!("Couldn't write {shown}: {e}"))?;
+    Ok(format!("Wrote {} rows to {shown}", model.len()))
+}
+
+/// One tab's lines: a title, and a window of rows round the cursor.
+#[derive(Clone, Debug, PartialEq)]
+struct Pane {
+    title: String,
+    rows: Vec<(String, String)>,
+    on: usize,
+    /// The place in the tab of the first row shown.
+    start: usize,
+}
+
+impl Pane {
+    fn new(title: String, rows: Vec<(String, String)>, on: usize) -> Self {
+        let start = (on + 1).saturating_sub(MOST);
+        Self {
+            title,
+            rows: rows.into_iter().skip(start).take(MOST).collect(),
+            on: on - start,
+            start,
+        }
+    }
+}
+
+/// The menu as drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Shown {
+    tab: usize,
+    panes: [Pane; 3],
+    path: String,
+    help: String,
+    said: Option<(String, bool)>,
+    ask: u64,
+    at: Rect,
+}
+
+#[derive(Clone, PartialEq)]
+struct Props {
+    shown: Option<Shown>,
+    on_tab: Callback<usize>,
+    on_pick: Callback<usize>,
+    on_close: Callback<()>,
+    on_key: Callback<KeyEvent>,
+    on_type: Callback<String>,
+    on_save: Callback<String>,
+}
+
+/// The menu for `shown`, or nothing. A tab chosen calls `on_tab`, a click
+/// on a row `on_pick` with its place, a click away `on_close`, a key the
+/// panel doesn't use `on_key`, the path's text `on_type`, and Enter in it
+/// `on_save`.
+pub(crate) fn menu_panel(
+    shown: Option<Shown>,
+    on_tab: Callback<usize>,
+    on_pick: Callback<usize>,
+    on_close: Callback<()>,
+    on_key: Callback<KeyEvent>,
+    (on_type, on_save): (Callback<String>, Callback<String>),
+) -> Element {
+    element(
+        Panel,
+        Props {
+            shown,
+            on_tab,
+            on_pick,
+            on_close,
+            on_key,
+            on_type,
+            on_save,
+        },
+    )
+}
+
+/// The widest the panel grows.
+const WIDEST: u16 = 52;
+
+struct Panel;
+
+impl Component for Panel {
+    type Props = Props;
+
+    fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+        let skin = Skin::of(cx);
+        let layer = use_layer(cx);
+        let Some(shown) = &p.shown else {
+            return layer.hide();
+        };
+        let lines = |at: usize| {
+            let pane = &shown.panes[at];
+            let lines = Lines::of(&skin, pane.title.clone(), pane.rows.clone(), pane.on);
+            lines.leaf(pane.start, p.on_pick.clone())
+        };
+        let mut sources = vec![lines(2)];
+        sources.push(element(
+            Path,
+            PathProps {
+                value: shown.path.clone(),
+                help: shown.help.clone(),
+                ask: shown.ask,
+                on_type: p.on_type.clone(),
+                on_save: p.on_save.clone(),
+            },
+        ));
+        if let Some((said, ok)) = &shown.said {
+            let role = if *ok { Role::Ok } else { Role::Danger };
+            sources.push(leaf(
+                Text::new(said.clone()).style(skin.ink(skin.role(role))),
+            ));
+        }
+        let on_tab = p.on_tab.clone();
+        let tabs = Tabs::new()
+            .selected(shown.tab)
+            .on_change(move |at| on_tab.call(at))
+            .tab(Tab::Sort.label(), lines(0))
+            .tab(Tab::View.label(), lines(1))
+            .tab(Tab::Sources.label(), Column::of(sources));
+        let place = Place {
+            anchor: Anchor::Beside(shown.at, Placement::Below),
+            width: Want::Measure(WIDEST),
+            height: Want::Measure(u16::MAX),
+        };
+        let mut floating = Floating::new(panel(&skin, skin.glow(), tabs.into()), place);
+        floating.backdrop = true;
+        floating.dim = false;
+        floating.on_backdrop = Some(p.on_close.clone());
+        // Keys the Input or the tabs let go by come here.
+        let on_key = p.on_key.clone();
+        floating.on_key = Some(Rc::new(move |key: &KeyEvent| {
+            on_key.call(*key);
+            Handled::Yes
+        }));
+        layer.show(Z::Panel, floating)
+    }
+}
+
+#[derive(Clone, PartialEq)]
+struct PathProps {
+    value: String,
+    help: String,
+    ask: u64,
+    on_type: Callback<String>,
+    on_save: Callback<String>,
+}
+
+/// The export path's Input, taking focus each time `ask` goes up.
+struct Path;
+
+impl Component for Path {
+    type Props = PathProps;
+
+    fn render(&self, cx: &mut Cx, p: &PathProps) -> Element {
+        let focus = cx.use_focus();
+        let asked = cx.use_ref(|| p.ask);
+        if *asked.borrow() != p.ask {
+            *asked.borrow_mut() = p.ask;
+            focus.request();
+        }
+        let (typed, saved) = (p.on_type.clone(), p.on_save.clone());
+        Input::new(p.value.clone())
+            .label("Save to")
+            .help(p.help.clone())
+            .placeholder("~/rows.csv")
+            .floating(true)
+            .on_change(move |text| typed.call(text))
+            .on_submit(move |text| saved.call(text))
+            .into()
+    }
+}

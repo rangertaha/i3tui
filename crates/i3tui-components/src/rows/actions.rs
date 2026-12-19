@@ -409,7 +409,7 @@ pub(crate) fn actions_panel(
 /// The actions as drawn, one a line under the title, each key at the
 /// right.
 #[derive(Clone, Debug, PartialEq)]
-struct Lines {
+pub(super) struct Lines {
     title: String,
     rows: Vec<(String, String)>,
     on: usize,
@@ -417,6 +417,37 @@ struct Lines {
     text: Style,
     key: Style,
     chosen: Style,
+}
+
+impl Lines {
+    /// `rows` under `title`, the one at `on` chosen, in `skin`'s colours.
+    pub(super) fn of(skin: &Skin, title: String, rows: Vec<(String, String)>, on: usize) -> Self {
+        Self {
+            title,
+            rows,
+            on,
+            title_style: skin.ink(skin.role(Role::Title)).patch(bold()),
+            text: skin.text(),
+            key: skin.ink(skin.glow()),
+            chosen: skin.chosen(),
+        }
+    }
+
+    /// As a leaf, a click on a row calling `on_pick` with its place,
+    /// `start` more than its line under the title.
+    pub(super) fn leaf(self, start: usize, on_pick: Callback<usize>) -> Element {
+        leaf(self).on_click(move |mouse: &MouseEvent| {
+            if mouse.kind != MouseKind::Down {
+                return Handled::No;
+            }
+            // The title takes the first line.
+            let line = mouse.y.saturating_sub(mouse.area.y);
+            if let Some(at) = line.checked_sub(1) {
+                on_pick.call(start + usize::from(at));
+            }
+            Handled::Yes
+        })
+    }
 }
 
 impl Draw for Lines {
@@ -689,8 +720,7 @@ struct FormProps {
 
 mod imp {
     use super::{
-        Answers, Component, Cx, Element, FormProps, Handled, Lines, MouseEvent, MouseKind, Props,
-        Role, Skin, add_field, bold, element, leaf,
+        Answers, Component, Cx, Element, FormProps, Lines, Props, Skin, add_field, element,
     };
     use crate::base::fire;
     use crate::form::{Form, UseForm};
@@ -720,27 +750,8 @@ mod imp {
                 // A fresh key each time, so a form's values start over.
                 return element(AskForm, props).key(form.serial);
             }
-            let lines = Lines {
-                title: shown.title.clone(),
-                rows: shown.rows.clone(),
-                on: shown.on,
-                title_style: skin.ink(skin.role(Role::Title)).patch(bold()),
-                text: skin.text(),
-                key: skin.ink(skin.glow()),
-                chosen: skin.chosen(),
-            };
-            let on_pick = p.on_pick.clone();
-            let content = leaf(lines).on_click(move |mouse: &MouseEvent| {
-                if mouse.kind != MouseKind::Down {
-                    return Handled::No;
-                }
-                // The title takes the first line.
-                let line = mouse.y.saturating_sub(mouse.area.y);
-                if let Some(at) = line.checked_sub(1) {
-                    on_pick.call(usize::from(at));
-                }
-                Handled::Yes
-            });
+            let lines = Lines::of(&skin, shown.title.clone(), shown.rows.clone(), shown.on);
+            let content = lines.leaf(0, p.on_pick.clone());
             let place = Place {
                 anchor: Anchor::Beside(shown.at, Placement::Below),
                 width: Want::Measure(WIDEST),

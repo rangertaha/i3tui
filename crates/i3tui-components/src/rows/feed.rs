@@ -105,6 +105,8 @@ pub(crate) struct Fed {
     pub(crate) model: Model,
     /// Lines skipped and the last one's reason, for the menu.
     pub(crate) skipped: (u64, Option<String>),
+    /// Changes applied from the feed, for the menu.
+    pub(crate) read: u64,
     /// Where applied changes go out.
     pub(crate) changes: Outlets,
     /// The rows from code last applied, so the same ones aren't again.
@@ -136,17 +138,18 @@ impl Fed {
         let now = chrono::Local::now().format("%H:%M:%S").to_string();
         for step in merged(changes) {
             match step {
-                Step::One(change) => self.apply(&change, &now),
+                Step::One(change) => self.read += u64::from(self.apply(&change, &now)),
                 Step::Run { merged, lines } => {
                     if self.model.apply(&merged, &now).is_ok() {
                         self.changes.send(&merged, &mut self.model);
+                        self.read += lines.len() as u64;
                     } else {
                         // Each line counts on its own: a bad one is
                         // skipped and the rest still apply and go out.
                         // What the merged try applied is set again by the
                         // lines, in their order.
                         for line in &lines {
-                            self.apply(line, &now);
+                            self.read += u64::from(self.apply(line, &now));
                         }
                     }
                 }
@@ -154,10 +157,18 @@ impl Fed {
         }
     }
 
-    fn apply(&mut self, change: &Value, now: &str) {
+    /// Applies `change`, and says whether it applied. One that doesn't is
+    /// skipped and counted.
+    fn apply(&mut self, change: &Value, now: &str) -> bool {
         match self.model.apply(change, now) {
-            Ok(()) => self.changes.send(change, &mut self.model),
-            Err(reason) => self.skip(reason),
+            Ok(()) => {
+                self.changes.send(change, &mut self.model);
+                true
+            }
+            Err(reason) => {
+                self.skip(reason);
+                false
+            }
         }
     }
 

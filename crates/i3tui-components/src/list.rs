@@ -541,8 +541,9 @@ mod imp {
     use crate::base::{Outline, Skin, bold, fire, width};
     use crate::card::{Border, Framed};
     use crate::rows::{
-        Actions, Does, FLASH, Levels, ListEvent, Order, SLIDE, Sinks, Step, Target, Took, View,
-        Window, actions_panel, alert_tone, copy_text, emit, field_text, flash, render_levels,
+        Act, Actions, Does, FLASH, Facts, Format, Levels, ListEvent, Menu, Order, SLIDE, Sinks,
+        Step, Tab, Target, Took, View, Window, actions_panel, alert_tone, copy_text, emit,
+        field_text, fields, flash, menu_panel, next_new_for, next_numbers, render_levels,
         sign_tone, slide_in, use_feed,
     };
 
@@ -678,6 +679,14 @@ mod imp {
         field: Option<String>,
         /// A row's hidden fields, open over the rows.
         levels: Levels,
+        /// The menu, when it's open.
+        menu: Option<Menu>,
+        /// The row numbers and the `new` tag's time the menu set, over
+        /// the code's, which are kept to see when the code changes them.
+        numbers: Numbers,
+        numbers_given: Numbers,
+        new_for: Duration,
+        new_for_given: Duration,
     }
 
     impl Inner {
@@ -707,12 +716,14 @@ mod imp {
                 widest: (u64::MAX, String::new(), 0),
                 field: None,
                 levels: Levels::default(),
+                menu: None,
+                numbers: p.numbers,
+                numbers_given: p.numbers,
+                new_for: p.new_for,
+                new_for_given: p.new_for,
             }
         }
     }
-
-    /// Filled in by the menu change.
-    fn open_menu() {}
 
     /// What the handlers share.
     #[derive(Clone)]
@@ -814,21 +825,15 @@ mod imp {
             let next = {
                 let fed = self.fed.borrow();
                 let mut inner = self.inner.borrow_mut();
-                let fields: Vec<&str> = fed
-                    .model
-                    .columns()
-                    .iter()
-                    .map(|c| c.key.as_str())
-                    .filter(|k| *k != "key")
-                    .collect();
+                let fields: Vec<String> = fields(&fed.model).into_iter().map(|f| f.0).collect();
                 let next = match &inner.sort {
-                    None => fields.first().map(|f| (vec![(*f).to_owned()], Dir::Desc)),
+                    None => fields.first().map(|f| (vec![f.clone()], Dir::Desc)),
                     Some((f, Dir::Desc)) => Some((f.clone(), Dir::Asc)),
                     Some((f, Dir::Asc)) => fields
                         .iter()
-                        .position(|k| f.len() == 1 && f.first().is_some_and(|f| f == k))
+                        .position(|k| f.len() == 1 && f.first() == Some(k))
                         .and_then(|at| fields.get(at + 1))
-                        .map(|f| (vec![(*f).to_owned()], Dir::Desc)),
+                        .map(|f| (vec![f.clone()], Dir::Desc)),
                 };
                 inner.sort.clone_from(&next);
                 next
@@ -1095,6 +1100,142 @@ mod imp {
             }
         }
 
+        /// `m`: opens the menu under the header.
+        fn open_menu(&self) {
+            let at = {
+                let inner = self.inner.borrow();
+                let placed = inner.placed;
+                Rect::new(
+                    placed.screen.x.saturating_add(placed.rows.x),
+                    placed.screen.y.saturating_add(placed.rows.y),
+                    placed.rows.width,
+                    1,
+                )
+            };
+            self.inner.borrow_mut().menu = Some(Menu::open(at));
+            self.redraw();
+        }
+
+        fn close_menu(&self) {
+            self.inner.borrow_mut().menu = None;
+            // Its Input may have had the keys.
+            self.focus.request();
+            self.redraw();
+        }
+
+        /// A key while the menu is open.
+        fn menu_key(&self, key: &KeyEvent) -> Handled {
+            let act = {
+                let fed = self.fed.borrow();
+                let mut inner = self.inner.borrow_mut();
+                let fields = fields(&fed.model).len();
+                match inner.menu.as_mut() {
+                    Some(menu) => menu.key(key, fields),
+                    None => return Handled::No,
+                }
+            };
+            self.menu_act(act)
+        }
+
+        /// A click on the menu's row `at`.
+        fn menu_pick(&self, at: usize) {
+            let act = match self.inner.borrow_mut().menu.as_mut() {
+                Some(menu) => menu.pick(at),
+                None => return,
+            };
+            self.menu_act(act);
+        }
+
+        /// A tab of the menu was chosen.
+        fn menu_tab(&self, at: usize) {
+            if let Some(menu) = self.inner.borrow_mut().menu.as_mut() {
+                menu.show(at);
+            }
+            self.redraw();
+        }
+
+        /// The export path was typed in.
+        fn menu_typed(&self, path: String) {
+            if let Some(menu) = self.inner.borrow_mut().menu.as_mut() {
+                menu.typed(path);
+            }
+        }
+
+        /// Enter in the export path.
+        fn menu_saved(&self, path: String) {
+            let format = {
+                let mut inner = self.inner.borrow_mut();
+                let Some(menu) = inner.menu.as_mut() else {
+                    return;
+                };
+                menu.typed(path);
+                menu.format()
+            };
+            self.export(format);
+        }
+
+        /// Writes the rows to the menu's path.
+        fn export(&self, format: Format) {
+            {
+                let mut fed = self.fed.borrow_mut();
+                let mut inner = self.inner.borrow_mut();
+                if let Some(menu) = inner.menu.as_mut() {
+                    menu.save(&mut fed.model, format);
+                }
+            }
+            self.redraw();
+        }
+
+        fn menu_act(&self, act: Act) -> Handled {
+            match act {
+                Act::No => return Handled::No,
+                Act::Held => {}
+                Act::Back => self.focus.request(),
+                Act::Close => {
+                    self.close_menu();
+                    return Handled::Yes;
+                }
+                Act::Pick(tab, at) => self.menu_row(tab, at),
+                Act::Export(format) => self.export(format),
+            }
+            self.redraw();
+            Handled::Yes
+        }
+
+        /// What picking row `at` of `tab` does, at once.
+        fn menu_row(&self, tab: Tab, at: usize) {
+            match tab {
+                Tab::Sort => {
+                    let field = fields(&self.fed.borrow().model).into_iter().nth(at);
+                    if let Some((key, _)) = field {
+                        self.sort_on(vec![key]);
+                    } else {
+                        self.inner.borrow_mut().sort = None;
+                        self.sorted(None);
+                    }
+                }
+                Tab::View => {
+                    let mut inner = self.inner.borrow_mut();
+                    match at {
+                        0 => {
+                            let all = fields(&self.fed.borrow().model);
+                            let now = match inner.shown.as_slice() {
+                                [one] => all.iter().position(|f| f.0 == *one),
+                                _ => None,
+                            };
+                            let next = now.map_or(0, |n| (n + 1) % all.len().max(1));
+                            if let Some((key, _)) = all.into_iter().nth(next) {
+                                inner.show = Some(vec![key]);
+                            }
+                        }
+                        1 => inner.numbers = next_numbers(inner.numbers),
+                        _ => inner.new_for = next_new_for(inner.new_for),
+                    }
+                }
+                Tab::Sources => {}
+            }
+        }
+
         /// A key while the search line takes typing.
         fn typing(&self, key: &KeyEvent) -> Handled {
             let plain = key.mods.is_empty() || key.mods == Mods::SHIFT;
@@ -1135,6 +1276,22 @@ mod imp {
             Handled::Yes
         }
 
+        /// A key while a row's levels are open.
+        fn levels_key(&self, key: &KeyEvent) -> Handled {
+            let took = self.inner.borrow_mut().levels.key(key);
+            match took {
+                Took::No => Handled::No,
+                Took::Yes => {
+                    self.redraw();
+                    Handled::Yes
+                }
+                Took::Actions => {
+                    self.field_actions();
+                    Handled::Yes
+                }
+            }
+        }
+
         fn key(&self, key: &KeyEvent) -> Handled {
             if self.inner.borrow().typing {
                 return self.typing(key);
@@ -1142,19 +1299,11 @@ mod imp {
             if self.inner.borrow().actions.is_some() {
                 return self.actions_key(key);
             }
+            if self.inner.borrow().menu.is_some() {
+                return self.menu_key(key);
+            }
             if self.inner.borrow().levels.is_open() {
-                let took = self.inner.borrow_mut().levels.key(key);
-                return match took {
-                    Took::No => Handled::No,
-                    Took::Yes => {
-                        self.redraw();
-                        Handled::Yes
-                    }
-                    Took::Actions => {
-                        self.field_actions();
-                        Handled::Yes
-                    }
-                };
+                return self.levels_key(key);
             }
             let none = key.mods.is_empty();
             let plain = none || key.mods == Mods::SHIFT;
@@ -1233,7 +1382,7 @@ mod imp {
                 KeyCode::Char(' ') if none && self.multi && n > 0 => self.choose(),
                 KeyCode::Enter if none && n > 0 => self.pick(),
                 KeyCode::Char('a') if none && n > 0 => self.row_actions(),
-                KeyCode::Char('m') if none => open_menu(),
+                KeyCode::Char('m') if none => self.open_menu(),
                 _ => return Handled::No,
             }
             Handled::Yes
@@ -1255,6 +1404,10 @@ mod imp {
             }
             let line = y - placed.rows.y;
             if placed.header && line == 0 {
+                // The headings' right-click is the menu.
+                if mouse.button == MouseButton::Right {
+                    self.open_menu();
+                }
                 return Handled::Yes;
             }
             if let Some(row) = placed.view.row(usize::from(line), placed.len) {
@@ -1438,7 +1591,8 @@ mod imp {
             }
 
             let mut guard = fed.borrow_mut();
-            let model = &mut guard.model;
+            let fed_now = &mut *guard;
+            let (model, read, skipped) = (&mut fed_now.model, fed_now.read, &fed_now.skipped);
             let mut guard_inner = inner.borrow_mut();
             let st = &mut *guard_inner;
             let red_up = model.red_up;
@@ -1459,8 +1613,19 @@ mod imp {
             model.set_sort_inside(by.map_or(&[][..], |((_, inside), _)| inside));
             model.resort();
 
+            // The menu's numbers and `new` time, until the code sets its own.
+            if st.numbers_given != p.numbers {
+                st.numbers_given = p.numbers;
+                st.numbers = p.numbers;
+            }
+            if st.new_for_given != p.new_for {
+                st.new_for_given = p.new_for;
+                st.new_for = p.new_for;
+            }
+            let (numbers, new_for) = (st.numbers, st.new_for);
+
             // What's new and what moved, since the last frame.
-            let marks = !p.new_for.is_zero();
+            let marks = !new_for.is_zero();
             for key in model.new_keys() {
                 if marks {
                     st.news.insert(key, now);
@@ -1471,7 +1636,6 @@ mod imp {
             }
             st.flashes
                 .retain(|key, (_, at)| now.saturating_sub(*at) < FLASH && model.has_row(key));
-            let new_for = p.new_for;
             st.news
                 .retain(|key, at| now.saturating_sub(*at) < new_for && model.has_row(key));
 
@@ -1595,7 +1759,7 @@ mod imp {
                 area.width.saturating_sub(edge * 2),
                 area.height.saturating_sub(edge * 2),
             );
-            let stage = st.levels.stage(&skin, inside, model, p.numbers, red_up);
+            let stage = st.levels.stage(&skin, inside, model, numbers, red_up);
             let collapsed = st.levels.collapsed();
 
             // The rows in view.
@@ -1604,7 +1768,7 @@ mod imp {
                 .iter()
                 .filter_map(|a| Some((a.row.as_deref()?, a.level.as_str())))
                 .collect();
-            let digits = if p.numbers == Numbers::Off {
+            let digits = if numbers == Numbers::Off {
                 0
             } else {
                 width(&n.max(1).to_string())
@@ -1675,7 +1839,7 @@ mod imp {
                     Some(a) if !still => slide_in(a, row_w),
                     _ => 0,
                 };
-                let number = match p.numbers {
+                let number = match numbers {
                     Numbers::Off => String::new(),
                     Numbers::On => (r + 1).to_string(),
                     Numbers::Relative if cursor => (r + 1).to_string(),
@@ -1810,6 +1974,18 @@ mod imp {
             };
             let moving = sliding || flashing || !st.news.is_empty();
             let actions = st.actions.as_ref().map(Actions::shown);
+            let menu = st.menu.as_ref().map(|menu| {
+                menu.shown(&Facts {
+                    model,
+                    sort: st.sort.as_ref(),
+                    shown: &st.shown,
+                    numbers,
+                    new_for,
+                    feed: &p.feed,
+                    read,
+                    skipped,
+                })
+            });
             let focusable = total > 0;
             drop(guard_inner);
             drop(guard);
@@ -1854,12 +2030,27 @@ mod imp {
             };
             let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl.clone());
             let (stage_clicks, stage_wheel) = (ctl.clone(), ctl.clone());
+            let (tabs, menu_picks, menu_closes) = (ctl.clone(), ctl.clone(), ctl.clone());
+            let (menu_keys, typed, saved) = (ctl.clone(), ctl.clone(), ctl.clone());
             let (picks, closes, sends) = (ctl.clone(), ctl.clone(), ctl);
             let panel = actions_panel(
                 actions,
                 Callback::new(move |at: usize| picks.actions_pick(at)),
                 Callback::new(move |()| closes.close_actions()),
                 Callback::new(move |values: Value| sends.send_form(values)),
+            );
+            let menu = menu_panel(
+                menu,
+                Callback::new(move |at: usize| tabs.menu_tab(at)),
+                Callback::new(move |at: usize| menu_picks.menu_pick(at)),
+                Callback::new(move |()| menu_closes.close_menu()),
+                Callback::new(move |key: KeyEvent| {
+                    menu_keys.menu_key(&key);
+                }),
+                (
+                    Callback::new(move |path: String| typed.menu_typed(path)),
+                    Callback::new(move |path: String| saved.menu_saved(path)),
+                ),
             );
             let levels = render_levels(
                 cx,
@@ -1873,7 +2064,13 @@ mod imp {
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
                 .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));
-            Element::from(Stack::new().child(rows).child(levels).child(panel))
+            Element::from(
+                Stack::new()
+                    .child(rows)
+                    .child(levels)
+                    .child(panel)
+                    .child(menu),
+            )
         }
     }
 }
