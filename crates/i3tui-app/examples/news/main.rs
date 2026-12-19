@@ -2,9 +2,13 @@
 //! chosen, the chosen article's fields, and a timeline of the feed's
 //! articles. Its session is kept.
 //!
-//! `j` / `k` choose a feed or an article (the panes beside follow); in
-//! the article, `zv` its layout; in the timeline, `Tab` card to card,
-//! `+` / `-` zoom. `$mod+h j k l` between panes. `:q` quits.
+//! `j` / `k` choose a feed or an article, and the panes beside follow.
+//! In the article, `l` / `h` open and close. `$mod+arrows` between panes;
+//! `$mod+o s q` quits.
+//!
+//! Each pane hosts its own tree of components. They share the choice
+//! through [`NEWS`], and the panes that follow it look at it four times
+//! a second.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -13,17 +17,14 @@
 #[path = "../support/mod.rs"]
 mod support;
 
-use std::borrow::Cow;
 use std::cell::RefCell;
+use std::time::Duration;
 
-use i3tui_tiles::{Act, Bind, Component, Keymaps, ModeMap, Outcome, PaneCtx, PaneView, Theme};
-use i3tui_widgets::fields::{FieldView, FieldsView, Item, Layout};
-use i3tui_widgets::list::{ListModel, ListView};
-use i3tui_widgets::timeline::{Entry, Source, Timeline, TimelineView};
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::widgets::Widget;
-use support::{Demo, Registry};
+use chrono::DateTime;
+use i3tui_components::{Border, Column, Inspector, List, ListItem, Span, Table, Timeline};
+use i3tui_kernel::{Cx, Element, component};
+use serde_json::json;
+use support::{Demo, Registry, pane};
 
 /// An article: its feed, title, author, when, and a summary.
 struct Article {
@@ -110,323 +111,144 @@ fn articles() -> Vec<Article> {
     ]
 }
 
-/// What the panes share: the articles, and the feed and article chosen.
-struct News {
-    articles: Vec<Article>,
+/// The feed and the article chosen, and how many times that changed.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Chosen {
     feed: usize,
     article: usize,
-    /// How many times the choice changed: what the panes redraw by.
     version: u64,
 }
 
-impl News {
-    /// The chosen feed's articles, by their place.
-    fn of_feed(&self) -> Vec<usize> {
-        (0..self.articles.len())
-            .filter(|at| self.articles[*at].feed == self.feed)
-            .collect()
-    }
+thread_local! {
+    /// The articles, the same each time.
+    static ARTICLES: Vec<Article> = articles();
+    /// What the panes share.
+    static NEWS: RefCell<Chosen> = RefCell::new(Chosen::default());
 }
 
-thread_local! {
-    static NEWS: RefCell<News> = RefCell::new(News {
-        articles: articles(),
-        feed: 0,
-        article: 0,
-        version: 0,
-    });
+/// The choice, looked at four times a second: a pane that follows it is
+/// drawn again when it changes.
+fn use_chosen(cx: &mut Cx) -> Chosen {
+    cx.use_tick(Duration::from_millis(250));
+    NEWS.with(|news| *news.borrow())
+}
+
+/// Feed `feed`'s articles, by their place.
+fn of_feed(feed: usize) -> Vec<usize> {
+    ARTICLES.with(|all| (0..all.len()).filter(|at| all[*at].feed == feed).collect())
 }
 
 /// `at` as a date and a time, in UTC.
 fn when(at: i64) -> String {
-    let (days, of_day) = (at.div_euclid(86_400), at.rem_euclid(86_400));
-    let (year, month, day) = i3tui_tiles::time::civil(days);
-    format!(
-        "{year}-{month:02}-{day:02} {:02}:{:02}",
-        of_day / 3600,
-        (of_day % 3600) / 60
+    DateTime::from_timestamp(at, 0)
+        .map_or_else(String::new, |at| at.format("%Y-%m-%d %H:%M").to_string())
+}
+
+/// The feeds: choosing one chooses its first article too.
+fn feeds() -> List {
+    List::new(
+        FEEDS
+            .iter()
+            .enumerate()
+            .map(|(at, feed)| ListItem::new(*feed).key(at.to_string())),
     )
-}
-
-fn list_keys(component: &str) -> Keymaps {
-    Keymaps {
-        component: component.to_owned(),
-        modes: vec![ModeMap::new("normal", "NORMAL").binds([
-            Bind::motion("j", "down", "the one below"),
-            Bind::motion("k", "up", "the one above"),
-        ])],
-    }
-}
-
-/// The feeds: `j` / `k` choose one.
-struct Feeds {
-    list: ListModel,
-}
-
-impl Component for Feeds {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed("feeds")
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        ListView::new(&self.list, &Theme::default())
-            .focused(pane.focused)
-            .render(area, buf);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        list_keys("feeds")
-    }
-
-    fn act(&mut self, act: &Act, _pane: &mut PaneCtx<'_>) -> Outcome {
-        self.list.step(if act.action == "down" { 1 } else { -1 });
-        let feed = self
-            .list
-            .selected()
-            .and_then(|row| row.key.parse::<usize>().ok())
-            .unwrap_or(0);
+    .on_select(|key| {
+        let feed = key.parse().unwrap_or(0);
         NEWS.with(|news| {
             let mut news = news.borrow_mut();
             news.feed = feed;
-            news.article = news.of_feed().first().copied().unwrap_or(0);
+            news.article = of_feed(feed).first().copied().unwrap_or(0);
             news.version += 1;
         });
-        Outcome::Handled
-    }
+    })
+    .border(Border::None)
 }
 
-/// The chosen feed's articles: `j` / `k` choose one.
-struct Articles {
-    list: ListModel,
-    seen: u64,
-}
-
-impl Component for Articles {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed("articles")
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        NEWS.with(|news| {
-            let news = news.borrow();
-            if news.version != self.seen || self.list.selected().is_none() {
-                self.seen = news.version;
-                let rows = news
-                    .of_feed()
-                    .into_iter()
-                    .map(|at| {
-                        let article = &news.articles[at];
-                        (
-                            at.to_string(),
-                            vec![article.title.to_owned(), when(article.at)],
-                        )
-                    })
-                    .collect();
-                self.list.set_rows(rows);
+/// The chosen feed's articles.
+fn articles_pane(cx: &mut Cx, (): &()) -> Element {
+    let chosen = use_chosen(cx);
+    let rows = ARTICLES.with(|all| {
+        of_feed(chosen.feed)
+            .into_iter()
+            .map(|at| {
+                let article = &all[at];
+                json!({"key": at.to_string(), "title": article.title, "published": when(article.at)})
+            })
+            .collect::<Vec<_>>()
+    });
+    Table::new([Column::new("Title").fill(), Column::new("Published")])
+        .rows(rows)
+        .on_select(|key| {
+            if let Ok(at) = key.parse() {
+                NEWS.with(|news| {
+                    let mut news = news.borrow_mut();
+                    news.article = at;
+                    news.version += 1;
+                });
             }
-        });
-        ListView::new(&self.list, &Theme::default())
-            .focused(pane.focused)
-            .render(area, buf);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        list_keys("articles")
-    }
-
-    fn act(&mut self, act: &Act, _pane: &mut PaneCtx<'_>) -> Outcome {
-        self.list.step(if act.action == "down" { 1 } else { -1 });
-        if let Some(at) = self
-            .list
-            .selected()
-            .and_then(|row| row.key.parse::<usize>().ok())
-        {
-            NEWS.with(|news| {
-                let mut news = news.borrow_mut();
-                news.article = at;
-                news.version += 1;
-            });
-        }
-        Outcome::Handled
-    }
-
-    fn animating(&self) -> bool {
-        true
-    }
+        })
+        .border(Border::None)
+        .into()
 }
 
-/// The chosen article's fields; `zv` the next layout.
-struct Reader {
-    layout: Layout,
+/// The chosen article's fields.
+fn article_pane(cx: &mut Cx, (): &()) -> Element {
+    let chosen = use_chosen(cx);
+    let fields = ARTICLES.with(|all| {
+        all.get(chosen.article).map(|article| {
+            json!({
+                "title": article.title,
+                "feed": FEEDS[article.feed],
+                "author": article.author,
+                "published": when(article.at),
+                "summary": article.summary,
+            })
+        })
+    });
+    Inspector::new(fields.unwrap_or_default())
+        .title("article")
+        .border(Border::None)
+        .into()
 }
 
-impl Component for Reader {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed("article")
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, _pane: &PaneView<'_>) {
-        NEWS.with(|news| {
-            let news = news.borrow();
-            let Some(article) = news.articles.get(news.article) else {
-                return;
-            };
-            let at = when(article.at);
-            let items = [
-                Item {
-                    name: "title",
-                    value: article.title,
-                },
-                Item {
-                    name: "feed",
-                    value: FEEDS[article.feed],
-                },
-                Item {
-                    name: "author",
-                    value: article.author,
-                },
-                Item {
-                    name: "published",
-                    value: &at,
-                },
-                Item {
-                    name: "summary",
-                    value: article.summary,
-                },
-            ];
-            let view = FieldView::lay(&items, usize::from(area.width), self.layout);
-            FieldsView::new(&items, &view, &Theme::default()).render(area, buf);
-        });
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        Keymaps {
-            component: "article".to_owned(),
-            modes: vec![ModeMap::new("normal", "NORMAL").binds([Bind::act(
-                "zv",
-                "layout",
-                "the next layout",
-            )])],
-        }
-    }
-
-    fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome {
-        if act.action != "layout" {
-            return Outcome::Ignored;
-        }
-        self.layout = self.layout.next();
-        pane.say(format!("fields: {}", self.layout.name()));
-        Outcome::Handled
-    }
-
-    fn animating(&self) -> bool {
-        true
-    }
-}
-
-/// The chosen feed's articles on a timeline.
-struct Days {
-    timeline: Timeline,
-    seen: u64,
-}
-
-impl Component for Days {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed("timeline")
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        NEWS.with(|news| {
-            let news = news.borrow();
-            if news.version == self.seen && !self.timeline.sources().is_empty() {
-                return;
-            }
-            self.seen = news.version;
-            let entries = news
-                .of_feed()
-                .into_iter()
-                .map(|at| {
-                    let article = &news.articles[at];
-                    Entry::at(at.to_string(), article.at, vec![article.title.to_owned()])
-                })
-                .collect();
-            self.timeline.set_sources(vec![Source {
-                name: FEEDS[news.feed].to_lowercase(),
-                columns: vec!["title".to_owned()],
-                entries,
-            }]);
-            self.timeline.go_to(START);
-        });
-        TimelineView::new(&self.timeline, &Theme::default())
-            .focused(pane.focused)
-            .render(area, buf);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        Keymaps {
-            component: "timeline".to_owned(),
-            modes: vec![ModeMap::new("normal", "NORMAL").binds([
-                Bind::act("Tab", "next", "the next card"),
-                Bind::act("Shift+Tab", "previous", "the card before"),
-                Bind::act("+", "finer", "a finer step"),
-                Bind::act("-", "coarser", "a coarser step"),
-            ])],
-        }
-    }
-
-    fn act(&mut self, act: &Act, _pane: &mut PaneCtx<'_>) -> Outcome {
-        match act.action.as_str() {
-            "next" | "previous" => {
-                self.timeline.next_card(act.action == "next");
-            }
-            "finer" | "coarser" => {
-                self.timeline.zoom(act.action == "finer");
-            }
-            _ => return Outcome::Ignored,
-        }
-        Outcome::Handled
-    }
-
-    fn animating(&self) -> bool {
-        true
-    }
+/// The chosen feed's articles on a timeline of the week.
+fn timeline_pane(cx: &mut Cx, (): &()) -> Element {
+    let chosen = use_chosen(cx);
+    let time = |at: i64| {
+        DateTime::from_timestamp(at, 0)
+            .unwrap_or_default()
+            .naive_utc()
+    };
+    let spans: Vec<Span> = ARTICLES.with(|all| {
+        of_feed(chosen.feed)
+            .into_iter()
+            .map(|at| Span::at(all[at].title, time(all[at].at)).key(at.to_string()))
+            .collect()
+    });
+    Timeline::new(spans)
+        .window(time(START), time(START + 7 * 86_400))
+        .title(FEEDS[chosen.feed].to_lowercase())
+        .border(Border::None)
+        .into()
 }
 
 fn main() {
     let registry = Registry::new(vec![
-        ("feeds", "feeds", |_| {
-            let mut list = ListModel::new(vec!["feed".to_owned()]);
-            list.set_rows(
-                FEEDS
-                    .iter()
-                    .enumerate()
-                    .map(|(at, feed)| (at.to_string(), vec![(*feed).to_owned()]))
-                    .collect(),
-            );
-            Box::new(Feeds { list })
-        }),
+        ("feeds", "feeds", |_| Box::new(pane("feeds", feeds()))),
         ("articles", "articles", |_| {
-            Box::new(Articles {
-                list: ListModel::new(vec!["title".to_owned(), "published".to_owned()]),
-                seen: u64::MAX,
-            })
+            Box::new(pane("articles", component(articles_pane, ())))
         }),
         ("article", "article", |_| {
-            Box::new(Reader {
-                layout: Layout::List,
-            })
+            Box::new(pane("article", component(article_pane, ())))
         }),
         ("timeline", "timeline", |_| {
-            Box::new(Days {
-                timeline: Timeline::new(),
-                seen: u64::MAX,
-            })
+            Box::new(pane("timeline", component(timeline_pane, ())))
         }),
     ]);
     let mut demo = Demo::new(
         registry,
         "",
-        "news: j/k feeds and articles · zv the article's layout · Tab in the timeline · :q quits",
+        "news: j/k feeds and articles · Alt+arrows panes · Alt+o s q quits",
     );
     if !demo.with_session("i3tui-example-news.json") {
         demo.command("open feeds");
