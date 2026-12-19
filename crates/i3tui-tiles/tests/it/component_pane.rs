@@ -3,6 +3,9 @@
 //! pane's focus, its size, the theme, its timers' wake-ups, and its
 //! cursor goes on the screen.
 
+// A component gets its props by reference whatever their size.
+#![allow(clippy::trivially_copy_pass_by_ref)]
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -52,8 +55,7 @@ fn hosting(make: impl Fn() -> ComponentPane + 'static) -> Manager {
 fn inside(m: &Manager) -> Rect {
     m.shown(Rect::new(0, 0, 60, 12))
         .first()
-        .map(|(_, area)| *area)
-        .unwrap_or_else(|| panic!("a pane is shown"))
+        .map_or_else(|| panic!("a pane is shown"), |(_, area)| *area)
 }
 
 #[test]
@@ -107,7 +109,7 @@ fn the_mouse_comes_from_the_pane_s_own_top_left() {
 
 /// Says whether it draws focus, from its pane's focus.
 fn focus_word() -> Element {
-    Element::from(i3tui_kernel::leaf(FocusLeaf)).focusable(true)
+    i3tui_kernel::leaf(FocusLeaf).focusable(true)
 }
 
 #[derive(Clone, PartialEq)]

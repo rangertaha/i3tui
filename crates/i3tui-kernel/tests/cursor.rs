@@ -2,9 +2,7 @@
 //! hides it.
 
 use i3tui_kernel::testing::TestApp;
-use i3tui_kernel::{
-    Cursor, CursorShape, Draw, DrawCx, Element, Event, KeyCode, Stack, Text, leaf,
-};
+use i3tui_kernel::{Cursor, CursorShape, Draw, DrawCx, Event, KeyCode, Stack, Text, leaf};
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 
@@ -30,7 +28,7 @@ impl Draw for Typing {
 fn app() -> TestApp {
     let root = Stack::new()
         .child(Text::new("first line"))
-        .child(Element::from(leaf(Typing { at: 3 })).focusable(true));
+        .child(leaf(Typing { at: 3 }).focusable(true));
     TestApp::new(root.into()).size(10, 2)
 }
 
