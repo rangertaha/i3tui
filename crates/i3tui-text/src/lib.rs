@@ -23,7 +23,8 @@
 //! [`TextArea`] puts vim's edits on top: modes, a register, a search.
 //!
 //! [`file`] reads a text file someone else may have put there: bounded,
-//! and never waiting on a pipe.
+//! and never waiting on a pipe. [`save`] writes one you keep, whole or
+//! not at all.
 //!
 //! ```
 //! use i3tui_text::{Editor, KeyName, Press};
@@ -43,6 +44,7 @@
 
 mod editor;
 pub mod file;
+pub mod save;
 mod textarea;
 
 pub use editor::{Editor, Motion};
