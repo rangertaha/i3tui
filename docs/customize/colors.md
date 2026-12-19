@@ -87,13 +87,13 @@ The config's `theme` line picks it:
 theme i3tui-cb
 ```
 
-:::{admonition} Not built yet
-:class: planned
-Picking it from the app builder is designed. The code doesn't have it yet.
+Or pick it from the app builder:
 
-```rust,compile_fail
+```rust
+# use i3tui::App;
+# let _ =
 App::builder().theme("i3tui-cb")
+# ;
 ```
-:::
 
 Tables keep their own switch too, `.colours(Colours::BlueOrange)`, for a desk that wants only its up and down changed. The [Table](../components/table.md#colour-blind-traders) page shows it.

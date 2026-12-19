@@ -189,16 +189,22 @@ It renders again when its own width crosses a breakpoint, before the frame is dr
 
 ## Change the widths
 
-:::{admonition} Not built yet
-:class: planned
-Setting the widths in code or in the theme file isn't built yet. Provide your own `Breakpoints` with a `Provider` above what reads them for now.
-:::
-
 In code:
 
-```rust,compile_fail
+```rust
+# use i3tui::App;
+# use i3tui::layout::Breakpoints;
+# let _ =
 App::builder().breakpoints(Breakpoints { sm: 50, md: 90, lg: 130, xl: 170, xxl: 210 })
+# ;
 ```
+
+A `Provider` of your own `Breakpoints` does the same for a subtree.
+
+:::{admonition} Not built yet
+:class: planned
+Setting the widths in the theme file isn't built yet.
+:::
 
 Or in the theme file:
 

@@ -13,7 +13,7 @@ use ratatui::crossterm::execute;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
-use crate::turn::{Outside, Panics, Queue};
+use crate::turn::{Outside, Panics, Queue, Turned};
 
 /// How often the terminal's reader looks whether the loop has ended.
 const READER: Duration = Duration::from_millis(50);
@@ -90,6 +90,100 @@ pub trait Application {
     }
 }
 
+impl<T: Application> Turned for T {
+    fn wake_with(&mut self, wake: Arc<dyn Fn() + Send + Sync>) {
+        if let Some(waker) = self.waker() {
+            waker.set(move || wake());
+        }
+    }
+
+    fn minute(&mut self, clock: &str) {
+        Application::minute(self, clock);
+    }
+
+    fn animating(&mut self, _: Instant) -> bool {
+        self.manager().animating()
+    }
+
+    fn stale(&mut self) -> bool {
+        self.manager().stale()
+    }
+
+    fn due(&self, _: Instant) -> Option<Duration> {
+        None
+    }
+
+    fn view(&mut self, frame: &mut ratatui::Frame<'_>) {
+        self.manager().view(frame);
+        if let Some(notice) = self.notice() {
+            put_notice(frame.buffer_mut(), notice);
+        }
+    }
+
+    fn take_clipboard(&mut self) -> Option<String> {
+        Application::take_clipboard(self)
+    }
+
+    fn copy_refused(&mut self, why: String) {
+        self.manager().say(why);
+    }
+
+    fn take_browse(&mut self) -> Option<String> {
+        Application::take_browse(self)
+    }
+
+    fn browse_refused(&mut self, why: &str) {
+        Application::browse_refused(self, why);
+    }
+
+    /// Adds the frame's costs to the metrics, while they record: the draw
+    /// and the flush, the time from the first input it answers, and the
+    /// memory held.
+    fn record(&mut self, drawn: Instant, now: Instant, keyed: Option<Instant>) {
+        let book = self.manager().metrics_mut();
+        if !book.on() {
+            return;
+        }
+        book.time("frame.draw+flush", now.duration_since(drawn), now);
+        if let Some(keyed) = keyed {
+            book.time("key.to-frame", now.duration_since(keyed), now);
+        }
+        if let Some(megabytes) = crate::turn::resident_megabytes() {
+            book.record("memory.resident-mb", megabytes, now);
+        }
+    }
+
+    fn hand(&mut self, read: &event::Event, now: Instant) -> bool {
+        let handed = match read {
+            event::Event::Key(key) => i3tui_tiles::Event::Key(*key),
+            event::Event::Mouse(mouse) => i3tui_tiles::Event::Mouse(*mouse),
+            event::Event::Paste(text) => i3tui_tiles::Event::Paste(text.clone()),
+            event::Event::Resize(..) => return true,
+            _ => return false,
+        };
+        if self.event(handed, now) == Flow::Exit {
+            Application::exit(self);
+        }
+        true
+    }
+
+    fn tick(&mut self, now: Instant) -> bool {
+        Application::tick(self, now)
+    }
+
+    fn exiting(&self) -> bool {
+        Application::exiting(self)
+    }
+
+    fn exit(&mut self) {
+        Application::exit(self);
+    }
+
+    fn save(&mut self) {
+        Application::save(self);
+    }
+}
+
 /// Why the runner could not run, or stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunError {
@@ -110,6 +204,11 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(RunError::NotATerminal);
     }
+    run_turned(app)
+}
+
+/// Runs what the loop drives in the real terminal.
+pub(crate) fn run_turned<T: Turned>(app: &mut T) -> Result<(), RunError> {
     crate::turn::run_with(app, &mut Real::default())
 }
 
@@ -130,7 +229,7 @@ struct Real {
     reader: Option<std::thread::JoinHandle<()>>,
 }
 
-impl<T: Application> Outside<T> for Real {
+impl<T: Turned> Outside<T> for Real {
     /// A panic on the loop's thread puts the terminal back, then is
     /// reported as before. Putting the terminal back for another
     /// thread's panic would leave the interface running in a terminal no
@@ -208,12 +307,7 @@ impl<T: Application> Outside<T> for Real {
         let Some(terminal) = self.terminal.as_mut() else {
             return Ok(());
         };
-        terminal.draw(|frame| {
-            app.manager().view(frame);
-            if let Some(notice) = app.notice() {
-                put_notice(frame.buffer_mut(), notice);
-            }
-        })?;
+        terminal.draw(|frame| app.view(frame))?;
         Ok(())
     }
 

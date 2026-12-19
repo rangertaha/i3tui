@@ -10,7 +10,7 @@
 //!   mouse move right behind another takes its place. A resize and a
 //!   wake are each one flag, however many come.
 //! - One way to wake the loop: the wake flag. Background work sets it
-//!   through the application's [`i3tui_data::waker::Waker`], and a
+//!   through what the application wakes with ([`Turned::wake_with`]), and a
 //!   signal to end sets it too, so the loop ends at once. Every wake is
 //!   drawn, at most once a [`FRAME`], and a wake that comes while the
 //!   loop sleeps or draws is still there when it looks.
@@ -24,6 +24,9 @@
 //!   loop or in `save` included, the application saves once, the
 //!   terminal is put back, the panic hook is put back, and panics on
 //!   other threads are told then ([`Panics`]).
+//!
+//! The tiling engine's [`crate::Application`] and a kernel root run by
+//! [`crate::App`] both go through this loop, each as a [`Turned`].
 
 use std::collections::VecDeque;
 use std::io;
@@ -32,7 +35,7 @@ use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{self, MouseEventKind};
 
-use crate::run::{Application, Flow, RunError};
+use crate::run::RunError;
 
 /// The longest the loop sleeps with nothing to wake it: it looks again
 /// at what changed by itself without saying (work that has no waker).
@@ -326,9 +329,49 @@ impl Plan {
     }
 }
 
+/// What the loop drives: the tiling engine's [`crate::Application`], or
+/// a kernel root that [`crate::App`] runs.
+pub(crate) trait Turned {
+    /// Background work that lands calls `wake`, from any thread.
+    fn wake_with(&mut self, wake: Arc<dyn Fn() + Send + Sync>);
+    /// The clock's minute changed: `clock` as `HH:MM`.
+    fn minute(&mut self, clock: &str);
+    /// Whether it draws in steps at `now`: the loop draws again a
+    /// [`FRAME`] on.
+    fn animating(&mut self, now: Instant) -> bool;
+    /// Whether something changed by itself that the next draw shows.
+    fn stale(&mut self) -> bool;
+    /// How long from `now` until work of its own is due, if any: the loop
+    /// sleeps no longer.
+    fn due(&self, now: Instant) -> Option<Duration>;
+    /// Draws it into `frame`.
+    fn view(&mut self, frame: &mut ratatui::Frame<'_>);
+    /// Text it copied, for the clipboard.
+    fn take_clipboard(&mut self) -> Option<String>;
+    /// The clipboard refused its copy: `why`, to show.
+    fn copy_refused(&mut self, why: String);
+    /// A URL to open in the system's browser.
+    fn take_browse(&mut self) -> Option<String>;
+    /// The runner would not open a URL: `why`, to show.
+    fn browse_refused(&mut self, why: &str);
+    /// A frame drawn from `drawn` to `now`, answering input first taken at
+    /// `keyed`: for the metrics.
+    fn record(&mut self, drawn: Instant, now: Instant, keyed: Option<Instant>);
+    /// Hands `read` over at `now`: whether it was one the screen answers.
+    fn hand(&mut self, read: &event::Event, now: Instant) -> bool;
+    /// Its work as time passes: whether the screen changed by it.
+    fn tick(&mut self, now: Instant) -> bool;
+    /// Whether it is ending.
+    fn exiting(&self) -> bool;
+    /// It ends: a signal, or the terminal gone.
+    fn exit(&mut self);
+    /// Writes what it keeps, however the loop ended.
+    fn save(&mut self);
+}
+
 /// What the loop needs of the world: the terminal, the clock, the
 /// signals. [`crate::run`] gives the real ones; a test gives its own.
-pub(crate) trait Outside<T: Application> {
+pub(crate) trait Outside<T: Turned> {
     /// Sets the panic hook, before anything else.
     fn hook(&mut self);
     /// Sets the terminal up.
@@ -410,7 +453,7 @@ impl Drop for Closing<'_> {
 /// Every panic is caught before `outside` is put back, so it is never
 /// put back while one unwinds: setting the panic hook then would panic
 /// again, and a second panic while unwinding aborts the process.
-pub(crate) fn run_with<T: Application, O: Outside<T>>(
+pub(crate) fn run_with<T: Turned, O: Outside<T>>(
     app: &mut T,
     outside: &mut O,
 ) -> Result<(), RunError> {
@@ -439,16 +482,14 @@ pub(crate) fn run_with<T: Application, O: Outside<T>>(
 
 /// The loop: draw when something changed, then sleep until something
 /// wakes it; until the application ends, a signal, or the terminal goes.
-fn turns<T: Application, O: Outside<T>>(
+fn turns<T: Turned, O: Outside<T>>(
     app: &mut T,
     outside: &mut O,
     queue: &Arc<Queue>,
 ) -> io::Result<()> {
     // Set before the first draw: work that lands after that draw wakes it.
-    if let Some(waker) = app.waker() {
-        let queue = Arc::clone(queue);
-        waker.set(move || queue.wake());
-    }
+    let waking = Arc::clone(queue);
+    app.wake_with(Arc::new(move || waking.wake()));
     outside.listen(Arc::clone(queue));
     let mut plan = Plan::new();
     loop {
@@ -461,13 +502,13 @@ fn turns<T: Application, O: Outside<T>>(
             app.minute(&clock);
         }
         let now = outside.now();
-        if plan.draw_due(now, app.manager().animating(), app.manager().stale()) {
+        if plan.draw_due(now, app.animating(now), app.stale()) {
             let keyed = plan.drew(now);
             outside.draw(app)?;
             if let Some(text) = app.take_clipboard()
                 && let Err(why) = outside.copy(&text)
             {
-                app.manager().say(why);
+                app.copy_refused(why);
                 plan.changed();
             }
             if let Some(url) = app.take_browse()
@@ -476,9 +517,13 @@ fn turns<T: Application, O: Outside<T>>(
                 app.browse_refused(&why);
                 plan.changed();
             }
-            record(app, now, outside.now(), keyed);
+            app.record(now, outside.now(), keyed);
         }
-        let wait = plan.wait(outside.now(), app.manager().animating(), next_minute);
+        let now = outside.now();
+        let mut wait = plan.wait(now, app.animating(now), next_minute);
+        if let Some(due) = app.due(now) {
+            wait = wait.min(due);
+        }
         outside.wait(queue, wait, plan.heeds_wake());
         // Input first, the oldest at least, then more for up to DRAIN.
         let began = outside.now();
@@ -489,7 +534,7 @@ fn turns<T: Application, O: Outside<T>>(
             };
             handed = true;
             plan.keyed(began);
-            if hand(app, &read, outside.now()) {
+            if app.hand(&read, outside.now()) {
                 plan.changed();
             }
         }
@@ -518,41 +563,9 @@ fn turns<T: Application, O: Outside<T>>(
     }
 }
 
-/// Hands `read` over: whether it was one the screen answers.
-fn hand<T: Application>(app: &mut T, read: &event::Event, now: Instant) -> bool {
-    let handed = match read {
-        event::Event::Key(key) => i3tui_tiles::Event::Key(*key),
-        event::Event::Mouse(mouse) => i3tui_tiles::Event::Mouse(*mouse),
-        event::Event::Paste(text) => i3tui_tiles::Event::Paste(text.clone()),
-        event::Event::Resize(..) => return true,
-        _ => return false,
-    };
-    if app.event(handed, now) == Flow::Exit {
-        app.exit();
-    }
-    true
-}
-
-/// Adds a frame's costs to the metrics, while they record: the draw and
-/// the flush from `drawn` to `now`, the time from `keyed` (the first
-/// input it answers), and the memory held.
-fn record<T: Application>(app: &mut T, drawn: Instant, now: Instant, keyed: Option<Instant>) {
-    let book = app.manager().metrics_mut();
-    if !book.on() {
-        return;
-    }
-    book.time("frame.draw+flush", now.duration_since(drawn), now);
-    if let Some(keyed) = keyed {
-        book.time("key.to-frame", now.duration_since(keyed), now);
-    }
-    if let Some(megabytes) = resident_megabytes() {
-        book.record("memory.resident-mb", megabytes, now);
-    }
-}
-
 /// The memory the process holds, in megabytes: Linux's resident set, by
 /// `/proc/self/statm` (none elsewhere).
-fn resident_megabytes() -> Option<f64> {
+pub(crate) fn resident_megabytes() -> Option<f64> {
     let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
     let pages: f64 = statm.split_whitespace().nth(1)?.parse().ok()?;
     Some(pages * 4096.0 / (1024.0 * 1024.0))

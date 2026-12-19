@@ -6,12 +6,13 @@
 //! modules on top of it.
 //!
 //! This crate brings them together, with the Bootstrap components and
-//! `App::builder()`. The docs are at <https://rangertaha.github.io/i3tui/>.
+//! [`App::builder()`]. The docs are at <https://rangertaha.github.io/i3tui/>.
 //!
 //! The docs come first: until 0.1 ships, the API they describe is still
 //! being written.
 
 pub use i3tui_app as app;
+pub use i3tui_app::{App, Error};
 pub use i3tui_kernel as kernel;
 pub use i3tui_theme as theme;
 
@@ -27,6 +28,30 @@ pub use i3tui_rows as rows;
 pub use i3tui_tiles as tiles;
 #[cfg(feature = "widgets")]
 pub use i3tui_widgets as widgets;
+
+/// What [`App`]'s `run` gives.
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// What most apps use, in one import: `use i3tui::prelude::*;`.
+pub mod prelude {
+    pub use crate::App;
+    pub use i3tui_kernel::{
+        Callback, Cx, Element, Fragment, Handled, KeyCode, KeyEvent, Mods, Provider, Stack, Text,
+        component,
+    };
+    pub use i3tui_theme::{Role, Theme, ThemeProvider, ThemeSwitch, Variant, use_theme};
+
+    #[cfg(feature = "components")]
+    pub use i3tui_components::{
+        Accordion, Alert, Badge, Breadcrumb, Button, ButtonGroup, Card, Check, Input, Layers, List,
+        ListItem, Modal, Navbar, Offcanvas, Pagination, Placeholder, Progress, Radio, Select,
+        Spinner, Switch, Tabs, Textarea, Tooltip,
+    };
+    #[cfg(feature = "layout")]
+    pub use i3tui_layout::{
+        Breakpoint, Breakpoints, Col, Container, Row, Visibility, use_breakpoint,
+    };
+}
 
 #[cfg(doctest)]
 mod docs;

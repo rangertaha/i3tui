@@ -20,9 +20,31 @@ imux itself does not use it: it runs its own server loop.
 | [`Flow`](#the-application-trait) | `Continue` or `Exit`, what `event` returns |
 | [`RunError`](#run) | why `run` could not run, or stopped |
 | [`testing`](#testing-an-application-without-a-terminal) | keys, text, the screen as text, waits |
+| [`App`](#a-kernel-app) | runs a kernel root in the terminal, through the same loop |
 
 [Making a UI, step by step](../tutorial.rst) builds an application
 on these crates, a step an example. This page is the reference.
+
+## A kernel app
+
+`App::builder()` runs a kernel root the same way `run` runs an
+`Application`, through the same loop, queue and panic path. The
+terminal's keys, mouse and pastes go to the kernel as its events, the
+mouse with its button. The root gets a `ThemeProvider`, and the
+breakpoints and modules you give it. `q` or `Ctrl+C` that nothing
+focused takes ends it.
+
+```rust,no_run
+use i3tui_app::App;
+use i3tui_kernel::Text;
+
+fn main() -> Result<(), i3tui_app::Error> {
+    App::builder()
+        .theme("tron")
+        .root(Text::new("Hello"))
+        .run()
+}
+```
 
 ## The application trait
 

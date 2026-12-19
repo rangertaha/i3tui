@@ -6,34 +6,27 @@
 //!
 //! `j` / `k` move, `Enter` or a click opens a row's fields, `a` or a
 //! right-click its actions, `/` searches, `s` sorts, `m` the menu.
-//! `Ctrl+c` quits.
+//! `q` or `Ctrl+c` quits, when the List doesn't take it.
 //!
-//! The List runs in the kernel on its own here, with the smallest
-//! runner it needs: the terminal's keys and mouse turned into the
-//! kernel's events, the right button kept so a right-click opens the
-//! actions.
+//! It runs on `App::builder`, which hands the List the terminal's keys
+//! and mouse, the right button kept so a right-click opens the actions.
 
 mod news;
 
 use std::collections::VecDeque;
 use std::io::{self, Write};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use i3tui_app::App;
 use i3tui_components::{Feed, Layers, List, ListEvent};
 use i3tui_kernel::{
-    Children, Draw, DrawCx, Element, Event, Kernel, KeyCode, KeyEvent, Layout, Limits, Mods,
-    MouseButton, MouseEvent, MouseKind, Size, Stack, Text, Viewport, leaf,
+    Children, Cx, Draw, DrawCx, Element, Layout, Limits, Size, Stack, Text, component, leaf,
 };
 use i3tui_theme::{Role, Theme};
-use ratatui::DefaultTerminal;
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{
-    self as term, DisableMouseCapture, EnableMouseCapture, KeyEventKind, KeyModifiers,
-    MouseEventKind,
-};
-use ratatui::crossterm::execute;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use serde_json::{Value, json};
@@ -62,152 +55,39 @@ fn run() -> io::Result<()> {
     let page = Stack::new()
         .child(
             Text::new(
-                " j k move · Enter fields · a actions · / search · s sort · m menu · Ctrl+c quits",
+                " j k move · Enter fields · a actions · / search · s sort · m menu · q quits",
             )
             .style(muted),
         )
         .child(leaf(Said(said)))
         .child(list);
     let root = Layers::new(Element::from(page).layout(Page));
-
-    let mut terminal = ratatui::init();
-    // ratatui's hook puts the terminal back on a panic, but leaves the
-    // mouse reporting on.
-    let restore = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let _ = execute!(io::stdout(), DisableMouseCapture);
-        restore(info);
-    }));
-    let mouse = execute!(io::stdout(), EnableMouseCapture);
-    let ran = mouse.and_then(|()| drive(&mut terminal, root.into()));
-    let _ = execute!(io::stdout(), DisableMouseCapture);
-    ratatui::restore();
-    ran
+    App::builder()
+        .root(component(focused, Shared(Rc::new(root.into()))))
+        .run()
+        .map_err(io::Error::other)
 }
 
-/// Draws `root` and hands it the terminal's events until `Ctrl+c`.
-fn drive(terminal: &mut DefaultTerminal, root: Element) -> io::Result<()> {
-    let started = Instant::now();
-    let mut kernel = Kernel::new();
-    let size = terminal.size()?;
-    let view = kernel.add_view(
-        root,
-        Viewport {
-            width: size.width,
-            height: size.height,
-        },
-    );
-    // An empty List takes no focus, so the snapshot gets 200 ms to land
-    // first. Then the List is focused, and its header shows from the start.
-    for _ in 0..20 {
-        kernel.advance(started.elapsed());
-        terminal.draw(|frame| kernel.frame(view, frame.buffer_mut()))?;
-        thread::sleep(Duration::from_millis(10));
-    }
-    kernel.event(view, Event::Key(KeyEvent::new(KeyCode::Tab, Mods::NONE)));
-    let mut stale = true;
-    loop {
-        kernel.advance(started.elapsed());
-        if stale || kernel.needs_frame() {
-            terminal.draw(|frame| kernel.frame(view, frame.buffer_mut()))?;
-            stale = false;
-        }
-        // A frame each 16 ms while something moves, else at the next tick.
-        let wait = if kernel.needs_frame() {
-            Duration::from_millis(16)
-        } else {
-            kernel
-                .next_deadline()
-                .map_or(Duration::from_millis(100), |due| {
-                    due.saturating_sub(started.elapsed())
-                        .clamp(Duration::from_millis(1), Duration::from_millis(100))
-                })
-        };
-        if !term::poll(wait)? {
-            continue;
-        }
-        match term::read()? {
-            term::Event::Key(key) if key.kind != KeyEventKind::Release => {
-                if key.code == term::KeyCode::Char('c')
-                    && key.modifiers.contains(KeyModifiers::CONTROL)
-                {
-                    return Ok(());
-                }
-                if let Some(code) = key_code(key.code) {
-                    let key = KeyEvent::new(code, mods(key.modifiers));
-                    kernel.event(view, Event::Key(key));
-                }
-            }
-            term::Event::Mouse(mouse) => {
-                if let Some(mouse) = mouse_event(mouse) {
-                    kernel.event(view, Event::Mouse(mouse));
-                }
-            }
-            term::Event::Resize(width, height) => {
-                kernel.resize(view, Viewport { width, height });
-                stale = true;
-            }
-            _ => {}
-        }
+/// The page, given to [`focused`] once.
+#[derive(Clone)]
+struct Shared(Rc<Element>);
+
+impl PartialEq for Shared {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
-fn key_code(code: term::KeyCode) -> Option<KeyCode> {
-    Some(match code {
-        term::KeyCode::Char(c) => KeyCode::Char(c),
-        term::KeyCode::Enter => KeyCode::Enter,
-        term::KeyCode::Esc => KeyCode::Esc,
-        term::KeyCode::Tab => KeyCode::Tab,
-        term::KeyCode::BackTab => KeyCode::BackTab,
-        term::KeyCode::Backspace => KeyCode::Backspace,
-        term::KeyCode::Delete => KeyCode::Delete,
-        term::KeyCode::Up => KeyCode::Up,
-        term::KeyCode::Down => KeyCode::Down,
-        term::KeyCode::Left => KeyCode::Left,
-        term::KeyCode::Right => KeyCode::Right,
-        term::KeyCode::Home => KeyCode::Home,
-        term::KeyCode::End => KeyCode::End,
-        term::KeyCode::PageUp => KeyCode::PageUp,
-        term::KeyCode::PageDown => KeyCode::PageDown,
-        term::KeyCode::F(n) => KeyCode::F(n),
-        _ => return None,
-    })
-}
-
-fn mods(held: KeyModifiers) -> Mods {
-    let mut mods = Mods::NONE;
-    for (from, to) in [
-        (KeyModifiers::SHIFT, Mods::SHIFT),
-        (KeyModifiers::CONTROL, Mods::CTRL),
-        (KeyModifiers::ALT, Mods::ALT),
-        (KeyModifiers::SUPER, Mods::SUPER),
-    ] {
-        if held.contains(from) {
-            mods |= to;
-        }
+/// Focuses the List once it has rows. An empty List takes no focus, so it
+/// asks again each 20 ms until the snapshot lands, and its header shows
+/// from the start.
+fn focused(cx: &mut Cx, page: &Shared) -> Element {
+    let focus = cx.use_focus();
+    cx.use_tick_when(Duration::from_millis(20), !focus.has());
+    if !focus.has() {
+        focus.request();
     }
-    mods
-}
-
-/// The terminal's mouse event as the kernel's, with its button.
-fn mouse_event(mouse: term::MouseEvent) -> Option<MouseEvent> {
-    let button = |b: term::MouseButton| match b {
-        term::MouseButton::Left => MouseButton::Left,
-        term::MouseButton::Right => MouseButton::Right,
-        term::MouseButton::Middle => MouseButton::Middle,
-    };
-    let (kind, b) = match mouse.kind {
-        MouseEventKind::Down(b) => (MouseKind::Down, button(b)),
-        MouseEventKind::Up(b) => (MouseKind::Up, button(b)),
-        MouseEventKind::Drag(b) => (MouseKind::Drag, button(b)),
-        MouseEventKind::Moved => (MouseKind::Move, MouseButton::Left),
-        MouseEventKind::ScrollDown => (MouseKind::ScrollDown, MouseButton::Left),
-        MouseEventKind::ScrollUp => (MouseKind::ScrollUp, MouseButton::Left),
-        _ => return None,
-    };
-    let mut event = MouseEvent::new(kind, mouse.column, mouse.row).with_button(b);
-    event.mods = mods(mouse.modifiers);
-    Some(event)
+    (*page.0).clone()
 }
 
 /// A line each for all children but the last, which takes the rest.

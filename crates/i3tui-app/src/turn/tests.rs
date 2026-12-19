@@ -2,6 +2,7 @@
 //! terminal, no threads but the stress tests'.
 
 use super::*;
+use crate::run::{Application, Flow};
 
 use std::cell::RefCell;
 use std::rc::Rc;

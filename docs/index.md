@@ -25,12 +25,7 @@ The docs came first and describe i3tui as designed, and the code is written to m
 
 ## A first look
 
-:::{admonition} Not built yet
-:class: planned
-This shows the API as designed. The code doesn't have it yet.
-:::
-
-```rust,compile_fail
+```rust,no_run
 use i3tui::prelude::*;
 
 fn counter(cx: &mut Cx, _: &()) -> Element {

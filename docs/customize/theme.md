@@ -37,14 +37,14 @@ let root: Element = ThemeProvider::new(light).child(component(status, ())).into(
 
 With no provider above it, `use_theme` gives `i3tui`. A plain `Provider::new(theme)` works too, for a theme that never changes. A module gives one to every view with `reg.theme(theme)`, from the `RegistryTheme` trait.
 
-:::{admonition} Not built yet
-:class: planned
-Picking a theme from the app builder is designed. The code doesn't have it yet.
+The app builder picks one for the whole app. It gives the root a `ThemeProvider`, so every component can switch it, see below:
 
-```rust,compile_fail
+```rust
+# use i3tui::App;
+# let _ =
 App::builder().theme("i3tui")
+# ;
 ```
-:::
 
 ## From a file
 
@@ -74,14 +74,14 @@ let ocean = Theme::from_file("~/.config/myapp/theme.toml")?;
 
 `Theme::from_toml` reads one from a string, and `to_toml` writes a theme out whole, every colour and role, so it reads back the same.
 
-:::{admonition} Not built yet
-:class: planned
-Loading a theme file from the app builder is designed. The code doesn't have it yet.
+The app builder loads one as the app starts, and `run` gives you the `ThemeError` if it doesn't load:
 
-```rust,compile_fail
+```rust
+# use i3tui::App;
+# let _ =
 App::builder().theme_file("~/.config/myapp/theme.toml")
+# ;
 ```
-:::
 
 ## Switch at run time
 
