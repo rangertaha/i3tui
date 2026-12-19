@@ -230,3 +230,151 @@ fn mouse_event(mouse: term::MouseEvent) -> Option<MouseEvent> {
     event.mods = mods(mouse.modifiers);
     Some(event)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::crossterm::event::{
+        KeyEventState, MediaKeyCode, ModifierKeyCode, MouseButton as TermButton,
+    };
+
+    fn codes() -> Vec<term::KeyCode> {
+        let mut codes = vec![
+            term::KeyCode::Backspace,
+            term::KeyCode::Enter,
+            term::KeyCode::Left,
+            term::KeyCode::Right,
+            term::KeyCode::Up,
+            term::KeyCode::Down,
+            term::KeyCode::Home,
+            term::KeyCode::End,
+            term::KeyCode::PageUp,
+            term::KeyCode::PageDown,
+            term::KeyCode::Tab,
+            term::KeyCode::BackTab,
+            term::KeyCode::Delete,
+            term::KeyCode::Insert,
+            term::KeyCode::Null,
+            term::KeyCode::Esc,
+            term::KeyCode::CapsLock,
+            term::KeyCode::ScrollLock,
+            term::KeyCode::NumLock,
+            term::KeyCode::PrintScreen,
+            term::KeyCode::Pause,
+            term::KeyCode::Menu,
+            term::KeyCode::KeypadBegin,
+            term::KeyCode::Media(MediaKeyCode::Play),
+            term::KeyCode::Modifier(ModifierKeyCode::LeftShift),
+        ];
+        codes.extend([0, 1, 12, 24, 255].map(term::KeyCode::F));
+        codes.extend(
+            ['a', 'Q', ' ', '\u{0}', '\u{1b}', '\u{7f}', '字', '\u{301}'].map(term::KeyCode::Char),
+        );
+        codes
+    }
+
+    #[test]
+    fn every_key_is_the_kernel_s_or_dropped() {
+        let all = KeyModifiers::all();
+        for code in codes() {
+            for bits in 0..=all.bits() {
+                let held = KeyModifiers::from_bits_truncate(bits);
+                for kind in [
+                    KeyEventKind::Press,
+                    KeyEventKind::Repeat,
+                    KeyEventKind::Release,
+                ] {
+                    let key = term::KeyEvent {
+                        code,
+                        modifiers: held,
+                        kind,
+                        state: KeyEventState::NONE,
+                    };
+                    let read = kernel_event(&term::Event::Key(key));
+                    match read {
+                        None => assert!(kind == KeyEventKind::Release || key_code(code).is_none()),
+                        Some(Event::Key(got)) => {
+                            assert_ne!(kind, KeyEventKind::Release);
+                            assert_eq!(Some(got.code), key_code(code));
+                            assert_eq!(
+                                got.mods.contains(Mods::CTRL),
+                                held.contains(KeyModifiers::CONTROL)
+                            );
+                            assert_eq!(
+                                got.mods.contains(Mods::SHIFT),
+                                held.contains(KeyModifiers::SHIFT)
+                            );
+                            assert_eq!(
+                                got.mods.contains(Mods::ALT),
+                                held.contains(KeyModifiers::ALT)
+                            );
+                        }
+                        Some(other) => panic!("{code:?} read as {other:?}"),
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_mouse_event_is_the_kernel_s_or_dropped() {
+        let buttons = [TermButton::Left, TermButton::Right, TermButton::Middle];
+        let mut kinds = vec![
+            MouseEventKind::Moved,
+            MouseEventKind::ScrollDown,
+            MouseEventKind::ScrollUp,
+            MouseEventKind::ScrollLeft,
+            MouseEventKind::ScrollRight,
+        ];
+        for b in buttons {
+            kinds.extend([
+                MouseEventKind::Down(b),
+                MouseEventKind::Up(b),
+                MouseEventKind::Drag(b),
+            ]);
+        }
+        for kind in kinds {
+            for (column, row) in [(0, 0), (u16::MAX, u16::MAX), (7, 3)] {
+                let mouse = term::MouseEvent {
+                    kind,
+                    column,
+                    row,
+                    modifiers: KeyModifiers::all(),
+                };
+                match kernel_event(&term::Event::Mouse(mouse)) {
+                    None => assert!(matches!(
+                        kind,
+                        MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight
+                    )),
+                    Some(Event::Mouse(got)) => {
+                        assert_eq!((got.x, got.y), (column, row));
+                        let button = match kind {
+                            MouseEventKind::Down(b)
+                            | MouseEventKind::Up(b)
+                            | MouseEventKind::Drag(b) => b,
+                            _ => TermButton::Left,
+                        };
+                        let want = match button {
+                            TermButton::Left => MouseButton::Left,
+                            TermButton::Right => MouseButton::Right,
+                            TermButton::Middle => MouseButton::Middle,
+                        };
+                        assert_eq!(got.button, want);
+                    }
+                    Some(other) => panic!("{kind:?} read as {other:?}"),
+                }
+            }
+        }
+        for other in [
+            term::Event::FocusGained,
+            term::Event::FocusLost,
+            term::Event::Resize(0, 0),
+        ] {
+            assert_eq!(kernel_event(&other), None);
+        }
+        assert_eq!(
+            kernel_event(&term::Event::Paste("\u{1b}[31m".into())),
+            Some(Event::Paste("\u{1b}[31m".into()))
+        );
+    }
+}
