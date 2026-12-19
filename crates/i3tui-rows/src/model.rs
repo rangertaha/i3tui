@@ -383,6 +383,18 @@ impl Default for Touched {
     }
 }
 
+/// Whether rows keep their places as they change.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Hold {
+    /// They move as they change.
+    #[default]
+    Off,
+    /// They stay, in their sort's order.
+    Held,
+    /// They stay, and a row's sort field changed, so they're out of order.
+    Drifted,
+}
+
 /// What a row sorts by, read once a change so a compare parses nothing.
 #[derive(Debug, Clone, PartialEq)]
 enum SortKey {
@@ -447,6 +459,8 @@ pub struct Model {
     /// Empty with no sort.
     keys: Vec<SortKey>,
     stale_sort: bool,
+    /// Whether rows keep their places as they change ([`Model::hold`]).
+    hold: Hold,
     /// The rows changed since [`Model::take_touched`].
     touched: Touched,
     /// Counts changes, for what is worked out from the rows (stats).
@@ -885,12 +899,17 @@ impl Model {
                 if highlight_said {
                     kept.highlight = row.highlight;
                 }
-                // Only a row whose sort field changed can move.
+                // Only a row whose sort field changed can move. A held
+                // one stays put until the order is let go.
                 if in_order && let Some((field, time)) = &by {
                     let key = sort_key(&self.rows[at], field, &self.sort_inside, *time);
                     if key != self.keys[at] {
                         self.keys[at] = key;
-                        moved.push(at);
+                        if self.hold == Hold::Off {
+                            moved.push(at);
+                        } else {
+                            self.hold = Hold::Drifted;
+                        }
                     }
                 }
             } else {
@@ -915,13 +934,57 @@ impl Model {
         // The rows taken before one refused are kept: sorted and counted
         // as any change is.
         self.changed();
-        if !in_order || moved.len() > MOST_MOVED {
+        let held = self.hold != Hold::Off;
+        if !in_order || (!held && moved.len() > MOST_MOVED) {
             self.stale();
         } else if !moved.is_empty() {
-            self.place(&moved);
+            if held {
+                // New rows go last while the order is held.
+                self.append(&moved);
+                if self.sort.is_some() {
+                    self.hold = Hold::Drifted;
+                }
+            } else {
+                self.place(&moved);
+            }
             self.moves = self.moves.wrapping_add(1);
         }
         refused
+    }
+
+    /// Puts the new rows `added` at the end of `sorted`.
+    fn append(&mut self, added: &[usize]) {
+        self.places.resize(self.rows.len(), 0);
+        for &at in added {
+            self.places[at] = self.sorted.len();
+            self.sorted.push(at);
+        }
+    }
+
+    /// Holds the order: rows that change keep their places and new rows
+    /// go last, until [`Model::release`]. A new sort still sorts at once.
+    pub fn hold(&mut self, held: bool) {
+        match (self.hold, held) {
+            (Hold::Off, true) => self.hold = Hold::Held,
+            (Hold::Off, false) | (Hold::Held | Hold::Drifted, true) => {}
+            (Hold::Held | Hold::Drifted, false) => {
+                self.release();
+                self.hold = Hold::Off;
+            }
+        }
+    }
+
+    /// Sorts the rows held out of order again, and goes on holding.
+    pub fn release(&mut self) {
+        if self.hold == Hold::Drifted {
+            self.stale();
+        }
+    }
+
+    /// Whether rows are held out of their sort's order.
+    #[must_use]
+    pub fn drifted(&self) -> bool {
+        self.hold == Hold::Drifted
     }
 
     /// Whether `sorted`, `places` and `keys` hold every row as sorted
@@ -1094,6 +1157,9 @@ impl Model {
     /// past moving a few.
     fn stale(&mut self) {
         self.stale_sort = true;
+        if self.hold == Hold::Drifted {
+            self.hold = Hold::Held;
+        }
         self.moves = self.moves.wrapping_add(1);
     }
 
