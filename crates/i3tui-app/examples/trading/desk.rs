@@ -232,9 +232,7 @@ fn desk_view(cx: &mut Cx, s: &Sources) -> Element {
 /// The ladder, its clicks and keys said as toasts.
 fn ladder(s: &Sources, toasts: &ToastQueue) -> Element {
     let (said, cancelled) = (toasts.clone(), toasts.clone());
-    // Events start at the ladder's parent, so they're heard on a stack
-    // around it, not on the ladder's own element.
-    Element::from(Stack::new().child(Ladder::new(&s.symbol).source(s.depth.clone())))
+    Element::from(Ladder::new(&s.symbol).source(s.depth.clone()))
         .on::<OrderRequested>(move |o| {
             let what = format!("{} {} {} @ {:.2}", o.side.name(), o.qty, o.symbol, o.price);
             said.push(not_sent(&what));
@@ -250,7 +248,7 @@ fn ladder(s: &Sources, toasts: &ToastQueue) -> Element {
 fn ticket(s: &Sources, toasts: &ToastQueue) -> Element {
     let (sent, denied) = (toasts.clone(), toasts.clone());
     let ticket = OrderTicket::new(&s.symbol).quote(s.ticket.clone()).lot(100);
-    Element::from(Stack::new().child(ticket))
+    Element::from(ticket)
         .on::<OrderSubmitted>(move |o| {
             sent.push(not_sent(&order_words(&o.context)));
             Handled::Yes
