@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use i3tui_kernel::{Element, Kernel, Level, Module, ModuleError, Provider, Viewport};
+use i3tui_kernel::{Element, Kernel, Level, Module, ModuleError, Provider, Providers, Viewport};
 use i3tui_layout::Breakpoints;
 use i3tui_theme::{Theme, ThemeError, ThemeProvider};
 
@@ -46,6 +46,7 @@ pub struct Builder {
     breakpoints: Option<Breakpoints>,
     modules: Vec<AddModule>,
     instrument: Option<Level>,
+    provides: Providers,
 }
 
 impl fmt::Debug for Builder {
@@ -56,6 +57,7 @@ impl fmt::Debug for Builder {
             .field("breakpoints", &self.breakpoints)
             .field("modules", &self.modules.len())
             .field("instrument", &self.instrument)
+            .field("provides", &self.provides)
             .finish()
     }
 }
@@ -90,6 +92,14 @@ impl Builder {
     #[must_use]
     pub const fn breakpoints(mut self, breakpoints: Breakpoints) -> Self {
         self.breakpoints = Some(breakpoints);
+        self
+    }
+
+    /// Gives `value` to everything in the app, as a store any container
+    /// can change with `cx.use_store`. The first one given is outermost.
+    #[must_use]
+    pub fn provide<T: Clone + PartialEq + 'static>(mut self, value: T) -> Self {
+        self.provides = self.provides.with(value);
         self
     }
 
@@ -141,6 +151,7 @@ impl Builder {
         // Last, so every other module's keymap gets a key first.
         let quit = Rc::new(Cell::new(false));
         kernel.module(Quit(Rc::clone(&quit)))?;
+        let root = self.provides.child(root);
         let root = match self.breakpoints {
             Some(breakpoints) => Provider::new(breakpoints).child(root).into(),
             None => root,

@@ -271,7 +271,7 @@ impl<T: Clone + PartialEq + 'static> State<T> {
     }
 
     /// A clone of the value, `None` when its container is gone.
-    fn try_get(&self) -> Option<T> {
+    pub(crate) fn try_get(&self) -> Option<T> {
         with_store(self.store, |store| {
             store
                 .slot_mut(self.node, self.slot)
@@ -296,6 +296,24 @@ impl<T: Clone + PartialEq + 'static> State<T> {
                 store.mark(self.node);
             }
         });
+    }
+
+    /// Sets the value without rendering its container again, for a
+    /// render that already uses the new value.
+    pub(crate) fn put(&self, value: T) {
+        let old = with_store(self.store, |store| {
+            store
+                .slot_mut(self.node, self.slot)
+                .and_then(|slot| slot.value.downcast_mut::<T>())
+                .map(|old| std::mem::replace(old, value))
+        });
+        // The old value drops after the store's borrow.
+        drop(old);
+    }
+
+    /// Whether `other` is the same state, not just an equal value.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        self.store == other.store && self.node == other.node && self.slot == other.slot
     }
 
     /// Changes the value in place. Dirties its container only if the

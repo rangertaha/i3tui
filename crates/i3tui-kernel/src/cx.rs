@@ -18,6 +18,7 @@ use crate::hooks::{
 };
 use crate::instrument::{Instr, Level};
 use crate::sender::Sender;
+use crate::store::Setter;
 use crate::tree::NodeId;
 
 /// A container's context while it renders.
@@ -156,6 +157,61 @@ impl Cx {
         let old_part = selected.last.replace(Some(part.clone()));
         drop(old_part);
         part
+    }
+
+    /// The value of the nearest [`StoreProvider`] of a `T` above this
+    /// container, and the [`Setter`] that changes it. Once read, a change
+    /// to it renders this container again.
+    ///
+    /// # Panics
+    ///
+    /// When no store of a `T` is above it. The container shows the panic.
+    ///
+    /// [`StoreProvider`]: crate::StoreProvider
+    pub fn use_store<T: Clone + PartialEq + 'static>(&mut self) -> (T, Setter<T>) {
+        self.try_use_store()
+            .unwrap_or_else(|| panic!("{}", self.no_store::<T>()))
+    }
+
+    /// [`Cx::use_store`], `None` when no store of a `T` is above it.
+    pub fn try_use_store<T: Clone + PartialEq + 'static>(&mut self) -> Option<(T, Setter<T>)> {
+        let setter = self.store_setter::<T>()?;
+        let value = self.use_context::<T>()?;
+        Some((value, setter))
+    }
+
+    /// The [`Setter`] of the nearest [`StoreProvider`] of a `T` above this
+    /// container, without reading the value. A change to it doesn't
+    /// render this container, so a button that only sets takes this.
+    ///
+    /// # Panics
+    ///
+    /// When no store of a `T` is above it. The container shows the panic.
+    ///
+    /// [`StoreProvider`]: crate::StoreProvider
+    pub fn use_setter<T: Clone + PartialEq + 'static>(&mut self) -> Setter<T> {
+        self.store_setter::<T>()
+            .unwrap_or_else(|| panic!("{}", self.no_store::<T>()))
+    }
+
+    /// The setter of the nearest `T`, if a store gives that `T`: its
+    /// setter's provider is right under the value's.
+    fn store_setter<T: Clone + PartialEq + 'static>(&self) -> Option<Setter<T>> {
+        let at = self
+            .provided
+            .iter()
+            .position(|p| p.ty == TypeId::of::<T>())?;
+        let setter = self.provided.get(at.checked_sub(1)?)?;
+        let setter = (*setter.value).as_any().downcast_ref::<Setter<T>>()?;
+        Some(*setter)
+    }
+
+    fn no_store<T>(&self) -> String {
+        format!(
+            "no store of {} is above {}",
+            crate::short_name(std::any::type_name::<T>()),
+            self.path
+        )
     }
 
     /// Whether focus is on this container or under it, and a way to ask

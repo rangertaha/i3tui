@@ -42,6 +42,7 @@ mod reconcile;
 mod scroll;
 mod sender;
 mod shared;
+mod store;
 mod stream;
 mod task;
 pub mod testing;
@@ -77,6 +78,7 @@ pub use persist::{
 pub use scroll::Scroll;
 pub use sender::Sender;
 pub use shared::{Mount, SharedId};
+pub use store::{Providers, Setter, StoreProvider};
 pub use stream::{Policy, Stream, StreamSender};
 pub use task::Task;
 pub use view::{ViewId, Viewport};
