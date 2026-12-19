@@ -148,6 +148,8 @@ pub(crate) struct Hits {
     framed: Vec<(PaneId, Rect)>,
     /// The overlay's line typed in, when it has one.
     typing: Option<Rect>,
+    /// The row of the overlay's list drawn as the one on.
+    row_on: Option<usize>,
     /// The screen drawn on: nothing past it is a target.
     screen: Rect,
 }
@@ -301,6 +303,11 @@ impl Hits {
         self.typing = line;
     }
 
+    /// Records the row of the overlay's list drawn as the one on.
+    pub(crate) const fn set_row_on(&mut self, row: Option<usize>) {
+        self.row_on = row;
+    }
+
     /// The part of pane `pane`'s inside its program shows, when `at` is
     /// in it.
     pub(crate) fn program_at(&self, pane: PaneId, at: Position) -> Option<Rect> {
@@ -383,5 +390,13 @@ impl<A: App> Manager<A> {
     #[must_use]
     pub fn drawn_typing(&self) -> Option<Rect> {
         self.hits.typing
+    }
+
+    /// The row of the open overlay's list the last draw drew as the one
+    /// on, when it drew a list.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn drawn_row_on(&self) -> Option<usize> {
+        self.hits.row_on
     }
 }

@@ -36,6 +36,7 @@ use crate::paths;
 use crate::text::cells;
 use crate::theme::Theme;
 use crate::tree::PaneId;
+use i3tui_core::selection::Selection;
 
 /// The most entries a folder shows, and a filter searches.
 const MOST: usize = 5000;
@@ -84,7 +85,9 @@ pub(crate) struct Explorer {
     query: Query,
     /// Typing the filter, rather than moving in the list.
     filtering: bool,
-    on: usize,
+    /// The row on, by its path: a reload or a folder opened above it
+    /// leaves it on the same file.
+    on: Selection<PathBuf>,
     rows: Vec<Node>,
     /// The file whose list of forms is open, and the form on.
     choosing: Option<(PathBuf, usize)>,
@@ -117,7 +120,7 @@ impl Explorer {
             target,
             query: Query::new("explorer"),
             filtering: false,
-            on: 0,
+            on: Selection::new(),
             rows: Vec::new(),
             choosing: None,
             searched: 0,
@@ -186,7 +189,16 @@ impl Explorer {
         } else {
             self.found(&query)
         };
-        self.on = self.on.min(self.rows.len().saturating_sub(1));
+        let rows = &self.rows;
+        self.on
+            .resolve(rows.len(), |at| rows.get(at).map(|node| &node.path));
+    }
+
+    /// On the row at `at`.
+    fn go(&mut self, at: usize) {
+        let rows = &self.rows;
+        self.on
+            .select(at, rows.len(), |at| rows.get(at).map(|node| &node.path));
     }
 
     fn walk(&self, dir: &Path, depth: usize, above: &[bool], rows: &mut Vec<Node>) {
@@ -320,7 +332,7 @@ impl Explorer {
 
     /// The row on, for a key that acts on it.
     fn row(&self) -> Option<Node> {
-        self.rows.get(self.on).cloned()
+        self.rows.get(self.on.index()).cloned()
     }
 
     /// The forms' list's keys.
@@ -361,7 +373,7 @@ impl Explorer {
         theme: &Theme,
         buf: &mut Buffer,
     ) {
-        let on = index == self.on;
+        let on = index == self.on.index();
         let base = if on {
             theme.plain().patch(theme.tabs)
         } else {
@@ -369,7 +381,7 @@ impl Explorer {
         };
         buf.set_style(Rect::new(list.x, y, list.width, 1), base);
         // The line's number, from the row on (vim's relativenumber).
-        let number = format!("{:>3} ", index.abs_diff(self.on)); // ascii: a number
+        let number = format!("{:>3} ", index.abs_diff(self.on.index())); // ascii: a number
         let number_style = if on {
             base.add_modifier(Modifier::BOLD)
         } else {
@@ -550,11 +562,11 @@ impl<A: App> Overlay<A> for Explorer {
                 Key::Backspace if self.query.is_empty() => {}
                 _ => {
                     if let Some(on) = super::typing_nav(chord)
-                        .and_then(|nav| nav.moved(self.on, self.rows.len(), self.page()))
+                        .and_then(|nav| nav.moved(self.on.index(), self.rows.len(), self.page()))
                     {
-                        self.on = on;
+                        self.go(on);
                     } else if self.query.edit(chord, manager) {
-                        self.on = 0;
+                        self.on.clear();
                         self.refresh();
                     }
                 }
@@ -564,9 +576,9 @@ impl<A: App> Overlay<A> for Explorer {
         if let Some(on) = self
             .nav
             .read(chord, false)
-            .and_then(|nav| nav.moved(self.on, self.rows.len(), self.page()))
+            .and_then(|nav| nav.moved(self.on.index(), self.rows.len(), self.page()))
         {
-            self.on = on;
+            self.go(on);
             return Flow::Stay;
         }
         match (chord.key, chord.ctrl) {
@@ -587,7 +599,7 @@ impl<A: App> Overlay<A> for Explorer {
                 if let Some(up) = self.root.parent().map(Path::to_path_buf) {
                     self.open.insert(up.clone());
                     self.root = up;
-                    self.on = 0;
+                    self.on.clear();
                     self.index = None;
                     self.last = None;
                     self.refresh();
@@ -604,7 +616,7 @@ impl<A: App> Overlay<A> for Explorer {
                         self.open.insert(row.path.clone());
                         self.root = row.path;
                         self.query.clear();
-                        self.on = 0;
+                        self.on.clear();
                         self.index = None;
                         self.last = None;
                         self.refresh();
@@ -624,7 +636,7 @@ impl<A: App> Overlay<A> for Explorer {
                     } else if let Some(parent) = row.path.parent() {
                         // To its folder's row.
                         if let Some(at) = self.rows.iter().position(|node| node.path == parent) {
-                            self.on = at;
+                            self.go(at);
                         }
                     }
                 }
@@ -685,7 +697,7 @@ impl<A: App> Overlay<A> for Explorer {
         );
         let list = Rect::new(inner.x, inner.y + 2, inner.width, inner.height - 2);
         let height = usize::from(list.height).max(1);
-        let top = super::list::in_sight(self.top, self.on, self.rows.len(), height);
+        let top = super::list::in_sight(self.top, self.on.index(), self.rows.len(), height);
         self.top = top;
         self.drawn = Some((area, list, top));
         for (line, (index, node)) in self
@@ -712,7 +724,7 @@ impl<A: App> Overlay<A> for Explorer {
                 buf.hit(line, Spot::Choice(form));
             }
         } else {
-            buf.rows(list, top, self.rows.len());
+            buf.rows(list, top, self.rows.len(), Some(self.on.index()));
         }
         self.draw_choosing(area, theme, buf);
         if self.filtering {
@@ -740,7 +752,7 @@ impl<A: App> Overlay<A> for Explorer {
             },
             None if choosing => self.choose_key(Chord::plain(Key::Esc)),
             Some(Spot::Row(row)) if !choosing => {
-                self.on = row;
+                self.go(row);
                 // Opened as Enter in the list opens it, the filter kept.
                 if self.filtering {
                     self.query.remember(manager);

@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 use i3tui_tiles::config::Rgb;
 use i3tui_tiles::testing::{draw, tagged};
 use i3tui_tiles::{
-    Config, Glyphs, HostLook, Manager, Paint, Picks, Role, THEMES, Theme, ThemeInputs, shown_theme,
+    Config, Glyphs, HostLook, Manager, Paint, Picks, Role, THEMES, Theme, ThemeInputs, View,
+    shown_theme,
 };
 use proptest::prelude::*;
 
@@ -82,6 +83,10 @@ enum Step {
     Keep,
     /// In the tab: Esc.
     Esc,
+    /// Another client's view swapped in, this one out.
+    Swap,
+    /// The other client leaves: its view dropped, a new one in its place.
+    Leave,
 }
 
 fn step() -> impl Strategy<Value = Step> {
@@ -100,6 +105,8 @@ fn step() -> impl Strategy<Value = Step> {
         (0..PAINTS.len()).prop_map(Step::Paint),
         Just(Step::Keep),
         Just(Step::Esc),
+        Just(Step::Swap),
+        Just(Step::Leave),
     ]
 }
 
@@ -117,6 +124,8 @@ struct Model {
     palette: Option<Theme>,
     look: HostLook,
     tab: Option<Tab>,
+    /// The tab open in the other client's view.
+    other_tab: Option<Tab>,
 }
 
 impl Model {
@@ -183,9 +192,26 @@ fn config(lines: &[usize]) -> Config {
     config
 }
 
+/// A view of its own for another client, with a pane in it.
+fn other_view(m: &mut Manager) -> View {
+    let mut other = m.new_view();
+    m.swap_view(&mut other);
+    press(m, "$mod+Return");
+    m.swap_view(&mut other);
+    other
+}
+
 /// Runs `step` on the manager and the model alike.
-fn run(m: &mut Manager, model: &mut Model, step: &Step) {
+fn run(m: &mut Manager, other: &mut View, model: &mut Model, step: &Step) {
     match step {
+        Step::Swap => {
+            m.swap_view(other);
+            std::mem::swap(&mut model.tab, &mut model.other_tab);
+        }
+        Step::Leave => {
+            *other = other_view(m);
+            model.other_tab = None;
+        }
         Step::Reload(lines) => {
             let config = config(lines);
             model.config(config.clone());
@@ -309,16 +335,18 @@ proptest! {
         let config = config(&[]);
         let mut m = Manager::new(config.clone(), Box::new(crate::support::Registry));
         press(&mut m, "$mod+Return");
+        let mut other = other_view(&mut m);
         let mut model = Model {
             config,
             kept: Picks::default(),
             palette: None,
             look: HostLook::default(),
             tab: None,
+            other_tab: None,
         };
         prop_assert_eq!(*m.theme(), model.theme(), "at the start");
         for (at, step) in steps.iter().enumerate() {
-            run(&mut m, &mut model, step);
+            run(&mut m, &mut other, &mut model, step);
             prop_assert_eq!(
                 m.overlay_open(),
                 model.tab.is_some(),
@@ -388,4 +416,28 @@ fn each_input_wins_over_the_ones_before_it() {
     let last = make(&kept, Some(&light), Some(&draft), ascii);
     assert_eq!(last.glyphs, Glyphs::ASCII, "the host's glyphs");
     assert!(last.no_colour, "NO_COLOR over everything");
+}
+
+/// The Colours tab's draft is shown in the view the tab is open in, and
+/// nowhere else: another client's view swapped in draws without it, and
+/// a view dropped with the tab open takes its draft with it.
+#[test]
+fn a_colours_draft_stays_with_its_view() {
+    let config = config(&[]);
+    let mut m = Manager::new(config.clone(), Box::new(crate::support::Registry));
+    press(&mut m, "$mod+Return");
+    let plain = *m.theme();
+    press(&mut m, "Space s comma Tab t");
+    let draft = *m.theme();
+    assert_ne!(draft, plain, "the draft shows");
+    let mut other = m.new_view();
+    m.swap_view(&mut other);
+    assert_eq!(*m.theme(), plain, "not in another client's view");
+    m.swap_view(&mut other);
+    assert_eq!(*m.theme(), draft, "back in its own");
+    // The view with the tab open goes, as a client leaving does.
+    let mut fresh = m.new_view();
+    m.swap_view(&mut fresh);
+    drop(fresh);
+    assert_eq!(*m.theme(), plain, "gone with its view");
 }

@@ -3,7 +3,7 @@
 //! Each holds after any run of events: the pool in step, the hit map
 //! where it was drawn, nothing drawn past its owner's rect, no colour of
 //! a theme gone, no ground drawn as text, the cursor in the line typed
-//! in, and text that reads.
+//! in, the row on among the rows drawn, and text that reads.
 //! A layer's own test runs its check alone; a driver over the whole
 //! stack runs them all after every step with [`check_frame`].
 
@@ -217,6 +217,33 @@ pub fn check_cursor<A: App>(
         Err(format!(
             "the cursor {at:?} outside the line typed in {line:?}"
         ))
+    }
+}
+
+/// The row an overlay's list drew as the one on is among the rows it
+/// drew, and a click on it reaches it: the cursor is in sight.
+///
+/// # Errors
+///
+/// The row on, and the rows drawn.
+pub fn check_row_on<A: App>(m: &Manager<A>) -> Result<(), String> {
+    let Some(on) = m.drawn_row_on() else {
+        return Ok(());
+    };
+    let target = format!("Overlay(Row({on}))");
+    let areas = m.hit_areas();
+    let Some(row) = areas.iter().find(|hit| hit.target == target) else {
+        let drawn: Vec<&str> = areas
+            .iter()
+            .map(|hit| hit.target.as_str())
+            .filter(|target| target.starts_with("Overlay(Row("))
+            .collect();
+        return Err(format!("row {on} is on, the rows drawn are {drawn:?}"));
+    };
+    let at = Position::new(row.area.x, row.area.y);
+    match m.hit_at(at) {
+        Some(reached) if reached == target => Ok(()),
+        reached => Err(format!("a click on row {on} reaches {reached:?}")),
     }
 }
 
@@ -486,6 +513,7 @@ pub fn check_frame<A: App>(
     check_hits(m, screen).map_err(|why| format!("hit map: {why}"))?;
     check_clipped(m, buf).map_err(|why| format!("clipping: {why}"))?;
     check_cursor(m, screen, cursor).map_err(|why| format!("cursor: {why}"))?;
+    check_row_on(m).map_err(|why| format!("row on: {why}"))?;
     let theme = m.theme();
     let stale = stale_cells(buf, &themes.old(theme));
     if !stale.is_empty() {

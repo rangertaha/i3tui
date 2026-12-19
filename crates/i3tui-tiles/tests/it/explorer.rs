@@ -214,3 +214,26 @@ fn the_explorer_closes_when_its_pane_closes() {
     m.close_pane(pane);
     assert!(!m.overlay_open(), "no pane left for a path to go into");
 }
+
+/// The row on, as drawn: its line number from it is 0 (vim's
+/// relativenumber).
+fn row_on(shown: &str) -> String {
+    shown
+        .lines()
+        .find(|line| line.contains("  0 "))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn a_reload_keeps_the_explorer_on_its_file_when_one_comes_above_it() {
+    let (_dir, root) = files();
+    let mut m = explorer(&root);
+    press(&mut m, "j j");
+    assert!(row_on(&screen(&mut m, 80, 24)).contains("README.md"));
+    std::fs::create_dir_all(root.join("docs")).unwrap_or_else(|err| panic!("{err}"));
+    press(&mut m, "Ctrl+r");
+    let shown = screen(&mut m, 80, 24);
+    assert!(shown.contains("docs"), "read again: {shown}");
+    assert!(row_on(&shown).contains("README.md"), "{shown}");
+}

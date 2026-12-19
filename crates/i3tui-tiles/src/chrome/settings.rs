@@ -308,6 +308,10 @@ impl<A: App> Overlay<A> for Settings {
         self.colours.closed(manager);
     }
 
+    fn draft(&self) -> Option<crate::theme::Picks> {
+        self.colours.draft()
+    }
+
     /// Only while a label or a colour's hex is typed: elsewhere a
     /// character is a key that does something.
     fn takes_paste(&self) -> bool {
@@ -443,7 +447,7 @@ impl<A: App> Overlay<A> for Settings {
         self.top = top;
         // A row clicked is the one on, while no label is typed.
         if self.editing.is_none() {
-            buf.rows(inner, top, rows.len());
+            buf.rows(inner, top, rows.len(), Some(self.on));
         }
         let input = self.editing.as_ref()?;
         let at = u16::try_from(self.on.saturating_sub(top))

@@ -15,6 +15,7 @@
 //! - [`i3`]: each of i3's config lines and commands, as i3tui takes it.
 //! - [`duration`]: a length of time, read and written one way.
 //! - [`model`]: what follows what, learned as you work.
+//! - [`selection`]: a cursor and a view's top held by their item's key.
 //!
 //! ```
 //! use i3tui_core::command::Command;
@@ -67,6 +68,7 @@ pub mod ops;
 #[cfg(test)]
 mod reference;
 pub mod scope;
+pub mod selection;
 pub mod trace;
 pub mod tree;
 pub mod usage;

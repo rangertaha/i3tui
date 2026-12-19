@@ -167,6 +167,15 @@ impl<A: App> Manager<A> {
         // What it kept for them goes, and an overlay of one closes.
         self.pool_swept();
         self.number_past_all(&view.tree);
+        self.draft_of_overlay();
+    }
+
+    /// The Colours tab's draft is the open overlay's, and the overlay is
+    /// the view's: a view swapped in shows its own draft or none, and one
+    /// dropped with the tab open takes its draft with it.
+    fn draft_of_overlay(&mut self) {
+        let draft = self.overlay.as_ref().and_then(|open| open.draft());
+        self.show_draft(draft);
     }
 
     /// Every field a view holds swapped with `view`'s, nothing else done:
@@ -228,6 +237,7 @@ impl<A: App> Manager<A> {
             self.overlay = fresh.overlay.take();
         }
         self.number_past_all(&fresh.tree);
+        self.draft_of_overlay();
     }
 
     /// The panes `tree` holds, tiled or floating, that are open no more.

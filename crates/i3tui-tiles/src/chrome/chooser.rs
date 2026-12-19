@@ -23,12 +23,25 @@ use crate::keys::{Chord, Key};
 use crate::layout::Screen;
 use crate::manager::Manager;
 use crate::theme::Theme;
+use i3tui_core::selection::Selection;
+
+/// A row of the chooser by what it is: a source's rows can come and go
+/// while it is open (results that arrive), so the cursor holds this.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum On {
+    /// A source's row, by its id.
+    Id(String),
+    /// The dropdown's `+ add …` row.
+    Add,
+}
 
 /// The chooser over a source.
 pub(crate) struct Chooser<A: App> {
     source: Box<dyn ChooserSource<A>>,
     query: Query,
-    on: usize,
+    on: Selection<On>,
+    /// What each row drawn is, in order: what a click picks.
+    drawn: Vec<On>,
     /// The ids ticked, where the source picks several.
     ticked: Vec<String>,
     /// Where its rows were drawn, up from the prompt or down a
@@ -63,7 +76,8 @@ impl<A: App> Chooser<A> {
         Self {
             source,
             query,
-            on: 0,
+            on: Selection::new(),
+            drawn: Vec::new(),
             ticked,
             listed: None,
             tab: 0,
@@ -116,10 +130,29 @@ impl<A: App> Chooser<A> {
             .collect()
     }
 
-    /// Whether the row on is a pane, shown as it draws.
-    fn shows_pane(&mut self, choices: &[Choice]) -> bool {
+    /// What each of `choices` is, and the `+ add …` row after them when
+    /// it is offered.
+    fn keys(&self, choices: &[Choice]) -> Vec<On> {
+        let mut keys: Vec<On> = choices
+            .iter()
+            .map(|choice| On::Id(choice.id.clone()))
+            .collect();
+        if self.offers_add() {
+            keys.push(On::Add);
+        }
+        keys
+    }
+
+    /// The row on among `choices`, found again by what it is.
+    fn resolve(&mut self, choices: &[Choice]) -> Option<usize> {
+        let keys = self.keys(choices);
+        self.on.resolve(keys.len(), |at| keys.get(at))
+    }
+
+    /// Whether the row at `on` is a pane, shown as it draws.
+    fn shows_pane(&mut self, choices: &[Choice], on: usize) -> bool {
         choices
-            .get(self.on)
+            .get(on)
             .is_some_and(|choice| self.source.preview_pane(&choice.id).is_some())
     }
 
@@ -145,8 +178,8 @@ impl<A: App> Chooser<A> {
     }
 
     /// Whether the selection is on the `+ add …` row.
-    fn on_add(&self, count: usize) -> bool {
-        self.offers_add() && self.on == count
+    fn on_add(&self) -> bool {
+        self.offers_add() && self.on.key() == Some(&On::Add)
     }
 
     /// The dropdown at `cell`: what is typed in the cell, the rows under
@@ -160,8 +193,10 @@ impl<A: App> Chooser<A> {
         buf: &mut Canvas<'_>,
     ) -> Position {
         let several = self.source.several();
-        let mut rows: Vec<Row> = self
-            .rows()
+        let choices = self.rows();
+        let on = self.resolve(&choices).unwrap_or(0);
+        self.drawn = self.keys(&choices);
+        let mut rows: Vec<Row> = choices
             .into_iter()
             .map(|choice| {
                 let tick = if several && self.ticked.contains(&choice.id) {
@@ -188,7 +223,6 @@ impl<A: App> Chooser<A> {
         if rows.is_empty() {
             rows.push(Row::new("nothing matches", String::new()));
         }
-        self.on = self.on.min(rows.len().saturating_sub(1));
         let tiling = screen.tiling;
         let width = cell.width.clamp(24, 40).min(tiling.width);
         let shown = u16::try_from(rows.len())
@@ -217,7 +251,7 @@ impl<A: App> Chooser<A> {
         let fits = usize::from(shown.min(inner.height)).max(1);
         let first = list::in_sight(
             self.listed.map_or(0, |listed| listed.start()),
-            self.on,
+            on,
             rows.len(),
             fits,
         );
@@ -226,8 +260,8 @@ impl<A: App> Chooser<A> {
         if count == 0 && !self.offers_add() {
             list::line(" nothing matches", inner, theme.dim(), buf);
         } else {
-            list::draw(&view, Some(self.on - first), 0, inner, theme, buf);
-            buf.rows(inner, first, first + view.len());
+            list::draw(&view, Some(on - first), 0, inner, theme, buf);
+            buf.rows(inner, first, first + view.len(), Some(on));
         }
         self.listed = Some(Listed::new(inner, first, Order::Down));
         // What is typed, in the cell itself.
@@ -246,6 +280,15 @@ impl<A: App> Chooser<A> {
             + crate::text::cells(crate::text::width(self.query.split().0))
                 .min(cell.width.saturating_sub(1));
         Position::new(at, cell.y)
+    }
+}
+
+impl<A: App> Chooser<A> {
+    /// On the row drawn `row`th, whatever came or went since.
+    fn click_row(&mut self, row: usize) {
+        if let Some(key) = self.drawn.get(row) {
+            self.on.select_key(key.clone(), row);
+        }
     }
 }
 
@@ -288,6 +331,7 @@ impl<A: App> Overlay<A> for Chooser<A> {
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
         self.read_boosts(manager);
         let rows = self.rows();
+        let at = self.resolve(&rows);
         match (chord.key, chord.ctrl) {
             (Key::Esc, _) => return Flow::Close,
             // Alt+Enter, not Ctrl+a: that is the line's start, as in
@@ -302,7 +346,7 @@ impl<A: App> Overlay<A> for Chooser<A> {
             // The dropdown's last row: add one named by what is typed; or
             // nothing matches what is typed, in a list that makes one.
             (Key::Enter, _)
-                if self.on_add(rows.len())
+                if self.on_add()
                     || (rows.is_empty()
                         && self.ticked.is_empty()
                         && self.source.can_create()
@@ -320,7 +364,7 @@ impl<A: App> Overlay<A> for Chooser<A> {
                 {
                     self.ticked.clone()
                 } else {
-                    rows.get(self.on)
+                    at.and_then(|at| rows.get(at))
                         .map(|choice| vec![choice.id.clone()])
                         .unwrap_or_default()
                 };
@@ -357,11 +401,11 @@ impl<A: App> Overlay<A> for Chooser<A> {
                     (self.tab + 1) % count
                 };
                 self.source.set_tab(self.tab);
-                self.on = 0;
+                self.on.clear();
                 return Flow::Stay;
             }
             (Key::Tab, false) if self.source.several() => {
-                if let Some(choice) = rows.get(self.on) {
+                if let Some(choice) = at.and_then(|at| rows.get(at)) {
                     if let Some(at) = self.ticked.iter().position(|id| *id == choice.id) {
                         self.ticked.remove(at);
                     } else {
@@ -381,15 +425,16 @@ impl<A: App> Overlay<A> for Chooser<A> {
         // to the rows after this one.
         let order = self.listed.map_or(Order::Up, |listed| listed.order());
         let nav = telescope::nav(chord, order);
+        let keys = self.keys(&rows);
         if chord.key != Key::Tab
             && let Some(on) = nav.and_then(|nav| {
                 let page = self.listed.map_or(1, |listed| listed.page());
-                nav.moved(self.on, rows.len() + usize::from(self.offers_add()), page)
+                nav.moved(at.unwrap_or(0), keys.len(), page)
             })
         {
-            self.on = on;
+            self.on.select(on, keys.len(), |at| keys.get(at));
         } else if self.query.edit(chord, manager) {
-            self.on = 0;
+            self.on.clear();
         }
         Flow::Stay
     }
@@ -408,16 +453,17 @@ impl<A: App> Overlay<A> for Chooser<A> {
         let several = self.source.several();
         let choices = self.rows();
         let rows = self.labelled(&choices);
-        self.on = self.on.min(rows.len().saturating_sub(1));
+        let on = self.resolve(&choices).unwrap_or(0);
+        self.drawn = self.keys(&choices);
         let tabs = self.source.tabs();
         let lines = choices
-            .get(self.on)
+            .get(on)
             .map(|choice| choice.id.clone())
             .map(|id| self.source.preview(&id))
             .unwrap_or_default();
         let preview_title = self.source.preview_title();
         let preview = match &manager.shot {
-            Some(shot) if !lines.is_empty() && self.shows_pane(&choices) => {
+            Some(shot) if !lines.is_empty() && self.shows_pane(&choices, on) => {
                 Preview::Shot(preview_title, shot)
             }
             _ if lines.is_empty() => Preview::None,
@@ -440,7 +486,7 @@ impl<A: App> Overlay<A> for Chooser<A> {
             top: self.listed.map_or(0, |listed| listed.start()),
             title: &title,
             rows: &rows,
-            on: self.on,
+            on,
             query: &self.query,
             hint: if several { "Tab ticks" } else { "" },
             total: self.source.total().unwrap_or(self.all.max(rows.len())),
@@ -464,10 +510,8 @@ impl<A: App> Overlay<A> for Chooser<A> {
             return None;
         }
         let choices = self.rows();
-        let id = choices
-            .get(self.on.min(choices.len().saturating_sub(1)))?
-            .id
-            .clone();
+        let at = self.resolve(&choices)?;
+        let id = choices.get(at)?.id.clone();
         self.source.preview_pane(&id)
     }
 
@@ -480,11 +524,11 @@ impl<A: App> Overlay<A> for Chooser<A> {
         match telescope::Click::of(spot) {
             // Where it picks several, a click ticks the row as Tab does.
             telescope::Click::Row(row) if self.source.several() => {
-                self.on = row;
+                self.click_row(row);
                 self.key(Chord::plain(Key::Tab), manager)
             }
             telescope::Click::Row(row) => {
-                self.on = row;
+                self.click_row(row);
                 self.key(Chord::plain(Key::Enter), manager)
             }
             telescope::Click::Inside => Flow::Stay,

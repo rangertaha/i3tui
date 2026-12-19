@@ -42,6 +42,7 @@ mod moves;
 mod new_workspace_layout;
 mod notices;
 mod operator;
+mod overlay_cursors;
 mod overlay_tops;
 mod pane_own;
 mod parts_keys;

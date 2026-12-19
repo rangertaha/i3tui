@@ -23,6 +23,7 @@ pub(crate) struct Canvas<'a> {
     placed: Vec<Rect>,
     hits: Vec<(Rect, Target)>,
     typing: Option<Rect>,
+    row_on: Option<usize>,
 }
 
 /// What was drawn: the areas placed, the targets, and the line typed in.
@@ -31,6 +32,8 @@ pub(crate) struct Drawn {
     pub(crate) placed: Vec<Rect>,
     pub(crate) hits: Vec<(Rect, Target)>,
     pub(crate) typing: Option<Rect>,
+    /// The row of its list drawn as the one on, when it has one.
+    pub(crate) row_on: Option<usize>,
 }
 
 impl Drawn {
@@ -62,6 +65,7 @@ impl<'a> Canvas<'a> {
             placed: Vec::new(),
             hits: Vec::new(),
             typing: None,
+            row_on: None,
         }
     }
 
@@ -93,11 +97,21 @@ impl<'a> Canvas<'a> {
     }
 
     /// Records the rows of a list drawn a row a line in `area` from row
-    /// `top`, `count` rows in all: a click on one is on it.
-    pub(crate) fn rows(&mut self, area: Rect, top: usize, count: usize) {
+    /// `top`, `count` rows in all, and the one on: a click on one is on
+    /// it. Every list says its cursor here, so a check can find it among
+    /// the rows drawn.
+    pub(crate) fn rows(&mut self, area: Rect, top: usize, count: usize, on: Option<usize>) {
         for (line, row) in area.rows().zip(top..count) {
             self.hit(line, Spot::Row(row));
         }
+        // An empty list has no row on, whatever its cursor says.
+        self.row_on = on.filter(|_| count > 0);
+    }
+
+    /// Records the row drawn as the one on, for a list that records its
+    /// rows one at a time.
+    pub(crate) fn row_on(&mut self, row: usize) {
+        self.row_on = Some(row);
     }
 
     /// Records the line it types in: a cursor shows only there.
@@ -111,6 +125,7 @@ impl<'a> Canvas<'a> {
             placed: self.placed,
             hits: self.hits,
             typing: self.typing,
+            row_on: self.row_on,
         }
     }
 }

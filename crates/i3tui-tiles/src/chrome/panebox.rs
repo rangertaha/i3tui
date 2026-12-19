@@ -175,7 +175,7 @@ impl<A: App> Overlay<A> for PaneBox {
             buf.set_style(menu, theme.on_bar());
             let shown = self.text.completed_row();
             self.top = list::draw(&rows, shown, self.top, menu, theme, buf);
-            buf.rows(menu, self.top, rows.len());
+            buf.rows(menu, self.top, rows.len(), shown);
         }
         crate::text::clear(buf, row);
         buf.set_style(row, theme.on_bar());

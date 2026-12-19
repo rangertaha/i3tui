@@ -196,6 +196,11 @@ impl Colours {
         }
     }
 
+    /// What it shows and has not kept.
+    pub(crate) fn draft(&self) -> Option<Picks> {
+        (!self.kept).then(|| self.picks())
+    }
+
     /// Whether a hex is being typed (Esc then ends that, not the overlay).
     pub(crate) const fn editing(&self) -> bool {
         self.editing.is_some()

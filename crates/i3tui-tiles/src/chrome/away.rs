@@ -127,7 +127,7 @@ impl<A: App> Overlay<A> for Away {
             buf,
         );
         if !lines.is_empty() {
-            buf.rows(inner, self.top, lines.len());
+            buf.rows(inner, self.top, lines.len(), Some(self.on));
         }
         None
     }

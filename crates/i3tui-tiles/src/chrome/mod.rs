@@ -99,6 +99,11 @@ pub(crate) trait Overlay<A: App> {
     /// Called when it goes, however it goes.
     fn closed(&mut self, _manager: &mut Manager<A>) {}
 
+    /// The colours it shows and has not kept (the Colours tab's).
+    fn draft(&self) -> Option<crate::theme::Picks> {
+        None
+    }
+
     /// `tree` as it would be were it closed now, nothing it is part-way
     /// through kept (the map's browsing undone): what a save or another
     /// view reads, never the tree an overlay is changing.

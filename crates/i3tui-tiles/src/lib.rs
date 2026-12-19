@@ -91,6 +91,7 @@ pub use i3tui_core::model::{LevelStats, Model, Table};
 pub use i3tui_core::note::{Note, Resized, What};
 pub use i3tui_core::ops::{Dimension, LayoutArg};
 pub use i3tui_core::scope::{Focus, ScopePart, ScopeStep};
+pub use i3tui_core::selection;
 pub use i3tui_core::trace;
 pub use i3tui_core::tree::FocusState;
 pub use i3tui_core::tree::{

@@ -265,6 +265,9 @@ fn draw_rows(look: &Look<'_>, inner: Rect, theme: &Theme, buf: &mut Canvas<'_>) 
         let line = Rect::new(inner.x, y, inner.width, 1);
         buf.hit(line, Spot::Row(index));
         let selected = index == look.on;
+        if selected {
+            buf.row_on(index);
+        }
         list::draw_chipped(
             std::slice::from_ref(row),
             selected.then_some(0),

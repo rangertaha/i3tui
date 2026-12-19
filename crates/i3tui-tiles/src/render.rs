@@ -313,6 +313,7 @@ impl<A: App> Manager<A> {
         };
         self.overlay = Some(overlay);
         self.hits.set_typing(drawn.typing);
+        self.hits.set_row_on(drawn.row_on);
         self.record_drawn(Layer::Overlay, &drawn);
         // A cursor only in the line it types in, on the screen: never
         // one over a pane or off the screen however small it is.

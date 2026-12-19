@@ -521,7 +521,7 @@ impl<A: App> Overlay<A> for CmdLine {
         crate::text::clear(buf, menu);
         buf.set_style(menu, theme.on_bar());
         self.top = list::draw_columns(&rows, Some(lit), self.top, menu, theme, buf);
-        buf.rows(menu, self.top, rows.len());
+        buf.rows(menu, self.top, rows.len(), Some(lit));
         crate::text::clear(buf, line);
         buf.set_style(line, theme.plain());
         Some(list::input(":", &self.text, "", line, theme, buf))
