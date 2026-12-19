@@ -143,6 +143,34 @@ fn wipe(mut bytes: Vec<u8>) {
     std::hint::black_box(&bytes);
 }
 
+/// Pushes `c` onto `secret`. A Vec that grows moves to a new buffer and
+/// frees the old one as it is, so here it moves by hand and the old one
+/// is overwritten first.
+fn push_secret(secret: &mut Vec<char>, c: char) {
+    if secret.len() == secret.capacity() {
+        drop(grow(secret));
+    }
+    secret.push(c);
+}
+
+/// Moves `secret` to a buffer twice the size, and gives back the old one
+/// overwritten.
+fn grow(secret: &mut Vec<char>) -> Vec<char> {
+    let mut grown = Vec::with_capacity((secret.capacity() * 2).max(64));
+    grown.extend_from_slice(secret);
+    let mut old = std::mem::replace(secret, grown);
+    old.fill('\0');
+    std::hint::black_box(&old);
+    old
+}
+
+/// `secret` as a string, in a buffer sized up front so it never grows.
+fn secret_string(secret: &[char]) -> String {
+    let mut text = String::with_capacity(secret.iter().map(|c| c.len_utf8()).sum());
+    text.extend(secret);
+    text
+}
+
 impl Login {
     /// A login titled `title`, asking a user's name and a passphrase.
     #[must_use]
@@ -260,7 +288,7 @@ impl Login {
     pub fn type_char(&mut self, c: char) {
         match self.focus {
             Focus::User => self.user.push(c),
-            Focus::Secret => self.secret.push(c),
+            Focus::Secret => push_secret(&mut self.secret, c),
         }
     }
 
@@ -318,7 +346,7 @@ impl Login {
             };
             return Attempt::Empty;
         }
-        let secret: String = self.secret.iter().collect();
+        let secret = secret_string(&self.secret);
         let right = check(&user, &secret);
         wipe(secret.into_bytes());
         self.forget_secret();
@@ -539,6 +567,25 @@ mod tests {
         assert!(!printed.contains("hunter2"), "{printed}");
         assert!(!printed.contains("'h'"), "{printed}");
         assert!(printed.contains("<7 hidden>"), "{printed}");
+    }
+
+    #[test]
+    fn a_passphrase_that_outgrows_its_buffer_leaves_none_of_it_behind() {
+        let typed = "pässwörd ".repeat(40);
+        let mut login = Login::new("Sign in").with_user("ada");
+        login.type_str(&typed);
+        assert_eq!(login.secret.iter().collect::<String>(), typed);
+        let mut secret = login.secret.clone();
+        let old = grow(&mut secret);
+        assert_eq!(old.len(), login.secret.len());
+        assert!(old.iter().all(|c| *c == '\0'), "the old buffer is wiped");
+        // The string made from it is sized up front, so it never moves
+        // and leaves a copy.
+        let text = secret_string(&secret);
+        assert_eq!(
+            (text.as_str(), text.capacity()),
+            (typed.as_str(), typed.len())
+        );
     }
 
     #[test]
