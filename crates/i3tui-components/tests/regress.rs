@@ -1355,3 +1355,24 @@ fn a_chart_legend_says_small_values() {
     let value: f64 = said.parse().unwrap_or(0.0);
     assert!(value > 0.0015, "{said:?}\n{screen}");
 }
+
+/// A ticket too narrow for its error on one line wraps it, so the end of
+/// it isn't cut off.
+#[test]
+fn a_narrow_ticket_says_its_whole_error() {
+    use i3tui_components::{Feed, OrderTicket};
+    use i3tui_kernel::KeyCode;
+    use serde_json::json;
+
+    let quotes = Feed::rows([json!({"key": "AAPL", "bid": 188.76, "ask": 188.78, "last": 188.77})]);
+    let mut t = app(OrderTicket::new("AAPL").quote(quotes), 39, 20);
+    assert!(frames_until(&mut t, "188.77"), "{}", t.screen());
+    t.click(20, 3);
+    for key in [KeyCode::Esc, KeyCode::Char('s'), KeyCode::Char('t')] {
+        t.press(key);
+    }
+    let screen = t.screen();
+    let words: Vec<&str> = screen.split_whitespace().filter(|w| *w != "│").collect();
+    let said = words.join(" ");
+    assert!(said.contains("sell stop is below the last"), "{screen}");
+}

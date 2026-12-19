@@ -773,20 +773,25 @@ mod imp {
             let bottom = inner.bottom();
             if inner.height > 4 {
                 let my = bottom.saturating_sub(3);
-                let said = if let Some((_, why)) = &wrong {
-                    format!("ERROR  {why}")
+                if let Some((_, why)) = &wrong {
+                    // Too long for the line, it wraps up into the free rows
+                    // over it rather than being cut mid-word.
+                    let style = skin.ink(skin.role(Role::Danger)).patch(bold());
+                    let lines = crate::base::wrap(why, room.saturating_sub(7));
+                    let free = usize::from(my.saturating_sub(y));
+                    let shown = lines.len().clamp(1, free + 1);
+                    let top = my - u16::try_from(shown - 1).unwrap_or(0);
+                    put(buf, inner, x, top, "ERROR", room, style);
+                    for (row, line) in (top..).zip(lines.iter().take(shown)) {
+                        put(buf, inner, x + 7, row, line, room.saturating_sub(7), style);
+                    }
                 } else {
                     let price = order.price.or(t.last.map(|l| l.0)).unwrap_or(0.0);
                     #[allow(clippy::cast_precision_loss)]
                     let value = order.quantity as f64 * price;
-                    format!("est {}", num::grouped(value))
-                };
-                let style = if wrong.is_some() {
-                    skin.ink(skin.role(Role::Danger)).patch(bold())
-                } else {
-                    skin.text()
-                };
-                put(buf, inner, x, my, &said, room, style);
+                    let said = format!("est {}", num::grouped(value));
+                    put(buf, inner, x, my, &said, room, skin.text());
+                }
                 let by = bottom.saturating_sub(2);
                 let verb = if order.side == Side::Buy {
                     "Buy"
