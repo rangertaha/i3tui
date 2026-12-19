@@ -10,6 +10,7 @@ Seven apps you could build with i3tui, each designed before any of it is built. 
 - [Chat client](chat.md): streamed messages, a List of chats, an Offcanvas sidebar.
 - [Settings wizard](setup.md): forms, validation, steps, and a live theme preview.
 - [Looks like imux](imux/index.md): apps that draw imux's screens cell for cell, checked against its screenshots.
+- [Desktop](desktop.md): a tiled desktop like i3, its panes kernel components. This one's built, `make example NAME=desktop` runs it.
 
 The mockups are drawn at 100, 60 and 40 columns: the md, sm and xs breakpoints.
 
@@ -24,4 +25,5 @@ board
 chat
 setup
 imux/index
+desktop
 ```

@@ -17,6 +17,8 @@
 
 #[path = "docshots/components.rs"]
 mod components;
+#[path = "docshots/desktop.rs"]
+mod desktop;
 #[path = "list-news/news.rs"]
 mod news;
 #[path = "gallery/parts.rs"]
@@ -1132,5 +1134,8 @@ fn main() {
             Ok(()) => println!("docs/img/shots/{}.svg", picture.name),
             Err(why) => eprintln!("{}: {why}", path.display()),
         }
+    }
+    if wanted.is_empty() || wanted.iter().any(|name| name == "app-desktop") {
+        desktop::write(&root);
     }
 }
