@@ -1,10 +1,5 @@
 # Breadcrumb
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Where you are in a hierarchy, as a row of links you can go back up through.
 
 ## Example
@@ -15,11 +10,20 @@ Where you are in a hierarchy, as a row of links you can go back up through.
 ~ › projects › i3tui › docs › components
 ```
 
-```rust,compile_fail
-Breadcrumb::new(path.get().components())
+```rust
+# use i3tui::components::Breadcrumb;
+# use i3tui::kernel::{Cx, Element};
+# fn crumbs(cx: &mut Cx, _: &()) -> Element {
+let path = cx.use_state(|| vec!["~".to_owned(), "projects".to_owned(), "i3tui".to_owned()]);
+
+Breadcrumb::new(path.get())
     .separator(" › ")
     .on_select(move |depth| path.update(|p| p.truncate(depth)))
+#     .into()
+# }
 ```
+
+`on_select` gets how many items to keep, 1 for the root, so `truncate` goes there.
 
 ## Variants
 
@@ -59,7 +63,7 @@ Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
-When it doesn't fit, middle items fold into `…` first, then the first item. The current item always shows, truncated if it must be. The bar is a shaded row, so it stays one line at every width.
+When it doesn't fit, middle items fold into `…` first, then the first item. The current item always shows, truncated if it must be, before its extension. It stays one line at every width.
 
 The same path, ten items long, at each width.
 
@@ -160,7 +164,11 @@ Under a Navbar at `Xs`. The links are folded into `≡`, and the breadcrumb keep
 | `h`, `Left` | the item before |
 | `l`, `Right` | the item after |
 | `Enter` | go to it |
-| `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
+:::
 
 ## Events
 

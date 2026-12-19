@@ -1,10 +1,5 @@
 # Progress
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 How far a task has got, as a bar with a percentage.
 
 ## Example
@@ -19,11 +14,17 @@ How far a task has got, as a bar with a percentage.
 
 The bar is one block. The done part is filled with the colour and the rest is a dark shade, and the label, the percentage and the detail are written inside it, dark on the fill and light on the shade. A task with no total yet slides dim stripes of the colour along the bar, with its text light all the way.
 
-```rust,compile_fail
-Progress::new(done as f64 / total as f64)
+```rust
+# use i3tui::components::Progress;
+# use i3tui::theme::Variant;
+# let (done, total) = (64u32, 100u32);
+# let (done_mb, total_mb) = (12.8, 20.0);
+# let _ =
+Progress::new(f64::from(done) / f64::from(total))
     .label("Downloading")
     .detail(format!("{:.1} / {:.1} MB", done_mb, total_mb))
     .variant(Variant::Primary)
+# ;
 ```
 
 ## Variants
@@ -59,6 +60,11 @@ Every variant takes its colour from the theme's palette. Each one also has a wor
 ```
 
 The last one is `.stacked(...)`: used and cached on one disk, each part in its own colour.
+
+:::{admonition} Not built yet
+:class: planned
+Naming each part of a stacked bar, `used` and `cache` in the picture, isn't built yet. The parts' percentages show without names.
+:::
 
 With `NO_COLOR` set, the done part is drawn reversed and the text stays, so the percentage still says it.
 

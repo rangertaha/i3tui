@@ -1,0 +1,556 @@
+//! Card: a bordered box with an optional header, body and footer. See
+//! docs/components/card.md.
+
+use i3tui_kernel::{
+    Callback, Children, Draw, DrawCx, Element, KeyEvent, Layout, Limits, Size, element,
+};
+use i3tui_theme::Variant;
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+use ratatui_core::style::Style;
+
+use crate::base::{Common, Fill, Shrink, Slot, common_options, put, put_fit, width};
+
+/// A card's lines.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Border {
+    /// Plain lines, dropped when the card sits alone inside a bordered
+    /// card.
+    #[default]
+    Auto,
+    /// `┌─┐`.
+    Plain,
+    /// `┏━┓`.
+    Heavy,
+    /// `╔═╗`.
+    Double,
+    /// `╭─╮`.
+    Rounded,
+    /// No lines. The title and padding stay.
+    None,
+}
+
+impl Border {
+    /// Its corners, top-left, top-right, bottom-left, bottom-right, then
+    /// the across and down lines.
+    fn glyphs(self) -> Option<[&'static str; 6]> {
+        match self {
+            Self::Auto | Self::Plain => Some(["┌", "┐", "└", "┘", "─", "│"]),
+            Self::Heavy => Some(["┏", "┓", "┗", "┛", "━", "┃"]),
+            Self::Double => Some(["╔", "╗", "╚", "╝", "═", "║"]),
+            Self::Rounded => Some(["╭", "╮", "╰", "╯", "─", "│"]),
+            Self::None => None,
+        }
+    }
+}
+
+/// A bordered box. Its children stack top to bottom, and the footer is a
+/// shaded band across the bottom.
+#[derive(Clone)]
+pub struct Card {
+    props: Props,
+    common: Common,
+}
+
+#[derive(Clone)]
+struct Props {
+    title: Option<String>,
+    subtitle: Option<String>,
+    children: Vec<Element>,
+    footer: Option<Element>,
+    variant: Option<Variant>,
+    border: Border,
+    padding: (u16, u16),
+    focusable: bool,
+    keys: Vec<(char, Callback<KeyEvent>)>,
+    on_press: Option<Callback<()>>,
+}
+
+/// What the component is given: the props with the elements behind a
+/// `Slot`, as elements can't be compared.
+#[derive(Clone, PartialEq)]
+struct Given {
+    title: Option<String>,
+    subtitle: Option<String>,
+    body: Slot,
+    footer: Slot,
+    variant: Option<Variant>,
+    border: Border,
+    padding: (u16, u16),
+    focusable: bool,
+    keys: Vec<(char, Callback<KeyEvent>)>,
+    on_press: Option<Callback<()>>,
+}
+
+impl Default for Card {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Card {
+    /// An empty card with plain lines.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            props: Props {
+                title: None,
+                subtitle: None,
+                children: Vec::new(),
+                footer: None,
+                variant: None,
+                border: Border::Auto,
+                padding: (1, 0),
+                focusable: false,
+                keys: Vec::new(),
+                on_press: None,
+            },
+            common: Common::default(),
+        }
+    }
+
+    /// Text on the top border, at the left.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.props.title = Some(title.into());
+        self
+    }
+
+    /// Text on the top border, at the right. Below `Sm` it's the first
+    /// line of the body.
+    #[must_use]
+    pub fn subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.props.subtitle = Some(subtitle.into());
+        self
+    }
+
+    /// Adds a child to the body, under the ones before it.
+    #[must_use]
+    pub fn child(mut self, child: impl Into<Element>) -> Self {
+        self.props.children.push(child.into());
+        self
+    }
+
+    /// Adds several children to the body.
+    #[must_use]
+    pub fn children(mut self, children: impl IntoIterator<Item = impl Into<Element>>) -> Self {
+        self.props
+            .children
+            .extend(children.into_iter().map(Into::into));
+        self
+    }
+
+    /// A shaded row at the bottom.
+    #[must_use]
+    pub fn footer(mut self, footer: impl Into<Element>) -> Self {
+        self.props.footer = Some(footer.into());
+        self
+    }
+
+    /// The border and title's colour.
+    #[must_use]
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.props.variant = Some(variant);
+        self
+    }
+
+    /// Its lines.
+    #[must_use]
+    pub fn border(mut self, border: Border) -> Self {
+        self.props.border = border;
+        self
+    }
+
+    /// Cells inside the border, `x` either side and `y` above and below.
+    /// `(1, 0)` by default, and none below `Sm`.
+    #[must_use]
+    pub fn padding(mut self, x: u16, y: u16) -> Self {
+        self.props.padding = (x, y);
+        self
+    }
+
+    /// Takes focus as a whole, for a card that acts as a button.
+    #[must_use]
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.props.focusable = focusable;
+        self
+    }
+
+    /// A key of the card's own, while it or a child has focus.
+    #[must_use]
+    pub fn on_key(mut self, key: char, f: impl Fn(&KeyEvent) + 'static) -> Self {
+        self.props
+            .keys
+            .push((key, Callback::new(move |k: KeyEvent| f(&k))));
+        self
+    }
+
+    /// Called on Enter or a click, when it's focusable.
+    #[must_use]
+    pub fn on_press(mut self, f: impl Fn() + 'static) -> Self {
+        self.props.on_press = Some(Callback::new(move |()| f()));
+        self
+    }
+
+    common_options!();
+}
+
+impl From<Card> for Element {
+    fn from(card: Card) -> Self {
+        let p = card.props;
+        let given = Given {
+            title: p.title,
+            subtitle: p.subtitle,
+            body: Slot::new(p.children),
+            footer: Slot::new(p.footer.into_iter().collect()),
+            variant: p.variant,
+            border: p.border,
+            padding: p.padding,
+            focusable: p.focusable,
+            keys: p.keys,
+            on_press: p.on_press,
+        };
+        card.common.apply(element(imp::Card, given))
+    }
+}
+
+/// Given to a card's only child: whether it sits alone inside lines, so
+/// a card there with `Border::Auto` draws none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Framed(bool);
+
+/// Which part of a card a child is, for its layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    Frame,
+    Body,
+    Band,
+    Footer,
+}
+
+/// The lines and the title, drawn under everything else.
+#[derive(Clone, Debug, PartialEq)]
+struct Frame {
+    glyphs: Option<[&'static str; 6]>,
+    title: String,
+    subtitle: String,
+    lines: Style,
+    name: Style,
+    /// The lines and name chip while it has focus, for a focusable card.
+    focus: Option<(Style, Style)>,
+}
+
+impl Draw for Frame {
+    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+        let area = area.intersection(buf.area);
+        if area.is_empty() {
+            return;
+        }
+        let (lines, name) = match self.focus {
+            Some(focus) if cx.focused() => focus,
+            _ => (self.lines, self.name),
+        };
+        let Some([tl, tr, bl, br, across, down]) = self.glyphs else {
+            if !self.title.is_empty() {
+                put_fit(
+                    buf,
+                    area,
+                    (area.x, area.y),
+                    &self.title,
+                    area.width,
+                    Shrink::End,
+                    name,
+                );
+            }
+            return;
+        };
+        let (left, right) = (area.x, area.right() - 1);
+        let (top, bottom) = (area.y, area.bottom() - 1);
+        for x in left..=right {
+            put(buf, area, x, top, across, 1, lines);
+            if bottom > top {
+                put(buf, area, x, bottom, across, 1, lines);
+            }
+        }
+        for y in top..=bottom {
+            put(buf, area, left, y, down, 1, lines);
+            put(buf, area, right, y, down, 1, lines);
+        }
+        put(buf, area, left, top, tl, 1, lines);
+        put(buf, area, right, top, tr, 1, lines);
+        if bottom > top {
+            put(buf, area, left, bottom, bl, 1, lines);
+            put(buf, area, right, bottom, br, 1, lines);
+        }
+        // `┌─ title ─── subtitle ─┐`: a line cell and a space either side.
+        let room = area.width.saturating_sub(4);
+        let mut used = 0;
+        if !self.title.is_empty() && room > 2 {
+            let x = left + 2;
+            used = put(buf, area, x, top, " ", 1, name);
+            used += put_fit(
+                buf,
+                area,
+                (x + used, top),
+                &self.title,
+                room - 2,
+                Shrink::End,
+                name,
+            );
+            used += put(buf, area, x + used, top, " ", 1, name);
+        }
+        let sub = width(&self.subtitle);
+        if sub > 0 && used + sub + 3 <= room {
+            let x = right - 2 - sub;
+            put(buf, area, x - 1, top, " ", 1, lines);
+            put(buf, area, x, top, &self.subtitle, sub, lines);
+            put(buf, area, x + sub, top, " ", 1, lines);
+        }
+    }
+}
+
+impl From<Frame> for Element {
+    fn from(frame: Frame) -> Self {
+        i3tui_kernel::leaf(frame)
+    }
+}
+
+/// Places a card's parts: the frame over the whole card, the body
+/// children one under another inside the lines and padding, and the
+/// footer at the bottom on its band.
+struct CardLayout {
+    /// Cells the lines take: top, left, right, bottom.
+    lines: (u16, u16, u16, u16),
+    padding: (u16, u16),
+}
+
+impl CardLayout {
+    fn part(children: &Children<'_>, i: usize) -> Part {
+        children.hint::<Part>(i).copied().unwrap_or(Part::Body)
+    }
+
+    /// The footer's height inside `inner` wide.
+    fn footer(&self, children: &mut Children<'_>, inner: Size) -> u16 {
+        let room = Size {
+            width: inner.width.saturating_sub(self.padding.0 * 2),
+            height: inner.height,
+        };
+        let mut tallest = 0;
+        for i in 0..children.len() {
+            if Self::part(children, i) == Part::Footer {
+                let limits = Limits {
+                    min: Size::default(),
+                    max: room,
+                };
+                tallest = tallest.max(children.measure(i, limits).height);
+            }
+        }
+        tallest
+    }
+}
+
+impl Layout for CardLayout {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let (top, left, right, bottom) = self.lines;
+        let (px, py) = self.padding;
+        let edge_w = left + right + px * 2;
+        let edge_h = top + bottom + py * 2;
+        let room = Size {
+            width: limits.max.width.saturating_sub(edge_w),
+            height: limits.max.height.saturating_sub(edge_h),
+        };
+        let mut size = Size::default();
+        for i in 0..children.len() {
+            if matches!(Self::part(children, i), Part::Frame | Part::Band) {
+                continue;
+            }
+            let child = children.measure(
+                i,
+                Limits {
+                    min: Size::default(),
+                    max: room,
+                },
+            );
+            size.width = size.width.max(child.width);
+            size.height = size.height.saturating_add(child.height);
+        }
+        limits.clamp(Size {
+            width: size.width.saturating_add(edge_w),
+            height: size.height.saturating_add(edge_h),
+        })
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let (top, left, right, bottom) = self.lines;
+        let (px, py) = self.padding;
+        let inner = Rect::new(
+            area.x + left.min(area.width),
+            area.y + top.min(area.height),
+            area.width.saturating_sub(left + right),
+            area.height.saturating_sub(top + bottom),
+        );
+        let foot = self
+            .footer(
+                children,
+                Size {
+                    width: inner.width,
+                    height: inner.height,
+                },
+            )
+            .min(inner.height);
+        let band = Rect::new(inner.x, inner.bottom() - foot, inner.width, foot);
+        let body = Rect::new(
+            inner.x + px.min(inner.width),
+            inner.y + py.min(inner.height),
+            inner.width.saturating_sub(px * 2),
+            inner.height.saturating_sub(py * 2 + foot),
+        );
+        let mut y = body.y;
+        for i in 0..children.len() {
+            let rect = match Self::part(children, i) {
+                Part::Frame => area,
+                Part::Band => band,
+                Part::Footer => Rect::new(
+                    band.x + px.min(band.width),
+                    band.y,
+                    band.width.saturating_sub(px * 2),
+                    band.height,
+                ),
+                Part::Body => {
+                    let left = body.bottom().saturating_sub(y);
+                    let max = Size {
+                        width: body.width,
+                        height: left,
+                    };
+                    let h = children
+                        .measure(
+                            i,
+                            Limits {
+                                min: Size::default(),
+                                max,
+                            },
+                        )
+                        .height
+                        .min(left);
+                    let rect = Rect::new(body.x, y, body.width, h);
+                    y += h;
+                    rect
+                }
+            };
+            out.push(rect);
+        }
+    }
+}
+
+mod imp {
+    use i3tui_kernel::{Component, Cx, Element, Handled, KeyEvent, Provider, Stack, Text};
+    use i3tui_layout::Breakpoint;
+    use i3tui_theme::Role;
+
+    use super::{Border, CardLayout, Fill, Frame, Framed, Given, Part};
+    use crate::base::{Skin, bold, clicked, fire, is_char, is_press};
+
+    pub(super) struct Card;
+
+    impl Component for Card {
+        type Props = Given;
+
+        fn render(&self, cx: &mut Cx, p: &Given) -> Element {
+            let skin = Skin::of(cx);
+            let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
+            let border = match p.border {
+                Border::Auto if framed => Border::None,
+                b => b,
+            };
+            let glyphs = border.glyphs();
+            let small = skin.bp < Breakpoint::Sm;
+            let padding = if small { (0, 0) } else { p.padding };
+            let line = p
+                .variant
+                .map_or_else(|| skin.role(Role::Unfocused), |v| skin.variant(v));
+            let name = p
+                .variant
+                .map_or_else(|| skin.role(Role::Title), |v| skin.variant(v));
+            let mut title = p.title.clone().unwrap_or_default();
+            // With no colour the variant's word says what it means.
+            if skin.look.plain
+                && let Some(word) = p.variant.and_then(i3tui_theme::Variant::word)
+            {
+                title = if title.is_empty() {
+                    word.to_owned()
+                } else {
+                    format!("{word} {title}")
+                };
+            }
+            let focused = skin.role(Role::Focused);
+            let frame = Frame {
+                glyphs,
+                title: title.clone(),
+                subtitle: p.subtitle.clone().filter(|_| !small).unwrap_or_default(),
+                lines: skin.ink(line),
+                name: skin.ink(name).patch(bold()),
+                focus: p.focusable.then(|| {
+                    let chip = if skin.look.plain {
+                        crate::base::focus_style()
+                    } else {
+                        skin.block(focused)
+                    };
+                    (skin.ink(focused), chip.patch(bold()))
+                }),
+            };
+            let mut stack = Stack::new().child(Element::from(frame).hint(Part::Frame));
+            if small && let Some(sub) = &p.subtitle {
+                stack = stack.child(
+                    Element::from(Text::new(sub.clone()).style(skin.muted())).hint(Part::Body),
+                );
+            }
+            let alone = p.body.0.len() == 1 && p.footer.0.is_empty();
+            for child in p.body.iter() {
+                let framed = Framed(alone && glyphs.is_some());
+                stack =
+                    stack.child(Element::from(Provider::new(framed).child(child)).hint(Part::Body));
+            }
+            for footer in p.footer.iter() {
+                let band = if skin.look.plain {
+                    ratatui_core::style::Style::new()
+                } else {
+                    skin.ground(skin.band())
+                };
+                stack = stack
+                    .child(Element::from(Fill(band)).hint(Part::Band))
+                    .child(footer.hint(Part::Footer));
+            }
+            let top = u16::from(glyphs.is_some() || !title.is_empty());
+            let side = u16::from(glyphs.is_some());
+            let layout = CardLayout {
+                lines: (top, side, side, side),
+                padding,
+            };
+            let keys = p.keys.clone();
+            let press = p.on_press.clone().filter(|_| p.focusable);
+            let on_click = press.clone();
+            let el = Element::from(stack)
+                .layout(layout)
+                .focusable(p.focusable)
+                .on_key(move |key: &KeyEvent| {
+                    if is_press(key) && key.code == i3tui_kernel::KeyCode::Enter && press.is_some()
+                    {
+                        fire(press.as_ref(), ());
+                        return Handled::Yes;
+                    }
+                    match keys.iter().find(|(c, _)| is_char(key, *c)) {
+                        Some((_, f)) => {
+                            f.call(*key);
+                            Handled::Yes
+                        }
+                        None => Handled::No,
+                    }
+                });
+            if p.focusable {
+                clicked(el, move || fire(on_click.as_ref(), ()))
+            } else {
+                el
+            }
+        }
+    }
+}

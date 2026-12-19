@@ -15,6 +15,8 @@ pub use i3tui_app as app;
 pub use i3tui_kernel as kernel;
 pub use i3tui_theme as theme;
 
+#[cfg(feature = "components")]
+pub use i3tui_components as components;
 #[cfg(feature = "data")]
 pub use i3tui_data as data;
 #[cfg(feature = "layout")]

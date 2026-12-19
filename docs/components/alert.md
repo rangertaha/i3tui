@@ -1,10 +1,5 @@
 # Alert
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A one-line message that you can dismiss. One word at the start is in the variant's colour, and the rest of the line is plain text.
 
 ## Example
@@ -16,7 +11,11 @@ A one-line message that you can dismiss. One word at the start is in the variant
 ┃ ERROR  db.local:5432 didn't answer in 5 s.                Retry    ✕
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Alert;
+# use i3tui::kernel::{Cx, Element};
+# use i3tui::theme::Variant;
+# fn saved(cx: &mut Cx, _: &()) -> Element {
 let shown = cx.use_state(|| true);
 
 Alert::new("Your settings were written to ~/.config/app/app.toml.")
@@ -25,6 +24,8 @@ Alert::new("Your settings were written to ~/.config/app/app.toml.")
     .dismissible(true)
     .hidden(!shown.get())
     .on_dismiss(move || shown.set(false))
+#     .into()
+# }
 ```
 
 ## Variants
@@ -75,6 +76,11 @@ Plus the [common options](../kernel/composition.md#common-options).
 
 The action is an ordinary element, usually a button, so it calls back to the code that raised the alert. The source owns the alert: it decides when to show it and when it goes.
 
+:::{admonition} Not built yet
+:class: planned
+The example below waits on a connection with `use_task`, which isn't built yet.
+:::
+
 ```rust,compile_fail
 fn db_status(cx: &mut Cx, _: &()) -> Element {
     let attempt = cx.use_state(|| 0u32);
@@ -102,7 +108,7 @@ Only the word at the start is coloured. By default it's the variant's own word: 
 
 ## Responsive
 
-An alert is always one line. A message too long for the line is cut with `…`, and `?` on a focused alert shows it whole. Several alerts stack one per line, newest at the top.
+An alert is always one line. A message too long for the line is cut with `…`. Several alerts stack one per line, newest at the top.
 
 `Xs`, 36 columns: the word shrinks to the variant's letter after the bar, `E`, `W`, `I`, `D` or `N`, so the message keeps the room and the variant still reads without colour. The action and the `✕` stay.
 
@@ -189,8 +195,11 @@ Inside a Form in a Modal, a warning sits above the fields it's about. At `Sm` th
 |---|---|
 | `Esc`, `x` | dismiss it, when dismissible |
 | `Tab` | the next focusable child, such as a button |
-| `?` | its keys |
-| `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`?` on a focused alert, showing its keys and the whole message, and `:`, the command line with this component's commands first, come with the chrome and aren't built for components yet.
+:::
 
 ## Events
 

@@ -81,6 +81,7 @@ The grid and breakpoints, the components as the docs draw them, FDC3 and Rune ar
 | `i3tui-kernel` | the microkernel: containers, hooks, layout, events, focus, views, scrolling |
 | `i3tui-layout` | split, tabbed, stacked and floating layouts, the grid and breakpoints (not written yet) |
 | `i3tui-theme` | roles, the palette, the variants and themes from TOML (not written yet) |
+| `i3tui-components` | the Bootstrap components: alert, badge, buttons, card, breadcrumb, pagination, placeholder, spinner, progress |
 | `i3tui-core` | the i3 model: the tiling tree, commands, keys, keymaps, the config |
 | `i3tui-tiles` | i3-style tiling and its chrome: bar, command line, menus, help |
 | `i3tui-widgets` | lists, tables, forms, trees, logs, charts, a file browser and more |

@@ -1,0 +1,25 @@
+[package]
+name = "i3tui-components"
+description = "The Bootstrap components for i3tui: alerts, badges, buttons, cards, breadcrumbs, pagination, placeholders, spinners and progress bars"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "components", "bootstrap", "terminal", "ui"]
+categories = ["command-line-interface"]
+
+[dependencies]
+i3tui-kernel.workspace = true
+i3tui-layout.workspace = true
+i3tui-theme.workspace = true
+# The buffer, rects and styles a leaf draws with.
+ratatui-core.workspace = true
+# Text measured and cut grapheme by grapheme, as the buffer draws it.
+unicode-segmentation.workspace = true
+
+[lints]
+workspace = true

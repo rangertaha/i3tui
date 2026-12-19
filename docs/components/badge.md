@@ -1,10 +1,5 @@
 # Badge
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A small label or count, drawn inline next to text or in a title.
 
 ## Example
@@ -15,13 +10,21 @@ A small label or count, drawn inline next to text or in a title.
 Inbox  I:12    Errors  E:3    build  passing    v0.1.0 
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Badge;
+# use i3tui::kernel::Text;
+# use i3tui::layout::{Col, Row};
+# use i3tui::theme::Variant;
+# let _ =
 Row::new()
-    .child(Text::new("Inbox "))
-    .child(Badge::count(12).variant(Variant::Info))
-    .child(Text::new("   Errors "))
-    .child(Badge::count(3).variant(Variant::Danger))
+    .child(Col::auto().child(Text::new("Inbox")))
+    .child(Col::auto().child(Badge::count(12).variant(Variant::Info)))
+    .child(Col::auto().child(Text::new("  Errors")))
+    .child(Col::auto().child(Badge::count(3).variant(Variant::Danger)))
+# ;
 ```
+
+Each sits in a `Col::auto()`, so the row puts them side by side at their own widths.
 
 A count badge is a letter, a colon and the number, on a block of the variant's colour. The letter says what the number is, so it still reads with no colour. A text badge is just its words on the block.
 
@@ -68,6 +71,11 @@ Plus the [common options](../kernel/composition.md#common-options).
 ## Responsive
 
 A badge is the same at every width: a letter, a colon and a number, or a few words, on its block. It never wraps. When its row is too narrow it's the last thing to be cut, and the text beside it is truncated with `…` first.
+
+:::{admonition} Not built yet
+:class: planned
+Cutting the text beside a badge before the badge needs a row that knows to. The grid's `Row` doesn't do it yet, so place the badge in a column of its own.
+:::
 
 Here it sits at the right of a list row, at `Xs` and at `Md`. The long name is cut to keep the badge whole.
 

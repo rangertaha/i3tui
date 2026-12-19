@@ -1,0 +1,695 @@
+//! What every component shares, so each one is a thin builder on top.
+//!
+//! - [`Skin`] is what a render reads from the tree: the theme, the
+//!   breakpoint and the [`Look`], turned into styles.
+//! - [`Strip`] is the leaf most of them draw with: one row of styled
+//!   pieces, one of which gives way with `…` when the row is short.
+//! - [`Flow`] lays children out in a row, wrapped or not, and [`Grow`]
+//!   marks the child that takes what's left.
+//! - [`step`], [`is_press`] and [`clicked`] are the keys and the mouse,
+//!   and [`fire`] calls a callback prop.
+//! - [`use_frame`] is a frame count for what moves.
+//!
+//! A component is a builder that turns into `element(imp::Name, props)`.
+//! Its render reads a `Skin`, builds leaves and containers, and puts its
+//! handlers on what it returns. Text is measured grapheme by grapheme, as
+//! the buffer draws it, never by chars.
+
+use std::rc::Rc;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use i3tui_kernel::{
+    Callback, Children, Cx, Draw, DrawCx, Element, Handled, Key, KeyCode, KeyEvent, Layout, Limits,
+    Mods, MouseEvent, MouseKind, Size, Stack,
+};
+use i3tui_layout::{Breakpoint, use_breakpoint};
+use i3tui_theme::{Role, Theme, Variant, on, use_theme};
+use ratatui_core::buffer::{Buffer, CellWidth};
+use ratatui_core::layout::{Position, Rect};
+use ratatui_core::style::{Color, Modifier, Style};
+use unicode_segmentation::UnicodeSegmentation;
+
+/// How the terminal wants things drawn, past the theme. Give one with a
+/// `Provider` to override the environment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Look {
+    /// No colour (`NO_COLOR`): components keep their words, brackets and
+    /// weight, and focus shows reversed.
+    pub plain: bool,
+    /// No motion (`I3TUI_REDUCED_MOTION=1`): spinners and shimmers stand
+    /// still.
+    pub still: bool,
+}
+
+impl Look {
+    /// What the environment says, read once per process.
+    #[must_use]
+    pub fn from_env() -> Self {
+        static LOOK: OnceLock<Look> = OnceLock::new();
+        *LOOK.get_or_init(|| {
+            let on = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty() && v != "0");
+            Look {
+                // NO_COLOR counts whatever it's set to, as no-color.org says.
+                plain: std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
+                still: on("I3TUI_REDUCED_MOTION"),
+            }
+        })
+    }
+}
+
+/// The nearest provided [`Look`], else the environment's.
+pub fn use_look(cx: &mut Cx) -> Look {
+    cx.use_context::<Look>().unwrap_or_else(Look::from_env)
+}
+
+/// What a component's render reads from the tree around it.
+pub(crate) struct Skin {
+    theme: Theme,
+    pub(crate) bp: Breakpoint,
+    pub(crate) look: Look,
+}
+
+impl Skin {
+    /// Reads the theme, the breakpoint and the look. It calls hooks, so
+    /// call it at the top of a render.
+    pub(crate) fn of(cx: &mut Cx) -> Self {
+        Self {
+            theme: use_theme(cx),
+            bp: use_breakpoint(cx),
+            look: use_look(cx),
+        }
+    }
+
+    pub(crate) fn variant(&self, variant: Variant) -> Color {
+        self.theme.variant(variant)
+    }
+
+    pub(crate) fn role(&self, role: Role) -> Color {
+        self.theme.colour(role)
+    }
+
+    /// The dark ground behind a button that isn't chosen, or a bar's rest.
+    pub(crate) fn shade(&self) -> Color {
+        self.role(Role::Tabs)
+    }
+
+    /// The ground of a footer band.
+    pub(crate) fn band(&self) -> Color {
+        self.role(Role::Heading)
+    }
+
+    /// Text in `colour`, no colour when plain.
+    pub(crate) fn ink(&self, colour: Color) -> Style {
+        if self.look.plain {
+            Style::new()
+        } else {
+            Style::new().fg(colour)
+        }
+    }
+
+    /// A block of `colour`, its text in whatever reads on it.
+    pub(crate) fn block(&self, colour: Color) -> Style {
+        if self.look.plain {
+            Style::new()
+        } else {
+            Style::new().bg(colour).fg(on(colour))
+        }
+    }
+
+    /// A ground of `colour` under the theme's text.
+    pub(crate) fn ground(&self, colour: Color) -> Style {
+        if self.look.plain {
+            Style::new()
+        } else {
+            Style::new().bg(colour).fg(self.role(Role::Text))
+        }
+    }
+
+    pub(crate) fn text(&self) -> Style {
+        self.ink(self.role(Role::Text))
+    }
+
+    pub(crate) fn muted(&self) -> Style {
+        self.ink(self.role(Role::Muted))
+    }
+
+    /// A ground in a variant's colour where one means something, for
+    /// Light and Dark, which only change the ground.
+    pub(crate) fn surface(&self, variant: Variant) -> Option<Style> {
+        let palette = self.theme.palette();
+        let colour = match variant {
+            Variant::Light => palette.light,
+            Variant::Dark => palette.dark,
+            _ => return None,
+        };
+        Some(self.block(colour.into()))
+    }
+}
+
+/// How focus is drawn on a piece: reversed, so it shows without colour.
+pub(crate) fn focus_style() -> Style {
+    Style::new().add_modifier(Modifier::REVERSED)
+}
+
+/// Bold, for Primary and for what's current when there's no colour.
+pub(crate) fn bold() -> Style {
+    Style::new().add_modifier(Modifier::BOLD)
+}
+
+/// What any component takes besides its own options.
+#[derive(Clone, Default)]
+pub(crate) struct Common {
+    pub(crate) key: Option<Key>,
+    pub(crate) hidden: bool,
+}
+
+impl Common {
+    pub(crate) fn apply(self, mut el: Element) -> Element {
+        if let Some(key) = self.key {
+            el = el.key(key);
+        }
+        el.hidden(self.hidden)
+    }
+}
+
+/// `.key()` and `.hidden()` on a builder with a `common` field.
+macro_rules! common_options {
+    () => {
+        /// Keeps its state when its siblings move.
+        #[must_use]
+        pub fn key(mut self, key: impl Into<i3tui_kernel::Key>) -> Self {
+            self.common.key = Some(key.into());
+            self
+        }
+
+        /// Not drawn, and takes no room, when `hidden`. It keeps its state.
+        #[must_use]
+        pub fn hidden(mut self, hidden: bool) -> Self {
+            self.common.hidden = hidden;
+            self
+        }
+    };
+}
+pub(crate) use common_options;
+
+/// Elements as props, equal only to themselves: elements can't be
+/// compared, so a component holding them renders again whenever its
+/// parent gives it new ones.
+#[derive(Clone, Default)]
+pub(crate) struct Slot(pub(crate) Rc<Vec<Element>>);
+
+impl PartialEq for Slot {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Slot {
+    pub(crate) fn new(children: Vec<Element>) -> Self {
+        Self(Rc::new(children))
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = Element> + '_ {
+        self.0.iter().cloned()
+    }
+}
+
+/// Calls `on` with `value`, if it's set.
+pub(crate) fn fire<T: 'static>(on: Option<&Callback<T>>, value: T) {
+    if let Some(on) = on {
+        on.call(value);
+    }
+}
+
+/// A move through a row of things, as the keys say it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Step {
+    Back,
+    On,
+    First,
+    Last,
+}
+
+/// The move `key` asks for: `h`/Left, `l`/Right, Home, End or `G`.
+pub(crate) fn step(key: &KeyEvent) -> Option<Step> {
+    if !(key.mods.is_empty() || key.mods == Mods::SHIFT) {
+        return None;
+    }
+    match key.code {
+        KeyCode::Char('h') | KeyCode::Left => Some(Step::Back),
+        KeyCode::Char('l') | KeyCode::Right => Some(Step::On),
+        KeyCode::Home => Some(Step::First),
+        KeyCode::End | KeyCode::Char('G') => Some(Step::Last),
+        _ => None,
+    }
+}
+
+impl Step {
+    /// Where index `at` of `len` goes, kept inside.
+    pub(crate) fn from(self, at: usize, len: usize) -> usize {
+        let last = len.saturating_sub(1);
+        match self {
+            Self::Back => at.saturating_sub(1),
+            Self::On => (at + 1).min(last),
+            Self::First => 0,
+            Self::Last => last,
+        }
+    }
+}
+
+/// Whether `key` presses what has focus: Enter or Space.
+pub(crate) fn is_press(key: &KeyEvent) -> bool {
+    key.mods.is_empty() && matches!(key.code, KeyCode::Enter | KeyCode::Char(' '))
+}
+
+/// Whether `key` is the plain character `c`.
+pub(crate) fn is_char(key: &KeyEvent, c: char) -> bool {
+    key.code == KeyCode::Char(c) && (key.mods.is_empty() || key.mods == Mods::SHIFT)
+}
+
+/// `el`, running `f` when it's clicked.
+pub(crate) fn clicked(el: Element, f: impl Fn() + 'static) -> Element {
+    el.on_click(move |mouse: &MouseEvent| {
+        if mouse.kind == MouseKind::Down {
+            f();
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+/// Frames of `every` since the kernel started, for what moves. Asks for
+/// a tick only while it moves: still, it's always frame 0. Call it in a
+/// component of its own, so what doesn't move never ticks.
+pub(crate) fn use_frame(cx: &mut Cx, every: Duration, still: bool) -> u64 {
+    // A tick an hour apart when still keeps the hook order the same
+    // whichever way the look goes.
+    let every = every.max(Duration::from_millis(1));
+    let now = cx.use_tick(if still {
+        Duration::from_secs(3600)
+    } else {
+        every
+    });
+    if still {
+        0
+    } else {
+        u64::try_from(now.as_millis() / every.as_millis()).unwrap_or(0)
+    }
+}
+
+/// Each grapheme of `text` with the cells it takes, as the buffer draws
+/// it. A grapheme with a control character is left out, as the buffer
+/// leaves it out.
+fn graphemes(text: &str) -> impl DoubleEndedIterator<Item = (usize, &str, u16)> {
+    text.grapheme_indices(true)
+        .filter(|(_, g)| !g.contains(char::is_control))
+        .map(|(at, g)| (at, g, g.cell_width()))
+}
+
+/// How many cells `text` takes.
+pub(crate) fn width(text: &str) -> u16 {
+    graphemes(text).fold(0u16, |sum, (_, _, w)| sum.saturating_add(w))
+}
+
+/// The longest start of `text` in at most `cells` cells.
+pub(crate) fn cut(text: &str, cells: u16) -> &str {
+    let mut used = 0u16;
+    for (at, g, w) in graphemes(text) {
+        if used + w > cells {
+            return &text[..at];
+        }
+        used += w;
+        let _ = g;
+    }
+    text
+}
+
+/// The longest end of `text` in at most `cells` cells.
+fn tail(text: &str, cells: u16) -> &str {
+    let mut used = 0u16;
+    for (at, g, w) in graphemes(text).rev() {
+        if used + w > cells {
+            return &text[at + g.len()..];
+        }
+        used += w;
+    }
+    text
+}
+
+/// Writes `text` at `x`, `y` in at most `room` cells, only where it's
+/// inside `area` and the buffer. Gives the cells written.
+pub(crate) fn put(
+    buf: &mut Buffer,
+    area: Rect,
+    x: u16,
+    y: u16,
+    text: &str,
+    room: u16,
+    style: Style,
+) -> u16 {
+    let inside = area.intersection(buf.area);
+    if !inside.contains(Position::new(x, y)) {
+        return 0;
+    }
+    let room = room.min(inside.right() - x);
+    let (end, _) = buf.set_stringn(x, y, text, usize::from(room), style);
+    end - x
+}
+
+/// How a piece gives way when its row is too short.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Shrink {
+    /// It keeps its width, and what's past the edge is cut off.
+    #[default]
+    No,
+    /// Cut at the end with `…`.
+    End,
+    /// Cut with `…` before its extension, so `name….rs` still says
+    /// what kind of file it is.
+    KeepExt,
+}
+
+/// Writes `text` in `room` cells, cut with `…` the way `shrink` says
+/// when it's wider. Gives the cells written.
+pub(crate) fn put_fit(
+    buf: &mut Buffer,
+    area: Rect,
+    (x, y): (u16, u16),
+    text: &str,
+    room: u16,
+    shrink: Shrink,
+    style: Style,
+) -> u16 {
+    if width(text) <= room || shrink == Shrink::No || room == 0 {
+        return put(buf, area, x, y, text, room, style);
+    }
+    let ext = match shrink {
+        Shrink::KeepExt => text
+            .rfind('.')
+            .filter(|at| *at > 0)
+            .map(|at| &text[at..])
+            .filter(|ext| width(ext) + 2 <= room),
+        _ => None,
+    };
+    let ext = ext.unwrap_or("");
+    let keep = room - 1 - width(ext);
+    let mut used = put(buf, area, x, y, cut(text, keep), keep, style);
+    used += put(buf, area, x + used, y, "…", 1, style);
+    used + put(
+        buf,
+        area,
+        x + used,
+        y,
+        tail(ext, width(ext)),
+        width(ext),
+        style,
+    )
+}
+
+/// Where a row's content sits when it's narrower than the row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Align {
+    #[default]
+    Start,
+    Center,
+}
+
+impl Align {
+    /// How far content `used` cells wide moves in, of `room`.
+    fn offset(self, used: u16, room: u16) -> u16 {
+        let left = room.saturating_sub(used);
+        match self {
+            Self::Start => 0,
+            Self::Center => left / 2,
+        }
+    }
+}
+
+/// One piece of a [`Strip`].
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Seg {
+    text: String,
+    style: Style,
+    shrink: Shrink,
+}
+
+/// One row of styled pieces: the leaf most components draw with. When
+/// the row is short, the first piece that shrinks gives way first, and
+/// what still doesn't fit is cut at the right edge.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Strip {
+    segs: Vec<Seg>,
+    ground: Option<Style>,
+    focus: Option<Style>,
+}
+
+impl Strip {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a piece that keeps its width.
+    pub(crate) fn seg(self, text: impl Into<String>, style: Style) -> Self {
+        self.piece(text, style, Shrink::No)
+    }
+
+    /// Adds a piece that gives way with `…`.
+    pub(crate) fn fit(self, text: impl Into<String>, style: Style) -> Self {
+        self.piece(text, style, Shrink::End)
+    }
+
+    pub(crate) fn piece(mut self, text: impl Into<String>, style: Style, shrink: Shrink) -> Self {
+        self.segs.push(Seg {
+            text: text.into(),
+            style,
+            shrink,
+        });
+        self
+    }
+
+    /// A style over the whole row, under the pieces.
+    pub(crate) fn ground(mut self, style: Style) -> Self {
+        self.ground = Some(style);
+        self
+    }
+
+    /// A style laid over every piece while it has focus.
+    pub(crate) fn focus(mut self, style: Style) -> Self {
+        self.focus = Some(style);
+        self
+    }
+
+    fn used(&self) -> u16 {
+        self.segs
+            .iter()
+            .fold(0u16, |sum, seg| sum.saturating_add(width(&seg.text)))
+    }
+}
+
+impl Draw for Strip {
+    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+        if area.is_empty() {
+            return;
+        }
+        let focus = self.focus.filter(|_| cx.focused());
+        let lay = |style: Style| focus.map_or(style, |f| style.patch(f));
+        if let Some(ground) = self.ground {
+            buf.set_style(area.intersection(buf.area), lay(ground));
+        }
+        let used = self.used();
+        let mut over = used.saturating_sub(area.width);
+        let mut x = area.x;
+        for seg in &self.segs {
+            let room = area.right().saturating_sub(x);
+            if room == 0 {
+                break;
+            }
+            let wide = width(&seg.text);
+            let fits = if seg.shrink != Shrink::No && over > 0 {
+                let keep = wide.saturating_sub(over);
+                over = 0;
+                keep
+            } else {
+                wide
+            };
+            let style = lay(seg.style);
+            x += put_fit(
+                buf,
+                area,
+                (x, area.y),
+                &seg.text,
+                fits.min(room),
+                seg.shrink,
+                style,
+            );
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.clamp(Size {
+            width: self.used(),
+            height: 1,
+        })
+    }
+}
+
+impl From<Strip> for Element {
+    fn from(strip: Strip) -> Self {
+        i3tui_kernel::leaf(strip)
+    }
+}
+
+/// A ground of one style over its whole rect, like a footer's band.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Fill(pub(crate) Style);
+
+impl Draw for Fill {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        buf.set_style(area.intersection(buf.area), self.0);
+    }
+}
+
+impl From<Fill> for Element {
+    fn from(fill: Fill) -> Self {
+        i3tui_kernel::leaf(fill)
+    }
+}
+
+/// Marks the child of a [`Flow`] that takes the room the others leave,
+/// and gives it back first when the row is short.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Grow;
+
+/// Children side by side at the widths they measure, `gap` cells apart.
+/// Wrapped, a child that doesn't fit starts the next line.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Flow {
+    pub(crate) gap: u16,
+    pub(crate) align: Align,
+    pub(crate) wrap: bool,
+}
+
+impl Flow {
+    pub(crate) fn row(gap: u16) -> Self {
+        Self {
+            gap,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    pub(crate) fn wrap(mut self) -> Self {
+        self.wrap = true;
+        self
+    }
+
+    /// `children` in a stack placed by this flow.
+    pub(crate) fn of(self, children: impl IntoIterator<Item = Element>) -> Element {
+        Element::from(children.into_iter().fold(Stack::new(), Stack::child)).layout(self)
+    }
+
+    /// Each shown child's size, `None` for a hidden one.
+    fn sizes(children: &mut Children<'_>, max: Size) -> Vec<Option<Size>> {
+        let limits = Limits {
+            min: Size::default(),
+            max,
+        };
+        (0..children.len())
+            .map(|i| (!children.hidden(i)).then(|| children.measure(i, limits)))
+            .collect()
+    }
+
+    /// The children on each line, as ranges of indices, for `room` cells.
+    fn lines(self, sizes: &[Option<Size>], room: u16) -> Vec<(usize, usize)> {
+        let mut lines = Vec::new();
+        let (mut start, mut used, mut any) = (0, 0u16, false);
+        for (i, size) in sizes.iter().enumerate() {
+            let Some(size) = size else { continue };
+            let next = if any {
+                used.saturating_add(self.gap).saturating_add(size.width)
+            } else {
+                size.width
+            };
+            if self.wrap && any && next > room {
+                lines.push((start, i));
+                start = i;
+                used = size.width;
+            } else {
+                used = next;
+            }
+            any = true;
+        }
+        lines.push((start, sizes.len()));
+        lines
+    }
+
+    /// Cells the shown children of `from..to` take, gaps included, and
+    /// the tallest of them.
+    fn span(self, sizes: &[Option<Size>], (from, to): (usize, usize)) -> (u16, u16) {
+        let shown = sizes[from..to].iter().flatten();
+        let count = u16::try_from(shown.clone().count()).unwrap_or(u16::MAX);
+        let width = shown
+            .clone()
+            .fold(0u16, |sum, s| sum.saturating_add(s.width))
+            .saturating_add(self.gap.saturating_mul(count.saturating_sub(1)));
+        let height = shown.map(|s| s.height).max().unwrap_or(0);
+        (width, height)
+    }
+}
+
+impl Layout for Flow {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let sizes = Self::sizes(children, limits.max);
+        let mut size = Size::default();
+        for line in self.lines(&sizes, limits.max.width) {
+            let (width, height) = self.span(&sizes, line);
+            size.width = size.width.max(width);
+            size.height = size.height.saturating_add(height);
+        }
+        limits.clamp(size)
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let sizes = Self::sizes(
+            children,
+            Size {
+                width: area.width,
+                height: area.height,
+            },
+        );
+        let mut rects = vec![Rect::ZERO; sizes.len()];
+        let mut y = area.y;
+        for line in self.lines(&sizes, area.width) {
+            let (used, height) = self.span(&sizes, line);
+            let grow = (line.0..line.1)
+                .find(|i| sizes[*i].is_some() && children.hint::<Grow>(*i).is_some());
+            let (mut x, give, take) = match grow {
+                Some(_) => (
+                    area.x,
+                    area.width.saturating_sub(used),
+                    used.saturating_sub(area.width),
+                ),
+                None => (area.x + self.align.offset(used, area.width), 0, 0),
+            };
+            let height = if self.wrap { height } else { area.height };
+            for i in line.0..line.1 {
+                let Some(size) = sizes[i] else { continue };
+                let wide = if Some(i) == grow {
+                    (size.width + give).saturating_sub(take)
+                } else {
+                    size.width
+                };
+                rects[i] = Rect::new(x, y, wide, height);
+                x = x.saturating_add(wide).saturating_add(self.gap);
+            }
+            y = y.saturating_add(height);
+        }
+        out.extend(rects);
+    }
+}

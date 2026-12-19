@@ -1,10 +1,5 @@
 # Pagination
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Page numbers with previous and next, for long results split into pages or for the steps of a wizard.
 
 ## Example
@@ -15,13 +10,18 @@ Page numbers with previous and next, for long results split into pages or for th
 ‹ Prev  1  2 [3] 4  5 … 20  Next ›
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Pagination;
+# use i3tui::kernel::{Cx, Element};
+# fn pages(cx: &mut Cx, _: &()) -> Element {
 let page = cx.use_state(|| 3usize);
 
 Pagination::new(20)
     .current(page.get())
     .window(2)
     .on_change(move |n| page.set(n))
+#     .into()
+# }
 ```
 
 ## Variants
@@ -63,7 +63,7 @@ Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
-It shows as many pages as fit. Below `Sm` it becomes `‹ 12 / 40 ›`. At `Sm` it shows one page either side and arrows with no words. From `Md` it has its words, and `.window(n)` pages either side. At `Lg` there's room for two more pages each side. The bar is a shaded row, centred under what it pages.
+It shows as many pages as fit. Below `Sm` it becomes `‹ 12 / 40 ›`. At `Sm` it shows one page either side and arrows with no words. From `Md` it has its words, and `.window(n)` pages either side. At `Lg` there's room for two more pages each side. It's centred under what it pages.
 
 The same 40 pages at each width, on page 12.
 
@@ -182,7 +182,11 @@ The steps of a wizard in a Modal. The current step is the filled number, and Bac
 | `l`, `Right` | the next page |
 | `g g`, `Home` | the first page |
 | `Shift+g`, `End` | the last page |
-| `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
+:::
 
 ## Events
 

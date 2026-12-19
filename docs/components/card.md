@@ -1,10 +1,5 @@
 # Card
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A bordered box with an optional header, body and footer. The container you'll use most.
 
 ## Example
@@ -19,15 +14,27 @@ A bordered box with an optional header, body and footer. The container you'll us
 └──────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Card;
+# use i3tui::kernel::Text;
+# use i3tui::theme::Variant;
+# let (pct, l1, l5, l15) = (42, 1.2, 0.98, 0.8);
+# let _ =
 Card::new()
     .title("CPU")
     .subtitle("4 cores")
     .variant(Variant::Primary)
-    .child(Sparks::new(history.get()))
+    .child(Text::new("▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇▆▅▃▂▁▁▂▃▅▇▁"))
     .child(Text::new(format!("{pct} %   load {l1:.2} {l5:.2} {l15:.2}")))
-    .footer(Text::new("updated 2 s ago").muted())
+    .footer(Text::new("updated 2 s ago"))
+# ;
 ```
+
+:::{admonition} Not built yet
+:class: planned
+The picture's sparkline is a [Sparks](sparks.md), and the footer's muted text is `Text::muted()`. Neither is built yet, so the example draws plain text.
+:::
+
 
 ## Variants
 
@@ -66,7 +73,7 @@ The footer is a shaded band across the bottom of the card, not a line.
 
 ### Focus
 
-A card that takes focus keeps its thin lines and shows focus by colour: its lines turn green and its name is a chip, so you can see where `Tab` is. `focus_lines` in the config can make them heavy or double.
+A card that takes focus keeps its thin lines and shows focus by colour: its lines turn green and its name is a chip, so you can see where `Tab` is.
 
 ![card focus](../img/components/card-focus.svg)
 
@@ -80,6 +87,11 @@ A card that takes focus keeps its thin lines and shows focus by colour: its line
 │ Focused, green lines           │
 └────────────────────────────────┘
 ```
+
+:::{admonition} Not built yet
+:class: planned
+`focus_lines` in the config, making a focused card's lines heavy or double, doesn't reach a Card yet.
+:::
 
 ## Options
 
@@ -225,7 +237,11 @@ At `Xs` and tall, cards stack and each keeps its own title. Padding drops to zer
 |---|---|
 | `Enter` | press it, when focusable |
 | `Tab` | into its first focusable child |
-| `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
+:::
 
 ## Events
 

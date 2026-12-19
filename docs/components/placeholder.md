@@ -1,10 +1,5 @@
 # Placeholder
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Grey bars that hold a component's shape while its data loads, so the screen never jumps or freezes.
 
 ## Example
@@ -18,6 +13,20 @@ Grey bars that hold a component's shape while its data loads, so the screen neve
 │ ░░░░    ░░░░░░░░░░░░░░░░░    ░░░░    │
 └──────────────────────────────────────┘
 ```
+
+```rust
+# use i3tui::components::Placeholder;
+# let _ =
+Placeholder::lines(3).widths(&[6, 12, 6])
+# ;
+```
+
+Show it while the data loads, and the real thing in its place once it's there:
+
+:::{admonition} Not built yet
+:class: planned
+`use_feed` and `Table` aren't built yet, so this example is planned.
+:::
 
 ```rust,compile_fail
 let procs = use_feed(cx, processes());

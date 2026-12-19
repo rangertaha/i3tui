@@ -1,10 +1,5 @@
 # Buttons
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 `Button` does something when pressed. `ButtonGroup` puts related buttons in one row.
 
 ## Example
@@ -17,15 +12,30 @@ This page shows the API as designed. The code doesn't have it yet.
  Day   Week   Month
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Button, ButtonGroup};
+# use i3tui::kernel::{Cx, Element};
+# use i3tui::layout::{Col, Row};
+# use i3tui::theme::Variant;
+# fn save() {}
+# fn cancel() {}
+# fn ask() {}
+# fn toolbar(cx: &mut Cx, _: &()) -> Element {
+# let range = cx.use_state(|| 1usize);
+# let _ =
 Row::new()
-    .child(Button::new("Save").variant(Variant::Primary).on_press(save))
-    .child(Button::new("Cancel").on_press(cancel))
-    .child(Button::new("Delete").variant(Variant::Danger).outline(true).on_press(ask))
+    .child(Col::auto().child(Button::new("Save").variant(Variant::Primary).on_press(save)))
+    .child(Col::auto().child(Button::new("Cancel").on_press(cancel)))
+    .child(Col::auto().child(
+        Button::new("Delete").variant(Variant::Danger).outline(true).on_press(ask),
+    ))
+# ;
 
 ButtonGroup::new(["Day", "Week", "Month"])
     .selected(range.get())
     .on_change(move |i| range.set(i))
+#     .into()
+# }
 ```
 
 ## Variants
@@ -96,6 +106,11 @@ Plus the [common options](../kernel/composition.md#common-options).
 
 A row of buttons wraps to the next line when it doesn't fit. Buttons in a row sit one column apart below `Md` and two columns apart from `Md` up. Below `Sm` a ButtonGroup becomes a Select.
 
+:::{admonition} Not built yet
+:class: planned
+Spacing a row of buttons by breakpoint, and a ButtonGroup turning into a Select below `Sm`, aren't built yet. A group's buttons wrap to the next line when they don't fit, and the grid's `Row` wraps buttons in `Col::auto()`, one cell apart.
+:::
+
 `Xs`, 36 columns: the row wraps, four buttons on the first line and the last on the next. The group is a closed Select showing the chosen button.
 
 ![buttons xs](../img/components/buttons-xs.svg)
@@ -135,6 +150,7 @@ A row of buttons wraps to the next line when it doesn't fit. Buttons in a row si
 │  Save    Cancel    Delete    Export    Archive            Day   Week   Month                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
 
 `Lg`, 140 columns: the same row with room to spare. Outline buttons, the label in its colour with no block, keep their place in the row.
 
@@ -210,7 +226,11 @@ A Form at `Xs`. The buttons sit side by side under the fields, and wrap if the f
 |---|---|
 | `Enter`, `Space` | press it |
 | `h`, `l` in a group | the button before, after |
-| `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
+:::
 
 ## Events
 
@@ -221,7 +241,13 @@ A Form at `Xs`. The buttons sit side by side under the fields, and wrap if the f
 
 ## Accessibility
 
-The focused button is reversed. A disabled button is drawn muted and says `(off)` with `NO_COLOR`. Variants keep their glyph when the label is short enough to fit it.
+The focused button is reversed. A disabled button is drawn muted and says `(off)` with `NO_COLOR`.
+
+:::{admonition} Not built yet
+:class: planned
+Variants keeping a glyph when the label is short enough to fit it isn't built yet.
+:::
+
 
 ## Made from
 

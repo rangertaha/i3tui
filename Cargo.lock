@@ -977,6 +977,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "i3tui-app",
+ "i3tui-components",
  "i3tui-core",
  "i3tui-data",
  "i3tui-kernel",
@@ -1006,6 +1007,17 @@ dependencies = [
  "serde_json",
  "signal-hook 0.4.6",
  "tempfile",
+]
+
+[[package]]
+name = "i3tui-components"
+version = "0.1.0"
+dependencies = [
+ "i3tui-kernel",
+ "i3tui-layout",
+ "i3tui-theme",
+ "ratatui-core",
+ "unicode-segmentation",
 ]
 
 [[package]]

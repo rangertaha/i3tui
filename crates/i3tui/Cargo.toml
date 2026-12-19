@@ -20,10 +20,12 @@ i3tui-app.workspace = true
 i3tui-widgets = { workspace = true, optional = true }
 i3tui-tiles = { workspace = true, optional = true }
 i3tui-data = { workspace = true, optional = true }
+i3tui-components = { workspace = true, optional = true }
 
 [features]
-default = ["layout", "tiling", "widgets", "data", "instrument", "markdown"]
+default = ["layout", "components", "tiling", "widgets", "data", "instrument", "markdown"]
 layout = ["dep:i3tui-layout"]
+components = ["layout", "dep:i3tui-components"]
 tiling = ["widgets", "dep:i3tui-tiles"]
 widgets = ["dep:i3tui-widgets"]
 data = ["dep:i3tui-data"]
