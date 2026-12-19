@@ -1,0 +1,386 @@
+//! The runtime against real programs. Tiny `sh -c` lines stand in for
+//! services and scripts here, and only here: the runtime itself never
+//! hands a line to a shell.
+#![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used, reason = "tests")]
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use i3tui_runtime::{
+    Kind, Plugin, PluginCx, Program, Restart, Runtime, Spec, State, Step, Stream, backoff,
+};
+
+fn sh(line: &str) -> Program {
+    Program::new("sh").args(["-c", line])
+}
+
+/// Waits up to five seconds for `f`, and says whether it came true.
+fn until(mut f: impl FnMut() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < end {
+        if f() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    f()
+}
+
+fn texts(rt: &Runtime, name: &str) -> Vec<String> {
+    rt.unit(name)
+        .logs()
+        .into_iter()
+        .filter(|line| line.stream != Stream::System)
+        .map(|line| line.text)
+        .collect()
+}
+
+#[test]
+fn the_state_machine_moves_only_where_it_may() {
+    use State::{Failed, Running, Starting, Stopped, Stopping};
+    assert_eq!(Stopped.next(Step::Start), Some(Starting));
+    assert_eq!(Failed.next(Step::Start), Some(Starting));
+    assert_eq!(Starting.next(Step::Up), Some(Running));
+    assert_eq!(Starting.next(Step::NoStart), Some(Failed));
+    assert_eq!(Running.next(Step::Stop), Some(Stopping));
+    assert_eq!(Stopping.next(Step::Ended { ok: false }), Some(Stopped));
+    assert_eq!(Running.next(Step::Ended { ok: false }), Some(Failed));
+    assert_eq!(Running.next(Step::Ended { ok: true }), Some(Stopped));
+    // What doesn't apply leaves it where it is.
+    assert_eq!(Running.next(Step::Start), None);
+    assert_eq!(Stopped.next(Step::Stop), None);
+    assert_eq!(Stopped.next(Step::Up), None);
+    assert_eq!(Stopping.next(Step::Start), None);
+}
+
+#[test]
+fn backoff_doubles_from_a_quarter_second_to_half_a_minute() {
+    assert_eq!(backoff(0), Duration::from_millis(250));
+    assert_eq!(backoff(1), Duration::from_millis(500));
+    assert_eq!(backoff(3), Duration::from_secs(2));
+    assert_eq!(backoff(7), Duration::from_secs(30));
+    assert_eq!(backoff(u32::MAX), Duration::from_secs(30));
+}
+
+#[test]
+fn a_failing_service_restarts_with_backoff_until_stopped() {
+    let rt = Runtime::new();
+    rt.add("flaky", Spec::service(sh("echo up; exit 1")));
+    rt.unit("flaky").start();
+    assert!(until(|| rt.unit("flaky").info().unwrap().restarts >= 2));
+    let info = rt.unit("flaky").info().unwrap();
+    assert_eq!(info.exit_code, Some(1));
+    assert!(
+        info.history
+            .iter()
+            .any(|e| e.what == "restarted after exit 1")
+    );
+    // Between starts it waits longer each time: three starts take at
+    // least the first two waits.
+    rt.unit("flaky").stop();
+    assert!(until(|| rt.unit("flaky").state() == State::Stopped));
+    let restarts = rt.unit("flaky").info().unwrap().restarts;
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(rt.unit("flaky").info().unwrap().restarts, restarts);
+}
+
+#[test]
+fn a_service_that_never_restarts_stays_failed() {
+    let rt = Runtime::new();
+    rt.add("once", Spec::service(sh("exit 2")).restart(Restart::Never));
+    rt.unit("once").start();
+    assert!(until(|| rt.unit("once").state() == State::Failed));
+    std::thread::sleep(Duration::from_millis(400));
+    let info = rt.unit("once").info().unwrap();
+    assert_eq!((info.restarts, info.retrying), (0, false));
+}
+
+#[test]
+fn a_script_gives_its_exit_code_output_and_progress() {
+    let rt = Runtime::new();
+    rt.add(
+        "build",
+        Spec::script(sh(
+            "echo '{\"progress\": 0.4, \"message\": \"compiling\"}'; echo built; exit 3",
+        )),
+    );
+    let id = rt.unit("build").run(&[]).unwrap();
+    assert!(until(|| rt
+        .unit("build")
+        .run_info(id)
+        .is_some_and(|r| r.done)));
+    let run = rt.unit("build").run_info(id).unwrap();
+    assert_eq!(run.code, Some(3));
+    assert!(!run.ok());
+    assert_eq!(run.progress, Some(0.4));
+    assert_eq!(run.message.as_deref(), Some("compiling"));
+    assert!(texts(&rt, "build").contains(&"built".to_owned()));
+    assert!(until(|| rt.unit("build").state() == State::Failed));
+
+    rt.add("ok", Spec::script(sh("echo '{\"progress\": 0.5}'")));
+    let id = rt.unit("ok").run(&[]).unwrap();
+    assert!(until(|| rt.unit("ok").run_info(id).is_some_and(|r| r.done)));
+    let run = rt.unit("ok").run_info(id).unwrap();
+    assert!(run.ok());
+    assert_eq!(run.progress, Some(1.0));
+    assert!(until(|| rt.unit("ok").state() == State::Stopped));
+}
+
+#[test]
+fn an_argument_reaches_the_program_as_written() {
+    let rt = Runtime::new();
+    rt.add("say", Spec::script(Program::new("printf").args(["%s\\n"])));
+    let hostile = [
+        "a; echo pwned",
+        "$(id)",
+        "`id`",
+        "x | cat",
+        "'quoted' \"too\"",
+    ];
+    let id = rt.unit("say").run(&hostile).unwrap();
+    assert!(until(|| rt
+        .unit("say")
+        .run_info(id)
+        .is_some_and(|r| r.done)));
+    assert_eq!(texts(&rt, "say"), hostile.map(str::to_owned));
+}
+
+#[test]
+fn a_command_with_spaces_is_one_program_not_a_shell_line() {
+    let rt = Runtime::new();
+    rt.add("bad", Spec::script(Program::new("echo hi; true")));
+    let id = rt.unit("bad").run(&[]).unwrap();
+    assert!(until(|| rt
+        .unit("bad")
+        .run_info(id)
+        .is_some_and(|r| r.done)));
+    let run = rt.unit("bad").run_info(id).unwrap();
+    assert!(run.exit.unwrap().starts_with("didn't start"));
+    assert_eq!(texts(&rt, "bad"), Vec::<String>::new());
+}
+
+#[test]
+fn the_log_keeps_its_last_lines_only() {
+    let rt = Runtime::new();
+    rt.add(
+        "chatty",
+        Spec::script(sh(
+            "i=0; while [ $i -lt 500 ]; do echo line $i; i=$((i+1)); done",
+        ))
+        .log_lines(50),
+    );
+    let id = rt.unit("chatty").run(&[]).unwrap();
+    assert!(until(|| rt
+        .unit("chatty")
+        .run_info(id)
+        .is_some_and(|r| r.done)));
+    assert!(until(|| texts(&rt, "chatty")
+        .last()
+        .is_some_and(|l| l == "line 499")));
+    assert_eq!(rt.unit("chatty").log_len(), 50);
+    assert!(rt.unit("chatty").dropped() >= 450);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn every_unit_stops_when_the_app_quits_even_one_that_ignores_term() {
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = |name: &str| dir.path().join(name);
+    let rt = Runtime::new();
+    let stubborn = format!(
+        "trap '' TERM; echo $$ > {}; while true; do sleep 1; done",
+        pid_file("stubborn").display()
+    );
+    rt.add("stubborn", Spec::service(sh(&stubborn)));
+    let plain = format!("echo $$ > {}; exec sleep 30", pid_file("plain").display());
+    rt.add("plain", Spec::service(sh(&plain)));
+    let job = format!("echo $$ > {}; exec sleep 30", pid_file("job").display());
+    rt.add("job", Spec::script(sh(&job)));
+    rt.unit("stubborn").start();
+    rt.unit("plain").start();
+    let _ = rt.unit("job").run(&[]);
+    let pids: Vec<String> = ["stubborn", "plain", "job"]
+        .iter()
+        .map(|name| {
+            assert!(until(
+                || std::fs::read_to_string(pid_file(name)).is_ok_and(|t| !t.trim().is_empty())
+            ));
+            std::fs::read_to_string(pid_file(name))
+                .unwrap()
+                .trim()
+                .to_owned()
+        })
+        .collect();
+    let began = Instant::now();
+    rt.stop_all();
+    assert!(began.elapsed() < Duration::from_secs(4));
+    assert!(!rt.any_running());
+    for pid in &pids {
+        assert!(
+            until(|| !std::path::Path::new(&format!("/proc/{pid}")).exists()),
+            "process {pid} still runs"
+        );
+    }
+    for info in rt.units() {
+        assert_eq!(info.state, State::Stopped, "{}", info.name);
+    }
+    // Nothing starts once the app quits.
+    rt.unit("plain").start();
+    assert_eq!(rt.unit("plain").state(), State::Stopped);
+}
+
+#[test]
+fn a_reload_restarts_only_the_units_whose_config_changed() {
+    let rt = Runtime::new();
+    let specs = |b_arg: &str| {
+        BTreeMap::from([
+            (
+                "a".to_owned(),
+                Spec::service(sh("exec sleep 30")).start(true),
+            ),
+            (
+                "b".to_owned(),
+                Spec::service(sh("exec sleep 30").args([b_arg])).start(true),
+            ),
+            ("c".to_owned(), Spec::service(sh("exec sleep 30"))),
+        ])
+    };
+    let started = rt.apply(&specs("one"));
+    assert_eq!(started, ["a", "b"]);
+    assert!(until(
+        || rt.unit("a").state() == State::Running && rt.unit("b").state() == State::Running
+    ));
+    let starts = |name: &str| {
+        rt.unit(name)
+            .info()
+            .unwrap()
+            .history
+            .iter()
+            .filter(|e| e.what.starts_with("started"))
+            .count()
+    };
+    assert_eq!(rt.apply(&specs("one")), Vec::<String>::new());
+    assert_eq!(rt.apply(&specs("two")), ["b"]);
+    assert!(until(
+        || starts("b") == 2 && rt.unit("b").state() == State::Running
+    ));
+    assert_eq!(starts("a"), 1);
+    assert_eq!(rt.unit("c").state(), State::Stopped);
+    // A unit taken out of the config stops and goes.
+    let mut fewer = specs("two");
+    fewer.remove("a");
+    let _ = rt.apply(&fewer);
+    assert!(rt.unit("a").info().is_none());
+    rt.stop_all();
+}
+
+#[derive(Default)]
+struct Counts {
+    loads: u32,
+    unloads: u32,
+}
+
+struct Counter(Arc<Mutex<Counts>>);
+
+impl Plugin for Counter {
+    fn load(&mut self, cx: &PluginCx) -> Result<(), String> {
+        self.0.lock().unwrap().loads += 1;
+        cx.log("hello");
+        Ok(())
+    }
+
+    fn unload(&mut self) {
+        self.0.lock().unwrap().unloads += 1;
+    }
+}
+
+struct Broken;
+
+impl Plugin for Broken {
+    fn load(&mut self, _: &PluginCx) -> Result<(), String> {
+        panic!("boom")
+    }
+}
+
+#[test]
+fn a_plugin_loads_unloads_and_reloads() {
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let rt = Runtime::new();
+    rt.plugin("counter", Counter(Arc::clone(&counts)));
+    assert_eq!(
+        rt.unit("counter").info().unwrap().kind,
+        Kind::Plugin {
+            lang: i3tui_runtime::Lang::Rust
+        }
+    );
+    rt.launch();
+    assert_eq!(rt.unit("counter").state(), State::Running);
+    rt.unit("counter").reload();
+    assert_eq!(rt.unit("counter").state(), State::Running);
+    rt.unit("counter").stop();
+    assert_eq!(rt.unit("counter").state(), State::Stopped);
+    let counts = counts.lock().unwrap();
+    assert_eq!((counts.loads, counts.unloads), (2, 2));
+    assert_eq!(texts(&rt, "counter"), ["hello", "hello"]);
+
+    rt.plugin("broken", Broken);
+    rt.unit("broken").start();
+    assert_eq!(rt.unit("broken").state(), State::Failed);
+}
+
+#[test]
+fn only_work_in_flight_is_active() {
+    let rt = Runtime::new();
+    rt.add("idle", Spec::service(sh("exec sleep 30")));
+    rt.add(
+        "strict",
+        Spec::service(sh("exec sleep 30")).idle_safe(false),
+    );
+    rt.add(
+        "busy",
+        Spec::service(sh(
+            "echo '{\"busy\": true, \"progress\": 0.25}'; exec sleep 30",
+        )),
+    );
+    for name in ["idle", "strict", "busy"] {
+        rt.unit(name).start();
+    }
+    assert!(until(|| rt.active().len() == 2));
+    let names: Vec<String> = rt.active().into_iter().map(|a| a.name).collect();
+    assert_eq!(names, ["busy", "strict"]);
+    assert_eq!(rt.active()[0].progress, Some(0.25));
+    {
+        let work = rt.begin("report.pdf", "transfer");
+        work.progress(0.5);
+        let last = rt.active().pop().unwrap();
+        assert_eq!(
+            (last.name.as_str(), last.kind.as_str()),
+            ("report.pdf", "transfer")
+        );
+        assert_eq!(last.progress, Some(0.5));
+    }
+    assert_eq!(rt.active().len(), 2);
+    rt.stop_all();
+}
+
+#[test]
+fn quitting_asks_only_with_work_in_flight_and_a_dialog_to_ask() {
+    let rt = Runtime::new();
+    rt.add_asker();
+    assert!(!rt.ask_quit(), "nothing active quits at once");
+    let work = rt.begin("upload", "transfer");
+    assert!(rt.ask_quit());
+    assert!(rt.asking());
+    assert!(!rt.ask_quit(), "a second quit while asking quits");
+    rt.stay();
+    assert!(!rt.asking() && !rt.quit_confirmed());
+    assert!(rt.ask_quit());
+    rt.quit_anyway();
+    assert!(rt.quit_confirmed());
+    drop(work);
+    let lone = Runtime::new();
+    let _work = lone.begin("upload", "transfer");
+    assert!(!lone.ask_quit(), "with no dialog to ask it quits");
+}

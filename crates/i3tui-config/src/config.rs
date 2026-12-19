@@ -195,6 +195,21 @@ impl Config {
         self.keep(id, issues);
     }
 
+    /// Keeps what something reading a top table found, like the runtime
+    /// reading `[services]`, in place of what `owner` found before. Each
+    /// problem is a full dotted key, like `services.market.args`, and why.
+    pub(crate) fn note_keys(&mut self, owner: &str, problems: &[Problem]) {
+        let issues: Vec<Issue> = problems
+            .iter()
+            .map(|(key, why)| {
+                let path: Vec<&str> = key.split('.').filter(|part| !part.is_empty()).collect();
+                let line = line_of(&self.text, &path);
+                Issue::new(self.file.as_deref(), key.clone(), why.clone()).at(line)
+            })
+            .collect();
+        self.keep(&format!("\u{1}{owner}"), issues);
+    }
+
     /// Takes what reading `id`'s section found away.
     pub(crate) fn unnote(&mut self, id: &str) {
         self.keep(id, Vec::new());

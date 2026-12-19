@@ -24,6 +24,7 @@ i3tui-components = { path = "crates/i3tui-components", version = "0.1.0" }
 i3tui-text = { path = "crates/i3tui-text", version = "0.1.0" }
 i3tui-config = { path = "crates/i3tui-config", version = "0.1.0" }
 i3tui-rows = { path = "crates/i3tui-rows", version = "0.1.0" }
+i3tui-runtime = { path = "crates/i3tui-runtime", version = "0.1.0" }
 i3tui-content = { path = "crates/i3tui-content", version = "0.1.0", default-features = false }
 # Off by default so a crate that only matches contexts skips the kernel.
 i3tui-fdc3 = { path = "crates/i3tui-fdc3", version = "0.1.0", default-features = false }
@@ -72,6 +73,8 @@ insta = "1.48"
 proptest = "1.11"
 tempfile = "3"
 portable-pty = "0.9"
+# A signal sent to a unit's process group, without unsafe code.
+rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
 vt100 = "0.18"
 
 [workspace.lints.rust]

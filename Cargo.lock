@@ -1160,6 +1160,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui-runtime"
+version = "0.1.0"
+dependencies = [
+ "i3tui-config",
+ "i3tui-kernel",
+ "i3tui-text",
+ "rustix 1.1.6",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "i3tui-text"
 version = "0.1.0"
 dependencies = [

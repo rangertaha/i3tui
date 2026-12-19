@@ -1,0 +1,44 @@
+//! The runtime of an i3tui app: the services, scripts and plug-ins it
+//! uses, each a unit you start, stop, restart and watch.
+//!
+//! - A **service** keeps running, and starts again with backoff when it
+//!   fails.
+//! - A **script** runs to its end, with an exit code, output, and
+//!   progress when it prints `{"progress": 0.4}` lines.
+//! - A **plug-in** is a Rust [`Plugin`] built into the app, loaded,
+//!   unloaded and reloaded.
+//!
+//! Each unit has a [`State`], a log of its last lines, its health, and
+//! the components that use it. A program starts as a path and its
+//! arguments, never a line for a shell, and every unit stops when the app
+//! quits, a panic included.
+//!
+//! [`RuntimeProvider`] fills a [`Runtime`] from the config's
+//! `[services]`, `[scripts]` and `[plugins]`, and `cx.use_runtime()`
+//! reaches it. `App::builder()` puts one at the root.
+//!
+//! The docs are at <https://rangertaha.github.io/i3tui/customize/runtime.html>.
+//!
+//! ```
+//! use i3tui_runtime::{Program, Runtime, Spec, State};
+//!
+//! let rt = Runtime::new();
+//! rt.add("clock", Spec::service(Program::new("date")));
+//! assert_eq!(rt.unit("clock").state(), State::Stopped);
+//! ```
+
+mod config;
+mod hook;
+mod plugin;
+mod process;
+mod runtime;
+mod unit;
+
+pub use config::{Problem, read as read_config};
+pub use hook::{RuntimeProvider, UseRuntime};
+pub use plugin::{Plugin, PluginCx};
+pub use process::{LONGEST_LINE, Program};
+pub use runtime::{Active, GRACE, RunId, RunInfo, Runtime, UnitRef, Work};
+pub use unit::{
+    Event, Kind, Lang, Link, LogLine, Restart, STEADY, Spec, State, Step, Stream, UnitInfo, backoff,
+};

@@ -1,0 +1,35 @@
+[package]
+name = "i3tui-runtime"
+description = "The runtime for i3tui apps, a framework for responsive terminal interfaces: the services, scripts and plug-ins an app uses, started as a path and its arguments, watched, restarted, logged, and stopped when the app quits"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "services", "process", "plugins", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+# The hook, the provider and the stream a change wakes a container by.
+i3tui-kernel.workspace = true
+# `[services]`, `[scripts]` and `[plugins]`, and their issues.
+i3tui-config.workspace = true
+# The one bounded line reader, for what a program writes.
+i3tui-text.workspace = true
+toml.workspace = true
+# A script's progress lines are JSON.
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# A stop sent to a unit's whole process group, TERM then KILL.
+rustix = { workspace = true }
+
+[dev-dependencies]
+i3tui-kernel = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

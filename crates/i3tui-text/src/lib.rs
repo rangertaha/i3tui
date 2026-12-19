@@ -24,7 +24,8 @@
 //!
 //! [`file`] reads a text file someone else may have put there: bounded,
 //! and never waiting on a pipe. [`save`] writes one you keep, whole or
-//! not at all.
+//! not at all. [`line`] reads lines from a source you don't trust, never
+//! more than a cap held.
 //!
 //! ```
 //! use i3tui_text::{Editor, KeyName, Press};
@@ -44,6 +45,7 @@
 
 mod editor;
 pub mod file;
+pub mod line;
 pub mod save;
 mod textarea;
 

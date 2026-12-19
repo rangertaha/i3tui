@@ -29,6 +29,11 @@ pub trait ConfigSetter {
 
     /// Drops what's saved for `id`, so it reads as the file writes it.
     fn forget(&self, id: &str);
+
+    /// Keeps the issues `owner` found reading a top table, like the
+    /// runtime reading `[services]`, in place of the ones it found before.
+    /// Each is a full dotted key, like `services.market.args`, and why.
+    fn note(&self, owner: &str, problems: Vec<(String, String)>);
 }
 
 impl ConfigSetter for Setter<Config> {
@@ -45,6 +50,11 @@ impl ConfigSetter for Setter<Config> {
 
     fn forget(&self, id: &str) {
         self.update(|config| config.forget(id));
+    }
+
+    fn note(&self, owner: &str, problems: Vec<(String, String)>) {
+        let owner = owner.to_owned();
+        self.update(move |config| config.note_keys(&owner, &problems));
     }
 }
 

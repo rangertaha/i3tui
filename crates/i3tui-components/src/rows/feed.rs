@@ -417,49 +417,13 @@ impl Out {
     }
 }
 
-/// What [`read_line`] read.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum LineRead {
-    /// The reader is done.
-    End,
-    /// A line, its newline included when it had one.
-    Line,
-    /// A line past [`LONGEST_LINE`], read past and dropped.
-    TooLong,
-}
+pub(crate) use i3tui_text::line::LineRead;
 
 /// The next line of `reader` into `line`, never more than
 /// [`LONGEST_LINE`] bytes held, so a source that never sends a newline
 /// can't fill the memory. Every line reader goes through this.
 pub(crate) fn read_line(reader: &mut dyn BufRead, line: &mut Vec<u8>) -> io::Result<LineRead> {
-    line.clear();
-    if Read::take(&mut *reader, LONGEST_LINE as u64 + 1).read_until(b'\n', line)? == 0 {
-        return Ok(LineRead::End);
-    }
-    // A line just at the cap ends in its newline and reads. Past it, the
-    // rest of the line is still to come.
-    if line.len() > LONGEST_LINE && line.last() != Some(&b'\n') {
-        line.clear();
-        skip_line(reader)?;
-        return Ok(LineRead::TooLong);
-    }
-    Ok(LineRead::Line)
-}
-
-/// Reads past the rest of a line, holding none of it.
-fn skip_line(reader: &mut dyn BufRead) -> io::Result<()> {
-    loop {
-        let buf = reader.fill_buf()?;
-        if buf.is_empty() {
-            return Ok(());
-        }
-        if let Some(at) = buf.iter().position(|b| *b == b'\n') {
-            reader.consume(at + 1);
-            return Ok(());
-        }
-        let n = buf.len();
-        reader.consume(n);
-    }
+    i3tui_text::line::read_line(reader, line, LONGEST_LINE)
 }
 
 /// A change to apply: one as it came, or a run of upserts merged, with

@@ -1,0 +1,162 @@
+//! The one place a unit's program starts: a path and its arguments,
+//! never a line for a shell, its output read a line at a time.
+
+use std::io::{self, BufReader};
+use std::path::PathBuf;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Arc;
+
+use crate::unit::Stream;
+
+/// The most bytes one line of output holds. A longer line is dropped and
+/// the log says so.
+pub const LONGEST_LINE: usize = 16 << 10;
+
+/// A program to start: a path or a name on `$PATH`, and the arguments it
+/// gets as they are. Nothing reads them as a shell would, so `;`, `|`,
+/// `$(…)` and quotes reach the program as written.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Program {
+    /// The program: a path, or a name looked up on `$PATH`.
+    pub command: String,
+    /// Its arguments, each one passed as it is.
+    pub args: Vec<String>,
+    /// The folder it starts in, the app's own when `None`.
+    pub cwd: Option<PathBuf>,
+    /// Set on top of the app's environment.
+    pub env: Vec<(String, String)>,
+}
+
+impl Program {
+    /// `command` with no arguments.
+    #[must_use]
+    pub fn new(command: impl Into<String>) -> Self {
+        Self {
+            command: command.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Adds arguments.
+    #[must_use]
+    pub fn args<I, S>(mut self, args: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.args.extend(args.into_iter().map(Into::into));
+        self
+    }
+}
+
+/// What a line of output is handed to, with the stream it came on.
+pub(crate) type Sink = Arc<dyn Fn(Stream, String) + Send + Sync>;
+
+/// A program that started: its process, which the caller waits on and
+/// stops.
+pub(crate) struct Started {
+    child: Child,
+}
+
+impl Started {
+    /// Its process id.
+    pub(crate) fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Its exit, when it has ended. Doesn't wait.
+    pub(crate) fn ended(&mut self) -> Option<ExitStatus> {
+        self.child.try_wait().ok().flatten()
+    }
+}
+
+/// Starts `program` with standard input closed and its output read on
+/// threads of their own, each line handed to `sink`. On unix it leads a
+/// process group of its own, so a stop reaches what it starts too.
+pub(crate) fn start(program: &Program, sink: &Sink) -> io::Result<Started> {
+    if program.command.trim().is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "no command"));
+    }
+    let mut command = Command::new(&program.command);
+    command
+        .args(&program.args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(cwd) = &program.cwd {
+        command.current_dir(cwd);
+    }
+    for (key, value) in &program.env {
+        command.env(key, value);
+    }
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command.spawn()?;
+    if let Some(out) = child.stdout.take() {
+        read_lines(out, Stream::Out, Arc::clone(sink));
+    }
+    if let Some(err) = child.stderr.take() {
+        read_lines(err, Stream::Err, Arc::clone(sink));
+    }
+    Ok(Started { child })
+}
+
+/// Reads `from` a line at a time on a thread, until it ends.
+fn read_lines(from: impl io::Read + Send + 'static, stream: Stream, sink: Sink) {
+    let _ = std::thread::Builder::new()
+        .name("i3tui-unit-output".to_owned())
+        .spawn(move || {
+            let mut reader = BufReader::new(from);
+            let mut line = Vec::new();
+            loop {
+                match i3tui_text::line::read_line(&mut reader, &mut line, LONGEST_LINE) {
+                    Ok(i3tui_text::line::LineRead::End) | Err(_) => return,
+                    Ok(i3tui_text::line::LineRead::TooLong) => sink(
+                        Stream::System,
+                        format!("a line longer than {LONGEST_LINE} bytes was dropped"),
+                    ),
+                    Ok(i3tui_text::line::LineRead::Line) => {
+                        while matches!(line.last(), Some(b'\n' | b'\r')) {
+                            line.pop();
+                        }
+                        sink(stream, String::from_utf8_lossy(&line).into_owned());
+                    }
+                }
+            }
+        });
+}
+
+/// Asks the process group `pid` leads to end: TERM, or KILL when `hard`.
+/// Where there are no groups, `hard` kills the process alone.
+pub(crate) fn signal(started: &mut Started, hard: bool) {
+    #[cfg(unix)]
+    {
+        use rustix::process::{Pid, Signal, kill_process_group};
+        let sig = if hard { Signal::KILL } else { Signal::TERM };
+        let pid = i32::try_from(started.pid()).ok().and_then(Pid::from_raw);
+        let sent = pid.is_some_and(|pid| kill_process_group(pid, sig).is_ok());
+        if !sent && hard {
+            let _ = started.child.kill();
+        }
+    }
+    #[cfg(not(unix))]
+    if hard {
+        let _ = started.child.kill();
+    }
+}
+
+/// How an exit reads in a log and a health line: `exit 0`, `exit 3`,
+/// `killed by signal 9`.
+pub(crate) fn describe(status: ExitStatus) -> (Option<i32>, String) {
+    if let Some(code) = status.code() {
+        return (Some(code), format!("exit {code}"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(sig) = status.signal() {
+            return (None, format!("killed by signal {sig}"));
+        }
+    }
+    (None, "ended".to_owned())
+}
