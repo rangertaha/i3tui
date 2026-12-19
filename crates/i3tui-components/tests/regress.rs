@@ -168,10 +168,23 @@ fn the_editor_never_saves_over_a_file_it_couldnt_read() {
     let path = dir.path().join("latin.txt");
     std::fs::write(&path, b"caf\xe9\n").unwrap_or_else(|e| panic!("{e}"));
     let mut t = app(Editor::builtin(&path), 60, 10);
-    assert!(frames_until(&mut t, "UTF-8") || frames_until(&mut t, "stream"), "{}", t.screen());
+    assert!(
+        frames_until(&mut t, "UTF-8") || frames_until(&mut t, "stream"),
+        "{}",
+        t.screen()
+    );
     t.press(KeyCode::Tab);
     t.type_text("ix");
     t.press_with(KeyCode::Char('s'), Mods::CTRL);
     let kept = std::fs::read(&path).unwrap_or_default();
     assert_eq!(kept, b"caf\xe9\n");
+}
+
+/// A line that isn't UTF-8 doesn't end a log read from a reader.
+#[test]
+fn a_log_reads_on_past_a_line_that_isnt_utf8() {
+    use i3tui_components::LogView;
+    let bytes = b"first\ncaf\xe9\nlast line\n".to_vec();
+    let mut t = app(LogView::reader(Cursor::new(bytes)), 60, 10);
+    assert!(frames_until(&mut t, "last line"), "{}", t.screen());
 }

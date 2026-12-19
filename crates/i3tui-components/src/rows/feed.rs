@@ -395,21 +395,10 @@ impl Out {
     fn lines(&self, reader: &mut dyn BufRead) {
         let mut line = Vec::new();
         loop {
-            line.clear();
-            let what = match Read::take(&mut *reader, LONGEST_LINE as u64 + 1)
-                .read_until(b'\n', &mut line)
-            {
-                Ok(0) => break,
-                // A line just at the cap ends in its newline and reads.
-                // Past it, the rest of the line is still to come.
-                Ok(_) if line.len() > LONGEST_LINE && line.last() != Some(&b'\n') => {
-                    match skip_line(reader) {
-                        Ok(()) => What::Skipped(format!("a line longer than {LONGEST_LINE} bytes")),
-                        Err(e) => {
-                            let _ = self.send(What::Skipped(format!("the feed stopped: {e}")));
-                            break;
-                        }
-                    }
+            let what = match read_line(reader, &mut line) {
+                Ok(LineRead::End) => break,
+                Ok(LineRead::TooLong) => {
+                    What::Skipped(format!("a line longer than {LONGEST_LINE} bytes"))
                 }
                 Ok(_) if line.trim_ascii().is_empty() => continue,
                 Ok(_) => match serde_json::from_slice(&line) {
@@ -426,6 +415,35 @@ impl Out {
             }
         }
     }
+}
+
+/// What [`read_line`] read.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LineRead {
+    /// The reader is done.
+    End,
+    /// A line, its newline included when it had one.
+    Line,
+    /// A line past [`LONGEST_LINE`], read past and dropped.
+    TooLong,
+}
+
+/// The next line of `reader` into `line`, never more than
+/// [`LONGEST_LINE`] bytes held, so a source that never sends a newline
+/// can't fill the memory. Every line reader goes through this.
+pub(crate) fn read_line(reader: &mut dyn BufRead, line: &mut Vec<u8>) -> io::Result<LineRead> {
+    line.clear();
+    if Read::take(&mut *reader, LONGEST_LINE as u64 + 1).read_until(b'\n', line)? == 0 {
+        return Ok(LineRead::End);
+    }
+    // A line just at the cap ends in its newline and reads. Past it, the
+    // rest of the line is still to come.
+    if line.len() > LONGEST_LINE && line.last() != Some(&b'\n') {
+        line.clear();
+        skip_line(reader)?;
+        return Ok(LineRead::TooLong);
+    }
+    Ok(LineRead::Line)
 }
 
 /// Reads past the rest of a line, holding none of it.
@@ -574,5 +592,27 @@ fn merge(row: &mut Map<String, Value>, later: &Map<String, Value>) -> bool {
             true
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufReader, Read};
+
+    use super::{LONGEST_LINE, LineRead, read_line};
+
+    #[test]
+    fn a_line_with_no_end_is_dropped_not_held() {
+        let endless = std::io::repeat(b'a').take(LONGEST_LINE as u64 + 10);
+        let mut reader = BufReader::new(endless.chain(&b"\nok\n"[..]));
+        let mut line = Vec::new();
+        assert_eq!(
+            read_line(&mut reader, &mut line).ok(),
+            Some(LineRead::TooLong)
+        );
+        assert!(line.capacity() <= LONGEST_LINE * 2 + 2);
+        assert_eq!(read_line(&mut reader, &mut line).ok(), Some(LineRead::Line));
+        assert_eq!(line, b"ok\n");
+        assert_eq!(read_line(&mut reader, &mut line).ok(), Some(LineRead::End));
     }
 }

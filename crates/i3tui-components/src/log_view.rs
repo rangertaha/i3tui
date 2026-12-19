@@ -330,12 +330,15 @@ impl Stream for Lines {
         }
         if let Some(reader) = this.reader.as_mut() {
             // This runs on the feed's own thread, so a read may block.
-            let mut line = String::new();
-            return match reader.read_line(&mut line) {
-                Ok(0) | Err(_) => Poll::Ready(None),
-                Ok(_) => {
-                    let line = line.trim_end_matches(['\n', '\r']).to_owned();
-                    Poll::Ready(Some(this.take(&line)))
+            let mut line = Vec::new();
+            return match crate::rows::read_line(reader.as_mut(), &mut line) {
+                Ok(crate::rows::LineRead::End) | Err(_) => Poll::Ready(None),
+                Ok(crate::rows::LineRead::TooLong) => {
+                    Poll::Ready(Some(this.take("[a line too long to keep was dropped]")))
+                }
+                Ok(crate::rows::LineRead::Line) => {
+                    let line = String::from_utf8_lossy(&line);
+                    Poll::Ready(Some(this.take(line.trim_end_matches(['\n', '\r']))))
                 }
             };
         }

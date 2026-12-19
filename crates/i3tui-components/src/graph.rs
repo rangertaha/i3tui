@@ -9,9 +9,7 @@
 //! made again only when the graph changes, and a frame draws only what's
 //! in the pane.
 
-use std::io::{BufRead, BufReader, Read};
-use std::pin::Pin;
-use std::task::{Context as TaskContext, Poll};
+use std::io::Read;
 
 use futures_core::Stream;
 use i3tui_fdc3::Channel;
@@ -218,13 +216,13 @@ impl Graph {
     /// `{"status": ..}`, `{"clear": true}`.
     #[must_use]
     pub fn json_lines(self, reader: impl Read + Send + 'static) -> Self {
-        self.feed(Feed::json_lines(Translated::new(reader)))
+        self.feed(Feed::json_lines_with(reader, table_change))
     }
 
     /// The graph's changes from any stream, as `json_lines` reads them.
     #[must_use]
     pub fn stream(self, stream: impl Stream<Item = Value> + Send + 'static) -> Self {
-        self.feed(Feed::stream(Mapped(Box::pin(stream))))
+        self.feed(Feed::stream_with(stream, table_change))
     }
 
     /// How big a node is drawn. By the width by default.
@@ -327,60 +325,6 @@ fn table_change(line: Value) -> Value {
         return json!({"clear": "rows"});
     }
     Value::Object(object)
-}
-
-/// A reader of graph lines that gives Table changes, a line at a time.
-/// A line that isn't JSON goes through as it is, so the feed skips and
-/// counts it.
-struct Translated<R> {
-    inner: BufReader<R>,
-    out: Vec<u8>,
-    at: usize,
-}
-
-impl<R: Read> Translated<R> {
-    fn new(reader: R) -> Self {
-        Self {
-            inner: BufReader::new(reader),
-            out: Vec::new(),
-            at: 0,
-        }
-    }
-}
-
-impl<R: Read> Read for Translated<R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.at >= self.out.len() {
-            let mut line = Vec::new();
-            if self.inner.read_until(b'\n', &mut line)? == 0 {
-                return Ok(0);
-            }
-            self.out = match serde_json::from_slice::<Value>(&line) {
-                Ok(v) => {
-                    let mut bytes = serde_json::to_vec(&table_change(v)).unwrap_or(line);
-                    bytes.push(b'\n');
-                    bytes
-                }
-                Err(_) => line,
-            };
-            self.at = 0;
-        }
-        let n = buf.len().min(self.out.len() - self.at);
-        buf[..n].copy_from_slice(&self.out[self.at..self.at + n]);
-        self.at += n;
-        Ok(n)
-    }
-}
-
-/// A stream of graph lines as Table changes.
-struct Mapped(Pin<Box<dyn Stream<Item = Value> + Send>>);
-
-impl Stream for Mapped {
-    type Item = Value;
-
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<Option<Value>> {
-        self.0.as_mut().poll_next(cx).map(|v| v.map(table_change))
-    }
 }
 
 mod imp {

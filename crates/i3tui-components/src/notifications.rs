@@ -10,7 +10,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read};
+use std::io::Read;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -382,7 +382,7 @@ impl Notifications {
     /// `{"notify": {"level": "warn", "source": "disk", "text": "..."}}`.
     #[must_use]
     pub fn json_lines(mut self, reader: impl Read + Send + 'static) -> Self {
-        self.props.feed = Feed::json_lines(Notify::new(reader));
+        self.props.feed = Feed::json_lines_with(reader, notify_change);
         self
     }
 
@@ -435,54 +435,23 @@ struct CentreProps {
     child: Slot,
 }
 
-/// A reader of `{"notify": ..}` lines that gives Table changes, each
-/// stamped with when it was read. Other lines go through as they are.
-struct Notify<R> {
-    inner: BufReader<R>,
-    out: Vec<u8>,
-    at: usize,
-}
-
-impl<R: Read> Notify<R> {
-    fn new(reader: R) -> Self {
-        Self {
-            inner: BufReader::new(reader),
-            out: Vec::new(),
-            at: 0,
+/// A `{"notify": ..}` line as a Table change, stamped with when it was
+/// read. Other lines go through as they are.
+fn notify_change(line: Value) -> Value {
+    match &line {
+        Value::Object(o) if o.contains_key("notify") => {
+            let n = &o["notify"];
+            let row = json!({
+                "level": Level::named(n["level"].as_str().unwrap_or("info")).name(),
+                "source": n["source"].as_str().unwrap_or("app"),
+                "text": n["text"].as_str().unwrap_or(""),
+                "at": n["at"].as_i64().unwrap_or_else(now_secs),
+                "read": false,
+                "context": n.get("context"),
+            });
+            json!({"upsert": [row]})
         }
-    }
-}
-
-impl<R: Read> Read for Notify<R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.at >= self.out.len() {
-            let mut line = Vec::new();
-            if self.inner.read_until(b'\n', &mut line)? == 0 {
-                return Ok(0);
-            }
-            self.out = match serde_json::from_slice::<Value>(&line) {
-                Ok(Value::Object(o)) if o.contains_key("notify") => {
-                    let n = &o["notify"];
-                    let row = json!({
-                        "level": Level::named(n["level"].as_str().unwrap_or("info")).name(),
-                        "source": n["source"].as_str().unwrap_or("app"),
-                        "text": n["text"].as_str().unwrap_or(""),
-                        "at": n["at"].as_i64().unwrap_or_else(now_secs),
-                        "read": false,
-                        "context": n.get("context"),
-                    });
-                    let mut bytes = serde_json::to_vec(&json!({"upsert": [row]})).unwrap_or(line);
-                    bytes.push(b'\n');
-                    bytes
-                }
-                _ => line,
-            };
-            self.at = 0;
-        }
-        let n = buf.len().min(self.out.len() - self.at);
-        buf[..n].copy_from_slice(&self.out[self.at..self.at + n]);
-        self.at += n;
-        Ok(n)
+        _ => line,
     }
 }
 
