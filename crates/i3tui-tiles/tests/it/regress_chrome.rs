@@ -437,3 +437,33 @@ fn the_colours_tab_shows_a_theme_set_while_it_is_open() {
     let stale = stale_cells(&buf, &colours(&i3tui_tiles::Theme::default()));
     assert!(stale.is_empty(), "{}", stale.join("\n"));
 }
+
+/// Round 4: a pane's row put in the `:` line by Tab, then the pane closed
+/// behind the menu. Enter ran the top row for what was typed, another
+/// pane's, as round 3 had fixed only for a row moved onto.
+#[test]
+fn hunt_a_tab_completed_pane_closed_behind_the_menu_runs_nothing() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return $mod+Return");
+    let panes = m.tree().panes();
+    let last = panes[panes.len() - 1];
+    let name = m.pane_name(last);
+    let typed: String = name.chars().take(name.chars().count() - 1).collect();
+    press(&mut m, "colon");
+    type_in(&mut m, &typed);
+    // Tab until the line holds the last pane's name.
+    for _ in 0..8 {
+        press(&mut m, "Tab");
+        if screen(&mut m, 100, 30).contains(&format!(":{name}")) {
+            break;
+        }
+    }
+    assert!(
+        screen(&mut m, 100, 30).contains(&format!(":{name}")),
+        "{name}"
+    );
+    m.close_pane(last);
+    let before = now(m.tree());
+    press(&mut m, "Return");
+    assert_eq!(now(m.tree()), before, "nothing opened or focused");
+}

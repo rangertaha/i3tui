@@ -308,6 +308,13 @@ impl CmdLine {
         if self.text.lost(&rows) {
             return Enter::Close;
         }
+        // The same for a row Tab put in the line: the line runs if it
+        // reads as a command, and no other row runs for it.
+        if self.text.completing() && self.text.completed_row(&rows).is_none() {
+            return manager
+                .resolve(&typed)
+                .map_or(Enter::Close, |command| Enter::Run(typed, command));
+        }
         let picked = self.text.picked(&rows);
         // Nothing typed and no row moved onto: the likeliest rows are a
         // guess, never run on a bare Enter (it may be `kill`).
