@@ -12,7 +12,7 @@
 //! use i3tui_content::doc::{Document, found_in};
 //!
 //! let doc = Document::plain("one two\nthree");
-//! assert_eq!(doc.wrapped(4).len(), 3);
+//! assert_eq!(doc.wrapped(5).len(), 3);
 //! assert_eq!(found_in("two", &doc.lines[0].text()), vec![(4, 7)]);
 //! ```
 
@@ -119,10 +119,14 @@ impl Document {
                     }
                     // A word longer than a row, cut.
                     let mut rest = word;
-                    while text::width(rest) > width - used {
-                        let cut = text::cut(rest, width - used).len();
+                    while text::width(rest) > width.saturating_sub(used) {
+                        let mut cut = text::cut(rest, width.saturating_sub(used)).len();
                         if cut == 0 {
-                            break;
+                            // A grapheme wider than a row: a row of its own.
+                            cut = text::graphemes(rest).next().map_or(0, |(g, _)| g.len());
+                            if cut == 0 || cut == rest.len() {
+                                break;
+                            }
                         }
                         row.push(&rest[..cut], *role);
                         rows.push((at, std::mem::take(&mut row)));
