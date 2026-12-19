@@ -138,6 +138,10 @@ impl Tasks {
             tasks: self.clone(),
             id,
             cancel,
+            _end: Arc::new(End {
+                tasks: self.clone(),
+                id,
+            }),
         }
     }
 
@@ -183,12 +187,41 @@ impl Tasks {
 }
 
 /// A task's handle, for its work: how far it has come, how it ended,
-/// whether it was cancelled.
+/// whether it was cancelled. Once its last clone drops, a task still
+/// running has failed, or stopped if it was asked to, so work that
+/// panicked doesn't show as running for ever.
 #[derive(Debug, Clone)]
 pub struct TaskHandle {
     tasks: Tasks,
     id: u64,
     cancel: Arc<AtomicBool>,
+    _end: Arc<End>,
+}
+
+/// Ends a task its work let go of without saying how it ended.
+#[derive(Debug)]
+struct End {
+    tasks: Tasks,
+    id: u64,
+}
+
+impl Drop for End {
+    fn drop(&mut self) {
+        let running = self.tasks.with(|list| {
+            list.tasks
+                .iter()
+                .any(|task| task.id == self.id && task.state == State::Running)
+        });
+        if running {
+            self.tasks.update(self.id, |task| {
+                task.state = if task.cancel.load(Ordering::Relaxed) {
+                    State::Cancelled
+                } else {
+                    State::Failed("ended without saying how".to_owned())
+                };
+            });
+        }
+    }
 }
 
 impl TaskHandle {
@@ -241,6 +274,31 @@ mod tests {
         fn wake(self: Arc<Self>) {
             self.0.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    #[test]
+    fn work_that_lets_its_handle_go_unfinished_no_longer_shows_running() {
+        let tasks = Tasks::default();
+        let handle = tasks.start("export", None, Instant::now());
+        let other = handle.clone();
+        drop(handle);
+        assert_eq!(tasks.running(), 1, "a clone still holds it");
+        let worker = std::thread::spawn(move || {
+            let _held = other;
+            panic!("the work failed");
+        });
+        assert!(worker.join().is_err());
+        assert_eq!(tasks.running(), 0);
+        assert!(matches!(tasks.list()[0].state, State::Failed(_)));
+        // Asked to stop: it stopped. Finished: left as it is.
+        let asked = tasks.start("asked", None, Instant::now());
+        tasks.cancel(asked.id());
+        drop(asked);
+        assert_eq!(tasks.list()[1].state, State::Cancelled);
+        let done = tasks.start("done", None, Instant::now());
+        done.done();
+        drop(done);
+        assert_eq!(tasks.list()[2].state, State::Done);
     }
 
     #[test]
