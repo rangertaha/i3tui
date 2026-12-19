@@ -3,6 +3,9 @@
 //!
 //! - A scrollbar's thumb comes from `reading::thumb`, so a tiny bar can't
 //!   underflow in one of them.
+//! - An axis's labels come from `plot::value_ticks` and `time_ticks`,
+//!   never a loop that steps until it passes the end, which a step too
+//!   small to move a huge value never does.
 //! - Dates move through `date_picker::days_after` and `days_before`, held
 //!   at the ends of time instead of panicking.
 //! - Lines are read by `rows::read_line`, never more than its cap held.
@@ -160,6 +163,18 @@ fn cursors_are_kept_in_view_by_one_helper() {
     none(
         "a cursor kept in view by hand, use reading::in_view",
         // A text line scrolls by cells, a terminal by its scrollback.
-        &found("+ 1 - ", &["reading.rs", "field.rs", "terminal.rs"], |_| false),
+        &found("+ 1 - ", &["reading.rs", "field.rs", "terminal.rs"], |_| {
+            false
+        }),
     );
+}
+
+#[test]
+fn axis_labels_come_from_the_bounded_helpers() {
+    for needle in [">= lo - ", "while tick <", "while price >", "while label >"] {
+        none(
+            "an axis stepped by hand, use plot::value_ticks or time_ticks",
+            &found(needle, &["plot.rs"], |_| false),
+        );
+    }
 }

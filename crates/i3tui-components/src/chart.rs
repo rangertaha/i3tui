@@ -228,7 +228,8 @@ mod imp {
     use super::{ChartKind, Looking, MARKERS, Props, Series, window};
     use crate::base::{Skin, bold, fire, put, width};
     use crate::plot::{
-        Boxed, Painted, axis_number, keys_line, moved, time_text, time_ticks, x_axis, y_axis,
+        Boxed, Painted, axis_number, keys_line, moved, time_text, time_ticks, value_ticks, x_axis,
+        y_axis,
     };
 
     pub(super) struct Chart;
@@ -293,13 +294,13 @@ mod imp {
                 let rows = usize::from(plot_h);
                 let most = if rows <= 6 { rows } else { rows.div_ceil(2) };
                 let (lo, hi, step) = plot::ticks(low, high, most.max(2));
-                let mut labels = Vec::new();
-                let mut label = hi;
-                while label >= lo - step * 1e-9 {
-                    let row = plot::on_grid(label, lo, hi, rows);
-                    labels.push((u16::try_from(row).unwrap_or(0), axis_number(label)));
-                    label -= step;
-                }
+                let labels: Vec<(u16, String)> = value_ticks(lo, hi, step, rows)
+                    .into_iter()
+                    .map(|label| {
+                        let row = plot::on_grid(label, lo, hi, rows);
+                        (u16::try_from(row).unwrap_or(0), axis_number(label))
+                    })
+                    .collect();
                 let room = labels.iter().map(|(_, l)| width(l)).max().unwrap_or(1) + 2;
                 let plot = Rect::new(
                     inner.x + room + 1,

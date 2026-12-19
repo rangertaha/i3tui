@@ -231,11 +231,25 @@ fn a_board_shows_every_column_again_when_it_fits() {
         .column(Column::new("a", "TODO"))
         .column(Column::new("b", "DOING"))
         .column(Column::new("c", "DONE"))
-        .cards([Card::new("c0", "x").column("c"), Card::new("c1", "y").column("c")]);
+        .cards([
+            Card::new("c0", "x").column("c"),
+            Card::new("c1", "y").column("c"),
+        ]);
     let mut t = app(board, 117, 15);
     t.click(80, 2);
     let before = t.screen();
     t.apply(Step::Resize(60, 15));
     t.apply(Step::Resize(117, 15));
     assert_eq!(t.screen(), before);
+}
+
+#[test]
+fn a_chart_of_a_huge_value_draws_its_axis() {
+    use i3tui_components::{Chart, Series};
+    let points = [
+        (noon(), 1e300),
+        (noon() + chrono::TimeDelta::minutes(1), 1e300),
+    ];
+    let t = app(Chart::new().series(Series::new("a", points)), 60, 12);
+    assert!(t.screen().contains('┤'), "{}", t.screen());
 }
