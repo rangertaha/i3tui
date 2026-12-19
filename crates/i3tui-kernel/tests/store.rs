@@ -231,3 +231,27 @@ fn a_new_value_from_above_replaces_what_was_set() {
     t.frame();
     assert_eq!(t.screen(), "9");
 }
+
+#[test]
+fn a_change_made_inside_an_update_that_changes_nothing_is_kept() {
+    let mut t = TestApp::new(app()).size(10, 1);
+    let set = setter();
+    // The outer update calls something that changes the same store.
+    set.update(|_| set.update(|s| s.unread = 4));
+    assert_eq!(set.get().map(|s| s.unread), Some(4));
+    set.update(|_| set.set(session()));
+    assert_eq!(set.get(), Some(session()));
+    t.frame();
+    assert!(t.screen().ends_with("ob 0"), "{}", t.screen());
+}
+
+#[test]
+#[should_panic(expected = "changed inside its own update")]
+fn two_changes_that_would_lose_one_panic_rather_than_drop_it() {
+    let _t = TestApp::new(app()).size(10, 1);
+    let set = setter();
+    set.update(|s| {
+        s.user = "ann".into();
+        set.update(|s| s.unread = 4);
+    });
+}

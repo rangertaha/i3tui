@@ -165,7 +165,12 @@ pub(crate) struct Store {
     /// A node per state write that changed something, kept only while
     /// something records.
     pub(crate) updates: Vec<NodeId>,
+    /// Actions a reducer sent to itself while it ran, by node and slot.
+    pub(crate) deferred: HashMap<(NodeId, usize), Vec<Deferred>>,
 }
+
+/// An action waiting for its reducer to finish.
+pub(crate) type Deferred = Box<dyn FnOnce(&mut dyn Any)>;
 
 impl Store {
     /// The next place on the bus.
@@ -319,14 +324,31 @@ impl<T: Clone + PartialEq + 'static> State<T> {
     /// Changes the value in place. Dirties its container only if the
     /// value ends up different. Quiet when its container is gone, `f`
     /// isn't called.
+    ///
+    /// # Panics
+    ///
+    /// When `f` changes the value and also, through this state or
+    /// another handle to it, changes it some other way. One of the two
+    /// would be lost. A change inside `f` alone is kept.
     pub fn update(&self, f: impl FnOnce(&mut T)) {
         // f runs on a copy so it can read other state without the store
         // being borrowed.
-        let Some(mut value) = self.try_get() else {
+        let Some(base) = self.try_get() else {
             return;
         };
+        let mut value = base.clone();
         f(&mut value);
-        self.set(value);
+        // Something f called may have written this state meanwhile.
+        // Writing the copy back over it would drop that write.
+        match self.try_get() {
+            Some(now) if now != base => {
+                assert!(
+                    value == base || value == now,
+                    "a state was changed inside its own update, and the update changed it too"
+                );
+            }
+            _ => self.set(value),
+        }
     }
 }
 
@@ -377,13 +399,23 @@ impl<A: 'static> Dispatch<A> {
     pub fn send(&self, action: A) {
         // The reducer runs with its slot taken out, so it can read state
         // without the store being borrowed.
+        let reduce = self.reduce;
         let taken = with_store(self.store, |store| {
-            store
-                .slot_mut(self.node, self.slot)
-                .map(|slot| std::mem::replace(&mut slot.value, Box::new(())))
+            let slot = store.slot_mut(self.node, self.slot)?;
+            if slot.value.is::<()>() {
+                // Its reducer is running, so this was sent from inside
+                // it. It runs once the reducer is done.
+                store
+                    .deferred
+                    .entry((self.node, self.slot))
+                    .or_default()
+                    .push(Box::new(move |value: &mut dyn Any| reduce(value, action)));
+                return None;
+            }
+            Some((std::mem::replace(&mut slot.value, Box::new(())), action))
         })
         .flatten();
-        let Some(value) = taken else {
+        let Some((value, action)) = taken else {
             return;
         };
         let mut taken = Taken {
@@ -394,6 +426,21 @@ impl<A: 'static> Dispatch<A> {
         };
         if let Some(value) = &mut taken.value {
             (self.reduce)(&mut **value, action);
+            // Actions sent from inside, in the order sent, each of which
+            // may send more.
+            loop {
+                let next = with_store(self.store, |store| {
+                    store.deferred.remove(&(self.node, self.slot))
+                })
+                .flatten()
+                .unwrap_or_default();
+                if next.is_empty() {
+                    break;
+                }
+                for run in next {
+                    run(&mut **value);
+                }
+            }
         }
     }
 }
@@ -414,20 +461,22 @@ impl Drop for Taken {
         };
         // Drop may run while unwinding, where a second panic aborts, so
         // a store that's gone or borrowed is skipped.
-        let _ = STORES.try_with(|stores| {
+        let left = STORES.try_with(|stores| {
             let Ok(mut stores) = stores.try_borrow_mut() else {
-                return;
+                return None;
             };
-            let Some(store) = stores.get_mut(self.store) else {
-                return;
-            };
+            let store = stores.get_mut(self.store)?;
             if let Some(slot) = store.slot_mut(self.node, self.slot) {
                 slot.value = value;
                 // S has no PartialEq, and a panic may have left it half
                 // changed, so render again either way.
                 store.mark(self.node);
             }
+            // Actions still waiting when the reducer panicked.
+            store.deferred.remove(&(self.node, self.slot))
         });
+        // They drop after the store's borrow.
+        drop(left);
     }
 }
 

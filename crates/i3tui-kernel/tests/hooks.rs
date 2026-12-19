@@ -321,3 +321,44 @@ fn a_task_at_work_keeps_the_kernel_from_idle_and_one_waiting_doesnt() {
     let mut t = TestApp::new(component(waits_forever, ())).size(10, 1);
     assert!(idle(&mut t), "a task waiting on nothing that comes is idle");
 }
+
+#[derive(Clone, Copy)]
+enum Chain {
+    Start,
+    Then,
+}
+
+thread_local! {
+    static CHAIN: Cell<Option<i3tui_kernel::Dispatch<Chain>>> = const { Cell::new(None) };
+}
+
+fn chain_apply(total: &mut Vec<&'static str>, step: Chain) {
+    match step {
+        Chain::Start => {
+            total.push("start");
+            // The reducer sends to itself, as a callback it calls might.
+            if let Some(send) = CHAIN.with(Cell::get) {
+                send.send(Chain::Then);
+            }
+            total.push("start done");
+        }
+        Chain::Then => total.push("then"),
+    }
+}
+
+fn chain(cx: &mut Cx, _: &()) -> Element {
+    let (steps, send) = cx.use_reducer(Vec::new, chain_apply);
+    CHAIN.with(|s| s.set(Some(send)));
+    Text::new(steps.join(",")).into()
+}
+
+#[test]
+fn an_action_sent_from_inside_its_reducer_runs_after_it() {
+    let mut t = TestApp::new(component(chain, ())).size(30, 1);
+    CHAIN
+        .with(Cell::get)
+        .unwrap_or_else(|| unreachable!())
+        .send(Chain::Start);
+    t.frame();
+    assert_eq!(t.screen(), "start,start done,then");
+}
