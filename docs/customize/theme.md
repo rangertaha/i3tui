@@ -46,6 +46,19 @@ let theme = cx.use_context::<ThemeSwitch>().unwrap();
 theme.set("bootstrap-light");
 ```
 
+## What's drawn
+
+The theme on screen is made from these, each one over the ones before it:
+
+1. The config's colours, its `theme`, `client.*` and `transparent` lines.
+2. The colours kept in Settings › Colours with `Ctrl+s`. A reload keeps them, `:set theme` drops them.
+3. A palette the host picks at run time (`Manager::set_theme`). It lasts until the config's colours change, colours are kept, or `:set theme` picks one.
+4. The Colours tab's changes while it's open, shown as `Ctrl+s` would keep them, so the host's palette doesn't show under them. Esc drops them.
+5. The config's `lines`, and its `glyphs` unless the host gives a glyph set (`IMUX_GLYPHS`).
+6. `NO_COLOR` takes every colour away.
+
+A theme the host hands in with no colour, or with ASCII glyphs the config doesn't ask for, sets `NO_COLOR` or the ASCII set for the rest of the session. `Manager::set_host_look` puts them back. Handing back the theme on screen changes nothing.
+
 ## Fewer colours
 
 On a 256-colour terminal, colours are mapped to the nearest of the 256. On 16 colours, each palette entry falls back to a named ANSI colour. With `NO_COLOR` set, nothing is coloured, and focus and selection show as bold and reversed.

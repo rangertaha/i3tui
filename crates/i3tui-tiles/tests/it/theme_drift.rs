@@ -72,13 +72,9 @@ fn a_theme_changed_leaves_no_cell_in_an_old_colour() {
 /// colour, a style or a theme: each one here keeps what is no copy of
 /// the theme in force, or is handed it before every draw.
 const KEPT: &[(&str, &str)] = &[
-    // The theme in force itself.
-    ("manager/mod.rs", "theme: Theme"),
-    // Settings › Colours edits themes: the one before, the one shown
-    // and the config's, each a theme of its own, not the one in force.
-    ("chrome/colours.rs", "before: Theme"),
-    ("chrome/colours.rs", "shown: Theme"),
-    ("chrome/colours.rs", "configured: Theme"),
+    // The theme in force and its inputs live in `theme.rs`, which this
+    // scan skips: `Shown` is the only place they are kept.
+    ("manager/mod.rs", "shown: crate::theme::Shown"),
     // Handed the theme before every draw (`set_theme`).
     ("components/stats.rs", "theme: Theme"),
     ("components/metrics.rs", "theme: Theme"),

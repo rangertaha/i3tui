@@ -860,12 +860,12 @@ impl<A: App> Manager<A> {
         }
         match self.config.with_setting(name, value) {
             Ok(config) => {
-                // A theme set is chosen afresh, as the Colours tab's `t`
-                // is: the colours kept this session go with the old one.
-                if name == "theme" {
-                    self.kept_colours = (None, std::collections::BTreeMap::new());
-                }
                 self.set_config(config);
+                // A theme set is chosen afresh, as the Colours tab's `t`
+                // is: the colours kept and the host's palette go.
+                if name == "theme" {
+                    self.shown.theme_set(&self.config);
+                }
                 self.message = Some(format!("{name} {value}"));
                 self.effects
                     .push(Effect::Host(format!("setting {name} {value}")));

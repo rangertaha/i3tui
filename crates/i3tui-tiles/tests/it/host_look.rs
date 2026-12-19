@@ -1,8 +1,8 @@
 //! What the host says of the terminal (a glyph set, no colour) lives
-//! outside the config, in the manager's [`HostLook`], and is laid over
-//! every theme the manager makes. A config is only what its texts say:
-//! it is read again whole for a reload, a `:set` or a line added, so a
-//! field written into one by hand is lost the next time.
+//! outside the config, in the manager's [`HostLook`], one of the inputs
+//! the theme on screen is made from. A config is only what its texts
+//! say: it is read again whole for a reload, a `:set` or a line added,
+//! so a field written into one by hand is lost the next time.
 
 use std::path::Path;
 
@@ -274,36 +274,66 @@ fn nothing_but_the_reader_writes_a_config_s_fields() {
     );
 }
 
-/// The manager's theme in force is made one way ([`HostLook`] over the
-/// config and the colours kept), or handed in whole (`set_theme`, the
-/// Colours tab's preview). A theme made another way would drop the
-/// host's look.
+/// What builds or changes a whole theme. Outside `theme.rs` none is
+/// called: the theme on screen is [`i3tui_tiles::shown_theme`] of its
+/// inputs, made in one place, so no call can patch part of it.
+const BUILDERS: &[&str] = &[
+    "shown_theme(",
+    "Theme::of(",
+    "without_colour(",
+    ".with_glyphs(",
+    ".with_lines(",
+    ".with_colours(",
+    ".with_clear(",
+    ".over(",
+];
+
+/// The theme on screen is made in one place: `Shown::again` in
+/// `theme.rs`, the only line that stores it, from the inputs as they
+/// are. Nothing else in the crate builds a theme, so a public call can
+/// only set an input.
 #[test]
 fn the_theme_in_force_is_made_one_way() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/manager");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     walk(&root, &mut files);
-    assert!(!files.is_empty(), "the manager's sources");
+    assert!(files.len() > 20, "the crate's sources");
     let mut found = Vec::new();
     for path in files {
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };
-        for (at, line) in text.lines().enumerate() {
-            let Some((_, rhs)) = line.split_once("self.theme = ") else {
+        // A file's own tests, at its end, build what they like.
+        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let theme_rs = path.ends_with("src/theme.rs");
+        for (at, line) in code.lines().enumerate() {
+            let code_line = line.trim();
+            if code_line.starts_with("//") {
                 continue;
-            };
-            // The Colours tab's preview, the host's look already on it,
-            // and a theme the host hands in, the look laid over.
-            let handed = rhs.trim() == "theme;" || rhs.trim() == "self.look.over(theme);";
-            if !handed && !rhs.trim_start().starts_with("self.made_theme(") {
-                found.push(format!("{}:{}: {}", path.display(), at + 1, line.trim()));
             }
+            let said = format!("{}:{}: {code_line}", path.display(), at + 1);
+            if theme_rs {
+                // In `theme.rs`, the theme is stored once, from `shown_theme`.
+                if code_line.starts_with("self.theme =")
+                    && code_line != "self.theme = shown_theme(&ThemeInputs {"
+                {
+                    found.push(said);
+                }
+            } else if BUILDERS.iter().any(|builder| code_line.contains(builder)) {
+                found.push(said);
+            }
+        }
+        if theme_rs {
+            let stored = code
+                .lines()
+                .filter(|line| line.trim().starts_with("self.theme ="))
+                .count();
+            assert_eq!(stored, 1, "theme.rs stores the theme on screen once");
         }
     }
     assert!(
         found.is_empty(),
-        "the theme in force set another way than made_theme:\n{}",
+        "a theme built or stored outside `Shown::again` (set one of its inputs instead):\n{}",
         found.join("\n")
     );
 }

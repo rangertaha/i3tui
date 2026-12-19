@@ -84,7 +84,7 @@ impl Settings {
             on: 0,
             editing: None,
             tab: Tab::Node,
-            colours: Colours::of(manager),
+            colours: Colours::new(),
             nav: super::NavKeys::default(),
             only_label: false,
             picking: None,
@@ -424,9 +424,6 @@ impl<A: App> Overlay<A> for Settings {
         // Where every finder goes: never half a small screen.
         let area = buf.place(layout::floating(screen.whole()));
         if self.tab == Tab::Colours {
-            // The swatches are the theme in force, not the one when the
-            // tab opened: a reload since shows at once, not at a key.
-            self.colours.rebase(manager);
             let inner = list::frame(
                 "Settings · Node  [Colours] — Tab · j/k · Enter edits · t theme · r reset · Ctrl+s keeps · Esc",
                 area,

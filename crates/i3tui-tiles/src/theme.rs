@@ -308,6 +308,262 @@ impl HostLook {
     }
 }
 
+/// What a role is set to in Settings › Colours: a colour, or the
+/// terminal's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paint {
+    /// A colour of its own.
+    Rgb(Rgb),
+    /// The terminal's own colour (`transparent`).
+    Clear,
+}
+
+impl Paint {
+    /// What is typed: `#rrggbb`, or the words the config takes for the
+    /// terminal's own (`transparent`, `none`, `default`).
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        match text {
+            "transparent" | "none" | "default" => Some(Self::Clear),
+            hex => hex.parse().ok().map(Self::Rgb),
+        }
+    }
+}
+
+impl std::fmt::Display for Paint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rgb(rgb) => write!(f, "{rgb}"),
+            Self::Clear => f.write_str("transparent"),
+        }
+    }
+}
+
+/// Colours picked in Settings › Colours: a named theme, and each role's
+/// colour, or none to put it back to the theme's.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Picks {
+    /// The theme `t` chose, by name.
+    pub named: Option<String>,
+    /// Each role changed.
+    pub roles: std::collections::BTreeMap<Role, Option<Paint>>,
+}
+
+impl Picks {
+    /// Whether nothing is picked.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.named.is_none() && self.roles.is_empty()
+    }
+
+    /// `later` laid over these, as `Ctrl+s` keeps it. A theme picked
+    /// afresh drops the roles picked before it.
+    pub fn lay_over(&mut self, later: &Self) {
+        if let Some(named) = &later.named {
+            self.named = Some(named.clone());
+            self.roles.clear();
+        }
+        self.roles
+            .extend(later.roles.iter().map(|(role, paint)| (*role, *paint)));
+    }
+
+    /// The colours `config` gives with these over it. A role others
+    /// follow (`client.focused` the selected rows) is judged with every
+    /// role the config and these set.
+    fn over(&self, config: &Config) -> Theme {
+        if self.is_empty() {
+            return Theme::of(config);
+        }
+        let mut config = config.clone();
+        if self.named.is_some() {
+            // The theme whole, as the tab showed it: the config's roles,
+            // coloured or transparent, go with the old one.
+            config.theme.clone_from(&self.named);
+            config.colours.clear();
+            config.clear.clear();
+        }
+        for (role, paint) in &self.roles {
+            match paint {
+                Some(Paint::Rgb(rgb)) => {
+                    // Over the config's `transparent`, which would win.
+                    config.colours.insert(*role, *rgb);
+                    config.clear.remove(role);
+                }
+                Some(Paint::Clear) => {
+                    config.colours.remove(role);
+                    config.clear.insert(*role);
+                }
+                None => {}
+            }
+        }
+        Theme::of(&config)
+    }
+}
+
+/// Everything the theme on screen is made from, each as the person or
+/// the host chose it. [`shown_theme`] makes the theme from these.
+#[derive(Debug, Clone, Copy)]
+pub struct ThemeInputs<'a> {
+    /// The config: its `theme`, `client.*` and `transparent` lines, its
+    /// `glyphs` and its `lines`.
+    pub config: &'a Config,
+    /// The colours kept in Settings › Colours with `Ctrl+s`.
+    pub kept: &'a Picks,
+    /// A palette the host picked at run time ([`Manager::set_theme`]).
+    /// Only its colours are read.
+    ///
+    /// [`Manager::set_theme`]: crate::Manager::set_theme
+    pub palette: Option<&'a Theme>,
+    /// What the Colours tab shows while it is open, not kept yet.
+    pub draft: Option<&'a Picks>,
+    /// What the host says of the terminal: a glyph set and `NO_COLOR`.
+    pub look: HostLook,
+}
+
+/// The theme on screen, from its inputs. Later in the list wins:
+///
+/// 1. The config's colours, then the colours kept over them.
+/// 2. The host's palette, in place of both.
+/// 3. The Colours tab's draft, over the config and the colours kept, as
+///    `Ctrl+s` would keep it. The host's palette doesn't show under it.
+/// 4. The config's `lines`, and its `glyphs` unless the host gives a set.
+/// 5. `NO_COLOR` from the host takes every colour away.
+#[must_use]
+pub fn shown_theme(inputs: &ThemeInputs<'_>) -> Theme {
+    let ThemeInputs {
+        config,
+        kept,
+        palette,
+        draft,
+        look,
+    } = *inputs;
+    let colours = match (draft.filter(|draft| !draft.is_empty()), palette) {
+        (Some(draft), _) => {
+            let mut kept = kept.clone();
+            kept.lay_over(draft);
+            kept.over(config)
+        }
+        (None, Some(palette)) => *palette,
+        (None, None) => kept.over(config),
+    };
+    look.over(
+        colours
+            .with_lines(config.lines)
+            .with_glyphs(Glyphs::of(config.glyphs())),
+    )
+}
+
+/// The inputs to the theme on screen as the manager holds them, and the
+/// theme they make. Each change sets one input and makes the theme again,
+/// so the theme is always [`shown_theme`] of the inputs as they are.
+#[derive(Debug, Clone)]
+pub(crate) struct Shown {
+    kept: Picks,
+    palette: Option<Theme>,
+    draft: Option<Picks>,
+    look: HostLook,
+    theme: Theme,
+}
+
+impl Shown {
+    /// Nothing chosen past `config`.
+    pub(crate) fn new(config: &Config) -> Self {
+        let mut shown = Self {
+            kept: Picks::default(),
+            palette: None,
+            draft: None,
+            look: HostLook::default(),
+            theme: Theme::default(),
+        };
+        shown.again(config);
+        shown
+    }
+
+    /// The theme on screen.
+    pub(crate) const fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
+    /// What the host says of the terminal.
+    pub(crate) const fn look(&self) -> HostLook {
+        self.look
+    }
+
+    /// The only place the theme is made.
+    fn again(&mut self, config: &Config) {
+        self.theme = shown_theme(&ThemeInputs {
+            config,
+            kept: &self.kept,
+            palette: self.palette.as_ref(),
+            draft: self.draft.as_ref(),
+            look: self.look,
+        });
+    }
+
+    /// The host's say of the terminal, in place of what it said before.
+    pub(crate) fn set_look(&mut self, look: HostLook, config: &Config) {
+        self.look = look;
+        self.again(config);
+    }
+
+    /// A theme the host hands in. The theme on screen handed back is no
+    /// choice, so it changes nothing. Otherwise its palette is the
+    /// host's, and its lack of colour or its ASCII glyphs past the
+    /// config's narrow the host's look ([`HostLook::narrowed_by`]). A
+    /// theme with no colour has no palette to give.
+    pub(crate) fn hand_in(&mut self, theme: Theme, config: &Config) {
+        if theme == self.theme {
+            return;
+        }
+        self.look = self.look.narrowed_by(&theme, Glyphs::of(config.glyphs()));
+        if !theme.no_colour {
+            self.palette = Some(theme);
+        }
+        self.again(config);
+    }
+
+    /// The Colours tab's draft while it is open; none once it closes.
+    pub(crate) fn set_draft(&mut self, draft: Option<Picks>, config: &Config) {
+        self.draft = draft.filter(|draft| !draft.is_empty());
+        self.again(config);
+    }
+
+    /// `picks` kept with `Ctrl+s`: laid over the colours kept before, in
+    /// place of the host's palette. Nothing picked changes nothing.
+    pub(crate) fn keep(&mut self, picks: &Picks, config: &Config) {
+        self.draft = None;
+        if !picks.is_empty() {
+            self.kept.lay_over(picks);
+            self.palette = None;
+        }
+        self.again(config);
+    }
+
+    /// `config` in place of `before`. Its colours changed, they are the
+    /// person's latest say, so the host's palette goes.
+    pub(crate) fn config_changed(&mut self, before: &Config, config: &Config) {
+        let colours = |config: &Config| {
+            (
+                config.theme.clone(),
+                config.colours.clone(),
+                config.clear.clone(),
+            )
+        };
+        if colours(before) != colours(config) {
+            self.palette = None;
+        }
+        self.again(config);
+    }
+
+    /// A theme set with `:set theme`, chosen afresh: the colours kept and
+    /// the host's palette go with the old one.
+    pub(crate) fn theme_set(&mut self, config: &Config) {
+        self.kept = Picks::default();
+        self.palette = None;
+        self.again(config);
+    }
+}
+
 impl Default for Theme {
     /// The `tron` palette.
     fn default() -> Self {

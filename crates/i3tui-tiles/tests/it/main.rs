@@ -62,6 +62,7 @@ mod regress_undo;
 mod reload_under_overlays;
 mod screen;
 mod shape;
+mod shown_theme;
 mod simple_keys;
 mod startup;
 mod status_keys;

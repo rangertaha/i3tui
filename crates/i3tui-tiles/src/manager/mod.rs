@@ -478,60 +478,6 @@ pub(crate) struct Once {
 /// How many columns a step of the wheel pans a place along.
 const PAN_STEP: u16 = 4;
 
-/// The colours kept in Settings › Colours: a theme chosen, and each
-/// role's colour or the terminal's own (none: the theme's).
-pub(crate) type KeptColours = (
-    Option<String>,
-    BTreeMap<crate::config::Role, Option<crate::chrome::colours::Paint>>,
-);
-
-/// Lays the Colours tab's `theme` and `changed` roles over `kept`, as
-/// `Ctrl+s` keeps them.
-pub(crate) fn lay_over(
-    kept: &mut KeptColours,
-    theme: Option<&str>,
-    changed: &BTreeMap<crate::config::Role, Option<crate::chrome::colours::Paint>>,
-) {
-    if let Some(theme) = theme {
-        kept.0 = Some(theme.to_owned());
-        // A theme chosen afresh: the roles changed before it go.
-        kept.1.clear();
-    }
-    kept.1
-        .extend(changed.iter().map(|(role, rgb)| (*role, *rgb)));
-}
-
-/// The theme `config` gives with `kept` drawn over it. The one way kept
-/// colours become a theme, for the screen and the tab's preview alike:
-/// a role others follow (`client.focused` the selected rows, `client.text`
-/// the headings) is judged with every role the config and `kept` set.
-pub(crate) fn kept_theme(config: &Config, kept: &KeptColours) -> Theme {
-    let mut config = config.clone();
-    let (theme, roles) = kept;
-    if theme.is_some() {
-        // The theme whole, as the tab showed it: the config's roles,
-        // coloured or transparent, go with the old one.
-        config.theme.clone_from(theme);
-        config.colours.clear();
-        config.clear.clear();
-    }
-    for (role, paint) in roles {
-        match paint {
-            Some(crate::chrome::colours::Paint::Rgb(rgb)) => {
-                // Over the config's `transparent`, which would win.
-                config.colours.insert(*role, *rgb);
-                config.clear.remove(role);
-            }
-            Some(crate::chrome::colours::Paint::Clear) => {
-                config.colours.remove(role);
-                config.clear.insert(*role);
-            }
-            None => {}
-        }
-    }
-    Theme::of(&config)
-}
-
 /// The tile manager.
 #[expect(
     clippy::struct_excessive_bools,
@@ -561,10 +507,6 @@ pub struct Manager<A: App = NoApp> {
     /// nesting gate puts the session back ([`Manager::run`]), never lost
     /// with the change it refused.
     undoing: Option<Undo>,
-    /// The colours kept in Settings › Colours (Ctrl+s): a theme, and each
-    /// role's colour or the terminal's own (none: the theme's), read over
-    /// the config each time it is put in place, until the session ends.
-    kept_colours: KeptColours,
     /// The last session, offered to be restored.
     offered: Option<State>,
     /// The session was replaced by a stored one (`restore`) in the
@@ -749,13 +691,9 @@ pub struct Manager<A: App = NoApp> {
     /// What the keymap lint found in the person's `map` lines, said at
     /// the end of the step, over what the step said.
     lint_said: Option<String>,
-    /// The colours and glyphs i3tui draws with: [`Self::made_theme`]
-    /// gives it, and nothing else but the Colours tab's preview sets it.
-    theme: Theme,
-    /// What the host says of the terminal ([`Self::set_theme`]): laid
-    /// over every theme made, never written into the config, so a config
-    /// read again never drops it.
-    look: crate::theme::HostLook,
+    /// The colours and glyphs i3tui draws with, and every input they are
+    /// made from but the config ([`crate::theme::shown_theme`]).
+    shown: crate::theme::Shown,
     /// The tiling as last drawn: what a resize or a new pane is checked
     /// against, so none leaves a pane below its minimum.
     pub(crate) tiling: Option<Rect>,
@@ -787,7 +725,7 @@ impl<A: App> Manager<A> {
     /// A manager with nothing open: one empty workspace.
     #[must_use]
     pub fn new(config: Config, components: Box<dyn Components<A>>) -> Self {
-        let theme = Theme::of(&config);
+        let shown = crate::theme::Shown::new(&config);
         let statusbars = config.statusbars;
         let mut tree = Tree::new();
         configure_tree(&mut tree, &config);
@@ -806,7 +744,6 @@ impl<A: App> Manager<A> {
             mouse_held: None,
             undo: Vec::new(),
             undoing: None,
-            kept_colours: (None, std::collections::BTreeMap::new()),
             offered: None,
             action: None,
             effects: Vec::new(),
@@ -871,8 +808,7 @@ impl<A: App> Manager<A> {
             tasks: Vec::new(),
             smooth: false,
             lint_said: None,
-            theme,
-            look: crate::theme::HostLook::default(),
+            shown,
             tiling: None,
             cards: Vec::new(),
             sizing: None,
@@ -1368,72 +1304,41 @@ impl<A: App> Manager<A> {
     /// The colours and glyphs i3tui draws with.
     #[must_use]
     pub const fn theme(&self) -> &Theme {
-        &self.theme
+        self.shown.theme()
     }
 
     /// Draws with `theme`'s palette, the config's `glyphs` and `lines`
-    /// and the host's look laid over it. Where it has no colour, or the
-    /// ASCII glyphs where the config has not, the host's look takes that
-    /// on from then on ([`HostLook::narrowed_by`](crate::HostLook::narrowed_by)),
-    /// kept over a config read again, a setting and colours kept. A
-    /// palette picked at run time never brings colour back under
-    /// `NO_COLOR`, nor overrides the config's `glyphs` or `lines`, and the
-    /// theme drawn handed back changes nothing. Its palette lasts until
-    /// the config or the colours kept change.
+    /// under it and the host's look over it, until the config's colours
+    /// change, colours are kept or `:set theme` picks one. Where it has
+    /// no colour, or the ASCII glyphs where the config has not, the
+    /// host's look takes that on from then on
+    /// ([`HostLook::narrowed_by`](crate::HostLook::narrowed_by)). The
+    /// theme drawn handed back changes nothing.
     pub fn set_theme(&mut self, theme: Theme) {
-        let glyphs = crate::theme::Glyphs::of(self.config.glyphs());
-        self.look = self.look.narrowed_by(&theme, glyphs);
-        let theme = theme.with_lines(self.config.lines).with_glyphs(glyphs);
-        self.theme = self.look.over(theme);
+        self.shown.hand_in(theme, &self.config);
     }
 
-    /// Puts `look` in place of what the host says of the terminal, and
-    /// makes the theme again from the config with it laid over.
+    /// Puts `look` in place of what the host says of the terminal.
     pub fn set_host_look(&mut self, look: crate::theme::HostLook) {
-        self.look = look;
-        self.theme = self.made_theme(&self.config);
+        self.shown.set_look(look, &self.config);
     }
 
     /// What the host says of the terminal, laid over every theme.
     #[must_use]
     pub const fn host_look(&self) -> crate::theme::HostLook {
-        self.look
+        self.shown.look()
     }
 
-    /// Shows `theme` for now, the host's look left as it is: the Colours
-    /// tab's preview, which already has it laid on.
-    pub(crate) fn show_theme(&mut self, theme: Theme) {
-        self.theme = theme;
+    /// Shows the Colours tab's `draft` over the colours kept, or none
+    /// once the tab closes.
+    pub(crate) fn show_draft(&mut self, draft: Option<crate::theme::Picks>) {
+        self.shown.set_draft(draft, &self.config);
     }
 
-    /// Keeps a theme and colours chosen (Settings › Colours) for the
-    /// session, over the config as it is now and as it is read again.
-    pub(crate) fn keep_colours(
-        &mut self,
-        theme: Option<&str>,
-        changed: &std::collections::BTreeMap<
-            crate::config::Role,
-            Option<crate::chrome::colours::Paint>,
-        >,
-    ) {
-        lay_over(&mut self.kept_colours, theme, changed);
-        self.theme = self.made_theme(&self.config);
-    }
-
-    /// The colours kept so far, for the Colours tab to lay its changes
-    /// over as keeping them would.
-    pub(crate) fn kept_colours(&self) -> &KeptColours {
-        &self.kept_colours
-    }
-
-    /// The theme `config` gives with the colours kept drawn over it, then
-    /// the host's look. Both are layers, never written into the config:
-    /// the config stays the file's, so a role reset (kept as none) is the
-    /// file's colour again, a config taken from [`Self::config`] (a key
-    /// bound by a call) carries none of them, and a config read again
-    /// loses none. The one way the theme in force is made.
-    fn made_theme(&self, config: &Config) -> Theme {
-        self.look.over(kept_theme(config, &self.kept_colours))
+    /// Keeps colours picked in Settings › Colours for the session, over
+    /// the config as it is now and as it is read again.
+    pub(crate) fn keep_colours(&mut self, picks: &crate::theme::Picks) {
+        self.shown.keep(picks, &self.config);
     }
 
     /// The first words of the host's own commands, for completions.
@@ -2013,7 +1918,7 @@ impl<A: App> Manager<A> {
     /// Puts `config` in place of the config, as a session reads it again:
     /// keys, theme and workspace names change; panes and layout stay.
     pub fn set_config(&mut self, config: Config) {
-        self.theme = self.made_theme(&config);
+        self.shown.config_changed(&self.config, &config);
         for pane in self.panes.values_mut() {
             pane.made = std::cell::OnceCell::new();
         }
@@ -4797,12 +4702,13 @@ impl<A: App> Manager<A> {
         saved: Option<&serde_json::Value>,
     ) -> Option<Box<dyn Component<A>>> {
         if name == STATS {
-            return Some(Box::new(Stats::new(saved, self.theme)));
+            return Some(Box::new(Stats::new(saved, *self.theme())));
         }
         if name == crate::METRICS {
             self.metrics.set_on(true);
             return Some(Box::new(crate::components::metrics::Metrics::new(
-                saved, self.theme,
+                saved,
+                *self.theme(),
             )));
         }
         let mut made = self.components.create(name, saved)?;

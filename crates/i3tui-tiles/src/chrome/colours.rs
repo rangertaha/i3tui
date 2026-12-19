@@ -6,8 +6,9 @@
 //! role back to its theme's colour. Nothing is kept until `Ctrl+s`,
 //! which keeps them for the session (over the config, read again or
 //! not) and says the config's lines that keep them for good; leaving any
-//! other way puts the colours back as they were, or as a config read
-//! again while it was open has them.
+//! other way drops the draft. The tab holds only what was picked: the
+//! manager shows it over the colours in force ([`crate::theme::shown_theme`]),
+//! so a config read again while it is open shows at once.
 
 use std::collections::BTreeMap;
 
@@ -17,13 +18,11 @@ use ratatui::text::{Line, Span};
 
 use super::{Input, NavKeys, list};
 use crate::app::App;
-use crate::config::Config;
 use crate::config::{Rgb, Role, THEMES};
 use crate::keys::{Chord, Key};
-use crate::manager::{KeptColours, Manager, kept_theme, lay_over};
+use crate::manager::Manager;
 use crate::text::{cells, fit, width};
-use crate::theme::HostLook;
-use crate::theme::{Theme, contrast};
+use crate::theme::{Paint, Picks, Theme, contrast};
 
 /// What a key in the tab comes to.
 pub(crate) enum Step {
@@ -33,51 +32,10 @@ pub(crate) enum Step {
     Kept,
 }
 
-/// What a role is set to: a colour, or the terminal's own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Paint {
-    /// A colour of its own.
-    Rgb(Rgb),
-    /// The terminal's own colour (`transparent`).
-    Clear,
-}
-
-impl Paint {
-    /// What is typed: `#rrggbb`, or the words the config takes for the
-    /// terminal's own (`transparent`, `none`, `default`).
-    fn read(text: &str) -> Option<Self> {
-        match text {
-            "transparent" | "none" | "default" => Some(Self::Clear),
-            hex => hex.parse().ok().map(Self::Rgb),
-        }
-    }
-}
-
-impl std::fmt::Display for Paint {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Rgb(rgb) => write!(f, "{rgb}"),
-            Self::Clear => f.write_str("transparent"),
-        }
-    }
-}
-
 /// The tab's state while the overlay is open.
 pub(crate) struct Colours {
-    /// The colours when the overlay opened, put back unless kept: those
-    /// of a config read since, when one was.
-    before: Theme,
-    /// The colours the tab last put on the screen: others there now were
-    /// put by a config read again while it was open.
-    shown: Theme,
     /// The theme `t` chose, when it did.
     theme: Option<&'static str>,
-    /// The config, and the colours kept before the tab opened: what the
-    /// tab's changes are laid over, as `Ctrl+s` lays them.
-    config: Config,
-    kept_before: KeptColours,
-    /// The host's look, laid over the draft as the manager lays it.
-    look: HostLook,
     /// Each role changed: what it is set to, or none to reset it.
     changed: BTreeMap<Role, Option<Paint>>,
     /// The role under the cursor.
@@ -102,15 +60,10 @@ fn hex(colour: Color) -> String {
 }
 
 impl Colours {
-    /// The tab over `manager`'s colours now.
-    pub(crate) fn of<A: App>(manager: &Manager<A>) -> Self {
+    /// The tab, nothing picked yet.
+    pub(crate) fn new() -> Self {
         Self {
-            before: *manager.theme(),
-            shown: *manager.theme(),
             theme: None,
-            config: manager.config().clone(),
-            kept_before: manager.kept_colours().clone(),
-            look: manager.host_look(),
             changed: BTreeMap::new(),
             on: 0,
             top: 0,
@@ -125,42 +78,21 @@ impl Colours {
         Role::all().collect()
     }
 
-    /// The theme the tab shows: what `Ctrl+s` would keep, the theme `t`
-    /// chose and the roles changed laid over the config by the one rule
-    /// the screen's colours are made by, the host's look over it. A role
-    /// reset is the config's, or the theme `t` chose. Nothing changed,
-    /// the one open.
-    fn draft(&self) -> Theme {
-        if self.theme.is_none() && self.changed.is_empty() {
-            return self.before;
+    /// What the tab has picked.
+    fn picks(&self) -> Picks {
+        Picks {
+            named: self.theme.map(str::to_owned),
+            roles: self.changed.clone(),
         }
-        let mut kept = self.kept_before.clone();
-        lay_over(&mut kept, self.theme, &self.changed);
-        self.look.over(kept_theme(&self.config, &kept))
     }
 
     /// Shows the draft on the screen at once.
-    fn preview<A: App>(&mut self, manager: &mut Manager<A>) {
-        self.shown = self.draft();
-        manager.show_theme(self.shown);
-    }
-
-    /// Over the colours of a config read again (or a theme the host set)
-    /// while the tab was open, if one was: they are what it changes, what
-    /// it puts back, and what it draws.
-    pub(crate) fn rebase<A: App>(&mut self, manager: &Manager<A>) {
-        if *manager.theme() != self.shown {
-            self.before = *manager.theme();
-            self.shown = self.before;
-            self.config = manager.config().clone();
-            self.kept_before = manager.kept_colours().clone();
-            self.look = manager.host_look();
-        }
+    fn preview<A: App>(&self, manager: &mut Manager<A>) {
+        manager.show_draft(Some(self.picks()));
     }
 
     /// The next named theme after the one shown.
-    fn next_theme(&self) -> &'static str {
-        let shown = self.draft();
+    fn next_theme(shown: &Theme) -> &'static str {
         let at = THEMES.iter().position(|name| {
             Theme::named(name)
                 .is_some_and(|named| named.ground == shown.ground && named.focused == shown.focused)
@@ -170,7 +102,6 @@ impl Colours {
 
     /// A key; `Kept` once `Ctrl+s` has kept the changes.
     pub(crate) fn key<A: App>(&mut self, chord: Chord, manager: &mut Manager<A>) -> Step {
-        self.rebase(manager);
         if let Some((input, why)) = &mut self.editing {
             match chord.key {
                 Key::Enter => match Paint::read(input.text().trim()) {
@@ -206,7 +137,7 @@ impl Colours {
                 // The terminal's own colour is `transparent`.
                 let now = roles
                     .get(self.on)
-                    .and_then(|role| match self.draft().colour(*role) {
+                    .and_then(|role| match manager.theme().colour(*role) {
                         Color::Reset => Some("transparent".to_owned()),
                         colour @ Color::Rgb(..) => Some(hex(colour)),
                         _ => None,
@@ -214,7 +145,7 @@ impl Colours {
                 self.editing = Some((Input::of(&now.unwrap_or_default()), None));
             }
             Key::Char('t') => {
-                self.theme = Some(self.next_theme());
+                self.theme = Some(Self::next_theme(manager.theme()));
                 self.changed.clear();
                 self.preview(manager);
             }
@@ -240,7 +171,7 @@ impl Colours {
     /// Keeps the changes for the session (a reload keeps them too), and
     /// says the config's lines that keep them for good.
     fn keep<A: App>(&mut self, manager: &mut Manager<A>) {
-        manager.keep_colours(self.theme, &self.changed);
+        manager.keep_colours(&self.picks());
         let mut lines: Vec<String> = self
             .theme
             .map(|theme| format!("theme {theme}"))
@@ -258,11 +189,10 @@ impl Colours {
         self.kept = true;
     }
 
-    /// The overlay is going: unless kept, the colours as they were.
-    pub(crate) fn closed<A: App>(&mut self, manager: &mut Manager<A>) {
-        self.rebase(manager);
+    /// The overlay is going: unless kept, the draft goes with it.
+    pub(crate) fn closed<A: App>(&self, manager: &mut Manager<A>) {
         if !self.kept {
-            manager.show_theme(self.before);
+            manager.show_draft(None);
         }
     }
 
@@ -271,14 +201,15 @@ impl Colours {
         self.editing.is_some()
     }
 
-    /// Draws the tab in `area`; gives the cursor while a hex is typed.
+    /// Draws the tab in `area`, in `theme`, the one on screen with the
+    /// draft in it; gives the cursor while a hex is typed.
     pub(crate) fn draw(
         &mut self,
         area: Rect,
         theme: &Theme,
         buf: &mut super::Canvas<'_>,
     ) -> Option<Position> {
-        let draft = self.draft();
+        let draft = theme;
         let roles = Self::roles();
         let height = usize::from(area.height);
         // The cursor's row kept in view, under the head line.
