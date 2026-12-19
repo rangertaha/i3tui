@@ -490,12 +490,7 @@ mod imp {
                 _ => digits.max(3) + 2,
             };
             let rows = usize::from(body.height);
-            let mut t = *top.borrow();
-            if row < t {
-                t = row;
-            } else if row >= t + rows {
-                t = row + 1 - rows;
-            }
+            let t = crate::reading::in_view(*top.borrow(), row, rows, lines.len());
             *top.borrow_mut() = t;
             let tab = " ".repeat(usize::from(p.tab_width));
             let hit = skin.block(skin.role(Role::Indicator));

@@ -909,11 +909,8 @@ mod imp {
                     .collect();
                 // The window of open columns, holding the cursor's.
                 let cur_open = open_cols.iter().position(|i| *i == look.col).unwrap_or(0);
-                if cur_open < look.first_col {
-                    look.first_col = cur_open;
-                } else if cur_open >= look.first_col + fit {
-                    look.first_col = cur_open + 1 - fit;
-                }
+                look.first_col =
+                    crate::reading::in_view(look.first_col, cur_open, fit, open_cols.len());
                 let window: Vec<usize> = open_cols
                     .iter()
                     .skip(look.first_col)
@@ -1054,11 +1051,7 @@ mod imp {
                             .as_ref()
                             .and_then(|k| list.iter().position(|x| x == k))
                             .unwrap_or(0);
-                        if at < look.top {
-                            look.top = at;
-                        } else if at >= look.top + fits {
-                            look.top = at + 1 - fits;
-                        }
+                        look.top = crate::reading::in_view(look.top, at, fits, list.len());
                         look.top
                     } else {
                         0

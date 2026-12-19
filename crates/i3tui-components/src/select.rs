@@ -324,14 +324,10 @@ impl Draw for Choices {
         }
         let h = usize::from(area.height);
         let n = self.rows.len();
-        let mut top = self.top.get().min(n.saturating_sub(h));
-        if let Some(c) = self.cursor {
-            if c < top {
-                top = c;
-            } else if c >= top + h {
-                top = c + 1 - h;
-            }
-        }
+        let top = match self.cursor {
+            Some(c) => crate::reading::in_view(self.top.get(), c, h, n),
+            None => self.top.get().min(n.saturating_sub(h)),
+        };
         self.top.set(top);
         let above = self.above();
         for line in 0..h.min(n - top) {

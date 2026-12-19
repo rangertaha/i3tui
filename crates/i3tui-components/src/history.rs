@@ -614,11 +614,7 @@ mod imp {
             let search_y = inside.bottom().saturating_sub(1 + extra);
             let list_h = search_y.saturating_sub(inside.y + 1);
             let rows = usize::from(list_h);
-            if k.cursor < k.top {
-                k.top = k.cursor;
-            } else if rows > 0 && k.cursor >= k.top + rows {
-                k.top = k.cursor + 1 - rows;
-            }
+            k.top = crate::reading::in_view(k.top, k.cursor, rows, k.found.len());
             let top = k.top;
             k.results = Rect::new(inside.x, inside.y, inside.width, list_h);
             let hit = hit_style(&skin);

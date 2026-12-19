@@ -349,15 +349,10 @@ mod imp {
                     .unwrap_or(0);
             // The first week in view: the newest at the right, scrolled to
             // keep the cursor in sight.
-            let mut first = look.first.map_or(weeks.saturating_sub(fit), |f| {
+            let first = look.first.map_or(weeks.saturating_sub(fit), |f| {
                 usize::try_from((f - start).num_days() / 7).unwrap_or(0)
             });
-            if cursor_week < first {
-                first = cursor_week;
-            } else if cursor_week >= first + fit {
-                first = cursor_week + 1 - fit;
-            }
-            first = first.min(weeks.saturating_sub(fit));
+            let first = crate::reading::in_view(first, cursor_week, fit, weeks);
 
             let colour = p.variant.map_or_else(|| skin.glow(), |v| skin.variant(v));
             let ground = match skin.role(Role::Ground) {

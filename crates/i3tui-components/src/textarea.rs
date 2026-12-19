@@ -222,12 +222,7 @@ impl Draw for Lines {
             .iter()
             .rposition(|(r, a, _)| *r == crow && *a <= cat)
             .unwrap_or(0);
-        let mut top = self.top.get().min(rows.len().saturating_sub(h));
-        if at < top {
-            top = at;
-        } else if at >= top + h {
-            top = at + 1 - h;
-        }
+        let top = crate::reading::in_view(self.top.get(), at, h, rows.len());
         self.top.set(top);
         let room = area.width - u16::from(scroll);
         for (i, y) in (top..rows.len().min(top + h)).zip(area.y..) {

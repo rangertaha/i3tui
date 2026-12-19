@@ -219,3 +219,23 @@ fn a_graph_with_a_loop_draws() {
     let t = app(g, 60, 12);
     assert!(t.screen().contains('b'), "{}", t.screen());
 }
+
+/// A board scrolled to show a column takes the scroll back once it's
+/// wide enough for every column, so a resize there and back is the same.
+#[test]
+fn a_board_shows_every_column_again_when_it_fits() {
+    use i3tui_components::Kanban;
+    use i3tui_components::kanban::{Card, Column};
+    use i3tui_kernel::testing::Step;
+    let board = Kanban::new()
+        .column(Column::new("a", "TODO"))
+        .column(Column::new("b", "DOING"))
+        .column(Column::new("c", "DONE"))
+        .cards([Card::new("c0", "x").column("c"), Card::new("c1", "y").column("c")]);
+    let mut t = app(board, 117, 15);
+    t.click(80, 2);
+    let before = t.screen();
+    t.apply(Step::Resize(60, 15));
+    t.apply(Step::Resize(117, 15));
+    assert_eq!(t.screen(), before);
+}

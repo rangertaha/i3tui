@@ -9,6 +9,8 @@
 //! - Files are read through `i3tui_content`'s bounded readers.
 //! - A program runs from `term.rs` only, as a path and its arguments,
 //!   never a line handed to a shell.
+//! - A cursor is kept in view by `reading::in_view`, which also takes
+//!   back a scroll the room no longer needs after a resize.
 //! - What a component gives you goes through `Common::apply`, so
 //!   `.on::<E>()` on it catches what it emits.
 
@@ -151,4 +153,13 @@ fn components_sit_under_the_element_you_get() {
         }
     }
     none("a component's element not made by Common::apply", &bad);
+}
+
+#[test]
+fn cursors_are_kept_in_view_by_one_helper() {
+    none(
+        "a cursor kept in view by hand, use reading::in_view",
+        // A text line scrolls by cells, a terminal by its scrollback.
+        &found("+ 1 - ", &["reading.rs", "field.rs", "terminal.rs"], |_| false),
+    );
 }

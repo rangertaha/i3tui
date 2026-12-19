@@ -835,11 +835,7 @@ mod imp {
                 whole.height.saturating_sub(2),
             );
             let rows = usize::from(list_r.height);
-            if look.at < look.top {
-                look.top = look.at;
-            } else if look.at >= look.top + rows {
-                look.top = look.at + 1 - rows;
-            }
+            look.top = crate::reading::in_view(look.top, look.at, rows, items.len());
             for (i, item) in items.iter().enumerate().skip(look.top).take(rows) {
                 let y = list_r.y + u16::try_from(i - look.top).unwrap_or(0);
                 let on = i == look.at;

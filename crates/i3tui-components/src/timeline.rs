@@ -263,11 +263,7 @@ mod imp {
             let per = if narrow { 2 } else { 1 };
             let room = usize::from(inner.height.saturating_sub(1 + bar)) / per;
             // The cursor's row kept in view.
-            if at < look.top {
-                look.top = at;
-            } else if room > 0 && at >= look.top + room {
-                look.top = at + 1 - room;
-            }
+            look.top = crate::reading::in_view(look.top, at, room, p.spans.len());
             let top = look.top;
 
             if let (Some((from, to)), true) = (range, axis.width > 2) {
