@@ -1,8 +1,9 @@
-# Away
+---
+orphan: true
+---
 
-*Overlays · from i3tui*
+# Overlays
 
-When the last session is restored: a card with a line a workspace of
-what needs attention on it, counted from each pane's own badge (new
-rows, rules matched), filled in as the panes read. `Enter` on a line
-goes to that workspace; `Escape` dismisses it.
+This page moved: [Overlays](../../layout/tiling-overlays.md#away).
+
+<meta http-equiv="refresh" content="0; url=../../layout/tiling-overlays.html#away">

@@ -7,7 +7,7 @@ i3tui is a small kernel for terminal UIs. Everything on screen is a container, t
 [Get started](getting-started/index.md){.btn .btn-primary} [Components](components/index.md){.btn .btn-outline-secondary} [Examples](examples/index.md){.btn .btn-outline-secondary}
 
 :::{admonition} Status
-The docs came first and describe i3tui as designed, and the code is written to match them. The [kernel](kernel/index.md) and the [engine](engine/index.md) are in the code today. A page or a part of one that shows what isn't built yet starts with a box that says **Not built yet**.
+The docs came first and describe i3tui as designed, and the code is written to match them. The [kernel](kernel/index.md), the [components](components/index.md) and [tiling](layout/tiling.md) are in the code today. A page or a part of one that shows what isn't built yet starts with a box that says **Not built yet**.
 :::
 
 ## What's in it
@@ -66,6 +66,5 @@ rune/index
 examples/index
 extend/index
 about/index
-engine/index
 reference/index
 ```

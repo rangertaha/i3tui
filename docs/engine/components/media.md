@@ -1,11 +1,9 @@
-# Panes described as JSON
+---
+orphan: true
+---
 
-| component | what it is for |
-|---|---|
-| [Spec](spec.md) | a pane described as JSON |
+# Components
 
-```{toctree}
-:hidden:
+This page moved: [Components](../../components/index.md).
 
-Spec <spec>
-```
+<meta http-equiv="refresh" content="0; url=../../components/index.html">

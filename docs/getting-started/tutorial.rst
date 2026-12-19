@@ -364,7 +364,7 @@ It is registered as step 2's parts are (``"counter"`` in ``names``,
 ``5k`` five up, ``r`` resets.
 
 Step 4: components in a pane
----------------------------
+----------------------------
 
 .. image:: ../img/tutorial-4.svg
    :alt: Step 4: a ComponentPane holding i3tui-components' Table sits

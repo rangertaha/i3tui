@@ -1,18 +1,9 @@
-# Engine today
+---
+orphan: true
+---
 
-The rest of these docs describe i3tui as designed. This section describes the engine that's in the code today: the tiling manager, widgets, live data and the runner, as they came over from ctm. Everything here works now. As the kernel lands, these pages move into the main sections and this one goes away.
+# Tiling
 
-```{toctree}
-:maxdepth: 1
+This page moved: [Tiling](../layout/tiling.md).
 
-tutorial
-crates/tiles/index
-crates/core
-crates/widgets
-crates/data
-crates/app
-components/index
-table
-charts
-tui-patterns
-```
+<meta http-equiv="refresh" content="0; url=../layout/tiling.html">

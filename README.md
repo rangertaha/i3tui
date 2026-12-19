@@ -14,7 +14,7 @@ Docs: https://rangertaha.github.io/i3tui/
 
 ![A workspace: a list, a chart, sparklines, a log and tasks, tiled](docs/img/shots/desktop.svg)
 
-Every picture here is drawn by the code itself. `make shots` draws them again, so they show what the code draws today. Run `make example NAME=gallery` to try the widgets.
+Every picture here is drawn by the code itself. `make shots` draws them again, so they show what the code draws today. Run `make example NAME=gallery` to try the components in tiling panes.
 
 Every component has a dark ground, thin lines and one colour that means "you are here". Nothing means something by colour alone, so a variant keeps its word and a button its brackets when you set `NO_COLOR`.
 
@@ -121,50 +121,14 @@ Twelve columns, six breakpoints by terminal width. A column says how wide it is 
 
 ![The same row of columns at md and at xs](docs/img/shots/grid.svg)
 
-## Widgets
-
-These are the tiling engine's widgets, from `i3tui-widgets`. Each one runs in a pane.
-
-### Lists and trees
-
-<table>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/list.md"><img src="docs/img/shots/widget-list.svg" width="400" alt="Rows under headings, sorted by any column"></a><br><a href="docs/engine/components/list.md">List</a><br><sub>Rows under headings, sorted by any column</sub></td><td width="50%" valign="top"><a href="docs/engine/components/fields.md"><img src="docs/img/shots/widget-fields.svg" width="400" alt="A record's fields, in four layouts"></a><br><a href="docs/engine/components/fields.md">Fields</a><br><sub>A record's fields, in four layouts</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/components/inspector.md"><img src="docs/img/shots/widget-inspector.svg" width="400" alt="A JSON value as a tree you open"></a><br><a href="docs/components/inspector.md">Inspector</a><br><sub>A JSON value as a tree you open</sub></td><td width="50%" valign="top"><a href="docs/components/tree.md"><img src="docs/img/shots/widget-tree.svg" width="400" alt="Folders opened and closed in place"></a><br><a href="docs/components/tree.md">Tree</a><br><sub>Folders opened and closed in place</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/browser.md"><img src="docs/img/shots/widget-browser.svg" width="400" alt="Miller columns, with a preview of the file"></a><br><a href="docs/engine/components/browser.md">Browser</a><br><sub>Miller columns, with a preview of the file</sub></td><td width="50%" valign="top"><a href="docs/engine/components/reader.md"><img src="docs/img/shots/widget-reader.svg" width="400" alt="Markdown you read and search"></a><br><a href="docs/engine/components/reader.md">Reader</a><br><sub>Markdown you read and search</sub></td></tr>
-</table>
-
-### Forms and input
-
-<table>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/form.md"><img src="docs/img/shots/widget-form.svg" width="400" alt="Labelled fields, checked when you submit"></a><br><a href="docs/engine/components/form.md">Form</a><br><sub>Labelled fields, checked when you submit</sub></td><td width="50%" valign="top"><a href="docs/engine/components/choices.md"><img src="docs/img/shots/widget-choices.svg" width="400" alt="Checkboxes, a radio group and a toggle"></a><br><a href="docs/engine/components/choices.md">Choices</a><br><sub>Checkboxes, a radio group and a toggle</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/textarea.md"><img src="docs/img/shots/widget-textarea.svg" width="400" alt="Text you edit with vim's keys"></a><br><a href="docs/engine/components/textarea.md">Text area</a><br><sub>Text you edit with vim's keys</sub></td><td width="50%" valign="top"><a href="docs/engine/components/date.md"><img src="docs/img/shots/widget-date.svg" width="400" alt="A day picked on a month"></a><br><a href="docs/engine/components/date.md">Date</a><br><sub>A day picked on a month</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/range.md"><img src="docs/img/shots/widget-range.svg" width="400" alt="A range of days over two months"></a><br><a href="docs/engine/components/range.md">Range</a><br><sub>A range of days over two months</sub></td><td width="50%" valign="top"><a href="docs/engine/components/login.md"><img src="docs/img/shots/widget-login.svg" width="400" alt="A username and a hidden password"></a><br><a href="docs/engine/components/login.md">Login</a><br><sub>A username and a hidden password</sub></td></tr>
-</table>
-
-### Charts and readings
-
-<table>
-<tr><td width="50%" valign="top"><a href="docs/components/chart.md"><img src="docs/img/shots/widget-chart.svg" width="400" alt="Series as lines or bars, on a time axis"></a><br><a href="docs/components/chart.md">Chart</a><br><sub>Series as lines or bars, on a time axis</sub></td><td width="50%" valign="top"><a href="docs/components/sparks.md"><img src="docs/img/shots/widget-sparks.svg" width="400" alt="A series as a sparkline, with its total"></a><br><a href="docs/components/sparks.md">Sparks</a><br><sub>A series as a sparkline, with its total</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/components/timeline.md"><img src="docs/img/shots/widget-timeline.svg" width="400" alt="Stories and trades on one time axis"></a><br><a href="docs/components/timeline.md">Timeline</a><br><sub>Stories and trades on one time axis</sub></td><td width="50%" valign="top"><a href="docs/engine/components/charts.md"><img src="docs/img/shots/widget-gauge.svg" width="400" alt="Readings against their range"></a><br><a href="docs/engine/components/charts.md">Gauge</a><br><sub>Readings against their range</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/activity.md"><img src="docs/img/shots/widget-progress.svg" width="400" alt="Bars with a percent and a count"></a><br><a href="docs/engine/components/activity.md">Progress</a><br><sub>Bars with a percent and a count</sub></td><td width="50%" valign="top"><a href="docs/engine/components/clock.md"><img src="docs/img/shots/widget-clock.svg" width="400" alt="A countdown in seven segments"></a><br><a href="docs/engine/components/clock.md">Clock</a><br><sub>A countdown in seven segments</sub></td></tr>
-</table>
-
-### Work, notices and dialogs
-
-<table>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/tasks.md"><img src="docs/img/shots/widget-tasks.svg" width="400" alt="Work in the background, done or failed"></a><br><a href="docs/engine/components/tasks.md">Tasks</a><br><sub>Work in the background, done or failed</sub></td><td width="50%" valign="top"><a href="docs/engine/components/log.md"><img src="docs/img/shots/widget-log.svg" width="400" alt="A log by level, filtered"></a><br><a href="docs/engine/components/log.md">Log</a><br><sub>A log by level, filtered</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/toasts.md"><img src="docs/img/shots/widget-toasts.svg" width="400" alt="Notices that stack up in a corner"></a><br><a href="docs/engine/components/toasts.md">Toasts</a><br><sub>Notices that stack up in a corner</sub></td><td width="50%" valign="top"><a href="docs/engine/components/dialog.md"><img src="docs/img/shots/widget-dialog.svg" width="400" alt="A confirm over what's behind it"></a><br><a href="docs/engine/components/dialog.md">Dialog</a><br><sub>A confirm over what's behind it</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/login.md"><img src="docs/img/shots/widget-lockout.svg" width="400" alt="Locked out after wrong tries, counting down"></a><br><a href="docs/engine/components/login.md">Lockout</a><br><sub>Locked out after wrong tries, counting down</sub></td><td width="50%" valign="top"><a href="docs/engine/components/login.md"><img src="docs/img/shots/widget-logout.svg" width="400" alt="A logout confirm that counts down"></a><br><a href="docs/engine/components/login.md">Logout</a><br><sub>A logout confirm that counts down</sub></td></tr>
-</table>
-
 ## Tiling
 
 The tiling engine's panes split, tab, stack and float the way they do in i3.
 
 <table>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/layouts.md"><img src="docs/img/shots/tabbed.svg" width="400" alt="Panes as tabs, one showing"></a><br><a href="docs/engine/components/layouts.md">Tabbed</a><br><sub>Panes as tabs, one showing</sub></td><td width="50%" valign="top"><a href="docs/engine/components/layouts.md"><img src="docs/img/shots/stacked.svg" width="400" alt="Panes stacked, titles on top"></a><br><a href="docs/engine/components/layouts.md">Stacked</a><br><sub>Panes stacked, titles on top</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/floating.md"><img src="docs/img/shots/floating.svg" width="400" alt="A pane floating over the tiling"></a><br><a href="docs/engine/components/floating.md">Floating</a><br><sub>A pane floating over the tiling</sub></td><td width="50%" valign="top"><a href="docs/engine/components/map.md"><img src="docs/img/shots/map.svg" width="400" alt="Every workspace's tree, to move panes around"></a><br><a href="docs/engine/components/map.md">Map</a><br><sub>Every workspace's tree, to move panes around</sub></td></tr>
-<tr><td width="50%" valign="top"><a href="docs/engine/components/leader.md"><img src="docs/img/shots/leader.svg" width="400" alt="Press space and it shows what comes next"></a><br><a href="docs/engine/components/leader.md">Leader</a><br><sub>Press space and it shows what comes next</sub></td><td width="50%" valign="top"><a href="docs/engine/components/help.md"><img src="docs/img/shots/help.svg" width="400" alt="Every key and command, searched as you type"></a><br><a href="docs/engine/components/help.md">Help</a><br><sub>Every key and command, searched as you type</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/layout/tiling-screen.md#layouts"><img src="docs/img/shots/tabbed.svg" width="400" alt="Panes as tabs, one showing"></a><br><a href="docs/layout/tiling-screen.md#layouts">Tabbed</a><br><sub>Panes as tabs, one showing</sub></td><td width="50%" valign="top"><a href="docs/layout/tiling-screen.md#layouts"><img src="docs/img/shots/stacked.svg" width="400" alt="Panes stacked, titles on top"></a><br><a href="docs/layout/tiling-screen.md#layouts">Stacked</a><br><sub>Panes stacked, titles on top</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/layout/tiling-screen.md#floating-layer"><img src="docs/img/shots/floating.svg" width="400" alt="A pane floating over the tiling"></a><br><a href="docs/layout/tiling-screen.md#floating-layer">Floating</a><br><sub>A pane floating over the tiling</sub></td><td width="50%" valign="top"><a href="docs/layout/tiling-overlays.md#map"><img src="docs/img/shots/map.svg" width="400" alt="Every workspace's tree, to move panes around"></a><br><a href="docs/layout/tiling-overlays.md#map">Map</a><br><sub>Every workspace's tree, to move panes around</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/layout/tiling-overlays.md#leader"><img src="docs/img/shots/leader.svg" width="400" alt="Press space and it shows what comes next"></a><br><a href="docs/layout/tiling-overlays.md#leader">Leader</a><br><sub>Press space and it shows what comes next</sub></td><td width="50%" valign="top"><a href="docs/layout/tiling-overlays.md#help"><img src="docs/img/shots/help.svg" width="400" alt="Every key and command, searched as you type"></a><br><a href="docs/layout/tiling-overlays.md#help">Help</a><br><sub>Every key and command, searched as you type</sub></td></tr>
 </table>
 
 ## Status
@@ -180,10 +144,10 @@ The docs came first and describe i3tui as designed. What's in the code today:
 - the Table: the List's many-column sibling on the same engine, with columns fitted to the room, a sort that holds still, groups, the colour code and copying
 - forms, the third wave: input, textarea, select, checks, radios and switches, range, date and time picker, tag input, form, stepper and validation
 - charts and data, the fourth wave: chart, sparks, candles, timeline, heatmap, treemap and ticker tape, the live ones fed like a Table
-- files and text, the fifth wave: tree, file browser, file viewer, log view, inspector, Markdown reader, diff and history, the log view on the List's engine, reading files through bounded readers shared with the widgets in `i3tui-content`
-- work and tools, the last wave: key cap, QR code, calendar, graph, kanban, notifications, order ticket, depth ladder, timer, terminal and editor, the live ones fed like a Table, a QR encoder of its own, programs run in one pseudo-terminal with a VT100 screen that the terminal and the editor share, and the ladder's book and the timer's seven-segment digits shared with the widgets in `i3tui-rows`
+- files and text, the fifth wave: tree, file browser, file viewer, log view, inspector, Markdown reader, diff and history, the log view on the List's engine, reading files through the bounded readers in `i3tui-content`
+- work and tools, the last wave: key cap, QR code, calendar, graph, kanban, notifications, order ticket, depth ladder, timer, terminal and editor, the live ones fed like a Table, a QR encoder of its own, programs run in one pseudo-terminal with a VT100 screen that the terminal and the editor share, and the ladder's book and the timer's seven-segment digits in `i3tui-rows`
 - FDC3 in `i3tui-fdc3`: contexts, user and app channels, intents and an app directory, as a kernel module with hooks, and in the List and the Table, the tree, the inspector, the heatmap, the treemap, the ticker tape, the calendar, the graph, the kanban, the notification centre, the order ticket and the ladder: what you pick goes out on a channel, a context on it moves the cursor, and a List's or a Table's action raises its intent
-- the tiling engine, its widgets, live data and the runner, brought over from ctm in [imux](https://github.com/rangertaha/imux)
+- tiling, live data and the runner, brought over from ctm in [imux](https://github.com/rangertaha/imux), with `ComponentPane` hosting components in tiling panes
 
 Every component the docs design is built now, with the parts still to come under "Not built yet" boxes on each page. The chrome is the tiling engine's, drawn by `i3tui-tiles`, until the tiling module brings it to an `App`. Next up are the tiling module, [FDC3](docs/fdc3/components.md) in the chart, the candles, the diff and the QR code, and [Rune](docs/rune/index.md).
 
@@ -197,12 +161,11 @@ Every component the docs design is built now, with the parts still to come under
 | `i3tui-layout` | the six breakpoints, the twelve-column grid (`Container`, `Row`, `Col`) and hiding by breakpoint |
 | `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, table, accordion, modal, offcanvas, toast, tooltip and popover, the forms: input, textarea, select, check, radio and switch, range, date picker, tag input, form, stepper and validation, the charts and data: chart, sparks, candles, timeline, heatmap, treemap and ticker tape, the files and text: tree, file browser, file viewer, log view, inspector, Markdown reader, diff and history, and the work and tools: key cap, QR code, calendar, graph, kanban, notifications, order ticket, depth ladder, timer, terminal and editor |
 | `i3tui-text` | the editor every typed field shares: one buffer with a grapheme cursor, readline's keys, vim's edits and undo |
-| `i3tui-rows` | the row engine behind the List and the Table: columns, rows, sorting, actions and alerts read from a source's JSON, and the number and chart math, a ladder's book and a timer's digits that the components and widgets share, with no terminal |
-| `i3tui-content` | what the file and text views read, shared by the components and the widgets: paths and links, bounded file previews, Markdown and text as styled lines, trees read as they open, JSON as lines, log levels and line diffs, with no terminal |
+| `i3tui-rows` | the row engine behind the List and the Table: columns, rows, sorting, actions and alerts read from a source's JSON, and the number and chart math, a ladder's book and a timer's digits the components share, with no terminal |
+| `i3tui-content` | what the file and text views read: paths and links, bounded file previews, Markdown and text as styled lines, trees read as they open, JSON as lines, log levels and line diffs, with no terminal |
 | `i3tui-fdc3` | [FDC3](docs/fdc3/index.md): contexts, user and app channels, intents and an app directory, as a kernel module with hooks |
 | `i3tui-core` | the i3 model: the tiling tree, commands, keys, keymaps, the config |
 | `i3tui-tiles` | i3-style tiling and its chrome: bar, command line, menus, help, and split, tabbed, stacked and floating layouts |
-| `i3tui-widgets` | the tiling engine's widgets: lists, tables, forms, trees, logs, charts, a file browser and more |
 | `i3tui-data` | live data feeds, on tokio |
 | `i3tui-app` | the terminal runner, and the examples |
 
@@ -211,7 +174,7 @@ Every component the docs design is built now, with the parts still to come under
 You need Rust 1.95 or later.
 
 ```
-make example NAME=gallery     # every widget, a tab each
+make example NAME=gallery     # components in tiling panes, a tab each
 make examples-list            # the rest
 ```
 

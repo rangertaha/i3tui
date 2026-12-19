@@ -1,31 +1,9 @@
-# Dialogs and screens
+---
+orphan: true
+---
 
-::::{container} ui-gallery
+# Modal
 
-:::{figure} ../../img/shots/widget-dialog.svg
-:target: dialog.html
-:alt: Dialog
+This page moved: [Modal](../../components/modal.md).
 
-[Dialog](dialog.md)
-:::
-
-:::{figure} ../../img/shots/widget-login.svg
-:target: login.html
-:alt: Login
-
-[Login](login.md)
-:::
-
-::::
-
-| component | what it is for |
-|---|---|
-| [Dialog](dialog.md) | a question over what is behind |
-| [Login](login.md) | login, lockout and logout screens |
-
-```{toctree}
-:hidden:
-
-Dialog <dialog>
-Login <login>
-```
+<meta http-equiv="refresh" content="0; url=../../components/modal.html">

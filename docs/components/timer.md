@@ -162,7 +162,7 @@ A shell command per tick isn't offered, since starting a process every second is
 
 :::{admonition} Not built yet
 :class: planned
-`.full_screen(true)` and `:timer` come with the tiling module, which isn't built yet. The tiling engine in `i3tui-tiles` has its own `:timer` today ([engine notes](../engine/components/timer.md)).
+`.full_screen(true)` and `:timer` come with the tiling module, which isn't built yet. Tiling in `i3tui-tiles` has its own `:timer` ([Timer](../layout/tiling-overlays.md#timer)).
 :::
 
 `:timer -10m ./deploy.sh` counts down ten minutes over the whole screen and then runs `./deploy.sh` where the focused pane runs; `:timer +10m` counts up to ten minutes. While it runs it holds every key and click, so nothing happens by accident: it's a pause you set on purpose. Its unlock key, `$mod+Ctrl+u` by default, stops it early without running the line, and so does `:timer cancel`. The config's `timer { }` block sets the defaults.

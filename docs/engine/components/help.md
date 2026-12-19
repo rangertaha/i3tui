@@ -1,11 +1,9 @@
-# Help
+---
+orphan: true
+---
 
-*Overlays · from i3tui*
+# Overlays
 
-`?`: every key and command, read from the keymaps and the config as
-they are, so it is never out of date. Its tabs: This pane (the focused
-component's keys, its current mode first), Motions, Tree (`$mod`,
-VISUAL, RESIZE), Leader, Commands, All. Typing finds across every tab;
-`Enter` on a command runs it.
+This page moved: [Overlays](../../layout/tiling-overlays.md#help).
 
-![help: every key and command](../../img/shots/help.svg)
+<meta http-equiv="refresh" content="0; url=../../layout/tiling-overlays.html#help">

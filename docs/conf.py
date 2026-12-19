@@ -14,9 +14,6 @@ root_doc = "index"
 exclude_patterns = [
     "_build",
     "diagrams/make_dia.py",
-    # Each widget's keys, written by make shots and included in its
-    # section; not pages of their own.
-    "engine/keys",
 ]
 
 # Rune is highlighted as Rust; its `template ${strings}` aren't Rust's,

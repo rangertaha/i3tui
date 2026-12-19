@@ -1,54 +1,9 @@
-# Charts and readings
+---
+orphan: true
+---
 
-::::{container} ui-gallery
+# Chart
 
-:::{figure} ../../img/shots/widget-chart.svg
-:target: chart.html
-:alt: Chart
+This page moved: [Chart](../../components/chart.md).
 
-[Chart](../../components/chart.md)
-:::
-
-:::{figure} ../../img/shots/widget-sparks.svg
-:target: sparks.html
-:alt: Sparks
-
-[Sparks](../../components/sparks.md)
-:::
-
-:::{figure} ../../img/shots/widget-timeline.svg
-:target: timeline.html
-:alt: Timeline
-
-[Timeline](../../components/timeline.md)
-:::
-
-:::{figure} ../../img/charts.svg
-:target: candles.html
-:alt: Candles
-
-[Candles](../../components/candles.md)
-:::
-
-:::{figure} ../../img/charts.svg
-:target: ladder.html
-:alt: Ladder
-
-[Ladder](ladder.md)
-:::
-
-::::
-
-| component | what it is for |
-|---|---|
-| [Chart](../../components/chart.md) | series as lines |
-| [Candles](../../components/candles.md) | a candlestick chart with volume |
-| [Ladder](ladder.md) | a depth-of-market ladder |
-| [Sparks](../../components/sparks.md) | small inline charts |
-| [Timeline](../../components/timeline.md) | events on a time axis |
-
-```{toctree}
-:hidden:
-
-Ladder <ladder>
-```
+<meta http-equiv="refresh" content="0; url=../../components/chart.html">

@@ -1,9 +1,9 @@
-# Choosers
+---
+orphan: true
+---
 
-*Overlays · from i3tui*
+# Overlays
 
-A component asks for one with `Outcome::Choose`: a screen-wide
-searchable list whose rows its source gives (`ChooserSource`). imux's
-finders are choosers (`/`, the input history, the notes). The keys are
-the same in every one: typing searches, `Up` and `Down` (or `Ctrl+p`
-and `Ctrl+n`) move, `Enter` picks, `Escape` closes.
+This page moved: [Overlays](../../layout/tiling-overlays.md#choosers).
+
+<meta http-equiv="refresh" content="0; url=../../layout/tiling-overlays.html#choosers">

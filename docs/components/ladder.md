@@ -495,4 +495,4 @@ Every bar carries its number, so no size rests on the length of a bar. Your orde
 
 ## Made from
 
-The book, its prices and its sizes are `i3tui_rows::book`, the one i3tui-widgets' `ladder` reads, as imux's ladder pane uses it ([engine notes](../engine/components/ladder.md)).
+The book, its prices and its sizes are `i3tui_rows::book`, the one imux's ladder pane uses too.

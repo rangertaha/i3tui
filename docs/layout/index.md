@@ -12,6 +12,10 @@ columns
 gutters
 visibility
 tiling
+tiling-screen
+tiling-overlays
+tiling-code
+tiling-patterns
 responsive-tiling
 floating
 ```

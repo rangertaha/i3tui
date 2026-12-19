@@ -2,7 +2,7 @@
 
 The parts around your containers that come with the tiling module: the status bar, the command line, the menu, the picker, help, the leader keys, settings and the map. Each is a container, so you can leave any of them out or put your own in its place.
 
-They aren't components you place yourself, so `i3tui-components` has none of them. The tiling engine, `i3tui-tiles`, draws every one today, around the panes it tiles ([The screen](../engine/crates/tiles/screen.md), [Overlays](../engine/components/overlays.md)). Drawn by the code, the engine's bar over three panes, with the status line and the line under them that the command line uses:
+They aren't components you place yourself, so `i3tui-components` has none of them. Tiling, `i3tui-tiles`, draws every one around the panes it tiles ([The tiling screen](../layout/tiling-screen.md), [Tiling overlays](../layout/tiling-overlays.md)). Drawn by the code, its bar over three panes, with the status line and the line under them that the command line uses:
 
 ![Drawn by the code](../img/shots/screen.svg)
 

@@ -1,11 +1,9 @@
-# Inputs
+---
+orphan: true
+---
 
-*Choosing and entering · from i3tui-widgets*
+# Input
 
-The fields a form is made of, each usable alone (a prompt, a cell
-edited in place, a search box): `TextInput` (a line, with readline's
-keys: `Ctrl+w`, `Ctrl+u`, words with `Ctrl+Left`/`Ctrl+Right` or
-`Alt+b`/`Alt+f`), `NumberInput` (held to a range), `LinesInput`,
-`PasswordInput` (typed hidden), `SliderInput`, `RadioInput`,
-`ChecksInput` and `DateInput` (a day typed or stepped). Each takes keys
-and clicks, checks its value, and draws itself in the room it is given.
+This page moved: [Input](../../forms/input.md).
+
+<meta http-equiv="refresh" content="0; url=../../forms/input.html">

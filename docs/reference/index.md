@@ -8,4 +8,5 @@
 commands
 settings
 i3
+tiling-model
 ```
