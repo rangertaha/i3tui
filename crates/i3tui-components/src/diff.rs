@@ -898,12 +898,20 @@ mod imp {
             Source::Strings(a, b) => Compared::strings(&a, &b, context, ignore),
             Source::Unified(text) => Compared::unified(&text),
             Source::Files(a, b) => {
+                let name = i3tui_content::paths::name_of;
                 let read = |p: &std::path::Path| -> Result<Option<String>, String> {
-                    let (bytes, _) = preview::head(p, MOST)
+                    let (bytes, size) = preview::head(p, MOST)
                         .map_err(|e| format!("can't read {}: {e}", p.display()))?;
+                    // Cut, it would show changes that aren't there.
+                    if size > MOST as u64 {
+                        return Err(format!(
+                            "{} is {}, too big to compare",
+                            name(p),
+                            preview::size_text(size)
+                        ));
+                    }
                     Ok(preview::text_of(&bytes).map(std::borrow::Cow::into_owned))
                 };
-                let name = i3tui_content::paths::name_of;
                 match (read(&a), read(&b)) {
                     (Ok(Some(old)), Ok(Some(new))) => {
                         let mut c = Compared::strings(&old, &new, context, ignore);

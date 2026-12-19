@@ -188,3 +188,18 @@ fn a_log_reads_on_past_a_line_that_isnt_utf8() {
     let mut t = app(LogView::reader(Cursor::new(bytes)), 60, 10);
     assert!(frames_until(&mut t, "last line"), "{}", t.screen());
 }
+
+/// Files past what a diff reads are refused, not cut, as cut they would
+/// say there are no changes when the change is past the cut.
+#[test]
+fn a_diff_of_files_too_big_says_so() {
+    use i3tui_components::Diff;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let (a, b) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
+    let mut text = "line\n".repeat(17 << 18).into_bytes();
+    std::fs::write(&a, &text).unwrap_or_else(|e| panic!("{e}"));
+    text.extend_from_slice(b"one more\n");
+    std::fs::write(&b, &text).unwrap_or_else(|e| panic!("{e}"));
+    let mut t = app(Diff::files(&a, &b), 80, 10);
+    assert!(frames_until(&mut t, "too big"), "{}", t.screen());
+}
