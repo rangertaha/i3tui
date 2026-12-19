@@ -211,11 +211,11 @@ impl Levels {
 
     /// Shows row `key` in place of the open one, when the List's cursor
     /// moved there. Nothing slides, and flashes keep going.
-    pub(crate) fn follow(&mut self, model: &Model, key: &str, field: Option<&str>) {
+    pub(crate) fn follow(&mut self, model: &Model, key: &str, shown: &[String]) {
         let opened = self.opened;
         let flashes = std::mem::take(&mut self.flashes);
         let (under, before) = (self.under.take(), self.before);
-        if self.open(model, key, field) {
+        if self.open(model, key, shown) {
             self.opened = opened;
             self.flashes = flashes;
             self.under = under;
@@ -225,14 +225,15 @@ impl Levels {
 
     /// Opens row `key`'s fields not shown as level 1, closing the rest.
     /// A row with none opens nothing, and closes what's open.
-    pub(crate) fn open(&mut self, model: &Model, key: &str, field: Option<&str>) -> bool {
+    pub(crate) fn open(&mut self, model: &Model, key: &str, shown: &[String]) -> bool {
+        let field = own_field(shown);
         let fields = model.get(key).map(|row| (hidden(model, row, field), row));
         let Some(((map, labels), row)) = fields.filter(|((map, _), _)| !map.is_empty()) else {
             self.close();
             return false;
         };
         self.stack = vec![Level {
-            title: row_title(row, field),
+            title: row_title(row, shown),
             path: Vec::new(),
             value: Value::Object(map),
             cursor: 0,
@@ -458,7 +459,8 @@ impl Levels {
 
     /// Reads the open row again: values that changed flash, a level
     /// whose field went closes, and every level closes if the row went.
-    pub(crate) fn refresh(&mut self, model: &Model, field: Option<&str>, now: Duration) {
+    pub(crate) fn refresh(&mut self, model: &Model, shown: &[String], now: Duration) {
+        let field = own_field(shown);
         self.now = now;
         self.flashes
             .retain(|_, (_, at)| now.saturating_sub(*at) < FLASH);
@@ -475,7 +477,7 @@ impl Levels {
             return;
         }
         self.labels = labels;
-        self.stack[0].title = row_title(row, field);
+        self.stack[0].title = row_title(row, shown);
         let mut value = Value::Object(map);
         let mut i = 0;
         loop {
@@ -810,10 +812,19 @@ fn hidden(
     (map, labels)
 }
 
-/// The row's name in a breadcrumb: its shown field, else its key.
-fn row_title(row: &Row, field: Option<&str>) -> String {
-    field
-        .and_then(|f| row.cells.get(f))
+/// The row's own field the List shows, when it's one. A field inside
+/// another hides nothing from the levels.
+pub(crate) fn own_field(shown: &[String]) -> Option<&str> {
+    match shown {
+        [one] => Some(one),
+        _ => None,
+    }
+}
+
+/// The row's name in a breadcrumb: the field the List shows, nested or
+/// not, else its key.
+fn row_title(row: &Row, path: &[String]) -> String {
+    i3tui_rows::value_at(row, path)
         .map(|v| shown(Some(v)))
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| row.key.clone())

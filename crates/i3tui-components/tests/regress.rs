@@ -1687,3 +1687,59 @@ fn a_select_open_above_follows_the_arrows() {
     let down = pick(KeyCode::Down);
     assert!(!down.contains("us"), "{down}");
 }
+
+/// A table scrolled to its last column fills its width with the columns
+/// before it, leaving no empty room at the right.
+#[test]
+fn a_pinned_table_at_its_last_column_leaves_no_room() {
+    use i3tui_components::{Column, Table};
+    use i3tui_kernel::KeyCode;
+    let rows = (0..3).map(|i| {
+        serde_json::json!({"key": format!("r{i}"), "pin": "pp", "aaaa": "aaaa", "bbbb": "bbbb", "cccc": "cccc", "dddd": "dddd", "eeee": "eeee"})
+    });
+    let columns = ["pin", "aaaa", "bbbb", "cccc", "dddd", "eeee"].map(|c| Column::new(c).width(8));
+    let mut t = app(Table::new(columns).rows(rows).pin_columns(1), 38, 8);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Down);
+    for _ in 0..6 {
+        t.press(KeyCode::Right);
+    }
+    let screen = t.screen();
+    let row = screen
+        .lines()
+        .find(|l| l.contains("eeee") && l.contains("pp"))
+        .unwrap_or("");
+    // Room for the pin and three columns: pp, cccc, dddd and eeee.
+    assert!(row.contains("cccc") && row.contains("dddd"), "{screen}");
+}
+
+/// With a field inside another shown on the rows, the row's level is
+/// titled by that field, not the row's key.
+#[test]
+fn a_level_is_titled_by_a_nested_shown_field() {
+    use i3tui_components::{Feed, List};
+    use i3tui_kernel::KeyCode;
+    let rows = [
+        serde_json::json!({"key": "r1", "headline": "Probe opened", "author": {"name": "Ann Lee", "desk": "Autos"}}),
+    ];
+    let mut t = app(List::feed(Feed::rows(rows)).show("headline"), 70, 12);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    // To author, into it, then show its name on the rows.
+    for key in [
+        KeyCode::Char('j'),
+        KeyCode::Enter,
+        KeyCode::Char('a'),
+        KeyCode::Char('d'),
+    ] {
+        t.press(key);
+    }
+    t.press(KeyCode::Esc);
+    t.press(KeyCode::Esc);
+    t.press(KeyCode::Enter);
+    let screen = t.screen();
+    assert!(
+        screen.contains("│ Ann Lee") && !screen.contains("r1"),
+        "{screen}"
+    );
+}

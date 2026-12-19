@@ -598,8 +598,6 @@ mod imp {
         show_given: Option<String>,
         /// The field each row shows, as of the last frame, as a path.
         shown: Vec<String>,
-        /// The same, when it's a field of the row itself.
-        field: Option<String>,
         /// A row's hidden fields, open over the rows.
         levels: Levels,
         /// The cell and time of the press that opened the levels, so the
@@ -620,7 +618,6 @@ mod imp {
                 show: None,
                 show_given: p.show.clone(),
                 shown: Vec::new(),
-                field: None,
                 levels: Levels::default(),
                 pressed: None,
                 widest: Widths::default(),
@@ -656,7 +653,7 @@ mod imp {
             let fed = ctl.fed.borrow();
             let mut kept = ctl.kept.borrow_mut();
             let own = &mut kept.own;
-            own.levels.open(&fed.model, key, own.field.as_deref());
+            own.levels.open(&fed.model, key, &own.shown);
         }
 
         fn title(kept: &Kept<Self>, row: &Row) -> String {
@@ -1004,11 +1001,6 @@ mod imp {
                     .into_iter()
                     .collect()
             });
-            // A field inside another hides nothing from the levels.
-            let field = match path.as_slice() {
-                [one] => Some(one.clone()),
-                _ => None,
-            };
             own.shown.clone_from(&path);
             let total = model.len();
 
@@ -1049,11 +1041,10 @@ mod imp {
             // another row, they show that row.
             let cursor = st.win.cursor().map(ToOwned::to_owned);
             let own = &mut st.own;
-            own.field.clone_from(&field);
-            own.levels.refresh(model, field.as_deref(), now);
+            own.levels.refresh(model, &own.shown, now);
             let other = cursor.filter(|key| own.levels.row().is_some_and(|row| row != *key));
             if let Some(key) = other {
-                own.levels.follow(model, &key, field.as_deref());
+                own.levels.follow(model, &key, &own.shown);
             }
             let stage = own.levels.stage(&skin, inside, model, numbers, red_up);
             let collapsed = own.levels.collapsed();
@@ -1097,7 +1088,7 @@ mod imp {
                     ground: grounded,
                     text: tone,
                     trend,
-                } = row_tone(model, row, &alerts, field.as_deref(), toggle);
+                } = row_tone(model, row, &alerts, crate::rows::own_field(&path), toggle);
                 let (mut style, mut ground) = match tone {
                     Some(tone) => {
                         let (text, ground) = skin.tone(tone, red_up);
