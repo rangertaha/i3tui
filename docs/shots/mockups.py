@@ -10,6 +10,7 @@ column pane, the mockup at its top left and the status line on its last
 row. Colours come from the roles in docs/customize/look.md.
 """
 import html
+import json
 import re
 from pathlib import Path
 
@@ -620,10 +621,9 @@ def render(name, title, text):
             j += 1
         out.append(rect(k, PAD + r * CH, j - i, bg))
         i = j
+    out.extend(geometry(grid + blank))
     for r, row in enumerate(grid + blank):
-        y = PAD + r * CH
-        out.extend(runs(row, y))
-        out.extend(strokes(row, y))
+        out.extend(runs(row, PAD + r * CH))
     # The status line: the mode chip, the pane's name, and its place at the right.
     y = PAD + (rows - 1) * CH
     name = name if len(name) <= COLS - 10 else name[:COLS - 11] + "…"
@@ -640,54 +640,178 @@ def rect(c, y, w, fill):
         fmt(PAD + c * CW), fmt(y), fmt(w * CW), CH, fill)
 
 
-# Box drawing as strokes, the way a terminal font joins its box glyphs:
-# the arms each character reaches out to (up, right, down, left) and
-# whether it's heavy. Lines join with no gaps; ╭╮╰╯ curve, ┌┐└┘ stay square.
-_LIGHT = {"─": "rl", "│": "ud", "┌": "rd", "┐": "ld", "└": "ur", "┘": "ul", "├": "udr",
-          "┤": "udl", "┬": "lrd", "┴": "lru", "┼": "udlr", "╭": "rd", "╮": "ld", "╰": "ur",
-          "╯": "ul", "╴": "l", "╶": "r", "╵": "u", "╷": "d", "═": "rl", "║": "ud"}
-_HEAVY = {"━": "rl", "┃": "ud", "┏": "rd", "┓": "ld", "┗": "ur", "┛": "ul", "┣": "udr",
-          "┫": "udl", "┳": "lrd", "┻": "lru", "╋": "udlr", "╸": "l", "╺": "r", "╹": "u", "╻": "d"}
-ARMS = {**{k: (v, False) for k, v in _LIGHT.items()}, **{k: (v, True) for k, v in _HEAVY.items()}}
+# Box drawing and block characters are drawn as lines and rects, not
+# glyphs, so neighbours join whatever font the viewer has. The table is
+# shared with crates/i3tui-app/examples/docshots.rs.
+CELLS = json.loads((Path(__file__).resolve().parent / "cells.json").read_text())["cells"]
+# Stroke widths, and how far each line of a double one sits off the centre.
+WIDTH = {"l": 1.2, "h": 2.2, "d": 1.0}
+GAP = 1.5
+OPPOSITE = {"u": "d", "d": "u", "l": "r", "r": "l"}
+SIDES = {"u": "lr", "d": "lr", "l": "ud", "r": "ud"}
 
 
-def strokes(row, y):
-    """The row's line characters as SVG paths, one per colour and weight."""
-    paths = {}
-    for c, cell in enumerate(row):
-        if cell.ch not in ARMS:
+def num(v):
+    return ("%.2f" % v).rstrip("0").rstrip(".")
+
+
+def cell_shapes(spec, x0, y0):
+    """One cell's lines, curves and rects, from its entry in cells.json.
+
+    Lines are (x0, y0, x1, y1, weight) and run along an axis. A curve is
+    (path data, weight). A rect is (x, y, width, height, opacity).
+    """
+    cx, cy = x0 + CW / 2, y0 + CH / 2
+    lines, curves, rects = [], [], []
+    for fx, fy, fw, fh in spec.get("rects", []):
+        rects.append((x0 + fx * CW, y0 + fy * CH, fw * CW, fh * CH, spec.get("opacity", 1)))
+    diag = spec.get("diag")
+    if diag:
+        if diag in "/x":
+            curves.append(("M%s %sL%s %s" % (num(x0), num(y0 + CH), num(x0 + CW), num(y0)), "l"))
+        if diag in "\\x":
+            curves.append(("M%s %sL%s %s" % (num(x0), num(y0), num(x0 + CW), num(y0 + CH)), "l"))
+    arms = {d: w for d, w in zip("urdl", spec.get("arms", "....")) if w != "."}
+    if spec.get("round"):
+        # A rounded corner: one curve from one arm's end to the other's.
+        ends = {"u": (cx, y0), "d": (cx, y0 + CH), "l": (x0, cy), "r": (x0 + CW, cy)}
+        (hx, hy), (vx, vy) = ends["l" if "l" in arms else "r"], ends["u" if "u" in arms else "d"]
+        curves.append(("M%s %sQ%s %s %s %s" % tuple(map(num, (hx, hy, cx, cy, vx, vy))), arms["u" if "u" in arms else "d"]))
+        return lines, curves, rects
+
+    def arm_line(a, short, offset, weight):
+        # From the centre to the edge, `offset` across the arm. It starts
+        # `short` before the centre (past it when negative), and half its
+        # width further in so corners have no notch.
+        w = WIDTH[weight] / 2
+        if a in "lr":
+            sign = 1 if a == "r" else -1
+            edge = x0 + CW if a == "r" else x0
+            return (cx + sign * (short - w), cy + offset, edge, cy + offset, weight)
+        sign = 1 if a == "d" else -1
+        edge = y0 + CH if a == "d" else y0
+        return (cx + offset, cy + sign * (short - w), cx + offset, edge, weight)
+
+    for a, weight in arms.items():
+        opp, sides = OPPOSITE[a], SIDES[a]
+        cross = [arms.get(s) for s in sides]
+        if weight != "d":
+            # A single line meeting a double one stops at its near line
+            # when that runs through, and reaches its far line at a corner.
+            start = 0
+            if "d" in cross and opp not in arms:
+                start = GAP if all(cross) else -GAP
+            lines.append(arm_line(a, start, 0, weight))
             continue
-        arms, heavy = ARMS[cell.ch]
-        x0, cx, cy = PAD + c * CW, PAD + c * CW + CW / 2, y + CH / 2
-        ends = {"u": (cx, y), "d": (cx, y + CH), "l": (x0, cy), "r": (x0 + CW, cy)}
-        d = []
-        vert = [a for a in arms if a in "ud"]
-        horiz = [a for a in arms if a in "lr"]
-        if cell.ch in "╭╮╰╯":
-            # A rounded corner, as ratatui's BorderType::Rounded draws it:
-            # one smooth curve from one arm's end to the other's.
-            (hx, hy), (vx, vy) = ends[horiz[0]], ends[vert[0]]
-            d.append("M%s %sQ%s %s %s %s" % (fmt(hx), fmt(hy), fmt(cx), fmt(cy), fmt(vx), fmt(vy)))
-        else:
-            for a in arms:
-                ex, ey = ends[a]
-                d.append("M%s %sL%s %s" % (fmt(cx), fmt(cy), fmt(ex), fmt(ey)))
-        paths.setdefault((cell.fg, heavy), []).extend(d)
-    return ['<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="round"/>'
-            % ("".join(d), fg, "2.2" if heavy else "1.2") for (fg, heavy), d in paths.items()]
+        for side in sides:
+            other = sides.replace(side, "")
+            offset = -GAP if side in "ul" else GAP
+            if side in arms:
+                start = GAP if arms[side] == "d" else 0
+            elif opp in arms:
+                start = 0
+            elif arms.get(other) == "d":
+                start = -GAP
+            else:
+                start = 0
+            lines.append(arm_line(a, start, offset, weight))
+    dash = spec.get("dash")
+    if dash:
+        lines = [piece for line in lines for piece in dashed(line, dash, x0, y0)]
+    return lines, curves, rects
 
+
+def dashed(line, n, x0, y0):
+    """A dashed cell's line cut into n dashes with gaps between them."""
+    lx0, ly0, lx1, ly1, weight = line
+    horizontal = ly0 == ly1
+    base, size = (x0, CW) if horizontal else (y0, CH)
+    lo, hi = sorted((lx0, lx1) if horizontal else (ly0, ly1))
+    step = size / n
+    out = []
+    for i in range(n):
+        a, b = max(lo, base + i * step + step * 0.2), min(hi, base + (i + 1) * step - step * 0.2)
+        if b > a:
+            out.append((a, ly0, b, ly1, weight) if horizontal else (lx0, a, lx1, b, weight))
+    return out
+
+
+def merge_lines(lines):
+    """Touching lines on one axis joined into one, so a long rule is one stroke."""
+    out = []
+    for horizontal in (True, False):
+        group = {}
+        for x0, y0, x1, y1, w, fg in lines:
+            if (y0 == y1) != horizontal:
+                continue
+            if horizontal:
+                group.setdefault((fg, w, round(y0, 2)), []).append((min(x0, x1), max(x0, x1)))
+            else:
+                group.setdefault((fg, w, round(x0, 2)), []).append((min(y0, y1), max(y0, y1)))
+        for (fg, w, at), spans in group.items():
+            spans.sort()
+            lo, hi = spans[0]
+            for a, b in spans[1:] + [(None, None)]:
+                if a is not None and a <= hi + 0.01:
+                    hi = max(hi, b)
+                    continue
+                out.append((fg, w, (lo, at, hi, at) if horizontal else (at, lo, at, hi)))
+                lo, hi = a, b
+    return out
+
+
+def geometry(rows):
+    """Every line and block character in `rows` as SVG paths, one per colour and weight."""
+    lines, curves, rects = [], {}, []
+    for r, row in enumerate(rows):
+        y = PAD + r * CH
+        for c, cell in enumerate(row):
+            spec = CELLS.get(cell.ch)
+            if spec is None:
+                continue
+            ls, cs, rs = cell_shapes(spec, PAD + c * CW, y)
+            lines.extend(line + (cell.fg,) for line in ls)
+            for d, w in cs:
+                curves.setdefault((cell.fg, w), []).append(d)
+            rects.extend((rx, ry, rw, rh, op, cell.fg) for rx, ry, rw, rh, op in rs)
+    out = []
+    # Rects of one colour side by side become one.
+    rects.sort(key=lambda t: (t[5], t[4], round(t[1], 2), round(t[3], 2), t[0]))
+    fills = {}
+    i = 0
+    while i < len(rects):
+        x, y, w, h, op, fg = rects[i]
+        j = i + 1
+        while (j < len(rects) and rects[j][1:2] + rects[j][3:] == (y, h, op, fg)
+               and abs(rects[j][0] - (x + w)) < 0.01):
+            w = rects[j][0] + rects[j][2] - x
+            j += 1
+        fills.setdefault((fg, op), []).append("M%sh%sv%sh-%sz" % (" ".join((num(x), num(y))), num(w), num(h), num(w)))
+        i = j
+    for (fg, op), d in fills.items():
+        extra = ' fill-opacity="%s"' % num(op) if op != 1 else ""
+        out.append('<path d="%s" fill="%s"%s/>' % ("".join(d), fg, extra))
+    strokes = {}
+    for fg, w, (x0, y0, x1, y1) in merge_lines(lines):
+        strokes.setdefault((fg, w), []).append(
+            "M%s %sH%s" % (num(x0), num(y0), num(x1)) if y0 == y1 else "M%s %sV%s" % (num(x0), num(y0), num(y1)))
+    for (fg, w), d in curves.items():
+        strokes.setdefault((fg, w), []).extend(d)
+    for (fg, w), d in strokes.items():
+        out.append('<path d="%s" fill="none" stroke="%s" stroke-width="%s"/>' % ("".join(d), fg, num(WIDTH[w])))
+    return out
 
 
 def runs(row, y):
     """One <text> per word of one style, split as the shots split them."""
     res, c = [], 0
     while c < COLS:
-        if row[c].ch == " " or row[c].ch in ARMS:
+        if row[c].ch == " " or row[c].ch in CELLS:
             c += 1
             continue
         key = (row[c].fg, row[c].bold, row[c].under)
         k = c + 1
-        while (k < COLS and row[k].ch != " " and row[k].ch not in ARMS
+        while (k < COLS and row[k].ch != " " and row[k].ch not in CELLS
                and (row[k].fg, row[k].bold, row[k].under) == key):
             k += 1
         s = "".join(cell.ch for cell in row[c:k])

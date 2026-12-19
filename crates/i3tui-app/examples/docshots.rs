@@ -17,8 +17,10 @@
 #[path = "gallery/parts.rs"]
 mod parts;
 
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use i3tui_tiles::{Component, Components, Config, Event, Manager};
 use ratatui::backend::TestBackend;
@@ -543,7 +545,8 @@ fn bare_svg(buffer: &Buffer, title: &str) -> String {
 }
 
 /// `buffer`'s cells into `out`, its first column at `left` and its
-/// first row at `top`.
+/// first row at `top`: every row's ground, then the line and block
+/// characters as shapes, then the text over them.
 fn cells(out: &mut String, buffer: &Buffer, left: f64, top: f64) {
     let (cols, rows) = (buffer.area.width, buffer.area.height);
     for y in 0..rows {
@@ -565,6 +568,10 @@ fn cells(out: &mut String, buffer: &Buffer, left: f64, top: f64) {
                 );
             }
         }
+    }
+    geometry(out, buffer, left, top);
+    for y in 0..rows {
+        let base = f64::from(y).mul_add(CELL_H, top);
         // Text: runs of one look, each word at its own cell and spread
         // over its cells, so a font a little off the grid never drifts.
         let mut x = 0;
@@ -588,16 +595,20 @@ fn cells(out: &mut String, buffer: &Buffer, left: f64, top: f64) {
                 style.push_str(r#" opacity="0.6""#);
             }
             // A word: cells up to a blank one (a wide glyph's second cell,
-            // empty, is part of it).
+            // empty, is part of it) or one drawn as a shape.
+            let text = |at: u16| {
+                let symbol = buffer[(at, y)].symbol();
+                symbol != " " && !shapes_table().contains_key(symbol)
+            };
             let mut at = start;
             while at < x {
-                if matches!(buffer[(at, y)].symbol(), " " | "") {
+                if buffer[(at, y)].symbol().is_empty() || !text(at) {
                     at += 1;
                     continue;
                 }
                 let begin = at;
                 let mut word = String::new();
-                while at < x && buffer[(at, y)].symbol() != " " {
+                while at < x && text(at) {
                     word.push_str(buffer[(at, y)].symbol());
                     at += 1;
                 }
@@ -612,6 +623,411 @@ fn cells(out: &mut String, buffer: &Buffer, left: f64, top: f64) {
                 );
             }
         }
+    }
+}
+
+/// How a box-drawing or block character is drawn, from
+/// `docs/shots/cells.json`, the table `docs/shots/mockups.py` reads too.
+/// Drawn as shapes, not glyphs, so neighbours join in any font.
+#[derive(Default)]
+struct Shape {
+    /// The weight of the line to each edge, up right down left: `.`
+    /// none, `l` light, `h` heavy, `d` double.
+    arms: [u8; 4],
+    /// A rounded corner.
+    round: bool,
+    /// Dashes across the cell, 0 for a solid line.
+    dash: u8,
+    /// A diagonal: `/`, `\` or `x`.
+    diag: Option<char>,
+    /// Filled parts as `[x, y, width, height]`, fractions of the cell.
+    rects: Vec<[f64; 4]>,
+    /// A shade's strength, 1 for a solid block.
+    opacity: f64,
+}
+
+fn shapes_table() -> &'static HashMap<String, Shape> {
+    static TABLE: OnceLock<HashMap<String, Shape>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/shots/cells.json");
+        let json: serde_json::Value = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_else(|| {
+                eprintln!("{}: can't read it", path.display());
+                std::process::exit(1);
+            });
+        let mut table = HashMap::new();
+        for (ch, spec) in json["cells"].as_object().into_iter().flatten() {
+            let mut arms = [b'.'; 4];
+            if let Some(text) = spec["arms"].as_str() {
+                for (arm, weight) in arms.iter_mut().zip(text.bytes()) {
+                    *arm = weight;
+                }
+            }
+            let rects = spec["rects"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|rect| {
+                    let at = |i: usize| rect[i].as_f64().unwrap_or(0.0);
+                    [at(0), at(1), at(2), at(3)]
+                })
+                .collect();
+            let shape = Shape {
+                arms,
+                round: spec["round"].as_bool().unwrap_or(false),
+                dash: spec["dash"]
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .unwrap_or(0),
+                diag: spec["diag"].as_str().and_then(|d| d.chars().next()),
+                rects,
+                opacity: spec["opacity"].as_f64().unwrap_or(1.0),
+            };
+            table.insert(ch.clone(), shape);
+        }
+        table
+    })
+}
+
+/// A line's width by its weight.
+fn stroke_width(weight: u8) -> f64 {
+    match weight {
+        b'h' => 2.2,
+        b'd' => 1.0,
+        _ => 1.2,
+    }
+}
+
+/// How far each line of a double one sits off the centre.
+const GAP: f64 = 1.5;
+
+/// A straight line along one axis, with its weight.
+#[derive(Clone, Copy)]
+struct Line {
+    from: (f64, f64),
+    to: (f64, f64),
+    weight: u8,
+}
+
+/// One cell's shapes: straight lines, curves as path data and a
+/// weight, and rects as `[x, y, width, height]` with an opacity.
+#[derive(Default)]
+struct Drawn {
+    lines: Vec<Line>,
+    curves: Vec<(String, u8)>,
+    rects: Vec<([f64; 4], f64)>,
+}
+
+/// One cell drawn as `shape`, its top left at `(x0, y0)`.
+fn cell_shapes(shape: &Shape, x0: f64, y0: f64) -> Drawn {
+    let (cx, cy) = (x0 + CELL_W / 2.0, y0 + CELL_H / 2.0);
+    let mut drawn = Drawn {
+        rects: shape
+            .rects
+            .iter()
+            .map(|[fx, fy, fw, fh]| {
+                let at = [
+                    fx.mul_add(CELL_W, x0),
+                    fy.mul_add(CELL_H, y0),
+                    fw * CELL_W,
+                    fh * CELL_H,
+                ];
+                (at, shape.opacity)
+            })
+            .collect(),
+        ..Drawn::default()
+    };
+    let (right, bottom) = (x0 + CELL_W, y0 + CELL_H);
+    if matches!(shape.diag, Some('/' | 'x')) {
+        let path = format!("M{} {}L{} {}", num(x0), num(bottom), num(right), num(y0));
+        drawn.curves.push((path, b'l'));
+    }
+    if matches!(shape.diag, Some('\\' | 'x')) {
+        let path = format!("M{} {}L{} {}", num(x0), num(y0), num(right), num(bottom));
+        drawn.curves.push((path, b'l'));
+    }
+    let arm = |i: usize| Some(shape.arms[i]).filter(|w| *w != b'.');
+    if shape.round {
+        // A rounded corner: one curve from one arm's end to the other's.
+        let hx = if arm(3).is_some() { x0 } else { right };
+        let vy = if arm(0).is_some() { y0 } else { bottom };
+        let path = format!(
+            "M{} {}Q{} {} {} {}",
+            num(hx),
+            num(cy),
+            num(cx),
+            num(cy),
+            num(cx),
+            num(vy)
+        );
+        drawn.curves.push((path, arm(0).or(arm(2)).unwrap_or(b'l')));
+        return drawn;
+    }
+    drawn.lines = arm_lines(shape, x0, y0);
+    if shape.dash > 0 {
+        drawn.lines = drawn
+            .lines
+            .into_iter()
+            .flat_map(|line| dashed(line, shape.dash, x0, y0))
+            .collect();
+    }
+    drawn
+}
+
+/// The straight lines of `shape`'s arms in the cell at `(x0, y0)`.
+fn arm_lines(shape: &Shape, x0: f64, y0: f64) -> Vec<Line> {
+    let (cx, cy) = (x0 + CELL_W / 2.0, y0 + CELL_H / 2.0);
+    // Arms by index: up, right, down, left.
+    let arm = |i: usize| Some(shape.arms[i]).filter(|w| *w != b'.');
+    // From the centre to the edge of arm `i`, `offset` across it. It
+    // starts `short` before the centre (past it when negative), and half
+    // its width further in so corners have no notch.
+    let arm_line = |i: usize, short: f64, offset: f64, weight: u8| {
+        let half = stroke_width(weight) / 2.0;
+        let sign: f64 = if i == 1 || i == 2 { 1.0 } else { -1.0 };
+        let start = sign.mul_add(short - half, 0.0);
+        if i % 2 == 1 {
+            let edge = if i == 1 { x0 + CELL_W } else { x0 };
+            Line {
+                from: (cx + start, cy + offset),
+                to: (edge, cy + offset),
+                weight,
+            }
+        } else {
+            let edge = if i == 2 { y0 + CELL_H } else { y0 };
+            Line {
+                from: (cx + offset, cy + start),
+                to: (cx + offset, edge),
+                weight,
+            }
+        }
+    };
+    let mut lines = Vec::new();
+    for i in 0..4 {
+        let Some(weight) = arm(i) else { continue };
+        let opposite = (i + 2) % 4;
+        // The arms across this one: left then right, or up then down.
+        let sides = if i % 2 == 0 { [3, 1] } else { [0, 2] };
+        if weight != b'd' {
+            // A single line meeting a double one stops at its near line
+            // when that runs through, and reaches its far line at a corner.
+            let doubles = sides.iter().any(|s| arm(*s) == Some(b'd'));
+            let short = if !doubles || arm(opposite).is_some() {
+                0.0
+            } else if sides.iter().all(|s| arm(*s).is_some()) {
+                GAP
+            } else {
+                -GAP
+            };
+            lines.push(arm_line(i, short, 0.0, weight));
+            continue;
+        }
+        for (k, side) in sides.iter().enumerate() {
+            let offset = if k == 0 { -GAP } else { GAP };
+            // Inside a double arm across it, round the outside of a
+            // double corner, else to the centre.
+            let short = match (arm(*side), arm(opposite), arm(sides[1 - k])) {
+                (Some(b'd'), _, _) => GAP,
+                (None, None, Some(b'd')) => -GAP,
+                _ => 0.0,
+            };
+            lines.push(arm_line(i, short, offset, weight));
+        }
+    }
+    lines
+}
+
+/// A dashed cell's line cut into `n` dashes with gaps between them.
+fn dashed(line: Line, n: u8, x0: f64, y0: f64) -> Vec<Line> {
+    let horizontal = (line.from.1 - line.to.1).abs() < 0.001;
+    let (base, size, a, b) = if horizontal {
+        (x0, CELL_W, line.from.0, line.to.0)
+    } else {
+        (y0, CELL_H, line.from.1, line.to.1)
+    };
+    let (lo, hi) = (a.min(b), a.max(b));
+    let step = size / f64::from(n);
+    let mut dashes = Vec::new();
+    for i in 0..n {
+        let i = f64::from(i);
+        let start = lo.max(i.mul_add(step, base) + step * 0.2);
+        let end = hi.min((i + 1.0).mul_add(step, base) - step * 0.2);
+        if end <= start {
+            continue;
+        }
+        dashes.push(if horizontal {
+            Line {
+                from: (start, line.from.1),
+                to: (end, line.to.1),
+                weight: line.weight,
+            }
+        } else {
+            Line {
+                from: (line.from.0, start),
+                to: (line.to.0, end),
+                weight: line.weight,
+            }
+        });
+    }
+    dashes
+}
+
+/// A number for a path, with no more digits than it needs.
+fn num(v: f64) -> String {
+    let text = format!("{v:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// A number as a key to group by: hundredths.
+fn key(v: f64) -> i64 {
+    #[allow(clippy::cast_possible_truncation, reason = "pixels on a picture")]
+    let hundredths = (v * 100.0).round() as i64;
+    hundredths
+}
+
+/// A shape's colour and whether it is dim.
+type Ink = (String, bool);
+/// Lines by ink, weight, axis and place across it: each span along it.
+type Lines = BTreeMap<(Ink, u8, bool, i64), Vec<(f64, f64)>>;
+/// Rects by ink, opacity, top and height: each `(x, width)`.
+type Rects = BTreeMap<(Ink, i64, i64, i64), Vec<(f64, f64)>>;
+
+/// Every line and block character of `buffer` as SVG paths into `out`:
+/// one per colour and weight, touching lines on one axis joined, so a
+/// long rule is one stroke and a bar has no seams.
+fn geometry(out: &mut String, buffer: &Buffer, left: f64, top: f64) {
+    let mut lines = Lines::new();
+    let mut curves: BTreeMap<(Ink, u8), String> = BTreeMap::new();
+    let mut rects = Rects::new();
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
+            let cell = &buffer[(x, y)];
+            let Some(shape) = shapes_table().get(cell.symbol()) else {
+                continue;
+            };
+            let cell_look = look(cell);
+            let ink: Ink = (cell_look.fg, cell_look.style.contains(Modifier::DIM));
+            let drawn = cell_shapes(
+                shape,
+                f64::from(x).mul_add(CELL_W, left),
+                f64::from(y).mul_add(CELL_H, top),
+            );
+            for line in drawn.lines {
+                let horizontal = (line.from.1 - line.to.1).abs() < 0.001;
+                let (at, a, b) = if horizontal {
+                    (line.from.1, line.from.0, line.to.0)
+                } else {
+                    (line.from.0, line.from.1, line.to.1)
+                };
+                lines
+                    .entry((ink.clone(), line.weight, horizontal, key(at)))
+                    .or_default()
+                    .push((a.min(b), a.max(b)));
+            }
+            for (path, weight) in drawn.curves {
+                curves
+                    .entry((ink.clone(), weight))
+                    .or_default()
+                    .push_str(&path);
+            }
+            for ([rx, ry, rw, rh], opacity) in drawn.rects {
+                rects
+                    .entry((ink.clone(), key(opacity), key(ry), key(rh)))
+                    .or_default()
+                    .push((rx, rw));
+            }
+        }
+    }
+    write_rects(out, rects);
+    write_strokes(out, lines, curves);
+}
+
+/// ` opacity="0.6"` for a dim cell, as its text has.
+fn dim(dimmed: bool) -> &'static str {
+    if dimmed { r#" opacity="0.6""# } else { "" }
+}
+
+/// Block characters, rects side by side in one colour joined into one.
+fn write_rects(out: &mut String, rects: Rects) {
+    for ((ink, opacity, top, height), mut spans) in rects {
+        let (top, height) = (unkey(top), unkey(height));
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut path = String::new();
+        let mut i = 0;
+        while i < spans.len() {
+            let (x, mut width) = spans[i];
+            i += 1;
+            while i < spans.len() && (spans[i].0 - (x + width)).abs() < 0.01 {
+                width = spans[i].0 + spans[i].1 - x;
+                i += 1;
+            }
+            let _ = write!(
+                path,
+                "M{} {}h{}v{}h-{}z",
+                num(x),
+                num(top),
+                num(width),
+                num(height),
+                num(width)
+            );
+        }
+        let shade = if opacity == 100 {
+            String::new()
+        } else {
+            format!(r#" fill-opacity="{}""#, num(unkey(opacity)))
+        };
+        let _ = write!(
+            *out,
+            r#"<path d="{path}" fill="{}"{shade}{}/>"#,
+            ink.0,
+            dim(ink.1)
+        );
+    }
+}
+
+/// A key back as the number it was.
+fn unkey(k: i64) -> f64 {
+    #[allow(clippy::cast_precision_loss, reason = "pixels on a picture")]
+    let v = k as f64 / 100.0;
+    v
+}
+
+/// Box-drawing characters: touching lines on one axis joined, one path
+/// per colour and weight.
+fn write_strokes(out: &mut String, lines: Lines, curves: BTreeMap<(Ink, u8), String>) {
+    let mut strokes: BTreeMap<(Ink, u8), String> = BTreeMap::new();
+    for ((ink, weight, horizontal, at), mut spans) in lines {
+        let at = unkey(at);
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let path = strokes.entry((ink, weight)).or_default();
+        let mut i = 0;
+        while i < spans.len() {
+            let (lo, mut hi) = spans[i];
+            i += 1;
+            while i < spans.len() && spans[i].0 <= hi + 0.01 {
+                hi = hi.max(spans[i].1);
+                i += 1;
+            }
+            let _ = if horizontal {
+                write!(path, "M{} {}H{}", num(lo), num(at), num(hi))
+            } else {
+                write!(path, "M{} {}V{}", num(at), num(lo), num(hi))
+            };
+        }
+    }
+    for (ink, path) in curves {
+        strokes.entry(ink).or_default().push_str(&path);
+    }
+    for ((ink, weight), path) in strokes {
+        let _ = write!(
+            *out,
+            r#"<path d="{path}" fill="none" stroke="{}" stroke-width="{}"{}/>"#,
+            ink.0,
+            num(stroke_width(weight)),
+            dim(ink.1)
+        );
     }
 }
 
