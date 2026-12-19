@@ -585,3 +585,16 @@ fn something_forgotten_and_then_saved_by_another_copy_stays_saved() {
     let t = TestApp::new(panes(load())).size(20, 2);
     assert_eq!(t.screen(), "left 20\nright 3");
 }
+
+#[test]
+fn a_reload_of_a_file_that_never_parsed_says_why_once() {
+    let dir = folder();
+    let file = dir.path().join("trading.toml");
+    write(&file, "width = ");
+    let config = Config::load(lookup(&dir.path().join("none"), dir.path()));
+    write(&file, "[components.left]\nwidth = ");
+    let again = config.reloaded();
+    let issues = again.issues();
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].line, Some(2), "about the text there now");
+}

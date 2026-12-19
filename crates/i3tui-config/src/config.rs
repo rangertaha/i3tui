@@ -126,14 +126,16 @@ impl Config {
     ///
     /// When a file doesn't parse, as when an editor is caught halfway
     /// through writing it, the config read before is kept, with an
-    /// issue saying so.
+    /// issue saying so, if every file of it parsed.
     #[must_use]
     pub fn reloaded(&self) -> Self {
         let Some(lookup) = &self.lookup else {
             return self.clone();
         };
         let mut next = Self::load(Lookup::clone(lookup));
-        if !next.unparsed.is_empty() {
+        // Kept only when what's kept read whole, else its issues would
+        // be about text that's gone.
+        if !next.unparsed.is_empty() && self.unparsed.is_empty() {
             let mut kept = self.clone();
             kept.kept = Rc::new(
                 next.unparsed
