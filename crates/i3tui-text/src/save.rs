@@ -20,6 +20,9 @@ use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// How many writes this process has started, to name each one's part file.
+static WRITES: AtomicU64 = AtomicU64::new(0);
+
 /// Writes `bytes` to `path`, whole or not at all, making its folder.
 ///
 /// # Errors
@@ -37,7 +40,6 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // Each write has a part file of its own. With one name for all, two
     // writes at once, from two threads or two copies of the app, write
     // into the same file and one rename finds it gone.
-    static WRITES: AtomicU64 = AtomicU64::new(0);
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     let n = WRITES.fetch_add(1, Ordering::Relaxed);
     name.push(format!(".{}-{n}.part", std::process::id()));
