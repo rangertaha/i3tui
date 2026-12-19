@@ -80,6 +80,9 @@ impl AppRecord {
     }
 }
 
+/// The most of an app directory file read: one bigger is refused.
+pub const LARGEST: u64 = 8 * 1024 * 1024;
+
 /// Why a directory didn't load.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DirectoryError {
@@ -133,13 +136,15 @@ impl Directory {
         Ok(directory)
     }
 
-    /// The directory in the TOML file at `path`.
+    /// The directory in the TOML file at `path`. A file over [`LARGEST`]
+    /// bytes, a pipe or a device is refused.
     pub fn load(path: impl AsRef<Path>) -> Result<Self, DirectoryError> {
         let path = path.as_ref();
-        let text = std::fs::read_to_string(path).map_err(|error| DirectoryError::Read {
-            path: path.to_owned(),
-            error: error.to_string(),
-        })?;
+        let text =
+            i3tui_text::file::read_text(path, LARGEST).map_err(|error| DirectoryError::Read {
+                path: path.to_owned(),
+                error: error.to_string(),
+            })?;
         Self::from_toml(&text)
     }
 

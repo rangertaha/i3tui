@@ -22,7 +22,7 @@ mod hooks;
 
 pub use channel::Channel;
 pub use context::{Context, ContextError, same_context};
-pub use directory::{AppRecord, Directory, DirectoryError, IntentDecl, Start};
+pub use directory::{AppRecord, Directory, DirectoryError, IntentDecl, LARGEST, Start};
 pub use intent::{ContextMeta, IntentChoice, IntentResolution, IntentResult, ResolveError};
 pub use types::{
     Chart, Contact, ContactList, Country, Email, Instrument, InstrumentList, Nothing, Order,

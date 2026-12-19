@@ -26,6 +26,9 @@ use crate::palette::Swatch;
 use crate::role::Role;
 use crate::theme::{Source, Theme};
 
+/// The most of a theme file read: one bigger is refused.
+pub const LARGEST: u64 = 1024 * 1024;
+
 /// Why a theme file didn't load.
 #[derive(Debug)]
 pub enum ThemeError {
@@ -154,10 +157,12 @@ impl Theme {
     }
 
     /// The theme in the TOML file at `path`, named after the file if it
-    /// doesn't say. A leading `~/` is your home folder.
+    /// doesn't say. A leading `~/` is your home folder. A file over
+    /// [`LARGEST`] bytes, a pipe or a device is refused.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, ThemeError> {
         let path = home(path.as_ref());
-        let text = std::fs::read_to_string(&path).map_err(|e| ThemeError::Read(path.clone(), e))?;
+        let text = i3tui_text::file::read_text(&path, LARGEST)
+            .map_err(|e| ThemeError::Read(path.clone(), e))?;
         let theme = Self::from_toml(&text)?;
         let named = text
             .parse::<Table>()

@@ -14,7 +14,7 @@ mod tone;
 mod variant;
 
 pub use colour::{BadColour, Bg, Fg, Hue, Ink, Rgb, Stroke, contrast, mix, on};
-pub use file::ThemeError;
+pub use file::{LARGEST, ThemeError};
 pub use palette::{Palette, Swatch};
 pub use provide::{RegistryTheme, ThemeProvider, ThemeSwitch, use_theme};
 pub use role::{Kind, Role};

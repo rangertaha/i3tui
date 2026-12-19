@@ -16,15 +16,19 @@ const HELD: &[&str] = &[
     "i3tui-app",
     "i3tui-content",
     "i3tui-core",
+    "i3tui-fdc3",
+    "i3tui-kernel",
     "i3tui-layout",
     "i3tui-rows",
     "i3tui-text",
+    "i3tui-theme",
     "i3tui-tiles",
     "i3tui-widgets",
 ];
 
-/// The crates looked at and listed, not yet held to it.
-const LISTED: &[&str] = &["i3tui-theme", "i3tui-fdc3"];
+/// The crates looked at and listed, not yet held to it: a crate being
+/// moved over goes here for a while.
+const LISTED: &[&str] = &[];
 
 /// Ways of reading a file that skip the one reader.
 const PLAIN: &[&str] = &[

@@ -24,6 +24,8 @@ serde.workspace = true
 serde_json.workspace = true
 # The app directory file.
 toml.workspace = true
+# Files read bounded and never waiting on a pipe.
+i3tui-text.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
