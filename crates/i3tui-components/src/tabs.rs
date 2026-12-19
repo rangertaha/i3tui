@@ -505,6 +505,9 @@ mod imp {
 
     pub(super) struct Tabs;
 
+    /// The widest the tabs grow down the side.
+    const SIDE: u16 = 24;
+
     impl Component for Tabs {
         type Props = TabsProps;
 
@@ -522,17 +525,24 @@ mod imp {
                     content = content.child(body.key(i));
                 }
             }
-            let content = Element::from(content);
+            // Keyed, so a resize that moves the tabs to the side or back
+            // keeps what's in the tab, and the focus in it.
+            let content = Element::from(content).key("content");
             let side = p.vertical && skin.bp >= Breakpoint::Sm;
             let el = if side {
                 let line = VLine(skin.ink(skin.role(i3tui_theme::Role::Unfocused)));
+                // Capped, so a long label leaves the tab's content room.
+                let tabs = crate::base::Cap::of(SIDE, column(&skin, &p.labels, at, &p.row, &pick));
                 Flow::row(1).of([
-                    column(&skin, &p.labels, at, &p.row, &pick),
-                    line.into(),
+                    tabs.key("tabs"),
+                    Element::from(line).key("line"),
                     content.hint(Grow),
                 ])
             } else {
-                Column::of([row(&skin, &p.labels, at, &p.row, &pick), content.hint(Grow)])
+                Column::of([
+                    row(&skin, &p.labels, at, &p.row, &pick).key("tabs"),
+                    content.hint(Grow),
+                ])
             };
             el.on_key(move |key: &KeyEvent| {
                 let first_g = is_char(key, 'g') && !*g.borrow();

@@ -151,37 +151,54 @@ mod imp {
                 skin.block(skin.variant(i3tui_theme::Variant::Primary))
                     .patch(bold())
             };
-            let mut row: Vec<Element> = vec![Strip::new().seg(" ", ground).into()];
+            // Each part keyed, so the parts after the menu's button and the
+            // links keep their state and the focus when a resize folds or
+            // unfolds the bar.
+            let mut row: Vec<Element> =
+                vec![Element::from(Strip::new().seg(" ", ground)).key("start")];
             if folded && !p.links.is_empty() {
                 let button = Strip::new()
                     .seg("≡", ground.patch(bold()))
                     .seg("  ", ground);
-                row.push(clicked(button.into(), move || open.set(!open.get())));
+                row.push(clicked(button.into(), move || open.set(!open.get())).key("menu"));
             }
             if let Some(brand) = &p.brand {
                 row.push(
-                    Strip::new()
-                        .fit(brand.clone(), ground.patch(bold()))
-                        .seg("   ", ground)
-                        .into(),
+                    Element::from(
+                        Strip::new()
+                            .fit(brand.clone(), ground.patch(bold()))
+                            .seg("   ", ground),
+                    )
+                    .key("brand"),
                 );
             }
             if !folded {
-                for (label, on, f) in &p.links {
+                for (i, (label, on, f)) in p.links.iter().enumerate() {
                     let style = if *on { active } else { ground };
                     let f = f.clone();
                     let strip = Strip::new().seg(format!(" {label} "), style);
-                    row.push(clicked(strip.into(), move || f.call(())));
+                    row.push(clicked(strip.into(), move || f.call(())).key(format!("link{i}")));
                 }
             }
-            row.push(Element::from(Strip::new().ground(ground)).hint(Grow));
-            row.extend(p.end.iter());
-            row.push(Strip::new().seg(" ", ground).into());
+            row.push(
+                Element::from(Strip::new().ground(ground))
+                    .hint(Grow)
+                    .key("gap"),
+            );
+            row.extend(
+                p.end
+                    .iter()
+                    .enumerate()
+                    .map(|(i, el)| el.key(format!("end{i}"))),
+            );
+            row.push(Element::from(Strip::new().seg(" ", ground)).key("stop"));
             let links = p.links.clone();
             let n = links.len();
             let bar = Flow::row(0).of(row);
             let mut stack = Stack::new().child(Fill(ground)).child(bar);
-            if folded {
+            // The menu's there unfolded too, shut, so the bar's place
+            // among its siblings is the same either way.
+            {
                 let at = cursor.get().min(n.saturating_sub(1));
                 let items = links.iter().enumerate().map(|(i, (label, on, f))| {
                     let style = if *on { skin.chosen() } else { skin.text() };
@@ -221,7 +238,7 @@ mod imp {
                     Offcanvas::new(menu)
                         .title("Menu")
                         .width(30)
-                        .open(open.get())
+                        .open(folded && open.get())
                         .on_close(move || open.set(false)),
                 );
             }

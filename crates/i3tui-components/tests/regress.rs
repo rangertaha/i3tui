@@ -719,3 +719,49 @@ fn a_table_keeps_its_cursor_column_while_a_narrow_pane_hides_it() {
     t.press(KeyCode::Enter);
     assert!(t.screen().contains("note ▴"), "{}", t.screen());
 }
+
+/// A navbar folds its links into a menu when narrow. What's at its end
+/// keeps the focus when a resize folds or unfolds it.
+#[test]
+fn a_navbar_keeps_the_focus_when_it_folds() {
+    use i3tui_components::{Button, Navbar};
+    use i3tui_kernel::testing::Step;
+    use i3tui_kernel::{KeyCode, Mods};
+    let bar = Navbar::new()
+        .brand("Desk")
+        .link("Home", true, || {})
+        .link("Help", false, || {})
+        .end(Button::new("Sign in"));
+    let mut t = app(bar, 40, 3);
+    t.press_with(KeyCode::BackTab, Mods::NONE);
+    let focus = t.focused().unwrap_or_default();
+    assert!(focus.contains("Button"), "{focus}");
+    t.apply(Step::Resize(140, 3));
+    assert_eq!(t.focused().unwrap_or_default(), focus);
+    t.apply(Step::Resize(40, 3));
+    assert_eq!(t.focused().unwrap_or_default(), focus);
+}
+
+/// Tabs set down the side from `Sm` go back on top when narrower. What
+/// was typed in a tab is still there after, and still has the focus.
+#[test]
+fn tabs_keep_what_was_typed_when_they_move() {
+    use i3tui_components::{Input, Tabs};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let tabs = Tabs::new()
+        .vertical(true)
+        .tab("One", Input::new(""))
+        .tab("Two", Input::new(""));
+    let mut t = app(tabs, 100, 6);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Tab);
+    t.type_text("hello");
+    assert!(t.screen().contains("hello"), "{}", t.screen());
+    let focus = t.focused().unwrap_or_default();
+    t.apply(Step::Resize(30, 6));
+    assert!(t.screen().contains("hello"), "{}", t.screen());
+    t.apply(Step::Resize(100, 6));
+    assert!(t.screen().contains("hello"), "{}", t.screen());
+    assert_eq!(t.focused().unwrap_or_default(), focus);
+}
