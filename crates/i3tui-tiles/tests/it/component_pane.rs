@@ -175,6 +175,25 @@ fn a_due_timer_wakes_the_host_and_draws() {
     assert!(screen(&mut m, 60, 12).contains("ticks 1"));
 }
 
+#[test]
+fn a_pane_never_drawn_takes_its_due_frame_and_sleeps_again() {
+    // A spinner in a hidden tab stayed due, so the host woke for it at
+    // once, again and again, and the gallery spun a core.
+    let clock = Rc::new(Cell::new(Duration::ZERO));
+    let read = Rc::clone(&clock);
+    let pane =
+        ComponentPane::new("ticks", component(ticker, ())).with_clock(Rc::new(move || read.get()));
+    let stale = |pane: &ComponentPane| Component::<i3tui_tiles::NoApp>::stale(pane);
+    let due = |pane: &ComponentPane| Component::<i3tui_tiles::NoApp>::due(pane);
+    let _ = stale(&pane);
+    clock.set(Duration::from_millis(1_100));
+    assert_eq!(due(&pane), Some(Duration::ZERO), "the tick is due");
+    assert!(stale(&pane), "the tick is due");
+    assert!(!stale(&pane), "its frame was taken, though it's not drawn");
+    let next = due(&pane).unwrap_or_else(|| panic!("the next tick is due"));
+    assert!(next > Duration::ZERO, "{next:?}");
+}
+
 /// Its word in the theme's danger colour.
 fn swatch(cx: &mut Cx, _: &()) -> Element {
     let theme = use_theme(cx);

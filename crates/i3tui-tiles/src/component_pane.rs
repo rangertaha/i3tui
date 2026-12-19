@@ -55,7 +55,7 @@ pub struct ComponentPane {
     view: ViewId,
     viewport: Viewport,
     /// What the view drew last, at its own size, from 0, 0.
-    screen: Buffer,
+    screen: RefCell<Buffer>,
     /// Where the pane's inside was last drawn on the screen.
     origin: Position,
     clock: Clock,
@@ -92,7 +92,7 @@ impl ComponentPane {
             kernel: RefCell::new(kernel),
             view,
             viewport,
-            screen: Buffer::empty(Rect::new(0, 0, 1, 1)),
+            screen: RefCell::new(Buffer::empty(Rect::new(0, 0, 1, 1))),
             origin: Position::new(0, 0),
             clock: Rc::new(move || started.elapsed()),
             focused: None,
@@ -180,28 +180,28 @@ impl<A: App> Component<A> for ComponentPane {
         if viewport != self.viewport {
             self.viewport = viewport;
             kernel.resize(self.view, viewport);
-            self.screen = Buffer::empty(Rect::new(0, 0, area.width, area.height));
+            *self.screen.get_mut() = Buffer::empty(Rect::new(0, 0, area.width, area.height));
         }
-        kernel.frame(self.view, &mut self.screen);
+        let screen = self.screen.get_mut();
+        kernel.frame(self.view, screen);
         if !self.first.is_empty() {
             for key in self.first.drain(..) {
                 kernel.event(self.view, Event::Key(key));
-                kernel.frame(self.view, &mut self.screen);
+                kernel.frame(self.view, screen);
             }
             // A feed read on another thread may need a frame or two more.
             for _ in 0..4 {
                 if !kernel.needs_frame() {
                     break;
                 }
-                kernel.frame(self.view, &mut self.screen);
+                kernel.frame(self.view, screen);
             }
         }
         for y in 0..area.height {
             for x in 0..area.width {
-                if let (Some(to), Some(from)) = (
-                    buf.cell_mut((area.x + x, area.y + y)),
-                    self.screen.cell((x, y)),
-                ) {
+                if let (Some(to), Some(from)) =
+                    (buf.cell_mut((area.x + x, area.y + y)), screen.cell((x, y)))
+                {
                     *to = from.clone();
                 }
             }
@@ -209,7 +209,16 @@ impl<A: App> Component<A> for ComponentPane {
     }
 
     fn stale(&self) -> bool {
-        self.with_kernel(|kernel| kernel.needs_frame())
+        self.with_kernel(|kernel| {
+            if !kernel.needs_frame() {
+                return false;
+            }
+            // A pane in a hidden tab or workspace isn't drawn. Its frame
+            // is taken here, else its tick stays due and the host wakes
+            // for it again at once, round and round.
+            kernel.frame(self.view, &mut self.screen.borrow_mut());
+            true
+        })
     }
 
     fn due(&self) -> Option<Duration> {
