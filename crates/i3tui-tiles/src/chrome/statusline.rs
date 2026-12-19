@@ -55,7 +55,7 @@ impl Parts {
             .mode
             .as_ref()
             .map_or_else(|| Theme::chip(theme.focused), |(_, style)| *style);
-        let strong = band.fg(theme.text);
+        let strong = band.patch(theme.text);
         match segment {
             Segment::Mode => self
                 .mode
@@ -73,13 +73,13 @@ impl Parts {
                     (git.deleted, '-', theme.danger),
                 ] {
                     if count > 0 {
-                        pieces.push((format!("{sign}{count} "), band.fg(colour)));
+                        pieces.push((format!("{sign}{count} "), band.patch(colour)));
                     }
                 }
                 pieces
             }),
-            Segment::Path => one(self.path.as_deref(), band.fg(theme.text)),
-            Segment::Pane => one(self.pane.as_deref(), band.fg(theme.text)),
+            Segment::Path => one(self.path.as_deref(), band.patch(theme.text)),
+            Segment::Pane => one(self.pane.as_deref(), band.patch(theme.text)),
             Segment::Status => one(self.status.as_deref(), band),
             Segment::Keys => self
                 .keys
@@ -88,7 +88,7 @@ impl Parts {
                     [
                         (
                             format!(" {}", super::frame::key_text(keys)),
-                            band.fg(theme.focused).add_modifier(Modifier::BOLD),
+                            band.patch(theme.focused).add_modifier(Modifier::BOLD),
                         ),
                         (format!(" {title} "), band),
                     ]
@@ -100,7 +100,7 @@ impl Parts {
                     .as_deref()
                     .map(|host| format!("@{host}"))
                     .as_deref(),
-                band.fg(theme.info),
+                band.patch(theme.info),
             ),
             Segment::Position => one(self.position.as_deref(), chip),
             Segment::Percent => one(
@@ -114,7 +114,7 @@ impl Parts {
                     .iter()
                     .find(|(named, _)| named == name)
                     .map(|(_, text)| text.as_str()),
-                band.fg(theme.text),
+                band.patch(theme.text),
             ),
         }
     }
@@ -167,9 +167,7 @@ fn wide(pieces: &[Piece]) -> usize {
 /// cut short.
 pub(crate) fn draw(buf: &mut Buffer, line: Rect, shows: &StatusLine, parts: &Parts, theme: &Theme) {
     // On no colour of its own: the terminal's background shows through.
-    let band = Style::default()
-        .fg(theme.muted)
-        .bg(ratatui::style::Color::Reset);
+    let band = Style::from(theme.muted).bg(ratatui::style::Color::Reset);
     draw_on(buf, line, shows, parts, (band, false), theme);
 }
 

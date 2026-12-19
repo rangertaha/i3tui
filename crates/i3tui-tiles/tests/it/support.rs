@@ -3,12 +3,12 @@
 
 use std::borrow::Cow;
 
+use i3tui_tiles::testing::key_event;
 use i3tui_tiles::{
     Act, Bind, Chord, Component, Components, Config, Effect, Event, Key, Keymaps, Manager, ModeMap,
     Outcome, PaneCtx, PaneView,
 };
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
 /// A component that keeps the keys it was handed, and saves them: a test
@@ -583,52 +583,6 @@ pub(crate) fn simple_manager() -> Manager {
     Manager::new(Config::default(), Box::new(Registry))
 }
 
-/// The key event a terminal sends for `chord`, with Alt as `$mod`.
-pub(crate) fn event(chord: Chord) -> KeyEvent {
-    let mut mods = KeyModifiers::NONE;
-    if chord.modifier || chord.alt {
-        mods |= KeyModifiers::ALT;
-    }
-    if chord.ctrl {
-        mods |= KeyModifiers::CONTROL;
-    }
-    if chord.shift {
-        mods |= KeyModifiers::SHIFT;
-    }
-    let code = match chord.key {
-        Key::Char(c) if chord.shift && c.is_ascii_digit() => {
-            // What a US keyboard sends for Shift and a digit.
-            let over = [')', '!', '@', '#', '$', '%', '^', '&', '*', '('];
-            KeyCode::Char(
-                c.to_digit(10)
-                    .and_then(|d| over.get(d as usize))
-                    .copied()
-                    .unwrap_or(c),
-            )
-        }
-        Key::Char(c) if chord.shift => KeyCode::Char(c.to_ascii_uppercase()),
-        Key::Char(c) => KeyCode::Char(c),
-        Key::Enter => KeyCode::Enter,
-        Key::Esc => KeyCode::Esc,
-        Key::Tab if chord.shift => KeyCode::BackTab,
-        Key::Tab => KeyCode::Tab,
-        Key::Space => KeyCode::Char(' '),
-        Key::Backspace => KeyCode::Backspace,
-        Key::Delete => KeyCode::Delete,
-        Key::Insert => KeyCode::Insert,
-        Key::Left => KeyCode::Left,
-        Key::Right => KeyCode::Right,
-        Key::Up => KeyCode::Up,
-        Key::Down => KeyCode::Down,
-        Key::Home => KeyCode::Home,
-        Key::End => KeyCode::End,
-        Key::PageUp => KeyCode::PageUp,
-        Key::PageDown => KeyCode::PageDown,
-        Key::F(n) => KeyCode::F(n),
-    };
-    KeyEvent::new(code, mods)
-}
-
 /// Presses the keys `keys` names, separated by spaces and written as a
 /// binding writes them (`$mod+Shift+h`, `Return`, `j`), and gives every
 /// effect asked for.
@@ -638,7 +592,7 @@ pub(crate) fn press(manager: &mut Manager, keys: &str) -> Vec<Effect> {
         let Ok(chord) = text.parse::<Chord>() else {
             panic!("{text} is a key");
         };
-        effects.extend(manager.update(Event::Key(event(chord))));
+        effects.extend(manager.update(Event::Key(key_event(chord))));
     }
     effects
 }
@@ -656,21 +610,9 @@ pub(crate) fn keys_of(manager: &Manager, id: i3tui_tiles::PaneId) -> String {
         .collect()
 }
 
-/// Types `text`, a key a character.
-/// Closes what overlay is open as a person would, with Escape, and a
-/// timer's lock, which takes every key, with `timer cancel`: never a loop
-/// that waits for ever on a lock a run of keys put up.
-pub(crate) fn close_overlays(manager: &mut Manager) {
-    for _ in 0..32 {
-        if !manager.overlay_open() {
-            return;
-        }
-        press(manager, "Escape");
-    }
-    let _ = manager.command("timer cancel");
-    assert!(!manager.overlay_open(), "an overlay nothing closes");
-}
+pub(crate) use i3tui_tiles::testing::close_overlays;
 
+/// Types `text`, a key a character.
 pub(crate) fn type_in(manager: &mut Manager, text: &str) {
     for c in text.chars() {
         let key = if c == ' ' {
@@ -680,7 +622,7 @@ pub(crate) fn type_in(manager: &mut Manager, text: &str) {
         };
         let mut chord = Chord::plain(key);
         chord.shift = c.is_ascii_uppercase();
-        manager.update(Event::Key(event(chord)));
+        manager.update(Event::Key(key_event(chord)));
     }
 }
 

@@ -12,6 +12,7 @@
 
 pub(crate) mod away;
 pub(crate) mod bar;
+pub(crate) mod canvas;
 pub(crate) mod chooser;
 pub(crate) mod cmdline;
 pub(crate) mod colours;
@@ -29,9 +30,9 @@ pub(crate) mod settings;
 pub(crate) mod statusline;
 pub(crate) mod telescope;
 pub(crate) mod timer;
+pub(crate) mod typed;
 pub(crate) mod whichkey;
 
-use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
 use crate::app::App;
@@ -39,9 +40,10 @@ use crate::chrome::map::MapNode;
 use crate::command::Command;
 use crate::keys::{Chord, Key};
 use crate::layout::Screen;
-use crate::manager::Manager;
+use crate::manager::{Manager, Spot};
 use crate::theme::Theme;
 use crate::tree::PaneId;
+pub(crate) use canvas::Canvas;
 
 /// What an overlay asks for after a key.
 pub(crate) enum Flow {
@@ -67,14 +69,15 @@ pub(crate) trait Overlay<A: App> {
     /// Takes a key, `$mod` already told from the key.
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow;
 
-    /// Draws itself, and gives where the text cursor is when it has a
-    /// line of text.
+    /// Draws itself, each box placed on `buf` ([`Canvas::place`]) and
+    /// what a click there means recorded ([`Canvas::hit`]), and gives
+    /// where the text cursor is when it has a line of text.
     fn draw(
         &mut self,
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position>;
 
     /// What the bar's chip says while it is open.
@@ -96,6 +99,11 @@ pub(crate) trait Overlay<A: App> {
     /// Called when it goes, however it goes.
     fn closed(&mut self, _manager: &mut Manager<A>) {}
 
+    /// The colours it shows and has not kept (the Colours tab's).
+    fn draft(&self) -> Option<crate::theme::Picks> {
+        None
+    }
+
     /// `tree` as it would be were it closed now, nothing it is part-way
     /// through kept (the map's browsing undone): what a save or another
     /// view reads, never the tree an overlay is changing.
@@ -108,10 +116,10 @@ pub(crate) trait Overlay<A: App> {
         false
     }
 
-    /// Takes a left click at `at`, on the screen: by default a click
-    /// anywhere closes it, as Esc would.
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
-        let _ = (at, manager);
+    /// Takes a left click on `spot`, as its last draw recorded it (none:
+    /// off it): by default a click anywhere closes it, as Esc would.
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        let _ = (spot, manager);
         Flow::Close
     }
 
@@ -136,6 +144,12 @@ pub(crate) trait Overlay<A: App> {
         None
     }
 
+    /// Its typed line, as a test reads it, when it has one with a
+    /// history ([`typed::Typed`]).
+    fn line_state(&self, _manager: &Manager<A>) -> Option<typed::LineState> {
+        None
+    }
+
     /// Whether it is a which-key panel, which rises from the command line.
     fn rises(&self) -> bool {
         false
@@ -147,6 +161,12 @@ pub(crate) trait Overlay<A: App> {
     fn preview_tree(&self, _manager: &Manager<A>, _screen: &Screen) -> Option<(MapNode, Rect)> {
         None
     }
+
+    /// Whether it has a line every character types into now (the command
+    /// line, a finder's query): a paste is typed there. One whose keys
+    /// do things (a menu, a question) drops a paste. No default: each
+    /// says, so a new one never drops a paste by being left out.
+    fn takes_paste(&self) -> bool;
 
     /// Whether it holds every key, `$mod`'s way out included (the
     /// timer).
@@ -162,10 +182,18 @@ pub(crate) trait Overlay<A: App> {
     }
 
     /// The pane it is drawn in, for a pane's command box: that pane's
-    /// mode word is COMMAND while it is open.
-    fn pane(&self) -> Option<crate::tree::PaneId> {
-        None
-    }
+    /// mode word is PROMPT while it is open, and it closes when that pane
+    /// ends or leaves the view. None: drawn over the screen. No default,
+    /// as for [`Self::closes_with`].
+    fn pane(&self) -> Option<crate::tree::PaneId>;
+
+    /// The pane it acts on, drawn in it or not: it closes when that pane
+    /// ends (the settings of a pane, the explorer's pane a path goes
+    /// into), as nothing is left for it to act on. None: it acts on no
+    /// pane, or on whichever has the focus. No default: each says, so a
+    /// new one never outlives what it acts on by being left out. The
+    /// manager closes it as the pool changes ([`Manager::pool_swept`]).
+    fn closes_with(&self) -> Option<crate::tree::PaneId>;
 }
 
 /// A line of text being typed: the picker's, the map's, the command
@@ -177,8 +205,7 @@ pub(crate) use i3tui_core::line::LineEdit as Input;
 /// session, as the command line's history is). Read as its line.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Query {
-    line: Input,
-    recall: i3tui_core::line::Recall,
+    line: typed::Typed,
     /// Whose history it is: `find:help`, `find:picker`.
     what: String,
 }
@@ -196,16 +223,11 @@ impl Query {
     /// its history. True when the line changed or the cursor moved.
     pub(crate) fn key<A: App>(&mut self, chord: Chord, manager: &Manager<A>) -> bool {
         if let Some(back) = i3tui_core::line::Recall::key_of(chord) {
-            let before = self.line.clone();
-            let history = manager.history(&self.what);
-            self.recall.step(&mut self.line, back, history);
-            return self.line != before;
+            let before = (*self.line).clone();
+            self.line.step(back, manager.history(&self.what));
+            return *self.line != before;
         }
-        let took = self.line.key(chord);
-        if took {
-            self.recall.reset();
-        }
-        took
+        self.line.key(chord)
     }
 
     /// Takes a key as [`Self::key`] does. True only when what is typed
@@ -219,7 +241,9 @@ impl Query {
     /// What is typed, kept last in this finder's history: a pick was made
     /// with it.
     pub(crate) fn remember<A: App>(&self, manager: &mut Manager<A>) {
-        manager.remember(&self.what, self.line.text());
+        if let Some(line) = self.line.entered() {
+            manager.remember(&self.what, line);
+        }
     }
 
     /// `name` picked, with what is typed: both counted, the one ranked
@@ -253,6 +277,12 @@ impl Query {
         }
     }
 
+    /// Where its line is, as a test reads it ([`Overlay::line_state`]).
+    pub(crate) fn state<A: App>(&self, manager: &Manager<A>) -> typed::LineState {
+        self.line
+            .state(&self.what, manager.history(&self.what), Vec::new())
+    }
+
     /// The key its history and picks are kept under.
     pub(crate) fn what(&self) -> &str {
         &self.what
@@ -261,7 +291,6 @@ impl Query {
     /// Empties it.
     pub(crate) fn clear(&mut self) {
         self.line.clear();
-        self.recall.reset();
     }
 }
 

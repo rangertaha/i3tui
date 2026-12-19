@@ -1,8 +1,13 @@
 # Write a module
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A module bundles components, layouts, themes, keys, context and bus handlers.
 
-```rust
+```rust,compile_fail
 pub struct Clipboard;
 
 impl Module for Clipboard {

@@ -10,6 +10,8 @@ use ratatui::widgets::{Block, Widget};
 use crate::text::{cells, fit, width};
 use crate::theme::Theme;
 
+pub(crate) use i3tui_core::selection::in_sight;
+
 /// A row of a list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Row {
@@ -58,14 +60,14 @@ impl Row {
 /// row's ground when it is that one; a plain one dim, or as the row.
 fn note_style(tone: crate::component::Tone, selected: bool, base: Style, theme: &Theme) -> Style {
     match tone_colour(tone, theme) {
-        Some(colour) => base.fg(colour),
+        Some(colour) => base.patch(colour),
         None if selected => base,
         None => theme.dim(),
     }
 }
 
 /// The theme's colour for `tone`: none for a plain one.
-const fn tone_colour(tone: crate::component::Tone, theme: &Theme) -> Option<ratatui::style::Color> {
+const fn tone_colour(tone: crate::component::Tone, theme: &Theme) -> Option<crate::theme::Fg> {
     use crate::component::Tone;
     match tone {
         Tone::Plain => None,
@@ -120,12 +122,13 @@ pub(crate) fn draw_chipped(
         let mut inner = usize::from(area.width.saturating_sub(2));
         let mut x = area.x + 1;
         if !row.chip.is_empty() {
-            let chip = format!(" {:<chips$} ", fit(&row.chip, inner / 3));
+            // Padded by cells: a wide chip padded by chars pushes its
+            // label out of line with the others.
+            let shown = fit(&row.chip, inner / 3);
+            let pad = " ".repeat(chips.saturating_sub(width(&shown)));
+            let chip = format!(" {shown}{pad} ");
             let colour = tone_colour(row.tone, theme).unwrap_or(theme.muted);
-            let style = Style::default()
-                .fg(theme.ground)
-                .bg(colour)
-                .add_modifier(Modifier::BOLD);
+            let style = Theme::chip(colour);
             crate::text::put(buf, x, y, &chip, inner, style);
             let used = width(&chip) + 1;
             x += cells(used);
@@ -146,16 +149,7 @@ pub(crate) fn draw_chipped(
         } else {
             Theme::coloured(theme.focused)
         };
-        let spans: Vec<Span<'_>> = label
-            .chars()
-            .enumerate()
-            .map(|(at, c)| {
-                Span::styled(
-                    c.to_string(),
-                    if row.hits.contains(&at) { marked } else { base },
-                )
-            })
-            .collect();
+        let spans = crate::text::marked(&label, |at| row.hits.contains(&at), marked, base);
         let spans = if row.chip.is_empty() {
             spans
         } else {
@@ -213,16 +207,7 @@ pub(crate) fn draw_columns(
         } else {
             Theme::coloured(theme.focused)
         };
-        let spans: Vec<Span<'_>> = label
-            .chars()
-            .enumerate()
-            .map(|(at, c)| {
-                Span::styled(
-                    c.to_string(),
-                    if row.hits.contains(&at) { marked } else { base },
-                )
-            })
-            .collect();
+        let spans = crate::text::marked(&label, |at| row.hits.contains(&at), marked, base);
         crate::text::put_line(buf, area.x + 1, y, &Line::from(spans), cells(label_width));
         if note_room > 0 {
             let note_style = note_style(row.tone, selected, base, theme);
@@ -242,21 +227,6 @@ pub(crate) fn draw_columns(
 
 /// Clears `area` and draws a bordered box titled `title` there; gives
 /// the inside.
-/// The first row in sight of `rows` rows from `top`: the cursor in them,
-/// and no blank rows below while rows above are hidden. The top moves
-/// only when the cursor would leave the view.
-pub(crate) fn in_sight(top: usize, cursor: usize, len: usize, rows: usize) -> usize {
-    let rows = rows.max(1);
-    let top = if cursor < top {
-        cursor
-    } else if cursor >= top + rows {
-        cursor + 1 - rows
-    } else {
-        top
-    };
-    top.min(len.saturating_sub(rows))
-}
-
 pub(crate) fn frame(title: &str, area: Rect, theme: &Theme, buf: &mut Buffer) -> Rect {
     crate::text::clear(buf, area);
     let block = Block::bordered()
@@ -289,15 +259,20 @@ pub(crate) fn line(text: &str, area: Rect, style: Style, buf: &mut Buffer) {
 
 /// Draws a line of text being typed in `area`'s first row, behind
 /// `prompt`, or `placeholder` when nothing is typed; gives where the
-/// cursor is.
+/// cursor is. The row is recorded as the line typed in, so a cursor is
+/// never given without the line it may show in.
 pub(crate) fn input(
     prompt: &str,
     typed: &super::Input,
     placeholder: &str,
     area: Rect,
     theme: &Theme,
-    buf: &mut Buffer,
+    buf: &mut super::Canvas<'_>,
 ) -> ratatui::layout::Position {
+    buf.typing(Rect {
+        height: area.height.min(1),
+        ..area
+    });
     let room = usize::from(area.width).saturating_sub(width(prompt));
     line(prompt, area, Theme::coloured(theme.focused), buf);
     let x = area.x + cells(width(prompt));

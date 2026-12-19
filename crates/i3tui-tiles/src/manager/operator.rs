@@ -138,16 +138,7 @@ impl<A: App> Manager<A> {
         let target = if let Some(overlay) = &self.overlay {
             overlay.kind().to_owned()
         } else {
-            match self.hits.at(at) {
-                Some(Target::Workspace(_)) => "workspace".to_owned(),
-                Some(Target::Tab(_)) => "tab".to_owned(),
-                Some(Target::Pane(_)) => "pane".to_owned(),
-                Some(Target::Menu) => "menu".to_owned(),
-                Some(Target::Notices) => "notices".to_owned(),
-                Some(Target::Group(_)) => "group".to_owned(),
-                Some(Target::Reach(_) | Target::Monitor) => "monitor".to_owned(),
-                None => "chrome".to_owned(),
-            }
+            self.hits.at(at).map_or("chrome", Target::kind).to_owned()
         };
         let mode = self.mode.clone();
         self.model

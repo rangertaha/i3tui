@@ -1,6 +1,6 @@
 # The look
 
-i3tui's default theme, `i3tui`, looks and feels like imux. Every component is drawn to match it: thin lines, names as chips, green for the focused container, cyan for where you are inside it, and everything else quiet.
+i3tui's default theme, `tron`, looks and feels like imux. Every component is drawn to match it: thin lines, names as chips, green for the focused container, cyan for where you are inside it, and everything else quiet.
 
 ![Four panes tiled, each named, the focused one's name a green chip](../img/look/hero.svg)
 
@@ -16,6 +16,7 @@ i3tui's default theme, `i3tui`, looks and feels like imux. Every component is dr
 | `scope` | `#7df9ff` | the lines of the focused container's siblings |
 | `indicator`, `mode` | `#ff9a1f` | a mode that's on, marks, things waiting on you |
 | `heading` | `#101c24` | a table's heading band |
+| `title` | `#7df9ff` | heading text: column names, folders, a month's name, a document's headings |
 | `column`, `tabs` | `#0d1f27`, `#0b2a33` | the cursor's row and column, menus and tab strips |
 | `ok` | `#3dff9a` | up, done, passed |
 | `danger` | `#ff4d5e` | down, failed, destructive |
@@ -85,7 +86,7 @@ A bar that belongs to a component, its status bar, a header or its input line, i
 
 ## Tables and lists
 
-- The heading is a `heading` band with bold `text`. The sorted column says so with `▲` or `▼`.
+- The heading is a `heading` band with bold `title` text. The sorted column says so with `▲` or `▼`.
 - The selected row glows: a dark cyan ground under a thin glowing edge, its plain text bright cyan and bold, its coloured text and blocks kept as they are.
 - Numbers that go up are `ok` with `▲`, down are `danger` with `▼`. A cell that just changed flashes: filled with its colour for a moment, then plain.
 - Identifiers that matter (hashes, symbols) can take `warning`'s amber, the rest stays `text` or `muted`.
@@ -104,7 +105,10 @@ Every component shares one look, after the grid of *Tron*: dark grounds and thin
 - **Tiles have cut corners.** A folder tile in the file browser is the one place with a 45 degree corner, on both its layers.
 - **Fixed containers keep their lines.** A card, a pane or a table is drawn with thin lines blended into the ground, bright corners, and its name in its top line.
 
-The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes only the colours that clash for colour-blind eyes.
+:::{admonition} Not built yet
+:class: planned
+The [`i3tui-cb`](colors.md#colour-blindness) theme is designed to keep all of this and change only the colours that clash for colour-blind eyes. The code doesn't have it yet.
+:::
 
 ## Components in this look
 
@@ -124,4 +128,9 @@ The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes
 
 ## The other themes
 
-`bootstrap-dark` and `bootstrap-light` give Bootstrap's own colours with the same lines and chips. ctm's `amber`, `mono` and `light` are there too. Every component looks right in all of them, and the [composition tests](../kernel/testing.md#checked-against-the-theme) check it.
+ctm's `amber`, `mono` and `light` keep the same lines and chips in their own colours. Every component looks right in all of them, and the [composition tests](../kernel/testing.md#checked-against-the-theme) check it.
+
+:::{admonition} Not built yet
+:class: planned
+`bootstrap-dark` and `bootstrap-light`, with Bootstrap's own colours, are designed. The code doesn't have them yet.
+:::

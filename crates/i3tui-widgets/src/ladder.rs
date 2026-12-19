@@ -12,7 +12,8 @@
 //! Its source sends JSON objects ([`Ladder::apply`]):
 //!
 //! * `bids`, `asks`: every level of the side, in place of those there:
-//!   `[[price, size], …]` or `[{"price", "size"}, …]`;
+//!   `[[price, size], …]` or `[{"price", "size"}, …]`, the sizes of a
+//!   price given twice added up;
 //! * `last`: the last trade's price (and `last_size`);
 //! * `orders`: your working orders, in place of those there:
 //!   `[{"price", "side": "buy" | "sell", "qty"}]`;
@@ -175,18 +176,39 @@ fn orders_of(value: &Value) -> Result<Vec<Order>, String> {
         .collect()
 }
 
-/// Two prices the same, to a hair (prices come as text and floats).
+/// Two prices the same, to a hair (prices come as text and floats). The
+/// hair is far below a tick even at large prices: at 1e-9 of the price,
+/// two levels a cent apart at twenty million were one.
 fn same(a: f64, b: f64) -> bool {
-    (a - b).abs() <= a.abs().max(b.abs()).max(1.0) * 1e-9
+    (a - b).abs() <= a.abs().max(b.abs()).max(1.0) * 1e-12
 }
 
-/// A size, short.
+/// `levels`, sorted, with those at the same price made one holding their
+/// sizes together. A side has one level a price: a row shows one, and the
+/// head's totals and the bars are worked out from the levels, so two at a
+/// price would show one size and count both.
+fn one_a_price(levels: Vec<Level>) -> Vec<Level> {
+    let mut merged: Vec<Level> = Vec::with_capacity(levels.len());
+    for (price, size) in levels {
+        match merged.last_mut() {
+            Some(last) if same(last.0, price) => {
+                last.1 = crate::num::sum(&[last.1, size]);
+            }
+            _ => merged.push((price, size)),
+        }
+    }
+    merged
+}
+
+/// A size, short: whole or to two places, then thousands whole (`12k`),
+/// then millions to a tenth (`1.2M`). A size that would round to `1000k`
+/// is already `1.0M`.
 fn size_said(size: f64) -> String {
+    use crate::num::fixed;
     match size.abs() {
-        s if s >= 1e6 => format!("{:.1}M", size / 1e6),
-        s if s >= 1e4 => format!("{:.0}k", size / 1e3),
-        _ if size.fract() == 0.0 => format!("{size:.0}"),
-        _ => format!("{size:.2}"),
+        s if s >= 999_500.0 => format!("{}M", fixed(size / 1e6, 1)),
+        s if s >= 1e4 => format!("{}k", fixed(size / 1e3, 0)),
+        _ => crate::num::number(size, 2),
     }
 }
 
@@ -209,6 +231,12 @@ impl Ladder {
         }
     }
 
+    /// Draws in `theme` from now on: its host hands it the theme in force
+    /// before each draw, as [`i3tui_tiles::Component::set_theme`] does.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+    }
+
     /// The best bid and the best ask.
     #[must_use]
     pub fn inside(&self) -> (Option<Level>, Option<Level>) {
@@ -222,13 +250,15 @@ impl Ladder {
     }
 
     /// The price the cursor is on: as moved, else the best bid (else the
-    /// best ask, the last price).
+    /// best ask, the last price, the first price drawn).
     #[must_use]
     pub fn cursor_price(&self) -> Option<f64> {
         self.cursor
             .or_else(|| self.bids.first().map(|level| level.0))
             .or_else(|| self.asks.first().map(|level| level.0))
             .or(self.last)
+            // A ladder of only your orders still has prices to move on.
+            .or_else(|| self.prices().first().copied())
     }
 
     /// Takes one message from its source.
@@ -267,11 +297,11 @@ impl Ladder {
         self.tick = tick;
         if let Some(mut bids) = bids {
             bids.sort_by(|a, b| b.0.total_cmp(&a.0));
-            self.bids = bids;
+            self.bids = one_a_price(bids);
         }
         if let Some(mut asks) = asks {
             asks.sort_by(|a, b| a.0.total_cmp(&b.0));
-            self.asks = asks;
+            self.asks = one_a_price(asks);
         }
         if let Some(orders) = orders {
             self.orders = orders;
@@ -311,22 +341,12 @@ impl Ladder {
             )
         {
             let steps = ((high - low) / tick).round();
-            #[expect(clippy::cast_precision_loss, reason = "a thousand")]
-            let most = MOST_LEVELS as f64;
+            let most = crate::num::of_count(u64::try_from(MOST_LEVELS).unwrap_or(u64::MAX));
             if steps.is_finite() && steps < most {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "under MOST_LEVELS"
-                )]
-                let steps = steps as usize;
+                let steps = crate::num::to_u64(steps);
                 prices.extend(
                     (0..=steps)
-                        .map(|n| {
-                            #[expect(clippy::cast_precision_loss, reason = "under MOST_LEVELS")]
-                            let n = n as f64;
-                            (low + n * tick) / tick
-                        })
+                        .map(|n| (low + crate::num::of_count(n) * tick) / tick)
                         .map(|units| units.round() * tick),
                 );
             }
@@ -339,8 +359,12 @@ impl Ladder {
     fn places(&self) -> usize {
         self.decimals.unwrap_or_else(|| {
             self.tick.map_or(2, |tick| {
-                let text = format!("{tick}");
-                text.split_once('.').map_or(0, |(_, places)| places.len())
+                // A tick's own places, as it was written; no more than a
+                // price is ever shown to.
+                let text = tick.to_string();
+                text.split_once('.')
+                    .map_or(0, |(_, places)| places.len())
+                    .min(10)
             })
         })
     }
@@ -426,8 +450,9 @@ impl Ladder {
             };
             let _ = write!(
                 text,
-                "\n{}\t{price:.d$}\t{}",
+                "\n{}\t{}\t{}",
                 size(&self.bids),
+                crate::num::fixed(price, d),
                 size(&self.asks)
             );
         }
@@ -448,10 +473,10 @@ impl Ladder {
         // The headings.
         let y = area.y + 1;
         let side = usize::from(cols.side);
-        let bid = format!("{:>side$}", "Bid");
+        let bid = i3tui_tiles::text::pad_left("Bid", side);
         crate::put_in(buf, area, (cols.bid, y), &bid, side, dim);
         let width = usize::from(cols.price_width);
-        let price = format!("{:^width$}", "Price");
+        let price = i3tui_tiles::text::centre("Price", width);
         crate::put_in(buf, area, (cols.price, y), &price, width, dim);
         crate::put_in(buf, area, (cols.ask, y), "Ask", side, dim);
         if prices.is_empty() {
@@ -481,12 +506,13 @@ impl Ladder {
         let top = centre
             .saturating_sub(rows / 2)
             .min(prices.len().saturating_sub(rows));
-        let most = self
+        let sizes: Vec<f64> = self
             .bids
             .iter()
             .chain(&self.asks)
             .map(|level| level.1)
-            .fold(0.0, f64::max);
+            .collect();
+        let most = crate::num::range(&sizes).map_or(0.0, |(_, most)| most.max(0.0));
         for (line, price) in prices.iter().skip(top).take(rows).enumerate() {
             let y = area.y + 2 + u16::try_from(line).unwrap_or(0);
             let row = Row {
@@ -510,9 +536,12 @@ impl Ladder {
     /// The top line: the title, the spread, the sizes each side.
     fn draw_head(&self, area: Rect, buf: &mut Buffer) {
         let d = self.places();
-        let total = |side: &[Level]| side.iter().map(|level| level.1).sum::<f64>();
+        let total = |side: &[Level]| {
+            let sizes: Vec<f64> = side.iter().map(|level| level.1).collect();
+            crate::num::sum(&sizes)
+        };
         let spread = match self.inside() {
-            (Some(bid), Some(ask)) => format!("spread {:.d$}", ask.0 - bid.0),
+            (Some(bid), Some(ask)) => format!("spread {}", crate::num::fixed(ask.0 - bid.0, d)),
             _ => String::new(),
         };
         let head = format!(
@@ -527,9 +556,7 @@ impl Ladder {
             (area.x, area.y),
             head.trim_start(),
             usize::from(area.width),
-            Style::default()
-                .fg(self.theme.text)
-                .add_modifier(Modifier::BOLD),
+            Style::from(self.theme.text).add_modifier(Modifier::BOLD),
         );
     }
 
@@ -538,7 +565,7 @@ impl Ladder {
         let d = self.places();
         let price_width = prices
             .iter()
-            .map(|p| format!("{p:.d$}").len())
+            .map(|p| crate::num::fixed(*p, d).len())
             .max()
             .unwrap_or(6)
             + 3;
@@ -565,7 +592,7 @@ impl Ladder {
     fn draw_price(&self, row: &Row, cols: &Columns, sized: bool, buf: &mut Buffer) {
         let (price, d) = (row.price, self.places());
         let (best_bid, best_ask) = self.inside();
-        let plain = Style::default().fg(self.theme.text);
+        let plain = Style::from(self.theme.text);
         let mut style = if best_bid.is_some_and(|b| same(b.0, price)) {
             colours::row(Tone::Buy, false).add_modifier(Modifier::BOLD)
         } else if best_ask.is_some_and(|a| same(a.0, price)) {
@@ -579,9 +606,11 @@ impl Ladder {
             style = style.add_modifier(Modifier::REVERSED);
         }
         let text = format!(
-            " {:^w$} ",
-            format!("{price:.d$}"),
-            w = usize::from(cols.price_width - 2)
+            " {} ",
+            i3tui_tiles::text::centre(
+                &crate::num::fixed(price, d),
+                usize::from(cols.price_width - 2)
+            )
         );
         let width = usize::from(cols.price_width);
         crate::put_in(buf, row.area, (cols.price, row.y), &text, width, style);
@@ -608,7 +637,7 @@ impl Ladder {
                 .map(|o| o.qty)
                 .sum();
             if qty > 0.0 {
-                let text = format!("{:^width$}", size_said(qty));
+                let text = i3tui_tiles::text::centre(&size_said(qty), width);
                 let style = colours::row(Tone::Info, false);
                 crate::put_in(buf, row.area, (x, row.y), &text, width, style);
             }
@@ -619,12 +648,8 @@ impl Ladder {
 /// A side's size at a row: a bar `share` of the side's width growing
 /// out from the price, the size on it.
 fn draw_size(row: &Row, cols: &Columns, side: Side, share: f64, amount: f64, buf: &mut Buffer) {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "within the side's cells"
-    )]
-    let cells = ((share.max(0.0) * f64::from(cols.side)).round() as u16).min(cols.side);
+    let cells =
+        u16::try_from(crate::num::cells(share, usize::from(cols.side))).unwrap_or(cols.side);
     let (text_colour, ground) = match side {
         Side::Buy => (colours::BUY, colours::BID_BAR),
         Side::Sell => (colours::SELL, colours::ASK_BAR),
@@ -643,7 +668,9 @@ fn draw_size(row: &Row, cols: &Columns, side: Side, share: f64, amount: f64, buf
     for x in bar {
         buf[(x, row.y)].set_symbol(" ").set_style(style);
     }
-    let w = u16::try_from(text.len()).unwrap_or(0).min(cols.side);
+    let w = u16::try_from(i3tui_tiles::text::width(&text))
+        .unwrap_or(0)
+        .min(cols.side);
     let x = match side {
         Side::Buy => cols.price - w,
         Side::Sell => cols.ask,
@@ -718,7 +745,11 @@ mod tests {
     #[test]
     fn its_rows_are_every_tick_between_the_levels_highest_first() {
         let mut ladder = ladder();
-        let prices: Vec<String> = ladder.prices().iter().map(|p| format!("{p:.2}")).collect();
+        let prices: Vec<String> = ladder
+            .prices()
+            .iter()
+            .map(|p| crate::num::fixed(*p, 2))
+            .collect();
         assert_eq!(
             prices,
             [

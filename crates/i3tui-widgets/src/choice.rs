@@ -211,7 +211,7 @@ impl<'a> ChoicesView<'a> {
     /// far as keeps the cursor in sight.
     #[must_use]
     pub fn top_of(&self, rows: usize) -> usize {
-        crate::list::in_sight(
+        crate::selection::in_sight(
             self.top,
             self.choices.cursor,
             self.choices.options.len(),
@@ -241,7 +241,7 @@ impl Widget for ChoicesView<'_> {
                 self.theme.plain()
             };
             buf.set_stringn(area.x, y, mark, width, mark_style);
-            let used = mark.chars().count() + 1;
+            let used = i3tui_tiles::text::width(mark) + 1;
             if width > used {
                 buf.set_stringn(
                     area.x + u16::try_from(used).unwrap_or(0),
@@ -331,6 +331,10 @@ impl<A: i3tui_tiles::App> ChoicesWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for ChoicesWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
         let shown = ChoicesView::new(&self.choices, self.look, &self.theme)

@@ -1,10 +1,15 @@
 # Plugins
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A plugin is a Rune file that extends an app: new components, keys, commands, themes, layouts made of existing ones, bus handlers and FDC3 intent handlers. The app doesn't have to be written in Rune.
 
 ## Turn plugins on
 
-```rust
+```rust,compile_fail
 App::builder().module(RunePlugins::dir("~/.config/myapp/plugins"))
 ```
 
@@ -12,7 +17,7 @@ Every `*.rn` in the folder loads in name order at start. `:reload` loads them ag
 
 ## A plugin
 
-```rust
+```rune
 // ~/.config/myapp/plugins/weather.rn
 use i3tui::{Card, Text, Spinner, Variant};
 

@@ -1,5 +1,10 @@
 # Pagination
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Page numbers with previous and next, for long results split into pages or for the steps of a wizard.
 
 ## Example
@@ -10,7 +15,7 @@ Page numbers with previous and next, for long results split into pages or for th
 ‹ Prev  1  2 [3] 4  5 … 20  Next ›
 ```
 
-```rust
+```rust,compile_fail
 let page = cx.use_state(|| 3usize);
 
 Pagination::new(20)

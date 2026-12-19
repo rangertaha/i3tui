@@ -22,11 +22,11 @@
 //! ```
 
 use i3tui_tiles::Theme;
+use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
-use unicode_width::UnicodeWidthStr;
 
 /// What a span of text is: how it is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -58,9 +58,9 @@ impl Role {
         match self {
             Self::Plain => theme.plain(),
             Self::Heading(1) => {
-                Theme::coloured(theme.heading).add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+                Theme::coloured(theme.title).add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
             }
-            Self::Heading(_) => Theme::coloured(theme.heading).add_modifier(Modifier::BOLD),
+            Self::Heading(_) => Theme::coloured(theme.title).add_modifier(Modifier::BOLD),
             Self::Emphasis => theme.plain().add_modifier(Modifier::ITALIC),
             Self::Strong => theme.plain().add_modifier(Modifier::BOLD),
             Self::Code => Theme::coloured(theme.info),
@@ -143,25 +143,15 @@ impl Document {
             let mut used = 0;
             for (text, role) in &line.spans {
                 for word in text.split_inclusive(' ') {
-                    let wide = word.width();
+                    let wide = text::width(word);
                     if used + wide.min(width) > width && used > 0 {
                         rows.push((at, std::mem::take(&mut row)));
                         used = 0;
                     }
                     // A word longer than a row, cut.
                     let mut rest = word;
-                    while rest.width() > width - used {
-                        let cut = rest
-                            .char_indices()
-                            .scan(0, |taken, (i, c)| {
-                                *taken += unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
-                                Some((i, *taken))
-                            })
-                            .take_while(|(_, taken)| *taken <= width - used)
-                            .last()
-                            .map_or(0, |(i, _)| {
-                                i + rest[i..].chars().next().map_or(0, char::len_utf8)
-                            });
+                    while text::width(rest) > width - used {
+                        let cut = text::cut(rest, width - used).len();
                         if cut == 0 {
                             break;
                         }
@@ -171,7 +161,7 @@ impl Document {
                         rest = &rest[cut..];
                     }
                     row.push(rest, *role);
-                    used += rest.width();
+                    used += text::width(rest);
                 }
             }
             rows.push((at, row));
@@ -212,13 +202,13 @@ fn shown(line: &Line) -> std::borrow::Cow<'_, Line> {
         let mut span = String::with_capacity(text.len());
         for c in text.chars() {
             if c == '\t' {
-                let pad = TAB - (used + span.width()) % TAB;
+                let pad = TAB - (used + text::width(&span)) % TAB;
                 span.extend(std::iter::repeat_n(' ', pad));
             } else if !c.is_control() {
                 span.push(c);
             }
         }
-        used += span.width();
+        used += text::width(&span);
         out.push(&span, *role);
     }
     std::borrow::Cow::Owned(out)
@@ -398,7 +388,7 @@ impl Widget for ReaderView<'_> {
             for (text, role) in &row.spans {
                 let room = usize::from(area.right().saturating_sub(x));
                 buf.set_stringn(x, y, text, room, role.style(self.theme));
-                x += u16::try_from(text.width()).unwrap_or(u16::MAX);
+                x += u16::try_from(text::width(text)).unwrap_or(u16::MAX);
                 if x >= area.right() {
                     break;
                 }
@@ -407,8 +397,8 @@ impl Widget for ReaderView<'_> {
             if let Some(wanted) = wanted {
                 let text = row.text();
                 for (start, end) in found_in(wanted, &text) {
-                    let before = text.get(..start).map_or(0, UnicodeWidthStr::width);
-                    let width = text.get(start..end).map_or(0, UnicodeWidthStr::width);
+                    let before = text.get(..start).map_or(0, text::width);
+                    let width = text.get(start..end).map_or(0, text::width);
                     let mark = Rect::new(
                         area.x + u16::try_from(before).unwrap_or(0),
                         y,
@@ -468,7 +458,7 @@ fn found_in(wanted: &str, text: &str) -> Vec<(usize, usize)> {
 pub struct ReaderWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     reader: Reader,
     theme: Theme,
-    typing: Option<String>,
+    typing: Option<crate::editor::Editor>,
     /// How many rows it last drew: what half a page and a page move.
     rows: u16,
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
@@ -542,7 +532,7 @@ impl<A: i3tui_tiles::App> ReaderWidget<A> {
                     pane.say("no match");
                 }
             }
-            _ => self.typing = Some(String::new()),
+            _ => self.typing = Some(crate::editor::Editor::default()),
         }
         i3tui_tiles::Outcome::Handled
     }
@@ -555,16 +545,20 @@ impl<A: i3tui_tiles::App> ReaderWidget<A> {
         match act.action.as_str() {
             "type" => {
                 if let (Some(line), Some(c)) = (self.typing.as_mut(), act.text) {
-                    line.push(c);
+                    line.type_char(c);
                 }
             }
             "search-back" => {
                 if let Some(line) = self.typing.as_mut() {
-                    line.pop();
+                    line.backspace();
                 }
             }
             "search-end" => {
-                let text = self.typing.take().unwrap_or_default();
+                let text = self
+                    .typing
+                    .take()
+                    .map(|line| line.text())
+                    .unwrap_or_default();
                 if !self.reader.search(&text) && !text.is_empty() {
                     pane.say(format!("not found: {text}"));
                 }
@@ -581,6 +575,10 @@ impl<A: i3tui_tiles::App> ReaderWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for ReaderWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         self.rows = area.height;
         let body = match &self.typing {

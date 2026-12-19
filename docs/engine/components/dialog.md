@@ -10,5 +10,7 @@ with a typed `dialog::Answer`.
 ## Usage
 
 ```rust
+# use i3tui::widgets::dialog::Dialog;
 Dialog::confirm("Delete", "Delete Ada Okafor? It cannot be undone.").dangerous()
+# ;
 ```

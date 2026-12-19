@@ -1,5 +1,10 @@
 # System monitor
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A dashboard for one machine: CPU and memory charts, usage bars, sparklines and a process table. It shows off the grid with breakpoints, Cards, live data feeds as hooks, and a big table that stays fast because it only draws the rows you can see.
 
 ## The screen
@@ -99,7 +104,7 @@ App
 
 ## Code sketch
 
-```rust
+```rust,compile_fail
 use i3tui::prelude::*;
 
 fn main() -> i3tui::Result<()> {

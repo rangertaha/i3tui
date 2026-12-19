@@ -24,7 +24,7 @@ fn find(shown: &str, text: &str) -> (u16, u16) {
         .enumerate()
         .find_map(|(row, line)| {
             line.find(text).map(|at| {
-                let column = unicode_width::UnicodeWidthStr::width(&line[..at]);
+                let column = i3tui_tiles::text::width(&line[..at]);
                 (
                     u16::try_from(column).unwrap_or(0),
                     u16::try_from(row).unwrap_or(0),

@@ -73,3 +73,63 @@ fn a_mode_taking_no_text_keeps_waiting_past_the_wait() {
     assert_eq!(reader.time_out(&mode), None);
     assert_eq!(reader.pending(), [chord("g")]);
 }
+
+#[test]
+fn a_broken_start_then_a_bound_key_types_the_start_then_runs_it() {
+    let mode = ModeMap::new("input", "INPUT").text().binds([
+        Bind::act("gt", "tab-next", "the next tab"),
+        Bind::act("q", "quit", "quit"),
+    ]);
+    let mut reader = Reader::default();
+    assert_eq!(reader.feed(&mode, chord("g")), Step::Pending);
+    let Step::TypedThen(text, then) = reader.feed(&mode, chord("q")) else {
+        panic!("g typed, then q");
+    };
+    assert_eq!(text, "g");
+    assert!(matches!(*then, Step::Act(ref act) if act.action == "quit"));
+    assert!(reader.is_idle());
+}
+
+#[test]
+fn a_broken_start_whose_rest_is_a_sequence_runs_the_rest() {
+    let mode = ModeMap::new("input", "INPUT").text().binds([
+        Bind::act("abc", "one", "one"),
+        Bind::act("bd", "two", "two"),
+    ]);
+    let mut reader = Reader::default();
+    assert_eq!(reader.feed(&mode, chord("a")), Step::Pending);
+    assert_eq!(reader.feed(&mode, chord("b")), Step::Pending);
+    let Step::TypedThen(text, then) = reader.feed(&mode, chord("d")) else {
+        panic!("a typed, then bd");
+    };
+    assert_eq!(text, "a");
+    assert!(matches!(*then, Step::Act(ref act) if act.action == "two"));
+}
+
+#[test]
+fn a_start_past_its_wait_runs_a_bound_rest() {
+    let mode = ModeMap::new("input", "INPUT")
+        .text()
+        .binds([Bind::act("abc", "one", "one"), Bind::act("b", "two", "two")]);
+    let mut reader = Reader::default();
+    assert_eq!(reader.feed(&mode, chord("a")), Step::Pending);
+    assert_eq!(reader.feed(&mode, chord("b")), Step::Pending);
+    let Some(Step::TypedThen(text, then)) = reader.time_out(&mode) else {
+        panic!("a typed, then b");
+    };
+    assert_eq!(text, "a");
+    assert!(matches!(*then, Step::Act(ref act) if act.action == "two"));
+}
+
+#[test]
+fn a_start_past_its_wait_keeps_a_rest_that_begins_a_sequence() {
+    let mode = ModeMap::new("input", "INPUT").text().binds([
+        Bind::act("abc", "one", "one"),
+        Bind::act("bd", "two", "two"),
+    ]);
+    let mut reader = Reader::default();
+    assert_eq!(reader.feed(&mode, chord("a")), Step::Pending);
+    assert_eq!(reader.feed(&mode, chord("b")), Step::Pending);
+    assert_eq!(reader.time_out(&mode), Some(Step::Typed("a".to_owned())));
+    assert_eq!(reader.pending(), [chord("b")]);
+}

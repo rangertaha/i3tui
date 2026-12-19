@@ -29,13 +29,15 @@
 
 use std::cmp::Ordering;
 
+use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
-use unicode_width::UnicodeWidthStr;
 
 use i3tui_tiles::Theme;
+
+use crate::selection::{Selection, Viewport, in_sight};
 
 /// The widest a column is drawn.
 pub const WIDEST: usize = 40;
@@ -64,12 +66,12 @@ pub struct ListModel {
     rows: Vec<Row>,
     /// The rows in the order shown, by their place.
     order: Vec<usize>,
-    /// The row the cursor is on, in the order shown.
-    cursor: usize,
+    /// The row the cursor is on, by key, found in the order shown.
+    cursor: Selection<String>,
     /// The column the cursor is on, in the order shown.
     column: usize,
-    /// The first row in sight.
-    top: usize,
+    /// The first row in sight, by key.
+    top: Viewport<String>,
     /// The column sorted by (its place in the headings), descending or
     /// not.
     sort: Option<(usize, bool)>,
@@ -89,22 +91,27 @@ impl ListModel {
 
     /// Its rows (key, cells), the cursor kept on the same row.
     pub fn set_rows(&mut self, rows: Vec<(String, Vec<String>)>) {
-        let kept = self.selected().map(|row| row.key.clone());
         self.rows = rows
             .into_iter()
             .map(|(key, cells)| Row { key, cells })
             .collect();
+        self.refind();
+    }
+
+    /// The cursor and the top found again by key after the rows or the
+    /// sort changed. A row gone leaves the cursor at its place.
+    fn refind(&mut self) {
         self.sorted();
-        self.cursor = kept
-            .and_then(|key| self.order.iter().position(|at| self.rows[*at].key == key))
-            .unwrap_or(0)
-            .min(self.order.len().saturating_sub(1));
+        let len = self.order.len();
+        let key_at = |at: usize| self.order.get(at).map(|row| &self.rows[*row].key);
+        self.cursor.resolve(len, key_at);
+        self.top.resolve(len, key_at);
     }
 
     /// The row the cursor is on.
     #[must_use]
     pub fn selected(&self) -> Option<&Row> {
-        self.rows.get(*self.order.get(self.cursor)?)
+        self.rows.get(*self.order.get(self.cursor.index())?)
     }
 
     /// The heading of the column the cursor is on.
@@ -128,17 +135,21 @@ impl ListModel {
 
     /// The cursor `by` rows down (up, negative), held to the rows.
     pub fn step(&mut self, by: isize) {
-        let last = self.order.len().saturating_sub(1);
-        self.cursor = self.cursor.saturating_add_signed(by).min(last);
+        let at = self.cursor.index().saturating_add_signed(by);
+        self.select(at);
     }
 
     /// The cursor to the first row (`first`) or the last.
-    pub const fn to_end(&mut self, first: bool) {
-        self.cursor = if first {
-            0
-        } else {
-            self.order.len().saturating_sub(1)
-        };
+    pub fn to_end(&mut self, first: bool) {
+        self.select(if first { 0 } else { usize::MAX });
+    }
+
+    /// The cursor on the row at `at` in the order shown, held to the rows.
+    fn select(&mut self, at: usize) {
+        let len = self.order.len();
+        self.cursor.select(at, len, |at| {
+            self.order.get(at).map(|row| &self.rows[*row].key)
+        });
     }
 
     /// The cursor a column left (or right): whether there was one.
@@ -179,15 +190,7 @@ impl ListModel {
             Some((at, true)) if at == column => None,
             _ => Some((column, false)),
         };
-        let kept = self.selected().map(|row| row.key.clone());
-        self.sorted();
-        if let Some(key) = kept {
-            self.cursor = self
-                .order
-                .iter()
-                .position(|at| self.rows[*at].key == key)
-                .unwrap_or(0);
-        }
+        self.refind();
     }
 
     /// Each shown column (its place in the headings) and its width, as
@@ -203,8 +206,8 @@ impl ListModel {
                     .rows
                     .iter()
                     .filter_map(|row| row.cells.get(column))
-                    .map(|cell| cell.width())
-                    .chain([self.headings[column].width() + 2])
+                    .map(|cell| text::width(cell))
+                    .chain([text::width(&self.headings[column]) + 2])
                     .max()
                     .unwrap_or(0)
                     .min(WIDEST);
@@ -244,24 +247,12 @@ impl ListModel {
     /// The first row in sight for a view of `rows` rows, the cursor kept
     /// in it.
     pub fn keep_in_sight(&mut self, rows: usize) -> usize {
-        self.top = in_sight(self.top, self.cursor, self.order.len(), rows);
-        self.top
+        let len = self.order.len();
+        let cursor = Some(self.cursor.index());
+        self.top.follow(cursor, len, rows, |at| {
+            self.order.get(at).map(|row| &self.rows[*row].key)
+        })
     }
-}
-
-/// The first row in sight of `rows` rows from `top`: the cursor in them,
-/// and no blank rows below while rows above are hidden (the list shrunk).
-/// The top moves only when the cursor would leave the view.
-pub(crate) fn in_sight(top: usize, cursor: usize, len: usize, rows: usize) -> usize {
-    let rows = rows.max(1);
-    let top = if cursor < top {
-        cursor
-    } else if cursor >= top + rows {
-        cursor + 1 - rows
-    } else {
-        top
-    };
-    top.min(len.saturating_sub(rows))
 }
 
 /// Two cells compared: as numbers when both read as one, else as text,
@@ -312,9 +303,7 @@ impl Widget for ListView<'_> {
         }
         let list = self.list;
         let fitted = list.fitted(usize::from(area.width));
-        let heading = Style::default()
-            .fg(self.theme.heading)
-            .add_modifier(Modifier::BOLD);
+        let heading = Theme::coloured(self.theme.title).add_modifier(Modifier::BOLD);
         let mut x = area.x;
         for (column, wide) in &fitted {
             let arrow = match list.sort {
@@ -333,16 +322,15 @@ impl Widget for ListView<'_> {
         }
         let rows = usize::from(area.height.saturating_sub(1));
         // The cursor drawn whether or not the caller kept it in sight.
-        let top = in_sight(list.top, list.cursor, list.order.len(), rows);
+        let cursor = list.cursor.index();
+        let top = in_sight(list.top.top(), cursor, list.order.len(), rows);
         for (line, &at) in list.order.iter().enumerate().skip(top).take(rows) {
             let y = area.y + 1 + u16::try_from(line - top).unwrap_or(0);
             let row = &list.rows[at];
-            let style = if self.focused && line == list.cursor {
-                Style::default()
-                    .fg(self.theme.text)
-                    .add_modifier(Modifier::REVERSED)
+            let style = if self.focused && line == cursor {
+                Style::from(self.theme.text).add_modifier(Modifier::REVERSED)
             } else {
-                Style::default().fg(self.theme.text)
+                Style::from(self.theme.text)
             };
             buf.set_style(Rect::new(area.x, y, area.width, 1), style);
             let mut x = area.x;
@@ -449,6 +437,10 @@ impl<A: i3tui_tiles::App> List<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for List<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         // The header aside.
         self.page = usize::from(area.height.saturating_sub(1));
@@ -535,7 +527,7 @@ mod tests {
     fn a_list_shrunk_shows_the_rows_above_and_the_cursor_is_drawn_unkept() {
         let mut list = ListModel::new(vec!["n".to_owned()]);
         list.set_rows(numbered(0..100));
-        list.cursor = 90;
+        list.select(90);
         let _ = list.keep_in_sight(10);
         // Shrunk to ten rows, the cursor's kept: all ten in a view of ten.
         list.set_rows(numbered(85..95));
@@ -545,7 +537,7 @@ mod tests {
         // Its cursor moved and never kept by the caller: drawn still.
         let mut list = ListModel::new(vec!["n".to_owned()]);
         list.set_rows(numbered(0..30));
-        list.cursor = 20;
+        list.select(20);
         assert!(shown(&list, 5).contains("row20"));
     }
 

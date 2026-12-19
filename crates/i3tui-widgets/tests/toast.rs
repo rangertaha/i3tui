@@ -54,3 +54,15 @@ fn a_toast_said_again_comes_to_the_front() {
         "the newest dismissed is the one said last"
     );
 }
+
+#[test]
+fn emoji_with_their_selectors_cut_end_in_an_ellipsis() {
+    let mut toasts = Toasts::default();
+    toasts.push(Level::Ok, &"❤\u{fe0f}".repeat(30), Instant::now());
+    let theme = Theme::default();
+    let area = Rect::new(0, 0, 20, 3);
+    let mut buf = Buffer::empty(area);
+    ToastsView::new(&toasts, &theme).render(area, &mut buf);
+    let row: String = (0..20).map(|x| buf[(x, 1)].symbol().to_owned()).collect();
+    assert!(row.contains('…'), "cut, and said so: {row:?}");
+}

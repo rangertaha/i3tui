@@ -10,6 +10,11 @@ clicked into. Each field is one of the inputs below.
 ## Usage
 
 ```rust
+# use i3tui::tiles::widget::Widget;
+# use i3tui::widgets::form::{Field, Form, FormWidget};
+# use i3tui::tiles::Theme;
+# let theme = Theme::default();
+# let _: Box<dyn Widget> = Box::new(
 FormWidget::new(
     Form::new(vec![
         Field::text("name", "Name").required(),
@@ -19,6 +24,7 @@ FormWidget::new(
     ]),
     theme,
 )
+# );
 ```
 
 ## Keys

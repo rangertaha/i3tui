@@ -7,10 +7,10 @@
 //! (`Ctrl+a`, as tmux has it), for the terminals and desktops that keep
 //! Alt for themselves.
 //!
-//! A terminal sends characters, not keys, so a chord is normalised when
-//! it is read from an event (`input.rs`): an upper-case letter is the
-//! letter with Shift, and with `$mod` the characters a US keyboard has
-//! over the digits (`!` … `)`) are the digits with Shift.
+//! A terminal sends characters, not keys, so one key arrives and is
+//! written several ways (`Shift+1`, `!`, `exclam`). [`Chord::normal`] is
+//! the one place they become one chord: every binder keeps that form and
+//! every key pressed is looked up by it, so a lookup is an exact match.
 
 use std::fmt;
 use std::str::FromStr;
@@ -85,6 +85,23 @@ const NAMES: &[(&str, Key)] = &[
     ("enter", Key::Enter),
     // The keypad's Enter sends a terminal's Enter.
     ("kp_enter", Key::Enter),
+    // The rest of the keypad sends the characters on its keys.
+    ("kp_0", Key::Char('0')),
+    ("kp_1", Key::Char('1')),
+    ("kp_2", Key::Char('2')),
+    ("kp_3", Key::Char('3')),
+    ("kp_4", Key::Char('4')),
+    ("kp_5", Key::Char('5')),
+    ("kp_6", Key::Char('6')),
+    ("kp_7", Key::Char('7')),
+    ("kp_8", Key::Char('8')),
+    ("kp_9", Key::Char('9')),
+    ("kp_add", Key::Char('+')),
+    ("kp_subtract", Key::Char('-')),
+    ("kp_multiply", Key::Char('*')),
+    ("kp_divide", Key::Char('/')),
+    ("kp_decimal", Key::Char('.')),
+    ("kp_equal", Key::Char('=')),
     ("escape", Key::Esc),
     ("esc", Key::Esc),
     ("tab", Key::Tab),
@@ -215,7 +232,8 @@ impl FromStr for Key {
             return Ok(*key);
         }
         if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u8>().ok())
-            && (1..=12).contains(&n)
+            // X11's range, so every F key a terminal sends binds.
+            && (1..=35).contains(&n)
         {
             return Ok(Self::F(n));
         }
@@ -316,49 +334,85 @@ impl Chord {
         }
     }
 
-    /// The shifted-digit form of a chord whose key is the character over
-    /// a digit (`!` for Shift+1), as a terminal sends it: None for any
-    /// other chord.
+    /// The one form of this chord, which every binding is kept in and
+    /// every key pressed is looked up by, however it was written or
+    /// reported. A terminal sends characters, not keys, so the same key
+    /// comes several ways:
+    ///
+    /// - an upper-case letter is the letter with Shift (`H` is `Shift+h`),
+    ///   where Shift gives it back; one it does not (`İ`) is a character
+    ///   of its own, with no Shift
+    /// - Shift with a digit or sign is the character it makes on a US
+    ///   keyboard (`Shift+1` is `!`, `Alt+Shift+semicolon` is `Alt+:`),
+    ///   and Shift on a sign with none over it is dropped, as a terminal
+    ///   reports a layout's own shifted character with no Shift
+    /// - with `$mod`, the character over a digit is the digit with Shift
+    ///   (`$mod+!` is `$mod+Shift+1`): `$mod`'s digits are workspaces,
+    ///   written as i3 writes them
+    /// - Ctrl+i, Ctrl+m and Ctrl+[ are Tab, Enter and Esc, the bytes a
+    ///   terminal sends for them ([`Self::control_byte`])
+    ///
+    /// A keypad name already reads as the key it types (`KP_Add` is `+`).
     #[must_use]
-    pub fn shifted_digit(self) -> Option<Self> {
-        let Key::Char(c) = self.key else { return None };
-        let (_, digit) = SHIFTED_DIGITS.iter().find(|(over, _)| *over == c)?;
-        Some(Self {
-            key: Key::Char(*digit),
-            shift: true,
-            ..self
-        })
-    }
-
-    /// This chord as a terminal sends it, read as US layout: Shift with a
-    /// digit or symbol key is the character it makes (`Shift+semicolon`
-    /// is `:`), except a digit with `$mod` or Alt, which arrives as
-    /// written ([`Self::under_mod`]).
-    #[must_use]
-    pub fn as_sent(mut self) -> Self {
-        if let Key::Char(c) = self.key
-            && self.shift
-            && !(c.is_ascii_digit() && (self.modifier || self.alt))
-            && let Some(made) = shifted_char(c)
-        {
-            self.key = Key::Char(made);
+    pub fn normal(mut self) -> Self {
+        if let Some(key) = self.control_byte() {
+            return Self::plain(key);
+        }
+        let Key::Char(c) = self.key else { return self };
+        if c.is_alphabetic() {
+            match lower_of(c) {
+                Some(lower) => {
+                    self.shift |= lower != c;
+                    self.key = Key::Char(lower);
+                }
+                None => self.shift = false,
+            }
+            return self;
+        }
+        if self.shift && !(self.modifier && c.is_ascii_digit()) {
+            self.key = Key::Char(shifted_char(c).unwrap_or(c));
             self.shift = false;
+        }
+        if self.modifier
+            && let Key::Char(c) = self.key
+            && let Some((_, digit)) = SHIFTED_DIGITS.iter().find(|(over, _)| *over == c)
+        {
+            self.key = Key::Char(*digit);
+            self.shift = true;
         }
         self
     }
 
-    /// Whether a terminal can ever send this chord: Shift with a key that
-    /// is neither a letter nor a digit arrives as the character it makes
-    /// (`Shift+comma` is `<`), and `$mod` with the character over a digit
-    /// arrives as `$mod+Shift+` the digit. Bound as written, either would
-    /// never fire.
+    /// Whether a terminal can ever send this chord as written: Shift
+    /// with a sign that has nothing over it (`Shift+question`) arrives
+    /// as the sign alone, and `$mod` with the character over a digit is
+    /// written `$mod+Shift+` the digit. Ctrl+i, Ctrl+m and Ctrl+[ are
+    /// the bytes of Tab, Enter and Esc, and read as those keys
+    /// ([`Self::control_byte`]). Bound as written, any of them would be
+    /// some other key, so a binder refuses them before [`Self::normal`].
     #[must_use]
     pub fn can_arrive(&self) -> bool {
         let Key::Char(c) = self.key else { return true };
-        let symbol_with_shift = self.shift && !c.is_alphabetic() && !c.is_ascii_digit();
+        let symbol_with_shift =
+            self.shift && !c.is_alphabetic() && !c.is_ascii_digit() && shifted_char(c).is_none();
         let digit_symbol_under_mod =
             self.modifier && SHIFTED_DIGITS.iter().any(|(over, _)| *over == c);
-        !(symbol_with_shift || digit_symbol_under_mod)
+        !(symbol_with_shift || digit_symbol_under_mod || self.control_byte().is_some())
+    }
+
+    /// The key a terminal sends for this chord when it is Ctrl alone with
+    /// `i`, `m` or `[`: Tab, Enter or Esc. None for any other chord.
+    #[must_use]
+    pub const fn control_byte(&self) -> Option<Key> {
+        if !self.ctrl || self.alt || self.shift || self.modifier {
+            return None;
+        }
+        match self.key {
+            Key::Char('i') => Some(Key::Tab),
+            Key::Char('m') => Some(Key::Enter),
+            Key::Char('[') => Some(Key::Esc),
+            _ => None,
+        }
     }
 
     /// This chord as typed with `$mod` let go: what under [`Self::under_mod`]
@@ -377,18 +431,32 @@ impl Chord {
         self
     }
 
-    /// This chord as one `$mod` was held or prefixed for: a character
-    /// over a digit is the digit with Shift.
+    /// This chord as one `$mod` was held or prefixed for, in its normal
+    /// form: a character over a digit is the digit with Shift.
     #[must_use]
-    pub fn under_mod(mut self) -> Self {
-        self.modifier = true;
-        if let Key::Char(c) = self.key
-            && let Some((_, digit)) = SHIFTED_DIGITS.iter().find(|(over, _)| *over == c)
-        {
-            self.key = Key::Char(*digit);
-            self.shift = true;
+    pub fn under_mod(self) -> Self {
+        Self {
+            modifier: true,
+            ..self
         }
-        self
+        .normal()
+    }
+
+    /// The key this chord is as a leader key names it: a plain key, or a
+    /// letter with Shift as its upper case (`Shift+w` is `W`), read from
+    /// the normal form. None with Ctrl, Alt or `$mod`, or with Shift on a
+    /// key that is no character (Shift+Up is not Up).
+    #[must_use]
+    pub fn leader_key(self) -> Option<Key> {
+        let chord = self.normal();
+        if chord.ctrl || chord.alt || chord.modifier {
+            return None;
+        }
+        match chord.key {
+            Key::Char(c) if chord.shift => Some(Key::Char(c.to_uppercase().next().unwrap_or(c))),
+            _ if chord.shift => None,
+            key => Some(key),
+        }
     }
 }
 
@@ -475,7 +543,8 @@ impl FromStr for ModKey {
         match text.to_lowercase().as_str() {
             "mod1" | "alt" => Ok(Self::Alt),
             _ => {
-                let chord: Chord = text.parse()?;
+                // Normal, as the key pressed is: `Ctrl+i` is Tab, no prefix.
+                let chord = text.parse::<Chord>()?.normal();
                 if chord.modifier || !(chord.ctrl || chord.alt) {
                     return Err(KeyError(text.to_owned()));
                 }
@@ -552,6 +621,31 @@ mod tests {
             Chord::plain(Key::Char('h')).under_mod(),
             Chord::with_mod(Key::Char('h'))
         );
+    }
+
+    #[test]
+    fn every_way_a_key_is_written_or_sent_has_one_normal_form() {
+        let normal = |text: &str| text.parse::<Chord>().map(Chord::normal).ok();
+        for (one, other) in [
+            ("Shift+1", "!"),
+            ("Shift+exclam", "!"),
+            ("Alt+Shift+1", "Alt+!"),
+            ("Ctrl+Shift+comma", "Ctrl+<"),
+            ("$mod+!", "$mod+Shift+1"),
+            ("$mod+Shift+semicolon", "$mod+:"),
+            ("KP_Add", "plus"),
+            ("Ctrl+m", "Return"),
+            ("Ctrl+i", "Tab"),
+            ("Ctrl+bracketleft", "Escape"),
+            ("Shift+W", "W"),
+            ("Shift+question", "?"),
+        ] {
+            assert_eq!(normal(one), normal(other), "{one} and {other}");
+        }
+        // Shift stays where it makes another key.
+        assert_ne!(normal("$mod+Shift+1"), normal("$mod+1"));
+        assert_ne!(normal("Shift+Tab"), normal("Tab"));
+        assert_ne!(normal("Ctrl+Shift+m"), normal("Return"));
     }
 
     #[test]

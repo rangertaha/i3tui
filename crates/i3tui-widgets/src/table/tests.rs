@@ -3,6 +3,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use serde_json::json;
 
+use super::model::MOST_ALERTS;
 use super::{Event, Tab, Table, colours};
 use crate::input::Value;
 
@@ -419,7 +420,7 @@ fn an_action_s_form_takes_clicks_on_its_fields_and_buttons() {
             .enumerate()
             .find_map(|(y, line)| {
                 line.find(text).map(|x| {
-                    let x = line[..x].chars().count();
+                    let x = line[..x].chars().count(); // ascii: the row drawn is
                     Position::new(
                         u16::try_from(x).unwrap_or(0) + 2,
                         u16::try_from(y).unwrap_or(0),
@@ -496,6 +497,7 @@ fn the_input_tab_lists_its_sources_and_asks_for_one_s_pane_or_script() {
     };
     let Some(x) = lines[row]
         .find("○ tail")
+        // ascii: the row drawn is
         .map(|at| lines[row][..at].chars().count())
     else {
         panic!("its cells");
@@ -742,4 +744,103 @@ fn table_sorted_down_keeps_empty_cells_last() {
         })
         .collect();
     assert_eq!(keys.last().map(String::as_str), Some("y"), "{keys:?}");
+}
+
+#[test]
+fn the_alert_highlighted_stays_as_alerts_come_and_after_a_clear() {
+    let mut table = prices();
+    let alert = |table: &mut Table, text: &str, row: &str| {
+        let message = json!({"alert": {"level": "warn", "text": text, "row": row}});
+        assert_eq!(table.apply(&message, "09:31:00"), Ok(()));
+    };
+    alert(&mut table, "one", "a");
+    alert(&mut table, "two", "m");
+    press(&mut table, "m 3 j");
+    alert(&mut table, "three", "g");
+    press(&mut table, "Return");
+    assert!(!table.has_popup());
+    assert_eq!(table.position(), "1/3", "on AAPL, the alert highlighted");
+    press(&mut table, "m 3 j c");
+    alert(&mut table, "four", "m");
+    press(&mut table, "Return");
+    assert!(!table.has_popup(), "the new alert is highlighted");
+    assert_eq!(table.position(), "2/3", "on MSFT");
+}
+
+#[test]
+fn a_batch_of_alerts_into_an_empty_tab_lights_the_newest() {
+    let mut table = prices();
+    press(&mut table, "m 3");
+    let batch = json!({"alerts": [
+        {"level": "warn", "text": "older", "row": "a"},
+        {"level": "warn", "text": "newest", "row": "m"},
+    ]});
+    assert_eq!(table.apply(&batch, "09:31:00"), Ok(()));
+    press(&mut table, "Return");
+    assert_eq!(table.position(), "2/3", "on MSFT, the newest");
+}
+
+/// Alerts sent one and many at a time, the oldest dropping off past
+/// the most kept, cleared by the source and by `c`, the highlight moved
+/// with `j` and `k`: it stays on its alert while the alert is there,
+/// lands on the oldest kept once its alert dropped off, and on the
+/// newest after the tab was empty.
+#[test]
+fn the_alert_highlighted_stays_on_its_alert_through_random_alerts() {
+    for seed in 1..40 {
+        let mut rng = crate::selection::Rng::new(seed);
+        let mut table = prices();
+        table.open_menu(Tab::Alerts);
+        let mut sent = 0;
+        for step in 0..120 {
+            table.refind();
+            let on = table.lines.alerts.key().copied();
+            let was_empty = table.model.alerts.is_empty();
+            let change = rng.below(8);
+            let keys = matches!(change, 3 | 4);
+            match change {
+                0 => {
+                    let many: Vec<_> = (0..rng.below(MOST_ALERTS))
+                        .map(|n| json!({"level": "info", "text": format!("{sent} {n}")}))
+                        .collect();
+                    sent += 1;
+                    assert_eq!(table.apply(&json!({ "alerts": many }), "09:31:00"), Ok(()));
+                }
+                1 => press(&mut table, "c"),
+                2 => {
+                    let clear = json!({"clear": "alerts"});
+                    assert_eq!(table.apply(&clear, "09:31:00"), Ok(()));
+                }
+                3 | 4 => press(&mut table, ["j", "k", "j j j", "k k"][rng.below(4)]),
+                _ => {
+                    let alert = json!({"alert": {"level": "warn", "text": format!("{sent}")}});
+                    sent += 1;
+                    assert_eq!(table.apply(&alert, "09:31:00"), Ok(()));
+                }
+            }
+            table.refind();
+            let alerts = &table.model.alerts;
+            let Some(newest) = alerts.back() else {
+                continue;
+            };
+            let line = table.menu_line(Tab::Alerts);
+            let lit = alerts.iter().rev().nth(line).map(|alert| alert.id);
+            assert_eq!(
+                lit,
+                table.lines.alerts.key().copied(),
+                "seed {seed}, change {step}"
+            );
+            let want = match on {
+                _ if was_empty => Some(newest.id),
+                Some(on) if alerts.iter().any(|alert| alert.id == on) => Some(on),
+                Some(_) => alerts.front().map(|alert| alert.id),
+                None => Some(newest.id),
+            };
+            // Keys move the highlight: only changes of the alerts are held
+            // to where it was.
+            if !keys {
+                assert_eq!(lit, want, "seed {seed}, change {step}");
+            }
+        }
+    }
 }

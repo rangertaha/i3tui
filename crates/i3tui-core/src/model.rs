@@ -60,7 +60,9 @@ pub struct Table {
     pub tried: u32,
     /// The judged transitions that went to the likeliest next state.
     pub hit: u32,
-    /// The state it is in.
+    /// The state it is in. Not stored: a session begins in none, so a
+    /// saved one restores as it was saved.
+    #[serde(skip)]
     pub at: Option<String>,
 }
 
@@ -204,10 +206,12 @@ impl Table {
         let Some(row) = self.transitions.get(from) else {
             return Vec::new();
         };
-        let total = sum(row.values());
+        // Added up wide: the saturating sum caps at `u32::MAX`, and every
+        // share over a capped total comes out too large.
+        let total: f64 = row.values().map(|count| f64::from(*count)).sum();
         ranked(row)
             .into_iter()
-            .map(|(state, count)| (state.clone(), f64::from(count) / f64::from(total.max(1))))
+            .map(|(state, count)| (state.clone(), f64::from(count) / total.max(1.0)))
             .collect()
     }
 
@@ -507,6 +511,19 @@ mod tests {
         for state in states {
             table.observe(state, Some("go"), true);
         }
+    }
+
+    #[test]
+    fn shares_over_counts_past_u32_add_up_to_one() {
+        let mut table = Table::default();
+        table.transitions.insert(
+            "a".to_owned(),
+            [("b".to_owned(), u32::MAX), ("c".to_owned(), u32::MAX)]
+                .into_iter()
+                .collect(),
+        );
+        let shares: Vec<f64> = table.following("a").into_iter().map(|(_, p)| p).collect();
+        assert_eq!(shares, [0.5, 0.5]);
     }
 
     #[test]

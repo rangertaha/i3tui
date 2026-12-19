@@ -1,5 +1,10 @@
 # Settings wizard
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A four-step setup: account, theme, keys, done. It uses Form controls, checks each field as you type, steps through with Pagination, and shows problems in an Alert. It shows off forms, validation, and a live preview that redraws with the theme you're picking.
 
 ## The screen
@@ -92,7 +97,7 @@ App
 
 ## Code sketch
 
-```rust
+```rust,compile_fail
 fn setup(cx: &mut Cx, saved: &Settings) -> Element {
     let step = cx.use_state(|| Step::Account);
     let draft = cx.use_state(|| saved.clone());

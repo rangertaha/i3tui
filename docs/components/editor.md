@@ -1,5 +1,10 @@
 # Editor
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A text file, open for editing in a pane: your Neovim by default, or a built-in editor with line numbers, syntax colours, vim keys or plain ones, search, and files of any size.
 
 ## Example
@@ -20,7 +25,7 @@ A text file, open for editing in a pane: your Neovim by default, or a built-in e
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Editor::open("src/main.rs")
     .on::<FileSaved>(|e| { toast(format!("saved {}", e.path.display())); Handled::No })
 ```
@@ -35,14 +40,14 @@ It's the editor a [File browser](file-browser.md) opener hands a file to: `open 
 
 The Editor is your Neovim, with your config, your plugins and your keys. Whatever editor is chosen, Neovim by default or the one in the config, if it isn't installed or won't start, the Editor opens in our own built-in editor instead and the app says so once in a Toast. An Editor always opens. You can pick another editor per Editor, or let the person pick in the config:
 
-```rust
+```rust,compile_fail
 Editor::open("src/main.rs")                         // Neovim, or the built-in editor without it
 Editor::builtin("src/main.rs")                      // always the built-in editor
 Editor::program("vim", "src/main.rs")               // vim, nano, helix, kakoune, ...; ours if it's missing
 Editor::from_env("src/main.rs")                     // $VISUAL, then $EDITOR, then ours
 ```
 
-```
+```text
 editor nvim           # the default; or: vim, nano, builtin, env. Missing? Ours.
 ```
 

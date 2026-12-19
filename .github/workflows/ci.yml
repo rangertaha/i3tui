@@ -31,6 +31,7 @@ jobs:
             echo "::error::tag v$tag does not match these crate versions:"; echo "$bad"; exit 1
           fi
       - run: make fmt-check
+      - run: make features
       - run: make clippy
       - run: make test
       - run: make perf-gate

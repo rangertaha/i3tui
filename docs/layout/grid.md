@@ -1,5 +1,10 @@
 # Grid
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A 12-column grid of rows and columns that wraps as the terminal narrows.
 
 ![grid twelve](../img/components/grid-twelve.svg)
@@ -18,7 +23,7 @@ A 12-column grid of rows and columns that wraps as the terminal narrows.
 
 A row is twelve columns wide. A `Col` takes some of them: 12 is the whole row, 6 is half, 4 a third, 3 a quarter. Each line above is one row. The first line numbers the twelve columns.
 
-```rust
+```rust,compile_fail
 Row::new()
     .child(Col::new(12).md(6).child(left))
     .child(Col::new(12).md(6).child(right))
@@ -98,7 +103,7 @@ Four columns, each `Col::new(12).sm(6).md(4).lg(3)`, in a row with the default g
 
 Nest rows for sub-grids:
 
-```rust
+```rust,compile_fail
 Col::new(8).child(
     Row::new()
         .child(Col::new(6).child(a))

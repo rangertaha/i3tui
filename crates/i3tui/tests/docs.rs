@@ -1,0 +1,409 @@
+//! The docs against the code. Every page's Rust blocks are compiled by
+//! `src/docs.rs`, so these check what that can't: that every page is
+//! listed there, that a block for what isn't built yet is fenced and
+//! marked as such, and that the theme names and settings a page offers
+//! are the code's own.
+//!
+//! A part of a page that shows what isn't built yet starts with
+//!
+//! ```text
+//! :::{admonition} Not built yet
+//! :class: planned
+//! ```
+//!
+//! Right under a heading, the box covers that heading's section, the
+//! whole page under the title. Anywhere else it covers down to the next
+//! heading. Planned code is fenced
+//! `rust,compile_fail`, so it fails here once it compiles and the box
+//! has to go.
+
+#![cfg(feature = "tiling")]
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// The marker's first two lines.
+const MARKER: &str = ":::{admonition} Not built yet";
+const MARKER_CLASS: &str = ":class: planned";
+
+/// The fences a Rust block may have. `ignore` isn't one: a block nothing
+/// compiles can drift from the code unseen.
+const RUST_FENCES: [&str; 3] = ["rust", "rust,no_run", "rust,compile_fail"];
+
+fn docs() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs")
+}
+
+/// Every page outside `docs/kernel/`, by its path under `docs/`. The
+/// kernel's pages are the kernel crate's to check.
+fn pages() -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut dirs = vec![docs()];
+    while let Some(dir) = dirs.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            panic!("{} reads", dir.display());
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(rel) = path.strip_prefix(docs()) else {
+                continue;
+            };
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            if rel == "kernel" || rel.starts_with('_') {
+                continue;
+            }
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "md") {
+                let Ok(text) = fs::read_to_string(&path) else {
+                    panic!("{rel} reads");
+                };
+                found.push((rel, text));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// One line of a page, with what the parse knows of it.
+struct Line<'a> {
+    text: &'a str,
+    /// The fence's info string, for a line inside a code block.
+    code: Option<&'a str>,
+    /// Whether a "Not built yet" box covers it.
+    planned: bool,
+}
+
+/// A code block's fence: its info string, and where it starts.
+struct Fence<'a> {
+    info: &'a str,
+    line: usize,
+    planned: bool,
+}
+
+/// The page's lines and code fences, each marked covered or not.
+fn read(text: &str) -> (Vec<Line<'_>>, Vec<Fence<'_>>) {
+    let mut lines = Vec::new();
+    let mut fences = Vec::new();
+    // The open code fence: its backticks and info string.
+    let mut open: Option<(&str, &str)> = None;
+    // Covered until a heading at this level or above.
+    let mut covered: Option<usize> = None;
+    let mut heading = 0;
+    // Whether anything but blank lines came since the last heading.
+    let mut said = false;
+    for (at, text) in text.lines().enumerate() {
+        let trimmed = text.trim_start();
+        if let Some((ticks, info)) = open {
+            if trimmed.starts_with(ticks) && trimmed.trim_matches('`').is_empty() {
+                open = None;
+            } else {
+                lines.push(Line {
+                    text,
+                    code: Some(info),
+                    planned: covered.is_some(),
+                });
+                continue;
+            }
+        } else if let Some(rest) = trimmed.strip_prefix("```") {
+            let ticks = &trimmed[..3 + rest.len() - rest.trim_start_matches('`').len()];
+            let info = trimmed[ticks.len()..].trim();
+            open = Some((ticks, info));
+            fences.push(Fence {
+                info,
+                line: at + 1,
+                planned: covered.is_some(),
+            });
+        } else if text.starts_with('#') {
+            let level = text.chars().take_while(|c| *c == '#').count();
+            if text[level..].starts_with(' ') {
+                heading = level;
+                said = false;
+                if covered.is_some_and(|under| level <= under) {
+                    covered = None;
+                }
+            }
+        } else if text == MARKER {
+            covered = Some(if said { 6 } else { heading.max(1) });
+        }
+        if !text.trim().is_empty() && !text.starts_with('#') {
+            said = true;
+        }
+        lines.push(Line {
+            text,
+            code: None,
+            planned: covered.is_some(),
+        });
+    }
+    (lines, fences)
+}
+
+/// The pages `src/docs.rs` lists.
+fn listed() -> BTreeSet<String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/docs.rs");
+    let Ok(text) = fs::read_to_string(&path) else {
+        panic!("src/docs.rs reads");
+    };
+    text.lines()
+        .filter_map(|line| line.split_once("=> \""))
+        .filter_map(|(_, rest)| rest.split_once('"'))
+        .map(|(page, _)| page.to_owned())
+        .collect()
+}
+
+#[test]
+fn every_page_with_rust_blocks_is_compiled() {
+    let with_rust: BTreeSet<String> = pages()
+        .into_iter()
+        .filter(|(_, text)| {
+            read(text)
+                .1
+                .iter()
+                .any(|fence| fence.info.starts_with("rust"))
+        })
+        .map(|(page, _)| page)
+        .collect();
+    let listed = listed();
+    let missing: Vec<&String> = with_rust.difference(&listed).collect();
+    let extra: Vec<&String> = listed.difference(&with_rust).collect();
+    assert!(
+        missing.is_empty(),
+        "pages with Rust blocks that src/docs.rs doesn't compile: {missing:?}"
+    );
+    assert!(
+        extra.is_empty(),
+        "pages in src/docs.rs with no Rust blocks: {extra:?}"
+    );
+}
+
+#[test]
+fn every_fence_says_what_it_is() {
+    let mut wrong = Vec::new();
+    for (page, text) in pages() {
+        for fence in read(&text).1 {
+            let at = format!("{page}:{}", fence.line);
+            if fence.info.is_empty() {
+                // rustdoc compiles a bare fence as Rust.
+                wrong.push(format!("{at}: a bare fence, say `text`"));
+            } else if fence.info.starts_with("rust") && !RUST_FENCES.contains(&fence.info) {
+                wrong.push(format!(
+                    "{at}: `{}`, not one of {RUST_FENCES:?}",
+                    fence.info
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn planned_code_is_under_a_not_built_yet_box() {
+    let mut wrong = Vec::new();
+    for (page, text) in pages() {
+        let (lines, fences) = read(&text);
+        for fence in fences {
+            if fence.info == "rust,compile_fail" && !fence.planned {
+                wrong.push(format!(
+                    "{page}:{}: planned code with no \"Not built yet\" box before it in its section",
+                    fence.line
+                ));
+            }
+        }
+        for (at, pair) in lines.windows(2).enumerate() {
+            let (first, second) = (pair[0].text, pair[1].text);
+            if first.starts_with(":::")
+                && first.contains("Not built yet")
+                && pair[0].code.is_none()
+                && (first != MARKER || second != MARKER_CLASS)
+            {
+                wrong.push(format!(
+                    "{page}:{}: the box is written `{MARKER}` then `{MARKER_CLASS}`",
+                    at + 1
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The names a line offers as a theme to choose: `theme NAME` as the
+/// config writes it, `.theme("NAME")`, `base = "NAME"`, and `NAME` in
+/// code next to the word theme (the `NAME` theme, theme `NAME`).
+fn theme_names(line: &Line<'_>) -> Vec<String> {
+    let name = |word: &str| {
+        let word = word.trim_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '-'));
+        (!word.is_empty()
+            && word
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+        .then(|| word.to_owned())
+    };
+    let mut names = Vec::new();
+    let text = line.text;
+    let quoted = |after: &str| {
+        text.match_indices(after)
+            .filter_map(|(at, _)| text[at + after.len()..].split('"').next())
+            .filter_map(name)
+            .collect::<Vec<_>>()
+    };
+    names.extend(quoted(".theme(\""));
+    names.extend(quoted("theme.set(\""));
+    names.extend(quoted("base = \""));
+    if line.code.is_some() {
+        // A config line: `theme NAME`, or `:set theme NAME`.
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let words = match words.as_slice() {
+            [":set", rest @ ..] => rest,
+            all => all,
+        };
+        if let ["theme", value, rest @ ..] = words
+            && rest.first().is_none_or(|word| word.starts_with('#'))
+        {
+            names.extend(name(value));
+        }
+        return names;
+    }
+    // Prose: each `code` span, and the words either side of it.
+    let parts: Vec<&str> = text.split('`').collect();
+    for (at, span) in parts.iter().enumerate().skip(1).step_by(2) {
+        let before = parts[at - 1].trim_end();
+        let after = parts.get(at + 1).copied().unwrap_or("");
+        // A link's target after the span: [`name`](page.md) theme.
+        let after = after
+            .strip_prefix("](")
+            .and_then(|rest| rest.split_once(')'))
+            .map_or(after, |(_, rest)| rest);
+        let words = span.split_whitespace().collect::<Vec<_>>();
+        match words.as_slice() {
+            ["theme", value] | [":set", "theme", value] => names.extend(name(value)),
+            [one]
+                if after.trim_start().starts_with("theme")
+                    || before.ends_with("theme")
+                    || before.ends_with("theme,") =>
+            {
+                names.extend(name(one));
+            }
+            _ => {}
+        }
+    }
+    names
+}
+
+#[test]
+fn the_themes_offered_are_the_codes_own() {
+    let known: BTreeSet<&str> = i3tui::tiles::THEMES.into_iter().collect();
+    let mut wrong = Vec::new();
+    for (page, text) in pages() {
+        let (lines, _) = read(&text);
+        for (at, line) in lines.iter().enumerate() {
+            if line.planned {
+                continue;
+            }
+            for name in theme_names(line) {
+                if !known.contains(name.as_str()) {
+                    wrong.push(format!(
+                        "{page}:{}: theme `{name}` isn't one of {known:?}; mark it \"Not built yet\" or fix it",
+                        at + 1
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_theme_page_lists_every_theme() {
+    let Some((_, text)) = pages()
+        .into_iter()
+        .find(|(page, _)| page == "customize/theme.md")
+    else {
+        panic!("customize/theme.md is there");
+    };
+    let (lines, _) = read(&text);
+    // The built-in table's names, outside the boxes.
+    let listed: BTreeSet<String> = lines
+        .iter()
+        .filter(|line| !line.planned && line.code.is_none() && line.text.starts_with("| `"))
+        .filter_map(|line| line.text.split('|').nth(1))
+        .flat_map(|cell| {
+            cell.split('`')
+                .skip(1)
+                .step_by(2)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let known: BTreeSet<String> = i3tui::tiles::THEMES
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(listed, known, "customize/theme.md's built-in themes");
+}
+
+#[test]
+fn the_settings_named_are_the_codes_own() {
+    let known: BTreeSet<&str> = i3tui::tiles::Config::default()
+        .settings()
+        .iter()
+        .map(|setting| setting.name)
+        .collect();
+    let mut wrong = Vec::new();
+    for (page, text) in pages() {
+        let (lines, _) = read(&text);
+        for (at, line) in lines.iter().enumerate() {
+            if line.planned {
+                continue;
+            }
+            let spans: Vec<&str> = if line.code.is_some() {
+                vec![line.text.trim()]
+            } else {
+                line.text.split('`').skip(1).step_by(2).collect()
+            };
+            for span in spans {
+                let mut words = span.split_whitespace();
+                if words.next() != Some(":set") {
+                    continue;
+                }
+                if let Some(name) = words.next()
+                    && name.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+                    && !known.contains(name)
+                {
+                    wrong.push(format!("{page}:{}: no setting `{name}`", at + 1));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Every picture and link in the README that points into the repo names a
+/// file or folder that's there, since GitHub shows a broken one as is.
+#[test]
+fn the_readme_s_pictures_and_links_are_there() {
+    let root = docs().join("..");
+    let Ok(readme) = fs::read_to_string(root.join("README.md")) else {
+        panic!("no README.md at {}", root.display());
+    };
+    let mut targets = Vec::new();
+    for (open, close) in [("](", ")"), ("src=\"", "\""), ("href=\"", "\"")] {
+        let mut rest = readme.as_str();
+        while let Some(at) = rest.find(open) {
+            rest = &rest[at + open.len()..];
+            let end = rest.find(close).unwrap_or(rest.len());
+            targets.push(rest[..end].to_owned());
+            rest = &rest[end..];
+        }
+    }
+    let missing: Vec<&String> = targets
+        .iter()
+        .filter(|t| !t.contains("://") && !t.starts_with('#') && !t.starts_with("mailto:"))
+        .filter(|t| !root.join(t.split('#').next().unwrap_or(t)).exists())
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "README points at what isn't there: {missing:?}"
+    );
+}

@@ -1,8 +1,13 @@
 # Intents
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 ## Handle one
 
-```rust
+```rust,compile_fail
 cx.use_intent_listener("ViewChart", ["fdc3.instrument"], move |ctx, _meta| {
     symbol.set(ctx.id("ticker"));
     IntentResult::None
@@ -13,7 +18,7 @@ The container handles `ViewChart` for instruments while it's mounted. Return a c
 
 ## Raise one
 
-```rust
+```rust,compile_fail
 let fdc3 = cx.use_fdc3();
 let result = cx.use_task((), move |_| fdc3.raise_intent("ViewChart", aapl.clone()));
 ```

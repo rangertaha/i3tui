@@ -137,3 +137,27 @@ fn moving_the_fullscreen_pane_down_keeps_fullscreen() {
     let _ = m.command("move down");
     assert_eq!(now(m.tree()), "h[1 2*! 3]", "still in place, fullscreen");
 }
+
+/// Keys pending when the host moves the focus are dropped:
+/// the next key is the new pane's own.
+#[test]
+fn keys_pending_in_a_pane_stay_there_when_the_host_moves_the_focus() {
+    let mut m = crate::support::manager();
+    crate::support::press(&mut m, "$mod+Return $mod+Return");
+    let first = m.tree().panes()[0];
+    crate::support::press(&mut m, "g");
+    assert!(m.focus_pane(first));
+    crate::support::press(&mut m, "t");
+    assert_eq!(crate::support::keys_of(&m, first), "t", "t, not g t");
+}
+
+/// `focus back` after a kill passes over the pane the focus is already on.
+#[test]
+fn focus_back_after_a_kill_skips_the_pane_already_focused() {
+    let mut m = crate::support::manager();
+    crate::support::press(&mut m, "$mod+Return $mod+Return $mod+Return");
+    let first = m.tree().panes()[0];
+    let _ = m.command("kill");
+    let _ = m.command("focus back");
+    assert_eq!(m.tree().focused(), Some(first));
+}

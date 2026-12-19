@@ -1,5 +1,10 @@
 # Log view
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Log lines as they arrive, with levels you can show or hide, a filter, and follow mode.
 
 ## Example
@@ -14,7 +19,7 @@ Log lines as they arrive, with levels you can show or hide, a filter, and follow
 following  e w i                         
 ```
 
-```rust
+```rust,compile_fail
 LogView::new(lines)          // a feed from i3tui-data
     .follow(true)
     .levels(Levels::INFO_UP)
@@ -59,6 +64,8 @@ With a filter. `/` opens the field, holding the filter in force, and only lines 
 ```
 
 Paused. `f` or moving up stops following. The cursor line is inverted and the bar says so.
+
+Paused, the cursor and the top of the view stay on their lines as new ones come and old ones drop off past `.max_lines`. If a level or the filter hides the cursor's line, the cursor goes to the nearest line shown before it. If its line drops off the top, it goes to the oldest line left.
 
 ![log view paused](../img/components/log-view-paused.svg)
 

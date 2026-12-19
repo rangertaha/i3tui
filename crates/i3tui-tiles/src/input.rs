@@ -2,63 +2,35 @@
 //!
 //! A terminal sends characters, not keys: an upper-case letter arrives as
 //! itself, with or without Shift reported, and Shift+Tab as a key of its
-//! own. [`chord`] normalises them to what a binding names: the letter
-//! with Shift, Tab with Shift, a symbol with no Shift at all.
+//! own. [`chord`] reads the event as it came and hands it on in its
+//! normal form ([`Chord::normal`]), the form every binding is kept in.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::keys::{Chord, Key, lower_of, shifted_char};
+use crate::keys::{Chord, Key};
 
-/// The chord of a key event as the terminal sent it, `$mod` not yet
-/// told from Alt. None for a key release, and for a key that is only
-/// a modifier.
+/// The chord of a key event in its normal form, `$mod` not yet told
+/// from Alt. None for a key release, and for a key that is only a
+/// modifier.
+///
+/// A terminal that tells keys apart (kitty's keyboard protocol) reports
+/// the shifted character itself, Shift taken off, when it reports
+/// alternate keys (the client asks it to); a layout's own shifted
+/// character is then kept as it is. One that does not reports the key
+/// under a symbol with Shift held (`3`, Shift), taken as the character
+/// a US keyboard makes (`#`), the last guess. Ctrl+i, Ctrl+[ and Ctrl+m,
+/// reported as themselves, are Tab, Esc and Enter as every other
+/// terminal sends them.
 #[must_use]
 pub fn chord(event: &KeyEvent) -> Option<Chord> {
     if event.kind == KeyEventKind::Release {
         return None;
     }
-    let mut mods = event.modifiers;
+    let mods = event.modifiers;
     let mut shift = mods.contains(KeyModifiers::SHIFT);
-    // Ctrl+i, Ctrl+[ and Ctrl+m are the bytes of Tab, Esc and Enter: a
-    // terminal that tells keys apart reports them as themselves, read
-    // here as every other terminal sends them, so a key bound to Tab
-    // (vim's Ctrl+i), Esc or Enter is reached by either.
-    let code = match event.code {
-        KeyCode::Char(c @ ('i' | '[' | 'm')) if mods == KeyModifiers::CONTROL => {
-            mods = KeyModifiers::NONE;
-            match c {
-                'i' => KeyCode::Tab,
-                '[' => KeyCode::Esc,
-                _ => KeyCode::Enter,
-            }
-        }
-        code => code,
-    };
-    let key = match code {
+    let key = match event.code {
         KeyCode::Char(' ') => Key::Space,
-        // A capital is its letter with Shift, where Shift gives it back:
-        // one whose lower case is more than one letter (İ), or which
-        // Shift does not make (titlecase ǅ), is a character of its own.
-        KeyCode::Char(c) if c.is_alphabetic() => {
-            if let Some(lower) = lower_of(c) {
-                shift = shift || lower != c;
-                Key::Char(lower)
-            } else {
-                shift = false;
-                Key::Char(c)
-            }
-        }
-        // A terminal that tells keys apart (kitty's keyboard protocol)
-        // reports the shifted character itself, Shift taken off, when it
-        // reports alternate keys (the client asks it to). One that does
-        // not reports the key under a symbol with Shift held (`3`, Shift):
-        // taken as the character a US keyboard makes (`#`), the last
-        // guess.
-        KeyCode::Char(c) => {
-            let made = if shift { shifted_char(c) } else { None };
-            shift = false;
-            Key::Char(made.unwrap_or(c))
-        }
+        KeyCode::Char(c) => Key::Char(c),
         KeyCode::Enter => Key::Enter,
         KeyCode::Esc => Key::Esc,
         KeyCode::Tab => Key::Tab,
@@ -80,13 +52,14 @@ pub fn chord(event: &KeyEvent) -> Option<Chord> {
         KeyCode::F(n) => Key::F(n),
         _ => return None,
     };
-    Some(Chord {
+    let chord = Chord {
         modifier: false,
         ctrl: mods.contains(KeyModifiers::CONTROL),
         alt: mods.contains(KeyModifiers::ALT),
         shift,
         key,
-    })
+    };
+    Some(chord.normal())
 }
 
 #[cfg(test)]

@@ -1,5 +1,10 @@
 # Order ticket
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A small, fast order form: symbol, side, quantity, price type, price and time in force, with the live bid, ask and last in it. Hotkeys fill it in, and one key sends it, once the desk is armed.
 
 ## Example
@@ -23,7 +28,7 @@ A small, fast order form: symbol, side, quantity, price type, price and time in 
 └────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 OrderTicket::new("AAPL")
     .quote(quotes)                           // live bid, ask and last
     .limits(Limits::new().max_qty(10_000).max_value(1_000_000))

@@ -3,16 +3,16 @@ source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
 MENU  1
-INFO  order placed
-DEBUG cache hit
-WARN  slow query: 2.4 s
+INFO  feed connected: 4 sources
+DEBUG cache hit: quotes/PBR
+INFO  order placed: buy 200 PBR at 13.42
+TRACE tick VALE 61.08 -> 61.12
+WARN  slow query: 2.4 s on stories
+INFO  order filled: 200 PBR
 ERROR payment refused by the gateway
-INFO  invoice sent
-
-
-
-
-
+DEBUG retrying in 5 s
+WARN  Reuters feed late by 40 s
+INFO  invoice sent to Port of Santos
 
 
 

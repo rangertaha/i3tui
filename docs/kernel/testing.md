@@ -101,7 +101,7 @@ A failing case is shrunk to the smallest tree and script that still fails, and s
 - the Tab order visits every visible focusable container once, in tree order
 - focus is always on a visible container, or nothing
 - a keyed child keeps its state when its siblings move
-- crossing a breakpoint and back gives the same screen
+- crossing a breakpoint and back gives the same screen, and every scroll still mounted wants the same row it wanted
 - the same tree and script give the same screen every time
 - a frame stays inside the speed targets for its size
 - memory stays inside the cache budget

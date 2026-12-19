@@ -1,5 +1,10 @@
 # Key cap
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Keys drawn as small key shapes. `Ctrl+s` becomes a chip for `Ctrl`, a `+`, and a chip for `s`. It's for help, hints and docs, anywhere you tell someone what to press.
 
 ## Example
@@ -18,7 +23,7 @@ Keys drawn as small key shapes. `Ctrl+s` becomes a chip for `Ctrl`, a `+`, and a
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Card::new().title("shortcuts")
     .child(Kbd::new("Ctrl+s"))
     .child(Kbd::new("$mod+b"))

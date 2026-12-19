@@ -3,7 +3,8 @@
 //! runs. The config's `unlock` key, if it names one, stops it early; so
 //! does `imux cmd timer cancel` from outside.
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
+use crate::manager::Spot;
 use ratatui::layout::Position;
 
 use super::{Flow, Overlay};
@@ -34,6 +35,19 @@ impl<A: App> Overlay<A> for TimerLock {
         "timer"
     }
 
+    /// It holds every key until it is done: a paste too.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
+    fn pane(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
+    fn closes_with(&self) -> Option<crate::tree::PaneId> {
+        None
+    }
+
     fn wheel(&mut self, _down: bool, _manager: &mut Manager<A>) -> Flow {
         Flow::Stay
     }
@@ -49,9 +63,11 @@ impl<A: App> Overlay<A> for TimerLock {
         _manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
-        self.timer.draw(screen.whole(), buf, theme);
+        // The whole screen: it locks it.
+        let area = buf.place(screen.whole());
+        self.timer.draw(area, buf, theme);
         None
     }
 
@@ -59,7 +75,7 @@ impl<A: App> Overlay<A> for TimerLock {
         "TIMER"
     }
 
-    fn click(&mut self, _at: Position, _manager: &mut Manager<A>) -> Flow {
+    fn click(&mut self, _spot: Option<Spot>, _manager: &mut Manager<A>) -> Flow {
         Flow::Stay
     }
 

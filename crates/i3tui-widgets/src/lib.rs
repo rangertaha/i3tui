@@ -22,6 +22,9 @@
 //!   of days on two months, with presets and typed dates.
 //! - [`dialog`]: an alert, a confirm or a prompt, centred over what is
 //!   behind, answered with a typed [`dialog::Answer`].
+//! - [`editor`]: the one editor behind every typed field: its text, a
+//!   cursor on grapheme boundaries, readline's and vim's motions, cuts,
+//!   undo and redo.
 //! - [`fields`]: a record's fields, `name: value`, laid out in flow,
 //!   grid, list or compact form, and drawn with a cursor.
 //! - [`form`]: labelled fields ([`input`]s), checked as they are
@@ -48,10 +51,15 @@
 //!   million lines.
 //! - [`miller`]: a tree browsed a level at a time, the level above and a
 //!   preview beside it.
+//! - [`num`]: numbers as widgets take them in and show them: values
+//!   that are not finite dropped once, sums and scaling that saturate,
+//!   and one formatter with no `-0`, `NaN` or `inf`.
 //! - [`preview`]: previews of files: listings, JSON, zip and tar
 //!   members, text.
 //! - [`progress`]: progress bars, alone or in a group, with their rate
 //!   and the time left, and a sweep when the total is not known.
+//! - [`selection`]: a cursor and a view's top held by their item's key,
+//!   found again as the items change.
 //! - [`sparks`]: sparklines, a series a line, the biggest total first.
 //! - [`spec`]: a user interface described as JSON (rows, cols, text,
 //!   boxes, gauges, bars, sparklines, lists, tables, buttons), drawn
@@ -84,6 +92,7 @@ pub mod chart;
 pub mod choice;
 pub mod datepick;
 pub mod dialog;
+pub mod editor;
 pub mod fields;
 pub mod form;
 pub mod gauge;
@@ -97,8 +106,10 @@ pub mod ladder;
 pub mod list;
 pub mod logview;
 pub mod miller;
+pub mod num;
 pub mod preview;
 pub mod progress;
+pub mod selection;
 pub mod sparks;
 pub mod spec;
 pub mod spinner;
@@ -129,42 +140,59 @@ pub(crate) fn put_in(
     buf.set_stringn(x, y, text, room, style);
 }
 
-/// A one-line field's text in `room` cells, its cursor after `cursor`
-/// characters in sight: the text from the first character shown, and
-/// the cursor's column in it. Counted in cells, a wide glyph two, and
-/// whole characters skipped, so the cursor sits where its text is drawn.
-pub(crate) fn in_sight(text: &str, cursor: usize, room: usize) -> (String, usize) {
-    use unicode_width::UnicodeWidthChar;
-    let width = |c: char| c.width().unwrap_or(0);
-    let before: usize = text.chars().take(cursor).map(width).sum();
-    // The character under the cursor whole too (a wide glyph two cells),
-    // else the buffer leaves its cell blank.
-    let under = text.chars().nth(cursor).map_or(1, width).max(1);
-    let need = (before + under).saturating_sub(room).min(before);
-    let mut skipped = 0;
-    let mut chars = text.chars().peekable();
-    while skipped < need
-        && let Some(c) = chars.next()
-    {
-        skipped += width(c);
-    }
-    (chars.collect(), before - skipped)
-}
-
 #[cfg(test)]
-mod in_sight_tests {
-    use super::in_sight;
+mod tests {
+    use std::path::Path;
 
+    /// Every `.rs` file under `dir`.
+    fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+        let mut files = Vec::new();
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return files;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                files.extend(walk(&path));
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                files.push(path);
+            }
+        }
+        files
+    }
+
+    /// A widget that keeps the theme it was made in takes the one in
+    /// force before each draw: a file with a type that keeps a theme has
+    /// a `set_theme` for each. Every widget here kept its first theme
+    /// once, so a theme changed left them in the old one.
     #[test]
-    fn a_wide_text_scrolled_keeps_its_cursor_on_its_end() {
-        // Six glyphs of two cells in ten: the first two skipped (four
-        // cells, the three needed and the rest of a glyph), eight shown,
-        // the cursor right after them.
-        let (shown, x) = in_sight("日本語の文字", 6, 10);
-        assert_eq!((shown.as_str(), x), ("語の文字", 8));
-        assert_eq!(in_sight("abc", 3, 10), ("abc".to_owned(), 3));
-        assert_eq!(in_sight("abcdef", 6, 4), ("def".to_owned(), 3));
-        // The cursor in the middle: what is after it stays.
-        assert_eq!(in_sight("abcdef", 2, 4), ("abcdef".to_owned(), 2));
+    fn every_widget_that_keeps_a_theme_takes_the_one_in_force() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut short = Vec::new();
+        for path in walk(&root) {
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let kept = text
+                .lines()
+                .map(str::trim)
+                .filter(|line| {
+                    let field = line.trim_start_matches("pub ").trim_end_matches(',');
+                    field == "theme: Theme" || field == "theme: i3tui_tiles::Theme"
+                })
+                .count();
+            let taken = text.matches("fn set_theme(").count();
+            if taken < kept {
+                short.push(format!(
+                    "{}: {kept} kept, {taken} set_theme",
+                    path.display()
+                ));
+            }
+        }
+        assert!(
+            short.is_empty(),
+            "a theme kept and never handed the one in force:\n{}",
+            short.join("\n")
+        );
     }
 }

@@ -1,5 +1,10 @@
 # Chart
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Lines or bars over time, with a cursor to read exact values.
 
 ## Example
@@ -18,7 +23,7 @@ Lines or bars over time, with a cursor to read exact values.
 └────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Chart::new()
     .series(Series::new("api", api.get()).variant(Variant::Primary))
     .series(Series::new("web", web.get()).variant(Variant::Secondary))

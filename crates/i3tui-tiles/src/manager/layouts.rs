@@ -77,7 +77,7 @@ impl<A: App> Manager<A> {
                 .any(|pane| self.panes.pane_of(place) == *pane)
                 && !shown.contains(&place)
             {
-                self.panes.remove(&place);
+                self.remove_pane(place);
             }
         }
         for pane in again.into_values() {
@@ -86,11 +86,11 @@ impl<A: App> Manager<A> {
                 .iter()
                 .any(|id| *id != pane && self.panes.pane_of(*id) == pane);
             if !placed && !by_places {
-                self.panes.remove(&pane);
+                self.remove_pane(pane);
                 continue;
             }
             if !placed {
-                self.panes.set_placeless(pane);
+                self.set_placeless(pane);
             }
             if let Some(pane) = self.panes.get_mut(&pane) {
                 // Loaded: its startup script runs.
@@ -156,7 +156,7 @@ impl<A: App> Manager<A> {
             return Some(pane);
         }
         let place = self.tree.new_pane();
-        self.panes.place(place, pane).then_some(place)
+        self.add_place(place, pane).then_some(place)
     }
 
     /// Pane `pane` of `state` made again: its component from what it
@@ -167,7 +167,7 @@ impl<A: App> Manager<A> {
         let made = self.tree.new_pane();
         // Started once the layout is built and it is placed.
         let pane = super::Pane::restored(saved, instance);
-        self.panes.insert(made, pane);
+        self.add_to_pool(made, pane);
         self.lint_pane(made);
         Some(made)
     }

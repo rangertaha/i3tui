@@ -1,5 +1,10 @@
 # List group
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A list of rows you move through and choose from, with optional badges and actions.
 
 ## Example
@@ -15,7 +20,7 @@ A list of rows you move through and choose from, with optional badges and action
 └──────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 ListGroup::new(channels.get().iter().map(|c| {
     ListItem::new(&c.name).badge(c.unread).key(c.id)
 }))
@@ -248,6 +253,8 @@ Tall and narrow, with a Toast over the bottom of the list. The toast floats, so 
 | `Space` | choose it, when multi |
 | `/` | find a row by its text |
 | `:` | the command line, this component's commands first |
+
+The cursor is held by its row's key, so it stays on its row as rows come, go or are sorted, and the rows in view stay put. If its row goes, the cursor stays at its place, on the row now there.
 
 ## Events
 

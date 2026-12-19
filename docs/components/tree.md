@@ -1,5 +1,10 @@
 # Tree
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Nested rows you open and close, loaded as you go.
 
 ## Example
@@ -16,7 +21,7 @@ Nested rows you open and close, loaded as you go.
   Cargo.toml
 ```
 
-```rust
+```rust,compile_fail
 Tree::new(root)
     .children(|node| fs_children(node))   // runs off the UI thread
     .label(|node| node.name())
@@ -221,7 +226,7 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 ││▌│ │ │ │ │   tab_strip_controller.rs     ││ │     pub fn new() -> Self {                        ││
 ││ │ │ │ │ │   table.rs                    ││ │         Self::default()                           ││
 ││ │ │ │ │ ▸ forms                         ││ │     }                                             ││
-││ 7 of 14                                  │ │ RUST  1.8 KB                             jk g G ⎋ ││
+││ 7 of 14                                  │ │ RUST  1.8 KiB                            jk g G ⎋ ││
 │└──────────────────────────────────────────┘ └───────────────────────────────────────────────────┘│
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -269,6 +274,8 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 | `r` | read its children again |
 | `/`, `n`, `N` | search nodes, opening folds to show a match; the next and last match |
 | `:` | the command line, this component's commands first |
+
+The cursor is held by its node's path, not its row, so it stays on its node as nodes above it open, close or are read again. If its node goes, the cursor stays at its place, on the row now there.
 
 ## Events
 

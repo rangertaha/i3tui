@@ -1,5 +1,10 @@
 # Breadcrumb
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Where you are in a hierarchy, as a row of links you can go back up through.
 
 ## Example
@@ -10,7 +15,7 @@ Where you are in a hierarchy, as a row of links you can go back up through.
 ~ › projects › i3tui › docs › components
 ```
 
-```rust
+```rust,compile_fail
 Breadcrumb::new(path.get().components())
     .separator(" › ")
     .on_select(move |depth| path.update(|p| p.truncate(depth)))

@@ -2,9 +2,9 @@
 //! pane by hand (`confirm_kill on`): `y` closes it; `n`, Esc and every
 //! other key keep it, so a stray key never closes anything.
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
 use ratatui::layout::Position;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Modifier;
 
 use super::{Flow, Overlay};
 use crate::app::App;
@@ -48,6 +48,21 @@ impl<A: App> Overlay<A> for Confirm {
         "confirm"
     }
 
+    /// `y` and `n` answer it: a paste is no answer.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
+    /// Open with its pane gone, `y` closes nothing: it runs only while
+    /// the focus is on the pane it asked about.
+    fn closes_with(&self) -> Option<PaneId> {
+        None
+    }
+
     fn chip(&self) -> &'static str {
         "CONFIRM"
     }
@@ -71,9 +86,10 @@ impl<A: App> Overlay<A> for Confirm {
         _manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
-        let line = screen.line.intersection(buf.area);
+        let line = buf.place(screen.line);
+        buf.typing(line);
         if line.is_empty() {
             return None;
         }
@@ -81,9 +97,7 @@ impl<A: App> Overlay<A> for Confirm {
         for x in line.x..line.x + line.width {
             buf[(x, line.y)].set_symbol(" ");
         }
-        let style = Style::default()
-            .fg(theme.warning)
-            .add_modifier(Modifier::BOLD);
+        let style = Theme::coloured(theme.warning).add_modifier(Modifier::BOLD);
         crate::text::put(
             buf,
             line.x,

@@ -68,7 +68,7 @@ A component can return several elements without a wrapper:
 Fragment::new().child(Text::new("A")).child(Text::new("B"))
 ```
 
-The parent's layout places them as if each were its own child.
+Written as a child, the parent's layout places them as if each were its own child. A component that returns a fragment is one child of its parent: its elements are stacked in the component's own area, so give the component a layout (`component(..).layout(..)`) to place them, or return a container that lays them out.
 
 ## Wrappers
 

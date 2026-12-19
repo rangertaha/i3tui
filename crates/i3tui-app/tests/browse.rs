@@ -45,3 +45,31 @@ fn local_files_and_other_schemes_are_refused() {
         assert!(!why.is_empty(), "{url:?} says why");
     }
 }
+
+#[test]
+fn the_opener_is_called_in_one_place_after_the_check() {
+    // A second call to it would open a URL no one checked.
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut calls = Vec::new();
+    for entry in std::fs::read_dir(&src).into_iter().flatten().flatten() {
+        let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+        for (at, line) in text.lines().enumerate() {
+            if line.contains("open::that") {
+                calls.push(format!("{}:{}", entry.path().display(), at + 1));
+            }
+        }
+    }
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    let run = std::fs::read_to_string(src.join("run.rs")).unwrap_or_default();
+    let body = run
+        .split("fn browse(url: &str)")
+        .nth(1)
+        .and_then(|rest| rest.split("\n}\n").next())
+        .unwrap_or_default();
+    let checked = body.find("browsable(url)?");
+    let opened = body.find("open::that");
+    assert!(
+        checked.is_some() && opened.is_some() && checked < opened,
+        "{body}"
+    );
+}

@@ -46,11 +46,11 @@
 use std::time::{Duration, Instant};
 
 use i3tui_tiles::Theme;
+use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Widget};
-use unicode_width::UnicodeWidthStr;
 
 /// The longest a wait is taken as (a hundred years): a host's policy of
 /// `Duration::MAX` waits that long, never past what time can say.
@@ -383,7 +383,7 @@ fn centred(buf: &mut Buffer, inside: Rect, y: u16, text: &str, style: Style) {
     if y >= inside.bottom() {
         return;
     }
-    let width = u16::try_from(text.width())
+    let width = u16::try_from(text::width(text))
         .unwrap_or(u16::MAX)
         .min(inside.width);
     buf.set_stringn(
@@ -453,7 +453,7 @@ impl<'a> LoginView<'a> {
             };
             let at = x + label_width;
             buf.set_stringn(at, y, " ".repeat(room), room, style);
-            let (shown, x) = crate::in_sight(&text, text.chars().count(), room);
+            let (shown, x) = i3tui_tiles::text::scrolled(&text, text.len(), room);
             buf.set_stringn(at, y, &shown, room, style);
             if here {
                 cursor = Some(Position::new(at + u16::try_from(x).unwrap_or(0), y));
@@ -510,8 +510,8 @@ impl<'a> LoginView<'a> {
         } else {
             (left.as_secs_f64() / whole.as_secs_f64()).clamp(0.0, 1.0)
         };
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let filled = (f64::from(width) * fraction).ceil() as u16;
+        let filled = u16::try_from(crate::num::to_usize((f64::from(width) * fraction).ceil()))
+            .unwrap_or(width);
         let bar: String = (0..width)
             .map(|at| if at < filled { '━' } else { '─' })
             .collect();
@@ -523,7 +523,7 @@ impl<'a> LoginView<'a> {
         buf.set_stringn(
             bar_x,
             y,
-            bar.chars().take(usize::from(filled)).collect::<String>(),
+            bar.chars().take(usize::from(filled)).collect::<String>(), // ascii: one-cell blocks
             usize::from(filled),
             danger,
         );
@@ -671,8 +671,10 @@ impl LogoutView<'_> {
             lines.len() + 1
         };
         let countdown_rows = if logout.deadline.is_some() { 2 } else { 0 };
-        let rows = 4 + u16::try_from(message).unwrap_or(0) + countdown_rows;
-        let inside = framed(area, rows + 2, "Log out", edge, theme, buf);
+        let rows = u16::try_from(message)
+            .unwrap_or(u16::MAX)
+            .saturating_add(4 + countdown_rows);
+        let inside = framed(area, rows.saturating_add(2), "Log out", edge, theme, buf);
         let mut y = inside.y + 1;
         let question = if logout.user.is_empty() {
             "Log out?".to_owned()
@@ -829,6 +831,10 @@ impl<A: i3tui_tiles::App> LoginWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LoginWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         let now = Instant::now();
         self.shown = self.login.locked(now).map(countdown);
@@ -952,6 +958,10 @@ impl<A: i3tui_tiles::App> LogoutWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LogoutWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         let now = Instant::now();
         if self.logout.due(now) && self.answer.is_none() {
@@ -1210,11 +1220,11 @@ mod tests {
         let _ = login.submit(now, right);
         let (_, said) = login.message().unwrap_or_default();
         // Its start: a long one is cut at the box's edge.
-        let said: String = said.chars().take(12).collect();
+        let said = i3tui_tiles::text::cut(said, 12);
         let shown = screen(50, 12, |buf| {
             let _ = LoginView::new(&login, &theme, now).draw(buf.area, buf);
         });
-        let row = shown.iter().position(|row| row.contains(&said));
+        let row = shown.iter().position(|row| row.contains(said));
         let edge = shown.iter().rposition(|row| row.contains('└'));
         assert!(
             row.is_some_and(|row| edge.is_some_and(|edge| row < edge)),

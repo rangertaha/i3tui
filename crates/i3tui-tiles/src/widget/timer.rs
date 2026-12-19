@@ -48,6 +48,8 @@ pub struct Timer {
     foot: String,
     /// The seconds shown when last drawn: a new second makes it stale.
     drawn: Cell<Option<u64>>,
+    /// The theme its pane draws in, handed before each draw.
+    theme: Theme,
 }
 
 impl Timer {
@@ -62,6 +64,7 @@ impl Timer {
             colour: None,
             foot: String::new(),
             drawn: Cell::new(None),
+            theme: Theme::default(),
         }
     }
 
@@ -160,7 +163,7 @@ impl Timer {
         buf.set_style(area, theme.plain());
         let shown = self.shown_at(now);
         let digits = Style::default()
-            .fg(self.colour.unwrap_or(theme.focused))
+            .fg(self.colour.unwrap_or(theme.focused.colour()))
             .add_modifier(Modifier::BOLD);
         // The font's glyphs, a column apart.
         let big: Vec<String> = (0..ROWS)
@@ -180,40 +183,28 @@ impl Timer {
         let text_rows = |text: &str| if text.is_empty() { 0 } else { 2 };
         let height = digit_rows + 2 + text_rows(&self.label) + text_rows(&self.foot);
         let mut y = area.y + area.height.saturating_sub(height) / 2;
+        let room = usize::from(area.width);
         let centre = |text_wide: u16| area.x + area.width.saturating_sub(text_wide) / 2;
         if fits {
             for row in &big {
-                crate::text::put(
-                    buf,
-                    centre(big_wide),
-                    y,
-                    row,
-                    usize::from(area.width),
-                    digits,
-                );
+                put(buf, area, centre(big_wide), y, row, room, digits);
                 y += 1;
             }
         } else {
             let wide = cells(width(&shown));
-            crate::text::put(
-                buf,
-                centre(wide),
-                y,
-                &shown,
-                usize::from(area.width),
-                digits,
-            );
+            put(buf, area, centre(wide), y, &shown, room, digits);
             y += 1;
         }
         y += 1;
         if !self.label.is_empty() {
             let label = crate::text::fit(&self.label, usize::from(area.width));
-            crate::text::put(
+            put(
                 buf,
+                area,
                 centre(cells(width(&label))),
                 y,
                 &label,
-                usize::from(area.width),
+                room,
                 theme.plain(),
             );
             y += 2;
@@ -231,24 +222,26 @@ impl Timer {
             .map(|at| if at < filled { '━' } else { '─' })
             .collect();
         let bar_x = centre(bar_wide);
-        crate::text::put(buf, bar_x, y, &bar, usize::from(bar_wide), digits);
-        crate::text::put(
+        put(buf, area, bar_x, y, &bar, usize::from(bar_wide), digits);
+        put(
             buf,
+            area,
             bar_x + filled,
             y,
-            bar.chars().skip(usize::from(filled)).collect::<String>(),
+            bar.chars().skip(usize::from(filled)).collect::<String>(), // ascii: one-cell blocks
             usize::from(bar_wide - filled),
             theme.dim(),
         );
         y += 2;
         if !self.foot.is_empty() {
             let foot = crate::text::fit(&self.foot, usize::from(area.width));
-            crate::text::put(
+            put(
                 buf,
+                area,
                 centre(cells(width(&foot))),
                 y,
                 &foot,
-                usize::from(area.width),
+                room,
                 theme.dim(),
             );
         }
@@ -264,7 +257,11 @@ impl Timer {
 
 impl<A: App> Widget<A> for Timer {
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &PaneView<'_>) {
-        self.draw(area, buf, &Theme::default());
+        self.draw(area, buf, &self.theme);
+    }
+
+    fn set_theme(&mut self, theme: &Theme) {
+        self.theme = *theme;
     }
 
     fn stale(&self) -> bool {
@@ -273,6 +270,23 @@ impl<A: App> Widget<A> for Timer {
 
     fn status(&self) -> Option<String> {
         Some(self.shown_at(Instant::now()))
+    }
+}
+
+/// Writes `text` as [`crate::text::put`] does, on a row of `area` only:
+/// a timer in a short pane leaves the rows that do not fit, else they
+/// land on the pane below.
+fn put(
+    buf: &mut Buffer,
+    area: Rect,
+    x: u16,
+    y: u16,
+    text: impl AsRef<str>,
+    width: usize,
+    style: Style,
+) {
+    if y < area.bottom() {
+        crate::text::put(buf, x, y, text, width, style);
     }
 }
 
@@ -330,5 +344,20 @@ mod tests {
         let mut narrow = Buffer::empty(Rect::new(0, 0, 20, 8));
         timer.draw_at(start, narrow.area, &mut narrow, &theme);
         assert!(text(&narrow).contains("01:30"), "{}", text(&narrow));
+    }
+
+    #[test]
+    fn it_draws_nothing_below_a_short_area() {
+        let start = Instant::now();
+        let timer = Timer::new(span(false, 90), "label")
+            .foot("foot")
+            .since(start);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 30, 12));
+        timer.draw_at(start, Rect::new(0, 0, 30, 2), &mut buf, &Theme::default());
+        for y in 2..buf.area.height {
+            for x in 0..buf.area.width {
+                assert_eq!(buf[(x, y)].symbol(), " ", "row {y}");
+            }
+        }
     }
 }

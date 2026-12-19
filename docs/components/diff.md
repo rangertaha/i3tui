@@ -1,5 +1,10 @@
 # Diff
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 What changed between two texts, line by line and word by word. Unified or side by side, with line numbers, hunks you can fold and a key to jump from change to change. It reads two strings, two files or the output of `git diff`.
 
 ## Example
@@ -25,7 +30,7 @@ What changed between two texts, line by line and word by word. Unified or side b
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Diff::files("src/render.rs.orig", "src/render.rs")
     .title("src/render.rs")
     .on::<HunkPicked>(move |h| { open.set(h.new_start); Handled::No })
@@ -46,7 +51,7 @@ Diff::files("src/render.rs.orig", "src/render.rs")
 
 ## Where it comes from
 
-```rust
+```rust,compile_fail
 Diff::strings(old, new)                          // two strings
 Diff::files("a/config.toml", "b/config.toml")    // two files
 Diff::git(["diff", "main..feature"])             // runs git and reads what it prints
@@ -176,7 +181,7 @@ A diff can follow its source. With `.watch(true)` it compares again when a file 
 
 What you do streams out as JSON lines to whatever is on the other side, a review script for one, and a script can read the diff's events from outside the app.
 
-```rust
+```rust,compile_fail
 Diff::unified_stream(child.stdout.take().unwrap())    // a process, a socket, stdin
     .events_to(review_stdin)                          // what you do, as JSON lines
     .expose("review")                                 // for programs outside the app

@@ -505,9 +505,9 @@ impl Widget for TimerView<'_> {
         let flash = self.timer.flashing(self.now);
         // The digits' colour; none in the flash's off beat (not drawn).
         let lit = match flash {
-            Some(true) => Some(self.theme.danger),
+            Some(true) => Some(self.theme.danger.colour()),
             Some(false) => None,
-            None => Some(self.colour.unwrap_or(self.theme.focused)),
+            None => Some(self.colour.unwrap_or(self.theme.focused.colour())),
         };
         let fraction = self.timer.left_fraction(self.now).filter(|_| self.bar);
         let caption = usize::from(self.label.is_some());
@@ -521,7 +521,7 @@ impl Widget for TimerView<'_> {
             // No room for segments: the time as text, in the same colour.
             if let Some(lit) = lit {
                 buf.set_stringn(
-                    centre(text.len()),
+                    centre(i3tui_tiles::text::width(&text)),
                     area.y,
                     &text,
                     width,
@@ -552,8 +552,8 @@ impl Widget for TimerView<'_> {
         }
         let mut below = top + tall;
         if let Some(fraction) = fraction {
-            let fill = Style::new().fg(lit.unwrap_or(self.theme.muted));
-            let track = Style::new().fg(self.theme.muted);
+            let fill = Style::new().fg(lit.unwrap_or(self.theme.muted.colour()));
+            let track = Style::from(self.theme.muted);
             let left = centre(wide);
             for (at, (symbol, style)) in filled(fraction, wide, fill, track).into_iter().enumerate()
             {
@@ -698,6 +698,10 @@ impl<A: i3tui_tiles::App> Clock<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for Clock<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         let now = Instant::now();
         self.signals.extend(self.timer.tick(now));
@@ -962,7 +966,7 @@ mod tests {
         assert!(row(3).contains('▌'), "half a cell: {:?}", row(3));
         assert_eq!(
             buf[(0, 3)].fg,
-            theme.focused,
+            theme.focused.colour(),
             "in the digits' colour, i3tui's accent"
         );
         assert_eq!(row(4).trim(), "left", "the caption under the bar");

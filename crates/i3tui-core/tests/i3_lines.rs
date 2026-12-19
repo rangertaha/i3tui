@@ -123,3 +123,29 @@ fn an_exec_line_in_the_system_s_os_block_is_listed_with_its_line() {
     let lines: Vec<usize> = config.ignored.iter().map(|(line, _)| *line).collect();
     assert_eq!(lines, [2], "{:?}", config.ignored);
 }
+
+#[test]
+fn a_binding_chained_with_commas_runs_each_command() {
+    use i3tui_core::command::{Command, FocusArg};
+    use i3tui_core::config::DEFAULT_MODE;
+    use i3tui_core::tree::Direction;
+    let config = read("bindsym $mod+x exec a, focus left\n");
+    let chord = "$mod+x".parse().unwrap_or_else(|err| panic!("{err}"));
+    assert_eq!(
+        config.binding(DEFAULT_MODE, &chord),
+        Some(&Command::Chain(vec![
+            Command::Host("exec a".into()),
+            Command::Focus(FocusArg::Direction(Direction::Left)),
+        ]))
+    );
+    // Criteria carried by a `,` are an X11 window's: the line isn't used.
+    let config = read("bindsym $mod+x [class=\"x\"] kill, focus left\n");
+    assert!(
+        config
+            .ignored
+            .iter()
+            .any(|(line, why)| *line == 1 && why.contains("X11 window")),
+        "{:?}",
+        config.ignored
+    );
+}

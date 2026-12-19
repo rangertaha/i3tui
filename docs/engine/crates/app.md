@@ -27,6 +27,8 @@ on these crates, a step an example. This page is the reference.
 ## The application trait
 
 ```rust
+# use std::time::Instant;
+# use i3tui_app::Flow;
 pub trait Application {
     type App: i3tui_tiles::App;
 
@@ -68,7 +70,19 @@ The smallest application, from `make example NAME=tutorial-1`: a
 manager, and whether it is ending. Every event goes to the manager;
 what it asks of the application comes back as effects.
 
-```rust
+```rust,no_run
+# use std::time::Instant;
+# use i3tui_app::{Application, Flow};
+# use i3tui_tiles::{Component, Components, Config, Effect, Manager};
+# struct Parts;
+# impl Components for Parts {
+#     fn names(&self) -> Vec<String> { vec!["hello".to_owned()] }
+#     fn default_name(&self) -> String { "hello".to_owned() }
+#     fn title(&self, _: &str) -> Option<String> { None }
+#     fn create(&mut self, _: &str, _: Option<&serde_json::Value>) -> Option<Box<dyn Component>> {
+#         None
+#     }
+# }
 /// The application: the manager it holds, and whether it is ending.
 struct Tutorial {
     manager: Manager,
@@ -127,6 +141,21 @@ A component asks for a copy or a URL through the manager, as
 runner do them, keep each in `event` and give it back when asked:
 
 ```rust
+# use std::time::Instant;
+# use i3tui_app::{Application, Flow};
+# use i3tui_tiles::{Effect, Manager};
+# struct Tutorial {
+#     manager: Manager,
+#     exiting: bool,
+#     copied: Option<String>,
+#     browse: Option<String>,
+# }
+# impl Application for Tutorial {
+#     type App = i3tui_tiles::NoApp;
+#     fn manager(&mut self) -> &mut Manager { &mut self.manager }
+#     fn exiting(&self) -> bool { self.exiting }
+#     fn exit(&mut self) { self.exiting = true; }
+#     fn event(&mut self, event: i3tui_tiles::Event, _now: Instant) -> Flow {
 for effect in self.manager.update(event) {
     match effect {
         Effect::Exit => self.exiting = true,
@@ -135,6 +164,8 @@ for effect in self.manager.update(event) {
         _ => {}
     }
 }
+#         Flow::Continue
+#     }
 
 // In the impl:
 fn take_clipboard(&mut self) -> Option<String> {
@@ -144,18 +175,32 @@ fn take_clipboard(&mut self) -> Option<String> {
 fn take_browse(&mut self) -> Option<String> {
     self.browse.take()
 }
+# }
 ```
 
 The runner opens only http and https URLs with a host and mailto URLs,
-the scheme in any case. Anything else, a local path or a `file://` URL
-included, is not opened, and `browse_refused` is handed why.
-`i3tui_app::browsable(url)` says the same ahead of time.
+the scheme in any case, with no space or control character in them.
+Anything else, a local path or a `file://` URL included, is not opened,
+and `browse_refused` is handed why. `i3tui_app::browsable(url)` says
+the same ahead of time, and it's the one check every URL goes through
+before the runner opens it.
 
 A session kept between runs is `save` writing `manager.state()`, and
 `main` reading it back with `i3tui_tiles::State::from_json` and
 `manager.restore`, as `make example NAME=tutorial-7` does:
 
 ```rust
+# use std::time::Instant;
+# use i3tui_app::{Application, Flow};
+# use i3tui_tiles::Manager;
+# fn session() -> std::path::PathBuf { std::env::temp_dir().join("session.json") }
+# struct Tutorial { manager: Manager }
+# impl Application for Tutorial {
+#     type App = i3tui_tiles::NoApp;
+#     fn manager(&mut self) -> &mut Manager { &mut self.manager }
+#     fn event(&mut self, _: i3tui_tiles::Event, _: Instant) -> Flow { Flow::Continue }
+#     fn exiting(&self) -> bool { false }
+#     fn exit(&mut self) {}
 /// Writes the session as it ends: every workspace, its panes and
 /// what each pane saved.
 fn save(&mut self) {
@@ -163,12 +208,15 @@ fn save(&mut self) {
         let _ = std::fs::write(session(), text);
     }
 }
+# }
 ```
 
 ## run
 
 ```rust
+# use i3tui_app::{Application, RunError};
 pub fn run<T: Application>(app: &mut T) -> Result<(), RunError>
+# { i3tui_app::run(app) }
 ```
 
 `run` checks that standard input and output are a terminal
@@ -185,17 +233,21 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError>
 - ends the loop when the terminal goes away (hung up, closed), as a
   signal would;
 - runs the loop below until `exiting` is true;
-- calls `save`, then puts the terminal back, whatever ended the loop.
-  A panic on the main thread puts the terminal back before it is
-  reported; one on a background thread leaves the terminal alone.
+- calls `save`, then puts the terminal back, whatever ended the loop,
+  a panic in the loop or in `save` included. A panic on the main
+  thread puts the terminal back before it is reported. One on a
+  background thread leaves the terminal alone and is told on stderr
+  once the run is over, the first 20 in full and the rest counted.
 
 `RunError::Terminal` is a terminal that could not be drawn on or read
 from.
 
 ![run draws when something changed, then sleeps until a key, woken work, a frame, the minute or the slow look](../diagrams/crate-i3tui-app-loop.svg)
 
-The loop draws when something changed, when the manager animates, or
-when a pane says it has more to show (`stale`). A draw is the manager's
+The loop draws when something changed (input the screen answers, a
+resize, a wake, the clock's minute, `tick`), when the manager
+animates, or when a pane says it has more to show (`stale`). With
+nothing changed it does not draw. A draw is the manager's
 view, then the application's `notice` on the bar's last line when it is free, then
 `take_clipboard` and `take_browse`. Then it sleeps until something
 wakes it:
@@ -203,7 +255,7 @@ wakes it:
 | wakes the loop | after |
 |---|---|
 | a key, the mouse, a paste, a resize | at once: a thread reads the terminal |
-| `Waker::wake()` | at once, when the application gave a `waker` |
+| `Waker::wake()` | at once, when the application gave a `waker`; a frame (16 ms) after the last draw at the soonest |
 | a motion drawn in steps | 16 ms |
 | the clock's next minute | that minute, calling `minute` |
 | nothing | 250 ms at most: the slow look, for work that has no waker |
@@ -213,6 +265,27 @@ so a held key or a paste is answered by one frame, not one a key.
 `tick` runs after every wake. While the manager's debug metrics
 record, each frame adds `frame.draw+flush`, `key.to-frame` and, on
 Linux, `memory.resident-mb`.
+
+### The loop's rules
+
+Everything that wakes the loop goes through one queue:
+
+- Keys, mouse events and pastes wait in order, at most 256 of them.
+  Past that the thread reading the terminal waits for room and the
+  terminal holds the rest, so no key is dropped. A mouse move right
+  behind another takes its place.
+- Resizes are one flag, however many come: the loop reads the size as
+  it draws.
+- Wakes are one flag too. Every `Waker::wake()` leads to a draw. Many
+  in a row are drawn once a frame, never once a wake, and a wake that
+  comes while the loop draws or sleeps is never lost.
+- Input comes first. Each turn hands at least the oldest input waiting
+  before it looks at a wake, so background work that wakes the loop
+  without rest never holds a key back.
+
+A feed from [i3tui-data](data.md) wakes the loop itself once given the
+waker (`Feed::wakes`), so its rows are drawn as they land, with no
+`stale` to say so.
 
 ## testing: an application without a terminal
 

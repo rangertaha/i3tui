@@ -1,5 +1,10 @@
 # Card
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A bordered box with an optional header, body and footer. The container you'll use most.
 
 ## Example
@@ -14,7 +19,7 @@ A bordered box with an optional header, body and footer. The container you'll us
 └──────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Card::new()
     .title("CPU")
     .subtitle("4 cores")

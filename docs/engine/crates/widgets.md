@@ -8,11 +8,12 @@ its keys, that `WidgetPane` makes a pane of its own.
 
 ```rust
 use i3tui_tiles::Theme;
-use i3tui_tiles::widget::WidgetPane;
+use i3tui_tiles::widget::{Widget, WidgetPane};
 use i3tui_widgets::list::{List, ListModel};
 
 let model = ListModel::new(vec!["name".to_owned(), "born".to_owned()]);
-let pane = WidgetPane::new("people", Box::new(List::new(model, Theme::default())));
+let list: Box<dyn Widget> = Box::new(List::new(model, Theme::default()));
+let pane = WidgetPane::new("people", list);
 ```
 
 A component's registry (`Components::create`) hands that pane back for
@@ -20,7 +21,7 @@ a name, and `open people` opens it. [Making a UI, step by
 step](../tutorial.rst) builds an application from these; every
 widget below is also live in the gallery:
 
-```
+```text
 make example NAME=gallery            # every widget, a tab each
 make example NAME=gallery TAB=tree   # open on one
 ```
@@ -34,9 +35,17 @@ shots`), and the key tables are read from each widget's keymaps, so
 neither can say other than the code does.
 
 The features: `markdown` (on by default) reads CommonMark in the
-reader; `highlight` colours text by its language (syntect);
-`passphrase` keeps the login
+reader; `highlight` colours text by its language (syntect); `images`
+draws images in a preview (ratatui-image); `passphrase` keeps the login
 screens' passphrases as Argon2 hashes.
+
+A widget's cursor and the top of its view are held by their item's key
+(`selection::Selection` and `Viewport`), not by place. Rows sent, gone
+or sorted leave the cursor on its item and the view where it was; when
+the item goes, the cursor lands near where it was. Text is
+measured, cut and padded in terminal cells by `i3tui_tiles::text`, so
+wide letters, emoji and combining marks line up, and a cut never splits
+one.
 
 ## The widgets
 

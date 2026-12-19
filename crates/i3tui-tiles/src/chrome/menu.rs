@@ -21,6 +21,8 @@
 //! `spl` finds the splits and `detach` finds Detach; Enter runs the one
 //! on, Esc goes back to the menu.
 
+use super::Canvas;
+use crate::manager::Spot;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
@@ -451,7 +453,7 @@ impl Menu {
         &mut self,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let kept = self.listed_found.take().map_or(0, |listed| listed.start());
         let finding = self.finding.as_ref()?;
@@ -479,7 +481,7 @@ impl Menu {
                 let mut lines = vec![format!("  {}", item.label), String::new()];
                 for (name, value) in [("where", path), ("key", &item.key), ("runs", &runs)] {
                     if !value.is_empty() {
-                        lines.push(format!("  {name:<6} {value}"));
+                        lines.push(format!("  {} {value}", crate::text::pad(name, 6)));
                     }
                 }
                 Preview::Lines("Menu item".to_owned(), lines)
@@ -603,7 +605,7 @@ impl Menu {
 
     /// The menu's ground: the tab line's band, its text muted.
     fn band(theme: &Theme) -> Style {
-        Style::default().fg(theme.muted).bg(theme.tabs)
+        Style::from(theme.muted).patch(theme.tabs)
     }
 
     /// The items of the level `depth` levels down the open path.
@@ -640,25 +642,23 @@ impl Menu {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) {
-        let line = screen.line;
-        if line.is_empty() {
-            return;
-        }
         let Some(text) = self.teaching(manager) else {
             return;
         };
-        buf.set_style(line, theme.dim());
+        let line = buf.place(screen.line);
+        if line.is_empty() {
+            return;
+        }
+        // Its own ground: on a screen one row high the line is the bar's
+        // row, and muted text on the selected tab under it won't read.
+        let style = theme.dim().patch(theme.ground);
+        buf.set_style(line, style);
         for x in line.x..line.x + line.width {
             buf[(x, line.y)].set_symbol(" ");
         }
-        buf.set_string(
-            line.x,
-            line.y,
-            fit(&text, usize::from(line.width)),
-            theme.dim(),
-        );
+        buf.set_string(line.x, line.y, fit(&text, usize::from(line.width)), style);
     }
 
     fn level(&self, depth: usize) -> &[Item] {
@@ -732,6 +732,7 @@ impl Menu {
     fn put(
         buf: &mut Buffer,
         (x, y): (u16, u16),
+        right: u16,
         text: &str,
         letter: Option<(usize, char)>,
         style: Style,
@@ -740,25 +741,32 @@ impl Menu {
         if !buf.area.contains(Position::new(x, y)) {
             return;
         }
-        let room = usize::from(buf.area.right() - x);
+        // No further than `right`, the edge of what it is drawn in.
+        let room = usize::from(buf.area.right().min(right).saturating_sub(x));
         buf.set_stringn(x, y, text, room, style);
         // The letter's cell, past the space before the label: counted in
         // cells, a wide glyph before it two. None when a cut label lost it.
         if let Some((at, c)) = letter
             && text.chars().nth(at + 1) == Some(c)
         {
-            let before: String = text.chars().take(at + 1).collect();
-            if let Some(cell) = buf.cell_mut((x.saturating_add(cells(width(&before))), y)) {
+            let before = crate::text::cursor_cell(text, at + 1);
+            if let Some(cell) = buf.cell_mut((x.saturating_add(cells(before)), y)) {
                 cell.set_style(style.add_modifier(Modifier::UNDERLINED));
             }
         }
     }
 
+    /// Item `path` drawn in `area`: a click there chooses it.
+    fn choice(&mut self, area: Rect, path: Vec<usize>, buf: &mut Canvas<'_>) {
+        buf.hit(area, Spot::Choice(self.drawn.len()));
+        self.drawn.push((area, path));
+    }
+
     /// Draws the drop-down of level `depth` at `area`, recording where
     /// each item went.
-    fn draw_box(&mut self, depth: usize, area: Rect, theme: &Theme, buf: &mut Buffer) -> usize {
+    fn draw_box(&mut self, depth: usize, area: Rect, theme: &Theme, buf: &mut Canvas<'_>) -> usize {
         // Within the screen, or not at all.
-        let area = area.intersection(buf.area);
+        let area = buf.place(area);
         if area.width < 3 || area.height < 1 {
             return 0;
         }
@@ -787,13 +795,13 @@ impl Menu {
                 let chosen = theme.selected_row().add_modifier(Modifier::BOLD);
                 (chosen, chosen)
             } else if matches!(item.does, Does::Dimmed) {
-                let dim = band.fg(theme.muted).add_modifier(Modifier::DIM);
+                let dim = band.patch(theme.muted).add_modifier(Modifier::DIM);
                 (dim, dim)
             } else if matches!(item.does, Does::Here) {
-                let here = band.fg(theme.text).add_modifier(Modifier::BOLD);
+                let here = band.patch(theme.text).add_modifier(Modifier::BOLD);
                 (here, here)
             } else {
-                (band.fg(theme.text), band.fg(theme.focused))
+                (band.patch(theme.text), band.patch(theme.focused))
             };
             let more = if matches!(item.does, Does::Open(_)) {
                 "›"
@@ -806,15 +814,19 @@ impl Menu {
                 wide.saturating_sub(width(&item.label).min(wide / 2) + 3),
             );
             let label_room = wide.saturating_sub(width(&more) + 3);
-            let label = format!(" {:<label_room$} ", fit(&item.label, label_room));
+            // Padded by cells, not chars: a wide label padded by chars
+            // runs past the box.
+            let shown = fit(&item.label, label_room);
+            let pad = " ".repeat(label_room.saturating_sub(width(&shown)));
+            let label = format!(" {shown}{pad} ");
             buf.set_style(Rect::new(inner.x, y, inner.width, 1), label_style);
-            Self::put(buf, (inner.x, y), &label, letters[at], label_style);
+            let edge = inner.right();
+            Self::put(buf, (inner.x, y), edge, &label, letters[at], label_style);
             let key_x = inner.x + inner.width.saturating_sub(cells(width(&more) + 1));
-            Self::put(buf, (key_x, y), &more, None, key_style);
+            Self::put(buf, (key_x, y), edge, &more, None, key_style);
             let mut path: Vec<usize> = self.open.iter().take(depth).copied().collect();
             path.push(at);
-            self.drawn
-                .push((Rect::new(inner.x, y, inner.width, 1), path));
+            self.choice(Rect::new(inner.x, y, inner.width, 1), path, buf);
         }
         first
     }
@@ -873,8 +885,30 @@ fn box_width(items: &[Item], most: u16) -> u16 {
 }
 
 impl<A: App> Overlay<A> for Menu {
+    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
+        self.finding
+            .as_ref()
+            .map(|finding| finding.query.state(manager))
+    }
+
     fn kind(&self) -> &'static str {
         "menu"
+    }
+
+    /// Its letters pick rows, its finder's line aside: a paste would
+    /// be read as picks.
+    fn takes_paste(&self) -> bool {
+        false
+    }
+
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
+    /// A pane's menu stays when the pane ends: an action on it then does
+    /// nothing.
+    fn closes_with(&self) -> Option<PaneId> {
+        None
     }
 
     fn via(&self) -> i3tui_core::operator::Via {
@@ -965,9 +999,9 @@ impl<A: App> Overlay<A> for Menu {
         Flow::Stay
     }
 
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
         if self.finding.is_some() {
-            return match telescope::Click::of(self.listed_found, at) {
+            return match telescope::Click::of(spot) {
                 telescope::Click::Row(row) => {
                     if let Some(finding) = self.finding.as_mut() {
                         finding.on = row;
@@ -978,13 +1012,11 @@ impl<A: App> Overlay<A> for Menu {
                 telescope::Click::Outside => self.finding_key(Chord::plain(Key::Esc), manager),
             };
         }
-        let Some(path) = self
-            .drawn
-            .iter()
-            .rev()
-            .find(|(area, _)| area.contains(at))
-            .map(|(_, path)| path.clone())
-        else {
+        let chosen = match spot {
+            Some(Spot::Choice(at)) => self.drawn.get(at).map(|(_, path)| path.clone()),
+            _ => None,
+        };
+        let Some(path) = chosen else {
             return Flow::Close;
         };
         self.open = path;
@@ -996,7 +1028,7 @@ impl<A: App> Overlay<A> for Menu {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         self.drawn.clear();
         let tiling = screen.tiling;
@@ -1007,22 +1039,27 @@ impl<A: App> Overlay<A> for Menu {
             .iter()
             .map(|item| format!(" {} ", item.label))
             .collect();
-        let total: u16 = labels.iter().map(|label| cells(width(label))).sum();
+        // Summed wide: a host's huge titles would overflow a u16.
+        let total = cells(labels.iter().map(|label| width(label)).sum());
         // Its bar over the main bar, from its left end, where the menu's
         // name is; its drop-downs below (above, the bar at the foot).
         let (y, right) = (
             screen.bar.y,
-            (screen.bar.x + total + 1).min(screen.bar.x + screen.bar.width + 1),
+            screen.bar.x.saturating_add(total).saturating_add(1).min(
+                screen
+                    .bar
+                    .x
+                    .saturating_add(screen.bar.width)
+                    .saturating_add(1),
+            ),
         );
         let up = screen.bar.y > tiling.y;
         let room = inside.width.saturating_sub(2);
         let mut x = right.saturating_sub(1 + total.min(room));
         let start = x;
         let band = Self::band(theme);
-        buf.set_style(
-            Rect::new(start, y, right.saturating_sub(1) - start, 1),
-            band,
-        );
+        let strip = buf.place(Rect::new(start, y, right.saturating_sub(1) - start, 1));
+        buf.set_style(strip, band);
         for (at, label) in labels.iter().enumerate() {
             let wide = cells(width(label)).min(right.saturating_sub(1).saturating_sub(x));
             if wide == 0 {
@@ -1036,11 +1073,12 @@ impl<A: App> Overlay<A> for Menu {
             Self::put(
                 buf,
                 (x, y),
+                x + wide,
                 &fit(label, usize::from(wide)),
                 letters[at],
                 style,
             );
-            self.drawn.push((Rect::new(x, y, wide, 1), vec![at]));
+            self.choice(Rect::new(x, y, wide, 1), vec![at], buf);
             x += wide;
         }
         if self.finding.is_some() {

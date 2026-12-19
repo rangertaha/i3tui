@@ -1,5 +1,10 @@
 # layouts
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 The desk's four panes in each of i3's layouts and the two of imux's own. One example, `layouts`, takes the layout as an argument, so each screenshot is one call.
 
 All five share the desk's data (see [desk](desk.md)): the nvim pane on the left, the history, files and panes on the right, the clock at `16:14` or `16:15` as each screenshot shows.
@@ -62,7 +67,7 @@ StatusBar
 
 ## Sketch
 
-```rust
+```rust,compile_fail
 pub fn layouts(which: Which) -> Element {
     let right = |layout: Layout| {
         Container::with_layout(layout)

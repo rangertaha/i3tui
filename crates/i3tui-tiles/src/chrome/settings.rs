@@ -3,6 +3,8 @@
 //! container's layout, label and size) and Colours
 //! (every role's colour, [`super::colours`]). Tab changes tab.
 
+use super::Canvas;
+use crate::manager::Spot;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
@@ -54,9 +56,6 @@ pub(crate) struct Settings {
     colours: Colours,
     /// The navigation's pending `g`.
     nav: super::NavKeys,
-    /// Where it was drawn, its rows' box (none on the colours' tab) and
-    /// the first row shown: what a click is on.
-    drawn: Option<(Rect, Option<Rect>, usize)>,
     /// Opened to name the node alone (`label`): Enter or Esc on the
     /// label closes it, as the command line does.
     only_label: bool,
@@ -85,9 +84,8 @@ impl Settings {
             on: 0,
             editing: None,
             tab: Tab::Node,
-            colours: Colours::of(manager),
+            colours: Colours::new(),
             nav: super::NavKeys::default(),
-            drawn: None,
             only_label: false,
             picking: None,
             top: 0,
@@ -267,7 +265,6 @@ impl Settings {
                 cell.set_fg(ratatui::style::Color::Rgb(r, g, b));
             }
         }
-        self.drawn = Some((area, None, 0));
     }
 
     /// A key while the label is typed.
@@ -303,8 +300,29 @@ impl<A: App> Overlay<A> for Settings {
         "settings"
     }
 
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
     fn closed(&mut self, manager: &mut Manager<A>) {
         self.colours.closed(manager);
+    }
+
+    fn draft(&self) -> Option<crate::theme::Picks> {
+        self.colours.draft()
+    }
+
+    /// Only while a label or a colour's hex is typed: elsewhere a
+    /// character is a key that does something.
+    fn takes_paste(&self) -> bool {
+        self.editing.is_some() || (self.tab == Tab::Colours && self.colours.editing())
+    }
+
+    fn closes_with(&self) -> Option<PaneId> {
+        match self.target {
+            Target::Pane(pane) => Some(pane),
+            Target::Container(_) => None,
+        }
     }
 
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
@@ -401,15 +419,14 @@ impl<A: App> Overlay<A> for Settings {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let of = match self.target {
             Target::Container(node) => format!("container {}", manager.container_name(node)),
             Target::Pane(pane) => manager.pane_name(pane),
         };
         // Where every finder goes: never half a small screen.
-        let area = layout::floating(screen.whole());
-        self.drawn = Some((area, None, 0));
+        let area = buf.place(layout::floating(screen.whole()));
         if self.tab == Tab::Colours {
             let inner = list::frame(
                 "Settings · Node  [Colours] — Tab · j/k · Enter edits · t theme · r reset · Ctrl+s keeps · Esc",
@@ -428,7 +445,10 @@ impl<A: App> Overlay<A> for Settings {
         let inner = list::frame(&title, area, theme, buf);
         let top = list::draw(&rows, Some(self.on), self.top, inner, theme, buf);
         self.top = top;
-        self.drawn = Some((area, Some(inner), top));
+        // A row clicked is the one on, while no label is typed.
+        if self.editing.is_none() {
+            buf.rows(inner, top, rows.len(), Some(self.on));
+        }
         let input = self.editing.as_ref()?;
         let at = u16::try_from(self.on.saturating_sub(top))
             .unwrap_or(0)
@@ -448,20 +468,15 @@ impl<A: App> Overlay<A> for Settings {
 
     /// A click on a row puts the selection on it; one elsewhere in it is
     /// nothing; one outside is Esc, as in every finder.
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
-        let Some((area, rows, top)) = self.drawn else {
-            return Flow::Close;
-        };
-        if !area.contains(at) {
-            return self.key(Chord::plain(Key::Esc), manager);
-        }
-        if let Some(rows) = rows.filter(|rows| rows.contains(at) && self.editing.is_none()) {
-            let row = top + usize::from(at.y - rows.y);
-            if row < self.settings().len() {
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        match spot {
+            Some(Spot::Row(row)) => {
                 self.on = row;
+                Flow::Stay
             }
+            Some(_) => Flow::Stay,
+            None => self.key(Chord::plain(Key::Esc), manager),
         }
-        Flow::Stay
     }
 }
 

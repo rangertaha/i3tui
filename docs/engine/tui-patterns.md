@@ -189,8 +189,10 @@ toward what the person actually uses, and says so.
 `manager/usage.rs`.
 
 **Sequences as Neovim's.** A config key can be a sequence (`]e`); a
-key that begins one and has its own binding waits `timeoutlen`, then
-runs its own (`Config::sequence`, `Manager::sequence_key`). *Why:* a
+key that begins one waits `timeoutlen`; when it passes, or a key comes
+that goes on with none, the longest sequence the keys so far make runs,
+and the keys after it are read again (`Config::sequence`,
+`Manager::sequence_key`). *Why:* a
 family of keys under one prefix, with the prefix still a key.
 
 **Badges for the unseen.** A pane not focused shows what needs attention
