@@ -85,6 +85,29 @@ impl From<Image> for Element {
     }
 }
 
+/// The longer side of the picture kept to draw from, in pixels: more than
+/// a terminal's cells show, two pixels a cell. Fitting it to the area
+/// reads every pixel kept, and a big photo's millions read again on each
+/// resize held up the screen.
+const KEPT: u32 = 1024;
+
+/// A picture as read, its own size, and a copy no bigger than [`KEPT`]
+/// to draw from.
+#[derive(Debug)]
+struct Kept {
+    size: (u32, u32),
+    small: Picture,
+}
+
+impl Kept {
+    fn of(picture: &Picture) -> Self {
+        Self {
+            size: picture.size(),
+            small: picture.shrunk(KEPT),
+        }
+    }
+}
+
 /// The cells of a picture fitted to its area, and how they're drawn.
 #[derive(Clone, Debug)]
 struct Cells(Rc<Halves>);
@@ -166,8 +189,8 @@ fn words(props: &Props, path: Option<&Path>, size: Option<(u32, u32)>) -> String
 
 mod imp {
     use super::{
-        Arc, Cells, Component, Cx, Element, Origin, Picture, Props, Rc, Role, Skin, Task, Words,
-        leaf, words,
+        Arc, Cells, Component, Cx, Element, Kept, Origin, Picture, Props, Rc, Role, Skin, Task,
+        Words, leaf, words,
     };
 
     pub(super) struct Image;
@@ -184,13 +207,25 @@ mod imp {
             };
             let read = cx.use_task(path.clone(), |path| {
                 let path = path.clone();
-                async move { path.map(|path| Picture::open(&path).map(Arc::new)) }
+                async move {
+                    path.map(|path| {
+                        Picture::open(&path).map(|picture| Arc::new(Kept::of(&picture)))
+                    })
+                }
+            });
+            let given = match &p.from {
+                Origin::Picture(picture) => Some(Arc::clone(picture)),
+                Origin::Path(_) => None,
+            };
+            let given_key = given.as_ref().map(|picture| Arc::as_ptr(picture) as usize);
+            let given = cx.use_memo(given_key, move || {
+                given.map(|picture| Arc::new(Kept::of(&picture)))
             });
             // None while it's still being read.
-            let picture: Option<Result<Arc<Picture>, String>> = match (&p.from, read) {
-                (Origin::Picture(picture), _) => Some(Ok(Arc::clone(picture))),
-                (Origin::Path(_), Task::Done(Some(read))) => Some(read),
-                (Origin::Path(_), _) => None,
+            let picture: Option<Result<Arc<Kept>, String>> = match (given, read) {
+                (Some(kept), _) => Some(Ok(kept)),
+                (None, Task::Done(Some(read))) => Some(read),
+                (None, _) => None,
             };
             // A hook, so before any way out.
             let (w, h) = (area.width, area.height);
@@ -199,7 +234,7 @@ mod imp {
             let halves = cx.use_memo((key, w, h), move || {
                 Rc::new(
                     shown
-                        .map(|picture| picture.halves(w, h))
+                        .map(|kept| kept.small.halves(w, h))
                         .unwrap_or_default(),
                 )
             });
@@ -222,7 +257,7 @@ mod imp {
             };
             if skin.look.plain {
                 return leaf(Words {
-                    text: words(p, path.as_deref(), Some(picture.size())),
+                    text: words(p, path.as_deref(), Some(picture.size)),
                     style: skin.text(),
                 });
             }
@@ -250,5 +285,13 @@ mod tests {
             ..props
         };
         assert_eq!(words(&props, None, None), "[a cat]");
+    }
+
+    #[test]
+    fn a_big_picture_is_drawn_from_a_small_copy_its_size_kept() {
+        let big = Picture::from_rgba(4000, 2000, vec![255; 4000 * 2000 * 4]);
+        let kept = Kept::of(&big);
+        assert_eq!(kept.size, (4000, 2000));
+        assert_eq!(kept.small.size(), (KEPT, KEPT / 2));
     }
 }
