@@ -1068,6 +1068,8 @@ fn kanban_tasks() -> Element {
     sync.fail("the server went away");
     let upload = tasks.start("Upload logs", Some(8), now);
     upload.stopped();
+    // Still at work: a handle let go unfinished fails its task.
+    std::mem::forget((export, index));
     Kanban::tasks(tasks).title("tasks").into()
 }
 
