@@ -1,11 +1,6 @@
 # Table
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
-Rows and columns of live data you can sort, search, act on and move through, at any size. Every table speaks the same colour code, taken from trading screens, so a price that rose, a bid or an alert looks the same in every table of every app.
+Rows and columns of live data you can sort, search, act on and move through, at any size. Every table speaks the same colour code, taken from trading screens, so a price that rose, a bid or an alert looks the same in every table of every app. A Table runs on the same row engine as a [List](list.md), its one-column sibling, and takes the same JSON lines.
 
 ## Example
 
@@ -25,25 +20,39 @@ Rows and columns of live data you can sort, search, act on and move through, at 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Action, Column, Table};
+# use i3tui::kernel::Element;
+# use i3tui::theme::Tone;
+# use serde_json::json;
+# fn quotes(feed: std::process::ChildStdout) -> Element {
+# let buy_form = || json!([{"name": "qty", "type": "number", "required": true}]);
 Table::new(vec![
         Column::new("Symbol").width(6),
         Column::new("Name").fill().priority(2),
         Column::number("Bid").trend(true).tone(Tone::Buy),
         Column::number("Ask").trend(true).tone(Tone::Sell),
         Column::number("Last").trend(true),
-        Column::number("Chg %").sign(true),
+        Column::number("Chg %").key("chg").sign(true),
         Column::number("Volume").priority(3),
     ])
-    .source(quotes)                       // rows by key, live
+    .json_lines(feed)                     // rows by key, live
     .title("Quotes")
     .action('b', Action::new("Buy").form(buy_form()).intent("Trade"))
     .action('c', Action::new("Chart").intent("ViewChart"))
+#     .into()
+# }
 ```
+
+A column's key is its name in lower case, `bid` for `Bid`, and `.key("chg")` gives it another. A form's fields are in the schema's format ([Actions with a state](#actions-with-a-state) shows the schema).
+
+Drawn by the code, focused, sorted by the day's change: five prices just ticked and flash, Tesla is highlighted `Warn` with an alert on it, and the cursor's on the second row:
+
+![Drawn by the code](../img/shots/component-table.svg)
 
 ## Parts
 
-- **Headings**: upper case and bold, on a shaded band across the top, the whole width, whatever the columns' width. Right-click them for the table's menu. Like the bar, they show only while the table has the focus.
+- **Headings**: upper case and bold, on a shaded band across the top, the whole width, whatever the columns' width. The column the cursor's in is lit. Right-click them for the table's menu. Like the bar, they show only while the table has the focus, unless `.headings(Headings::Always)` says otherwise.
 - **Rows**: on the pane's own ground. Only the cursor's row, a highlighted row and a flashing cell get a ground of their own. Right-click a row for its actions.
 - **The bar**: a shaded band along the bottom with the title, the status, where the cursor is, the sort, the alerts as a badge, and the keys at `Md` and up. It's drawn only while the table has the focus. A table without the focus gives the headings' row and the bar's row to its rows, so a desk of tables side by side shows data, not chrome. Focus it and both come back.
 
@@ -102,7 +111,12 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 
 ## Actions
 
-`a` on a row, or a right-click on it, shows its actions where you are, in a panel like the app's menus, and an action's key or a click runs it. Without a form it runs at once. With a form, the form opens first, as a [Modal](modal.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. An action can raise an FDC3 intent with the row's context ([FDC3](../fdc3/index.md)).
+`a` on a row, or a right-click on it, shows its actions where you are, in a panel like the app's menus, and an action's key or a click runs it. Without a form it runs at once. With a form, the form opens first, as a [Modal](modal.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. What ran goes out as an `action` event with the row's key, its context and the form's values. An action can name an FDC3 intent, like `ViewChart`.
+
+:::{admonition} Not built yet
+:class: planned
+Raising an action's intent on an FDC3 channel with the row's context isn't built yet ([FDC3](../fdc3/index.md)).
+:::
 
 ![table actions](../img/components/table-actions.svg)
 
@@ -123,7 +137,22 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 
 ### Actions with a state
 
-An action can be on or off for each row, like watching a symbol, pinning a row to the top, or muting its alerts. The whole row shows its state: on is a dark green row with a glowing green edge and green text, off a dark red row with a faint red edge and muted text, with the word `on` or `off` at the right so it reads with no colour. Running it flips it. The panel is the same as the app's menus: dark, with a thin glowing edge, and the row you're on glows. The state is the row's, so it comes from your data and goes back to it:
+An action can be on or off for each row, like watching a symbol, pinning a row to the top, or muting its alerts. Its line in the panel shows its state: on is a dark green line with green text, off a dark red line with muted text, with the word `on` or `off` at the right so it reads with no colour. Running it flips it. The panel is the same as the app's menus: dark, with a thin glowing edge, and the line you're on glows. The state is the row's, kept in one of its fields, so it comes from your data and goes back to it:
+
+```rust
+# use i3tui::components::{Action, Table};
+# fn watch(table: Table) -> Table {
+table
+    .action('w', Action::toggle("Watch").field("watched"))       // the row's `watched` field
+    .action('l', Action::cycle("Alert", ["off", "price", "volume"]))
+# }
+```
+
+A toggle can also be a choice of more than two, like an alert level: `Action::cycle` steps through them, and the panel shows the current one. Running a toggle sends a `toggled` event with the row, the action and its new state. Without `.field`, its field is its name in lower case.
+
+:::{admonition} Not built yet
+:class: planned
+Reading the state with a function of your own, calling one when it flips, the built-in pin, a refused change saying why with `ActionDenied`, and running a toggle by name from `:` aren't built yet:
 
 ```rust,compile_fail
 .action('w', Action::toggle("Watch")
@@ -131,8 +160,7 @@ An action can be on or off for each row, like watching a symbol, pinning a row t
     .on_toggle(move |row, on| watch.set(row.key(), on)))
 .action('p', Action::toggle("Pin").pins())        // a built-in: pinned rows stay at the top
 ```
-
-A toggle can also be a choice of more than two, like an alert level: `Action::cycle("Alert", ["off", "price", "volume"])` steps through them, and the panel shows the current one. Running a toggle emits `ActionToggled` with the row, the action and its new state. If your app refuses the change, the state stays where it was and `ActionDenied` says why. `:` runs one by name too: `:watch` flips it for the cursor's row, `:watch on` sets it.
+:::
 
 A source declares the same in its schema. `toggle` names the row's field that holds the state, true, `"on"` or a number other than 0 being on. `cycle` names the field and its states. `when` offers an action only on rows whose field is one of `is`, and none of `not`. Each takes a value or a list, and `field` can name a field inside an object, `"author.desk"`. An action's name can come as `name` or `label`:
 
@@ -149,11 +177,11 @@ Running a toggle or a cycle sends `{"event": "toggled", "row": KEY, "action": "w
 
 ## The menu
 
-`m`, or a right-click on the headings, opens the table's menu with three tabs:
+`m`, or a right-click on the headings, opens the table's menu with three tabs. `Tab` and the arrows go from one to the next:
 
-- **Columns**: each column is a toggle, its row lit green when it's shown and red when it's hidden. `j` and `k` move, `h` and `l` move a column left and right, `Enter` or `Space` hides it or shows it.
-- **Alerts**: what the source has raised, newest first, each with the row it's about. `Enter` goes to the alert's row and `c` clears them. The alert you're on stays lit as new ones come in above it.
-- **Sources**: what's filling the table, how many updates came, and the last one that was refused and why.
+- **Columns**: each column is a toggle, its row lit green when it's shown and red when it's hidden. `j` and `k` move, `h` and `l` move a column left and right, `Enter` or `Space` hides it or shows it. Each change goes out as a `columns` event.
+- **Sort**: each column, and the order the rows came in. `Enter` sorts by it, down, then up.
+- **Sources**: what's filling the table, how many lines came, and the last one skipped and why. Then the exports as csv, json and jsonl: `p` types the path, and `Enter` writes every row there, in sort order.
 
 ![table menu](../img/components/table-menu.svg)
 
@@ -172,11 +200,14 @@ Running a toggle or a cycle sends `{"event": "toggled", "row": KEY, "action": "w
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-A table keeps its column order, its hidden columns and its sort with the app's [persisted state](../kernel/persistence.md).
+:::{admonition} Not built yet
+:class: planned
+An Alerts tab, the source's alerts newest first with `Enter` going to an alert's row, isn't built yet, and nor is keeping a table's column order, hidden columns and sort with the app's [persisted state](../kernel/persistence.md).
+:::
 
 ## Finding
 
-`/` turns the bar into a search box, like the [File browser](file-browser.md)'s: rows narrow as you type, fuzzy, with matched letters in orange, and the bar says how many match. `n` and `N` go to the next and last. `Esc` gives the bar back and keeps the cursor where it is.
+`/` turns the bar into a search box, like the [File browser](file-browser.md)'s: rows narrow as you type, case ignored, and the bar says how many match and which you're on. `n` and `N` go to the next and last. `Enter` keeps the search and gives the keys back, and `Esc` drops it and keeps the cursor on its row.
 
 ![table find](../img/components/table-find.svg)
 
@@ -195,7 +226,10 @@ A table keeps its column order, its hidden columns and its sort with the app's [
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-`:` opens the command line with completion: `sort COLUMN`, `hide COLUMN`, `show COLUMN` (any case), `menu`, `alerts`, `export FILE` (as CSV), and your app's own.
+:::{admonition} Not built yet
+:class: planned
+Fuzzy search, with the letters it matched in orange, isn't built yet. Nor is `:`, the command line with completion: `sort COLUMN`, `hide COLUMN`, `show COLUMN` (any case), `menu`, `alerts`, `export FILE` (as CSV), and your app's own.
+:::
 
 ## Streaming in and out
 
@@ -232,13 +266,28 @@ A table is built for data that never stops: rows stream in from anywhere, and ev
 
 ### In
 
-A table reads from a source: any [data source](../kernel/large-data.md#data-sources), an async stream, or lines of JSON from a reader.
+A table reads lines of JSON from a reader, changes from an async stream, or rows from code.
 
-```rust,compile_fail
-Table::new(columns).source(quotes)                              // a Source
-Table::new(columns).stream(rx)                                  // any Stream<Item = Change>
-Table::new(columns).json_lines(child.stdout.take().unwrap())     // a process, a socket, stdin
+```rust
+# use i3tui::components::{Column, Table};
+# use serde_json::json;
+# fn feeds(columns: Vec<Column>, child: &mut std::process::Child, quotes: &Table) {
+let from_a_process = Table::new(columns.clone())
+    .json_lines(child.stdout.take().unwrap());                  // a process, a socket, stdin
+let from_a_stream = Table::new(columns.clone())
+    .stream(quotes.changes());                                  // any Stream<Item = Value>
+let from_code = Table::new(columns)
+    .rows([json!({"key": "AAPL", "last": 188.77})]);            // rows that don't change
+# let _ = (from_a_process, from_a_stream, from_code);
+# }
 ```
+
+`Table::feed(feed)` takes a [List](list.md)'s `Feed` as it is, its columns from the feed's schema.
+
+:::{admonition} Not built yet
+:class: planned
+Reading from any [data source](../kernel/large-data.md#data-sources) with `.source(s)` isn't built yet.
+:::
 
 Every row has a key, and every change says what to do with rows by key:
 
@@ -267,19 +316,36 @@ However fast it comes, a stream never slows the screen:
 
 Three things stream out, each only while something listens ([Events](../kernel/events-and-focus.md#only-when-something-listens)):
 
-- **Events**: what the person does. A row picked, an action run with its form's values, a toggle, a sort, columns moved, a key the table doesn't use. They go up the tree and to the bus as the table's events below, and `.events_to(writer)` writes them as JSON lines too.
-- **Changes**: the table's rows as they change, after the source's changes are applied, as the same `Change`s that came in. `table.changes()` is a stream of them, so one table can feed another, a file, or a socket, and a viewer joining late gets a snapshot first.
-- **Exports**: the rows as they are now, in view order, with the filter and the hidden columns as you see them. `:export prices.csv`, `.json` or `.jsonl`, or `table.export(Format::Csv, writer)`.
+- **Events**: what the person does. A row picked, an action run with its form's values, a toggle, a sort, columns moved or hidden, a copy. `.on_event(f)` is called with each, and `.events_to(writer)` writes them as JSON lines.
+- **Changes**: the table's rows as they change, after the source's changes are applied, as the same changes that came in. `table.changes()` is a stream of them, so one table can feed another, a file, or a socket, and one taken late gets a snapshot first.
+- **Exports**: every row as it is now, in sort order, from the menu's Sources tab, as csv, json or jsonl.
 
-```rust,compile_fail
-let quotes = Table::new(columns).json_lines(feed);
-quotes.events_to(orders_stdin);                 // what you do, to another program
-book.source(quotes.changes().filter(|c| c.key() == picked));   // one table feeding another
+```rust
+# use i3tui::components::{Column, Table};
+# fn desk(columns: Vec<Column>, feed: std::process::ChildStdout, orders: std::process::ChildStdin) {
+let quotes = Table::new(columns.clone())
+    .json_lines(feed)
+    .events_to(orders);                                 // what you do, to another program
+let book = Table::new(columns).stream(quotes.changes()); // one table feeding another
+# let _ = (quotes, book);
+# }
 ```
 
-A row picked with an FDC3 context also goes out on the table's channel, and a context coming in on it moves the cursor, so tables in different apps can follow each other ([FDC3](../fdc3/index.md)).
+:::{admonition} Not built yet
+:class: planned
+These aren't built yet:
+
+- a row picked with an FDC3 context going out on the table's channel, and a context coming in on it moving the cursor, so tables in different apps can follow each other ([FDC3](../fdc3/index.md))
+- the events going up the tree and to the bus
+- exports from `:export prices.csv`, or with only the rows a search found and the columns shown
+:::
 
 ### From Rune and from scripts
+
+:::{admonition} Not built yet
+:class: planned
+Neither Rune nor exposing a table to scripts outside the app is built yet.
+:::
 
 Tables are meant to be filled and driven by scripts, in Rune inside the app or in any language outside it. Both use the same changes and events as above.
 
@@ -326,6 +392,11 @@ What a professional desk needs from a table that never stops moving.
 
 ### Numbers you can trust
 
+:::{admonition} Not built yet
+:class: planned
+None of this section is built yet. Numbers show as their source sends them.
+:::
+
 Prices are exact decimals, never floating point, and every instrument has its own tick size and number of places, so `189.20` stays `189.20`. Number columns line up on the decimal point. A column can show a market's own notation:
 
 - **FX** with the pips bold and the big figure muted, so the digits that move stand out: `1.08` `53` `5`.
@@ -353,9 +424,24 @@ Column::number("Volume").format(Number::Short)
 
 ### Rows that hold still
 
-In a live table sorted by `Chg %`, rows would move every tick, and you can't read a row that's moving. So the sort holds: rows keep their places and are sorted again every few seconds, or when you press `S`. The bar says how long it's been, `held 3 s`. The cursor stays on its row through every sort, and a row you're pointing at or acting on never moves under you. `.resort(Resort::Every(Duration::from_secs(3)))`, `Resort::OnKey` or `Resort::Live`.
+In a live table sorted by `Chg %`, rows would move every tick, and you can't read a row that's moving. So the sort holds: rows keep their places, new rows go last, and they're sorted again every few seconds, or when you press `S`. While rows are out of order the bar says how long it's been, `held 3 s`. A new sort, from `s` or the menu, sorts at once. The cursor stays on its row through every sort, and the rows in view stay put as rows come and go above them.
+
+```rust
+# use std::time::Duration;
+# use i3tui::components::{Dir, Resort, Table};
+# fn held(table: Table) -> Table {
+table
+    .sorted_by("chg", Dir::Desc)
+    .resort(Resort::Every(Duration::from_secs(3)))      // or Resort::OnKey, or Resort::Live
+# }
+```
 
 ### In step with the source
+
+:::{admonition} Not built yet
+:class: planned
+Sequence numbers, `RESYNC` and the feed's delay aren't built yet. A cell that ticks faster than its flash does show its newest move.
+:::
 
 A table always shows what its source sent, in order:
 
@@ -384,7 +470,22 @@ The bar of a live table: the feed's delay, the sort held for 3 s.
 
 ### Groups, totals and pinning
 
-Rows group by any column, like account, desk or sector. Each group has a row of its own with subtotals and opens or closes with `Space`. A total row stays pinned at the bottom. The first columns stay pinned while you scroll sideways, and pinned rows stay at the top. Subtotals add up, average, or weight by another column, like a volume-weighted average price.
+Rows group by any column, like account, desk or sector. Each group has a line of its own with its name and how many rows it has, and opens or closes with `Space`, `Enter` or a click. The groups go by name, and each keeps the sort inside it. When the columns don't fit, the first ones stay pinned while `h` and `l` scroll the rest sideways.
+
+```rust
+# use i3tui::components::Table;
+# fn grouped(table: Table) -> Table {
+table.group_by("account").pin_columns(1)
+# }
+```
+
+:::{admonition} Not built yet
+:class: planned
+Subtotals on a group's line, a total row pinned at the bottom, and pinned rows at the top aren't built yet. Subtotals will add up, average, or weight by another column, like a volume-weighted average price.
+
+```rust,compile_fail
+.total("Value", Agg::Sum).total("P&L", Agg::Sum).total("P&L %", Agg::WeightedBy("Value"))
+```
 
 ![table groups](../img/components/table-groups.svg)
 
@@ -400,13 +501,14 @@ Rows group by any column, like account, desk or sector. Each group has a row of 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-.group_by("account")
-.total("Value", Agg::Sum).total("P&L", Agg::Sum).total("P&L %", Agg::WeightedBy("Value"))
-.pin_columns(1)
-```
+:::
 
 ### Rules instead of code
+
+:::{admonition} Not built yet
+:class: planned
+None of this section is built yet.
+:::
 
 - **Colour rules** per column: `chg < -3` turns the row `Warn`, `pl < 0` the cell `Down`.
 - **Heat**: a cell's ground shows its size, darker for small moves and brighter for big ones.
@@ -433,6 +535,11 @@ Rules are written in the config, Rune or Rust, in the same rule language everywh
 
 ### Trading from the keyboard, safely
 
+:::{admonition} Not built yet
+:class: planned
+Arming, desk limits and editing in place aren't built yet.
+:::
+
 A table that can send orders starts safe. Its order actions only work once you arm it with `$mod+a`. `ARMED` shows on its border in the danger colour, and it disarms itself after a while with no orders, or when focus leaves its group. Arming is shared by the components linked on one channel, so a ladder and a ticket on the table's channel arm and disarm with it. An order over the desk's size or value limit asks again before it goes. Quantities can be edited in place, with the same validation as a form. Order rows use the colour code for their state: working in `Info`, filled in `Muted`, rejected in `Alert`.
 
 ![table armed](../img/components/table-armed.svg)
@@ -453,6 +560,11 @@ A table that can send orders starts safe. Its order actions only work once you a
 ```
 
 ### Saved views
+
+:::{admonition} Not built yet
+:class: planned
+Views aren't built yet.
+:::
 
 A table can hold several named views, each with its own columns, sort, filters and groups, like a watchlist, a sector view or a movers view. They sit at the left of the bar while you switch, `1` to `9` or `v` move between them, and they're kept for each user.
 
@@ -475,17 +587,35 @@ A table can hold several named views, each with its own columns, sort, filters a
 
 ### An audit trail
 
+:::{admonition} Not built yet
+:class: planned
+The audit trail isn't built yet.
+:::
+
 Every action, its confirmation or refusal, and the row as it was at that moment, written with a timestamp to the app's audit log with `.audit(writer)`. It's the same stream as the table's events, so nothing a person does on the desk goes unrecorded.
 
 ### With the rest of the desk
 
-- **Copy** a selection and paste it straight into a spreadsheet, as tab-separated text.
-- **Type a symbol** anywhere in the table to jump to its row.
-- **Link tables in colour groups** over FDC3: picking a row in one moves the others in its group.
+- **Copy** a selection and paste it straight into a spreadsheet, as tab-separated text. `Ctrl+c` takes the rows chosen with `Space`, or the cursor's row, under a line of headings. No clipboard reaches a component, so it goes out as a `copy` event with the text in `values.text`, and your app copies it.
+
+:::{admonition} Not built yet
+:class: planned
+These aren't built yet:
+
+- typing a symbol anywhere in the table to jump to its row
+- linking tables in colour groups over FDC3, so picking a row in one moves the others in its group
+:::
 
 ### Colour-blind traders
 
-The colour code has a blue and orange scheme for up and down, in place of green and red. It's a theme choice, so every table and chart changes together.
+The colour code has a blue and orange scheme for up and down, in place of green and red. It's a theme choice: the `i3tui-cb` theme draws up and down that way, so every table and chart changes together. `.colours(Colours::BlueOrange)` gives one table the same colours in any theme.
+
+```rust
+# use i3tui::components::{Colours, Table};
+# fn colour_blind(table: Table) -> Table {
+table.colours(Colours::BlueOrange)
+# }
+```
 
 ![table blue orange](../img/components/table-blue-orange.svg)
 
@@ -512,44 +642,70 @@ It takes no variant. Its colours are the colour code above, from the theme.
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `Table::new(columns)` | `Vec<Column>` |  | the columns |
-| `.rows(r)` / `.source(s)` | `impl Into<Rows>` / `impl Source` |  | fixed rows, or a live source |
-| `.stream(s)` / `.json_lines(r)` | `impl Stream<Item = Change>` / `impl AsyncRead` |  | changes from a stream, or JSON lines from a reader |
-| `.events_to(w)` | `impl AsyncWrite` | none | write what the person does as JSON lines |
-| `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events through the control socket |
+| `Table::new(columns)` | `impl IntoIterator<Item = Column>` |  | the columns |
+| `Table::feed(f)` / `.with_feed(f)` | `Feed` |  | rows from a [List](list.md)'s feed; with `Table::feed`, the columns from its schema |
+| `.rows(r)` | `impl IntoIterator<Item = Value>` |  | rows from code |
+| `.json_lines(r)` / `.stream(s)` | `impl Read` / `impl Stream<Item = Value>` |  | changes as JSON lines from a reader, or from a stream |
+| `.schema(s)` | `Value` | the columns' | the schema, in place of the columns' own |
+| `.events_to(w)` | `impl Write` | none | write what the person does as JSON lines |
+| `.on_event(f)` | `Fn(&TableEvent)` | none | called with every event |
+| `.on_select(f)` / `.on_pick(f)` | `Fn(&str)` | none | called with the key of the row the cursor moved to, or the row picked |
+| `.on_choose(f)` | `Fn(Vec<String>)` | none | called with the chosen rows' keys |
+| `table.changes()` |  |  | the rows as they change, a `Stream` of changes after a snapshot |
 | `.buffer(n)` / `.on_overflow(p)` | `usize` / `Policy` | `65_536` / `Coalesce` | how much may wait for a frame, and what happens past it |
-| `.key_by(f)` | `Fn(&T) -> K` | index | the key that keeps the cursor on the same row |
-| `.title(s)` | `impl Into<String>` | none | on the bar |
-| `.sorted_by(col, order)` | `(usize, Order)` | none | the starting sort |
-| `.action(key, a)` | `char`, `Action` | none | an action on a row; any key but `j`, `k`, `a`, `m` |
-| `Action::toggle(name)` / `Action::cycle(name, states)` |  |  | an action with an on and off state, or several states, per row |
-| `Action::toggle(..).state(f)` | `Fn(&T) -> bool` | off | reads the toggle's state for each row from your data |
-| `Action::toggle(..).on_toggle(f)` | `Fn(&Row, bool)` | none | called with the row and its new state when it flips |
-| `Action::new(..).intent(name)` | `&str` | none | raises this FDC3 intent with the row's context, like `ViewChart`, or the app intent `Trade` |
+| `.title(s)` | `impl Into<String>` | the schema's | on the bar |
+| `.sorted_by(key, dir)` | `(&str, Dir)` | none | the starting sort |
+| `.action(key, a)` | `char`, `Action` | none | an action on a row; any key but `j` and `k` |
+| `Action::new(name)` / `Action::toggle(name)` / `Action::cycle(name, states)` |  |  | an action that runs, one that's on or off for each row, or one of several states |
+| `Action::field(f)` | `&str` | the name in lower case | the row's field a toggle or a cycle keeps its state in |
+| `Action::form(fields)` | `Value` | none | asks with a form first, its fields in the schema's format |
+| `Action::when(field, is)` | `&str`, `impl Into<Value>` | none | offered only on rows whose field is one of `is` |
+| `Action::intent(name)` | `&str` | none | the FDC3 intent it names, like `ViewChart`, or the app intent `Trade` |
 | `.menu(b)` / `.actions(b)` / `.bar(b)` | `bool` | `true` | leave out the menu, the actions or the bar |
 | `.headings(h)` | `Headings` | `WhenFocused` | `WhenFocused`, `Always` or `Never` |
+| `.heading_case(c)` | `Case` | `Upper` | `Upper`, or `AsGiven` to keep the column names as you wrote them |
 | `.colours(c)` | `Colours` | `GreenUp` | `GreenUp`, `RedUp` or `BlueOrange` |
 | `.resort(r)` | `Resort` | `Every(3 s)` | when a live sort is made again: `Every(d)`, `OnKey`, `Live` |
-| `.group_by(col)` / `.total(col, agg)` | `&str` / `Agg` | none | groups, subtotals and a pinned total row |
-| `.pin_columns(n)` | `usize` | `0` | columns that stay put when you scroll sideways |
+| `.group_by(key)` | `&str` | none | groups, each opened and closed with `Space` |
+| `.pin_columns(n)` | `usize` | `0` | columns that stay put when it scrolls sideways |
+| `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
+| `Column::new(name)` / `Column::number(name)` / `Column::time(name)` | `impl Into<String>` |  | text from the left; numbers right-aligned and sorted as numbers; times sorted by when |
+| `Column::key(k)` | `impl Into<String>` | the name in lower case | the field of each row it shows |
+| `Column::width(n)` / `Column::fill()` | `u16` / | as wide as its widest cell | a fixed width, or the room the others leave |
+| `Column::trend(b)`, `sign(b)`, `tone(t)` | | | the colour code, above |
+| `Column::priority(n)` | `u8` | `1` | which columns go first when it's narrow: the highest number goes first, and 1 never does |
+
+Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+These options aren't built yet:
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `.source(s)` | `impl Source` |  | a live source |
+| `.key_by(f)` | `Fn(&T) -> K` | index | the key that keeps the cursor on the same row |
+| `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events through the control socket |
+| `Action::toggle(..).state(f)` | `Fn(&T) -> bool` | off | reads the toggle's state for each row from your data |
+| `Action::toggle(..).on_toggle(f)` | `Fn(&Row, bool)` | none | called with the row and its new state when it flips |
+| `.total(col, agg)` | `Agg` | none | subtotals and a pinned total row |
 | `.rule(r)` | `Rule` | none | colour, heat, bars, alerts and filters by expression |
 | `.views(v)` | `Vec<View>` | one | named views to switch between |
 | `.armed(a)` | `Arming` | off when it has order actions | arming before order actions work, and the limits that ask again |
 | `.audit(w)` | `impl AsyncWrite` | none | every action and its outcome, with the row, timestamped |
-| `.heading_case(c)` | `Case` | `Upper` | `Upper`, or `AsGiven` to keep the column names as you wrote them |
-| `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel rows go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the row on pick, on every select, or never |
 | `.context(f)` | `Fn(&T) -> Context` | none | the context a row goes out as; without one, rows aren't sent |
-| `Column::number(name)` | `&str` |  | right-aligned, sorted as numbers, its min, max and mean in the menu |
-| `Column::trend(b)`, `sign(b)`, `tone(t)` | | | the colour code, above |
-| `Column::priority(n)` | `u8` | `1` | which columns go first when it's narrow: the highest number goes first |
+| `.keep(n)` | `usize` | `100_000` | how many rows it keeps |
+| `Column::price(name)`, `.format(f)` | | | a market's own notation, above |
 
-Plus the [common options](../kernel/composition.md#common-options).
+A number column's min, max and mean in the menu aren't built yet either.
+:::
 
 ## Responsive
 
-Columns go by priority as the table narrows, the highest first, until what's left fits. The bar shortens the same way: the keys go below `Md`, the sort and the alerts below `Sm`.
+Columns go by priority as the table narrows, the highest first, until what's left fits. If it still doesn't, the pinned columns stay and the rest scroll sideways with `h` and `l`. A column with `.fill()` takes the room left over. The bar shortens the same way: the keys go below `Md`, the sort and the alerts below `Sm`.
 
 `Xs`, 36 columns: the symbol, the last price and the change.
 
@@ -651,40 +807,57 @@ A desk: the quotes have the focus, their headings and their bar; the positions b
 
 | keys | does |
 |---|---|
-| `h j k l`, arrows | move; `k` from the first row goes up to the headings |
+| `h j k l`, arrows | move; `k` from the first row goes up to the headings, and `h` and `l` move between columns |
 | `g g`, `G`, `Ctrl+d`, `Ctrl+u` | the first row, the last, half a page down, up |
-| `s` on the headings | sort by that column: up, down, off. A column of objects or arrays sorts by their count |
-| `Enter` | pick the row; on the headings, sort |
+| `s` | sort by the cursor's column: up, down, off. A column of objects or arrays sorts by their count |
+| `Enter` | pick the row; on the headings, sort; on a group, open or close it |
 | `a` | the row's actions; then an action's key runs it |
 | `m` | the menu |
 | `/`, `n`, `N` | search rows, the next and last match |
 | `S` | sort again now |
 | `Space` on a group | open or close it |
+| `Space` | choose the row, when multi |
+| `Ctrl+c` | copy the selection as tab-separated text |
+
+:::{admonition} Not built yet
+:class: planned
+These keys aren't built yet:
+
+| keys | does |
+|---|---|
 | `1` to `9`, `v` | switch views |
 | `$mod+a` | arm or disarm order actions |
-| `Ctrl+c` | copy the selection as tab-separated text |
 | `:` | the command line |
-| `Space` | choose the row, when multi |
+:::
 
 ## Mouse
 
-Click a heading to sort by it, a row to move to it, a double click to pick it. Right-click the headings for the menu and a row for its actions; the panel opens where you clicked. The wheel scrolls.
+Click a heading to sort by it, a row to move to it, a double click to pick it, and a group's line to open or close it. Right-click the headings for the menu and a row for its actions. The wheel scrolls.
 
 ## Events
 
-Every action emits an event, a refused one too, and only when someone is listening ([Events](../kernel/events-and-focus.md#only-when-something-listens)).
+Each goes to `.on_event(f)` and, as a JSON line, to `.events_to(writer)`, only when something's listening ([Events](../kernel/events-and-focus.md#only-when-something-listens)). They're the same as a [List](list.md)'s.
 
 | event | carries | when |
 |---|---|---|
-| `RowSelected` | `key`, `context` | the cursor moved to a row; coalesced to one a frame |
-| `RowPicked` | `key`, `cells`, `context` | `Enter` or a double click |
-| `ActionRun` | `action`, `values`, `key`, `cells`, `context` | an action ran, with its form's values |
-| `ActionToggled` | `action`, `key`, `state` | a toggle or cycle action changed a row's state |
-| `SortChanged` | `column`, `order` | the sort changed |
-| `ColumnsChanged` | `order`, `hidden` | columns were moved, hidden or shown |
-| `ActionDenied` | `action`, `key`, `reason` | an action was refused, like a form that didn't validate |
+| `pick` | `row`, `context` | `Enter` or a double click |
+| `action` | `row`, `action`, `values`, `context` | an action ran, with its form's values |
+| `toggled` | `row`, `action`, `state` | a toggle or a cycle flipped |
+| `sort` | `path`, `state` | the sort changed: `state` is `asc`, `desc`, or none for none |
+| `columns` | `values.order`, `values.hidden` | columns were moved, hidden or shown |
+| `copy` | `values.text` | `Ctrl+c` |
 
-A row picked with a context broadcasts it on the table's FDC3 channel, and a context on the channel moves the cursor to the row with the same context.
+```json
+{"event":"action","row":"NVDA","action":"b","values":{"qty":100},"context":{"type":"fdc3.instrument"}}
+{"event":"toggled","row":"NVDA","action":"w","state":"on"}
+```
+
+The row the cursor moved to goes to `.on_select(f)`.
+
+:::{admonition} Not built yet
+:class: planned
+`ActionDenied`, an action refused and why, isn't built yet, and nor is broadcasting a picked row's context on the table's FDC3 channel, or a context on the channel moving the cursor to the row with the same context.
+:::
 
 ## Accessibility
 
@@ -692,7 +865,7 @@ No meaning rests on colour alone: a tick has its `▲` or `▼`, a sign column h
 
 ## Limits
 
-100,000 rows kept by default (`.keep(n)`), 256 columns, 36 actions, the newest 200 alerts, and 1,024 characters of a cell.
+100,000 rows, 256 columns, 36 actions, the newest 200 alerts, and 1,024 characters of a cell. The search, the columns' widths and the sort are kept up by the rows that change, so a frame costs the rows on screen and the rows that changed, at any size.
 
 ## Made from
 

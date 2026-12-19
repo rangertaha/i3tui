@@ -8,18 +8,18 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use i3tui_components::{
-    Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Card, Check, Date,
-    DatePicker, Edge, Feed, Form, Input, InputKind, Layers, List, Look, Modal, ModalSize, Nav,
-    Navbar, Offcanvas, Pagination, Placeholder, Progress, Radio, Range, Select, Spinner,
-    SpinnerStyle, Step, Stepper, Switch, TabStyle, Tabs, TagInput, Textarea, Toast, Toasts,
-    Tooltip, UseForm, WithTooltip, use_toasts, validate,
+    Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Card, Check, Column,
+    Date, DatePicker, Dir, Edge, Feed, Form, Input, InputKind, Layers, List, Look, Modal,
+    ModalSize, Nav, Navbar, Offcanvas, Pagination, Placeholder, Progress, Radio, Range, Select,
+    Spinner, SpinnerStyle, Step, Stepper, Switch, TabStyle, Table, Tabs, TagInput, Textarea, Toast,
+    Toasts, Tooltip, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
     component,
 };
 use i3tui_layout::{Breakpoint, Col, Container, Row};
-use i3tui_theme::{Role, THEMES, Theme, Variant};
+use i3tui_theme::{Role, THEMES, Theme, Tone, Variant};
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -126,11 +126,6 @@ pub fn pictures() -> Vec<Picture> {
             0,
         ),
         Picture {
-            name: "component-list",
-            title: "List: a live news feed focused, then a row's fields open",
-            buffer: list(),
-        },
-        Picture {
             name: "themes",
             title: "The eight built-in themes, a small card in each",
             buffer: themes(),
@@ -141,9 +136,26 @@ pub fn pictures() -> Vec<Picture> {
             buffer: grid(),
         },
     ];
+    all.extend(live());
     all.extend(navigation());
     all.extend(forms());
     all
+}
+
+/// The live rows: the List and the Table.
+fn live() -> Vec<Picture> {
+    vec![
+        Picture {
+            name: "component-list",
+            title: "List: a live news feed focused, then a row's fields open",
+            buffer: list(),
+        },
+        Picture {
+            name: "component-table",
+            title: "Table: live quotes, prices ticking, a highlighted row and the cursor",
+            buffer: table(),
+        },
+    ]
 }
 
 /// The second wave: navigation, and what floats over the page.
@@ -756,6 +768,67 @@ fn list() -> Buffer {
     paste(&mut out, &focused, 0, 0);
     paste(&mut out, &open, 0, focused.area.height + 1);
     out
+}
+
+/// A live quotes Table, focused, sorted by the day's change. Five prices
+/// just ticked and flash, TSLA is highlighted for its fall with an alert
+/// on it, and the cursor's on the second row. The clock stands still, so
+/// the flashes are caught at their start.
+fn table() -> Buffer {
+    let theme = Theme::default();
+    let quote = |key: &str, name: &str, bid: f64, chg: f64, volume: u64| {
+        json!({
+            "key": key, "symbol": key, "name": name, "bid": bid,
+            "ask": ((bid + 0.02) * 100.0).round() / 100.0,
+            "last": ((bid + 0.01) * 100.0).round() / 100.0,
+            "chg": chg, "volume": volume,
+        })
+    };
+    let mut tsla = quote("TSLA", "Tesla", 237.64, -3.23, 15680);
+    tsla["highlight"] = json!("warn");
+    let first = lines(&[
+        json!({"title": "Quotes", "rows": [
+            quote("AAPL", "Apple", 188.80, -0.91, 37217),
+            quote("MSFT", "Microsoft", 411.12, 0.29, 16304),
+            quote("NVDA", "Nvidia", 120.58, 0.27, 13824),
+            quote("AMZN", "Amazon", 179.37, -0.48, 7067),
+            tsla,
+            quote("NFLX", "Netflix", 599.70, 1.67, 21288),
+            quote("IBM", "IBM", 186.63, 0.67, 8432),
+        ]}),
+        json!({"alert": {"level": "warn", "text": "TSLA down 3%", "row": "TSLA"}}),
+    ]);
+    let then = lines(&[json!({"upsert": [
+        quote("AAPL", "Apple", 188.76, -0.91, 37217),
+        quote("MSFT", "Microsoft", 411.16, 0.29, 16304),
+        quote("NVDA", "Nvidia", 120.62, 0.27, 13824),
+        quote("AMZN", "Amazon", 179.33, -0.48, 7067),
+        quote("NFLX", "Netflix", 599.81, 1.67, 21288),
+    ]})]);
+    let (go, wait) = mpsc::channel();
+    let table = Table::new([
+        Column::new("Symbol").width(6),
+        Column::new("Name").fill().priority(2),
+        Column::number("Bid").trend(true).tone(Tone::Buy),
+        Column::number("Ask").trend(true).tone(Tone::Sell),
+        Column::number("Last").trend(true),
+        Column::number("Chg %").key("chg").sign(true),
+        Column::number("Volume").priority(3),
+    ])
+    .with_feed(Feed::json_lines(Later {
+        now: Cursor::new(first),
+        then: Cursor::new(then),
+        wait: Some(wait),
+    }))
+    .sorted_by("chg", Dir::Desc);
+    let buffer = run_with(Layers::new(table).into(), &theme, 72, 11, |k, v, b| {
+        frame_until(k, v, b, &["NFLX"]);
+        press(k, v, b, KeyCode::Tab);
+        let _ = go.send(());
+        frame_until(k, v, b, &["▲", "▼"]);
+        press(k, v, b, KeyCode::Char('j'));
+    });
+    trim(&buffer, &theme)
 }
 
 /// `values` as JSON lines.

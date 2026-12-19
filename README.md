@@ -30,6 +30,7 @@ These are the Bootstrap components, built on the kernel. Each one is a container
 <tr><td width="50%" valign="top"><a href="docs/components/breadcrumb.md"><img src="docs/img/shots/component-breadcrumb.svg" width="400" alt="Where you are, folded when it's long"></a><br><a href="docs/components/breadcrumb.md">Breadcrumb</a><br><sub>Where you are, folded when it's long</sub></td><td width="50%" valign="top"><a href="docs/components/pagination.md"><img src="docs/img/shots/component-pagination.svg" width="400" alt="Pages, with the current one marked"></a><br><a href="docs/components/pagination.md">Pagination</a><br><sub>Pages, with the current one marked</sub></td></tr>
 <tr><td width="50%" valign="top"><a href="docs/components/placeholder.md"><img src="docs/img/shots/component-placeholder.svg" width="400" alt="Bars that stand in while data loads"></a><br><a href="docs/components/placeholder.md">Placeholder</a><br><sub>Bars that stand in while data loads</sub></td><td width="50%" valign="top"><a href="docs/components/spinner.md"><img src="docs/img/shots/component-spinner.svg" width="400" alt="Work going on, in three styles"></a><br><a href="docs/components/spinner.md">Spinner</a><br><sub>Work going on, in three styles</sub></td></tr>
 <tr><td width="50%" valign="top"><a href="docs/components/progress.md"><img src="docs/img/shots/component-progress.svg" width="400" alt="Done so far, or no total yet"></a><br><a href="docs/components/progress.md">Progress</a><br><sub>Done so far, or no total yet</sub></td><td width="50%" valign="top"><a href="docs/components/list.md"><img src="docs/img/shots/component-list.svg" width="400" alt="Live rows, one field shown"></a><br><a href="docs/components/list.md">List</a><br><sub>Live rows, one field shown</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/table.md"><img src="docs/img/shots/component-table.svg" width="400" alt="Live rows in columns, sorted and searched"></a><br><a href="docs/components/table.md">Table</a><br><sub>Live rows in columns, sorted and searched</sub></td><td width="50%" valign="top"></td></tr>
 </table>
 
 ### Navigation and overlays
@@ -119,6 +120,7 @@ The docs came first and describe i3tui as designed. What's in the code today:
 - components, the first wave: alert, badge, buttons, card, breadcrumb, pagination, placeholder, spinner and progress
 - components, the second wave: nav and tabs, navbar, accordion, modal, offcanvas, toast, and tooltip and popover
 - the List: a live one-column table that shows one field of each row, with levels you open, actions and a menu, on the row engine in `i3tui-rows`
+- the Table: the List's many-column sibling on the same engine, with columns fitted to the room, a sort that holds still, groups, the colour code and copying
 - forms, the third wave: input, textarea, select, checks, radios and switches, range, date and time picker, tag input, form, stepper and validation
 - the tiling engine, its widgets, live data and the runner, brought over from ctm in [imux](https://github.com/rangertaha/imux)
 
