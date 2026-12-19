@@ -54,7 +54,7 @@ Drawn by the code, focused, then with a row's fields open:
 - **Levels**: `Enter` or a click opens the row's other fields in a panel that slides in from the right, over the rows.
 - **Lines**: single and thin, blended into the ground so they sit back, with sharp, bright corners. Focused, they turn green. `Border::Auto` drops them when the List is alone in a container that draws its own.
 
-The header takes the top row instead of pushing the rows down, so nothing moves when the focus comes and goes. If the cursor would be under it, the List scrolls one row.
+At the very top, the header pushes the rows down one line, so the newest row stays in sight. Anywhere else it covers the top row, so nothing moves when the focus comes and goes. If the cursor would be under it, the List scrolls one row.
 
 Without the focus the header goes, and only the rows show:
 
@@ -80,14 +80,13 @@ A List shows one field of each row. It's the one you give `.show("headline")`, e
 
 ## Colour
 
-A List speaks the same colour code as a Table, from one place in the theme, so a rise, a fall or an alert looks the same in both ([The colour code](table.md#the-colour-code)). Only four things give a row a ground:
+A List speaks the same colour code as a Table, from one place in the theme, so a rise, a fall or an alert looks the same in both ([The colour code](table.md#the-colour-code)). Only these give a row a ground:
 
 - its `highlight` tone
 - an alert on the row: `error` is white on red, `warn` amber, anything else blue
+- a toggle's state, green on and red off, the way a Table's does ([Actions with a state](table.md#actions-with-a-state))
 - a flash, for 0.8 s
 - the cursor, dark cyan, which wins over a flash and takes the flash's text colour
-
-An action with a state shows it across the whole row, the way a Table's does ([Actions with a state](table.md#actions-with-a-state)).
 
 The rest colour the text only:
 
@@ -224,7 +223,7 @@ What goes out is a `field_action` event with the row's key, the path to the fiel
 
 - **Sort**: the field the List is sorted by, and every field to sort by, hidden ones too.
 - **View**: the field shown, row numbers, and how long the `new` tag shows.
-- **Sources**: what feeds it, the lines read, the lines skipped and why. Then the exports as csv, json and jsonl. `p` types the path, and `Enter` writes the rows there, in view order with every field.
+- **Sources**: what feeds it, the lines read, the lines skipped and why. Then the exports as csv, json and jsonl. It also counts the schema's actions left out for a key the List keeps, `j` and `k` on a row, and a field's built in keys. `p` types the path, and `Enter` writes every row there, in sort order, with every field.
 
 ## Search
 
@@ -301,13 +300,21 @@ A count before a motion uses them: `5j` goes five rows down and `12G` goes to ro
 A List reads a [Feed](#options): rows from code, JSON lines from any reader, or a stream of changes.
 
 ```rust
-# use i3tui::components::Feed;
+# use i3tui::components::{Feed, List};
 # use serde_json::json;
-# fn feeds(child: std::process::ChildStdout) {
-let rows = Feed::rows([json!({"key": "n1", "headline": "Minister backs Santos port deal"})]);
-let lines = Feed::json_lines(child);
+# fn feeds(child: std::process::ChildStdout) -> (List, List) {
+let rows = List::feed(Feed::rows([
+    json!({"key": "n1", "headline": "Minister backs Santos port deal", "source": "Reuters"}),
+    json!({"key": "n2", "headline": "Port strike talks resume", "source": "AP"}),
+]));
+let lines = List::feed(Feed::json_lines(child));
+# (rows, lines)
 # }
 ```
+
+Rows from code with no schema take their fields as its columns, in the order first seen, so these show their headlines. `.schema(json!({...}))` gives one instead, with types, `trend` and actions.
+
+Make a `Feed` once and keep it, in state or a struct, and pass clones of it. Clones share one read, but a `Feed` built again inside a render is a new one, and the read starts over.
 
 `Feed::stream` takes any `Stream<Item = serde_json::Value>`. The changes are a Table's: `schema`, `rows`, `upsert`, `remove`, `alert`, `status` and `clear` ([In](table.md#in)). However fast they come, the screen keeps up:
 
@@ -318,7 +325,7 @@ let lines = Feed::json_lines(child);
 
 ### Out
 
-`.events_to(writer)` writes every event as a JSON line, the same as a Table's, and the callbacks below get the ones they're for. The menu exports the rows as they are.
+`.events_to(writer)` writes every event as a JSON line, the same as a Table's. `.on_event(f)` gets every event in the program, and the other [callbacks](#events) get the ones they're for. The menu exports every row, in sort order.
 
 | event | carries | when |
 |---|---|---|
@@ -426,15 +433,17 @@ A variant colours the row's text, and its badge takes the same colour and a lett
 | `.sort_by(field, dir)` | `&str`, `Dir` | by time, newest first | the sort |
 | `.numbers(n)` | `Numbers` | `Off` | row numbers: `Off`, `On` or `Relative` |
 | `.new_for(d)` | `Duration` | 4 s | how long a new row's tag shows |
-| `.selected(i)` | `usize` | `0` | the place the cursor starts on |
+| `.selected(i)` | `usize` | `0` | the place the cursor starts on, once there are rows |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `.flush(b)` | `bool` | `false` | the same as `.border(Border::None)` |
 | `.border(b)` | `Border` | `Auto` | its lines, as a Card's; `Auto` drops them inside a bordered Card |
+| `.schema(s)` | `serde_json::Value` | the feed's | the schema, in Table's format, for rows from code |
 | `.events_to(w)` | `impl Write + Send` | none | every event as a JSON line |
+| `.on_event(f)` | `impl Fn(&ListEvent)` | none | every event, in the program |
 | `ListItem::variant(v)` | `Variant` | none | the row's colour, and its badge's letter |
 | `ListItem::badge(n)` | `u64` | none | a count at the right |
 | `ListItem::key(k)` | `impl Into<Key>` | index | keeps its state across reorders |
-| `Feed::rows(rows)` | `impl IntoIterator<Item = Value>` |  | rows from code, as a snapshot |
+| `Feed::rows(rows)` | `impl IntoIterator<Item = Value>` |  | rows from code, as a snapshot; with no schema, their fields are its columns |
 | `Feed::json_lines(r)` | `impl Read + Send` |  | one change a line |
 | `Feed::stream(s)` | `impl Stream<Item = Value> + Send` |  | changes from any stream |
 
@@ -528,11 +537,12 @@ The cursor is held by its row's key, so it stays on its row as rows come, go or 
 
 | callback | gets | when |
 |---|---|---|
+| `on_event` | `&ListEvent` | any event in [Out](#out), the same ones `.events_to` writes |
 | `on_select` | `&str` | the cursor moved to a row, its key |
 | `on_pick` | `&str` | `Enter` or a click picked a row, its key |
 | `on_choose` | `Vec<String>` | a check changed, when multi; every chosen row's key in order |
 
-Every event also goes to `.events_to`, as [Out](#out) shows.
+A pick goes to `on_pick` and `on_event`, and to `.events_to`, as [Out](#out) shows.
 
 ## Accessibility
 

@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use crate::base::{Common, Outline, Shrink, common_options, put, put_fit, width};
 use crate::card::Border;
-use crate::rows::Feed;
+use crate::rows::{Feed, ListEvent};
 
 /// One row of a [`List`] built in code.
 #[derive(Clone, Debug, PartialEq)]
@@ -141,6 +141,7 @@ struct Props {
     multi: bool,
     border: Border,
     events_to: Option<Writer>,
+    on_event: Option<Callback<ListEvent>>,
     on_select: Option<Callback<String>>,
     on_pick: Option<Callback<String>>,
     on_choose: Option<Callback<Vec<String>>>,
@@ -172,12 +173,21 @@ impl List {
                 multi: false,
                 border: Border::Auto,
                 events_to: None,
+                on_event: None,
                 on_select: None,
                 on_pick: None,
                 on_choose: None,
             },
             common: Common::default(),
         }
+    }
+
+    /// The schema, in Table's format, applied before the feed's rows.
+    /// Rows from code without one take their fields as its columns.
+    #[must_use]
+    pub fn schema(mut self, schema: Value) -> Self {
+        self.props.schema = Some(schema);
+        self
     }
 
     /// The title in the header.
@@ -218,8 +228,8 @@ impl List {
         self
     }
 
-    /// The place the cursor is on at first, and whenever you change it.
-    /// 0 by default.
+    /// The place the cursor is on once there are rows, and whenever you
+    /// change it. 0 by default.
     #[must_use]
     pub fn selected(mut self, i: usize) -> Self {
         self.props.selected = Some(i);
@@ -253,6 +263,13 @@ impl List {
     pub fn events_to(mut self, w: impl Write + Send + 'static) -> Self {
         let w: Box<dyn Write + Send> = Box::new(w);
         self.props.events_to = Some(Writer(Rc::new(RefCell::new(Some(w)))));
+        self
+    }
+
+    /// Called with every event, the same ones [`List::events_to`] writes.
+    #[must_use]
+    pub fn on_event(mut self, f: impl Fn(&ListEvent) + 'static) -> Self {
+        self.props.on_event = Some(Callback::new(move |e: ListEvent| f(&e)));
         self
     }
 
@@ -525,15 +542,15 @@ fn badge_text(n: u64, variant: Option<Variant>) -> String {
 
 mod imp {
     use std::cell::RefCell;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::{BTreeMap, HashMap, HashSet};
     use std::rc::Rc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use i3tui_kernel::{
         Callback, Component, Cx, Element, Focus, Handled, KeyCode, KeyEvent, Mods, MouseButton,
         MouseEvent, MouseKind, Size, Stack, State, Stream, leaf,
     };
-    use i3tui_rows::{ActionState, Model, Row, Tone, number_of, shown, value_at};
+    use i3tui_rows::{ActionState, Model, Row, Tone, Touched, number_of, shown, value_at};
     use i3tui_theme::{Role, Variant};
     use ratatui_core::layout::{Position, Rect};
     use ratatui_core::style::{Modifier, Style};
@@ -547,7 +564,7 @@ mod imp {
         Act, Actions, Does, FLASH, Facts, Format, Levels, ListEvent, Menu, Order, SLIDE, Sinks,
         Step, Tab, Target, Took, View, Window, actions_panel, alert_tone, copy_text, emit,
         field_text, fields, flash, menu_panel, next_new_for, next_numbers, render_levels,
-        sign_tone, slide_in, use_feed,
+        sign_tone, slide_in, text_tone, trend_tone, use_feed,
     };
 
     /// Rows the wheel moves a step.
@@ -556,13 +573,96 @@ mod imp {
     /// The most a count before a motion goes to.
     const MOST_COUNT: usize = 10_000_000;
 
-    /// Rows matching a search, in view order.
+    /// How soon a second press on the same cell makes a double click, as
+    /// the kernel counts it.
+    const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+
+    /// Rows matching a search and a filter, in view order. Kept up as
+    /// rows change: only the rows touched are tried again.
     struct Found {
-        /// What they were found for: the model's change and move counts
-        /// and the query.
-        stamp: (u64, u64, String),
+        /// The query and the filter they were found for.
+        asked: String,
+        hits: HashSet<String>,
+        /// The model's move count when `keys` was put in order.
+        moves: u64,
         keys: Vec<String>,
         places: HashMap<String, usize>,
+    }
+
+    impl Found {
+        /// `hits` put in view order.
+        fn order(&mut self, model: &Model) {
+            let mut placed: Vec<(usize, &String)> = self
+                .hits
+                .iter()
+                .filter_map(|key| Some((model.sorted_place(key)?, key)))
+                .collect();
+            placed.sort_unstable();
+            self.keys = placed.into_iter().map(|(_, key)| key.clone()).collect();
+            self.places = self
+                .keys
+                .iter()
+                .enumerate()
+                .map(|(at, key)| (key.clone(), at))
+                .collect();
+            self.moves = model.moves();
+        }
+    }
+
+    /// The widest shown text, kept up as rows change: only the rows
+    /// touched are measured again, and every row when rows go.
+    #[derive(Default)]
+    struct Widest {
+        /// The field measured, as a path.
+        field: Option<Vec<String>>,
+        /// Each row's width, by key.
+        each: HashMap<String, u16>,
+        /// How many rows have each width.
+        counts: BTreeMap<u16, usize>,
+    }
+
+    impl Widest {
+        /// The widest text of field `path`, after `touched` changed.
+        fn of(&mut self, model: &Model, path: &[String], touched: &Touched) -> u16 {
+            let measure = |row: &Row| width(&field_text(value_at(row, path), ""));
+            match touched {
+                Touched::Rows(keys) if self.field.as_deref() == Some(path) => {
+                    for key in keys {
+                        if let Some(row) = model.get(key) {
+                            self.set(key, measure(row));
+                        }
+                    }
+                }
+                _ => {
+                    self.field = Some(path.to_vec());
+                    self.each.clear();
+                    self.counts.clear();
+                    for row in (0..model.len()).filter_map(|n| model.sorted_row(n)) {
+                        self.set(&row.key, measure(row));
+                    }
+                }
+            }
+            self.counts.last_key_value().map_or(0, |(w, _)| *w)
+        }
+
+        fn set(&mut self, key: &str, w: u16) {
+            match self.each.get_mut(key) {
+                Some(was) if *was == w => return,
+                Some(was) => {
+                    let old = std::mem::replace(was, w);
+                    if let Some(n) = self.counts.get_mut(&old) {
+                        *n -= 1;
+                        if *n == 0 {
+                            self.counts.remove(&old);
+                        }
+                    }
+                }
+                None => {
+                    self.each.insert(key.to_owned(), w);
+                }
+            }
+            *self.counts.entry(w).or_insert(0) += 1;
+        }
     }
 
     /// The rows in the order shown: all of them, or a search's matches.
@@ -654,6 +754,9 @@ mod imp {
         query: String,
         typing: bool,
         found: Option<Found>,
+        /// Each row's fields as one text in lower case, by key, kept
+        /// while a search is on.
+        texts: Option<HashMap<String, String>>,
         checked: HashSet<String>,
         /// Rows flashing: which way their trend moved and when.
         flashes: HashMap<String, (bool, Duration)>,
@@ -674,10 +777,15 @@ mod imp {
         actions: Option<Actions>,
         /// The schema actions already counted as left out of a panel.
         told: HashSet<String>,
+        /// Schema actions left out for a key the List keeps, and why
+        /// the last one was.
+        clashes: (u64, Option<String>),
+        /// The cell and time of the press that opened the levels, so the
+        /// second press of a double click doesn't land on them.
+        pressed: Option<(u16, u16, Instant)>,
         selected_given: Option<usize>,
         writer: Option<Writer>,
-        /// The widest shown text, by the model's change count and field.
-        widest: (u64, String, u16),
+        widest: Widest,
         /// The field each row shows, as of the last frame.
         field: Option<String>,
         /// A row's hidden fields, open over the rows.
@@ -702,6 +810,7 @@ mod imp {
                 query: String::new(),
                 typing: false,
                 found: None,
+                texts: None,
                 checked: HashSet::new(),
                 flashes: HashMap::new(),
                 news: HashMap::new(),
@@ -713,10 +822,12 @@ mod imp {
                 filter: None,
                 actions: None,
                 told: HashSet::new(),
+                clashes: (0, None),
+                pressed: None,
                 // So the first frame goes to it.
                 selected_given: None,
                 writer: None,
-                widest: (u64::MAX, String::new(), 0),
+                widest: Widest::default(),
                 field: None,
                 levels: Levels::default(),
                 menu: None,
@@ -937,7 +1048,7 @@ mod imp {
         }
 
         /// Shows `actions`, counting the schema actions it left out once
-        /// each, as the feed counts lines it skips.
+        /// each. With none left to show it stays shut.
         fn show_actions(&self, actions: Option<Actions>) {
             let Some(mut actions) = actions else {
                 return;
@@ -945,12 +1056,13 @@ mod imp {
             let mut inner = self.inner.borrow_mut();
             for why in std::mem::take(&mut actions.skipped) {
                 if inner.told.insert(why.clone()) {
-                    let mut fed = self.fed.borrow_mut();
-                    fed.skipped.0 += 1;
-                    fed.skipped.1 = Some(why);
+                    inner.clashes.0 += 1;
+                    inner.clashes.1 = Some(why);
                 }
             }
-            inner.actions = Some(actions);
+            if !actions.is_empty() {
+                inner.actions = Some(actions);
+            }
             drop(inner);
             self.redraw();
         }
@@ -1419,6 +1531,11 @@ mod imp {
                     self.row_actions();
                 } else {
                     self.pick();
+                    let mut inner = self.inner.borrow_mut();
+                    inner.pressed = inner
+                        .levels
+                        .is_open()
+                        .then(|| (mouse.x, mouse.y, Instant::now()));
                 }
             }
             Handled::Yes
@@ -1445,6 +1562,14 @@ mod imp {
                 let past = !levels.is_open() || x < levels.base().unwrap_or(0);
                 (inner.placed.rows, past)
             };
+            // The second press of a double click on a row is for neither
+            // the levels the first one opened under it, nor the row again.
+            let pressed = self.inner.borrow_mut().pressed.take();
+            if pressed.is_some_and(|(px, py, at)| {
+                (px, py) == (mouse.x, mouse.y) && at.elapsed() <= DOUBLE_CLICK
+            }) {
+                return Handled::Yes;
+            }
             // Once they've closed, a level still sliding out takes none.
             if past {
                 let area = Rect::new(
@@ -1537,12 +1662,9 @@ mod imp {
                 .filter(|c| c.sign)
                 .find_map(|c| sign_tone(row.cells.get(&c.key)?))
         };
-        let toggle = toggle.map(|on| if on { Tone::Up } else { Tone::Down });
-        let ground = row.highlight.or(alert).or(toggle);
-        let text = ground
-            .or(trend.map(|up| if up { Tone::Up } else { Tone::Down }))
-            .or_else(sign)
-            .or_else(|| field.and_then(|f| model.column(f)?.tone));
+        let ground = row.highlight.or(alert).or(toggle.map(trend_tone));
+        let column = || field.and_then(|f| model.column(f)?.tone);
+        let text = ground.or_else(|| text_tone(trend, sign, column));
         Tones {
             ground,
             text,
@@ -1563,11 +1685,84 @@ mod imp {
         Some(toggle.state_of(row)? == "on")
     }
 
-    /// Whether any of `row`'s fields reads `query`, in lower case.
-    fn matches(row: &Row, query: &str) -> bool {
-        row.cells
-            .values()
-            .any(|v| shown(Some(v)).to_lowercase().contains(query))
+    /// Every field of `row` as one text in lower case, for a search.
+    /// Fields are kept apart, so a match can't span two.
+    fn row_text(row: &Row) -> String {
+        let mut text = String::new();
+        for value in row.cells.values() {
+            text.push_str(&shown(Some(value)).to_lowercase());
+            text.push('\n');
+        }
+        text
+    }
+
+    /// The search's matches and the rows the filter keeps, after
+    /// `touched` changed. A new query or filter tries every row, and a
+    /// change tries only the rows it touched. They're put in view order
+    /// again only when that changed.
+    fn find(model: &Model, st: &mut Inner, touched: &Touched) {
+        if st.query.is_empty() {
+            st.texts = None;
+        } else if let (Some(texts), Touched::Rows(keys)) = (&mut st.texts, touched) {
+            for key in keys {
+                if let Some(row) = model.get(key) {
+                    texts.insert(key.clone(), row_text(row));
+                }
+            }
+        } else {
+            let rows = (0..model.len()).filter_map(|n| model.sorted_row(n));
+            st.texts = Some(rows.map(|row| (row.key.clone(), row_text(row))).collect());
+        }
+        if st.query.is_empty() && st.filter.is_none() {
+            st.found = None;
+            return;
+        }
+        // By the filter's JSON, so two values that read alike (`1` and
+        // `"1"`) aren't taken for each other.
+        let filter = st
+            .filter
+            .as_ref()
+            .map(|f| json!([f.path, f.value]).to_string())
+            .unwrap_or_default();
+        let asked = format!("{}\u{0}{filter}", st.query);
+        let query = st.query.to_lowercase();
+        let (texts, kept) = (st.texts.as_ref(), st.filter.as_ref());
+        let hit = |row: &Row| {
+            let said = texts
+                .and_then(|t| t.get(&row.key))
+                .is_none_or(|text| text.contains(&query));
+            said && kept.is_none_or(|f| f.keeps(row))
+        };
+        let mut found = match st.found.take() {
+            Some(found) if found.asked == asked && *touched != Touched::All => found,
+            _ => {
+                let rows = (0..model.len()).filter_map(|n| model.sorted_row(n));
+                let mut found = Found {
+                    asked,
+                    hits: rows.filter(|r| hit(r)).map(|r| r.key.clone()).collect(),
+                    moves: 0,
+                    keys: Vec::new(),
+                    places: HashMap::new(),
+                };
+                found.order(model);
+                st.found = Some(found);
+                return;
+            }
+        };
+        let mut changed = false;
+        if let Touched::Rows(keys) = touched {
+            for key in keys {
+                changed |= if model.get(key).is_some_and(hit) {
+                    found.hits.insert(key.clone())
+                } else {
+                    found.hits.remove(key)
+                };
+            }
+        }
+        if changed || found.moves != model.moves() {
+            found.order(model);
+        }
+        st.found = Some(found);
     }
 
     pub(super) struct List;
@@ -1597,6 +1792,7 @@ mod imp {
             {
                 let mut sinks = sinks.borrow_mut();
                 sinks.on_pick.clone_from(&p.on_pick);
+                sinks.on_event.clone_from(&p.on_event);
                 let mut st = inner.borrow_mut();
                 if st.writer != p.events_to {
                     st.writer.clone_from(&p.events_to);
@@ -1655,40 +1851,10 @@ mod imp {
             st.news
                 .retain(|key, at| now.saturating_sub(*at) < new_for && model.has_row(key));
 
-            // The search's matches and the rows the filter keeps, found
-            // again only when rows, the query or the filter changed.
-            if st.query.is_empty() && st.filter.is_none() {
-                st.found = None;
-            } else {
-                // By the filter's JSON, so two values that read alike
-                // (`1` and `"1"`) aren't taken for each other.
-                let filter = st
-                    .filter
-                    .as_ref()
-                    .map(|f| json!([f.path, f.value]).to_string())
-                    .unwrap_or_default();
-                let asked = format!("{}\u{0}{filter}", st.query);
-                let stamp = (model.generation, model.moves(), asked);
-                if st.found.as_ref().map(|f| &f.stamp) != Some(&stamp) {
-                    let query = st.query.to_lowercase();
-                    let kept = |row: &Row| st.filter.as_ref().is_none_or(|f| f.keeps(row));
-                    let keys: Vec<String> = (0..model.len())
-                        .filter_map(|n| model.sorted_row(n))
-                        .filter(|row| matches(row, &query) && kept(row))
-                        .map(|row| row.key.clone())
-                        .collect();
-                    let places = keys
-                        .iter()
-                        .enumerate()
-                        .map(|(at, key)| (key.clone(), at))
-                        .collect();
-                    st.found = Some(Found {
-                        stamp,
-                        keys,
-                        places,
-                    });
-                }
-            }
+            // The rows that changed since the last frame, the only ones
+            // searched and measured again.
+            let touched = model.take_touched();
+            find(model, st, &touched);
 
             // The field shown: `d`'s, else the code's, else the schema's.
             if st.show_given != p.show {
@@ -1722,7 +1888,8 @@ mod imp {
             let header = focused && height >= 2;
 
             let order = shown_order(model, st.found.as_ref());
-            if st.selected_given != p.selected {
+            // Taken only once there are rows to put the cursor on.
+            if st.selected_given != p.selected && order.len() > 0 {
                 st.selected_given = p.selected;
                 if let Some(i) = p.selected {
                     st.win.go(&order, i);
@@ -1738,6 +1905,12 @@ mod imp {
                 .filter(|now| before.as_deref().is_some_and(|was| was != *now))
                 .map(ToOwned::to_owned);
             let scroll = u16::from(n > height && height > 0);
+            let inside = Rect::new(
+                area.x + edge,
+                area.y + edge,
+                area.width.saturating_sub(edge * 2),
+                area.height.saturating_sub(edge * 2),
+            );
             st.placed = Placed {
                 view,
                 rows: Rect::new(
@@ -1749,12 +1922,7 @@ mod imp {
                 header,
                 len: n,
                 screen: area,
-                inside: Rect::new(
-                    area.x + edge,
-                    area.y + edge,
-                    area.width.saturating_sub(edge * 2),
-                    area.height.saturating_sub(edge * 2),
-                ),
+                inside,
             };
 
             // The levels over the rows, read again. If the cursor went to
@@ -1769,12 +1937,6 @@ mod imp {
             if let Some(key) = other {
                 st.levels.follow(model, &key, field.as_deref());
             }
-            let inside = Rect::new(
-                area.x + edge,
-                area.y + edge,
-                area.width.saturating_sub(edge * 2),
-                area.height.saturating_sub(edge * 2),
-            );
             let stage = st.levels.stage(&skin, inside, model, numbers, red_up);
             let collapsed = st.levels.collapsed();
 
@@ -1887,7 +2049,7 @@ mod imp {
                     Some(v) => skin.variant(v),
                 };
                 let arrow = trend.map(|up| {
-                    let tone = if up { Tone::Up } else { Tone::Down };
+                    let tone = trend_tone(up);
                     let glyph = if up { "▲" } else { "▼" };
                     let (style, _) = skin.tone(tone, red_up);
                     (glyph, style)
@@ -1967,20 +2129,12 @@ mod imp {
                 format!(" {count} chosen")
             });
 
-            // As wide as its widest text, measured again only when rows change.
-            let field_key = path.join("\u{0}");
-            if st.widest.0 != model.generation || st.widest.1 != field_key {
-                let widest = (0..model.len())
-                    .filter_map(|i| model.sorted_row(i))
-                    .map(|row| width(&field_text(value_at(row, &path), "")))
-                    .max()
-                    .unwrap_or(0);
-                st.widest = (model.generation, field_key, widest);
-            }
+            // As wide as its widest text.
+            let widest = st.widest.of(model, &path, &touched);
             let chrome = 2 + edge * 2 + if digits > 0 { digits + 1 } else { 0 } + 8;
             let check = if p.multi { 4 } else { 0 };
             let size = Size {
-                width: st.widest.2.saturating_add(chrome + check),
+                width: widest.saturating_add(chrome + check),
                 height: u16::try_from(total)
                     .unwrap_or(u16::MAX)
                     .saturating_add(edge * 2 + band),
@@ -2009,6 +2163,7 @@ mod imp {
                     feed: &p.feed,
                     read,
                     skipped,
+                    clashes: &st.clashes,
                 })
             });
             let focusable = total > 0;

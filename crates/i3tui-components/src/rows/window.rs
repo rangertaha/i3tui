@@ -1,8 +1,6 @@
 //! The rows a List shows for its height, and its cursor, both held by
 //! key so rows coming, going and moving don't shift what you look at.
 
-use std::cmp::Ordering;
-
 /// Rows in the order shown, read by place and by key.
 pub(crate) trait Order {
     /// How many rows there are.
@@ -17,7 +15,7 @@ pub(crate) trait Order {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct View {
     /// The row on the first line. It's -1 when the view is at the very
-    /// top and a header covers the first line.
+    /// top under a header, which pushes the rows down a line.
     pub(crate) top: isize,
     /// The cursor's row.
     pub(crate) cursor: usize,
@@ -80,7 +78,8 @@ impl Window {
     }
 
     /// Places the cursor and the view in `lines` lines, the first
-    /// `cover` of them under a header.
+    /// `cover` of them under a header. At the very top the header pushes
+    /// the rows down, and anywhere else it covers the top row.
     ///
     /// The view keeps its first row by key, so rows arriving above it
     /// don't move what you see. At the top it stays at the top, so new
@@ -104,16 +103,17 @@ impl Window {
         let cover = if lines > cover { cover } else { 0 };
         let signed = |v: usize| isize::try_from(v).unwrap_or(isize::MAX);
         let (c, h, cv) = (signed(cursor), signed(lines.max(1)), signed(cover));
-        // At the very top, under a header too, the view stays there, so
-        // new rows sorted first come into view and not under the header.
-        let mut top = match self.top.cmp(&0) {
-            Ordering::Less => -cv,
-            Ordering::Equal => 0,
-            Ordering::Greater => self
-                .anchor
+        // At the very top the view stays there, so new rows sorted first
+        // come into view. A header there pushes the rows down a line, so
+        // it never hides the newest, even when it comes back with the
+        // focus.
+        let mut top = if self.top <= 0 {
+            -cv
+        } else {
+            self.anchor
                 .as_deref()
                 .and_then(|key| order.place(key))
-                .map_or(self.top, signed),
+                .map_or(self.top, signed)
         };
         // No room left empty past the last row, unless the cursor needs it.
         top = top.min((signed(n) - h).max(0));

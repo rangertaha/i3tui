@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use i3tui_components::{Feed, Layers, List};
+use i3tui_components::{Feed, Layers, List, ListEvent};
 use i3tui_kernel::{
     Children, Draw, DrawCx, Element, Event, Kernel, KeyCode, KeyEvent, Layout, Limits, Mods,
     MouseButton, MouseEvent, MouseKind, Size, Stack, Text, Viewport, leaf,
@@ -53,9 +53,11 @@ fn run() -> io::Result<()> {
     thread::spawn(move || write_news(writer));
     let said = Arc::new(Mutex::new(String::from("nothing yet")));
     let muted = Style::new().fg(Theme::default().colour(Role::Muted));
-    let list = List::feed(Feed::json_lines(reader)).events_to(Events {
-        said: Arc::clone(&said),
-        line: Vec::new(),
+    let shown = Arc::clone(&said);
+    let list = List::feed(Feed::json_lines(reader)).on_event(move |event| {
+        host(event);
+        let line = serde_json::to_string(event).unwrap_or_default();
+        *shown.lock().unwrap_or_else(PoisonError::into_inner) = line;
     });
     let page = Stack::new()
         .child(
@@ -257,45 +259,15 @@ impl Draw for Said {
     }
 }
 
-/// Where the List writes its events: each line is kept for [`Said`], and
-/// the two actions a host does are done here.
-struct Events {
-    said: Arc<Mutex<String>>,
-    line: Vec<u8>,
-}
-
-impl Write for Events {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        for &b in bytes {
-            if b != b'\n' {
-                self.line.push(b);
-                continue;
-            }
-            let line = String::from_utf8_lossy(&self.line).into_owned();
-            self.line.clear();
-            host(&line);
-            *self.said.lock().unwrap_or_else(PoisonError::into_inner) = line;
-        }
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 /// What the host does for an event: `b` on a url opens it, `y` copies.
 /// A component can reach neither the browser nor the clipboard.
-fn host(line: &str) {
-    let Ok(event) = serde_json::from_str::<Value>(line) else {
-        return;
-    };
-    if event["event"] != "field_action" {
+fn host(event: &ListEvent) {
+    if event.event != "field_action" {
         return;
     }
-    match event["action"].as_str() {
-        Some("b") if event["path"] == json!(["url"]) => {
-            if let Some(url) = event["value"].as_str()
+    match event.action.as_deref() {
+        Some("b") if event.path == ["url"] => {
+            if let Some(url) = event.value.as_ref().and_then(Value::as_str)
                 && i3tui_app::browsable(url).is_ok()
             {
                 let _ = open::that_detached(url);
@@ -303,7 +275,8 @@ fn host(line: &str) {
         }
         Some("y") => {
             let tmux = std::env::var_os("TMUX").is_some();
-            if let Some(text) = event["values"]["text"].as_str()
+            let text = event.values.as_ref().and_then(|v| v["text"].as_str());
+            if let Some(text) = text
                 && let Ok(sequence) = i3tui_app::clipboard_sequence(text, tmux)
             {
                 let mut out = io::stdout();

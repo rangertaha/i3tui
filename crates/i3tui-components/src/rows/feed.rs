@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_core::Stream;
 use i3tui_kernel::{Cx, Stream as Buffer, StreamSender};
-use i3tui_rows::Model;
+use i3tui_rows::{Model, key_of};
 use serde_json::{Map, Value, json};
 
 use super::out::{Changes, Outlets, snapshot};
@@ -57,8 +57,9 @@ impl<T> fmt::Debug for FeedSource<T> {
 /// Where a List's rows come from, in Table's change format.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Feed {
-    /// Rows from code, as a `{"rows": [...]}` snapshot.
-    Rows(Vec<Value>),
+    /// Rows from code, as a `{"rows": [...]}` snapshot. Shared, so a
+    /// clone and a compare with its clone cost nothing.
+    Rows(Arc<[Value]>),
     /// One change a line, from a process, a socket or a file.
     JsonLines(FeedSource<Box<dyn BufRead + Send>>),
     /// Changes from any stream.
@@ -66,7 +67,8 @@ pub enum Feed {
 }
 
 impl Feed {
-    /// Rows from code.
+    /// Rows from code. With no schema given, their fields are the
+    /// columns, in the order first seen.
     pub fn rows(rows: impl IntoIterator<Item = Value>) -> Self {
         Self::Rows(rows.into_iter().collect())
     }
@@ -110,7 +112,9 @@ pub(crate) struct Fed {
     /// Where applied changes go out.
     pub(crate) changes: Outlets,
     /// The rows from code last applied, so the same ones aren't again.
-    rows_from_code: Option<Vec<Value>>,
+    rows_from_code: Option<Arc<[Value]>>,
+    /// Whether the schema was read from the rows from code, none given.
+    inferred: bool,
     /// Counts the reads started. Only the newest one's items are taken,
     /// and an older read stops at its next item.
     reads: Arc<AtomicU64>,
@@ -218,12 +222,22 @@ pub(crate) fn use_feed(
     {
         let now = chrono::Local::now().format("%H:%M:%S").to_string();
         state.apply(&json!({ "schema": schema }), &now);
+        state.inferred = false;
     }
     match feed {
         Feed::Rows(rows) if state.rows_from_code.as_ref() != Some(rows) => {
             let now = chrono::Local::now().format("%H:%M:%S").to_string();
-            state.apply(&json!({ "rows": rows }), &now);
-            state.rows_from_code = Some(rows.clone());
+            // The model takes no row before a schema, so rows from code
+            // without one bring their own.
+            if schema.is_none() && (state.inferred || !state.model.has_schema()) {
+                let inferred = infer_schema(rows);
+                if state.model.schema_value() != Some(&inferred) {
+                    state.apply(&json!({ "schema": inferred }), &now);
+                }
+                state.inferred = true;
+            }
+            state.apply(&json!({ "rows": rows.to_vec() }), &now);
+            state.rows_from_code = Some(Arc::clone(rows));
         }
         Feed::Rows(_) => {}
         // So the same rows given again later are applied again.
@@ -386,7 +400,7 @@ struct Run {
 
 impl Run {
     fn add(&mut self, row: Map<String, Value>) {
-        let Some(key) = row.get("key").and_then(key_text) else {
+        let Some(key) = row.get("key").and_then(key_of) else {
             // A row with no key is a new row each time.
             self.rows.push(row);
             return;
@@ -415,13 +429,27 @@ impl Run {
     }
 }
 
-/// A row's key as text, the way the model reads keys.
-fn key_text(key: &Value) -> Option<String> {
-    match key {
-        Value::String(key) => Some(key.clone()),
-        Value::Number(number) => Some(number.to_string()),
-        _ => None,
+/// A schema for rows that came without one: each field a column of
+/// text, in the order first seen. A row's key, context and highlight
+/// aren't fields.
+fn infer_schema(rows: &[Value]) -> Value {
+    let mut columns: Vec<&str> = Vec::new();
+    for row in rows {
+        let Some(object) = row.as_object() else {
+            continue;
+        };
+        let fields = match object.get("cells") {
+            Some(Value::Object(cells)) => cells.keys(),
+            _ => object.keys(),
+        };
+        for name in fields {
+            let own = matches!(name.as_str(), "key" | "context" | "highlight" | "cells");
+            if !own && !columns.contains(&name.as_str()) {
+                columns.push(name);
+            }
+        }
     }
+    json!({ "columns": columns })
 }
 
 /// `later`'s fields put over `row`'s. Only when both send their fields

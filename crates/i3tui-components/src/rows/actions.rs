@@ -69,8 +69,22 @@ pub(crate) struct Entry {
     state: Option<String>,
 }
 
+/// The keys the panel moves with, which no action takes.
+const MOVES: [char; 2] = ['j', 'k'];
+
 /// The keys the built in field actions take, and the panel's own moves.
 const TAKEN: [char; 8] = ['y', 'f', 's', 'd', 'e', 'o', 'j', 'k'];
+
+/// Why `action` is left out of a panel, if its key is one of `taken`.
+/// `on` names what it's on, a row or a field's path.
+fn clash(action: &Action, taken: &[char], on: &str) -> Option<String> {
+    taken.contains(&action.key).then(|| {
+        format!(
+            "action {} on {on} has key {}, which the List keeps for itself",
+            action.name, action.key
+        )
+    })
+}
 
 /// An action whose form is open.
 #[derive(Clone, Debug, PartialEq)]
@@ -112,28 +126,27 @@ pub(crate) struct Actions {
 }
 
 impl Actions {
-    /// Row `key`'s actions, from the schema. None when it has none.
+    /// Row `key`'s actions, from the schema. None when it has none. It
+    /// can be empty, when none is offered on the row or every one was
+    /// left out.
     pub(crate) fn row(model: &Model, key: &str, title: String, at: Rect) -> Option<Self> {
         if model.left_out.actions || model.actions.is_empty() {
             return None;
         }
         let row = model.get(key)?;
-        let entries: Vec<Entry> = model
-            .actions
-            .iter()
-            .filter(|a| a.offered(row))
-            .map(|a| schema_entry(a, row))
-            .collect();
-        if entries.is_empty() {
-            return None;
+        let mut entries = Vec::new();
+        let mut skipped = Vec::new();
+        for action in &model.actions {
+            if let Some(why) = clash(action, &MOVES, "the rows") {
+                skipped.push(why);
+            } else if action.offered(row) {
+                entries.push(schema_entry(action, row));
+            }
         }
-        Some(Self::new(
-            Target::Row(key.to_owned()),
-            title,
-            entries,
-            at,
-            row.cells.clone(),
-        ))
+        let target = Target::Row(key.to_owned());
+        let mut actions = Self::new(target, title, entries, at, row.cells.clone());
+        actions.skipped = skipped;
+        Some(actions)
     }
 
     /// The actions on field `path` of row `row`: the built in ones, then
@@ -179,14 +192,10 @@ impl Actions {
             entries.push(built('o', "Open", Does::Open));
         }
         let mut skipped = Vec::new();
+        let on = path.join(".");
         for action in column.map(|c| c.actions.as_slice()).unwrap_or_default() {
-            if TAKEN.contains(&action.key) {
-                skipped.push(format!(
-                    "action {} on {} has key {}, which the List keeps for itself",
-                    action.name,
-                    path.join("."),
-                    action.key
-                ));
+            if let Some(why) = clash(action, &TAKEN, &on) {
+                skipped.push(why);
             } else if action.offered(found) {
                 entries.push(schema_entry(action, found));
             }
@@ -219,6 +228,11 @@ impl Actions {
             forms: 0,
             skipped: Vec::new(),
         }
+    }
+
+    /// Whether it has no action to show.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 
     /// Whether a form is open, taking the keys.

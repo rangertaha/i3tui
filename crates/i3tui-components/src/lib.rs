@@ -73,7 +73,7 @@ pub use pagination::Pagination;
 pub use placeholder::Placeholder;
 pub use progress::Progress;
 pub use range::Range;
-pub use rows::{Changes, Feed, FeedSource, Format, ListEvent, export};
+pub use rows::{Feed, FeedSource, Format, ListEvent, export};
 pub use select::{Matcher, Select, SelectValue};
 pub use spinner::{Spinner, SpinnerStyle};
 pub use stepper::{Step, StepBlocked, StepChanged, Stepper, StepperCancelled, StepperDone};

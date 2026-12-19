@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i3tui_kernel::{
-    Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, Text, element, leaf,
+    Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, Text, element, leaf,
 };
 use i3tui_rows::Model;
 use i3tui_theme::Role;
@@ -16,6 +16,7 @@ use ratatui_core::layout::Rect;
 
 use super::actions::Lines;
 use super::feed::Feed;
+use super::marks::styling;
 use super::out::{Format, export};
 use crate::base::{Column, Skin, cut, width};
 use crate::input::Input;
@@ -51,7 +52,7 @@ impl Tab {
 const NEW_FOR: [u64; 4] = [2, 4, 10, 30];
 
 /// The rows of the Sources tab before its exports.
-const INFO: usize = 4;
+const INFO: usize = 6;
 
 /// The formats the Sources tab exports, in its order.
 const FORMATS: [(Format, &str); 3] = [
@@ -98,11 +99,12 @@ pub(crate) struct Menu {
 }
 
 /// The fields a List can sort and show by: each column's key and name.
+/// A row's styling isn't one.
 pub(crate) fn fields(model: &Model) -> Vec<(String, String)> {
     model
         .columns()
         .iter()
-        .filter(|c| c.key != "key")
+        .filter(|c| c.key != "key" && !styling(&c.key))
         .map(|c| (c.key.clone(), c.name.clone()))
         .collect()
 }
@@ -179,11 +181,11 @@ impl Menu {
                 self.step(true);
                 Act::Held
             }
-            KeyCode::BackTab | KeyCode::Left | KeyCode::Char('h') => {
+            KeyCode::BackTab => {
                 self.step(false);
                 Act::Held
             }
-            KeyCode::Tab if key.mods == Mods::SHIFT => {
+            KeyCode::Left | KeyCode::Char('h') if none => {
                 self.step(false);
                 Act::Held
             }
@@ -297,17 +299,19 @@ impl Menu {
             ("New tag for".to_owned(), new_for),
         ];
 
-        let (count, why) = facts.skipped;
-        let reason = match why {
+        let reason = |why: &Option<String>| match why {
             Some(why) if width(why) > 28 => format!("{}…", cut(why, 27)),
             Some(why) => why.clone(),
             None => "none".to_owned(),
         };
+        let (skipped, clashes) = (facts.skipped, facts.clashes);
         let mut sources = vec![
             ("Status".to_owned(), status(facts.feed).to_owned()),
             ("Lines read".to_owned(), facts.read.to_string()),
-            ("Lines skipped".to_owned(), count.to_string()),
-            ("Last skipped".to_owned(), reason),
+            ("Lines skipped".to_owned(), skipped.0.to_string()),
+            ("Last skipped".to_owned(), reason(&skipped.1)),
+            ("Actions left out".to_owned(), clashes.0.to_string()),
+            ("Last left out".to_owned(), reason(&clashes.1)),
         ];
         sources.extend(
             FORMATS
@@ -346,6 +350,9 @@ pub(crate) struct Facts<'a> {
     pub(crate) feed: &'a Feed,
     pub(crate) read: u64,
     pub(crate) skipped: &'a (u64, Option<String>),
+    /// Schema actions left out for a key the List keeps, and the last
+    /// one's reason.
+    pub(crate) clashes: &'a (u64, Option<String>),
 }
 
 /// The word for a sort's way.

@@ -20,7 +20,8 @@ use crate::base::{Shrink, Skin, bold, put, put_fit, use_frame, width};
 use crate::layer::{Anchor, Floating, INSET, Panel, Place, Want, Z, use_layer};
 use crate::list::Numbers;
 use crate::rows::marks::{
-    FLASH, SLIDE, alert_tone, field_text, flash, opens, sign_tone, slide_in, slide_out,
+    FLASH, SLIDE, alert_tone, field_text, flash, opens, sign_tone, slide_in, slide_out, styling,
+    text_tone, trend_tone,
 };
 
 /// Narrower than this (`Sm`), the open level covers all but the strips.
@@ -734,7 +735,7 @@ impl Levels {
                 Numbers::Relative => i.abs_diff(lvl.cursor).to_string(),
             };
             let arrow = trend.filter(|_| open).map(|up| {
-                let (style, _) = look.skin_tone(if up { Tone::Up } else { Tone::Down });
+                let (style, _) = look.skin_tone(trend_tone(up));
                 (if up { "▲" } else { "▼" }, style)
             });
             rows.push(PaneRow {
@@ -785,8 +786,7 @@ fn hidden(
     row: &Row,
     field: Option<&str>,
 ) -> (Map<String, Value>, HashMap<String, String>) {
-    // A static item's `variant` is its styling, not a field to show.
-    let skip = |key: &str| key == "key" || key == "variant" || Some(key) == field;
+    let skip = |key: &str| styling(key) || key == "key" || Some(key) == field;
     let mut map = Map::new();
     let mut labels = HashMap::new();
     for column in model.columns() {
@@ -861,12 +861,8 @@ fn field_tone(model: &Model, row: &str, key: &str, value: &Value) -> (Option<Ton
         return (None, None);
     };
     let trend = column.trend.then(|| model.tick_of(row, key)).flatten();
-    let sign = column.sign.then(|| sign_tone(value)).flatten();
-    let tone = trend
-        .map(|up| if up { Tone::Up } else { Tone::Down })
-        .or(sign)
-        .or(column.tone);
-    (tone, trend)
+    let sign = || column.sign.then(|| sign_tone(value)).flatten();
+    (text_tone(trend, sign, || column.tone), trend)
 }
 
 /// The styles a frame's levels share.

@@ -87,7 +87,7 @@ pub enum Format {
     JsonLines,
 }
 
-/// Writes `model`'s rows to `w` in view order, with every field.
+/// Writes every row of `model` to `w`, in sort order, with every field.
 pub fn export(model: &mut Model, format: Format, w: &mut dyn Write) -> io::Result<()> {
     let names = fields(model);
     let rows = model.rows(0, model.len());
@@ -159,11 +159,7 @@ fn snapshot_rows(model: &mut Model) -> Vec<Value> {
                 object.insert("context".to_owned(), context.clone());
             }
             if let (Value::Object(object), Some(tone)) = (&mut value, row.highlight) {
-                // A tone's variant name is a name `Tone::named` reads back.
-                object.insert(
-                    "highlight".to_owned(),
-                    json!(format!("{tone:?}").to_ascii_lowercase()),
-                );
+                object.insert("highlight".to_owned(), json!(tone.name()));
             }
             value
         })
@@ -249,8 +245,9 @@ fn lock(pipe: &Mutex<Pipe>) -> MutexGuard<'_, Pipe> {
 }
 
 /// A List's changes as they're applied, the same changes it was fed,
-/// after a snapshot of its rows. It ends when the List goes.
-pub struct Changes(Arc<Mutex<Pipe>>);
+/// after a snapshot of its rows. It ends when the List goes. Kept in
+/// the crate until a List hands it out.
+pub(crate) struct Changes(Arc<Mutex<Pipe>>);
 
 impl Stream for Changes {
     type Item = Value;

@@ -11,9 +11,7 @@ use serde_json::Value;
 
 use crate::base::Skin;
 
-/// How long a row or a value flashes when it changes, or a row when it's
-/// new.
-pub(crate) const FLASH: Duration = Duration::from_millis(800);
+pub(crate) use i3tui_theme::FLASH;
 
 /// How long a new row or a level takes to slide in.
 pub(crate) const SLIDE: Duration = Duration::from_millis(150);
@@ -79,6 +77,27 @@ pub(crate) fn alert_tone(level: &str) -> Tone {
         "warn" => Tone::Warn,
         _ => Tone::Info,
     }
+}
+
+/// Whether field `key` styles a row, a `ListItem`'s badge and variant,
+/// so it isn't a field to open, sort by or show.
+pub(crate) fn styling(key: &str) -> bool {
+    matches!(key, "badge" | "variant")
+}
+
+/// The tone a rise (`up`) or a fall gives.
+pub(crate) fn trend_tone(up: bool) -> Tone {
+    if up { Tone::Up } else { Tone::Down }
+}
+
+/// The tone a value's text takes, in the colour code's one order: its
+/// trend's last move, then its sign, then its column's own tone.
+pub(crate) fn text_tone(
+    trend: Option<bool>,
+    sign: impl FnOnce() -> Option<Tone>,
+    column: impl FnOnce() -> Option<Tone>,
+) -> Option<Tone> {
+    trend.map(trend_tone).or_else(sign).or_else(column)
 }
 
 /// The tone a `sign` field's value gives: up above nought, down below.
