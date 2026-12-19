@@ -329,6 +329,27 @@ impl Market {
         self.started + TimeDelta::milliseconds(millis)
     }
 
+    /// Every stock's candles as rows, as `Candles::feed` reads them.
+    pub(crate) fn candle_rows(&self) -> Vec<Value> {
+        let mut rows = Vec::new();
+        for s in &self.stocks {
+            for c in &s.candles {
+                let at = c.time.format("%Y-%m-%dT%H:%M:%S").to_string();
+                rows.push(json!({
+                    "key": format!("{} {at}", s.symbol),
+                    "symbol": s.symbol,
+                    "time": at,
+                    "open": c.open,
+                    "high": c.high,
+                    "low": c.low,
+                    "close": c.close,
+                    "volume": c.volume,
+                }));
+            }
+        }
+        rows
+    }
+
     /// The stock with `symbol`.
     pub(crate) fn stock(&self, symbol: &str) -> Option<&Stock> {
         self.stocks.iter().find(|s| s.symbol == symbol)
@@ -647,11 +668,10 @@ fn history(
     }
 }
 
-/// What the screen reads beside the feeds: each stock's candles and
-/// quote, and the session's clock. The market's thread keeps it up.
+/// What the bar reads beside the feeds: each stock's quote, and the
+/// session's clock.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Board {
-    pub(crate) candles: HashMap<String, Vec<Ohlc>>,
     /// Name, last and change, by symbol.
     pub(crate) quotes: HashMap<String, (String, f64, f64)>,
     pub(crate) clock: String,
@@ -670,7 +690,6 @@ impl Board {
     /// Takes in what `market` has now.
     pub(crate) fn update(&mut self, market: &Market) {
         for s in &market.stocks {
-            self.candles.insert(s.symbol.to_owned(), s.candles.clone());
             self.quotes
                 .insert(s.symbol.to_owned(), (s.name.to_owned(), s.last, s.change()));
         }

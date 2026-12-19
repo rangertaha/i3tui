@@ -207,7 +207,7 @@ fn fed_candles(cx: &mut Cx, (props, from): &(Props, Fed)) -> Element {
     });
     let mut props = props.clone();
     props.bars = bars[bars.len().saturating_sub(MOST)..].into();
-    with_badge(element(imp::Candles, props), &feed)
+    with_badge(cx, element(imp::Candles, props), &feed)
 }
 
 /// How the person is looking at it: the cursor's candle by its time,

@@ -30,7 +30,8 @@ pub trait UseRuntime {
     /// read as JSON, oldest first. `name` is a unit's, with `/topic`
     /// after it if you like. The lines are read on a thread of their own,
     /// and arriving renders this container once a frame. It's registered
-    /// as a user of the unit while it's mounted.
+    /// as a user of the unit while it's mounted. An empty name reads
+    /// nothing.
     fn use_lines(&mut self, name: &str) -> Vec<Value>;
 }
 
@@ -76,13 +77,18 @@ impl UseRuntime for Cx {
         let deps = (runtime, name.to_owned());
         self.use_effect(deps.clone(), move |(runtime, name)| {
             let unit = unit_of(name).to_owned();
-            runtime.register_user(&unit, &user);
+            if !unit.is_empty() {
+                runtime.register_user(&unit, &user);
+            }
             let runtime = runtime.clone();
             move || runtime.unregister_user(&unit, &user)
         });
         let _ = self.use_task(deps, move |(runtime, name)| {
-            let mut lines = runtime.source(name).subscribe();
+            let lines = (!name.is_empty()).then(|| runtime.source(name).subscribe());
             async move {
+                let Some(mut lines) = lines else {
+                    return;
+                };
                 while let Some(item) = poll_fn(|cx| Pin::new(&mut lines).poll_next(cx)).await {
                     if let Some(Ok(line)) = lines.read(item)
                         && tx.send(line).is_err()

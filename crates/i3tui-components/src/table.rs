@@ -2051,7 +2051,7 @@ mod imp {
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
                 .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));
             let stack = Element::from(Stack::new().child(rows).child(panel).child(menu));
-            let stack = with_badge(stack, &fed_by);
+            let stack = with_badge(cx, stack, &fed_by);
             if p.colours == Colours::BlueOrange {
                 // The panels draw with the same colours.
                 Provider::new(skin.theme().clone()).child(stack).into()

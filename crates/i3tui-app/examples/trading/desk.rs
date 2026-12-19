@@ -5,6 +5,10 @@
 //!
 //! The tree is the same at every width. A column that's off is hidden,
 //! not dropped, so every pane keeps its feed and its cursor.
+//!
+//! Each pane has an id, so a feed left empty here is fed by the source
+//! its section in `trading.toml` names. The docs' picture gives every
+//! feed in code instead, and code wins.
 
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -22,6 +26,7 @@ use i3tui_kernel::{
     component,
 };
 use i3tui_layout::{Breakpoint, Col, Row, use_breakpoint};
+use i3tui_runtime::UseRuntime;
 use i3tui_theme::{Role, Theme, Tone, Variant};
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -36,7 +41,8 @@ pub(crate) type Shared = Arc<Mutex<Board>>;
 pub(crate) type Alerts = Arc<Mutex<Vec<Alert>>>;
 
 /// Everything the desk is fed. Each component reads a feed of its own,
-/// since a feed's lines are read once.
+/// since a reader's lines are read once. A feed left as no rows is fed by
+/// the source the pane's config section names.
 #[derive(Clone)]
 pub(crate) struct Sources {
     pub(crate) watch: Feed,
@@ -44,7 +50,10 @@ pub(crate) struct Sources {
     pub(crate) tape: Feed,
     pub(crate) ticket: Feed,
     pub(crate) depth: Feed,
+    pub(crate) candles: Feed,
     pub(crate) news: Feed,
+    /// The source orders go down to, `None` to only say what would go.
+    pub(crate) orders: Option<String>,
     pub(crate) board: Shared,
     pub(crate) alerts: Alerts,
     /// The symbol every pane starts on.
@@ -58,7 +67,9 @@ impl PartialEq for Sources {
             && self.tape == other.tape
             && self.ticket == other.ticket
             && self.depth == other.depth
+            && self.candles == other.candles
             && self.news == other.news
+            && self.orders == other.orders
             && Arc::ptr_eq(&self.board, &other.board)
             && Arc::ptr_eq(&self.alerts, &other.alerts)
             && self.symbol == other.symbol
@@ -165,16 +176,18 @@ fn desk_view(cx: &mut Cx, s: &Sources) -> Element {
     };
 
     let watch = List::feed(s.watch.clone())
+        .id("watchlist")
         .show("symbol")
         .title("Watchlist");
     let news = List::feed(s.news.clone()).show("headline").title("News");
     let quotes = Table::new(quote_columns())
         .with_feed(s.quotes.clone())
+        .id("quotes")
         .title("Quotes");
     let chart = component(
         chart_view,
         ChartProps {
-            board: Arc::clone(&s.board),
+            candles: s.candles.clone(),
             symbol: s.symbol.clone(),
         },
     );
@@ -210,7 +223,8 @@ fn desk_view(cx: &mut Cx, s: &Sources) -> Element {
         .child(TickerTape::quotes(s.tape.clone()))
         .child(Element::from(nav).hidden(room == Room::Wide))
         .child(body)
-        .child(component(alerts_view, AlertsProps(Arc::clone(&s.alerts))));
+        .child(component(alerts_view, AlertsProps(Arc::clone(&s.alerts))))
+        .child(component(fills_view, s.orders.clone()));
     Element::from(page)
         .layout(Page)
         .on_key(move |key: &KeyEvent| {
@@ -229,28 +243,42 @@ fn desk_view(cx: &mut Cx, s: &Sources) -> Element {
         })
 }
 
-/// The ladder, its clicks and keys said as toasts.
+/// The ladder, its orders sent to the broker, or said as dry runs with
+/// none.
 fn ladder(s: &Sources, toasts: &ToastQueue) -> Element {
     let (said, cancelled) = (toasts.clone(), toasts.clone());
-    Element::from(Ladder::new(&s.symbol).feed(s.depth.clone()))
+    let (live, live_too) = (s.orders.is_some(), s.orders.is_some());
+    let mut ladder = Ladder::new(&s.symbol).feed(s.depth.clone()).id("ladder");
+    if let Some(to) = &s.orders {
+        ladder = ladder.orders(to);
+    }
+    Element::from(ladder)
         .on::<OrderRequested>(move |o| {
             let what = format!("{} {} {} @ {:.2}", o.side.name(), o.qty, o.symbol, o.price);
-            said.push(not_sent(&what));
+            said.push(order_toast(live, &what));
             Handled::Yes
         })
         .on::<OrderCancelRequested>(move |o| {
-            cancelled.push(not_sent(&format!("cancel @ {:.2}", o.price)));
+            cancelled.push(order_toast(live_too, &format!("cancel @ {:.2}", o.price)));
             Handled::Yes
         })
 }
 
-/// The order ticket, what it submits said as a toast.
+/// The order ticket, its orders sent to the broker, or said as dry runs
+/// with none.
 fn ticket(s: &Sources, toasts: &ToastQueue) -> Element {
     let (sent, denied) = (toasts.clone(), toasts.clone());
-    let ticket = OrderTicket::new(&s.symbol).quote(s.ticket.clone()).lot(100);
+    let live = s.orders.is_some();
+    let mut ticket = OrderTicket::new(&s.symbol)
+        .quote(s.ticket.clone())
+        .id("ticket")
+        .lot(100);
+    if let Some(to) = &s.orders {
+        ticket = ticket.orders(to);
+    }
     Element::from(ticket)
         .on::<OrderSubmitted>(move |o| {
-            sent.push(not_sent(&order_words(&o.context)));
+            sent.push(order_toast(live, &order_words(&o.context)));
             Handled::Yes
         })
         .on::<OrderDenied>(move |o| {
@@ -271,12 +299,41 @@ fn start_context(board: &Shared, symbol: &str) -> Context {
     Context::instrument().ticker(symbol).name(name).into()
 }
 
-/// A toast saying what would have gone out. Nothing goes anywhere. A
-/// toast is 40 cells at most, so it's said short.
-fn not_sent(what: &str) -> Toast {
-    Toast::new(format!("Dry run: {what}"))
+/// A toast saying what went to the broker, or what would have with none.
+/// A toast is 40 cells at most, so it's said short.
+fn order_toast(sent: bool, what: &str) -> Toast {
+    let said = if sent { "Sent" } else { "Dry run" };
+    Toast::new(format!("{said}: {what}"))
         .variant(Variant::Info)
         .source("orders")
+}
+
+/// Puts what the broker answers up as toasts: each order's row, filled
+/// or rejected. It draws nothing, and with no broker it reads nothing.
+// A component gets its props by reference whatever their size.
+#[allow(clippy::ref_option)]
+fn fills_view(cx: &mut Cx, orders: &Option<String>) -> Element {
+    let toasts = use_toasts(cx);
+    let lines = cx.use_lines(orders.as_deref().unwrap_or(""));
+    for line in lines {
+        let rows = line["upsert"].as_array().cloned().unwrap_or_default();
+        for row in rows {
+            let status = row["status"].as_str().unwrap_or("");
+            let variant = if status == "filled" {
+                Variant::Success
+            } else {
+                Variant::Warning
+            };
+            let what = format!(
+                "{status} {} {} {}",
+                row["side"].as_str().unwrap_or(""),
+                row["qty"],
+                row["symbol"].as_str().unwrap_or("")
+            );
+            toasts.push(Toast::new(what).variant(variant).source("broker"));
+        }
+    }
+    Stack::new().into()
 }
 
 /// An `fdc3.order` context in words: `buy 100 NVDA @ 120.63`, `stop`
@@ -352,36 +409,23 @@ fn pane_view(cx: &mut Cx, p: &PaneProps) -> Element {
         .into()
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct ChartProps {
-    board: Shared,
+    candles: Feed,
     symbol: String,
 }
 
-impl PartialEq for ChartProps {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.board, &other.board) && self.symbol == other.symbol
-    }
-}
-
-/// The candles of the symbol on the channel, drawn again every half
-/// second as the newest candle moves.
+/// The candles of the symbol on the channel, from rows of every symbol's
+/// candles.
 fn chart_view(cx: &mut Cx, p: &ChartProps) -> Element {
-    cx.use_tick(Duration::from_millis(500));
     let heard = cx.use_context_listener("fdc3.instrument");
     let symbol = heard
         .get()
         .and_then(|c| c.id("ticker"))
         .unwrap_or_else(|| p.symbol.clone());
-    let bars = p
-        .board
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .candles
-        .get(&symbol)
-        .cloned()
-        .unwrap_or_default();
-    Candles::new(bars)
+    Candles::feed(p.candles.clone())
+        .id("chart")
+        .symbol(&symbol)
         .volume(true)
         .title(format!("{symbol} {CANDLE}s"))
         .into()

@@ -97,7 +97,7 @@ fn fed_chart(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
     });
     let mut props = props.clone();
     props.series.extend(series);
-    with_badge(element(imp::Chart, props), &feed)
+    with_badge(cx, element(imp::Chart, props), &feed)
 }
 
 /// Series over time, as lines or bars, with a cursor.

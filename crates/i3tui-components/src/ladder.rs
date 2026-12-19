@@ -930,7 +930,7 @@ mod imp {
                 .focusable(true)
                 .on_key(on_key)
                 .on_mouse(on_mouse);
-            with_badge(ladder, &depth)
+            with_badge(cx, ladder, &depth)
         }
     }
 

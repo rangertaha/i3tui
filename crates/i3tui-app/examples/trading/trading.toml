@@ -29,14 +29,26 @@ theme = "tron"
 # Written once, other paths name it as ${data}, like "${data}/notes".
 data = "${XDG_DATA_HOME:-~/.local/share}/i3tui/${app}"
 
-# Where each feed comes from. `exec:` runs a program with no shell and
-# reads its JSON lines, `tcp://host:port` and `unix:/path` connect and
-# reconnect, `rust:name` is a plug-in built in.
+# Where each feed comes from. Each source is a unit in the units panel,
+# and a badge on every pane it feeds says live, restarting or
+# disconnected.
+#
+#   exec:path args     runs a program with no shell, from this folder. Its
+#                      output is the lines in, its input the events out.
+#   tcp://host:port    connects, and connects again with backoff
+#   unix:/path         the same, on a unix socket
+#   rust:name          a plug-in module built into the app
+#
+# A table form takes description, start, restart, log_lines, and cwd and
+# env for exec:. A pane names its source with `source = "…"` in its own
+# section below, and `market/quotes` is the market's lines on the quotes
+# topic.
+#
+# The market and the broker here are stand-ins until the real simulators
+# land.
 [sources]
-quotes = "exec:../sims/market.py --symbols NVDA,AAPL,MSFT --seed 7"
-depth = "exec:../sims/market.py --depth 10 --seed 7"
-news = "exec:../sims/market.py --news --seed 7"
-orders = "tcp://127.0.0.1:7002"
+market = "exec:python3 ../sims/standin.py --seed 7 --speed 5"
+broker = { address = "tcp://127.0.0.1:7002", description = "Orders go here, fills come back" }
 
 # Programs that run while the desk is open, started as a path and its
 # arguments with no shell, restarted with backoff when they fail, and
@@ -51,22 +63,13 @@ orders = "tcp://127.0.0.1:7002"
 #   idle_safe    false when quitting while it runs should ask first
 #   log_lines    how many lines of its output are kept
 #   description  a line about it for the units panel
-#
-# The market here is a stand-in until the real simulators land.
-[services.market]
+[services.exchange]
 run = "python3"
-args = ["../sims/standin.py", "--symbols", "NVDA,AAPL,MSFT", "--seed", "7"]
+args = ["../sims/standin.py", "--broker", "--port", "7002"]
 cwd = "."
 start = true
 restart = "on-failure"
-description = "A stand-in market: three prices, a quote a second"
-
-[services.broker]
-run = "python3"
-args = ["../sims/standin.py", "--symbols", "ORDERS", "--speed", "0.5"]
-cwd = "."
-start = false
-description = "A stand-in broker, started from the units panel"
+description = "A stand-in broker on port 7002, for the broker source"
 
 # Programs run to the end, from the units panel. A script shows its
 # progress when it prints {"progress": 0.4} lines.
@@ -90,27 +93,34 @@ symbol = "NVDA"
 
 [components.watchlist]
 title = "Watchlist"
+# The source of its rows.
+source = "market/quotes"
 # The field each row shows.
 show = "symbol"
 
 [components.quotes]
 title = "Quotes"
+source = "market/quotes"
 # Columns in order, by the field each shows.
 columns = ["symbol", "name", "last", "change", "volume"]
 
 [components.chart]
+source = "market/candles"
 # Seconds each candle stands for.
 candle = 5
 # Candles kept for each symbol.
 kept = 240
 
 [components.ladder]
+source = "market/depth"
 # Price levels on each side of the book.
 depth = 10
 # The price step between levels.
 tick = 0.01
 
 [components.ticket]
+# Its quote comes from here, and its orders go to the broker source.
+source = "market/quotes"
 # Shares in one lot.
 lot = 100
 

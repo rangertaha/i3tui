@@ -1114,7 +1114,7 @@ mod imp {
                 .focusable(true)
                 .on_key(on_key)
                 .on_mouse(on_mouse);
-            with_badge(ticket, &fed_by)
+            with_badge(cx, ticket, &fed_by)
         }
     }
 

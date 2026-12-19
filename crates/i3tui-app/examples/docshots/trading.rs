@@ -188,7 +188,10 @@ fn fed() -> Fed {
         tape: feed(&snapshot.quotes, &then.quotes),
         ticket: feed(&snapshot.quotes, &then.quotes),
         depth: feed(&snapshot.depth, &then.depth),
+        // Rows from code are there on the first frame.
+        candles: Feed::rows(market.candle_rows()),
         news: feed(&snapshot.news, &then.news),
+        orders: None,
         board: Arc::new(Mutex::new(board)),
         alerts: Arc::new(Mutex::new(vec![alert])),
         symbol: "NVDA".to_owned(),

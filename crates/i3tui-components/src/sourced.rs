@@ -11,6 +11,7 @@ use ratatui_core::layout::Rect;
 use serde_json::{Value, json};
 
 use crate::SourceBadge;
+use crate::card::Framed;
 use crate::rows::{Feed, Taps, use_feed};
 
 /// The feed a component reads: a source given in code wins, then
@@ -55,9 +56,13 @@ pub(crate) fn events_to(cx: &mut Cx, feed: &Feed, to: Option<&str>) -> Option<So
     Some(runtime.source(name))
 }
 
-/// `body` with a [`SourceBadge`] in its top right corner, on its border,
-/// when it's fed by a source. As it is when it isn't.
-pub(crate) fn with_badge(body: Element, feed: &Feed) -> Element {
+/// `body` with a [`SourceBadge`] when it's fed by a source, as it is
+/// when it isn't. The badge goes in the top right corner, on its own
+/// border. Inside a card, which draws the lines, it goes in the bottom
+/// right corner, where the bars keep their keys short. It's a hook, call
+/// it once each render.
+pub(crate) fn with_badge(cx: &mut Cx, body: Element, feed: &Feed) -> Element {
+    let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
     let Some(name) = feed.source_name() else {
         return body;
     };
@@ -66,7 +71,7 @@ pub(crate) fn with_badge(body: Element, feed: &Feed) -> Element {
             .child(body)
             .child(SourceBadge::new(unit_of(name))),
     )
-    .layout(Corner)
+    .layout(Corner { bottom: framed })
 }
 
 /// Where a chart's data comes from when it isn't given in code: a feed,
@@ -144,7 +149,10 @@ pub(crate) fn time(cell: Option<&Value>) -> Option<NaiveDateTime> {
 /// The body in the whole area, and the badge over its top line, a cell
 /// in from the right. On a body one line high the badge goes beside it,
 /// so it covers nothing.
-struct Corner;
+struct Corner {
+    /// In the bottom right corner, not the top.
+    bottom: bool,
+}
 
 impl Layout for Corner {
     fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
@@ -175,7 +183,12 @@ impl Layout for Corner {
         if area.height <= 1 {
             out[0].width = area.width.saturating_sub(w + 1);
         }
-        out.push(Rect::new(x, area.y, w, area.height.min(1)));
+        let y = if self.bottom {
+            area.bottom().saturating_sub(1)
+        } else {
+            area.y
+        };
+        out.push(Rect::new(x, y, w, area.height.min(1)));
         for _ in 2..children.len() {
             out.push(Rect::new(area.x, area.y, 0, 0));
         }
