@@ -50,7 +50,7 @@ The setter works on the kernel's thread. A `use_task` runs on a thread of its ow
 
 ### Writing one
 
-Write a provider as a component and a hook. The component puts the store in place, and the hook is the one way in, so callers never see the store's type:
+Write a provider as a component and a hook. The component puts the store in place, and the hook is the one way in, so callers change it only in the ways you give them:
 
 ```rust
 #[derive(Clone, Default, PartialEq)]
