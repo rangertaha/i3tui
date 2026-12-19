@@ -1,11 +1,11 @@
 //! Tutorial, step 8: the theme: panes drawn in its colours, and
 //! switched at once.
 //!
-//! On the global command line (`Space :`): `theme light`, `theme amber`,
+//! On the global command line (`$mod+o :`): `theme light`, `theme amber`,
 //! `theme mono`, `theme tron`. The bar, the borders and the panes change
-//! together. `Space :` then `q` quits; the session is kept as in step 7.
+//! together. `$mod+o s q` quits; the session is kept as in step 7.
 //!
-//! `docs/ui-tutorial.rst` walks through it, a step a file.
+//! `docs/getting-started/tutorial.rst` walks through it, a step a file.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -19,17 +19,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use i3tui_app::{Application, Flow};
+use i3tui_components::{Border, Column, Table};
 use i3tui_data::waker::Waker;
 use i3tui_tiles::Theme;
-use i3tui_tiles::widget::WidgetPane;
 use i3tui_tiles::{
-    Act, Bind, Component, Components, Config, Effect, Keymaps, Manager, ModeMap, Outcome, PaneCtx,
-    PaneView,
+    Act, Bind, Component, ComponentPane, Components, Config, Effect, Keymaps, Manager, ModeMap,
+    Outcome, PaneCtx, PaneView,
 };
-use i3tui_widgets::list::{List, ListModel};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
+use serde_json::json;
 
 // [tutorial:theme]
 /// The theme the panes draw in, shared by them and the application.
@@ -163,31 +163,22 @@ impl Component for Counter {
 }
 // [/tutorial:counter]
 
-// [tutorial:widget]
-/// A list of people: i3tui-widgets' `List` over a model of rows.
-/// A widget takes its theme as it is made: one made after a switch
-/// draws in the new palette.
-fn people(theme: Theme) -> WidgetPane<List> {
-    let headings = vec!["name".to_owned(), "born".to_owned()];
-    let mut model = ListModel::new(headings);
-    model.set_rows(vec![
-        (
-            "ada".to_owned(),
-            vec!["Ada Lovelace".to_owned(), "1815".to_owned()],
-        ),
-        (
-            "alan".to_owned(),
-            vec!["Alan Turing".to_owned(), "1912".to_owned()],
-        ),
-        (
-            "grace".to_owned(),
-            vec!["Grace Hopper".to_owned(), "1906".to_owned()],
-        ),
-    ]);
-    // A widget is drawn and keyed as a pane by `WidgetPane`.
-    WidgetPane::new("people", List::new(model, theme))
+// [tutorial:table]
+/// A table of people: a kernel `Table`, its rows by key.
+fn people() -> ComponentPane {
+    let table = Table::new([Column::new("Name"), Column::number("Born")])
+        .rows([
+            json!({"key": "ada", "name": "Ada Lovelace", "born": 1815}),
+            json!({"key": "alan", "name": "Alan Turing", "born": 1912}),
+            json!({"key": "grace", "name": "Grace Hopper", "born": 1906}),
+        ])
+        // The pane draws the frame.
+        .border(Border::None);
+    // `ComponentPane` hosts a tree of components in a pane: it hands
+    // the tree the pane's keys, mouse, focus, size and theme.
+    ComponentPane::new("people", table).focus_first()
 }
-// [/tutorial:widget]
+// [/tutorial:table]
 
 // [tutorial:data]
 /// Samples taken in the background: the last few, and how many so far.
@@ -329,7 +320,7 @@ impl Components for Parts {
                 return Some(Box::new(Counter { count, theme }));
             }
             // [/tutorial:restore]
-            "people" => return Some(Box::new(people(self.theme.get()))),
+            "people" => return Some(Box::new(people())),
             "live" => {
                 let samples = Arc::clone(&self.samples);
                 let theme = Rc::clone(&self.theme);

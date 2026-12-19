@@ -1,10 +1,10 @@
-//! Tutorial, step 4: a ready-made widget in a pane: i3tui-widgets' list.
+//! Tutorial, step 4: ready-made components in a pane: a table.
 //!
-//! In the list, `j` / `k` move along the rows, `h` / `l` the columns, `s`
-//! sorts by the column; the counter keeps `k` / `j` / `r`. `$mod+h j k l`
-//! moves the focus; `:q` quits.
+//! In the table, `j` / `k` move along the rows, `h` / `l` the columns,
+//! `s` sorts by the column; the counter keeps `k` / `j` / `r`. `$mod+h j k
+//! l` moves the focus; `$mod+o s q` quits.
 //!
-//! `docs/ui-tutorial.rst` walks through it, a step a file.
+//! `docs/getting-started/tutorial.rst` walks through it, a step a file.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -14,16 +14,15 @@ use std::borrow::Cow;
 use std::time::Instant;
 
 use i3tui_app::{Application, Flow};
-use i3tui_tiles::Theme;
-use i3tui_tiles::widget::WidgetPane;
+use i3tui_components::{Border, Column, Table};
 use i3tui_tiles::{
-    Act, Bind, Component, Components, Config, Effect, Keymaps, Manager, ModeMap, Outcome, PaneCtx,
-    PaneView,
+    Act, Bind, Component, ComponentPane, Components, Config, Effect, Keymaps, Manager, ModeMap,
+    Outcome, PaneCtx, PaneView,
 };
-use i3tui_widgets::list::{List, ListModel};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
+use serde_json::json;
 
 // [tutorial:component]
 /// What a pane shows: lines of text under a title.
@@ -104,29 +103,22 @@ impl Component for Counter {
 }
 // [/tutorial:counter]
 
-// [tutorial:widget]
-/// A list of people: i3tui-widgets' `List` over a model of rows.
-fn people() -> WidgetPane<List> {
-    let headings = vec!["name".to_owned(), "born".to_owned()];
-    let mut model = ListModel::new(headings);
-    model.set_rows(vec![
-        (
-            "ada".to_owned(),
-            vec!["Ada Lovelace".to_owned(), "1815".to_owned()],
-        ),
-        (
-            "alan".to_owned(),
-            vec!["Alan Turing".to_owned(), "1912".to_owned()],
-        ),
-        (
-            "grace".to_owned(),
-            vec!["Grace Hopper".to_owned(), "1906".to_owned()],
-        ),
-    ]);
-    // A widget is drawn and keyed as a pane by `WidgetPane`.
-    WidgetPane::new("people", List::new(model, Theme::default()))
+// [tutorial:table]
+/// A table of people: a kernel `Table`, its rows by key.
+fn people() -> ComponentPane {
+    let table = Table::new([Column::new("Name"), Column::number("Born")])
+        .rows([
+            json!({"key": "ada", "name": "Ada Lovelace", "born": 1815}),
+            json!({"key": "alan", "name": "Alan Turing", "born": 1912}),
+            json!({"key": "grace", "name": "Grace Hopper", "born": 1906}),
+        ])
+        // The pane draws the frame.
+        .border(Border::None);
+    // `ComponentPane` hosts a tree of components in a pane: it hands
+    // the tree the pane's keys, mouse, focus, size and theme.
+    ComponentPane::new("people", table).focus_first()
 }
-// [/tutorial:widget]
+// [/tutorial:table]
 
 // [tutorial:components]
 /// The components the application can open, by name.
@@ -227,7 +219,7 @@ fn main() {
         manager: Manager::new(Config::default(), Box::new(Parts)),
         exiting: false,
     };
-    // The list opens last, under the counter, so it has the focus.
+    // The table opens last, under the counter, so it has the focus.
     for command in ["open notes", "open counter", "split v", "open people"] {
         let _ = app.manager.command(command);
     }

@@ -3,15 +3,12 @@ Making a UI, step by step
 
 .. note::
 
-   This page builds a small application on the i3tui crates, a step at a
-   time. Each step is an example that builds and runs:
+   This page builds a small tiling application on the i3tui crates, a
+   step at a time. Each step is an example that builds and runs:
    ``make example NAME=tutorial-1`` to ``make example NAME=tutorial-8``.
    The code here is copied from those files, and a test
    (``crates/i3tui-app/tests/tutorial.rs``) fails when a block no longer
-   reads as its file, so the page cannot drift from the code. imux's
-   own pane kinds follow the same pattern: ``Terminal`` in
-   ``crates/imux/src/term.rs`` and ``ScriptPane`` in
-   ``crates/imux/src/script.rs``.
+   reads as its file, so the page can't drift from the code.
 
 What you build on
 -----------------
@@ -24,13 +21,14 @@ What you build on
      - What a UI takes from it
    * - ``i3tui-core``
      - The tree of panes, commands, keymaps, the config: no drawing.
-   * - ``i3tui``
+   * - ``i3tui-tiles``
      - The ``Manager`` an application holds, the ``Component`` trait a
        pane implements, the ``Components`` registry, the theme, and
        the chrome it draws (the bar, borders, help, command lines).
-   * - ``i3tui-widgets``
-     - Ready-made widgets (a list, a form, text, charts, a tree …) and
-       ``WidgetPane``, which makes any of them a pane.
+       ``ComponentPane`` hosts a tree of kernel components in a pane.
+   * - ``i3tui-components``
+     - Ready-made components (a table, a form, charts, a tree, a log
+       view …), built on the kernel.
    * - ``i3tui-data``
      - Live data: sources, feeds, and the ``Waker`` that wakes the loop.
    * - ``i3tui-app``
@@ -365,48 +363,45 @@ It is registered as step 2's parts are (``"counter"`` in ``names``,
 ``title`` and ``create``). In the counter ``k`` counts up, ``j`` down,
 ``5k`` five up, ``r`` resets.
 
-Step 4: a widget in a pane
---------------------------
+Step 4: components in a pane
+---------------------------
 
 .. image:: ../img/tutorial-4.svg
-   :alt: Step 4: a WidgetPane holding i3tui-widgets' List sits under the
-         counter; the keys j k h l s go to the list's own keymaps, and
-         its ListModel sorts.
+   :alt: Step 4: a ComponentPane holding i3tui-components' Table sits
+         under the counter; the keys j k h l s go to the table, and it
+         sorts its rows.
 
-i3tui-widgets has the parts a UI is usually made of: a list, a form, a
-text area, choices, date pickers, a tree, a log viewer, charts. A
-**widget** draws and takes keys as a component does; ``WidgetPane``
-makes it a pane, its keys and its help with it.
+i3tui-components has the parts a UI is usually made of: a table, a
+form, a text area, date pickers, a tree, a log view, charts. They're
+kernel **components**, the same ones an ``App::builder`` app is built
+from (:doc:`quick-start`). ``ComponentPane`` hosts a tree of them in a
+pane. It hands the tree the pane's keys, mouse, focus, size and theme,
+and keeps tiling's ``$mod`` keys for tiling.
 
-.. from: crates/i3tui-app/examples/tutorial-4.rs#widget
+.. from: crates/i3tui-app/examples/tutorial-4.rs#table
 
 .. code-block:: rust
 
-   /// A list of people: i3tui-widgets' `List` over a model of rows.
-   fn people() -> WidgetPane<List> {
-       let headings = vec!["name".to_owned(), "born".to_owned()];
-       let mut model = ListModel::new(headings);
-       model.set_rows(vec![
-           (
-               "ada".to_owned(),
-               vec!["Ada Lovelace".to_owned(), "1815".to_owned()],
-           ),
-           (
-               "alan".to_owned(),
-               vec!["Alan Turing".to_owned(), "1912".to_owned()],
-           ),
-           (
-               "grace".to_owned(),
-               vec!["Grace Hopper".to_owned(), "1906".to_owned()],
-           ),
-       ]);
-       // A widget is drawn and keyed as a pane by `WidgetPane`.
-       WidgetPane::new("people", List::new(model, Theme::default()))
+   /// A table of people: a kernel `Table`, its rows by key.
+   fn people() -> ComponentPane {
+       let table = Table::new([Column::new("Name"), Column::number("Born")])
+           .rows([
+               json!({"key": "ada", "name": "Ada Lovelace", "born": 1815}),
+               json!({"key": "alan", "name": "Alan Turing", "born": 1912}),
+               json!({"key": "grace", "name": "Grace Hopper", "born": 1906}),
+           ])
+           // The pane draws the frame.
+           .border(Border::None);
+       // `ComponentPane` hosts a tree of components in a pane: it hands
+       // the tree the pane's keys, mouse, focus, size and theme.
+       ComponentPane::new("people", table).focus_first()
    }
 
-``create`` returns ``Box::new(people())`` for ``"people"``. In the list
-``j`` / ``k`` move along the rows, ``h`` / ``l`` the columns, ``s``
-sorts by the column. ``make example NAME=gallery`` shows every widget.
+``create`` returns ``Box::new(people())`` for ``"people"``. In the
+table ``j`` / ``k`` move along the rows, ``h`` / ``l`` the columns,
+``s`` sorts by the column. A hosted pane takes every plain key, so
+``$mod+o s q`` quits from it. ``make example NAME=gallery`` shows more
+components, a tab each.
 
 Step 5: live data
 -----------------
@@ -550,7 +545,7 @@ only them and completes their arguments.
    }
 
 The **application's** commands are typed on the global command line,
-``Space :``, beside i3tui's own (``q``, ``split v``, ``open people``).
+``$mod+o :``, beside i3tui's own (``q``, ``split v``, ``open people``).
 The registry names them, and i3tui hands a line back as
 ``Effect::Host``:
 
@@ -738,5 +733,5 @@ shared one, for the panes, at the next frame.
        }
    }
 
-A widget takes its theme when it is made, so the list made after a
-switch draws in the new palette.
+The table needs nothing of its own: its ``ComponentPane`` is handed
+the theme tiling draws in, and the switch reaches it with the rest.

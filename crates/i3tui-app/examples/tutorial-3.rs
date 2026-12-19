@@ -3,7 +3,7 @@
 //! In the counter, `k` counts up, `j` down (`5k` five up), `r` resets;
 //! `?` lists the keys. `$mod+h j k l` moves the focus; `:q` quits.
 //!
-//! `docs/ui-tutorial.rst` walks through it, a step a file.
+//! `docs/getting-started/tutorial.rst` walks through it, a step a file.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"

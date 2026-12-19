@@ -9,4 +9,5 @@ introduction
 install
 quick-start
 how-it-fits
+tutorial
 ```

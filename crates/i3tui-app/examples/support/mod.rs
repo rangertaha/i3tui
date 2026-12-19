@@ -1,9 +1,9 @@
 //! What the examples share: [`Demo`], an application on i3tui-app's runner
 //! (a manager, a hint over the bar, `:q` to leave, `:borders focus|all`),
-//! [`Registry`], its components by name, and three components to show
-//! things with: [`Lines`] (text), [`Fields`] (name: value lines, each an
-//! item the scope's keys move and lock), [`Board`] (a small table, its
-//! columns items).
+//! [`Registry`], its components by name, [`pane`], a kernel component in
+//! a pane, and three components to show things with: [`Lines`] (text),
+//! [`Fields`] (name: value lines, each an item the scope's keys move and
+//! lock), [`Board`] (a small table, its columns items).
 
 #![allow(dead_code)]
 
@@ -12,13 +12,31 @@ use std::io::Write as _;
 use std::time::Instant;
 
 use i3tui_app::{Application, Flow};
+use i3tui_data::waker::Waker;
+use i3tui_kernel::Element;
 use i3tui_tiles::{
-    Act, Bind, Component, Components, Config, Direction, Effect, Keymaps, Manager, ModeMap,
-    Outcome, PaneCtx, PaneView,
+    Act, Bind, Component, ComponentPane, Components, Config, Direction, Effect, Keymaps, Manager,
+    ModeMap, Outcome, PaneCtx, PaneView,
 };
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
+
+thread_local! {
+    /// What a pane's feed, read on another thread, wakes the loop with.
+    static WAKER: Waker = Waker::default();
+}
+
+/// `root`, a tree of kernel components, in a pane titled `title`. It's
+/// focused inside once it first draws, and wakes the loop when a feed
+/// it reads lands.
+#[must_use]
+pub(crate) fn pane(title: &str, root: impl Into<Element>) -> ComponentPane {
+    let waker = WAKER.with(Waker::clone);
+    ComponentPane::new(title, root)
+        .with_waker(std::sync::Arc::new(move || waker.wake()))
+        .focus_first()
+}
 
 /// A component's maker: from what it saved, if anything.
 pub(crate) type Make = fn(Option<&serde_json::Value>) -> Box<dyn Component>;
@@ -202,6 +220,10 @@ impl Application for Demo {
 
     fn take_browse(&mut self) -> Option<String> {
         self.browse.take()
+    }
+
+    fn waker(&self) -> Option<Waker> {
+        Some(WAKER.with(Waker::clone))
     }
 
     fn save(&mut self) {

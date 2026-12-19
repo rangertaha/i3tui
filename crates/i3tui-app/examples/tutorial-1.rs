@@ -2,7 +2,7 @@
 //!
 //! `:q` quits.
 //!
-//! `docs/ui-tutorial.rst` walks through it, a step a file.
+//! `docs/getting-started/tutorial.rst` walks through it, a step a file.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"

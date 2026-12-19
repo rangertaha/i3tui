@@ -1,11 +1,11 @@
 //! Tutorial, step 7: workspaces, tabs, and a session kept between runs.
 //!
 //! Workspace 1 holds the panes so far; workspace 2 (`$mod+2`, back with
-//! `$mod+1`) two panes as tabs. Quit (`Space :` then `q`) and run it again:
+//! `$mod+1`) two panes as tabs. Quit (`$mod+o s q`) and run it again:
 //! the layout and the counter's count come back. `i3tui-tutorial.json` in
 //! the system's temporary folder holds them; remove it to start afresh.
 //!
-//! `docs/ui-tutorial.rst` walks through it, a step a file.
+//! `docs/getting-started/tutorial.rst` walks through it, a step a file.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -17,17 +17,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use i3tui_app::{Application, Flow};
+use i3tui_components::{Border, Column, Table};
 use i3tui_data::waker::Waker;
-use i3tui_tiles::Theme;
-use i3tui_tiles::widget::WidgetPane;
 use i3tui_tiles::{
-    Act, Bind, Component, Components, Config, Effect, Keymaps, Manager, ModeMap, Outcome, PaneCtx,
-    PaneView,
+    Act, Bind, Component, ComponentPane, Components, Config, Effect, Keymaps, Manager, ModeMap,
+    Outcome, PaneCtx, PaneView,
 };
-use i3tui_widgets::list::{List, ListModel};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
+use serde_json::json;
 
 // [tutorial:component]
 /// What a pane shows: lines of text under a title.
@@ -137,29 +136,22 @@ impl Component for Counter {
 }
 // [/tutorial:counter]
 
-// [tutorial:widget]
-/// A list of people: i3tui-widgets' `List` over a model of rows.
-fn people() -> WidgetPane<List> {
-    let headings = vec!["name".to_owned(), "born".to_owned()];
-    let mut model = ListModel::new(headings);
-    model.set_rows(vec![
-        (
-            "ada".to_owned(),
-            vec!["Ada Lovelace".to_owned(), "1815".to_owned()],
-        ),
-        (
-            "alan".to_owned(),
-            vec!["Alan Turing".to_owned(), "1912".to_owned()],
-        ),
-        (
-            "grace".to_owned(),
-            vec!["Grace Hopper".to_owned(), "1906".to_owned()],
-        ),
-    ]);
-    // A widget is drawn and keyed as a pane by `WidgetPane`.
-    WidgetPane::new("people", List::new(model, Theme::default()))
+// [tutorial:table]
+/// A table of people: a kernel `Table`, its rows by key.
+fn people() -> ComponentPane {
+    let table = Table::new([Column::new("Name"), Column::number("Born")])
+        .rows([
+            json!({"key": "ada", "name": "Ada Lovelace", "born": 1815}),
+            json!({"key": "alan", "name": "Alan Turing", "born": 1912}),
+            json!({"key": "grace", "name": "Grace Hopper", "born": 1906}),
+        ])
+        // The pane draws the frame.
+        .border(Border::None);
+    // `ComponentPane` hosts a tree of components in a pane: it hands
+    // the tree the pane's keys, mouse, focus, size and theme.
+    ComponentPane::new("people", table).focus_first()
 }
-// [/tutorial:widget]
+// [/tutorial:table]
 
 // [tutorial:data]
 /// Samples taken in the background: the last few, and how many so far.

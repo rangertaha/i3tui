@@ -1,5 +1,5 @@
 //! The tutorial's code is the examples' code: each code block in
-//! `docs/ui-tutorial.rst` follows a comment naming where it is from,
+//! `docs/getting-started/tutorial.rst` follows a comment naming where it is from,
 //!
 //! - `.. from: PATH#REGION`: the lines between `// [tutorial:REGION]` and
 //!   `// [/tutorial:REGION]` in PATH, exactly, or
@@ -107,7 +107,7 @@ fn excerpt(text: &str, block: &str) -> bool {
 #[test]
 fn every_code_block_reads_as_its_source() {
     // A packaged crate has no docs beside it: nothing to check there.
-    let Ok(page) = std::fs::read_to_string(root().join("docs/engine/tutorial.rst")) else {
+    let Ok(page) = std::fs::read_to_string(root().join("docs/getting-started/tutorial.rst")) else {
         return;
     };
     let blocks = blocks(&page);
