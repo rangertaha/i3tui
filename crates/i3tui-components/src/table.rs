@@ -1097,8 +1097,13 @@ mod imp {
         col: Option<String>,
         /// The cursor's on the headings.
         heads: bool,
-        /// The first column shown of those that scroll sideways.
+        /// The first column shown of those that scroll sideways, as kept,
+        /// and the cursor's column and the room when it was kept. A frame
+        /// at another width with the cursor where it was shows what fits
+        /// and keeps this, so a resize there and back shows the same
+        /// columns.
         scroll: usize,
+        scroll_for: Option<(Option<String>, u16)>,
         /// The columns left after the narrow ones went, in order.
         cols: Vec<String>,
         /// Each shown column's key, x and width, from the start of the
@@ -1125,13 +1130,21 @@ mod imp {
     }
 
     impl Own {
+        /// The cursor's column as shown: its own while it's shown, else
+        /// the first. Its own is kept while a narrow pane leaves it out.
+        fn col_shown(&self) -> Option<String> {
+            self.col
+                .clone()
+                .filter(|c| self.cols.contains(c))
+                .or_else(|| self.cols.first().cloned())
+        }
+
         /// Moves the column cursor one column on, or back, among those
         /// left after the narrow ones went.
         fn step_col(&mut self, forward: bool) {
             let at = self
-                .col
-                .as_ref()
-                .and_then(|c| self.cols.iter().position(|k| k == c))
+                .col_shown()
+                .and_then(|c| self.cols.iter().position(|k| *k == c))
                 .unwrap_or(0);
             let to = if forward {
                 (at + 1).min(self.cols.len().saturating_sub(1))
@@ -1284,7 +1297,7 @@ mod imp {
         fn sort_col(&self) {
             let next = {
                 let mut kept = self.kept.borrow_mut();
-                let Some(col) = kept.own.col.clone() else {
+                let Some(col) = kept.own.col_shown() else {
                     return;
                 };
                 let path = vec![col];
@@ -1602,9 +1615,19 @@ mod imp {
                 .col
                 .as_ref()
                 .and_then(|c| shown.iter().position(|s| s.0 == *c));
-            let (laid, kept_cols) = lay(&wants, room, p.pin, col_at.unwrap_or(0), &mut own.scroll);
+            let mut start = own.scroll;
+            let (laid, kept_cols) = lay(&wants, room, p.pin, col_at.unwrap_or(0), &mut start);
+            let kept_for = (own.col.clone(), room);
+            if own
+                .scroll_for
+                .as_ref()
+                .is_none_or(|(col, was)| *col != own.col || *was == room)
+            {
+                own.scroll = start;
+                own.scroll_for = Some(kept_for);
+            }
             own.cols = kept_cols.iter().map(|&i| shown[i].0.clone()).collect();
-            if own.col.as_ref().is_none_or(|c| !own.cols.contains(c)) {
+            if own.col.is_none() {
                 own.col = own.cols.first().cloned();
             }
             own.laid = laid
@@ -1617,7 +1640,7 @@ mod imp {
             own.heads_y = heads_y;
             // Kept while the headings are hidden, so a pane made too
             // small for them and big again is still on them.
-            let (heads_cursor, col) = (own.heads && heads_on, own.col.clone());
+            let (heads_cursor, col) = (own.heads && heads_on, own.col_shown());
             let rows_y = edge + u16::from(heads_on);
             st.placed = Placed {
                 view,

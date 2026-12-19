@@ -673,3 +673,49 @@ fn tab_reaches_the_menus_export_path() {
     assert!(focus.ends_with("Table/Stack/Body"), "{focus}");
     assert!(t.screen().contains("Save to"), "{}", t.screen());
 }
+
+/// A table too narrow for its columns scrolls them sideways. Back at the
+/// width it was after a wider one, it shows the columns it showed.
+#[test]
+fn a_table_shows_its_columns_again_after_a_resize() {
+    use i3tui_components::{Column, Table};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let rows = (0..3).map(|i| {
+        serde_json::json!({"key": format!("r{i}"), "aaaa": "one", "bbbb": "two", "cccc": "three", "dddd": "four", "eeee": "five"})
+    });
+    let columns = ["aaaa", "bbbb", "cccc", "dddd", "eeee"].map(|c| Column::new(c).width(10));
+    let mut t = app(Table::new(columns).rows(rows), 30, 8);
+    t.press(KeyCode::Tab);
+    for key in [KeyCode::Right; 4].into_iter().chain([KeyCode::Left; 2]) {
+        t.press(key);
+    }
+    let before = t.screen();
+    t.apply(Step::Resize(140, 8));
+    t.apply(Step::Resize(30, 8));
+    assert_eq!(t.screen(), before);
+}
+
+/// A narrow table leaves out its low-priority columns. The cursor's
+/// column is kept while it's left out, so it's there again after.
+#[test]
+fn a_table_keeps_its_cursor_column_while_a_narrow_pane_hides_it() {
+    use i3tui_components::{Column, Table};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let rows =
+        (0..3).map(|i| serde_json::json!({"key": format!("r{i}"), "name": "one", "note": "two"}));
+    let columns = [
+        Column::new("name").width(10),
+        Column::new("note").width(10).priority(3),
+    ];
+    let mut t = app(Table::new(columns).rows(rows), 60, 8);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Up);
+    t.press(KeyCode::Right);
+    t.apply(Step::Resize(16, 8));
+    t.apply(Step::Resize(60, 8));
+    // Enter on the headings sorts by the cursor's column.
+    t.press(KeyCode::Enter);
+    assert!(t.screen().contains("note ▴"), "{}", t.screen());
+}
