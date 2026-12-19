@@ -143,6 +143,17 @@ impl Directory {
         Self::from_toml(&text)
     }
 
+    /// Adds the apps in `other`. One named as an app here already takes
+    /// its place, so a later file overrides an earlier one, app by app.
+    pub fn merge(&mut self, other: Self) {
+        for app in other.apps {
+            match self.apps.iter_mut().find(|had| had.name == app.name) {
+                Some(had) => *had = app,
+                None => self.apps.push(app),
+            }
+        }
+    }
+
     /// The app named `name`.
     #[must_use]
     pub fn app(&self, name: &str) -> Option<&AppRecord> {

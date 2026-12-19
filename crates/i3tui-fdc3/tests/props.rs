@@ -86,3 +86,18 @@ fn a_directory_with_an_app_twice_or_unnamed_is_refused() {
     assert!(Directory::from_toml(intent).is_err(), "an intent unnamed");
     assert!(Directory::from_toml("[[app]]\nname = \"a\"\n[[app]]\nname = \"b\"\n").is_ok());
 }
+
+#[test]
+fn directories_merged_keep_one_app_a_name_the_later_one() {
+    let read = |text: &str| Directory::from_toml(text).unwrap_or_default();
+    let mut apps = read("[[app]]\nname = \"charts\"\ntitle = \"Old\"\n[[app]]\nname = \"news\"\n");
+    apps.merge(read(
+        "[[app]]\nname = \"charts\"\ntitle = \"New\"\n[[app]]\nname = \"blotter\"\n",
+    ));
+    let names: Vec<&str> = apps.apps.iter().map(|app| app.name.as_str()).collect();
+    assert_eq!(names, ["charts", "news", "blotter"]);
+    assert_eq!(
+        apps.app("charts").map(i3tui_fdc3::AppRecord::title),
+        Some("New")
+    );
+}

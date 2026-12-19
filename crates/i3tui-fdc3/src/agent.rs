@@ -16,6 +16,11 @@ use crate::{Channel, Context};
 /// flooded with made-up types forgets the oldest.
 const MOST_TYPES: usize = 64;
 
+/// The most app and private channels whose contexts are kept. Past it
+/// the one broadcast on longest ago is forgotten, so channels made one a
+/// raise can't add up for ever. The user channels are always kept.
+const MOST_CHANNELS: usize = 256;
+
 /// The most raises held for an app the directory started, waiting for
 /// its handler to mount. One that never mounts is dropped, oldest first.
 const MOST_PENDING: usize = 32;
@@ -38,6 +43,11 @@ pub struct Broadcast {
     /// The sending container's path.
     pub from: Rc<str>,
 }
+
+/// A private channel let go: the agent forgets its contexts. Sent by
+/// [`crate::ChannelHandle::disconnect`].
+#[derive(Debug, Clone)]
+pub(crate) struct Disconnected(pub(crate) Channel);
 
 /// An app the directory says to start for a raise nothing running took.
 /// Subscribe to it to start the app: the raise is held and given to the
@@ -71,11 +81,12 @@ pub struct Fdc3 {
 
 impl Fdc3 {
     /// Adds the apps in the TOML file at `path`. A file that doesn't load
-    /// adds none, and [`Fdc3::directory_error`] says why.
+    /// adds none, and [`Fdc3::directory_error`] says why. An app named as
+    /// one added before takes its place ([`Directory::merge`]).
     #[must_use]
     pub fn directory(mut self, path: impl AsRef<Path>) -> Self {
         match Directory::load(path) {
-            Ok(found) => self.directory.apps.extend(found.apps),
+            Ok(found) => self.directory.merge(found),
             Err(error) => self.error = Some(error),
         }
         self
@@ -84,15 +95,14 @@ impl Fdc3 {
     /// Adds the apps in the TOML file at `path`, or says why it didn't
     /// load.
     pub fn try_directory(mut self, path: impl AsRef<Path>) -> Result<Self, DirectoryError> {
-        let found = Directory::load(path)?;
-        self.directory.apps.extend(found.apps);
+        self.directory.merge(Directory::load(path)?);
         Ok(self)
     }
 
-    /// Adds the apps in `directory`.
+    /// Adds the apps in `directory`, as [`Directory::merge`] adds them.
     #[must_use]
     pub fn apps(mut self, directory: Directory) -> Self {
-        self.directory.apps.extend(directory.apps);
+        self.directory.merge(directory);
         self
     }
 
@@ -128,6 +138,7 @@ impl Module for Fdc3 {
     fn register(&self, reg: &mut Registry) {
         let agent = AgentRef(Rc::new(Agent {
             newest: RefCell::default(),
+            others: RefCell::default(),
             handlers: RefCell::default(),
             pending: RefCell::default(),
             directory: self.directory.clone(),
@@ -136,6 +147,8 @@ impl Module for Fdc3 {
         }));
         let keeper = agent.clone();
         reg.subscribe(move |sent: &Broadcast, _| keeper.0.remember(&sent.channel, &sent.context));
+        let forgetter = agent.clone();
+        reg.subscribe(move |gone: &Disconnected, _| forgetter.0.forget(&gone.0));
         reg.provide(agent);
         if let Some(channel) = &self.channel {
             reg.provide(Joined(Some(channel.clone())));
@@ -237,6 +250,9 @@ enum Target {
 /// channel, the mounted intent handlers, and raises waiting for an app.
 pub(crate) struct Agent {
     newest: RefCell<HashMap<Channel, Vec<Context>>>,
+    /// The app and private channels in `newest`, the one broadcast on
+    /// longest ago first.
+    others: RefCell<VecDeque<Channel>>,
     handlers: RefCell<Vec<Handler>>,
     pending: RefCell<VecDeque<Pending>>,
     directory: Directory,
@@ -253,6 +269,25 @@ impl Agent {
         kept.push(context.clone());
         if kept.len() > MOST_TYPES {
             kept.remove(0);
+        }
+        let mut others = self.others.borrow_mut();
+        // A flood on one channel finds it last already.
+        if !channel.is_user() && others.back() != Some(channel) {
+            others.retain(|other| other != channel);
+            others.push_back(channel.clone());
+            if others.len() > MOST_CHANNELS
+                && let Some(oldest) = others.pop_front()
+            {
+                newest.remove(&oldest);
+            }
+        }
+    }
+
+    /// Forgets private channel `channel`'s contexts.
+    fn forget(&self, channel: &Channel) {
+        if matches!(channel, Channel::Private(_)) {
+            self.newest.borrow_mut().remove(channel);
+            self.others.borrow_mut().retain(|other| other != channel);
         }
     }
 
@@ -422,5 +457,51 @@ impl Agent {
             handler: choice.handler,
             result,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent() -> Agent {
+        Agent {
+            newest: RefCell::default(),
+            others: RefCell::default(),
+            handlers: RefCell::default(),
+            pending: RefCell::default(),
+            directory: Directory::default(),
+            resolver: None,
+            next: Cell::new(0),
+        }
+    }
+
+    fn quote(n: u32) -> Context {
+        Context::valuation().value(f64::from(n)).into()
+    }
+
+    #[test]
+    fn private_channels_are_forgotten_when_let_go_and_never_add_up() {
+        let agent = agent();
+        agent.remember(&Channel::Private(0), &quote(0));
+        assert!(agent.newest(&Channel::Private(0), "*").is_some());
+        agent.forget(&Channel::Private(0));
+        assert!(agent.newest(&Channel::Private(0), "*").is_none());
+        // One a raise, never let go: only the newest are kept.
+        agent.remember(&Channel::Red, &quote(1));
+        for n in 0..10_000 {
+            agent.remember(&Channel::Private(u64::from(n)), &quote(n));
+        }
+        assert!(agent.newest.borrow().len() <= MOST_CHANNELS + 1);
+        assert!(agent.newest(&Channel::Private(9_999), "*").is_some());
+        assert!(agent.newest(&Channel::Private(0), "*").is_none());
+        assert!(
+            agent.newest(&Channel::Red, "*").is_some(),
+            "a user channel stays"
+        );
+        // An app channel is shared by name: letting go is for private ones.
+        agent.remember(&Channel::App("prices".into()), &quote(2));
+        agent.forget(&Channel::App("prices".into()));
+        assert!(agent.newest(&Channel::App("prices".into()), "*").is_some());
     }
 }

@@ -97,7 +97,7 @@ let private = fdc3.private_channel();         // for one intent's result stream
 # }
 ```
 
-A handler gives a private channel back as `IntentResult::Channel(private.channel().clone())`, and the raiser listens on it.
+A handler gives a private channel back as `IntentResult::Channel(private.channel().clone())`, and the raiser listens on it. Call `private.disconnect()` when the stream is done, and the agent forgets what was sent on it. It keeps the contexts of at most 256 app and private channels anyway, forgetting the one sent on longest ago first, so channels never let go don't add up. The eight user channels are always kept.
 
 ## Speed
 

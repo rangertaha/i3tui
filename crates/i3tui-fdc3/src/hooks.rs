@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use i3tui_kernel::{Bus, Cx};
 
-use crate::agent::{AgentRef, Broadcast, HandlerFn, Joined};
+use crate::agent::{AgentRef, Broadcast, Disconnected, HandlerFn, Joined};
 use crate::intent::{ContextMeta, IntentChoice, IntentResolution, IntentResult, ResolveError};
 use crate::{Channel, Context};
 
@@ -126,6 +126,15 @@ impl ChannelHandle {
     /// container.
     pub fn broadcast(&self, context: impl Into<Context>) {
         send(self.bus, self.channel.clone(), context.into(), &self.me);
+    }
+
+    /// Lets a private channel go, FDC3's `disconnect`: the agent forgets
+    /// what was broadcast on it. An app channel is shared by name, so
+    /// this does nothing to one.
+    pub fn disconnect(&self) {
+        if matches!(self.channel, Channel::Private(_)) {
+            self.bus.send(Disconnected(self.channel.clone()));
+        }
     }
 }
 

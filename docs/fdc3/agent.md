@@ -9,7 +9,7 @@ let app = App::builder().module(Fdc3::default().directory("apps.toml"));
 # drop(app);
 ```
 
-It keeps the newest context of each type on each channel, the intent handlers that are mounted, and the app directory. A file that doesn't load adds no apps, and `directory_error()` says why. Use `try_directory` to stop on it instead.
+It keeps the newest context of each type on each channel, the intent handlers that are mounted, and the app directory. A file that doesn't load adds no apps, and `directory_error()` says why. Use `try_directory` to stop on it instead. You can give it several files. An app named in a later file takes the place of the one of that name before it, so your own file can override a shared one app by app. Within one file, an app named twice is an error.
 
 ## The App Directory
 
