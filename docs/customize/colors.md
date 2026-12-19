@@ -4,16 +4,17 @@
 
 Most components take a variant, as in Bootstrap:
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Alert, Badge, Button};
+# use i3tui::theme::Variant;
+# let _ = (
 Alert::new("Saved").variant(Variant::Success)
+# ,
 Badge::new("3").variant(Variant::Danger)
+# ,
 Button::new("Delete").variant(Variant::Danger).outline(true)
+# );
 ```
-
-:::{admonition} Not built yet
-:class: planned
-These components are designed. The code doesn't have them yet. `Variant` itself is in `i3tui-theme`.
-:::
 
 A variant draws with a role, so a theme or a `client.<role>` line changes it too. The theme gives its colour, and the variant gives its word and letter:
 
