@@ -318,6 +318,10 @@ mod imp {
         came_from: HashMap<String, String>,
         /// Word marks found for the rows drawn, by hunk and row.
         marks: HashMap<(usize, usize), Vec<(usize, usize)>>,
+        /// The view each layout had when it was left. Back in it with the
+        /// cursor on the same row, it shows what it showed, so a resize
+        /// that switches the layout and back doesn't scroll.
+        views: HashMap<Layout, Window>,
     }
 
     struct Rows<'a> {
@@ -479,12 +483,27 @@ mod imp {
             let same_file = self
                 .made_for
                 .is_some_and(|(i, f, _, _)| i == id && f == self.file);
+            let left = self
+                .made_for
+                .map(|(_, _, was, _)| was)
+                .filter(|was| *was != layout);
             if same_file {
+                if let Some(was) = left {
+                    self.views.insert(was, self.win.clone());
+                }
                 self.follow_lines(&old_rows, &old_places);
+                if left.is_some()
+                    && let Some(view) = self.views.get(&layout)
+                    && view.cursor().is_some()
+                    && view.cursor() == self.win.cursor()
+                {
+                    self.win = view.clone();
+                }
             } else {
                 self.partner = partners(file);
                 self.marks.clear();
                 self.came_from.clear();
+                self.views.clear();
             }
             self.made_for = Some(key);
         }
@@ -947,13 +966,12 @@ mod imp {
         }
     }
 
-    /// What a diff's source reads as, compared.
-    fn compare(
-        source: Source,
-        context: usize,
-        ignore: bool,
-    ) -> impl std::future::Future<Output = Arc<Compared>> + Send {
-        std::future::ready(Arc::new(compared_of(source, context, ignore)))
+    /// What a diff's source reads as, compared. Async, so it runs when
+    /// the task's thread polls it and files are read and compared off
+    /// the UI thread.
+    #[allow(clippy::unused_async)]
+    async fn compare(source: Source, context: usize, ignore: bool) -> Arc<Compared> {
+        Arc::new(compared_of(source, context, ignore))
     }
 
     fn compared_of(source: Source, context: usize, ignore: bool) -> Compared {

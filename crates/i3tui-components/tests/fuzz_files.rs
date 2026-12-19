@@ -29,9 +29,8 @@ proptest! {
         if side {
             d = d.layout(i3tui_components::Layout::Split);
         }
-        // Open: a cell wide, the scrollbar's thumb can move after a resize
-        // there and back.
-        run_with(d.into(), s, &[Gap::Crossing])?;
+        // It compares on a thread of its own.
+        run_with(d.into(), s, &[Gap::Reading])?;
     }
 
     #[test]

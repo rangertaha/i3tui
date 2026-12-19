@@ -159,7 +159,9 @@ mod imp {
     }
 
     impl Kept {
-        fn find(&mut self) {
+        /// Finds what's searched for, and stays on the match `keep` names,
+        /// else goes to the first in view or after it.
+        fn find(&mut self, keep: Option<(usize, usize)>) {
             let query = self.search.query();
             self.hits = self
                 .rows
@@ -171,12 +173,40 @@ mod imp {
                         .map(move |range| (r, range))
                 })
                 .collect();
+            // The match kept is left where you scrolled it, in view or not.
+            if let Some(at) = keep.and_then(|keep| self.hit_at(keep)) {
+                self.hit = at;
+                return;
+            }
             self.hit = self
                 .hits
                 .iter()
                 .position(|(r, _)| *r >= self.top.min(self.last_top()))
                 .unwrap_or(0);
             self.show_hit();
+        }
+
+        /// The match you're on as the doc's line it's in and which of that
+        /// line's matches it is, which a width doesn't change.
+        fn on_hit(&self) -> Option<(usize, usize)> {
+            let line = |r: usize| self.rows.get(r).map(|(l, _)| *l);
+            let (r, _) = self.hits.get(self.hit)?;
+            let of = line(*r)?;
+            let nth = self.hits[..self.hit]
+                .iter()
+                .filter(|(r, _)| line(*r) == Some(of))
+                .count();
+            Some((of, nth))
+        }
+
+        /// Where the match `on_hit` gave is in the hits now.
+        fn hit_at(&self, (of, nth): (usize, usize)) -> Option<usize> {
+            self.hits
+                .iter()
+                .enumerate()
+                .filter(|(_, (r, _))| self.rows.get(*r).map(|(l, _)| *l) == Some(of))
+                .nth(nth)
+                .map(|(i, _)| i)
         }
 
         fn show_hit(&mut self) {
@@ -208,7 +238,7 @@ mod imp {
             let mut k = self.kept.borrow_mut();
             if k.search.typing {
                 match k.search.key(key) {
-                    Typed::Changed => k.find(),
+                    Typed::Changed => k.find(None),
                     Typed::Done => {}
                     Typed::Cancelled => k.hits.clear(),
                     Typed::Ignored => return Handled::No,
@@ -288,10 +318,14 @@ mod imp {
             let text_w = inner.width.saturating_sub(2).min(MEASURE);
             let doc_id = Rc::as_ptr(&p.doc) as usize;
             if k.made_for != Some((text_w, doc_id)) {
+                let same_doc = k.made_for.is_some_and(|(_, id)| id == doc_id);
+                let on = k.on_hit().filter(|_| same_doc);
                 k.rows = p.doc.wrapped(usize::from(text_w.max(1)));
                 k.made_for = Some((text_w, doc_id));
                 if searching {
-                    k.find();
+                    // Wrapped again for a width, it stays on the match it
+                    // was on, so a resize there and back doesn't move it.
+                    k.find(on);
                 }
             }
             k.page = usize::from(rows_h);

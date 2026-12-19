@@ -252,6 +252,41 @@ mod imp {
 
     pub(super) struct TickerTape;
 
+    /// The first item of each still page: as many whole items as fit in
+    /// `width` cells, and at least one.
+    fn pages(items: &[Item], gap: usize, width: usize) -> Vec<usize> {
+        let mut starts = Vec::new();
+        let mut i = 0;
+        while i < items.len() {
+            starts.push(i);
+            let mut used = 0;
+            let mut j = i;
+            while j < items.len() && (j == i || used + items[j].cells.len() <= width) {
+                used += items[j].cells.len() + gap;
+                j += 1;
+            }
+            i = j;
+        }
+        starts
+    }
+
+    /// How many of `cells` fit in `room` without cutting a number short,
+    /// which would read as another number, `-0.42` as `-0.`.
+    fn whole(cells: &[(String, Style)], room: u16) -> u16 {
+        let in_number = |n: usize| {
+            cells.get(n).is_some_and(|(g, _)| {
+                g.chars()
+                    .all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '-' | '+' | '%'))
+                    && !g.is_empty()
+            })
+        };
+        let mut n = usize::from(room).min(cells.len());
+        while n > 0 && n < cells.len() && in_number(n - 1) && in_number(n) {
+            n -= 1;
+        }
+        u16::try_from(n).unwrap_or(room)
+    }
+
     /// One item as drawn: its cells, and what picking it sends.
     #[derive(Clone, Debug, PartialEq)]
     struct Item {
@@ -536,9 +571,16 @@ mod imp {
             let offset = if total == 0 || fits {
                 0
             } else if still {
-                // Reduced motion: a screenful at a time, stepped on.
-                let pages = now.as_secs_f64() / p.step.as_secs_f64();
-                (num::to_usize(pages) * width) % total
+                // Reduced motion: a screenful at a time, stepped on. A page
+                // holds whole items, so none is cut, a number in it least
+                // of all.
+                let pages = pages(&st.items, usize::from(p.gap), width);
+                let page = num::to_usize(now.as_secs_f64() / p.step.as_secs_f64());
+                pages
+                    .get(page % pages.len().max(1))
+                    .and_then(|i| st.starts.get(*i))
+                    .copied()
+                    .unwrap_or(0)
             } else {
                 let at = num::to_usize(moved.rem_euclid(num::of_count(total as u64)));
                 match direction {
@@ -575,8 +617,22 @@ mod imp {
                 let mut x = 0u16;
                 let gap = usize::from(p.gap);
                 let mut start_x = 0u16;
-                while x < area.width {
+                // Where a still page ends: before an item it can't hold
+                // whole, or for one wider than the line, before a number
+                // it would cut.
+                let mut stop = area.width;
+                while x < stop {
                     let item = &st.items[i];
+                    if still && !fits && at == 0 {
+                        let room = area.width - x;
+                        let len = item.cells.len();
+                        if len > usize::from(room) {
+                            if x > 0 {
+                                break;
+                            }
+                            stop = x + whole(&item.cells, room);
+                        }
+                    }
                     let lit = look.selected == Some(i) && (stopped || still);
                     if at < item.cells.len() {
                         let (g, style) = &item.cells[at];

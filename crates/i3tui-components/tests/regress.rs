@@ -22,7 +22,8 @@ fn app(root: impl Into<Element>, width: u16, height: u16) -> TestApp {
 /// Draws frames until the screen holds `text`, for what a feed's thread
 /// brings. False when it never does.
 fn frames_until(t: &mut TestApp, text: &str) -> bool {
-    for _ in 0..400 {
+    let start = std::time::Instant::now();
+    while start.elapsed() < Duration::from_secs(10) {
         t.frame();
         if t.screen().contains(text) {
             return true;
@@ -487,6 +488,7 @@ fn a_diff_keeps_its_line_through_a_change_of_layout() {
     let a = "one\ntwo\nthree\nfour".to_owned();
     let b = "one\nTWO\nthree\nfour".to_owned();
     let mut t = app(Diff::strings(a, b), 40, 12);
+    assert!(frames_until(&mut t, "@@"), "{}", t.screen());
     t.press(KeyCode::Tab);
     t.press(KeyCode::End);
     t.press(KeyCode::Char('k'));
@@ -641,6 +643,9 @@ fn a_search_emptied_shows_it_at_once() {
     ];
     for (name, root) in roots {
         let mut t = app(root, 60, 8);
+        if name == "diff" {
+            assert!(frames_until(&mut t, "@@"), "{}", t.screen());
+        }
         t.press(KeyCode::Tab);
         t.type_text("/q");
         assert!(t.screen().contains("/ q"), "{name}:\n{}", t.screen());
@@ -842,7 +847,8 @@ fn key_hints_never_cover_a_bar() {
     let page = Row::new()
         .child(Col::new(3).child(Diff::strings(a, b)))
         .child(Col::new(9));
-    let t = app(page, 160, 12);
+    let mut t = app(page, 160, 12);
+    assert!(frames_until(&mut t, "@@"), "{}", t.screen());
     let screen = t.screen();
     let bar = screen
         .lines()
@@ -1028,5 +1034,116 @@ fn a_list_under_its_header_keeps_its_rows_through_a_resize() {
     let before = t.screen();
     t.apply(Step::Resize(140, 7));
     t.apply(Step::Resize(6, 7));
+    assert_eq!(t.screen(), before);
+}
+
+/// A diff a resize switches from split to unified and back shows the rows
+/// it showed, though the unified rows had to scroll to keep the cursor.
+#[test]
+fn a_diff_switched_by_a_resize_and_back_keeps_its_view() {
+    use i3tui_components::Diff;
+    use i3tui_kernel::testing::Step;
+    let a = (0..8)
+        .map(|i| format!("a{i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let b = (0..19)
+        .map(|i| format!("b{i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut t = app(Diff::strings(a, b), 100, 22);
+    assert!(frames_until(&mut t, "@@"), "{}", t.screen());
+    t.press(i3tui_kernel::KeyCode::Tab);
+    for _ in 0..17 {
+        t.press(i3tui_kernel::KeyCode::Char('j'));
+    }
+    let before = t.screen();
+    t.apply(Step::Resize(60, 22));
+    t.apply(Step::Resize(100, 22));
+    assert_eq!(t.screen(), before);
+}
+
+/// A still tape pages by whole items, so the edge never cuts a price
+/// into another number.
+#[test]
+fn a_still_tape_never_cuts_a_price() {
+    use i3tui_components::{Feed, TickerTape};
+    let rows = (0..6).map(|i| {
+        serde_json::json!({"key": format!("s{i}"), "name": format!("s{i}"), "last": -0.4186, "change": -0.42})
+    });
+    for width in 10..60 {
+        let t = app(TickerTape::quotes(Feed::rows(rows.clone())), width, 1);
+        let screen = t.screen();
+        let cut = screen
+            .split_whitespace()
+            .any(|w| w.starts_with('▼') && !w.ends_with('%'));
+        assert!(!cut, "{width}: {screen}");
+    }
+}
+
+/// A treemap's footer too short for the change it says ends before the
+/// number, not in it.
+#[test]
+fn a_treemap_footer_never_cuts_a_change() {
+    use i3tui_components::Treemap;
+    let map = Treemap::new([("éä".to_owned(), 1e300, -0.4985)])
+        .label(|i| i.0.clone())
+        .weight(|i| i.1)
+        .change(|i| i.2);
+    let t = app(map, 24, 5);
+    assert!(!t.screen().contains("-0│"), "{}", t.screen());
+}
+
+/// A diff compares on its task's thread, so a big one doesn't hold up
+/// the frame it's first drawn in.
+#[test]
+fn a_big_diff_is_compared_off_the_ui_thread() {
+    use std::time::Instant;
+
+    use i3tui_components::Diff;
+    let a = (0..100_000)
+        .map(|i| format!("a{i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let b = (0..100_000)
+        .map(|i| format!("b{i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let start = Instant::now();
+    let mut t = app(Diff::strings(a, b), 80, 20);
+    let first = start.elapsed();
+    assert!(frames_until(&mut t, "@@"), "{}", t.screen());
+    let done = start.elapsed();
+    assert!(first * 3 < done, "first frame {first:?}, compared {done:?}");
+}
+
+/// A reader wrapped again for a resize stays on the match it was on, so
+/// there and back it's still on it.
+#[test]
+fn a_reader_keeps_its_match_through_a_resize() {
+    use i3tui_components::Markdown;
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let p = "x".repeat(400);
+    let doc = [
+        "# Head\n\n- ",
+        &p,
+        "\n\n> ",
+        &p,
+        "\n\n```\n",
+        &p,
+        "\n```\n\n| a | b |\n|---|---|\n| ",
+        &p,
+        " | x |\n\n",
+    ]
+    .concat();
+    let mut t = app(Markdown::new(doc), 39, 17);
+    t.click(0, 0);
+    t.type_text("/ ");
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::Down);
+    let before = t.screen();
+    t.apply(Step::Resize(140, 17));
+    t.apply(Step::Resize(39, 17));
     assert_eq!(t.screen(), before);
 }

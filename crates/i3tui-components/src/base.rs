@@ -436,14 +436,31 @@ pub(crate) fn put(
     }
     let room = room.min(inside.right() - x);
     // A number cut short reads as another number, `-0.42` as `-0`, so one
-    // with no room for all of it shows as `…`.
-    let text = if room > 0 && numeric(text) && width(text) > room {
+    // with no room for all of it shows as `…`, and text cut inside one
+    // ends before it. A text no longer in bytes than the room fits.
+    let text = if text.len() <= usize::from(room) || width(text) <= room {
+        text
+    } else if room > 0 && numeric(text) {
         "…"
     } else {
-        text
+        unsplit(text, room)
     };
     let (end, _) = buf.set_stringn(x, y, text, usize::from(room), style);
     end - x
+}
+
+/// The longest start of `text` in `room` cells that doesn't end inside a
+/// number.
+fn unsplit(text: &str, room: u16) -> &str {
+    let in_number = |c: char| c.is_ascii_digit() || matches!(c, '.' | ',' | '-' | '+' | '%');
+    let kept = cut(text, room);
+    let split = kept.chars().next_back().is_some_and(in_number)
+        && text[kept.len()..].chars().next().is_some_and(in_number);
+    if split {
+        kept.trim_end_matches(in_number)
+    } else {
+        kept
+    }
 }
 
 /// Whether `text` is a number as drawn: a sign, digits with `.` or `,`,
