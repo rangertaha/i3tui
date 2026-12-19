@@ -233,6 +233,13 @@ impl Theme {
         self
     }
 
+    /// This, with up and down in sky blue and orange, as `i3tui-cb`
+    /// draws them, for traders who can't tell green from red.
+    #[must_use]
+    pub fn blue_orange(self) -> Self {
+        self.own([(Role::Ok, 0x56b4e9), (Role::Danger, 0xe8743b)])
+    }
+
     /// This, with each of `roles` drawn in its own colour.
     fn own(self, roles: impl IntoIterator<Item = (Role, u32)>) -> Self {
         roles.into_iter().fold(self, |theme, (role, hex)| {
