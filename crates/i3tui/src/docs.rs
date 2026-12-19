@@ -36,6 +36,7 @@ pages! {
     components_graph => "components/graph.md",
     components_heatmap => "components/heatmap.md",
     components_history => "components/history.md",
+    components_image => "components/image.md",
     components_inspector => "components/inspector.md",
     components_kanban => "components/kanban.md",
     components_kbd => "components/kbd.md",

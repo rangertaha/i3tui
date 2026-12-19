@@ -39,6 +39,7 @@ It takes no variant. Headings, code and links use the theme's roles.
 | builder method | type | default | does |
 |---|---|---|---|
 | `Markdown::new(text)` | `impl Into<String>` |  | the source |
+| `Markdown::plain(text)` | `impl Into<String>` |  | text as it is, no Markdown read in it, wrapped, scrolled and searched the same |
 | `.title(s)` | `impl Into<String>` | none | the name in its top line |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
@@ -296,4 +297,4 @@ No meaning rests on colour alone: a heading keeps its `#`s, a list item its mark
 
 ## Made from
 
-ctm-widgets' `textview` (feature `markdown`). CommonMark is read into lines by `i3tui_content::doc`, which the widgets' reader uses too.
+ctm-widgets' `textview` (feature `markdown`), plain text and Markdown both. CommonMark is read into lines by `i3tui_content::doc`, which the widgets' reader uses too.

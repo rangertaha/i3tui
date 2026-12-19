@@ -70,6 +70,28 @@ Naming each part of a stacked bar, `used` and `cache` in the picture, isn't buil
 
 With `NO_COLOR` set, the done part is drawn reversed and the text stays, so the percentage still says it.
 
+## Gauge
+
+`Progress::gauge(gauge)` shows one reading against its range instead of work done: its label, a thin bar filled to the eighth of a cell, and the reading with its unit. The bar and the reading take the colour of where it stands: ok, warning past `warn_at`, danger past `danger_at`. A falling gauge, like a battery's charge, passes its thresholds going down. `.tall(true)` puts the label and reading on a line over the bar.
+
+```rust
+# use i3tui::components::{Gauge, Progress};
+# let used = 88.5;
+# let _ =
+Progress::gauge(
+    Gauge::new("disk", 0.0, 100.0)
+        .unit("%")
+        .warn_at(80.0)
+        .danger_at(95.0)
+        .at(used),
+)
+# ;
+```
+
+![Drawn by the code](../img/shots/component-progress-gauge.svg)
+
+A reading that isn't a number shows as a gap, never as an empty bar. With `NO_COLOR` set a warning says `WARNING` after the reading and a danger says `ERROR`, so where it stands never rests on colour alone. `Gauge` and `GaugeState` are the same model the old widgets' gauge used, from `i3tui-rows`.
+
 ## Options
 
 | builder method | type | default | does |
@@ -80,6 +102,8 @@ With `NO_COLOR` set, the done part is drawn reversed and the text stays, so the 
 | `.detail(s)` | `impl Into<String>` | none | inside the bar, at the right |
 | `.show_percent(b)` | `bool` | `true` | the percentage, after the label |
 | `.stacked(parts)` | `&[(f64, Variant)]` | none | several bars in one, like a disk's used and cached |
+| `Progress::gauge(g)` | `Gauge` |  | a reading against its range, coloured by where it stands |
+| `.tall(b)` | `bool` | `false` | a gauge's label and reading over its bar |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -214,4 +238,4 @@ The percentage is always drawn as text, inside the bar, so it reads without colo
 
 ## Made from
 
-ctm-widgets' `progress`.
+ctm-widgets' `progress`, and the widgets' `gauge` for the gauge, its model shared through `i3tui-rows`.

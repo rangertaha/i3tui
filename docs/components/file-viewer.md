@@ -47,6 +47,9 @@ The viewer picks a view by the file's kind:
 | `csv`, `tsv` | [Table](table.md) |
 | `json` | [Inspector](inspector.md) |
 | `log` | [Log view](log-view.md) |
+| `zip`, `tar` | the members, listed from the archive's own headers |
+| `tar.gz`, `tgz`, `gz` | its size, and that it's listed once unpacked |
+| `png`, `jpg`, `gif`, `webp` | the picture, drawn as an [Image](image.md), with the `images` feature |
 | anything else that's text | lines with numbers, coloured by kind with the `highlight` feature |
 | binary | the size, the kind and the first bytes in hex |
 
@@ -410,4 +413,4 @@ Text files dump as text. Anything else is described by its name, kind and size.
 
 ## Made from
 
-New in i3tui. The views it picks are the existing components linked above, and a file is read by `i3tui_content::preview`, as a browser's preview is.
+New in i3tui, in place of the widgets' `preview`. The views it picks are the existing components linked above, and a file is read by `i3tui_content::preview`, as a browser's preview is, and an image by `i3tui_content::image`.

@@ -255,6 +255,32 @@ What the person does comes out the same way, one line each:
 ```
 
 
+## Tasks
+
+`Kanban::tasks(tasks)` shows background work as a board: a card a task, in Running, Done, Failed or Cancelled. Each card has the task's progress, `26/40` or `318 done` with no total, and how it stands in words, why when it failed. The board follows the list as work reports in from its own threads, and it waits on the list, never polls it. `x` asks the task under the cursor to stop, and `Shift+x` takes the finished ones off. Cards don't move by hand.
+
+```rust
+# use std::time::Instant;
+# use i3tui::components::kanban::{Kanban, Tasks};
+# fn board(tasks: &Tasks) -> Kanban {
+let export = tasks.start("Export to CSV", Some(40), Instant::now());
+std::thread::spawn(move || {
+    for done in 1..=40 {
+        if export.cancelled() {
+            return export.stopped();
+        }
+        export.set(done, Instant::now());
+    }
+    export.done();
+});
+Kanban::tasks(tasks.clone())
+# }
+```
+
+![Drawn by the code](../img/shots/component-kanban-tasks.svg)
+
+`Tasks`, `TaskHandle` and `TaskState` live in `i3tui::components::kanban`. They're the model the old widgets' task panel used, from `i3tui-rows`.
+
 ## Variants
 
 It takes no variant. A card's labels take variants, `Variant::Danger` for `bug`, and each is also its word. A column's limit words take `Warning` and `Danger`.
@@ -264,6 +290,7 @@ It takes no variant. A card's labels take variants, `Variant::Danger` for `bug`,
 | builder method | type | default | does |
 |---|---|---|---|
 | `Kanban::new()` | |  | an empty board |
+| `Kanban::tasks(t)` | `Tasks` |  | background work as cards, by how it stands |
 | `.title(s)` | `impl Into<String>` | none | on the border |
 | `.column(c)` | `Column` | none | add a column, left to right |
 | `Column::new(key, name)` | `&str`, `&str` |  | a column |
@@ -492,6 +519,8 @@ At `Sm`, deleting a card asks first in a [Modal](modal.md) with a danger edge. T
 | `e` | edit the card |
 | `[`, `]` | in the panel: the previous or next card |
 | `c` | collapse or expand the column |
+| `x` | on a tasks board, ask the task under the cursor to stop |
+| `Shift+x` | on a tasks board, take the finished tasks off |
 | `a` | a new card in the column |
 | `/`, `n`, `N` | search cards, the next and last match; `n` is the next match once a search is on |
 | `:` | the command line: `kanban limit doing 3`, `kanban collapse done`, `kanban filter @ana` |
@@ -539,4 +568,4 @@ These limits aren't built yet.
 
 ## Made from
 
-New in i3tui, built on [Dragging](../kernel/containers.md#dragging) and [Floating](../layout/floating.md).
+New in i3tui, built on [Dragging](../kernel/containers.md#dragging) and [Floating](../layout/floating.md). Its tasks mode stands in for the widgets' `tasks` panel.

@@ -39,7 +39,7 @@ fdc3 = ["dep:i3tui-fdc3"]
 instrument = ["i3tui-kernel/instrument"]
 markdown = ["widgets", "i3tui-widgets/markdown"]
 highlight = ["widgets", "i3tui-widgets/highlight"]
-images = ["widgets", "i3tui-widgets/images"]
+images = ["widgets", "i3tui-widgets/images", "i3tui-components?/images"]
 passphrase = ["widgets", "i3tui-widgets/passphrase"]
 
 [lints]

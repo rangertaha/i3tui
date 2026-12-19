@@ -43,6 +43,7 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [Notification centre](notifications.md): every toast and alert kept, grouped by source
 - [Tooltip and popover](tooltip.md): a hint next to what you point at, and a panel you open
 - [QR code](qr-code.md): a code to scan, drawn with half blocks
+- [Image](image.md): a picture drawn with half blocks, from a file or pixels
 - [Key cap](kbd.md): keys drawn as small key shapes, for help and hints
 - [Depth ladder](ladder.md): bid and ask sizes by price, your orders, click to trade
 - [Order ticket](order-ticket.md): a small, fast order form with a live quote
@@ -104,6 +105,7 @@ kanban
 notifications
 tooltip
 qr-code
+image
 kbd
 ladder
 order-ticket

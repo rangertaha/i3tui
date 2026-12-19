@@ -254,6 +254,7 @@ The preview column shows what the cursor is on, by what it holds:
 - a `.zip` or `.tar`: its members and their sizes, read from the archive's own headers, with a top line that says how many there are
 - a `.gz`, `.tgz` or `.tar.gz`: that it's compressed, and its size
 - other text: highlighted by its kind
+- an image: the picture in half blocks, with the `images` feature, shrunk once when it's read so moving the cursor stays fast
 - a binary file: `binary` and its size
 - a broken link, a pipe, a socket or a device: a line that says there's nothing to show
 
@@ -1135,4 +1136,4 @@ No meaning rests on colour alone: a folder's name ends in `/` and the permission
 
 ## Made from
 
-ctm-widgets' `miller`, `preview` and `tree`. Folders, links and previews are read by `i3tui_content`'s `paths` and `preview`, and the tree by its `tree`, which the widgets use too.
+ctm-widgets' `miller`, `preview` and `tree`. The navigator is `miller`'s columns, and it keeps a cursor in each folder you've been to, as `miller` did. Folders, links and previews are read by `i3tui_content`'s `paths` and `preview`, images by its `image`, and the tree by its `tree`, which the widgets use too.
