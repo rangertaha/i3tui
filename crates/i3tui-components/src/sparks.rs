@@ -153,8 +153,15 @@ impl Draw for Row {
             );
         }
         if value > 0 {
-            let w = width(&self.value).min(value);
-            put(buf, area, area.right() - w, y, &self.value, w, self.text);
+            // A number cut short reads as another number, `-0.1` as `-0.`,
+            // so one with no room for all of it shows as `…`.
+            let w = width(&self.value);
+            let (shown, w) = if w <= value {
+                (self.value.as_str(), w)
+            } else {
+                ("…", 1)
+            };
+            put(buf, area, area.right() - w, y, shown, w, self.text);
         }
     }
 

@@ -253,3 +253,18 @@ fn a_chart_of_a_huge_value_draws_its_axis() {
     let t = app(Chart::new().series(Series::new("a", points)), 60, 12);
     assert!(t.screen().contains('┤'), "{}", t.screen());
 }
+
+/// A sparkline's last value with too little room shows `…`, never a cut
+/// number that reads as another.
+#[test]
+fn a_spark_value_is_never_cut_into_another_number() {
+    use i3tui_components::Sparks;
+    for w in 1..12 {
+        let t = app(Sparks::new([1.0, -0.1]).last_value(true), w, 1);
+        let screen = t.screen();
+        assert!(
+            !screen.contains("-0.") || screen.contains("-0.1"),
+            "{w}: {screen:?}"
+        );
+    }
+}
