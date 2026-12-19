@@ -454,3 +454,23 @@ fn with_no_provider_a_section_is_its_defaults() {
     let t = TestApp::new(lines([component(pane, "left"), component(issues, ())])).size(20, 2);
     assert_eq!(t.screen(), "left 0\n0 issues");
 }
+
+#[test]
+fn two_instances_saving_keep_what_each_saved() {
+    let dir = folder();
+    write(
+        &dir.path().join("trading.toml"),
+        "[paths]\ndata = \"data\"\n",
+    );
+    let load = || Config::load(lookup(&dir.path().join("none"), dir.path()));
+    // Both start before either saves, as two copies of an app do.
+    let (one, two) = (load(), load());
+    let mut first = TestApp::new(panes(one)).size(20, 2);
+    setter().save("left", "width", 44);
+    first.frame();
+    let mut second = TestApp::new(panes(two)).size(20, 2);
+    setter().save("right", "width", 7);
+    second.frame();
+    let t = TestApp::new(panes(load())).size(20, 2);
+    assert_eq!(t.screen(), "left 44\nright 7", "a save lost the other's");
+}

@@ -75,6 +75,17 @@ pub struct Config {
     /// The saved state, a table for each id.
     state: Rc<Table>,
     state_file: Option<PathBuf>,
+    /// What this copy of the app saved and forgot, laid over the state
+    /// file as it is on disk at each write, so two copies of an app
+    /// saving keep what each saved.
+    mine: Rc<Mine>,
+}
+
+/// What one copy of an app saved and forgot since it started.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Mine {
+    saved: Table,
+    forgot: Vec<String>,
 }
 
 impl Config {
@@ -114,6 +125,7 @@ impl Config {
         next.noted = Rc::clone(&self.noted);
         if next.state_file == self.state_file {
             next.state = Rc::clone(&self.state);
+            next.mine = Rc::clone(&self.mine);
         }
         next
     }
@@ -317,16 +329,9 @@ impl Config {
     /// that fails is an issue, and the value is still used until the app
     /// ends.
     pub(crate) fn save(&mut self, id: &str, key: &str, value: Value) {
-        let state = Rc::make_mut(&mut self.state);
-        let entry = state
-            .entry(id)
-            .or_insert_with(|| Value::Table(Table::new()));
-        if !entry.is_table() {
-            *entry = Value::Table(Table::new());
-        }
-        if let Some(table) = entry.as_table_mut() {
-            table.insert(key.to_owned(), value);
-        }
+        let mine = Rc::make_mut(&mut self.mine);
+        set_in(&mut mine.saved, id, key, value.clone());
+        set_in(Rc::make_mut(&mut self.state), id, key, value);
         self.write_state();
     }
 
@@ -334,15 +339,44 @@ impl Config {
     /// writes it again.
     pub(crate) fn forget(&mut self, id: &str) {
         if self.state.contains_key(id) {
+            let mine = Rc::make_mut(&mut self.mine);
+            mine.saved.remove(id);
+            if !mine.forgot.iter().any(|gone| gone == id) {
+                mine.forgot.push(id.to_owned());
+            }
             Rc::make_mut(&mut self.state).remove(id);
             self.write_state();
         }
+    }
+
+    /// The state file as it is on disk now, what another copy of the app
+    /// saved included, with what this one saved and forgot laid over it.
+    /// The state as it's held when the file can't be read.
+    fn merged_state(&self, file: &Path) -> Table {
+        let Some(mut state) = lookup::read(file)
+            .ok()
+            .and_then(|text| text.parse::<Table>().ok())
+        else {
+            return Table::clone(&self.state);
+        };
+        for id in &self.mine.forgot {
+            state.remove(id);
+        }
+        for (id, keys) in &self.mine.saved {
+            for (key, value) in keys.as_table().into_iter().flatten() {
+                set_in(&mut state, id, key, value.clone());
+            }
+        }
+        state
     }
 
     fn write_state(&mut self) {
         let Some(file) = self.state_file.clone() else {
             return;
         };
+        if !self.is_config_file(&file) {
+            self.state = Rc::new(self.merged_state(&file));
+        }
         let written = if self.is_config_file(&file) {
             Err(io::Error::other("it's the config file"))
         } else {
@@ -484,6 +518,7 @@ impl Config {
             noted: Rc::default(),
             state: Rc::default(),
             state_file: None,
+            mine: Rc::default(),
         }
     }
 }
@@ -541,6 +576,20 @@ fn read_paths(
         }
     }
     paths
+}
+
+/// Sets `key = value` in the table `id` of `state`, making it a table if
+/// it's anything else.
+fn set_in(state: &mut Table, id: &str, key: &str, value: Value) {
+    let entry = state
+        .entry(id)
+        .or_insert_with(|| Value::Table(Table::new()));
+    if !entry.is_table() {
+        *entry = Value::Table(Table::new());
+    }
+    if let Some(table) = entry.as_table_mut() {
+        table.insert(key.to_owned(), value);
+    }
 }
 
 /// The id the state file's own issues are kept under.
