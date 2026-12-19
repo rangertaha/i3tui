@@ -440,7 +440,7 @@ A treemap, a [Ladder](ladder.md) and an [Order ticket](order-ticket.md) in a row
 |---|---|
 | `h`, `j`, `k`, `l` | the neighbouring tile left, down, up, right |
 | `g g`, `G` | the biggest tile, the smallest |
-| `Tab`, `Shift+Tab` | the next group, the last |
+| `Tab`, `Shift+Tab` | the next group, the last; past either end, out of the treemap |
 | `Enter` | pick the tile |
 | `d` | drill into the tile's group |
 | `u`, `Backspace` | go back up |

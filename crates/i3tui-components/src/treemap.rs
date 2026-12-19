@@ -324,7 +324,7 @@ mod imp {
     use serde_json::{Value, json};
 
     use super::{GroupClosed, GroupOpened, Props, TilePicked, TileSelected, instrument};
-    use crate::base::{Skin, bold, put, width};
+    use crate::base::{Skin, TabTo, bold, put, width};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
     use crate::table::Colours;
@@ -1154,11 +1154,10 @@ mod imp {
                             .map(|(g, _)| g.clone())
                             .unwrap_or_default();
                         let at = groups.iter().position(|g| **g == mine).unwrap_or(0);
-                        let n = groups.len().max(1);
-                        let next = if key.code == KeyCode::Tab {
-                            (at + 1) % n
-                        } else {
-                            (at + n - 1) % n
+                        let TabTo::Stop(next) =
+                            TabTo::from(at, groups.len(), key.code == KeyCode::Tab)
+                        else {
+                            return Handled::No;
                         };
                         if let Some(group) = groups.get(next) {
                             to = keys_k

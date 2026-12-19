@@ -123,7 +123,7 @@ Below `Md` the preview goes and its first line shows under the results. Below `S
 |---|---|
 | type | search |
 | `Up`, `Down`, `Ctrl+p`, `Ctrl+n` | the entry before, after |
-| `Tab`, `Shift+Tab` | the next, last kind |
+| `Tab`, `Shift+Tab` | the next, last kind; past either end, out of it |
 | `Enter` | hand it back: paste it into the terminal, put it in the search or command line |
 | `Ctrl+o` | run it, for commands |
 | `Delete` | forget it |

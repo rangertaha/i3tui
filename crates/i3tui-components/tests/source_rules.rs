@@ -19,6 +19,8 @@
 //!   `.on::<E>()` on it catches what it emits.
 //! - A number is written through `i3tui_rows::num`, never a format's
 //!   own decimals, which write `-0` and `NaN`.
+//! - A component that moves Tab among stops of its own does it through
+//!   `base::TabTo`, which lets Tab out past the ends, so it's no trap.
 
 use std::path::{Path, PathBuf};
 
@@ -192,6 +194,34 @@ fn numbers_are_written_through_num() {
     });
     none(
         "a number written by a format's decimals, use i3tui_rows::num",
+        &hits,
+    );
+}
+
+#[test]
+fn tab_among_own_stops_lets_tab_out() {
+    // These send Tab on, to a program or out of the component, and keep
+    // no stops of their own to go round. A table's menu is a modal, which
+    // may hold Tab.
+    let passes_on = [
+        "base.rs",
+        "rows/menu.rs",
+        "term.rs",
+        "reading.rs",
+        "select.rs",
+        "tag_input.rs",
+    ];
+    let hits: Vec<String> = code()
+        .into_iter()
+        .filter(|(name, text)| {
+            !passes_on.contains(&name.as_str())
+                && text.contains("KeyCode::BackTab")
+                && !text.contains("TabTo::from")
+        })
+        .map(|(name, _)| name)
+        .collect();
+    none(
+        "Tab goes round stops of its own by hand, use base::TabTo",
         &hits,
     );
 }

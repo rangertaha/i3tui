@@ -301,7 +301,7 @@ mod imp {
     use super::{
         After, Order, OrderChanged, OrderDenied, OrderSubmitted, OrderType, Props, Side, Tif,
     };
-    use crate::base::{Skin, bold, put, width};
+    use crate::base::{Skin, TabTo, bold, put, width};
     use crate::field::press;
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
@@ -913,13 +913,21 @@ mod imp {
                     return Handled::Yes;
                 }
                 match key.code {
-                    KeyCode::Tab => {
-                        t.at = (t.at + 1) % SPOTS.len();
-                        t.editing = t.editor().is_some();
-                    }
-                    KeyCode::BackTab => {
-                        t.at = (t.at + SPOTS.len() - 1) % SPOTS.len();
-                        t.editing = t.editor().is_some();
+                    KeyCode::Tab | KeyCode::BackTab => {
+                        let forward = key.code == KeyCode::Tab;
+                        match TabTo::from(t.at, SPOTS.len(), forward) {
+                            TabTo::Stop(at) => {
+                                t.at = at;
+                                t.editing = t.editor().is_some();
+                            }
+                            TabTo::Out(at) => {
+                                t.at = at;
+                                t.editing = false;
+                                drop(t);
+                                redraw();
+                                return Handled::No;
+                            }
+                        }
                     }
                     KeyCode::Esc if t.editing => t.editing = false,
                     KeyCode::Esc => {

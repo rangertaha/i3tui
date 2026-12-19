@@ -1376,3 +1376,30 @@ fn a_narrow_ticket_says_its_whole_error() {
     let said = words.join(" ");
     assert!(said.contains("sell stop is below the last"), "{screen}");
 }
+
+/// Tab past a ticket's last spot goes on to what's after it, and
+/// Shift+Tab past its first to what's before, so the ticket is no trap.
+#[test]
+fn tab_leaves_an_order_ticket() {
+    use i3tui_components::{Input, OrderTicket};
+    use i3tui_kernel::KeyCode;
+    use i3tui_layout::{Col, Row};
+
+    let root = Row::new()
+        .child(Col::new(8).child(OrderTicket::new("AAPL")))
+        .child(Col::new(4).child(Input::new("")));
+    let mut t = app(root, 100, 24);
+    t.click(20, 3);
+    t.press(KeyCode::Esc);
+    for _ in 0..8 {
+        t.press(KeyCode::Tab);
+    }
+    t.type_text("zz");
+    let screen = t.screen();
+    let typed = screen
+        .lines()
+        .find(|l| l.contains("zz"))
+        .unwrap_or_default();
+    assert!(!typed.contains("Symbol"), "{screen}");
+    assert!(!typed.is_empty(), "{screen}");
+}

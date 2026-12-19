@@ -349,7 +349,7 @@ mod imp {
     use ratatui_core::layout::Rect;
 
     use super::{Entry, HistoryForgot, HistoryPicked, How, Kind, Props, age, now_secs};
-    use crate::base::{Outline, Shrink, Skin, bold, fire, put, put_fit, width, wrap};
+    use crate::base::{Outline, Shrink, Skin, TabTo, bold, fire, put, put_fit, width, wrap};
     use crate::plot::Painted;
     use crate::reading::{Clicks, Search, Typed, hit_style};
     use crate::select::{Matcher, find};
@@ -479,17 +479,18 @@ mod imp {
             });
         }
 
-        fn tab(&self, forward: bool) {
+        fn tab(&self, forward: bool) -> Handled {
             let n = self.kinds.len() + 1;
             let mut kept = self.kept.borrow_mut();
-            kept.tab = if forward {
-                (kept.tab + 1) % n
-            } else {
-                (kept.tab + n - 1) % n
+            let (tab, out) = match TabTo::from(kept.tab, n, forward) {
+                TabTo::Stop(tab) => (tab, false),
+                TabTo::Out(tab) => (tab, true),
             };
+            kept.tab = tab;
             kept.cursor = 0;
             drop(kept);
             self.redraw();
+            if out { Handled::No } else { Handled::Yes }
         }
 
         fn step(&self, older: bool) {
@@ -511,8 +512,8 @@ mod imp {
                 KeyCode::Down => self.step(false),
                 KeyCode::Char('p') if ctrl => self.step(true),
                 KeyCode::Char('n') if ctrl => self.step(false),
-                KeyCode::Tab => self.tab(true),
-                KeyCode::BackTab => self.tab(false),
+                KeyCode::Tab => return self.tab(true),
+                KeyCode::BackTab => return self.tab(false),
                 KeyCode::Enter if key.mods.is_empty() => self.hand_back(false),
                 KeyCode::Enter | KeyCode::Char('o') if ctrl => self.hand_back(true),
                 KeyCode::Delete if key.mods.is_empty() => self.forget(),

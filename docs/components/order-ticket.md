@@ -125,7 +125,7 @@ They work while the ticket has the focus and the cursor isn't in a text field. I
 | `b`, `s` | Buy, Sell |
 | `m`, `l`, `t` | Market, Limit, Stop |
 | `+`, `-` | the quantity, a lot more or less |
-| `Tab`, `Shift+Tab` | the next field, the last |
+| `Tab`, `Shift+Tab` | the next field, the last; past either end, out of the ticket |
 | `Ctrl+s` | send |
 
 ## Validation

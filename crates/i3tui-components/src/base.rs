@@ -287,6 +287,29 @@ impl Slot {
     }
 }
 
+/// Where Tab takes a component that keeps its own `n` stops, from `at`.
+/// Past either end Tab goes on out of it, as only a modal traps focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TabTo {
+    /// To this stop of its own.
+    Stop(usize),
+    /// Out, with this stop where the same way of Tab comes back in.
+    Out(usize),
+}
+
+impl TabTo {
+    /// Tab from `at` of `n` stops, forward or back.
+    pub(crate) fn from(at: usize, n: usize, forward: bool) -> Self {
+        let last = n.saturating_sub(1);
+        match (forward, at.min(last)) {
+            (true, at) if at < last => Self::Stop(at + 1),
+            (true, _) => Self::Out(0),
+            (false, 0) => Self::Out(last),
+            (false, at) => Self::Stop(at - 1),
+        }
+    }
+}
+
 /// Calls `on` with `value`, if it's set.
 pub(crate) fn fire<T: 'static>(on: Option<&Callback<T>>, value: T) {
     if let Some(on) = on {
