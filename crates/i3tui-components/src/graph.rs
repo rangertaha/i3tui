@@ -551,6 +551,11 @@ mod imp {
                 .collect();
             loop {
                 while let Some(k) = ready.pop_front() {
+                    // A loop brings its first node round again: it keeps
+                    // the layer it got, or the loop would go on for ever.
+                    if layer.contains_key(k.as_str()) {
+                        continue;
+                    }
                     let l = before.get(k).map_or(0, |bs| {
                         bs.iter()
                             .filter_map(|b| layer.get(b))

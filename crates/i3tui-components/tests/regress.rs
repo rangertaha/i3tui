@@ -203,3 +203,19 @@ fn a_diff_of_files_too_big_says_so() {
     let mut t = app(Diff::files(&a, &b), 80, 10);
     assert!(frames_until(&mut t, "too big"), "{}", t.screen());
 }
+
+/// A graph with a loop in it lays out once and draws.
+#[test]
+fn a_graph_with_a_loop_draws() {
+    use i3tui_components::Graph;
+    use i3tui_components::graph::State;
+    let g = Graph::new()
+        .node("a", "a", State::Run)
+        .node("b", "b", State::Run)
+        .node("c", "c", State::Run)
+        .edge("a", "b")
+        .edge("b", "c")
+        .edge("c", "a");
+    let t = app(g, 60, 12);
+    assert!(t.screen().contains('b'), "{}", t.screen());
+}
