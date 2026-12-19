@@ -382,3 +382,49 @@ fn an_update_of_a_value_not_equal_to_itself_does_not_panic() {
     t.frame();
     assert_eq!(t.screen(), "0.5");
 }
+
+/// The waker of the task `woken_later` runs, and whether it may finish.
+static LATER: std::sync::Mutex<Option<std::task::Waker>> = std::sync::Mutex::new(None);
+static LATER_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Waits until it's woken with [`LATER_READY`] set, as a socket's data
+/// would wake it.
+struct Later;
+
+impl std::future::Future for Later {
+    type Output = u32;
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<u32> {
+        if LATER_READY.load(std::sync::atomic::Ordering::Acquire) {
+            return std::task::Poll::Ready(9);
+        }
+        *LATER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cx.waker().clone());
+        std::task::Poll::Pending
+    }
+}
+
+fn woken_later(cx: &mut Cx, _: &()) -> Element {
+    let got = cx.use_task((), |()| Later);
+    Text::new(format!("{got:?}")).into()
+}
+
+#[test]
+fn a_task_just_woken_is_at_work_before_its_thread_polls_it() {
+    let mut t = TestApp::new(component(woken_later, ())).size(20, 1);
+    assert!(idle(&mut t), "waiting on its wake");
+    let waker = LATER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .unwrap_or_else(|| panic!("polled once"));
+    LATER_READY.store(true, std::sync::atomic::Ordering::Release);
+    waker.wake();
+    assert!(!t.with(|k| k.is_idle()), "woken, so it has work to do");
+    assert!(idle(&mut t));
+    assert!(t.screen().contains("Done(9)"), "{}", t.screen());
+}

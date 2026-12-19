@@ -73,12 +73,46 @@ impl<D, T> Drop for Slot<D, T> {
 /// each other.
 struct Finished;
 
-/// Wakes the task thread when its future can go on.
-struct Unpark(Thread);
+/// Wakes the task thread when its future can go on, and counts it at
+/// work from the wake, before the thread is even up to poll it.
+struct Unpark {
+    thread: Thread,
+    at: Mutex<At>,
+}
+
+/// Whether a task counts as at work, as its thread and its waker see it.
+struct At {
+    working: Option<Working>,
+    /// Woken since its thread last went to poll it.
+    woken: bool,
+    /// Its thread is done with it. A waker kept after counts nothing.
+    done: bool,
+    inbox: Option<Arc<crate::sender::Inbox>>,
+}
+
+impl Unpark {
+    fn at(&self) -> std::sync::MutexGuard<'_, At> {
+        self.at.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 impl Wake for Unpark {
     fn wake(self: Arc<Self>) {
-        self.0.unpark();
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        {
+            let mut at = self.at();
+            if at.done {
+                return;
+            }
+            at.woken = true;
+            if at.working.is_none() {
+                at.working = at.inbox.as_ref().map(crate::sender::Inbox::work);
+            }
+        }
+        self.thread.unpark();
     }
 }
 
@@ -91,22 +125,46 @@ fn block_on<F: Future, T>(
     working: &mut Option<Working>,
 ) -> Option<F::Output> {
     let inbox = working.as_ref().map(|at| Arc::clone(at.inbox()));
+    let unpark = Arc::new(Unpark {
+        thread: thread::current(),
+        at: Mutex::new(At {
+            working: working.take(),
+            woken: false,
+            done: false,
+            inbox,
+        }),
+    });
     let mut future = pin!(future);
-    let waker = Waker::from(Arc::new(Unpark(thread::current())));
+    let waker = Waker::from(Arc::clone(&unpark));
     let mut cx = Context::from_waker(&waker);
-    loop {
+    let out = loop {
         if run.cancelled.load(Ordering::Acquire) {
-            return None;
+            break None;
         }
-        if working.is_none() {
-            *working = inbox.as_ref().map(crate::sender::Inbox::work);
+        {
+            let mut at = unpark.at();
+            at.woken = false;
+            if at.working.is_none() {
+                at.working = at.inbox.as_ref().map(crate::sender::Inbox::work);
+            }
         }
         if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {
-            return Some(value);
+            break Some(value);
         }
-        *working = None;
+        {
+            // A wake while it polled means it goes round again, so it
+            // stays at work.
+            let mut at = unpark.at();
+            if !at.woken {
+                at.working = None;
+            }
+        }
         thread::park();
-    }
+    };
+    let mut at = unpark.at();
+    at.done = true;
+    *working = at.working.take();
+    out
 }
 
 impl Cx {
