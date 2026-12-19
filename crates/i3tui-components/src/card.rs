@@ -1,8 +1,11 @@
 //! Card: a bordered box with an optional header, body and footer. See
 //! docs/components/card.md.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use i3tui_kernel::{
-    Callback, Children, Draw, DrawCx, Element, KeyEvent, Layout, Limits, Size, element,
+    Callback, Children, Cx, Draw, DrawCx, Element, KeyEvent, Layout, Limits, Size, element,
 };
 use i3tui_theme::Variant;
 use ratatui_core::buffer::Buffer;
@@ -214,10 +217,33 @@ impl From<Card> for Element {
     }
 }
 
-/// Given to a card's only child: whether it sits alone inside lines, so
-/// a card there with `Border::Auto` draws none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Framed(pub(crate) bool);
+/// Given to a card's only child: whether it sits alone inside lines,
+/// and the rect the card gave it, so a component there with
+/// `Border::Auto` draws none. Read it through [`framed`].
+#[derive(Clone, Debug)]
+pub(crate) struct Framed {
+    lined: bool,
+    body: Rc<Cell<Rect>>,
+}
+
+impl PartialEq for Framed {
+    fn eq(&self, other: &Self) -> bool {
+        self.lined == other.lined && Rc::ptr_eq(&self.body, &other.body)
+    }
+}
+
+/// Whether the component rendering sits alone inside a card's lines, so
+/// with `Border::Auto` it draws none. A context reaches everything under
+/// the card, so it goes by the rect too: one in a column with a heading,
+/// say, has less than the card gave, and keeps its own lines. It's a
+/// hook, call it at the top of a render.
+pub(crate) fn framed(cx: &mut Cx) -> bool {
+    let Some(framed) = cx.use_context::<Framed>() else {
+        return false;
+    };
+    let area = cx.use_area();
+    framed.lined && framed.body.get() == area
+}
 
 /// Given with [`Framed`]: where a fed component that draws no lines of
 /// its own hands its source's unit, so the card wears the badge on its
@@ -320,6 +346,8 @@ struct CardLayout {
     /// Cells the lines take: top, left, right, bottom.
     lines: (u16, u16, u16, u16),
     padding: (u16, u16),
+    /// Where the body went last, for [`framed`].
+    body: Rc<Cell<Rect>>,
 }
 
 impl CardLayout {
@@ -455,6 +483,9 @@ impl Layout for CardLayout {
                         .height
                         .min(left);
                     let rect = Rect::new(body.x, y, body.width, h);
+                    if y == body.y {
+                        self.body.set(rect);
+                    }
                     y += h;
                     rect
                 }
@@ -473,6 +504,9 @@ mod imp {
 
     use super::{Border, CardBadge, CardLayout, Fill, Frame, Framed, Given, Outline, Part};
     use crate::base::{Skin, bold, clicked, fire, is_char, is_press};
+    use ratatui_core::layout::Rect;
+    use std::cell::Cell;
+    use std::rc::Rc;
 
     pub(super) struct Card;
 
@@ -501,10 +535,15 @@ mod imp {
         lined: bool,
         set_badge: &Callback<(String, bool)>,
         badge: Option<String>,
+        given: &Rc<Cell<Rect>>,
     ) -> Stack {
         for child in p.body.iter() {
             let corner = CardBadge(lined.then(|| set_badge.clone()));
-            let child = Provider::new(Framed(lined)).child(child);
+            let framed = Framed {
+                lined,
+                body: Rc::clone(given),
+            };
+            let child = Provider::new(framed).child(child);
             let child = Provider::new(corner).child(child);
             stack = stack.child(Element::from(child).hint(Part::Body));
         }
@@ -519,7 +558,11 @@ mod imp {
 
         fn render(&self, cx: &mut Cx, p: &Given) -> Element {
             let skin = Skin::of(cx);
-            let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
+            let framed = super::framed(cx);
+            let given = cx
+                .use_ref(|| Rc::new(Cell::new(Rect::ZERO)))
+                .borrow()
+                .clone();
             let (shown, set_badge) = use_handed(cx);
             let border = match p.border {
                 Border::Auto if framed => Border::None,
@@ -571,7 +614,14 @@ mod imp {
                 );
             }
             let alone = p.body.0.len() == 1 && p.footer.0.is_empty();
-            stack = body(stack, p, alone && glyphs.is_some(), &set_badge, shown);
+            stack = body(
+                stack,
+                p,
+                alone && glyphs.is_some(),
+                &set_badge,
+                shown,
+                &given,
+            );
             for footer in p.footer.iter() {
                 let band = if skin.look.plain {
                     ratatui_core::style::Style::new()
@@ -587,6 +637,7 @@ mod imp {
             let layout = CardLayout {
                 lines: (top, side, side, side),
                 padding,
+                body: Rc::clone(&given),
             };
             let keys = p.keys.clone();
             let press = p.on_press.clone().filter(|_| p.focusable);

@@ -1762,3 +1762,31 @@ fn a_timeline_over_years_labels_its_axis_with_the_year() {
     let axis = screen.lines().nth(1).unwrap_or("");
     assert!(axis.contains("2025") && axis.contains("2026"), "{screen}");
 }
+
+#[test]
+fn a_table_beside_another_part_of_a_card_keeps_its_lines() {
+    // A card's only child drew no lines of its own, and the word went to
+    // everything under it: a Table in a column with a heading lost its.
+    use i3tui_components::{Card, Column, Table};
+    use serde_json::json;
+    let table = || {
+        Table::new([Column::new("name")])
+            .rows([json!({"name": "alpha"})])
+            .title("Rows")
+    };
+    let column = i3tui_layout::Container::new()
+        .child(i3tui_kernel::Text::new("heading"))
+        .child(table());
+    let mut t = app(Card::new().padding(0, 0).child(column), 40, 10);
+    t.frame();
+    t.frame();
+    let screen = t.screen();
+    let tops = |screen: &str| screen.lines().filter(|l| l.contains('┌')).count();
+    assert_eq!(tops(&screen), 2, "the table's own top line:\n{screen}");
+    // Alone in the card it still draws none: the card's lines are its.
+    let mut t = app(Card::new().padding(0, 0).child(table()), 40, 10);
+    t.frame();
+    t.frame();
+    let screen = t.screen();
+    assert_eq!(tops(&screen), 1, "{screen}");
+}

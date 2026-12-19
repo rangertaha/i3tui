@@ -25,7 +25,6 @@ use super::menu::{self, Act, Facts, Menu, Tab, fields, menu_panel};
 use super::out::{Format, ListEvent, Sinks, Taps, Writer, emit};
 use super::window::{Order, View, Window};
 use crate::base::{fire, width};
-use crate::card::Framed;
 use crate::list::Dir;
 use crate::plot::use_channel;
 
@@ -1206,7 +1205,7 @@ pub(crate) fn use_rows<H: Host>(
         .borrow()
         .clone();
     let bump = cx.use_state(|| 0u64);
-    let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
+    let framed = crate::card::framed(cx);
     let area = cx.use_area();
     let focus = cx.use_focus();
     let now = cx.now();
