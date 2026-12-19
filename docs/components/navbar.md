@@ -1,10 +1,5 @@
 # Navbar
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 The bar across the top of an app: its name, links to its main views, and a place for actions on the right.
 
 ## Example
@@ -20,7 +15,12 @@ The bar across the top of an app: its name, links to its main views, and a place
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Navbar;
+# use i3tui::kernel::{Cx, Element, Text};
+# #[derive(Clone, Copy, PartialEq)]
+# enum View { Overview, Processes, Disks }
+# fn bar(cx: &mut Cx, _: &()) -> Element {
 let view = cx.use_state(|| View::Overview);
 
 Navbar::new()
@@ -28,14 +28,24 @@ Navbar::new()
     .link("Overview", view.get() == View::Overview, move || view.set(View::Overview))
     .link("Processes", view.get() == View::Processes, move || view.set(View::Processes))
     .link("Disks", view.get() == View::Disks, move || view.set(View::Disks))
-    .end(Text::new("⟳ 2s  ? help").muted())
+    .end(Text::new("⟳ 2s  ? help"))
+#     .into()
+# }
 ```
+
+:::{admonition} Not built yet
+:class: planned
+The picture's end content is muted, which is `Text::muted()`. That isn't built yet, so the example draws plain text.
+:::
 
 ## Variants
 
-`Variant::Dark` (default on light themes) and `Variant::Light` (default on dark ones) set the bar's ground. The active link is a block of colour, reversed with `NO_COLOR`, so it reads without colour. The bar is a shaded row, not a line.
+`Variant::Dark` and `Variant::Light` set the bar's ground; with neither it's the theme's `bar` colour. The active link is a block of colour, reversed with `NO_COLOR`, so it reads without colour. The bar is a shaded row, not a line.
 
-`.position(Position::Bottom)` puts the bar on the last row instead.
+:::{admonition} Not built yet
+:class: planned
+`.position(Position::Bottom)`, putting the bar on the last row instead, isn't built yet. Put the Navbar last in your layout for now.
+:::
 
 ![navbar bottom](../img/components/navbar-bottom.svg)
 
@@ -50,6 +60,11 @@ Navbar::new()
 ```
 
 ## The app menu
+
+:::{admonition} Not built yet
+:class: planned
+The app menu and the desktop menu wait on the commands that apps and modules register, so neither is built yet.
+:::
 
 A Navbar can carry the app's menu in one of two styles, the app menu or the desktop menu. Both show the same commands, the ones your app and its modules register, each with its key, and both use the same [Tron panels](../customize/look.md#the-tron-look) as every other menu.
 
@@ -133,6 +148,12 @@ Either way:
 | `.app_menu(b)` | `bool` | `true` with commands | the app menu: `MENU` at the left, the app's command menus |
 | `Navbar::desktop_menu(menus)` | `Vec<Menu>` |  | the desktop menu: your named menus across the top |
 | `.position(p)` | `Position` | `Top` | `Top` or `Bottom`, see below |
+| `.variant(v)` | `Variant` | none | `Light` or `Dark`, the bar's ground |
+
+:::{admonition} Not built yet
+:class: planned
+`.app_menu(b)`, `Navbar::desktop_menu(menus)` and `.position(p)` aren't built yet.
+:::
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -196,7 +217,7 @@ Below its collapse breakpoint the links fold into a `≡` menu button that opens
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The folded menu, open at `Xs`. It's an Offcanvas, so it floats over the page as a Tron panel, and you can drag it by its title or border. The link you're on is lit, and each link shows its key.
+The folded menu, open at `Xs`. It's an Offcanvas, so it floats over the page as a Tron panel. The link you're on is lit, and each link shows its key. `j` and `k` move through it and `Enter` follows a link. It floats over the whole screen when a [`Layers`](modal.md#over-the-whole-screen) is above the Navbar.
 
 ![navbar menu](../img/components/navbar-menu.svg)
 
@@ -237,7 +258,7 @@ A Navbar over Nav tabs and a Table. The bar's links choose the page, the tabs ch
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Below `Md` the links fold into `≡`. Pressing it opens them in an Offcanvas, which floats over the page and can be dragged like any floating panel. The brand and the end content stay in the bar.
+Below `Md` the links fold into `≡`. Pressing it opens them in an Offcanvas, which floats over the page. The brand and the end content stay in the bar.
 
 ![navbar with offcanvas xs](../img/components/navbar-with-offcanvas-xs.svg)
 
@@ -283,10 +304,12 @@ A dashboard at `Lg`: the bar over three Cards in a row.
 
 | keys | does |
 |---|---|
-| `g 1`…`g 9` | the nth link |
-| `$mod+m` | open the app menu, or the folded links when collapsed |
-| `$mod` + a menu's letter, `F10` | open that menu, or the first |
-| `:` | the command line, this component's commands first |
+| `g 1`…`g 9` | the nth link, when the bar has focus |
+
+:::{admonition} Not built yet
+:class: planned
+`$mod+m`, `$mod` with a menu's letter, `F10` and `:` come with the app menu and the chrome, and aren't built yet. Dragging the folded menu waits on [Floating](../layout/floating.md).
+:::
 
 ## Events
 

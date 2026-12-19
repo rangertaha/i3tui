@@ -85,7 +85,7 @@ impl From<Alert> for Element {
 }
 
 /// The variant's own word: Primary and Secondary say `NOTE`.
-fn word(variant: Variant) -> Option<&'static str> {
+pub(crate) fn word(variant: Variant) -> Option<&'static str> {
     match variant {
         Variant::Primary | Variant::Secondary => Some("NOTE"),
         v => v.word(),

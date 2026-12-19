@@ -1,10 +1,5 @@
 # List group
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A list of rows you move through and choose from, with optional badges and actions.
 
 ## Example
@@ -20,17 +15,27 @@ A list of rows you move through and choose from, with optional badges and action
 └──────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{ListGroup, ListItem};
+# use i3tui::kernel::{Cx, Element};
+# #[derive(Clone, PartialEq)]
+# struct Channel { id: u64, name: String, unread: u64 }
+# fn open(_: usize) {}
+# fn channels_list(cx: &mut Cx, _: &()) -> Element {
+# let channels = cx.use_state(Vec::<Channel>::new);
+# let sel = cx.use_state(|| 0);
 ListGroup::new(channels.get().iter().map(|c| {
     ListItem::new(&c.name).badge(c.unread).key(c.id)
 }))
 .selected(sel.get())
 .on_select(move |i| sel.set(i))
 .on_activate(move |i| open(i))
+#     .into()
+# }
 ```
 
 ## Variants
-A row can take a variant (`ListItem::variant`), which colours its text. Its badge takes the same colour and a letter: `S` success, `E` danger, `W` warning, `I` info. Primary and Secondary badges show just the number. The selected row has a `▌` bar on the left, so it reads without colour.
+A row can take a variant (`ListItem::variant`), which colours its text. Its badge takes the same colour and a letter: `S` success, `E` danger, `W` warning, `I` info. Primary and Secondary badges, and a row with no variant, show just the number. A badge of 0 shows nothing. The selected row has a `▌` bar on the left, so it reads without colour.
 
 ![list group variants](../img/components/list-group-variants.svg)
 
@@ -69,8 +74,10 @@ A row can take a variant (`ListItem::variant`), which colours its text. Its badg
 | `.selected(i)` | `usize` | `0` | the selected row |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `.flush(b)` | `bool` | `false` | the same as `.border(Border::None)` |
+| `.border(b)` | `Border` | `Auto` | its lines, as a Card's; `Auto` drops them inside a bordered Card |
+| `ListItem::variant(v)` | `Variant` | none | the row's colour, and its badge's letter |
 | `ListItem::badge(n)` | `u64` | none | a count at the right |
-| `ListItem::key(k)` | `impl Hash` | index | keeps its state across reorders |
+| `ListItem::key(k)` | `impl Into<Key>` | index | keeps its state across reorders |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -251,17 +258,28 @@ Tall and narrow, with a Toast over the bottom of the list. The toast floats, so 
 | `PageDown`, `PageUp` | a page down, up |
 | `Enter` | activate the row |
 | `Space` | choose it, when multi |
-| `/` | find a row by its text |
-| `:` | the command line, this component's commands first |
+
+A click puts the cursor on a row, and the wheel moves it three rows a notch.
 
 The cursor is held by its row's key, so it stays on its row as rows come, go or are sorted, and the rows in view stay put. If its row goes, the cursor stays at its place, on the row now there.
+
+:::{admonition} Not built yet
+:class: planned
+`/`, finding a row by its text, and `:`, the command line with this component's commands first, aren't built yet.
+:::
 
 ## Events
 
 | callback | gets | when |
 |---|---|---|
 | `on_select` | `usize` | the selection moved |
-| `on_activate` | `usize` | `Enter` or a double click |
+| `on_activate` | `usize` | `Enter` |
+| `on_choose` | `Vec<usize>` | a check changed, when multi; every chosen row in order |
+
+:::{admonition} Not built yet
+:class: planned
+A double click activating a row isn't built yet: the kernel doesn't tell a double click from a click.
+:::
 
 ## Accessibility
 

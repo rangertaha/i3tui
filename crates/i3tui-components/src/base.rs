@@ -9,19 +9,25 @@
 //! - [`step`], [`is_press`] and [`clicked`] are the keys and the mouse,
 //!   and [`fire`] calls a callback prop.
 //! - [`use_frame`] is a frame count for what moves.
+//! - [`Column`] stacks children one under another, [`Para`] wraps text,
+//!   and [`Panel`], [`Dim`] and [`Place`] draw what floats.
+//! - [`Shared`] is a cell a leaf writes as it draws, so a handler can
+//!   read where it was drawn, and [`use_follow`] is a prop the component
+//!   also moves itself.
 //!
 //! A component is a builder that turns into `element(imp::Name, props)`.
 //! Its render reads a `Skin`, builds leaves and containers, and puts its
 //! handlers on what it returns. Text is measured grapheme by grapheme, as
 //! the buffer draws it, never by chars.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use i3tui_kernel::{
     Callback, Children, Cx, Draw, DrawCx, Element, Handled, Key, KeyCode, KeyEvent, Layout, Limits,
-    Mods, MouseEvent, MouseKind, Size, Stack,
+    Mods, MouseEvent, MouseKind, Size, Stack, State,
 };
 use i3tui_layout::{Breakpoint, use_breakpoint};
 use i3tui_theme::{Role, Theme, Variant, on, use_theme};
@@ -132,6 +138,24 @@ impl Skin {
 
     pub(crate) fn muted(&self) -> Style {
         self.ink(self.role(Role::Muted))
+    }
+
+    /// Tron cyan, the glow of what floats and of where you are.
+    pub(crate) fn glow(&self) -> Color {
+        self.role(Role::Scope)
+    }
+
+    /// The row you're on in a list: a ground under bright text, reversed
+    /// when there's no colour.
+    pub(crate) fn chosen(&self) -> Style {
+        if self.look.plain {
+            focus_style()
+        } else {
+            Style::new()
+                .bg(self.role(Role::Selected))
+                .fg(self.glow())
+                .add_modifier(Modifier::BOLD)
+        }
     }
 
     /// A ground in a variant's colour where one means something, for
@@ -255,6 +279,21 @@ impl Step {
             Self::First => 0,
             Self::Last => last,
         }
+    }
+}
+
+/// The move `key` asks for down a column: `k`/Up, `j`/Down, Home, End
+/// or `G`.
+pub(crate) fn line_step(key: &KeyEvent) -> Option<Step> {
+    if !(key.mods.is_empty() || key.mods == Mods::SHIFT) {
+        return None;
+    }
+    match key.code {
+        KeyCode::Char('k') | KeyCode::Up => Some(Step::Back),
+        KeyCode::Char('j') | KeyCode::Down => Some(Step::On),
+        KeyCode::Home => Some(Step::First),
+        KeyCode::End | KeyCode::Char('G') => Some(Step::Last),
+        _ => None,
     }
 }
 
@@ -414,6 +453,7 @@ pub(crate) enum Align {
     #[default]
     Start,
     Center,
+    End,
 }
 
 impl Align {
@@ -423,6 +463,7 @@ impl Align {
         match self {
             Self::Start => 0,
             Self::Center => left / 2,
+            Self::End => left,
         }
     }
 }
@@ -691,5 +732,274 @@ impl Layout for Flow {
             y = y.saturating_add(height);
         }
         out.extend(rects);
+    }
+}
+
+/// A value a leaf writes as it draws and a handler reads, like where the
+/// leaf was drawn. Equal only to itself, so a new one draws again.
+#[derive(Debug, Default)]
+pub(crate) struct Shared<T: Copy>(Rc<Cell<T>>);
+
+impl<T: Copy> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        Self(Rc::clone(&self.0))
+    }
+}
+
+impl<T: Copy> PartialEq for Shared<T> {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl<T: Copy> Shared<T> {
+    pub(crate) fn get(&self) -> T {
+        self.0.get()
+    }
+
+    pub(crate) fn set(&self, value: T) {
+        self.0.set(value);
+    }
+}
+
+/// A leaf that draws nothing and keeps where it was drawn. A click
+/// handler gets no rect of its own, so it reads this one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Spot(pub(crate) Shared<Rect>);
+
+impl Spot {
+    /// Where it was last drawn, `Rect::ZERO` before the first frame.
+    pub(crate) fn rect(&self) -> Rect {
+        self.0.get()
+    }
+
+    /// `el` with this spot under it, drawn over the same rect.
+    pub(crate) fn on(&self, el: Element) -> Element {
+        // First, so a click finds `el` before it.
+        Element::from(
+            Stack::new()
+                .child(i3tui_kernel::leaf(self.clone()))
+                .child(el),
+        )
+    }
+}
+
+impl Draw for Spot {
+    fn draw(&self, area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {
+        self.0.set(area);
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.min
+    }
+}
+
+/// A prop the component also moves itself, like the tab shown: the
+/// state follows the prop whenever the prop changes, and stays where
+/// the component put it otherwise.
+pub(crate) fn use_follow<T: Clone + PartialEq + 'static>(cx: &mut Cx, prop: &T) -> State<T> {
+    let state = cx.use_state(|| prop.clone());
+    let seen = cx.use_ref(|| prop.clone());
+    if *seen.borrow() != *prop {
+        *seen.borrow_mut() = prop.clone();
+        state.set(prop.clone());
+    }
+    state
+}
+
+/// Children one under another, each as tall as it measures and as wide
+/// as the column. A child marked [`Grow`] takes the rows the others
+/// leave, and gives them back first when the column is short.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Column;
+
+impl Column {
+    /// `children` in a stack placed by a column.
+    pub(crate) fn of(children: impl IntoIterator<Item = Element>) -> Element {
+        Element::from(children.into_iter().fold(Stack::new(), Stack::child)).layout(Self)
+    }
+
+    fn heights(children: &mut Children<'_>, max: Size) -> Vec<u16> {
+        let limits = Limits {
+            min: Size::default(),
+            max,
+        };
+        (0..children.len())
+            .map(|i| {
+                if children.hidden(i) {
+                    0
+                } else {
+                    children.measure(i, limits).height
+                }
+            })
+            .collect()
+    }
+}
+
+impl Layout for Column {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let item = Limits {
+            min: Size::default(),
+            max: limits.max,
+        };
+        let mut size = Size::default();
+        for i in 0..children.len() {
+            if children.hidden(i) {
+                continue;
+            }
+            let child = children.measure(i, item);
+            size.width = size.width.max(child.width);
+            size.height = size.height.saturating_add(child.height);
+        }
+        limits.clamp(size)
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let heights = Self::heights(
+            children,
+            Size {
+                width: area.width,
+                height: area.height,
+            },
+        );
+        let used = heights.iter().fold(0u16, |sum, h| sum.saturating_add(*h));
+        let grow = (0..children.len())
+            .find(|i| !children.hidden(*i) && children.hint::<Grow>(*i).is_some());
+        let mut y = area.y;
+        for (i, h) in heights.iter().enumerate() {
+            let h = if Some(i) == grow {
+                (h + area.height.saturating_sub(used))
+                    .saturating_sub(used.saturating_sub(area.height))
+            } else {
+                *h
+            };
+            let h = h.min(area.bottom().saturating_sub(y));
+            out.push(Rect::new(area.x, y, area.width, h));
+            y = y.saturating_add(h);
+        }
+    }
+}
+
+/// `text` broken into lines of at most `cells` cells, at spaces where it
+/// can, and inside a word only when the word alone is wider.
+pub(crate) fn wrap(text: &str, cells: u16) -> Vec<String> {
+    let cells = cells.max(1);
+    let mut lines = Vec::new();
+    for para in text.split('\n') {
+        let mut line = String::new();
+        let mut used = 0u16;
+        for word in para.split(' ').filter(|w| !w.is_empty()) {
+            let mut word = word;
+            let mut wide = width(word);
+            if used > 0 && used + 1 + wide <= cells {
+                line.push(' ');
+                line.push_str(word);
+                used += 1 + wide;
+                continue;
+            }
+            if used > 0 {
+                lines.push(std::mem::take(&mut line));
+            }
+            while wide > cells {
+                let head = cut(word, cells);
+                let head = if head.is_empty() {
+                    // A grapheme wider than the line goes on a line alone.
+                    word.graphemes(true).next().unwrap_or(word)
+                } else {
+                    head
+                };
+                lines.push(head.to_owned());
+                word = &word[head.len()..];
+                wide = width(word);
+            }
+            line.push_str(word);
+            used = wide;
+        }
+        lines.push(line);
+    }
+    lines
+}
+
+/// Text wrapped to its width, cut with `…` past `max_lines`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Para {
+    text: String,
+    style: Style,
+    max_lines: u16,
+}
+
+impl Para {
+    pub(crate) fn new(text: impl Into<String>, style: Style) -> Self {
+        Self {
+            text: text.into(),
+            style,
+            max_lines: u16::MAX,
+        }
+    }
+
+    pub(crate) fn max_lines(mut self, n: u16) -> Self {
+        self.max_lines = n.max(1);
+        self
+    }
+
+    fn lines(&self, cells: u16) -> Vec<String> {
+        let mut lines = wrap(&self.text, cells);
+        let max = usize::from(self.max_lines);
+        if lines.len() > max {
+            lines.truncate(max);
+            if let Some(last) = lines.last_mut() {
+                let keep = cut(last, cells.saturating_sub(1)).to_owned();
+                *last = format!("{keep}…");
+            }
+        }
+        lines
+    }
+}
+
+impl Draw for Para {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        for (line, y) in self.lines(area.width).iter().zip(area.y..area.bottom()) {
+            put(buf, area, area.x, y, line, area.width, self.style);
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        let lines = self.lines(limits.max.width);
+        let wide = lines.iter().map(|l| width(l)).max().unwrap_or(0);
+        limits.clamp(Size {
+            width: wide,
+            height: u16::try_from(lines.len()).unwrap_or(u16::MAX),
+        })
+    }
+}
+
+impl From<Para> for Element {
+    fn from(para: Para) -> Self {
+        i3tui_kernel::leaf(para)
+    }
+}
+
+/// A line down its whole rect, like the divider beside vertical tabs.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct VLine(pub(crate) Style);
+
+impl Draw for VLine {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        for y in area.top()..area.bottom() {
+            put(buf, area, area.x, y, "│", 1, self.0);
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.clamp(Size {
+            width: 1,
+            height: 1,
+        })
+    }
+}
+
+impl From<VLine> for Element {
+    fn from(line: VLine) -> Self {
+        i3tui_kernel::leaf(line)
     }
 }

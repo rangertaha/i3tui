@@ -1,10 +1,5 @@
 # Toast
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A short notice in a corner that goes away by itself. It's a one line Tron panel, a dark fill with a thin glowing edge in its variant's colour.
 
 ## Example
@@ -20,12 +15,20 @@ A short notice in a corner that goes away by itself. It's a one line Tron panel,
                                                                       
 ```
 
-```rust,compile_fail
-let toasts = cx.use_context::<Toasts>();
+```rust
+# use i3tui::components::{Toast, use_toasts};
+# use i3tui::kernel::{Cx, Element, Text};
+# use i3tui::theme::Variant;
+# fn pushed(cx: &mut Cx, _: &()) -> Element {
+let toasts = use_toasts(cx);
 
 toasts.push(Toast::new("Pushed main to origin").variant(Variant::Success));
 toasts.push(Toast::new("2 files had conflicts").variant(Variant::Warning).sticky(true));
+# Text::new("").into()
+# }
 ```
+
+`use_toasts` gives the queue of the nearest `Toasts`. Put one around your app's root, or add the `Overlays` module, which does that for every view ([Modal](modal.md#over-the-whole-screen)). With no `Toasts` above, what you push goes nowhere.
 
 ## Variants
 A toast is one line with one coloured word. The word says what kind it is, so it reads the same with no colour.
@@ -75,13 +78,27 @@ With `NO_COLOR` set, the word stays.
 | `.variant(v)` | `Variant` | `Info` | colour and word |
 | `.timeout(d)` | `Duration` | `4 s` | how long it stays |
 | `.sticky(b)` | `bool` | `false` | stays until dismissed |
+| `.action(e)` | `Element` | none | one control at the right, such as a button |
+| `.on_dismiss(f)` | `impl Fn()` | none | called when it goes away |
 | `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `$mod+Shift+hjkl` |
 | `Toasts::corner(c)` | `Corner` | `BottomRight` | where they stack |
 | `Toasts::max(n)` | `usize` | `4` | older ones fold into `+n more` |
 
+`ToastQueue::dismiss()` dismisses the newest toast.
+
+:::{admonition} Not built yet
+:class: planned
+`.draggable(b)` waits on [Floating](../layout/floating.md), and isn't built yet.
+:::
+
 Plus the [common options](../kernel/composition.md#common-options).
 
 ## Moving
+
+:::{admonition} Not built yet
+:class: planned
+Moving a toast waits on [Floating](../layout/floating.md), so none of this section is built yet.
+:::
 
 A toast floats, so you can drag it with the left mouse button, or move it with `$mod+Shift+hjkl` while it's focused. A toast you've moved stays until you close it, instead of going away by itself. See [Floating](../layout/floating.md#moving).
 
@@ -191,9 +208,14 @@ Tall and narrow: the stack grows upward, and the older ones fold into `+2 more`.
                                     
 ```
 
+:::{admonition} Not built yet
+:class: planned
+Moving to the other corner, off the focused element's cursor row, isn't built yet: a component can't see where the cursor is.
+:::
+
 ## With other components
 
-A toast can hold a Button. A press on `Retry` closes the toast and runs the action again. At `Md`, over a list of files.
+A toast can hold a Button, its `.action(e)`. A press on `Retry` runs the action again, and `toasts.dismiss()` in it closes the toast. At `Md`, over a list of files.
 
 ![toast with button md](../img/components/toast-with-button-md.svg)
 
@@ -239,6 +261,11 @@ A toast floats above everything, a Modal too. At `Lg`, the modal and the screen 
 | `:` | the command line, this component's commands first |
 
 A toast never takes focus, so your typing goes where it was going.
+
+:::{admonition} Not built yet
+:class: planned
+`$mod+x`, dismissing the newest toast wherever focus is, and `:`, the command line, aren't built yet. Call `ToastQueue::dismiss()` from a key of your own for now.
+:::
 
 ## Events
 

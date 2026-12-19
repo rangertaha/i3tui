@@ -1,10 +1,5 @@
 # Nav and tabs
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A row of tabs that switches what's shown below it. `Tabs` is the tabbed layout with labels; `Nav` is the row alone.
 
 ## Example
@@ -20,13 +15,37 @@ A row of tabs that switches what's shown below it. `Tabs` is the tabbed layout w
 └──────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Tabs;
+# use i3tui::kernel::{Element, Text};
+# fn status_view() -> Element { Text::new("M  src/main.rs").into() }
+# fn branches_view() -> Element { Text::new("* main").into() }
+# fn log_view() -> Element { Text::new("a1b2c3 Fix the scroll").into() }
+# fn stash_view() -> Element { Text::new("stash@{0}").into() }
+# let _: Element =
 Tabs::new()
     .tab("Status", status_view())
     .tab("Branches", branches_view())
     .tab("Log", log_view())
     .tab("Stash", stash_view())
     .selected(0)
+#     .into();
+```
+
+`Nav` is the same row with no content, for when you show the content yourself:
+
+```rust
+# use i3tui::components::{Nav, TabStyle};
+# use i3tui::kernel::{Cx, Element};
+# fn views(cx: &mut Cx, _: &()) -> Element {
+let tab = cx.use_state(|| 0);
+
+Nav::new(["Status", "Branches", "Log", "Stash"])
+    .style(TabStyle::Pills)
+    .selected(tab.get())
+    .on_change(move |i| tab.set(i))
+#     .into()
+# }
 ```
 
 ## Variants
@@ -71,6 +90,8 @@ There are three styles. From the top: `Tabs` puts the row on a shaded bar, `Pill
 | `.style(s)` | `TabStyle` | `Tabs` | `Tabs`, `Pills`, or `Underline` |
 | `.vertical(b)` | `bool` | `false` | tabs down the left, like ctm's vertical tabs |
 | `.keep_alive(b)` | `bool` | `true` | hidden tabs keep their state |
+| `.variant(v)` | `Variant` | `Primary` | the selected tab's colour |
+| `.on_change(f)` | `impl Fn(usize)` | none | called when a tab is chosen |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -206,6 +227,11 @@ Tall and narrow: the tabs scroll, a one-line Alert sits under them, the List gro
 └──────────────────────────────────┘
 ```
 
+:::{admonition} Not built yet
+:class: planned
+Counts on a tab, like `Inbox  I:12` above, aren't built yet: a tab's label is text.
+:::
+
 ## Keys
 
 | keys | does |
@@ -213,7 +239,12 @@ Tall and narrow: the tabs scroll, a one-line Alert sits under them, the List gro
 | `g t`, `Ctrl+PageDown` | the next tab, anywhere in the pane |
 | `g T`, `Ctrl+PageUp` | the tab before, anywhere in the pane |
 | `1`…`9` | the nth tab, when the tab row has focus |
-| `:` | the command line, this component's commands first |
+| `h`, `l`, `Home`, `End` | the tab before, after, the first, the last, when the tab row has focus; `j` and `k` down vertical tabs |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
+:::
 
 ## Events
 
@@ -227,4 +258,4 @@ No meaning rests on colour alone: the variant's word is always drawn. With `NO_C
 
 ## Made from
 
-New in i3tui, on the `Tabbed` layout from i3tui-layout (ctm's tabbed layout).
+New in i3tui, after ctm's tabbed layout.

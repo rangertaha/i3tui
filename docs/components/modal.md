@@ -1,10 +1,5 @@
 # Modal
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A dialog over the screen that asks something and waits for an answer. It's a Tron panel: a dark fill with a thin glowing edge and no box lines, its title on the first row.
 
 ## Example
@@ -21,7 +16,13 @@ A dialog over the screen that asks something and waits for an answer. It's a Tro
                                                    
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Answer, Modal};
+# use i3tui::kernel::{Cx, Element};
+# use i3tui::theme::Variant;
+# fn delete() {}
+# fn confirm(cx: &mut Cx, _: &()) -> Element {
+# let asking = cx.use_state(|| true);
 Modal::new("They'll go to the trash. You can get them back from there.")
     .title("Delete 3 files?")
     .variant(Variant::Danger)
@@ -29,7 +30,22 @@ Modal::new("They'll go to the trash. You can get them back from there.")
     .button_primary("Delete", Answer::Yes)
     .open(asking.get())
     .on_answer(move |a| { asking.set(false); if a == Answer::Yes { delete() } })
+#     .into()
+# }
 ```
+
+## Over the whole screen
+
+A layout cuts what it places to its own rect, so a modal deep in your tree can't draw over the rest of the screen from where it is. `Layers` at the root draws it instead: a modal, an Offcanvas, a Popover or a Tooltip hands its panel to the nearest `Layers` as it renders, and it floats over everything, the newest on top. Add the `Overlays` module, which puts `Layers` and [Toasts](toast.md) around every view's root, or wrap the root yourself:
+
+```rust
+# use i3tui::components::{Layers, Toasts};
+# use i3tui::kernel::{Element, Text};
+# let app = Text::new("files");
+let root: Element = Toasts::new(Layers::new(app)).into();
+```
+
+With no `Layers` above it, a modal floats over the rect it's given, so it still works last in a `Stack` over what it covers.
 
 ## Variants
 The variant colours the panel's glowing edge and its last button, the one that answers yes. Every variant also has words in its title and its buttons, so it reads the same with no colour.
@@ -76,17 +92,29 @@ With `NO_COLOR` set, the title and the button words carry the rest.
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `.title(s)` | `impl Into<String>` | none | on its border |
+| `.title(s)` | `impl Into<String>` | none | its first row, bold |
 | `.child(e)` | `Element` | none | a body other than text, such as a form |
 | `.button(label, v)` / `.button_primary(..)` | `(&str, T)` |  | answers, right to left in reading order |
+| `.variant(v)` | `Variant` | `Primary` | the edge and the primary button's colour |
 | `.size(s)` | `ModalSize` | `Normal` | `ModalSize::Narrow` 40, `Normal` 60, `Wide` 90 cells wide |
 | `.open(b)` | `bool` | `false` | shown or not |
+| `.on_answer(f)` | `impl Fn(T)` | none | called with the answer of the button pressed |
 | `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `$mod+Shift+hjkl` |
 | `.remember_position(b)` | `bool` | `false` | opens where it was last dropped |
+
+:::{admonition} Not built yet
+:class: planned
+`.draggable(b)` and `.remember_position(b)` wait on [Floating](../layout/floating.md), and aren't built yet.
+:::
 
 Plus the [common options](../kernel/composition.md#common-options).
 
 ## Moving it
+
+:::{admonition} Not built yet
+:class: planned
+Moving a modal waits on [Floating](../layout/floating.md), so none of this section is built yet.
+:::
 
 A modal floats over the screen, it isn't tiled with the rest. Grab its title or border with the left mouse button and drag it wherever you want, to see what's behind it. While you drag, its border turns Tron cyan and the screen behind it dims.
 
@@ -261,10 +289,14 @@ At `Xs`, an Alert in the body and an Input under it, the buttons stacked.
 | `Tab`, `Shift+Tab` | the next, previous button |
 | `Enter` | press the focused button |
 | `Esc` | cancel (the first button's answer) |
-| `y`, `n` | yes, no, when the answers are yes and no |
-| `$mod+Shift+h`, `j`, `k`, `l` | move it a cell |
-| `$mod+Shift+c` | centre it again |
-| `:` | the command line, this component's commands first |
+| `y`, `n` | yes, no, when the answers are `Answer::Yes` and `Answer::No` |
+
+A click on a button presses it. Focus stays in the modal while it's open, and goes back where it was when it closes.
+
+:::{admonition} Not built yet
+:class: planned
+`$mod+Shift` with `h`, `j`, `k` or `l`, moving it a cell, `$mod+Shift+c`, centring it again, and `:`, the command line with this component's commands first, aren't built yet.
+:::
 
 ## Events
 
@@ -272,6 +304,11 @@ At `Xs`, an Alert in the body and an Input under it, the buttons stacked.
 |---|---|---|
 | `on_answer` | `T` | a button was pressed |
 | `on_move` | `(x, y)` | it was dropped somewhere new |
+
+:::{admonition} Not built yet
+:class: planned
+`on_move` comes with moving it, and isn't built yet.
+:::
 
 ## Accessibility
 

@@ -1,10 +1,5 @@
 # Tooltip and popover
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A tooltip is a small panel next to what the mouse points at or what has the focus, with a line or two about it. A popover is a bigger panel you open with a click or a key, it can hold any component, and it stays until you close it.
 
 ## Example
@@ -23,7 +18,14 @@ A tooltip is a small panel next to what the mouse points at or what has the focu
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Button, Tooltip, WithTooltip};
+# use i3tui::layout::Row;
+# use i3tui::theme::Variant;
+# fn save() {}
+# fn cancel() {}
+# fn ask() {}
+# let _ =
 Row::new()
     .child(Button::new("Save").variant(Variant::Primary).on_press(save))
     .child(Button::new("Cancel").on_press(cancel))
@@ -33,7 +35,10 @@ Row::new()
             .on_press(ask)
             .tooltip(Tooltip::new("Move 3 files to the trash").hint("Press u to undo it").shortcut("Del")),
     )
+# ;
 ```
+
+`.tooltip()` comes from the `WithTooltip` trait, on anything that turns into an element. Tooltips and popovers float from the nearest `Layers`, see [Modal](modal.md#over-the-whole-screen); with none above they don't show.
 
 ## Parts
 
@@ -67,6 +72,11 @@ It goes away when the pointer leaves, when you press a key or a mouse button, wh
 A field with the focus shows its tooltip under it. It stays until the focus leaves the field, so you can read it while you type.
 
 Keep a tooltip to a line or two. If the text needs more, or needs a link or a button, it's a popover.
+
+:::{admonition} Not built yet
+:class: planned
+Showing the next tooltip at once while one shows, or just after, isn't built yet: each waits its delay. A key hides a tooltip only while its target has focus.
+:::
 
 ## Where it goes
 
@@ -114,14 +124,25 @@ A popover opens from its trigger: a click on it, a key on it (`Enter` or `Space`
 ```
 A Filters button opened a popover under it. The row you're on glows, and the toggles light their whole row, green with `on` and red with `off`, so they read with no colour. The log stays visible beside it, and the popover is clear of the button.
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Button, CloseReason, Popover};
+# use i3tui::kernel::{Element, Text};
+# fn filters_form() -> Element { Text::new("Since  1 hour").into() }
+# fn apply(_: CloseReason) {}
+# let _: Element =
 Popover::new("Filters")
     .trigger(Button::new("Filters ▾"))
     .content(filters_form())
-    .on::<PopoverClosed>(move |c| { apply(c.reason); Handled::No })
+    .on_close(move |reason| apply(reason))
+#     .into();
 ```
 
 A popover is a floating panel, so it can be dragged by its title, and it can be moved with `$mod+Shift+hjkl`. That's on by default for popovers, and `.draggable(false)` turns it off. Tooltips can't be moved. See [Floating](../layout/floating.md).
+
+:::{admonition} Not built yet
+:class: planned
+Moving a popover waits on [Floating](../layout/floating.md), and isn't built yet.
+:::
 
 ## Variants
 
@@ -142,8 +163,8 @@ A popover takes a variant for its edge, like a [Modal](modal.md): `Warning` and 
 | `.on_focus(b)` | `bool` | `true` | also show when the target gets the focus from the keyboard |
 | `.max_width(n)` | `u16` | `40` | columns of text before it wraps |
 | `Popover::new(title)` | `impl Into<String>` |  | the title row |
-| `.trigger(c)` | `impl Component` |  | the thing that opens it |
-| `.content(c)` | `impl Component` |  | what it holds |
+| `.trigger(c)` | `impl Into<Element>` |  | the thing that opens it |
+| `.content(c)` | `impl Into<Element>` |  | what it holds |
 | `.opens_on(o)` | `Opens` | `Click` | `Click`, `Hover` or `Key(char)` |
 | `.placement(p)` | `Placement` | `Below` | like a tooltip's |
 | `.variant(v)` | `Variant` | none | the edge's colour, with its word in the title |
@@ -151,6 +172,13 @@ A popover takes a variant for its edge, like a [Modal](modal.md): `Warning` and 
 | `.dismiss_on_outside(b)` | `bool` | `true` | a click outside closes it |
 | `.draggable(b)` | `bool` | `true` | can be moved; it floats, so it's on unless you turn it off |
 | `.expose(name)` | `&str` | none | lets programs outside the app open and close it through the control socket |
+| `.on_open(f)` | `impl Fn()` | none | called when it opens |
+| `.on_close(f)` | `impl Fn(CloseReason)` | none | called with why it closed: `Esc`, `Outside`, `Trigger` or `Code` |
+
+:::{admonition} Not built yet
+:class: planned
+`.draggable(b)` and `.expose(name)` aren't built yet.
+:::
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -334,11 +362,26 @@ A [Badge](badge.md) in a [Navbar](navbar.md) can open a popover holding a [List 
 | `/` | in a popover that holds a list, search it; while you type in a field it's a character |
 | `:` | the command line: `popover close`, `popover open NAME`; while you type in a field it's a character |
 
+:::{admonition} Not built yet
+:class: planned
+`$mod+Shift+hjkl`, `/` and `:` aren't built for popovers yet. `/` works in what a popover holds when that has its own search.
+:::
+
 ## Mouse
 
 Point and rest to show a tooltip. Click the trigger to open a popover and click it again, or click outside, to close it. Drag a popover by its title to move it. The wheel scrolls what a popover holds.
 
+:::{admonition} Not built yet
+:class: planned
+Dragging a popover by its title isn't built yet.
+:::
+
 ## Events
+
+:::{admonition} Not built yet
+:class: planned
+These events aren't built yet. A popover calls `.on_open(f)` and `.on_close(f)` instead, and a tooltip says nothing when it shows.
+:::
 
 | event | carries | when |
 |---|---|---|

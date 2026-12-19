@@ -1,10 +1,5 @@
 # Offcanvas
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A panel that slides over the screen from an edge, for navigation or details you open and close.
 
 ## Example
@@ -20,7 +15,11 @@ A panel that slides over the screen from an edge, for navigation or details you 
                                                  
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Edge, Offcanvas};
+# use i3tui::kernel::{Cx, Element, Text};
+# fn conversations() -> Element { Text::new("general").into() }
+# fn sidebar(cx: &mut Cx, _: &()) -> Element {
 let open = cx.use_state(|| false);
 
 Offcanvas::new(conversations())
@@ -29,7 +28,11 @@ Offcanvas::new(conversations())
     .width(24)
     .open(open.get())
     .on_close(move || open.set(false))
+#     .into()
+# }
 ```
+
+It floats over the whole screen from the nearest `Layers`, see [Modal](modal.md#over-the-whole-screen).
 
 ## Variants
 
@@ -97,16 +100,27 @@ Left is the default, the one above. The other three edges:
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `.title(s)` | `impl Into<String>` | none | on its border |
+| `.title(s)` | `impl Into<String>` | none | its first row, bold |
 | `.edge(e)` | `Edge` | `Left` | `Left`, `Right`, `Top`, `Bottom` |
 | `.width(n)` / `.height(n)` | `u16` | `30` / `10` | its size in cells, capped at 90 % of the screen |
 | `.open(b)` | `bool` | `false` | shown or not |
 | `.backdrop(b)` | `bool` | `true` | dims what's under it and closes on a click there |
 | `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `$mod+Shift+hjkl` |
+| `.on_close(f)` | `impl Fn()` | none | called on `Esc` or a click on the backdrop |
+
+:::{admonition} Not built yet
+:class: planned
+`.draggable(b)` waits on [Floating](../layout/floating.md), and isn't built yet.
+:::
 
 Plus the [common options](../kernel/composition.md#common-options).
 
 ## Moving
+
+:::{admonition} Not built yet
+:class: planned
+Moving it waits on [Floating](../layout/floating.md), so none of this section is built yet.
+:::
 
 It floats, so you can drag it by its title or border with the left mouse button, or move it with `$mod+Shift+hjkl`. Dragged away from its edge, it stays where you drop it until it closes; `$mod+Shift+c` slides it back. See [Floating](../layout/floating.md#moving).
 
@@ -152,7 +166,7 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 └──────────────────────────────────────────────────────────┘
 ```
 
-`Md`, 100 columns: the same panel with its keys in a bar. A sidebar paired with it is shown in place instead, so you'd rarely open it here.
+`Md`, 100 columns: the same panel with its keys in a bar, which isn't built yet. A sidebar paired with it is shown in place instead, so you'd rarely open it here.
 
 ![offcanvas md](../img/components/offcanvas-md.svg)
 
@@ -266,7 +280,11 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 |---|---|
 | `Esc` | close it |
 | `Tab` | the next focusable inside; focus stays inside while it's open |
-| `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, isn't built yet.
+:::
 
 ## Events
 
@@ -280,4 +298,4 @@ No meaning rests on colour alone: the variant's word is always drawn. With `NO_C
 
 ## Made from
 
-New in i3tui, on the `Floating` layout from i3tui-layout (ctm's floating panes).
+New in i3tui, after ctm's floating panes.

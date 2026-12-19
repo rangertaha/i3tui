@@ -1,0 +1,228 @@
+//! Accordion: sections with a title row each, one open at a time. See
+//! docs/components/accordion.md.
+
+use i3tui_kernel::{Callback, Element, element};
+use i3tui_theme::Variant;
+
+use crate::base::{Common, Slot, common_options};
+use crate::card::Border;
+
+/// Sections stacked in one border, each a shaded title row you open and
+/// close.
+#[derive(Clone)]
+pub struct Accordion {
+    titles: Vec<String>,
+    bodies: Vec<Element>,
+    open: usize,
+    always_open: bool,
+    border: Border,
+    variant: Variant,
+    on_toggle: Option<Callback<(usize, bool)>>,
+    common: Common,
+}
+
+#[derive(Clone, PartialEq)]
+struct Props {
+    titles: Vec<String>,
+    bodies: Slot,
+    open: usize,
+    always_open: bool,
+    border: Border,
+    variant: Variant,
+    on_toggle: Option<Callback<(usize, bool)>>,
+}
+
+impl Default for Accordion {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Accordion {
+    /// No sections yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            titles: Vec::new(),
+            bodies: Vec::new(),
+            open: 0,
+            always_open: false,
+            border: Border::Auto,
+            variant: Variant::Primary,
+            on_toggle: None,
+            common: Common::default(),
+        }
+    }
+
+    /// Adds a section.
+    #[must_use]
+    pub fn item(mut self, title: impl Into<String>, content: impl Into<Element>) -> Self {
+        self.titles.push(title.into());
+        self.bodies.push(content.into());
+        self
+    }
+
+    /// The section open at first, and whenever you change it. 0 by default.
+    #[must_use]
+    pub fn open(mut self, i: usize) -> Self {
+        self.open = i;
+        self
+    }
+
+    /// Lets several sections stay open at once. Off by default.
+    #[must_use]
+    pub fn always_open(mut self, always: bool) -> Self {
+        self.always_open = always;
+        self
+    }
+
+    /// No border, the titles edge to edge. The same as
+    /// `.border(Border::None)`.
+    #[must_use]
+    pub fn flush(mut self, flush: bool) -> Self {
+        self.border = if flush { Border::None } else { Border::Auto };
+        self
+    }
+
+    /// Its lines, as a Card's.
+    #[must_use]
+    pub fn border(mut self, border: Border) -> Self {
+        self.border = border;
+        self
+    }
+
+    /// The open section's title colour. Primary by default.
+    #[must_use]
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Called with a section's index and whether it's open now.
+    #[must_use]
+    pub fn on_toggle(mut self, f: impl Fn(usize, bool) + 'static) -> Self {
+        self.on_toggle = Some(Callback::new(move |(i, open)| f(i, open)));
+        self
+    }
+
+    common_options!();
+}
+
+impl From<Accordion> for Element {
+    fn from(a: Accordion) -> Self {
+        let props = Props {
+            titles: a.titles,
+            bodies: Slot::new(a.bodies),
+            open: a.open,
+            always_open: a.always_open,
+            border: a.border,
+            variant: a.variant,
+            on_toggle: a.on_toggle,
+        };
+        a.common.apply(element(imp::Accordion, props))
+    }
+}
+
+mod imp {
+    use i3tui_kernel::{Component, Cx, Element, Handled, KeyEvent, Scroll};
+
+    use super::Props;
+    use crate::base::{
+        Column, Flow, Grow, Skin, Strip, bold, clicked, fire, focus_style, is_press, line_step,
+    };
+    use crate::card::Card;
+
+    pub(super) struct Accordion;
+
+    impl Component for Accordion {
+        type Props = Props;
+
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            let skin = Skin::of(cx);
+            let n = p.titles.len();
+            let first = |open: usize| (0..n).map(|i| i == open).collect::<Vec<bool>>();
+            let opened = cx.use_state(|| first(p.open));
+            let seen = cx.use_ref(|| p.open);
+            if *seen.borrow() != p.open {
+                *seen.borrow_mut() = p.open;
+                let open = p.open;
+                opened.update(|o| {
+                    if !p.always_open {
+                        o.fill(false);
+                    }
+                    if let Some(b) = o.get_mut(open) {
+                        *b = true;
+                    }
+                });
+            }
+            let cursor = cx.use_state(|| p.open);
+            let at = cursor.get().min(n.saturating_sub(1));
+            let mut is_open = opened.get();
+            is_open.resize(n, false);
+            let always = p.always_open;
+            let change = p.on_toggle.clone();
+            let toggle = move |i: usize| {
+                let mut now = opened.get();
+                now.resize(n, false);
+                let open = !now[i];
+                if !always {
+                    now.fill(false);
+                }
+                now[i] = open;
+                opened.set(now);
+                cursor.set(i);
+                fire(change.as_ref(), (i, open));
+            };
+            let shade = if skin.look.plain {
+                ratatui_core::style::Style::new()
+            } else {
+                skin.block(skin.shade())
+            };
+            let mut rows: Vec<Element> = Vec::new();
+            for (i, (title, body)) in p.titles.iter().zip(p.bodies.iter()).enumerate() {
+                let open = is_open[i];
+                let style = if open {
+                    shade.patch(skin.ink(skin.variant(p.variant))).patch(bold())
+                } else {
+                    shade.patch(skin.text())
+                };
+                let mark = if open { "▾" } else { "▸" };
+                let mut strip = Strip::new()
+                    .seg(format!(" {mark} "), style)
+                    .fit(title.clone(), style)
+                    .ground(shade);
+                if i == at {
+                    strip = strip.focus(focus_style());
+                }
+                let toggle = toggle.clone();
+                rows.push(clicked(strip.into(), move || toggle(i)));
+                if open {
+                    let section = Flow::row(1).of([
+                        Strip::new().into(),
+                        body.scroll(Scroll::Vertical).hint(Grow),
+                    ]);
+                    // One open section takes the rows the titles leave.
+                    rows.push(if always { section } else { section.hint(Grow) });
+                }
+            }
+            let list = Column::of(rows)
+                .focusable(n > 0)
+                .on_key(move |key: &KeyEvent| {
+                    if let Some(s) = line_step(key) {
+                        cursor.set(s.from(at, n));
+                        Handled::Yes
+                    } else if is_press(key) && n > 0 {
+                        toggle(at);
+                        Handled::Yes
+                    } else {
+                        Handled::No
+                    }
+                });
+            Card::new()
+                .border(p.border)
+                .padding(0, 0)
+                .child(list)
+                .into()
+        }
+    }
+}

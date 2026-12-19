@@ -1,10 +1,5 @@
 # Accordion
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Sections with a title row each, one open at a time. It's the stacked layout with a nicer face.
 
 ## Example
@@ -23,7 +18,14 @@ Sections with a title row each, one open at a time. It's the stacked layout with
 └──────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Accordion;
+# use i3tui::kernel::{Element, Text};
+# fn general_settings() -> Element { Text::new("Language   en").into() }
+# fn appearance_settings() -> Element { Text::new("Theme      i3tui").into() }
+# fn key_settings() -> Element { Text::new("Leader     Space").into() }
+# fn about() -> Element { Text::new("i3tui 0.1").into() }
+# let _: Element =
 Accordion::new()
     .item("General", general_settings())
     .item("Appearance", appearance_settings())
@@ -31,6 +33,7 @@ Accordion::new()
     .item("About", about())
     .open(1)
     .always_open(false)
+#     .into();
 ```
 
 ## Variants
@@ -93,6 +96,8 @@ With `.flush(true)`, the same as `.border(Border::None)`, the border goes and th
 | `.open(i)` | `usize` | `0` | the section open at first |
 | `.always_open(b)` | `bool` | `false` | lets several stay open at once |
 | `.flush(b)` | `bool` | `false` | the same as `.border(Border::None)` |
+| `.border(b)` | `Border` | `Auto` | its lines, as a Card's |
+| `.variant(v)` | `Variant` | `Primary` | the open section's title colour |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -273,6 +278,11 @@ Many sections on a tall, narrow screen. Closed sections cost one row each, the o
 └──────────────────────────────────┘
 ```
 
+:::{admonition} Not built yet
+:class: planned
+A badge on a section's title, like `E:2` above, isn't built yet: a title is text.
+:::
+
 ## Keys
 
 | keys | does |
@@ -280,8 +290,13 @@ Many sections on a tall, narrow screen. Closed sections cost one row each, the o
 | `j`, `k` | the title below, above |
 | `Enter`, `Space` | open or close it |
 | `Tab` | into the open section |
-| `/`, `n`, `N` | search section titles and what's in them; the next and last match |
-| `:` | the command line, this component's commands first |
+
+A click on a title opens or closes it.
+
+:::{admonition} Not built yet
+:class: planned
+`/`, `n` and `N`, searching section titles and what's in them, and `:`, the command line with this component's commands first, aren't built yet.
+:::
 
 ## Events
 
@@ -295,4 +310,4 @@ No meaning rests on colour alone: the variant's word is always drawn. With `NO_C
 
 ## Made from
 
-New in i3tui, on the `Stacked` layout from i3tui-layout (ctm's stacked layout).
+New in i3tui, after ctm's stacked layout.
