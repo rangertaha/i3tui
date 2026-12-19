@@ -740,13 +740,13 @@ impl<H: Host> Ctl<H> {
         self.redraw();
     }
 
-    /// A key while the menu is open.
-    fn menu_key(&self, key: &KeyEvent) -> Handled {
+    /// A key for the menu, from the rows or from the path's field in it.
+    fn menu_key(&self, key: &KeyEvent, in_path: bool) -> Handled {
         let act = {
             let fed = self.fed.borrow();
             let mut kept = self.kept.borrow_mut();
             match kept.menu.as_mut() {
-                Some(menu) => menu.key(key, &fed.model),
+                Some(menu) => menu.key(key, &fed.model, in_path),
                 None => return Handled::No,
             }
         };
@@ -876,7 +876,7 @@ impl<H: Host> Ctl<H> {
             return self.actions_key(key);
         }
         if self.kept.borrow().menu.is_some() {
-            return self.menu_key(key);
+            return self.menu_key(key, false);
         }
         if let Some(handled) = H::key(self, key) {
             return handled;
@@ -999,7 +999,7 @@ impl<H: Host> Ctl<H> {
             Callback::new(move |at: usize| menu_picks.menu_pick(at)),
             Callback::new(move |()| menu_closes.close_menu()),
             Callback::new(move |key: KeyEvent| {
-                menu_keys.menu_key(&key);
+                menu_keys.menu_key(&key, true);
             }),
             (
                 Callback::new(move |path: String| typed.menu_typed(path)),

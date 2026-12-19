@@ -174,11 +174,11 @@ Running a toggle or a cycle sends `{"event": "toggled", "row": KEY, "action": "w
 
 ## The menu
 
-`m`, or a right-click on the headings, opens the table's menu with three tabs. `Tab` and the arrows go from one to the next:
+`m`, or a right-click on the headings, opens the table's menu with three tabs. The arrows go from one to the next:
 
 - **Columns**: each column is a toggle, its row lit green when it's shown and red when it's hidden. `j` and `k` move, `h` and `l` move a column left and right, `Enter` or `Space` hides it or shows it. Each change goes out as a `columns` event.
 - **Sort**: each column, and the order the rows came in. `Enter` sorts by it, down, then up.
-- **Sources**: what's filling the table, how many lines came, and the last one skipped and why. Then the exports as csv, json and jsonl: `p` types the path, and `Enter` writes every row there, in sort order.
+- **Sources**: what's filling the table, how many lines came, and the last one skipped and why. Then the exports as csv, json and jsonl: `p` or `Tab` types the path, and `Enter` writes every row there, in sort order.
 
 ![table menu](../img/components/table-menu.svg)
 

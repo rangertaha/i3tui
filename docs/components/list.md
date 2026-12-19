@@ -196,7 +196,7 @@ What goes out is a `field_action` event with the row's key, the path to the fiel
 
 ## The menu
 
-`m`, or a right-click on the header, opens the menu. `h`, `l` and `Tab` change its tabs, and `Esc` closes it.
+`m`, or a right-click on the header, opens the menu. `h`, `l` and the arrows change its tabs, `Tab` goes to the export's path on the Sources tab and back, and `Esc` closes it.
 
 ![list menu](../img/components/list-menu.svg)
 

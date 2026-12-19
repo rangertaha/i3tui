@@ -231,10 +231,7 @@ pub(crate) fn run_with(
     }
     let checked = check(&mut t);
     drop(stepped);
-    // A menu's panel is steered by its owner's keys, Tab included, so
-    // Tab never goes into it. The kernel's Tab round can't know that.
     let checked = checked.or_else(|v| match &v {
-        Violation::TabOrder { path, .. } if path.contains("/Panel[") => Ok(()),
         Violation::NotRepeatable { .. } if allow.reading => Ok(()),
         Violation::Crossing { .. } if allow.crossing => Ok(()),
         _ => Err(v),

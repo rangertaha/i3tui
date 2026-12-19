@@ -648,3 +648,28 @@ fn a_search_emptied_shows_it_at_once() {
         assert!(!t.screen().contains("/ q"), "{name}:\n{}", t.screen());
     }
 }
+
+/// Tab reaches the menu's export path on the Sources tab and comes back
+/// to the rows, and on another tab it leaves what's shown alone.
+#[test]
+fn tab_reaches_the_menus_export_path() {
+    use i3tui_components::{Column, Table};
+    use i3tui_kernel::KeyCode;
+    let rows = [serde_json::json!({"key": "a", "name": "a"})];
+    let table = Table::new([Column::new("name")]).rows(rows);
+    let mut t = app(table, 80, 20);
+    t.press(KeyCode::Tab);
+    t.type_text("m");
+    let columns = t.screen();
+    t.press(KeyCode::Tab);
+    assert_eq!(t.screen(), columns);
+    t.press(KeyCode::Right);
+    t.press(KeyCode::Right);
+    t.press(KeyCode::Tab);
+    let focus = t.focused().unwrap_or_default();
+    assert!(focus.ends_with("Path/Stack/Input/Stack"), "{focus}");
+    t.press(KeyCode::Tab);
+    let focus = t.focused().unwrap_or_default();
+    assert!(focus.ends_with("Table/Stack/Body"), "{focus}");
+    assert!(t.screen().contains("Save to"), "{}", t.screen());
+}

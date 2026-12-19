@@ -173,11 +173,16 @@ impl Menu {
         }
     }
 
-    /// A key while the menu is open. `j`, `k` and the arrows move, `h`,
-    /// `l` and Tab change tabs, Enter picks, `p` types the export's
-    /// path, Esc closes. On the Columns tab `h` and `l` move the column
-    /// and `Space` picks it too.
-    pub(crate) fn key(&mut self, key: &KeyEvent, model: &Model) -> Act {
+    /// A key while the menu is open. `j`, `k` and the arrows move, `h`
+    /// and `l` change tabs, Enter picks, `p` types the export's path, Esc
+    /// closes. On the Columns tab `h` and `l` move the column and `Space`
+    /// picks it too. Tab and Shift+Tab go between the rows and the
+    /// export's path on the Sources tab, and stay put on the others, so
+    /// Tab reaches each field and never changes what's shown.
+    /// `in_path` says the key came from the path's field, which has the
+    /// focus then.
+    pub(crate) fn key(&mut self, key: &KeyEvent, model: &Model, in_path: bool) -> Act {
+        self.typing = in_path;
         let none = key.mods.is_empty();
         if key.code == KeyCode::Esc {
             if self.typing {
@@ -185,6 +190,17 @@ impl Menu {
                 return Act::Back;
             }
             return Act::Close;
+        }
+        if key.code == KeyCode::BackTab || key.code == KeyCode::Tab && none {
+            if self.typing {
+                self.typing = false;
+                return Act::Back;
+            }
+            if self.tab == Tab::Sources {
+                self.typing = true;
+                self.ask += 1;
+            }
+            return Act::Held;
         }
         let back = std::mem::take(&mut self.typing);
         let columns = self.tab == Tab::Columns;
@@ -202,12 +218,8 @@ impl Menu {
                 Act::Shift(Tab::Columns, at, earlier)
             }
             KeyCode::Char(' ') if none && columns => self.pick(self.on[self.tab.place()]),
-            KeyCode::Tab | KeyCode::Right | KeyCode::Char('l') if none => {
+            KeyCode::Right | KeyCode::Char('l') if none => {
                 self.step(true);
-                Act::Held
-            }
-            KeyCode::BackTab => {
-                self.step(false);
                 Act::Held
             }
             KeyCode::Left | KeyCode::Char('h') if none => {
