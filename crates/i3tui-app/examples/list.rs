@@ -1,10 +1,10 @@
-//! A list view: people in rows under headings, as a pane, beside a
-//! second list of places.
+//! Tables in panes: people in rows under headings, beside a second table
+//! of places.
 //!
-//! `j` / `k` rows, `g` / `G` the first and the last, `h` / `l` columns,
-//! `s` sorts by the cursor's column (up, down, off); `$mod+h` / `$mod+l`
-//! walk the columns as items and `$mod+Shift+h` / `l` move one. `:q`
-//! quits.
+//! `j` / `k` rows, `g g` / `G` the first and the last, `h` / `l` columns,
+//! `s` sorts by the cursor's column (up, down, off), `/` searches, `Enter`
+//! opens a row's fields, `m` the menu. `$mod+Left` / `$mod+Right` between
+//! the panes; `$mod+o s q` quits.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -13,69 +13,66 @@
 #[path = "support/mod.rs"]
 mod support;
 
-use i3tui_tiles::Theme;
-use i3tui_tiles::widget::WidgetPane;
-use i3tui_widgets::list::{List, ListModel};
-use support::{Demo, Registry};
+use i3tui_components::{Border, Column, Table};
+use serde_json::{Value, json};
+use support::{Demo, Registry, pane};
 
-fn people() -> ListModel {
-    let mut model = ListModel::new(
-        ["name", "nationality", "born", "title"]
-            .map(str::to_owned)
-            .to_vec(),
-    );
-    let rows = [
-        (
-            "ada",
-            ["Ada Okafor", "Nigeria", "1952", "Minister of Energy"],
-        ),
-        ("bo", ["Bo Lindqvist", "Sweden", "1968", "Port director"]),
-        ("chen", ["Chen Wei", "China", "1975", "Shipping analyst"]),
-        ("dara", ["Dara Mendes", "Brazil", "1981", "Union leader"]),
-        ("eli", ["Eli Navarro", "Spain", "1990", "Trader"]),
-    ];
-    model.set_rows(
-        rows.iter()
-            .map(|(key, cells)| ((*key).to_owned(), cells.map(str::to_owned).to_vec()))
-            .collect(),
-    );
-    model
+fn people() -> Vec<Value> {
+    [
+        ("ada", "Ada Okafor", "Nigeria", 1952, "Minister of Energy"),
+        ("bo", "Bo Lindqvist", "Sweden", 1968, "Port director"),
+        ("chen", "Chen Wei", "China", 1975, "Shipping analyst"),
+        ("dara", "Dara Mendes", "Brazil", 1981, "Union leader"),
+        ("eli", "Eli Navarro", "Spain", 1990, "Trader"),
+    ]
+    .map(|(key, name, nationality, born, title)| {
+        json!({"key": key, "name": name, "nationality": nationality, "born": born, "title": title})
+    })
+    .to_vec()
 }
 
-fn places() -> ListModel {
-    let mut model = ListModel::new(["name", "kind", "country"].map(str::to_owned).to_vec());
-    let rows = [
-        ("santos", ["Santos", "port", "BR"]),
-        ("lagos", ["Lagos", "city", "NG"]),
-        ("rotterdam", ["Rotterdam", "port", "NL"]),
-    ];
-    model.set_rows(
-        rows.iter()
-            .map(|(key, cells)| ((*key).to_owned(), cells.map(str::to_owned).to_vec()))
-            .collect(),
-    );
-    model
+fn places() -> Vec<Value> {
+    [
+        ("santos", "Santos", "port", "BR"),
+        ("lagos", "Lagos", "city", "NG"),
+        ("rotterdam", "Rotterdam", "port", "NL"),
+    ]
+    .map(|(key, name, kind, country)| {
+        json!({"key": key, "name": name, "kind": kind, "country": country})
+    })
+    .to_vec()
 }
 
 fn main() {
     let registry = Registry::new(vec![
         ("people", "People", |_| {
-            Box::new(WidgetPane::new(
-                "People",
-                List::new(people(), Theme::default()),
-            ))
+            let table = Table::new([
+                Column::new("Name"),
+                Column::new("Nationality"),
+                Column::number("Born"),
+                Column::new("Title").fill(),
+            ])
+            .rows(people())
+            .title("People")
+            .border(Border::None);
+            Box::new(pane("People", table))
         }),
         ("places", "Places", |_| {
-            Box::new(WidgetPane::new(
-                "Places",
-                List::new(places(), Theme::default()),
-            ))
+            let table = Table::new([
+                Column::new("Name"),
+                Column::new("Kind"),
+                Column::new("Country"),
+            ])
+            .rows(places())
+            .title("Places")
+            .border(Border::None);
+            Box::new(pane("Places", table))
         }),
     ]);
     let mut demo = Demo::new(
         registry,
         "",
-        "list: j/k rows · h/l columns · s sorts · Alt+Shift+h/l moves a column · :q quits",
+        "tables: j/k rows · h/l columns · s sorts · / searches · Alt+arrows between panes · Alt+o s q quits",
     );
     demo.command("open people");
     demo.command("open places");
