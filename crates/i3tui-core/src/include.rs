@@ -179,7 +179,7 @@ fn read_into(
             // A file a pattern matched that does not open is left out, as
             // a pattern that matched nothing is: only one named outright
             // is the config's to have.
-            if glob && let Err(err) = std::fs::File::open(&file) {
+            if glob && let Err(err) = open_file(&file) {
                 out.warnings.push(format!(
                     "{} line {}: include {}: {err}",
                     path.display(),
@@ -240,8 +240,8 @@ fn read_bounded(path: &Path, room: u64) -> Result<Vec<u8>, String> {
         )
     };
     let named = |err: std::io::Error| format!("{}: {err}", path.display());
-    let file = std::fs::File::open(path).map_err(named)?;
-    if file.metadata().map_err(named)?.len() > room {
+    let (file, len) = open_file(path).map_err(named)?;
+    if len > room {
         return Err(too_big());
     }
     let mut bytes = Vec::new();
@@ -252,6 +252,30 @@ fn read_bounded(path: &Path, room: u64) -> Result<Vec<u8>, String> {
         return Err(too_big());
     }
     Ok(bytes)
+}
+
+/// `path` opened to read, and its length: the one way a config file is
+/// opened. It's opened without waiting and looked at through the handle,
+/// so a pipe or a device put where a file was checked is refused, not
+/// waited on.
+fn open_file(path: &Path) -> std::io::Result<(std::fs::File, u64)> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // A pipe opens at once with no writer, and a terminal never
+        // becomes this process's.
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    let file = options.open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other(
+            "not a file: a pipe, a socket or a device",
+        ));
+    }
+    Ok((file, meta.len()))
 }
 
 /// `pattern` as a path: `~` the home folder, a relative one in `folder`.
@@ -411,6 +435,32 @@ mod tests {
         let open = std::fs::Permissions::from_mode(0o644);
         let _ = std::fs::set_permissions(&closed, open);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_where_a_file_was_is_refused_not_waited_on() {
+        let dir = folder("pipe");
+        let pipe = dir.join("conf");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        if !made.is_ok_and(|done| done.success()) {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let at = pipe.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(read_bounded(&at, LARGEST).map(|bytes| bytes.len()));
+        });
+        let read = rx.recv_timeout(std::time::Duration::from_secs(5));
+        if read.is_err() {
+            // Let the reader go before failing.
+            let _ = std::fs::OpenOptions::new().write(true).open(&pipe);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let Ok(read) = read else {
+            panic!("it waited on the pipe");
+        };
+        assert!(read.is_err(), "{read:?}");
     }
 
     #[test]

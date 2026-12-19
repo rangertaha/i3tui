@@ -22,6 +22,11 @@ serde.workspace = true
 # keyed by node, still name the same nodes after a restore.
 slotmap = { workspace = true, features = ["serde"] }
 
+[target.'cfg(unix)'.dependencies]
+# A config file opened without waiting, so a named pipe swapped in for it
+# can't hold the reader up.
+libc = "0.2"
+
 [lints]
 workspace = true
 

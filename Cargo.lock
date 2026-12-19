@@ -1078,6 +1078,7 @@ name = "i3tui-core"
 version = "0.1.0"
 dependencies = [
  "i3tui-theme",
+ "libc",
  "proptest",
  "serde",
  "slotmap",
