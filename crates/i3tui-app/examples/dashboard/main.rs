@@ -14,6 +14,10 @@
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
 )]
+#![allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -323,7 +327,7 @@ fn chart(kind: Kind) -> Chart {
 
 /// Memory, swap and disks as gauges, and the load, from the last
 /// reading, looked at once a second.
-fn usage(cx: &mut Cx, (): &()) -> Element {
+fn usage(cx: &mut Cx, _: &()) -> Element {
     cx.use_tick(Duration::from_secs(1));
     let reading = hub()
         .history

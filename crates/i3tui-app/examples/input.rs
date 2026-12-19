@@ -10,6 +10,10 @@
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
 )]
+#![allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
 
 #[path = "support/mod.rs"]
 mod support;
@@ -33,7 +37,7 @@ struct Reader {
 
 const ALERTS: [&str; 3] = ["all", "important", "none"];
 
-fn form(cx: &mut Cx, (): &()) -> Element {
+fn form(cx: &mut Cx, _: &()) -> Element {
     let form = cx.use_form(Reader {
         follow: true,
         alerts: "all".to_owned(),

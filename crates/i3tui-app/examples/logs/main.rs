@@ -13,6 +13,10 @@
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
 )]
+#![allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -188,7 +192,7 @@ fn tail() -> LogView {
 }
 
 /// The errors and warnings in each ten minutes, as two series.
-fn bursts(cx: &mut Cx, (): &()) -> Element {
+fn bursts(cx: &mut Cx, _: &()) -> Element {
     const STEP: i64 = 600;
     cx.use_tick(Duration::from_secs(1));
     let log = log();
@@ -216,7 +220,7 @@ fn bursts(cx: &mut Cx, (): &()) -> Element {
 }
 
 /// The lines by level, so far.
-fn counts(cx: &mut Cx, (): &()) -> Element {
+fn counts(cx: &mut Cx, _: &()) -> Element {
     cx.use_tick(Duration::from_secs(1));
     let mut counts = [0_u64; 4];
     for line in &log().lines {

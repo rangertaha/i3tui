@@ -13,6 +13,10 @@
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
 )]
+#![allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -165,7 +169,7 @@ fn feeds() -> List {
 }
 
 /// The chosen feed's articles.
-fn articles_pane(cx: &mut Cx, (): &()) -> Element {
+fn articles_pane(cx: &mut Cx, _: &()) -> Element {
     let chosen = use_chosen(cx);
     let rows = ARTICLES.with(|all| {
         of_feed(chosen.feed)
@@ -192,7 +196,7 @@ fn articles_pane(cx: &mut Cx, (): &()) -> Element {
 }
 
 /// The chosen article's fields.
-fn article_pane(cx: &mut Cx, (): &()) -> Element {
+fn article_pane(cx: &mut Cx, _: &()) -> Element {
     let chosen = use_chosen(cx);
     let fields = ARTICLES.with(|all| {
         all.get(chosen.article).map(|article| {
@@ -212,7 +216,7 @@ fn article_pane(cx: &mut Cx, (): &()) -> Element {
 }
 
 /// The chosen feed's articles on a timeline of the week.
-fn timeline_pane(cx: &mut Cx, (): &()) -> Element {
+fn timeline_pane(cx: &mut Cx, _: &()) -> Element {
     let chosen = use_chosen(cx);
     let time = |at: i64| {
         DateTime::from_timestamp(at, 0)

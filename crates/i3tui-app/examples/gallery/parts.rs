@@ -1,6 +1,10 @@
 //! The gallery's parts: kernel components, a pane each, on fixed sample
 //! data (so a snapshot of each stays the same), and the order of its
 //! tabs.
+#![allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
 
 use chrono::{NaiveDate, NaiveDateTime};
 use i3tui_components::kanban::{Card, Column as Lane};
@@ -90,21 +94,9 @@ fn table() -> Table {
 
 /// Stories and items an hour, a day of them.
 fn chart() -> Chart {
-    let hours = 0..24_u32;
-    let stories = hours.clone().map(|h| {
-        let h = f64::from(h);
-        (
-            at(0, 0) + chrono::Duration::hours(h as i64),
-            20.0 + 8.0 * (h / 3.0).sin(),
-        )
-    });
-    let items = hours.map(|h| {
-        let h = f64::from(h);
-        (
-            at(0, 0) + chrono::Duration::hours(h as i64),
-            40.0 + 15.0 * (h / 5.0).cos(),
-        )
-    });
+    let hour = |h: u32| at(0, 0) + chrono::Duration::hours(i64::from(h));
+    let stories = (0..24_u32).map(|h| (hour(h), 20.0 + 8.0 * (f64::from(h) / 3.0).sin()));
+    let items = (0..24_u32).map(|h| (hour(h), 40.0 + 15.0 * (f64::from(h) / 5.0).cos()));
     Chart::new()
         .series(Series::new("stories", stories))
         .series(Series::new("items", items))
@@ -148,6 +140,7 @@ fn log() -> LogView {
 }
 
 /// A sample project's folders, a node its path from the top.
+#[allow(clippy::ptr_arg, reason = "the tree hands each node as it holds it")]
 fn children(path: &Vec<String>) -> Vec<Vec<String>> {
     let parts: Vec<&str> = path.iter().map(String::as_str).collect();
     let names: &[&str] = match parts.as_slice() {
@@ -221,7 +214,7 @@ struct Reader {
 
 const REGIONS: [&str; 3] = ["eu-west-1", "us-east-2", "ap-south-1"];
 
-fn form(cx: &mut Cx, (): &()) -> Element {
+fn form(cx: &mut Cx, _: &()) -> Element {
     let form = cx.use_form(Reader {
         region: REGIONS[0].to_owned(),
         port: 8080,

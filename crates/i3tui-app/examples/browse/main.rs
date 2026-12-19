@@ -11,6 +11,10 @@
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
 )]
+#![allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -209,7 +213,7 @@ fn rows() -> Table {
 
 /// The record under the table's cursor, inspected. It looks at the
 /// cursor four times a second.
-fn record(cx: &mut Cx, (): &()) -> Element {
+fn record(cx: &mut Cx, _: &()) -> Element {
     cx.use_tick(Duration::from_millis(250));
     let (at, value) = RECORDS.with(|records| {
         let records = records.borrow();
