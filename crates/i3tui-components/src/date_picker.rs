@@ -514,9 +514,10 @@ mod imp {
     use super::draw::{Clock, Hit, Look, Month, Year};
     use super::{BOXED, Date, Props, add_days, add_minutes, add_months, first_of, today};
     use crate::base::{
-        ByWidth, Column, Flow, Shared, Skin, Spot, Strip, bold, fire, focus_style, use_follow,
+        ByWidth, Column, Flow, Outline, Shared, Skin, Spot, Strip, bold, fire, focus_style,
+        use_follow,
     };
-    use crate::field::{Frame, TextLine, boxed, is_plain, lines, use_field};
+    use crate::field::{BOX, Frame, TextLine, boxed, is_plain, lines, use_field};
     use crate::layer::{Anchor, Floating, Place, Want, Z, panel, use_layer};
 
     /// Which face of the box shows.
@@ -607,8 +608,8 @@ mod imp {
             let frame = Frame {
                 title: String::new(),
                 chip: String::new(),
-                lines: rest,
-                focus: focus_lines,
+                lines: Outline::new(&skin, BOX, rest),
+                focus: Outline::new(&skin, BOX, focus_lines),
                 name: skin.text(),
                 chip_style: Style::new(),
             };

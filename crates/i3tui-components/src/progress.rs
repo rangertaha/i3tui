@@ -124,18 +124,6 @@ fn cells(f: f64, total: u16) -> u16 {
     n.min(total)
 }
 
-/// Halfway between two colours, for the dim stripes.
-fn mix(a: Color, b: Color) -> Color {
-    match (a, b) {
-        (Color::Rgb(r1, g1, b1), Color::Rgb(r2, g2, b2)) => Color::Rgb(
-            u8::midpoint(r1, r2),
-            u8::midpoint(g1, g2),
-            u8::midpoint(b1, b2),
-        ),
-        (a, _) => a,
-    }
-}
-
 /// The bar as drawn: filled runs, the text, and how it's coloured.
 #[derive(Clone, Debug, PartialEq)]
 struct Bar {
@@ -260,7 +248,7 @@ fn bar(skin: &Skin, props: &Props, stripes: Option<u16>) -> Bar {
         .unwrap_or_default();
     Bar {
         runs,
-        stripes: stripes.map(|moved| (moved, mix(colour, skin.shade()))),
+        stripes: stripes.map(|moved| (moved, i3tui_theme::mix(colour, skin.shade(), 50))),
         label: props.label.clone().unwrap_or_default(),
         percent,
         detail,

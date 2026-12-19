@@ -446,6 +446,71 @@ pub(crate) fn put_fit(
     )
 }
 
+/// A box's lines as look.md draws them: thin lines and sharp corners,
+/// each corner the line's colour lifted halfway to white.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Outline {
+    /// Corners top-left, top-right, bottom-left, bottom-right, then the
+    /// across and down lines.
+    pub(crate) glyphs: [&'static str; 6],
+    pub(crate) lines: Style,
+    pub(crate) corners: Style,
+}
+
+impl Outline {
+    /// Lines in `lines`, with bright corners.
+    pub(crate) fn new(skin: &Skin, glyphs: [&'static str; 6], lines: Style) -> Self {
+        let corners = match lines.fg {
+            Some(colour) if !skin.look.plain => lines.fg(skin.theme().lifted(colour)),
+            _ => lines,
+        };
+        Self {
+            glyphs,
+            lines,
+            corners,
+        }
+    }
+
+    /// A fixed container's lines: `colour` blended most of the way into
+    /// the ground, so they sit back.
+    pub(crate) fn container(skin: &Skin, glyphs: [&'static str; 6], colour: Color) -> Self {
+        Self::new(skin, glyphs, skin.ink(skin.theme().blended(colour)))
+    }
+
+    /// A focused container's lines, in `focused` green.
+    pub(crate) fn focused(skin: &Skin, glyphs: [&'static str; 6]) -> Self {
+        Self::new(skin, glyphs, skin.ink(skin.role(Role::Focused)))
+    }
+
+    /// Draws the box around `area`. A box one line tall draws only its
+    /// top.
+    pub(crate) fn draw(&self, buf: &mut Buffer, area: Rect) {
+        let area = area.intersection(buf.area);
+        if area.is_empty() {
+            return;
+        }
+        let [tl, tr, bl, br, across, down] = self.glyphs;
+        let (left, right) = (area.x, area.right() - 1);
+        let (top, bottom) = (area.y, area.bottom() - 1);
+        for x in left..=right {
+            put(buf, area, x, top, across, 1, self.lines);
+            if bottom > top {
+                put(buf, area, x, bottom, across, 1, self.lines);
+            }
+        }
+        for y in top..=bottom {
+            put(buf, area, left, y, down, 1, self.lines);
+            put(buf, area, right, y, down, 1, self.lines);
+        }
+        put(buf, area, left, top, tl, 1, self.corners);
+        put(buf, area, right, top, tr, 1, self.corners);
+        if bottom > top {
+            put(buf, area, left, bottom, bl, 1, self.corners);
+            put(buf, area, right, bottom, br, 1, self.corners);
+        }
+    }
+}
+
 /// Where a row's content sits when it's narrower than the row.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Align {

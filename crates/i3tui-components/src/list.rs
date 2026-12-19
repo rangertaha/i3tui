@@ -13,7 +13,7 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 use serde_json::{Value, json};
 
-use crate::base::{Common, Shrink, common_options, put, put_fit, width};
+use crate::base::{Common, Outline, Shrink, common_options, put, put_fit, width};
 use crate::card::Border;
 use crate::rows::Feed;
 
@@ -313,14 +313,6 @@ struct Header {
     ground: Style,
 }
 
-/// The List's own lines.
-#[derive(Clone, Debug, PartialEq)]
-struct Frame {
-    glyphs: [&'static str; 6],
-    lines: Style,
-    corners: Style,
-}
-
 /// Styles every row shares.
 #[derive(Clone, Debug, PartialEq)]
 struct Looks {
@@ -336,7 +328,7 @@ struct Looks {
 /// Everything a List draws, laid out in one leaf.
 #[derive(Clone, Debug, PartialEq)]
 struct Body {
-    frame: Option<Frame>,
+    frame: Option<Outline>,
     header: Option<Header>,
     lines: Vec<Option<Line>>,
     /// Where the scrollbar's thumb starts and how long it is, when the
@@ -410,7 +402,7 @@ impl Draw for Body {
         }
         let mut inside = area;
         if let Some(frame) = &self.frame {
-            draw_frame(buf, area, frame);
+            frame.draw(buf, area);
             inside = Rect::new(
                 area.x + 1,
                 area.y + 1,
@@ -468,25 +460,6 @@ impl Draw for Body {
     }
 }
 
-/// Thin lines and bright corners, as look.md draws a fixed container.
-fn draw_frame(buf: &mut Buffer, area: Rect, frame: &Frame) {
-    let [tl, tr, bl, br, across, down] = frame.glyphs;
-    let (left, right) = (area.x, area.right() - 1);
-    let (top, bottom) = (area.y, area.bottom() - 1);
-    for x in left..=right {
-        put(buf, area, x, top, across, 1, frame.lines);
-        put(buf, area, x, bottom, across, 1, frame.lines);
-    }
-    for y in top..=bottom {
-        put(buf, area, left, y, down, 1, frame.lines);
-        put(buf, area, right, y, down, 1, frame.lines);
-    }
-    put(buf, area, left, top, tl, 1, frame.corners);
-    put(buf, area, right, top, tr, 1, frame.corners);
-    put(buf, area, left, bottom, bl, 1, frame.corners);
-    put(buf, area, right, bottom, br, 1, frame.corners);
-}
-
 /// The badge as drawn, ` E:3 `, or nothing.
 fn badge_text(n: u64, variant: Option<Variant>) -> String {
     if n == 0 {
@@ -517,11 +490,12 @@ mod imp {
     };
     use i3tui_rows::{Model, Row, Tone, number_of, shown};
     use i3tui_theme::{Role, Variant};
-    use ratatui_core::style::{Color, Modifier, Style};
+    use ratatui_core::layout::{Position, Rect};
+    use ratatui_core::style::{Modifier, Style};
     use unicode_segmentation::UnicodeSegmentation;
 
-    use super::{Body, Dir, Frame, Header, Line, Looks, Numbers, Props, Writer, badge_text};
-    use crate::base::{Skin, bold, fire, width};
+    use super::{Body, Dir, Header, Line, Looks, Numbers, Props, Writer, badge_text};
+    use crate::base::{Outline, Skin, bold, fire, width};
     use crate::card::{Border, Framed};
     use crate::rows::{ListEvent, Order, Sinks, View, Window, emit, use_feed};
 
@@ -588,8 +562,9 @@ mod imp {
     #[derive(Clone, Copy, Default)]
     struct Placed {
         view: View,
-        /// Cells the lines take on each side.
-        edge: u16,
+        /// Where the rows are drawn, from the List's top left. Lines, the
+        /// scrollbar and the chosen band are outside it.
+        rows: Rect,
         header: bool,
         len: usize,
     }
@@ -907,10 +882,16 @@ mod imp {
                 return Handled::No;
             }
             let placed = self.inner.borrow().placed;
-            let top = mouse.area.y.saturating_add(placed.edge);
-            let Some(line) = mouse.y.checked_sub(top) else {
+            let (Some(x), Some(y)) = (
+                mouse.x.checked_sub(mouse.area.x),
+                mouse.y.checked_sub(mouse.area.y),
+            ) else {
                 return Handled::Yes;
             };
+            if !placed.rows.contains(Position::new(x, y)) {
+                return Handled::Yes;
+            }
+            let line = y - placed.rows.y;
             if placed.header && line == 0 {
                 return Handled::Yes;
             }
@@ -934,19 +915,6 @@ mod imp {
             }
             Handled::Yes
         }
-    }
-
-    /// `a` with `part` percent of `b` mixed in. A colour that isn't RGB
-    /// stays as it is.
-    fn mix(a: Color, b: Color, part: u16) -> Color {
-        let (Color::Rgb(r1, g1, b1), Color::Rgb(r2, g2, b2)) = (a, b) else {
-            return a;
-        };
-        let blend = |x: u8, y: u8| {
-            let v = (u16::from(x) * (100 - part) + u16::from(y) * part) / 100;
-            u8::try_from(v).unwrap_or(u8::MAX)
-        };
-        Color::Rgb(blend(r1, r2), blend(g1, g2), blend(b1, b2))
     }
 
     /// A tone's text and ground.
@@ -1141,11 +1109,24 @@ mod imp {
                     st.win.go(&order, i);
                 }
             }
+            let before = st.win.cursor().map(ToOwned::to_owned);
             let view = st.win.settle(&order, height, usize::from(header));
             let n = order.len();
+            // A row going or a search moved the cursor to another row.
+            let moved = st
+                .win
+                .cursor()
+                .filter(|now| before.as_deref().is_some_and(|was| was != *now))
+                .map(ToOwned::to_owned);
+            let scroll = u16::from(n > height && height > 0);
             st.placed = Placed {
                 view,
-                edge,
+                rows: Rect::new(
+                    edge,
+                    edge,
+                    area.width.saturating_sub(edge * 2 + scroll),
+                    u16::try_from(height).unwrap_or(u16::MAX),
+                ),
                 header,
                 len: n,
             };
@@ -1159,7 +1140,7 @@ mod imp {
             let digits = if p.numbers == Numbers::Off {
                 0
             } else {
-                u16::try_from(n.max(1).to_string().len()).unwrap_or(0)
+                width(&n.max(1).to_string())
             };
             let still = skin.look.still;
             let chosen = skin.chosen();
@@ -1214,7 +1195,7 @@ mod imp {
                             |t| skin.theme().tone(t, red_up).text.colour(),
                         );
                         let flash = Style::new()
-                            .bg(mix(colour, Color::Black, 50))
+                            .bg(skin.theme().dimmed(colour))
                             .fg(skin.role(Role::Text));
                         style = flash;
                         ground = Some(flash);
@@ -1315,16 +1296,10 @@ mod imp {
             });
 
             let frame = glyphs.map(|glyphs| {
-                let ground = skin.role(Role::Ground);
-                let line = if focused {
-                    skin.role(Role::Focused)
+                if focused {
+                    Outline::focused(&skin, glyphs)
                 } else {
-                    mix(skin.role(Role::Unfocused), ground, 60)
-                };
-                Frame {
-                    glyphs,
-                    lines: skin.ink(line),
-                    corners: skin.ink(mix(line, Color::Rgb(255, 255, 255), 50)),
+                    Outline::container(&skin, glyphs, skin.role(Role::Unfocused))
                 }
             });
 
@@ -1368,6 +1343,9 @@ mod imp {
             drop(guard_inner);
             drop(guard);
             let _ = cx.use_tick_when(every, moving);
+            if let Some(key) = moved {
+                fire(p.on_select.as_ref(), key);
+            }
 
             let body = Body {
                 frame,

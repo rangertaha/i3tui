@@ -9,7 +9,7 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Common, Fill, Shrink, Slot, common_options, put, put_fit, width};
+use crate::base::{Common, Fill, Outline, Shrink, Slot, common_options, put, put_fit, width};
 
 /// A card's lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -231,13 +231,15 @@ enum Part {
 /// The lines and the title, drawn under everything else.
 #[derive(Clone, Debug, PartialEq)]
 struct Frame {
-    glyphs: Option<[&'static str; 6]>,
+    outline: Option<Outline>,
     title: String,
     subtitle: String,
-    lines: Style,
+    /// The subtitle's text: the card's colour, not blended as its lines
+    /// are, so it reads.
+    sub: Style,
     name: Style,
     /// The lines and name chip while it has focus, for a focusable card.
-    focus: Option<(Style, Style)>,
+    focus: Option<(Option<Outline>, Style)>,
 }
 
 impl Draw for Frame {
@@ -246,11 +248,11 @@ impl Draw for Frame {
         if area.is_empty() {
             return;
         }
-        let (lines, name) = match self.focus {
+        let (outline, name) = match self.focus {
             Some(focus) if cx.focused() => focus,
-            _ => (self.lines, self.name),
+            _ => (self.outline, self.name),
         };
-        let Some([tl, tr, bl, br, across, down]) = self.glyphs else {
+        let Some(outline) = outline else {
             if !self.title.is_empty() {
                 put_fit(
                     buf,
@@ -264,24 +266,10 @@ impl Draw for Frame {
             }
             return;
         };
+        outline.draw(buf, area);
+        let lines = outline.lines;
         let (left, right) = (area.x, area.right() - 1);
-        let (top, bottom) = (area.y, area.bottom() - 1);
-        for x in left..=right {
-            put(buf, area, x, top, across, 1, lines);
-            if bottom > top {
-                put(buf, area, x, bottom, across, 1, lines);
-            }
-        }
-        for y in top..=bottom {
-            put(buf, area, left, y, down, 1, lines);
-            put(buf, area, right, y, down, 1, lines);
-        }
-        put(buf, area, left, top, tl, 1, lines);
-        put(buf, area, right, top, tr, 1, lines);
-        if bottom > top {
-            put(buf, area, left, bottom, bl, 1, lines);
-            put(buf, area, right, bottom, br, 1, lines);
-        }
+        let top = area.y;
         // `┌─ title ─── subtitle ─┐`: a line cell and a space either side.
         let room = area.width.saturating_sub(4);
         let mut used = 0;
@@ -303,7 +291,7 @@ impl Draw for Frame {
         if sub > 0 && used + sub + 3 <= room {
             let x = right - 2 - sub;
             put(buf, area, x - 1, top, " ", 1, lines);
-            put(buf, area, x, top, &self.subtitle, sub, lines);
+            put(buf, area, x, top, &self.subtitle, sub, self.sub);
             put(buf, area, x + sub, top, " ", 1, lines);
         }
     }
@@ -447,7 +435,7 @@ mod imp {
     use i3tui_layout::Breakpoint;
     use i3tui_theme::Role;
 
-    use super::{Border, CardLayout, Fill, Frame, Framed, Given, Part};
+    use super::{Border, CardLayout, Fill, Frame, Framed, Given, Outline, Part};
     use crate::base::{Skin, bold, clicked, fire, is_char, is_press};
 
     pub(super) struct Card;
@@ -484,10 +472,10 @@ mod imp {
             }
             let focused = skin.role(Role::Focused);
             let frame = Frame {
-                glyphs,
+                outline: glyphs.map(|g| Outline::container(&skin, g, line)),
                 title: title.clone(),
                 subtitle: p.subtitle.clone().filter(|_| !small).unwrap_or_default(),
-                lines: skin.ink(line),
+                sub: skin.ink(line),
                 name: skin.ink(name).patch(bold()),
                 focus: p.focusable.then(|| {
                     let chip = if skin.look.plain {
@@ -495,7 +483,10 @@ mod imp {
                     } else {
                         skin.block(focused)
                     };
-                    (skin.ink(focused), chip.patch(bold()))
+                    (
+                        glyphs.map(|g| Outline::focused(&skin, g)),
+                        chip.patch(bold()),
+                    )
                 }),
             };
             let mut stack = Stack::new().child(Element::from(frame).hint(Part::Frame));

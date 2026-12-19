@@ -2,7 +2,7 @@
 
 use ratatui_core::style::Color;
 
-use crate::colour::{Bg, Fg};
+use crate::colour::{BLACK, Bg, Fg, WHITE, mix};
 use crate::role::Role;
 use crate::theme::Theme;
 
@@ -58,22 +58,6 @@ pub struct ToneColours {
     pub bold: bool,
 }
 
-/// `a` with `part` percent of `b` mixed in. A colour that isn't RGB
-/// stays as it is.
-fn mix(a: Color, b: Color, part: u16) -> Color {
-    let (Color::Rgb(r1, g1, b1), Color::Rgb(r2, g2, b2)) = (a, b) else {
-        return a;
-    };
-    let blend = |x: u8, y: u8| {
-        let v = (u16::from(x) * (100 - part) + u16::from(y) * part) / 100;
-        u8::try_from(v).unwrap_or(u8::MAX)
-    };
-    Color::Rgb(blend(r1, r2), blend(g1, g2), blend(b1, b2))
-}
-
-const WHITE: Color = Color::Rgb(0xff, 0xff, 0xff);
-const BLACK: Color = Color::Rgb(0, 0, 0);
-
 impl Theme {
     /// The colours of `tone`, with up and down swapped when `red_up`.
     #[must_use]
@@ -124,7 +108,25 @@ impl Theme {
     #[must_use]
     pub fn flash(&self, up: bool, red_up: bool) -> (Fg, Bg) {
         let role = if up == red_up { Role::Danger } else { Role::Ok };
-        let ground = mix(self.colour(role), BLACK, 50);
-        (Fg::new(WHITE), Bg::new(ground))
+        (Fg::new(WHITE), Bg::new(self.dimmed(self.colour(role))))
+    }
+
+    /// A line in `colour`, blended most of the way into the ground, as
+    /// a fixed container's lines are.
+    #[must_use]
+    pub fn blended(&self, colour: Color) -> Color {
+        mix(colour, self.colour(Role::Ground), 60)
+    }
+
+    /// `colour` lifted halfway to white, as a box's corners are.
+    #[must_use]
+    pub fn lifted(&self, colour: Color) -> Color {
+        mix(colour, WHITE, 50)
+    }
+
+    /// `colour` dimmed halfway to black, a flash's ground.
+    #[must_use]
+    pub fn dimmed(&self, colour: Color) -> Color {
+        mix(colour, BLACK, 50)
     }
 }

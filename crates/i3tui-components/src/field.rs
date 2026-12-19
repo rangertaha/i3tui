@@ -25,7 +25,7 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::base::{Column, Para, Shared, Shrink, Skin, bold, put, put_fit, width};
+use crate::base::{Column, Outline, Para, Shared, Shrink, Skin, bold, put, put_fit, width};
 
 /// `key` as the editor reads it, when it's a key the editor knows.
 pub(crate) fn press(key: &KeyEvent) -> Option<Press> {
@@ -463,8 +463,8 @@ pub(crate) fn dress(skin: &Skin, d: &Dress<'_>, inner: Element) -> Element {
     let frame = Frame {
         title,
         chip,
-        lines: rest,
-        focus,
+        lines: Outline::new(skin, BOX, rest),
+        focus: Outline::new(skin, BOX, focus),
         name: skin.text(),
         chip_style,
     };
@@ -537,15 +537,18 @@ impl From<Ends> for Element {
     }
 }
 
+/// A field's lines: single, sharp corners.
+pub(crate) const BOX: [&str; 6] = ["┌", "┐", "└", "┘", "─", "│"];
+
 /// A field's box: plain lines, its label on the top border when it
 /// floats there, and a chip at the top right.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Frame {
     pub(crate) title: String,
     pub(crate) chip: String,
-    pub(crate) lines: Style,
+    pub(crate) lines: Outline,
     /// The lines while it has focus.
-    pub(crate) focus: Style,
+    pub(crate) focus: Outline,
     pub(crate) name: Style,
     pub(crate) chip_style: Style,
 }
@@ -556,21 +559,11 @@ impl Draw for Frame {
         if area.width < 2 || area.height < 2 {
             return;
         }
-        let lines = if cx.focused() { self.focus } else { self.lines };
+        let outline = if cx.focused() { self.focus } else { self.lines };
+        outline.draw(buf, area);
+        let lines = outline.lines;
         let (left, right) = (area.x, area.right() - 1);
-        let (top, bottom) = (area.y, area.bottom() - 1);
-        for x in left..=right {
-            put(buf, area, x, top, "─", 1, lines);
-            put(buf, area, x, bottom, "─", 1, lines);
-        }
-        for y in top..=bottom {
-            put(buf, area, left, y, "│", 1, lines);
-            put(buf, area, right, y, "│", 1, lines);
-        }
-        put(buf, area, left, top, "┌", 1, lines);
-        put(buf, area, right, top, "┐", 1, lines);
-        put(buf, area, left, bottom, "└", 1, lines);
-        put(buf, area, right, bottom, "┘", 1, lines);
+        let top = area.y;
         let room = area.width.saturating_sub(4);
         let chip = width(&self.chip);
         let chip_room = if chip > 0 { chip + 4 } else { 0 };

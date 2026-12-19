@@ -161,3 +161,21 @@ pub fn on(colour: Color) -> Color {
         light
     }
 }
+
+pub(crate) const WHITE: Color = Color::Rgb(0xff, 0xff, 0xff);
+pub(crate) const BLACK: Color = Color::Rgb(0, 0, 0);
+
+/// `a` with `part` percent of `b` mixed in. A colour that isn't RGB
+/// stays as it is.
+#[must_use]
+pub fn mix(a: Color, b: Color, part: u16) -> Color {
+    let (Color::Rgb(r1, g1, b1), Color::Rgb(r2, g2, b2)) = (a, b) else {
+        return a;
+    };
+    let part = part.min(100);
+    let blend = |x: u8, y: u8| {
+        let v = (u16::from(x) * (100 - part) + u16::from(y) * part) / 100;
+        u8::try_from(v).unwrap_or(u8::MAX)
+    };
+    Color::Rgb(blend(r1, r2), blend(g1, g2), blend(b1, b2))
+}
