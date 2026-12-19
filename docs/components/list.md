@@ -20,16 +20,15 @@ A list of rows you move through and choose from, with optional badges and action
 # use i3tui::kernel::{Cx, Element};
 # #[derive(Clone, PartialEq)]
 # struct Channel { id: u64, name: String, unread: u64 }
-# fn open(_: usize) {}
+# fn open(_: &str) {}
 # fn channels_list(cx: &mut Cx, _: &()) -> Element {
 # let channels = cx.use_state(Vec::<Channel>::new);
-# let sel = cx.use_state(|| 0);
+# let sel = cx.use_state(String::new);
 List::new(channels.get().iter().map(|c| {
     ListItem::new(&c.name).badge(c.unread).key(c.id)
 }))
-.selected(sel.get())
-.on_select(move |i| sel.set(i))
-.on_activate(move |i| open(i))
+.on_select(move |key| sel.set(key.to_owned()))
+.on_pick(move |key| open(key))
 #     .into()
 # }
 ```

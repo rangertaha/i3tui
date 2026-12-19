@@ -275,6 +275,7 @@ pub(crate) struct Outlets(Vec<Arc<Mutex<Pipe>>>);
 
 impl Outlets {
     /// A new subscriber, given `first` before anything else.
+    #[allow(dead_code, reason = "no List builder hands it out yet")]
     pub(crate) fn subscribe(&mut self, first: Vec<Value>) -> Changes {
         let pipe = Arc::new(Mutex::new(Pipe {
             waiting: VecDeque::from(first),

@@ -105,15 +105,10 @@ fn chat(cx: &mut Cx, client: &Client) -> Element {
     let bp = cx.use_context::<Breakpoint>();
     let rooms = cx.use_feed(client.rooms());
 
-    let list = List::new()
-        .children(rooms.latest().iter().map(|r| {
-            let id = r.id;
-            ListItem::new(&r.name)
-                .key(id)
-                .active(id == current.get())
-                .badge((r.unread > 0).then(|| Badge::new(r.unread.to_string()).variant(Variant::Primary)))
-                .on_press(move || { current.set(id); sidebar.set(false); })
-        }));
+    let list = List::new(rooms.latest().iter().map(|r| {
+            ListItem::new(&r.name).key(r.id).badge(r.unread)
+        }))
+        .on_pick(move |id| { current.set(RoomId::from(id)); sidebar.set(false); });
 
     Container::fluid()
         .child(Navbar::new().brand("chat").toggle(bp < Md, move || sidebar.update(|o| !*o)))

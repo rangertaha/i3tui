@@ -116,6 +116,7 @@ pub(crate) struct Fed {
 
 impl Fed {
     /// The changes as they're applied, after a snapshot of the rows now.
+    #[allow(dead_code, reason = "no List builder hands it out yet")]
     pub(crate) fn changes(&mut self) -> Changes {
         let first = snapshot(&mut self.model);
         self.changes.subscribe(first)
@@ -168,8 +169,15 @@ impl Fed {
 
 /// Feeds a List from `feed`, buffered as `buffer` says, and gives its
 /// rows. Live changes are read on a task thread and applied once a
-/// frame. It's a hook, call it at the top of a render.
-pub(crate) fn use_feed(cx: &mut Cx, feed: &Feed, buffer: Buffer) -> Rc<RefCell<Fed>> {
+/// frame. `schema` is applied first whenever it changes, for rows from
+/// code that come without one. It's a hook, call it at the top of a
+/// render.
+pub(crate) fn use_feed(
+    cx: &mut Cx,
+    feed: &Feed,
+    schema: Option<&Value>,
+    buffer: Buffer,
+) -> Rc<RefCell<Fed>> {
     let shared = cx
         .use_ref(|| Rc::new(RefCell::new(Fed::default())))
         .borrow()
@@ -194,6 +202,12 @@ pub(crate) fn use_feed(cx: &mut Cx, feed: &Feed, buffer: Buffer) -> Rc<RefCell<F
         out.read(source)
     });
     let mut state = shared.borrow_mut();
+    if let Some(schema) = schema
+        && state.model.schema_value() != Some(schema)
+    {
+        let now = chrono::Local::now().format("%H:%M:%S").to_string();
+        state.apply(&json!({ "schema": schema }), &now);
+    }
     match feed {
         Feed::Rows(rows) if state.rows_from_code.as_ref() != Some(rows) => {
             let now = chrono::Local::now().format("%H:%M:%S").to_string();

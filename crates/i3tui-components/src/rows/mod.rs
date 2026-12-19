@@ -4,8 +4,10 @@
 
 mod feed;
 mod out;
+mod window;
 
 pub(crate) use feed::{Fed, use_feed};
 pub use feed::{Feed, FeedSource};
 pub use out::{Changes, Format, ListEvent, export};
 pub(crate) use out::{Sinks, emit};
+pub(crate) use window::{Order, View, Window};

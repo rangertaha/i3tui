@@ -824,6 +824,17 @@ impl Model {
         self.moves = self.moves.wrapping_add(1);
     }
 
+    /// Sorts by column `key`, up (least first) or down, or as the source
+    /// sent them with none.
+    pub fn set_sort(&mut self, sort: Option<(&str, bool)>) {
+        if self.sort() == sort {
+            return;
+        }
+        self.sort = sort.map(|(key, up)| (key.to_owned(), up));
+        self.stale_sort = true;
+        self.moves = self.moves.wrapping_add(1);
+    }
+
     /// Whether a row of key `key` is there.
     #[must_use]
     pub fn has_row(&self, key: &str) -> bool {
@@ -868,6 +879,18 @@ impl Model {
     pub fn sorted_key(&self, n: usize) -> Option<&String> {
         let at = *self.sorted.get(n)?;
         self.rows.get(at).map(|row| &row.key)
+    }
+
+    /// The row shown `n`th, as last sorted ([`Model::resort`]).
+    #[must_use]
+    pub fn sorted_row(&self, n: usize) -> Option<&Row> {
+        self.rows.get(*self.sorted.get(n)?)
+    }
+
+    /// The row of key `key`.
+    #[must_use]
+    pub fn get(&self, key: &str) -> Option<&Row> {
+        self.rows.get(*self.index.get(key)?)
     }
 
     /// The rows shown `from` on, `count` of them, as sorted.

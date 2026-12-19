@@ -33,7 +33,7 @@ pub enum Border {
 impl Border {
     /// Its corners, top-left, top-right, bottom-left, bottom-right, then
     /// the across and down lines.
-    fn glyphs(self) -> Option<[&'static str; 6]> {
+    pub(crate) fn glyphs(self) -> Option<[&'static str; 6]> {
         match self {
             Self::Auto | Self::Plain => Some(["┌", "┐", "└", "┘", "─", "│"]),
             Self::Heavy => Some(["┏", "┓", "┗", "┛", "━", "┃"]),
@@ -217,7 +217,7 @@ impl From<Card> for Element {
 /// Given to a card's only child: whether it sits alone inside lines, so
 /// a card there with `Border::Auto` draws none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Framed(bool);
+pub(crate) struct Framed(pub(crate) bool);
 
 /// Which part of a card a child is, for its layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -42,11 +42,6 @@ mod pagination;
 mod placeholder;
 mod progress;
 mod range;
-#[allow(
-    dead_code,
-    unused_imports,
-    reason = "used by the List in the next change"
-)]
 mod rows;
 mod select;
 mod spinner;
@@ -70,7 +65,7 @@ pub use field::FieldError;
 pub use form::{Field, FieldValue, Form, FormLayout, FormState, UseForm, validate};
 pub use input::{Input, InputKind};
 pub use layer::{Edge, Layers, Overlays, Placement};
-pub use list::{List, ListItem};
+pub use list::{Dir, List, ListItem, Numbers};
 pub use modal::{Answer, Modal, ModalSize};
 pub use navbar::Navbar;
 pub use offcanvas::Offcanvas;

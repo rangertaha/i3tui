@@ -87,6 +87,11 @@ impl Skin {
         }
     }
 
+    /// The theme, for what isn't a role, like the colour code's tones.
+    pub(crate) fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
     pub(crate) fn variant(&self, variant: Variant) -> Color {
         self.theme.variant(variant)
     }
