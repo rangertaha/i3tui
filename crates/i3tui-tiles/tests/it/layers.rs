@@ -12,9 +12,9 @@ use crate::support::ok;
 /// i3tui's crates, in their order: each may depend on those before it.
 const LAYERS: [&str; 14] = [
     "i3tui-kernel",
+    "i3tui-text",
     "i3tui-layout",
     "i3tui-theme",
-    "i3tui-text",
     "i3tui-rows",
     "i3tui-content",
     "i3tui-core",
@@ -159,12 +159,13 @@ fn the_core_names_no_terminal() {
             );
         }
     }
-    // The theme only holds colour types (ratatui-core, no terminal I/O).
+    // The theme only holds colour types (ratatui-core, no terminal I/O),
+    // and the text crate edits text and reads files.
     let names = dependencies_of("i3tui-core");
     assert!(
-        names
-            .iter()
-            .all(|name| ["i3tui-theme", "serde", "slotmap"].contains(&name.as_str())),
+        names.iter().all(|name| {
+            ["i3tui-theme", "i3tui-text", "serde", "slotmap"].contains(&name.as_str())
+        }),
         "the core depends on {names:?}"
     );
 }
