@@ -250,13 +250,32 @@ impl When {
 /// A source may send a number as text, and a `when` written by hand may
 /// quote it. Two texts are only the same written the same: a version
 /// `"1.10"` or a code `"007"` reads as a number but isn't one.
+///
+/// Two whole numbers are compared whole: past 2^53 two ids can be one
+/// f64, and an action meant for one row would be offered on the other.
 fn same(a: &Value, b: &Value) -> bool {
     if a.is_string() && b.is_string() {
         return a == b;
     }
+    if let (Some(x), Some(y)) = (whole_of(a), whole_of(b)) {
+        return x == y;
+    }
     match (number_of(a), number_of(b)) {
         (Some(x), Some(y)) => x.total_cmp(&y).is_eq(),
         _ => a == b,
+    }
+}
+
+/// `value` as a whole number, when it's one written without a point: a
+/// JSON integer, or text of one.
+fn whole_of(value: &Value) -> Option<i128> {
+    match value {
+        Value::Number(number) => number
+            .as_i64()
+            .map(i128::from)
+            .or_else(|| number.as_u64().map(i128::from)),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
     }
 }
 
@@ -1878,6 +1897,49 @@ mod tests {
         ] {
             assert!(
                 !when(is.clone()).holds(&row(cell.clone())),
+                "{is} and {cell}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_when_tells_two_large_ids_apart() {
+        // Past 2^53 two whole numbers can be one f64.
+        let row = |value: Value| Row {
+            key: "a".into(),
+            cells: [("id".to_owned(), value)].into_iter().collect(),
+            context: None,
+            highlight: None,
+        };
+        let when = |is: Value| When {
+            field: vec!["id".into()],
+            is: vec![is],
+            not: Vec::new(),
+        };
+        for (is, cell) in [
+            (
+                json!(9_007_199_254_740_993_u64),
+                json!(9_007_199_254_740_992_u64),
+            ),
+            (json!("9007199254740993"), json!(9_007_199_254_740_992_u64)),
+            (json!(u64::MAX), json!(u64::MAX - 1)),
+            (json!(i64::MIN), json!(i64::MIN + 1)),
+        ] {
+            assert!(
+                !when(is.clone()).holds(&row(cell.clone())),
+                "{is} and {cell}"
+            );
+        }
+        for (is, cell) in [
+            (
+                json!(9_007_199_254_740_993_u64),
+                json!(9_007_199_254_740_993_u64),
+            ),
+            (json!("9007199254740993"), json!(9_007_199_254_740_993_u64)),
+            (json!(" 18446744073709551615 "), json!(u64::MAX)),
+        ] {
+            assert!(
+                when(is.clone()).holds(&row(cell.clone())),
                 "{is} and {cell}"
             );
         }
