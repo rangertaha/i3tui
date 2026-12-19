@@ -180,6 +180,7 @@ fn a_kernel_drawn_inside_a_leaf_leaves_the_outer_frame_s_cursor_alone() {
 }
 
 /// Says what its render's focus says: `has` and `shown`.
+#[allow(clippy::trivially_copy_pass_by_ref, reason = "a component's props")]
 fn focus_words(cx: &mut i3tui_kernel::Cx, _: &()) -> i3tui_kernel::Element {
     let focus = cx.use_focus();
     let word = |on: bool| if on { "yes" } else { "no" };

@@ -553,6 +553,16 @@ mod imp {
         stack
     }
 
+    /// Its title. With no colour the variant's word says what it means.
+    fn title_of(skin: &Skin, p: &Given) -> String {
+        let title = p.title.clone().unwrap_or_default();
+        match p.variant.and_then(i3tui_theme::Variant::word) {
+            Some(word) if skin.look.plain && title.is_empty() => word.to_owned(),
+            Some(word) if skin.look.plain => format!("{word} {title}"),
+            _ => title,
+        }
+    }
+
     impl Component for Card {
         type Props = Given;
 
@@ -577,17 +587,7 @@ mod imp {
             let name = p
                 .variant
                 .map_or_else(|| skin.role(Role::Title), |v| skin.variant(v));
-            let mut title = p.title.clone().unwrap_or_default();
-            // With no colour the variant's word says what it means.
-            if skin.look.plain
-                && let Some(word) = p.variant.and_then(i3tui_theme::Variant::word)
-            {
-                title = if title.is_empty() {
-                    word.to_owned()
-                } else {
-                    format!("{word} {title}")
-                };
-            }
+            let title = title_of(&skin, p);
             let focused = skin.role(Role::Focused);
             let frame = Frame {
                 outline: glyphs.map(|g| Outline::container(&skin, g, line)),
