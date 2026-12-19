@@ -222,12 +222,13 @@ impl Book {
         }
         bids.retain(|level| level.1 > 0.0);
         asks.retain(|level| level.1 > 0.0);
-        bids.truncate(MOST_LEVELS);
-        asks.truncate(MOST_LEVELS);
+        // Sorted before they're cut, so the levels kept are the best.
         bids.sort_by(|a, b| b.0.total_cmp(&a.0));
         asks.sort_by(|a, b| a.0.total_cmp(&b.0));
         book.bids = one_a_price(bids);
         book.asks = one_a_price(asks);
+        book.bids.truncate(MOST_LEVELS);
+        book.asks.truncate(MOST_LEVELS);
         book
     }
 
@@ -460,5 +461,38 @@ impl Book {
     #[must_use]
     pub fn price_text(&self, price: f64) -> String {
         num::fixed(price, self.places())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn row(key: usize, side: &str, price: f64) -> Row {
+        Row {
+            key: key.to_string(),
+            cells: [
+                ("side".to_owned(), json!(side)),
+                ("price".to_owned(), json!(price)),
+                ("size".to_owned(), json!(1)),
+            ]
+            .into_iter()
+            .collect(),
+            context: None,
+            highlight: None,
+        }
+    }
+
+    #[test]
+    fn past_the_most_levels_the_best_are_kept() {
+        // The best bid comes last: kept over the worst ones before it.
+        let mut rows: Vec<Row> = (0..MOST_LEVELS + 5)
+            .map(|n| row(n, "bid", num::of_count(n as u64)))
+            .collect();
+        rows.push(row(9999, "ask", 1e6));
+        let book = Book::from_rows(&rows);
+        assert_eq!(book.bids().len(), MOST_LEVELS);
+        assert_eq!(book.bids()[0].0, num::of_count((MOST_LEVELS + 4) as u64));
     }
 }

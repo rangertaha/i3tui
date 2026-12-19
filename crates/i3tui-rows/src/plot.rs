@@ -108,13 +108,45 @@ pub fn ticks(low: f64, high: f64, most: usize) -> (f64, f64, f64) {
     let gaps = of_count(u64::try_from(most.saturating_sub(1).max(1)).unwrap_or(u64::MAX));
     let raw = span(low, high) / gaps;
     let power = 10_f64.powf(raw.log10().floor());
+    // Near the ends of the finite range a step can overflow: an
+    // infinite one would make the first and last NaN.
     let step = [1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0]
         .into_iter()
         .map(|m| m * power)
+        .filter(|step| step.is_finite())
         .find(|step| (high / step).ceil() - (low / step).floor() <= gaps)
-        .unwrap_or(power * 100.0);
-    let first = (low / step).floor() * step;
-    let last = (high / step).ceil() * step;
+        .unwrap_or(f64::MAX);
+    // Rounded out past the finite range, held at its ends: `low` and
+    // `high` are inside it still.
+    let first = ((low / step).floor() * step).max(f64::MIN);
+    let last = ((high / step).ceil() * step).min(f64::MAX);
     // `-0` reads oddly on an axis.
     (first + 0.0, last, step)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ticks_at_the_ends_of_the_finite_range_stay_finite() {
+        for (low, high) in [
+            (-f64::MAX, f64::MAX),
+            (0.0, f64::MAX),
+            (-f64::MAX, 0.0),
+            (1e308, f64::MAX),
+        ] {
+            for most in [2, 3, 5, 11] {
+                let (first, last, step) = ticks(low, high, most);
+                assert!(
+                    first.is_finite() && last.is_finite() && step.is_finite(),
+                    "{low} {high} {most}: {first} {last} {step}"
+                );
+                assert!(
+                    first <= low && last >= high,
+                    "{low} {high} {most}: {first} {last}"
+                );
+            }
+        }
+    }
 }

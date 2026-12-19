@@ -36,6 +36,13 @@ pub fn parse_day(text: &str) -> Result<i64, String> {
     let [year, month, day] = parts.as_slice() else {
         return Err(format!("{text} is no date: 2026-12-01"));
     };
+    // Digits alone: `parse` takes a sign, and `2026-+1-01` is no date.
+    if [year, month, day]
+        .iter()
+        .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(format!("{text} is no date: 2026-12-01"));
+    }
     let (Ok(year), Ok(month), Ok(day)) = (
         year.parse::<i64>(),
         month.parse::<u32>(),
@@ -51,6 +58,15 @@ pub fn parse_day(text: &str) -> Result<i64, String> {
         return Err(format!("{text}: no such day"));
     }
     Ok(days_from_civil(year, month, day))
+}
+
+/// A field of one or two digits, no sign: `parse` would take `-1` and
+/// `+1`.
+fn digits(text: &str) -> Option<i64> {
+    if text.is_empty() || text.len() > 2 || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
 }
 
 /// An RFC 3339 time (`2026-12-19T10:30:00.5+02:00`) as milliseconds
@@ -73,20 +89,46 @@ pub fn parse_instant(text: &str) -> Option<i64> {
         let (clock, zone) = rest.split_at(at);
         let sign = if zone.starts_with('-') { -1 } else { 1 };
         let (hours, minutes) = zone[1..].split_once(':')?;
-        let minutes_east =
-            i64::from(hours.parse::<u8>().ok()?) * 60 + i64::from(minutes.parse::<u8>().ok()?);
-        (clock, sign * minutes_east)
+        let (hours, minutes) = (digits(hours)?, digits(minutes)?);
+        if hours > 23 || minutes > 59 {
+            return None;
+        }
+        (clock, sign * (hours * 60 + minutes))
     };
     let mut parts = clock.splitn(3, ':');
-    let hour: i64 = parts.next()?.parse().ok()?;
-    let minute: i64 = parts.next()?.parse().ok()?;
+    let hour = digits(parts.next()?)?;
+    let minute = digits(parts.next()?)?;
     let seconds = parts.next().unwrap_or("0");
     let (whole, fraction) = seconds.split_once('.').unwrap_or((seconds, ""));
-    let second: i64 = whole.parse().ok()?;
+    let second = digits(whole)?;
     if hour > 23 || minute > 59 || second > 60 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let millis: i64 = format!("{fraction:0<3}")[..3].parse().ok()?;
     let seconds_in_day = hour * 3600 + minute * 60 + second;
     Some((day * 86_400 + seconds_in_day - offset * 60) * 1000 + millis)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_time_out_of_range_is_no_time() {
+        for text in [
+            "2026-12-19T-1:00Z",
+            "2026-12-19T10:-5Z",
+            "2026-12-19T10:00:-1Z",
+            "2026-12-19T+1:00Z",
+            "2026-12-19T10:00+99:00",
+            "2026-12-19T10:00+01:60",
+            "2026-12-19T10:00:00.-5Z",
+        ] {
+            assert_eq!(parse_instant(text), None, "{text}");
+        }
+        assert_eq!(parse_instant("1970-01-01T00:00:01.5Z"), Some(1500));
+        assert!(parse_day("2026-+1-01").is_err());
+        assert!(parse_day("+2026-01-01").is_err());
+        assert_eq!(parse_instant("1970-01-01T01:00:00+01:00"), Some(0));
+    }
 }

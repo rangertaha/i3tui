@@ -1132,6 +1132,7 @@ name = "i3tui-rows"
 version = "0.1.0"
 dependencies = [
  "i3tui-theme",
+ "proptest",
  "serde",
  "serde_json",
 ]

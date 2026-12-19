@@ -903,7 +903,9 @@ impl Model {
                 // one stays put until the order is let go.
                 if in_order && let Some((field, time)) = &by {
                     let key = sort_key(&self.rows[at], field, &self.sort_inside, *time);
-                    if key != self.keys[at] {
+                    // Changed as the sort sees it, so a row moves exactly
+                    // when a sort made whole would put it elsewhere.
+                    if compare(&key, &self.keys[at], true) != Ordering::Equal {
                         self.keys[at] = key;
                         if self.hold == Hold::Off {
                             moved.push(at);
@@ -1489,14 +1491,19 @@ pub fn instant_of(value: &Value) -> Option<i64> {
     }
 }
 
-/// A cell's number: a JSON number, or text that reads as one.
+/// A cell's number: a JSON number, or text that reads as one. Never
+/// `-0`: it sorts before `0` by `total_cmp` and equals it by `==`, so a
+/// row moved from one to the other would stay where a sort made whole
+/// puts it elsewhere.
 #[must_use]
 pub fn number_of(value: &Value) -> Option<f64> {
-    match value {
+    let number = match value {
         Value::Number(number) => number.as_f64(),
         Value::String(text) => text.trim().parse().ok().filter(|n: &f64| n.is_finite()),
         _ => None,
-    }
+    };
+    // `-0.0 + 0.0` is `0.0`; every other number is itself.
+    number.map(|n| n + 0.0)
 }
 
 fn text_of(value: &Value) -> Option<String> {
@@ -2071,5 +2078,212 @@ mod tests {
         );
         assert!(m.apply(&json!({"nothing": 1}), "12:00:00").is_err());
         assert!(m.apply(&json!([1]), "12:00:00").is_err());
+    }
+}
+
+/// The incremental order checked against one made whole, after random
+/// batches of what a source sends and what a pane does.
+#[cfg(test)]
+mod incremental {
+    use super::*;
+    use proptest::prelude::*;
+    use serde_json::json;
+
+    #[derive(Debug, Clone)]
+    enum Op {
+        Upsert(Vec<(Option<u8>, Value)>),
+        Rows(Vec<(Option<u8>, Value)>),
+        Remove(Vec<u8>),
+        Clear,
+        Sort(Option<(u8, bool)>),
+        Inside(bool),
+        Hold(bool),
+        Release,
+        Schema(bool),
+    }
+
+    fn cell() -> impl Strategy<Value = Value> {
+        prop_oneof![
+            Just(json!(-0.0)),
+            Just(json!(0)),
+            Just(json!(0.0)),
+            Just(json!(1)),
+            Just(json!(1.0)),
+            Just(json!(-2.5)),
+            Just(json!("1")),
+            Just(json!("-0")),
+            Just(json!("a")),
+            Just(json!("B")),
+            Just(json!("b")),
+            Just(json!("2026-12-01")),
+            Just(json!("2026-12-01T00:00:00Z")),
+            Just(json!(null)),
+            Just(json!(true)),
+            Just(json!({"x": 1})),
+            Just(json!([1, 2])),
+        ]
+    }
+
+    fn row() -> impl Strategy<Value = (Option<u8>, Value)> {
+        (
+            proptest::option::weighted(0.9, 0u8..12),
+            proptest::option::of(cell()),
+            proptest::option::of(cell()),
+        )
+            .prop_map(|(key, n, s)| {
+                let mut cells = serde_json::Map::new();
+                if let Some(n) = n {
+                    cells.insert("n".into(), n);
+                }
+                if let Some(s) = s {
+                    cells.insert("s".into(), s);
+                }
+                (key, Value::Object(cells))
+            })
+    }
+
+    fn op() -> impl Strategy<Value = Op> {
+        prop_oneof![
+            4 => proptest::collection::vec(row(), 0..8).prop_map(Op::Upsert),
+            1 => proptest::collection::vec(row(), 0..8).prop_map(Op::Rows),
+            2 => proptest::collection::vec(0u8..12, 0..4).prop_map(Op::Remove),
+            1 => Just(Op::Clear),
+            2 => proptest::option::of((0u8..3, any::<bool>())).prop_map(Op::Sort),
+            1 => any::<bool>().prop_map(Op::Inside),
+            2 => any::<bool>().prop_map(Op::Hold),
+            1 => Just(Op::Release),
+            1 => any::<bool>().prop_map(Op::Schema),
+        ]
+    }
+
+    fn line(rows: &[(Option<u8>, Value)]) -> Vec<Value> {
+        rows.iter()
+            .map(|(key, cells)| {
+                let mut row = serde_json::Map::new();
+                if let Some(key) = key {
+                    row.insert("key".into(), json!(key.to_string()));
+                }
+                row.insert("cells".into(), cells.clone());
+                Value::Object(row)
+            })
+            .collect()
+    }
+
+    fn schema(time: bool) -> Value {
+        let kind = if time { "time" } else { "number" };
+        json!({"schema": {"columns": [{"key": "n", "type": kind}, "s", {"key": "t", "type": "time"}]}})
+    }
+
+    /// The order made whole from the rows as they are now.
+    fn rebuilt(model: &Model) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..model.rows.len()).collect();
+        if let Some((field, time)) = model.sort_spec() {
+            let up = model.sort.as_ref().is_none_or(|(_, up)| *up);
+            let keys: Vec<SortKey> = model
+                .rows
+                .iter()
+                .map(|row| sort_key(row, &field, &model.sort_inside, time))
+                .collect();
+            order.sort_by(|&a, &b| compare(&keys[a], &keys[b], up).then(a.cmp(&b)));
+        }
+        order
+    }
+
+    fn check(model: &mut Model) -> Result<(), TestCaseError> {
+        model.resort();
+        let n = model.rows.len();
+        prop_assert_eq!(model.index.len(), n);
+        for (at, row) in model.rows.iter().enumerate() {
+            prop_assert_eq!(model.index.get(&row.key), Some(&at));
+        }
+        prop_assert_eq!(model.sorted.len(), n);
+        prop_assert_eq!(model.places.len(), n);
+        for (place, &at) in model.sorted.iter().enumerate() {
+            prop_assert_eq!(model.places[at], place);
+        }
+        if model.hold != Hold::Drifted {
+            prop_assert_eq!(&model.sorted, &rebuilt(model));
+        }
+        Ok(())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(400))]
+
+        #[test]
+        fn the_order_kept_as_rows_change_is_the_order_made_whole(
+            ops in proptest::collection::vec(op(), 1..40),
+        ) {
+            let mut model = Model::default();
+            prop_assert_eq!(model.apply(&schema(false), "12:00:00"), Ok(()));
+            for op in ops {
+                let before: HashSet<String> = model.index.keys().cloned().collect();
+                let upserted = matches!(op, Op::Upsert(_));
+                match op {
+                    Op::Upsert(rows) => {
+                        let _ = model.apply(&json!({"upsert": line(&rows)}), "12:00:00");
+                    }
+                    Op::Rows(rows) => {
+                        let _ = model.apply(&json!({"rows": line(&rows)}), "12:00:00");
+                    }
+                    Op::Remove(keys) => {
+                        let keys: Vec<String> = keys.iter().map(u8::to_string).collect();
+                        let _ = model.apply(&json!({"remove": keys}), "12:00:00");
+                    }
+                    Op::Clear => {
+                        let _ = model.apply(&json!({"clear": "rows"}), "12:00:00");
+                    }
+                    Op::Sort(sort) => {
+                        let names = ["n", "s", "t"];
+                        model.set_sort(sort.map(|(at, up)| (names[usize::from(at)], up)));
+                    }
+                    Op::Inside(inside) => {
+                        let inside = if inside { vec!["x".to_owned()] } else { Vec::new() };
+                        model.set_sort_inside(&inside);
+                    }
+                    Op::Hold(held) => model.hold(held),
+                    Op::Release => model.release(),
+                    Op::Schema(time) => {
+                        let _ = model.apply(&schema(time), "12:00:00");
+                    }
+                }
+                if upserted {
+                    let mut new: Vec<String> = model
+                        .rows
+                        .iter()
+                        .map(|row| row.key.clone())
+                        .filter(|key| !before.contains(key))
+                        .collect();
+                    let mut said = model.new_keys();
+                    new.sort();
+                    said.sort();
+                    prop_assert_eq!(said, new);
+                } else {
+                    // Only an upsert says a key is new; nothing else adds one.
+                    let _ = model.new_keys();
+                }
+                check(&mut model)?;
+            }
+            model.hold(false);
+            check(&mut model)?;
+        }
+    }
+
+    #[test]
+    fn rows_that_sort_the_same_keep_their_order_either_way() {
+        let mut model = Model::default();
+        let lines = [
+            schema(false),
+            json!({"rows": [{"key": "a", "n": -0.0}, {"key": "b", "n": 0}, {"key": "c", "n": "-0"}]}),
+        ];
+        for line in &lines {
+            assert_eq!(model.apply(line, "12:00:00"), Ok(()));
+        }
+        for up in [true, false] {
+            model.set_sort(Some(("n", up)));
+            model.resort();
+            let order: Vec<&String> = (0..3).filter_map(|n| model.sorted_key(n)).collect();
+            assert_eq!(order, ["a", "b", "c"], "up: {up}");
+        }
     }
 }

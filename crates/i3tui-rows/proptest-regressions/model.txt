@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c600d085448757fb35144549a6726e640ba082c134ba570b22a336d2986f40e9 # shrinks to ops = [Sort(Some((1, false))), Rows([(Some(1), Object {"s": Number(-0.0)})]), Upsert([(Some(1), Object {"s": Number(0)}), (None, Object {"s": Number(0)})])]

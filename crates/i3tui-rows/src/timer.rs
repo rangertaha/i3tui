@@ -146,7 +146,8 @@ impl<M: Moment> Timer<M> {
 
     /// How much it has counted by `now`.
     fn counted(&self, now: M) -> Duration {
-        self.counted + self.since.map_or(Duration::ZERO, |since| now.since(since))
+        self.counted
+            .saturating_add(self.since.map_or(Duration::ZERO, |since| now.since(since)))
     }
 
     /// What it shows at `now`: the time left counting down (never below
@@ -236,7 +237,7 @@ impl<M: Moment> Timer<M> {
     pub fn add(&mut self, more: Duration, now: M) {
         if let Way::Down(from) = self.way {
             self.hold_at(from, now);
-            self.way = Way::Down(from + more);
+            self.way = Way::Down(from.saturating_add(more));
             if !self.shown(now).is_zero() {
                 self.zero_at = None;
             }
@@ -545,4 +546,23 @@ pub fn size_for(text: &str, width: usize, height: usize) -> Option<usize> {
     (SMALLEST..=LARGEST)
         .rev()
         .find(|size| width_of(text, *size) <= width && Digits::tall(*size) <= height)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_added_past_what_a_duration_holds_saturates() {
+        let start = Duration::ZERO;
+        let mut timer = Timer::countdown(Duration::from_secs(10), start);
+        timer.add(Duration::MAX, start);
+        timer.add(Duration::MAX, start);
+        assert_eq!(timer.length(), Some(Duration::MAX));
+        let mut watch = Timer::stopwatch(start);
+        watch.pause(Duration::MAX);
+        watch.resume(Duration::ZERO);
+        assert_eq!(watch.shown(Duration::MAX), Duration::MAX);
+        let _ = watch.tick(Duration::MAX);
+    }
 }
