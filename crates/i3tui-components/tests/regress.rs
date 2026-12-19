@@ -829,3 +829,24 @@ fn a_select_list_moves_with_its_field() {
     t.apply(Step::Resize(150, 20));
     assert_eq!(offset(&t), before, "{}", t.screen());
 }
+
+/// A diff's key hints sit at the right of its bar only where they clear
+/// what the bar says, so a narrow pane on a wide screen never has them
+/// over its counts.
+#[test]
+fn key_hints_never_cover_a_bar() {
+    use i3tui_components::Diff;
+    use i3tui_layout::{Col, Row};
+    let a = "one\ntwo\nthree".to_owned();
+    let b = "one\nTWO\nthree\nfour".to_owned();
+    let page = Row::new()
+        .child(Col::new(3).child(Diff::strings(a, b)))
+        .child(Col::new(9));
+    let t = app(page, 160, 12);
+    let screen = t.screen();
+    let bar = screen
+        .lines()
+        .find(|l| l.contains("hunk"))
+        .unwrap_or_default();
+    assert!(bar.contains("+2 -1 ") || !bar.contains("]c"), "{screen}");
+}

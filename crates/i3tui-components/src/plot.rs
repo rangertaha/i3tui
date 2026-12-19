@@ -261,6 +261,17 @@ pub(crate) fn x_axis(
 
 /// A row of keys and what they do, muted, at `x`, `y` in `room` cells.
 pub(crate) fn keys_line(buf: &mut Buffer, area: Rect, (x, y): (u16, u16), keys: &str, skin: &Skin) {
+    // Drawn only where the line is clear, a cell before them included, so
+    // they never cover what the bar says. A narrow pane on a wide screen
+    // has no room for them.
+    let end = x.saturating_add(crate::base::width(keys)).min(area.right());
+    let clear = (x.saturating_sub(1).max(area.x)..end).all(|cx| {
+        buf.cell((cx, y))
+            .is_none_or(|cell| cell.symbol() == " " || cell.symbol().is_empty())
+    });
+    if !clear {
+        return;
+    }
     put(
         buf,
         area,
