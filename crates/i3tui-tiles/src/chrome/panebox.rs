@@ -173,7 +173,7 @@ impl<A: App> Overlay<A> for PaneBox {
                 .collect();
             crate::text::clear(buf, menu);
             buf.set_style(menu, theme.on_bar());
-            let shown = self.text.completed_row();
+            let shown = self.text.completed_row(&found);
             self.top = list::draw(&rows, shown, self.top, menu, theme, buf);
             buf.rows(menu, self.top, rows.len(), shown);
         }

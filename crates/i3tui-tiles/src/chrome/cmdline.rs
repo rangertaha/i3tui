@@ -74,8 +74,10 @@ impl CmdLine {
     }
 
     /// The menu's row lit: the completion in the line, else the first.
-    fn lit(&self) -> usize {
-        self.text.completed_row().unwrap_or(0)
+    /// Found by its completion in `matches` as they are now, so rows
+    /// that came or went above it never move it to another.
+    fn lit(&self, matches: &[(Item, Vec<usize>, f64)]) -> usize {
+        self.text.completed_row(&completions(matches)).unwrap_or(0)
     }
 
     /// The completions for what is typed: the entry, the characters of
@@ -300,7 +302,7 @@ impl CmdLine {
     /// was typed for it), so Up and Enter run it again.
     fn entering<A: App>(&self, matches: &[(Item, Vec<usize>, f64)], manager: &Manager<A>) -> Enter {
         let typed = self.text.entered().unwrap_or_default().to_owned();
-        let picked = self.text.picked();
+        let picked = self.text.picked(&completions(matches));
         // Nothing typed and no row moved onto: the likeliest rows are a
         // guess, never run on a bare Enter (it may be `kill`).
         if typed.is_empty() && picked.is_none() {
@@ -311,7 +313,7 @@ impl CmdLine {
         {
             return Enter::Run(typed, command);
         }
-        let row = self.lit();
+        let row = self.lit(matches);
         match matches.get(row) {
             Some((item, _, _)) => {
                 let line = match item.does {
@@ -382,7 +384,8 @@ impl<A: App> Overlay<A> for CmdLine {
     fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
         match spot {
             Some(Spot::Row(row)) => {
-                self.text.pick(row);
+                let rows = completions(&self.matches(manager));
+                self.text.pick(row, &rows);
                 self.key(Chord::plain(Key::Enter), manager)
             }
             Some(_) => Flow::Stay,
@@ -453,10 +456,10 @@ impl<A: App> Overlay<A> for CmdLine {
                 }
             };
         }
-        if let Some(row) =
-            typing_nav(chord).and_then(|nav| nav.moved(self.lit(), matches.len(), Self::ROWS))
+        if let Some(row) = typing_nav(chord)
+            .and_then(|nav| nav.moved(self.lit(&matches), matches.len(), Self::ROWS))
         {
-            self.text.pick(row);
+            self.text.pick(row, &rows);
         } else {
             self.text.key(chord);
         }
@@ -471,7 +474,7 @@ impl<A: App> Overlay<A> for CmdLine {
         buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let matches = self.matches(manager);
-        let lit = self.lit().min(matches.len().saturating_sub(1));
+        let lit = self.lit(&matches).min(matches.len().saturating_sub(1));
         let rows: Vec<Row> = matches
             .iter()
             .map(|(item, hits, p)| {
