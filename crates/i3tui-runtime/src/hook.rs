@@ -1,15 +1,19 @@
 //! `cx.use_runtime()`, and [`RuntimeProvider`], which puts a runtime in
 //! place and fills it from the config.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::future::poll_fn;
+use std::pin::Pin;
 use std::rc::Rc;
 
-use i3tui_config::{Config, ConfigSetter, UseConfig};
+use futures_core::Stream as _;
+use i3tui_config::{ConfigSetter, UseConfig};
 use i3tui_kernel::{Cx, Element, Policy, Provider, Stream, component};
-use toml::Table;
+use serde_json::Value;
 
 use crate::runtime::{Runtime, UnitRef};
-use crate::unit::{Kind, Lang};
+use crate::source::{INBOX_LINES, unit_of};
+use crate::unit::{Kind, Lang, Spec};
 
 /// The runtime hook, on [`Cx`]: `use i3tui_runtime::UseRuntime;`.
 pub trait UseRuntime {
@@ -21,6 +25,13 @@ pub trait UseRuntime {
     /// The unit `name` of [`UseRuntime::use_runtime`], with this container
     /// registered as one of its users while it's mounted.
     fn use_unit(&mut self, name: &str) -> UnitRef;
+
+    /// The lines of the source `name` that came since the last render,
+    /// read as JSON, oldest first. `name` is a unit's, with `/topic`
+    /// after it if you like. The lines are read on a thread of their own,
+    /// and arriving renders this container once a frame. It's registered
+    /// as a user of the unit while it's mounted.
+    fn use_lines(&mut self, name: &str) -> Vec<Value>;
 }
 
 impl UseRuntime for Cx {
@@ -51,6 +62,37 @@ impl UseRuntime for Cx {
             },
         );
         runtime.unit(name)
+    }
+
+    fn use_lines(&mut self, name: &str) -> Vec<Value> {
+        let found = self.use_context::<Runtime>();
+        let runtime = self.use_memo(found.clone(), move || found.unwrap_or_default());
+        let (tx, batch) = self.use_stream::<Value>(
+            Stream::new()
+                .buffer(INBOX_LINES)
+                .on_overflow(Policy::DropOldest),
+        );
+        let user = self.path().to_owned();
+        let deps = (runtime, name.to_owned());
+        self.use_effect(deps.clone(), move |(runtime, name)| {
+            let unit = unit_of(name).to_owned();
+            runtime.register_user(&unit, &user);
+            let runtime = runtime.clone();
+            move || runtime.unregister_user(&unit, &user)
+        });
+        let _ = self.use_task(deps, move |(runtime, name)| {
+            let mut lines = runtime.source(name).subscribe();
+            async move {
+                while let Some(item) = poll_fn(|cx| Pin::new(&mut lines).poll_next(cx)).await {
+                    if let Some(Ok(line)) = lines.read(item)
+                        && tx.send(line).is_err()
+                    {
+                        break;
+                    }
+                }
+            }
+        });
+        batch
     }
 }
 
@@ -112,44 +154,30 @@ impl From<RuntimeProvider> for Element {
     }
 }
 
-/// The tables the runtime reads, and the folder their paths are from.
-type Tables = (Option<Table>, Option<Table>, Option<Table>, PathBuf);
+/// The units the config sets up, and what didn't read.
+type Read = (BTreeMap<String, Spec>, Vec<(String, String)>);
 
 /// Under the provider: the config read into units, then the children.
 fn fill(cx: &mut Cx, props: &Props) -> Element {
     let runtime = cx.use_context::<Runtime>().unwrap_or_default();
     let setter = cx.use_config_setter();
-    let tables: Option<Tables> = if setter.is_some() {
-        Some(cx.use_context_select(|config: &Config| {
-            let folder = config
-                .file()
-                .and_then(std::path::Path::parent)
-                .map(std::path::Path::to_path_buf)
-                .or_else(|| std::env::current_dir().ok())
-                .unwrap_or_default();
-            (
-                config.table("services").cloned(),
-                config.table("scripts").cloned(),
-                config.table("plugins").cloned(),
-                folder,
-            )
-        }))
+    // Read in the select, so a change elsewhere in the config, like a
+    // pane's size saved, reads the same and touches no unit.
+    let read: Option<Read> = if setter.is_some() {
+        Some(cx.use_context_select(crate::config::read))
     } else {
         None
     };
-    cx.use_effect((runtime.clone(), tables), move |(runtime, tables)| {
-        if let Some((services, scripts, plugins, folder)) = tables {
-            let (specs, mut problems) = crate::config::read(
-                services.as_ref(),
-                scripts.as_ref(),
-                plugins.as_ref(),
-                folder,
-            );
-            for (name, spec) in &specs {
+    cx.use_effect((runtime.clone(), read), move |(runtime, read)| {
+        if let Some((specs, problems)) = read {
+            let mut problems = problems.clone();
+            for (name, spec) in specs {
                 if let Kind::Plugin { lang: Lang::Rust } = spec.kind {
                     let module = spec.module.clone().unwrap_or_else(|| name.clone());
                     if !runtime.has_module(&module) {
-                        let key = if spec.module.is_some() {
+                        let key = if spec.address.is_some() {
+                            format!("sources.{name}")
+                        } else if spec.module.is_some() {
                             format!("plugins.{name}.module")
                         } else {
                             format!("plugins.{name}")
@@ -158,7 +186,7 @@ fn fill(cx: &mut Cx, props: &Props) -> Element {
                     }
                 }
             }
-            let _ = runtime.apply(&specs);
+            let _ = runtime.apply(specs);
             if let Some(set) = setter {
                 set.note("runtime", problems);
             }

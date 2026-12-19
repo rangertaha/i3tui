@@ -120,7 +120,8 @@ fn the_hook_renders_again_as_a_unit_changes() {
 
 #[test]
 fn a_choice_of_programs_and_a_plugin_short_form_read() {
-    let doc: toml::Table = r#"
+    let config = Config::from_toml(
+        r#"
 [scripts.build]
 nothing = { when = "no-such-file-here", run = "make" }
 always = { run = "cargo", args = ["build"] }
@@ -129,16 +130,9 @@ always = { run = "cargo", args = ["build"] }
 broker = "rust:broker"
 later = "rune:later.rn"
 odd = "python:x"
-"#
-    .parse()
-    .unwrap();
-    let table = |key: &str| doc.get(key).and_then(toml::Value::as_table);
-    let (specs, problems) = i3tui_runtime::read_config(
-        None,
-        table("scripts"),
-        table("plugins"),
-        std::path::Path::new("/"),
+"#,
     );
+    let (specs, problems) = i3tui_runtime::read_config(&config);
     let build = &specs["build"];
     assert_eq!(build.program.command, "cargo");
     assert_eq!(build.program.args, ["build"]);
@@ -153,12 +147,7 @@ fn every_example_config_reads_into_units_with_no_issues() {
     for app in ["trading", "coding", "desktop"] {
         let file = examples.join(app).join(format!("{app}.toml"));
         let config = Config::load(i3tui_config::Lookup::new(app).flag(file.display().to_string()));
-        let (_, problems) = i3tui_runtime::read_config(
-            config.table("services"),
-            config.table("scripts"),
-            config.table("plugins"),
-            file.parent().unwrap(),
-        );
+        let (_, problems) = i3tui_runtime::read_config(&config);
         assert_eq!(problems, Vec::<(String, String)>::new(), "{app}");
     }
 }

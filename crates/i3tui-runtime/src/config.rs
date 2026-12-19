@@ -1,12 +1,14 @@
-//! `[services]`, `[scripts]` and `[plugins]` read into units. What
-//! doesn't read is a problem, by dotted key, and the rest still loads.
+//! `[services]`, `[scripts]`, `[plugins]` and `[sources]` read into
+//! units. What doesn't read is a problem, by dotted key, and the rest
+//! still loads.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
+use i3tui_config::Config;
 use toml::{Table, Value};
 
 use crate::process::Program;
+use crate::source::Address;
 use crate::unit::{Kind, Lang, Restart, Spec};
 
 /// A problem: the dotted key it's about, and why.
@@ -38,27 +40,38 @@ const PLUGIN: [&str; 6] = [
     "description",
 ];
 
-/// The units `services`, `scripts` and `plugins` set up, and what in them
-/// didn't read. Relative paths are taken from `folder`. A unit whose
-/// entry has a problem that stops it running is left out.
+/// The keys a source may have, in its table form.
+const SOURCE: [&str; 7] = [
+    "address",
+    "cwd",
+    "env",
+    "start",
+    "restart",
+    "log_lines",
+    "description",
+];
+
+/// The units the config's `[services]`, `[scripts]`, `[plugins]` and
+/// `[sources]` set up, and what in them didn't read. Paths expand as the
+/// config's own do, `${data}` and all, and a relative one is taken from
+/// the folder of the file that wrote it. A unit whose entry has a problem
+/// that stops it running is left out.
 #[must_use]
-pub fn read(
-    services: Option<&Table>,
-    scripts: Option<&Table>,
-    plugins: Option<&Table>,
-    folder: &Path,
-) -> (BTreeMap<String, Spec>, Vec<Problem>) {
+pub fn read(config: &Config) -> (BTreeMap<String, Spec>, Vec<Problem>) {
     let mut specs = BTreeMap::new();
     let mut problems = Vec::new();
-    for (top, table) in [
-        ("services", services),
-        ("scripts", scripts),
-        ("plugins", plugins),
-    ] {
+    for top in ["services", "scripts", "plugins", "sources"] {
+        let table = config.table(top);
         for (name, value) in table.into_iter().flatten() {
             let at = format!("{top}.{name}");
             if specs.contains_key(name) {
                 problems.push((at, "a unit of that name is set up already".to_owned()));
+                continue;
+            }
+            if top == "sources" {
+                if let Some(spec) = source(config, &at, value, &mut problems) {
+                    specs.insert(name.clone(), spec);
+                }
                 continue;
             }
             // `broker = "rust:broker"`, a plug-in's short form.
@@ -88,7 +101,7 @@ pub fn read(
                 at: &at,
                 table: entry,
                 problems: &mut problems,
-                folder,
+                config,
             };
             let spec = match top {
                 "services" => entry.program(Kind::Service, &SERVICE),
@@ -156,11 +169,83 @@ fn choose(entry: &Table) -> Choice<'_> {
     Choice::None
 }
 
+/// A `[sources]` entry: an address, or a table with one.
+fn source(config: &Config, at: &str, value: &Value, problems: &mut Vec<Problem>) -> Option<Spec> {
+    let short;
+    let (table, key) = match value {
+        Value::String(address) => {
+            short = Table::from_iter([("address".to_owned(), Value::String(address.clone()))]);
+            (&short, at.to_owned())
+        }
+        Value::Table(table) => (table, format!("{at}.address")),
+        other => {
+            let why = format!(
+                "should be an address in quotes or a table, not a {}",
+                other.type_str()
+            );
+            problems.push((at.to_owned(), why));
+            return None;
+        }
+    };
+    let mut entry = Entry {
+        at,
+        table,
+        problems,
+        config,
+    };
+    entry.unknown(&SOURCE);
+    let Some(text) = entry.string("address") else {
+        if !table.contains_key("address") {
+            entry.problem("", "has no address, like exec:./feed.py or tcp://host:port");
+        }
+        return None;
+    };
+    let expand = |raw: &str| config.expand_at(&key, raw);
+    let address = match Address::parse_with(&text, &expand) {
+        Ok(address) => address,
+        Err(why) => {
+            entry.problems.push((key, why));
+            return None;
+        }
+    };
+    let mut spec = match address.spec() {
+        Ok(spec) => spec,
+        Err(why) => {
+            entry.problems.push((key, why));
+            return None;
+        }
+    };
+    spec.log_lines = entry.log_lines();
+    spec.start = entry.boolean("start").unwrap_or(true);
+    spec.description = entry.string("description").unwrap_or_default();
+    if let Some(restart) = entry.restart() {
+        spec.restart = restart;
+    }
+    if matches!(address, Address::Exec(_)) {
+        // A program starts in the config's folder, so the relative paths
+        // in its arguments mean what they say.
+        let cwd = entry.string("cwd").unwrap_or_else(|| ".".to_owned());
+        spec.program.cwd = Some(entry.folder("cwd", &cwd)?);
+        entry.env(&mut spec.program);
+        if let Some(Address::Exec(program)) = spec.address.as_mut() {
+            program.clone_from(&spec.program);
+        }
+    } else {
+        for key in ["cwd", "env"] {
+            if table.contains_key(key) {
+                entry.problem(key, "is only for an exec: source");
+            }
+        }
+    }
+    spec.section = toml::to_string(table).unwrap_or_default();
+    Some(spec)
+}
+
 struct Entry<'a> {
     at: &'a str,
     table: &'a Table,
     problems: &'a mut Vec<Problem>,
-    folder: &'a Path,
+    config: &'a Config,
 }
 
 impl Entry<'_> {
@@ -208,6 +293,41 @@ impl Entry<'_> {
         }
     }
 
+    /// `key`'s path, expanded as the config's own paths are.
+    fn expand(&self, key: &str, raw: &str) -> Result<std::path::PathBuf, String> {
+        self.config.expand_at(&format!("{}.{key}", self.at), raw)
+    }
+
+    /// `raw` expanded as the folder of `key`, `None` with a problem
+    /// when it doesn't expand or isn't a folder.
+    fn folder(&mut self, key: &str, raw: &str) -> Option<std::path::PathBuf> {
+        match self.expand(key, raw) {
+            Ok(path) if path.is_dir() => Some(path),
+            Ok(path) => {
+                self.problem(key, format!("{} isn't a folder", path.display()));
+                None
+            }
+            Err(why) => {
+                self.problem(key, why);
+                None
+            }
+        }
+    }
+
+    /// `restart`, when it's set.
+    fn restart(&mut self) -> Option<Restart> {
+        let restart = self.string("restart")?;
+        Some(match restart.as_str() {
+            "on-failure" => Restart::OnFailure,
+            "always" => Restart::Always,
+            "never" => Restart::Never,
+            _ => {
+                self.problem("restart", "should be on-failure, always or never");
+                Restart::OnFailure
+            }
+        })
+    }
+
     fn log_lines(&mut self) -> usize {
         match self.table.get("log_lines") {
             None => Spec::LOG_LINES,
@@ -236,7 +356,9 @@ impl Entry<'_> {
         }
         // A line for a shell: the program would be looked for by that
         // whole name and never found.
-        if command.contains(char::is_whitespace) && !self.folder.join(&command).exists() {
+        if command.contains(char::is_whitespace)
+            && !self.expand("run", &command).is_ok_and(|path| path.exists())
+        {
             self.problem(
                 "run",
                 "is one program, with no spaces: put its arguments in args",
@@ -245,8 +367,8 @@ impl Entry<'_> {
         }
         // A name is looked up on $PATH. A path is taken from the config's
         // folder, whatever folder the program starts in.
-        let command = if command.contains('/') || command.starts_with('~') {
-            match i3tui_config::expand(&command, self.folder) {
+        let command = if command.contains('/') || command.starts_with(['~', '$']) {
+            match self.expand("run", &command) {
                 Ok(path) => path.display().to_string(),
                 Err(why) => {
                     self.problem("run", why);
@@ -284,33 +406,15 @@ impl Entry<'_> {
             }
         }
         if let Some(cwd) = self.string("cwd") {
-            match i3tui_config::expand(&cwd, self.folder) {
-                Ok(path) if path.is_dir() => program.cwd = Some(path),
-                Ok(path) => {
-                    self.problem("cwd", format!("{} isn't a folder", path.display()));
-                    return None;
-                }
-                Err(why) => {
-                    self.problem("cwd", why);
-                    return None;
-                }
-            }
+            program.cwd = Some(self.folder("cwd", &cwd)?);
         }
         self.env(&mut program);
         let mut spec = Spec::new(kind, program).log_lines(self.log_lines());
         if kind == Kind::Service {
             spec.start = self.boolean("start").unwrap_or(false);
             spec.idle_safe = self.boolean("idle_safe").unwrap_or(true);
-            if let Some(restart) = self.string("restart") {
-                spec.restart = match restart.as_str() {
-                    "on-failure" => Restart::OnFailure,
-                    "always" => Restart::Always,
-                    "never" => Restart::Never,
-                    _ => {
-                        self.problem("restart", "should be on-failure, always or never");
-                        Restart::OnFailure
-                    }
-                };
+            if let Some(restart) = self.restart() {
+                spec.restart = restart;
             }
         }
         spec.description = self.string("description").unwrap_or_default();
@@ -363,7 +467,7 @@ impl Entry<'_> {
             Lang::Rune => {
                 self.problem("lang", "Rune plug-ins aren't supported yet");
                 if let Some(path) = self.string("path") {
-                    spec.path = i3tui_config::expand(&path, self.folder).ok();
+                    spec.path = self.expand("path", &path).ok();
                 }
             }
         }

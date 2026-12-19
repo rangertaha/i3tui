@@ -8,7 +8,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::plugin::{Plugin, PluginCx};
-use crate::process::{self, Sink};
+use crate::process::{self, Io, Sink};
+use crate::source::{Address, Incoming, LONGEST_SOURCE_LINE, Next, SourceRef, Unsent, Wire};
 use crate::unit::{
     Event, Kind, Lang, LogLine, Rate, Restart, Ring, STEADY, Spec, State, Step, Stream, UnitInfo,
     ago, backoff,
@@ -88,6 +89,9 @@ struct Inner {
     changed: Condvar,
     /// What a unit's times count from.
     epoch: Instant,
+    /// Each source's subscribers and outbox, by unit. Apart from `core`,
+    /// so a flood of lines never waits on the units' lock.
+    wires: Mutex<BTreeMap<String, Arc<Wire>>>,
 }
 
 #[derive(Default)]
@@ -103,6 +107,10 @@ struct Core {
     closed: bool,
     /// [`Runtime::launch`] ran.
     launched: bool,
+    /// The ids of the components using each unit, by unit name. Kept
+    /// apart from the units, so a component that registers before its
+    /// unit is set up still counts.
+    users: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// What quitting has to ask about.
@@ -140,7 +148,6 @@ struct Unit {
     exit_code: Option<i32>,
     log: Ring,
     rate: Rate,
-    users: BTreeSet<String>,
     busy: bool,
     progress: Option<f64>,
     history: VecDeque<(Instant, String)>,
@@ -170,7 +177,6 @@ impl Unit {
             last_exit: None,
             exit_code: None,
             rate: Rate::default(),
-            users: BTreeSet::new(),
             busy: false,
             progress: None,
             history: VecDeque::new(),
@@ -213,6 +219,7 @@ impl Unit {
             Kind::Script => self.live_runs() > 0,
             Kind::Service => self.state == State::Running && (self.busy || !self.spec.idle_safe),
             Kind::Plugin { .. } => self.state == State::Running && self.busy,
+            Kind::Socket => false,
         }
     }
 }
@@ -244,7 +251,51 @@ impl Runtime {
             core: Mutex::new(Core::default()),
             changed: Condvar::new(),
             epoch: Instant::now(),
+            wires: Mutex::new(BTreeMap::new()),
         }))
+    }
+
+    /// The wire of the unit `name`, made the first time it's asked for.
+    pub(crate) fn wire(&self, name: &str) -> Arc<Wire> {
+        let mut wires = self.0.wires.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(wires.entry(name.to_owned()).or_default())
+    }
+
+    /// The source `name`: a unit's name, with `/topic` after it if you
+    /// like. It needn't be set up yet: its lines start when it is.
+    #[must_use]
+    pub fn source(&self, name: &str) -> SourceRef {
+        SourceRef {
+            runtime: self.clone(),
+            name: name.to_owned(),
+        }
+    }
+
+    /// Adds the source `name` from code, at `address`, as `[sources]` in
+    /// the config does. It starts now if the app has launched, else with
+    /// the app. Paths are taken as written.
+    ///
+    /// # Errors
+    ///
+    /// The address doesn't read, or it's a `rune:` one. The error says
+    /// why.
+    pub fn add_source(&self, name: impl Into<String>, address: &str) -> Result<(), String> {
+        let name = name.into();
+        let spec = Address::parse(address)?.spec()?;
+        self.add(name.clone(), spec);
+        if self.read(|core| core.launched) && !self.unit(&name).state().is_live() {
+            self.unit(&name).start();
+        }
+        Ok(())
+    }
+
+    /// An event that didn't go down to the source `name`, said in its log.
+    pub(crate) fn note_unsent(&self, name: &str, why: Unsent) {
+        self.edit(|core| {
+            if let Some(unit) = core.units.get_mut(name) {
+                unit.system(format!("an event wasn't sent: {why}"));
+            }
+        });
     }
 
     fn lock(&self) -> MutexGuard<'_, Core> {
@@ -486,15 +537,18 @@ impl Runtime {
 
     /// Says the component `id` uses the unit `name`, for the panel's users
     /// column and the source badge.
+    /// The unit needn't be set up yet: it counts once it is.
     pub fn register_user(&self, name: &str, id: &str) {
         self.edit(|core| {
-            if let Some(unit) = core.units.get_mut(name) {
-                unit.users.insert(id.to_owned());
-                if let Some(staged) = unit.staged.as_mut()
-                    && !staged.users.iter().any(|user| user == id)
-                {
-                    staged.users.push(id.to_owned());
-                }
+            core.users
+                .entry(name.to_owned())
+                .or_default()
+                .insert(id.to_owned());
+            if let Some(unit) = core.units.get_mut(name)
+                && let Some(staged) = unit.staged.as_mut()
+                && !staged.users.iter().any(|user| user == id)
+            {
+                staged.users.push(id.to_owned());
             }
         });
     }
@@ -502,11 +556,16 @@ impl Runtime {
     /// Takes back [`Runtime::register_user`].
     pub fn unregister_user(&self, name: &str, id: &str) {
         self.edit(|core| {
-            if let Some(unit) = core.units.get_mut(name) {
-                unit.users.remove(id);
-                if let Some(staged) = unit.staged.as_mut() {
-                    staged.users.retain(|user| user != id);
+            if let Some(users) = core.users.get_mut(name) {
+                users.remove(id);
+                if users.is_empty() {
+                    core.users.remove(name);
                 }
+            }
+            if let Some(unit) = core.units.get_mut(name)
+                && let Some(staged) = unit.staged.as_mut()
+            {
+                staged.users.retain(|user| user != id);
             }
         });
     }
@@ -708,6 +767,43 @@ impl Runtime {
         })
     }
 
+    /// Lines from a source: each output line to its subscribers, and to
+    /// its log cut short, so a flood of big lines never fills the log.
+    /// What the runtime says, like a line that was too long, goes to the
+    /// subscribers as skipped.
+    pub(crate) fn source_sink(&self, name: &str) -> Sink {
+        /// The most bytes of a source's line its log keeps.
+        const LOGGED: usize = 200;
+        let runtime = self.clone();
+        let wire = self.wire(name);
+        let name = name.to_owned();
+        Arc::new(move |stream, text: String| {
+            match stream {
+                Stream::Out => wire.line(&text),
+                Stream::System => wire.publish(&Incoming::Skipped(text.clone())),
+                Stream::Err => {}
+            }
+            let mut text = text;
+            if stream == Stream::Out && text.len() > LOGGED {
+                let mut cut = LOGGED;
+                while !text.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                text.truncate(cut);
+                text.push('…');
+            }
+            let second = runtime.second();
+            runtime.edit(|core| {
+                if let Some(unit) = core.units.get_mut(&name) {
+                    unit.log.push(LogLine { stream, text });
+                    if stream != Stream::System {
+                        unit.rate.count(second);
+                    }
+                }
+            });
+        })
+    }
+
     /// Lines from a script's run: logged, and its progress read.
     fn run_sink(&self, name: &str, id: RunId) -> Sink {
         let runtime = self.clone();
@@ -832,11 +928,16 @@ impl UnitRef {
                 .then(|| unit.started_at.map(|at| ago(at, now)))
                 .flatten();
             info.restarts = unit.restarts;
+            info.attempts = unit.attempt;
             info.last_exit.clone_from(&unit.last_exit);
             info.exit_code = unit.exit_code;
             info.rate = unit.rate.per_second(second);
             info.rate_history = unit.rate.history(second);
-            info.users = unit.users.iter().cloned().collect();
+            info.users = core
+                .users
+                .get(&self.name)
+                .map(|users| users.iter().cloned().collect())
+                .unwrap_or_default();
             info.busy = unit.is_active();
             info.progress = unit.progress;
             info.history = unit
@@ -895,7 +996,7 @@ impl UnitRef {
                 .map(|unit| unit.spec.kind)
         });
         match kind {
-            Some(Kind::Service) => self.start_service(),
+            Some(Kind::Service | Kind::Socket) => self.start_service(),
             Some(Kind::Script) => {
                 let _ = self.run(&[]);
             }
@@ -942,6 +1043,8 @@ impl UnitRef {
         if let Some((module, Lang::Rust)) = unload {
             self.unload(&module);
         }
+        // A socket's reader waits on its connection: ending it wakes it.
+        self.runtime.wire(&self.name).hang_up();
     }
 
     /// Stops it and starts it again.
@@ -1092,8 +1195,15 @@ impl UnitRef {
             runtime: self.runtime.clone(),
             name: self.name.clone(),
         };
+        // Events for it wait from the start, so one sent as it loads isn't
+        // lost.
+        let wire = self.runtime.wire(&self.name);
+        let link = wire.connect();
         let loaded = catch_unwind(AssertUnwindSafe(|| plugin.load(&cx)))
             .unwrap_or_else(|_| Err("it panicked as it loaded".to_owned()));
+        if loaded.is_err() {
+            wire.disconnect(link);
+        }
         let now = Instant::now();
         self.runtime.edit(|core| {
             core.modules.insert(module, Some(plugin));
@@ -1118,6 +1228,7 @@ impl UnitRef {
     }
 
     fn unload(&self, module: &str) {
+        self.runtime.wire(&self.name).disconnect_any();
         let taken = self
             .runtime
             .edit(|core| core.modules.get_mut(module).and_then(Option::take));
@@ -1155,41 +1266,29 @@ fn ended(core: &Core, name: &str, turn: u64) -> bool {
     core.closed || core.units.get(name).is_none_or(|unit| unit.turn != turn)
 }
 
-/// Runs a service until it's stopped, starting it again with backoff as
-/// its restart policy says.
+/// Runs a service or a socket until it's stopped, starting it again with
+/// backoff as its restart policy says.
 fn supervise(runtime: &Runtime, name: &str, turn: u64) {
     wait_for_old(runtime, name, turn);
     loop {
-        let program = runtime.edit(|core| {
+        let spec = runtime.edit(|core| {
             if ended(core, name, turn) {
                 return None;
             }
             let unit = core.units.get_mut(name)?;
             unit.retry_at = None;
-            Some(unit.spec.program.clone())
+            Some(unit.spec.clone())
         });
-        let Some(program) = program else {
+        let Some(spec) = spec else {
             return;
         };
-        let sink = runtime.service_sink(name);
-        let (ran, ok) = match process::start(&program, &sink) {
-            Err(err) => {
-                runtime.edit(|core| {
-                    if let Some(unit) = core.units.get_mut(name).filter(|u| u.turn == turn) {
-                        unit.go(Step::NoStart);
-                        let why = format!("didn't start: {}: {err}", program.command);
-                        unit.system(why.clone());
-                        unit.note(Instant::now(), why.clone());
-                        unit.last_exit = Some(why);
-                        unit.exit_code = None;
-                    }
-                });
-                (Duration::ZERO, false)
-            }
-            Ok(mut child) => match watch_child(runtime, name, turn, &mut child, None) {
-                Some(out) => out,
-                None => return,
-            },
+        let ran = match &spec.address {
+            Some(Address::Tcp(at)) => run_socket(runtime, name, turn, &Endpoint::Tcp(at)),
+            Some(Address::Unix(path)) => run_socket(runtime, name, turn, &Endpoint::Unix(path)),
+            _ => run_service(runtime, name, turn, &spec),
+        };
+        let Some((ran, ok)) = ran else {
+            return;
         };
         let delay = runtime.edit(|core| {
             if ended(core, name, turn) {
@@ -1247,6 +1346,232 @@ fn supervise(runtime: &Runtime, name: &str, turn: u64) {
             }
         });
     }
+}
+
+/// Says a unit of the thread `turn` didn't start or connect, and why.
+fn no_start(runtime: &Runtime, name: &str, turn: u64, why: String) {
+    runtime.edit(|core| {
+        if let Some(unit) = core.units.get_mut(name).filter(|u| u.turn == turn) {
+            unit.go(Step::NoStart);
+            unit.system(why.clone());
+            unit.note(Instant::now(), why.clone());
+            unit.last_exit = Some(why);
+            unit.exit_code = None;
+        }
+    });
+}
+
+/// Runs a service's program once, to its end. A source's gets a pipe for
+/// its standard input, the events written to it on a thread of their
+/// own. Gives how long it ran and whether it ended well, `None` when it
+/// was stopped.
+fn run_service(runtime: &Runtime, name: &str, turn: u64, spec: &Spec) -> Option<(Duration, bool)> {
+    let source = spec.address.is_some();
+    let (sink, io) = if source {
+        let io = Io {
+            stdin: true,
+            longest: LONGEST_SOURCE_LINE,
+        };
+        (runtime.source_sink(name), io)
+    } else {
+        (runtime.service_sink(name), Io::UNIT)
+    };
+    let program = &spec.program;
+    match process::start(program, &sink, io) {
+        Err(err) => {
+            no_start(
+                runtime,
+                name,
+                turn,
+                format!("didn't start: {}: {err}", program.command),
+            );
+            Some((Duration::ZERO, false))
+        }
+        Ok(mut child) => {
+            let wire = runtime.wire(name);
+            let link = child.stdin().map(|stdin| {
+                let id = wire.connect();
+                write_out(&wire, id, stdin);
+                id
+            });
+            let out = watch_child(runtime, name, turn, &mut child, None);
+            if let Some(id) = link {
+                wire.disconnect(id);
+            }
+            out
+        }
+    }
+}
+
+/// Writes the events for the connection `id` to `to`, a line each, on a
+/// thread of its own, until the connection goes or a write fails.
+fn write_out(wire: &Arc<Wire>, id: u64, mut to: impl std::io::Write + Send + 'static) {
+    let wire = Arc::clone(wire);
+    let _ = std::thread::Builder::new()
+        .name("i3tui-source-out".to_owned())
+        .spawn(move || {
+            while let Next::Line(line) = wire.next(id) {
+                let wrote = to
+                    .write_all(line.as_bytes())
+                    .and_then(|()| to.write_all(b"\n"))
+                    .and_then(|()| to.flush());
+                if wrote.is_err() {
+                    return;
+                }
+            }
+        });
+}
+
+/// Where a socket connects.
+enum Endpoint<'a> {
+    Tcp(&'a str),
+    Unix(&'a std::path::Path),
+}
+
+impl fmt::Display for Endpoint<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Tcp(at) => write!(f, "tcp://{at}"),
+            Self::Unix(path) => write!(f, "unix:{}", path.display()),
+        }
+    }
+}
+
+/// How long a TCP connect may take before it counts as failed.
+const CONNECT: Duration = Duration::from_secs(2);
+
+/// A connection: what reads it, what writes it, and what ends it.
+type Connection = (
+    Box<dyn std::io::Read + Send>,
+    Box<dyn std::io::Write + Send>,
+    Box<dyn Fn() + Send>,
+);
+
+fn connect(to: &Endpoint<'_>) -> std::io::Result<Connection> {
+    use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+    match to {
+        Endpoint::Tcp(at) => {
+            let mut last = None;
+            for addr in at.to_socket_addrs()? {
+                match TcpStream::connect_timeout(&addr, CONNECT) {
+                    Ok(stream) => {
+                        let writer = stream.try_clone()?;
+                        let ender = stream.try_clone()?;
+                        let hangup = move || {
+                            let _ = ender.shutdown(Shutdown::Both);
+                        };
+                        return Ok((Box::new(stream), Box::new(writer), Box::new(hangup)));
+                    }
+                    Err(err) => last = Some(err),
+                }
+            }
+            Err(last.unwrap_or_else(|| std::io::Error::other("no address found")))
+        }
+        #[cfg(unix)]
+        Endpoint::Unix(path) => {
+            let stream = std::os::unix::net::UnixStream::connect(path)?;
+            let writer = stream.try_clone()?;
+            let ender = stream.try_clone()?;
+            let hangup = move || {
+                let _ = ender.shutdown(Shutdown::Both);
+            };
+            Ok((Box::new(stream), Box::new(writer), Box::new(hangup)))
+        }
+        #[cfg(not(unix))]
+        Endpoint::Unix(_) => Err(std::io::Error::other("unix sockets need a unix system")),
+    }
+}
+
+/// Connects a socket once and reads its lines until it drops. Gives how
+/// long it was up and `false`, a drop being a failure to come back from,
+/// or `None` when it was stopped.
+fn run_socket(
+    runtime: &Runtime,
+    name: &str,
+    turn: u64,
+    to: &Endpoint<'_>,
+) -> Option<(Duration, bool)> {
+    let (reader, writer, hangup) = match connect(to) {
+        Ok(connection) => connection,
+        Err(err) => {
+            no_start(
+                runtime,
+                name,
+                turn,
+                format!("didn't connect to {to}: {err}"),
+            );
+            return Some((Duration::ZERO, false));
+        }
+    };
+    let began = Instant::now();
+    let too_late = runtime.edit(|core| {
+        if ended(core, name, turn) {
+            return true;
+        }
+        if let Some(unit) = core.units.get_mut(name) {
+            unit.live = Some(turn);
+            unit.started_at = Some(began);
+            unit.go(Step::Up);
+            unit.note(began, format!("connected to {to}"));
+            unit.system(format!("connected to {to}"));
+        }
+        false
+    });
+    if too_late {
+        hangup();
+        return None;
+    }
+    let wire = runtime.wire(name);
+    wire.set_hangup(Some(hangup));
+    // A stop between the check above and here finds no hangup to call.
+    if runtime.read(|core| ended(core, name, turn)) {
+        wire.hang_up();
+    }
+    let id = wire.connect();
+    write_out(&wire, id, writer);
+    let sink = runtime.source_sink(name);
+    let mut reader = std::io::BufReader::new(reader);
+    let mut line = Vec::new();
+    let why = loop {
+        match i3tui_text::line::read_line(&mut reader, &mut line, LONGEST_SOURCE_LINE) {
+            Ok(i3tui_text::line::LineRead::End) => break "the other end closed".to_owned(),
+            Err(err) => break err.to_string(),
+            Ok(i3tui_text::line::LineRead::TooLong) => sink(
+                Stream::System,
+                format!("a line longer than {LONGEST_SOURCE_LINE} bytes was dropped"),
+            ),
+            Ok(i3tui_text::line::LineRead::Line) => {
+                while matches!(line.last(), Some(b'\n' | b'\r')) {
+                    line.pop();
+                }
+                sink(Stream::Out, String::from_utf8_lossy(&line).into_owned());
+            }
+        }
+    };
+    wire.disconnect(id);
+    wire.set_hangup(None);
+    let now = Instant::now();
+    let stopped = runtime.edit(|core| {
+        let stopped = ended(core, name, turn);
+        let Some(unit) = core.units.get_mut(name) else {
+            return stopped;
+        };
+        if unit.live == Some(turn) {
+            unit.live = None;
+        }
+        let what = format!("disconnected: {why}");
+        if unit.turn == turn {
+            unit.go(Step::Ended { ok: false });
+        } else if unit.state == State::Stopping {
+            unit.go(Step::Ended { ok: true });
+        }
+        unit.system(what.clone());
+        unit.note(now, what.clone());
+        unit.last_exit = Some(what);
+        unit.exit_code = None;
+        stopped
+    });
+    (!stopped).then_some((began.elapsed(), false))
 }
 
 /// Waits, up to [`GRACE`] and a bit, for the process an older thread
@@ -1430,7 +1755,7 @@ fn mark_ended(
 /// Runs one run of a script to its end.
 fn run_script(runtime: &Runtime, name: &str, id: RunId, program: &process::Program) {
     let sink = runtime.run_sink(name, id);
-    match process::start(program, &sink) {
+    match process::start(program, &sink, Io::UNIT) {
         Ok(mut child) => {
             let _ = watch_child(runtime, name, 0, &mut child, Some(id));
         }

@@ -3,7 +3,7 @@
 
 use std::io::{self, BufReader};
 use std::path::PathBuf;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::Arc;
 
 use crate::unit::Stream;
@@ -58,7 +58,29 @@ pub(crate) struct Started {
     child: Child,
 }
 
+/// How a program's standard streams are set up.
+#[derive(Clone, Copy)]
+pub(crate) struct Io {
+    /// Its standard input is a pipe you write to, not closed.
+    pub(crate) stdin: bool,
+    /// The most bytes a line of its output holds.
+    pub(crate) longest: usize,
+}
+
+impl Io {
+    /// Standard input closed, lines up to [`LONGEST_LINE`].
+    pub(crate) const UNIT: Self = Self {
+        stdin: false,
+        longest: LONGEST_LINE,
+    };
+}
+
 impl Started {
+    /// Its standard input, the first time, when it was started with one.
+    pub(crate) fn stdin(&mut self) -> Option<ChildStdin> {
+        self.child.stdin.take()
+    }
+
     /// Its process id.
     pub(crate) fn pid(&self) -> u32 {
         self.child.id()
@@ -70,17 +92,22 @@ impl Started {
     }
 }
 
-/// Starts `program` with standard input closed and its output read on
-/// threads of their own, each line handed to `sink`. On unix it leads a
-/// process group of its own, so a stop reaches what it starts too.
-pub(crate) fn start(program: &Program, sink: &Sink) -> io::Result<Started> {
+/// Starts `program` with its output read on threads of their own, each
+/// line handed to `sink`. Standard input is closed unless `io` says
+/// otherwise. On unix it leads a process group of its own, so a stop
+/// reaches what it starts too.
+pub(crate) fn start(program: &Program, sink: &Sink, io: Io) -> io::Result<Started> {
     if program.command.trim().is_empty() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "no command"));
     }
     let mut command = Command::new(&program.command);
     command
         .args(&program.args)
-        .stdin(Stdio::null())
+        .stdin(if io.stdin {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(cwd) = &program.cwd {
@@ -93,27 +120,28 @@ pub(crate) fn start(program: &Program, sink: &Sink) -> io::Result<Started> {
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn()?;
     if let Some(out) = child.stdout.take() {
-        read_lines(out, Stream::Out, Arc::clone(sink));
+        read_lines(out, Stream::Out, Arc::clone(sink), io.longest);
     }
     if let Some(err) = child.stderr.take() {
-        read_lines(err, Stream::Err, Arc::clone(sink));
+        read_lines(err, Stream::Err, Arc::clone(sink), io.longest);
     }
     Ok(Started { child })
 }
 
-/// Reads `from` a line at a time on a thread, until it ends.
-fn read_lines(from: impl io::Read + Send + 'static, stream: Stream, sink: Sink) {
+/// Reads `from` a line at a time on a thread, until it ends. A line past
+/// `longest` bytes is dropped, and `sink` hears of it as a system line.
+fn read_lines(from: impl io::Read + Send + 'static, stream: Stream, sink: Sink, longest: usize) {
     let _ = std::thread::Builder::new()
         .name("i3tui-unit-output".to_owned())
         .spawn(move || {
             let mut reader = BufReader::new(from);
             let mut line = Vec::new();
             loop {
-                match i3tui_text::line::read_line(&mut reader, &mut line, LONGEST_LINE) {
+                match i3tui_text::line::read_line(&mut reader, &mut line, longest) {
                     Ok(i3tui_text::line::LineRead::End) | Err(_) => return,
                     Ok(i3tui_text::line::LineRead::TooLong) => sink(
                         Stream::System,
-                        format!("a line longer than {LONGEST_LINE} bytes was dropped"),
+                        format!("a line longer than {longest} bytes was dropped"),
                     ),
                     Ok(i3tui_text::line::LineRead::Line) => {
                         while matches!(line.last(), Some(b'\n' | b'\r')) {

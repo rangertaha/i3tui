@@ -20,8 +20,11 @@ i3tui-config.workspace = true
 # The one bounded line reader, for what a program writes.
 i3tui-text.workspace = true
 toml.workspace = true
-# A script's progress lines are JSON.
+# A script's progress lines are JSON, and so are a source's lines and
+# events.
 serde_json.workspace = true
+# A source's lines, read as a Stream by the task that feeds a component.
+futures-core.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 # A stop sent to a unit's whole process group, TERM then KILL.

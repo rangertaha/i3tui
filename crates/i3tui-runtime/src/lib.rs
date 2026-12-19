@@ -32,6 +32,7 @@ mod hook;
 mod plugin;
 mod process;
 mod runtime;
+mod source;
 mod unit;
 
 pub use config::{Problem, read as read_config};
@@ -39,6 +40,11 @@ pub use hook::{RuntimeProvider, UseRuntime};
 pub use plugin::{Plugin, PluginCx};
 pub use process::{LONGEST_LINE, Program};
 pub use runtime::{Active, GRACE, RunId, RunInfo, Runtime, UnitRef, Work};
+pub use source::{
+    Address, INBOX_BYTES, INBOX_LINES, Incoming, LONGEST_SOURCE_LINE, OUTBOX_LINES, SourceRef,
+    Subscription, Unsent, unit_of,
+};
 pub use unit::{
-    Event, Kind, Lang, Link, LogLine, Restart, STEADY, Spec, State, Step, Stream, UnitInfo, backoff,
+    Event, Kind, Lang, Link, LogLine, Restart, STEADY, Spec, State, Step, Stream, TRIES_SHOWN,
+    UnitInfo, backoff,
 };

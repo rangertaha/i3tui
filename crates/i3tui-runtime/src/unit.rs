@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::process::Program;
+use crate::source::Address;
 
 /// What a unit is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -20,16 +21,20 @@ pub enum Kind {
         /// What it's written in.
         lang: Lang,
     },
+    /// A connection to a TCP or unix socket, a source's, connected again
+    /// with backoff when it drops.
+    Socket,
 }
 
 impl Kind {
-    /// Its name in a table: `service`, `script` or `plug-in`.
+    /// Its name in a table: `service`, `script`, `plug-in` or `socket`.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Service => "service",
             Self::Script => "script",
             Self::Plugin { .. } => "plug-in",
+            Self::Socket => "socket",
         }
     }
 }
@@ -295,6 +300,9 @@ pub struct Spec {
     pub description: String,
     /// Its config section as the file writes it, for the detail view.
     pub section: String,
+    /// The source's address, when it's a source's unit. Its lines go to
+    /// the components that subscribe, and their events come back.
+    pub address: Option<Address>,
 }
 
 impl Spec {
@@ -315,6 +323,7 @@ impl Spec {
             path: None,
             description: String::new(),
             section: String::new(),
+            address: None,
         }
     }
 
@@ -328,6 +337,12 @@ impl Spec {
     #[must_use]
     pub fn script(program: Program) -> Self {
         Self::new(Kind::Script, program)
+    }
+
+    /// A socket's connection, its address set by [`Address::spec`].
+    #[must_use]
+    pub fn socket() -> Self {
+        Self::new(Kind::Socket, Program::default())
     }
 
     /// A Rust plug-in, the module registered under `module`.
@@ -392,6 +407,9 @@ pub struct UnitInfo {
     pub uptime: Option<Duration>,
     /// How many times it was started again after it ended.
     pub restarts: u32,
+    /// How many times in a row it failed and is trying again, 0 once it
+    /// stays up.
+    pub attempts: u32,
     /// How it last ended, like `exit 1`.
     pub last_exit: Option<String>,
     /// The last exit's code, when it had one.
@@ -424,6 +442,7 @@ impl UnitInfo {
             retrying: false,
             uptime: None,
             restarts: 0,
+            attempts: 0,
             last_exit: None,
             exit_code: None,
             rate: 0.0,
@@ -437,17 +456,23 @@ impl UnitInfo {
     }
 
     /// What a source fed by it shows: `live`, `restarting` or
-    /// `disconnected`.
+    /// `disconnected`. One that's still trying after [`TRIES_SHOWN`]
+    /// failures in a row is `disconnected`, though it goes on trying.
     #[must_use]
     pub const fn link(&self) -> Link {
+        let trying = matches!(self.state, State::Starting)
+            || matches!(self.state, State::Failed) && self.retrying;
         match self.state {
             State::Running => Link::Live,
-            State::Starting => Link::Restarting,
-            State::Failed if self.retrying => Link::Restarting,
+            _ if trying && self.attempts <= TRIES_SHOWN => Link::Restarting,
             _ => Link::Disconnected,
         }
     }
 }
+
+/// How many failures in a row a unit trying again shows as
+/// `restarting`. After that it's `disconnected` while it keeps trying.
+pub const TRIES_SHOWN: u32 = 3;
 
 /// How a source fed by a unit is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

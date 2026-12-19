@@ -1166,6 +1166,7 @@ dependencies = [
 name = "i3tui-runtime"
 version = "0.1.0"
 dependencies = [
+ "futures-core",
  "i3tui-config",
  "i3tui-kernel",
  "i3tui-text",
