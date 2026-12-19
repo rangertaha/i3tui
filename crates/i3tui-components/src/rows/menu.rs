@@ -576,6 +576,7 @@ impl Component for Panel {
         };
         let on_tab = p.on_tab.clone();
         let mut tabs = Tabs::new()
+            .steered()
             .selected(shown.tab)
             .on_change(move |at| on_tab.call(at));
         for (tab, pane) in &shown.panes {

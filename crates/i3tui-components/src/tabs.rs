@@ -37,6 +37,8 @@ struct RowProps {
     style: TabStyle,
     variant: Variant,
     on_change: Option<Callback<usize>>,
+    /// Switched by its owner's keys, so the row never takes focus.
+    steered: bool,
 }
 
 impl Default for RowProps {
@@ -46,6 +48,7 @@ impl Default for RowProps {
             style: TabStyle::Tabs,
             variant: Variant::Primary,
             on_change: None,
+            steered: false,
         }
     }
 }
@@ -107,6 +110,14 @@ impl Tabs {
     pub fn tab(mut self, label: impl Into<String>, content: impl Into<Element>) -> Self {
         self.labels.push(label.into());
         self.bodies.push(content.into());
+        self
+    }
+
+    /// Switched only by `selected` and clicks, its owner's keys moving it,
+    /// so the row never takes focus away from the owner. A menu's tabs.
+    #[must_use]
+    pub(crate) fn steered(mut self) -> Self {
+        self.row.steered = true;
         self
     }
 
@@ -403,7 +414,7 @@ mod imp {
         let pick = pick.clone();
         Element::from(stack)
             .layout(RowLayout { at, gap })
-            .focusable(n > 0)
+            .focusable(n > 0 && !p.steered)
             .on_key(move |key: &KeyEvent| {
                 if let KeyCode::Char(c @ '1'..='9') = key.code
                     && key.mods.is_empty()
@@ -460,7 +471,7 @@ mod imp {
         });
         let pick = pick.clone();
         Column::of(tabs)
-            .focusable(n > 0)
+            .focusable(n > 0 && !p.steered)
             .on_key(move |key: &KeyEvent| {
                 let to = match key.code {
                     KeyCode::Char(c @ '1'..='9') if key.mods.is_empty() => {
