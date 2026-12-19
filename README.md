@@ -18,6 +18,34 @@ Every picture here is drawn by the code itself. `make shots` draws them again, s
 
 Every component has a dark ground, thin lines and one colour that means "you are here". Nothing means something by colour alone, so a variant keeps its word and a button its brackets when you set `NO_COLOR`.
 
+## Apps
+
+Three full apps come with it as examples. Each one runs from this repo with `make example NAME=…`.
+
+### Trading
+
+A desk on one channel: a watchlist, quotes, candles, a depth ladder, an order ticket, news with sentiment and a ticker tape. Pick a symbol anywhere and every pane turns to it. A simulated market feeds it, and orders are a dry run. [More](docs/examples/trading.md)
+
+![The trading app: watchlist, quotes, candles, ladder, order ticket and news on one channel](docs/img/shots/app-trading.svg)
+
+### Coding
+
+A small IDE on the folder you start it in: a file tree, your editor, the git diff, search, a Markdown preview, the build log and your shell. [More](docs/examples/coding.md)
+
+![The coding app: file tree, editor, diff, build log and shell](docs/img/shots/app-coding.svg)
+
+### Desktop
+
+A tiled desktop like i3, with components in its panes: files, an editor, a shell, a log, notifications, a calendar and timers, over three workspaces. [More](docs/examples/desktop.md)
+
+![The desktop app: tiled panes over three workspaces](docs/img/shots/app-desktop.svg)
+
+```
+make example NAME=trading
+make example NAME=coding
+make example NAME=desktop
+```
+
 ## Components
 
 These are the Bootstrap components, built on the kernel. Each one is a container you build with plain Rust, nest anywhere, and it takes the theme, the breakpoint and focus from the tree around it. Each name opens its page in [`docs/`](docs/components/index.md), where the ones not built yet sit under a "Not built yet" box.
