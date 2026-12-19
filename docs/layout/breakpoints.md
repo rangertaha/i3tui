@@ -26,7 +26,7 @@ terminal width in columns, one cell here is 4 columns
                     ▲ 80 columns, the classic terminal
 ```
 
-Six steps, each starting where the last one ends. `Xs` is everything under 60 columns, `Xxl` is everything from 220 up. Each step is the width the next one starts at, so 100 columns is already `Md` and 99 is still `Sm`.
+Six steps, each starting where the last one ends. `Xs` is everything under 60 columns, `Xxl` is everything from 220 up. Each step is the width the next one starts at, so 100 columns is already `Md` and 99 is still `Sm`. Widths you give out of order are read in order: a breakpoint never starts before a smaller one, so one set lower starts where the largest under it does.
 
 ## One app at each breakpoint
 

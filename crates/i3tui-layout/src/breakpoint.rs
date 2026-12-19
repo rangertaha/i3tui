@@ -93,16 +93,60 @@ impl Default for Breakpoints {
 }
 
 impl Breakpoints {
-    /// The width `bp` starts at.
+    /// The width `bp` starts at. A breakpoint never starts before a
+    /// smaller one: given out of order, it starts where the largest of
+    /// those under it does, so widths step up through the breakpoints in
+    /// order and never land in a larger one below a smaller one's start.
     #[must_use]
     pub fn start(&self, bp: Breakpoint) -> u16 {
-        match bp {
+        let given = |bp: Breakpoint| match bp {
             Breakpoint::Xs => 0,
             Breakpoint::Sm => self.sm,
             Breakpoint::Md => self.md,
             Breakpoint::Lg => self.lg,
             Breakpoint::Xl => self.xl,
             Breakpoint::Xxl => self.xxl,
+        };
+        Breakpoint::ALL[..=bp.index()]
+            .iter()
+            .map(|bp| given(*bp))
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Breakpoint, Breakpoints};
+
+    #[test]
+    fn breakpoints_given_out_of_order_step_up_in_order() {
+        let points = Breakpoints {
+            sm: 120,
+            md: 100,
+            ..Breakpoints::default()
+        };
+        // Under where Sm starts is Xs, not Md.
+        assert_eq!(Breakpoint::of(110, &points), Breakpoint::Xs);
+        assert_eq!(Breakpoint::of(130, &points), Breakpoint::Md);
+        assert_eq!(points.start(Breakpoint::Md), 120);
+        // Whatever the starts, a wider terminal is never a smaller breakpoint.
+        let odd = Breakpoints {
+            sm: 200,
+            md: 30,
+            lg: 90,
+            xl: 10,
+            xxl: 150,
+        };
+        let mut last = Breakpoint::Xs;
+        for width in 0..300 {
+            let bp = Breakpoint::of(width, &odd);
+            assert!(bp >= last, "{width}");
+            assert!(width >= odd.start(bp), "{width}");
+            for smaller in Breakpoint::ALL.iter().filter(|b| **b < bp) {
+                assert!(odd.start(*smaller) <= width, "{width} {smaller}");
+            }
+            last = bp;
         }
     }
 }
