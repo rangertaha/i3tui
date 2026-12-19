@@ -186,10 +186,21 @@ pub(crate) fn value_ticks(lo: f64, hi: f64, tick: f64, most: usize) -> Vec<f64> 
     out
 }
 
-/// A value down an axis, short enough for it.
-pub(crate) fn axis_number(value: f64) -> String {
-    let whole = (value - value.round()).abs() < 1e-9;
-    num::fit(value, if whole { 0 } else { 2 }, 6)
+/// A value down an axis `tick` apart from the next, short enough for it.
+/// Every label on an axis has the same places, so `121` never sits over
+/// `120.50`: none for whole ticks, else 2, or more when the tick needs
+/// them.
+pub(crate) fn axis_number(value: f64, tick: f64) -> String {
+    let fits = |places: i32| {
+        let scaled = tick * 10f64.powi(places);
+        (scaled - scaled.round()).abs() < 1e-6 * scaled.abs().max(1.0)
+    };
+    let places = if fits(0) {
+        0
+    } else {
+        (2..=6).find(|p| fits(*p)).unwrap_or(6)
+    };
+    num::fit(value, usize::try_from(places).unwrap_or(2), 6)
 }
 
 /// The value axis down the left of `plot`: a label and `┤` on the rows

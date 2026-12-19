@@ -200,7 +200,7 @@ mod imp {
                     .iter()
                     .rev()
                     .take(usize::from(inner.width))
-                    .map(|b| width(&axis_number(b.high)))
+                    .map(|b| width(&axis_number(b.high, 0.01)))
                     .max()
                     .unwrap_or(3);
                 let room = widest + 2;
@@ -223,7 +223,7 @@ mod imp {
                     .into_iter()
                     .map(|price| {
                         let row = plot::on_grid(price, lo, hi, steps);
-                        (u16::try_from(row).unwrap_or(0), axis_number(price))
+                        (u16::try_from(row).unwrap_or(0), axis_number(price, tick))
                     })
                     .collect();
                 y_axis(buf, plot, room, &labels, (muted, line));

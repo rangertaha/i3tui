@@ -1147,3 +1147,35 @@ fn a_reader_keeps_its_match_through_a_resize() {
     t.apply(Step::Resize(39, 17));
     assert_eq!(t.screen(), before);
 }
+
+/// Every label down a chart's axis has the same places, so `121` never
+/// sits over `120.50`.
+#[test]
+fn an_axis_says_its_labels_alike() {
+    use i3tui_components::{Candles, Ohlc};
+    let bars: Vec<Ohlc> = (0..30)
+        .map(|i| {
+            let p = 120.0 + f64::from(i % 10) / 10.0;
+            Ohlc::new(
+                noon() + chrono::TimeDelta::minutes(i64::from(i)),
+                p,
+                p + 0.05,
+                p - 0.05,
+                p,
+            )
+        })
+        .collect();
+    for h in 5..14 {
+        let t = app(Candles::new(bars.clone()), 60, h);
+        let places: std::collections::HashSet<usize> = t
+            .screen()
+            .lines()
+            .filter_map(|l| l.split('┤').next().filter(|_| l.contains('┤')))
+            .map(|label| {
+                let label = label.trim_start_matches('│').trim();
+                label.split_once('.').map_or(0, |(_, d)| d.len())
+            })
+            .collect();
+        assert!(places.len() <= 1, "{h}: {}", t.screen());
+    }
+}

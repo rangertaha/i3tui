@@ -298,7 +298,7 @@ mod imp {
                     .into_iter()
                     .map(|label| {
                         let row = plot::on_grid(label, lo, hi, rows);
-                        (u16::try_from(row).unwrap_or(0), axis_number(label))
+                        (u16::try_from(row).unwrap_or(0), axis_number(label, step))
                     })
                     .collect();
                 let room = labels.iter().map(|(_, l)| width(l)).max().unwrap_or(1) + 2;
