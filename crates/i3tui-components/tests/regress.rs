@@ -268,3 +268,16 @@ fn a_spark_value_is_never_cut_into_another_number() {
         );
     }
 }
+
+/// A heatmap made wide and narrow again shows the weeks it showed.
+#[test]
+fn a_heatmap_scrolls_back_after_a_resize() {
+    use i3tui_components::Heatmap;
+    use i3tui_kernel::testing::Step;
+    let mut t = app(Heatmap::days([]), 76, 6);
+    t.click(10, 2);
+    let before = t.screen();
+    t.apply(Step::Resize(140, 6));
+    t.apply(Step::Resize(76, 6));
+    assert_eq!(t.screen(), before);
+}

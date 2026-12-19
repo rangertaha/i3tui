@@ -523,7 +523,11 @@ mod imp {
                 }
             };
             look.cursor = Some(cursor);
-            look.first = Some(crate::date_picker::days_after(start, 7 * first as u64));
+            // Kept only while the weeks don't all fit, so a pane made wide
+            // and narrow again scrolls back to where it was.
+            if weeks > fit {
+                look.first = Some(crate::date_picker::days_after(start, 7 * first as u64));
+            }
             if look != looking.get() {
                 looking.set(look.clone());
             }
