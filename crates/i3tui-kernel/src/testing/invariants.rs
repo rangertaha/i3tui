@@ -495,8 +495,29 @@ fn crossing(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     let other = if width < 100 { 140 } else { 60 };
     let (screen, focus) = (r.screen(), r.focused());
     let moved = moved_scrolls(&r.kernel.tree);
+    let anchors = anchors(&r.kernel.tree);
     probe(r, Step::Resize(other, height))?;
     probe(r, Step::Resize(width, height))?;
+    // Each scroll still mounted wants the row it wanted, even one whose
+    // rows are off screen, where the screen can't tell.
+    for (id, want) in anchors {
+        if let Some(now) = r.kernel.tree.scroll_want(id)
+            && now != want
+        {
+            return Err(Violation::Crossing {
+                step,
+                width: other,
+                problem: format!(
+                    "{} wanted row {} and {} in, now row {} and {} in",
+                    model::path(&r.kernel.tree, id),
+                    want.0,
+                    want.1,
+                    now.0,
+                    now.1
+                ),
+            });
+        }
+    }
     // The other width can shrink an outer scroll's window, and a scroll
     // in a row that leaves it mounts again at its top, as one scrolled
     // out and back does. Its rows' state is kept, its offset isn't.
@@ -519,6 +540,13 @@ fn crossing(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         });
     }
     Ok(())
+}
+
+/// Where each scroll wants to be: a row and how far into it.
+fn anchors(tree: &Tree) -> Vec<(NodeId, (u64, u64))> {
+    tree.nodes()
+        .filter_map(|(id, _)| Some((id, tree.scroll_want(id)?)))
+        .collect()
 }
 
 /// The scrolls moved off their start, by path.
@@ -756,7 +784,9 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             if stable {
                 back_round(r, step, &round, round.len() - 1)?;
             } else {
-                back_round_shifting(r, step, &round, round.len() - 1)?;
+                let from = sets.len() - len;
+                let seen = (&round[..], &sets[from..], &ways[from..]);
+                back_round_shifting(r, step, seen, round.len() - 1)?;
             }
             // Rows mounted since may have moved where the first Tab would
             // go now, so it's held to the rows there were then.
@@ -1020,52 +1050,54 @@ fn back_round(r: &mut TestApp, step: usize, round: &[String], at: usize) -> Resu
 }
 
 /// [`back_round`] for a round whose rows came and went as Tab went
-/// round: each Shift+Tab goes back to the stop before, unless that press
-/// itself mounted or dropped rows, which may move a shared container's
-/// stop. Then it goes on from where it landed.
+/// round: each Shift+Tab goes back to the stop before, unless the rows
+/// changed since Tab was there, which may move a shared container's
+/// stop. Then it goes on from where it landed, when it landed on a stop
+/// the way Tab reached it. `sets` and `ways` are the rows mounted and
+/// the trail focus went up by at each stop of `round`.
 fn back_round_shifting(
     r: &mut TestApp,
     step: usize,
-    round: &[String],
+    (round, sets, ways): (&[String], &[HashSet<NodeId>], &[Vec<NodeId>]),
     at: usize,
 ) -> Result<(), Violation> {
     let len = round.len();
     let mut at = at;
     for _ in 0..len {
-        let rows = mounted_rows(&r.kernel.tree);
         probe(r, Step::Key(KeyCode::BackTab, Mods::NONE))?;
-        let want = &round[(at + len - 1) % len];
+        let before = (at + len - 1) % len;
+        let want = &round[before];
         let got = r.focused();
         if got.as_ref() == Some(want) {
-            at = (at + len - 1) % len;
+            at = before;
             continue;
         }
-        if rows == mounted_rows(&r.kernel.tree) {
-            return Err(Violation::BackTab {
+        let wrong = || {
+            Err(Violation::BackTab {
                 step,
                 path: want.clone(),
-                got,
-            });
+                got: got.clone(),
+            })
+        };
+        // The same rows as when Tab went by: the same stops in the same
+        // order.
+        if sets[before] == mounted_rows(&r.kernel.tree) {
+            return wrong();
         }
-        if let Some(landed) = round.iter().position(|stop| Some(stop) == got.as_ref()) {
+        let way = model::focus_trail(r);
+        if let Some(landed) = (0..len).find(|i| Some(&round[*i]) == got.as_ref() && ways[*i] == way)
+        {
             at = landed;
             continue;
         }
-        // It landed on a control the round never stopped at, one in a row
-        // this press mounted. It must still be one of the scope's
-        // focusables; where Shift+Tab goes from there the round can't say,
-        // as no stop of it is there to go back to.
+        // It landed on a control the round never stopped at that way, one
+        // whose stop moved with the rows. It must still be one of the
+        // scope's focusables; where Shift+Tab goes from there the round
+        // can't say, as no stop of it is there to go back to.
         let scope = model::scope(r, None);
         let fits =
             model::focus(r).is_some_and(|focus| model::focusables(r, scope).contains(&focus));
-        if fits {
-            return Ok(());
-        }
-        return Err(Violation::BackTab {
-            step,
-            path: want.clone(),
-            got,
-        });
+        return if fits { Ok(()) } else { wrong() };
     }
     Ok(())
 }

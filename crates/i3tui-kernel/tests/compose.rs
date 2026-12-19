@@ -1799,3 +1799,201 @@ fn check_stops_paging_once_a_row_brings_in_an_open_modal() {
         }
     }
 }
+
+#[test]
+fn a_shared_button_given_back_after_a_width_comes_back_in_its_own_row() {
+    compose::quiet_planted_panics();
+    let catalog = Catalog::kernel();
+    let row = Fragment::new()
+        .child(sample(&catalog, "BigList").sample(0))
+        .child(sample(&catalog, "Counter").sample(472))
+        .child(sample(&catalog, "Button").sample(962))
+        .child(sample(&catalog, "Shared").sample(0))
+        .into();
+    let inner = Fragment::new()
+        .child(sample(&catalog, "Stack").wrap(Fragment::new().into(), 0))
+        .child(Text::new("a"))
+        .child(sample(&catalog, "ListOf").wrap(row, 3))
+        .child(sample(&catalog, "Reader").sample(0))
+        .into();
+    let mut t = compose::app(sample(&catalog, "Responsive").wrap(inner, 0), 180, 20);
+    for step in [
+        Step::ClickFocusable(7399),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Resize(180, 12),
+        Step::ClickFocusable(21107),
+    ] {
+        t.apply(step);
+    }
+    // Focus on the shared button in the list's second row, the first
+    // row scrolled out above.
+    let (before, focus) = (t.screen(), t.focused());
+    // At 60 no row gives the button room, so focus is handed on. Back at
+    // 180 it comes back in the second row, not the first, which would
+    // scroll the list up a row.
+    t.apply(Step::Resize(60, 12));
+    t.apply(Step::Resize(180, 12));
+    assert_eq!(t.focused(), focus);
+    assert_eq!(t.screen(), before);
+}
+
+/// Runs `steps` on `root` at `size`, then the checks.
+fn run_checked(root: Element, size: (u16, u16), steps: &[Step]) {
+    compose::quiet_planted_panics();
+    let mut t = compose::app(root, size.0, size.1);
+    for step in steps {
+        t.apply(step.clone());
+    }
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
+
+// The modal opens on the shared button placed in it, which is placed
+// outside it too. At 60 the placement in the modal gets no room. Focus
+// stays in the modal and comes back to the button at 180.
+#[test]
+fn focus_in_a_modal_comes_back_to_its_shared_button_after_a_width() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let root = {
+        let modal = Fragment::new()
+            .child(s("Shared").sample(208))
+            .child(s("Counter").sample(533))
+            .child(s("Panicky").sample(543))
+            .child(s("Text").sample(365))
+            .into();
+        let resp = Fragment::new()
+            .child(s("KeyedList").sample(481))
+            .child(s("Modal").wrap(modal, 191))
+            .child(s("Reader").sample(385))
+            .into();
+        Fragment::new()
+            .child(s("Shared").sample(25))
+            .child(s("Responsive").wrap(resp, 0))
+            .into()
+    };
+    run_checked(
+        root,
+        (180, 12),
+        &[Step::Resize(180, 8), Step::Signal(Signal::Set(858))],
+    );
+}
+
+// The modal opens at 40 on its first row, the shared button having no
+// room. At 60 the modal gets no room and hides. Back at 180 it shows
+// again with focus on that row, not on what comes first at 180.
+#[test]
+fn a_modal_a_width_hid_gives_focus_back_where_it_was_in_it() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let root = {
+        let f72 = Fragment::new()
+            .child(s("Button").sample(0))
+            .child(s("Text").sample(0))
+            .child(s("Text").sample(0))
+            .child(s("Stack").wrap(s("Shared").sample(723), 1))
+            .child(s("Counter").sample(890))
+            .into();
+        let modal = Fragment::new()
+            .child(s("Shared").sample(169))
+            .child(s("Panicky").sample(811))
+            .child(s("Rows").sample(929))
+            .into();
+        let inner = Fragment::new()
+            .child(s("Text").sample(0))
+            .child(s("Fragment").wrap(f72, 72))
+            .child(s("Stack").wrap(Fragment::new().into(), 537))
+            .child(s("Modal").wrap(modal, 9))
+            .into();
+        s("Responsive").wrap(inner, 0)
+    };
+    run_checked(
+        root,
+        (40, 12),
+        &[
+            Step::ClickFocusable(13396),
+            Step::Signal(Signal::Set(902)),
+            Step::Resize(180, 8),
+        ],
+    );
+}
+
+// PageDown mounts a row with an open modal, which takes focus and closes
+// again in the same frame. Focus goes back to the shared button at the
+// placement it was at, not its first one, and the page stays.
+#[test]
+fn a_modal_page_down_mounts_and_drops_gives_focus_back_at_its_placement() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let root = {
+        let cols = Fragment::new()
+            .child(s("Rows").sample(419))
+            .child(s("Shared").sample(828))
+            .child(s("Rows").sample(973))
+            .child(s("Panicky").sample(405))
+            .into();
+        let inner = Fragment::new()
+            .child(s("Shared").sample(860))
+            .child(s("BigList").sample(558))
+            .child(s("Shared").sample(275))
+            .child(s("Columns").wrap(cols, 26))
+            .child(s("Modal").wrap(Fragment::new().into(), 199))
+            .into();
+        s("ScrollView").wrap(inner, 0)
+    };
+    run_checked(
+        root,
+        (100, 20),
+        &[
+            Step::Key(KeyCode::Tab, Mods::NONE),
+            Step::Key(KeyCode::Tab, Mods::NONE),
+            Step::Signal(Signal::Set(192)),
+        ],
+    );
+}
+
+// Tab down the list changes the rows mounted, which moves the shared
+// container's stop to its placement in the inner scroll, before the
+// button Tab is on. Shift+Tab goes there, not to the stop Tab came by.
+#[test]
+fn check_lets_shift_tab_meet_a_shared_stop_the_rows_moved() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let root = {
+        let st = Fragment::new()
+            .child(s("BigList").sample(393))
+            .child(s("Reader").sample(987))
+            .child(s("Reader").sample(44))
+            .child(s("Text").sample(843))
+            .child(s("Button").sample(199))
+            .into();
+        let pr = Fragment::new()
+            .child(s("KeyedList").sample(809))
+            .child(s("Button").sample(536))
+            .child(s("Button").sample(459))
+            .child(s("Rows").sample(626))
+            .child(s("Panicky").sample(115))
+            .into();
+        let sv = Fragment::new()
+            .child(s("Shared").sample(588))
+            .child(s("Button").sample(240))
+            .child(s("Panicky").sample(305))
+            .into();
+        let inner = Fragment::new()
+            .child(s("Shared").sample(383))
+            .child(s("Stack").wrap(st, 7))
+            .child(s("Provider").wrap(pr, 540))
+            .child(s("ScrollView").wrap(sv, 522))
+            .into();
+        s("ScrollView").wrap(inner, 0)
+    };
+    run_checked(
+        root,
+        (40, 20),
+        &[
+            Step::Key(KeyCode::BackTab, Mods::NONE),
+            Step::ClickFocusable(59900),
+        ],
+    );
+}

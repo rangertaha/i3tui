@@ -130,6 +130,8 @@ A container is focusable if it says so (`.focusable(true)`); buttons, inputs, li
 
 A focused container that gets hidden, for example by `.hidden_below(Sm)`, passes focus to the visible focusable before it, else the one after it. When it shows again, it gets focus back, and scrolls that moved to show the sibling go back. If it was in view when it hid, it's scrolled into view. If you had scrolled it out of view, it stays where you left it.
 
+An open modal takes focus as it shows: its first focusable, else itself. When it closes, focus goes back to where it was before, through the same placement of a shared container, and is scrolled to only if it was in view then. A modal that hides while still open, at a width with no room for it say, gives focus back to where it was inside it once it shows again. A control in a modal that only shows outside the modal counts as hidden, so focus stays in the modal.
+
 ## Input first
 
 The runner reads every pending event before a frame is drawn. Repeated keys and scroll events are coalesced. Holding a key never queues work behind drawing.
