@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: help build test features bench perf-gate clippy fmt fmt-check example examples-list shots pictures crate-names docs site
+.PHONY: help build test features bench perf-gate clippy fmt fmt-check example examples-list shots pictures crate-names docs-rs docs site
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -64,6 +64,11 @@ pictures: ## Draw the component and form pictures from the text mockups
 
 crate-names: ## Check crates.io will take every crate name we publish
 	python3 scripts/crate_names.py
+
+# docs.rs builds on nightly with --cfg docsrs. 1.99 takes the same with
+# RUSTC_BOOTSTRAP, so a broken link or badge shows up here first.
+docs-rs: ## Build the API docs the way docs.rs does, warnings fail
+	RUSTC_BOOTSTRAP=1 RUSTDOCFLAGS="--cfg docsrs -D warnings" $(CARGO) doc --workspace --all-features --no-deps
 
 docs: ## Build the docs into target/docs (needs uv; warnings fail the build)
 	python3 docs/shots/check_pictures.py

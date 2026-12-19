@@ -47,6 +47,8 @@ jobs:
       - run: cargo doc --workspace --all-features --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
+      # Built as docs.rs does, so a broken link or feature badge fails here.
+      - run: make docs-rs
 
   docs:
     runs-on: ubuntu-latest
