@@ -33,7 +33,7 @@
 //! ```
 
 pub mod colours;
-pub mod model;
+pub use i3tui_rows as model;
 mod view;
 
 use std::collections::HashMap;

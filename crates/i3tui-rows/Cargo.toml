@@ -1,0 +1,21 @@
+[package]
+name = "i3tui-rows"
+description = "The row engine behind i3tui's tables and lists: columns, rows, sorting and actions read from a source's JSON, with no terminal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "table", "rows", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+# Rows and schemas are JSON values.
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -4,8 +4,9 @@
 //!
 //! The source sends JSON objects ([`Model::apply`]). Its first is its
 //! **schema**: `{"schema": {"title", "columns": [{"key", "name", "type"}],
-//! "actions": [...], "menu"}}`, the columns' types `string`, `number` or
-//! `bool`; `"menu": false`, `"actions": false` and `"status": false`
+//! "actions": [...], "menu"}}`, the columns' types `string`, `number`,
+//! `bool` or `time`. A column may also say `display`, `editable` and its
+//! own `actions`. `"menu": false`, `"actions": false` and `"status": false`
 //! leave the table's menu, actions and status bar out;
 //! no row is taken before it, and a later one replaces the columns and
 //! actions (the rows kept). Then each says one or more of `title`,
@@ -50,10 +51,15 @@ pub enum ColumnKind {
     Number,
     /// True or false.
     Bool,
+    /// An instant: an RFC 3339 string or epoch milliseconds, sorted by
+    /// when it is.
+    Time,
 }
 
 /// A column, as its source's schema names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+// One flag for each thing a schema's column can say.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Column {
     /// Its key: the field of a row's cells it shows.
     pub key: String,
@@ -69,9 +75,15 @@ pub struct Column {
     pub sign: bool,
     /// Every cell in one tone (`"tone": "bid"`: a book's bid side).
     pub tone: Option<Tone>,
+    /// The field a list shows for a row (`"display": true`).
+    pub display: bool,
+    /// A field the holder may edit (`"editable": true`).
+    pub editable: bool,
+    /// The actions on this field (`"actions": [...]`).
+    pub actions: Vec<Action>,
 }
 
-/// A tone of the colour code ([`super::colours`]): what a cell or a row
+/// A tone of the colour code: what a cell or a row
 /// means, drawn the same in every table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tone {
@@ -233,6 +245,18 @@ pub struct Stats {
     pub mean: f64,
 }
 
+/// What a column's schema entry says besides its key, name and type.
+#[derive(Default)]
+#[allow(clippy::struct_excessive_bools)]
+struct Look {
+    trend: bool,
+    sign: bool,
+    tone: Option<Tone>,
+    display: bool,
+    editable: bool,
+    actions: Vec<Action>,
+}
+
 /// What a table's source left out of it, in its schema.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LeftOut {
@@ -295,6 +319,8 @@ pub struct Model {
     /// row has that key: counted up, never reused, so a new row never
     /// takes the key of one there (a place would, after a removal).
     next_key: u64,
+    /// Keys first seen in an upsert, until [`Model::new_keys`] takes them.
+    new_keys: Vec<String>,
 }
 
 impl Model {
@@ -302,7 +328,7 @@ impl Model {
     /// sent or gone, a new sort. A cursor held by key is found again
     /// only when it moves on.
     #[must_use]
-    pub(crate) const fn moves(&self) -> u64 {
+    pub const fn moves(&self) -> u64 {
         self.moves
     }
 
@@ -417,6 +443,38 @@ impl Model {
         Ok(())
     }
 
+    /// The keys first seen in an `upsert` since the last call. A `rows`
+    /// snapshot adds none.
+    pub fn new_keys(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.new_keys)
+    }
+
+    /// The field a list shows: the one marked `display`, else the first
+    /// that is not the key.
+    #[must_use]
+    pub fn display_field(&self) -> Option<&str> {
+        self.columns
+            .iter()
+            .find(|column| column.display)
+            .or_else(|| self.columns.iter().find(|column| column.key != "key"))
+            .map(|column| column.key.as_str())
+    }
+
+    /// The field that says when a row happened: the `Time` column, else
+    /// one named `time`, `timestamp` or `ts`.
+    #[must_use]
+    pub fn time_field(&self) -> Option<&str> {
+        self.columns
+            .iter()
+            .find(|column| column.kind == ColumnKind::Time)
+            .or_else(|| {
+                self.columns
+                    .iter()
+                    .find(|column| matches!(column.key.as_str(), "time" | "timestamp" | "ts"))
+            })
+            .map(|column| column.key.as_str())
+    }
+
     /// Whether the source sent its schema.
     #[must_use]
     pub const fn has_schema(&self) -> bool {
@@ -430,7 +488,7 @@ impl Model {
         }
         let mut made = Vec::with_capacity(columns.len());
         for column in columns {
-            let mut look = (false, false, None);
+            let mut look = Look::default();
             let (key, name, kind) = match column {
                 Value::String(key) => (key.clone(), key.clone(), ColumnKind::Text),
                 Value::Object(object) => {
@@ -447,9 +505,10 @@ impl Model {
                         None | Some("string" | "text") => ColumnKind::Text,
                         Some("number") => ColumnKind::Number,
                         Some("bool") => ColumnKind::Bool,
+                        Some("time") => ColumnKind::Time,
                         Some(other) => {
                             return Err(format!(
-                                "column {key}'s type {other}: string, number or bool"
+                                "column {key}'s type {other}: string, number, bool or time"
                             ));
                         }
                     };
@@ -461,7 +520,18 @@ impl Model {
                                 .ok_or_else(|| format!("column {key}'s tone {name}: {TONES}"))?,
                         ),
                     };
-                    look = (on("trend"), on("sign"), tone);
+                    let actions = match object.get("actions") {
+                        None | Some(Value::Null) => Vec::new(),
+                        Some(actions) => actions_of(actions)?,
+                    };
+                    look = Look {
+                        trend: on("trend"),
+                        sign: on("sign"),
+                        tone,
+                        display: on("display"),
+                        editable: on("editable"),
+                        actions,
+                    };
                     (key, name, kind)
                 }
                 _ => return Err("a column is a key or {key, name, type}".to_owned()),
@@ -469,14 +539,16 @@ impl Model {
             if made.iter().any(|seen: &Column| seen.key == key) {
                 return Err(format!("column {key} twice"));
             }
-            let (trend, sign, tone) = look;
             made.push(Column {
                 key,
                 name,
                 kind,
-                trend,
-                sign,
-                tone,
+                trend: look.trend,
+                sign: look.sign,
+                tone: look.tone,
+                display: look.display,
+                editable: look.editable,
+                actions: look.actions,
             });
         }
         // This pane's order kept: the columns it had where they were, the
@@ -628,6 +700,7 @@ impl Model {
                     break;
                 }
                 self.index.insert(row.key.clone(), self.rows.len());
+                self.new_keys.push(row.key.clone());
                 self.rows.push(row);
             }
         }
@@ -654,19 +727,7 @@ impl Model {
     }
 
     fn set_actions(&mut self, actions: &Value) -> Result<(), String> {
-        let actions = actions.as_array().ok_or("actions is a list")?;
-        if actions.len() > MOST_ACTIONS {
-            return Err(format!("more than {MOST_ACTIONS} actions"));
-        }
-        let mut made: Vec<Action> = Vec::with_capacity(actions.len());
-        for action in actions {
-            let action = action_of(action)?;
-            if made.iter().any(|seen| seen.key == action.key) {
-                return Err(format!("action key {} twice", action.key));
-            }
-            made.push(action);
-        }
-        self.actions = made;
+        self.actions = actions_of(actions)?;
         Ok(())
     }
 
@@ -817,13 +878,15 @@ impl Model {
 
     /// The place the row of key `key` is shown at, as last sorted
     /// ([`Model::resort`]).
-    pub(crate) fn sorted_place(&self, key: &str) -> Option<usize> {
+    #[must_use]
+    pub fn sorted_place(&self, key: &str) -> Option<usize> {
         let at = *self.index.get(key)?;
         self.sorted.iter().position(|seen| *seen == at)
     }
 
     /// The key of the row shown `n`th, as last sorted ([`Model::resort`]).
-    pub(crate) fn sorted_key(&self, n: usize) -> Option<&String> {
+    #[must_use]
+    pub fn sorted_key(&self, n: usize) -> Option<&String> {
         let at = *self.sorted.get(n)?;
         self.rows.get(at).map(|row| &row.key)
     }
@@ -841,7 +904,7 @@ impl Model {
     }
 
     /// The rows put in the sort's order, if they or the sort changed.
-    pub(crate) fn resort(&mut self) {
+    pub fn resort(&mut self) {
         if !self.stale_sort && self.sorted.len() == self.rows.len() {
             return;
         }
@@ -850,9 +913,12 @@ impl Model {
         let Some((key, up)) = self.sort.clone() else {
             return;
         };
+        let time = self
+            .column(&key)
+            .is_some_and(|c| c.kind == ColumnKind::Time);
         let rows = &self.rows;
         self.sorted
-            .sort_by(|a, b| compare(rows[*a].cells.get(&key), rows[*b].cells.get(&key), up));
+            .sort_by(|a, b| compare(rows[*a].cells.get(&key), rows[*b].cells.get(&key), up, time));
     }
 
     /// Column `key`'s numbers, over the rows holding one there: none
@@ -942,7 +1008,7 @@ pub fn short(number: f64) -> String {
 /// Two cells in order: numbers by value, before text; text by its
 /// letters, case aside; reversed when not `up`, but empty cells last
 /// either way.
-fn compare(a: Option<&Value>, b: Option<&Value>, up: bool) -> Ordering {
+fn compare(a: Option<&Value>, b: Option<&Value>, up: bool, time: bool) -> Ordering {
     let empty = |value: Option<&Value>| matches!(value, None | Some(Value::Null));
     match (empty(a), empty(b)) {
         (true, true) => return Ordering::Equal,
@@ -950,7 +1016,13 @@ fn compare(a: Option<&Value>, b: Option<&Value>, up: bool) -> Ordering {
         (false, true) => return Ordering::Less,
         (false, false) => {}
     }
+    let instants = if time {
+        a.and_then(instant_of).zip(b.and_then(instant_of))
+    } else {
+        None
+    };
     let order = match (a.and_then(number_of), b.and_then(number_of)) {
+        _ if instants.is_some() => instants.map_or(Ordering::Equal, |(x, y)| x.cmp(&y)),
         (Some(x), Some(y)) => x.total_cmp(&y),
         (Some(_), None) => Ordering::Less,
         (None, Some(_)) => Ordering::Greater,
@@ -959,8 +1031,24 @@ fn compare(a: Option<&Value>, b: Option<&Value>, up: bool) -> Ordering {
     if up { order } else { order.reverse() }
 }
 
+/// A time cell's instant in epoch milliseconds: an RFC 3339 string or a
+/// number of milliseconds.
+#[must_use]
+pub fn instant_of(value: &Value) -> Option<i64> {
+    match value {
+        // A float of milliseconds is cut to whole ones.
+        #[allow(clippy::cast_possible_truncation)]
+        Value::Number(number) => number
+            .as_i64()
+            .or_else(|| number.as_f64().filter(|n| n.is_finite()).map(|n| n as i64)),
+        Value::String(text) => crate::calendar::parse_instant(text),
+        _ => None,
+    }
+}
+
 /// A cell's number: a JSON number, or text that reads as one.
-pub(super) fn number_of(value: &Value) -> Option<f64> {
+#[must_use]
+pub fn number_of(value: &Value) -> Option<f64> {
     match value {
         Value::Number(number) => number.as_f64(),
         Value::String(text) => text.trim().parse().ok().filter(|n: &f64| n.is_finite()),
@@ -1074,6 +1162,23 @@ fn row_of(row: &Value, keyless: impl FnOnce() -> String) -> Result<Row, String> 
     })
 }
 
+/// A list of actions: at most `MOST_ACTIONS`, each key once.
+fn actions_of(actions: &Value) -> Result<Vec<Action>, String> {
+    let actions = actions.as_array().ok_or("actions is a list")?;
+    if actions.len() > MOST_ACTIONS {
+        return Err(format!("more than {MOST_ACTIONS} actions"));
+    }
+    let mut made: Vec<Action> = Vec::with_capacity(actions.len());
+    for action in actions {
+        let action = action_of(action)?;
+        if made.iter().any(|seen| seen.key == action.key) {
+            return Err(format!("action key {} twice", action.key));
+        }
+        made.push(action);
+    }
+    Ok(made)
+}
+
 fn action_of(action: &Value) -> Result<Action, String> {
     let object = action.as_object().ok_or("an action is an object")?;
     let name = object
@@ -1162,7 +1267,7 @@ fn field_of(field: &Value) -> Result<FieldSpec, String> {
         "date" => {
             let day = |key: &str| match object.get(key).and_then(Value::as_str) {
                 None => Ok(None),
-                Some(text) => crate::datepick::parse_day(text)
+                Some(text) => crate::calendar::parse_day(text)
                     .map(Some)
                     .map_err(|why| format!("field {name}'s {key}: {why}")),
             };

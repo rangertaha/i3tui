@@ -21,6 +21,8 @@ serde.workspace = true
 serde_json.workspace = true
 # The editor every typed field edits through.
 i3tui-text.workspace = true
+# The table's rows and the parser of what its source sends.
+i3tui-rows.workspace = true
 # Grapheme boundaries, as text is drawn.
 unicode-segmentation.workspace = true
 # Markdown read into the text viewer's lines (the `markdown` feature).

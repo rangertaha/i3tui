@@ -21,14 +21,16 @@ i3tui-widgets = { workspace = true, optional = true }
 i3tui-tiles = { workspace = true, optional = true }
 i3tui-data = { workspace = true, optional = true }
 i3tui-components = { workspace = true, optional = true }
+i3tui-rows = { workspace = true, optional = true }
 
 [features]
 default = ["layout", "components", "tiling", "widgets", "data", "instrument", "markdown"]
 layout = ["dep:i3tui-layout"]
 components = ["layout", "dep:i3tui-components"]
 tiling = ["widgets", "dep:i3tui-tiles"]
-widgets = ["dep:i3tui-widgets"]
+widgets = ["rows", "dep:i3tui-widgets"]
 data = ["dep:i3tui-data"]
+rows = ["dep:i3tui-rows"]
 instrument = ["i3tui-kernel/instrument"]
 markdown = ["widgets", "i3tui-widgets/markdown"]
 highlight = ["widgets", "i3tui-widgets/highlight"]

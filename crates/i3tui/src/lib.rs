@@ -21,6 +21,8 @@ pub use i3tui_components as components;
 pub use i3tui_data as data;
 #[cfg(feature = "layout")]
 pub use i3tui_layout as layout;
+#[cfg(feature = "rows")]
+pub use i3tui_rows as rows;
 #[cfg(feature = "tiling")]
 pub use i3tui_tiles as tiles;
 #[cfg(feature = "widgets")]

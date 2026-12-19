@@ -114,6 +114,7 @@ Next up are the rest of the components, [FDC3](docs/fdc3/index.md) and [Rune](do
 | `i3tui-layout` | the six breakpoints, the twelve-column grid (`Container`, `Row`, `Col`) and hiding by breakpoint |
 | `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, accordion, modal, offcanvas, toast, tooltip and popover, and the forms: input, textarea, select, check, radio and switch, range, date picker, tag input, form, stepper and validation |
 | `i3tui-text` | the editor every typed field shares: one buffer with a grapheme cursor, readline's keys, vim's edits and undo |
+| `i3tui-rows` | the row engine: columns, rows, sorting, actions and alerts read from a source's JSON, with no terminal |
 | `i3tui-core` | the i3 model: the tiling tree, commands, keys, keymaps, the config |
 | `i3tui-tiles` | i3-style tiling and its chrome: bar, command line, menus, help, and split, tabbed, stacked and floating layouts |
 | `i3tui-widgets` | the tiling engine's widgets: lists, tables, forms, trees, logs, charts, a file browser and more |

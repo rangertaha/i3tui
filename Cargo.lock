@@ -982,6 +982,7 @@ dependencies = [
  "i3tui-data",
  "i3tui-kernel",
  "i3tui-layout",
+ "i3tui-rows",
  "i3tui-theme",
  "i3tui-tiles",
  "i3tui-widgets",
@@ -1071,6 +1072,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui-rows"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "i3tui-text"
 version = "0.1.0"
 dependencies = [
@@ -1107,6 +1116,7 @@ name = "i3tui-widgets"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "i3tui-rows",
  "i3tui-text",
  "i3tui-tiles",
  "image",

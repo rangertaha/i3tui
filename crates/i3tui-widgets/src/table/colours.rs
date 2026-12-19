@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use ratatui::style::{Color, Modifier, Style};
 
-use super::model::Tone;
+use i3tui_rows::Tone;
 
 /// How long a ticked cell flashes.
 pub const FLASH: Duration = Duration::from_millis(800);

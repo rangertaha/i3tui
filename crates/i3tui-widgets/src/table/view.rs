@@ -15,9 +15,9 @@ use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, Borders, Clear, Widget};
 
 use super::colours;
-use super::model::{self, ColumnKind, Stats, Tone};
 use super::{Drawn, Popup, Tab, Table};
 use crate::form::FormView;
+use i3tui_rows::{self as model, ColumnKind, Stats, Tone};
 
 /// The narrowest a column is drawn, and the widest.
 const NARROWEST: usize = 3;

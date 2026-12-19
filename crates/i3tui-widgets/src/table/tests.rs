@@ -3,9 +3,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use serde_json::json;
 
-use super::model::MOST_ALERTS;
 use super::{Event, Tab, Table, colours};
 use crate::input::Value;
+use i3tui_rows::MOST_ALERTS;
 
 fn press(table: &mut Table, keys: &str) {
     for key in keys.split_whitespace() {
