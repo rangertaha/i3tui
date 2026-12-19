@@ -41,11 +41,14 @@
 
 mod config;
 mod hooks;
+mod include;
 mod issue;
 mod locate;
 mod lookup;
 mod path;
 mod provider;
+mod refs;
+mod setting;
 
 pub use config::{Config, DATA, KEYS};
 pub use hooks::UseConfig;
@@ -53,3 +56,4 @@ pub use issue::Issue;
 pub use lookup::{LARGEST, Lookup};
 pub use path::expand;
 pub use provider::{ConfigProvider, ConfigSetter, ReloadConfig, Section};
+pub use setting::ConfigPath;

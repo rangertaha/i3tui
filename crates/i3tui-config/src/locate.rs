@@ -1,5 +1,11 @@
 //! The line a dotted key is on in a TOML file, for an issue to point at.
 
+/// The line (from 1) byte `at` of `text` is on.
+pub(crate) fn line_at(text: &str, at: Option<usize>) -> Option<usize> {
+    let before = text.get(..at?.min(text.len())).unwrap_or(text);
+    Some(before.matches('\n').count() + 1)
+}
+
 /// The keys of `raw`, split at dots outside quotes, quotes taken off.
 fn keys(raw: &str) -> Vec<String> {
     let mut keys = Vec::new();

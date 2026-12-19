@@ -9,11 +9,18 @@ use std::rc::Rc;
 use i3tui_theme::Theme;
 use toml::{Table, Value};
 
-use crate::issue::Issue;
-use crate::locate::line_of;
-use crate::lookup::{self, Lookup};
+use serde::de::DeserializeOwned;
 
-/// The keys an app config has at its top. Anything else is an issue.
+use crate::include::{self, Files};
+use crate::issue::Issue;
+use crate::locate::line_at;
+use crate::lookup::{self, Lookup};
+use crate::path;
+use crate::refs::{self, BUILT_IN, Raw, Refs};
+use crate::setting::{self, Scope};
+
+/// The keys an app config has at its top, besides `include`, which
+/// names the files read under it. Anything else is an issue.
 pub const KEYS: [&str; 8] = [
     "theme",
     "paths",
@@ -53,10 +60,14 @@ pub(crate) type Problem = (String, String);
 pub struct Config {
     lookup: Option<Rc<Lookup>>,
     file: Option<PathBuf>,
-    text: Rc<str>,
+    /// Every file read, and which set each key.
+    files: Rc<Files>,
     doc: Rc<Table>,
     theme: Option<Theme>,
     paths: Rc<BTreeMap<String, PathBuf>>,
+    /// The built-in names and each `[paths]` key that expanded, for
+    /// `${name}` in a path.
+    vars: Rc<BTreeMap<String, String>>,
     /// What reading the file found.
     loaded: Rc<Vec<Issue>>,
     /// What reading each section into its type found, by id.
@@ -74,7 +85,7 @@ impl Config {
     pub fn load(lookup: Lookup) -> Self {
         let (found, mut issues) = lookup.find();
         let mut config = match found {
-            Some((path, text)) => Self::parse(&text, Some(&path)),
+            Some((path, text)) => Self::parse(&text, Some(&path), lookup.app()),
             None => Self::default(),
         };
         issues.extend(config.loaded.iter().cloned());
@@ -85,10 +96,10 @@ impl Config {
     }
 
     /// A config from TOML text, with no file. Relative paths are taken
-    /// from the current folder, and nothing is saved.
+    /// from the current folder, `${app}` is `app`, and nothing is saved.
     #[must_use]
     pub fn from_toml(text: &str) -> Self {
-        Self::parse(text, None)
+        Self::parse(text, None, "app")
     }
 
     /// The file read again, as `:reload` does. The state kept stays, and
@@ -117,6 +128,77 @@ impl Config {
     #[must_use]
     pub const fn theme(&self) -> Option<&Theme> {
         self.theme.as_ref()
+    }
+
+    /// Every file read, the main one first, then each it includes in the
+    /// order they're read. Watch these to reload on a change.
+    #[must_use]
+    pub fn files(&self) -> Vec<&Path> {
+        self.files
+            .sources
+            .iter()
+            .filter_map(|source| source.path.as_deref())
+            .collect()
+    }
+
+    /// `raw` expanded as a path in the main file: `~`, `${name}` for a
+    /// `[paths]` key, `config`, `app` or an environment variable,
+    /// `${name:-default}`, and relative to the main file's folder.
+    ///
+    /// # Errors
+    ///
+    /// It names something that isn't set and has no fallback, or doesn't
+    /// expand for another reason. The error says why.
+    pub fn expand(&self, raw: &str) -> Result<PathBuf, String> {
+        self.scope_at(&[]).expand(raw)
+    }
+
+    /// `raw` expanded as [`Config::expand`] does, but relative to the
+    /// folder of the file that set the dotted `key`, like
+    /// `services.market.run`. Use it for a path read from a top table, so
+    /// one written in an included file is taken from that file's folder.
+    ///
+    /// # Errors
+    ///
+    /// As [`Config::expand`].
+    pub fn expand_at(&self, key: &str, raw: &str) -> Result<PathBuf, String> {
+        let path: Vec<&str> = key.split('.').filter(|part| !part.is_empty()).collect();
+        self.scope_at(&path).expand(raw)
+    }
+
+    /// The setting `key` of the component `id`, as the file writes it,
+    /// read into `T`. A [`ConfigPath`] expands as `[paths]` does, from
+    /// the folder of the file that set it. `None` when it isn't set.
+    ///
+    /// [`ConfigPath`]: crate::ConfigPath
+    ///
+    /// # Errors
+    ///
+    /// The value doesn't read as a `T`, or a path in it doesn't expand.
+    #[must_use]
+    pub fn setting<T: DeserializeOwned>(&self, id: &str, key: &str) -> Option<Result<T, String>> {
+        let value = self.section(id)?.get(key)?.clone();
+        let mut path = vec!["components"];
+        path.extend(id.split('.'));
+        path.push(key);
+        let scope = self.scope_at(&path);
+        Some(setting::within(Some(scope), || {
+            T::deserialize(value).map_err(|err| err.message().to_owned())
+        }))
+    }
+
+    /// What a path in the section of `id` expands with.
+    pub(crate) fn scope(&self, id: &str) -> Scope {
+        let mut path = vec!["components"];
+        path.extend(id.split('.'));
+        self.scope_at(&path)
+    }
+
+    fn scope_at(&self, path: &[&str]) -> Scope {
+        Scope {
+            vars: Rc::clone(&self.vars),
+            folder: self.files.folder_of(path),
+        }
     }
 
     /// The path `[paths]` gives `key`, expanded.
@@ -188,8 +270,7 @@ impl Config {
                 let mut path = vec!["components"];
                 path.extend(id.split('.'));
                 path.extend(key.split('.').filter(|part| !part.is_empty()));
-                let line = line_of(&self.text, &path);
-                Issue::new(self.file.as_deref(), path.join("."), why.clone()).at(line)
+                self.files.issue(&path, why.clone())
             })
             .collect();
         self.keep(id, issues);
@@ -203,8 +284,9 @@ impl Config {
             .iter()
             .map(|(key, why)| {
                 let path: Vec<&str> = key.split('.').filter(|part| !part.is_empty()).collect();
-                let line = line_of(&self.text, &path);
-                Issue::new(self.file.as_deref(), key.clone(), why.clone()).at(line)
+                let mut issue = self.files.issue(&path, why.clone());
+                issue.key.clone_from(key);
+                issue
             })
             .collect();
         self.keep(&format!("\u{1}{owner}"), issues);
@@ -287,13 +369,11 @@ impl Config {
         let app = self.lookup.as_ref().map_or("app", |lookup| lookup.app());
         let file = data.join(format!("{app}.state.toml"));
         if self.is_config_file(&file) {
-            let line = line_of(&self.text, &["paths", DATA]);
-            let issue = Issue::new(
-                self.file.as_deref(),
-                "paths.data",
+            let issue = self.files.issue(
+                &["paths", DATA],
                 "the state file would be the config file, so nothing is saved",
             );
-            Rc::make_mut(&mut self.loaded).push(issue.at(line));
+            Rc::make_mut(&mut self.loaded).push(issue);
             return;
         }
         match lookup::read(&file) {
@@ -320,27 +400,30 @@ impl Config {
             .is_some_and(|file| same_file(file, path))
     }
 
-    fn parse(text: &str, file: Option<&Path>) -> Self {
-        let mut issues = Vec::new();
-        let at = |key: &str| line_of(text, &key.split('.').collect::<Vec<_>>());
-        let issue = |key: &str, why: String| Issue::new(file, key, why).at(at(key));
-        let doc = match text.parse::<Table>() {
-            Ok(doc) => doc,
-            Err(err) => {
-                let line = line_at(text, err.span().map(|span| span.start));
-                let why = format!("doesn't parse, the defaults are used: {}", err.message());
-                issues.push(Issue::new(file, "", why).at(line));
-                Table::new()
-            }
-        };
+    fn parse(text: &str, file: Option<&Path>, app: &str) -> Self {
         let folder = file
             .and_then(Path::parent)
             .map(Path::to_path_buf)
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_default();
+        let built_in: BTreeMap<String, String> = [
+            ("config".to_owned(), folder.to_string_lossy().into_owned()),
+            ("app".to_owned(), app.to_owned()),
+        ]
+        .into();
+        let home = path::home();
+        let gathered = include::gather(text, file, &folder, &built_in, home.as_deref(), &path::env);
+        let files = gathered.files;
+        let doc = gathered.doc;
+        let mut issues = gathered.issues;
+        let issue = |key: &str, why: String| files.issue(&key.split('.').collect::<Vec<_>>(), why);
         for key in doc.keys() {
             if !KEYS.contains(&key.as_str()) {
-                let why = format!("isn't a key of an app config: {}", KEYS.join(", "));
+                let why = format!(
+                    "isn't a key of an app config: {}, {}",
+                    include::INCLUDE,
+                    KEYS.join(", ")
+                );
                 issues.push(issue(key, why));
             }
         }
@@ -352,15 +435,23 @@ impl Config {
                 ));
             }
         }
+        let paths = read_paths(&doc, &files, &built_in, home.as_deref(), &mut issues);
+        let mut vars = built_in;
+        for (key, path) in &paths {
+            vars.insert(key.clone(), path.to_string_lossy().into_owned());
+        }
         let theme = match doc.get("theme") {
             None => None,
-            Some(Value::String(name)) => match resolve_theme(name, &folder) {
-                Ok(theme) => Some(theme),
-                Err(why) => {
-                    issues.push(issue("theme", why));
-                    None
+            Some(Value::String(name)) => {
+                let lookup = refs::known(&vars, &path::env);
+                match resolve_theme(name, &files.folder_of(&["theme"]), &lookup) {
+                    Ok(theme) => Some(theme),
+                    Err(why) => {
+                        issues.push(issue("theme", why));
+                        None
+                    }
                 }
-            },
+            }
             Some(other) => {
                 let why = format!(
                     "should be a theme's name in quotes, not a {}",
@@ -370,30 +461,6 @@ impl Config {
                 None
             }
         };
-        let mut paths = BTreeMap::new();
-        for (key, value) in doc
-            .get("paths")
-            .and_then(Value::as_table)
-            .into_iter()
-            .flatten()
-        {
-            let name = format!("paths.{key}");
-            let Some(raw) = value.as_str() else {
-                let why = format!("should be a path in quotes, not a {}", value.type_str());
-                issues.push(issue(&name, why));
-                continue;
-            };
-            match crate::path::expand(raw, &folder) {
-                Ok(path) => {
-                    // The data folder is made when something's first saved.
-                    if key != DATA && !path.exists() {
-                        issues.push(issue(&name, format!("{} isn't there", path.display())));
-                    }
-                    paths.insert(key.clone(), path);
-                }
-                Err(why) => issues.push(issue(&name, why)),
-            }
-        }
         for (id, value) in doc
             .get("components")
             .and_then(Value::as_table)
@@ -408,10 +475,11 @@ impl Config {
         Self {
             lookup: None,
             file: file.map(Path::to_path_buf),
-            text: Rc::from(text),
+            files: Rc::new(files),
             doc: Rc::new(doc),
             theme,
             paths: Rc::new(paths),
+            vars: Rc::new(vars),
             loaded: Rc::new(issues),
             noted: Rc::default(),
             state: Rc::default(),
@@ -420,18 +488,67 @@ impl Config {
     }
 }
 
+/// `[paths]`, each from the folder of the file that wrote it, and able
+/// to name each other. What doesn't expand is an issue and left out.
+fn read_paths(
+    doc: &Table,
+    files: &Files,
+    built_in: &BTreeMap<String, String>,
+    home: Option<&Path>,
+    issues: &mut Vec<Issue>,
+) -> BTreeMap<String, PathBuf> {
+    let issue = |key: &str, why: String| files.issue(&["paths", key], why);
+    let mut raw = Raw::new();
+    for (key, value) in doc
+        .get("paths")
+        .and_then(Value::as_table)
+        .into_iter()
+        .flatten()
+    {
+        if BUILT_IN.contains(&key.as_str()) {
+            let why = format!("is built in, `${{{key}}}` can't be set");
+            issues.push(issue(key, why));
+            continue;
+        }
+        let Some(written) = value.as_str() else {
+            let why = format!("should be a path in quotes, not a {}", value.type_str());
+            issues.push(issue(key, why));
+            continue;
+        };
+        let folder = files.folder_of(&["paths", key]);
+        raw.insert(key.clone(), (written.to_owned(), folder));
+    }
+    let mut paths = BTreeMap::new();
+    {
+        let refs = Refs::new(&raw, built_in, home, &path::env);
+        for key in raw.keys() {
+            match refs.resolve(key) {
+                Ok(path) => {
+                    paths.insert(key.clone(), path);
+                }
+                Err(why) => issues.push(issue(key, why)),
+            }
+        }
+    }
+    // The data folder, and what's in it, is made when something's
+    // first saved.
+    let data = paths.get(DATA).cloned();
+    for (key, path) in &paths {
+        let under_data = data.as_ref().is_some_and(|data| path.starts_with(data));
+        if !under_data && !path.exists() {
+            let why = format!("{} isn't there", path.display());
+            issues.push(issue(key, why));
+        }
+    }
+    paths
+}
+
 /// The id the state file's own issues are kept under.
 const STATE: &str = "\u{0}state";
 
-/// The line (from 1) byte `at` of `text` is on.
-fn line_at(text: &str, at: Option<usize>) -> Option<usize> {
-    let before = text.get(..at?.min(text.len())).unwrap_or(text);
-    Some(before.matches('\n').count() + 1)
-}
-
 /// The theme `name` names: a built-in one, or a theme file when it ends
 /// in `.toml` or has a `/`, taken from `folder` when relative.
-fn resolve_theme(name: &str, folder: &Path) -> Result<Theme, String> {
+fn resolve_theme(name: &str, folder: &Path, lookup: &path::Lookup<'_>) -> Result<Theme, String> {
     if let Some(theme) = Theme::named(name) {
         return Ok(theme);
     }
@@ -444,7 +561,8 @@ fn resolve_theme(name: &str, folder: &Path) -> Result<Theme, String> {
             i3tui_theme::THEMES.join(", ")
         ));
     }
-    let path = crate::path::expand(name, folder)?;
+    let home = path::home();
+    let path = path::expand_with(name, folder, home.as_deref(), lookup)?;
     let text =
         lookup::read(&path).map_err(|err| format!("{}: {}", path.display(), lookup::why(&err)))?;
     let theme = Theme::from_toml(&text).map_err(|err| format!("{}: {err}", path.display()))?;

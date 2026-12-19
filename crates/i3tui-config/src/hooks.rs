@@ -8,6 +8,7 @@ use toml::{Table, Value};
 use crate::config::{Config, Problem};
 use crate::issue::Issue;
 use crate::provider::Overrides;
+use crate::setting;
 
 /// The config hooks, on [`Cx`]: `use i3tui_config::UseConfig;`.
 pub trait UseConfig {
@@ -106,7 +107,17 @@ where
     if let Some(code) = code {
         merge(&mut merged, code);
     }
-    let (value, problems) = cx.use_memo(merged.clone(), || decode::<T>(merged));
+    // A `ConfigPath` in the section expands with the config's names,
+    // so a change to `[paths]` reads the section again.
+    let scope = if setter.is_some() {
+        let key = id.to_owned();
+        Some(cx.use_context_select(move |config: &Config| config.scope(&key)))
+    } else {
+        None
+    };
+    let (value, problems) = cx.use_memo((merged.clone(), scope.clone()), || {
+        setting::within(scope, || decode::<T>(merged))
+    });
     let id = id.to_owned();
     cx.use_effect((id, problems), move |(id, problems)| {
         let id = id.clone();
