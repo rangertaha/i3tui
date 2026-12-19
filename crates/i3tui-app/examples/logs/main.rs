@@ -1,11 +1,14 @@
 //! A log viewer, a small app on i3tui-app: a live tail of a service's log
-//! (generated), filtered by level; a timeline of its errors and warnings
-//! by the hour; the counts by level. Its session is kept.
+//! (generated), filtered by level; its errors and warnings over time;
+//! the counts by level. Its session is kept.
 //!
-//! In the tail: `j` / `k` and `g` / `G` move, `e` `w` `i` `d` show or hide
-//! errors, warnings, info, debug, `f` follows the end. In the timeline:
-//! `Tab` card to card, `+` / `-` zoom. `$mod+h j k l` between panes. `:q`
-//! quits.
+//! A thread writes the log as a service would, and the tail reads it as
+//! lines. The chart and the counts look at the log once a second.
+//!
+//! In the tail: `j` / `k` and `g g` / `G` move, `e` `w` `i` `d` show or
+//! hide errors, warnings, info, debug, `f` follows the end, `/` filters.
+//! In the chart: `h` / `l` a point, `+` / `-` zoom. `$mod+arrows` between
+//! panes; `$mod+o s q` quits.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -14,16 +17,15 @@
 #[path = "../support/mod.rs"]
 mod support;
 
-use std::cell::RefCell;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::io::{PipeWriter, Write as _};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use i3tui_tiles::{Act, Component, Keymaps, Outcome, PaneCtx, PaneView, Theme};
-use i3tui_widgets::list::{ListModel, ListView};
-use i3tui_widgets::timeline::{Entry, Source, Timeline, TimelineView};
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::widgets::Widget;
-use support::{Demo, Registry};
+use chrono::DateTime;
+use i3tui_components::{Border, Chart, List, ListItem, LogView, Series};
+use i3tui_kernel::{Cx, Element, component};
+use i3tui_theme::Variant;
+use support::{Demo, Registry, pane};
 
 /// The levels, the most urgent first.
 const LEVELS: [&str; 4] = ["ERROR", "WARN", "INFO", "DEBUG"];
@@ -53,7 +55,6 @@ const SAYS: [&[&str]; 4] = [
 const SOURCES: [&str; 4] = ["api", "worker", "ledger", "auth"];
 
 /// One line of the log.
-#[derive(Clone)]
 struct Line {
     at: i64,
     level: usize,
@@ -61,32 +62,38 @@ struct Line {
     said: &'static str,
 }
 
-/// The log, made as time passes: six hours of it at first, then a line
-/// every few tenths of a second, the same each run (a seeded generator).
+impl Line {
+    /// As the service writes it: the time, the level, where, what.
+    fn text(&self) -> String {
+        format!(
+            "{} {:<5} {:<6} {}",
+            clock(self.at),
+            LEVELS[self.level],
+            self.source,
+            self.said
+        )
+    }
+}
+
+/// The log so far, the same each run (a seeded generator), and the
+/// tails it's written to.
 struct Log {
     lines: Vec<Line>,
     seed: u64,
-    next: Instant,
+    tails: Vec<PipeWriter>,
+}
+
+static LOG: Mutex<Log> = Mutex::new(Log {
+    lines: Vec::new(),
+    seed: 7,
+    tails: Vec::new(),
+});
+
+fn log() -> MutexGuard<'static, Log> {
+    LOG.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Log {
-    fn new() -> Self {
-        let now = unix_now();
-        let mut log = Self {
-            lines: Vec::new(),
-            seed: 7,
-            next: Instant::now(),
-        };
-        // Six hours, a line about every 40 seconds, bursts of errors on
-        // the hour's half.
-        for step in 0..540_i64 {
-            let at = now - 6 * 3600 + step * 40;
-            let burst = (at / 60) % 60 > 28 && (at / 60) % 60 < 33;
-            log.push(at, burst);
-        }
-        log
-    }
-
     fn roll(&mut self, below: u64) -> u64 {
         self.seed = self
             .seed
@@ -109,29 +116,42 @@ impl Log {
         let says = SAYS[level];
         let said = says[usize::try_from(self.roll(says.len() as u64)).unwrap_or(0)];
         let source = SOURCES[usize::try_from(self.roll(SOURCES.len() as u64)).unwrap_or(0)];
-        self.lines.push(Line {
+        let line = Line {
             at,
             level,
             source,
             said,
-        });
-    }
-
-    /// The lines due since it was last looked at.
-    fn catch_up(&mut self) {
-        let now = Instant::now();
-        while self.next <= now {
-            let burst = self.roll(10) == 0;
-            self.push(unix_now(), burst);
-            let wait = Duration::from_millis(300 + self.roll(900));
-            self.next += wait;
-        }
+        };
+        let text = line.text();
+        self.tails
+            .retain_mut(|tail| writeln!(tail, "{text}").is_ok());
+        self.lines.push(line);
     }
 }
 
-thread_local! {
-    /// The one log every pane reads.
-    static LOG: RefCell<Log> = RefCell::new(Log::new());
+/// Six hours of log, then a line every few tenths of a second from a
+/// thread of its own.
+fn start() {
+    let now = unix_now();
+    {
+        let mut log = log();
+        // A line about every 40 seconds, bursts of errors on the hour's
+        // half.
+        for step in 0..540_i64 {
+            let at = now - 6 * 3600 + step * 40;
+            let burst = (at / 60) % 60 > 28 && (at / 60) % 60 < 33;
+            log.push(at, burst);
+        }
+    }
+    std::thread::spawn(|| {
+        loop {
+            let wait = log().roll(900);
+            std::thread::sleep(Duration::from_millis(300 + wait));
+            let mut log = log();
+            let burst = log.roll(10) == 0;
+            log.push(unix_now(), burst);
+        }
+    });
 }
 
 fn unix_now() -> i64 {
@@ -151,285 +171,89 @@ fn clock(at: i64) -> String {
     )
 }
 
-/// The tail: the lines of the levels shown, the newest last.
-struct Tail {
-    list: ListModel,
-    shown: [bool; 4],
-    follow: bool,
-    seen: usize,
+/// The tail: every line so far, then each as it's written.
+fn tail() -> LogView {
+    let Ok((reader, mut writer)) = std::io::pipe() else {
+        return LogView::new(["ERROR no pipe for the tail"]);
+    };
+    let mut log = log();
+    let written = log
+        .lines
+        .iter()
+        .try_for_each(|line| writeln!(writer, "{}", line.text()));
+    if written.is_ok() {
+        log.tails.push(writer);
+    }
+    LogView::reader(reader).follow(true).border(Border::None)
 }
 
-impl Tail {
-    fn new() -> Self {
-        Self {
-            list: ListModel::new(
-                ["time", "level", "source", "message"]
-                    .map(str::to_owned)
-                    .to_vec(),
-            ),
-            shown: [true, true, true, false],
-            follow: true,
-            seen: usize::MAX,
-        }
-    }
-
-    /// The rows again, from the log, as the levels shown say.
-    fn refill(&mut self, lines: &[Line]) {
-        let rows = lines
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| self.shown[line.level])
-            .map(|(at, line)| {
-                (
-                    at.to_string(),
-                    vec![
-                        clock(line.at),
-                        LEVELS[line.level].to_owned(),
-                        line.source.to_owned(),
-                        line.said.to_owned(),
-                    ],
-                )
-            })
-            .collect();
-        self.list.set_rows(rows);
-        if self.follow {
-            self.list.to_end(false);
-        }
-    }
-}
-
-impl Component for Tail {
-    fn title(&self) -> std::borrow::Cow<'_, str> {
-        std::borrow::Cow::Borrowed("tail")
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        LOG.with(|log| {
-            let mut log = log.borrow_mut();
-            log.catch_up();
-            if log.lines.len() != self.seen {
-                self.seen = log.lines.len();
-                self.refill(&log.lines);
-            }
+/// The errors and warnings in each ten minutes, as two series.
+fn bursts(cx: &mut Cx, (): &()) -> Element {
+    const STEP: i64 = 600;
+    cx.use_tick(Duration::from_secs(1));
+    let log = log();
+    let first = log.lines.first().map_or(0, |line| line.at / STEP * STEP);
+    let last = log.lines.last().map_or(0, |line| line.at / STEP * STEP);
+    let series = |level: usize, name: &str| {
+        let points = (first..=last).step_by(600).map(|from| {
+            let count = log
+                .lines
+                .iter()
+                .filter(|line| line.level == level && line.at / STEP * STEP == from)
+                .count();
+            let at = DateTime::from_timestamp(from, 0)
+                .unwrap_or_default()
+                .naive_utc();
+            (at, f64::from(u32::try_from(count).unwrap_or(u32::MAX)))
         });
-        self.list
-            .keep_in_sight(usize::from(area.height.saturating_sub(1)));
-        ListView::new(&self.list, &Theme::default())
-            .focused(pane.focused)
-            .render(area, buf);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        use i3tui_tiles::{Bind, ModeMap};
-        Keymaps {
-            component: "tail".to_owned(),
-            modes: vec![ModeMap::new("normal", "NORMAL").binds([
-                Bind::motion("j", "down", "the line below"),
-                Bind::motion("k", "up", "the line above"),
-                Bind::motion("g", "first", "the first line"),
-                Bind::motion("G", "last", "the last line"),
-                Bind::act("e", "level-0", "errors shown, or not"),
-                Bind::act("w", "level-1", "warnings shown, or not"),
-                Bind::act("i", "level-2", "info shown, or not"),
-                Bind::act("d", "level-3", "debug shown, or not"),
-                Bind::act("f", "follow", "follow the end, or not"),
-            ])],
-        }
-    }
-
-    fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome {
-        match act.action.as_str() {
-            "down" => self.list.step(1),
-            "up" => {
-                self.follow = false;
-                self.list.step(-1);
-            }
-            "first" => {
-                self.follow = false;
-                self.list.to_end(true);
-            }
-            "last" => self.list.to_end(false),
-            "follow" => {
-                self.follow = !self.follow;
-                pane.say(if self.follow {
-                    "following"
-                } else {
-                    "not following"
-                });
-            }
-            level => {
-                let Some(at) = level
-                    .strip_prefix("level-")
-                    .and_then(|at| at.parse::<usize>().ok())
-                else {
-                    return Outcome::Ignored;
-                };
-                self.shown[at] = !self.shown[at];
-                pane.say(format!(
-                    "{} {}",
-                    LEVELS[at],
-                    if self.shown[at] { "shown" } else { "hidden" }
-                ));
-                self.seen = usize::MAX;
-            }
-        }
-        Outcome::Handled
-    }
-
-    fn animating(&self) -> bool {
-        true
-    }
-
-    fn status(&self) -> Option<String> {
-        let shown: Vec<&str> = LEVELS
-            .iter()
-            .zip(self.shown)
-            .filter(|(_, shown)| *shown)
-            .map(|(level, _)| *level)
-            .collect();
-        Some(format!(
-            "{} · {}",
-            shown.join(" "),
-            if self.follow { "following" } else { "held" }
-        ))
-    }
-}
-
-/// The errors and warnings on a timeline, a lane each, by the hour.
-struct Bursts {
-    timeline: Timeline,
-    seen: usize,
-}
-
-impl Component for Bursts {
-    fn title(&self) -> std::borrow::Cow<'_, str> {
-        std::borrow::Cow::Borrowed("bursts")
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        LOG.with(|log| {
-            let log = log.borrow();
-            if log.lines.len() == self.seen {
-                return;
-            }
-            self.seen = log.lines.len();
-            let fresh = self.timeline.sources().is_empty();
-            let lane = |level: usize, name: &str| Source {
-                name: name.to_owned(),
-                columns: vec!["message".to_owned()],
-                entries: log
-                    .lines
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, line)| line.level == level)
-                    .map(|(at, line)| {
-                        Entry::at(at.to_string(), line.at, vec![line.said.to_owned()])
-                    })
-                    .collect(),
-            };
-            self.timeline
-                .set_sources(vec![lane(0, "errors"), lane(1, "warnings")]);
-            if fresh {
-                self.timeline.zoom(true);
-                if let Some(first) = log.lines.first() {
-                    self.timeline.go_to(first.at);
-                }
-            }
-        });
-        TimelineView::new(&self.timeline, &Theme::default())
-            .focused(pane.focused)
-            .render(area, buf);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        use i3tui_tiles::{Bind, ModeMap};
-        Keymaps {
-            component: "bursts".to_owned(),
-            modes: vec![ModeMap::new("normal", "NORMAL").binds([
-                Bind::act("Tab", "next", "the next card"),
-                Bind::act("Shift+Tab", "previous", "the card before"),
-                Bind::act("j", "later", "later"),
-                Bind::act("k", "earlier", "earlier"),
-                Bind::act("+", "finer", "a finer step"),
-                Bind::act("-", "coarser", "a coarser step"),
-            ])],
-        }
-    }
-
-    fn act(&mut self, act: &Act, _pane: &mut PaneCtx<'_>) -> Outcome {
-        match act.action.as_str() {
-            "next" => {
-                self.timeline.next_card(true);
-            }
-            "previous" => {
-                self.timeline.next_card(false);
-            }
-            "later" => self.timeline.scroll(1),
-            "earlier" => self.timeline.scroll(-1),
-            "finer" => {
-                self.timeline.zoom(true);
-            }
-            "coarser" => {
-                self.timeline.zoom(false);
-            }
-            _ => return Outcome::Ignored,
-        }
-        Outcome::Handled
-    }
-
-    fn animating(&self) -> bool {
-        true
-    }
+        Series::new(name, points.collect::<Vec<_>>())
+    };
+    Chart::new()
+        .series(series(0, "errors").variant(Variant::Danger))
+        .series(series(1, "warnings").variant(Variant::Warning))
+        .border(Border::None)
+        .into()
 }
 
 /// The lines by level, so far.
-struct Counts;
-
-impl Component for Counts {
-    fn title(&self) -> std::borrow::Cow<'_, str> {
-        std::borrow::Cow::Borrowed("counts")
+fn counts(cx: &mut Cx, (): &()) -> Element {
+    cx.use_tick(Duration::from_secs(1));
+    let mut counts = [0_u64; 4];
+    for line in &log().lines {
+        counts[line.level] += 1;
     }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, _pane: &PaneView<'_>) {
-        let counts = LOG.with(|log| {
-            let log = log.borrow();
-            let mut counts = [0usize; 4];
-            for line in &log.lines {
-                counts[line.level] += 1;
-            }
-            counts
-        });
-        for (y, (level, count)) in (area.y..area.bottom()).zip(LEVELS.iter().zip(counts)) {
-            buf.set_stringn(
-                area.x + 1,
-                y,
-                format!("{level:<6} {count:>6}"),
-                usize::from(area.width.saturating_sub(1)),
-                ratatui::style::Style::default(),
-            );
-        }
-    }
-
-    fn animating(&self) -> bool {
-        true
-    }
+    let variants = [
+        Variant::Danger,
+        Variant::Warning,
+        Variant::Info,
+        Variant::Secondary,
+    ];
+    List::new(
+        LEVELS
+            .iter()
+            .zip(counts)
+            .zip(variants)
+            .map(|((level, count), variant)| ListItem::new(*level).badge(count).variant(variant)),
+    )
+    .border(Border::None)
+    .into()
 }
 
 fn main() {
+    start();
     let registry = Registry::new(vec![
-        ("tail", "tail", |_| Box::new(Tail::new())),
+        ("tail", "tail", |_| Box::new(pane("tail", tail()))),
         ("bursts", "bursts", |_| {
-            Box::new(Bursts {
-                timeline: Timeline::new(),
-                seen: usize::MAX,
-            })
+            Box::new(pane("bursts", component(bursts, ())))
         }),
-        ("counts", "counts", |_| Box::new(Counts)),
+        ("counts", "counts", |_| {
+            Box::new(pane("counts", component(counts, ())))
+        }),
     ]);
     let mut demo = Demo::new(
         registry,
         "",
-        "logs: e w i d levels · f follow · Tab cards in bursts · Alt+h j k l panes · :q quits",
+        "logs: e w i d levels · f follow · / filter · Alt+arrows panes · Alt+o s q quits",
     );
     if !demo.with_session("i3tui-example-logs.json") {
         demo.command("open tail");
