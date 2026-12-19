@@ -1049,9 +1049,11 @@ dependencies = [
  "i3tui-text",
  "i3tui-theme",
  "portable-pty",
+ "proptest",
  "ratatui-core",
  "serde",
  "serde_json",
+ "tempfile",
  "unicode-segmentation",
  "vt100",
 ]

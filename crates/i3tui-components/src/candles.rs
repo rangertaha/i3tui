@@ -154,7 +154,7 @@ mod imp {
 
     use super::{Looking, Props, places};
     use crate::base::{Skin, fire, put, width};
-    use crate::plot::{Boxed, Painted, axis_number, keys_line, y_axis};
+    use crate::plot::{Boxed, Painted, axis_number, keys_line, value_ticks, y_axis};
 
     pub(super) struct Candles;
 
@@ -219,13 +219,13 @@ mod imp {
                 let steps = usize::from(rows);
                 let most = if steps <= 6 { steps } else { steps.div_ceil(2) };
                 let (lo, hi, tick) = plot::ticks(low, high, most.max(2));
-                let mut labels = Vec::new();
-                let mut price = hi;
-                while price >= lo - tick * 1e-9 {
-                    let row = plot::on_grid(price, lo, hi, steps);
-                    labels.push((u16::try_from(row).unwrap_or(0), axis_number(price)));
-                    price -= tick;
-                }
+                let labels: Vec<(u16, String)> = value_ticks(lo, hi, tick, steps)
+                    .into_iter()
+                    .map(|price| {
+                        let row = plot::on_grid(price, lo, hi, steps);
+                        (u16::try_from(row).unwrap_or(0), axis_number(price))
+                    })
+                    .collect();
                 y_axis(buf, plot, room, &labels, (muted, line));
                 let volumes: Vec<f64> = sight.iter().map(|b| b.volume).collect();
                 let loudest = num::range(&volumes).map_or(0.0, |(_, most)| most);

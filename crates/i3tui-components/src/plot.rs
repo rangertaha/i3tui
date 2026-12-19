@@ -112,6 +112,80 @@ pub(crate) fn time_text(at: NaiveDateTime, span_secs: i64) -> String {
     }
 }
 
+/// `t` moved by `by`, held at the ends of time instead of panicking.
+pub(crate) fn moved(t: NaiveDateTime, by: chrono::TimeDelta) -> NaiveDateTime {
+    t.checked_add_signed(by)
+        .unwrap_or(if by < chrono::TimeDelta::zero() {
+            NaiveDateTime::MIN
+        } else {
+            NaiveDateTime::MAX
+        })
+}
+
+/// Round steps for a time axis, in seconds: a minute up to a week.
+const TIME_STEPS: [i64; 14] = [
+    60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200, 86_400, 172_800, 604_800,
+];
+
+/// The round times from `from` to `to` an axis `cells` wide labels, one
+/// at most every `room` cells. The step is a round one when it fits, else
+/// whole weeks, so there are never more labels than room for them, however
+/// far apart the ends are.
+pub(crate) fn time_ticks(
+    from: NaiveDateTime,
+    to: NaiveDateTime,
+    cells: u16,
+    room: u16,
+) -> Vec<NaiveDateTime> {
+    let span = i128::from((to - from).num_seconds().max(1));
+    let (cells, room) = (i128::from(cells), i128::from(room.max(1)));
+    let most = (cells / room).max(1);
+    let step = TIME_STEPS
+        .iter()
+        .map(|s| i128::from(*s))
+        .find(|s| s * cells / span >= room)
+        .unwrap_or_else(|| {
+            let week = 604_800;
+            (span.div_euclid(most) / week + 1) * week
+        });
+    let start = i128::from(from.and_utc().timestamp());
+    let end = i128::from(to.and_utc().timestamp());
+    let first = (start + step - 1).div_euclid(step) * step;
+    (0..=most)
+        .map_while(|k| {
+            let tick = first + k * step;
+            (tick <= end).then_some(tick)
+        })
+        .filter_map(|tick| i64::try_from(tick).ok())
+        .filter_map(|tick| chrono::DateTime::from_timestamp(tick, 0))
+        .map(|t| t.naive_utc())
+        .collect()
+}
+
+/// The values a value axis labels, `hi` down to `lo` by `tick`, at most
+/// `most + 1` of them. None when the step is no step: not a number, zero,
+/// or too small to move a value as large as these.
+pub(crate) fn value_ticks(lo: f64, hi: f64, tick: f64, most: usize) -> Vec<f64> {
+    if !(lo.is_finite() && hi.is_finite() && tick.is_finite() && tick > 0.0) {
+        return Vec::new();
+    }
+    let gaps = ((hi - lo) / tick).round();
+    if !gaps.is_finite() || gaps < 0.0 {
+        return Vec::new();
+    }
+    let most = u32::try_from(most).unwrap_or(u32::MAX);
+    let mut out = Vec::new();
+    for k in 0..=most {
+        let k = f64::from(k);
+        if k > gaps {
+            break;
+        }
+        // `-0` reads oddly on an axis.
+        out.push(hi - k * tick + 0.0);
+    }
+    out
+}
+
 /// A value down an axis, short enough for it.
 pub(crate) fn axis_number(value: f64) -> String {
     let whole = (value - value.round()).abs() < 1e-9;
@@ -259,5 +333,49 @@ impl<F: ?Sized> Clone for Given<F> {
 impl<F: ?Sized> PartialEq for Given<F> {
     fn eq(&self, other: &Self) -> bool {
         std::rc::Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{NaiveDate, NaiveDateTime, TimeDelta};
+
+    use super::{moved, time_ticks, value_ticks};
+
+    #[test]
+    fn time_ticks_stay_few_however_far_apart_the_ends() {
+        let ticks = time_ticks(NaiveDateTime::MIN, NaiveDateTime::MAX, 80, 10);
+        assert!(ticks.len() <= 9, "{} ticks", ticks.len());
+        assert!(ticks.windows(2).all(|w| w[0] < w[1]));
+        let noon = NaiveDate::from_ymd_opt(2026, 12, 19)
+            .and_then(|d| d.and_hms_opt(12, 0, 0))
+            .unwrap_or_default();
+        let hour = time_ticks(noon, noon + TimeDelta::hours(1), 60, 10);
+        assert!(!hour.is_empty() && hour.len() <= 7);
+        assert!(time_ticks(noon, noon, 0, 0).len() <= 1);
+    }
+
+    #[test]
+    fn value_ticks_end_when_the_step_moves_nothing() {
+        // 1e300 + 1 is 1e300, so a loop stepping down by 1 never ends.
+        assert_eq!(value_ticks(1e300, 1e300 + 1.0, 1.0, 10), vec![1e300]);
+        assert_eq!(value_ticks(f64::NAN, 1.0, 0.5, 10), Vec::<f64>::new());
+        assert_eq!(value_ticks(0.0, 1.0, 0.0, 10), Vec::<f64>::new());
+        assert!(value_ticks(f64::MIN, f64::MAX, 1e300, 10).len() <= 11);
+        let ticks = value_ticks(-1.0, 1.0, 0.5, 10);
+        assert_eq!(ticks, vec![1.0, 0.5, 0.0, -0.5, -1.0]);
+        assert!(ticks.iter().all(|v| !(*v == 0.0 && v.is_sign_negative())));
+    }
+
+    #[test]
+    fn a_time_moved_past_the_ends_stays_at_them() {
+        assert_eq!(
+            moved(NaiveDateTime::MAX, TimeDelta::days(1)),
+            NaiveDateTime::MAX
+        );
+        assert_eq!(
+            moved(NaiveDateTime::MIN, -TimeDelta::days(1)),
+            NaiveDateTime::MIN
+        );
     }
 }

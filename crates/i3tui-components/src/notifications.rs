@@ -189,13 +189,16 @@ struct Shared {
 
 /// The nearest centre, from [`use_notifications`]. With no centre above,
 /// what you push goes nowhere and nothing is unread.
+///
+/// It carries the store's version, so a change is a new value and what
+/// reads it, a badge of the count say, draws again.
 #[derive(Clone)]
-pub struct Notices(Option<Rc<Shared>>);
+pub struct Notices(Option<Rc<Shared>>, u64);
 
 impl PartialEq for Notices {
     fn eq(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
-            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b) && self.1 == other.1,
             (None, None) => true,
             _ => false,
         }
@@ -271,7 +274,9 @@ impl Shared {
         if seen == version && version > 0 {
             return n;
         }
-        let fed = self.fed.borrow();
+        // Sorted first, so a row the feed just brought is counted.
+        let mut fed = self.fed.borrow_mut();
+        fed.model.resort();
         let model = &fed.model;
         let n = (0..model.len())
             .filter_map(|i| model.sorted_row(i))
@@ -310,7 +315,7 @@ impl Shared {
 
 /// The nearest centre's store.
 pub fn use_notifications(cx: &mut Cx) -> Notices {
-    cx.use_context::<Notices>().unwrap_or(Notices(None))
+    cx.use_context::<Notices>().unwrap_or(Notices(None, 0))
 }
 
 /// The notification centre. Add it as a module after `Overlays`, or put
@@ -558,7 +563,7 @@ mod imp {
                 let _ = fed.borrow_mut().model.take_touched();
                 shared.version.set(shared.version.get().wrapping_add(1));
             }
-            let notices = Notices(Some(Rc::clone(&shared)));
+            let notices = Notices(Some(Rc::clone(&shared)), shared.version.get());
             let m = use_mod_key(cx);
             let layer = use_layer(cx);
             let mut provider = Provider::new(notices.clone());

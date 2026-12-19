@@ -213,13 +213,8 @@ fn window(p: &Props, look: &Looking) -> Option<(NaiveDateTime, NaiveDateTime)> {
         .unwrap_or(all)
         .max(chrono::TimeDelta::seconds(1));
     let end = look.end.unwrap_or(last);
-    Some((end - span, end))
+    Some((crate::plot::moved(end, -span), end))
 }
-
-/// Round steps for the time axis, in seconds.
-const TIME_STEPS: [i64; 14] = [
-    60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200, 86_400, 172_800, 604_800,
-];
 
 mod imp {
     use chrono::{NaiveDateTime, TimeDelta};
@@ -230,9 +225,11 @@ mod imp {
     use ratatui_core::layout::Rect;
     use ratatui_core::style::Style;
 
-    use super::{ChartKind, Looking, MARKERS, Props, Series, TIME_STEPS, window};
+    use super::{ChartKind, Looking, MARKERS, Props, Series, window};
     use crate::base::{Skin, bold, fire, put, width};
-    use crate::plot::{Boxed, Painted, axis_number, keys_line, time_text, x_axis, y_axis};
+    use crate::plot::{
+        Boxed, Painted, axis_number, keys_line, moved, time_text, time_ticks, x_axis, y_axis,
+    };
 
     pub(super) struct Chart;
 
@@ -397,23 +394,10 @@ mod imp {
                     }
                 }
                 // The time axis: a round step with room for its labels.
-                let room_each = 10i64;
-                let step = TIME_STEPS
-                    .iter()
-                    .copied()
-                    .find(|s| s * i64::from(plot.width) / span >= room_each)
-                    .unwrap_or(TIME_STEPS[TIME_STEPS.len() - 1]);
-                let start = from.and_utc().timestamp();
-                let mut tick = (start + step - 1).div_euclid(step) * step;
-                let mut ticks = Vec::new();
-                while tick <= to.and_utc().timestamp() {
-                    if let Some(at) = chrono::DateTime::from_timestamp(tick, 0) {
-                        let at = at.naive_utc();
-                        let x = u16::try_from(column(at)).unwrap_or(0);
-                        ticks.push((x, time_text(at, span)));
-                    }
-                    tick += step;
-                }
+                let ticks: Vec<(u16, String)> = time_ticks(from, to, plot.width, 10)
+                    .into_iter()
+                    .map(|at| (u16::try_from(column(at)).unwrap_or(0), time_text(at, span)))
+                    .collect();
                 x_axis(buf, whole, plot, &ticks, !small, (muted, line));
 
                 // The legend: each series' value at the cursor, else its last.
@@ -492,7 +476,7 @@ mod imp {
                         };
                         look.cursor = Some(*t);
                         if *t < from || *t > to {
-                            look.end = Some(*t + span / 2);
+                            look.end = Some(moved(*t, span / 2));
                         }
                         fire(on_cursor.as_ref(), Some((*t, *v)));
                     }
@@ -500,18 +484,18 @@ mod imp {
                         let centre = look.cursor.unwrap_or(to);
                         let half = (span / 4).max(TimeDelta::seconds(1));
                         look.span = Some(half * 2);
-                        look.end = Some(centre + half);
+                        look.end = Some(moved(centre, half));
                     }
                     KeyCode::Char('-') => {
-                        look.span = Some(span * 2);
-                        look.end = Some(to + span / 2);
+                        look.span = Some(span.checked_mul(2).unwrap_or(TimeDelta::MAX));
+                        look.end = Some(moved(to, span / 2));
                     }
                     KeyCode::Char('H' | 'L') => {
                         let by = span / 4;
                         let end = if key.code == KeyCode::Char('H') {
-                            to - by
+                            moved(to, -by)
                         } else {
-                            to + by
+                            moved(to, by)
                         };
                         look.end = Some(end);
                     }

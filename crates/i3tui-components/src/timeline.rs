@@ -184,13 +184,8 @@ fn window(p: &Props) -> Option<(NaiveDateTime, NaiveDateTime)> {
     let from = p.spans.iter().map(|s| s.start).min()?;
     let to = p.spans.iter().map(Span::last).max()?;
     let room = ((to - from) / 20).max(chrono::TimeDelta::minutes(1));
-    Some((from, to + room))
+    Some((from, crate::plot::moved(to, room)))
 }
-
-/// Round steps for the axis, in seconds.
-const STEPS: [i64; 13] = [
-    60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200, 86_400, 604_800,
-];
 
 mod imp {
     use chrono::{NaiveDateTime, TimeDelta};
@@ -200,9 +195,9 @@ mod imp {
     use i3tui_theme::{Role, Variant};
     use ratatui_core::layout::Rect;
 
-    use super::{Looking, Props, STEPS, Span, window};
+    use super::{Looking, Props, Span, window};
     use crate::base::{Skin, bold, fire, put, width};
-    use crate::plot::{Boxed, Painted, keys_line, time_text};
+    use crate::plot::{Boxed, Painted, keys_line, moved, time_text, time_ticks};
 
     pub(super) struct Timeline;
 
@@ -288,16 +283,8 @@ mod imp {
                 };
                 // The axis: a round step with room for each time.
                 let gap = if narrow { 10 } else { 9 };
-                let step = STEPS
-                    .iter()
-                    .copied()
-                    .find(|s| s * i64::from(cols) / span >= gap)
-                    .unwrap_or(STEPS[STEPS.len() - 1]);
-                let start = from.and_utc().timestamp();
-                let mut tick = (start + step - 1).div_euclid(step) * step;
                 let mut free = axis.x;
-                while let Some(t) = chrono::DateTime::from_timestamp(tick, 0).map(|t| t.naive_utc())
-                {
+                for t in time_ticks(from, to, cols, gap) {
                     let Some(x) = col(t) else { break };
                     let x = axis.x + x;
                     let text = time_text(t, span);
@@ -305,7 +292,6 @@ mod imp {
                         put(buf, inner, x, axis.y, &text, width(&text), muted);
                         free = x + width(&text) + 1;
                     }
-                    tick += step;
                 }
                 let now_x = now.and_then(col).map(|x| axis.x + x);
                 for (n, s) in p.spans.iter().enumerate().skip(top).take(room) {
@@ -482,13 +468,24 @@ mod imp {
                         go(&mut look, (at + 1).min(spans.len().saturating_sub(1)));
                     }
                     KeyCode::Char('k') | KeyCode::Up => go(&mut look, at.saturating_sub(1)),
-                    KeyCode::Char('h') => look.window = Some((from - len / 4, to - len / 4)),
-                    KeyCode::Char('l') => look.window = Some((from + len / 4, to + len / 4)),
-                    KeyCode::Char('+' | '=') => {
-                        let quarter = (len / 4).max(TimeDelta::minutes(1));
-                        look.window = Some((from + quarter, to - quarter));
+                    KeyCode::Char('h') => {
+                        look.window = Some((moved(from, -(len / 4)), moved(to, -(len / 4))));
                     }
-                    KeyCode::Char('-') => look.window = Some((from - len / 2, to + len / 2)),
+                    KeyCode::Char('l') => {
+                        look.window = Some((moved(from, len / 4), moved(to, len / 4)));
+                    }
+                    KeyCode::Char('+' | '=') => {
+                        // No closer than two minutes, so the window never turns over.
+                        if len > TimeDelta::minutes(2) {
+                            let quarter = (len / 4)
+                                .max(TimeDelta::minutes(1))
+                                .min(len / 2 - TimeDelta::minutes(1));
+                            look.window = Some((moved(from, quarter), moved(to, -quarter)));
+                        }
+                    }
+                    KeyCode::Char('-') => {
+                        look.window = Some((moved(from, -(len / 2)), moved(to, len / 2)));
+                    }
                     KeyCode::Char('/') => {
                         look.typing = true;
                         look.query.clear();

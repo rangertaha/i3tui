@@ -1,0 +1,70 @@
+//! Bugs found in the components, each kept with the test that showed it.
+
+use std::io::Cursor;
+use std::time::Duration;
+
+use i3tui_components::{Look, Notifications};
+use i3tui_kernel::testing::TestApp;
+use i3tui_kernel::{Element, Provider};
+use i3tui_theme::Theme;
+
+fn app(root: impl Into<Element>, width: u16, height: u16) -> TestApp {
+    let look = Look {
+        plain: false,
+        still: true,
+    };
+    let root: Element = Provider::new(Theme::default())
+        .child(Provider::new(look).child(root.into()))
+        .into();
+    TestApp::new(root).size(width, height)
+}
+
+/// Draws frames until the screen holds `text`, for what a feed's thread
+/// brings. False when it never does.
+fn frames_until(t: &mut TestApp, text: &str) -> bool {
+    for _ in 0..400 {
+        t.frame();
+        if t.screen().contains(text) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    false
+}
+
+#[test]
+fn the_unread_badge_counts_what_the_feed_brought() {
+    let lines = "{\"notify\": {\"level\": \"warn\", \"source\": \"disk\", \"text\": \"a\"}}\n\
+                 {\"notify\": {\"level\": \"error\", \"source\": \"build\", \"text\": \"b\"}}\n";
+    let root = Notifications::new()
+        .json_lines(Cursor::new(lines.as_bytes().to_vec()))
+        .around(Notifications::badge());
+    let mut t = app(root, 20, 1);
+    assert!(frames_until(&mut t, "2"), "the badge says {:?}", t.screen());
+}
+
+fn noon() -> chrono::NaiveDateTime {
+    chrono::NaiveDate::from_ymd_opt(2026, 12, 19)
+        .and_then(|d| d.and_hms_opt(12, 0, 0))
+        .unwrap_or_default()
+}
+
+#[test]
+fn candles_of_a_huge_price_draw_their_axis() {
+    use i3tui_components::{Candles, Ohlc};
+    let bars = [Ohlc::new(noon(), 1e300, 1e300, 1e300, 1e300)];
+    let t = app(Candles::new(bars), 60, 12);
+    assert!(t.screen().contains('┤'), "{}", t.screen());
+}
+
+#[test]
+fn a_chart_from_the_start_of_time_to_its_end_draws() {
+    use chrono::NaiveDateTime;
+    use i3tui_components::{Chart, Series};
+    let points = [(NaiveDateTime::MIN, 1.0), (NaiveDateTime::MAX, 2.0)];
+    let mut t = app(Chart::new().series(Series::new("a", points)), 80, 20);
+    for key in ['-', '-', 'H', 'L', '+'] {
+        t.press(i3tui_kernel::KeyCode::Char(key));
+    }
+    assert!(t.screen().contains('┤'), "{}", t.screen());
+}

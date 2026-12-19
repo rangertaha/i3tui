@@ -53,5 +53,13 @@ highlight = ["i3tui-content/highlight"]
 # one.
 terminal = ["dep:portable-pty"]
 
+[dev-dependencies]
+# The kernel's test kit: a headless app and the checks after each step.
+i3tui-kernel = { workspace = true, features = ["testing"] }
+# Random sizes, data, keys and clicks thrown at every component.
+proptest.workspace = true
+# Files made for the file components' tests.
+tempfile.workspace = true
+
 [lints]
 workspace = true
