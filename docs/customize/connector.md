@@ -123,7 +123,7 @@ A source that's down isn't the app's problem. Its components keep the rows they 
 - once it stayed up 10 seconds, the next failure starts from a quarter second again
 - each time it comes back it sends its schema and snapshot again, and the components take them in
 
-A component that mounts after the source started still gets its start: a source keeps its last 1024 lines, 4 MiB at most, since it last started or connected, and each new subscriber gets those first. Past that the oldest go, and the new subscriber is told how many it missed.
+A component that mounts after the source started still gets its start: a source keeps its last 1024 lines, 4 MiB at most, since it last started or connected, and each new subscriber gets those first. Past that the oldest go, and the new subscriber is told how many it missed. The latest schema and the latest `rows` (or `clear: "rows"`) of each topic are kept past that, so it still reads the lines after them.
 
 ## Caps
 

@@ -37,6 +37,7 @@ pub const INBOX_BYTES: usize = 16 << 20;
 /// The most lines a source keeps from since it last started or
 /// connected, for a component that subscribes late: one that mounts a
 /// moment after the app launched still gets the schema and the snapshot.
+/// The latest schema and snapshot of each topic are kept past it.
 pub const HISTORY_LINES: usize = 1024;
 
 /// The most bytes of lines a source keeps for a late subscriber.
@@ -333,6 +334,81 @@ struct Subs {
     history_bytes: usize,
     /// Lines dropped from the front of the history since it began.
     cut: u64,
+    /// The latest schema and snapshot of each topic, kept past the
+    /// history, so a late subscriber can still read the lines after them.
+    pinned: Vec<Pinned>,
+    pinned_bytes: usize,
+}
+
+/// A line kept for late subscribers after the history lets it go.
+struct Pinned {
+    topic: Option<String>,
+    kind: Kind,
+    /// Its place among the lines since the source started.
+    place: u64,
+    line: Incoming,
+}
+
+/// What a pinned line is to the table format.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// `{"schema": ...}`, the columns.
+    Schema,
+    /// `{"rows": [...]}`, every row, or `{"clear": "rows"}`, none.
+    Snapshot,
+}
+
+/// The most topics whose schema and snapshot are pinned. Past it the
+/// oldest go.
+const PINNED_TOPICS: usize = 64;
+
+/// What `line` pins, by topic: its schema, its snapshot, both or none.
+fn pins(line: &str) -> Vec<(Option<String>, Kind)> {
+    // Most lines are neither, and parsing each would cost.
+    if !line.contains("\"schema\"") && !line.contains("rows\"") {
+        return Vec::new();
+    }
+    let Ok(Value::Object(map)) = serde_json::from_str::<Value>(line) else {
+        return Vec::new();
+    };
+    let topic = map.get("topic").and_then(Value::as_str).map(str::to_owned);
+    let mut kinds = Vec::new();
+    if map.contains_key("schema") {
+        kinds.push((topic.clone(), Kind::Schema));
+    }
+    if map.contains_key("rows") || map.get("clear").and_then(Value::as_str) == Some("rows") {
+        kinds.push((topic, Kind::Snapshot));
+    }
+    kinds
+}
+
+impl Subs {
+    /// Keeps `line` as the latest `kind` of `topic`, in place of the one
+    /// before, within [`PINNED_TOPICS`] topics and [`HISTORY_BYTES`].
+    fn pin(&mut self, topic: Option<String>, kind: Kind, place: u64, line: &Incoming) {
+        if let Some(at) = self
+            .pinned
+            .iter()
+            .position(|pin| pin.topic == topic && pin.kind == kind)
+        {
+            let old = self.pinned.remove(at);
+            self.pinned_bytes -= old.line.weight();
+        }
+        self.pinned_bytes += line.weight();
+        self.pinned.push(Pinned {
+            topic,
+            kind,
+            place,
+            line: line.clone(),
+        });
+        // Oldest first, so the newest pin always stays.
+        while self.pinned.len() > 1
+            && (self.pinned.len() > 2 * PINNED_TOPICS || self.pinned_bytes > HISTORY_BYTES)
+        {
+            let old = self.pinned.remove(0);
+            self.pinned_bytes -= old.line.weight();
+        }
+    }
 }
 
 impl Wire {
@@ -341,7 +417,11 @@ impl Wire {
     /// the rest.
     pub(crate) fn publish(&self, item: &Incoming) {
         let mut subs = lock(&self.subs);
-        if matches!(item, Incoming::Line(_)) {
+        if let Incoming::Line(line) = item {
+            let place = subs.cut + subs.history.len() as u64;
+            for (topic, kind) in pins(line) {
+                subs.pin(topic, kind, place, item);
+            }
             subs.history_bytes += item.weight();
             subs.history.push_back(item.clone());
             while subs.history.len() > HISTORY_LINES || subs.history_bytes > HISTORY_BYTES {
@@ -362,6 +442,8 @@ impl Wire {
         subs.history.clear();
         subs.history_bytes = 0;
         subs.cut = 0;
+        subs.pinned.clear();
+        subs.pinned_bytes = 0;
     }
 
     /// A line in, for every subscriber.
@@ -372,6 +454,18 @@ impl Wire {
     fn subscribe(&self) -> Arc<Inbox> {
         let inbox = Arc::new(Inbox::default());
         let mut subs = lock(&self.subs);
+        // A schema or snapshot the history let go comes first, in the
+        // order sent, as what's after it can't be read without it.
+        let mut gone: Vec<&Pinned> = subs
+            .pinned
+            .iter()
+            .filter(|pin| pin.place < subs.cut)
+            .collect();
+        gone.sort_by_key(|pin| pin.place);
+        gone.dedup_by_key(|pin| pin.place);
+        for pin in gone {
+            inbox.push(pin.line.clone());
+        }
         if subs.cut > 0 {
             inbox.push(Incoming::Skipped(format!(
                 "joined late: the first {} lines are gone",
@@ -676,6 +770,65 @@ mod tests {
         assert!(read(line(r#"{"status":"live"}"#), Some("quotes")).is_some());
         assert_eq!(read(line("  "), None), None);
         assert!(matches!(read(line("nope"), None), Some(Err(_))));
+    }
+
+    #[test]
+    fn a_late_subscriber_gets_the_schema_and_snapshot_the_history_let_go() {
+        use super::HISTORY_LINES;
+        let wire = Wire::default();
+        wire.line(r#"{"schema":{"columns":["k"]}}"#);
+        wire.line(r#"{"topic":"depth","schema":{"columns":["p"]}}"#);
+        wire.line(r#"{"rows":[{"k":1}]}"#);
+        for n in 0..HISTORY_LINES {
+            wire.line(&format!(r#"{{"upsert":[{{"k":{n}}}]}}"#));
+        }
+        let inbox = wire.subscribe();
+        let mut st = super::lock(&inbox.state);
+        let mut next = || super::Inbox::take(&mut st);
+        let line = |s: &str| Some(Incoming::Line(Arc::from(s)));
+        assert_eq!(next(), line(r#"{"schema":{"columns":["k"]}}"#));
+        assert_eq!(
+            next(),
+            line(r#"{"topic":"depth","schema":{"columns":["p"]}}"#)
+        );
+        assert_eq!(next(), line(r#"{"rows":[{"k":1}]}"#));
+        assert!(matches!(next(), Some(Incoming::Skipped(_))));
+        assert_eq!(next(), line(r#"{"upsert":[{"k":0}]}"#));
+    }
+
+    #[test]
+    fn a_newer_schema_takes_the_older_ones_place() {
+        use super::HISTORY_LINES;
+        let wire = Wire::default();
+        wire.line(r#"{"schema":{"columns":["a"]}}"#);
+        wire.line(r#"{"schema":{"columns":["b"]}}"#);
+        for n in 0..HISTORY_LINES {
+            wire.line(&n.to_string());
+        }
+        let inbox = wire.subscribe();
+        let mut st = super::lock(&inbox.state);
+        assert_eq!(
+            super::Inbox::take(&mut st),
+            Some(Incoming::Line(Arc::from(r#"{"schema":{"columns":["b"]}}"#)))
+        );
+        drop(st);
+        // Rows cleared after a snapshot leave none to show.
+        let wire = Wire::default();
+        wire.line(r#"{"rows":[{"k":1}]}"#);
+        wire.line(r#"{"clear":"rows"}"#);
+        for n in 0..HISTORY_LINES {
+            wire.line(&n.to_string());
+        }
+        let inbox = wire.subscribe();
+        let mut st = super::lock(&inbox.state);
+        assert_eq!(
+            super::Inbox::take(&mut st),
+            Some(Incoming::Line(Arc::from(r#"{"clear":"rows"}"#)))
+        );
+        assert!(matches!(
+            super::Inbox::take(&mut st),
+            Some(Incoming::Skipped(_))
+        ));
     }
 
     #[test]
