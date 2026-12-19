@@ -42,6 +42,8 @@ mod form;
 pub mod graph;
 mod heatmap;
 mod history;
+#[cfg(feature = "images")]
+mod image;
 mod input;
 mod inspector;
 pub mod kanban;
@@ -111,7 +113,11 @@ pub use form::{Field, FieldValue, Form, FormLayout, FormState, UseForm, validate
 pub use graph::Graph;
 pub use heatmap::{DayPicked, DaySelected, Heatmap, Steps};
 pub use history::{Entry, History, HistoryForgot, HistoryPicked, How, Kind};
+#[cfg(feature = "images")]
+pub use i3tui_content::image::Picture;
 pub use i3tui_content::log::Level;
+#[cfg(feature = "images")]
+pub use image::Image;
 pub use input::{Input, InputKind};
 pub use inspector::Inspector;
 pub use kanban::Kanban;

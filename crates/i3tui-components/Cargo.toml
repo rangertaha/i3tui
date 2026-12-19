@@ -57,6 +57,9 @@ highlight = ["i3tui-content/highlight"]
 # Terminal only shows output it's given, and an Editor is the built-in
 # one.
 terminal = ["dep:portable-pty"]
+# Pictures: the Image component, and images in the file viewer and the
+# file browser's preview.
+images = ["i3tui-content/images"]
 
 [dev-dependencies]
 # The kernel's test kit: a headless app and the checks after each step.
