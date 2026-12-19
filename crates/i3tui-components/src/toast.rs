@@ -5,7 +5,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use i3tui_kernel::{Callback, Children, Cx, Element, Layout, Limits, Size, element};
+use i3tui_kernel::{
+    Callback, Children, Cx, Element, Layout, Limits, Setter, Size, StoreProvider, element,
+};
 use i3tui_theme::Variant;
 use ratatui_core::layout::Rect;
 
@@ -96,19 +98,36 @@ impl Toast {
     }
 }
 
-/// A toast showing, with when it came.
+/// A toast showing.
+#[derive(Clone)]
 struct Entry {
     id: u64,
     toast: Toast,
-    /// Set by the first render that shows it, as a push has no clock.
-    born: Option<Duration>,
+}
+
+/// The toasts a [`Toasts`] shows, its store's value.
+#[derive(Clone, Default)]
+struct Shown {
+    entries: Vec<Entry>,
+    next: u64,
+}
+
+impl PartialEq for Shown {
+    // A toast is never changed once pushed, so its id stands for it.
+    fn eq(&self, other: &Self) -> bool {
+        self.next == other.next
+            && self.entries.len() == other.entries.len()
+            && self
+                .entries
+                .iter()
+                .zip(&other.entries)
+                .all(|(a, b)| a.id == b.id)
+    }
 }
 
 #[derive(Clone)]
 struct Queue {
-    entries: Rc<RefCell<Vec<Entry>>>,
-    next: Rc<RefCell<u64>>,
-    bump: Callback<()>,
+    set: Setter<Shown>,
     /// The notification centre above, which keeps every toast.
     notices: Rc<RefCell<Notices>>,
 }
@@ -121,7 +140,7 @@ pub struct ToastQueue(Option<Queue>);
 impl PartialEq for ToastQueue {
     fn eq(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
-            (Some(a), Some(b)) => Rc::ptr_eq(&a.entries, &b.entries),
+            (Some(a), Some(b)) => a.set == b.set && Rc::ptr_eq(&a.notices, &b.notices),
             (None, None) => true,
             _ => false,
         }
@@ -141,35 +160,32 @@ impl ToastQueue {
         if !queue.notices.borrow().push(&notice) {
             return;
         }
-        let id = {
-            let mut next = queue.next.borrow_mut();
-            *next += 1;
-            *next
-        };
-        queue.entries.borrow_mut().push(Entry {
-            id,
-            toast,
-            born: None,
+        queue.set.update(|shown| {
+            shown.next += 1;
+            shown.entries.push(Entry {
+                id: shown.next,
+                toast,
+            });
         });
-        queue.bump.call(());
     }
 
     /// Dismisses the newest toast.
     pub fn dismiss(&self) {
         let Some(queue) = &self.0 else { return };
-        let gone = queue.entries.borrow_mut().pop();
-        if let Some(entry) = gone {
-            queue.bump.call(());
-            if let Some(f) = entry.toast.on_dismiss {
-                f.call(());
-            }
+        let mut gone = None;
+        queue.set.update(|shown| gone = shown.entries.pop());
+        if let Some(f) = gone.and_then(|entry| entry.toast.on_dismiss) {
+            f.call(());
         }
     }
 
     /// How many are showing or waiting.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.0.as_ref().map_or(0, |q| q.entries.borrow().len())
+        self.0
+            .as_ref()
+            .and_then(|q| q.set.get())
+            .map_or(0, |shown| shown.entries.len())
     }
 
     /// Whether none are.
@@ -227,7 +243,9 @@ impl Toasts {
 
 impl From<Toasts> for Element {
     fn from(toasts: Toasts) -> Self {
-        element(imp::Toasts, toasts.props)
+        StoreProvider::new(Shown::default())
+            .child(element(imp::Toasts, toasts.props))
+            .into()
     }
 }
 
@@ -301,6 +319,7 @@ impl Layout for ToastLayout {
 
 mod imp {
     use std::cell::RefCell;
+    use std::collections::HashMap;
     use std::rc::Rc;
     use std::time::Duration;
 
@@ -308,7 +327,7 @@ mod imp {
     use i3tui_layout::Breakpoint;
     use i3tui_theme::Variant;
 
-    use super::{Entry, Piece, Props, Queue, ToastLayout, ToastQueue};
+    use super::{Entry, Piece, Props, Queue, Shown, ToastLayout, ToastQueue};
     use crate::alert::word;
     use crate::base::{Flow, Grow, Skin, Strip, bold};
     use crate::layer::panel;
@@ -320,19 +339,15 @@ mod imp {
 
         fn render(&self, cx: &mut Cx, props: &Props) -> Element {
             let skin = Skin::of(cx);
-            let version = cx.use_state(|| 0u64);
-            let bump = cx.use_callback(move |()| version.update(|v| *v = v.wrapping_add(1)));
+            let (shown, set) = cx.use_store::<Shown>();
             let notices = crate::notifications::use_notifications(cx);
-            let queue = cx.use_memo((), || Queue {
-                entries: Rc::new(RefCell::new(Vec::<Entry>::new())),
-                next: Rc::default(),
-                bump,
-                notices: Rc::new(RefCell::new(notices.clone())),
-            });
-            if *queue.notices.borrow() != notices {
-                *queue.notices.borrow_mut() = notices;
+            let cell = cx.use_memo((), || Rc::new(RefCell::new(notices.clone())));
+            if *cell.borrow() != notices {
+                *cell.borrow_mut() = notices;
             }
-            let timed = queue.entries.borrow().iter().any(|e| !e.toast.sticky);
+            // When each toast first showed, as a push has no clock.
+            let born = cx.use_ref(HashMap::<u64, Duration>::new);
+            let timed = shown.entries.iter().any(|e| !e.toast.sticky);
             // Only while one can run out; else an hour apart, which keeps
             // the hook order.
             let now = cx.use_tick(if timed {
@@ -340,29 +355,30 @@ mod imp {
             } else {
                 Duration::from_secs(3600)
             });
-            let gone: Vec<Entry> = {
-                let mut entries = queue.entries.borrow_mut();
-                for entry in entries.iter_mut() {
-                    entry.born.get_or_insert(now);
-                }
-                let (out, keep): (Vec<Entry>, Vec<Entry>) = entries.drain(..).partition(|e| {
-                    !e.toast.sticky && e.born.is_some_and(|b| now >= b + e.toast.timeout)
-                });
-                *entries = keep;
-                out
+            let (gone, entries): (Vec<Entry>, Vec<Entry>) = {
+                let mut born = born.borrow_mut();
+                born.retain(|id, _| shown.entries.iter().any(|e| e.id == *id));
+                shown.entries.into_iter().partition(|e| {
+                    let at = *born.entry(e.id).or_insert(now);
+                    !e.toast.sticky && now >= at + e.toast.timeout
+                })
             };
+            if !gone.is_empty() {
+                set.update(|shown| {
+                    shown.entries.retain(|e| !gone.iter().any(|g| g.id == e.id));
+                });
+            }
             for entry in gone {
                 if let Some(f) = entry.toast.on_dismiss {
                     f.call(());
                 }
             }
-            let mut provider = Provider::new(ToastQueue(Some(queue.clone())));
+            let queue = Queue { set, notices: cell };
+            let mut provider = Provider::new(ToastQueue(Some(queue)));
             for child in props.child.iter() {
                 provider = provider.child(child.key("page"));
             }
-            let entries = queue.entries.borrow();
-            let shown = entries.iter().rev().take(props.max);
-            for entry in shown {
+            for entry in entries.iter().rev().take(props.max) {
                 let toast = &entry.toast;
                 let colour = skin.variant(toast.variant);
                 let ink = if toast.variant == Variant::Secondary {

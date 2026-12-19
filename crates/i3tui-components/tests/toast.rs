@@ -1,0 +1,88 @@
+//! Toasts: the queue `use_toasts` gives, pushing, timing out and
+//! dismissing.
+
+#![allow(clippy::trivially_copy_pass_by_ref)]
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use i3tui_components::{Toast, ToastQueue, Toasts, use_toasts};
+use i3tui_kernel::testing::TestApp;
+use i3tui_kernel::{Cx, Element, Text, component};
+
+thread_local! {
+    static QUEUE: RefCell<Option<ToastQueue>> = const { RefCell::new(None) };
+}
+
+fn queue() -> ToastQueue {
+    QUEUE
+        .with(|q| q.borrow().clone())
+        .unwrap_or_else(|| panic!("the page never rendered"))
+}
+
+fn page(cx: &mut Cx, _: &()) -> Element {
+    let toasts = use_toasts(cx);
+    QUEUE.with(|q| *q.borrow_mut() = Some(toasts));
+    Text::new("page").into()
+}
+
+fn app() -> TestApp {
+    TestApp::new(Toasts::new(component(page, ())).into()).size(50, 6)
+}
+
+const PAGE: &str = "root/Toasts/Provider/page#page";
+
+#[test]
+fn a_toast_shows_then_times_out_and_says_so() {
+    let mut t = app();
+    let renders = t.renders(PAGE);
+    let dismissed = Rc::new(Cell::new(0));
+    let seen = Rc::clone(&dismissed);
+    queue().push(
+        Toast::new("saved")
+            .timeout(Duration::from_secs(2))
+            .on_dismiss(move || seen.set(seen.get() + 1)),
+    );
+    queue().push(Toast::new("synced").timeout(Duration::from_secs(2)));
+    assert_eq!(queue().len(), 2);
+    t.frame();
+    assert!(t.screen().contains("saved"), "{}", t.screen());
+    assert!(t.screen().contains("synced"), "{}", t.screen());
+    assert_eq!(t.renders(PAGE), renders, "pushing doesn't render the page");
+    t.advance(Duration::from_secs(3));
+    t.frame();
+    assert!(!t.screen().contains("saved"), "{}", t.screen());
+    assert_eq!(queue().len(), 0);
+    assert_eq!(dismissed.get(), 1);
+}
+
+#[test]
+fn dismiss_takes_the_newest_and_a_sticky_one_stays() {
+    let mut t = app();
+    let dismissed = Rc::new(Cell::new(false));
+    let seen = Rc::clone(&dismissed);
+    queue().push(Toast::new("old").sticky(true));
+    queue().push(
+        Toast::new("new")
+            .sticky(true)
+            .on_dismiss(move || seen.set(true)),
+    );
+    t.frame();
+    t.advance(Duration::from_secs(60));
+    t.frame();
+    assert_eq!(queue().len(), 2, "sticky ones don't time out");
+    queue().dismiss();
+    assert!(dismissed.get());
+    t.frame();
+    assert!(t.screen().contains("old"), "{}", t.screen());
+    assert!(!t.screen().contains("new"), "{}", t.screen());
+}
+
+#[test]
+fn with_no_toasts_above_a_push_goes_nowhere() {
+    let t = TestApp::new(component(page, ())).size(10, 1);
+    queue().push(Toast::new("lost"));
+    assert!(queue().is_empty());
+    assert_eq!(t.screen(), "page");
+}
