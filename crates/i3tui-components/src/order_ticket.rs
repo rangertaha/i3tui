@@ -5,7 +5,7 @@
 //! The quote is rows in Table's change format, keyed by symbol, fed the
 //! way a Table is. The text fields are the shared editor's.
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::Read;
 
 use i3tui_fdc3::Channel;
 use i3tui_kernel::{Coalesce, Element, element};
@@ -199,7 +199,7 @@ impl OrderTicket {
     /// The quote as JSON lines, `{"quote": {"symbol": .., "bid": ..}}`.
     #[must_use]
     pub fn quote_lines(self, reader: impl Read + Send + 'static) -> Self {
-        self.quote(Feed::json_lines(Quotes::new(reader)))
+        self.quote(Feed::json_lines_with(reader, quote_change))
     }
 
     /// The quantity's step. 1 by default.
@@ -266,48 +266,18 @@ impl From<OrderTicket> for Element {
     }
 }
 
-/// A reader of `{"quote": ..}` lines that gives Table changes.
-struct Quotes<R> {
-    inner: BufReader<R>,
-    out: Vec<u8>,
-    at: usize,
-}
-
-impl<R: Read> Quotes<R> {
-    fn new(reader: R) -> Self {
-        Self {
-            inner: BufReader::new(reader),
-            out: Vec::new(),
-            at: 0,
-        }
-    }
-}
-
-impl<R: Read> Read for Quotes<R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.at >= self.out.len() {
-            let mut line = Vec::new();
-            if self.inner.read_until(b'\n', &mut line)? == 0 {
-                return Ok(0);
+/// A `{"quote": ..}` line as a Table change: an upsert of the row keyed
+/// by its symbol. Any other line goes through as it is.
+fn quote_change(line: Value) -> Value {
+    match line.get("quote") {
+        Some(quote) => {
+            let mut row = quote.clone();
+            if let Some(symbol) = row.get("symbol").cloned() {
+                row["key"] = symbol;
             }
-            self.out = match serde_json::from_slice::<Value>(&line) {
-                Ok(Value::Object(o)) if o.contains_key("quote") => {
-                    let mut row = o["quote"].clone();
-                    if let Some(symbol) = row.get("symbol").cloned() {
-                        row["key"] = symbol;
-                    }
-                    let mut bytes = serde_json::to_vec(&json!({"upsert": [row]})).unwrap_or(line);
-                    bytes.push(b'\n');
-                    bytes
-                }
-                _ => line,
-            };
-            self.at = 0;
+            json!({"upsert": [row]})
         }
-        let n = buf.len().min(self.out.len() - self.at);
-        buf[..n].copy_from_slice(&self.out[self.at..self.at + n]);
-        self.at += n;
-        Ok(n)
+        None => line,
     }
 }
 

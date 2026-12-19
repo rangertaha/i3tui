@@ -1,15 +1,21 @@
 # Chrome
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 The parts around your containers that come with the tiling module: the status bar, the command line, the menu, the picker, help, the leader keys, settings and the map. Each is a container, so you can leave any of them out or put your own in its place.
+
+They aren't components you place yourself, so `i3tui-components` has none of them. The tiling engine, `i3tui-tiles`, draws every one today, around the panes it tiles ([The screen](../engine/crates/tiles/screen.md), [Overlays](../engine/components/overlays.md)). Drawn by the code, the engine's bar over three panes, with the status line and the line under them that the command line uses:
+
+![Drawn by the code](../img/shots/screen.svg)
+
+What's still to come is the tiling module that brings them to an `App`, with each part as a module of its own, as the rest of this page shows.
 
 The pictures on this page show the chrome in [COMMAND mode](../customize/keys.md#command-mode), so their keys are bare letters.
 
 ## Example
+
+:::{admonition} Not built yet
+:class: planned
+The tiling module and the `StatusBar`, `CommandLine`, `Leader` and `Help` modules aren't built yet. Until they are, the chrome comes with the engine's `Manager`.
+:::
 
 ![Chrome drawn in the i3tui theme](../img/components/chrome.svg)
 
@@ -159,6 +165,11 @@ The map is every workspace's tree, with a preview of the node under the cursor:
 Chrome takes no variant. It uses the theme's roles: `bar` for the status bar's ground, `mode` for the mode chip, `focused` for what's selected, and `danger` or `warning` for a workspace that needs a look.
 
 ## Options
+
+:::{admonition} Not built yet
+:class: planned
+These builders come with the modules, which aren't built yet. The engine reads the same settings from its config, `bar { position bottom }` and `leader` lines in i3's grammar.
+:::
 
 | builder method | type | default | does |
 |---|---|---|---|
@@ -404,6 +415,11 @@ These are the tiling module's defaults. Every one is a keymap entry you can chan
 
 ## Events
 
+:::{admonition} Not built yet
+:class: planned
+`TileCommand` on the bus comes with the tiling module. The engine's chrome hands its commands to the `Manager` today.
+:::
+
 Chrome sends commands on the bus, as `TileCommand` messages. Listen with `cx.use_subscribe(|m: &TileCommand| ...)` to see them, and send your own with `cx.use_bus()`.
 
 ## Accessibility
@@ -412,4 +428,4 @@ Every command in the menu and the picker says its key, so you can learn the keys
 
 ## Made from
 
-ctm's chrome: `bar`, `cmdline`, `menu`, `picker`, `help`, the leader, `settings` and `map`.
+The engine's chrome in `i3tui-tiles`, brought over from ctm: `bar`, `cmdline`, `menu`, `picker`, `help`, the leader's which-key panel, `settings` and `map`.

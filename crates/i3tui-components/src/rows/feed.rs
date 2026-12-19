@@ -87,6 +87,99 @@ impl Feed {
     pub fn stream(stream: impl Stream<Item = Value> + Send + 'static) -> Self {
         Self::Stream(FeedSource::new(Box::pin(stream)))
     }
+
+    /// One line a change from `reader`, each handed through `map` first,
+    /// so a component's own line format reaches the model as Table
+    /// changes. A line that isn't JSON goes through as it is, for the
+    /// model to skip and count.
+    pub(crate) fn json_lines_with(
+        reader: impl Read + Send + 'static,
+        map: impl FnMut(Value) -> Value + Send + 'static,
+    ) -> Self {
+        Self::json_lines(Mapped {
+            inner: BufReader::new(reader),
+            map,
+            out: Vec::new(),
+            at: 0,
+            passing: false,
+        })
+    }
+
+    /// Changes from `stream`, each handed through `map` first.
+    pub(crate) fn stream_with(
+        stream: impl Stream<Item = Value> + Send + 'static,
+        map: impl FnMut(Value) -> Value + Send + Unpin + 'static,
+    ) -> Self {
+        Self::stream(MappedStream {
+            inner: Box::pin(stream),
+            map,
+        })
+    }
+}
+
+/// A reader of JSON lines that maps each one, for
+/// [`Feed::json_lines_with`].
+struct Mapped<R, F> {
+    inner: BufReader<R>,
+    map: F,
+    out: Vec<u8>,
+    at: usize,
+    /// In a line past [`LONGEST_LINE`], handed on as it is so the read
+    /// skips it.
+    passing: bool,
+}
+
+impl<R: Read, F: FnMut(Value) -> Value> Read for Mapped<R, F> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.at >= self.out.len() {
+            let mut line = Vec::new();
+            if Read::take(&mut self.inner, LONGEST_LINE as u64 + 1).read_until(b'\n', &mut line)?
+                == 0
+            {
+                return Ok(0);
+            }
+            let whole = line.last() == Some(&b'\n') || line.len() <= LONGEST_LINE;
+            self.out = if self.passing || !whole {
+                line
+            } else {
+                match serde_json::from_slice::<Value>(&line) {
+                    Ok(change) => {
+                        let mut bytes = serde_json::to_vec(&(self.map)(change)).unwrap_or(line);
+                        bytes.push(b'\n');
+                        bytes
+                    }
+                    Err(_) => line,
+                }
+            };
+            self.passing = !whole || (self.passing && self.out.last() != Some(&b'\n'));
+            self.at = 0;
+        }
+        let n = buf.len().min(self.out.len() - self.at);
+        buf[..n].copy_from_slice(&self.out[self.at..self.at + n]);
+        self.at += n;
+        Ok(n)
+    }
+}
+
+/// A stream of changes that maps each one, for [`Feed::stream_with`].
+struct MappedStream<F> {
+    inner: Pin<Box<dyn Stream<Item = Value> + Send>>,
+    map: F,
+}
+
+impl<F: FnMut(Value) -> Value + Unpin> Stream for MappedStream<F> {
+    type Item = Value;
+
+    fn poll_next(
+        self: Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Value>> {
+        let this = self.get_mut();
+        this.inner
+            .as_mut()
+            .poll_next(cx)
+            .map(|v| v.map(&mut this.map))
+    }
 }
 
 /// The longest line read, in bytes. A snapshot of the most rows a model

@@ -9,6 +9,14 @@ These join in with no code once they're on a channel. Each page has the details.
 | `Heatmap` | picking a day, as `fdc3.timeRange` | moves to the day a `fdc3.timeRange` starts on | no |
 | `Treemap` | picking a tile with a context | selects the tile with the same key | no |
 | `Ticker tape` | picking a symbol, as `fdc3.instrument` | moves to that symbol's item | `ViewNews`, on `o` |
+| `Tree` | Enter on a node with a context | expands to and selects the matching node | no |
+| `Inspector` | no | shows the newest context on its channel | no |
+| `Calendar` | picking a day, or a week in the week view, as `fdc3.timeRange` | moves to the day a `fdc3.timeRange` starts on | no |
+| `Kanban` | picking a card with a context | moves to the matching card, opening its column | no |
+| `Graph` | picking a node, as `i3tui.graphNode` | moves to the node with that key | no |
+| `Notifications` | picking a notification with a context | moves to the newest notification with that context | no |
+| `Order ticket` | committing a typed symbol, as `fdc3.instrument` | sets the symbol, or the price from an `i3tui.price` | no |
+| `Ladder` | picking a price, as `i3tui.price` | switches the symbol on an `fdc3.instrument`, moves to an `i3tui.price` | no |
 
 A row's or a tile's context is the `context` its source sends with it, and an action's intent is the schema's `intent`, or `Action::intent(name)` in code. `.channel(c)` puts a component on a channel. Without one it's on whatever channel the tree around it is on.
 
@@ -33,17 +41,11 @@ These don't take part yet:
 
 | component | broadcasts | follows a context | raises |
 |---|---|---|---|
-| `Tree` | Enter on a node with a context | expands to and selects the matching node | a node action with an intent |
 | `Chart`, `Candles` | a click on a series point with a context | shows the instrument it's told, when built with `.follow("fdc3.instrument", load)` | no |
-| `Inspector` | no | shows the newest context on its channel | no |
-| `Calendar` | picking a day, or a week in the week view, as `fdc3.timeRange` | moves to the day a `fdc3.timeRange` starts on | no |
-| `Kanban` | picking a card with a context | moves to the matching card, opening its column | no |
-| `Graph` | picking a node, as `i3tui.graphNode` | moves to the node with that key | no |
 | `Diff` | picking a hunk, as `i3tui.diffHunk` | opens the file and moves to the hunk | no |
-| `Ladder` | picking a price, as `i3tui.price` | switches the symbol on an `fdc3.instrument`, moves to an `i3tui.price` | `Trade`, when an order is requested |
-| `Notifications` | picking a notification with a context | moves to the newest notification with that context | no |
-| `Order ticket` | committing a typed symbol, as `fdc3.instrument` | sets the symbol, or the price from an `i3tui.price` | `Trade`, on submit |
 | `QR code` | no | shows a context as a code, when built with `.from_context(f)` | no |
+
+The intents these raise aren't built yet either: the Tree's node actions with an intent, and `Trade` from the Ladder, when an order is requested, and from the Order ticket, on submit.
 
 Rows typed in code with `.context(f)`, in place of a source's `context`, aren't built yet either.
 

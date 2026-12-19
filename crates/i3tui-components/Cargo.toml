@@ -1,6 +1,6 @@
 [package]
 name = "i3tui-components"
-description = "The Bootstrap components for i3tui: alerts, badges, buttons, cards, breadcrumbs, pagination, placeholders, spinners, progress bars, tabs, navbars, lists, tables, accordions, modals, offcanvas panels, toasts, tooltips, popovers, forms, charts and data views, files and text, key caps, QR codes, calendars, graphs, boards, notifications, an order ticket, a terminal and an editor"
+description = "The Bootstrap components for i3tui: alerts, badges, buttons, cards, breadcrumbs, pagination, placeholders, spinners, progress bars, tabs, navbars, lists, tables, accordions, modals, offcanvas panels, toasts, tooltips, popovers, forms, charts and data views, files and text, key caps, QR codes, calendars, graphs, boards, notifications, an order ticket, a depth ladder, a timer, a terminal and an editor"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

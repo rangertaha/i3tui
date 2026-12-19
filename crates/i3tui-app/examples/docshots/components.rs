@@ -11,11 +11,11 @@ use i3tui_components::{
     Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
     Card, Chart, Check, Column, Date, DatePicker, Diff, Dir, Edge, Editor, Entry, Feed,
     FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind, Inspector, Kanban,
-    Kbd, Kind, Layers, List, LogView, Look, Markdown, Modal, ModalSize, Nav, Navbar, Offcanvas,
-    Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Select, Series, Span,
-    Sparks, Spinner, SpinnerStyle, Step, Stepper, Switch, TabStyle, Table, Tabs, TagInput,
-    Terminal, Textarea, TickerTape, Timeline, Toast, Toasts, Tooltip, Tree, Treemap, UseForm,
-    WithTooltip, use_toasts, validate,
+    Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Modal, ModalSize, Nav, Navbar,
+    Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Select,
+    Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, Switch, TabStyle, Table, Tabs,
+    TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Toast, Toasts, Tooltip, Tree,
+    Treemap, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -2068,6 +2068,22 @@ fn work_and_tools() -> Vec<Picture> {
             Script::keys(&[KeyCode::Tab]).wait(1),
         ),
         shot(
+            "component-ladder",
+            "Ladder: a book around the last trade, your orders at the sides",
+            ladder(),
+            72,
+            16,
+            Script::keys(&[KeyCode::Tab, KeyCode::Char('j')]),
+        ),
+        shot(
+            "component-timer",
+            "Timer: a ten-minute countdown with two marks, 18 seconds in",
+            timer(),
+            72,
+            9,
+            Script::default().wait(18),
+        ),
+        shot(
             "component-terminal",
             "Terminal: a shell's tests, drawn from a fixed screen",
             terminal(),
@@ -2298,6 +2314,30 @@ fn order_ticket() -> Element {
     ]);
     OrderTicket::new("AAPL")
         .quote_lines(Cursor::new(quote))
+        .into()
+}
+
+fn ladder() -> Element {
+    let depth = lines(&[
+        json!({"tick": 0.01}),
+        json!({"book": {
+            "bids": [[189.22, 3400], [189.21, 1800], [189.20, 1600], [189.19, 2700], [189.18, 1200], [189.17, 900]],
+            "asks": [[189.23, 1400], [189.24, 1500], [189.25, 3100], [189.26, 400], [189.27, 1200], [189.28, 900], [189.29, 2200]],
+        }}),
+        json!({"trade": {"price": 189.23, "size": 200}}),
+        json!({"orders": [
+            {"id": "o1", "side": "buy", "price": 189.20, "qty": 300},
+            {"id": "o2", "side": "buy", "price": 189.18, "qty": 500},
+            {"id": "o3", "side": "sell", "price": 189.26, "qty": 200},
+        ]}),
+    ]);
+    Ladder::new("AAPL").json_lines(Cursor::new(depth)).into()
+}
+
+fn timer() -> Element {
+    Timer::down(Duration::from_mins(10))
+        .caption("tea")
+        .marks([Duration::from_mins(1), Duration::from_secs(10)])
         .into()
 }
 
