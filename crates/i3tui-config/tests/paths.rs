@@ -229,3 +229,15 @@ fn a_component_path_that_doesnt_expand_is_an_issue_on_its_line() {
     );
     assert!(screen.contains("$i3tui_nope isn't set"), "{screen}");
 }
+
+#[test]
+fn the_example_configs_read_with_no_issues() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../i3tui-app/examples");
+    for app in ["trading", "coding", "desktop"] {
+        let file = examples.join(app).join(format!("{app}.toml"));
+        let config = Config::load(Lookup::new(app).flag(file.display().to_string()));
+        assert_eq!(config.issues(), Vec::new(), "{app}");
+        let data = path(&config, "data");
+        assert!(data.ends_with(format!("i3tui/{app}")), "{}", data.display());
+    }
+}

@@ -7,10 +7,17 @@
 #   2. ~/.config/i3tui/coding.toml
 #   3. this file, beside the example
 #
-# Paths take ~ for your home folder and $NAME for an environment
-# variable. A relative path is taken from this file's folder. Anything
+# Paths take ~ for your home folder, ${name} for a [paths] key or an
+# environment variable, and ${name:-default} for a fallback when it isn't
+# set. ${config} is this file's folder and ${app} is the app's name. A
+# relative path is taken from the folder of the file it's written in. Anything
 # that doesn't read shows in the config issues and the IDE starts anyway.
 # `:reload` reads the file again.
+
+# Other config files, read before this one so what's here wins. Tables
+# merge key by key, and lists and values replace. A pattern that matches
+# nothing is fine, a file named that isn't there is an issue.
+# include = ["~/.config/i3tui/common.toml", "${config}/conf.d/*.toml"]
 
 # A built-in theme (i3tui, tron, amber, mono, light, bootstrap-dark,
 # bootstrap-light, i3tui-cb) or a theme file ending in .toml.
@@ -20,7 +27,8 @@ theme = "tron"
 # Where what you change by hand is saved: pane sizes, the files you had
 # open, the shell's history. It's made when something is first saved.
 # This file is never written.
-data = "~/.local/share/i3tui/coding"
+# Written once, other paths name it as ${data}, like "${data}/notes".
+data = "${XDG_DATA_HOME:-~/.local/share}/i3tui/${app}"
 
 # The IDE reads the folder you start it in. It has no feeds of its own.
 [sources]
