@@ -84,6 +84,18 @@ pub fn loading(busy: bool, inner: impl Into<Element>) -> Element {
 }
 ```
 
+A wrapper is a container, so it adds a segment to the paths below it, which tests and traces name things by. A module or component that only provides context, or hides what it wraps, can add none. `.transparent()` makes an element add no segment, its children named in its place. `.wrapping(&inner)` goes further for a wrapper of one element: it takes `inner`'s key and name among its siblings, so `inner` keeps exactly the path it had without the wrapper. `.hidden_below(bp)` and the rest of [Visibility](../layout/visibility.md) wrap this way.
+
+```rust
+pub fn dense(inner: Element) -> Element {
+    component(density, Slot(inner.clone())).wrapping(&inner)
+}
+
+fn density(cx: &mut Cx, slot: &Slot) -> Element {
+    Element::from(Provider::new(Density::Compact).child(slot.0.clone())).transparent()
+}
+```
+
 Built-in wrappers: `ErrorBoundary` (shows an error in its box and keeps the rest running), `Suspense` (a fallback while a task inside is pending), `Provider` (context), `Instrumented` (`.instrument(level)`), `FocusScope`, `KeepAlive` (keeps a subtree mounted while hidden).
 
 ## When a component panics

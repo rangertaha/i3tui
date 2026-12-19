@@ -61,10 +61,23 @@ pub trait Layout: 'static {
     /// child with no rect gets none.
     fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>);
 
-    /// Whether the result depends on the breakpoint, so the kernel knows
-    /// to lay it out again when the breakpoint changes.
+    /// Whether the result depends on the viewport. The kernel lays every
+    /// container out again when the viewport changes, so this is only a
+    /// note for readers. A layout reads the viewport, or a breakpoint, with
+    /// [`Children::context`].
     fn responsive(&self) -> bool {
         false
+    }
+
+    /// Where child `i` comes in Tab order among its siblings, lowest
+    /// first. Siblings with the same order keep child order. By default
+    /// it's the order the child set with [`Element::tab_order`]; a layout
+    /// that draws children out of order can give that order instead, so
+    /// Tab goes the way the eye does.
+    ///
+    /// [`Element::tab_order`]: crate::Element::tab_order
+    fn tab_order(&self, i: usize, children: &mut Children<'_>) -> i32 {
+        children.tab_order(i)
     }
 }
 
@@ -73,6 +86,8 @@ pub trait Layout: 'static {
 pub struct Children<'a> {
     tree: &'a Tree,
     ids: &'a [NodeId],
+    /// The container being laid out.
+    at: NodeId,
 }
 
 impl Children<'_> {
@@ -116,6 +131,39 @@ impl Children<'_> {
     pub fn hidden(&self, i: usize) -> bool {
         self.ids.get(i).is_some_and(|id| self.tree.node(*id).hidden)
     }
+
+    /// Child `i`'s own Tab order, set with [`Element::tab_order`], 0 when
+    /// it has none.
+    ///
+    /// [`Element::tab_order`]: crate::Element::tab_order
+    #[must_use]
+    pub fn tab_order(&self, i: usize) -> i32 {
+        self.ids
+            .get(i)
+            .map_or(0, |id| self.tree.node(*id).tab_order)
+    }
+
+    /// The value of the nearest [`Provider`] of a `T` at or above the
+    /// container being laid out, `None` when there's none. The view's
+    /// [`Viewport`] is always provided at its root. Once read, a change
+    /// to it lays the container out again.
+    ///
+    /// [`Provider`]: crate::Provider
+    #[must_use]
+    pub fn context<T: Clone + 'static>(&self) -> Option<T> {
+        let mut at = Some(self.at);
+        while let Some(id) = at {
+            let node = self.tree.get(id)?;
+            if let Some(value) = node.provides()
+                && let Some(value) = (**value).as_any().downcast_ref::<T>()
+            {
+                self.tree.layout_reads.borrow_mut().push((id, self.at));
+                return Some(value.clone());
+            }
+            at = node.parent;
+        }
+        None
+    }
 }
 
 /// Every child in the full area, as big as the biggest.
@@ -150,6 +198,10 @@ impl Layout for Box<dyn Layout> {
 
     fn responsive(&self) -> bool {
         (**self).responsive()
+    }
+
+    fn tab_order(&self, i: usize, children: &mut Children<'_>) -> i32 {
+        (**self).tab_order(i, children)
     }
 }
 
@@ -205,6 +257,10 @@ impl Tree {
         if let Some(message) = &node.failed {
             return limits.clamp(failure(message).measure(limits));
         }
+        // It floats over the view, its parent makes no room for it.
+        if node.overlay.is_some() {
+            return limits.clamp(Size::default());
+        }
         if let Some(size) = self.measure_scroll(id, limits) {
             return size;
         }
@@ -230,10 +286,50 @@ impl Tree {
             let mut children = Children {
                 tree: self,
                 ids: &node.children,
+                at: id,
             };
             node.layout.layout.measure(limits, &mut children)
         });
         limits.clamp(self.measured(id, size))
+    }
+
+    /// Node `id`'s children in Tab order, `None` when that's child order,
+    /// as it is unless a child or the layout says otherwise. A layout
+    /// that panics here leaves child order.
+    pub(crate) fn tab_sequence(&self, id: NodeId) -> Option<Vec<NodeId>> {
+        let node = self.node(id);
+        if node.children.len() < 2 {
+            return None;
+        }
+        let keys = guard(|| {
+            let mut children = Children {
+                tree: self,
+                ids: &node.children,
+                at: id,
+            };
+            let mut keys = Vec::new();
+            for i in 0..node.children.len() {
+                let key = node.layout.layout.tab_order(i, &mut children);
+                if key != 0 && keys.is_empty() {
+                    keys.resize(i, 0);
+                }
+                if !keys.is_empty() || key != 0 {
+                    keys.push(key);
+                }
+            }
+            keys
+        })
+        .ok()?;
+        if keys.is_empty() {
+            return None;
+        }
+        let mut sequence: Vec<(i32, NodeId)> = keys
+            .into_iter()
+            .zip(node.children.iter().copied())
+            .collect();
+        // Stable, so equal orders keep child order.
+        sequence.sort_by_key(|(key, _)| *key);
+        Some(sequence.into_iter().map(|(_, id)| id).collect())
     }
 
     /// `size`, or nothing when measuring node `id` panicked, the panic
@@ -248,8 +344,42 @@ impl Tree {
     /// Lays out the view rooted at `root` in `area`, then notes where
     /// each shared container in it shows, see [`Tree::place_holders`].
     pub(crate) fn layout_view(&mut self, root: NodeId, area: Rect, viewport: Viewport) {
+        self.screen = area;
         self.layout(root, area, viewport);
         self.place_holders(root, viewport);
+        self.note_layout_reads();
+        self.note_moved();
+    }
+
+    /// Keeps the providers layouts read since the last call on those
+    /// providers, so a change lays the readers out again.
+    pub(crate) fn note_layout_reads(&mut self) {
+        let reads = std::mem::take(self.layout_reads.get_mut());
+        for (provider, reader) in reads {
+            if let Some(node) = self.get_mut(provider) {
+                let arrangers = &mut node.ctx_mut().arrangers;
+                if !arrangers.contains(&reader) {
+                    arrangers.push(reader);
+                }
+            }
+        }
+    }
+
+    /// Queues each node that reads its rect and now has another to
+    /// render. Checked once the view is laid out, not as each layout
+    /// runs: a shared container is laid out at every placement on the
+    /// way, and only where it counts is its rect.
+    pub(crate) fn note_moved(&mut self) {
+        if self.moved.is_empty() {
+            return;
+        }
+        for id in std::mem::take(&mut self.moved) {
+            if let Some(node) = self.get(id)
+                && node.area_seen.is_some_and(|seen| seen != node.rect)
+            {
+                self.mark_dirty(id, crate::Why::Area);
+            }
+        }
     }
 
     /// Places node `id` in `area` and its children by its layout. A node
@@ -267,6 +397,9 @@ impl Tree {
         let node = self.node_mut(id);
         node.rect = area;
         node.arranged = Some(key);
+        if node.area_seen.is_some_and(|seen| seen != area) {
+            self.moved.push(id);
+        }
         let node = self.node(id);
         let _span = self.instr.span(
             self.instr.level(node.level),
@@ -304,12 +437,19 @@ impl Tree {
         if node.children.is_empty() {
             return;
         }
-        // No room, so no child gets any: the layout isn't asked.
+        // No room, so no child gets any: the layout isn't asked. An
+        // overlay still gets the view.
         if area.is_empty() {
             let ids = std::mem::take(&mut node.children);
             for child in &ids {
-                self.node_mut(*child).denied = false;
-                self.layout(*child, Rect::ZERO, viewport);
+                let child_node = self.node_mut(*child);
+                child_node.denied = false;
+                let rect = if child_node.overlay.is_some() && !child_node.hidden {
+                    self.screen
+                } else {
+                    Rect::ZERO
+                };
+                self.layout(*child, rect, viewport);
             }
             self.node_mut(id).children = ids;
             return;
@@ -325,6 +465,7 @@ impl Tree {
                 &mut Children {
                     tree: self,
                     ids: &ids,
+                    at: id,
                 },
                 &mut rects,
             );
@@ -337,8 +478,10 @@ impl Tree {
             self.failures.get_mut().push((owner, message));
         }
         for (i, child) in ids.iter().enumerate() {
-            let hidden = self.node(*child).hidden;
+            let child_node = self.node(*child);
+            let hidden = child_node.hidden;
             let rect = match rects.get(i) {
+                _ if child_node.overlay.is_some() && !hidden => self.screen,
                 Some(rect) if !hidden => clamp(*rect, area),
                 _ => Rect::ZERO,
             };

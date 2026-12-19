@@ -79,15 +79,24 @@ pub(crate) struct Attrs {
     pub(crate) on_key: Option<Handler<KeyEvent>>,
     pub(crate) on_click: Option<Handler<MouseEvent>>,
     pub(crate) on_mouse: Option<Handler<MouseEvent>>,
+    pub(crate) on_double_click: Option<Handler<MouseEvent>>,
+    pub(crate) on_hover: Option<Rc<dyn Fn(bool)>>,
     pub(crate) on_paste: Option<Handler<str>>,
     /// Handlers for emitted events, one per event type.
     pub(crate) on: Vec<(TypeId, Handler<dyn Any>)>,
     pub(crate) focusable: bool,
+    /// Where it comes in Tab order among its siblings, see
+    /// [`Element::tab_order`].
+    pub(crate) tab_order: i32,
     pub(crate) focus_scope: bool,
     pub(crate) modal: bool,
-    /// Adds no segment to paths: a wrapper the kernel or a module put
-    /// around a view's root.
+    /// Drawn over the view in this layer, see [`Element::overlay`].
+    pub(crate) overlay: Option<u8>,
+    /// Adds no segment to paths, see [`Element::transparent`].
     pub(crate) transparent: bool,
+    /// The name a transparent wrapper is named by among its siblings,
+    /// see [`Element::wrapping`].
+    pub(crate) wraps: Option<Rc<str>>,
     /// The root the app gave a view, inside what modules wrap it in.
     pub(crate) user_root: bool,
     /// Which ways its content scrolls.
@@ -165,6 +174,47 @@ impl Element {
     #[must_use]
     pub fn hidden(mut self, hidden: bool) -> Self {
         self.attrs.hidden = hidden;
+        self
+    }
+
+    /// Lifts this element out of its parent's rect: it's laid out over
+    /// the whole view, drawn after everything that isn't an overlay, and
+    /// the pointer finds it first. Higher layers go over lower ones, and
+    /// within a layer the later in the tree goes on top. It measures as
+    /// nothing, so its parent's layout gives it no room of its own.
+    ///
+    /// It stays where it is in the tree, so it reads the context there,
+    /// takes focus in Tab order there, and a `.modal(true)` inside it
+    /// traps focus and gives it back as any modal does. It shows while
+    /// nothing above it is hidden, failed or denied room by a layout
+    /// that wanted to give it some, even when its parent has no room.
+    #[must_use]
+    pub fn overlay(mut self, layer: u8) -> Self {
+        self.attrs.overlay = Some(layer);
+        self
+    }
+
+    /// Makes this element add no segment to paths: its children are named
+    /// under its parent's path, as if they were in its place. For a
+    /// provider or a wrapper a module or component puts around a subtree.
+    /// Give it one child, or key its children, so no two containers end
+    /// up with one path.
+    #[must_use]
+    pub fn transparent(mut self) -> Self {
+        self.attrs.transparent = true;
+        self
+    }
+
+    /// Makes this element a transparent wrapper of `inner`: it takes
+    /// `inner`'s key and is named by `inner`'s name among its siblings,
+    /// and the one child under it, or under the transparent ones it holds,
+    /// takes that segment. So `inner` keeps the path it would have had
+    /// without the wrapper. Put `inner` itself under it.
+    #[must_use]
+    pub fn wrapping(mut self, inner: &Element) -> Self {
+        self.attrs.transparent = true;
+        self.attrs.wraps = Some(crate::reconcile::name(inner).into());
+        self.key.clone_from(&inner.key);
         self
     }
 

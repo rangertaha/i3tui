@@ -5,6 +5,8 @@
 use std::ops::{BitOr, BitOrAssign};
 use std::rc::Rc;
 
+use ratatui_core::layout::Rect;
+
 use crate::element::Element;
 use crate::instrument::{Link, SpanKind};
 use crate::kernel::{Kernel, ViewId, Viewport};
@@ -171,6 +173,9 @@ pub struct MouseEvent {
     pub mods: Mods,
     /// How many scroll steps this stands for, 1 for anything else.
     pub repeat: u16,
+    /// The rect of the container whose handler gets it, in screen cells.
+    /// The kernel sets it for each handler, a runner leaves it empty.
+    pub area: Rect,
 }
 
 impl MouseEvent {
@@ -183,9 +188,23 @@ impl MouseEvent {
             y,
             mods: Mods::NONE,
             repeat: 1,
+            area: Rect::ZERO,
         }
     }
+
+    /// Where it is inside [`MouseEvent::area`], counted from its top left
+    /// cell, `None` when it's outside.
+    #[must_use]
+    pub fn local(&self) -> Option<(u16, u16)> {
+        let inside = self
+            .area
+            .contains(ratatui_core::layout::Position::new(self.x, self.y));
+        inside.then(|| (self.x - self.area.x, self.y - self.area.y))
+    }
 }
+
+/// How soon a second press on the same cell makes a double click.
+pub(crate) const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// What a callback says about an event: `Yes` stops it, `No` lets it go
 /// on to the parent.
@@ -217,6 +236,25 @@ impl Element {
         self
     }
 
+    /// Runs `f` on a second press on the same cell within half a second
+    /// of the first, after the second press's `on_click`, as time goes by
+    /// [`Kernel::advance`]. `Handled::No` passes it to the parent.
+    #[must_use]
+    pub fn on_double_click(mut self, f: impl Fn(&MouseEvent) -> Handled + 'static) -> Self {
+        self.attrs.on_double_click = Some(Rc::new(f));
+        self
+    }
+
+    /// Calls `f` with `true` when the pointer comes onto this container or
+    /// under it, and `false` when it leaves. It goes by the mouse events
+    /// the runner sends, so the terminal must report moves. A shown modal
+    /// covers what's behind it.
+    #[must_use]
+    pub fn on_hover(mut self, f: impl Fn(bool) + 'static) -> Self {
+        self.attrs.on_hover = Some(Rc::new(f));
+        self
+    }
+
     /// Runs `f` on text pasted while focus is on this container or under
     /// it. `Handled::No` passes it to the parent.
     #[must_use]
@@ -236,6 +274,28 @@ impl Element {
 }
 
 impl Tree {
+    /// Where `trail[at]` shows on screen, `trail` being what a click hit,
+    /// deepest first. A scrolling container's row is laid out at its own
+    /// origin, so each row above it moves the rect to where it shows.
+    pub(crate) fn screen_rect(&self, trail: &[NodeId], at: usize) -> Rect {
+        let Some(mut rect) = trail.get(at).and_then(|id| self.get(*id)).map(|n| n.rect) else {
+            return Rect::ZERO;
+        };
+        for id in &trail[at..] {
+            if let Some(shown) = self.get(*id).and_then(|node| node.shown) {
+                rect.x = rect
+                    .x
+                    .saturating_sub(shown.from.0)
+                    .saturating_add(shown.on.x);
+                rect.y = rect
+                    .y
+                    .saturating_sub(shown.from.1)
+                    .saturating_add(shown.on.y);
+            }
+        }
+        rect
+    }
+
     /// The handlers `pick` finds on `from` and each of its ancestors,
     /// nearest first, each with its node. Taken out before any runs, so a handler is free to
     /// do anything.
@@ -270,6 +330,24 @@ impl Kernel {
     ) -> Handled {
         for (id, handler) in handlers {
             if self.run_handler(*id, || handler(event)) == Handled::Yes {
+                return Handled::Yes;
+            }
+        }
+        Handled::No
+    }
+
+    /// Runs mouse `handlers` found up `trail` in order until one handles
+    /// `mouse`, each given its own node's rect.
+    pub(crate) fn bubble_at(
+        &mut self,
+        trail: &[NodeId],
+        handlers: &[(NodeId, Handler<MouseEvent>)],
+        mut mouse: MouseEvent,
+    ) -> Handled {
+        for (id, handler) in handlers {
+            let at = trail.iter().position(|t| t == id).unwrap_or(0);
+            mouse.area = self.tree.screen_rect(trail, at);
+            if self.run_handler(*id, || handler(&mouse)) == Handled::Yes {
                 return Handled::Yes;
             }
         }
@@ -480,6 +558,38 @@ impl Kernel {
         }
     }
 
+    /// Tells what the pointer left it left, deepest first, then what it
+    /// came onto it came, outermost first. `over` is what it's over now,
+    /// deepest first.
+    fn hover(&mut self, view: ViewId, over: &[NodeId]) {
+        let Some(at) = self.views.get_mut(view) else {
+            return;
+        };
+        let before = std::mem::replace(&mut at.hovered, over.to_vec());
+        let left: Vec<NodeId> = before
+            .iter()
+            .copied()
+            .filter(|id| !over.contains(id))
+            .collect();
+        let came: Vec<NodeId> = over
+            .iter()
+            .rev()
+            .copied()
+            .filter(|id| !before.contains(id))
+            .collect();
+        for (ids, inside) in [(left, false), (came, true)] {
+            for id in ids {
+                let Some(f) = self.tree.get(id).and_then(|node| node.on_hover()).cloned() else {
+                    continue;
+                };
+                self.run_handler(id, || {
+                    f(inside);
+                    Handled::No
+                });
+            }
+        }
+    }
+
     fn mouse(&mut self, view: ViewId, mouse: MouseEvent) {
         let Some((root, viewport)) = self.views.get(view).map(|view| (view.root, view.viewport))
         else {
@@ -487,7 +597,8 @@ impl Kernel {
         };
         // The trail through the placement the pointer is on, which may
         // not be the first one Tab and keys go through.
-        let Some(hit) = self.tree.hit(root, mouse.x, mouse.y, viewport, 0) else {
+        let Some(hit) = self.tree.hit_view(root, mouse.x, mouse.y, viewport) else {
+            self.hover(view, &[]);
             return;
         };
         // A shown modal traps the mouse, what's behind it hears nothing.
@@ -503,8 +614,14 @@ impl Kernel {
             !planted(leaks)
         });
         if modal.is_some_and(|modal| !hit.contains(&modal)) {
+            self.hover(view, &[]);
             return;
         }
+        let over = match modal.and_then(|modal| hit.iter().position(|id| *id == modal)) {
+            Some(at) => hit[..=at].to_vec(),
+            None => hit.clone(),
+        };
+        self.hover(view, &over);
         if mouse.kind == MouseKind::Down {
             // The deepest focusable from what's hit up, inside the modal.
             let below_modal = modal.map_or(hit.len(), |modal| {
@@ -523,7 +640,19 @@ impl Kernel {
                 self.set_focus_along(view, hit[above..].to_vec());
             }
             let handlers = self.tree.handlers(&hit, modal, |node| node.on_click());
-            self.bubble_through(&handlers, &mouse);
+            self.bubble_at(&hit, &handlers, mouse);
+            let now = self.now();
+            let double = self.last_down.is_some_and(|(v, x, y, at)| {
+                (v, x, y) == (view, mouse.x, mouse.y) && now.saturating_sub(at) <= DOUBLE_CLICK
+            });
+            // A third press starts over, it isn't a second double.
+            self.last_down = (!double).then_some((view, mouse.x, mouse.y, now));
+            if double {
+                let handlers = self
+                    .tree
+                    .handlers(&hit, modal, |node| node.on_double_click());
+                self.bubble_at(&hit, &handlers, mouse);
+            }
         }
         self.bubble_mouse(&hit, modal, mouse);
     }

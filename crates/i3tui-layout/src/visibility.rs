@@ -45,8 +45,8 @@ impl Shown {
 
 /// Hides a container by breakpoint. It keeps its state while hidden.
 ///
-/// Each call wraps the element in a `Visible` container, so set a key on
-/// what these give, not before. A `Col` has its own, which hide it in its
+/// Each call wraps the element in a transparent container, so its path
+/// and key stay what they were. A `Col` has its own, which hide it in its
 /// row without a wrapper.
 pub trait Visibility: Into<Element> + Sized {
     /// Shown from `bp` up.
@@ -73,14 +73,15 @@ impl<T: Into<Element>> Visibility for T {}
 /// `inner` shown at the breakpoints `shown` holds. The hint lets a `Row`
 /// give it no room, and no gutter, where it's hidden.
 fn visible(inner: Element, shown: Shown) -> Element {
-    element(
+    let inner = Rc::new(inner);
+    let wrapper = element(
         imp::Visible,
         Props {
-            inner: Inner(Rc::new(inner)),
+            inner: Inner(Rc::clone(&inner)),
             shown,
         },
-    )
-    .hint(shown)
+    );
+    wrapper.wrapping(&inner).hint(shown)
 }
 
 #[derive(Clone, PartialEq)]
@@ -114,6 +115,7 @@ mod imp {
             // element has of its own still holds.
             Element::from(Stack::new().child((*props.inner.0).clone()))
                 .hidden(!props.shown.contains(bp))
+                .transparent()
         }
     }
 }

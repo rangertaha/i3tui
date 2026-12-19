@@ -1296,12 +1296,13 @@ impl Kernel {
         &mut self,
         trail: &[NodeId],
         last: Option<NodeId>,
-        mouse: MouseEvent,
+        mut mouse: MouseEvent,
     ) -> Handled {
-        for id in trail {
+        for (at, id) in trail.iter().enumerate() {
             let Some(node) = self.tree.get(*id) else {
                 break;
             };
+            mouse.area = self.tree.screen_rect(trail, at);
             if let Some(handler) = node.on_mouse().cloned()
                 && self.run_handler(*id, || handler(&mouse)) == Handled::Yes
             {

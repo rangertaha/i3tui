@@ -44,6 +44,7 @@ pub(crate) enum HookKind {
     Stream,
     Effect,
     Tick,
+    Task,
     /// Where a row's stash had a hook tied to its old node (an effect, a
     /// callback). The first render after it mounts again makes it anew.
     Hole,

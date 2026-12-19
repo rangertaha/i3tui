@@ -58,6 +58,18 @@ impl Element {
         self
     }
 
+    /// Where this element comes in Tab order among its siblings, lowest
+    /// first, 0 unless you set it. Siblings with the same order keep
+    /// tree order. Its parent's layout may say otherwise, see
+    /// [`Layout::tab_order`].
+    ///
+    /// [`Layout::tab_order`]: crate::Layout::tab_order
+    #[must_use]
+    pub fn tab_order(mut self, order: i32) -> Self {
+        self.attrs.tab_order = order;
+        self
+    }
+
     /// Keeps Tab and Shift+Tab inside this container once focus is in
     /// it, for panes. A click outside still moves focus out.
     #[must_use]
@@ -305,7 +317,7 @@ impl Tree {
     /// Whether `id` is shown in the view rooted at `root` where it's at
     /// home: neither it nor anything above it hidden or given no room,
     /// nothing above it failed.
-    fn shown_in(&self, root: NodeId, id: NodeId) -> bool {
+    pub(crate) fn shown_in(&self, root: NodeId, id: NodeId) -> bool {
         self.home(root, id)
             .is_some_and(|p| self.shown_at(root, id, p))
     }
@@ -321,6 +333,10 @@ impl Tree {
         }
         let placing = self.placing(root);
         let mut p = crate::placing::VIEW;
+        // Above an overlay, room doesn't count, see `Tree::shown_at`.
+        let lift = trail
+            .iter()
+            .position(|id| self.get(*id).is_some_and(|node| node.overlay.is_some()));
         for at in (0..trail.len()).rev() {
             let id = trail[at];
             let Some(node) = self.get(id) else {
@@ -337,7 +353,8 @@ impl Tree {
                     return false;
                 }
             }
-            if node.hidden || !self.room(placing, p, id) || (at > 0 && node.failed.is_some()) {
+            let fits = self.room(placing, p, id) || (lift.is_some_and(|l| at > l) && !node.denied);
+            if node.hidden || !fits || (at > 0 && node.failed.is_some()) {
                 return false;
             }
         }
@@ -445,16 +462,74 @@ impl Tree {
                         self.hit(holder, x, y, viewport, nesting + 1)
                     })
             }
-            _ => node
-                .children
-                .clone()
-                .into_iter()
-                .rev()
-                .find_map(|child| self.hit(child, x, y, viewport, nesting)),
+            // Overlays are tried apart, see `Tree::hit_view`.
+            _ => node.children.clone().into_iter().rev().find_map(|child| {
+                let overlay = self.get(child).is_some_and(|c| c.overlay.is_some());
+                if overlay {
+                    None
+                } else {
+                    self.hit(child, x, y, viewport, nesting)
+                }
+            }),
         }
         .unwrap_or_default();
         trail.push(id);
         Some(trail)
+    }
+
+    /// What's under `(x, y)` in the view rooted at `root`, deepest first
+    /// up to `root`: the overlays first, top one first, then the rest. An
+    /// overlay covers the whole view, so it only takes the point where
+    /// something in it is.
+    pub(crate) fn hit_view(
+        &mut self,
+        root: NodeId,
+        x: u16,
+        y: u16,
+        viewport: Viewport,
+    ) -> Option<Vec<NodeId>> {
+        for id in self.overlays(root).into_iter().rev() {
+            let Some(mut trail) = self.hit(id, x, y, viewport, 0) else {
+                continue;
+            };
+            if trail.len() < 2 && !self.node(id).children.is_empty() {
+                continue;
+            }
+            trail.extend(self.trail(Some(root), id).into_iter().skip(1));
+            return Some(trail);
+        }
+        self.hit(root, x, y, viewport, 0)
+    }
+
+    /// The overlays the view rooted at `root` shows, in the order they're
+    /// drawn: lowest layer first, tree order within one.
+    pub(crate) fn overlays(&self, root: NodeId) -> Vec<NodeId> {
+        let mut found: Vec<NodeId> = self
+            .overlay_nodes
+            .iter()
+            .copied()
+            .filter(|id| self.shown_in(root, *id) && !self.scrolled_away(*id))
+            .collect();
+        if found.len() > 1 {
+            let order = self.order([root]);
+            found.sort_by_key(|id| {
+                let layer = self.node(*id).overlay.unwrap_or(0);
+                (layer, order.get(id).copied().unwrap_or(usize::MAX))
+            });
+        }
+        found
+    }
+
+    /// Whether `id` is in a scrolling container's row that's out of view.
+    fn scrolled_away(&self, id: NodeId) -> bool {
+        let mut at = Some(id);
+        while let Some(node) = at.and_then(|id| self.get(id)) {
+            if node.shown.is_some_and(|shown| shown.on.is_empty()) {
+                return true;
+            }
+            at = node.parent;
+        }
+        false
     }
 
     /// Where focus goes when the focused node, whose ancestors up to the

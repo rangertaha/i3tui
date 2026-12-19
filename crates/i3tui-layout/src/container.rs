@@ -1,11 +1,11 @@
 //! `Container`, the outer box of a page. See docs/layout/containers.md.
 
-use i3tui_kernel::{Children, Component, Cx, Element, Layout, Limits, Size, element};
+use i3tui_kernel::{Children, Element, Layout, Limits, Size};
 use ratatui_core::layout::Rect;
 
 use crate::column::stack_down;
 use crate::slot::Slot;
-use crate::{Breakpoint, Breakpoints, use_breakpoint, use_breakpoints};
+use crate::{Breakpoint, Breakpoints, breakpoint_in};
 
 /// The outer box of a page. Its children go one under another inside
 /// its padding, and the last one takes the height that's left.
@@ -69,22 +69,11 @@ impl Default for Container {
 
 impl From<Container> for Element {
     fn from(container: Container) -> Self {
-        element(
-            imp::Container,
-            Props {
-                children: Slot::new(container.children),
-                fixed_from: container.fixed_from,
-                padding: container.padding,
-            },
-        )
+        Slot::new(container.children).stack().layout(Sheet {
+            fixed_from: container.fixed_from,
+            padding: container.padding,
+        })
     }
-}
-
-#[derive(Clone, PartialEq)]
-struct Props {
-    children: Slot,
-    fixed_from: Option<Breakpoint>,
-    padding: u16,
 }
 
 /// The widest a fixed container gets at `bp`, `None` for the full width.
@@ -93,37 +82,20 @@ fn cap(fixed_from: Option<Breakpoint>, bp: Breakpoint, points: &Breakpoints) -> 
     (bp >= from).then(|| points.start(bp).saturating_sub(4))
 }
 
-mod imp {
-    use super::{Component, Cx, Element, Props, Sheet, cap, use_breakpoint, use_breakpoints};
-
-    /// Named for its path segment.
-    pub(super) struct Container;
-
-    impl Component for Container {
-        type Props = Props;
-
-        fn render(&self, cx: &mut Cx, props: &Props) -> Element {
-            let bp = use_breakpoint(cx);
-            let points = use_breakpoints(cx);
-            props.children.stack().layout(Sheet {
-                max: cap(props.fixed_from, bp, &points),
-                padding: props.padding,
-            })
-        }
-    }
-}
-
-/// Children one under another in a centred box at most `max` wide,
-/// inside `padding` cells on each side.
+/// Children one under another in a centred box, capped from
+/// `fixed_from` up, inside `padding` cells on each side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Sheet {
-    max: Option<u16>,
+    fixed_from: Option<Breakpoint>,
     padding: u16,
 }
 
 impl Sheet {
-    fn inner(self, area: Rect) -> Rect {
-        let width = self.max.map_or(area.width, |max| max.min(area.width));
+    fn inner(self, area: Rect, children: &Children<'_>) -> Rect {
+        let bp = breakpoint_in(children);
+        let points = children.context::<Breakpoints>().unwrap_or_default();
+        let max = cap(self.fixed_from, bp, &points);
+        let width = max.map_or(area.width, |max| max.min(area.width));
         let x = area.x + (area.width - width) / 2;
         let pad = self.padding.min(width / 2);
         Rect::new(x + pad, area.y, width - 2 * pad, area.height)
@@ -132,7 +104,10 @@ impl Sheet {
 
 impl Layout for Sheet {
     fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
-        let inner = self.inner(Rect::new(0, 0, limits.max.width, limits.max.height));
+        let inner = self.inner(
+            Rect::new(0, 0, limits.max.width, limits.max.height),
+            children,
+        );
         let mut height = 0u16;
         for i in 0..children.len() {
             let child = children.measure(
@@ -154,6 +129,7 @@ impl Layout for Sheet {
     }
 
     fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
-        stack_down(self.inner(area), children, out);
+        let inner = self.inner(area, children);
+        stack_down(inner, children, out);
     }
 }

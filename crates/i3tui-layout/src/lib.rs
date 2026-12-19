@@ -26,7 +26,9 @@ mod grid;
 mod slot;
 mod visibility;
 
-pub use breakpoint::{Breakpoint, Breakpoints, Responsive, use_breakpoint, use_breakpoints};
+pub use breakpoint::{
+    Breakpoint, Breakpoints, Responsive, breakpoint_in, use_breakpoint, use_breakpoints,
+};
 pub use container::Container;
 pub use grid::{Align, COLUMNS, Col, Justify, Row};
 pub use visibility::Visibility;

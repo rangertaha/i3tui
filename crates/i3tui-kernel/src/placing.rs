@@ -646,12 +646,15 @@ impl Tree {
     /// above it failed, all the way up to `root`.
     pub(crate) fn shown_at(&self, root: NodeId, id: NodeId, p: PathId) -> bool {
         let placing = self.placing(root);
-        let (mut last, mut shown) = (None, true);
+        let (mut last, mut shown, mut lifted) = (None, true, false);
         self.climb(placing, id, p, |at, q| {
             last = Some(at);
             let node = self.node(at);
-            shown =
-                !node.hidden && self.room(placing, q, at) && (at == id || node.failed.is_none());
+            // Above an overlay only hiding counts: a parent with no room
+            // still shows it, one denied room it wanted doesn't.
+            let fits = self.room(placing, q, at) || (lifted && !node.denied);
+            shown = !node.hidden && fits && (at == id || node.failed.is_none());
+            lifted |= node.overlay.is_some();
             shown
         });
         shown && last == Some(root)
@@ -668,26 +671,40 @@ impl Tree {
         mut visit: impl FnMut(NodeId, PathId, &Node) -> bool,
     ) {
         let placing = self.placing(root);
-        let mut stack = vec![(id, p)];
-        while let Some((id, p)) = stack.pop() {
+        let overlays = !self.overlay_nodes.is_empty();
+        // `only`: under a node with no room, where only overlays show.
+        let mut stack = vec![(id, p, false)];
+        while let Some((id, p, only)) = stack.pop() {
             let Some(node) = self.get(id) else {
                 continue;
             };
-            if node.hidden || !self.room(placing, p, id) || !visit(id, p, node) {
+            if node.hidden {
+                continue;
+            }
+            let fits = self.room(placing, p, id);
+            let only = node.overlay.is_none() && (only || !fits);
+            if only && (!overlays || node.denied) {
+                continue;
+            }
+            if !only && !visit(id, p, node) {
                 continue;
             }
             if node.failed.is_some() {
+                continue;
+            }
+            if only {
+                stack.extend(node.children.iter().rev().map(|child| (*child, p, true)));
                 continue;
             }
             if matches!(node.kind, NodeKind::Mount(_)) {
                 if let Some(q) = self.child_path(placing, p, id)
                     && let Some(path) = placing.path(q)
                 {
-                    stack.push((path.holder, q));
+                    stack.push((path.holder, q, false));
                 }
                 continue;
             }
-            stack.extend(node.children.iter().rev().map(|child| (*child, p)));
+            stack.extend(node.children.iter().rev().map(|child| (*child, p, false)));
         }
     }
 
@@ -714,6 +731,7 @@ impl Tree {
         let at = Walk {
             p,
             shown: true,
+            lift: true,
             depth: 0,
             row: None,
         };
@@ -733,7 +751,10 @@ impl Tree {
         if node.hidden {
             return;
         }
-        let shown = at.shown && self.room(placing, at.p, id);
+        let room = self.room(placing, at.p, id);
+        // An overlay shows where its parent has no room, see `shown_at`.
+        let shown = (at.shown || (at.lift && node.overlay.is_some())) && room;
+        let lift = at.lift && node.failed.is_none() && !node.denied;
         if shown && node.focusable {
             order.found.push(((place, id, at.p), at.row));
         }
@@ -746,6 +767,7 @@ impl Tree {
                 let inner = Walk {
                     p: q,
                     shown: true,
+                    lift,
                     depth: at.depth + 1,
                     row: at.row,
                 };
@@ -754,9 +776,12 @@ impl Tree {
             return;
         }
         let scrolls = node.scroll.is_some();
-        for child in &node.children {
+        // A scroll's rows keep row order, Tab mounts them in that order.
+        let sequence = if scrolls { None } else { self.tab_sequence(id) };
+        for child in sequence.as_deref().unwrap_or(&node.children) {
             let inner = Walk {
                 shown,
+                lift,
                 depth: at.depth + 1,
                 row: if scrolls {
                     Some((*child, at.p))
@@ -774,12 +799,16 @@ impl Tree {
     }
 }
 
-/// Where the Tab walk is: the path, whether what's above shows, how deep
-/// it is and the scrolling container's row it's in.
+/// Where the Tab walk is: the path, whether what's above shows, whether
+/// an overlay would, how deep it is and the scrolling container's row
+/// it's in.
 #[derive(Clone, Copy)]
 struct Walk {
     p: PathId,
     shown: bool,
+    /// Nothing above is failed or denied room, so an overlay here shows
+    /// even where `shown` says no.
+    lift: bool,
     depth: i64,
     row: Row,
 }

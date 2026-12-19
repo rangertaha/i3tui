@@ -77,13 +77,21 @@ pub(crate) struct Node {
     /// Its callbacks, see [`Input`].
     pub(crate) input: Option<Box<Input>>,
     pub(crate) focusable: bool,
+    /// Its Tab order among its siblings, what [`crate::Children::tab_order`]
+    /// reads.
+    pub(crate) tab_order: i32,
     /// Keeps Tab and clicks inside it once focus is in it.
     pub(crate) focus_scope: bool,
     /// A scope that also traps clicks while it's shown.
     pub(crate) modal: bool,
+    /// Laid out over the view and drawn on top, in this layer.
+    pub(crate) overlay: Option<u8>,
     /// Called `use_focus` in its last render, so it renders again when
     /// focus comes or goes.
     pub(crate) watches_focus: bool,
+    /// The rect its last render read with `use_area`, `None` when it
+    /// didn't. A layout that gives it another renders it again.
+    pub(crate) area_seen: Option<Rect>,
     /// Adds no segment to paths, its path is its parent's.
     pub(crate) transparent: bool,
     /// The root the app gave its view.
@@ -146,9 +154,12 @@ impl Node {
             renders: 0,
             input: None,
             focusable: false,
+            tab_order: 0,
             focus_scope: false,
             modal: false,
+            overlay: None,
             watches_focus: false,
+            area_seen: None,
             transparent: false,
             user_root: false,
             scroll: None,
@@ -172,6 +183,8 @@ impl Node {
         let takes = attrs.on_key.is_some()
             || attrs.on_click.is_some()
             || attrs.on_mouse.is_some()
+            || attrs.on_double_click.is_some()
+            || attrs.on_hover.is_some()
             || attrs.on_paste.is_some()
             || !attrs.on.is_empty();
         if takes {
@@ -180,14 +193,18 @@ impl Node {
             input.on_key = attrs.on_key.take();
             input.on_click = attrs.on_click.take();
             input.on_mouse = attrs.on_mouse.take();
+            input.on_double_click = attrs.on_double_click.take();
+            input.on_hover = attrs.on_hover.take();
             input.on_paste = attrs.on_paste.take();
             input.on = std::mem::take(&mut attrs.on);
         } else {
             self.input = None;
         }
         self.focusable = attrs.focusable;
+        self.tab_order = attrs.tab_order;
         self.focus_scope = attrs.focus_scope || attrs.modal;
         self.modal = attrs.modal;
+        self.overlay = attrs.overlay;
         self.transparent = attrs.transparent;
         self.user_root = attrs.user_root;
         self.pause_when_hidden = attrs.pause_when_hidden;
@@ -209,6 +226,16 @@ impl Node {
     /// Its mouse handler.
     pub(crate) fn on_mouse(&self) -> Option<&Handler<MouseEvent>> {
         self.input.as_ref()?.on_mouse.as_ref()
+    }
+
+    /// Its double click handler.
+    pub(crate) fn on_double_click(&self) -> Option<&Handler<MouseEvent>> {
+        self.input.as_ref()?.on_double_click.as_ref()
+    }
+
+    /// What it calls as the pointer comes onto it and leaves.
+    pub(crate) fn on_hover(&self) -> Option<&Rc<dyn Fn(bool)>> {
+        self.input.as_ref()?.on_hover.as_ref()
     }
 
     /// Its paste handler.
@@ -239,6 +266,8 @@ pub(crate) struct Input {
     pub(crate) on_key: Option<Handler<KeyEvent>>,
     pub(crate) on_click: Option<Handler<MouseEvent>>,
     pub(crate) on_mouse: Option<Handler<MouseEvent>>,
+    pub(crate) on_double_click: Option<Handler<MouseEvent>>,
+    pub(crate) on_hover: Option<Rc<dyn Fn(bool)>>,
     pub(crate) on_paste: Option<Handler<str>>,
     pub(crate) on: Vec<(TypeId, Handler<dyn Any>)>,
 }
@@ -255,6 +284,9 @@ pub(crate) struct Ctx {
     pub(crate) selects: Vec<crate::context::Select>,
     /// The providers this component read in its last render.
     pub(crate) reads: Vec<NodeId>,
+    /// Containers whose layout read what this node provides. Kept while
+    /// both are mounted, a reader that went is skipped.
+    pub(crate) arrangers: Vec<NodeId>,
 }
 
 /// Where a scrolled row laid out at its own origin shows on screen.
@@ -312,6 +344,10 @@ pub(crate) struct Tree {
     pub(crate) orphans: Vec<SharedId>,
     /// The nodes that are modals, so focus finds them without a walk.
     pub(crate) modal_nodes: Vec<NodeId>,
+    /// The nodes that are overlays, drawn and hit apart from the walk.
+    pub(crate) overlay_nodes: Vec<NodeId>,
+    /// The area of the view being laid out, what an overlay gets.
+    pub(crate) screen: Rect,
     /// For each view, where its last layout found shared containers
     /// show, see [`Tree::place_holders`].
     pub(crate) placings: Vec<Placing>,
@@ -361,6 +397,13 @@ pub(crate) struct Tree {
     /// Something hidden showed, or a layout gave room to a node that had
     /// none, since the last [`Tree::wake`].
     pub(crate) showed: bool,
+    /// Nodes that read their rect and were laid out somewhere else since,
+    /// checked once a view's layout is done, see [`Tree::note_moved`].
+    pub(crate) moved: Vec<NodeId>,
+    /// What layouts read with `Children::context` since the last
+    /// [`Tree::note_layout_reads`]: the provider and the reader. A cell,
+    /// as measuring only reads the tree.
+    pub(crate) layout_reads: RefCell<Vec<(NodeId, NodeId)>>,
 }
 
 /// What leaves wrote during a draw, kept for the composition test kit.
@@ -637,10 +680,13 @@ impl Tree {
 
     /// Adds `node` with no parent yet, the caller links it.
     pub(crate) fn insert(&mut self, node: Node) -> NodeId {
-        let modal = node.modal;
+        let (modal, overlay) = (node.modal, node.overlay.is_some());
         let id = self.nodes.insert(node);
         if modal {
             self.modal_nodes.push(id);
+        }
+        if overlay {
+            self.overlay_nodes.push(id);
         }
         id
     }
@@ -653,6 +699,9 @@ impl Tree {
             self.removed.push(id);
             if node.modal {
                 self.modal_nodes.retain(|modal| *modal != id);
+            }
+            if node.overlay.is_some() {
+                self.overlay_nodes.retain(|overlay| *overlay != id);
             }
             for (ty, _) in node.on() {
                 self.heard.on(*ty, false);
@@ -791,7 +840,23 @@ impl Tree {
         }
         for at in 0..self.nodes[id].children.len() {
             let child = self.nodes[id].children[at];
-            self.draw(child, buf, pass, near, nesting);
+            // Drawn after the view, see `Tree::draw_view`.
+            if self.nodes[child].overlay.is_none() {
+                self.draw(child, buf, pass, near, nesting);
+            }
+        }
+    }
+
+    /// Draws the view rooted at `root`, then the overlays it shows over
+    /// it, lowest layer first and in tree order within one.
+    pub(crate) fn draw_view(&mut self, root: NodeId, buf: &mut Buffer, pass: DrawPass) {
+        self.draw(root, buf, pass, None, 0);
+        for id in self.overlays(root) {
+            let near = self
+                .trail(Some(root), id)
+                .into_iter()
+                .find(|at| self.get(*at).is_some_and(|node| node.focusable));
+            self.draw(id, buf, pass, near, 0);
         }
     }
 }

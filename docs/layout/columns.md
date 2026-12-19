@@ -1,10 +1,5 @@
 # Columns
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 ## Spans
 
 ```rust

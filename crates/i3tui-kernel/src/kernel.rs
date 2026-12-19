@@ -72,6 +72,9 @@ pub struct Kernel {
     /// settle meanwhile, so looking never moves it, and where Tab goes
     /// doesn't depend on which way it looked.
     pub(crate) looking: bool,
+    /// The last button press that could start a double click: its view,
+    /// cell and time.
+    pub(crate) last_down: Option<(ViewId, u16, u16, Duration)>,
     /// What the last Tab did that the checks need to know.
     #[cfg(feature = "testing")]
     pub(crate) last_tab: crate::focus::TabNotes,
@@ -103,6 +106,7 @@ impl Default for Kernel {
             held: Vec::new(),
             crashed: None,
             looking: false,
+            last_down: None,
             #[cfg(feature = "testing")]
             last_tab: crate::focus::TabNotes::default(),
         }
@@ -247,7 +251,7 @@ impl Kernel {
                     }
                 }
             }
-            self.tree.draw(root, buf, pass, None, 0);
+            self.tree.draw_view(root, buf, pass);
             // Drawing lays each shared container out at each placement,
             // the last one drawn wins; focus goes by the one it counts at.
             // Where each counts is as the layout before the draw found it.
@@ -344,7 +348,7 @@ impl Kernel {
                 return failed;
             }
             let mut unseen = Buffer::empty(node.rect);
-            self.tree.draw(root, &mut unseen, pass, None, 0);
+            self.tree.draw_view(root, &mut unseen, pass);
             self.tree.put_holders_back(root, viewport);
             if !self.charge_tree_failures() {
                 return failed;
@@ -548,7 +552,8 @@ impl Kernel {
                     }
                 };
                 instr.rendered(id, span.as_ref());
-                let mut cx = Cx::new(path, self.store, id, self.now, provided, instr, level);
+                let area = self.tree.node(id).rect;
+                let mut cx = Cx::new(path, self.store, id, self.now, area, provided, instr, level);
                 // Not only on the first render: one that failed before
                 // its `use_persisted` leaves the value waiting for the next.
                 if waiting {
@@ -559,6 +564,7 @@ impl Kernel {
                 // tries it again.
                 let (reads, selects) = cx.take_reads();
                 let watches_focus = cx.watches_focus();
+                let watched_area = cx.watched_area();
                 // Not finished after a panic: the hooks it didn't reach
                 // keep their state.
                 let rendered = rendered.and_then(|element| {
@@ -573,6 +579,7 @@ impl Kernel {
                 let node = self.tree.node_mut(id);
                 node.renders += 1;
                 node.watches_focus = watches_focus;
+                node.area_seen = watched_area;
                 match rendered {
                     Ok(element) => {
                         if node.failed.take().is_some() {

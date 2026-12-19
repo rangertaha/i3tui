@@ -4,7 +4,7 @@
 use std::fmt;
 use std::rc::Rc;
 
-use i3tui_kernel::{Component, Cx, Element, Provider, Viewport, element};
+use i3tui_kernel::{Children, Component, Cx, Element, Provider, Viewport, element};
 
 use crate::slot::Slot;
 
@@ -130,6 +130,22 @@ pub fn use_breakpoint(cx: &mut Cx) -> Breakpoint {
         })
 }
 
+/// The breakpoint a layout places its children at, read the way
+/// [`use_breakpoint`] reads it. A change to it lays the container out
+/// again, with no render.
+#[must_use]
+pub fn breakpoint_in(children: &Children<'_>) -> Breakpoint {
+    if let Some(bp) = children.context::<Breakpoint>() {
+        return bp;
+    }
+    let points = children.context::<Breakpoints>().unwrap_or_default();
+    children
+        .context::<Viewport>()
+        .map_or(Breakpoint::Xs, |viewport| {
+            Breakpoint::of(viewport.width, &points)
+        })
+}
+
 /// Provides the [`Breakpoint`] of the view's width to everything under it,
 /// so `cx.use_context::<Breakpoint>()` reads it. What reads it renders
 /// again only when the terminal crosses a breakpoint.
@@ -147,7 +163,9 @@ impl Responsive {
 
 impl From<Responsive> for Element {
     fn from(responsive: Responsive) -> Self {
-        element(imp::Responsive, Slot(Rc::new(vec![responsive.root])))
+        // Transparent, so what it wraps keeps its path.
+        let root = responsive.root;
+        element(imp::Responsive, Slot(Rc::new(vec![root.clone()]))).wrapping(&root)
     }
 }
 
@@ -167,11 +185,13 @@ mod imp {
                 .map_or(Breakpoint::Xs, |viewport| {
                     Breakpoint::of(viewport.width, &points)
                 });
-            slot.0
-                .iter()
-                .cloned()
-                .fold(Provider::new(bp), Provider::child)
-                .into()
+            Element::from(
+                slot.0
+                    .iter()
+                    .cloned()
+                    .fold(Provider::new(bp), Provider::child),
+            )
+            .transparent()
         }
     }
 }

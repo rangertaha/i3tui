@@ -141,6 +141,19 @@ impl Tree {
         if let Some(Err(message)) = same {
             self.failures.get_mut().push((id, message));
         }
+        // Layouts that read it are laid out again.
+        self.note_layout_reads();
+        let arrangers = self
+            .node(id)
+            .ctx
+            .as_ref()
+            .map(|ctx| ctx.arrangers.clone())
+            .unwrap_or_default();
+        for reader in arrangers {
+            if self.get(reader).is_some() {
+                self.touch(reader);
+            }
+        }
         let node = self.node_mut(id);
         // They read it again as they render, and say so again then.
         let (readers, selects) = node

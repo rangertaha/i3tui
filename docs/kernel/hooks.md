@@ -43,18 +43,23 @@ let sorted = cx.use_memo(rows.version(), || sort_rows(&rows));
 
 ## use_task
 
-Runs async work off the UI thread, and gives back its state:
+Runs async work off the UI thread, and gives back where it is:
 
 ```rust
-let page = cx.use_task(url.clone(), |url| async move { fetch(url).await });
-match page.get() {
+let page = cx.use_task(url.clone(), |url| {
+    let url = url.clone();
+    async move { fetch(&url) }
+});
+match page {
     Task::Pending => Spinner::new().into(),
     Task::Done(Ok(body)) => Text::new(body).into(),
     Task::Done(Err(e)) => Alert::new(e.to_string()).variant(Variant::Danger).into(),
 }
 ```
 
-Needs the `data` feature (tokio). The container renders again when the task finishes.
+The task starts on the first render and again whenever its deps change, and the container renders again when it finishes. It lives as long as the container: when the deps change or the container goes, the running task is dropped at its next `.await` and its result thrown away. The result is `Clone`, as each render gets a copy.
+
+Each task runs on a thread of its own, polled by a plain executor, so blocking work is fine inside it. A future that needs a runtime's reactor, tokio's timers or sockets say, has to bring its own runtime.
 
 ## use_feed
 
@@ -79,6 +84,23 @@ let now = cx.use_tick(Duration::from_secs(1));
 ```
 
 The only way to get a timer. The loop sleeps when no container asked for one.
+
+`use_tick_when(every, on)` ticks only while `on`. Turned off, it asks for no frames, so something that animates only now and then lets the loop sleep the rest of the time:
+
+```rust
+let now = cx.use_tick_when(Duration::from_millis(80), loading);
+```
+
+## use_area
+
+The rect the container was last laid out in. Once read, a layout that moves or resizes it renders it again before the frame is drawn, so a component can change by its own width, not the terminal's:
+
+```rust
+let area = cx.use_area();
+if area.width < 40 { compact() } else { full() }
+```
+
+It's empty on the first render, and the first frame renders again once the layout says where it goes. Inside a scrolling container's row it's at the row's own origin, so go by its size there. Changing what you render by your width can change your width, so pick a layout where it doesn't.
 
 ## use_context and use_bus
 

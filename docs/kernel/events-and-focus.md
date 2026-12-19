@@ -112,11 +112,22 @@ In the chrome's [COMMAND mode](../customize/keys.md#command-mode) the chrome's k
 
 In a Form, `Enter` moves to the next field and submits on the last. So an Input's `on_submit` fires only when it's not in a Form. `Tab` and `Shift+Tab` move between fields, and the arrows belong to the field. `Esc` closes the innermost open thing.
 
-Mouse events go to the container under the pointer, then bubble the same way.
+Mouse events go to the container under the pointer, then bubble the same way. Each handler gets the event with `area` set to its own container's rect on screen, so `mouse.local()` says where the pointer is inside it, no matter how deep it is:
+
+```rust
+leaf(Bar { cells }).on_click(move |mouse| match mouse.local() {
+    Some((x, _)) => { seek.call(x); Handled::Yes }
+    None => Handled::No,
+})
+```
+
+`on_double_click(f)` runs on a second press on the same cell within half a second, after that press's `on_click`. A third press starts over. The time is the kernel's, as `Kernel::advance` sets it.
+
+`on_hover(f)` calls `f(true)` when the pointer comes onto the container or anything under it, and `f(false)` when it leaves. It goes by the mouse events the runner sends, so the terminal has to report moves. A shown modal covers what's behind it, so the pointer leaves that.
 
 ## Focus
 
-A container is focusable if it says so (`.focusable(true)`); buttons, inputs, lists and tables are focusable by default. Focusable containers form a Tab order in tree order.
+A container is focusable if it says so (`.focusable(true)`); buttons, inputs, lists and tables are focusable by default. Focusable containers form a Tab order in tree order. `.tab_order(n)` moves a container among its siblings, lowest first, and a layout can do the same for the children it draws out of order ([Tab order](layout-protocol.md#tab-order)).
 
 | key | does |
 |---|---|
@@ -133,6 +144,21 @@ Tab and Shift+Tab go by one list of stops, so Shift+Tab right after Tab goes bac
 A focused container that gets hidden, for example by `.hidden_below(Sm)`, passes focus to the visible focusable before it, else the one after it. When it shows again, it gets focus back, and scrolls that moved to show the sibling go back. If it was in view when it hid, it's scrolled into view. If you had scrolled it out of view, it stays where you left it.
 
 An open modal takes focus as it shows: its first focusable, else itself. When it closes, focus goes back to where it was before, through the same placement of a shared container, and is scrolled to only if it was in view then. A modal that hides while still open, at a width with no room for it say, gives focus back to where it was inside it once it shows again. A control in a modal that only shows outside the modal counts as hidden, so focus stays in the modal.
+
+## Overlays
+
+A layout cuts every child to its parent's rect, so a panel deep in the tree can't draw over the rest of the screen. `.overlay(layer)` lifts an element out: it's laid out over the whole view, drawn after everything else, and the pointer finds it first. It covers the whole view, but only takes a click where something in it is, so the page around a popover still gets its clicks.
+
+```rust
+Element::from(Stack::new().child(backdrop).child(panel))
+    .layout(Centred)
+    .modal(true)
+    .overlay(1)
+```
+
+It stays where it is in the tree, so it reads the context there and takes its place in Tab order there. A `.modal(true)` overlay traps focus, keys and clicks, and gives focus back when it closes, as any modal does. Higher layers draw over lower ones; within a layer, the later in the tree goes on top.
+
+An overlay measures as nothing, so its parent's layout makes no room for it. It shows while nothing above it is hidden, failed, or denied room by a layout that wanted to give it some, a background tab say. A parent with no room at all still shows it, so a modal works wherever you put it.
 
 ## Input first
 

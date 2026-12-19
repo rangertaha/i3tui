@@ -1,10 +1,5 @@
 # Breakpoints
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Breakpoints are terminal widths, in cells, where a layout can change. They play the part of Bootstrap's viewport widths.
 
 | breakpoint | name | from |
@@ -181,11 +176,23 @@ if bp >= Breakpoint::Md { /* wide */ }
 
 For a container's own width rather than the terminal's (a container query):
 
-```rust,compile_fail
-let bp = Breakpoint::of(cx.area().width, &cx.breakpoints());
+```rust
+# use i3tui::kernel::{Cx, Element, Text};
+# use i3tui::layout::{Breakpoint, use_breakpoints};
+# fn view(cx: &mut Cx, _: &()) -> Element {
+let bp = Breakpoint::of(cx.use_area().width, &use_breakpoints(cx));
+# Text::new(bp.name()).into()
+# }
 ```
 
+It renders again when its own width crosses a breakpoint, before the frame is drawn.
+
 ## Change the widths
+
+:::{admonition} Not built yet
+:class: planned
+Setting the widths in code or in the theme file isn't built yet. Provide your own `Breakpoints` with a `Provider` above what reads them for now.
+:::
 
 In code:
 

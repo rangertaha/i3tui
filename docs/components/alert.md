@@ -78,17 +78,16 @@ Plus the [common options](../kernel/composition.md#common-options).
 
 The action is an ordinary element, usually a button, so it calls back to the code that raised the alert. The source owns the alert: it decides when to show it and when it goes.
 
-:::{admonition} Not built yet
-:class: planned
-The example below waits on a connection with `use_task`, which isn't built yet.
-:::
-
-```rust,compile_fail
+```rust
+# use i3tui::components::{Alert, Button};
+# use i3tui::kernel::{Cx, Element, Task, Text};
+# use i3tui::theme::Variant;
+# async fn connect(_: &str) -> Result<(), String> { Ok(()) }
 fn db_status(cx: &mut Cx, _: &()) -> Element {
     let attempt = cx.use_state(|| 0u32);
     let status = cx.use_task(attempt.get(), |_| async { connect("db.local:5432").await });
     let retry = cx.use_callback(move |()| attempt.update(|n| *n += 1));
-    match status.get() {
+    match status {
         Task::Done(Err(e)) => Alert::new(e.to_string())
             .variant(Variant::Danger)
             .action(Button::new("Retry").on_press(move || retry.call(())))

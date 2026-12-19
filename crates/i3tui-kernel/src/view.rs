@@ -42,6 +42,8 @@ pub(crate) struct View {
     pub(crate) mode: String,
     /// The focus path a restore gave it, applied after the first render.
     pub(crate) restore_focus: Option<String>,
+    /// What the pointer was last over, deepest first, for hover.
+    pub(crate) hovered: Vec<NodeId>,
 }
 
 impl View {
@@ -53,6 +55,7 @@ impl View {
             focus: ViewFocus::default(),
             mode: "normal".to_owned(),
             restore_focus: None,
+            hovered: Vec::new(),
         }
     }
 }

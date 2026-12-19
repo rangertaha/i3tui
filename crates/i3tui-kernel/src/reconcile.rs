@@ -31,7 +31,14 @@ impl Tree {
         }
         let mut flat = Vec::with_capacity(elements.len());
         flatten(elements, &mut flat);
-        let segments = segments(&flat);
+        let mut segments = segments(&flat);
+        // A wrapper's one child takes the segment the wrapper was named by.
+        // A holder has no parent, its segment starts its container's path.
+        let node = self.node(parent);
+        if node.transparent && node.parent.is_some() && !node.segment.is_empty() && flat.len() == 1
+        {
+            segments[0] = node.segment.to_string();
+        }
         let old = std::mem::take(&mut self.node_mut(parent).children);
 
         // Built once per pass, so finding a child's match is a lookup.
@@ -466,7 +473,7 @@ impl Tree {
     /// count of the modals.
     fn set_input(&mut self, id: NodeId, attrs: &mut Attrs) {
         let node = self.node_mut(id);
-        let was = node.modal;
+        let (was, was_overlay) = (node.modal, node.overlay.is_some());
         // Most nodes have no `.on` before or after, and count nothing.
         if node.on().is_empty() && attrs.on.is_empty() {
             node.set_input(attrs);
@@ -482,9 +489,15 @@ impl Tree {
             }
         }
         let node = self.node_mut(id);
+        let overlay = node.overlay.is_some();
         match (was, node.modal) {
             (false, true) => self.modal_nodes.push(id),
             (true, false) => self.modal_nodes.retain(|modal| *modal != id),
+            _ => {}
+        }
+        match (was_overlay, overlay) {
+            (false, true) => self.overlay_nodes.push(id),
+            (true, false) => self.overlay_nodes.retain(|o| *o != id),
             _ => {}
         }
     }
@@ -557,7 +570,8 @@ fn same_hints(a: &[Rc<dyn AnyProps>], b: &[Rc<dyn AnyProps>]) -> bool {
 /// place among the unkeyed siblings of that name. A key repeated among
 /// siblings gives `Name#key[1]`, `Name#key[2]` after the first, skipping
 /// any a sibling keyed `key[1]` already has, so every path names one
-/// container. A transparent element has no segment.
+/// container. A transparent element has no segment, unless it wraps
+/// another and takes that one's name.
 pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
     // Name to (unkeyed siblings of that name, how many of them came so far).
     let mut unkeyed: HashMap<&str, (usize, usize)> = HashMap::new();
@@ -566,21 +580,17 @@ pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
     // Every keyed segment given out or held by a sibling. Only made once a
     // key repeats, which is rare.
     let mut taken: Option<HashSet<String>> = None;
-    let named = |element: &&Element| !element.attrs.transparent;
-    for element in elements
-        .iter()
-        .filter(named)
-        .filter(|element| element.key.is_none())
-    {
-        unkeyed.entry(name(element)).or_default().0 += 1;
+    for element in elements.iter().filter(|element| element.key.is_none()) {
+        if let Some(name) = named(element) {
+            unkeyed.entry(name).or_default().0 += 1;
+        }
     }
     elements
         .iter()
         .map(|element| {
-            if element.attrs.transparent {
+            let Some(name) = named(element) else {
                 return String::new();
-            }
-            let name = name(element);
+            };
             if let Some(key) = &element.key {
                 let segment = format!("{name}#{key}");
                 let next = keyed.entry(segment.clone()).or_default();
@@ -608,13 +618,22 @@ pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
         .collect()
 }
 
-/// The `Name#key` segment of each keyed sibling that isn't transparent.
+/// The `Name#key` segment of each keyed sibling that's named.
 fn keyed_segments(elements: &[Element]) -> HashSet<String> {
     elements
         .iter()
-        .filter(|element| !element.attrs.transparent)
-        .filter_map(|element| Some(format!("{}#{}", name(element), element.key.as_ref()?)))
+        .filter_map(|element| Some(format!("{}#{}", named(element)?, element.key.as_ref()?)))
         .collect()
+}
+
+/// The name an element is named by among its siblings. A transparent one
+/// has none, unless it wraps another, see [`Element::wrapping`].
+fn named(element: &Element) -> Option<&str> {
+    if element.attrs.transparent {
+        element.attrs.wraps.as_deref()
+    } else {
+        Some(name(element))
+    }
 }
 
 pub(crate) fn name(element: &Element) -> &str {

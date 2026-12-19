@@ -1,13 +1,10 @@
 //! What floats over the page: modals, offcanvas panels, popovers and
 //! tooltips.
 //!
-//! A layout cuts every child's rect to its parent's, so something deep
-//! in the tree can't draw over the rest of the screen from where it is.
-//! [`Layers`] sits at the root instead. A component that floats hands
-//! its panel to the nearest `Layers` as it renders, and `Layers` draws
-//! the panels over the page, the newest on top. With no `Layers` above
-//! it, a Modal or an Offcanvas floats over the rect it's given, so it
-//! still works in a `Stack` over what it covers.
+//! Each is a kernel overlay where its owner renders it, so it draws over
+//! the whole screen from wherever it is in the tree and reads the context
+//! there. [`Layers`] at the root tells tooltips and popovers where the
+//! pointer moves.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -52,8 +49,9 @@ pub enum Placement {
     Right,
 }
 
-/// Draws what floats over `child`. Put it around your app's root, or add
-/// the [`Overlays`] module, which does that for every view.
+/// Tells what floats over `child` where the pointer moves, so tooltips
+/// show on hover. Put it around your app's root, or add the [`Overlays`]
+/// module, which does that for every view.
 pub struct Layers {
     child: Element,
 }
@@ -70,7 +68,9 @@ impl Layers {
 
 impl From<Layers> for Element {
     fn from(layers: Layers) -> Self {
-        element(LayersHost, Slot::new(vec![layers.child]))
+        // Transparent, so the page keeps its path.
+        let child = layers.child;
+        element(LayersHost, Slot::new(vec![child.clone()])).wrapping(&child)
     }
 }
 
@@ -448,38 +448,23 @@ impl Floating {
         }
     }
 
-    /// The element `Layers` mounts: the panel alone, or over a backdrop.
-    fn element(self) -> (Element, bool) {
-        let has_backdrop = self.backdrop;
+    /// The panel placed by its `Place`, over a backdrop when it has one.
+    fn element(self) -> Element {
+        let place = self.place;
         let mut el = if self.backdrop {
-            {
-                let mut dim = i3tui_kernel::leaf(Dim(self.dim)).hint(Part::Backdrop);
-                if let Some(on_click) = self.on_backdrop {
-                    dim = crate::base::clicked(dim, move || on_click.call(()));
-                }
-                Element::from(Stack::new().child(dim).child(self.panel.hint(Part::Panel)))
-                    .layout(Float(self.place))
+            let mut dim = i3tui_kernel::leaf(Dim(self.dim)).hint(Part::Backdrop);
+            if let Some(on_click) = self.on_backdrop {
+                dim = crate::base::clicked(dim, move || on_click.call(()));
             }
+            Element::from(Stack::new().child(dim).child(self.panel.hint(Part::Panel)))
         } else {
-            self.panel
+            Element::from(Stack::new().child(self.panel.hint(Part::Panel)))
         };
-        el = el.modal(self.modal);
+        el = el.layout(Float(place)).modal(self.modal);
         if let Some(f) = self.on_key {
             el = el.on_key(move |key| f(key));
         }
-        (el, has_backdrop)
-    }
-
-    /// The element when there's no `Layers`: it floats over the rect its
-    /// owner is given.
-    fn inline(self) -> Element {
-        let place = self.place;
-        let (el, has_backdrop) = self.element();
-        if has_backdrop {
-            el
-        } else {
-            Element::from(Stack::new().child(el.hint(Part::Panel))).layout(Float(place))
-        }
+        el
     }
 }
 
@@ -491,61 +476,25 @@ pub(crate) enum Z {
     Tooltip,
 }
 
-/// One floating thing in a [`Layers`].
-struct Layer {
-    id: u64,
-    z: Z,
-    el: Element,
-    place: Place,
-    full: bool,
+impl Z {
+    /// Its overlay layer in the kernel.
+    fn layer(self) -> u8 {
+        match self {
+            Self::Panel => 1,
+            Self::Tooltip => 2,
+        }
+    }
 }
 
-/// What `Layers` gives the tree: where floating things go, and who
-/// hears the mouse moving.
+/// What `Layers` gives the tree: who hears the mouse moving.
 #[derive(Clone)]
 pub(crate) struct Host {
-    layers: Rc<RefCell<Vec<Layer>>>,
     watchers: Watchers,
-    bump: Callback<()>,
 }
 
 impl PartialEq for Host {
     fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.layers, &other.layers)
-    }
-}
-
-impl Host {
-    fn put(&self, id: u64, z: Z, floating: Floating) {
-        let place = floating.place;
-        let (el, full) = floating.element();
-        let layer = Layer {
-            id,
-            z,
-            el,
-            place,
-            full,
-        };
-        {
-            let mut layers = self.layers.borrow_mut();
-            match layers.iter_mut().find(|l| l.id == id) {
-                Some(old) => *old = layer,
-                None => layers.push(layer),
-            }
-        }
-        self.bump.call(());
-    }
-
-    fn remove(&self, id: u64) {
-        let gone = {
-            let mut layers = self.layers.borrow_mut();
-            let before = layers.len();
-            layers.retain(|l| l.id != id);
-            layers.len() != before
-        };
-        if gone {
-            self.bump.call(());
-        }
+        Rc::ptr_eq(&self.watchers, &other.watchers)
     }
 }
 
@@ -555,36 +504,29 @@ fn next_id() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// A component's place in the nearest [`Layers`], from [`use_layer`].
+/// A component's way to float things, from [`use_layer`].
 pub(crate) struct LayerSlot {
     host: Option<Host>,
     id: u64,
 }
 
 impl LayerSlot {
-    /// Whether there's a `Layers` above, so it can float over the screen.
+    /// Whether it can float over the screen. A kernel overlay always can.
+    #[expect(clippy::unused_self, reason = "callers ask before they float")]
     pub(crate) fn hosted(&self) -> bool {
-        self.host.is_some()
+        true
     }
 
-    /// Shows `floating` and gives what the owner renders in its own
-    /// place: nothing when it floats in a `Layers`, else the floating
-    /// thing itself, over the owner's rect.
+    /// The element that shows `floating` over the screen, for the owner
+    /// to render in its own place.
+    #[expect(clippy::unused_self, reason = "the pair of `hide`")]
     pub(crate) fn show(&self, z: Z, floating: Floating) -> Element {
-        match &self.host {
-            Some(host) => {
-                host.put(self.id, z, floating);
-                nothing()
-            }
-            None => floating.inline(),
-        }
+        floating.element().overlay(z.layer())
     }
 
-    /// Takes it away again, and gives nothing to render.
+    /// Nothing floats, and nothing is rendered.
+    #[expect(clippy::unused_self, reason = "the pair of `show`")]
     pub(crate) fn hide(&self) -> Element {
-        if let Some(host) = &self.host {
-            host.remove(self.id);
-        }
         nothing()
     }
 
@@ -605,8 +547,9 @@ pub(crate) fn nothing() -> Element {
     Element::from(Stack::new()).hidden(true)
 }
 
-/// This component's place in the nearest [`Layers`]. What it shows goes
-/// when it unmounts. It calls hooks, so call it at the top of a render.
+/// This component's way to float things, and to hear the pointer from
+/// the nearest [`Layers`]. Its watch goes when it unmounts. It calls
+/// hooks, so call it at the top of a render.
 pub(crate) fn use_layer(cx: &mut Cx) -> LayerSlot {
     let host = cx.use_context::<Host>();
     let id = *cx.use_ref(next_id).borrow();
@@ -614,43 +557,11 @@ pub(crate) fn use_layer(cx: &mut Cx) -> LayerSlot {
     cx.use_effect((), move |()| {
         move || {
             if let Some(host) = gone {
-                host.remove(id);
                 host.watchers.borrow_mut().retain(|(w, _)| *w != id);
             }
         }
     });
     LayerSlot { host, id }
-}
-
-/// Places the page over the whole area, and each layer over the whole
-/// area when it has a backdrop, else where its panel goes, so the page
-/// around a panel still gets its clicks.
-struct HostLayout;
-
-/// A layer's place, as its hint.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Spread {
-    place: Place,
-    full: bool,
-}
-
-impl Layout for HostLayout {
-    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
-        children.measure(0, limits)
-    }
-
-    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
-        for i in 0..children.len() {
-            let rect = match children.hint::<Spread>(i) {
-                Some(spread) if !spread.full => {
-                    let place = spread.place;
-                    place.rect(area, |limits| children.measure(i, limits))
-                }
-                _ => area,
-            };
-            out.push(rect);
-        }
-    }
 }
 
 /// The component behind [`Layers`].
@@ -660,35 +571,15 @@ impl Component for LayersHost {
     type Props = Slot;
 
     fn render(&self, cx: &mut Cx, page: &Slot) -> Element {
-        let version = cx.use_state(|| 0u64);
-        let bump = cx.use_callback(move |()| version.update(|v| *v = v.wrapping_add(1)));
         let host = cx.use_memo((), || Host {
-            layers: Rc::default(),
             watchers: Rc::default(),
-            bump,
         });
-        let mut provider = Provider::new(host.clone());
-        for child in page.iter() {
-            provider = provider.child(child.key("page"));
-        }
-        let mut layers: Vec<(Z, u64)> = host.layers.borrow().iter().map(|l| (l.z, l.id)).collect();
-        // Stable, so among equals the one shown first stays under.
-        layers.sort_by_key(|(z, _)| *z);
-        for (_, id) in layers {
-            let found = host.layers.borrow().iter().find(|l| l.id == id).map(|l| {
-                let spread = Spread {
-                    place: l.place,
-                    full: l.full,
-                };
-                l.el.clone().key(id).hint(spread)
-            });
-            if let Some(el) = found {
-                provider = provider.child(el);
-            }
-        }
+        let provider = page
+            .iter()
+            .fold(Provider::new(host.clone()), Provider::child);
         let watchers = Rc::clone(&host.watchers);
         Element::from(provider)
-            .layout(HostLayout)
+            .transparent()
             .on_mouse(move |mouse: &MouseEvent| {
                 let all: Vec<Callback<MouseEvent>> =
                     watchers.borrow().iter().map(|(_, f)| f.clone()).collect();

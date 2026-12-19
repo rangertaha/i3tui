@@ -125,6 +125,8 @@ pub enum Why {
     /// A provider it read changed, or focus came or went for a container
     /// that watches focus.
     Context,
+    /// It reads its rect with `use_area`, and a layout gave it another.
+    Area,
 }
 
 /// A finished span.

@@ -10,7 +10,13 @@ Provider::new(Density::Compact).child(sidebar())
 let density = cx.use_context::<Density>().unwrap_or_default();
 ```
 
-A container that reads a context renders again when the value changes, and nothing else does.
+A container that reads a context renders again when the value changes, and nothing else does. A layout reads it too, with `children.context::<T>()`, and is laid out again when it changes ([The layout protocol](layout-protocol.md#reading-the-viewport-and-the-breakpoint)).
+
+A provider is a container, so it adds `Provider` to the paths below it. Make it transparent when it wraps what a component renders, and the paths stay as they were:
+
+```rust
+Element::from(Provider::new(Density::Compact).child(sidebar())).transparent()
+```
 
 ## Reading part of it
 

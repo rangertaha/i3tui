@@ -1,14 +1,14 @@
 //! The 12-column grid: rows of columns that wrap as the terminal narrows.
 //! See docs/layout/grid.md, columns.md and gutters.md.
 
-use i3tui_kernel::{Children, Component, Cx, Element, Layout, Limits, Size, Stack, element};
+use i3tui_kernel::{Children, Element, Layout, Limits, Size, Stack};
 use ratatui_core::layout::Rect;
 
 use crate::by_breakpoint::ByBreakpoint;
 use crate::column::Column;
 use crate::slot::Slot;
 use crate::visibility::Shown;
-use crate::{Breakpoint, use_breakpoint};
+use crate::{Breakpoint, breakpoint_in};
 
 /// How many columns a row is wide.
 pub const COLUMNS: u16 = 12;
@@ -339,48 +339,54 @@ impl Row {
 
 impl From<Row> for Element {
     fn from(row: Row) -> Self {
-        element(
-            imp::Row,
-            RowProps {
-                children: Slot::new(row.children),
-                gutters: row.gutters,
-                align: row.align,
-                justify: row.justify,
-                fill: row.fill,
-            },
-        )
+        Slot::new(row.children).stack().layout(RowLayout {
+            gutters: row.gutters,
+            align: row.align,
+            justify: row.justify,
+            fill: row.fill,
+        })
     }
 }
 
-#[derive(Clone, PartialEq)]
-struct RowProps {
-    children: Slot,
+/// Places a row's columns at the breakpoint it reads as it lays out.
+#[derive(Clone, Copy, PartialEq)]
+struct RowLayout {
     gutters: ByBreakpoint<(u16, u16)>,
     align: Align,
     justify: Justify,
     fill: bool,
 }
 
-mod imp {
-    use super::{Component, Cx, Element, RowLayout, RowProps, use_breakpoint};
-
-    /// Named for its path segment. The layout needs the breakpoint, and
-    /// only a render can read it.
-    pub(super) struct Row;
-
-    impl Component for Row {
-        type Props = RowProps;
-
-        fn render(&self, cx: &mut Cx, props: &RowProps) -> Element {
-            let bp = use_breakpoint(cx);
-            props.children.stack().layout(RowLayout {
-                bp,
-                gutter: props.gutters.at(bp),
-                align: props.align,
-                justify: props.justify,
-                fill: props.fill,
-            })
+impl RowLayout {
+    fn lines(&self, children: &Children<'_>) -> Lines {
+        let bp = breakpoint_in(children);
+        Lines {
+            bp,
+            gutter: self.gutters.at(bp),
+            align: self.align,
+            justify: self.justify,
+            fill: self.fill,
         }
+    }
+}
+
+impl Layout for RowLayout {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        self.lines(children).measure(limits, children)
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        self.lines(children).arrange(area, children, out);
+    }
+
+    fn responsive(&self) -> bool {
+        true
+    }
+
+    // Tab goes the way the columns are drawn.
+    fn tab_order(&self, i: usize, children: &mut Children<'_>) -> i32 {
+        let bp = breakpoint_in(children);
+        Item::of(children, i, bp).map_or(0, |item| i32::from(item.order))
     }
 }
 
@@ -435,8 +441,8 @@ impl Item {
 /// Where a child comes in its row: its order, then its place.
 type Place = (i16, usize);
 
-/// Places a row's columns. Made in each render, for the breakpoint then.
-struct RowLayout {
+/// Places a row's columns at one breakpoint.
+struct Lines {
     bp: Breakpoint,
     gutter: (u16, u16),
     align: Align,
@@ -475,7 +481,7 @@ fn share(whole: u16, parts: u16, j: u16) -> u16 {
     whole / parts + u16::from(j < whole % parts)
 }
 
-impl RowLayout {
+impl Lines {
     /// The shown child after `after` in draw order. It scans every child,
     /// so `arrange` needs no list of its own.
     fn next(&self, children: &Children<'_>, after: Option<Place>) -> Option<(Place, Item)> {
@@ -651,7 +657,7 @@ impl RowLayout {
     }
 }
 
-impl Layout for RowLayout {
+impl Lines {
     fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
         let area = Rect::new(0, 0, limits.max.width, limits.max.height);
         let height = if self.fill {
@@ -669,9 +675,5 @@ impl Layout for RowLayout {
         let base = out.len();
         out.resize(base + children.len(), Rect::ZERO);
         self.place(area, children, |i, rect| out[base + i] = rect);
-    }
-
-    fn responsive(&self) -> bool {
-        true
     }
 }

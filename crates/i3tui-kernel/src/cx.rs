@@ -6,6 +6,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ratatui_core::layout::Rect;
+
 use crate::bus::{Subscription, take_subscriptions};
 use crate::callback::{Callback, Stable};
 use crate::context::{self, Picked, Provided, Selected, Selector};
@@ -40,6 +42,10 @@ pub struct Cx {
     selects: Vec<Picked>,
     /// Called [`Cx::use_focus`], so moving focus renders it again.
     watches_focus: bool,
+    /// Where its last layout put it, what [`Cx::use_area`] gives.
+    area: Rect,
+    /// Called [`Cx::use_area`], so a new rect renders it again.
+    watches_area: bool,
     /// The root of its view, `None` in a shared container. Only set on a
     /// first render while restored values wait, it's what they're read by.
     pub(crate) place: Option<NodeId>,
@@ -58,11 +64,13 @@ enum Found {
 }
 
 impl Cx {
+    #[expect(clippy::too_many_arguments, reason = "each is the render's own")]
     pub(crate) fn new(
         path: Rc<str>,
         store: StoreId,
         node: NodeId,
         now: Duration,
+        area: Rect,
         provided: Vec<Provided>,
         instr: Rc<Instr>,
         level: Option<Level>,
@@ -77,6 +85,8 @@ impl Cx {
             reads: Vec::new(),
             selects: Vec::new(),
             watches_focus: false,
+            area,
+            watches_area: false,
             place: None,
             instr,
             level,
@@ -161,6 +171,24 @@ impl Cx {
     /// Whether this render called [`Cx::use_focus`].
     pub(crate) fn watches_focus(&self) -> bool {
         self.watches_focus
+    }
+
+    /// The rect this container was last laid out in, in screen cells.
+    /// Once called, a layout that moves or resizes it renders it again
+    /// before the frame is drawn, so a component can change what it
+    /// shows by its own width, a container query.
+    ///
+    /// It's [`Rect::ZERO`] on the first render and while it's hidden.
+    /// Inside a scrolling container's row it's at the row's own origin,
+    /// so go by its size there.
+    pub fn use_area(&mut self) -> Rect {
+        self.watches_area = true;
+        self.area
+    }
+
+    /// The rect [`Cx::use_area`] gave, if this render called it.
+    pub(crate) fn watched_area(&self) -> Option<Rect> {
+        self.watches_area.then_some(self.area)
     }
 
     /// The providers this render read, and the parts it picked.
@@ -311,10 +339,21 @@ impl Cx {
     /// Renders this container again every `every`, and gives the time
     /// since start. `every` is at least a millisecond.
     pub fn use_tick(&mut self, every: Duration) -> Duration {
+        self.use_tick_when(every, true)
+    }
+
+    /// [`Cx::use_tick`] that only ticks while `on`. Off, it asks for no
+    /// frame and the loop can sleep. On again, the first tick is `every`
+    /// from then.
+    pub fn use_tick_when(&mut self, every: Duration, on: bool) -> Duration {
         let every = every.max(Duration::from_millis(1));
         let index = self.slot(HookKind::Tick, || ());
         let (node, now) = (self.node, self.now);
         with_store(self.store, |store| {
+            if !on {
+                store.ticks.remove(&(node, index));
+                return;
+            }
             let tick = store.ticks.entry((node, index)).or_insert(Tick {
                 every,
                 due: now + every,
