@@ -406,3 +406,34 @@ fn the_inspector_shows_no_minus_zero() {
     let t = app(Inspector::new(value).open_depth(2), 40, 6);
     assert!(!t.screen().contains("-0"), "{}", t.screen());
 }
+
+/// A chart's legend never cuts its value into another number.
+#[test]
+fn a_chart_legend_never_cuts_a_number() {
+    use i3tui_components::{Chart, Series};
+    let points = [
+        (noon(), 1.0),
+        (noon() + chrono::TimeDelta::minutes(1), -0.329),
+    ];
+    for w in 1..20 {
+        let t = app(Chart::new().series(Series::new("a", points)), w, 6);
+        let bars = app(
+            Chart::new()
+                .series(Series::new("a", points))
+                .kind(i3tui_components::ChartKind::Bars),
+            w,
+            6,
+        );
+        assert!(!bars.screen().contains("-0 "), "{}", bars.screen());
+        for mut drawn in [t, bars] {
+            let checked = i3tui_kernel::testing::compose::check(&mut drawn);
+            assert!(checked.is_ok(), "{w}: {checked:?}");
+        }
+        let t = app(Chart::new().series(Series::new("a", points)), w, 6);
+        let screen = t.screen();
+        assert!(
+            !screen.contains("-0 ") && !screen.contains("-0│"),
+            "{w}:\n{screen}"
+        );
+    }
+}

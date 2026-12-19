@@ -332,7 +332,10 @@ mod imp {
                             // One value a column: the last point in it.
                             let mut each: Vec<Option<f64>> = vec![None; cols];
                             for (t, v) in pts.iter().filter(|(_, v)| v.is_finite()) {
-                                each[column(*t)] = Some(*v);
+                                // No column at all when the plot has no width.
+                                if let Some(slot) = each.get_mut(column(*t)) {
+                                    *slot = Some(*v);
+                                }
                             }
                             let mut was: Option<usize> = None;
                             let started = pts.first().map_or(cols, |(t, _)| column(*t));
@@ -375,7 +378,10 @@ mod imp {
                             let bars = cols.div_ceil(3);
                             let mut each: Vec<Option<f64>> = vec![None; bars];
                             for (t, v) in pts.iter().filter(|(_, v)| v.is_finite()) {
-                                each[(column(*t) / 3).min(bars.saturating_sub(1))] = Some(*v);
+                                let at = (column(*t) / 3).min(bars.saturating_sub(1));
+                                if let Some(slot) = each.get_mut(at) {
+                                    *slot = Some(*v);
+                                }
                             }
                             for (n, value) in each.iter().enumerate() {
                                 let Some(v) = value else { continue };
@@ -416,13 +422,14 @@ mod imp {
                                 .find(|v| v.is_finite()),
                         };
                         let marker = MARKERS[at % MARKERS.len()];
-                        let text = format!(
-                            " {} {}",
-                            series.name,
-                            value.map_or_else(|| num::GAP.to_owned(), |v| num::number(v, 1)),
-                        );
+                        let name = format!(" {} ", series.name);
+                        // The value on its own, so a cut never makes it
+                        // another number.
+                        let value =
+                            value.map_or_else(|| num::GAP.to_owned(), |v| num::number(v, 1));
                         x += put(buf, inner, x, y, marker, 1, colour(&skin, series, at));
-                        x += put(buf, inner, x, y, &text, width(&text), skin.text()) + 3;
+                        x += put(buf, inner, x, y, &name, width(&name), skin.text());
+                        x += put(buf, inner, x, y, &value, width(&value), skin.text()) + 3;
                     }
                     y += 1;
                 }
