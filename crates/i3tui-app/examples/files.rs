@@ -1,12 +1,12 @@
-//! A file browser and a task panel: the files here in Miller columns
+//! A file browser and a task board: the files here in Miller columns
 //! (the folder above, this one, a preview: text highlighted, JSON laid
 //! out, zip and tar members, images drawn), and tasks running in the
 //! background, one of them failing.
 //!
 //! The browser: `j` / `k`, `l` into a folder (or opens a file), `h` up,
-//! `gg` / `G`, `r`. The tasks: `j` / `k`, `x` cancels, `c` clears the
-//! finished; the bar counts those running. `$mod+h j k l` between panes;
-//! `:q` quits.
+//! `v` its views, `/` finds. The tasks: `h j k l` card to card, `x`
+//! cancels, `Shift+x` takes the finished off. `$mod+arrows` between
+//! panes; `$mod+o s q` quits.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -17,13 +17,9 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use i3tui_tiles::Theme;
-use i3tui_tiles::widget::WidgetPane;
-use i3tui_widgets::image::Pictures;
-use i3tui_widgets::miller::MillerWidget;
-use i3tui_widgets::preview::{FilePreviewer, Files};
-use i3tui_widgets::tasks::{Tasks, TasksWidget};
-use support::{Demo, Registry};
+use i3tui_components::kanban::Tasks;
+use i3tui_components::{Border, FileBrowser, Kanban};
+use support::{Demo, Registry, pane};
 
 /// Three jobs at their own pace; the third fails half way, unless
 /// cancelled first.
@@ -59,22 +55,16 @@ fn main() {
     let panel = tasks.clone();
     let registry = Registry::new(vec![("files", "Files", |_| {
         let root = std::env::current_dir().unwrap_or_default();
-        let previews = FilePreviewer::new(root.clone()).with_pictures(Pictures::from_env());
-        Box::new(WidgetPane::new(
-            "files",
-            MillerWidget::new(Files::new(root), previews, Theme::default()),
-        ))
+        Box::new(pane("files", FileBrowser::new(root).border(Border::None)))
     })])
     .with("tasks", "Tasks", move |_| {
-        Box::new(WidgetPane::new(
-            "tasks",
-            TasksWidget::new(panel.clone(), Theme::default()),
-        ))
+        let board = Kanban::tasks(panel.clone()).border(Border::None);
+        Box::new(pane("tasks", board))
     });
     let mut demo = Demo::new(
         registry,
         "",
-        "files: hjkl · gg G · r · tasks: x cancels · c clears · Alt+h j k l panes · :q",
+        "files: hjkl · v views · tasks: x cancels · X clears · Alt+arrows panes · Alt+o s q quits",
     );
     demo.command("open files");
     demo.command("split v");
