@@ -12,7 +12,7 @@
 //! [`App::builder`] runs a kernel root the same way, through the same
 //! loop: the terminal's keys, mouse and pastes handed to the kernel as
 //! its events, under a theme, the breakpoints and the modules you give
-//! it.
+//! it. [`Builder::config`] adds the app's config file.
 //!
 //! [`testing`] is the headless harness for an application's tests: keys
 //! handed over, the screen as text at a size, waits on what it shows.

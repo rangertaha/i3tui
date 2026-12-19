@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use i3tui_config::{Config, ConfigProvider, Lookup};
 use i3tui_kernel::{Element, Kernel, Level, Module, ModuleError, Provider, Providers, Viewport};
 use i3tui_layout::Breakpoints;
 use i3tui_theme::{Theme, ThemeError, ThemeProvider};
@@ -47,6 +48,7 @@ pub struct Builder {
     modules: Vec<AddModule>,
     instrument: Option<Level>,
     provides: Providers,
+    config: Option<Lookup>,
 }
 
 impl fmt::Debug for Builder {
@@ -58,6 +60,7 @@ impl fmt::Debug for Builder {
             .field("modules", &self.modules.len())
             .field("instrument", &self.instrument)
             .field("provides", &self.provides)
+            .field("config", &self.config)
             .finish()
     }
 }
@@ -103,6 +106,20 @@ impl Builder {
         self
     }
 
+    /// Reads the app's config file and puts it in a `ConfigProvider` at
+    /// the root, so components read their section with `cx.use_config`.
+    /// `--config path` on the command line wins, then
+    /// `~/.config/i3tui/<app>.toml`, then `<app>.toml` beside the program
+    /// (or in the folders an `i3tui_config::Lookup` gives). Its
+    /// `theme = "…"` is the theme unless you pick one with
+    /// [`Builder::theme`]. What doesn't read is in `cx.use_config_issues`,
+    /// and the app starts anyway.
+    #[must_use]
+    pub fn config(mut self, lookup: impl Into<Lookup>) -> Self {
+        self.config = Some(lookup.into());
+        self
+    }
+
     /// Adds a module. Modules load in the order you add them, before the
     /// root mounts.
     #[must_use]
@@ -130,8 +147,15 @@ impl Builder {
     /// standard input or output isn't a terminal, or the terminal fails.
     pub fn run(self) -> Result<(), Error> {
         let root = self.root.ok_or(Error::NoRoot)?;
-        let theme = match self.theme {
-            None => Theme::default(),
+        let config = self
+            .config
+            .map(|lookup| Config::load(lookup.args(std::env::args_os().skip(1))));
+        let theme = match self.theme.clone() {
+            None => config
+                .as_ref()
+                .and_then(Config::theme)
+                .cloned()
+                .unwrap_or_default(),
             Some(Pick::Named(name)) => Theme::named(&name).ok_or(Error::NoTheme(name))?,
             Some(Pick::File(path)) => Theme::from_file(path)?,
         };
@@ -151,19 +175,45 @@ impl Builder {
         // Last, so every other module's keymap gets a key first.
         let quit = Rc::new(Cell::new(false));
         kernel.module(Quit(Rc::clone(&quit)))?;
-        let root = self.provides.child(root);
-        let root = match self.breakpoints {
-            Some(breakpoints) => Provider::new(breakpoints).child(root).into(),
-            None => root,
-        };
-        let root = ThemeProvider::new(theme).child(root);
+        let code_theme = self.theme.is_some();
+        let root = compose(
+            root,
+            self.provides,
+            config,
+            code_theme,
+            self.breakpoints,
+            theme,
+        );
         let (width, height) = ratatui::crossterm::terminal::size().unwrap_or((80, 24));
         let viewport = Viewport::new(width, height);
-        let view = kernel.add_view(root.into(), viewport);
+        let view = kernel.add_view(root, viewport);
         let mut hosted = Hosted::new(kernel, view, viewport, quit);
         crate::run::run_turned(&mut hosted)?;
         Ok(())
     }
+}
+
+/// `root` under what the app gives it, the theme outermost.
+fn compose(
+    root: Element,
+    provides: Providers,
+    config: Option<Config>,
+    code_theme: bool,
+    breakpoints: Option<Breakpoints>,
+    theme: Theme,
+) -> Element {
+    let root = provides.child(root);
+    let root = match config {
+        // A theme picked in code wins over the file's.
+        Some(config) if code_theme => ConfigProvider::new(config).keep_theme().child(root).into(),
+        Some(config) => ConfigProvider::new(config).child(root).into(),
+        None => root,
+    };
+    let root = match breakpoints {
+        Some(breakpoints) => Provider::new(breakpoints).child(root).into(),
+        None => root,
+    };
+    ThemeProvider::new(theme).child(root).into()
 }
 
 /// Why an [`App`] didn't run, or stopped.
@@ -229,5 +279,55 @@ impl From<ThemeError> for Error {
 impl From<ModuleError> for Error {
     fn from(why: ModuleError) -> Self {
         Self::Module(why)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compose;
+    use i3tui_config::{Config, UseConfig};
+    use i3tui_kernel::testing::TestApp;
+    use i3tui_kernel::{Cx, Element, Providers, Text, component};
+    use i3tui_theme::{Theme, use_theme};
+
+    #[derive(Clone, Default, PartialEq, serde::Deserialize)]
+    #[serde(default)]
+    struct Pane {
+        width: u32,
+    }
+
+    // A component gets its props by reference whatever their size.
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn pane(cx: &mut Cx, _: &()) -> Element {
+        let pane: Pane = cx.use_config("pane");
+        Text::new(format!("{} {}", use_theme(cx).name(), pane.width)).into()
+    }
+
+    #[test]
+    fn the_config_is_at_the_root_and_a_theme_in_code_wins() {
+        let config = || {
+            Some(Config::from_toml(
+                "theme = \"amber\"\n[components.pane]\nwidth = 3\n",
+            ))
+        };
+        let root = |config, code_theme| {
+            let theme = Theme::default();
+            compose(
+                component(pane, ()),
+                Providers::new(),
+                config,
+                code_theme,
+                None,
+                theme,
+            )
+        };
+        let mut t = TestApp::new(root(config(), false)).size(20, 1);
+        t.frame();
+        assert_eq!(t.screen(), "amber 3");
+        let mut t = TestApp::new(root(config(), true)).size(20, 1);
+        t.frame();
+        assert_eq!(t.screen(), format!("{} 3", Theme::default().name()));
+        let t = TestApp::new(root(None, false)).size(20, 1);
+        assert_eq!(t.screen(), format!("{} 0", Theme::default().name()));
     }
 }

@@ -32,6 +32,8 @@ open.workspace = true
 i3tui-kernel.workspace = true
 i3tui-theme.workspace = true
 i3tui-layout.workspace = true
+# `config("app")`: the app's TOML file, in a provider at the root.
+i3tui-config.workspace = true
 
 [dev-dependencies]
 # The checks every layer's tests share, run together by the stack's
@@ -39,6 +41,8 @@ i3tui-layout.workspace = true
 i3tui-tiles = { workspace = true, features = ["testing"] }
 # The examples' components save and read what they keep as JSON.
 serde_json.workspace = true
+# A config section in the builder's test.
+serde.workspace = true
 # The examples show i3tui-widgets' widgets as panes, highlighted text and
 # images among them.
 i3tui-widgets = { workspace = true, features = ["highlight", "images", "passphrase"] }
