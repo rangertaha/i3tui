@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc ea5427b66c653ab111889c71c4fbf9d09e606d1fe0baf1df9148eb5382329427 # shrinks to old = ["f\u{1b}n a(", " "], new = [" ", "a"], context = 0
 cc 22c609edbebbddb2fe5eb2f20e252d8a4bd34a7cb1a755aa7eba66d2800db1c8 # shrinks to text = "@@ é"
+cc 0efeb8d678b67bbc11002e36751aff4030505d3d6fccef170ea6168ed34272c4 # shrinks to a = [0, 1, 0, 0, 0, 1, 0, 1], b = [1, 1, 1, 1, 0, 1, 0, 1, 0, 2, 2, 2, 1, 1, 0, 0, 2, 0, 2, 2, 0, 0]

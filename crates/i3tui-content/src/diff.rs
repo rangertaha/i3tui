@@ -231,12 +231,27 @@ fn key_of(line: &str, ignore_space: bool) -> String {
 }
 
 /// The edits that make `a` into `b`, each an op: `Same` takes one of
-/// each, `Del` one of `a`, `Add` one of `b`.
+/// each, `Del` one of `a`, `Add` one of `b`. In a run of changes the
+/// removed lines come before the added ones, as diff writes them.
 fn edits<T: PartialEq>(a: &[T], b: &[T]) -> Vec<Op> {
     let mut ops = Vec::with_capacity(a.len() + b.len());
     let (mut fwd, mut bwd) = (Vec::new(), Vec::new());
     split(a, b, &mut ops, &mut fwd, &mut bwd, true);
+    removed_first(&mut ops);
     ops
+}
+
+/// Puts each run of changes in diff's order, the removed then the added.
+/// Splitting at a crossing can leave an add before a remove, and a
+/// replaced line is only paired with its new one when they come in this
+/// order. Within a run the order changes nothing that's made.
+fn removed_first(ops: &mut [Op]) {
+    for run in ops.split_mut(|op| *op == Op::Same) {
+        let removed = run.iter().filter(|op| **op == Op::Del).count();
+        let (dels, adds) = run.split_at_mut(removed);
+        dels.fill(Op::Del);
+        adds.fill(Op::Add);
+    }
 }
 
 /// The edits of `a` into `b` pushed on `ops`: the same start and end
@@ -773,6 +788,29 @@ mod tests {
         assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
     }
 
+    #[test]
+    fn a_replaced_line_is_removed_then_added_and_its_words_marked() {
+        // The search splits this one with the add before the remove.
+        assert_eq!(
+            edits(&[0, 0], &[1, 0, 1]),
+            [Op::Add, Op::Same, Op::Del, Op::Add]
+        );
+        let diff = Compared::strings(
+            "let a = 1;\nlet b = 2;\n",
+            "use x;\nlet a = 1;\nlet c = 2;\n",
+            3,
+            false,
+        );
+        let rows = &diff.files[0].hunks[0].rows;
+        let ops: Vec<Op> = rows.iter().map(|row| row.op).collect();
+        assert_eq!(ops, [Op::Add, Op::Same, Op::Del, Op::Add]);
+        // The replaced line's partner is the one after it, so its words are marked.
+        assert_eq!(
+            words(&rows[2].text, &rows[3].text, false),
+            (vec![(4, 5)], vec![(4, 5)])
+        );
+    }
+
     /// The fewest edits of `a` into `b`, from the whole table.
     fn fewest(a: &[u8], b: &[u8]) -> usize {
         let mut row = vec![0usize; b.len() + 1];
@@ -819,6 +857,8 @@ mod tests {
             proptest::prop_assert_eq!(&made, &b);
             let changed = ops.iter().filter(|op| **op != Op::Same).count();
             proptest::prop_assert_eq!(changed, fewest(&a, &b));
+            // No add comes straight before a remove.
+            proptest::prop_assert!(!ops.windows(2).any(|pair| pair == [Op::Add, Op::Del]), "{:?}", ops);
         }
         /// A diff's hunks printed as a patch read back as the same hunks.
         #[test]
