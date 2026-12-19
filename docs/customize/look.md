@@ -105,10 +105,7 @@ Every component shares one look, after the grid of *Tron*: dark grounds and thin
 - **Tiles have cut corners.** A folder tile in the file browser is the one place with a 45 degree corner, on both its layers.
 - **Fixed containers keep their lines.** A card, a pane or a table is drawn with thin lines blended into the ground, bright corners, and its name in its top line.
 
-:::{admonition} Not built yet
-:class: planned
-The [`i3tui-cb`](colors.md#colour-blindness) theme is designed to keep all of this and change only the colours that clash for colour-blind eyes. The code doesn't have it yet.
-:::
+The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes only the colours that clash for colour-blind eyes.
 
 ## Components in this look
 
@@ -130,7 +127,9 @@ The [`i3tui-cb`](colors.md#colour-blindness) theme is designed to keep all of th
 
 ctm's `amber`, `mono` and `light` keep the same lines and chips in their own colours. Every component looks right in all of them, and the [composition tests](../kernel/testing.md#checked-against-the-theme) check it.
 
+`bootstrap-dark` and `bootstrap-light` keep them in Bootstrap's own colours, from its dark and light modes. Where one of Bootstrap's colours reads under 4.5:1 as text on its ground, like its yellow on white, the theme takes Bootstrap's darker shade of it, and its one-cell lines are Bootstrap's grey rather than its faint border colour.
+
 :::{admonition} Not built yet
 :class: planned
-`bootstrap-dark` and `bootstrap-light`, with Bootstrap's own colours, are designed. The code doesn't have them yet.
+`i3tui-theme` has these themes, but the components here still draw with the tiling engine's own copy of the first four. Drawing every component in the new ones is designed.
 :::

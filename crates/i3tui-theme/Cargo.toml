@@ -14,6 +14,9 @@ categories = ["command-line-interface"]
 
 [dependencies]
 i3tui-kernel.workspace = true
+# The colour type the kernel and ratatui draw with.
+ratatui-core.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true

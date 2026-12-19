@@ -15,28 +15,38 @@ client.focused #ff9a1f
 |---|---|
 | `tron` | the default: imux's look, see [The look](look.md) |
 | `amber`, `mono`, `light` | ctm's other themes |
+| `i3tui` | `tron` under a new name |
+| `bootstrap-dark` | Bootstrap's colours on a dark ground |
+| `bootstrap-light` | the same on a light ground |
+| `i3tui-cb` | the Tron look in colours that stay apart for colour-blind eyes ([Colour blindness](colors.md#colour-blindness)) |
+
+`i3tui-theme` has all eight. `Theme::named` gives you one, and a `ThemeProvider` gives it to a subtree of containers, which read it with `use_theme`:
+
+```rust
+use i3tui::kernel::{Cx, Element, Text, component};
+use i3tui::theme::{Theme, ThemeProvider, use_theme};
+
+fn status(cx: &mut Cx, _: &()) -> Element {
+    let theme = use_theme(cx);
+    Text::new(theme.name().to_owned()).into()
+}
+
+let light = Theme::named("bootstrap-light").unwrap_or_default();
+let root: Element = ThemeProvider::new(light).child(component(status, ())).into();
+```
+
+With no provider above it, `use_theme` gives `i3tui`. A plain `Provider::new(theme)` works too, for a theme that never changes. A module gives one to every view with `reg.theme(theme)`, from the `RegistryTheme` trait.
 
 :::{admonition} Not built yet
 :class: planned
-Picking a theme from Rust, and these themes, are designed. The code doesn't have them yet.
+Picking a theme from the app builder, and the config's `theme` line taking the four new names, are designed. The tiling engine still has its own copy of `tron`, `amber`, `mono` and `light`.
 
 ```rust,compile_fail
 App::builder().theme("i3tui")
 ```
-
-| name | what it is |
-|---|---|
-| `i3tui` | the default, `tron` under a new name |
-| `bootstrap-dark` | Bootstrap's colours on a dark ground |
-| `bootstrap-light` | the same on a light ground |
-| `i3tui-cb` | the Tron look in colours that stay apart for colour-blind eyes ([Colour blindness](colors.md#colour-blindness)) |
 :::
 
 ## From a file
-
-:::{admonition} Not built yet
-:class: planned
-Themes from a file are designed. The code doesn't have them yet.
 
 ```toml
 # ~/.config/myapp/theme.toml
@@ -53,26 +63,43 @@ focused = "primary"
 selected = "#1c3a5e"
 ```
 
+```rust
+# use i3tui::theme::Theme;
+# fn load() -> Result<(), i3tui::theme::ThemeError> {
+let ocean = Theme::from_file("~/.config/myapp/theme.toml")?;
+# Ok(()) }
+```
+
+`base` fills in what the file leaves out, `i3tui` if it doesn't say. A role can name a palette colour, give its own, or say `transparent` for the terminal's own. A role that names a palette colour follows it, so changing `primary` changes `focused` too. The palette's colours are `primary`, `secondary`, `success`, `danger`, `warning`, `info`, `light`, `dark`, `body`, `body_bg`, `muted` and `border`, and the roles are the ones in [Colours and variants](colors.md#roles). A key that isn't one of them is an error, so a typo doesn't go unnoticed. Other tables, like `[breakpoints]`, are left to the crates that read them.
+
+`Theme::from_toml` reads one from a string, and `to_toml` writes a theme out whole, every colour and role, so it reads back the same.
+
+:::{admonition} Not built yet
+:class: planned
+Loading a theme file from the app builder is designed. The code doesn't have it yet.
+
 ```rust,compile_fail
 App::builder().theme_file("~/.config/myapp/theme.toml")
 ```
-
-`base` fills in what the file leaves out. A role can name a palette colour or give its own.
 :::
 
 ## Switch at run time
 
 `:set theme` switches it, and so does `t` in Settings › Colours. A host hands in a palette of its own with `Manager::set_theme`, see below.
 
-:::{admonition} Not built yet
-:class: planned
-Switching from a component is designed. The code doesn't have it yet.
+Inside a `ThemeProvider`, a component switches its subtree's theme with the `ThemeSwitch` the provider gives:
 
-```rust,compile_fail
+```rust
+# use i3tui::kernel::{Cx, Element, Text};
+# use i3tui::theme::ThemeSwitch;
+# fn settings(cx: &mut Cx, _: &()) -> Element {
 let theme = cx.use_context::<ThemeSwitch>().unwrap();
 theme.set("bootstrap-light");
+# Text::new("").into()
+# }
 ```
-:::
+
+A name that isn't a built-in theme changes nothing, and `set_theme` takes a `Theme` of your own. If the provider's parent hands it a different theme later, that one wins.
 
 ## What's drawn
 

@@ -2,17 +2,29 @@
 
 ## Variants
 
-:::{admonition} Not built yet
-:class: planned
-Variants are designed. The code doesn't have them yet.
-:::
-
 Most components take a variant, as in Bootstrap:
 
 ```rust,compile_fail
 Alert::new("Saved").variant(Variant::Success)
 Badge::new("3").variant(Variant::Danger)
 Button::new("Delete").variant(Variant::Danger).outline(true)
+```
+
+:::{admonition} Not built yet
+:class: planned
+These components are designed. The code doesn't have them yet. `Variant` itself is in `i3tui-theme`.
+:::
+
+A variant draws with a role, so a theme or a `client.<role>` line changes it too. The theme gives its colour, and the variant gives its word and letter:
+
+```rust
+use i3tui::theme::{Theme, Variant};
+
+let theme = Theme::default();
+let colour = theme.variant(Variant::Danger);
+assert_eq!(Variant::Danger.word(), Some("ERROR"));
+assert_eq!(Variant::Danger.letter(), Some('E'));
+# let _ = colour;
 ```
 
 | variant | `tron` theme | used for | without colour |
@@ -43,17 +55,13 @@ Components don't use palette colours directly. They use roles, which the theme m
 | `ok`, `danger`, `warning`, `info` | the variants | states |
 | `series.1` … `series.5` | primary, info, success, warning, danger | chart series |
 
-The config's `client.<role>` lines set any role's colour (`client.focused #ff9a1f`). A [theme file](theme.md#from-a-file) will too.
+The config's `client.<role>` lines set any role's colour (`client.focused #ff9a1f`), and so does a [theme file](theme.md#from-a-file). The roles not in this table, like `scope`, `heading` and `title`, are on [The look](look.md#colours). In Rust, `theme.colour(Role::Danger)` or `theme.role("danger")` gives one, and `theme.roles()` gives them all, each typed as text, a line or a ground so a ground can't be drawn as text by mistake.
 
 ## Colour blindness
 
 About one in twelve men and one in two hundred women see red and green as one colour, and a few people mix up blue and yellow. Two things look after them.
 
 First, nothing means something by colour alone, as above. Every page's pictures are drawn to that rule, so the docs check it.
-
-:::{admonition} Not built yet
-:class: planned
-The `i3tui-cb` theme is designed. The code doesn't have it yet.
 
 Second, the `i3tui-cb` theme keeps the Tron look and swaps the colours that clash for ones that stay apart for every common kind of colour blindness. It's built on the Okabe-Ito colours, the set made for this, lightened to read on the dark ground:
 
@@ -66,6 +74,15 @@ Second, the `i3tui-cb` theme keeps the Tron look and swaps the colours that clas
 | `info` | `#4d9dff` blue | `#2fc79b` bluish green | neutral news, your own orders |
 | `mode`, matches | `#ff9a1f` orange | `#e69f00` orange | the mode chip, matched letters |
 | `scope`, glow, the Tron cyan | `#7df9ff` | `#7df9ff` | unchanged, it stays apart from all of these |
+
+```rust
+# use i3tui::theme::Theme;
+let cb = Theme::named("i3tui-cb").unwrap_or_default();
+```
+
+:::{admonition} Not built yet
+:class: planned
+Picking it with the config's `theme` line, and from the app builder, is designed. The code doesn't have it yet.
 
 ```text
 theme i3tui-cb
