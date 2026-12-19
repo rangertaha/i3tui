@@ -5,11 +5,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use chrono::NaiveDateTime;
-use i3tui_kernel::{Callback, Element, element};
+use i3tui_kernel::{Callback, Cx, Element, component, element};
 use i3tui_theme::Variant;
 
 use crate::base::{Common, common_options};
 use crate::card::Border;
+use crate::rows::Feed;
+use crate::sourced::{Sourcing, number, time, use_fed_rows, with_badge};
 
 /// The markers that tell series apart without colour, in order.
 const MARKERS: [&str; 5] = ["●", "○", "◆", "◇", "▲"];
@@ -70,10 +72,39 @@ impl Series {
     }
 }
 
+/// The series read from a feed's rows, by field name, after the code's.
+fn fed_chart(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
+    let (feed, series) = use_fed_rows(cx, sourcing, |rows| {
+        let mut by_name: std::collections::BTreeMap<&str, Vec<(NaiveDateTime, f64)>> =
+            std::collections::BTreeMap::new();
+        for row in rows {
+            let Some(at) = time(row.cells.get("time")) else {
+                continue;
+            };
+            for (name, cell) in &row.cells {
+                if matches!(name.as_str(), "time" | "key" | "symbol") {
+                    continue;
+                }
+                if let Some(value) = number(Some(cell)) {
+                    by_name.entry(name).or_default().push((at, value));
+                }
+            }
+        }
+        by_name
+            .into_iter()
+            .map(|(name, points)| Series::new(name, points))
+            .collect::<Vec<_>>()
+    });
+    let mut props = props.clone();
+    props.series.extend(series);
+    with_badge(element(imp::Chart, props), &feed)
+}
+
 /// Series over time, as lines or bars, with a cursor.
 #[derive(Clone)]
 pub struct Chart {
     props: Props,
+    sourcing: Sourcing,
     common: Common,
 }
 
@@ -110,8 +141,35 @@ impl Chart {
                 border: Border::Auto,
                 on_cursor: None,
             },
+            sourcing: Sourcing::default(),
             common: Common::default(),
         }
+    }
+
+    /// Series from a feed, a row each in Table's change format: a `time`
+    /// (`2026-12-19T14:30:05`, or seconds since 1970) and a number for
+    /// each series, named by its field. They come after any series given
+    /// in code.
+    #[must_use]
+    pub fn feed(mut self, feed: Feed) -> Self {
+        self.sourcing.feed = Some(feed);
+        self
+    }
+
+    /// Series from the runtime's source `name`, rows as [`Chart::feed`]
+    /// takes them: `market`, or `market/volume` for its lines on one
+    /// topic. A badge in the corner says how it's doing.
+    #[must_use]
+    pub fn source(self, name: impl Into<String>) -> Self {
+        self.feed(Feed::source(name))
+    }
+
+    /// Its id: `[components.<id>]` in the app config is its section, and
+    /// `source = "…"` there feeds it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.sourcing.id = Some(id.into());
+        self
     }
 
     /// Adds a series.
@@ -177,7 +235,12 @@ impl Chart {
 
 impl From<Chart> for Element {
     fn from(chart: Chart) -> Self {
-        chart.common.apply(element(imp::Chart, chart.props))
+        let el = if chart.sourcing.on() {
+            component(fed_chart, (chart.props, chart.sourcing))
+        } else {
+            element(imp::Chart, chart.props)
+        };
+        chart.common.apply(el)
     }
 }
 

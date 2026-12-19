@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use i3tui_kernel::{Component, Cx, Draw, DrawCx, Element, Limits, Size, element, leaf};
+use i3tui_kernel::{Component, Cx, Draw, DrawCx, Element, Limits, Size, component, element, leaf};
 use i3tui_rows::{num, plot};
 use i3tui_theme::Variant;
 use ratatui_core::buffer::Buffer;
@@ -11,6 +11,8 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
 use crate::base::{Common, Skin, bold, common_options, put, width};
+use crate::rows::Feed;
+use crate::sourced::{Sourcing, number, use_fed_rows, with_badge};
 
 /// The most values kept, more than any terminal is wide.
 const MOST: usize = 1024;
@@ -22,6 +24,7 @@ const VALUE_ROOM: u16 = 8;
 #[derive(Clone)]
 pub struct Sparks {
     props: Props,
+    sourcing: Sourcing,
     common: Common,
 }
 
@@ -50,8 +53,35 @@ impl Sparks {
                 max: None,
                 variant: Variant::Primary,
             },
+            sourcing: Sourcing::default(),
             common: Common::default(),
         }
+    }
+
+    /// Values from a feed, a row each in Table's change format with a
+    /// `value`, in the order the rows came. Only the newest 1,024 show.
+    #[must_use]
+    pub fn feed(feed: Feed) -> Self {
+        let mut sparks = Self::new([]);
+        sparks.sourcing.feed = Some(feed);
+        sparks
+    }
+
+    /// Values from the runtime's source `name`, rows as [`Sparks::feed`]
+    /// takes them: `market`, or `market/load` for its lines on one topic.
+    /// A badge beside it says how it's doing.
+    #[must_use]
+    pub fn source(mut self, name: impl Into<String>) -> Self {
+        self.sourcing.feed = Some(Feed::source(name));
+        self
+    }
+
+    /// Its id: `[components.<id>]` in the app config is its section, and
+    /// `source = "…"` there feeds it when the code gives no values.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.sourcing.id = Some(id.into());
+        self
     }
 
     /// Before the bars.
@@ -94,8 +124,27 @@ impl Sparks {
 
 impl From<Sparks> for Element {
     fn from(sparks: Sparks) -> Self {
-        sparks.common.apply(element(imp::Sparks, sparks.props))
+        let el = if sparks.sourcing.on() {
+            component(fed_sparks, (sparks.props, sparks.sourcing))
+        } else {
+            element(imp::Sparks, sparks.props)
+        };
+        sparks.common.apply(el)
     }
+}
+
+/// The values read from a feed's rows, oldest first.
+fn fed_sparks(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
+    let (feed, values) = use_fed_rows(cx, sourcing, |rows| {
+        let values: Vec<f64> = rows
+            .iter()
+            .filter_map(|row| number(row.cells.get("value")))
+            .collect();
+        values
+    });
+    let mut props = props.clone();
+    props.values = values[values.len().saturating_sub(MOST)..].into();
+    with_badge(element(imp::Sparks, props), &feed)
 }
 
 /// The row as drawn.

@@ -342,6 +342,8 @@ struct Props {
     buffer: i3tui_kernel::Stream,
     taps: Taps,
     events_to: Option<Writer>,
+    /// Its id, for its config section.
+    id: Option<String>,
     on_event: Option<Callback<ListEvent>>,
     on_select: Option<Callback<String>>,
     on_pick: Option<Callback<String>>,
@@ -376,6 +378,7 @@ impl Table {
                 buffer: i3tui_kernel::Stream::default(),
                 taps: Taps::default(),
                 events_to: None,
+                id: None,
                 on_event: None,
                 on_select: None,
                 on_pick: None,
@@ -416,6 +419,23 @@ impl Table {
     #[must_use]
     pub fn stream(self, stream: impl Stream<Item = Value> + Send + 'static) -> Self {
         self.with_feed(Feed::stream(stream))
+    }
+
+    /// Rows from the runtime's source `name`, as `[sources]` in the app
+    /// config sets it up: `market`, or `market/quotes` for its lines on
+    /// one topic. Each event goes back down to it, and a badge in the
+    /// corner says how it's doing.
+    #[must_use]
+    pub fn source(self, name: impl Into<String>) -> Self {
+        self.with_feed(Feed::source(name))
+    }
+
+    /// Its id: `[components.<id>]` in the app config is its section, and
+    /// `source = "…"` there feeds it when the code gives no rows.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.props.id = Some(id.into());
+        self
     }
 
     /// The schema, in the change format, in place of the columns' own.
@@ -930,6 +950,7 @@ mod imp {
         Ctl, FLASH, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Widths, Wiring, facts,
         field_text, find, flash, settle, shown_order, sign_tone, trend_tone, use_rows,
     };
+    use crate::sourced::with_badge;
 
     /// How soon a second press on the same cell makes a double click.
     const DOUBLE_CLICK: Duration = Duration::from_millis(500);
@@ -1547,6 +1568,7 @@ mod imp {
             }
             let wiring = Wiring {
                 feed: &p.feed,
+                id: p.id.as_deref(),
                 schema: p.schema.as_ref(),
                 buffer: p.buffer,
                 taps: &p.taps,
@@ -1555,6 +1577,7 @@ mod imp {
                 on_pick: p.on_pick.as_ref(),
             };
             let frame = use_rows(cx, &wiring, p.sort.as_ref(), Own::default);
+            let fed_by = frame.feed.clone();
             let (area, focused, now) = (frame.area, frame.focus.has(), frame.now);
 
             let mut guard = frame.fed.borrow_mut();
@@ -1881,7 +1904,7 @@ mod imp {
             // The bar: the title, the status, where the cursor is, the
             // sort, what's held, the alerts and the keys.
             let total = model.len();
-            let live = !matches!(p.feed, crate::rows::Feed::Rows(_));
+            let live = !matches!(frame.feed, crate::rows::Feed::Rows(_));
             let drifted = model.drifted();
             let held = drifted && sorted.is_some() && p.resort != Resort::Live;
             let bar = bar_on.then(|| {
@@ -1991,7 +2014,7 @@ mod imp {
             let menu = st
                 .menu
                 .as_ref()
-                .map(|menu| menu.shown(&facts(st, fed_now, &p.feed, false, Vec::new()), area));
+                .map(|menu| menu.shown(&facts(st, fed_now, &frame.feed, false, Vec::new()), area));
             let focusable = total > 0;
             drop(guard_kept);
             drop(guard);
@@ -2028,6 +2051,7 @@ mod imp {
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
                 .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));
             let stack = Element::from(Stack::new().child(rows).child(panel).child(menu));
+            let stack = with_badge(stack, &fed_by);
             if p.colours == Colours::BlueOrange {
                 // The panels draw with the same colours.
                 Provider::new(skin.theme().clone()).child(stack).into()

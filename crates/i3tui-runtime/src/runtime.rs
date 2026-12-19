@@ -1198,6 +1198,7 @@ impl UnitRef {
         // Events for it wait from the start, so one sent as it loads isn't
         // lost.
         let wire = self.runtime.wire(&self.name);
+        wire.fresh();
         let link = wire.connect();
         let loaded = catch_unwind(AssertUnwindSafe(|| plugin.load(&cx)))
             .unwrap_or_else(|_| Err("it panicked as it loaded".to_owned()));
@@ -1377,6 +1378,9 @@ fn run_service(runtime: &Runtime, name: &str, turn: u64, spec: &Spec) -> Option<
         (runtime.service_sink(name), Io::UNIT)
     };
     let program = &spec.program;
+    if source {
+        runtime.wire(name).fresh();
+    }
     match process::start(program, &sink, io) {
         Err(err) => {
             no_start(
@@ -1491,6 +1495,7 @@ fn run_socket(
     turn: u64,
     to: &Endpoint<'_>,
 ) -> Option<(Duration, bool)> {
+    runtime.wire(name).fresh();
     let (reader, writer, hangup) = match connect(to) {
         Ok(connection) => connection,
         Err(err) => {

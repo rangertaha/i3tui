@@ -1137,6 +1137,8 @@ pub(crate) fn settle<H: Host>(
 /// Where a List's or a Table's rows come from and where its events go.
 pub(crate) struct Wiring<'a> {
     pub(crate) feed: &'a Feed,
+    /// Its id, for `source = "…"` in its config section.
+    pub(crate) id: Option<&'a str>,
     pub(crate) schema: Option<&'a Value>,
     pub(crate) buffer: Stream,
     pub(crate) taps: &'a Taps,
@@ -1147,6 +1149,8 @@ pub(crate) struct Wiring<'a> {
 
 /// What every frame of a List or a Table starts from.
 pub(crate) struct Frame<H> {
+    /// The feed it reads: the code's, or the source its config names.
+    pub(crate) feed: Feed,
     pub(crate) fed: Rc<RefCell<Fed>>,
     pub(crate) kept: Rc<RefCell<Kept<H>>>,
     pub(crate) sinks: Rc<RefCell<Sinks>>,
@@ -1190,7 +1194,9 @@ pub(crate) fn use_rows<H: Host>(
     sort: Option<&(String, Dir)>,
     own: impl FnOnce() -> H,
 ) -> Frame<H> {
-    let fed = use_feed(cx, wiring.feed, wiring.schema, wiring.buffer, wiring.taps);
+    let resolved = crate::sourced::use_source(cx, wiring.feed, wiring.id);
+    let fed = use_feed(cx, &resolved, wiring.schema, wiring.buffer, wiring.taps);
+    let source = crate::sourced::events_to(cx, &resolved, None);
     let kept = cx
         .use_ref(|| Rc::new(RefCell::new(Kept::new(sort, own()))))
         .borrow()
@@ -1209,6 +1215,7 @@ pub(crate) fn use_rows<H: Host>(
         let mut sinks = sinks.borrow_mut();
         sinks.on_pick = wiring.on_pick.cloned();
         sinks.on_event = wiring.on_event.cloned();
+        sinks.source = source;
         let mut st = kept.borrow_mut();
         if st.writer.as_ref() != wiring.events_to {
             st.writer = wiring.events_to.cloned();
@@ -1223,6 +1230,7 @@ pub(crate) fn use_rows<H: Host>(
         }
     }
     Frame {
+        feed: resolved,
         fed,
         kept,
         sinks,

@@ -75,6 +75,8 @@ pub(crate) struct Sinks {
     pub(crate) on_event: Option<Callback<ListEvent>>,
     /// A pick, with the row's key.
     pub(crate) on_pick: Option<Callback<String>>,
+    /// The source it's fed by: each event goes back down to it too.
+    pub(crate) source: Option<i3tui_runtime::SourceRef>,
 }
 
 /// Sends `e` to each of `sinks`.
@@ -93,6 +95,12 @@ pub(crate) fn emit(sinks: &Sinks, e: ListEvent) {
         }
     }
     drop(events_to);
+    if let Some(source) = &sinks.source
+        && let Ok(line) = serde_json::to_value(&e)
+    {
+        // It never waits. What isn't sent is said in the unit's log.
+        let _ = source.send(&line);
+    }
     if let Some(on_event) = &sinks.on_event {
         on_event.call(e);
     }

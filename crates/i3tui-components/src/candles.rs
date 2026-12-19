@@ -4,10 +4,12 @@
 use std::rc::Rc;
 
 use chrono::NaiveDateTime;
-use i3tui_kernel::{Callback, Element, element};
+use i3tui_kernel::{Callback, Cx, Element, component, element};
 
 use crate::base::{Common, common_options};
 use crate::card::Border;
+use crate::rows::Feed;
+use crate::sourced::{Sourcing, number, time, use_fed_rows, with_badge};
 
 /// The most candles kept, the newest.
 const MOST: usize = 20_000;
@@ -61,7 +63,15 @@ impl Ohlc {
 #[derive(Clone)]
 pub struct Candles {
     props: Props,
+    fed: Fed,
     common: Common,
+}
+
+/// Where its candles come from when they aren't given in code.
+#[derive(Clone, Default, PartialEq)]
+struct Fed {
+    sourcing: Sourcing,
+    symbol: Option<String>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -86,8 +96,45 @@ impl Candles {
                 border: Border::Auto,
                 on_cursor: None,
             },
+            fed: Fed::default(),
             common: Common::default(),
         }
+    }
+
+    /// Candles from a feed, a row each in Table's change format: a
+    /// `time` (`2026-12-19T14:30:05`, or seconds since 1970), `open`,
+    /// `high`, `low` and `close`, a `volume` if you like, and a `symbol`
+    /// to keep it to one symbol's chart. Each row is keyed, so the newest
+    /// candle can tick in place.
+    #[must_use]
+    pub fn feed(feed: Feed) -> Self {
+        let mut candles = Self::new([]);
+        candles.fed.sourcing.feed = Some(feed);
+        candles
+    }
+
+    /// Candles from the runtime's source `name`, rows as
+    /// [`Candles::feed`] takes them: `market`, or `market/candles` for its
+    /// lines on one topic. A badge in the corner says how it's doing.
+    #[must_use]
+    pub fn source(mut self, name: impl Into<String>) -> Self {
+        self.fed.sourcing.feed = Some(Feed::source(name));
+        self
+    }
+
+    /// Only the fed rows whose `symbol` is this one, and those with none.
+    #[must_use]
+    pub fn symbol(mut self, symbol: impl Into<String>) -> Self {
+        self.fed.symbol = Some(symbol.into());
+        self
+    }
+
+    /// Its id: `[components.<id>]` in the app config is its section, and
+    /// `source = "…"` there feeds it when the code gives no candles.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.fed.sourcing.id = Some(id.into());
+        self
     }
 
     /// Volume in a strip under the candles. Off by default.
@@ -124,8 +171,43 @@ impl Candles {
 
 impl From<Candles> for Element {
     fn from(candles: Candles) -> Self {
-        candles.common.apply(element(imp::Candles, candles.props))
+        let el = if candles.fed.sourcing.on() {
+            component(fed_candles, (candles.props, candles.fed))
+        } else {
+            element(imp::Candles, candles.props)
+        };
+        candles.common.apply(el)
     }
+}
+
+/// Candles read from their feed's rows, oldest first.
+fn fed_candles(cx: &mut Cx, (props, from): &(Props, Fed)) -> Element {
+    let symbol = from.symbol.as_deref();
+    let (feed, bars) = use_fed_rows(cx, &from.sourcing, |rows| {
+        let mut bars: Vec<Ohlc> = rows
+            .iter()
+            .filter(|row| {
+                let theirs = row.cells.get("symbol").and_then(serde_json::Value::as_str);
+                theirs.is_none_or(|s| symbol.is_none_or(|mine| s.eq_ignore_ascii_case(mine)))
+            })
+            .filter_map(|row| {
+                let cell = |name: &str| number(row.cells.get(name));
+                let bar = Ohlc::new(
+                    time(row.cells.get("time"))?,
+                    cell("open")?,
+                    cell("high")?,
+                    cell("low")?,
+                    cell("close")?,
+                );
+                Some(bar.volume(cell("volume").unwrap_or(0.0)))
+            })
+            .collect();
+        bars.sort_by_key(|bar| bar.time);
+        bars
+    });
+    let mut props = props.clone();
+    props.bars = bars[bars.len().saturating_sub(MOST)..].into();
+    with_badge(element(imp::Candles, props), &feed)
 }
 
 /// How the person is looking at it: the cursor's candle by its time,

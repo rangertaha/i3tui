@@ -471,6 +471,7 @@ mod imp {
             let schema = schema();
             let wiring = Wiring {
                 feed: &p.feed,
+                id: None,
                 schema: Some(&schema),
                 buffer: Stream::default(),
                 taps: &Taps::default(),

@@ -166,6 +166,10 @@ struct Props {
     after: After,
     broadcast: Broadcast,
     border: Border,
+    /// Its id, for its config section.
+    id: Option<String>,
+    /// The source orders go down to, its own by default.
+    orders: Option<String>,
 }
 
 impl OrderTicket {
@@ -182,6 +186,8 @@ impl OrderTicket {
                 after: After::Keep,
                 broadcast: Broadcast::OnPick,
                 border: Border::Auto,
+                id: None,
+                orders: None,
             },
             channel: None,
             common: Common::default(),
@@ -193,6 +199,33 @@ impl OrderTicket {
     #[must_use]
     pub fn quote(mut self, feed: Feed) -> Self {
         self.props.quote = feed;
+        self
+    }
+
+    /// The quote from the runtime's source `name`, rows as
+    /// [`OrderTicket::quote`] takes them: `market`, or `market/quotes`
+    /// for its lines on one topic. Orders go back down to it, unless
+    /// [`OrderTicket::orders`] says where, and a badge in the corner says
+    /// how it's doing.
+    #[must_use]
+    pub fn source(self, name: impl Into<String>) -> Self {
+        self.quote(Feed::source(name))
+    }
+
+    /// Where submitted orders go: the source `name`, in place of the one
+    /// it's fed by. Each goes as a JSON line, `{"event": "order",
+    /// "order": …}` with the `fdc3.order` context.
+    #[must_use]
+    pub fn orders(mut self, name: impl Into<String>) -> Self {
+        self.props.orders = Some(name.into());
+        self
+    }
+
+    /// Its id: `[components.<id>]` in the app config is its section, and
+    /// `source = "…"` there feeds it when the code gives no quote.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.props.id = Some(id.into());
         self
     }
 
@@ -305,6 +338,7 @@ mod imp {
     use crate::field::press;
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
+    use crate::sourced::{events_to, use_source, with_badge};
 
     pub(super) struct OrderTicket;
 
@@ -467,9 +501,11 @@ mod imp {
         )]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
+            let fed_by = use_source(cx, &p.quote, p.id.as_deref());
+            let out = events_to(cx, &fed_by, p.orders.as_deref());
             let fed = use_feed(
                 cx,
-                &p.quote,
+                &fed_by,
                 Some(
                     &json!({"columns": [{"key": "bid", "type": "number"}, {"key": "ask", "type": "number"}, {"key": "last", "type": "number"}]}),
                 ),
@@ -867,6 +903,9 @@ mod imp {
                         return;
                     }
                     let order = t.order();
+                    if let Some(out) = &out {
+                        let _ = out.send(&json!({"event": "order", "order": order.context()}));
+                    }
                     emit.emit(OrderSubmitted {
                         context: order.context(),
                         order,
@@ -1071,10 +1110,11 @@ mod imp {
                 redraw();
                 Handled::Yes
             };
-            leaf(painted)
+            let ticket = leaf(painted)
                 .focusable(true)
                 .on_key(on_key)
-                .on_mouse(on_mouse)
+                .on_mouse(on_mouse);
+            with_badge(ticket, &fed_by)
         }
     }
 

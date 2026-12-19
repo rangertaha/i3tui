@@ -18,7 +18,7 @@ pub(crate) use engine::{
     shown_order, use_rows,
 };
 pub(crate) use feed::{Fed, LineRead, read_line, use_feed};
-pub use feed::{Feed, FeedSource};
+pub use feed::{Feed, FeedSource, SourceFeed};
 pub(crate) use levels::{Levels, Took, render_levels};
 pub(crate) use marks::{
     FLASH, alert_tone, field_text, flash, sign_tone, slide_in, text_tone, trend_tone,

@@ -41,8 +41,8 @@ pub use plugin::{Plugin, PluginCx};
 pub use process::{LONGEST_LINE, Program};
 pub use runtime::{Active, GRACE, RunId, RunInfo, Runtime, UnitRef, Work};
 pub use source::{
-    Address, INBOX_BYTES, INBOX_LINES, Incoming, LONGEST_SOURCE_LINE, OUTBOX_LINES, SourceRef,
-    Subscription, Unsent, unit_of,
+    Address, HISTORY_BYTES, HISTORY_LINES, INBOX_BYTES, INBOX_LINES, Incoming, LONGEST_SOURCE_LINE,
+    OUTBOX_LINES, SourceRef, Subscription, Unsent, unit_of,
 };
 pub use unit::{
     Event, Kind, Lang, Link, LogLine, Restart, STEADY, Spec, State, Step, Stream, TRIES_SHOWN,

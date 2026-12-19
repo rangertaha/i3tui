@@ -41,8 +41,11 @@ i3tui-content = { workspace = true, features = ["markdown"] }
 # The terminal's screen: what a program writes, read as a VT100 would,
 # with scrollback. The same parser imux's panes use.
 vt100.workspace = true
-# The units the runtime's panels show, start and stop.
+# The units the runtime's panels show, start and stop, and the sources
+# a component is fed by.
 i3tui-runtime.workspace = true
+# A component's `source = "…"` in its config section.
+i3tui-config.workspace = true
 # The pseudo-terminal a Terminal runs its program in, as imux's panes do.
 portable-pty = { workspace = true, optional = true }
 

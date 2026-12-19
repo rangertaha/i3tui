@@ -107,6 +107,10 @@ struct Props {
     bars: Bars,
     broadcast: Broadcast,
     border: Border,
+    /// Its id, for its config section.
+    id: Option<String>,
+    /// The source orders and cancels go down to, its own by default.
+    orders: Option<String>,
 }
 
 impl Ladder {
@@ -124,6 +128,8 @@ impl Ladder {
                 bars: Bars::Size,
                 broadcast: Broadcast::OnPick,
                 border: Border::Auto,
+                id: None,
+                orders: None,
             },
             channel: None,
             common: Common::default(),
@@ -136,8 +142,35 @@ impl Ladder {
     /// `qty`, `id`) or the tick (`side` `tick`, `price`). A row with a
     /// `symbol` is only for that symbol.
     #[must_use]
-    pub fn source(mut self, feed: Feed) -> Self {
+    pub fn feed(mut self, feed: Feed) -> Self {
         self.props.depth = feed;
+        self
+    }
+
+    /// The book from the runtime's source `name`, rows as
+    /// [`Ladder::feed`] takes them: `market`, or `market/depth` for its
+    /// lines on one topic. Orders and cancels go back down to it, and a
+    /// badge in the corner says how it's doing.
+    #[must_use]
+    pub fn source(self, name: impl Into<String>) -> Self {
+        self.feed(Feed::source(name))
+    }
+
+    /// Where orders and cancels go: the source `name`, in place of the
+    /// one it's fed by. Each goes as a JSON line, `{"event": "order",
+    /// "symbol", "side", "price", "qty"}` or `{"event": "cancel", "id",
+    /// "price"}`.
+    #[must_use]
+    pub fn orders(mut self, name: impl Into<String>) -> Self {
+        self.props.orders = Some(name.into());
+        self
+    }
+
+    /// Its id: `[components.<id>]` in the app config is its section, and
+    /// `source = "…"` there feeds it when the code gives no book.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.props.id = Some(id.into());
         self
     }
 
@@ -146,7 +179,7 @@ impl Ladder {
     #[must_use]
     pub fn stream(self, changes: impl Stream<Item = Value> + Send + 'static) -> Self {
         let mut depth = Depth::default();
-        self.source(Feed::stream_with(changes, move |c| depth.change(c)))
+        self.feed(Feed::stream_with(changes, move |c| depth.change(c)))
     }
 
     /// The book as JSON lines: `{"book": {"bids": [[189.22, 3400]],
@@ -157,7 +190,7 @@ impl Ladder {
     #[must_use]
     pub fn json_lines(self, reader: impl Read + Send + 'static) -> Self {
         let mut depth = Depth::default();
-        self.source(Feed::json_lines_with(reader, move |c| depth.change(c)))
+        self.feed(Feed::json_lines_with(reader, move |c| depth.change(c)))
     }
 
     /// The price step. The source's by default, or none, a row only for
@@ -389,6 +422,8 @@ mod imp {
     use crate::base::{Skin, bold, put, width};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
+    use crate::sourced::{events_to, use_source, with_badge};
+    use i3tui_runtime::SourceRef;
 
     pub(super) struct Ladder;
 
@@ -452,9 +487,11 @@ mod imp {
         #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
+            let depth = use_source(cx, &p.depth, p.id.as_deref());
+            let out = events_to(cx, &depth, p.orders.as_deref());
             let fed = use_feed(
                 cx,
-                &p.depth,
+                &depth,
                 Some(&schema()),
                 Stream::default(),
                 &Taps::default(),
@@ -877,6 +914,7 @@ mod imp {
                 lot: p.lot,
                 redraw: Rc::new(move || tick.update(|n| *n = n.wrapping_add(1))),
                 default_at,
+                out,
             };
             let keys = ctl.clone();
             let on_key = move |key: &KeyEvent| keys.key(key);
@@ -888,10 +926,11 @@ mod imp {
                 };
                 ctl.mouse(mouse.kind, mx, my)
             };
-            leaf(painted)
+            let ladder = leaf(painted)
                 .focusable(true)
                 .on_key(on_key)
-                .on_mouse(on_mouse)
+                .on_mouse(on_mouse);
+            with_badge(ladder, &depth)
         }
     }
 
@@ -907,6 +946,8 @@ mod imp {
         lot: u64,
         redraw: Rc<dyn Fn()>,
         default_at: Option<f64>,
+        /// Where orders and cancels go down to.
+        out: Option<SourceRef>,
     }
 
     impl Ctl {
@@ -981,6 +1022,16 @@ mod imp {
 
         fn order(&self, side: Side, price: f64) {
             let qty = self.state.borrow().qty;
+            if let Some(out) = &self.out {
+                let order = json!({
+                    "event": "order",
+                    "symbol": self.symbol,
+                    "side": side.name(),
+                    "price": price,
+                    "qty": qty,
+                });
+                let _ = out.send(&order);
+            }
             self.emit.emit(OrderRequested {
                 symbol: self.symbol.clone(),
                 side,
@@ -1051,6 +1102,10 @@ mod imp {
                         return Handled::Yes;
                     };
                     for (_, id) in pl.mine.iter().filter(|(p, _)| same(*p, price)) {
+                        if let Some(out) = &self.out {
+                            let cancel = json!({"event": "cancel", "id": id, "price": price});
+                            let _ = out.send(&cancel);
+                        }
                         self.emit.emit(OrderCancelRequested {
                             id: id.clone(),
                             price,

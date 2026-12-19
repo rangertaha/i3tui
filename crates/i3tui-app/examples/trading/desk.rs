@@ -232,7 +232,7 @@ fn desk_view(cx: &mut Cx, s: &Sources) -> Element {
 /// The ladder, its clicks and keys said as toasts.
 fn ladder(s: &Sources, toasts: &ToastQueue) -> Element {
     let (said, cancelled) = (toasts.clone(), toasts.clone());
-    Element::from(Ladder::new(&s.symbol).source(s.depth.clone()))
+    Element::from(Ladder::new(&s.symbol).feed(s.depth.clone()))
         .on::<OrderRequested>(move |o| {
             let what = format!("{} {} {} @ {:.2}", o.side.name(), o.qty, o.symbol, o.price);
             said.push(not_sent(&what));

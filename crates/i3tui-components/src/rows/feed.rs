@@ -1,6 +1,7 @@
-//! What a List is fed: rows from code, JSON lines from a reader, or a
-//! stream of changes. Read on a task thread, batched by the kernel's
-//! stream once a frame, and applied by `Model::apply`, the one parser.
+//! What a List is fed: rows from code, JSON lines from a reader, a
+//! stream of changes, or a source of the runtime's by name. Read on a
+//! task thread, batched by the kernel's stream once a frame, and applied
+//! by `Model::apply`, the one parser.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,6 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use futures_core::Stream;
 use i3tui_kernel::{Cx, Stream as Buffer, StreamSender};
 use i3tui_rows::{Model, key_of};
+use i3tui_runtime::{Runtime, Subscription, unit_of};
 use serde_json::{Map, Value, json};
 
 use super::out::{Outlets, Taps, snapshot};
@@ -69,6 +71,33 @@ pub enum Feed {
     JsonLines(FeedSource<Box<dyn BufRead + Send>>),
     /// Changes from any stream.
     Stream(FeedSource<Pin<Box<dyn Stream<Item = Value> + Send>>>),
+    /// One change a line from a source of the app's runtime, by name, as
+    /// `[sources]` in the config or `Runtime::add_source` sets it up.
+    Source(SourceFeed),
+}
+
+/// A source a component is fed by: its name, and the id the component is
+/// registered with as a user of its unit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceFeed {
+    name: String,
+    user: Option<String>,
+}
+
+impl SourceFeed {
+    /// The source's name, with `/topic` after it if there is one.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Registered as this user, in place of the component's path.
+    pub(crate) fn user(mut self, user: Option<&str>) -> Self {
+        if self.user.is_none() {
+            self.user = user.map(str::to_owned);
+        }
+        self
+    }
 }
 
 impl Feed {
@@ -86,6 +115,24 @@ impl Feed {
     /// Changes from `stream`.
     pub fn stream(stream: impl Stream<Item = Value> + Send + 'static) -> Self {
         Self::Stream(FeedSource::new(Box::pin(stream)))
+    }
+
+    /// One change a line from the runtime's source `name`: `market`, or
+    /// `market/depth` for its lines on the `depth` topic.
+    pub fn source(name: impl Into<String>) -> Self {
+        Self::Source(SourceFeed {
+            name: name.into(),
+            user: None,
+        })
+    }
+
+    /// The source's name, when it's fed by one.
+    #[must_use]
+    pub fn source_name(&self) -> Option<&str> {
+        match self {
+            Self::Source(source) => Some(source.name()),
+            _ => None,
+        }
     }
 
     /// One line a change from `reader`, each handed through `map` first,
@@ -292,15 +339,42 @@ pub(crate) fn use_feed(
         .clone();
     let (sender, batch) = cx.use_stream::<In>(buffer);
     let reads = Arc::clone(&shared.borrow().reads);
+    let runtime = cx.use_context::<Runtime>();
+    let fed_by = match feed {
+        Feed::Source(source) => Some(source.clone()),
+        _ => None,
+    };
+    let path = cx.path().to_owned();
+    // The units panel says who uses each unit.
+    cx.use_effect((runtime.clone(), fed_by), move |(runtime, fed_by)| {
+        let registered = runtime
+            .clone()
+            .zip(fed_by.clone())
+            .map(|(runtime, source)| {
+                let unit = unit_of(&source.name).to_owned();
+                let user = source.user.unwrap_or(path);
+                runtime.register_user(&unit, &user);
+                (runtime, unit, user)
+            });
+        move || {
+            if let Some((runtime, unit, user)) = registered {
+                runtime.unregister_user(&unit, &user);
+            }
+        }
+    });
     // Runs only when the feed changed. A read blocked on a line can't be
     // dropped by the kernel, so the count tells it, and the batch, that
     // it's old.
-    let _ = cx.use_task(feed.clone(), move |feed| {
+    let _ = cx.use_task((feed.clone(), runtime), move |(feed, runtime)| {
         let read = reads.fetch_add(1, Ordering::AcqRel) + 1;
         let source = match feed {
             Feed::Rows(_) => None,
             Feed::JsonLines(reader) => reader.take().map(Source::Lines),
             Feed::Stream(stream) => stream.take().map(Source::Stream),
+            // With no runtime above there's nothing to read.
+            Feed::Source(source) => runtime
+                .as_ref()
+                .map(|rt| Source::Runtime(rt.source(&source.name).subscribe())),
         };
         let out = Out {
             sender,
@@ -334,7 +408,7 @@ pub(crate) fn use_feed(
         }
         Feed::Rows(_) => {}
         // So the same rows given again later are applied again.
-        Feed::JsonLines(_) | Feed::Stream(_) => state.rows_from_code = None,
+        Feed::JsonLines(_) | Feed::Stream(_) | Feed::Source(_) => state.rows_from_code = None,
     }
     if taps.waiting() {
         let first = snapshot(&mut state.model);
@@ -351,6 +425,9 @@ pub(crate) fn use_feed(
 enum Source {
     Lines(Box<dyn BufRead + Send>),
     Stream(Pin<Box<dyn Stream<Item = Value> + Send>>),
+    /// A source's lines, from an inbox that drops its oldest when the
+    /// List falls behind and says how many went.
+    Runtime(Subscription),
 }
 
 /// One read's way to the List.
@@ -385,6 +462,18 @@ impl Out {
             Some(Source::Stream(mut stream)) => {
                 while let Some(change) = poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
                     if !self.send(What::Change(change)) {
+                        break;
+                    }
+                }
+            }
+            Some(Source::Runtime(mut lines)) => {
+                while let Some(item) = poll_fn(|cx| Pin::new(&mut lines).poll_next(cx)).await {
+                    let what = match lines.read(item) {
+                        None => continue,
+                        Some(Ok(change)) => What::Change(change),
+                        Some(Err(why)) => What::Skipped(why),
+                    };
+                    if !self.send(what) {
                         break;
                     }
                 }

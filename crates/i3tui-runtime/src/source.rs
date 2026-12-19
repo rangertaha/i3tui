@@ -34,6 +34,14 @@ pub const INBOX_LINES: usize = 4096;
 /// oldest go.
 pub const INBOX_BYTES: usize = 16 << 20;
 
+/// The most lines a source keeps from since it last started or
+/// connected, for a component that subscribes late: one that mounts a
+/// moment after the app launched still gets the schema and the snapshot.
+pub const HISTORY_LINES: usize = 1024;
+
+/// The most bytes of lines a source keeps for a late subscriber.
+pub const HISTORY_BYTES: usize = 4 << 20;
+
 /// The most events waiting to go down to a source. Past it a send is
 /// refused, never queued without end.
 pub const OUTBOX_LINES: usize = 1024;
@@ -310,17 +318,50 @@ impl std::error::Error for Unsent {}
 /// A source's two ways: its subscribers, and what goes down to it.
 #[derive(Default)]
 pub(crate) struct Wire {
-    subs: Mutex<Vec<Arc<Inbox>>>,
+    subs: Mutex<Subs>,
     out: Outbox,
     /// Ends the connection that's open, so its reader wakes and stops.
     hangup: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
+/// The subscribers, and the lines since the source last started, under
+/// one lock, so a late subscriber gets each line exactly once.
+#[derive(Default)]
+struct Subs {
+    inboxes: Vec<Arc<Inbox>>,
+    history: VecDeque<Incoming>,
+    history_bytes: usize,
+    /// Lines dropped from the front of the history since it began.
+    cut: u64,
+}
+
 impl Wire {
-    /// Hands `item` to every subscriber. Each one's inbox is bounded on
-    /// its own, so a slow one never holds up the rest.
+    /// Hands `item` to every subscriber, and keeps it for late ones. Each
+    /// one's inbox is bounded on its own, so a slow one never holds up
+    /// the rest.
     pub(crate) fn publish(&self, item: &Incoming) {
-        lock(&self.subs).retain(|inbox| inbox.push(item.clone()));
+        let mut subs = lock(&self.subs);
+        if matches!(item, Incoming::Line(_)) {
+            subs.history_bytes += item.weight();
+            subs.history.push_back(item.clone());
+            while subs.history.len() > HISTORY_LINES || subs.history_bytes > HISTORY_BYTES {
+                let Some(old) = subs.history.pop_front() else {
+                    break;
+                };
+                subs.history_bytes -= old.weight();
+                subs.cut += 1;
+            }
+        }
+        subs.inboxes.retain(|inbox| inbox.push(item.clone()));
+    }
+
+    /// The source is starting or connecting again: what it said before
+    /// is no use to a new subscriber.
+    pub(crate) fn fresh(&self) {
+        let mut subs = lock(&self.subs);
+        subs.history.clear();
+        subs.history_bytes = 0;
+        subs.cut = 0;
     }
 
     /// A line in, for every subscriber.
@@ -331,8 +372,17 @@ impl Wire {
     fn subscribe(&self) -> Arc<Inbox> {
         let inbox = Arc::new(Inbox::default());
         let mut subs = lock(&self.subs);
-        subs.retain(|inbox| !inbox.is_closed());
-        subs.push(Arc::clone(&inbox));
+        if subs.cut > 0 {
+            inbox.push(Incoming::Skipped(format!(
+                "joined late: the first {} lines are gone",
+                subs.cut
+            )));
+        }
+        for item in &subs.history {
+            inbox.push(item.clone());
+        }
+        subs.inboxes.retain(|inbox| !inbox.is_closed());
+        subs.inboxes.push(Arc::clone(&inbox));
         inbox
     }
 

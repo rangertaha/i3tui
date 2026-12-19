@@ -409,3 +409,26 @@ run = "${data}/market.py"
     assert!(later.contains("aren't built yet"), "{later}");
     assert!(Runtime::new().add_source("x", "rune:x.rn").is_err());
 }
+
+#[test]
+fn a_late_subscriber_gets_the_lines_since_the_source_started() {
+    let rt = Runtime::new();
+    sh_source(&rt, "early", r#"echo '{"schema":{"columns":[]}}'; sleep 5"#);
+    rt.unit("early").start();
+    assert!(until(|| rt
+        .unit("early")
+        .info()
+        .unwrap()
+        .rate_history
+        .iter()
+        .sum::<f64>()
+        > 0.0
+        || !rt
+            .unit("early")
+            .logs()
+            .iter()
+            .all(|l| l.stream == i3tui_runtime::Stream::System)));
+    let lines = rt.source("early").subscribe();
+    assert_eq!(next_json(&lines), Some(json!({"schema": {"columns": []}})));
+    rt.stop_all();
+}

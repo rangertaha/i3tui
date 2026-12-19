@@ -130,6 +130,8 @@ struct Props {
     multi: bool,
     border: Border,
     events_to: Option<Writer>,
+    /// Its id, for its config section.
+    id: Option<String>,
     on_event: Option<Callback<ListEvent>>,
     on_select: Option<Callback<String>>,
     on_pick: Option<Callback<String>>,
@@ -162,6 +164,7 @@ impl List {
                 multi: false,
                 border: Border::Auto,
                 events_to: None,
+                id: None,
                 on_event: None,
                 on_select: None,
                 on_pick: None,
@@ -170,6 +173,24 @@ impl List {
             channel: None,
             common: Common::default(),
         }
+    }
+
+    /// Rows from the runtime's source `name`, as `[sources]` in the app
+    /// config sets it up: `market`, or `market/news` for its lines on one
+    /// topic. Each event goes back down to it, and a badge in the corner
+    /// says how it's doing.
+    #[must_use]
+    pub fn source(mut self, name: impl Into<String>) -> Self {
+        self.props.feed = Feed::source(name);
+        self
+    }
+
+    /// Its id: `[components.<id>]` in the app config is its section, and
+    /// `source = "…"` there feeds it when the code gives no rows.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.props.id = Some(id.into());
+        self
     }
 
     /// The schema, in Table's format, applied before the feed's rows.
@@ -561,6 +582,7 @@ mod imp {
         next_new_for, next_numbers, numbers_word, render_levels, settle, shown_order, sign_tone,
         slide_in, text_tone, trend_tone, use_rows,
     };
+    use crate::sourced::with_badge;
 
     /// Rows the wheel moves a step, in a level.
     const WHEEL: usize = 3;
@@ -926,6 +948,7 @@ mod imp {
             let skin = Skin::of(cx);
             let wiring = Wiring {
                 feed: &p.feed,
+                id: p.id.as_deref(),
                 schema: p.schema.as_ref(),
                 buffer: Stream::default(),
                 taps: &Taps::default(),
@@ -934,6 +957,7 @@ mod imp {
                 on_pick: p.on_pick.as_ref(),
             };
             let frame = use_rows(cx, &wiring, p.sort.as_ref(), || Own::new(p));
+            let fed_by = frame.feed.clone();
             let (area, focused, now) = (frame.area, frame.focus.has(), frame.now);
 
             let mut guard = frame.fed.borrow_mut();
@@ -1255,7 +1279,7 @@ mod imp {
             let menu = st
                 .menu
                 .as_ref()
-                .map(|menu| menu.shown(&facts(st, fed_now, &p.feed, true, view_rows), area));
+                .map(|menu| menu.shown(&facts(st, fed_now, &frame.feed, true, view_rows), area));
             let focusable = total > 0;
             drop(guard_kept);
             drop(guard);
@@ -1304,13 +1328,14 @@ mod imp {
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
                 .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));
-            Element::from(
+            let list = Element::from(
                 Stack::new()
                     .child(rows)
                     .child(levels)
                     .child(panel)
                     .child(menu),
-            )
+            );
+            with_badge(list, &fed_by)
         }
     }
 }

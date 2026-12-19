@@ -1047,6 +1047,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "futures-core",
+ "i3tui-config",
  "i3tui-content",
  "i3tui-fdc3",
  "i3tui-kernel",
