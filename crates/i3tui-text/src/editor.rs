@@ -8,6 +8,10 @@ use crate::{KeyName, Press};
 /// How many steps undo goes back at most.
 const HISTORY: usize = 200;
 
+/// The most bytes of text undo keeps, and redo apart. Each step keeps
+/// the whole text, so after a huge paste fewer steps are kept.
+const HISTORY_BYTES: usize = 32 << 20;
+
 /// A cursor motion, as vim names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
@@ -117,12 +121,26 @@ fn one_line(text: &str) -> String {
     out
 }
 
+/// `steps` cut to [`HISTORY`] steps and [`HISTORY_BYTES`], the oldest
+/// going first. The newest always stays.
+fn bound(steps: &mut Vec<Snapshot>) {
+    let mut bytes: usize = steps.iter().map(|kept| kept.bytes).sum();
+    let mut drop = 0;
+    while steps.len() - drop > 1 && (steps.len() - drop > HISTORY || bytes > HISTORY_BYTES) {
+        bytes -= steps[drop].bytes;
+        drop += 1;
+    }
+    steps.drain(..drop);
+}
+
 /// The lines, and the cursor in them, as kept for undo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Snapshot {
     lines: Vec<String>,
     row: usize,
     at: usize,
+    /// About what it holds, its lines' text and their headers.
+    bytes: usize,
 }
 
 /// Which undo step the next change joins.
@@ -438,6 +456,7 @@ impl Editor {
         };
         let now = self.restore(kept);
         self.redo.push(now);
+        bound(&mut self.redo);
         true
     }
 
@@ -449,6 +468,7 @@ impl Editor {
         };
         let now = self.restore(kept);
         self.undo.push(now);
+        bound(&mut self.undo);
         true
     }
 
@@ -718,6 +738,11 @@ impl Editor {
             lines: self.lines.clone(),
             row: self.row,
             at: self.at,
+            bytes: self
+                .lines
+                .iter()
+                .map(|line| line.len() + std::mem::size_of::<String>())
+                .sum(),
         }
     }
 
@@ -727,9 +752,7 @@ impl Editor {
             return;
         }
         self.undo.push(kept);
-        if self.undo.len() > HISTORY {
-            self.undo.remove(0);
-        }
+        bound(&mut self.undo);
     }
 
     /// The text and cursor made `kept`'s: what they were, given back.
@@ -842,5 +865,26 @@ mod tests {
         ed.backspace();
         ed.delete();
         assert!(!ed.undo());
+    }
+
+    /// Bytes the undo and redo steps hold.
+    fn held(ed: &Editor) -> usize {
+        ed.undo.iter().chain(&ed.redo).map(|kept| kept.bytes).sum()
+    }
+
+    #[test]
+    fn undo_after_a_huge_paste_holds_a_bounded_number_of_copies() {
+        let mut ed = Editor::lines("");
+        ed.insert(&"x".repeat(4 << 20));
+        // Each backspace is a step of its own, and each kept a copy.
+        for _ in 0..HISTORY {
+            ed.backspace();
+        }
+        assert!(held(&ed) <= 40 << 20, "{} bytes", held(&ed));
+        // What's kept still undoes, newest first.
+        assert!(ed.undo());
+        assert_eq!(ed.text().len(), (4 << 20) - HISTORY + 1);
+        while ed.undo() {}
+        assert!(held(&ed) <= 40 << 20, "{} bytes", held(&ed));
     }
 }
