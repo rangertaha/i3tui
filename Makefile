@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: help build test features bench perf-gate clippy fmt fmt-check example examples-list shots pictures docs site
+.PHONY: help build test features bench perf-gate clippy fmt fmt-check example examples-list shots pictures crate-names docs site
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -61,6 +61,9 @@ shots: ## Draw the docs' pictures and widget keys again
 
 pictures: ## Draw the component and form pictures from the text mockups
 	python3 docs/shots/mockups.py
+
+crate-names: ## Check crates.io will take every crate name we publish
+	python3 scripts/crate_names.py
 
 docs: ## Build the docs into target/docs (needs uv; warnings fail the build)
 	python3 docs/shots/check_pictures.py
