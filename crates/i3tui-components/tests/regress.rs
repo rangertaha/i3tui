@@ -289,12 +289,35 @@ fn a_reader_scrolls_back_after_a_resize() {
     use i3tui_components::Markdown;
     use i3tui_kernel::KeyCode;
     use i3tui_kernel::testing::Step;
-    let text = (0..30).fold(String::new(), |all, i| all + "line " + &i.to_string() + "\n\n");
+    let text = (0..30).fold(String::new(), |all, i| {
+        all + "line " + &i.to_string() + "\n\n"
+    });
     let mut t = app(Markdown::new(text), 30, 8);
     t.press(KeyCode::Tab);
     t.press(KeyCode::End);
     let before = t.screen();
     t.apply(Step::Resize(30, 80));
+    t.apply(Step::Resize(30, 8));
+    assert_eq!(t.screen(), before);
+}
+
+/// A table on its headings, made too short for them and tall again, is
+/// still on its headings.
+#[test]
+fn a_table_stays_on_its_headings_through_a_resize() {
+    use i3tui_components::{Column, Table};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    use serde_json::json;
+    let rows = [
+        json!({"key": "a", "name": "a"}),
+        json!({"key": "b", "name": "b"}),
+    ];
+    let mut t = app(Table::new([Column::new("name")]).rows(rows), 30, 8);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Up);
+    let before = t.screen();
+    t.apply(Step::Resize(30, 3));
     t.apply(Step::Resize(30, 8));
     assert_eq!(t.screen(), before);
 }

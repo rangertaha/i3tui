@@ -1218,7 +1218,8 @@ mod imp {
                 let on_group = kept.win.cursor().is_some_and(is_group);
                 let own = &kept.own;
                 (
-                    own.heads,
+                    // On the headings only while they show.
+                    own.heads && own.heads_y.is_some(),
                     on_group,
                     kept.count.is_some(),
                     own.parts.menu,
@@ -1611,10 +1612,9 @@ mod imp {
             own.first = shown.first().map(|c| c.0.clone());
             let heads_y = heads_on.then_some(edge);
             own.heads_y = heads_y;
-            if !heads_on {
-                own.heads = false;
-            }
-            let (heads_cursor, col) = (own.heads, own.col.clone());
+            // Kept while the headings are hidden, so a pane made too
+            // small for them and big again is still on them.
+            let (heads_cursor, col) = (own.heads && heads_on, own.col.clone());
             let rows_y = edge + u16::from(heads_on);
             st.placed = Placed {
                 view,
