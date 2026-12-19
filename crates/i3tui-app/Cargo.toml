@@ -34,6 +34,8 @@ i3tui-theme.workspace = true
 i3tui-layout.workspace = true
 # `config("app")`: the app's TOML file, in a provider at the root.
 i3tui-config.workspace = true
+# The app's services, scripts and plug-ins, stopped on every way out.
+i3tui-runtime.workspace = true
 
 [dev-dependencies]
 # The checks every layer's tests share, run together by the stack's

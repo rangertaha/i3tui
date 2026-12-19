@@ -11,6 +11,7 @@ use std::time::Instant;
 use i3tui_config::{Config, ConfigProvider, Lookup};
 use i3tui_kernel::{Element, Kernel, Level, Module, ModuleError, Provider, Providers, Viewport};
 use i3tui_layout::Breakpoints;
+use i3tui_runtime::{Plugin, Runtime, RuntimeProvider};
 use i3tui_theme::{Theme, ThemeError, ThemeProvider};
 
 use crate::hosted::{Hosted, Quit};
@@ -49,6 +50,7 @@ pub struct Builder {
     instrument: Option<Level>,
     provides: Providers,
     config: Option<Lookup>,
+    runtime: Runtime,
 }
 
 impl fmt::Debug for Builder {
@@ -61,6 +63,7 @@ impl fmt::Debug for Builder {
             .field("instrument", &self.instrument)
             .field("provides", &self.provides)
             .field("config", &self.config)
+            .field("runtime", &self.runtime)
             .finish()
     }
 }
@@ -120,6 +123,26 @@ impl Builder {
         self
     }
 
+    /// The runtime the app's units live in, in place of the empty one it
+    /// gets. Give your own to add units in code or keep a handle to it.
+    /// Its config units come from `[services]`, `[scripts]` and
+    /// `[plugins]`, and every unit stops when the app ends, however it
+    /// ends.
+    #[must_use]
+    pub fn runtime(mut self, runtime: Runtime) -> Self {
+        self.runtime = runtime;
+        self
+    }
+
+    /// Registers the Rust plug-in `name` with the app's runtime. A
+    /// `[plugins]` entry names it with `module = "…"`. With no entry it's
+    /// a unit by that name, loaded as the app starts.
+    #[must_use]
+    pub fn plugin(self, name: impl Into<String>, plugin: impl Plugin) -> Self {
+        self.runtime.plugin(name, plugin);
+        self
+    }
+
     /// Adds a module. Modules load in the order you add them, before the
     /// root mounts.
     #[must_use]
@@ -174,35 +197,50 @@ impl Builder {
         }
         // Last, so every other module's keymap gets a key first.
         let quit = Rc::new(Cell::new(false));
-        kernel.module(Quit(Rc::clone(&quit)))?;
+        kernel.module(Quit::new(Rc::clone(&quit), self.runtime.clone()))?;
         let code_theme = self.theme.is_some();
         let root = compose(
             root,
-            self.provides,
-            config,
-            code_theme,
-            self.breakpoints,
+            Gives {
+                provides: self.provides,
+                runtime: self.runtime.clone(),
+                config,
+                code_theme,
+                breakpoints: self.breakpoints,
+            },
             theme,
         );
         let (width, height) = ratatui::crossterm::terminal::size().unwrap_or((80, 24));
         let viewport = Viewport::new(width, height);
         let view = kernel.add_view(root, viewport);
-        let mut hosted = Hosted::new(kernel, view, viewport, quit);
+        let mut hosted = Hosted::new(kernel, view, viewport, quit, self.runtime);
         crate::run::run_turned(&mut hosted)?;
         Ok(())
     }
 }
 
-/// `root` under what the app gives it, the theme outermost.
-fn compose(
-    root: Element,
+/// What the app gives its root besides the theme.
+struct Gives {
     provides: Providers,
+    runtime: Runtime,
     config: Option<Config>,
     code_theme: bool,
     breakpoints: Option<Breakpoints>,
-    theme: Theme,
-) -> Element {
-    let root = provides.child(root);
+}
+
+/// `root` under what the app gives it, the theme outermost.
+fn compose(root: Element, gives: Gives, theme: Theme) -> Element {
+    let Gives {
+        provides,
+        runtime,
+        config,
+        code_theme,
+        breakpoints,
+    } = gives;
+    // Under the config, so the runtime reads its units from it.
+    let root: Element = RuntimeProvider::new(runtime)
+        .child(provides.child(root))
+        .into();
     let root = match config {
         // A theme picked in code wins over the file's.
         Some(config) if code_theme => ConfigProvider::new(config).keep_theme().child(root).into(),
@@ -314,10 +352,13 @@ mod tests {
             let theme = Theme::default();
             compose(
                 component(pane, ()),
-                Providers::new(),
-                config,
-                code_theme,
-                None,
+                super::Gives {
+                    provides: Providers::new(),
+                    runtime: i3tui_runtime::Runtime::new(),
+                    config,
+                    code_theme,
+                    breakpoints: None,
+                },
                 theme,
             )
         };

@@ -2,8 +2,9 @@
 //! answer. See docs/components/modal.md.
 
 use std::marker::PhantomData;
+use std::rc::Rc;
 
-use i3tui_kernel::{Callback, Element, element};
+use i3tui_kernel::{Callback, Element, KeyEvent, element};
 use i3tui_theme::Variant;
 
 use crate::base::{Common, Slot, common_options};
@@ -58,6 +59,17 @@ struct Props<T> {
     size: ModalSize,
     open: bool,
     on_answer: Option<Callback<T>>,
+    on_key: Option<KeyFirst>,
+}
+
+/// A key handler tried before the modal's own keys, equal by identity.
+#[derive(Clone)]
+struct KeyFirst(Rc<dyn Fn(&KeyEvent) -> bool>);
+
+impl PartialEq for KeyFirst {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl<T: Clone + PartialEq + 'static> Modal<T> {
@@ -74,6 +86,7 @@ impl<T: Clone + PartialEq + 'static> Modal<T> {
                 size: ModalSize::Normal,
                 open: false,
                 on_answer: None,
+                on_key: None,
             },
             common: Common::default(),
         }
@@ -134,6 +147,15 @@ impl<T: Clone + PartialEq + 'static> Modal<T> {
     #[must_use]
     pub fn on_answer(mut self, f: impl Fn(T) + 'static) -> Self {
         self.props.on_answer = Some(Callback::new(f));
+        self
+    }
+
+    /// Offered each key that reaches the modal before its own Esc, `y`
+    /// and `n`. Keys stop at an open modal, so this is how one answers a
+    /// key of its own. Give back true when you took it.
+    #[must_use]
+    pub fn on_key(mut self, f: impl Fn(&KeyEvent) -> bool + 'static) -> Self {
+        self.props.on_key = Some(KeyFirst(Rc::new(f)));
         self
     }
 
@@ -235,7 +257,11 @@ mod imp {
             floating.modal = true;
             let buttons = p.buttons.clone();
             let on = p.on_answer.clone();
+            let first = p.on_key.clone();
             floating.on_key = Some(Rc::new(move |key: &KeyEvent| {
+                if first.as_ref().is_some_and(|first| (first.0)(key)) {
+                    return Handled::Yes;
+                }
                 let answer = if key.code == KeyCode::Esc {
                     buttons.first().map(|(_, v, _)| v.clone())
                 } else if is_char(key, 'y') {

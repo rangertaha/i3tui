@@ -10,6 +10,7 @@ use i3tui_kernel::{
     BusCx, Event, Handled, Kernel, KeyCode, KeyEvent, Mods, Module, MouseButton, MouseEvent,
     MouseKind, Registry, ViewId, Viewport,
 };
+use i3tui_runtime::Runtime;
 use ratatui::crossterm::event::{self as term, KeyEventKind, KeyModifiers, MouseEventKind};
 
 use crate::turn::Turned;
@@ -25,16 +26,20 @@ pub(crate) struct Hosted {
     /// Set by [`Quit`]'s keymap.
     quit: Rc<Cell<bool>>,
     exiting: bool,
+    /// The app's units, stopped however the run ends.
+    runtime: Runtime,
 }
 
 impl Hosted {
     /// Runs `view` of `kernel`, drawn at `viewport` until the terminal
-    /// says otherwise. `quit` is what [`Quit`] sets.
+    /// says otherwise. `quit` is what [`Quit`] sets, and `runtime`'s
+    /// units all stop as it ends.
     pub(crate) fn new(
         kernel: Kernel,
         view: ViewId,
         viewport: Viewport,
         quit: Rc<Cell<bool>>,
+        runtime: Runtime,
     ) -> Self {
         Self {
             kernel,
@@ -43,6 +48,7 @@ impl Hosted {
             started: Instant::now(),
             quit,
             exiting: false,
+            runtime,
         }
     }
 
@@ -110,7 +116,7 @@ impl Turned for Hosted {
         // Double clicks are timed by the kernel's clock.
         self.advance(now);
         self.kernel.event(self.view, event);
-        if self.quit.get() {
+        if self.quit.get() || self.runtime.quit_confirmed() {
             self.exiting = true;
         }
         true
@@ -122,19 +128,34 @@ impl Turned for Hosted {
     }
 
     fn exiting(&self) -> bool {
-        self.exiting || self.quit.get()
+        self.exiting || self.quit.get() || self.runtime.quit_confirmed()
     }
 
     fn exit(&mut self) {
         self.exiting = true;
     }
 
-    fn save(&mut self) {}
+    /// The one way out for units: a quit, a signal, the terminal gone or
+    /// a panic all come here, and nobody is asked.
+    fn save(&mut self) {
+        self.runtime.stop_all();
+    }
 }
 
 /// The runner's own keymap, after every other module's: `q` or `Ctrl+C`
-/// that nothing focused took ends the run.
-pub(crate) struct Quit(pub(crate) Rc<Cell<bool>>);
+/// that nothing focused took ends the run. With work in flight and a quit
+/// dialog mounted it asks first, and a second one while it asks quits.
+/// It gives the app's runtime to everything, module wrappers included.
+pub(crate) struct Quit {
+    quit: Rc<Cell<bool>>,
+    runtime: Runtime,
+}
+
+impl Quit {
+    pub(crate) const fn new(quit: Rc<Cell<bool>>, runtime: Runtime) -> Self {
+        Self { quit, runtime }
+    }
+}
 
 impl Module for Quit {
     fn name(&self) -> &'static str {
@@ -142,18 +163,21 @@ impl Module for Quit {
     }
 
     fn register(&self, reg: &mut Registry) {
-        let quit = Rc::clone(&self.0);
+        reg.provide(self.runtime.clone());
+        let quit = Rc::clone(&self.quit);
+        let runtime = self.runtime.clone();
         reg.fallback(move |key: &KeyEvent, _: &mut BusCx| {
             let quits = matches!(
                 (key.code, key.mods),
                 (KeyCode::Char('q'), Mods::NONE) | (KeyCode::Char('c'), Mods::CTRL)
             );
-            if quits {
-                quit.set(true);
-                Handled::Yes
-            } else {
-                Handled::No
+            if !quits {
+                return Handled::No;
             }
+            if !runtime.ask_quit() {
+                quit.set(true);
+            }
+            Handled::Yes
         });
     }
 }
@@ -378,3 +402,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod quit_tests;
