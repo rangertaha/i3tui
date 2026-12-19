@@ -1062,7 +1062,15 @@ impl<A: App> Manager<A> {
         theme: &Theme,
         buf: &mut Buffer,
     ) -> Rect {
-        let (inner, grip) = self.draw_frame(placed, focused, theme, buf);
+        let (inner, grip, title) = self.draw_frame(placed, focused, theme, buf);
+        // The title's cells are the pane's, under a tiled pane's lines and
+        // under a floating one's edges, recorded after it.
+        let base = if placed.floating {
+            layer
+        } else {
+            Layer::Tiling
+        };
+        self.record_drawn(base, &title);
         if placed.floating {
             self.record_edges(placed, inner, layer);
         }
@@ -1126,19 +1134,19 @@ impl<A: App> Manager<A> {
         }
     }
 
-    /// Pane `placed`'s lines, mode's letter and name: its inside, and its
-    /// grip (its mode's letter; empty, none).
+    /// Pane `placed`'s lines, mode's letter and name: its inside, its
+    /// grip (its mode's letter; empty, none), and what its title drew.
     fn draw_frame(
         &self,
         placed: &Placed,
         focused: bool,
         theme: &Theme,
         buf: &mut Buffer,
-    ) -> (Rect, Rect) {
+    ) -> (Rect, Rect, Drawn) {
         let _span = crate::trace::span("i3tui.frame");
         // Fullscreen: the pane alone, no lines, no number.
         if placed.frame == crate::layout::Frame::Bare {
-            return (placed.area, Rect::default());
+            return (placed.area, Rect::default(), Drawn::default());
         }
         if placed.floating {
             crate::text::clear(buf, placed.area);
@@ -1170,7 +1178,7 @@ impl<A: App> Manager<A> {
             channel.unwrap_or(colour)
         };
         let sides = self.sides(placed);
-        let mut named: Option<(String, Style)> = None;
+        let mut named: Option<(PaneId, String, Style)> = None;
         let block = Block::new()
             .borders(sides)
             .border_set(theme.lines())
@@ -1232,7 +1240,7 @@ impl<A: App> Manager<A> {
             // Nothing to say, or no top line to say it on: none.
             // `name_chip off`: none shown.
             if self.config().name_chip && !title.trim().is_empty() && sides.contains(Borders::TOP) {
-                named = Some((title, style));
+                named = Some((placed.pane, title, style));
             }
         }
         let inner = block.inner(placed.area);
@@ -1247,14 +1255,14 @@ impl<A: App> Manager<A> {
         // name: the focused pane's a chip, the others' in their lines'
         // colour.
         let letter = self.corner_letter(placed.floating, focused, faint, colour, sides, theme);
-        let grip = self.draw_top_left(placed.area, letter, named, sides, theme, buf);
+        let (grip, title) = self.draw_top_left(placed.area, letter, named, sides, theme, buf);
         let grip = grip_or_corner(grip, placed.area, sides);
         // A floating pane's progress as it is drawn; a tiled one's over
         // the outline ([`Self::draw_lines`]).
         if placed.floating {
             self.draw_progress(placed, theme, buf);
         }
-        (inner, grip)
+        (inner, grip, title)
     }
 
     /// The mode's letter for each tiled pane with no top line to hold it
@@ -1290,7 +1298,7 @@ impl<A: App> Manager<A> {
             } else {
                 Letter::In(Theme::coloured(theme.unfocused))
             };
-            let grip = self.draw_top_left(at, letter, None, Borders::NONE, theme, buf);
+            let (grip, _) = self.draw_top_left(at, letter, None, Borders::NONE, theme, buf);
             self.hits.put(Layer::Lines, grip, Target::Grip(placed.pane));
         }
     }
@@ -1331,16 +1339,16 @@ impl<A: App> Manager<A> {
     /// `letter` says, then its `named` name right of it, else over the
     /// corner, short of the top right corner when `sides` has a right
     /// line. Where the letter was drawn: the pane's grip (none, when it
-    /// has none).
+    /// has none), and what the name drew.
     fn draw_top_left(
         &self,
         area: Rect,
         letter: Letter,
-        named: Option<(String, Style)>,
+        named: Option<(PaneId, String, Style)>,
         sides: Borders,
         theme: &Theme,
         buf: &mut Buffer,
-    ) -> Rect {
+    ) -> (Rect, Drawn) {
         let lettered = letter != Letter::None && area.width >= 2;
         if lettered {
             let word = self.chip();
@@ -1363,14 +1371,27 @@ impl<A: App> Manager<A> {
             };
             crate::text::put(buf, area.x, area.y, &shown, 1, style);
         }
-        if let Some((title, style)) = named {
+        // The name on a canvas held to its room on the top line, so a
+        // pane off the screen's edge or narrower than its name writes no
+        // cell past its corner.
+        let mut drawn = Drawn::default();
+        if let Some((pane, title, style)) = named {
             let skip = u16::from(lettered);
             let corner = u16::from(sides.contains(Borders::RIGHT));
             let room = area.width.saturating_sub(skip + corner);
-            crate::text::put(buf, area.x + skip, area.y, &title, usize::from(room), style);
+            let line = Rect::new(area.x.saturating_add(skip), area.y, room, 1);
+            let screen = buf.area;
+            ((), drawn) = on_canvas(buf, screen, None, |canvas| {
+                let shown = canvas.place(line);
+                if shown.is_empty() {
+                    return;
+                }
+                crate::text::put(canvas, line.x, line.y, &title, usize::from(room), style);
+                canvas.target(shown, Target::Pane(pane));
+            });
         }
         let held = u16::from(lettered);
-        Rect::new(area.x, area.y, held, held)
+        (Rect::new(area.x, area.y, held, held), drawn)
     }
 
     /// Draws the tabs' lines, and keeps what a click hits, in the order

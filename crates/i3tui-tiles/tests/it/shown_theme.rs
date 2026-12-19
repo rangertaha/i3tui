@@ -248,7 +248,7 @@ impl Roles {
     /// `config`'s colours with `picks` over them. A theme picked drops
     /// the config's role lines. `client.focused` set and `client.selected`
     /// not colours the selected rows too, and a text colour set colours
-    /// the headings.
+    /// the headings unless `client.title` is set.
     fn made(config: &ConfigColours, picks: &Chosen) -> Self {
         let (base, mut set) = match &picks.named {
             Some(named) => (named.as_str(), BTreeMap::new()),
@@ -269,6 +269,7 @@ impl Roles {
                 Role::Focused => roles.focused = colour,
                 Role::Selected => roles.selected = colour,
                 Role::Text => roles.text = colour,
+                Role::Title => roles.title = colour,
                 Role::Ground => roles.ground = colour,
                 _ => {}
             }
@@ -276,7 +277,7 @@ impl Roles {
         if set.contains_key(&Role::Focused) && !set.contains_key(&Role::Selected) {
             roles.selected = roles.focused;
         }
-        if set.contains_key(&Role::Text) {
+        if set.contains_key(&Role::Text) && !set.contains_key(&Role::Title) {
             roles.title = roles.text;
         }
         roles

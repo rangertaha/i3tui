@@ -320,6 +320,9 @@ pub enum Role {
     Column,
     /// Text.
     Text,
+    /// Headings' text: `client.text`'s colour unless the config gives
+    /// it one.
+    Title,
     /// Text that matters less: notes, hints.
     Muted,
     /// The bar's chip while a binding mode is on.
@@ -366,7 +369,7 @@ impl Role {
         Self::ALL.iter().map(|(_, role)| *role)
     }
 
-    const ALL: [(&'static str, Self); 28] = [
+    const ALL: [(&'static str, Self); 29] = [
         ("focused", Self::Focused),
         ("selected", Self::Selected),
         ("unfocused", Self::Unfocused),
@@ -378,6 +381,7 @@ impl Role {
         ("heading", Self::Heading),
         ("column", Self::Column),
         ("text", Self::Text),
+        ("title", Self::Title),
         ("muted", Self::Muted),
         ("mode", Self::Mode),
         ("danger", Self::Danger),

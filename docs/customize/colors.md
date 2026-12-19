@@ -35,6 +35,7 @@ Components don't use palette colours directly. They use roles, which the theme m
 | role | from | where |
 |---|---|---|
 | `text` | `body` | text |
+| `title` | `text` | headings: column names, a folder in a tree, a document's headings |
 | `muted` | `muted` | secondary text |
 | `ground` | `body_bg` | what everything is drawn on |
 | `focused` | `primary` | the focused container's border, the selection |

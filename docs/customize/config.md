@@ -89,6 +89,7 @@ Each setting is a line of its own (`statusbars focused`), and `:set` changes it 
 |---|---|
 | `theme NAME` | the colours ([Theme](theme.md)) |
 | `client.ROLE #rrggbb` | one colour of the theme, or `transparent` for the terminal's own |
+| `client.title #rrggbb` | the headings' text, which follows `client.text` until you set it |
 | `workspace N NAME` | names workspace N |
 | `bar { position top }` | where the bar is |
 | `timer { }` | the full-screen [Timer](../components/timer.md)'s defaults, a line each inside the braces: `duration`, `exec`, `unlock` |

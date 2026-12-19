@@ -9,8 +9,9 @@
 //!   room, so a key is never dropped (the terminal holds the rest). A
 //!   mouse move right behind another takes its place. A resize and a
 //!   wake are each one flag, however many come.
-//! - One way to wake the loop from background work: the application's
-//!   [`i3tui_data::waker::Waker`] sets the wake flag. Every wake is
+//! - One way to wake the loop: the wake flag. Background work sets it
+//!   through the application's [`i3tui_data::waker::Waker`], and a
+//!   signal to end sets it too, so the loop ends at once. Every wake is
 //!   drawn, at most once a [`FRAME`], and a wake that comes while the
 //!   loop sleeps or draws is still there when it looks.
 //! - Input first: each turn hands at least the oldest input waiting

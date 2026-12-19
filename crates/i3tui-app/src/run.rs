@@ -182,6 +182,9 @@ impl<T: Application> Outside<T> for Real {
     }
 
     fn listen(&mut self, queue: Arc<Queue>) {
+        if let Some(ending) = self.ending.as_mut() {
+            ending.wake(Arc::clone(&queue));
+        }
         self.reader = Some(read_input(queue));
     }
 
@@ -272,10 +275,47 @@ fn put_back_terminal() {
 struct Ending {
     stop: Arc<AtomicBool>,
     ids: Vec<signal_hook::SigId>,
+    /// The thread that wakes the loop when a signal to end comes, and
+    /// what stops it.
+    #[cfg(unix)]
+    waking: Option<(signal_hook::iterator::Handle, std::thread::JoinHandle<()>)>,
+}
+
+impl Ending {
+    /// Wakes `queue` when a signal to end comes, so the loop sees the
+    /// flag at once and not at its next slow look. A handler can't take
+    /// the queue's lock, so a thread does it: signal-hook's iterator hands
+    /// the signal over through a pipe. Without one (Windows, or no pipe)
+    /// the loop still ends, within [`crate::turn::SLOW`].
+    fn wake(&mut self, queue: Arc<Queue>) {
+        #[cfg(unix)]
+        {
+            if self.waking.is_some() {
+                return;
+            }
+            let Ok(mut signals) = signal_hook::iterator::Signals::new(ENDING_SIGNALS) else {
+                return;
+            };
+            let handle = signals.handle();
+            let thread = std::thread::spawn(move || {
+                for _ in signals.forever() {
+                    queue.wake();
+                }
+            });
+            self.waking = Some((handle, thread));
+        }
+        #[cfg(not(unix))]
+        let _ = queue;
+    }
 }
 
 impl Drop for Ending {
     fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Some((handle, thread)) = self.waking.take() {
+            handle.close();
+            let _ = thread.join();
+        }
         for id in self.ids.drain(..) {
             signal_hook::low_level::unregister(id);
         }
@@ -290,16 +330,23 @@ impl Drop for Ending {
 /// would do nothing after a run, not end the process.
 static BETWEEN_RUNS: std::sync::OnceLock<Arc<AtomicBool>> = std::sync::OnceLock::new();
 
+/// The signals that ask a program to end.
+#[cfg(unix)]
+const ENDING_SIGNALS: [std::ffi::c_int; 3] = [
+    signal_hook::consts::SIGTERM,
+    signal_hook::consts::SIGINT,
+    signal_hook::consts::SIGHUP,
+];
+#[cfg(not(unix))]
+const ENDING_SIGNALS: [std::ffi::c_int; 2] =
+    [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT];
+
 /// A flag the signals that ask a program to end set: SIGTERM, SIGINT
 /// (sent from outside: in the terminal Ctrl+C is a key), and SIGHUP where
 /// there is one. A signal that cannot be watched is only not watched.
 fn ending_signals() -> Ending {
-    use signal_hook::consts::{SIGINT, SIGTERM};
+    let signals = ENDING_SIGNALS;
     let stop = Arc::new(AtomicBool::new(false));
-    #[cfg(unix)]
-    let signals = [SIGTERM, SIGINT, signal_hook::consts::SIGHUP];
-    #[cfg(not(unix))]
-    let signals = [SIGTERM, SIGINT];
     let between = BETWEEN_RUNS.get_or_init(|| {
         let between = Arc::new(AtomicBool::new(true));
         for signal in signals {
@@ -319,7 +366,12 @@ fn ending_signals() -> Ending {
         ));
         ids.extend(signal_hook::flag::register(signal, Arc::clone(&stop)));
     }
-    Ending { stop, ids }
+    Ending {
+        stop,
+        ids,
+        #[cfg(unix)]
+        waking: None,
+    }
 }
 
 /// The terminal's reader: hands each event to the loop until the loop

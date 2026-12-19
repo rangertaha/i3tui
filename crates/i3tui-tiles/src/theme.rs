@@ -874,15 +874,13 @@ impl Theme {
 
     /// This theme with the selected rows in the focused colour when
     /// `set` changed that colour and not theirs: `client.focused` alone
-    /// colours both, as it did before `client.selected` was its own. The
-    /// headings' text follows `client.text`.
+    /// colours both. The headings' text follows `client.text` the same
+    /// way unless `client.title` is set.
     fn selected_follows(mut self, set: &[Role]) -> Self {
         if set.contains(&Role::Focused) && !set.contains(&Role::Selected) {
             self.selected = Bg(self.focused.0);
         }
-        // The headings follow a text colour the config gives, as there is
-        // no `client.` line of their own.
-        if set.contains(&Role::Text) {
+        if set.contains(&Role::Text) && !set.contains(&Role::Title) {
             self.title = self.text;
         }
         self
@@ -916,6 +914,7 @@ impl Theme {
             Role::Heading => &mut self.heading.0,
             Role::Column => &mut self.column.0,
             Role::Text => &mut self.text.0,
+            Role::Title => &mut self.title.0,
             Role::Muted => &mut self.muted.0,
             Role::Mode => &mut self.mode.0,
             Role::Danger => &mut self.danger.0,
