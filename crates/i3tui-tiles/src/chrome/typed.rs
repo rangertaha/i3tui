@@ -110,14 +110,15 @@ struct Cycle {
 }
 
 impl Cycle {
-    /// Its row in `rows` as they are now: where its completion is, else
-    /// the row it was.
-    fn row_in(&self, rows: &[String]) -> usize {
+    /// Its row in `rows` as they are now: where its completion is, none
+    /// when its completion is gone, so another row in its place is never
+    /// taken for it. One with no completion is the row it was.
+    fn row_in(&self, rows: &[String]) -> Option<usize> {
         match &self.said {
             Some(said) if rows.get(self.row) != Some(said) => {
-                rows.iter().position(|row| row == said).unwrap_or(self.row)
+                rows.iter().position(|row| row == said)
             }
-            _ => self.row,
+            _ => Some(self.row),
         }
     }
 }
@@ -174,7 +175,7 @@ impl Typed {
     /// The row of the completion in the line, or of the row lit, in
     /// `rows` as they are now.
     pub(crate) fn completed_row(&self, rows: &[String]) -> Option<usize> {
-        self.cycle().map(|cycle| cycle.row_in(rows))
+        self.cycle().and_then(|cycle| cycle.row_in(rows))
     }
 
     /// The line completions are worked out from: the one a run of
@@ -265,7 +266,7 @@ impl Typed {
         let at = match self.cycle() {
             Some(cycle) => {
                 // Where its row is now, else where it would be.
-                let was = cycle.row_in(rows);
+                let was = cycle.row_in(rows).unwrap_or(cycle.row);
                 let now = offered
                     .iter()
                     .position(|(row, _)| *row >= was)
@@ -313,7 +314,14 @@ impl Typed {
     pub(crate) fn picked(&self, rows: &[String]) -> Option<usize> {
         self.cycle()
             .filter(|cycle| cycle.base == cycle.shown)
-            .map(|cycle| cycle.row_in(rows))
+            .and_then(|cycle| cycle.row_in(rows))
+    }
+
+    /// Whether a row was moved onto ([`Self::pick`]) and has gone from
+    /// `rows` since: Enter then runs nothing in its place.
+    pub(crate) fn lost(&self, rows: &[String]) -> bool {
+        self.cycle()
+            .is_some_and(|cycle| cycle.base == cycle.shown && cycle.row_in(rows).is_none())
     }
 
     /// The rows of `rows` a completion can put in: none blank, none the
@@ -354,7 +362,7 @@ impl Typed {
             draft_cursor: self.draft().cursor(),
             completing: self
                 .cycle()
-                .map(|cycle| (cycle.base.text().to_owned(), cycle.row_in(&rows))),
+                .and_then(|cycle| Some((cycle.base.text().to_owned(), cycle.row_in(&rows)?))),
             rows,
             keeps: self.entered().map(str::to_owned),
         }
@@ -469,7 +477,11 @@ mod tests {
         let mut moved = Typed::of("la");
         moved.pick(2, &rows);
         assert_eq!(moved.picked(&fewer), Some(1));
-        // Its completion gone: the row it was on.
-        assert_eq!(moved.picked(&lines(&["x"])), Some(2));
+        assert!(!moved.lost(&fewer));
+        // Its completion gone: no row, not the one now in its place.
+        let gone = lines(&["la", "layout tabbed", "layout splith"]);
+        assert_eq!(moved.picked(&gone), None);
+        assert_eq!(moved.completed_row(&gone), None);
+        assert!(moved.lost(&gone));
     }
 }

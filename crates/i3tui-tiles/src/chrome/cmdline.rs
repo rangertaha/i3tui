@@ -302,7 +302,13 @@ impl CmdLine {
     /// was typed for it), so Up and Enter run it again.
     fn entering<A: App>(&self, matches: &[(Item, Vec<usize>, f64)], manager: &Manager<A>) -> Enter {
         let typed = self.text.entered().unwrap_or_default().to_owned();
-        let picked = self.text.picked(&completions(matches));
+        let rows = completions(matches);
+        // The row moved onto went (a pane closed behind the menu): what
+        // was meant is gone, and the row now in its place isn't it.
+        if self.text.lost(&rows) {
+            return Enter::Close;
+        }
+        let picked = self.text.picked(&rows);
         // Nothing typed and no row moved onto: the likeliest rows are a
         // guess, never run on a bare Enter (it may be `kill`).
         if typed.is_empty() && picked.is_none() {
