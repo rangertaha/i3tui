@@ -285,4 +285,4 @@ No meaning rests on colour alone: a value's own form, its quotes, `{}` and `[]`,
 
 ## Made from
 
-ctm-widgets' `inspector`. The lines of a value by path are `i3tui_content::inspect`, which the widgets' inspector uses too.
+ctm-widgets' `inspector`. The lines of a value by path are `i3tui_content::inspect`.

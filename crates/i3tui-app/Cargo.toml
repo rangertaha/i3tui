@@ -47,11 +47,9 @@ i3tui-tiles = { workspace = true, features = ["testing"] }
 serde_json.workspace = true
 # A config section in the builder's test.
 serde.workspace = true
-# The examples show i3tui-widgets' widgets as panes, highlighted text and
-# images among them. A path only, so it is left out of the package.
-i3tui-widgets = { path = "../i3tui-widgets", features = ["highlight", "images", "passphrase"] }
-# The docs' pictures of the kernel components, an image among them.
-i3tui-components = { workspace = true, features = ["images"] }
+# The examples' components, and the docs' pictures of them: images and
+# highlighted text among them.
+i3tui-components = { workspace = true, features = ["images", "highlight"] }
 # The coding example reads its folders and its Markdown preview through
 # the bounded readers the components use.
 i3tui-content.workspace = true

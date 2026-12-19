@@ -279,7 +279,7 @@ Kanban::tasks(tasks.clone())
 
 ![Drawn by the code](../img/shots/component-kanban-tasks.svg)
 
-`Tasks`, `TaskHandle` and `TaskState` live in `i3tui::components::kanban`. They're the model the old widgets' task panel used, from `i3tui-rows`.
+`Tasks`, `TaskHandle` and `TaskState` live in `i3tui::components::kanban`. The model is in `i3tui-rows`.
 
 ## Variants
 
@@ -568,4 +568,4 @@ These limits aren't built yet.
 
 ## Made from
 
-New in i3tui, built on [Dragging](../kernel/containers.md#dragging) and [Floating](../layout/floating.md). Its tasks mode stands in for the widgets' `tasks` panel.
+New in i3tui, built on [Dragging](../kernel/containers.md#dragging) and [Floating](../layout/floating.md). Its tasks mode stands in for ctm-widgets' `tasks` panel.

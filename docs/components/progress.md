@@ -238,4 +238,4 @@ The percentage is always drawn as text, inside the bar, so it reads without colo
 
 ## Made from
 
-ctm-widgets' `progress`, and the widgets' `gauge` for the gauge, its model shared through `i3tui-rows`.
+ctm-widgets' `progress`, and its `gauge` for the gauge, the model in `i3tui-rows`.

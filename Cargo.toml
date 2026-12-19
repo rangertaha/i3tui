@@ -17,7 +17,6 @@ i3tui-core = { path = "crates/i3tui-core", version = "0.1.0" }
 i3tui-layout = { path = "crates/i3tui-layout", version = "0.1.0" }
 i3tui-theme = { path = "crates/i3tui-theme", version = "0.1.0" }
 i3tui-tiles = { path = "crates/i3tui-tiles", version = "0.1.0" }
-i3tui-widgets = { path = "crates/i3tui-widgets", version = "0.1.0" }
 i3tui-data = { path = "crates/i3tui-data", version = "0.1.0" }
 i3tui-app = { path = "crates/i3tui-app", version = "0.1.0" }
 i3tui-components = { path = "crates/i3tui-components", version = "0.1.0" }

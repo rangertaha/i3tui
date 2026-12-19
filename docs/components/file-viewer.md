@@ -413,4 +413,4 @@ Text files dump as text. Anything else is described by its name, kind and size.
 
 ## Made from
 
-New in i3tui, in place of the widgets' `preview`. The views it picks are the existing components linked above, and a file is read by `i3tui_content::preview`, as a browser's preview is, and an image by `i3tui_content::image`.
+New in i3tui, in place of ctm-widgets' `preview`. The views it picks are the existing components linked above, and a file is read by `i3tui_content::preview`, as a browser's preview is, and an image by `i3tui_content::image`.

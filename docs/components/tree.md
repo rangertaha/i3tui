@@ -329,4 +329,4 @@ No meaning rests on colour alone: a node's word, from `.note(f)`, is drawn besid
 
 ## Made from
 
-ctm-widgets' `tree`. The reading and the open nodes are `i3tui_content::tree`, which the widgets' tree uses too.
+ctm-widgets' `tree`. The reading and the open nodes are `i3tui_content::tree`.

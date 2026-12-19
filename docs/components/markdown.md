@@ -297,4 +297,4 @@ No meaning rests on colour alone: a heading keeps its `#`s, a list item its mark
 
 ## Made from
 
-ctm-widgets' `textview` (feature `markdown`), plain text and Markdown both. CommonMark is read into lines by `i3tui_content::doc`, which the widgets' reader uses too.
+ctm-widgets' `textview` (feature `markdown`), plain text and Markdown both. CommonMark is read into lines by `i3tui_content::doc`.

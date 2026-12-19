@@ -20,7 +20,6 @@ i3tui-theme.workspace = true
 i3tui-app.workspace = true
 i3tui-config.workspace = true
 i3tui-runtime.workspace = true
-i3tui-widgets = { workspace = true, optional = true }
 i3tui-tiles = { workspace = true, optional = true }
 i3tui-data = { workspace = true, optional = true }
 i3tui-components = { workspace = true, optional = true }
@@ -28,19 +27,16 @@ i3tui-rows = { workspace = true, optional = true }
 i3tui-fdc3 = { workspace = true, optional = true, features = ["kernel"] }
 
 [features]
-default = ["layout", "components", "tiling", "widgets", "data", "instrument", "markdown", "fdc3"]
+default = ["layout", "components", "tiling", "rows", "data", "instrument", "fdc3"]
 layout = ["dep:i3tui-layout"]
 components = ["layout", "dep:i3tui-components"]
-tiling = ["widgets", "dep:i3tui-tiles"]
-widgets = ["rows", "dep:i3tui-widgets"]
+tiling = ["dep:i3tui-tiles"]
 data = ["dep:i3tui-data"]
 rows = ["dep:i3tui-rows"]
 fdc3 = ["dep:i3tui-fdc3"]
 instrument = ["i3tui-kernel/instrument"]
-markdown = ["widgets", "i3tui-widgets/markdown"]
-highlight = ["widgets", "i3tui-widgets/highlight"]
-images = ["widgets", "i3tui-widgets/images", "i3tui-components?/images"]
-passphrase = ["widgets", "i3tui-widgets/passphrase"]
+highlight = ["components", "i3tui-components/highlight"]
+images = ["components", "i3tui-components/images"]
 
 [lints]
 workspace = true
@@ -49,7 +45,7 @@ workspace = true
 # The docs' Rust blocks are compiled as this crate's doctests, and the
 # pages about the i3 model name it.
 i3tui-core.workspace = true
-# What the engine pages' blocks use besides.
+# What the tiling pages' blocks use besides.
 async-trait.workspace = true
 ratatui.workspace = true
 serde_json.workspace = true

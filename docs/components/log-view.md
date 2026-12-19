@@ -347,4 +347,4 @@ No meaning rests on colour alone: the level word is always drawn. With `NO_COLOR
 
 ## Made from
 
-ctm-widgets' `logview`. The levels are `i3tui_content::log`, which the widgets' log uses too, and the rows are the [List](list.md)'s engine.
+ctm-widgets' `logview`. The levels are `i3tui_content::log`, and the rows are the [List](list.md)'s engine.

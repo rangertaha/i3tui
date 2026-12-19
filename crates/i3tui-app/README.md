@@ -14,7 +14,7 @@ typed, the screen drawn at a size, and `until` the screen shows what a
 test waits for.
 
 Its examples are i3tui's (`make examples-list` lists them): `make example
-NAME=gallery` shows every widget (`TAB=<name>` opens on one, and `tests/gallery.rs`
+NAME=gallery` shows components in tiling panes (`TAB=<name>` opens on one, and `tests/gallery.rs`
 holds each to a snapshot); `tutorial-1`, `tutorial-2` … build an
 application step by step; `browse`, `tail`, `logs`, `dashboard`,
 `board` and `news` are small applications.

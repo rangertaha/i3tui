@@ -13,18 +13,20 @@ You need Rust 1.95 or later.
 
 | feature | default | what it adds |
 |---|---|---|
-| `tiling` | on | i3-style tiling and its chrome |
-| `widgets` | on | the widgets and the Bootstrap components built on them |
-| `data` | on | live data hooks, and tokio |
+| `layout` | on | breakpoints and the twelve-column grid |
+| `components` | on | the Bootstrap components, the forms, the charts and the rest |
+| `tiling` | on | i3-style tiling and its chrome, with `ComponentPane` to host components in panes |
+| `rows` | on | the row engine behind the List and the Table, with no terminal |
+| `data` | on | live data feeds, and tokio |
+| `fdc3` | on | FDC3 channels, contexts and intents |
 | `instrument` | on | tracing and metrics, off at run time until you turn them on |
-| `markdown` | on | the markdown reader |
-| `highlight` | off | syntax highlighting in previews |
-| `tracing` | off | a bridge from i3tui's spans to the `tracing` crate |
+| `highlight` | off | syntax highlighting in the file viewer |
+| `images` | off | the Image component, and pictures in the file viewer and browser |
 
 A small app with no tiling and no async runtime:
 
 ```toml
-i3tui = { git = "https://github.com/rangertaha/i3tui", default-features = false, features = ["widgets"] }
+i3tui = { git = "https://github.com/rangertaha/i3tui", default-features = false, features = ["components"] }
 ```
 
 ## Only some crates

@@ -2,7 +2,7 @@
 
 Build fast, responsive terminal apps out of containers.
 
-i3tui is a small kernel for terminal UIs. Everything on screen is a container, the way everything in React is a component. Layouts, i3-style tiling, breakpoints, themes, widgets, live data and the terminal loop are modules on top of it. You get Bootstrap's ideas (a grid, components, variants, breakpoints) in a terminal, and you can swap or add any module.
+i3tui is a small kernel for terminal UIs. Everything on screen is a container, the way everything in React is a component. Layouts, i3-style tiling, breakpoints, themes, components, live data and the terminal loop are modules on top of it. You get Bootstrap's ideas (a grid, components, variants, breakpoints) in a terminal, and you can swap or add any module.
 
 [Get started](getting-started/index.md){.btn .btn-primary} [Components](components/index.md){.btn .btn-outline-secondary} [Examples](examples/index.md){.btn .btn-outline-secondary}
 

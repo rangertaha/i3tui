@@ -88,4 +88,4 @@ A picture isn't something a screen reader can read. Give it `.alt(...)` with wha
 
 ## Made from
 
-`i3tui_content::image`, which the old widgets' image previews read through too, and half blocks the way [QR code](qr-code.md) draws.
+`i3tui_content::image`, and half blocks the way [QR code](qr-code.md) draws.

@@ -286,4 +286,4 @@ The time is also text for screen readers, `9 minutes 42 seconds left`.
 
 ## Made from
 
-The counting and the seven-segment digits are `i3tui_rows::timer`, the ones i3tui-widgets' `timer` draws with.
+The counting and the seven-segment digits are `i3tui_rows::timer`, the ones the tiling `:timer` draws with too.

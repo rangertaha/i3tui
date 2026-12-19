@@ -17,12 +17,12 @@ the application's own requests as its own message type (`App`, with
 `Manager<A: App>`), so the compiler checks every one.
 
 Its pure core, the tree, keys, config and model, is
-[i3tui-core](https://github.com/rangertaha/i3tui/tree/main/crates/i3tui-core), re-exported here. No async runtime. Widgets to
-build components from are [i3tui-widgets](https://github.com/rangertaha/i3tui/tree/main/crates/i3tui-widgets); an
+[i3tui-core](https://github.com/rangertaha/i3tui/tree/main/crates/i3tui-core), re-exported here. No async runtime. `ComponentPane` hosts a tree of
+[i3tui-components](https://github.com/rangertaha/i3tui/tree/main/crates/i3tui-components) in a pane; an
 application's loop and its tests, [i3tui-app](https://github.com/rangertaha/i3tui/tree/main/crates/i3tui-app).
 
 ```console
-$ make example NAME=gallery           # every widget, a tab each
+$ make example NAME=gallery           # components in panes, a tab each
 $ FILE=data.csv make example NAME=browse
 $ make example NAME=dashboard
 $ make examples-list                 # every example
