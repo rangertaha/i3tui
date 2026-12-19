@@ -1,0 +1,1092 @@
+//! A List row's fields that aren't shown, opened as levels: Tron panels
+//! that slide in from the right over the rows. A field holding an object
+//! or an array opens the next level. The level behind the open one
+//! narrows to a short name, and the ones before it to one-cell strips.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use i3tui_kernel::{
+    Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods, MouseEvent, Size, leaf,
+};
+use i3tui_rows::{Model, Row, Tone, number_of, shown};
+use i3tui_theme::Role;
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+use ratatui_core::style::{Modifier, Style};
+use serde_json::{Map, Value};
+
+use crate::base::{Shrink, Skin, bold, put, put_fit, use_frame, width};
+use crate::layer::{Anchor, Floating, INSET, Panel, Place, Want, Z, use_layer};
+use crate::list::Numbers;
+
+/// How long a level takes to slide in or out.
+const SLIDE: Duration = Duration::from_millis(150);
+
+/// How long a changed value flashes.
+const FLASH: Duration = Duration::from_millis(800);
+
+/// Narrower than this (`Sm`), the open level covers all but the strips.
+const SMALL: u16 = 60;
+
+/// The cells the level behind the open one keeps, enough for a short
+/// name.
+const BEHIND: u16 = 12;
+
+/// The fewest cells the open level gets when strips crowd it out.
+const LEAST_TOP: u16 = 8;
+
+/// The smallest area levels are drawn in, across and down.
+const LEAST: (u16, u16) = (10, 3);
+
+/// The `(x, width)` of each level, the List's own rows first, in
+/// `width` cells. The open level is last.
+///
+/// The open level takes `top_need`, kept between half and 90% of the
+/// width, and the level behind it what's left past the strips. Below
+/// `Sm` the open level takes all but the strips. When the level behind
+/// would get fewer than 12 cells, the oldest strips fold into one `…`
+/// strip at x 0, which every folded level shares.
+pub(crate) fn layout(
+    width: u16,
+    levels: usize,
+    top_need: u16,
+    _behind_need: u16,
+) -> Vec<(u16, u16)> {
+    if levels == 0 || width == 0 {
+        return Vec::new();
+    }
+    if levels == 1 {
+        return vec![(0, width)];
+    }
+    let n = u16::try_from(levels).unwrap_or(u16::MAX);
+    let small = width < SMALL;
+    let most = u16::try_from(u32::from(width) * 9 / 10).unwrap_or(width);
+    let top_w = if small {
+        width.saturating_sub(n - 1)
+    } else {
+        top_need.clamp(width / 2, most)
+    };
+    let rest = width - top_w;
+    let mut strips = n - 2;
+    let behind_w = if small {
+        // Too many strips for a small List: fold them so the open level
+        // keeps a few cells.
+        while width.saturating_sub(strips + 1) < LEAST_TOP && strips > 1 {
+            strips -= 1;
+        }
+        1
+    } else {
+        while rest.saturating_sub(strips) < BEHIND && strips > 1 {
+            strips -= 1;
+        }
+        rest.saturating_sub(strips)
+    };
+    let folded = n - 2 - strips;
+    let mut out: Vec<(u16, u16)> = (0..n - 2).map(|i| (i.saturating_sub(folded), 1)).collect();
+    let behind_x = strips.min(width);
+    let behind_w = behind_w.min(width - behind_x);
+    out.push((behind_x, behind_w));
+    let top_x = behind_x + behind_w;
+    out.push((top_x, width - top_x));
+    out
+}
+
+/// One level: a row's hidden fields, or a field's object or array.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Level {
+    /// Its part of the breadcrumb: the row's name, then each field's.
+    title: String,
+    /// The field it shows, from the row, outermost first. Empty for the
+    /// row's own fields.
+    path: Vec<String>,
+    /// What it shows as of the last frame.
+    value: Value,
+    /// The entry the cursor is on.
+    cursor: usize,
+}
+
+/// Where a level was drawn, for clicks.
+#[derive(Clone, Copy, Debug)]
+struct Drawn {
+    /// Its place in the stack.
+    level: usize,
+    x: u16,
+    width: u16,
+    /// The line of its first entry shown, and that entry.
+    first_y: u16,
+    first: usize,
+    /// How many entries it showed.
+    count: usize,
+    fold: bool,
+}
+
+/// The levels open on a List, kept between frames.
+#[derive(Default)]
+pub(crate) struct Levels {
+    stack: Vec<Level>,
+    /// The key of the row they show.
+    row: String,
+    /// The labels of the row's fields, by key.
+    labels: HashMap<String, String>,
+    /// Entries that changed, by their path from the row, with which way
+    /// a number moved and when.
+    flashes: HashMap<Vec<String>, (Option<bool>, Duration)>,
+    /// When the open level opened, for its slide.
+    opened: Duration,
+    /// The open level as last drawn.
+    shown: Option<Pane>,
+    /// A level that closed and when, while it slides out.
+    leaving: Option<(Pane, Duration)>,
+    placed: Vec<Drawn>,
+    /// The cells the List's own rows kept last frame.
+    base: Option<u16>,
+    /// Entry lines the open level showed last frame, for page moves.
+    lines: usize,
+    /// The last frame's time, for what handlers do between frames.
+    now: Duration,
+}
+
+/// Filled in by the field actions change.
+fn field_actions() {}
+
+impl Levels {
+    pub(crate) fn is_open(&self) -> bool {
+        !self.stack.is_empty()
+    }
+
+    /// The key of the row open, while one is.
+    pub(crate) fn row(&self) -> Option<&str> {
+        self.is_open().then_some(self.row.as_str())
+    }
+
+    /// The cells the List's own rows keep while levels are open.
+    pub(crate) fn base(&self) -> Option<u16> {
+        self.base
+    }
+
+    /// Opens row `key`'s fields not shown as level 1, closing the rest.
+    /// A row with none opens nothing, and closes what's open.
+    pub(crate) fn open(&mut self, model: &Model, key: &str, field: Option<&str>) -> bool {
+        let fields = model.get(key).map(|row| (hidden(model, row, field), row));
+        let Some(((map, labels), row)) = fields.filter(|((map, _), _)| !map.is_empty()) else {
+            self.close();
+            return false;
+        };
+        self.stack = vec![Level {
+            title: row_title(row, field),
+            path: Vec::new(),
+            value: Value::Object(map),
+            cursor: 0,
+        }];
+        key.clone_into(&mut self.row);
+        self.labels = labels;
+        self.flashes.clear();
+        self.opened = self.now;
+        self.leaving = None;
+        true
+    }
+
+    /// Closes every level, the open one sliding out.
+    pub(crate) fn close(&mut self) {
+        if self.is_open() {
+            self.stack.clear();
+            self.leaving = self.shown.take().map(|pane| (pane, self.now));
+        }
+    }
+
+    /// Closes the open level, sliding it out.
+    fn back(&mut self) {
+        self.stack.pop();
+        self.leaving = self.shown.take().map(|pane| (pane, self.now));
+    }
+
+    /// Opens the entry under the open level's cursor as the next level,
+    /// if it's an object or an array with something in it.
+    fn enter(&mut self) -> bool {
+        let Some(top) = self.stack.last() else {
+            return false;
+        };
+        let Some((key, value)) = entries(&top.value)
+            .into_iter()
+            .nth(top.cursor)
+            .filter(|(_, v)| opens(v))
+            .map(|(k, v)| (k, v.clone()))
+        else {
+            return false;
+        };
+        let title = if top.path.is_empty() {
+            self.labels
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| key.clone())
+        } else {
+            key.clone()
+        };
+        let mut path = top.path.clone();
+        path.push(key);
+        self.stack.push(Level {
+            title,
+            path,
+            value,
+            cursor: 0,
+        });
+        self.opened = self.now;
+        self.leaving = None;
+        true
+    }
+
+    /// Puts level `level`'s cursor on `entry`, closing the levels after
+    /// it, and opens the entry if it holds more.
+    fn pick(&mut self, level: usize, entry: usize) {
+        if level >= self.stack.len() {
+            return;
+        }
+        self.stack.truncate(level + 1);
+        if let Some(top) = self.stack.last_mut() {
+            let last = entries(&top.value).len().saturating_sub(1);
+            top.cursor = entry.min(last);
+        }
+        self.enter();
+    }
+
+    /// A key while levels are open: the open level takes it.
+    pub(crate) fn key(&mut self, key: &KeyEvent) -> Handled {
+        let none = key.mods.is_empty();
+        let plain = none || key.mods == Mods::SHIFT;
+        let page = self.lines.max(1);
+        let Some(top) = self.stack.last_mut() else {
+            return Handled::No;
+        };
+        let last = entries(&top.value).len().saturating_sub(1);
+        let at = top.cursor;
+        let to = match key.code {
+            KeyCode::Char('j') | KeyCode::Down if none => Some(at.saturating_add(1)),
+            KeyCode::Char('k') | KeyCode::Up if none => Some(at.saturating_sub(1)),
+            KeyCode::PageDown if none => Some(at.saturating_add(page)),
+            KeyCode::PageUp if none => Some(at.saturating_sub(page)),
+            KeyCode::Home if none => Some(0),
+            KeyCode::End if none => Some(last),
+            KeyCode::Char('G') if plain => Some(last),
+            _ => None,
+        };
+        if let Some(to) = to {
+            top.cursor = to.min(last);
+            return Handled::Yes;
+        }
+        match key.code {
+            KeyCode::Enter if none => {
+                if !self.enter() {
+                    field_actions();
+                }
+            }
+            KeyCode::Char('a') if none => field_actions(),
+            KeyCode::Esc | KeyCode::Char('h') if none => self.back(),
+            _ => return Handled::No,
+        }
+        Handled::Yes
+    }
+
+    /// A click at `(x, y)` from the List's inside top left, past its own
+    /// rows.
+    pub(crate) fn click(&mut self, x: u16, y: u16) {
+        let Some(d) = self
+            .placed
+            .iter()
+            .rev()
+            .find(|d| x >= d.x && x - d.x < d.width)
+            .copied()
+        else {
+            return;
+        };
+        let line = usize::from(y.saturating_sub(d.first_y));
+        if d.fold {
+            self.stack.truncate(d.level + 1);
+        } else if y >= d.first_y && line < d.count {
+            self.pick(d.level, d.first + line);
+        } else if d.level + 1 < self.stack.len() {
+            self.stack.truncate(d.level + 1);
+        }
+    }
+
+    /// The wheel over the open level moves its cursor.
+    pub(crate) fn wheel(&mut self, down: bool, rows: usize) {
+        if let Some(top) = self.stack.last_mut() {
+            let last = entries(&top.value).len().saturating_sub(1);
+            top.cursor = if down {
+                top.cursor.saturating_add(rows).min(last)
+            } else {
+                top.cursor.saturating_sub(rows)
+            };
+        }
+    }
+
+    /// Reads the open row again: values that changed flash, a level
+    /// whose field went closes, and every level closes if the row went.
+    pub(crate) fn refresh(&mut self, model: &Model, field: Option<&str>, now: Duration) {
+        self.now = now;
+        self.flashes
+            .retain(|_, (_, at)| now.saturating_sub(*at) < FLASH);
+        if self.stack.is_empty() {
+            return;
+        }
+        let Some(row) = model.get(&self.row) else {
+            self.close();
+            return;
+        };
+        let (map, labels) = hidden(model, row, field);
+        if map.is_empty() {
+            self.close();
+            return;
+        }
+        self.labels = labels;
+        self.stack[0].title = row_title(row, field);
+        let mut value = Value::Object(map);
+        let mut i = 0;
+        loop {
+            let level = &mut self.stack[i];
+            flash_changes(&mut self.flashes, &level.path, &level.value, &value, now);
+            level.value = value;
+            level.cursor = level
+                .cursor
+                .min(entries(&level.value).len().saturating_sub(1));
+            i += 1;
+            if i >= self.stack.len() {
+                break;
+            }
+            let seg = self.stack[i].path.last().cloned().unwrap_or_default();
+            let Some(next) = child(&self.stack[i - 1].value, &seg).filter(|v| opens(v)) else {
+                self.stack.truncate(i);
+                break;
+            };
+            value = next.clone();
+        }
+    }
+
+    /// What to draw this frame over an inside `size` across and down.
+    /// [`Levels::base`] then says where the List's own rows end.
+    pub(crate) fn stage(
+        &mut self,
+        skin: &Skin,
+        size: Rect,
+        model: &Model,
+        numbers: Numbers,
+        red_up: bool,
+    ) -> Stage {
+        let now = self.now;
+        let still = skin.look.still;
+        if still
+            || self
+                .leaving
+                .as_ref()
+                .is_some_and(|(_, at)| now.saturating_sub(*at) >= SLIDE)
+        {
+            self.leaving = None;
+        }
+        self.placed.clear();
+        self.base = None;
+        let tiny = size.width < LEAST.0 || size.height < LEAST.1;
+        let leaving = self.leaving.as_ref().filter(|_| !tiny).map(|(pane, at)| {
+            let gone = progress(now.saturating_sub(*at));
+            let mut pane = pane.clone();
+            pane.shift = slide(size.width.saturating_sub(pane.rect.x), gone * gone);
+            pane
+        });
+        if self.stack.is_empty() || tiny {
+            self.shown = None;
+            return Stage {
+                behind: Vec::new(),
+                open: None,
+                leaving,
+                dim: 0,
+                sliding: leaving_slides(self.leaving.as_ref(), now),
+                flashing: !self.flashes.is_empty(),
+            };
+        }
+        let look = Look::of(skin, model, &self.row, red_up, numbers);
+        let n = self.stack.len() + 1;
+        let top = self.stack.len() - 1;
+        let need = self.need(top, &look, model);
+        let rects = layout(size.width, n, need, 0);
+        self.base = rects.first().map(|r| r.1);
+        let folds = rects.iter().filter(|r| **r == (0, 1)).count();
+        let mut behind = Vec::new();
+        for (level, &(x, w)) in rects.iter().enumerate().skip(1).map(|(i, r)| (i - 1, r)) {
+            let fold = folds > 1 && (x, w) == (0, 1);
+            let newest_fold = fold && rects.get(level + 2) != Some(&(0, 1));
+            if fold && !newest_fold {
+                continue;
+            }
+            let kind = if level == top {
+                Kind::Open
+            } else if fold {
+                Kind::Fold
+            } else if w <= 1 {
+                Kind::Strip
+            } else {
+                Kind::Narrow
+            };
+            let rect = Rect::new(x, 0, w, size.height);
+            let pane = self.pane(level, rect, kind, &look, model);
+            self.placed.push(Drawn {
+                level,
+                x,
+                width: w,
+                first_y: pane.first_y(),
+                first: pane.first,
+                count: pane.rows.len(),
+                fold,
+            });
+            if kind == Kind::Open {
+                self.lines = pane.lines;
+                self.shown = Some(pane);
+            } else {
+                behind.push(pane);
+            }
+        }
+        let mut open = self.shown.clone();
+        let mut sliding = leaving_slides(self.leaving.as_ref(), now);
+        if let Some(pane) = open.as_mut() {
+            let age = now.saturating_sub(self.opened);
+            if !still && age < SLIDE {
+                let left = 1.0 - progress(age);
+                pane.shift = slide(size.width.saturating_sub(pane.rect.x), left * left);
+                sliding = true;
+            }
+        }
+        let dim = open.as_ref().map_or(0, |p| p.rect.x);
+        Stage {
+            behind,
+            open,
+            leaving,
+            dim,
+            sliding,
+            flashing: !self.flashes.is_empty(),
+        }
+    }
+
+    /// The cells level `level` wants open: its widest `name  value` and
+    /// its title, with its inset.
+    fn need(&self, level: usize, look: &Look<'_>, model: &Model) -> u16 {
+        let lvl = &self.stack[level];
+        let list = entries(&lvl.value);
+        let digits = look.digits(list.len());
+        let names = list
+            .iter()
+            .map(|(k, _)| width(&self.name(level, k, model)))
+            .max()
+            .unwrap_or(0);
+        let values = list
+            .iter()
+            .map(|(_, v)| width(&value_text(v)))
+            .max()
+            .unwrap_or(0);
+        let row = digits + names + 2 + values + 2;
+        let title = width(&self.breadcrumb(level));
+        row.max(title).saturating_add(INSET.0 * 2)
+    }
+
+    /// An entry's name: a row field's label, else its key or index.
+    fn name(&self, level: usize, key: &str, model: &Model) -> String {
+        if level == 0 {
+            if let Some(label) = self.labels.get(key) {
+                return label.clone();
+            }
+            if let Some(column) = model.column(key) {
+                return column.name.clone();
+            }
+        }
+        key.to_owned()
+    }
+
+    /// The path to level `level` in words: `NVDA › author`.
+    fn breadcrumb(&self, level: usize) -> String {
+        self.stack[..=level]
+            .iter()
+            .map(|l| l.title.as_str())
+            .collect::<Vec<_>>()
+            .join(" › ")
+    }
+
+    /// Level `level` drawn as `kind` in `rect`.
+    fn pane(&self, level: usize, rect: Rect, kind: Kind, look: &Look<'_>, model: &Model) -> Pane {
+        let lvl = &self.stack[level];
+        let list = entries(&lvl.value);
+        let open = kind == Kind::Open;
+        let alert = (level == 0).then(|| look.alert.clone()).flatten();
+        // The edges take the first and last lines, the title the next.
+        let lines = usize::from(rect.height.saturating_sub(3 + u16::from(alert.is_some())));
+        let first = if lines == 0 {
+            0
+        } else {
+            lvl.cursor.saturating_sub(lines - 1)
+        };
+        let digits = if open { look.digits(list.len()) } else { 0 };
+        let mut rows = Vec::new();
+        for (i, (key, value)) in list.iter().enumerate().skip(first).take(lines) {
+            let cursor = i == lvl.cursor;
+            let (tone, trend) = if level == 0 {
+                field_tone(model, &self.row, key, value)
+            } else {
+                (None, None)
+            };
+            let (mut style, mut ground) = tone.map_or((look.text, None), |t| look.skin_tone(t));
+            let mut name_style = if tone.is_some() { style } else { look.muted };
+            if !open {
+                name_style = style;
+            }
+            let mut path = lvl.path.clone();
+            path.push(key.clone());
+            if let Some(&(dir, _)) = self.flashes.get(&path)
+                && let Some(flash) = look.flash(dir, tone)
+            {
+                style = flash;
+                name_style = flash;
+                ground = Some(flash);
+            }
+            if cursor {
+                let keep = |s: Style| match s.fg.filter(|_| tone.is_some()) {
+                    Some(fg) => look.chosen.fg(fg),
+                    None => look.chosen,
+                };
+                style = keep(style);
+                name_style = keep(name_style);
+                ground = Some(look.chosen);
+            }
+            let number = match look.numbers {
+                Numbers::Off => String::new(),
+                _ if !open => String::new(),
+                Numbers::On => (i + 1).to_string(),
+                Numbers::Relative if cursor => (i + 1).to_string(),
+                Numbers::Relative => i.abs_diff(lvl.cursor).to_string(),
+            };
+            let arrow = trend.filter(|_| open).map(|up| {
+                let (style, _) = look.skin_tone(if up { Tone::Up } else { Tone::Down });
+                (if up { "▲" } else { "▼" }, style)
+            });
+            rows.push(PaneRow {
+                number,
+                name: self.name(level, key, model),
+                value: if open {
+                    value_text(value)
+                } else {
+                    String::new()
+                },
+                name_style,
+                style,
+                ground,
+                arrow,
+                cursor,
+            });
+        }
+        let name_w = rows.iter().map(|r| width(&r.name)).max().unwrap_or(0);
+        let value_w = rows.iter().map(|r| width(&r.value)).max().unwrap_or(0);
+        Pane {
+            rect,
+            shift: 0,
+            kind,
+            title: if open {
+                self.breadcrumb(level)
+            } else {
+                lvl.title.clone()
+            },
+            alert,
+            rows,
+            first,
+            lines,
+            digits,
+            name_w,
+            value_w,
+            panel: look.panel.clone(),
+            title_style: look.title,
+            muted: look.muted,
+            bar: look.bar,
+        }
+    }
+}
+
+/// The share of a slide done after `age`, from 0 to 1.
+fn progress(age: Duration) -> f64 {
+    (age.as_secs_f64() / SLIDE.as_secs_f64()).clamp(0.0, 1.0)
+}
+
+/// `part` of `cells`, in whole cells.
+fn slide(cells: u16, part: f64) -> u16 {
+    // Whole cells, at most `cells`.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let shift = (part * f64::from(cells)).round() as u16;
+    shift.min(cells)
+}
+
+fn leaving_slides(leaving: Option<&(Pane, Duration)>, now: Duration) -> bool {
+    leaving.is_some_and(|(_, at)| now.saturating_sub(*at) < SLIDE)
+}
+
+/// The row's fields that aren't shown, schema fields first in schema
+/// order, then the rest by name, and the schema's labels by key.
+fn hidden(
+    model: &Model,
+    row: &Row,
+    field: Option<&str>,
+) -> (Map<String, Value>, HashMap<String, String>) {
+    let skip = |key: &str| key == "key" || Some(key) == field;
+    let mut map = Map::new();
+    let mut labels = HashMap::new();
+    for column in model.columns() {
+        if skip(&column.key) {
+            continue;
+        }
+        if let Some(value) = row.cells.get(&column.key) {
+            map.insert(column.key.clone(), value.clone());
+            labels.insert(column.key.clone(), column.name.clone());
+        }
+    }
+    let mut rest: Vec<(&String, &Value)> = row
+        .cells
+        .iter()
+        .filter(|(key, _)| !skip(key) && !map.contains_key(*key))
+        .collect();
+    rest.sort_by(|a, b| a.0.cmp(b.0));
+    for (key, value) in rest {
+        map.insert(key.clone(), value.clone());
+    }
+    (map, labels)
+}
+
+/// The row's name in a breadcrumb: its shown field, else its key.
+fn row_title(row: &Row, field: Option<&str>) -> String {
+    field
+        .and_then(|f| row.cells.get(f))
+        .map(|v| shown(Some(v)))
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| row.key.clone())
+}
+
+/// An object's fields or an array's items, by key or index.
+fn entries(value: &Value) -> Vec<(String, &Value)> {
+    match value {
+        Value::Object(o) => o.iter().map(|(k, v)| (k.clone(), v)).collect(),
+        Value::Array(a) => a
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (i.to_string(), v))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The field `key` of an object, or item `key` of an array.
+fn child<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(o) => o.get(key),
+        Value::Array(a) => a.get(key.parse::<usize>().ok()?),
+        _ => None,
+    }
+}
+
+/// Whether a value opens a level: an object or array with something in
+/// it.
+fn opens(value: &Value) -> bool {
+    match value {
+        Value::Object(o) => !o.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        _ => false,
+    }
+}
+
+/// A value as a level shows it: an object or array as its count, and
+/// nothing as `—`.
+fn value_text(value: &Value) -> String {
+    match value {
+        Value::Null => "—".to_owned(),
+        Value::Object(o) => format!("{{{}}}", o.len()),
+        Value::Array(a) => format!("[{}]", a.len()),
+        other => shown(Some(other)),
+    }
+}
+
+/// Marks each of `new`'s entries that differs from `old`'s, a number
+/// with the way it moved.
+fn flash_changes(
+    flashes: &mut HashMap<Vec<String>, (Option<bool>, Duration)>,
+    path: &[String],
+    old: &Value,
+    new: &Value,
+    now: Duration,
+) {
+    for (key, value) in entries(new) {
+        let Some(was) = child(old, &key).filter(|was| *was != value) else {
+            continue;
+        };
+        let dir = match (number_of(was), number_of(value)) {
+            (Some(a), Some(b)) => b.partial_cmp(&a).and_then(|o| o.is_ne().then(|| o.is_gt())),
+            _ => None,
+        };
+        let mut at = path.to_vec();
+        at.push(key);
+        flashes.insert(at, (dir, now));
+    }
+}
+
+/// A row field's tone, and the way its trend last moved.
+fn field_tone(model: &Model, row: &str, key: &str, value: &Value) -> (Option<Tone>, Option<bool>) {
+    let Some(column) = model.column(key) else {
+        return (None, None);
+    };
+    let trend = column.trend.then(|| model.tick_of(row, key)).flatten();
+    let sign = column
+        .sign
+        .then(|| number_of(value))
+        .flatten()
+        .and_then(|n| {
+            if n > 0.0 {
+                Some(Tone::Up)
+            } else if n < 0.0 {
+                Some(Tone::Down)
+            } else {
+                None
+            }
+        });
+    let tone = trend
+        .map(|up| if up { Tone::Up } else { Tone::Down })
+        .or(sign)
+        .or(column.tone);
+    (tone, trend)
+}
+
+/// The styles a frame's levels share.
+struct Look<'a> {
+    skin: &'a Skin,
+    red_up: bool,
+    numbers: Numbers,
+    text: Style,
+    muted: Style,
+    title: Style,
+    bar: Style,
+    chosen: Style,
+    panel: Panel,
+    alert: Option<(String, Style)>,
+}
+
+impl<'a> Look<'a> {
+    fn of(skin: &'a Skin, model: &Model, row: &str, red_up: bool, numbers: Numbers) -> Self {
+        let alert = model
+            .alerts
+            .iter()
+            .rev()
+            .find(|a| a.row.as_deref() == Some(row))
+            .map(|a| {
+                let tone = match a.level.as_str() {
+                    "error" => Tone::Alert,
+                    "warn" => Tone::Warn,
+                    _ => Tone::Info,
+                };
+                let (text, ground) = skin.tone(tone, red_up);
+                (a.text.clone(), ground.map_or(text, |g| g.patch(text)))
+            });
+        Self {
+            skin,
+            red_up,
+            numbers,
+            text: skin.text(),
+            muted: skin.muted(),
+            title: skin.ink(skin.role(Role::Title)).patch(bold()),
+            bar: skin.ink(skin.glow()),
+            chosen: skin.chosen(),
+            panel: Panel::new(skin, skin.glow()),
+            alert,
+        }
+    }
+
+    fn skin_tone(&self, tone: Tone) -> (Style, Option<Style>) {
+        self.skin.tone(tone, self.red_up)
+    }
+
+    /// The width of the numbers for `len` entries, with their gap.
+    fn digits(&self, len: usize) -> u16 {
+        if self.numbers == Numbers::Off {
+            0
+        } else {
+            width(&len.max(1).to_string()) + 1
+        }
+    }
+
+    /// A changed value's flash: up or down for a number that moved, else
+    /// its tone's colour, dimmed.
+    fn flash(&self, dir: Option<bool>, tone: Option<Tone>) -> Option<Style> {
+        if self.skin.look.plain {
+            return None;
+        }
+        let theme = self.skin.theme();
+        if let Some(up) = dir {
+            let (fg, bg) = theme.flash(up, self.red_up);
+            return Some(Style::from(fg).patch(Style::from(bg)));
+        }
+        let colour = tone.map_or_else(
+            || self.skin.role(Role::New),
+            |t| theme.tone(t, self.red_up).text.colour(),
+        );
+        Some(
+            Style::new()
+                .bg(theme.dimmed(colour))
+                .fg(self.skin.role(Role::Text)),
+        )
+    }
+}
+
+/// How a level is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// The open level: a panel of `name  value` rows.
+    Open,
+    /// The level behind it: a panel of names.
+    Narrow,
+    /// One cell of its rows' colours.
+    Strip,
+    /// One `…` cell for the oldest levels folded together.
+    Fold,
+}
+
+/// One entry as drawn.
+#[derive(Clone, Debug, PartialEq)]
+struct PaneRow {
+    number: String,
+    name: String,
+    value: String,
+    name_style: Style,
+    style: Style,
+    ground: Option<Style>,
+    arrow: Option<(&'static str, Style)>,
+    cursor: bool,
+}
+
+/// One level as drawn.
+#[derive(Clone, Debug, PartialEq)]
+struct Pane {
+    /// From the List's inside top left.
+    rect: Rect,
+    /// Cells it's pushed right, sliding.
+    shift: u16,
+    kind: Kind,
+    title: String,
+    alert: Option<(String, Style)>,
+    /// The entries in view, from entry `first`.
+    rows: Vec<PaneRow>,
+    first: usize,
+    /// Entry lines it has room for.
+    lines: usize,
+    digits: u16,
+    name_w: u16,
+    value_w: u16,
+    panel: Panel,
+    title_style: Style,
+    muted: Style,
+    bar: Style,
+}
+
+impl Pane {
+    /// The line of its first entry.
+    fn first_y(&self) -> u16 {
+        2 + u16::from(self.alert.is_some())
+    }
+
+    fn draw(&self, buf: &mut Buffer, area: Rect, cx: &DrawCx) {
+        let full = Rect::new(
+            area.x
+                .saturating_add(self.rect.x)
+                .saturating_add(self.shift),
+            area.y.saturating_add(self.rect.y),
+            self.rect.width,
+            self.rect.height,
+        );
+        let clip = full.intersection(area);
+        if clip.is_empty() {
+            return;
+        }
+        let y0 = full.y + self.first_y();
+        match self.kind {
+            Kind::Fold => {
+                put(buf, clip, full.x, full.y + 1, "…", 1, self.muted);
+                return;
+            }
+            Kind::Strip => {
+                for (row, y) in self.rows.iter().zip(y0..) {
+                    match row.ground {
+                        Some(ground) => put(buf, clip, full.x, y, " ", 1, ground),
+                        None => put(buf, clip, full.x, y, "▍", 1, row.style),
+                    };
+                }
+                return;
+            }
+            Kind::Open | Kind::Narrow => {}
+        }
+        self.panel.draw(clip, buf, cx);
+        let open = self.kind == Kind::Open;
+        let inset = if open { INSET.0 } else { 1 };
+        let left = full.x.saturating_add(inset);
+        let right = full.right().saturating_sub(inset);
+        let room = right.saturating_sub(left);
+        let inner = Rect::new(
+            full.x + 1,
+            full.y,
+            full.width.saturating_sub(2),
+            full.height,
+        );
+        let bottom = full.bottom().saturating_sub(1);
+        put_fit(
+            buf,
+            clip,
+            (left, full.y + 1),
+            &self.title,
+            room,
+            Shrink::End,
+            self.title_style,
+        );
+        if let Some((text, style)) = &self.alert {
+            let band = Rect::new(inner.x, full.y + 2, inner.width, 1).intersection(clip);
+            buf.set_style(band, *style);
+            put_fit(
+                buf,
+                clip,
+                (left, full.y + 2),
+                text,
+                room,
+                Shrink::End,
+                *style,
+            );
+        }
+        let name_w = if self.name_w + 2 + self.value_w <= room.saturating_sub(self.digits + 2) {
+            self.name_w
+        } else {
+            self.name_w.min(room / 2)
+        };
+        for (row, y) in self.rows.iter().zip(y0..bottom) {
+            if let Some(ground) = row.ground {
+                buf.set_style(
+                    Rect::new(inner.x, y, inner.width, 1).intersection(clip),
+                    ground,
+                );
+            }
+            if row.cursor && open {
+                put(buf, clip, inner.x, y, "▌", 1, self.bar);
+            }
+            if open {
+                self.draw_entry(buf, clip, row, (left, right, y), name_w);
+            } else {
+                put_fit(
+                    buf,
+                    clip,
+                    (left, y),
+                    &row.name,
+                    room,
+                    Shrink::End,
+                    row.name_style,
+                );
+            }
+        }
+    }
+
+    /// An open level's entry on line `y`, between `left` and `right`.
+    fn draw_entry(
+        &self,
+        buf: &mut Buffer,
+        clip: Rect,
+        row: &PaneRow,
+        (left, right, y): (u16, u16, u16),
+        name_w: u16,
+    ) {
+        let mut x = left;
+        if self.digits > 0 {
+            let pad = (self.digits - 1).saturating_sub(width(&row.number));
+            put(buf, clip, x + pad, y, &row.number, self.digits, self.muted);
+            x = x.saturating_add(self.digits);
+        }
+        let mut end = right;
+        if let Some((arrow, style)) = row.arrow {
+            end = end.saturating_sub(2);
+            put(buf, clip, end + 1, y, arrow, 1, style);
+        }
+        let nw = name_w.min(end.saturating_sub(x));
+        put_fit(
+            buf,
+            clip,
+            (x, y),
+            &row.name,
+            nw,
+            Shrink::End,
+            row.name_style,
+        );
+        x = x.saturating_add(nw + 2);
+        let vw = end.saturating_sub(x);
+        put_fit(buf, clip, (x, y), &row.value, vw, Shrink::End, row.style);
+    }
+}
+
+/// Every level drawn this frame, over the List's inside.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Stage {
+    behind: Vec<Pane>,
+    open: Option<Pane>,
+    leaving: Option<Pane>,
+    /// Cells from the left that dim, behind the open level.
+    dim: u16,
+    sliding: bool,
+    flashing: bool,
+}
+
+impl Stage {
+    fn is_empty(&self) -> bool {
+        self.open.is_none() && self.leaving.is_none()
+    }
+}
+
+impl Draw for Stage {
+    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+        let area = area.intersection(buf.area);
+        if area.is_empty() {
+            return;
+        }
+        for pane in &self.behind {
+            pane.draw(buf, area, cx);
+        }
+        if self.dim > 0 {
+            let behind = Rect::new(area.x, area.y, self.dim, area.height).intersection(area);
+            buf.set_style(behind, Style::new().add_modifier(Modifier::DIM));
+        }
+        if let Some(pane) = &self.open {
+            pane.draw(buf, area, cx);
+        }
+        if let Some(pane) = &self.leaving {
+            pane.draw(buf, area, cx);
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.max
+    }
+}
+
+/// The levels as an overlay over `at`, the List's inside on screen, with
+/// `click` and `wheel` on it. It ticks only while a level slides or a
+/// value flashes.
+pub(crate) fn render_levels(
+    cx: &mut Cx,
+    at: Rect,
+    stage: Stage,
+    click: impl Fn(&MouseEvent) -> Handled + 'static,
+    wheel: impl Fn(&MouseEvent) -> Handled + 'static,
+) -> Element {
+    let layer = use_layer(cx);
+    let every = Duration::from_millis(if stage.sliding { 33 } else { 100 });
+    let _ = use_frame(cx, every, !(stage.sliding || stage.flashing));
+    if stage.is_empty() || at.is_empty() {
+        return layer.hide();
+    }
+    let el = leaf(stage).on_click(click).on_mouse(wheel);
+    let place = Place {
+        anchor: Anchor::Over(at),
+        width: Want::Fill,
+        height: Want::Fill,
+    };
+    layer.show(Z::Panel, Floating::new(el, place))
+}

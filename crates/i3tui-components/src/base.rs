@@ -30,7 +30,7 @@ use i3tui_kernel::{
     Mods, MouseEvent, MouseKind, Size, Stack, State,
 };
 use i3tui_layout::{Breakpoint, use_breakpoint};
-use i3tui_theme::{Role, Theme, Variant, on, use_theme};
+use i3tui_theme::{Role, Theme, Tone, Variant, on, use_theme};
 use ratatui_core::buffer::{Buffer, CellWidth};
 use ratatui_core::layout::{Position, Rect};
 use ratatui_core::style::{Color, Modifier, Style};
@@ -148,6 +148,25 @@ impl Skin {
     /// Tron cyan, the glow of what floats and of where you are.
     pub(crate) fn glow(&self) -> Color {
         self.role(Role::Scope)
+    }
+
+    /// A tone of the colour code as text and a ground. Without colour,
+    /// an alert is bold and the rest plain.
+    pub(crate) fn tone(&self, tone: Tone, red_up: bool) -> (Style, Option<Style>) {
+        if self.look.plain {
+            let text = if tone == Tone::Alert {
+                bold()
+            } else {
+                Style::new()
+            };
+            return (text, None);
+        }
+        let c = self.theme.tone(tone, red_up);
+        let mut text = Style::from(c.text);
+        if c.bold {
+            text = text.add_modifier(Modifier::BOLD);
+        }
+        (text, c.ground.map(Style::from))
     }
 
     /// The row you're on in a list: a ground under bright text, reversed

@@ -109,6 +109,8 @@ pub(crate) enum Anchor {
     Edge(Edge),
     /// Next to `target`, clear of it, trying `placement` first.
     Beside(Rect, Placement),
+    /// Over `target` exactly, as much of it as is in the area.
+    Over(Rect),
     /// Along the bottom, as wide as the area.
     Sheet,
 }
@@ -173,6 +175,7 @@ impl Place {
             Anchor::Edge(Edge::Bottom) => Rect::new(area.x, area.bottom() - h, w, h),
             Anchor::Sheet => Rect::new(area.x, area.bottom() - h, area.width, h),
             Anchor::Beside(target, placement) => beside(area, target, placement, (w, h)),
+            Anchor::Over(target) => target.intersection(area),
         }
     }
 }

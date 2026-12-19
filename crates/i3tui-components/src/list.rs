@@ -336,11 +336,37 @@ struct Body {
     thumb: Option<(u16, u16)>,
     band: Option<String>,
     numbers: u16,
+    /// The cells the rows keep while levels are open over them.
+    collapsed: Option<u16>,
     looks: Looks,
     size: Size,
 }
 
 impl Body {
+    /// A row behind open levels: its colour and, with room, its text,
+    /// nothing else.
+    fn draw_collapsed(buf: &mut Buffer, row: Rect, line: &Line) {
+        if let Some(ground) = line.ground {
+            buf.set_style(row, ground);
+        }
+        if row.width <= 1 {
+            if line.ground.is_none() {
+                put(buf, row, row.x, row.y, "▍", 1, line.style);
+            }
+            return;
+        }
+        let room = row.width.saturating_sub(2);
+        put_fit(
+            buf,
+            row,
+            (row.x + 1, row.y),
+            &line.text,
+            room,
+            Shrink::End,
+            line.style,
+        );
+    }
+
     fn draw_line(&self, buf: &mut Buffer, row: Rect, line: &Line) {
         if let Some(ground) = line.ground {
             buf.set_style(row, ground);
@@ -420,14 +446,22 @@ impl Draw for Body {
             put(buf, band, band.x, y, text, band.width, self.looks.muted);
             inside.height -= 1;
         }
-        let right = inside.right() - u16::from(self.thumb.is_some());
+        let thumb = self.thumb.filter(|_| self.collapsed.is_none());
+        let right = inside.right() - u16::from(thumb.is_some());
         let row_w = right.saturating_sub(inside.x);
         for (line, y) in self.lines.iter().zip(inside.y..inside.bottom()) {
-            if let Some(line) = line {
-                self.draw_line(buf, Rect::new(inside.x, y, row_w, 1), line);
+            let Some(line) = line else {
+                continue;
+            };
+            match self.collapsed {
+                Some(cells) => {
+                    let row = Rect::new(inside.x, y, cells.min(inside.width), 1);
+                    Self::draw_collapsed(buf, row, line);
+                }
+                None => self.draw_line(buf, Rect::new(inside.x, y, row_w, 1), line),
             }
         }
-        if let Some((at, len)) = self.thumb {
+        if let Some((at, len)) = thumb {
             let x = inside.right() - 1;
             for (r, y) in (0..inside.height).zip(inside.y..) {
                 let (glyph, style) = if r >= at && r < at + len {
@@ -439,7 +473,8 @@ impl Draw for Body {
             }
         }
         if let Some(header) = &self.header {
-            let band = Rect::new(inside.x, inside.y, inside.width, 1);
+            let across = self.collapsed.map_or(inside.width, |c| c.min(inside.width));
+            let band = Rect::new(inside.x, inside.y, across, 1);
             buf.set_style(band, header.ground);
             let (text, style) = &header.right;
             let rw = width(text);
@@ -486,7 +521,7 @@ mod imp {
 
     use i3tui_kernel::{
         Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind,
-        Size, State, Stream, leaf,
+        Size, Stack, State, Stream, leaf,
     };
     use i3tui_rows::{Model, Row, Tone, number_of, shown};
     use i3tui_theme::{Role, Variant};
@@ -497,7 +532,9 @@ mod imp {
     use super::{Body, Dir, Header, Line, Looks, Numbers, Props, Writer, badge_text};
     use crate::base::{Outline, Skin, bold, fire, width};
     use crate::card::{Border, Framed};
-    use crate::rows::{ListEvent, Order, Sinks, View, Window, emit, use_feed};
+    use crate::rows::{
+        Levels, ListEvent, Order, Sinks, View, Window, emit, render_levels, use_feed,
+    };
 
     /// How long a row flashes when a trend field moves, or when it's new.
     const FLASH: Duration = Duration::from_millis(800);
@@ -592,6 +629,10 @@ mod imp {
         writer: Option<Writer>,
         /// The widest shown text, by the model's change count and field.
         widest: (u64, String, u16),
+        /// The field each row shows, as of the last frame.
+        field: Option<String>,
+        /// A row's hidden fields, open over the rows.
+        levels: Levels,
     }
 
     impl Inner {
@@ -613,13 +654,11 @@ mod imp {
                 selected_given: None,
                 writer: None,
                 widest: (u64::MAX, String::new(), 0),
+                field: None,
+                levels: Levels::default(),
             }
         }
     }
-
-    /// Opens the row's hidden fields. Filled in by the property levels
-    /// change, for now `Enter` and a click only pick.
-    fn open_levels(_row: &str) {}
 
     /// Filled in by the row actions change.
     fn open_actions() {}
@@ -687,7 +726,13 @@ mod imp {
             };
             let key = event.row.clone().unwrap_or_default();
             emit(&self.sinks.borrow(), event);
-            open_levels(&key);
+            {
+                let fed = self.fed.borrow();
+                let mut inner = self.inner.borrow_mut();
+                let inner = &mut *inner;
+                inner.levels.open(&fed.model, &key, inner.field.as_deref());
+            }
+            self.redraw();
         }
 
         /// Ticks or clears the cursor's row.
@@ -799,6 +844,13 @@ mod imp {
             if self.inner.borrow().typing {
                 return self.typing(key);
             }
+            if self.inner.borrow().levels.is_open() {
+                let handled = self.inner.borrow_mut().levels.key(key);
+                if handled == Handled::Yes {
+                    self.redraw();
+                }
+                return handled;
+            }
             let none = key.mods.is_empty();
             let plain = none || key.mods == Mods::SHIFT;
             let ctrl = key.mods == Mods::CTRL;
@@ -902,6 +954,61 @@ mod imp {
             Handled::Yes
         }
 
+        /// A click on the levels. Past them, on the List's own rows, it's
+        /// a click on the List.
+        fn stage_click(&self, mouse: &MouseEvent) -> Handled {
+            if mouse.kind != MouseKind::Down {
+                return Handled::No;
+            }
+            let (Some(x), Some(y)) = (
+                mouse.x.checked_sub(mouse.area.x),
+                mouse.y.checked_sub(mouse.area.y),
+            ) else {
+                return Handled::Yes;
+            };
+            let (rows, past) = {
+                let inner = self.inner.borrow();
+                let levels = &inner.levels;
+                let past = !levels.is_open() || x < levels.base().unwrap_or(0);
+                (inner.placed.rows, past)
+            };
+            // Once they've closed, a level still sliding out takes none.
+            if past {
+                let area = Rect::new(
+                    mouse.area.x.saturating_sub(rows.x),
+                    mouse.area.y.saturating_sub(rows.y),
+                    0,
+                    0,
+                );
+                return self.click(&MouseEvent { area, ..*mouse });
+            }
+            self.inner.borrow_mut().levels.click(x, y);
+            self.redraw();
+            Handled::Yes
+        }
+
+        /// The wheel on the levels moves the open level's cursor, and on
+        /// the List's own rows, the List's.
+        fn stage_wheel(&self, mouse: &MouseEvent) -> Handled {
+            let down = match mouse.kind {
+                MouseKind::ScrollDown => true,
+                MouseKind::ScrollUp => false,
+                _ => return Handled::No,
+            };
+            let x = mouse.x.saturating_sub(mouse.area.x);
+            let past = {
+                let levels = &self.inner.borrow().levels;
+                !levels.is_open() || x < levels.base().unwrap_or(0)
+            };
+            if past {
+                return self.wheel(mouse);
+            }
+            let rows = usize::from(mouse.repeat.max(1)) * WHEEL;
+            self.inner.borrow_mut().levels.wheel(down, rows);
+            self.redraw();
+            Handled::Yes
+        }
+
         fn wheel(&self, mouse: &MouseEvent) -> Handled {
             let rows = usize::from(mouse.repeat.max(1)) * WHEEL;
             let (n, at) = self.here();
@@ -915,24 +1022,6 @@ mod imp {
             }
             Handled::Yes
         }
-    }
-
-    /// A tone's text and ground.
-    fn tone_styles(skin: &Skin, tone: Tone, red_up: bool) -> (Style, Option<Style>) {
-        if skin.look.plain {
-            let text = if tone == Tone::Alert {
-                bold()
-            } else {
-                Style::new()
-            };
-            return (text, None);
-        }
-        let c = skin.theme().tone(tone, red_up);
-        let mut text = Style::from(c.text);
-        if c.bold {
-            text = text.add_modifier(Modifier::BOLD);
-        }
-        (text, c.ground.map(Style::from))
     }
 
     /// The tone a row is drawn in, and the arrow its trend gives it.
@@ -1131,6 +1220,27 @@ mod imp {
                 len: n,
             };
 
+            // The levels over the rows, read again. If the cursor went to
+            // another row, they show that row.
+            st.field.clone_from(&field);
+            st.levels.refresh(model, field.as_deref(), now);
+            let other = st
+                .win
+                .cursor()
+                .filter(|key| st.levels.row().is_some_and(|row| row != *key))
+                .map(ToOwned::to_owned);
+            if let Some(key) = other {
+                st.levels.open(model, &key, field.as_deref());
+            }
+            let inside = Rect::new(
+                area.x + edge,
+                area.y + edge,
+                area.width.saturating_sub(edge * 2),
+                area.height.saturating_sub(edge * 2),
+            );
+            let stage = st.levels.stage(&skin, inside, model, p.numbers, red_up);
+            let collapsed = st.levels.base();
+
             // The rows in view.
             let alerts: HashMap<&str, &str> = model
                 .alerts
@@ -1167,7 +1277,7 @@ mod imp {
                     .and_then(Variant::named);
                 let (tone, trend) = row_tone(model, row, &alerts, field.as_deref());
                 let (mut style, mut ground) = match tone {
-                    Some(tone) => tone_styles(&skin, tone, red_up),
+                    Some(tone) => skin.tone(tone, red_up),
                     None => (
                         variant.map_or_else(|| skin.text(), |v| skin.ink(skin.variant(v))),
                         None,
@@ -1236,7 +1346,7 @@ mod imp {
                 let arrow = trend.map(|up| {
                     let tone = if up { Tone::Up } else { Tone::Down };
                     let glyph = if up { "▲" } else { "▼" };
-                    let (style, _) = tone_styles(&skin, tone, red_up);
+                    let (style, _) = skin.tone(tone, red_up);
                     (glyph, style)
                 });
                 lines.push(Some(Line {
@@ -1354,6 +1464,7 @@ mod imp {
                 thumb,
                 band: tally,
                 numbers: digits,
+                collapsed,
                 looks: Looks {
                     bar: skin.ink(skin.glow()),
                     number: skin.muted(),
@@ -1379,12 +1490,21 @@ mod imp {
                 on_choose: p.on_choose.clone(),
                 multi: p.multi,
             };
-            let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl);
-            leaf(body)
+            let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl.clone());
+            let (stage_clicks, stage_wheel) = (ctl.clone(), ctl);
+            let levels = render_levels(
+                cx,
+                inside,
+                stage,
+                move |mouse: &MouseEvent| stage_clicks.stage_click(mouse),
+                move |mouse: &MouseEvent| stage_wheel.stage_wheel(mouse),
+            );
+            let rows = leaf(body)
                 .focusable(focusable)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
-                .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse))
+                .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));
+            Element::from(Stack::new().child(rows).child(levels))
         }
     }
 }
