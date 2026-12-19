@@ -726,7 +726,7 @@ impl Draw for TextLine {
                 continue;
             }
             let w = width(g);
-            if cell >= left && cell + w <= left + room {
+            if cell >= left && cell.saturating_add(w) <= left.saturating_add(room) {
                 let style = if focused && at == self.cursor {
                     self.style.add_modifier(Modifier::REVERSED)
                 } else {
@@ -734,7 +734,7 @@ impl Draw for TextLine {
                 };
                 put(buf, area, x + cell - left, area.y, g, w, style);
             }
-            cell += w;
+            cell = cell.saturating_add(w);
         }
         if focused && self.cursor >= self.text.len() && cursor >= left && cursor < left + room {
             put(buf, area, x + cursor - left, area.y, "▏", 1, self.bar);

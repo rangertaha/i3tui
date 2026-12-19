@@ -423,9 +423,21 @@ fn graphemes(text: &str) -> impl DoubleEndedIterator<Item = (usize, &str, u16)> 
         .map(|(at, g)| (at, g, g.cell_width()))
 }
 
-/// How many cells `text` takes.
+/// The most cells [`width`] says, wider than any screen. Capped there, a
+/// few widths and gaps added up in a `u16` never overflow, however long
+/// the text.
+pub(crate) const WIDEST: u16 = 16_383;
+
+/// How many cells `text` takes, at most [`WIDEST`].
 pub(crate) fn width(text: &str) -> u16 {
-    graphemes(text).fold(0u16, |sum, (_, _, w)| sum.saturating_add(w))
+    let mut sum = 0u16;
+    for (_, _, w) in graphemes(text) {
+        sum += w;
+        if sum >= WIDEST {
+            return WIDEST;
+        }
+    }
+    sum
 }
 
 /// The longest start of `text` in at most `cells` cells.
