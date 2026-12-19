@@ -357,3 +357,20 @@ fn a_heatmap_scrolls_from_what_it_shows() {
     t.scroll(10, 2, true);
     assert_eq!(t.screen(), before);
 }
+
+/// A key that takes a table off its headings draws it off them, even one
+/// nothing else takes.
+#[test]
+fn a_table_leaving_its_headings_draws_at_once() {
+    use i3tui_components::{Column, Table};
+    use i3tui_kernel::{KeyCode, Mods};
+    use serde_json::json;
+    let rows = [json!({"key": "a", "name": "a"})];
+    let mut t = app(Table::new([Column::new("name")]).rows(rows), 20, 6);
+    t.press(KeyCode::Tab);
+    let on_row = t.screen();
+    t.press(KeyCode::Up);
+    assert_ne!(t.screen(), on_row);
+    t.press_with(KeyCode::Up, Mods::SHIFT);
+    assert_eq!(t.screen(), on_row);
+}

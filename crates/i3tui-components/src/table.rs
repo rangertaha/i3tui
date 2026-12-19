@@ -1258,7 +1258,11 @@ mod imp {
                         self.sort_col();
                         return Some(Handled::Yes);
                     }
-                    _ => self.kept.borrow_mut().own.heads = false,
+                    // Off the headings, and drawn so, whatever takes the key.
+                    _ => {
+                        self.kept.borrow_mut().own.heads = false;
+                        self.redraw();
+                    }
                 }
             }
             match key.code {
