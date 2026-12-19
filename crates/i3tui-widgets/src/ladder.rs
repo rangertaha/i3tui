@@ -615,7 +615,9 @@ impl Ladder {
         let width = usize::from(cols.price_width);
         crate::put_in(buf, row.area, (cols.price, row.y), &text, width, style);
         if self.last.is_some_and(|l| same(l, price)) {
-            let mark = plain.fg(colours::INFO).add_modifier(Modifier::BOLD);
+            let mark = plain
+                .fg(colours::text(Tone::Info, false))
+                .add_modifier(Modifier::BOLD);
             crate::put_in(buf, row.area, (cols.price, row.y), "▶", 1, mark);
         }
     }
@@ -651,8 +653,8 @@ fn draw_size(row: &Row, cols: &Columns, side: Side, share: f64, amount: f64, buf
     let cells =
         u16::try_from(crate::num::cells(share, usize::from(cols.side))).unwrap_or(cols.side);
     let (text_colour, ground) = match side {
-        Side::Buy => (colours::BUY, colours::BID_BAR),
-        Side::Sell => (colours::SELL, colours::ASK_BAR),
+        Side::Buy => (colours::text(Tone::Buy, false), colours::BID_BAR),
+        Side::Sell => (colours::text(Tone::Sell, false), colours::ASK_BAR),
     };
     let style = Style::default().fg(text_colour).bg(ground);
     let (bar, text) = match side {
@@ -713,7 +715,7 @@ struct Row {
 
 #[cfg(test)]
 mod tests {
-    use super::{Event, Ladder, Side};
+    use super::{Event, Ladder, Side, Tone};
     use i3tui_tiles::{Chord, Key, Theme};
     use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
@@ -800,7 +802,8 @@ mod tests {
         // Your order beside its price, in info.
         let y = u16::try_from(row("190.48")).unwrap_or(0);
         assert!(
-            (0..48).any(|x| buf[(x, y)].bg == colours::INFO_GROUND),
+            (0..48)
+                .any(|x| buf[(x, y)].bg == colours::row(Tone::Info, false).bg.unwrap_or_default()),
             "{lines:?}"
         );
     }

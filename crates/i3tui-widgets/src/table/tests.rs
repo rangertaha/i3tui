@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::{Event, Tab, Table, colours};
 use crate::input::Value;
-use i3tui_rows::MOST_ALERTS;
+use i3tui_rows::{MOST_ALERTS, Tone};
 
 fn press(table: &mut Table, keys: &str) {
     for key in keys.split_whitespace() {
@@ -316,15 +316,18 @@ fn prices_tick_up_and_down_in_the_colour_code_and_flash() {
     // A change's sign: up green, down red; the bid column green.
     let chg = lines[0].find("Chg").unwrap_or_default();
     let chg = u16::try_from(chg).unwrap_or_default() + 2;
-    assert_eq!(cell_at(&mut table, chg, 1).1, colours::UP);
+    assert_eq!(
+        cell_at(&mut table, chg, 1).1,
+        colours::text(Tone::Up, false)
+    );
     assert_eq!(
         cell_at(&mut table, 0, 2).2,
-        colours::WARN_GROUND,
+        colours::row(Tone::Warn, false).bg.unwrap_or_default(),
         "a warn row"
     );
     assert_eq!(
         cell_at(&mut table, 38, 2).2,
-        colours::WARN_GROUND,
+        colours::row(Tone::Warn, false).bg.unwrap_or_default(),
         "highlighted to the marks"
     );
     assert_eq!(
@@ -340,7 +343,7 @@ fn prices_tick_up_and_down_in_the_colour_code_and_flash() {
     let last = u16::try_from(lines[1].find("101").unwrap_or_default()).unwrap_or_default();
     assert_eq!(
         cell_at(&mut table, last, 1).2,
-        colours::FLASH_UP,
+        colours::flash(true, false).bg.unwrap_or_default(),
         "flashing"
     );
     assert!(!table.flash_ended(), "the flash lasts");
@@ -382,7 +385,11 @@ fn red_up_draws_gains_red_as_eastern_markets_do() {
     assert_eq!(table.apply(&schema, "09:30:00"), Ok(()));
     let (lines, _) = screen(&mut table, 40, 6);
     let chg = u16::try_from(lines[0].find("Chg").unwrap_or_default()).unwrap_or_default() + 2;
-    assert_eq!(cell_at(&mut table, chg, 1).1, colours::DOWN, "{lines:?}");
+    assert_eq!(
+        cell_at(&mut table, chg, 1).1,
+        colours::text(Tone::Down, false),
+        "{lines:?}"
+    );
 }
 
 #[test]

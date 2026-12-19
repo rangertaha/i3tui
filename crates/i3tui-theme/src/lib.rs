@@ -10,6 +10,7 @@ mod palette;
 mod provide;
 mod role;
 mod theme;
+mod tone;
 mod variant;
 
 pub use colour::{BadColour, Bg, Fg, Hue, Ink, Rgb, Stroke, contrast, on};
@@ -18,4 +19,5 @@ pub use palette::{Palette, Swatch};
 pub use provide::{RegistryTheme, ThemeProvider, ThemeSwitch, use_theme};
 pub use role::{Kind, Role};
 pub use theme::{Roles, Source, THEMES, Theme};
+pub use tone::{Tone, ToneColours};
 pub use variant::Variant;

@@ -13,6 +13,8 @@ keywords = ["tui", "table", "rows", "terminal"]
 categories = ["command-line-interface"]
 
 [dependencies]
+# Tone, the colour code's one owner.
+i3tui-theme.workspace = true
 # Rows and schemas are JSON values.
 serde.workspace = true
 serde_json.workspace = true

@@ -19,6 +19,9 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use serde_json::Value;
 
+/// The colour code's tones, owned by the theme.
+pub use i3tui_theme::Tone;
+
 /// The most rows a table keeps: past it, rows added are refused.
 pub const MOST_ROWS: usize = 100_000;
 
@@ -85,46 +88,6 @@ pub struct Column {
     pub editable: bool,
     /// The actions on this field (`"actions": [...]`).
     pub actions: Vec<Action>,
-}
-
-/// A tone of the colour code: what a cell or a row means, drawn the
-/// same in every table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Tone {
-    /// Gained, ticked up.
-    Up,
-    /// Lost, ticked down.
-    Down,
-    /// The buy side: a bid, a long, a buy order or fill.
-    Buy,
-    /// The sell side: an ask (offer), a short, a sell order or fill.
-    Sell,
-    /// Near a limit: a price alert close, a big move, a partial fill.
-    Warn,
-    /// Needs action now: an alert hit, a reject, a breach.
-    Alert,
-    /// Yours or working: an own order, a selected instrument.
-    Info,
-    /// Done or out of date: filled, cancelled, stale, a halted line.
-    Muted,
-}
-
-impl Tone {
-    /// The tone a source names, by its name or a word desks use for it.
-    #[must_use]
-    pub fn named(name: &str) -> Option<Self> {
-        Some(match name.to_ascii_lowercase().as_str() {
-            "up" | "gain" | "positive" => Self::Up,
-            "down" | "loss" | "negative" => Self::Down,
-            "buy" | "bid" | "long" => Self::Buy,
-            "sell" | "ask" | "offer" | "short" => Self::Sell,
-            "warn" | "warning" => Self::Warn,
-            "alert" | "danger" | "error" | "reject" => Self::Alert,
-            "info" | "own" | "working" => Self::Info,
-            "muted" | "dim" | "filled" | "cancelled" | "stale" | "halted" => Self::Muted,
-            _ => return None,
-        })
-    }
 }
 
 /// A row: its key, its cells by column key, and the FDC3 context it is,

@@ -315,7 +315,9 @@ fn a_flood_of_ticks_stops_flashing() {
         buf.content()
             .iter()
             .filter(|cell| {
-                cell.bg == table_colours::FLASH_UP || cell.bg == table_colours::FLASH_DOWN
+                [true, false]
+                    .into_iter()
+                    .any(|up| Some(cell.bg) == table_colours::flash(up, false).bg)
             })
             .count()
     };

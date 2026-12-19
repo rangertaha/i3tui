@@ -670,7 +670,7 @@ impl Frame {
 
 #[cfg(test)]
 mod tests {
-    use super::{CandleChart, Event, MOST_CANDLES};
+    use super::{CandleChart, Event, MOST_CANDLES, Tone};
     use i3tui_tiles::{Chord, Key, Theme};
     use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
@@ -741,8 +741,16 @@ mod tests {
                 .find(|cell| ["█", "▀", "▄"].contains(&cell.symbol()))
                 .map(|cell| cell.fg)
         };
-        assert_eq!(colour_in(0), Some(colours::UP), "{lines:?}");
-        assert_eq!(colour_in(2), Some(colours::DOWN), "{lines:?}");
+        assert_eq!(
+            colour_in(0),
+            Some(colours::text(Tone::Up, false)),
+            "{lines:?}"
+        );
+        assert_eq!(
+            colour_in(2),
+            Some(colours::text(Tone::Down, false)),
+            "{lines:?}"
+        );
         assert!(
             lines.iter().any(|line| line.contains('┄')),
             "the last price's line"
