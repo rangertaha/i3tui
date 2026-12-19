@@ -23,7 +23,6 @@ const HELD: &[&str] = &[
     "i3tui-text",
     "i3tui-theme",
     "i3tui-tiles",
-    "i3tui-widgets",
 ];
 
 /// The crates looked at and listed, not yet held to it: a crate being

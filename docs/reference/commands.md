@@ -4,7 +4,7 @@ Every command of i3tui's own: typed after `:` on the command line,
 bound to a key (`bindsym $mod+f fullscreen toggle`), chained with
 `;` or `,`, or sent from outside through the host. Scripts and extensions add
 their own, listed by `:` and Tab. How the command line works is in
-[the bar](../engine/components/bar.md).
+[the overlays page](../layout/tiling-overlays.md#command-line).
 
 <!-- Made from the code (enum Command's docs): BLESS=1 cargo test -p i3tui-core reference -->
 
