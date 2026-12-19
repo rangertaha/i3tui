@@ -1,0 +1,40 @@
+//! The grid as it's drawn.
+
+use i3tui_kernel::Text;
+use i3tui_kernel::testing::TestApp;
+use i3tui_layout::{Col, Row};
+
+fn screen(row: Row, width: u16, height: u16) -> String {
+    let mut app = TestApp::new(row.into()).size(width, height);
+    app.frame();
+    app.screen()
+}
+
+#[test]
+fn auto_columns_that_dont_fit_wrap() {
+    let word = |w: &str| Col::auto().child(Text::new(w.repeat(10)));
+    let row = Row::new()
+        .child(word("a"))
+        .child(word("b"))
+        .child(word("c"));
+    let shown = screen(row, 25, 3);
+    assert_eq!(shown, "aaaaaaaaaa bbbbbbbbbb\ncccccccccc\n", "{shown}");
+}
+
+#[test]
+fn a_span_after_an_auto_column_that_would_run_off_wraps() {
+    let row = Row::new()
+        .child(Col::auto().child(Text::new("a".repeat(16))))
+        .child(Col::new(6).child(Text::new("b".repeat(10))));
+    let shown = screen(row, 20, 3);
+    assert_eq!(shown, "aaaaaaaaaaaaaaaa\nbbbbbbbbbb\n", "{shown}");
+}
+
+#[test]
+fn an_auto_column_wider_than_its_row_is_cut_to_it() {
+    let row = Row::new()
+        .child(Col::auto().offset(6).child(Text::new("a".repeat(30))))
+        .child(Col::auto().child(Text::new("b")));
+    let shown = screen(row, 20, 3);
+    assert_eq!(shown, "           aaaaaaaa…\nb\n", "{shown}");
+}

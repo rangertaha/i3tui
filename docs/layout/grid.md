@@ -96,6 +96,7 @@ Four columns, each `Col::new(12).sm(6).md(4).lg(3)`, in a row with the default g
 
 - A `Row` holds `Col`s. Spans add up to 12 per line.
 - A column whose span doesn't fit on the current line wraps to the next.
+- An auto column wraps when its width doesn't fit what the line has left. One wider than the row is cut to it.
 - Widths are whole cells. Leftover cells go to the first columns, one each, so lines always fill.
 - A line is as tall as its tallest column, unless the row is `.fill()`, which splits the height between lines.
 

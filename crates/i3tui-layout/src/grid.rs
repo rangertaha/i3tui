@@ -502,6 +502,11 @@ impl Lines {
     /// Calls `f` with each child of the line after `start`, its offset in
     /// cells and its width, `None` for a fill column. Gives how many there
     /// were and the last one's place.
+    ///
+    /// A column wraps when its units don't fit the line's 12, or when its
+    /// cells don't fit what the line has left. An auto column counts no
+    /// units, so only its cells can wrap it. The first column of a line
+    /// is cut to the row, so no column runs past the row's edge.
     fn line(
         &self,
         children: &mut Children<'_>,
@@ -512,23 +517,38 @@ impl Lines {
         let gx = self.gutter.0;
         let total = u32::from(room.width) + u32::from(gx);
         let (mut units, mut count, mut at) = (0u16, 0u16, start);
+        // Cells the line's columns took so far, each with its gutter.
+        let mut used = 0u16;
         while let Some((place, item)) = self.next(children, at) {
             if count > 0 && units + item.units() > COLUMNS {
                 break;
             }
-            let offset = cells(units, item.offset, total);
+            let offset = cells(units, item.offset, total).min(room.width);
             let width = match item.width {
                 Width::Span(n) => Some(cells(units + item.offset, n, total).saturating_sub(gx)),
                 Width::Auto => {
                     let limits = Limits {
                         min: Size::default(),
-                        max: room,
+                        max: Size {
+                            width: room.width - offset,
+                            height: room.height,
+                        },
                     };
                     Some(children.measure(place.1, limits).width)
                 }
                 Width::Fill => None,
             };
+            let left = room.width.saturating_sub(used);
+            let needs = offset.saturating_add(width.unwrap_or(0));
+            if count > 0 && needs > left {
+                break;
+            }
+            let width = width.map(|w| w.min(left.saturating_sub(offset)));
             f(children, place.1, offset, width);
+            used = used
+                .saturating_add(offset)
+                .saturating_add(width.unwrap_or(0))
+                .saturating_add(gx);
             units += item.units();
             count += 1;
             at = Some(place);
