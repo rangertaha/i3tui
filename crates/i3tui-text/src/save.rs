@@ -18,6 +18,7 @@
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Writes `bytes` to `path`, whole or not at all, making its folder.
 ///
@@ -33,8 +34,13 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         // Only fills in what's missing: a folder you made private stays so.
         fs::create_dir_all(folder)?;
     }
+    // Each write has a part file of its own. With one name for all, two
+    // writes at once, from two threads or two copies of the app, write
+    // into the same file and one rename finds it gone.
+    static WRITES: AtomicU64 = AtomicU64::new(0);
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".part");
+    let n = WRITES.fetch_add(1, Ordering::Relaxed);
+    name.push(format!(".{}-{n}.part", std::process::id()));
     let part = path.with_file_name(name);
     let written = write_part(&part, bytes).and_then(|()| fs::rename(&part, path));
     if written.is_err() {
@@ -71,13 +77,37 @@ mod tests {
         write(&path, b"one").unwrap_or_else(|err| panic!("{err}"));
         write(&path, b"two").unwrap_or_else(|err| panic!("{err}"));
         assert_eq!(std::fs::read(&path).ok().as_deref(), Some(&b"two"[..]));
-        assert!(!dir.join("a").join("f.part").exists());
+        let left: Vec<_> = std::fs::read_dir(dir.join("a"))
+            .map(|entries| entries.flatten().map(|e| e.file_name()).collect())
+            .unwrap_or_default();
+        assert_eq!(left, ["f"], "no part file is left");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
             let mode = std::fs::metadata(&path).map(|meta| meta.permissions().mode() & 0o777);
             assert_eq!(mode.ok(), Some(0o600));
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_writes_at_once_both_land_whole() {
+        let dir = std::env::temp_dir().join(format!("i3tui-save-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("state.toml");
+        let (a, b) = (vec![b'a'; 64 * 1024], vec![b'b'; 64 * 1024]);
+        std::thread::scope(|scope| {
+            for bytes in [&a, &b] {
+                let path = &path;
+                scope.spawn(move || {
+                    for _ in 0..40 {
+                        write(path, bytes).unwrap_or_else(|err| panic!("{err}"));
+                    }
+                });
+            }
+        });
+        let now = std::fs::read(&path).unwrap_or_default();
+        assert!(now == a || now == b, "a mix of both, {} bytes", now.len());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
