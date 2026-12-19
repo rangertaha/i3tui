@@ -131,6 +131,18 @@ impl Core {
         self.next_id += 1;
         self.next_id
     }
+
+    /// Takes out the unit `name` if it was taken out of the config and
+    /// holds no process now.
+    fn retire(&mut self, name: &str) {
+        if self
+            .units
+            .get(name)
+            .is_some_and(|unit| unit.retired && unit.live.is_none())
+        {
+            self.units.remove(name);
+        }
+    }
 }
 
 struct Unit {
@@ -159,6 +171,9 @@ struct Unit {
     runs: VecDeque<Run>,
     /// Shown as given, for pictures and tests: nothing runs.
     staged: Option<UnitInfo>,
+    /// Taken out of the config while its process still ends. It goes
+    /// once that's done, and until then quitting waits for it like any.
+    retired: bool,
 }
 
 struct Run {
@@ -188,6 +203,7 @@ impl Unit {
             history: VecDeque::new(),
             runs: VecDeque::new(),
             staged: None,
+            retired: false,
         }
     }
 
@@ -471,6 +487,16 @@ impl Runtime {
                         }
                     }
                     Some(unit) if unit.staged.is_some() => {}
+                    // Taken out a moment ago and still ending: back in.
+                    Some(unit) if unit.retired => {
+                        unit.retired = false;
+                        unit.from_config = true;
+                        unit.log.set_cap(spec.log_lines);
+                        unit.spec = spec.clone();
+                        if spec.start {
+                            start.push(name.clone());
+                        }
+                    }
                     // A plug-in the app registered takes its entry's setup.
                     Some(unit)
                         if !unit.from_config
@@ -496,7 +522,12 @@ impl Runtime {
         });
         for name in &gone {
             self.unit(name).stop();
-            self.edit(|core| core.units.remove(name));
+            self.edit(|core| {
+                if let Some(unit) = core.units.get_mut(name) {
+                    unit.retired = true;
+                }
+                core.retire(name);
+            });
         }
         for name in &start {
             self.unit(name).start();
@@ -1586,6 +1617,7 @@ fn run_socket(
         unit.note(now, what.clone());
         unit.last_exit = Some(what);
         unit.exit_code = None;
+        core.retire(name);
         stopped
     });
     (!stopped).then_some((began.elapsed(), false))
@@ -1795,6 +1827,7 @@ fn mark_ended(
                 }
             }
         }
+        core.retire(name);
     });
 }
 

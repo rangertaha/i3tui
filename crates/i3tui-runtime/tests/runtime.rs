@@ -268,11 +268,11 @@ fn a_reload_restarts_only_the_units_whose_config_changed() {
     ));
     assert_eq!(starts("a"), 1);
     assert_eq!(rt.unit("c").state(), State::Stopped);
-    // A unit taken out of the config stops and goes.
+    // A unit taken out of the config stops and goes once it has.
     let mut fewer = specs("two");
     fewer.remove("a");
     let _ = rt.apply(&fewer);
-    assert!(rt.unit("a").info().is_none());
+    assert!(until(|| rt.unit("a").info().is_none()));
     rt.stop_all();
 }
 
@@ -493,4 +493,58 @@ fn a_user_registered_twice_stays_until_both_go() {
     assert_eq!(rt.unit("feed").info().unwrap().users, ["root/Ladder"]);
     rt.unregister_user("feed", "root/Ladder");
     assert_eq!(rt.unit("feed").info().unwrap().users, Vec::<String>::new());
+}
+
+#[test]
+fn a_unit_a_reload_took_out_is_still_waited_for_as_the_app_quits() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("pid");
+    let line = format!(
+        "trap '' TERM; echo $$ > {}; while true; do sleep 1; done",
+        file.display()
+    );
+    let rt = Runtime::new();
+    let one = BTreeMap::from([("svc".to_owned(), Spec::service(sh(&line)).start(true))]);
+    let _ = rt.apply(&one);
+    let pid = pid_in(&file);
+    let _ = rt.apply(&BTreeMap::new());
+    rt.stop_all();
+    // The app ends right after: nothing may be left to end later.
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    assert!(
+        stat.is_empty() || stat.split_whitespace().nth(2) == Some("Z"),
+        "process {pid} outlived stop_all"
+    );
+}
+
+#[test]
+fn a_unit_put_back_while_it_still_ends_runs_one_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("count");
+    // Each copy adds a line as it starts, and ignores TERM.
+    let line = format!(
+        "trap '' TERM; echo up >> {}; while true; do sleep 1; done",
+        file.display()
+    );
+    let rt = Runtime::new();
+    let one = BTreeMap::from([("svc".to_owned(), Spec::service(sh(&line)).start(true))]);
+    let _ = rt.apply(&one);
+    assert!(until(
+        || std::fs::read_to_string(&file).is_ok_and(|t| t.lines().count() == 1)
+    ));
+    let _ = rt.apply(&BTreeMap::new());
+    let _ = rt.apply(&one);
+    // The new copy waits for the old to be killed, never runs beside it.
+    std::thread::sleep(Duration::from_millis(300));
+    let pids = std::process::Command::new("pgrep")
+        .args(["-f", &format!("echo up >> {}", file.display())])
+        .output()
+        .map_or(1, |out| {
+            String::from_utf8_lossy(&out.stdout).lines().count()
+        });
+    assert_eq!(pids, 1, "two copies run at once");
+    assert!(until(|| rt.unit("svc").state() == State::Running
+        && std::fs::read_to_string(&file)
+            .is_ok_and(|t| t.lines().count() == 2)));
+    rt.stop_all();
 }
