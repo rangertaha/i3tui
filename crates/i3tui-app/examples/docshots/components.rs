@@ -3,12 +3,13 @@
 //! at two breakpoints. Each is a tree run in a kernel of its own and
 //! drawn into a buffer, with no terminal and the clock stood still.
 
+use std::io::{Cursor, Read};
 use std::sync::Arc;
 use std::time::Duration;
 
 use i3tui_components::{
-    Alert, Badge, Border, Breadcrumb, Button, ButtonGroup, Card, Look, Pagination, Placeholder,
-    Progress, Spinner, SpinnerStyle,
+    Alert, Badge, Border, Breadcrumb, Button, ButtonGroup, Card, Feed, Layers, List, Look,
+    Pagination, Placeholder, Progress, Spinner, SpinnerStyle,
 };
 use i3tui_kernel::{Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, Viewport};
 use i3tui_layout::{Col, Container, Row};
@@ -16,6 +17,9 @@ use i3tui_theme::{Role, THEMES, Theme, Variant};
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
+use serde_json::json;
+
+use crate::news;
 
 /// A picture: its file name, what it shows, and its cells.
 pub struct Picture {
@@ -116,6 +120,11 @@ pub fn pictures() -> Vec<Picture> {
             0,
         ),
         Picture {
+            name: "component-list",
+            title: "List: a live news feed focused, then a row's fields open",
+            buffer: list(),
+        },
+        Picture {
             name: "themes",
             title: "The eight built-in themes, a small card in each",
             buffer: themes(),
@@ -132,6 +141,20 @@ pub fn pictures() -> Vec<Picture> {
 /// the first frame, drawn until it settles. Cells with no colour of
 /// their own get the theme's ground and text.
 fn run(root: Element, theme: &Theme, width: u16, height: u16, tabs: usize) -> Buffer {
+    let tabs = vec![KeyCode::Tab; tabs];
+    run_keys(root, theme, width, height, &tabs, Duration::ZERO)
+}
+
+/// `root` as [`run`] draws it, given `keys` after a feed read on another
+/// thread has had `wait` to land.
+fn run_keys(
+    root: Element,
+    theme: &Theme,
+    width: u16,
+    height: u16,
+    keys: &[KeyCode],
+    wait: Duration,
+) -> Buffer {
     let mut kernel = Kernel::new();
     kernel.set_clock(Arc::new(|| Duration::ZERO));
     // Still, so a spinner and a shimmer show the same frame each time.
@@ -144,8 +167,13 @@ fn run(root: Element, theme: &Theme, width: u16, height: u16, tabs: usize) -> Bu
     let area = Rect::new(0, 0, width, height);
     let mut buffer = Buffer::empty(area);
     kernel.frame(view, &mut buffer);
-    for _ in 0..tabs {
-        kernel.event(view, Event::Key(KeyEvent::new(KeyCode::Tab, Mods::NONE)));
+    let started = std::time::Instant::now();
+    while started.elapsed() < wait {
+        std::thread::sleep(Duration::from_millis(5));
+        kernel.frame(view, &mut buffer);
+    }
+    for key in keys {
+        kernel.event(view, Event::Key(KeyEvent::new(*key, Mods::NONE)));
         kernel.frame(view, &mut buffer);
     }
     for _ in 0..20 {
@@ -503,6 +531,93 @@ fn progress() -> Element {
             .stacked(&[(0.42, Variant::Primary), (0.18, Variant::Info)])
             .into(),
     ])
+}
+
+/// The news List from the `list-news` example, focused with its header,
+/// and under it the same List with a row's fields open as a level.
+fn list() -> Buffer {
+    let theme = Theme::default();
+    let feed = || {
+        let first = lines(&[news::schema(), news::snapshot(), news::alert()]);
+        let then = lines(&[
+            json!({"upsert": [news::article(
+                "n7", "Port strike talks resume", "Reuters", "2026-12-19T09:30:00Z",
+                0.31, &["ZIM"], ("Elif Demir", "Istanbul"), "Just in.",
+                "https://reuters.com/p/8851",
+            )]}),
+            json!({"upsert": [{"key": "n3", "sentiment": 0.91}]}),
+        ]);
+        let list = List::feed(Feed::json_lines(Later {
+            now: Cursor::new(first),
+            then: Cursor::new(then),
+            waited: false,
+        }));
+        Layers::new(list).into()
+    };
+    let wait = Duration::from_millis(150);
+    let width = 64;
+    // The cursor stays on the newest article of the snapshot, so `k`
+    // takes it to the one that came after.
+    let focused = run_keys(
+        feed(),
+        &theme,
+        width,
+        10,
+        &[KeyCode::Tab, KeyCode::Char('k')],
+        wait,
+    );
+    // Taller, so the level shows most of the row's fields.
+    let open = run_keys(
+        feed(),
+        &theme,
+        width,
+        13,
+        &[KeyCode::Tab, KeyCode::Enter],
+        wait,
+    );
+    let (focused, open) = (trim(&focused, &theme), trim(&open, &theme));
+    let width = focused.area.width.max(open.area.width);
+    let mut out = filled(
+        width,
+        focused.area.height + open.area.height + 1,
+        ground(&theme),
+    );
+    paste(&mut out, &focused, 0, 0);
+    paste(&mut out, &open, 0, focused.area.height + 1);
+    out
+}
+
+/// `values` as JSON lines.
+fn lines(values: &[serde_json::Value]) -> Vec<u8> {
+    let mut text = String::new();
+    for value in values {
+        text.push_str(&value.to_string());
+        text.push('\n');
+    }
+    text.into_bytes()
+}
+
+/// A feed that sends its first lines at once and the rest a little
+/// later, so they land in a frame of their own each time the picture is
+/// drawn, and the picture comes out the same.
+struct Later {
+    now: Cursor<Vec<u8>>,
+    then: Cursor<Vec<u8>>,
+    waited: bool,
+}
+
+impl Read for Later {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.now.read(buf)?;
+        if read > 0 {
+            return Ok(read);
+        }
+        if !self.waited {
+            self.waited = true;
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.then.read(buf)
+    }
 }
 
 /// Each built-in theme's card, four across and two down, on the docs'

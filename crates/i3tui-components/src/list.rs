@@ -482,7 +482,10 @@ impl Draw for Body {
         if let Some(header) = &self.header {
             let across = self.collapsed.map_or(inside.width, |c| c.min(inside.width));
             let band = Rect::new(inside.x, inside.y, across, 1);
-            buf.set_style(band, header.ground);
+            // The band covers the top row, so none of its text shows
+            // between the title and the count.
+            let blank = " ".repeat(usize::from(band.width));
+            buf.set_string(band.x, band.y, blank, header.ground);
             let (text, style) = &header.right;
             let rw = width(text);
             let rx = band.right().saturating_sub(rw + 1);

@@ -17,6 +17,8 @@
 
 #[path = "docshots/components.rs"]
 mod components;
+#[path = "list-news/news.rs"]
+mod news;
 #[path = "gallery/parts.rs"]
 mod parts;
 

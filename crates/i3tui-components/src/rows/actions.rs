@@ -395,6 +395,9 @@ pub(crate) fn actions_panel(
     on_close: Callback<()>,
     on_send: Callback<Value>,
 ) -> Element {
+    // Closed, it's hidden, so it doesn't sit over the List's rows and
+    // take their clicks.
+    let closed = shown.is_none();
     element(
         imp::Panel,
         Props {
@@ -404,6 +407,7 @@ pub(crate) fn actions_panel(
             on_send,
         },
     )
+    .hidden(closed)
 }
 
 /// The actions as drawn, one a line under the title, each key at the

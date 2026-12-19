@@ -487,6 +487,9 @@ pub(crate) fn menu_panel(
     on_key: Callback<KeyEvent>,
     (on_type, on_save): (Callback<String>, Callback<String>),
 ) -> Element {
+    // Closed, it's hidden, so it doesn't sit over the List's rows and
+    // take their clicks.
+    let closed = shown.is_none();
     element(
         Panel,
         Props {
@@ -499,6 +502,7 @@ pub(crate) fn menu_panel(
             on_save,
         },
     )
+    .hidden(closed)
 }
 
 /// The widest the panel grows.

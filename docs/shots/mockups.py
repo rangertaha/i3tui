@@ -133,6 +133,8 @@ SELECT = "#0f3b47"
 # Rows that are an input field while you type: the field ground, darker than a bar.
 FIELD = "#0b2a33"
 PANEL_HINTS = {}
+# Pictures whose [n] is plain text, like an array's count, not a filled badge.
+PLAIN_COUNTS = {}
 FIELD_HINTS = {"file-browser-command": [6], "file-browser-find": [8], "file-browser-find-tree": [11], "file-browser-input": [6], "file-browser-narrow": [5]}
 TILE_HINTS = {
     "file-browser-folder-long": [(1, 2, 5, 16, False, 2, INFO, 4, True), (1, 18, 5, 32, False, 2, INFO, 4, True), (1, 34, 5, 48, False, 2, INFO, 4, True), (1, 50, 5, 64, False, 2, TEXT, 4, False), (6, 2, 10, 16, True, 7, TEXT, 9, False), (6, 18, 10, 32, False, 7, TEXT, 9, False), (6, 34, 10, 48, False, 7, TEXT, 9, False), (6, 50, 10, 64, False, 7, OK, 9, False), (11, 2, 15, 16, False, 12, TEXT, 14, False)],
@@ -426,8 +428,9 @@ def render(name, title, text):
                 end += 1
             grid[r][k].ch = " "
             chip(grid, r, k, end, FOCUSED, CHIP_TEXT)
-        # Counts, the current page and the picked day are filled badges.
-        for m in re.finditer(r"\[(\d+)\]", line):
+        # Counts, the current page and the picked day are filled badges,
+        # unless the picture says its [n] is plain text, an array's count.
+        for m in re.finditer(r"\[(\d+)\]", line if name not in PLAIN_COUNTS else ""):
             grid[r][m.start()].ch = grid[r][m.end() - 1].ch = " "
             chip(grid, r, m.start(), m.end(), FOCUSED, GROUND)
         # The text cursor is a focused block.
@@ -837,7 +840,7 @@ def load_hints():
     for f in sorted((Path(__file__).resolve().parent / "hints").glob("*.py")):
         ns = dict(globals())
         exec(compile(f.read_text(), str(f), "exec"), ns)
-        for table in ("HINTS", "BAND_HINTS", "FIELD_HINTS", "BOX_HINTS", "TILE_HINTS", "PANEL_HINTS"):
+        for table in ("HINTS", "BAND_HINTS", "FIELD_HINTS", "BOX_HINTS", "TILE_HINTS", "PANEL_HINTS", "PLAIN_COUNTS"):
             globals()[table].update(ns.get("PAGE_" + table, {}))
 
 

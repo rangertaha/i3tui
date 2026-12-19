@@ -252,6 +252,8 @@ Every row has a key, and every change says what to do with rows by key:
 | `Status` | `{"status": "live"}` | what the source is doing, on the bar |
 | `Clear` | `{"clear": "rows"}` | rows or alerts gone |
 
+A schema's columns are `{"key", "name", "type"}`, the type `string`, `number`, `bool` or `time`. A column can also say `trend`, `sign`, `tone`, `editable`, its own `actions`, and `display`, the one field a [List](list.md) shows of each row.
+
 A source starts with a snapshot and then sends changes, and that's all it ever needs to do. A line that doesn't read is skipped and counted in the menu's Sources tab, with the reason, and the lines after it still count.
 
 However fast it comes, a stream never slows the screen:

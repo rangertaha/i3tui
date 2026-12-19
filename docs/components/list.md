@@ -1,19 +1,358 @@
 # List
 
-A list of rows you move through and choose from, with optional badges and actions.
+Live rows you watch, search, act on and move through, in little room. Each row shows one field, but carries all of them. They colour the row, open as its properties, and a search reads them. A List takes the same JSON lines as a [Table](table.md), so a feed written for a Table drives a List unchanged.
 
 ## Example
 
 ![List drawn in the i3tui theme](../img/components/list.svg)
 
 ```text
-┌──────────────────────────────┐
-│▌ general               U:12  │
-│  random                      │
-│  releases              U:1   │
-│  design                      │
-└──────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│ News                                                               7 │
+│▌Port strike talks resume                                        new  │
+│ Regulator opens probe into carmaker                                  │
+│ Chip maker lifts its guidance                                      ▲ │
+│ Minister backs Santos port deal                                      │
+│ Dockers walk out over night shifts                                   │
+│ Cocoa slips as rain helps the crop                                   │
+│ Streaming service adds 9m members                                    │
+└──────────────────────────────────────────────────────────────────────┘
 ```
+
+A news feed. Each row shows its headline. Its sentiment colours it, green up and red down, and a row whose sentiment just moved flashes with `▲` or `▼` at the right. A new article comes in at the top with a `new` tag, and the carmaker probe carries an alert. The List has the focus, so its header shows: the title, and the row count at the far right.
+
+```rust
+# use i3tui::components::{Feed, List};
+# use i3tui::kernel::Element;
+# fn news(source: std::process::ChildStdout, orders: std::process::ChildStdin) -> Element {
+List::feed(Feed::json_lines(source))
+    .title("News")
+    .events_to(orders)
+#     .into()
+# }
+```
+
+The source writes a schema, a snapshot, then changes, one a line:
+
+```json
+{"schema": {"title": "News", "columns": [{"key": "headline", "display": true}, {"key": "source"}, {"key": "time", "type": "time"}, {"key": "sentiment", "type": "number", "trend": true, "sign": true}, {"key": "symbols"}, {"key": "author"}, {"key": "summary"}, {"key": "url", "actions": [{"key": "b", "name": "Open in the browser"}]}], "actions": [{"key": "c", "name": "Chart its symbols", "intent": "ViewChart"}]}}
+{"rows": [{"key": "n4", "headline": "Regulator opens probe into carmaker", "source": "Reuters", "time": "2026-12-19T09:25:00Z", "sentiment": -0.88, "symbols": ["TSLA"], "author": {"name": "Dara Byrne", "desk": "Dublin"}, "summary": "The probe covers driver assist claims.", "url": "https://reuters.com/p/8840"}]}
+{"alert": {"level": "error", "text": "Probe opened", "row": "n4"}}
+{"upsert": [{"key": "n3", "sentiment": 0.91}]}
+```
+
+Drawn by the code, focused, then with a row's fields open:
+
+![Drawn by the code](../img/shots/component-list.svg)
+
+`make example NAME=list-news` runs it live. A thread writes the lines above, then a new article or a sentiment change every second or so, and a burst of 500 changes to one article every 15 s.
+
+## Parts
+
+- **Header**: a band of the heading shade inside the box, never a rule line. The title is at the left and the row count at the far right, or the matches while you search, as `3/7`. A filter shows after the title. It shows only while the List has the focus.
+- **Rows**: one field each, on the pane's own ground. A row's tone gives it a ground and a text colour, and the cursor's row has a `▌` at the left.
+- **Levels**: `Enter` or a click opens the row's other fields in a panel that slides in from the right, over the rows.
+- **Lines**: single and thin, blended into the ground so they sit back, with sharp, bright corners. Focused, they turn green. `Border::Auto` drops them when the List is alone in a container that draws its own.
+
+The header takes the top row instead of pushing the rows down, so nothing moves when the focus comes and goes. If the cursor would be under it, the List scrolls one row.
+
+Without the focus the header goes, and only the rows show:
+
+![list unfocused](../img/components/list-unfocused.svg)
+
+<!-- svg: list-unfocused -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│▌Port strike talks resume                                        new  │
+│ Regulator opens probe into carmaker                                  │
+│ Chip maker lifts its guidance                                      ▲ │
+│ Minister backs Santos port deal                                      │
+│ Dockers walk out over night shifts                                   │
+│ Cocoa slips as rain helps the crop                                   │
+│ Streaming service adds 9m members                                    │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+## The shown field
+
+A List shows one field of each row. It's the one you give `.show("headline")`, else the schema's field marked `"display": true`, else the first field that isn't the key. `d` on a field, or the menu's View tab, shows another one in its place. An object or an array shows as its count, `{2}` or `[1]`.
+
+## Colour
+
+A List speaks the same colour code as a Table, from one place in the theme, so a rise, a fall or an alert looks the same in both ([The colour code](table.md#the-colour-code)). A row takes its colour from, first to last:
+
+- an alert on the row: `error` is white on red, `warn` amber, anything else blue
+- its `highlight` tone
+- a field marked `trend`: when its number changes, the row flashes for 0.8 s, green going up and red going down, and `▲` or `▼` shows at the right
+- a field marked `sign`: green above nought, red below
+
+A row that arrives slides in, flashes, and shows a `new` tag at its right for 4 s. `.new_for(Duration)` changes how long, and `Duration::ZERO` turns it off. A snapshot marks nothing as new, only an upsert of a key the List hasn't seen does.
+
+## Properties and levels
+
+`Enter` or a click on a row opens its fields that aren't shown, as `name  value`. Opening it is a pick, so the pick event goes out first.
+
+![list levels](../img/components/list-levels.svg)
+
+<!-- svg: list-levels -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ News       7                                                         │
+│ Port strike…   Regulator opens probe into carmaker                   │
+│ Regulator op…  Probe opened                                          │
+│ Chip maker l…  source     Reuters                                    │
+│ Minister bac…  time       2026-12-19T09:25:00Z                       │
+│ Dockers walk…  sentiment  -0.88                                      │
+│ Cocoa slips…   symbols    [1]                                        │
+│ Streaming se…  author     {2}                                        │
+│                summary    The probe covers driver assist claims.     │
+│                url        https://reuters.com/p/8840                 │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- The level is live. A changed value flashes in its tone, and an alert on the row shows at the top.
+- `j` and `k` move in it.
+- An object or an array opens as the next level, with `Enter` or a click. The title is the path, `Regulator opens probe into carmaker › author`.
+- `Esc` or `h` goes back a level and slides it out.
+- A click on a row behind the open level opens that row. The levels after it close, so you can switch rows without backing out first.
+
+A level is as wide as its longest `name  value` row, never less than half the List and never more than 90%. The level behind it keeps 12 cells, enough for a short name. The ones before that shrink to strips a cell wide, so you can see how deep you are. When even the strips don't fit, the oldest fold into one `…` strip.
+
+![list nested](../img/components/list-nested.svg)
+
+<!-- svg: list-nested -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│                                                                      │
+│   Regulator opens …   Regulator opens probe into carmaker › author   │
+│   Probe opened        name  Dara Byrne                               │
+│   source              desk  Dublin                                   │
+│   time                                                               │
+│   sentiment                                                          │
+│   symbols                                                            │
+│   author                                                             │
+│   summary                                                            │
+│   url                                                                │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Rows behind the open level show their colour only. They drop their values, `▲` and `▼`, the `new` tag and their numbers, and keep their alert, flash or trend as their colour. Only the open level shows arrows.
+
+## Actions
+
+Rows and fields both have actions, in the same small panel. An action's key or a click runs it, and `Esc` closes the panel.
+
+- On a row, `a` or a right-click shows the row's actions, the schema's `actions`.
+- In a level, `a` or a right-click shows the actions on the field under the cursor. `Enter` on a field that's a plain value does too, since there's nothing to open.
+
+![list actions](../img/components/list-actions.svg)
+
+<!-- svg: list-actions -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ News       7                                                         │
+│ Port strike…   Regulator opens probe into carmaker › url             │
+│ Regulator op…  Copy                                     y            │
+│ Chip maker l…  Rows with this value                     f            │
+│ Minister bac…  Sort by it                               s            │
+│ Dockers walk…  Show it on the rows                      d            │
+│ Cocoa slips…   Open in the browser                      b            │
+│ Streaming se…                                                        │
+│                summary    The probe covers driver assist claims.     │
+│                url        https://reuters.com/p/8840                 │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Every field has these:
+
+| key | does |
+|---|---|
+| `y` | copies the value, an object or an array as JSON |
+| `f` | shows only the rows whose field is this value, or for an object or an array, the rows that have the field |
+| `s` | sorts by the field, or by its count; again for the other way |
+| `d` | shows the field on the rows in place of the one shown |
+| `e` | edits the value, when the schema marks the field `editable` |
+| `o` | opens an object or an array, the same as `Enter` |
+
+`Esc` clears a filter. An edit goes out as an event, and the row shows the new value once the source sends it back.
+
+A field's own actions go in its schema entry, the way a Table's row actions do. They can show only for some values with `when`, flip a state with `toggle` or `cycle`, and ask with a form first ([Actions](table.md#actions)):
+
+```json
+{"key": "url", "actions": [{"key": "b", "name": "Open in the browser"}]}
+```
+
+What goes out is a `field_action` event with the row's key, the path to the field, its value, the action's key, and the form's values. A component can't reach the clipboard or the browser, so for `y` the event carries `values.text`, and the app copies it. The `list-news` example does both: it copies on `y` and opens the url on `b`.
+
+## The menu
+
+`m`, or a right-click on the header, opens the menu. `h`, `l` and `Tab` change its tabs, and `Esc` closes it.
+
+![list menu](../img/components/list-menu.svg)
+
+<!-- svg: list-menu -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ News                                                               7 │
+│                                                                 new  │
+│   Sort  View  Sources          aker                                  │
+│                                                                    ▲ │
+│  Sorted by time, newest first                                        │
+│  headline                      fts                                   │
+│  source                        rop                                   │
+│  time                          rs                                    │
+│  sentiment                                                           │
+│  symbols                                                             │
+│  author                                                              │
+│  summary                                                             │
+│  url                                                                 │
+│  Default order             on                                        │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- **Sort**: the field the List is sorted by, and every field to sort by, hidden ones too.
+- **View**: the field shown, row numbers, and how long the `new` tag shows.
+- **Sources**: what feeds it, the lines read, the lines skipped and why. Then the exports as csv, json and jsonl. `p` types the path, and `Enter` writes the rows there, in view order with every field.
+
+## Search
+
+`/` starts a search. The rows narrow to those with the text in any field, shown or not, case aside. The header shows what you typed and the matches. `Enter` keeps the search, `n` and `N` go to the next and last match, and `Esc` clears it.
+
+![list search](../img/components/list-search.svg)
+
+<!-- svg: list-search -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ / reuters                                                        3/7 │
+│▌Port strike talks resume                                        new  │
+│ Regulator opens probe into carmaker                                  │
+│ Minister backs Santos port deal                                      │
+│                                                                      │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+:::{admonition} Not built yet
+:class: planned
+Fuzzy search, with the letters it matched in orange, isn't built yet. A search finds the text as typed for now.
+:::
+
+## Sorting
+
+With no sort set, a List sorts by time if the rows have one, newest on top. The time is the schema's field typed `time`, else a field named `time`, `timestamp` or `ts`. New rows come in at the top. While you're at the very top the view follows them in, so the newest stays in sight. Scrolled away, the rows in view stay put. If the rows have no time, they keep the order they came in.
+
+`.sort_by("sentiment", Dir::Desc)` sorts by any field, shown or not. `s` steps through the fields, each one down, then up, then the next. The sort is kept up as rows change.
+
+```rust
+# use std::time::Duration;
+# use i3tui::components::{Dir, Feed, List, Numbers};
+# fn news(feed: Feed) -> List {
+List::feed(feed)
+    .show("headline")
+    .sort_by("sentiment", Dir::Desc)
+    .numbers(Numbers::On)
+    .new_for(Duration::from_secs(10))
+# }
+```
+
+## Row numbers
+
+`.numbers(Numbers::On)` puts each row's place, as you see it now, in a dim column at the left. `Numbers::Relative` counts from the cursor instead, as vim's `relativenumber` does, with the cursor's row showing its own place. They're off by default, and the menu's View tab turns them on and off.
+
+![list numbers](../img/components/list-numbers.svg)
+
+<!-- svg: list-numbers -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ News                                                               7 │
+│▌1 Port strike talks resume                                      new  │
+│ 2 Regulator opens probe into carmaker                                │
+│ 3 Chip maker lifts its guidance                                    ▲ │
+│ 4 Minister backs Santos port deal                                    │
+│ 5 Dockers walk out over night shifts                                 │
+│ 6 Cocoa slips as rain helps the crop                                 │
+│ 7 Streaming service adds 9m members                                  │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+A count before a motion uses them: `5j` goes five rows down and `12G` goes to row 12. Numbers are places, not ids, so a row's number changes as rows come in and the sort moves it. Levels take the same setting.
+
+:::{admonition} Not built yet
+:class: planned
+`:12`, going to a row from the command line, and the config line `list_numbers on|relative|off`, which sets the default for every List, aren't built yet.
+:::
+
+## Streaming in and out
+
+### In
+
+A List reads a [Feed](#options): rows from code, JSON lines from any reader, or a stream of changes.
+
+```rust
+# use i3tui::components::Feed;
+# use serde_json::json;
+# fn feeds(child: std::process::ChildStdout) {
+let rows = Feed::rows([json!({"key": "n1", "headline": "Minister backs Santos port deal"})]);
+let lines = Feed::json_lines(child);
+# }
+```
+
+`Feed::stream` takes any `Stream<Item = serde_json::Value>`. The changes are a Table's: `schema`, `rows`, `upsert`, `remove`, `alert`, `status` and `clear` ([In](table.md#in)). However fast they come, the screen keeps up:
+
+- Changes are applied once a frame, in one batch, and several upserts of one key in a frame become the last one.
+- Only the rows on screen are drawn, and the sort is kept up as rows change.
+- The cursor stays on its row by key, wherever the row moves.
+- A line that doesn't read is skipped and counted in the menu's Sources tab, and the lines after it still count.
+
+### Out
+
+`.events_to(writer)` writes every event as a JSON line, the same as a Table's, and the callbacks below get the ones they're for. The menu exports the rows as they are.
+
+| event | carries | when |
+|---|---|---|
+| `pick` | `row`, `context` | `Enter` or a click on a row |
+| `action` | `row`, `action`, `values`, `context` | a row's action ran |
+| `field_action` | `row`, `path`, `value`, `action`, `values` | a field's action ran |
+| `toggled` | `row`, `path`, `action`, `state` | a toggle or a cycle flipped |
+| `sort` | `path`, `state` | the sort changed, `asc` or `desc`, or none for the default |
+
+```json
+{"event":"pick","row":"n4"}
+{"event":"field_action","row":"n4","path":["url"],"value":"https://reuters.com/p/8840","action":"b","values":{}}
+```
+
+A row's `context`, an FDC3 context, goes out with its pick.
+
+:::{admonition} Not built yet
+:class: planned
+None of these are built yet:
+
+- `list.changes()`, the List's changes as they're applied, after a snapshot, so one List can feed another
+- a `key` event for a key the List doesn't use
+- `.buffer(n)` and an overflow policy for a feed that comes faster than it's read
+- typed rows, `List::rows(&quotes)`, and the `Field` builder in place of a schema
+- the pick's context going out on an FDC3 channel, and a context on the channel moving the cursor ([FDC3](../fdc3/index.md))
+- `.expose(name)`, for programs outside the app to feed it through the control socket, as a Table's `.expose` does
+- `:`, the command line with the List's commands first
+
+```rust,compile_fail
+# use i3tui::components::{Feed, Field, List};
+# fn planned(feed: Feed) {
+let news = List::feed(feed).buffer(1000).expose("news");
+let quotes = List::rows(&[Field::new("last").number().trend(true)]);
+let copy = List::feed(Feed::stream(news.changes()));
+# }
+```
+:::
+
+## Built in code
+
+`List::new` takes rows built in code. Each `ListItem` is a row whose shown field is its text, and a badge and a variant are fields it carries.
 
 ```rust
 # use i3tui::components::{List, ListItem};
@@ -27,27 +366,28 @@ A list of rows you move through and choose from, with optional badges and action
 List::new(channels.get().iter().map(|c| {
     ListItem::new(&c.name).badge(c.unread).key(c.id)
 }))
+.title("Channels")
 .on_select(move |key| sel.set(key.to_owned()))
 .on_pick(move |key| open(key))
 #     .into()
 # }
 ```
 
-## Variants
-A row can take a variant (`ListItem::variant`), which colours its text. Its badge takes the same colour and a letter: `S` success, `E` danger, `W` warning, `I` info. Primary and Secondary badges, and a row with no variant, show just the number. A badge of 0 shows nothing. The selected row has a `▌` bar on the left, so it reads without colour.
+A variant colours the row's text, and its badge takes the same colour and a letter: `S` success, `E` danger, `W` warning, `I` info. Primary and Secondary badges, and a row with no variant, show just the number. A badge of 0 shows nothing.
 
 ![list variants](../img/components/list-variants.svg)
 
 <!-- svg: list-variants -->
 ```text
-┌──────────────────────────────────────────┐
-│  general                             12  │
-│  random                               3  │
-│  deploy passed                      S:2  │
-│  build failed                       E:3  │
-│  disk nearly full                   W:1  │
-│  new release                        I:4  │
-└──────────────────────────────────────────┘
+┌────────────────────────────────────────┐
+│ Channels                             6 │
+│▌general                            12  │
+│ random                              3  │
+│ deploy passed                     S:2  │
+│ build failed                      E:3  │
+│ disk nearly full                  W:1  │
+│ new release                       I:4  │
+└────────────────────────────────────────┘
 ```
 
 `.multi(true)` puts a checkbox before every row. `Space` ticks the row under the cursor, and a shaded bar at the bottom counts what's chosen.
@@ -56,192 +396,84 @@ A row can take a variant (`ListItem::variant`), which colours its text. Its badg
 
 <!-- svg: list-multi -->
 ```text
-┌──────────────────────────────────┐
-│ [x] general                      │
-│▌[ ] random                       │
-│ [x] releases                     │
-│ [ ] design                       │
-│ 2 chosen                         │
-└──────────────────────────────────┘
+┌────────────────────────────────────────┐
+│ Channels                             6 │
+│ [x] general                        12  │
+│ [ ] random                          3  │
+│▌[x] deploy passed                 S:2  │
+│ [ ] build failed                  E:3  │
+│ [ ] disk nearly full              W:1  │
+│ [ ] new release                   I:4  │
+│ 2 chosen                               │
+└────────────────────────────────────────┘
 ```
 
 ## Options
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `List::new(items)` | `impl IntoIterator<Item = ListItem>` |  | the rows |
-| `.selected(i)` | `usize` | `0` | the selected row |
+| `List::feed(feed)` | `Feed` |  | rows from a feed |
+| `List::new(items)` | `impl IntoIterator<Item = ListItem>` |  | rows built in code |
+| `.title(t)` | `impl Into<String>` | the schema's | the header's title |
+| `.show(field)` | `&str` | `display`, else the first field | the field each row shows |
+| `.sort_by(field, dir)` | `&str`, `Dir` | by time, newest first | the sort |
+| `.numbers(n)` | `Numbers` | `Off` | row numbers: `Off`, `On` or `Relative` |
+| `.new_for(d)` | `Duration` | 4 s | how long a new row's tag shows |
+| `.selected(i)` | `usize` | `0` | the place the cursor starts on |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `.flush(b)` | `bool` | `false` | the same as `.border(Border::None)` |
 | `.border(b)` | `Border` | `Auto` | its lines, as a Card's; `Auto` drops them inside a bordered Card |
+| `.events_to(w)` | `impl Write + Send` | none | every event as a JSON line |
 | `ListItem::variant(v)` | `Variant` | none | the row's colour, and its badge's letter |
 | `ListItem::badge(n)` | `u64` | none | a count at the right |
 | `ListItem::key(k)` | `impl Into<Key>` | index | keeps its state across reorders |
+| `Feed::rows(rows)` | `impl IntoIterator<Item = Value>` |  | rows from code, as a snapshot |
+| `Feed::json_lines(r)` | `impl Read + Send` |  | one change a line |
+| `Feed::stream(s)` | `impl Stream<Item = Value> + Send` |  | changes from any stream |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
-Rows are virtualized: only the visible ones render, so 100k rows scroll as fast as 100. When there are more rows than fit, a scrollbar shows just inside the right border. Below `Sm` badges move to the start of the row, and long names are cut with `…`.
 
-`Xs`, 36 columns: the badge sits at the start of the row and the name is cut to what's left.
+Only the rows in view are drawn, so 100,000 rows scroll as fast as 100. When there are more rows than fit, a scrollbar shows just inside the right border. Long text is cut with `…`.
+
+Below `Sm`, 60 cells, the open level covers everything but the strips, since there's no room to read what's behind:
 
 ![list xs](../img/components/list-xs.svg)
 
 <!-- svg: list-xs -->
 ```text
 ┌──────────────────────────────────┐
-│▌ U:12  general                  ┃│
-│        random                   ┃│
-│  U:1   releases                 ││
-│        design                   ││
-│        release-announcements-an…││
-│  E:3   ops-alerts               ││
-└──────────────────────────────────┘
-```
-
-`Sm`, 60 columns: badges move to the right edge. The name still has room for most channels.
-
-![list sm](../img/components/list-sm.svg)
-
-<!-- svg: list-sm -->
-```text
-┌──────────────────────────────────────────────────────────┐
-│▌ general                                          U:12  ┃│
-│  random                                                 ┃│
-│  releases                                         U:1   ││
-│  design                                                 ││
-│  release-announcements-and-changelog                    ││
-│  ops-alerts                                       E:3   ││
-└──────────────────────────────────────────────────────────┘
-```
-
-`Md`, 100 columns: names are never cut. The rows only get wider.
-
-![list md](../img/components/list-md.svg)
-
-<!-- svg: list-md -->
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│▌ general                                                                                  U:12  ┃│
-│  random                                                                                         ┃│
-│  releases                                                                                 U:1   ││
-│  design                                                                                         ││
-│  release-announcements-and-changelog                                                            ││
-│  ops-alerts                                                                               E:3   ││
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-`Lg`, 140 columns: the same rows with more room, so a list is usually put beside something instead.
-
-![list lg](../img/components/list-lg.svg)
-
-<!-- svg: list-lg -->
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│▌ general                                                                                                                          U:12  ┃│
-│  random                                                                                                                                 ┃│
-│  releases                                                                                                                         U:1   ││
-│  design                                                                                                                                 ││
-│  release-announcements-and-changelog                                                                                                    ││
-│  ops-alerts                                                                                                                       E:3   ││
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-Tall and narrow: more rows are in view, the scrollbar's thumb shrinks to say how long the list is, and the cursor stays in view.
-
-![list tall xs](../img/components/list-tall-xs.svg)
-
-<!-- svg: list-tall-xs -->
-```text
-┌──────────────────────────────────┐
-│  U:12  general                  ┃│
-│        random                   ┃│
-│  U:1   releases                 ┃│
-│        design                   ┃│
-│        release-announcements-an…┃│
-│  E:3   ops-alerts               ┃│
-│        backend                  ┃│
-│        frontend                 ┃│
-│▌       infra                    ┃│
-│        docs                     ┃│
-│        support                  ┃│
-│        security                 ┃│
-│        sales                    ┃│
-│        hiring                   ┃│
-│        legal                    ││
-│        finance                  ││
-│        events                   ││
-│        random-2                 ││
-│        music                    ││
-│        books                    ││
-│        travel                   ││
-│        pets                     ││
+│                                  │
+│   Regulator opens probe into ca… │
+│   Probe opened                   │
+│   source     Reuters             │
+│   time       2026-12-19T09:25:0… │
+│   sentiment  -0.88               │
+│   symbols    [1]                 │
+│   author     {2}                 │
+│   summary    The probe covers d… │
+│   url        https://reuters.co… │
+│                                  │
 └──────────────────────────────────┘
 ```
 
 ## With other components
 
-Inside a Card, with a Pagination in its footer bar. The card's title carries a count.
+Inside a Card the List drops its own lines, and the card's title names it:
 
 ![list with card xs](../img/components/list-with-card-xs.svg)
 
 <!-- svg: list-with-card-xs -->
 ```text
-┌─ Channels ─────────────── 3 new ─┐
-│▌ U:12  general                  ┃│
-│        random                   ┃│
-│  U:1   releases                 ││
-│        design                   ││
-│  E:3   ops-alerts               ││
-│ ‹ 1 [2] 3 ›                      │
-└──────────────────────────────────┘
-```
-
-At `Md` the list sits under Nav tabs, and the selected row's channel opens in the pane beside it.
-
-![list with tabs md](../img/components/list-with-tabs-md.svg)
-
-<!-- svg: list-with-tabs-md -->
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Channels  People  Files                                                                          │
-│▌ general           U:12  │  general                                                              │
-│  random                  │  ada      Lunch tomorrow?                                             │
-│  releases           U:1  │  grace    Compiler notes are up.                                      │
-│  design                  │  alan     Re: halting problem                                         │
-│  ops-alerts         E:3  │                                                                       │
-│                          │                                                                       │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-Tall and narrow, with a Toast over the bottom of the list. The toast floats, so the rows under it keep their place.
-
-![list with toast tall xs](../img/components/list-with-toast-tall-xs.svg)
-
-<!-- svg: list-with-toast-tall-xs -->
-```text
-┌──────────────────────────────────┐
-│  U:12  general                  ┃│
-│        random                   ┃│
-│  U:1   releases                 ┃│
-│▌       design                   ┃│
-│        backend                  ┃│
-│        frontend                 ┃│
-│        infra                    ┃│
-│        docs                     ┃│
-│        support                  ┃│
-│        security                 ││
-│        sales                    ││
-│        hiring                   ││
-│        legal                    ││
-│        finance                  ││
-│        events                   ││
-│        music                    ││
-│        books                    ││
-│        travel                   ││
-│  ┌────────────────────────────┐  │
-│  │ DONE  Marked 3 as read     │  │
-│  └────────────────────────────┘  │
+┌─ News ───────────────────────────┐
+│▌Port strike talks resume    new  │
+│ Regulator opens probe into car…  │
+│ Chip maker lifts its guidance  ▲ │
+│ Minister backs Santos port deal  │
+│ Dockers walk out over night sh…  │
+│ Cocoa slips as rain helps the…   │
+│ Streaming service adds 9m memb…  │
 └──────────────────────────────────┘
 ```
 
@@ -252,38 +484,53 @@ Tall and narrow, with a Toast over the bottom of the list. The toast floats, so 
 | `j`, `Down` | the row below |
 | `k`, `Up` | the row above |
 | `g g`, `Home` | the first row |
-| `Shift+g`, `End` | the last row |
+| `G`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
 | `PageDown`, `PageUp` | a page down, up |
-| `Enter` | activate the row |
-| `Space` | choose it, when multi |
+| a count, then a motion | `5j` five rows down, `12G` or `12 g g` row 12 |
+| `Enter` | pick the row and open its fields |
+| `a` | the row's actions |
+| `s` | sort by the next field |
+| `m` | the menu |
+| `/`, `n`, `N` | search, the next match, the last |
+| `Esc` | clear the search, then the filter |
+| `Space` | choose the row, when multi |
 
-A click puts the cursor on a row, and the wheel moves it three rows a notch.
+In a level:
 
-The cursor is held by its row's key, so it stays on its row as rows come, go or are sorted, and the rows in view stay put. If its row goes, the cursor stays at its place, on the row now there.
+| keys | does |
+|---|---|
+| `j`, `k`, arrows | move |
+| `Home` | the first field |
+| `G`, `End` | the last field |
+| `PageDown`, `PageUp` | a page down, up |
+| `Enter` | open an object or an array, or a value's actions |
+| `a` | the field's actions |
+| `Esc`, `h` | back a level |
 
-:::{admonition} Not built yet
-:class: planned
-`/`, finding a row by its text, and `:`, the command line with this component's commands first, aren't built yet.
-:::
+The cursor is held by its row's key, so it stays on its row as rows come, go or are sorted. If its row goes, the cursor stays at its place, on the row now there.
+
+## Mouse
+
+- A click on a row moves the cursor there, picks it and opens its fields. A double click does nothing more.
+- A click on a field in a level moves there, and opens it if it's an object or an array. A click on a row behind the open level opens that row.
+- A right-click on a row shows its actions, on a field its actions, and on the header the menu.
+- The wheel moves three rows a notch, in the List or in the level under the pointer.
 
 ## Events
 
 | callback | gets | when |
 |---|---|---|
-| `on_select` | `usize` | the selection moved |
-| `on_activate` | `usize` | `Enter` |
-| `on_choose` | `Vec<usize>` | a check changed, when multi; every chosen row in order |
+| `on_select` | `&str` | the cursor moved to a row, its key |
+| `on_pick` | `&str` | `Enter` or a click picked a row, its key |
+| `on_choose` | `Vec<String>` | a check changed, when multi; every chosen row's key in order |
 
-:::{admonition} Not built yet
-:class: planned
-A double click activating a row isn't built yet: the kernel doesn't tell a double click from a click.
-:::
+Every event also goes to `.events_to`, as [Out](#out) shows.
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone. A trend has its `▲` or `▼`, a sign its `-`, a new row its `new` tag, an alert its row's words, a toggle `on` or `off`, and the cursor its `▌`. With `NO_COLOR` the header and the chosen bar are reversed. With `I3TUI_REDUCED_MOTION=1` levels and new rows appear without sliding.
 
 ## Made from
 
-ctm-widgets' `list`.
+ctm-widgets' `list`, and the rows behind a Table, from `i3tui-rows`, which a Table will share.
