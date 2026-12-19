@@ -16,5 +16,8 @@ categories = ["command-line-interface", "text-editors"]
 # Grapheme boundaries, which the editor keeps its cursor on.
 unicode-segmentation.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

@@ -6,6 +6,9 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::editor::{Editor, Motion};
 
+/// The most bytes one `p` puts, however big its count.
+const MOST_PUT: usize = 1 << 20;
+
 /// The byte `col` characters into `line`, or its end.
 fn byte_of_char(line: &str, col: usize) -> usize {
     line.char_indices()
@@ -254,7 +257,7 @@ impl TextArea {
     pub fn delete_line(&mut self, times: usize) {
         let row = self.ed.cursor().0;
         let mut lines: Vec<String> = self.ed.rows().to_vec();
-        let end = (row + times.max(1)).min(lines.len());
+        let end = row.saturating_add(times.max(1)).min(lines.len());
         self.register = lines.drain(row..end).collect();
         self.linewise = true;
         if lines.is_empty() {
@@ -268,7 +271,7 @@ impl TextArea {
     pub fn yank_line(&mut self, times: usize) {
         let row = self.ed.cursor().0;
         let lines = self.ed.rows();
-        let end = (row + times.max(1)).min(lines.len());
+        let end = row.saturating_add(times.max(1)).min(lines.len());
         self.register = lines[row..end].to_vec();
         self.linewise = true;
     }
@@ -280,7 +283,14 @@ impl TextArea {
         if self.register.is_empty() {
             return;
         }
-        let times = times.max(1);
+        // A count typed by hand can be any size: what it puts is held
+        // to MOST_PUT bytes, and once at least.
+        let size = self
+            .register
+            .iter()
+            .map(|line| line.len() + 1)
+            .sum::<usize>();
+        let times = times.clamp(1, (MOST_PUT / size.max(1)).max(1));
         let (row, at) = self.ed.cursor();
         let mut lines: Vec<String> = self.ed.rows().to_vec();
         if !self.linewise {

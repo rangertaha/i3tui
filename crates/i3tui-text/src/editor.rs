@@ -479,10 +479,15 @@ impl Editor {
         self.moved();
     }
 
-    /// The cursor `motion`, `times` times (once at least).
+    /// The cursor `motion`, `times` times (once at least). It stops where
+    /// the motion goes no further, so any count is done at once.
     pub fn motions(&mut self, motion: Motion, times: usize) {
         for _ in 0..times.max(1) {
+            let was = self.cursor();
             self.motion(motion);
+            if self.cursor() == was {
+                break;
+            }
         }
     }
 
