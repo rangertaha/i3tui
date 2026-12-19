@@ -2,9 +2,11 @@
 //! over it.
 
 use std::collections::BTreeMap;
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use i3tui_theme::Theme;
 use toml::{Table, Value};
@@ -401,15 +403,18 @@ impl Config {
         let Some(file) = self.state_file.clone() else {
             return;
         };
-        if !self.is_config_file(&file) {
-            self.state = Rc::new(self.merged_state(&file));
-        }
         let written = if self.is_config_file(&file) {
             Err(io::Error::other("it's the config file"))
         } else {
-            toml::to_string(&*self.state)
+            // Another copy of the app reading the file between this
+            // one's read and write would drop what this one saved.
+            let lock = lock_state(&file);
+            self.state = Rc::new(self.merged_state(&file));
+            let written = toml::to_string(&*self.state)
                 .map_err(io::Error::other)
-                .and_then(|text| i3tui_text::save::write(&file, text.as_bytes()))
+                .and_then(|text| i3tui_text::save::write(&file, text.as_bytes()));
+            drop(lock);
+            written
         };
         let issues = match written {
             Ok(()) => Vec::new(),
@@ -619,6 +624,38 @@ fn set_in(state: &mut Table, id: &str, key: &str, value: Value) {
     }
     if let Some(table) = entry.as_table_mut() {
         table.insert(key.to_owned(), value);
+    }
+}
+
+/// The longest a save waits for another copy of the app to finish its
+/// own. Past it, it saves anyway, as a copy that's stuck shouldn't stop
+/// this one saving.
+const LOCK_WAIT: Duration = Duration::from_secs(2);
+
+/// An advisory lock on `<file>.lock`, held until it drops, so two copies
+/// of an app take turns reading and writing the state file. `None` when
+/// it can't be had in [`LOCK_WAIT`].
+fn lock_state(file: &Path) -> Option<File> {
+    let mut name = file.file_name()?.to_os_string();
+    name.push(".lock");
+    let path = file.with_file_name(name);
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).ok()?;
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let lock = options.open(&path).ok()?;
+    let start = Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Some(lock),
+            Err(TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(_) => return None,
+        }
     }
 }
 

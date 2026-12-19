@@ -501,3 +501,37 @@ fn a_reload_of_a_half_written_file_keeps_the_config_read_before() {
     assert_eq!(width(&whole), Some(toml::Value::Integer(8)));
     assert_eq!(whole.issues(), Vec::new());
 }
+
+#[test]
+fn a_save_waits_for_another_copy_of_the_app_saving_at_the_same_time() {
+    let dir = folder();
+    let file = dir.path().join("trading.toml");
+    write(&file, "[paths]\ndata = \"data\"\n");
+    let config = Config::load(lookup(&dir.path().join("none"), dir.path()));
+    let state = dir.path().join("data").join("trading.state.toml");
+    let lock = dir.path().join("data").join("trading.state.toml.lock");
+    write(&lock, "");
+    // Another copy holds the lock, and writes its save before letting go.
+    let held = std::fs::File::open(&lock).unwrap_or_else(|err| panic!("{err}"));
+    held.lock().unwrap_or_else(|err| panic!("{err}"));
+    let other = {
+        let state = state.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            std::fs::write(&state, "[right]\nwidth = 5\n").unwrap_or_else(|err| panic!("{err}"));
+            drop(held);
+        })
+    };
+    let mut t = TestApp::new(panes(config)).size(20, 2);
+    setter().save("left", "width", 44);
+    t.frame();
+    other
+        .join()
+        .unwrap_or_else(|_| panic!("the other copy panicked"));
+    let saved = std::fs::read_to_string(&state).unwrap_or_default();
+    assert!(saved.contains("width = 44"), "{saved}");
+    assert!(
+        saved.contains("[right]"),
+        "the other copy's save is kept: {saved}"
+    );
+}
