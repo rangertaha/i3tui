@@ -517,6 +517,10 @@ impl<A: i3tui_tiles::App> InspectorWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for InspectorWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
         self.inspector.keep_in_sight(self.page);

@@ -780,6 +780,10 @@ impl<A: i3tui_tiles::App> FormWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FormWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         let drawn = FormView::new(&self.form, &self.theme)
             .focused(view.focused)

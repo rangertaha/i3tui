@@ -437,6 +437,10 @@ impl<A: i3tui_tiles::App> List<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for List<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         // The header aside.
         self.page = usize::from(area.height.saturating_sub(1));

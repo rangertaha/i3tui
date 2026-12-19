@@ -528,6 +528,10 @@ impl<A: i3tui_tiles::App> FieldList<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FieldList<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(
         &mut self,
         area: ratatui::layout::Rect,

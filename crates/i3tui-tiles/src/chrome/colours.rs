@@ -11,7 +11,6 @@
 
 use std::collections::BTreeMap;
 
-use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
 use ratatui::text::{Line, Span};
@@ -154,9 +153,10 @@ impl Colours {
         manager.set_theme(self.shown);
     }
 
-    /// Over the colours of a config read again while the tab was open,
-    /// if one was: they are what it changes, and what it puts back.
-    fn rebase<A: App>(&mut self, manager: &Manager<A>) {
+    /// Over the colours of a config read again (or a theme the host set)
+    /// while the tab was open, if one was: they are what it changes, what
+    /// it puts back, and what it draws.
+    pub(crate) fn rebase<A: App>(&mut self, manager: &Manager<A>) {
         if *manager.theme() != self.shown {
             self.before = *manager.theme();
             self.shown = self.before;
@@ -278,7 +278,12 @@ impl Colours {
     }
 
     /// Draws the tab in `area`; gives the cursor while a hex is typed.
-    pub(crate) fn draw(&mut self, area: Rect, theme: &Theme, buf: &mut Buffer) -> Option<Position> {
+    pub(crate) fn draw(
+        &mut self,
+        area: Rect,
+        theme: &Theme,
+        buf: &mut super::Canvas<'_>,
+    ) -> Option<Position> {
         let draft = self.draft();
         let roles = Self::roles();
         let height = usize::from(area.height);

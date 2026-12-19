@@ -363,3 +363,77 @@ fn an_open_stats_pane_takes_a_theme_chosen_after_it() {
     m.set_theme(light);
     assert_eq!(in_tron(&mut m), 0);
 }
+
+/// On a screen one row high the command line is the bar's row: the
+/// menu's line that says what an item does was drawn there in the muted
+/// colour with no ground of its own, so it took the bar's selected tab
+/// under it, neon on neon.
+#[test]
+fn the_menu_s_teaching_line_has_its_own_ground_on_a_one_row_screen() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    let _ = m.command("menu");
+    for width in [10, 18, 40] {
+        let (buf, _) = i3tui_tiles::testing::draw(&mut m, width, 1);
+        let faint = i3tui_tiles::testing::faint_text(&buf, m.theme());
+        assert!(faint.is_empty(), "{width} wide:\n{}", faint.join("\n"));
+    }
+}
+
+/// Settings' label and a colour's hex are typed in a row of the list:
+/// each gave a cursor but never said which line it was typing in, so
+/// the cursor showed with no line to hold it to. The line is recorded
+/// where the input is drawn now, the one way to get a cursor.
+#[test]
+fn a_label_or_a_hex_typed_in_settings_holds_the_cursor_to_its_row() {
+    for keys in ["Return", "Tab Return"] {
+        let mut m = manager();
+        press(&mut m, "$mod+Return");
+        let _ = m.command("settings");
+        press(&mut m, keys);
+        for (width, height) in [(60, 20), (10, 2)] {
+            let (_, cursor) = i3tui_tiles::testing::draw(&mut m, width, height);
+            let screen = ratatui::layout::Rect::new(0, 0, width, height);
+            if let Err(why) = i3tui_tiles::testing::check_cursor(&m, screen, cursor) {
+                panic!("{keys} at {width}x{height}: {why}");
+            }
+            assert!(
+                width < 20 || cursor.is_some(),
+                "{keys}: a cursor to type at"
+            );
+        }
+    }
+}
+
+/// A pane's mode letter sits on the line left of it. With a compact
+/// pane there, that cell is filled in the lines' colour, and the letter,
+/// drawn in the same colour with no ground of its own, vanished.
+#[test]
+fn a_mode_letter_beside_a_compact_pane_reads() {
+    let mut m = manager_with("mode_chip on");
+    press(&mut m, "$mod+Return $mod+Return");
+    let _ = m.command("split v");
+    let _ = m.command("open");
+    let _ = m.command("focus down");
+    // Narrow enough that the first pane is compact, a column or two.
+    let (buf, _) = i3tui_tiles::testing::draw(&mut m, 20, 16);
+    let faint = i3tui_tiles::testing::faint_text(&buf, m.theme());
+    assert!(faint.is_empty(), "{}", faint.join("\n"));
+}
+
+/// Settings' Colours tab drew its swatches from the theme it opened
+/// over, so a theme set while it was open (a config read again) showed
+/// the old colours until a key was pressed.
+#[test]
+fn the_colours_tab_shows_a_theme_set_while_it_is_open() {
+    use i3tui_tiles::testing::{colours, draw, stale_cells, tagged};
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    let _ = m.command("settings");
+    press(&mut m, "Tab");
+    let _ = draw(&mut m, 60, 20);
+    m.set_theme(tagged(3));
+    let (buf, _) = draw(&mut m, 60, 20);
+    let stale = stale_cells(&buf, &colours(&i3tui_tiles::Theme::default()));
+    assert!(stale.is_empty(), "{}", stale.join("\n"));
+}

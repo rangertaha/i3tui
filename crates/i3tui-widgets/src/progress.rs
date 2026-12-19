@@ -449,6 +449,10 @@ impl Bars {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for Bars {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         ProgressGroup::new(&self.bars, &self.theme, Instant::now()).render(area, buf);
     }

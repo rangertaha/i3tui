@@ -4,6 +4,7 @@
 
 use std::borrow::Cow;
 
+use i3tui_tiles::testing::{MARK, check_clipped, check_cursor, check_hits};
 use i3tui_tiles::{
     Act, Component, Components, Config, Keymaps, Manager, Outcome, PaneCtx, PaneView,
 };
@@ -13,9 +14,6 @@ use ratatui::layout::{Position, Rect};
 
 use crate::hit_map::{OVERLAYS, STEPS, Shape, cases, draw, shape, step};
 use crate::support::{Registry, press};
-
-/// What a scribbling pane writes on every cell it can reach.
-const MARK: &str = "▒";
 
 /// A pane that writes [`MARK`] on the whole buffer it is handed, not
 /// only its area, and says its cursor is just past its right edge: a
@@ -111,50 +109,9 @@ fn check(shape: &Shape, width: u16, height: u16) -> Result<(), TestCaseError> {
     let _ = draw(&mut m, width, height);
     let (buf, cursor) = draw(&mut m, width, height);
     let screen = Rect::new(0, 0, width, height);
-    let insides: Vec<Rect> = m
-        .tree()
-        .panes()
-        .into_iter()
-        .filter_map(|pane| m.drawn_inside(pane))
-        .collect();
-    let overlay: Vec<Rect> = m
-        .hit_areas()
-        .into_iter()
-        .filter(|hit| hit.target.starts_with("Overlay("))
-        .map(|hit| hit.area)
-        .collect();
-    for hit in m.hit_areas() {
-        prop_assert_eq!(
-            hit.area.intersection(screen),
-            hit.area,
-            "{:?} off the screen",
-            hit
-        );
-    }
-    // The map's preview of the panes is the overlay's: it is in there.
-    for at in screen.positions() {
-        if buf[at].symbol() == MARK {
-            prop_assert!(
-                insides.iter().chain(&overlay).any(|area| area.contains(at)),
-                "a pane's cell at {:?}, outside every pane's inside and the overlay",
-                at
-            );
-        }
-    }
-    if let Some(at) = cursor {
-        prop_assert!(screen.contains(at), "the cursor {:?} off the screen", at);
-        let line = if m.overlay_open() {
-            m.drawn_typing()
-        } else {
-            m.tree().focused().and_then(|pane| m.drawn_inside(pane))
-        };
-        prop_assert!(
-            line.is_some_and(|line| line.contains(at)),
-            "the cursor {:?} outside the line typed in {:?}",
-            at,
-            line
-        );
-    }
+    check_hits(&m, screen).map_err(TestCaseError::fail)?;
+    check_clipped(&m, &buf).map_err(TestCaseError::fail)?;
+    check_cursor(&m, screen, cursor).map_err(TestCaseError::fail)?;
     Ok(())
 }
 

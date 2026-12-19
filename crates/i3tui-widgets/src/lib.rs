@@ -139,3 +139,60 @@ pub(crate) fn put_in(
     let room = usize::from(area.right() - x).min(most);
     buf.set_stringn(x, y, text, room, style);
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// Every `.rs` file under `dir`.
+    fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+        let mut files = Vec::new();
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return files;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                files.extend(walk(&path));
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                files.push(path);
+            }
+        }
+        files
+    }
+
+    /// A widget that keeps the theme it was made in takes the one in
+    /// force before each draw: a file with a type that keeps a theme has
+    /// a `set_theme` for each. Every widget here kept its first theme
+    /// once, so a theme changed left them in the old one.
+    #[test]
+    fn every_widget_that_keeps_a_theme_takes_the_one_in_force() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut short = Vec::new();
+        for path in walk(&root) {
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let kept = text
+                .lines()
+                .map(str::trim)
+                .filter(|line| {
+                    let field = line.trim_start_matches("pub ").trim_end_matches(',');
+                    field == "theme: Theme" || field == "theme: i3tui_tiles::Theme"
+                })
+                .count();
+            let taken = text.matches("fn set_theme(").count();
+            if taken < kept {
+                short.push(format!(
+                    "{}: {kept} kept, {taken} set_theme",
+                    path.display()
+                ));
+            }
+        }
+        assert!(
+            short.is_empty(),
+            "a theme kept and never handed the one in force:\n{}",
+            short.join("\n")
+        );
+    }
+}

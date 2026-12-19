@@ -417,6 +417,10 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> MillerWidget<S, A> {
 impl<S: TreeSource + 'static, A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A>
     for MillerWidget<S, A>
 {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
         MillerView::new(&mut self.miller, &*self.previewer, &self.theme)

@@ -518,7 +518,6 @@ impl<A: App> Overlay<A> for CmdLine {
             .max(tiling.x);
         let menu = buf.place(Rect::new(x, y, wide, height));
         let line = buf.place(line);
-        buf.typing(line);
         crate::text::clear(buf, menu);
         buf.set_style(menu, theme.on_bar());
         self.top = list::draw_columns(&rows, Some(lit), self.top, menu, theme, buf);

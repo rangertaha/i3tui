@@ -654,6 +654,10 @@ impl<A: i3tui_tiles::App> PlotWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for PlotWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         PlotView::new(&self.plot, &self.theme).render(area, buf);
     }

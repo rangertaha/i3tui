@@ -188,7 +188,6 @@ pub(crate) fn draw(
             .saturating_sub(crate::text::cells(crate::text::width(&count))),
         typed.height,
     );
-    buf.typing(room);
     let cursor = list::input("> ", look.query, look.hint, room, theme, buf);
     crate::text::put(
         buf,

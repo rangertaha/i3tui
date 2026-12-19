@@ -213,6 +213,12 @@ impl Ladder {
         }
     }
 
+    /// Draws in `theme` from now on: its host hands it the theme in force
+    /// before each draw, as [`i3tui_tiles::Component::set_theme`] does.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+    }
+
     /// The best bid and the best ask.
     #[must_use]
     pub fn inside(&self) -> (Option<Level>, Option<Level>) {

@@ -124,11 +124,30 @@ enum Show {
     Sparks(Sparks),
 }
 
-impl<A: i3tui_tiles::App> Widget<A> for Show {
+/// A [`Show`] drawn in the theme its pane is drawn in.
+struct Shown {
+    show: Show,
+    theme: Theme,
+}
+
+impl From<Show> for Shown {
+    fn from(show: Show) -> Self {
+        Self {
+            show,
+            theme: Theme::default(),
+        }
+    }
+}
+
+impl<A: i3tui_tiles::App> Widget<A> for Shown {
+    fn set_theme(&mut self, theme: &Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &PaneView<'_>) {
-        let theme = Theme::default();
-        match self {
-            Self::Gauge => {
+        let theme = self.theme;
+        match &mut self.show {
+            Show::Gauge => {
                 let readings = [
                     Gauge::new("disk", 0.0, 100.0)
                         .unit("%")
@@ -152,7 +171,7 @@ impl<A: i3tui_tiles::App> Widget<A> for Show {
                         .render(Rect::new(area.x, y, area.width.min(50), 1), buf);
                 }
             }
-            Self::Spinner(start) => {
+            Show::Spinner(start) => {
                 let styles = [
                     (Style::Dots, "reading the feed"),
                     (Style::Circle, "indexing"),
@@ -165,10 +184,10 @@ impl<A: i3tui_tiles::App> Widget<A> for Show {
                         .render(Rect::new(area.x, y, area.width, 1), buf);
                 }
             }
-            Self::Toasts(toasts) => ToastsView::new(toasts, &theme).render(area, buf),
-            Self::Dialog(dialog) => DialogView::new(dialog, &theme).render(area, buf),
-            Self::Timeline(timeline) => TimelineView::new(timeline, &theme).render(area, buf),
-            Self::Sparks(sparks) => SparksView::new(sparks, &theme).render(area, buf),
+            Show::Toasts(toasts) => ToastsView::new(toasts, &theme).render(area, buf),
+            Show::Dialog(dialog) => DialogView::new(dialog, &theme).render(area, buf),
+            Show::Timeline(timeline) => TimelineView::new(timeline, &theme).render(area, buf),
+            Show::Sparks(sparks) => SparksView::new(sparks, &theme).render(area, buf),
         }
     }
 
@@ -480,23 +499,23 @@ fn views(name: &str) -> Option<Box<dyn Component>> {
             timer.pause(start);
             pane(name, Box::new(Clock::new(timer, theme)))
         }
-        "gauge" => pane(name, Box::new(Show::Gauge)),
-        "spinner" => pane(name, Box::new(Show::Spinner(start))),
+        "gauge" => pane(name, Box::new(Shown::from(Show::Gauge))),
+        "spinner" => pane(name, Box::new(Shown::from(Show::Spinner(start)))),
         "toasts" => {
             let mut toasts = Toasts::default();
             toasts.push(ToastLevel::Ok, "saved", start);
             toasts.push(ToastLevel::Warning, "the server is slow to answer", start);
             toasts.push(ToastLevel::Error, "the Reuters feed went away", start);
-            pane(name, Box::new(Show::Toasts(toasts)))
+            pane(name, Box::new(Shown::from(Show::Toasts(toasts))))
         }
         "dialog" => pane(
             name,
-            Box::new(Show::Dialog(
+            Box::new(Shown::from(Show::Dialog(
                 Dialog::confirm("Delete", "Delete Ada Okafor? It cannot be undone.").dangerous(),
-            )),
+            ))),
         ),
-        "timeline" => pane(name, Box::new(Show::Timeline(timeline()))),
-        "sparks" => pane(name, Box::new(Show::Sparks(sparks()))),
+        "timeline" => pane(name, Box::new(Shown::from(Show::Timeline(timeline())))),
+        "sparks" => pane(name, Box::new(Shown::from(Show::Sparks(sparks())))),
         "login" | "lockout" => {
             // The passphrase kept as a hash, as an application would.
             let kept = Passphrase::new("open sesame").ok()?;

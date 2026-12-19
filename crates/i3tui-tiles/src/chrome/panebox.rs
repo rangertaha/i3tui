@@ -179,7 +179,6 @@ impl<A: App> Overlay<A> for PaneBox {
         }
         crate::text::clear(buf, row);
         buf.set_style(row, theme.on_bar());
-        buf.typing(row);
         Some(list::input(":", &self.text, "", row, theme, buf))
     }
 }

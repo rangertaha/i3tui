@@ -1057,6 +1057,7 @@ name = "i3tui-tiles"
 version = "0.1.0"
 dependencies = [
  "i3tui-core",
+ "i3tui-tiles",
  "insta",
  "proptest",
  "ratatui",

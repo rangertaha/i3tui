@@ -831,6 +831,10 @@ impl<A: i3tui_tiles::App> LoginWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LoginWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         let now = Instant::now();
         self.shown = self.login.locked(now).map(countdown);
@@ -954,6 +958,10 @@ impl<A: i3tui_tiles::App> LogoutWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LogoutWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         let now = Instant::now();
         if self.logout.due(now) && self.answer.is_none() {

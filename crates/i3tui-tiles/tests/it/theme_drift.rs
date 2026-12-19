@@ -5,90 +5,11 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use i3tui_tiles::{Bg, Fg, Manager, Stroke, Theme};
-use ratatui::buffer::Buffer;
+use i3tui_tiles::testing::{colours, stale_cells, tagged};
+use i3tui_tiles::{Manager, Theme};
 use ratatui::style::Color;
 
 use crate::hit_map::{OVERLAYS, Shape, build, draw, step};
-
-/// A theme whose every colour is `Rgb(tag, n, tag)`, `n` the role's
-/// place: no colour of it is any other theme's.
-fn tagged(tag: u8) -> Theme {
-    let mut n = 0u8;
-    let mut next = || {
-        n += 7;
-        Color::Rgb(tag, n, tag)
-    };
-    let mut theme = Theme::default();
-    for role in [
-        &mut theme.focused,
-        &mut theme.title,
-        &mut theme.text,
-        &mut theme.muted,
-        &mut theme.danger,
-        &mut theme.warning,
-        &mut theme.ok,
-        &mut theme.info,
-        &mut theme.new,
-        &mut theme.target,
-    ]
-    .into_iter()
-    .chain(theme.rule.iter_mut())
-    .chain(theme.series.iter_mut())
-    {
-        *role = Fg::new(next());
-    }
-    for role in [&mut theme.unfocused, &mut theme.indicator, &mut theme.scope] {
-        *role = Stroke::new(next());
-    }
-    for role in [
-        &mut theme.selected,
-        &mut theme.bar,
-        &mut theme.ground,
-        &mut theme.tabs,
-        &mut theme.heading,
-        &mut theme.column,
-        &mut theme.mode,
-    ] {
-        *role = Bg::new(next());
-    }
-    theme
-}
-
-/// Every colour a theme gives, a role's.
-fn colours(theme: &Theme) -> HashSet<Color> {
-    [
-        theme.focused,
-        theme.title,
-        theme.text,
-        theme.muted,
-        theme.danger,
-        theme.warning,
-        theme.ok,
-        theme.info,
-        theme.new,
-        theme.target,
-    ]
-    .into_iter()
-    .chain(theme.rule)
-    .chain(theme.series)
-    .map(Fg::colour)
-    .chain([theme.unfocused, theme.indicator, theme.scope].map(Stroke::colour))
-    .chain(
-        [
-            theme.selected,
-            theme.bar,
-            theme.ground,
-            theme.tabs,
-            theme.heading,
-            theme.column,
-            theme.mode,
-        ]
-        .map(Bg::colour),
-    )
-    .filter(|colour| *colour != Color::Reset)
-    .collect()
-}
 
 /// Every pane kind open, with `overlay` open over them.
 fn every_kind(overlay: usize) -> Shape {
@@ -104,19 +25,6 @@ fn every_kind(overlay: usize) -> Shape {
         ],
         overlay,
     }
-}
-
-fn stale_cells(buf: &Buffer, old: &HashSet<Color>) -> Vec<String> {
-    buf.area
-        .positions()
-        .filter_map(|at| {
-            let cell = &buf[at];
-            [cell.fg, cell.bg]
-                .into_iter()
-                .find(|colour| old.contains(colour))
-                .map(|colour| format!("{at:?} {:?} {colour:?}", cell.symbol()))
-        })
-        .collect()
 }
 
 /// A theme changed under every pane kind and every overlay: no cell
@@ -182,6 +90,10 @@ const KEPT: &[(&str, &str)] = &[
     ("compact.rs", "colour: Color"),
     ("text.rs", "style: Style"),
     ("chrome/statusline.rs", "mode: Option<(String, Style)>"),
+    // The test kit's record of the themes a run put in force, to find
+    // a cell left in one gone.
+    ("testing.rs", "tagged: HashSet<Color>"),
+    ("testing.rs", "others: HashSet<Color>"),
 ];
 
 /// No pane, overlay or the manager keeps a colour, a style or a theme

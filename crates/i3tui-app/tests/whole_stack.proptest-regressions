@@ -1,0 +1,12 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ed291256bf364c47f465a02c5dfc9dc1ed6552a04798d30de52785a8b6c6dbd9 # shrinks to size = (0, 0), steps = [Theme(3), Resize(5, 3)]
+cc 045f9179bd6703834171224d768f416a48966d1f746e18cffc00d8b9691f32f9 # shrinks to size = (2, 9), steps = [Mouse(1, 0, 1, false), Resize(18, 1), Key("$mod+Return")]
+cc a6698efabe6357881fac87ba0ed818aabbe171b2577094b50f6405c0601d17f2 # shrinks to size = (10, 2), steps = [Overlay("settings"), Key("$mod+Return")]
+cc a7d82cfb345b5e83d62859ce605546be593c9645977ee96352aac00426b8efbe # shrinks to size = (20, 16), steps = [Reload(["mode_chip on"]), Key("$mod+v"), Pane("open")]
+cc ceb1bccf11dd9e69c3265ecb1077431b6ce3e7f8db92133913bd3a146226a377 # shrinks to size = (2, 5), steps = [Theme(2), Theme(4)]
+cc 5e014aee519503419e2a256d9af9f1f74894f9ad182da0d68efc2defb68cff3c # shrinks to size = (0, 0), steps = [Overlay("settings"), Key("Tab"), Resize(15, 4), Theme(4)]

@@ -1353,7 +1353,11 @@ impl<A: App> Manager<A> {
                     .collect(),
             };
             let style = match letter {
-                Letter::In(style) | Letter::Grip(style) => style,
+                // On the ground, whatever lies under it: a compact pane
+                // beside it fills that cell in the lines' colour, the
+                // letter's own.
+                Letter::In(style) => Style::default().patch(theme.ground).patch(style),
+                Letter::Grip(style) => style,
                 Letter::None | Letter::Chip => crate::chrome::bar::mode_style(self, &word, theme),
             };
             crate::text::put(buf, area.x, area.y, &shown, 1, style);

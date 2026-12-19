@@ -25,7 +25,14 @@ serde_json.workspace = true
 # Graphemes, to measure and cut text the way ratatui's buffer draws it.
 unicode-segmentation.workspace = true
 
+[features]
+# The checks the tests share, `testing`, for this crate's tests and for
+# crates that test their components inside i3tui's.
+testing = []
+
 [dev-dependencies]
+# The crate's own tests use the shared checks.
+i3tui-tiles = { path = ".", features = ["testing"] }
 insta.workspace = true
 proptest.workspace = true
 # A folder of its own for each state-file test.

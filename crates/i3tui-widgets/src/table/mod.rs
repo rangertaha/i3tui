@@ -272,6 +272,12 @@ impl Table {
         }
     }
 
+    /// Draws in `theme` from now on: its host hands it the theme in force
+    /// before each draw, as [`i3tui_tiles::Component::set_theme`] does.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+    }
+
     /// With its menu (`m`, the `M` at the headings' end) or without:
     /// a table without one draws no `M` and takes no `m` (nor `:menu`,
     /// `:alerts`). On at first.

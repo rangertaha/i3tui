@@ -651,16 +651,14 @@ impl Menu {
         if line.is_empty() {
             return;
         }
-        buf.set_style(line, theme.dim());
+        // Its own ground: on a screen one row high the line is the bar's
+        // row, and muted text on the selected tab under it won't read.
+        let style = theme.dim().patch(theme.ground);
+        buf.set_style(line, style);
         for x in line.x..line.x + line.width {
             buf[(x, line.y)].set_symbol(" ");
         }
-        buf.set_string(
-            line.x,
-            line.y,
-            fit(&text, usize::from(line.width)),
-            theme.dim(),
-        );
+        buf.set_string(line.x, line.y, fit(&text, usize::from(line.width)), style);
     }
 
     fn level(&self, depth: usize) -> &[Item] {

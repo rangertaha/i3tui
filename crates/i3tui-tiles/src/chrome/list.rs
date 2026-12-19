@@ -272,15 +272,20 @@ pub(crate) fn line(text: &str, area: Rect, style: Style, buf: &mut Buffer) {
 
 /// Draws a line of text being typed in `area`'s first row, behind
 /// `prompt`, or `placeholder` when nothing is typed; gives where the
-/// cursor is.
+/// cursor is. The row is recorded as the line typed in, so a cursor is
+/// never given without the line it may show in.
 pub(crate) fn input(
     prompt: &str,
     typed: &super::Input,
     placeholder: &str,
     area: Rect,
     theme: &Theme,
-    buf: &mut Buffer,
+    buf: &mut super::Canvas<'_>,
 ) -> ratatui::layout::Position {
+    buf.typing(Rect {
+        height: area.height.min(1),
+        ..area
+    });
     let room = usize::from(area.width).saturating_sub(width(prompt));
     line(prompt, area, Theme::coloured(theme.focused), buf);
     let x = area.x + cells(width(prompt));

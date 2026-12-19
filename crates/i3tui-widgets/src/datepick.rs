@@ -728,6 +728,10 @@ impl<A: i3tui_tiles::App> DatePickerWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for DatePickerWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         DatePickerView::new(&self.picker, &self.theme).render(area, buf);
         if let Some(line) = &self.typing {
@@ -874,6 +878,10 @@ impl<A: i3tui_tiles::App> RangePickerWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for RangePickerWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         RangePickerView::new(&self.picker, &self.theme).render(area, buf);
         if let Some(line) = &self.typing {

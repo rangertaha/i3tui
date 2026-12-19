@@ -10,9 +10,9 @@
 #[path = "../examples/gallery/parts.rs"]
 mod parts;
 
-use i3tui_tiles::{Component, Components, Config, Manager, Theme, contrast};
+use i3tui_tiles::testing::{colours, faint_text, stale_cells, tagged};
+use i3tui_tiles::{Component, Components, Config, Manager, Theme};
 use ratatui::buffer::Buffer;
-use ratatui::style::{Color, Modifier};
 
 /// The gallery's parts, by name.
 struct Gallery;
@@ -47,6 +47,11 @@ impl Components for Gallery {
 
 /// Part `name` alone, drawn at 72 by 16.
 fn buffer(name: &str) -> Buffer {
+    buffer_in(name, None)
+}
+
+/// Part `name` alone, drawn at 72 by 16 in `theme`, else the config's.
+fn buffer_in(name: &str, theme: Option<Theme>) -> Buffer {
     // The parts alone: no mode letter over a part's first cell.
     let config = Config {
         mode_chip: false,
@@ -57,6 +62,9 @@ fn buffer(name: &str) -> Buffer {
         manager.command(&format!("open {name}")).is_ok(),
         "{name} opens"
     );
+    if let Some(theme) = theme {
+        manager.set_theme(theme);
+    }
     let Ok(mut terminal) = ratatui::Terminal::new(ratatui::backend::TestBackend::new(72, 16));
     assert!(terminal.draw(|frame| manager.view(frame)).is_ok());
     terminal.backend().buffer().clone()
@@ -120,15 +128,6 @@ fn every_part_that_moves_through_rows_answers_to_the_whole_navigation() {
     assert!(checked.len() >= 4, "parts checked: {checked:?}");
 }
 
-/// Whether `symbol` is a line or a block: a frame's line, a gauge's or a
-/// chart's fill. Lines are blended toward the ground on purpose, and a
-/// block's fill is its foreground and background alike.
-fn drawing(symbol: &str) -> bool {
-    symbol
-        .chars()
-        .all(|c| ('\u{2500}'..='\u{259f}').contains(&c) || ('\u{2800}'..='\u{28ff}').contains(&c))
-}
-
 #[test]
 fn every_part_s_text_reads_on_its_own_ground() {
     // The theme's types keep a ground off the text side; this catches
@@ -137,33 +136,28 @@ fn every_part_s_text_reads_on_its_own_ground() {
     let mut short = Vec::new();
     for (name, _) in parts::TABS {
         let buffer = buffer(name);
-        for (at, cell) in buffer.content().iter().enumerate() {
-            let symbol = cell.symbol();
-            if symbol.trim().is_empty() || drawing(symbol) {
-                continue;
-            }
-            // The terminal's own colours, read as the theme's.
-            let fg = match cell.fg {
-                Color::Reset => theme.text.colour(),
-                colour => colour,
-            };
-            let bg = match cell.bg {
-                Color::Reset => theme.ground.colour(),
-                colour => colour,
-            };
-            let (fg, bg) = if cell.modifier.contains(Modifier::REVERSED) {
-                (bg, fg)
-            } else {
-                (fg, bg)
-            };
-            let ratio = contrast(fg, bg);
-            if ratio < 3.0 {
-                let (x, y) = buffer.pos_of(at);
-                short.push(format!(
-                    "{name} ({x}, {y}) {symbol:?}: {fg:?} on {bg:?}, {ratio:.2}:1"
-                ));
-            }
-        }
+        short.extend(
+            faint_text(&buffer, &theme)
+                .into_iter()
+                .map(|cell| format!("{name} {cell}")),
+        );
     }
     assert!(short.is_empty(), "{}", short.join("\n"));
+}
+
+#[test]
+fn every_part_draws_in_the_theme_in_force() {
+    // A widget made in one theme and never handed the one in force kept
+    // drawing in the first, unreadable on a light ground.
+    let made_in = colours(&Theme::default());
+    let mut stale = Vec::new();
+    for (name, _) in parts::TABS {
+        let buffer = buffer_in(name, Some(tagged(9)));
+        stale.extend(
+            stale_cells(&buffer, &made_in)
+                .into_iter()
+                .map(|cell| format!("{name} {cell}")),
+        );
+    }
+    assert!(stale.is_empty(), "{}", stale.join("\n"));
 }

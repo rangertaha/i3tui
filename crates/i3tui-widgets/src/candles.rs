@@ -161,6 +161,12 @@ impl CandleChart {
         }
     }
 
+    /// Draws in `theme` from now on: its host hands it the theme in force
+    /// before each draw, as [`i3tui_tiles::Component::set_theme`] does.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+    }
+
     /// Its candles, oldest first.
     #[must_use]
     pub const fn candles(&self) -> &VecDeque<Candle> {

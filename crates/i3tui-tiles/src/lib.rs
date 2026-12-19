@@ -49,6 +49,8 @@ mod render;
 pub use crate::git::branch_of;
 pub use crate::render::EDGE_FLASH;
 pub mod state;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod text;
 pub mod theme;
 pub mod time;

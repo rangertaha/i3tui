@@ -8,9 +8,9 @@
 
 use std::path::Path;
 
+use i3tui_tiles::testing::check_hits;
 use i3tui_tiles::{Event, Manager};
 use proptest::prelude::*;
-use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
@@ -122,14 +122,7 @@ pub(crate) fn build(shape: &Shape) -> Manager {
     m
 }
 
-/// `m` drawn on a screen of `width` by `height`: the buffer and the
-/// cursor.
-pub(crate) fn draw(m: &mut Manager, width: u16, height: u16) -> (Buffer, Option<Position>) {
-    let area = Rect::new(0, 0, width, height);
-    let mut buf = Buffer::empty(area);
-    let cursor = m.render(area, &mut buf);
-    (buf, cursor)
-}
+pub(crate) use i3tui_tiles::testing::draw;
 
 /// How many cases a property runs: `PROPTEST_CASES` when set, for a
 /// longer hunt, else `default`.
@@ -138,16 +131,6 @@ pub(crate) fn cases(default: u32) -> u32 {
         .ok()
         .and_then(|cases| cases.parse().ok())
         .unwrap_or(default)
-}
-
-fn corners(area: Rect) -> [Position; 4] {
-    let (right, bottom) = (area.right() - 1, area.bottom() - 1);
-    [
-        Position::new(area.x, area.y),
-        Position::new(right, area.y),
-        Position::new(area.x, bottom),
-        Position::new(right, bottom),
-    ]
 }
 
 fn press_at(at: Position) -> Event {
@@ -159,44 +142,39 @@ fn press_at(at: Position) -> Event {
     })
 }
 
-/// Every area on the screen; at each corner the one drawn on top there
-/// is what a click reaches; a click on a pane's corner focuses it.
+/// Every area on the screen, and at each corner the one drawn on top
+/// there is what a click reaches ([`check_hits`]); a click on a pane's
+/// corner focuses it.
 fn check(shape: &Shape, width: u16, height: u16) -> Result<(), TestCaseError> {
     let mut m = build(shape);
     let _ = draw(&mut m, width, height);
-    let screen = Rect::new(0, 0, width, height);
+    check_hits(&m, Rect::new(0, 0, width, height)).map_err(TestCaseError::fail)?;
+    // With no overlay to take it, a click on a pane's own corner, nothing
+    // over it, focuses the pane.
+    if OVERLAYS[shape.overlay].is_some() {
+        return Ok(());
+    }
     let areas = m.hit_areas();
-    for hit in &areas {
-        prop_assert!(!hit.area.is_empty(), "{hit:?} is empty");
-        prop_assert_eq!(
-            hit.area.intersection(screen),
-            hit.area,
-            "{:?} runs off the screen",
-            hit
-        );
-        for corner in corners(hit.area) {
-            let top = areas
+    for hit in areas.iter().filter(|hit| hit.target.starts_with("Pane(")) {
+        let (right, bottom) = (hit.area.right() - 1, hit.area.bottom() - 1);
+        for corner in [
+            Position::new(hit.area.x, hit.area.y),
+            Position::new(right, hit.area.y),
+            Position::new(hit.area.x, bottom),
+            Position::new(right, bottom),
+        ] {
+            let on_top = areas
                 .iter()
                 .filter(|other| other.area.contains(corner))
-                .max_by_key(|other| other.z);
-            prop_assert_eq!(
-                m.hit_at(corner),
-                top.map(|top| top.target.clone()),
-                "at {:?}",
-                corner
-            );
-            let Some(top) = top else { continue };
-            // A pane's own corner, nothing over it: a click there
-            // focuses it (no overlay to take it).
-            if top.z == hit.z
-                && hit.target.starts_with("Pane(")
-                && OVERLAYS[shape.overlay].is_none()
-            {
-                let mut again = build(shape);
-                let _ = draw(&mut again, width, height);
-                let _ = again.update(press_at(corner));
-                prop_assert_eq!(again.tree().focused(), hit.pane, "a click at {:?}", corner);
+                .max_by_key(|other| other.z)
+                .is_some_and(|top| top.z == hit.z);
+            if !on_top {
+                continue;
             }
+            let mut again = build(shape);
+            let _ = draw(&mut again, width, height);
+            let _ = again.update(press_at(corner));
+            prop_assert_eq!(again.tree().focused(), hit.pane, "a click at {:?}", corner);
         }
     }
     Ok(())

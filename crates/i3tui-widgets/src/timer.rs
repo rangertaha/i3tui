@@ -698,6 +698,10 @@ impl<A: i3tui_tiles::App> Clock<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for Clock<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         let now = Instant::now();
         self.signals.extend(self.timer.tick(now));
