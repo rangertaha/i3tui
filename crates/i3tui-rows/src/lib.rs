@@ -6,7 +6,7 @@ pub mod model;
 pub mod num;
 
 pub use model::{
-    Action, Alert, Column, Column as Field, ColumnKind, FieldKind, FieldSpec, LONGEST_CELL,
-    LeftOut, MOST_ACTIONS, MOST_ALERTS, MOST_COLUMNS, MOST_ROWS, Model, Row, Stats, Tone, cut,
-    instant_of, number_of, short, shown,
+    Action, ActionState, Alert, Column, Column as Field, ColumnKind, FieldKind, FieldSpec,
+    LONGEST_CELL, LeftOut, MOST_ACTIONS, MOST_ALERTS, MOST_COLUMNS, MOST_ROWS, Model, Row, Stats,
+    Tone, When, cut, inside, instant_of, number_of, short, shown, value_at,
 };

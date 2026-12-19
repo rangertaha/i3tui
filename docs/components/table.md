@@ -134,6 +134,18 @@ An action can be on or off for each row, like watching a symbol, pinning a row t
 
 A toggle can also be a choice of more than two, like an alert level: `Action::cycle("Alert", ["off", "price", "volume"])` steps through them, and the panel shows the current one. Running a toggle emits `ActionToggled` with the row, the action and its new state. If your app refuses the change, the state stays where it was and `ActionDenied` says why. `:` runs one by name too: `:watch` flips it for the cursor's row, `:watch on` sets it.
 
+A source declares the same in its schema. `toggle` names the row's field that holds the state, true, `"on"` or a number other than 0 being on. `cycle` names the field and its states. `when` offers an action only on rows whose field is one of `is`, and none of `not`. Each takes a value or a list, and `field` can name a field inside an object, `"author.desk"`. An action's name can come as `name` or `label`:
+
+```json
+{"schema": {"columns": [...], "actions": [
+  {"key": "w", "name": "Watch", "toggle": "watched"},
+  {"key": "l", "name": "Alert", "cycle": {"field": "alert", "states": ["off", "price", "volume"]}},
+  {"key": "r", "label": "Retry", "when": {"field": "state", "is": "ERROR"}}
+]}}
+```
+
+Running a toggle or a cycle sends `{"event": "toggled", "row": KEY, "action": "w", "state": "on"}` with the new state. The row shows it once the source sends it back with that field changed.
+
 
 ## The menu
 
@@ -639,7 +651,7 @@ A desk: the quotes have the focus, their headings and their bar; the positions b
 |---|---|
 | `h j k l`, arrows | move; `k` from the first row goes up to the headings |
 | `g g`, `G`, `Ctrl+d`, `Ctrl+u` | the first row, the last, half a page down, up |
-| `s` on the headings | sort by that column: up, down, off |
+| `s` on the headings | sort by that column: up, down, off. A column of objects or arrays sorts by their count |
 | `Enter` | pick the row; on the headings, sort |
 | `a` | the row's actions; then an action's key runs it |
 | `m` | the menu |

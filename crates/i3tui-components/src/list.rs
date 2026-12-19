@@ -299,6 +299,8 @@ struct Line {
     badge: String,
     badge_style: Style,
     arrow: Option<(&'static str, Style)>,
+    /// A toggle's `on` or `off`, so the state reads without colour.
+    word: Option<(&'static str, Style)>,
     new: bool,
     /// Cells the row's content is pushed right, sliding in.
     slide: u16,
@@ -399,6 +401,11 @@ impl Body {
         if let Some((arrow, style)) = line.arrow {
             end = end.saturating_sub(2);
             put(buf, row, end.saturating_add(slide), y, arrow, 1, style);
+        }
+        if let Some((word, style)) = line.word {
+            let ww = width(word);
+            end = end.saturating_sub(ww + 1);
+            put(buf, row, end.saturating_add(slide), y, word, ww, style);
         }
         if line.new {
             end = end.saturating_sub(6);
@@ -520,10 +527,10 @@ mod imp {
     use std::time::Duration;
 
     use i3tui_kernel::{
-        Callback, Component, Cx, Element, Focus, Handled, KeyCode, KeyEvent, Mods, MouseEvent,
-        MouseKind, Size, Stack, State, Stream, leaf,
+        Callback, Component, Cx, Element, Focus, Handled, KeyCode, KeyEvent, Mods, MouseButton,
+        MouseEvent, MouseKind, Size, Stack, State, Stream, leaf,
     };
-    use i3tui_rows::{Model, Row, Tone, number_of, shown};
+    use i3tui_rows::{ActionState, Model, Row, Tone, number_of, shown, value_at};
     use i3tui_theme::{Role, Variant};
     use ratatui_core::layout::{Position, Rect};
     use ratatui_core::style::{Modifier, Style};
@@ -536,7 +543,7 @@ mod imp {
     use crate::rows::{
         Actions, Does, FLASH, Levels, ListEvent, Order, SLIDE, Sinks, Step, Target, Took, View,
         Window, actions_panel, alert_tone, copy_text, emit, field_text, flash, render_levels,
-        sign_tone, slide_in, use_feed, value_at,
+        sign_tone, slide_in, use_feed,
     };
 
     /// Rows the wheel moves a step.
@@ -661,6 +668,8 @@ mod imp {
         filter: Option<Filter>,
         /// The actions panel, open on a row or a field.
         actions: Option<Actions>,
+        /// The schema actions already counted as left out of a panel.
+        told: HashSet<String>,
         selected_given: Option<usize>,
         writer: Option<Writer>,
         /// The widest shown text, by the model's change count and field.
@@ -691,6 +700,7 @@ mod imp {
                 shown: Vec::new(),
                 filter: None,
                 actions: None,
+                told: HashSet::new(),
                 // So the first frame goes to it.
                 selected_given: None,
                 writer: None,
@@ -891,10 +901,7 @@ mod imp {
                     .unwrap_or_else(|| key.to_owned());
                 Actions::row(&fed.model, key, title, at)
             };
-            if actions.is_some() {
-                self.inner.borrow_mut().actions = actions;
-                self.redraw();
-            }
+            self.show_actions(actions);
         }
 
         /// `a`, or Enter on a leaf, in a level: the actions on the field
@@ -918,10 +925,26 @@ mod imp {
                 });
                 Actions::field(&fed.model, row, here.path, here.value, here.title, at)
             };
-            if actions.is_some() {
-                self.inner.borrow_mut().actions = actions;
-                self.redraw();
+            self.show_actions(actions);
+        }
+
+        /// Shows `actions`, counting the schema actions it left out once
+        /// each, as the feed counts lines it skips.
+        fn show_actions(&self, actions: Option<Actions>) {
+            let Some(mut actions) = actions else {
+                return;
+            };
+            let mut inner = self.inner.borrow_mut();
+            for why in std::mem::take(&mut actions.skipped) {
+                if inner.told.insert(why.clone()) {
+                    let mut fed = self.fed.borrow_mut();
+                    fed.skipped.0 += 1;
+                    fed.skipped.1 = Some(why);
+                }
             }
+            inner.actions = Some(actions);
+            drop(inner);
+            self.redraw();
         }
 
         /// A key while the actions panel is open. While its form is open
@@ -981,7 +1004,7 @@ mod imp {
 
         /// Runs action `key` on `target`, with its form's `values`.
         fn run(&self, target: Target, does: &Does, key: char, values: Option<Value>) {
-            let (row, context) = {
+            let (row, context, state) = {
                 let fed = self.fed.borrow();
                 let row = match &target {
                     Target::Row(row) | Target::Field { row, .. } => row,
@@ -991,25 +1014,50 @@ mod imp {
                     self.redraw();
                     return;
                 };
-                (row.clone(), found.context.clone())
+                let state = match does {
+                    Does::Schema(action) => action.next_state(found),
+                    _ => None,
+                };
+                (row.clone(), found.context.clone(), state)
             };
             let action = Some(key.to_string());
+            let values = Some(values.unwrap_or_else(|| json!({})));
             let event = match target {
+                // A toggle or a cycle says its new state. The source sends
+                // the row back with it, so the List shows it then.
+                Target::Row(_) | Target::Field { .. } if state.is_some() => {
+                    let path = match target {
+                        Target::Field { path, .. } => path,
+                        Target::Row(_) => Vec::new(),
+                    };
+                    ListEvent {
+                        event: "toggled".to_owned(),
+                        row: Some(row),
+                        path,
+                        action,
+                        state,
+                        ..ListEvent::default()
+                    }
+                }
                 Target::Row(_) => ListEvent {
                     event: "action".to_owned(),
                     row: Some(row),
                     action,
-                    values: Some(values.unwrap_or_else(|| json!({}))),
+                    values,
                     context,
                     ..ListEvent::default()
                 },
                 Target::Field { path, value, .. } => {
+                    if *does == Does::Sort {
+                        // A sort goes out as the List's own `sort` event.
+                        self.sort_on(path);
+                        return;
+                    }
                     let values = match does {
                         // No clipboard reaches a component, so the host
                         // copies this text.
                         Does::Copy => Some(json!({ "text": copy_text(&value) })),
-                        Does::Schema(_) | Does::Edit => Some(values.unwrap_or_else(|| json!({}))),
-                        Does::Filter | Does::Sort | Does::Show | Does::Open => None,
+                        _ => values,
                     };
                     self.field_view(does, &path, &value);
                     ListEvent {
@@ -1029,22 +1077,21 @@ mod imp {
 
         /// What a built in field action does to the List's own view.
         fn field_view(&self, does: &Does, path: &[String], value: &Value) {
+            let mut inner = self.inner.borrow_mut();
             match does {
                 Does::Filter => {
                     let nested = matches!(value, Value::Object(_) | Value::Array(_));
-                    let mut inner = self.inner.borrow_mut();
                     inner.filter = Some(Filter {
                         path: path.to_vec(),
                         value: (!nested).then(|| value.clone()),
                     });
                     inner.win.fall_back(0);
                 }
-                Does::Sort => self.sort_on(path.to_vec()),
-                Does::Show => self.inner.borrow_mut().show = Some(path.to_vec()),
+                Does::Show => inner.show = Some(path.to_vec()),
                 Does::Open => {
-                    self.inner.borrow_mut().levels.enter();
+                    inner.levels.open_path(path);
                 }
-                Does::Copy | Does::Edit | Does::Schema(_) => {}
+                Does::Copy | Does::Sort | Does::Edit | Does::Schema(_) => {}
             }
         }
 
@@ -1212,7 +1259,11 @@ mod imp {
             }
             if let Some(row) = placed.view.row(usize::from(line), placed.len) {
                 self.go(row);
-                self.pick();
+                if mouse.button == MouseButton::Right {
+                    self.row_actions();
+                } else {
+                    self.pick();
+                }
             }
             Handled::Yes
         }
@@ -1247,6 +1298,14 @@ mod imp {
                     0,
                 );
                 return self.click(&MouseEvent { area, ..*mouse });
+            }
+            if mouse.button == MouseButton::Right {
+                // A right-click opens the actions on the field it's on.
+                if self.inner.borrow_mut().levels.point(x, y) {
+                    self.redraw();
+                    self.field_actions();
+                }
+                return Handled::Yes;
             }
             self.inner.borrow_mut().levels.click(x, y);
             self.redraw();
@@ -1296,6 +1355,7 @@ mod imp {
         row: &Row,
         alerts: &HashMap<&str, &str>,
         field: Option<&str>,
+        toggle: Option<bool>,
     ) -> (Option<Tone>, Option<bool>) {
         let trend = model
             .columns()
@@ -1310,13 +1370,28 @@ mod imp {
                 .filter(|c| c.sign)
                 .find_map(|c| sign_tone(row.cells.get(&c.key)?))
         };
+        let toggle = toggle.map(|on| if on { Tone::Up } else { Tone::Down });
         let tone = row
             .highlight
             .or(alert)
+            .or(toggle)
             .or(trend.map(|up| if up { Tone::Up } else { Tone::Down }))
             .or_else(sign)
             .or_else(|| field.and_then(|f| model.column(f)?.tone));
         (tone, trend)
+    }
+
+    /// Whether the row is on or off under the schema's first toggle it's
+    /// offered, which the whole row shows.
+    fn toggle_on(model: &Model, row: &Row) -> Option<bool> {
+        if model.left_out.actions {
+            return None;
+        }
+        let toggle = model
+            .actions
+            .iter()
+            .find(|a| matches!(a.state, ActionState::Toggle { .. }) && a.offered(row))?;
+        Some(toggle.state_of(row)? == "on")
     }
 
     /// Whether any of `row`'s fields reads `query`, in lower case.
@@ -1405,7 +1480,13 @@ mod imp {
             if st.query.is_empty() && st.filter.is_none() {
                 st.found = None;
             } else {
-                let filter = st.filter.as_ref().map(Filter::text).unwrap_or_default();
+                // By the filter's JSON, so two values that read alike
+                // (`1` and `"1"`) aren't taken for each other.
+                let filter = st
+                    .filter
+                    .as_ref()
+                    .map(|f| json!([f.path, f.value]).to_string())
+                    .unwrap_or_default();
                 let asked = format!("{}\u{0}{filter}", st.query);
                 let stamp = (model.generation, model.moves(), asked);
                 if st.found.as_ref().map(|f| &f.stamp) != Some(&stamp) {
@@ -1551,7 +1632,8 @@ mod imp {
                     .get("variant")
                     .and_then(serde_json::Value::as_str)
                     .and_then(Variant::named);
-                let (tone, trend) = row_tone(model, row, &alerts, field.as_deref());
+                let toggle = toggle_on(model, row);
+                let (tone, trend) = row_tone(model, row, &alerts, field.as_deref(), toggle);
                 let (mut style, mut ground) = match tone {
                     Some(tone) => skin.tone(tone, red_up),
                     None => (
@@ -1559,6 +1641,17 @@ mod imp {
                         None,
                     ),
                 };
+                if toggle == Some(false) && tone == Some(Tone::Down) {
+                    // Off is a red row with muted text.
+                    style = skin.muted();
+                }
+                let word = toggle.map(|on| {
+                    if on {
+                        ("on", skin.tone(Tone::Up, red_up).0)
+                    } else {
+                        ("off", skin.muted())
+                    }
+                });
                 if cursor {
                     let coloured = tone.is_some() || variant.is_some();
                     style = match style.fg.filter(|_| coloured) {
@@ -1619,6 +1712,7 @@ mod imp {
                     badge,
                     badge_style: skin.block(badge_colour),
                     arrow,
+                    word,
                     new: came.is_some(),
                     slide,
                     cursor,

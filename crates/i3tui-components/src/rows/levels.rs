@@ -9,7 +9,7 @@ use std::time::Duration;
 use i3tui_kernel::{
     Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods, MouseEvent, Size, leaf,
 };
-use i3tui_rows::{Model, Row, Tone, number_of, shown};
+use i3tui_rows::{Model, Row, Tone, inside, number_of, shown};
 use i3tui_theme::Role;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -20,7 +20,7 @@ use crate::base::{Shrink, Skin, bold, put, put_fit, use_frame, width};
 use crate::layer::{Anchor, Floating, INSET, Panel, Place, Want, Z, use_layer};
 use crate::list::Numbers;
 use crate::rows::marks::{
-    FLASH, SLIDE, alert_tone, child, field_text, flash, sign_tone, slide_in, slide_out,
+    FLASH, SLIDE, alert_tone, field_text, flash, opens, sign_tone, slide_in, slide_out,
 };
 
 /// Narrower than this (`Sm`), the open level covers all but the strips.
@@ -291,6 +291,26 @@ impl Levels {
         true
     }
 
+    /// Opens the field at `path` from the row as the next level, if a
+    /// level shows the field it's in. The levels after that one close.
+    pub(crate) fn open_path(&mut self, path: &[String]) -> bool {
+        let Some((key, outer)) = path.split_last() else {
+            return false;
+        };
+        let Some(level) = self.stack.iter().position(|l| l.path == outer) else {
+            return false;
+        };
+        let Some(at) = entries(&self.stack[level].value)
+            .iter()
+            .position(|(k, _)| k == key)
+        else {
+            return false;
+        };
+        self.stack.truncate(level + 1);
+        self.stack[level].cursor = at;
+        self.enter()
+    }
+
     /// Puts level `level`'s cursor on `entry`, closing the levels after
     /// it, and opens the entry if it holds more.
     fn pick(&mut self, level: usize, entry: usize) {
@@ -398,6 +418,31 @@ impl Levels {
         }
     }
 
+    /// A right-click at `(x, y)`: puts the cursor on the entry there,
+    /// closing the levels after its own, without opening it. Says
+    /// whether an entry was there.
+    pub(crate) fn point(&mut self, x: u16, y: u16) -> bool {
+        let Some(d) = self
+            .placed
+            .iter()
+            .rev()
+            .find(|d| x >= d.x && x - d.x < d.width)
+            .copied()
+        else {
+            return false;
+        };
+        let line = usize::from(y.saturating_sub(d.first_y));
+        if d.fold || y < d.first_y || line >= d.count || d.level >= self.stack.len() {
+            return false;
+        }
+        self.stack.truncate(d.level + 1);
+        if let Some(top) = self.stack.last_mut() {
+            let last = entries(&top.value).len().saturating_sub(1);
+            top.cursor = (d.first + line).min(last);
+        }
+        true
+    }
+
     /// The wheel over the open level moves its cursor.
     pub(crate) fn wheel(&mut self, down: bool, rows: usize) {
         if let Some(top) = self.stack.last_mut() {
@@ -444,7 +489,9 @@ impl Levels {
                 break;
             }
             let seg = self.stack[i].path.last().cloned().unwrap_or_default();
-            let Some(next) = child(&self.stack[i - 1].value, &seg).filter(|v| opens(v)) else {
+            let Some(next) =
+                inside(&self.stack[i - 1].value, std::slice::from_ref(&seg)).filter(|v| opens(v))
+            else {
                 self.stack.truncate(i);
                 break;
             };
@@ -779,16 +826,6 @@ fn entries(value: &Value) -> Vec<(String, &Value)> {
     }
 }
 
-/// Whether a value opens a level: an object or array with something in
-/// it.
-fn opens(value: &Value) -> bool {
-    match value {
-        Value::Object(o) => !o.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        _ => false,
-    }
-}
-
 /// Marks each of `new`'s entries that differs from `old`'s, a number
 /// with the way it moved.
 fn flash_changes(
@@ -799,7 +836,7 @@ fn flash_changes(
     now: Duration,
 ) {
     for (key, value) in entries(new) {
-        let Some(was) = child(old, &key).filter(|was| *was != value) else {
+        let Some(was) = inside(old, std::slice::from_ref(&key)).filter(|was| *was != value) else {
             continue;
         };
         let dir = match (number_of(was), number_of(value)) {

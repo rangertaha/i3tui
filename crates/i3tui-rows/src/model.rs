@@ -6,13 +6,25 @@
 //! **schema**: `{"schema": {"title", "columns": [{"key", "name", "type"}],
 //! "actions": [...], "menu"}}`, the columns' types `string`, `number`,
 //! `bool` or `time`. A column may also say `display`, `editable` and its
-//! own `actions`. `"menu": false`, `"actions": false` and `"status": false`
+//! own `actions`. A column of objects or arrays sorts by their count.
+//! `"menu": false`, `"actions": false` and `"status": false`
 //! leave the table's menu, actions and status bar out;
 //! no row is taken before it, and a later one replaces the columns and
 //! actions (the rows kept). Then each says one or more of `title`,
 //! `status`, `rows` (all of them, in place of those there), `upsert` (by
 //! key: changed or added), `remove` (keys), `alert` / `alerts`, and
 //! `clear` (`"rows"`, `"alerts"`).
+//!
+//! An action is `{"key", "name", "fields", "intent"}`, its name as
+//! `label` too, and may say:
+//! - `"toggle": "watched"`: on or off for each row, its state the row's
+//!   `watched` field (true, `"on"` or a number not 0 is on).
+//! - `"cycle": {"field": "alert", "states": ["off", "price", "volume"]}`:
+//!   one of these for each row, from its `alert` field, the first if
+//!   it's none of them.
+//! - `"when": {"field": "state", "is": "ERROR"}`: offered only on rows
+//!   whose `state` is `ERROR`. `is` and `not` take a value or a list of
+//!   them, and `field` may name a field inside one, `"author.desk"`.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -183,6 +195,115 @@ pub struct Action {
     pub fields: Vec<FieldSpec>,
     /// The FDC3 intent it raises.
     pub intent: Option<String>,
+    /// Whether it runs, or flips or steps a state the row holds.
+    pub state: ActionState,
+    /// The rows it's offered on: all of them with none.
+    pub when: Option<When>,
+}
+
+/// What state an action keeps on each row.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum ActionState {
+    /// None: it runs.
+    #[default]
+    Run,
+    /// On or off, read from the row's `field`.
+    Toggle {
+        /// The field holding it.
+        field: String,
+    },
+    /// One of `states`, read from the row's `field`.
+    Cycle {
+        /// The field holding it.
+        field: String,
+        /// Its states, in the order it steps through them.
+        states: Vec<String>,
+    },
+}
+
+/// Which rows an action is offered on: those whose field is one of `is`
+/// (any, with none) and none of `not`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct When {
+    /// The field, outermost first: `["author", "desk"]`.
+    pub field: Vec<String>,
+    /// What it may be.
+    pub is: Vec<Value>,
+    /// What it may not be.
+    pub not: Vec<Value>,
+}
+
+impl When {
+    /// Whether it holds for `row`.
+    #[must_use]
+    pub fn holds(&self, row: &Row) -> bool {
+        let value = value_at(row, &self.field).unwrap_or(&Value::Null);
+        (self.is.is_empty() || self.is.contains(value)) && !self.not.contains(value)
+    }
+}
+
+impl Action {
+    /// Whether it's offered on `row`.
+    #[must_use]
+    pub fn offered(&self, row: &Row) -> bool {
+        self.when.as_ref().is_none_or(|when| when.holds(row))
+    }
+
+    /// Its state on `row`: `on` or `off` for a toggle, a cycle's state,
+    /// none for an action that runs.
+    #[must_use]
+    pub fn state_of(&self, row: &Row) -> Option<String> {
+        match &self.state {
+            ActionState::Run => None,
+            ActionState::Toggle { field } => {
+                let on = match row.cells.get(field) {
+                    Some(Value::Bool(on)) => *on,
+                    Some(Value::String(text)) => text.eq_ignore_ascii_case("on"),
+                    Some(other) => number_of(other).is_some_and(|n| n != 0.0),
+                    None => false,
+                };
+                Some(if on { "on" } else { "off" }.to_owned())
+            }
+            ActionState::Cycle { field, states } => {
+                let now = row.cells.get(field).map(|v| shown(Some(v)));
+                now.filter(|now| states.contains(now))
+                    .or_else(|| states.first().cloned())
+            }
+        }
+    }
+
+    /// The state running it on `row` sets: a toggle flipped, a cycle's
+    /// next state. None for an action that runs.
+    #[must_use]
+    pub fn next_state(&self, row: &Row) -> Option<String> {
+        let now = self.state_of(row)?;
+        match &self.state {
+            ActionState::Run => None,
+            ActionState::Toggle { .. } => Some(if now == "on" { "off" } else { "on" }.to_owned()),
+            ActionState::Cycle { states, .. } => {
+                let at = states.iter().position(|s| *s == now).unwrap_or(0);
+                states.get((at + 1) % states.len().max(1)).cloned()
+            }
+        }
+    }
+}
+
+/// The field at `path` in `row`, outermost first: `["author", "desk"]`
+/// is the `desk` of its `author` object. An array's items go by index.
+#[must_use]
+pub fn value_at<'a>(row: &'a Row, path: &[String]) -> Option<&'a Value> {
+    let (first, rest) = path.split_first()?;
+    inside(row.cells.get(first)?, rest)
+}
+
+/// The field at `path` inside `value`, outermost first.
+#[must_use]
+pub fn inside<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
+    path.iter().try_fold(value, |value, key| match value {
+        Value::Object(o) => o.get(key),
+        Value::Array(a) => a.get(key.parse::<usize>().ok()?),
+        _ => None,
+    })
 }
 
 /// An alert the source sent.
@@ -1031,16 +1152,8 @@ pub fn short(number: f64) -> String {
 
 /// What a row is sorted by: its cell, or the field `inside` it, with
 /// an object or an array as its count.
-fn sort_value<'a>(cell: Option<&'a Value>, inside: &[String]) -> Option<Cow<'a, Value>> {
-    let mut value = cell?;
-    for key in inside {
-        value = match value {
-            Value::Object(o) => o.get(key)?,
-            Value::Array(a) => a.get(key.parse::<usize>().ok()?)?,
-            _ => return None,
-        };
-    }
-    Some(match value {
+fn sort_value<'a>(cell: Option<&'a Value>, path: &[String]) -> Option<Cow<'a, Value>> {
+    Some(match inside(cell?, path)? {
         Value::Object(o) => Cow::Owned(Value::from(o.len())),
         Value::Array(a) => Cow::Owned(Value::from(a.len())),
         other => Cow::Borrowed(other),
@@ -1228,6 +1341,7 @@ fn action_of(action: &Value) -> Result<Action, String> {
     let object = action.as_object().ok_or("an action is an object")?;
     let name = object
         .get("name")
+        .or_else(|| object.get("label"))
         .and_then(Value::as_str)
         .ok_or("an action has a name")?
         .to_owned();
@@ -1249,11 +1363,72 @@ fn action_of(action: &Value) -> Result<Action, String> {
         Some(Value::Array(fields)) => fields.iter().map(field_of).collect::<Result<_, _>>()?,
         Some(_) => return Err(format!("action {name}'s fields are a list")),
     };
+    let state = state_of(object, &name)?;
+    let when = match object.get("when") {
+        None | Some(Value::Null) => None,
+        Some(when) => Some(when_of(when, &name)?),
+    };
     Ok(Action {
         key,
         name,
         fields,
         intent,
+        state,
+        when,
+    })
+}
+
+/// An action's `toggle` or `cycle`, if it says one.
+fn state_of(object: &serde_json::Map<String, Value>, name: &str) -> Result<ActionState, String> {
+    match (object.get("toggle"), object.get("cycle")) {
+        (None | Some(Value::Null), None | Some(Value::Null)) => Ok(ActionState::Run),
+        (Some(Value::String(field)), None | Some(Value::Null)) => Ok(ActionState::Toggle {
+            field: field.clone(),
+        }),
+        (None | Some(Value::Null), Some(cycle)) => {
+            let field = cycle.get("field").and_then(Value::as_str);
+            let states: Option<Vec<String>> = cycle
+                .get("states")
+                .and_then(Value::as_array)
+                .and_then(|all| all.iter().map(text_of_ref).collect());
+            match (field, states) {
+                (Some(field), Some(states)) if !states.is_empty() => Ok(ActionState::Cycle {
+                    field: field.to_owned(),
+                    states,
+                }),
+                _ => Err(format!(
+                    "action {name}'s cycle is {{\"field\": ..., \"states\": [...]}}"
+                )),
+            }
+        }
+        (Some(Value::String(_)), Some(_)) => {
+            Err(format!("action {name} is a toggle or a cycle, not both"))
+        }
+        _ => Err(format!("action {name}'s toggle names a field")),
+    }
+}
+
+/// An action's `when`: `{"field", "is", "not"}`.
+fn when_of(when: &Value, name: &str) -> Result<When, String> {
+    let wrong = || format!("action {name}'s when is {{\"field\": ..., \"is\": ...}}");
+    let object = when.as_object().ok_or_else(wrong)?;
+    let field: Vec<String> = object
+        .get("field")
+        .and_then(Value::as_str)
+        .filter(|f| !f.is_empty())
+        .ok_or_else(wrong)?
+        .split('.')
+        .map(ToOwned::to_owned)
+        .collect();
+    let list = |key: &str| match object.get(key) {
+        None => Vec::new(),
+        Some(Value::Array(all)) => all.clone(),
+        Some(one) => vec![one.clone()],
+    };
+    Ok(When {
+        field,
+        is: list("is"),
+        not: list("not"),
     })
 }
 

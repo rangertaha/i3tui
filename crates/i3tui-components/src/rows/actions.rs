@@ -8,7 +8,7 @@ use i3tui_kernel::{
     Callback, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods,
     MouseEvent, MouseKind, Size, element, leaf,
 };
-use i3tui_rows::{Action, FieldKind, FieldSpec, Model, shown};
+use i3tui_rows::{Action, ActionState, FieldKind, FieldSpec, Model, Row, shown};
 use i3tui_theme::Role;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -21,6 +21,7 @@ use crate::date_picker::{Date, DatePicker, today};
 use crate::form::{Field, Form, FormState};
 use crate::input::{Input, InputKind};
 use crate::range::Range;
+use crate::rows::marks::opens;
 use crate::select::Select;
 use crate::textarea::Textarea;
 
@@ -64,7 +65,12 @@ pub(crate) struct Entry {
     pub(crate) key: char,
     pub(crate) label: String,
     pub(crate) does: Does,
+    /// A toggle's or a cycle's state on the row when the panel opened.
+    state: Option<String>,
 }
+
+/// The keys the built in field actions take, and the panel's own moves.
+const TAKEN: [char; 8] = ['y', 'f', 's', 'd', 'e', 'o', 'j', 'k'];
 
 /// An action whose form is open.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,6 +107,8 @@ pub(crate) struct Actions {
     asked: Option<Asked>,
     /// Counts the forms opened, so each starts fresh.
     forms: u64,
+    /// Why schema actions were left out of it, for the List to count.
+    pub(crate) skipped: Vec<String>,
 }
 
 impl Actions {
@@ -110,7 +118,15 @@ impl Actions {
             return None;
         }
         let row = model.get(key)?;
-        let entries = model.actions.iter().map(schema_entry).collect();
+        let entries: Vec<Entry> = model
+            .actions
+            .iter()
+            .filter(|a| a.offered(row))
+            .map(|a| schema_entry(a, row))
+            .collect();
+        if entries.is_empty() {
+            return None;
+        }
         Some(Self::new(
             Target::Row(key.to_owned()),
             title,
@@ -130,46 +146,59 @@ impl Actions {
         title: String,
         at: Rect,
     ) -> Option<Self> {
-        let cells = model.get(row)?.cells.clone();
+        let found = model.get(row)?;
         let nested = matches!(value, Value::Object(_) | Value::Array(_));
-        let opens = match &value {
-            Value::Object(o) => !o.is_empty(),
-            Value::Array(a) => !a.is_empty(),
-            _ => false,
-        };
         // A field's column is its outermost key. Its edit and its schema
-        // actions are for the field itself, not what's inside it.
-        let column = path.first().and_then(|key| model.column(key));
-        let own = path.len() == 1;
+        // actions are for that field itself, not for what's inside it.
+        let column = path
+            .first()
+            .and_then(|key| model.column(key))
+            .filter(|_| path.len() == 1);
         let built = |key: char, label: &str, does: Does| Entry {
             key,
             label: label.to_owned(),
             does,
+            state: None,
         };
         let mut entries = vec![built('y', "Copy", Does::Copy)];
         if nested {
             entries.push(built('f', "Rows that have it", Does::Filter));
             entries.push(built('s', "Sort by its count", Does::Sort));
-        } else {
+        } else if !value.is_null() {
+            // A null matches no row, so there's nothing to filter by.
             entries.push(built('f', "Rows with this value", Does::Filter));
+            entries.push(built('s', "Sort by it", Does::Sort));
+        } else {
             entries.push(built('s', "Sort by it", Does::Sort));
         }
         entries.push(built('d', "Show it on the rows", Does::Show));
         if !nested && column.is_some_and(|c| c.editable) {
             entries.push(built('e', "Edit", Does::Edit));
         }
-        if opens {
+        if opens(&value) {
             entries.push(built('o', "Open", Does::Open));
         }
-        if own && let Some(column) = column {
-            entries.extend(column.actions.iter().map(schema_entry));
+        let mut skipped = Vec::new();
+        for action in column.map(|c| c.actions.as_slice()).unwrap_or_default() {
+            if TAKEN.contains(&action.key) {
+                skipped.push(format!(
+                    "action {} on {} has key {}, which the List keeps for itself",
+                    action.name,
+                    path.join("."),
+                    action.key
+                ));
+            } else if action.offered(found) {
+                entries.push(schema_entry(action, found));
+            }
         }
         let target = Target::Field {
             row: row.to_owned(),
             path,
             value,
         };
-        Some(Self::new(target, title, entries, at, cells))
+        let mut actions = Self::new(target, title, entries, at, found.cells.clone());
+        actions.skipped = skipped;
+        Some(actions)
     }
 
     fn new(
@@ -188,6 +217,7 @@ impl Actions {
             cells,
             asked: None,
             forms: 0,
+            skipped: Vec::new(),
         }
     }
 
@@ -232,9 +262,13 @@ impl Actions {
             return Step::Held;
         };
         self.on = at;
-        let fields = match (&entry.does, &self.target) {
-            (Does::Schema(action), _) => action.fields.clone(),
-            (Does::Edit, Target::Field { path, value, .. }) => vec![edit_field(path, value)],
+        let fields = match &entry.does {
+            // A toggle or a cycle flips at once.
+            Does::Schema(action) if action.state == ActionState::Run => action.fields.clone(),
+            Does::Edit => match &self.target {
+                Target::Field { value, .. } => vec![edit_field(&self.title, value)],
+                Target::Row(_) => Vec::new(),
+            },
             _ => Vec::new(),
         };
         if fields.is_empty() {
@@ -264,7 +298,13 @@ impl Actions {
             rows: self
                 .entries
                 .iter()
-                .map(|e| (e.label.clone(), e.key.to_string()))
+                .map(|e| {
+                    let right = match &e.state {
+                        Some(state) => format!("{}  {state}", e.key),
+                        None => e.key.to_string(),
+                    };
+                    (e.label.clone(), right)
+                })
                 .collect(),
             on: self.on,
             at: self.at,
@@ -277,17 +317,19 @@ impl Actions {
     }
 }
 
-/// A schema action as a panel entry.
-fn schema_entry(action: &Action) -> Entry {
+/// A schema action as a panel entry, with its state on `row`.
+fn schema_entry(action: &Action, row: &Row) -> Entry {
     Entry {
         key: action.key,
         label: action.name.clone(),
         does: Does::Schema(action.clone()),
+        state: action.state_of(row),
     }
 }
 
-/// The one field an edit's form has, `value`, holding what's there now.
-fn edit_field(path: &[String], value: &Value) -> FieldSpec {
+/// The one field an edit's form has, `value`, holding what's there now
+/// and labelled by the path to it in words.
+fn edit_field(label: &str, value: &Value) -> FieldSpec {
     let text = shown(Some(value));
     let kind = match value {
         Value::Number(_) => FieldKind::Number {
@@ -300,7 +342,7 @@ fn edit_field(path: &[String], value: &Value) -> FieldSpec {
     };
     FieldSpec {
         name: "value".to_owned(),
-        label: path.last().cloned().unwrap_or_default(),
+        label: label.to_owned(),
         kind,
         required: false,
         message: None,
@@ -485,12 +527,7 @@ impl Answers {
                 | FieldKind::Text
                 | FieldKind::Password { .. }
                 | FieldKind::Date { .. } => json!(text),
-                FieldKind::Number { .. } => text
-                    .trim()
-                    .parse::<f64>()
-                    .ok()
-                    .and_then(serde_json::Number::from_f64)
-                    .map_or(Value::Null, Value::Number),
+                FieldKind::Number { .. } => number_value(&text),
                 FieldKind::Choice(options) | FieldKind::Radio(options) => {
                     options.get(pick).map_or(Value::Null, |o| json!(o))
                 }
@@ -510,6 +547,18 @@ impl Answers {
         }
         Value::Object(out)
     }
+}
+
+/// A number typed: a whole one as an integer, else a float, else null.
+fn number_value(text: &str) -> Value {
+    let text = text.trim();
+    if let Ok(n) = text.parse::<i64>() {
+        return json!(n);
+    }
+    text.parse::<f64>()
+        .ok()
+        .and_then(serde_json::Number::from_f64)
+        .map_or(Value::Null, Value::Number)
 }
 
 /// A day as `2026-12-13`.
