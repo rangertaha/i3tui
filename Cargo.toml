@@ -22,6 +22,7 @@ i3tui-data = { path = "crates/i3tui-data", version = "0.1.0" }
 i3tui-app = { path = "crates/i3tui-app", version = "0.1.0" }
 i3tui-components = { path = "crates/i3tui-components", version = "0.1.0" }
 i3tui-text = { path = "crates/i3tui-text", version = "0.1.0" }
+i3tui-config = { path = "crates/i3tui-config", version = "0.1.0" }
 i3tui-rows = { path = "crates/i3tui-rows", version = "0.1.0" }
 i3tui-content = { path = "crates/i3tui-content", version = "0.1.0", default-features = false }
 # Off by default so a crate that only matches contexts skips the kernel.
@@ -63,6 +64,8 @@ unicode-width = "0.2"
 unicode-segmentation = "1.12"
 # Theme files.
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+# The keys of an app config file that its section types don't know.
+serde_ignored = "0.1"
 # Tests: snapshots of the screen, property tests of the tree, a folder of
 # its own for each test's files.
 insta = "1.48"

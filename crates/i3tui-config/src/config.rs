@@ -1,0 +1,463 @@
+//! [`Config`]: an app's config file, read and checked, and the state kept
+//! over it.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use i3tui_theme::Theme;
+use toml::{Table, Value};
+
+use crate::issue::Issue;
+use crate::locate::line_of;
+use crate::lookup::{self, Lookup};
+
+/// The keys an app config has at its top. Anything else is an issue.
+pub const KEYS: [&str; 8] = [
+    "theme",
+    "paths",
+    "sources",
+    "services",
+    "scripts",
+    "plugins",
+    "components",
+    "layout",
+];
+
+/// The tables of [`KEYS`]: all but `theme`.
+const TABLES: [&str; 7] = [
+    "paths",
+    "sources",
+    "services",
+    "scripts",
+    "plugins",
+    "components",
+    "layout",
+];
+
+/// The `[paths]` key the state file is kept under.
+pub const DATA: &str = "data";
+
+/// Where a key of a section that didn't read is, and why: what reading a
+/// section into its type finds.
+pub(crate) type Problem = (String, String);
+
+/// An app's config: the file read and checked, its issues, and the saved
+/// state laid over it. A [`ConfigProvider`] keeps one in a store.
+///
+/// It's cheap to clone, and two are equal when they read the same.
+///
+/// [`ConfigProvider`]: crate::ConfigProvider
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Config {
+    lookup: Option<Rc<Lookup>>,
+    file: Option<PathBuf>,
+    text: Rc<str>,
+    doc: Rc<Table>,
+    theme: Option<Theme>,
+    paths: Rc<BTreeMap<String, PathBuf>>,
+    /// What reading the file found.
+    loaded: Rc<Vec<Issue>>,
+    /// What reading each section into its type found, by id.
+    noted: Rc<BTreeMap<String, Vec<Issue>>>,
+    /// The saved state, a table for each id.
+    state: Rc<Table>,
+    state_file: Option<PathBuf>,
+}
+
+impl Config {
+    /// The first file `lookup` finds, read and checked. It never fails:
+    /// what's wrong is in [`Config::issues`], and a file that's missing
+    /// or doesn't parse gives the defaults.
+    #[must_use]
+    pub fn load(lookup: Lookup) -> Self {
+        let (found, mut issues) = lookup.find();
+        let mut config = match found {
+            Some((path, text)) => Self::parse(&text, Some(&path)),
+            None => Self::default(),
+        };
+        issues.extend(config.loaded.iter().cloned());
+        config.loaded = Rc::new(issues);
+        config.lookup = Some(Rc::new(lookup));
+        config.open_state();
+        config
+    }
+
+    /// A config from TOML text, with no file. Relative paths are taken
+    /// from the current folder, and nothing is saved.
+    #[must_use]
+    pub fn from_toml(text: &str) -> Self {
+        Self::parse(text, None)
+    }
+
+    /// The file read again, as `:reload` does. The state kept stays, and
+    /// so do the issues sections found until they're read again. A
+    /// config with no file is the same again.
+    #[must_use]
+    pub fn reloaded(&self) -> Self {
+        let Some(lookup) = &self.lookup else {
+            return self.clone();
+        };
+        let mut next = Self::load(Lookup::clone(lookup));
+        next.noted = Rc::clone(&self.noted);
+        if next.state_file == self.state_file {
+            next.state = Rc::clone(&self.state);
+        }
+        next
+    }
+
+    /// The file it was read from, `None` when there was none.
+    #[must_use]
+    pub fn file(&self) -> Option<&Path> {
+        self.file.as_deref()
+    }
+
+    /// The theme `theme = "…"` names, a built-in name or a theme file.
+    #[must_use]
+    pub const fn theme(&self) -> Option<&Theme> {
+        self.theme.as_ref()
+    }
+
+    /// The path `[paths]` gives `key`, expanded.
+    #[must_use]
+    pub fn path(&self, key: &str) -> Option<&Path> {
+        self.paths.get(key).map(PathBuf::as_path)
+    }
+
+    /// Every path in `[paths]`, expanded, by key.
+    #[must_use]
+    pub fn paths(&self) -> &BTreeMap<String, PathBuf> {
+        &self.paths
+    }
+
+    /// A top table as written, like `sources`, `services`, `scripts`,
+    /// `plugins` or `layout`.
+    #[must_use]
+    pub fn table(&self, key: &str) -> Option<&Table> {
+        self.doc.get(key)?.as_table()
+    }
+
+    /// The section of the component `id` as the file writes it, under
+    /// `[components]`. A dotted id nests: `desk.left` is
+    /// `[components.desk.left]`.
+    #[must_use]
+    pub fn section(&self, id: &str) -> Option<&Table> {
+        let mut at = self.table("components")?;
+        for part in id.split('.') {
+            at = at.get(part)?.as_table()?;
+        }
+        Some(at)
+    }
+
+    /// What's saved for `id` over its section.
+    #[must_use]
+    pub fn saved(&self, id: &str) -> Option<&Table> {
+        self.state.get(id)?.as_table()
+    }
+
+    /// Where the saved state is written, `<data>/<app>.state.toml`.
+    /// `None` without a `[paths] data`, and then nothing is written.
+    #[must_use]
+    pub fn state_file(&self) -> Option<&Path> {
+        self.state_file.as_deref()
+    }
+
+    /// Everything that didn't read: the file's issues first, then each
+    /// section's as components read it.
+    #[must_use]
+    pub fn issues(&self) -> Vec<Issue> {
+        self.loaded
+            .iter()
+            .chain(self.noted.values().flatten())
+            .cloned()
+            .collect()
+    }
+
+    /// What a component reads for `id`: its section and what's saved.
+    pub(crate) fn layers(&self, id: &str) -> (Option<Table>, Option<Table>) {
+        (self.section(id).cloned(), self.saved(id).cloned())
+    }
+
+    /// Keeps what reading `id`'s section found, in place of what it
+    /// found before.
+    pub(crate) fn note(&mut self, id: &str, problems: &[Problem]) {
+        let issues: Vec<Issue> = problems
+            .iter()
+            .map(|(key, why)| {
+                let mut path = vec!["components"];
+                path.extend(id.split('.'));
+                path.extend(key.split('.').filter(|part| !part.is_empty()));
+                let line = line_of(&self.text, &path);
+                Issue::new(self.file.as_deref(), path.join("."), why.clone()).at(line)
+            })
+            .collect();
+        self.keep(id, issues);
+    }
+
+    /// Takes what reading `id`'s section found away.
+    pub(crate) fn unnote(&mut self, id: &str) {
+        self.keep(id, Vec::new());
+    }
+
+    fn keep(&mut self, id: &str, issues: Vec<Issue>) {
+        if self
+            .noted
+            .get(id)
+            .map_or(issues.is_empty(), |old| *old == issues)
+        {
+            return;
+        }
+        let noted = Rc::make_mut(&mut self.noted);
+        if issues.is_empty() {
+            noted.remove(id);
+        } else {
+            noted.insert(id.to_owned(), issues);
+        }
+    }
+
+    /// Saves `key = value` for `id` and writes the state file. A write
+    /// that fails is an issue, and the value is still used until the app
+    /// ends.
+    pub(crate) fn save(&mut self, id: &str, key: &str, value: Value) {
+        let state = Rc::make_mut(&mut self.state);
+        let entry = state
+            .entry(id)
+            .or_insert_with(|| Value::Table(Table::new()));
+        if !entry.is_table() {
+            *entry = Value::Table(Table::new());
+        }
+        if let Some(table) = entry.as_table_mut() {
+            table.insert(key.to_owned(), value);
+        }
+        self.write_state();
+    }
+
+    /// Drops what's saved for `id`, so its section reads as the file
+    /// writes it again.
+    pub(crate) fn forget(&mut self, id: &str) {
+        if self.state.contains_key(id) {
+            Rc::make_mut(&mut self.state).remove(id);
+            self.write_state();
+        }
+    }
+
+    fn write_state(&mut self) {
+        let Some(file) = self.state_file.clone() else {
+            return;
+        };
+        let written = if self.is_config_file(&file) {
+            Err(io::Error::other("it's the config file"))
+        } else {
+            toml::to_string(&*self.state)
+                .map_err(io::Error::other)
+                .and_then(|text| i3tui_text::save::write(&file, text.as_bytes()))
+        };
+        let issues = match written {
+            Ok(()) => Vec::new(),
+            Err(err) => vec![Issue::new(
+                Some(&file),
+                "",
+                format!("state not saved: {err}"),
+            )],
+        };
+        self.keep(STATE, issues);
+    }
+
+    /// Reads the state file under `[paths] data`.
+    fn open_state(&mut self) {
+        let Some(data) = self.paths.get(DATA) else {
+            return;
+        };
+        let app = self.lookup.as_ref().map_or("app", |lookup| lookup.app());
+        let file = data.join(format!("{app}.state.toml"));
+        if self.is_config_file(&file) {
+            let line = line_of(&self.text, &["paths", DATA]);
+            let issue = Issue::new(
+                self.file.as_deref(),
+                "paths.data",
+                "the state file would be the config file, so nothing is saved",
+            );
+            Rc::make_mut(&mut self.loaded).push(issue.at(line));
+            return;
+        }
+        match lookup::read(&file) {
+            Ok(text) => match text.parse::<Table>() {
+                Ok(state) => self.state = Rc::new(state),
+                Err(err) => {
+                    let line = line_at(&text, err.span().map(|span| span.start));
+                    let why = format!("doesn't parse, nothing saved is used: {}", err.message());
+                    Rc::make_mut(&mut self.loaded).push(Issue::new(Some(&file), "", why).at(line));
+                }
+            },
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => {
+                Rc::make_mut(&mut self.loaded).push(Issue::new(Some(&file), "", lookup::why(&err)));
+            }
+        }
+        self.state_file = Some(file);
+    }
+
+    /// Whether `path` is the config file, by name or as the same file.
+    fn is_config_file(&self, path: &Path) -> bool {
+        self.file
+            .as_deref()
+            .is_some_and(|file| same_file(file, path))
+    }
+
+    fn parse(text: &str, file: Option<&Path>) -> Self {
+        let mut issues = Vec::new();
+        let at = |key: &str| line_of(text, &key.split('.').collect::<Vec<_>>());
+        let issue = |key: &str, why: String| Issue::new(file, key, why).at(at(key));
+        let doc = match text.parse::<Table>() {
+            Ok(doc) => doc,
+            Err(err) => {
+                let line = line_at(text, err.span().map(|span| span.start));
+                let why = format!("doesn't parse, the defaults are used: {}", err.message());
+                issues.push(Issue::new(file, "", why).at(line));
+                Table::new()
+            }
+        };
+        let folder = file
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_default();
+        for key in doc.keys() {
+            if !KEYS.contains(&key.as_str()) {
+                let why = format!("isn't a key of an app config: {}", KEYS.join(", "));
+                issues.push(issue(key, why));
+            }
+        }
+        for key in TABLES {
+            if let Some(value) = doc.get(key).filter(|value| !value.is_table()) {
+                issues.push(issue(
+                    key,
+                    format!("should be a table, not a {}", value.type_str()),
+                ));
+            }
+        }
+        let theme = match doc.get("theme") {
+            None => None,
+            Some(Value::String(name)) => match resolve_theme(name, &folder) {
+                Ok(theme) => Some(theme),
+                Err(why) => {
+                    issues.push(issue("theme", why));
+                    None
+                }
+            },
+            Some(other) => {
+                let why = format!(
+                    "should be a theme's name in quotes, not a {}",
+                    other.type_str()
+                );
+                issues.push(issue("theme", why));
+                None
+            }
+        };
+        let mut paths = BTreeMap::new();
+        for (key, value) in doc
+            .get("paths")
+            .and_then(Value::as_table)
+            .into_iter()
+            .flatten()
+        {
+            let name = format!("paths.{key}");
+            let Some(raw) = value.as_str() else {
+                let why = format!("should be a path in quotes, not a {}", value.type_str());
+                issues.push(issue(&name, why));
+                continue;
+            };
+            match crate::path::expand(raw, &folder) {
+                Ok(path) => {
+                    // The data folder is made when something's first saved.
+                    if key != DATA && !path.exists() {
+                        issues.push(issue(&name, format!("{} isn't there", path.display())));
+                    }
+                    paths.insert(key.clone(), path);
+                }
+                Err(why) => issues.push(issue(&name, why)),
+            }
+        }
+        for (id, value) in doc
+            .get("components")
+            .and_then(Value::as_table)
+            .into_iter()
+            .flatten()
+        {
+            if !value.is_table() {
+                let why = format!("should be a table of settings, not a {}", value.type_str());
+                issues.push(issue(&format!("components.{id}"), why));
+            }
+        }
+        Self {
+            lookup: None,
+            file: file.map(Path::to_path_buf),
+            text: Rc::from(text),
+            doc: Rc::new(doc),
+            theme,
+            paths: Rc::new(paths),
+            loaded: Rc::new(issues),
+            noted: Rc::default(),
+            state: Rc::default(),
+            state_file: None,
+        }
+    }
+}
+
+/// The id the state file's own issues are kept under.
+const STATE: &str = "\u{0}state";
+
+/// The line (from 1) byte `at` of `text` is on.
+fn line_at(text: &str, at: Option<usize>) -> Option<usize> {
+    let before = text.get(..at?.min(text.len())).unwrap_or(text);
+    Some(before.matches('\n').count() + 1)
+}
+
+/// The theme `name` names: a built-in one, or a theme file when it ends
+/// in `.toml` or has a `/`, taken from `folder` when relative.
+fn resolve_theme(name: &str, folder: &Path) -> Result<Theme, String> {
+    if let Some(theme) = Theme::named(name) {
+        return Ok(theme);
+    }
+    let file = Path::new(name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"));
+    if !(file || name.contains('/')) {
+        return Err(format!(
+            "no built-in theme {name}: {}",
+            i3tui_theme::THEMES.join(", ")
+        ));
+    }
+    let path = crate::path::expand(name, folder)?;
+    let text =
+        lookup::read(&path).map_err(|err| format!("{}: {}", path.display(), lookup::why(&err)))?;
+    let theme = Theme::from_toml(&text).map_err(|err| format!("{}: {err}", path.display()))?;
+    let named = text
+        .parse::<Table>()
+        .is_ok_and(|table| table.contains_key("name"));
+    Ok(match path.file_stem().and_then(|stem| stem.to_str()) {
+        Some(stem) if !named => theme.with_name(stem),
+        _ => theme,
+    })
+}
+
+/// Whether `a` and `b` are one file: the same path, or the same file
+/// once links are followed. `b` needn't be there yet.
+fn same_file(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    let Ok(a) = a.canonicalize() else {
+        return false;
+    };
+    if let Ok(b) = b.canonicalize() {
+        return a == b;
+    }
+    let (Some(folder), Some(name)) = (b.parent(), b.file_name()) else {
+        return false;
+    };
+    folder
+        .canonicalize()
+        .is_ok_and(|folder| folder.join(name) == a)
+}
