@@ -1,10 +1,5 @@
 # Log view
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Log lines as they arrive, with levels you can show or hide, a filter, and follow mode.
 
 ## Example
@@ -19,11 +14,20 @@ Log lines as they arrive, with levels you can show or hide, a filter, and follow
 following  e w i                         
 ```
 
-```rust,compile_fail
-LogView::new(lines)          // a feed from i3tui-data
+```rust
+# use i3tui::components::{Levels, LogView};
+# use i3tui::kernel::Element;
+# fn server(lines: Vec<String>) -> Element {
+LogView::new(lines)          // or ::stream, ::reader, ::feed
     .follow(true)
     .levels(Levels::INFO_UP)
+# .into()
+# }
 ```
+
+Drawn by the code, focused, following the end:
+
+![Drawn by the code](../img/shots/component-log-view.svg)
 
 ## Variants
 
@@ -86,13 +90,24 @@ Paused, the cursor and the top of the view stay on their lines as new ones come 
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `LogView::new(source)` | `impl Into<Lines>` |  | a feed or a `Vec` of lines |
+| `LogView::new(lines)` | `impl IntoIterator<Item = impl Into<String>>` |  | lines you have |
+| `LogView::stream(s)` | `impl Stream<Item = String> + Send` |  | lines as they come |
+| `LogView::reader(r)` | `impl Read + Send` |  | lines read as they come, off the UI thread: a child's output, a socket |
+| `LogView::feed(f)` | `Feed` |  | rows in a [Table](table.md)'s change format, with `level`, `text` and `time` |
 | `.follow(b)` | `bool` | `true` | stays at the end as lines arrive |
 | `.levels(l)` | `Levels` | all | levels shown |
 | `.max_lines(n)` | `usize` | `100_000` | older lines are dropped past it |
-| `.wrap(b)` | `bool` | `false` | long lines wrap |
+| `.title(s)` | `impl Into<String>` | none | the name in its top line |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
+
+A line's time and level are read from its first words, `12:01:04 INFO server listening`, `[warn] slow query`, `level=debug`. The lines are a [List](list.md)'s rows underneath, on the same engine, so a burst is applied once a frame, the cursor holds its line by key, and the levels and the filter are kept up as lines come rather than worked out again.
+
+:::{admonition} Not built yet
+:class: planned
+`.wrap(b)`, wrapping long lines, isn't built yet. They're cut with `…`.
+:::
 
 ## Responsive
 
@@ -231,6 +246,11 @@ Below `Sm` the time column drops and long lines are cut with `…` rather than w
 └──────────────────────────────────────────────────────────┘
 ```
 
+:::{admonition} Not built yet
+:class: planned
+The [Terminal](terminal.md) isn't built yet, so this one waits for it.
+:::
+
 `Lg`: a Terminal tiled beside the Log view under a Navbar. The Terminal has focus, so its border is green and its mode shows in the chip. The log keeps following.
 
 ![log view with terminal lg](../img/components/log-view-with-terminal-lg.svg)
@@ -253,6 +273,11 @@ Below `Sm` the time column drops and long lines are cut with `…` rather than w
 │└───────────────────────────────────────────────────────────────────┘ └──────────────────────────────────────────────────────────────────┘│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+:::{admonition} Not built yet
+:class: planned
+The filter panel isn't built yet: the level toggles and the text filter in an [Offcanvas](offcanvas.md) over the log.
+:::
 
 `Xs`, tall: the level toggles and the text filter open in an Offcanvas over the log, which stays visible but dimmed. The panel covers part of the log instead of squeezing it.
 
@@ -304,18 +329,22 @@ Below `Sm` the time column drops and long lines are cut with `…` rather than w
 | `/` | keep the lines holding a text |
 | `n`, `N` | the next match, the last one |
 | `Esc` | every line, no filter |
-| `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, isn't built yet.
+:::
 
 ## Events
 
 | callback | gets | when |
 |---|---|---|
-| `on_select` | `&Line` | the cursor moved |
+| `on_select` | `&LogLine` | the cursor moved |
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: the level word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 
-ctm-widgets' `logview`.
+ctm-widgets' `logview`. The levels are `i3tui_content::log`, which the widgets' log uses too, and the rows are the [List](list.md)'s engine.

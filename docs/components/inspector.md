@@ -1,10 +1,5 @@
 # Inspector
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Any JSON or serde value as a tree you can open, read and copy from.
 
 ## Example
@@ -21,10 +16,20 @@ Any JSON or serde value as a tree you can open, read and copy from.
 │   took_ms: 41
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Inspector;
+# use i3tui::kernel::Element;
+# fn view(response: serde_json::Value) -> Result<Element, serde_json::Error> {
+# Ok(
 Inspector::new(serde_json::to_value(&response)?)
     .title("response")
+# .into())
+# }
 ```
+
+Drawn by the code, focused, the items open and the cursor on a long string:
+
+![Drawn by the code](../img/shots/component-inspector.svg)
 
 ## Variants
 
@@ -54,6 +59,9 @@ A long string, opened with `Enter`, wraps under its key:
 | `Inspector::new(v)` | `serde_json::Value` |  | the value |
 | `.title(s)` | `impl Into<String>` | none | the root's name |
 | `.open_depth(n)` | `usize` | `1` | levels open at first |
+| `.on_copy(f)` | `Fn(String)` | none | what `y` and `Y` copied |
+| `.channel(c)` | `Channel` | none | the FDC3 channel it listens on |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -246,7 +254,13 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | `y` | copy its value as JSON |
 | `Shift+y` | copy its path (the root has none, so nothing is copied) |
 | `/`, `n`, `N` | search keys and values; the next and last match |
-| `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, isn't built yet.
+:::
+
+No clipboard reaches a component, so `y` and `Y` hand what they copied to `.on_copy(f)`, for your app to put there.
 
 The cursor is held by its line's path, so it stays on its key as containers above it open and close.
 
@@ -258,12 +272,17 @@ The cursor is held by its line's path, so it stays on its key as containers abov
 
 ## FDC3
 
-On an FDC3 channel, the inspector shows the newest context that arrives, so it's a quick way to see what's going round ([FDC3](../fdc3/index.md)). It only listens: it sends nothing and raises no intents. `.channel(c)` picks the channel; it's the app's by default.
+On an FDC3 channel, the inspector shows the newest context that arrives, so it's a quick way to see what's going round ([FDC3](../fdc3/index.md)). It only listens: it sends nothing and raises no intents. `.channel(c)` picks the channel.
+
+:::{admonition} Not built yet
+:class: planned
+Listening on the app's channel when no `.channel(c)` is given isn't built yet. It listens only on a channel you give it.
+:::
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: a value's own form, its quotes, `{}` and `[]`, says its type. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 
-ctm-widgets' `inspector`.
+ctm-widgets' `inspector`. The lines of a value by path are `i3tui_content::inspect`, which the widgets' inspector uses too.

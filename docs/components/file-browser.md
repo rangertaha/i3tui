@@ -1,10 +1,5 @@
 # File browser
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Browse folders five ways: a navigator of Miller columns, columns of names, a detailed list, a tree, or a grid of folder tiles. Switch with `v`, or keys `1` to `5`.
 
 ## Example
@@ -22,13 +17,24 @@ Browse folders five ways: a navigator of Miller columns, columns of names, a det
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{FileBrowser, View};
+# use i3tui::kernel::Element;
+# use std::path::{Path, PathBuf};
+# fn open_file(_: &Path) {}
+# fn files(start_dir: PathBuf) -> Element {
 FileBrowser::new(start_dir)
     .view(View::Navigator)
     .preview(true)
     .hidden_files(false)
     .on_open(move |path| open_file(path))
+# .into()
+# }
 ```
+
+Drawn by the code, focused, at `Md`:
+
+![Drawn by the code](../img/shots/component-file-browser.svg)
 
 ## Parts
 
@@ -87,7 +93,7 @@ Every entry has a small coloured mark before its name that says what it is, so y
 
 Names are coloured too: folders in `info`, programs (anything executable) in `ok`, the rest in `text`.
 
-Change them with `.kinds(Kinds::default().set("rs", Role::Rule1))`, or in the theme file under `[file_kinds]`. By default folders get a square and files a dot, so the shape tells you which is which and the colour tells you the kind. Pick another with `.kind_mark(KindMark::Dot)`, or `file_kind_mark dot` in the config:
+By default folders get a square and files a dot, so the shape tells you which is which and the colour tells you the kind. Pick another with `.kind_mark(KindMark::Dot)`:
 
 | `KindMark` | draws | works on |
 |---|---|---|
@@ -98,9 +104,21 @@ Change them with `.kinds(Kinds::default().set("rs", Role::Rule1))`, or in the th
 | `Cell` | a coloured space | everything |
 | `None` | nothing | |
 
-A terminal whose font has no `●` or `▎`, such as the Linux text console or an old Windows console, gets `Square` for everything instead. With `NO_COLOR` the mark is left out and folders keep their trailing `/`.
+With `NO_COLOR` the mark is left out and folders keep their trailing `/`.
+
+:::{admonition} Not built yet
+:class: planned
+These aren't built yet: changing the colours with `.kinds(Kinds::default().set("rs", Role::Rule1))` or in the theme file under `[file_kinds]`, picking the mark with `file_kind_mark dot` in the config, and `Square` for everything on a terminal whose font has no `●` or `▎`, such as the Linux text console or an old Windows console.
+:::
 
 ## Finding
+
+`/` filters the folder by name as you type: the names here that match, fuzzily, best first, matched letters in bold orange. `Enter` opens the one the cursor's on.
+
+:::{admonition} Not built yet
+:class: planned
+The rest of this section isn't built yet.
+:::
 
 `/` finds the way zoxide does. Type a few letters and the matches show in the view you're in, ranked:
 
@@ -155,6 +173,11 @@ A visit adds to a folder's score, and the score counts for less as it ages: a vi
 
 ## Commands
 
+:::{admonition} Not built yet
+:class: planned
+Nothing in this section is built yet.
+:::
+
 `:` turns the bar into a command line, the way ranger and vim do it. It runs:
 
 - the built-in commands: `cd`, `mkdir`, `touch`, `rename`, `copy`, `move`, `delete`, `chmod`, `open-with`, `sort`, `hidden`, `view`
@@ -207,7 +230,12 @@ reg.command("render-docs", "run docs/build.rn on %d")
 | `View::Tree` | `4` | the folder as a tree you open and close in place | the shape of a project |
 | `View::Folder` | `5` | a grid of tiles, one per entry | browsing by eye |
 
-`v` goes to the next view. The cursor stays on the same entry when you switch, and each view remembers its own scroll.
+`v` goes to the next view. The cursor stays on the same entry when you switch, and when you go back up to a folder it's on the folder you came from.
+
+:::{admonition} Not built yet
+:class: planned
+Each view remembering its own scroll isn't built yet: they share one.
+:::
 
 List and Columns always start with `../`, the folder above. Open it with `Enter` or a click to go up, the same as `h`. At `/` it isn't there.
 
@@ -233,7 +261,12 @@ A preview never reads a whole file. Text and JSON come from the file's first 64 
 
 ### Columns
 
-Names run down the first column, then on into the next. They aren't rows: only the name under the cursor is marked. A name too long for its column is cut with `…` before its extension, so `component_….rs` still says what it is; the whole name shows in the status bar when the cursor is on it.
+Names run down the first column, then on into the next. They aren't rows: only the name under the cursor is marked. A name too long for its column is cut with `…` before its extension, so `component_….rs` still says what it is.
+
+:::{admonition} Not built yet
+:class: planned
+The whole name showing in the status bar when the cursor is on a cut one isn't built yet, here or in the folder view.
+:::
 
 
 ![file browser columns](../img/components/file-browser-columns.svg)
@@ -293,7 +326,12 @@ The list's `PERMS` column colours each letter: `d` folder in `info`, `l` link in
 
 ### Folder
 
-A grid of dark tiles with thin glowing edges, one per entry, each two rows tall: the name at the left, then at the right the size, or for a folder just the number of entries in it. Every tile has its top right corner cut at 45 degrees, two cells across and a row down. Files have a dim teal edge. A folder is edged in cyan and has a second layer, a back sheet half a row above and one column to the right, cut the same way. The selected tile glows brighter. In a terminal the edges are box and diagonal block characters from Unicode's legacy computing set, and the glow is left out; where the font doesn't have the diagonals, the corner is square.
+A grid of dark tiles with thin edges, one per entry, each two rows tall: the name at the left, then at the right the size, or for a folder just the number of entries in it. Every tile has its top right corner cut. Files have a dim teal edge and folders a cyan one. The selected tile is edged in the cursor's cyan, on its ground.
+
+:::{admonition} Not built yet
+:class: planned
+A folder's second layer, a back sheet half a row above and one column to the right, the glow, and the corner cut two cells across with the diagonals from Unicode's legacy computing set, aren't built yet.
+:::
 
 A name too long for one line wraps onto a second, after a `_` or `-`, or before the extension, where it can. If it's too long for two, the second line shows its end after `…`, so you still see how it starts and its extension. The whole name of the selected tile shows in the status bar.
 
@@ -336,6 +374,11 @@ A name too long for one line wraps onto a second, after a `_` or `-`, or before 
 
 ## Variants
 
+:::{admonition} Not built yet
+:class: planned
+Nothing in this section is built yet. The browser takes no variant.
+:::
+
 Every variant takes its colour from the theme's palette. Each one also has a word, so it reads the same with no colour.
 
 | variant | word | use it for |
@@ -361,12 +404,22 @@ With `NO_COLOR` set, the word stays and the border weight carries the rest.
 | `.on_open(f)` | `Fn(&Path)` | none | called with the path when you open a file |
 | `.columns(n)` | `u8` | `3` | how many Miller columns the navigator shows at `Lg` and up |
 | `.view(v)` | `View` | `Navigator` | which view it opens in |
-| `.history(store)` | `impl History` | none | where visits are kept for `/`; the host gives one |
-| `.import_zoxide(b)` | `bool` | `false` | start the history from zoxide's database |
 | `.kind_mark(m)` | `KindMark` | `Shapes` | the mark before each name: `Shapes`, `Dot`, `Square`, `Bar`, `Cell`, `None` |
 | `.sort(by)` | `SortBy` | `Name` | the list's sort: `Name`, `Size`, `Modified`, `Kind` |
+| `.home(dir)` | `impl Into<PathBuf>` | `$HOME` | the folder `~` stands for |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+These options aren't built yet:
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `.history(store)` | `impl History` | none | where visits are kept for `/`; the host gives one |
+| `.import_zoxide(b)` | `bool` | `false` | start the history from zoxide's database |
+:::
 
 ## Responsive
 
@@ -441,7 +494,7 @@ Below `Md`, two things shrink so the names keep the room:
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and one below. Columns and Folder reflow to the width. List drops the kind column below `Md` and the modified column below `Sm`. Tree is the same at every width. Folders are read off the UI thread; a slow disk shows a Placeholder, never a frozen screen.
+The navigator shows three columns at `Md` and up, two at `Sm` (no parent) and one below. Columns and Folder reflow to the width. List drops the kind column below `Md` and the modified column below `Sm`. Tree is the same at every width. Folders and previews are read off the UI thread, and a slow disk shows `reading…`, never a frozen screen. A folder opened in the tree is read when it opens.
 
 ### Every view at every size
 
@@ -942,11 +995,15 @@ Folder lays its tiles two wide, running down.
 | `z h` | hidden files shown, or not |
 | `v` | the next view |
 | `1` … `5` | navigator, columns, list, tree, folder |
-| `s` | the list's next sort column; again reverses |
+| `s` | the list's next sort column |
 | `Space` | in the tree, open or close a folder |
 | `/` | the input line: a name filters, a path goes there |
-| `:` | the command line, with completion |
 | `Esc` | the status bar back |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with completion, isn't built yet.
+:::
 
 ## Opening files
 
@@ -959,9 +1016,13 @@ The browser doesn't show files. It says which file you picked and leaves the sho
 
 Both go up through the browser's ancestors first, so your app catches them with `.on::<FileSelected>()` and `.on::<FileOpen>()`. What nothing handles goes on to the bus, where a File viewer or an opener picks it up. Folders never emit these, they open in place.
 
-```rust,compile_fail
-FileBrowser::new("~/projects/i3tui")
-    .on::<FileOpen>(|e| { log::info!("opened {}", e.path.display()); Handled::No })
+```rust
+# use i3tui::components::{FileBrowser, FileOpen};
+# use i3tui::kernel::{Element, Handled};
+# fn files() -> Element {
+Element::from(FileBrowser::new("~/projects/i3tui"))
+    .on::<FileOpen>(|e| { eprintln!("opened {}", e.path.display()); Handled::No })
+# }
 ```
 
 Return `Handled::No` to let it go on to the bus as well.
@@ -978,13 +1039,18 @@ Return `Handled::No` to let it go on to the bus as well.
 | the scrollbar | jumps there; drag the thumb to scroll | |
 | the list's column header | sorts by that column; again reverses | |
 
-Nothing opens in a new pane or window. `h`, `Backspace` or the mouse's back button goes back, with the cursor where it was. The wheel scrolls the column under the pointer, wherever focus is. A right click opens the `:` panel with the commands that make sense for that entry. Clicking also moves focus to the browser, as it does for any container.
+Nothing opens in a new pane or window. `h` or `Backspace` goes back, with the cursor where it was. The wheel moves the cursor. Clicking also moves focus to the browser, as it does for any container.
+
+:::{admonition} Not built yet
+:class: planned
+These aren't built yet: a click on the navigator's parent column, on a folder in the status bar's path, on the scrollbar or on the list's column header, the mouse's back button, the wheel scrolling the column under the pointer rather than the cursor, and a right click opening the `:` panel.
+:::
 
 ## Events
 
 Everything you do in the browser emits an event: moving, opening, finding, running a command, changing a file. An action that's refused emits one too, so your app always hears about it. An event with nobody listening for it isn't built at all, so this costs nothing until you subscribe.
 
-Each event goes up through the browser's ancestors and then to the bus, like `FileOpen` above. Catch one kind with `.on::<FileDeleted>()`, or every kind with `.on::<FileEvent>()`, an enum with a variant per row below.
+Each event goes up through the browser's ancestors and then to the bus, like `FileOpen` above. Catch one kind with `.on::<FolderEntered>()`.
 
 | action | event | carries |
 |---|---|---|
@@ -998,6 +1064,14 @@ Each event goes up through the browser's ancestors and then to the bus, like `Fi
 | show or hide dot files | `HiddenToggled` | `shown` |
 | filter or find with `/` | `FindChanged` | `query`, `matches` |
 | go to a path with `/` | `PathJumped` | `from`, `to` |
+| anything that was refused | `ActionDenied` | `action`, `path`, `reason` |
+
+:::{admonition} Not built yet
+:class: planned
+These events, and `FileEvent`, an enum with a variant per row, to catch every kind with `.on::<FileEvent>()`, aren't built yet:
+
+| action | event | carries |
+|---|---|---|
 | run a `:` command | `CommandRun` | `name`, `args`, `paths` |
 | `mkdir`, `touch` | `FileCreated` | `path`, `kind` |
 | `rename` | `FileRenamed` | `from`, `to` |
@@ -1005,11 +1079,11 @@ Each event goes up through the browser's ancestors and then to the bus, like `Fi
 | `move` | `FileMoved` | `from`, `to` |
 | `delete` | `FileDeleted` | `paths`, `trashed` |
 | `chmod` | `PermsChanged` | `path`, `from`, `to` |
-| anything that was refused | `ActionDenied` | `action`, `path`, `reason` |
+:::
 
 ### Refused actions
 
-When an action can't happen, nothing changes and the browser emits `ActionDenied` instead of the action's own event. The `reason` says why:
+When an action can't happen, nothing changes and the browser emits `ActionDenied` instead of the action's own event. Today the one action that can be refused is opening a folder, `FileAction::Open`. The `reason` says why:
 
 | reason | when |
 |---|---|
@@ -1036,6 +1110,11 @@ The bar says it in one line, with one word in the `danger` colour. It goes back 
 └────────────────────────────────────────────────────────────────────┘
 ```
 
+:::{admonition} Not built yet
+:class: planned
+`.allow(...)` and `.read_only()` aren't built yet, nor are the actions they'd allow.
+:::
+
 Your app decides what's allowed with `.allow(...)`. A denied action still emits `ActionDenied`, with `reason: Policy`, so you can log it or explain it:
 
 ```rust,compile_fail
@@ -1052,8 +1131,8 @@ FileBrowser::new("~/projects/i3tui")
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: a folder's name ends in `/` and the permissions are letters. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 
-ctm-widgets' `miller`, `preview` and `tree`.
+ctm-widgets' `miller`, `preview` and `tree`. Folders, links and previews are read by `i3tui_content`'s `paths` and `preview`, and the tree by its `tree`, which the widgets use too.

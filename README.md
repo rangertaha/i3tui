@@ -42,6 +42,15 @@ These are the Bootstrap components, built on the kernel. Each one is a container
 <tr><td width="50%" valign="top"><a href="docs/components/ticker-tape.md"><img src="docs/img/shots/component-ticker-tape.svg" width="400" alt="Quotes and headlines that scroll"></a><br><a href="docs/components/ticker-tape.md">Ticker tape</a><br><sub>Quotes and headlines that scroll</sub></td><td width="50%" valign="top"></td></tr>
 </table>
 
+### Files and text
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/components/tree.md"><img src="docs/img/shots/component-tree.svg" width="400" alt="Nested rows, read as they open"></a><br><a href="docs/components/tree.md">Tree</a><br><sub>Nested rows, read as they open</sub></td><td width="50%" valign="top"><a href="docs/components/file-browser.md"><img src="docs/img/shots/component-file-browser.svg" width="400" alt="Folders as Miller columns, and four views more"></a><br><a href="docs/components/file-browser.md">File browser</a><br><sub>Folders as Miller columns, and four views more</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/file-viewer.md"><img src="docs/img/shots/component-file-viewer.svg" width="400" alt="One file, in the view its kind needs"></a><br><a href="docs/components/file-viewer.md">File viewer</a><br><sub>One file, in the view its kind needs</sub></td><td width="50%" valign="top"><a href="docs/components/log-view.md"><img src="docs/img/shots/component-log-view.svg" width="400" alt="Log lines by level, filtered, following the end"></a><br><a href="docs/components/log-view.md">Log view</a><br><sub>Log lines by level, filtered, following the end</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/inspector.md"><img src="docs/img/shots/component-inspector.svg" width="400" alt="Any JSON value as a tree you open"></a><br><a href="docs/components/inspector.md">Inspector</a><br><sub>Any JSON value as a tree you open</sub></td><td width="50%" valign="top"><a href="docs/components/markdown.md"><img src="docs/img/shots/component-markdown.svg" width="400" alt="CommonMark laid out, with search"></a><br><a href="docs/components/markdown.md">Markdown reader</a><br><sub>CommonMark laid out, with search</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/diff.md"><img src="docs/img/shots/component-diff.svg" width="400" alt="Two texts compared, line by line and word by word"></a><br><a href="docs/components/diff.md">Diff</a><br><sub>Two texts compared, line by line and word by word</sub></td><td width="50%" valign="top"><a href="docs/components/history.md"><img src="docs/img/shots/component-history.svg" width="400" alt="What was typed or run, found again"></a><br><a href="docs/components/history.md">History</a><br><sub>What was typed or run, found again</sub></td></tr>
+</table>
+
 ### Navigation and overlays
 
 <table>
@@ -132,7 +141,8 @@ The docs came first and describe i3tui as designed. What's in the code today:
 - the Table: the List's many-column sibling on the same engine, with columns fitted to the room, a sort that holds still, groups, the colour code and copying
 - forms, the third wave: input, textarea, select, checks, radios and switches, range, date and time picker, tag input, form, stepper and validation
 - charts and data, the fourth wave: chart, sparks, candles, timeline, heatmap, treemap and ticker tape, the live ones fed like a Table
-- FDC3 in the List and the Table, the heatmap, the treemap and the ticker tape: what you pick goes out on a channel, a context on it moves the cursor, and an action's intent is raised
+- files and text, the fifth wave: tree, file browser, file viewer, log view, inspector, Markdown reader, diff and history, the log view on the List's engine, reading files through bounded readers shared with the widgets in `i3tui-content`
+- FDC3 in the List and the Table, the tree, the heatmap, the treemap and the ticker tape: what you pick goes out on a channel, a context on it moves the cursor, and an action's intent is raised
 - the tiling engine, its widgets, live data and the runner, brought over from ctm in [imux](https://github.com/rangertaha/imux)
 
 Next up are the rest of the components, [FDC3](docs/fdc3/index.md) in the rest of them, and [Rune](docs/rune/index.md).
@@ -145,9 +155,10 @@ Next up are the rest of the components, [FDC3](docs/fdc3/index.md) in the rest o
 | `i3tui-kernel` | the microkernel: containers, hooks, layout, events, focus, views, scrolling, the test kit |
 | `i3tui-theme` | roles, the palette, the eight variants, eight built-in themes, themes from TOML, a provider for a subtree |
 | `i3tui-layout` | the six breakpoints, the twelve-column grid (`Container`, `Row`, `Col`) and hiding by breakpoint |
-| `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, table, accordion, modal, offcanvas, toast, tooltip and popover, the forms: input, textarea, select, check, radio and switch, range, date picker, tag input, form, stepper and validation, and the charts and data: chart, sparks, candles, timeline, heatmap, treemap and ticker tape |
+| `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, table, accordion, modal, offcanvas, toast, tooltip and popover, the forms: input, textarea, select, check, radio and switch, range, date picker, tag input, form, stepper and validation, the charts and data: chart, sparks, candles, timeline, heatmap, treemap and ticker tape, and the files and text: tree, file browser, file viewer, log view, inspector, Markdown reader, diff and history |
 | `i3tui-text` | the editor every typed field shares: one buffer with a grapheme cursor, readline's keys, vim's edits and undo |
 | `i3tui-rows` | the row engine behind the List and the Table: columns, rows, sorting, actions and alerts read from a source's JSON, and the number and chart math the components and widgets share, with no terminal |
+| `i3tui-content` | what the file and text views read, shared by the components and the widgets: paths and links, bounded file previews, Markdown and text as styled lines, trees read as they open, JSON as lines, log levels and line diffs, with no terminal |
 | `i3tui-fdc3` | [FDC3](docs/fdc3/index.md): contexts, user and app channels, intents and an app directory, as a kernel module with hooks |
 | `i3tui-core` | the i3 model: the tiling tree, commands, keys, keymaps, the config |
 | `i3tui-tiles` | i3-style tiling and its chrome: bar, command line, menus, help, and split, tabbed, stacked and floating layouts |

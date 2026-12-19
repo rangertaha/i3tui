@@ -1,10 +1,5 @@
 # File viewer
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Shows one file, with the view that fits its kind. It's its own widget: a file browser tells it what to show through events, but you can put it anywhere and give it a path yourself.
 
 ## Example
@@ -25,9 +20,18 @@ Shows one file, with the view that fits its kind. It's its own widget: a file br
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::FileViewer;
+# use i3tui::kernel::Element;
+# fn readme() -> Element {
 FileViewer::new().path("README.md")
+# .into()
+# }
 ```
+
+Drawn by the code:
+
+![Drawn by the code](../img/shots/component-file-viewer.svg)
 
 ## Parts
 
@@ -43,10 +47,15 @@ The viewer picks a view by the file's kind:
 | `csv`, `tsv` | [Table](table.md) |
 | `json` | [Inspector](inspector.md) |
 | `log` | [Log view](log-view.md) |
-| anything else that's text | lines with numbers, highlighted by kind |
+| anything else that's text | lines with numbers, coloured by kind with the `highlight` feature |
 | binary | the size, the kind and the first bytes in hex |
 
-Big files are read in pages off the UI thread, so a 2 GB log opens as fast as a small one.
+A file is read off the UI thread, through the same bounded reader a [File browser](file-browser.md)'s preview uses: at most its first 8 MiB, and a last line says when it was cut. Only a file is opened. A pipe, a socket or a device never is, as opening a named pipe waits for a writer.
+
+:::{admonition} Not built yet
+:class: planned
+Reading big files in pages, so a 2 GB log opens as fast as a small one and all of it can be read, isn't built yet.
+:::
 
 A text file, with numbers and colours by kind:
 
@@ -166,15 +175,24 @@ A file it can't read shows the error where the text would be, and the border tak
 
 Give it `.follow_bus()` and it listens on the bus for `FileSelected` and `FileOpen`, and shows whatever file was picked last:
 
-```rust,compile_fail
-Split::h()
-    .child(FileBrowser::new("~/projects/i3tui"))
-    .child(FileViewer::new().follow_bus())
+```rust
+# use i3tui::components::{FileBrowser, FileViewer};
+# use i3tui::layout::{Col, Row};
+# fn side_by_side() -> Row {
+Row::new()
+    .child(Col::new(5).child(FileBrowser::new("~/projects/i3tui")))
+    .child(Col::new(7).child(FileViewer::new().follow_bus()))
+# }
 ```
 
 `.follow_on::<FileOpen>()` follows only opens, so moving the cursor doesn't change what it shows. Without `.follow_bus()` it shows only the path you give it.
 
 ## Openers
+
+:::{admonition} Not built yet
+:class: planned
+Nothing in this section is built yet.
+:::
 
 An opener says what opening a kind of file does. Register them in code, in a module, or in the config:
 
@@ -204,11 +222,16 @@ It takes no variant.
 | `.path(p)` | `impl AsRef<Path>` | none | the file to show |
 | `.follow_bus()` | | off | show the last `FileSelected` or `FileOpen` on the bus |
 | `.follow_on::<E>()` | | | follow only that event |
-| `.view(kind, v)` | `&str`, `View` | | use this view for a kind, in this viewer only |
 | `.line_numbers(b)` | `bool` | `true` | numbers on text files |
 | `.wrap(b)` | `bool` | `false` | wrap long lines |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+`.view(kind, v)`, a view of your own for a kind in this viewer only, isn't built yet.
+:::
 
 ## Responsive
 
@@ -357,11 +380,22 @@ At `Md`, under a [Breadcrumb](breadcrumb.md) with the file's path.
 | `w` | wrap on or off |
 | `Esc` | close it, when it was opened over something |
 | `/`, `n`, `N` | search the file; the next and last match |
-| `:` | the command line, this component's commands first |
+
+The views it picks bring their own keys, a Table's, an Inspector's, a Log view's, and `w` and `Esc` reach the viewer from any of them.
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, isn't built yet.
+:::
 
 ## Mouse
 
-The wheel scrolls. Dragging the scroll thumb moves through the file.
+The wheel scrolls.
+
+:::{admonition} Not built yet
+:class: planned
+Dragging the scroll thumb to move through the file isn't built yet.
+:::
 
 ## Events
 
@@ -376,4 +410,4 @@ Text files dump as text. Anything else is described by its name, kind and size.
 
 ## Made from
 
-New in i3tui. The views it picks are the existing components linked above.
+New in i3tui. The views it picks are the existing components linked above, and a file is read by `i3tui_content::preview`, as a browser's preview is.

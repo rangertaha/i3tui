@@ -1,10 +1,5 @@
 # History
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 What was typed, run, pasted or done, found again. A History keeps entries, newest first, and opens as a finder: results above a search line, a preview of the one you're on beside them, and tabs for each kind. `Enter` hands the entry back to where it came from.
 
 ## Example
@@ -31,15 +26,32 @@ What was typed, run, pasted or done, found again. A History keeps entries, newes
                                                                                                     
 ```
 
-```rust,compile_fail
-History::of(&cx.use_persisted("input-history", Vec::new))
-    .kinds([Kind::Command, Kind::Line, Kind::Paste, Kind::Snippet])
-    .on::<HistoryPicked>(move |e| { terminal.send(&e.entry.text); Handled::Yes })
+```rust
+# use i3tui::components::{History, HistoryPicked, Kind};
+# use i3tui::kernel::{Cx, Element, Handled};
+# struct Terminal;
+# impl Terminal { fn send(&self, _: &str) {} }
+# fn finder(cx: &mut Cx, terminal: Terminal) -> Element {
+Element::from(
+    History::of(&cx.use_persisted("input-history", Vec::new))
+        .kinds([Kind::Command, Kind::Line, Kind::Paste, Kind::Snippet]),
+)
+.on::<HistoryPicked>(move |e| { terminal.send(&e.entry.text); Handled::Yes })
+# }
 ```
+
+Drawn by the code, with `cargo` typed and the cursor on an older entry:
+
+![Drawn by the code](../img/shots/component-history.svg)
 
 ## Parts
 
-Two Tron panels over a dimmed screen, and a bar of tabs under them.
+Two Tron panels, and a bar of tabs under them.
+
+:::{admonition} Not built yet
+:class: planned
+Opening on its own over a dimmed screen isn't built yet. Put it in a [Modal](modal.md) to float it over what's behind.
+:::
 
 - **Results**, newest at the bottom, next to where you type, as in a shell's `Ctrl+r` or fzf. Each entry shows its text, cut with `…` when long, then its kind and how long ago. A command that failed has its exit code as a badge, `E:1`. Matched letters are orange, and the one you're on glows.
 - **The search line** under them: what you've typed and how many entries match out of how many there are, `5 / 214`.
@@ -48,22 +60,39 @@ Two Tron panels over a dimmed screen, and a bar of tabs under them.
 
 ## Where it comes from
 
-A History is a component over a list of entries, so anything can have one:
+A History is a component over a list of entries, so anything can have one. Your app adds entries with `history.push(Entry::new(Kind::Action, "Deleted 3 files"))`, and they're kept with the app's [persisted state](../kernel/persistence.md).
 
-- The [Terminal](terminal.md#history) keeps the commands you run and what you type, and its `Ctrl+r` and `:history` open this.
-- The [Editor](editor.md), the [File browser](file-browser.md) and the `:` command line keep what you searched for and ran, for their own `/` and `:` to step back through with `Up`.
-- Your app adds entries with `history.push(Entry::new(Kind::Action, "Deleted 3 files"))`, and they're kept with the app's [persisted state](../kernel/persistence.md).
+```rust
+# use i3tui::components::{Entry, History, Kind};
+# use i3tui::kernel::Cx;
+# fn deleted(cx: &mut Cx) {
+let store = cx.use_persisted("input-history", Vec::new);
+History::of(&store).push(Entry::new(Kind::Action, "Deleted 3 files"));
+# }
+```
+
+:::{admonition} Not built yet
+:class: planned
+These aren't built yet:
+
+- The [Terminal](terminal.md#history) keeping the commands you run and what you type, with its `Ctrl+r` and `:history` opening this.
+- The [Editor](editor.md), the [File browser](file-browser.md) and the `:` command line keeping what you searched for and ran, for their own `/` and `:` to step back through with `Up`.
+:::
 
 Matching is fuzzy, like every `/` in i3tui: letters in order, not together, best first, with recent and often-used entries ahead of old ones.
 
 ## What it never keeps
 
-- Anything typed while a program had echo turned off, like a password at a `sudo` or `ssh` prompt.
 - A line that starts with a space, the way shells' `ignorespace` works.
 - Entries your app marks private, `Entry::new(..).private()`.
 - Anything older than `.keep_for(d)` or past `.limit(n)`, oldest first.
 
-`Delete` forgets the entry you're on, and `:history clear` forgets them all, or one kind, `:history clear pastes`.
+`Delete` forgets the entry you're on.
+
+:::{admonition} Not built yet
+:class: planned
+Never keeping what's typed while a program has echo turned off, like a password at a `sudo` or `ssh` prompt, comes with the Terminal. `:history clear`, forgetting them all, or one kind, `:history clear pastes`, isn't built yet.
+:::
 
 ## Variants
 
@@ -79,6 +108,8 @@ It takes no variant.
 | `.keep_for(d)` | `Duration` | forever | entries older than this go |
 | `.preview(b)` | `bool` | `true` | the preview panel |
 | `.dedupe(b)` | `bool` | `true` | the same text once, at its newest |
+| `.now_at(t)` | `i64` | the clock | the time ages are told from, in seconds since 1970 |
+| `.on_close(f)` | `Fn()` | none | called on `Esc` |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

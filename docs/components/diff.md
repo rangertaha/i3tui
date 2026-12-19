@@ -1,10 +1,5 @@
 # Diff
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 What changed between two texts, line by line and word by word. Unified or side by side, with line numbers, hunks you can fold and a key to jump from change to change. It reads two strings, two files or the output of `git diff`.
 
 ## Example
@@ -30,11 +25,22 @@ What changed between two texts, line by line and word by word. Unified or side b
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-Diff::files("src/render.rs.orig", "src/render.rs")
-    .title("src/render.rs")
-    .on::<HunkPicked>(move |h| { open.set(h.new_start); Handled::No })
+```rust
+# use i3tui::components::{Diff, HunkSelected};
+# use i3tui::kernel::{Cx, Element, Handled};
+# fn review(cx: &mut Cx) -> Element {
+# let open = cx.use_state(|| 0usize);
+Element::from(
+    Diff::files("src/render.rs.orig", "src/render.rs")
+        .title("src/render.rs"),
+)
+.on::<HunkSelected>(move |h| { open.set(h.new_start); Handled::No })
+# }
 ```
+
+Drawn by the code, focused, after `]c`:
+
+![Drawn by the code](../img/shots/component-diff.svg)
 
 ## Parts
 
@@ -47,21 +53,38 @@ Diff::files("src/render.rs.orig", "src/render.rs")
 - **The cursor** is a glowing row, like any list.
 - **The bar** at the bottom, shaded: the layout as a cyan chip, `UNIFIED` or `SPLIT`, which hunk you're on, the totals, and at the right the keys, from `Md` up.
 - **A file strip** at the left, when the diff has more than one file and there's room: a letter for what happened to each file (`M` changed, `A` added, `D` deleted, `R` renamed), its name and its `+n -n`.
-- **No border**: with `.border(Border::None)` the diff's name goes to its parent's top line or its bar, and focus shows by the glowing line you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
+- **No border**: with `.border(Border::None)` it draws no lines, and focus shows by the glowing line you're on. See [Borders on or off](../customize/look.md#borders-on-or-off).
+
+:::{admonition} Not built yet
+:class: planned
+With no border, the diff's name going to its parent's top line or its bar, and the thin `▏` bar for focus, aren't built yet.
+:::
 
 ## Where it comes from
 
-```rust,compile_fail
-Diff::strings(old, new)                          // two strings
-Diff::files("a/config.toml", "b/config.toml")    // two files
-Diff::git(["diff", "main..feature"])             // runs git and reads what it prints
-Diff::unified(patch_text)                        // a diff you already have
+```rust
+# use i3tui::components::Diff;
+# fn sources(old: &str, new: &str, patch_text: &str) -> [Diff; 3] {
+# [
+Diff::strings(old, new),                         // two strings
+Diff::files("a/config.toml", "b/config.toml"),   // two files
+Diff::unified(patch_text),                       // a diff you already have
+# ]
+# }
 ```
 
 - **Strings** are compared line by line, or word by word when each has one line, like a commit subject.
-- **Files** are read when the diff is built, and read again when either changes if you say `.watch(true)`.
-- **Git** runs `git` with your arguments, `--no-color` added, and reads its output as it comes. A binary file is one row, `binary files differ`. A rename is one file with the letter `R` and both names.
-- **A unified diff** you have already, from a file, a pipe or a review tool, is read as it is.
+- **Files** are read when the diff is built, off the UI thread, at most 16 MiB of each, through the same bounded reader a [File browser](file-browser.md)'s preview uses. A pipe, a socket or a device is never opened.
+- **A unified diff** you have already, from a file, a pipe, `git diff` or a review tool, is read as it is. A binary file is one row, `binary files differ`. A rename is one file with the letter `R` and both names.
+
+:::{admonition} Not built yet
+:class: planned
+`Diff::git(args)`, running `git` with your arguments and reading its output as it comes, and `.watch(true)`, reading files again when either changes, aren't built yet.
+
+```rust,compile_fail
+Diff::git(["diff", "main..feature"])             // runs git and reads what it prints
+```
+:::
 
 ![diff strings](../img/components/diff-strings.svg)
 
@@ -117,6 +140,11 @@ Marks are only worked out for the lines on screen, and for lines under 2,000 cha
 
 Unchanged runs longer than twice the context are folded, three lines of context are kept by `.context_lines(n)`. A hunk folds on its own as well.
 
+:::{admonition} Not built yet
+:class: planned
+A file's own row, folding every hunk under it as below, isn't built yet. A diff of several files shows one at a time, with the file strip.
+:::
+
 ![diff folded](../img/components/diff-folded.svg)
 
 <!-- svg: diff-folded -->
@@ -144,12 +172,22 @@ Unchanged runs longer than twice the context are folded, three lines of context 
 
 A diff of a hundred thousand lines opens at once and scrolls at the same speed as a small one.
 
-- The comparison runs on a worker, and the first hunks show as soon as they're ready. The bar says `comparing 62%` until it's done.
-- Only the rows on screen are laid out, and the word marks are found only for them.
+- The comparison runs on a thread of its own, and the bar says `comparing` until it's done.
+- Only the rows on screen are drawn, and the word marks are found only for them, once each.
 - A folded hunk costs one row however long it is, and a file's rows are counted once, so the scrollbar and `G` are exact.
-- Unchanged runs are never copied. A diff holds ranges of the two texts and builds a row when it's drawn.
+- Unchanged runs between hunks are counts, never copies.
+
+:::{admonition} Not built yet
+:class: planned
+The first hunks showing before the comparison is done, with a percentage in the bar, `comparing 62%`, and a hunk's lines held as ranges of the two texts, built only when drawn, aren't built yet.
+:::
 
 ## Live
+
+:::{admonition} Not built yet
+:class: planned
+Nothing in this section is built yet.
+:::
 
 A diff can follow its source. With `.watch(true)` it compares again when a file changes, and keeps your place by hunk. A diff read from `git` or a pipe grows as its text arrives: files and hunks appear as they're read, and the last one fills in.
 
@@ -207,16 +245,27 @@ $ i3tui stream review events | ./review.py
 |---|---|---|---|
 | `Diff::strings(a, b)` | `impl Into<String>` ×2 |  | compare two strings |
 | `Diff::files(a, b)` | `impl AsRef<Path>` ×2 |  | compare two files |
-| `Diff::git(args)` | `impl IntoIterator<Item = &str>` |  | run git and read its diff |
 | `Diff::unified(text)` | `impl Into<String>` |  | a unified diff you already have |
-| `Diff::unified_stream(r)` | `impl AsyncRead` |  | a unified diff read as it arrives |
-| `.layout(l)` | `Layout` | `Auto` | `Auto`, `Unified` or `Split` |
+| `.layout(l)` | `Layout` | `Auto` | `Auto`, `Unified`, `Split` or `Words` |
 | `.words(b)` | `bool` | `true` | mark the changed words |
 | `.context_lines(n)` | `usize` | `3` | unchanged lines kept around a change |
 | `.ignore_space(b)` | `bool` | `false` | ignore whitespace changes |
 | `.numbers(b)` | `bool` | `true` | line numbers |
+| `.title(s)` | `impl Into<String>` | the file's name | the name in the top line |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
+| `.on_copy(f)` | `Fn(String)` | none | the hunk `y` copied, as a patch |
+
+Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+These options aren't built yet:
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `Diff::git(args)` | `impl IntoIterator<Item = &str>` |  | run git and read its diff |
+| `Diff::unified_stream(r)` | `impl AsyncRead` |  | a unified diff read as it arrives |
 | `.wrap(b)` | `bool` | `false` | wrap long lines instead of cutting them with `…` |
-| `.title(s)` | `&str` | the file's name | the name in the top line |
 | `.watch(b)` | `bool` | `false` | compare again when a file changes |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel hunks go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the hunk on pick, on every select, or never |
@@ -224,8 +273,7 @@ $ i3tui stream review events | ./review.py
 | `.events_to(w)` | `impl AsyncWrite` | none | what you do, as JSON lines |
 | `.expose(name)` | `&str` | none | lets programs outside the app read its events through the control socket |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` |
-
-Plus the [common options](../kernel/composition.md#common-options).
+:::
 
 ## Responsive
 
@@ -468,28 +516,50 @@ Below `Md` it's unified, from `Md` it's split, and the bar and the line numbers 
 | `i` | ignore whitespace, or not |
 | `f` | the file strip, or back to the text |
 | `Enter` | pick the line |
-| `y` | copy the hunk as a patch |
+| `y` | copy the hunk as a patch, to `.on_copy(f)` |
 | `/`, `n`, `N` | search the text, the next and last match |
+
+:::{admonition} Not built yet
+:class: planned
+These keys aren't built yet:
+
+| keys | does |
+|---|---|
 | `:` | the command line, with `unified`, `split`, `fold`, `unfold`, `next` and `export` first |
 | `$mod+Shift+hjkl` | move the diff, when it's draggable |
+:::
 
 ## Mouse
 
-A click puts the cursor on a line, a double click picks it. Click a hunk's shaded row or its arrow to fold or open it, a fold row to open it. The wheel scrolls, `Shift` with the wheel goes sideways, and a split's two sides move together. Click a file in the strip to go to it. Drag the scrollbar's thumb to go anywhere, and the marks on its track show where the changes are.
+A click puts the cursor on a line, a double click picks it. Click a hunk's shaded row to fold or open it. The wheel scrolls, `Shift` with the wheel goes sideways, and a split's two sides move together.
+
+:::{admonition} Not built yet
+:class: planned
+Opening a fold row of unchanged lines, clicking a file in the strip to go to it, dragging the scrollbar's thumb, and marks on its track where the changes are, aren't built yet.
+:::
 
 ## Events
 
 | event | carries | when |
 |---|---|---|
-| `HunkSelected` | `file`, `index`, `old_start`, `new_start`, `context` | the cursor moved into another hunk; the latest one a frame |
+| `HunkSelected` | `file`, `index`, `old_start`, `new_start` | the cursor moved into another hunk; the latest one a frame |
 | `LinePicked` | `file`, `side`, `line`, `text` | `Enter` or a double click |
-| `FileSelected` | `file` | the cursor moved into another file of a git diff |
-| `FoldChanged` | `file`, `index`, `state` | a hunk was folded or opened |
+| `FoldChanged` | `file`, `index`, `folded` | a hunk was folded or opened |
 | `LayoutChanged` | `layout` | unified and split switched |
 
 Only built when something listens, like every component's events.
 
+:::{admonition} Not built yet
+:class: planned
+`FileSelected`, the cursor moving into another file of a diff, and a hunk's `context` in `HunkSelected`, aren't built yet.
+:::
+
 ### Context
+
+:::{admonition} Not built yet
+:class: planned
+Nothing in this section is built yet.
+:::
 
 Moving into a hunk, or picking a line, can send it out as an FDC3 context on the diff's channel, so a Tree, a Log view or another app on the same channel can follow what you're reading ([FDC3](../fdc3/index.md)). A hunk goes out as its own type, with the file and the line ranges on both sides:
 
@@ -501,8 +571,13 @@ It goes out when you pick, and as the cursor moves too if you say `.broadcast(Br
 
 ## Accessibility
 
-Every changed line says so with its sign, `-` or `+`, so it reads without colour, and the changed words are a block of colour on top of that, not instead of it. In `i3tui-cb` removed is vermillion and added is sky blue. The bar says the hunk you're on and the totals in words and numbers. A screen reader gets a line as `removed, line 43: let width = area.width - 2;` and a fold as `38 unchanged lines folded`.
+Every changed line says so with its sign, `-` or `+`, so it reads without colour, and the changed words are a block of colour on top of that, not instead of it. In `i3tui-cb` removed is vermillion and added is sky blue. The bar says the hunk you're on and the totals in words and numbers.
+
+:::{admonition} Not built yet
+:class: planned
+A screen reader getting a line as `removed, line 43: let width = area.width - 2;` and a fold as `38 unchanged lines folded` isn't built yet.
+:::
 
 ## Made from
 
-New in i3tui.
+New in i3tui. The comparing, Myers' diff with hunks and word marks, and reading unified diffs back are `i3tui_content::diff`.

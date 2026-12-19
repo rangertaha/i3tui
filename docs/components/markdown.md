@@ -1,10 +1,5 @@
 # Markdown reader
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 CommonMark text, laid out for the terminal, with search.
 
 ## Example
@@ -22,9 +17,18 @@ Add it to your project:
 • A terminal with 256 colours
 ```
 
-```rust,compile_fail
-Markdown::new(include_str!("../README.md"))
+```rust
+# use i3tui::components::Markdown;
+# use i3tui::kernel::Element;
+# fn reader(readme: &str) -> Element {
+Markdown::new(readme)
+# .into()
+# }
 ```
+
+Drawn by the code, with a search for `cargo`:
+
+![Drawn by the code](../img/shots/component-markdown.svg)
 
 ## Variants
 
@@ -35,14 +39,29 @@ It takes no variant. Headings, code and links use the theme's roles.
 | builder method | type | default | does |
 |---|---|---|---|
 | `Markdown::new(text)` | `impl Into<String>` |  | the source |
-| `.highlight(b)` | `bool` | `false` | code blocks coloured by language (feature `highlight`); each language loads the first time a block uses it |
-| `.on_link(f)` | `Fn(&str)` | opens in the browser | what a link does |
+| `.title(s)` | `impl Into<String>` | none | the name in its top line |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
+:::{admonition} Not built yet
+:class: planned
+These options aren't built yet:
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `.highlight(b)` | `bool` | `false` | code blocks coloured by language (feature `highlight`); each language loads the first time a block uses it |
+| `.on_link(f)` | `Fn(&str)` | opens in the browser | what a link does |
+:::
+
 ## Responsive
 
-Text wraps to the width. Lines stop at 80 columns, so on a wide pane the text keeps a readable width and the room at the right stays free. At `Lg` that room holds an outline of the headings. Tables wider than the area scroll sideways.
+Text wraps to the width. Lines stop at 80 columns, so on a wide pane the text keeps a readable width and the room at the right stays free. At `Lg` that room holds an outline of the headings.
+
+:::{admonition} Not built yet
+:class: planned
+Tables aren't built yet: a table that fits drawn whole, and one wider than the area scrolled sideways with a `›` at the edge. Their text shows as lines for now.
+:::
 
 `Xs`, 36 columns: the text wraps tight, and a code block keeps its own line.
 
@@ -250,20 +269,31 @@ At `Sm`, under a [Breadcrumb](breadcrumb.md) that says where the file is.
 | `PageDown`, `PageUp` | a page down, up |
 | `/` | search |
 | `n`, `Shift+n` | the next match, the one before |
+
+:::{admonition} Not built yet
+:class: planned
+These keys aren't built yet:
+
+| keys | does |
+|---|---|
 | `Tab` | the next link |
 | `Enter` | follow the link |
 | `:` | the command line, this component's commands first |
+:::
 
 ## Events
 
+:::{admonition} Not built yet
+:class: planned
 | callback | gets | when |
 |---|---|---|
 | `on_link` | `&str` | a link was followed |
+:::
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: a heading keeps its `#`s, a list item its mark, a code block its indent, and a link its address after it. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 
-ctm-widgets' `textview` (feature `markdown`).
+ctm-widgets' `textview` (feature `markdown`). CommonMark is read into lines by `i3tui_content::doc`, which the widgets' reader uses too.

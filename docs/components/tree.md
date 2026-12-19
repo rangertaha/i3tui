@@ -1,10 +1,5 @@
 # Tree
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Nested rows you open and close, loaded as you go.
 
 ## Example
@@ -21,18 +16,42 @@ Nested rows you open and close, loaded as you go.
   Cargo.toml
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Tree;
+# use i3tui::kernel::Element;
+# #[derive(Clone)]
+# struct Node(String);
+# impl Node { fn name(&self) -> String { self.0.clone() } }
+# fn fs_children(_: &Node) -> Vec<Node> { Vec::new() }
+# fn open(_: &Node) {}
+# fn files(root: Node) -> Element {
 Tree::new(root)
-    .children(|node| fs_children(node))   // runs off the UI thread
+    .children(|node| fs_children(node))   // read the first time a node shows
     .label(|node| node.name())
     .on_activate(move |node| open(node))
+    .into()
+# }
 ```
+
+Drawn by the code, focused, two folders open and the cursor on a file:
+
+![Drawn by the code](../img/shots/component-tree.svg)
+
+:::{admonition} Not built yet
+:class: planned
+Reading a node's children off the UI thread isn't built yet. They're read on it, the first time the node shows.
+:::
 
 ## Variants
 
-Nodes can take a variant (`node_variant`), which colours them and puts the variant's glyph before the name.
+Nodes can take a variant (`.node_variant(f)`), which colours them.
 
-Here each node also carries a word after its name, so the status reads without the colour. Folders stay in the info colour.
+Here each node also carries a word after its name (`.note(f)`), in its variant's colour, so the status reads without the colour. Folders stay in the info colour.
+
+:::{admonition} Not built yet
+:class: planned
+The variant's glyph before the name isn't built yet.
+:::
 
 ![tree variants](../img/components/tree-variants.svg)
 
@@ -60,6 +79,13 @@ Here each node also carries a word after its name, so the status reads without t
 | `.children(f)` | `Fn(&T) -> Vec<T>` |  | a node's children, read when it opens |
 | `.label(f)` | `Fn(&T) -> String` |  | a node's text |
 | `.guides(b)` | `bool` | `true` | the `│` lines |
+| `.branch(f)` | `Fn(&T) -> bool` | whether it has children, read a level ahead | whether a node can open, said without reading it |
+| `.node_variant(f)` | `Fn(&T) -> Option<Variant>` | none | a node's colour |
+| `.note(f)` | `Fn(&T) -> Option<String>` | none | a word after a node's name |
+| `.context(f)` | `Fn(&T) -> Option<Context>` | none | the FDC3 context a node goes out as |
+| `.channel(c)` | `Channel` | the app's | the FDC3 channel |
+| `.title(s)` | `impl Into<String>` | none | the name in its top line |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -272,8 +298,12 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 | `za`, `zo`, `zc` | toggle, open, close the node you're on |
 | `zR`, `zM` | open every node, close every node |
 | `r` | read its children again |
-| `/`, `n`, `N` | search nodes, opening folds to show a match; the next and last match |
-| `:` | the command line, this component's commands first |
+| `/`, `n`, `N` | search the nodes read so far, opening folds to show a match; the next and last match |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, isn't built yet.
+:::
 
 The cursor is held by its node's path, not its row, so it stays on its node as nodes above it open, close or are read again. If its node goes, the cursor stays at its place, on the row now there.
 
@@ -286,12 +316,17 @@ The cursor is held by its node's path, not its row, so it stays on its node as n
 
 ## FDC3
 
-`Enter` on a node with a context sends it out on the tree's FDC3 channel, so a table, a log view or another app on the same channel can show it ([FDC3](../fdc3/index.md)). A context arriving on the channel expands the tree down to the node with the same context and selects it. A node action with an `.intent(...)` raises that intent with the node's context. `.channel(c)` picks the channel; it's the app's by default.
+`Enter` on a node with a context, from `.context(f)`, sends it out on the tree's FDC3 channel, so a table, a log view or another app on the same channel can show it ([FDC3](../fdc3/index.md)). A context arriving on the channel expands the tree down to the node with the same context, among the nodes read so far, and selects it. `.channel(c)` picks the channel; it's the app's by default.
+
+:::{admonition} Not built yet
+:class: planned
+A node action with an `.intent(...)`, raising that intent with the node's context, isn't built yet.
+:::
 
 ## Accessibility
 
-No meaning rests on colour alone: the variant's word is always drawn. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
+No meaning rests on colour alone: a node's word, from `.note(f)`, is drawn beside its colour. With `NO_COLOR` the component keeps its layout and weight, and selection shows as reversed text.
 
 ## Made from
 
-ctm-widgets' `tree`.
+ctm-widgets' `tree`. The reading and the open nodes are `i3tui_content::tree`, which the widgets' tree uses too.

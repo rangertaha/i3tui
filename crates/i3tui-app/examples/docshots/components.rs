@@ -9,11 +9,12 @@ use std::time::Duration;
 
 use i3tui_components::{
     Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Candles, Card, Chart,
-    Check, Column, Date, DatePicker, Dir, Edge, Feed, Form, Heatmap, Input, InputKind, Layers,
-    List, Look, Modal, ModalSize, Nav, Navbar, Offcanvas, Ohlc, Pagination, Placeholder, Progress,
-    Radio, Range, Select, Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, Switch,
-    TabStyle, Table, Tabs, TagInput, Textarea, TickerTape, Timeline, Toast, Toasts, Tooltip,
-    Treemap, UseForm, WithTooltip, use_toasts, validate,
+    Check, Column, Date, DatePicker, Diff, Dir, Edge, Entry, Feed, FileBrowser, FileViewer, Form,
+    Heatmap, History, Input, InputKind, Inspector, Kind, Layers, List, LogView, Look, Markdown,
+    Modal, ModalSize, Nav, Navbar, Offcanvas, Ohlc, Pagination, Placeholder, Progress, Radio,
+    Range, Select, Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, Switch, TabStyle,
+    Table, Tabs, TagInput, Textarea, TickerTape, Timeline, Toast, Toasts, Tooltip, Tree, Treemap,
+    UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -141,6 +142,7 @@ pub fn pictures() -> Vec<Picture> {
     all.extend(charts());
     all.extend(navigation());
     all.extend(forms());
+    all.extend(files_and_text());
     all
 }
 
@@ -1241,6 +1243,12 @@ fn shot(
             if script.wait > 0 {
                 kernel.advance(Duration::from_secs(script.wait));
                 kernel.frame(view, buffer);
+                // Work on a thread of its own, like a folder read, lands
+                // in a later frame; the clock stays put.
+                for _ in 0..6 {
+                    std::thread::sleep(Duration::from_millis(30));
+                    kernel.frame(view, buffer);
+                }
             }
         },
     );
@@ -1634,4 +1642,357 @@ fn validation(cx: &mut Cx, _: &()) -> Element {
             .validate(validate::range(1..=65535))
             .into(),
     ])
+}
+
+/// The files and text components, each focused, as most take keys.
+#[allow(
+    clippy::too_many_lines,
+    reason = "a list of pictures, one after another"
+)]
+fn files_and_text() -> Vec<Picture> {
+    vec![
+        shot(
+            "component-tree",
+            "Tree: a project's folders, two open, the cursor on a file",
+            tree(),
+            44,
+            10,
+            Script::keys(&[
+                KeyCode::Tab,
+                KeyCode::Char('l'),
+                KeyCode::Char('j'),
+                KeyCode::Char('l'),
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+            ]),
+        ),
+        shot(
+            "component-inspector",
+            "Inspector: a response's items open, the cursor on a long string",
+            inspector(),
+            72,
+            14,
+            Script::keys(&[
+                KeyCode::Tab,
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+                KeyCode::Char('l'),
+                KeyCode::Char('j'),
+                KeyCode::Char('l'),
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+            ]),
+        ),
+        shot(
+            "component-markdown",
+            "Markdown reader: a readme laid out, with a search for cargo",
+            markdown(),
+            64,
+            16,
+            Script::keys(&[
+                KeyCode::Tab,
+                KeyCode::Char('/'),
+                KeyCode::Char('c'),
+                KeyCode::Char('a'),
+                KeyCode::Char('r'),
+                KeyCode::Char('g'),
+                KeyCode::Char('o'),
+                KeyCode::Enter,
+            ]),
+        ),
+        shot(
+            "component-log-view",
+            "Log view: a server's log by level, following the end",
+            log_view(),
+            70,
+            11,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-history",
+            "History: commands found with a search, the one you're on previewed",
+            history_finder(),
+            100,
+            14,
+            Script::keys(&[
+                KeyCode::Tab,
+                KeyCode::Char('c'),
+                KeyCode::Char('a'),
+                KeyCode::Char('r'),
+                KeyCode::Char('g'),
+                KeyCode::Char('o'),
+                KeyCode::Up,
+                KeyCode::Up,
+                KeyCode::Up,
+                KeyCode::Up,
+            ]),
+        ),
+        shot(
+            "component-diff",
+            "Diff: a change to a function, unified, the cursor on a changed line",
+            diff(),
+            72,
+            16,
+            Script::keys(&[KeyCode::Tab, KeyCode::Char(']'), KeyCode::Char('c')]),
+        ),
+        shot(
+            "component-file-browser",
+            "File browser: the navigator, the folder above, this one and a preview",
+            file_browser(),
+            100,
+            10,
+            Script::keys(&[
+                KeyCode::Tab,
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+            ])
+            .wait(1),
+        ),
+        shot(
+            "component-file-viewer",
+            "File viewer: a readme, shown as Markdown",
+            file_viewer(),
+            72,
+            12,
+            Script::keys(&[KeyCode::Tab]).wait(1),
+        ),
+    ]
+}
+
+/// A folder in the tree's picture.
+#[derive(Clone)]
+struct Folder {
+    name: &'static str,
+    kids: Vec<Folder>,
+}
+
+fn dir(name: &'static str, kids: Vec<Folder>) -> Folder {
+    Folder { name, kids }
+}
+
+fn file(name: &'static str) -> Folder {
+    dir(name, Vec::new())
+}
+
+fn tree() -> Element {
+    let root = dir(
+        "i3tui",
+        vec![
+            dir(
+                "src",
+                vec![
+                    dir(
+                        "kernel",
+                        vec![file("tree.rs"), file("hooks.rs"), file("focus.rs")],
+                    ),
+                    dir("layout", vec![file("grid.rs")]),
+                ],
+            ),
+            dir("tests", vec![file("docs.rs")]),
+            file("Cargo.toml"),
+        ],
+    );
+    Tree::new(root)
+        .children(|d| d.kids.clone())
+        .label(|d| d.name.to_owned())
+        .title("i3tui")
+        .into()
+}
+
+fn inspector() -> Element {
+    let response = json!({
+        "status": 200,
+        "items": [
+            {"id": 17, "name": "Ada Lovelace", "email": "ada@analytical.example",
+             "bio": "Notes on the Analytical Engine, translated from the French of L. F. Menabrea, with the translator's own notes.",
+             "tags": ["engine", "notes"]},
+            {"id": 18, "name": "Charles Babbage", "email": null, "bio": "Passages from the Life of a Philosopher.", "tags": ["engine"]},
+            {"id": 19, "name": "Mary Somerville", "email": "mary@royal.example", "bio": "On the Connexion of the Physical Sciences.", "tags": []},
+        ],
+        "took_ms": 41,
+    });
+    Inspector::new(response).title("response").into()
+}
+
+const README: &str = "# Install
+
+Add it to your project:
+
+```
+cargo add i3tui
+```
+
+- Rust 1.95 or later
+- A terminal with 256 colours
+
+## Use
+
+Every screen is a tree of containers. Run `cargo new` to start a project, then `cargo run`.
+
+### Keys
+
+Move with `j` and `k`, search with `/`.
+";
+
+fn markdown() -> Element {
+    Markdown::new(README).title("README.md").into()
+}
+
+fn log_view() -> Element {
+    LogView::new([
+        "12:01:04 INFO  server listening on :8080",
+        "12:01:09 WARN  slow query 812 ms",
+        "12:01:11 ERROR connect db.local:5432 refused",
+        "12:01:12 INFO  retrying in 2 s",
+        "12:01:14 DEBUG pool size 4",
+        "12:01:15 INFO  connected to db.local:5432",
+        "12:01:37 INFO  GET /health 200 3 ms",
+        "12:01:44 WARN  cache miss ratio 0.41",
+        "12:01:48 INFO  GET /orders 200 41 ms",
+        "12:01:54 ERROR timeout reading /orders after 5000 ms",
+        "12:01:57 INFO  GET /orders 504 5001 ms",
+    ])
+    .title("api")
+    .into()
+}
+
+/// A history of a shell's input, a day of it.
+fn history_finder() -> Element {
+    component(history_root, ())
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
+fn history_root(cx: &mut Cx, _: &()) -> Element {
+    // A fixed now, so the ages read the same every time.
+    let now = 1_797_000_000;
+    let store = cx.use_state(|| {
+        vec![
+            Entry::new(Kind::Command, "cargo test -p i3tui-kernel --test perf_gate")
+                .at(now - 8)
+                .place("pane 1")
+                .exit(0),
+            Entry::new(Kind::Command, "cargo fmt && cargo test")
+                .at(now - 120)
+                .place("pane 1")
+                .exit(0),
+            Entry::new(Kind::Command, "cargo build --release")
+                .at(now - 180)
+                .place("pane 2")
+                .exit(1),
+            Entry::new(Kind::Line, "git status")
+                .at(now - 600)
+                .place("pane 1"),
+            Entry::new(Kind::Command, "cargo test --release perf_gate -- --ignored")
+                .at(now - 3600)
+                .place("pane 1")
+                .exit(0),
+            Entry::new(Kind::Line, "cargo clippy --workspace -- -D warnings")
+                .at(now - 90_000)
+                .place("pane 1")
+                .ran(false),
+            Entry::new(Kind::Paste, "export RUST_LOG=debug").at(now - 100_000),
+            Entry::new(Kind::Snippet, "for f in *.svg; do rsvg-convert $f; done").at(now - 200_000),
+        ]
+    });
+    History::of(&store)
+        .kinds([Kind::Command, Kind::Line, Kind::Paste, Kind::Snippet])
+        .now_at(now)
+        .into()
+}
+
+const OLD_RENDER: &str = "impl Pane {
+fn draw(&self, frame: &mut Frame) {
+    let area = frame.area();
+    let width = area.width - 2;
+    let rows = self.rows(width);
+    for row in rows {
+        frame.render(row, area);
+    }
+}
+}
+";
+
+const NEW_RENDER: &str = "impl Pane {
+fn draw(&self, frame: &mut Frame) {
+    let area = frame.area();
+    let width = area.width.saturating_sub(2);
+    let rows = self.rows(width);
+    for row in rows {
+        frame.render_ref(&row, area);
+    }
+    frame.flush();
+}
+}
+";
+
+fn diff() -> Element {
+    Diff::strings(OLD_RENDER, NEW_RENDER)
+        .title("src/render.rs")
+        .into()
+}
+
+/// A small project on disk, made once, for the file pictures: the same
+/// names and sizes every time.
+fn project() -> std::path::PathBuf {
+    let home = std::env::temp_dir().join("i3tui-docshots");
+    let root = home.join("projects/i3tui");
+    let _ = std::fs::remove_dir_all(&home);
+    for dir in [
+        "crates/i3tui-kernel",
+        "crates/i3tui-tiles",
+        "crates/i3tui-widgets",
+        "crates/i3tui-data",
+        "crates/i3tui-app",
+        "docs/components",
+        "docs/kernel",
+        "examples",
+    ] {
+        let _ = std::fs::create_dir_all(root.join(dir));
+    }
+    for other in ["imux", "exfil"] {
+        let _ = std::fs::create_dir_all(home.join("projects").join(other));
+    }
+    let readme = "# i3tui\n\nA microkernel for terminal UIs. Everything on screen is a container.\n\n- A kernel that holds a tree of containers\n- A 12-column grid and six breakpoints\n- A theme every component draws from\n";
+    let files: [(&str, &str); 5] = [
+        ("README.md", readme),
+        ("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
+        ("build.sh", "#!/bin/sh\ncargo build --release\n"),
+        ("CHANGELOG.md", "# Changes\n"),
+        ("docs/index.md", "# Docs\n"),
+    ];
+    for (name, text) in files {
+        let _ = std::fs::write(root.join(name), text);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(
+            root.join("build.sh"),
+            std::fs::Permissions::from_mode(0o755),
+        );
+    }
+    root
+}
+
+fn file_browser() -> Element {
+    let root = project();
+    let home = root
+        .parent()
+        .and_then(|p| p.parent())
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
+    FileBrowser::new(root).home(home).into()
+}
+
+fn file_viewer() -> Element {
+    let root = project();
+    FileViewer::new().path(root.join("README.md")).into()
 }
