@@ -362,3 +362,23 @@ fn an_action_sent_from_inside_its_reducer_runs_after_it() {
     t.frame();
     assert_eq!(t.screen(), "start,start done,then");
 }
+
+thread_local! {
+    static LEVEL: Cell<Option<i3tui_kernel::State<f64>>> = const { Cell::new(None) };
+}
+
+fn level(cx: &mut Cx, _: &()) -> Element {
+    let level = cx.use_state(|| f64::NAN);
+    LEVEL.with(|s| s.set(Some(level)));
+    Text::new(format!("{}", level.get())).into()
+}
+
+#[test]
+fn an_update_of_a_value_not_equal_to_itself_does_not_panic() {
+    // NaN isn't equal to itself, which isn't a write made inside the update.
+    let mut t = TestApp::new(component(level, ())).size(10, 1);
+    let level = LEVEL.with(Cell::get).unwrap_or_else(|| unreachable!());
+    level.update(|v| *v = 0.5);
+    t.frame();
+    assert_eq!(t.screen(), "0.5");
+}

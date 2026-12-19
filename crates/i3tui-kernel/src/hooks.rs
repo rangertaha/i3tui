@@ -57,6 +57,10 @@ pub(crate) struct Slot {
     pub(crate) value: Box<dyn Any>,
     /// What the last run of an effect gave back.
     pub(crate) cleanup: Option<Box<dyn FnOnce()>>,
+    /// How many times a state's value was written, so an update can tell
+    /// a write made while it ran without comparing values, which a value
+    /// not equal to itself, a NaN, would get wrong.
+    pub(crate) writes: u64,
 }
 
 impl Slot {
@@ -71,6 +75,7 @@ impl Slot {
             ty: TypeId::of::<V>(),
             value: Box::new(value),
             cleanup: None,
+            writes: 0,
         }
     }
 }
@@ -277,11 +282,15 @@ impl<T: Clone + PartialEq + 'static> State<T> {
 
     /// A clone of the value, `None` when its container is gone.
     pub(crate) fn try_get(&self) -> Option<T> {
+        self.read().map(|(value, _)| value)
+    }
+
+    /// A clone of the value and how many times it was written.
+    fn read(&self) -> Option<(T, u64)> {
         with_store(self.store, |store| {
-            store
-                .slot_mut(self.node, self.slot)
-                .and_then(|slot| slot.value.downcast_ref::<T>())
-                .cloned()
+            let slot = store.slot_mut(self.node, self.slot)?;
+            let value = slot.value.downcast_ref::<T>()?.clone();
+            Some((value, slot.writes))
         })
         .flatten()
     }
@@ -290,14 +299,15 @@ impl<T: Clone + PartialEq + 'static> State<T> {
     /// Quiet when its container is gone.
     pub fn set(&self, value: T) {
         with_store(self.store, |store| {
-            let Some(old) = store
-                .slot_mut(self.node, self.slot)
-                .and_then(|slot| slot.value.downcast_mut::<T>())
-            else {
+            let Some(slot) = store.slot_mut(self.node, self.slot) else {
+                return;
+            };
+            let Some(old) = slot.value.downcast_mut::<T>() else {
                 return;
             };
             if *old != value {
                 *old = value;
+                slot.writes += 1;
                 store.mark(self.node);
             }
         });
@@ -307,10 +317,11 @@ impl<T: Clone + PartialEq + 'static> State<T> {
     /// render that already uses the new value.
     pub(crate) fn put(&self, value: T) {
         let old = with_store(self.store, |store| {
-            store
-                .slot_mut(self.node, self.slot)
-                .and_then(|slot| slot.value.downcast_mut::<T>())
-                .map(|old| std::mem::replace(old, value))
+            let slot = store.slot_mut(self.node, self.slot)?;
+            let old = slot.value.downcast_mut::<T>()?;
+            let old = std::mem::replace(old, value);
+            slot.writes += 1;
+            Some(old)
         });
         // The old value drops after the store's borrow.
         drop(old);
@@ -333,15 +344,15 @@ impl<T: Clone + PartialEq + 'static> State<T> {
     pub fn update(&self, f: impl FnOnce(&mut T)) {
         // f runs on a copy so it can read other state without the store
         // being borrowed.
-        let Some(base) = self.try_get() else {
+        let Some((base, writes)) = self.read() else {
             return;
         };
         let mut value = base.clone();
         f(&mut value);
         // Something f called may have written this state meanwhile.
         // Writing the copy back over it would drop that write.
-        match self.try_get() {
-            Some(now) if now != base => {
+        match self.read() {
+            Some((now, after)) if after != writes => {
                 assert!(
                     value == base || value == now,
                     "a state was changed inside its own update, and the update changed it too"
