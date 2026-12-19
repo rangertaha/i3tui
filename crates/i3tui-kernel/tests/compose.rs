@@ -2579,3 +2579,31 @@ fn tab_into_a_mounted_row_that_fails_as_it_draws_goes_past_it() {
         .into();
     run_checked_each(s("ScrollView").wrap(rows, 0), (60, 20), &[]);
 }
+
+#[test]
+fn check_lets_a_field_take_home_and_the_page_keys_for_its_text() {
+    // A text box in a scroll takes Home and PageDown for its own cursor,
+    // as one does in a browser: the scroll never hears them, and that's
+    // no fault of the scroll's.
+    let field = |n: usize| {
+        Element::from(Text::new(format!("field {n}")))
+            .key(format!("f{n}"))
+            .focusable(true)
+            .on_key(|key| match key.code {
+                KeyCode::Home | KeyCode::End | KeyCode::PageUp | KeyCode::PageDown => {
+                    i3tui_kernel::Handled::Yes
+                }
+                _ => i3tui_kernel::Handled::No,
+            })
+    };
+    let mut rows = Stack::new();
+    for n in 0..12 {
+        rows = rows.child(field(n));
+    }
+    let root = Element::from(rows).scroll(Scroll::Vertical);
+    let mut t = compose::app(root, 20, 4);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}

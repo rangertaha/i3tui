@@ -1319,6 +1319,11 @@ fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     let opened = |r: &TestApp| model::top_modal(r) != modal;
     probe(r, Step::Key(KeyCode::Home, Mods::NONE))?;
     if offset(r).0 != 0 {
+        // A field takes Home and the page keys for its own text, as a
+        // text box does in a browser: the scroll never hears them.
+        if keys_taken_below(r, scroller) {
+            return Ok(());
+        }
         return wrong(format!("Home left it at {}", offset(r).0));
     }
     if opened(r) {
@@ -1335,6 +1340,9 @@ fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             return Ok(());
         }
         if offset(r).0 <= at {
+            if keys_taken_below(r, scroller) {
+                return Ok(());
+            }
             return wrong(format!("PageDown stopped at {at} of {end}"));
         }
     }
@@ -1413,6 +1421,18 @@ fn wheel_target(r: &TestApp) -> Option<(NodeId, (u16, u16), NodeId)> {
             let (_, end) = tree.scroll_offset(scroller)?;
             (end > 0 && end <= WHEEL_ROWS).then_some((focus, cell, scroller))
         })
+}
+
+/// Whether something between the focus and `scroller` takes keys of
+/// its own, so a key that didn't scroll may have been its to take.
+fn keys_taken_below(r: &TestApp, scroller: NodeId) -> bool {
+    let tree = &r.kernel.tree;
+    r.kernel.views[r.view]
+        .focus
+        .trail
+        .iter()
+        .take_while(|id| **id != scroller)
+        .any(|id| tree.get(*id).is_some_and(|node| node.on_key().is_some()))
 }
 
 /// A cell over `scroller` where it's the nearest scrolling container.
