@@ -6,7 +6,7 @@
 [![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-orange.svg)](https://www.rust-lang.org)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-A framework for building fast, responsive, data-driven terminal user interfaces (TUI), inspired by the architectures of ReactJS, i3wm and FDC3. It was first built for imux, a modern terminal multiplexer. Designed around components, providers and context sharing.
+A framework for building fast, responsive, data-driven terminal user interfaces (TUI), inspired by the architectures of ReactJS, i3wm and FDC3. It was first built for imux, a modern terminal multiplexer. You build apps from components that share state through providers and context, and talk to each other over FDC3 channels. An i3-style tiling engine hosts them in panes.
 
 Docs: https://rangertaha.github.io/i3tui/
 
