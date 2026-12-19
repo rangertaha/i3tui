@@ -47,6 +47,17 @@ pub(crate) const FRAME: Duration = Duration::from_millis(16);
 /// held key or a paste is answered by one frame, not one a key.
 pub(crate) const DRAIN: Duration = Duration::from_millis(12);
 
+/// `text` cut to [`Queue::MOST_PASTE`] bytes, at a character's start.
+fn cut_paste(text: &mut String) {
+    if text.len() > Queue::MOST_PASTE {
+        let mut end = Queue::MOST_PASTE;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+}
+
 /// The one queue the loop reads.
 #[derive(Debug, Default)]
 pub(crate) struct Queue {
@@ -99,6 +110,11 @@ impl Queue {
     /// The most keys, mouse events and pastes that wait.
     pub(crate) const MOST: usize = 256;
 
+    /// The most bytes one paste keeps, the rest let go. Every paste, to
+    /// a tiled pane or a kernel app, comes through the queue, so this is
+    /// the one place it's held to a size.
+    pub(crate) const MOST_PASTE: usize = 1 << 20;
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -135,9 +151,12 @@ impl Queue {
         }
     }
 
-    fn put(state: &mut State, event: event::Event) -> Offered {
+    fn put(state: &mut State, mut event: event::Event) -> Offered {
         if state.closed {
             return Offered::Closed;
+        }
+        if let event::Event::Paste(text) = &mut event {
+            cut_paste(text);
         }
         match event {
             // The loop reads the size as it draws: only that one came.

@@ -798,3 +798,23 @@ fn a_reader_waits_for_room_and_every_key_arrives_in_order() {
     };
     assert!(!blocked, "the reader let go");
 }
+
+#[test]
+fn a_paste_is_held_to_a_size_at_a_character_s_start() {
+    let queue = Queue::default();
+    // Three bytes a character, so the cap falls inside one.
+    let huge = "€".repeat(Queue::MOST_PASTE);
+    assert_eq!(queue.offer(event::Event::Paste(huge)), Offered::Taken);
+    let Some(event::Event::Paste(kept)) = queue.pop() else {
+        panic!("the paste");
+    };
+    assert!(kept.len() <= Queue::MOST_PASTE, "{} bytes", kept.len());
+    assert!(kept.len() > Queue::MOST_PASTE - 3);
+    assert!(kept.chars().all(|c| c == '€'));
+    let small = "hello".to_owned();
+    assert_eq!(
+        queue.offer(event::Event::Paste(small.clone())),
+        Offered::Taken
+    );
+    assert_eq!(queue.pop(), Some(event::Event::Paste(small)));
+}

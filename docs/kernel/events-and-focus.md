@@ -2,7 +2,7 @@
 
 ## Events
 
-The kernel takes these events from the runner: `Key`, `Mouse`, `Paste`, `Resize`, `FocusGained`, `FocusLost`, plus `Tick`, `TaskDone` and bus messages it makes itself.
+The kernel takes these events from the runner: `Key`, `Mouse`, `Paste`, `Resize`, `FocusGained`, `FocusLost`, plus `Tick`, `TaskDone` and bus messages it makes itself. A paste keeps its first MiB, the rest let go, in a kernel app and a tiled pane alike.
 
 Components handle them with callbacks:
 
