@@ -15,6 +15,8 @@
 )]
 #![allow(dead_code, unreachable_pub)]
 
+#[path = "docshots/coding.rs"]
+mod coding;
 #[path = "docshots/components.rs"]
 mod components;
 #[path = "docshots/desktop.rs"]
@@ -1127,7 +1129,7 @@ fn main() {
             Err(why) => eprintln!("{}: {why}", path.display()),
         }
     }
-    for picture in components::pictures() {
+    for picture in components::pictures().into_iter().chain(coding::pictures()) {
         if !wanted.is_empty() && !wanted.iter().any(|name| name == picture.name) {
             continue;
         }

@@ -44,6 +44,9 @@ serde_json.workspace = true
 i3tui-widgets = { workspace = true, features = ["highlight", "images", "passphrase"] }
 # The docs' pictures of the kernel components.
 i3tui-components.workspace = true
+# The coding example reads its folders and its Markdown preview through
+# the bounded readers the components use.
+i3tui-content.workspace = true
 # The trading example's panes follow one FDC3 channel.
 i3tui-fdc3 = { workspace = true, features = ["kernel"] }
 # The gallery's parts, snapshot-tested.
