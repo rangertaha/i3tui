@@ -1,12 +1,11 @@
-//! Input widgets in panes: a form, a text area, choices, a date picker
-//! and a range picker.
+//! Form components in panes: a form, a text area, choices, a date picker
+//! and a range of days.
 //!
-//! The form types as it is: Tab between fields, Space a toggle, ← → an
-//! option, Ctrl+s submits, Esc cancels. The text area takes vim's keys
-//! (`i` to type, Esc back, `/` a search). Choices: `j` / `k`, Space.
-//! Dates: `h l j k` days and weeks, `H` / `L` months, `t` today, `i` to
-//! type one; the range: Space its ends, `1` `7` `3` the last 24 hours,
-//! 7 days, 30 days. `$mod+h j k l` between panes; `:q` quits.
+//! The form: Tab between fields, Space a check, ↑ ↓ a choice, Enter on
+//! Submit checks it. The text area takes vim's keys (`i` to type, Esc
+//! back). Choices: Tab between them, Space or ↑ ↓. Dates: arrows days and
+//! weeks, `PageUp` / `PageDown` months, Enter picks, and on the range
+//! twice for its ends. `$mod+arrows` between panes; `$mod+o s q` quits.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -15,106 +14,117 @@
 #[path = "support/mod.rs"]
 mod support;
 
-use i3tui_tiles::Theme;
-use i3tui_tiles::widget::{Axis, Stack, WidgetPane};
-use i3tui_widgets::choice::{Choices, ChoicesWidget, Look, Pick};
-use i3tui_widgets::datepick::{DatePickerWidget, RangePickerWidget};
-use i3tui_widgets::form::{Field, Form, FormWidget};
-use i3tui_widgets::textarea::{TextArea, TextAreaWidget};
-use support::{Demo, Registry};
+use i3tui_components::{
+    Check, DatePicker, Form, Input, InputKind, Radio, Select, Switch, Textarea, UseForm, today,
+    validate,
+};
+use i3tui_kernel::{Cx, Element, component};
+use support::{Demo, Registry, pane, rows};
 
-/// An email has an `@`.
-fn email(text: &str) -> Result<(), String> {
-    if text.contains('@') {
-        Ok(())
-    } else {
-        Err("an email has an @".to_owned())
-    }
+/// What the form fills in.
+#[derive(Clone, Default, PartialEq)]
+struct Reader {
+    name: String,
+    email: String,
+    age: u16,
+    follow: bool,
+    alerts: String,
 }
 
-fn form() -> FormWidget {
-    FormWidget::new(
-        Form::new(vec![
-            Field::text("name", "Name").required(),
-            Field::text("email", "Email").checked(email),
-            Field::number("age", "Age", 0.0, 150.0),
-            Field::toggle("follow", "Follow", true),
-            Field::select("level", "Alerts", ["all", "important", "none"]),
-        ]),
-        Theme::default(),
-    )
+const ALERTS: [&str; 3] = ["all", "important", "none"];
+
+fn form(cx: &mut Cx, (): &()) -> Element {
+    let form = cx.use_form(Reader {
+        follow: true,
+        alerts: "all".to_owned(),
+        ..Reader::default()
+    });
+    Form::new(&form)
+        .title("Reader")
+        .field(
+            "Name",
+            Input::bind(form.field(|r| &mut r.name)).required(true),
+        )
+        .field(
+            "Email",
+            Input::bind(form.field(|r| &mut r.email)).validate(|text: &str| {
+                if text.contains('@') {
+                    Ok(())
+                } else {
+                    Err("an email has an @".to_owned())
+                }
+            }),
+        )
+        .field(
+            "Age",
+            Input::bind(form.field(|r| &mut r.age))
+                .kind(InputKind::Number)
+                .width(10)
+                .validate(validate::range(0..=150)),
+        )
+        .field(
+            "Alerts",
+            Select::bind(form.field(|r| &mut r.alerts), ALERTS),
+        )
+        .field_bare(Check::bind(form.field(|r| &mut r.follow), "Follow"))
+        .submit("Save")
+        .into()
 }
 
-fn notes() -> TextAreaWidget {
-    TextAreaWidget::new(
-        TextArea::new(
-            "Port strike, Santos\n\
-             \n\
-             The union called the strike on November 20; the port authority \
-             expects it to end by December 5. Shipping lines are rerouting to \
-             Paranaguá and Itajaí.\n\
-             \n\
-             - follow Maersk's statements\n\
-             - watch container volumes at Paranaguá",
-        ),
-        Theme::default(),
-    )
-}
+const NOTES: &str = "Port strike, Santos\n\
+\n\
+The union called the strike on November 20; the port authority \
+expects it to end by December 5. Shipping lines are rerouting to \
+Paranaguá and Itajaí.\n\
+\n\
+- follow Maersk's statements\n\
+- watch container volumes at Paranaguá";
 
-fn choices() -> Stack {
-    let theme = Theme::default();
-    let mut sources = Choices::new(["Reuters", "AP", "Bloomberg", "Local press"], Pick::Many);
-    sources.set_chosen(&["Reuters", "AP"]);
-    let mut level = Choices::new(["error", "warn", "info"], Pick::One);
-    level.set_chosen(&["warn"]);
-    Stack::new(Axis::Down)
-        .part(ChoicesWidget::new(sources, Look::Check, theme))
-        .part(ChoicesWidget::new(level, Look::Radio, theme))
-        .part(ChoicesWidget::new(
-            Choices::single("Live updates", true),
-            Look::Toggle,
-            theme,
-        ))
+fn choices() -> Element {
+    rows([
+        Check::new("Reuters", true).into(),
+        Check::new("AP", true).into(),
+        Check::new("Bloomberg", false).into(),
+        Check::new("Local press", false).into(),
+        Radio::new(["error", "warn", "info"]).selected(1).into(),
+        Switch::new("Live updates", true).into(),
+    ])
 }
 
 fn main() {
     let registry = Registry::new(vec![
         ("form", "Form", |_| {
-            Box::new(WidgetPane::new("form", form()))
+            Box::new(pane("form", component(form, ())))
         }),
         ("notes", "Notes", |_| {
-            Box::new(WidgetPane::new("notes", notes()))
+            Box::new(pane("notes", Textarea::new(NOTES).vim(true)))
         }),
         ("choices", "Choices", |_| {
-            Box::new(WidgetPane::new("choices", choices()))
+            Box::new(pane("choices", choices()))
         }),
         ("date", "Date", |_| {
-            Box::new(WidgetPane::new(
-                "date",
-                DatePickerWidget::today(Theme::default()),
-            ))
+            Box::new(pane("date", DatePicker::new(today())))
         }),
         ("range", "Range", |_| {
-            Box::new(WidgetPane::new(
-                "range",
-                RangePickerWidget::today(Theme::default()),
-            ))
+            Box::new(pane("range", DatePicker::range(today(), today())))
         }),
     ]);
     let mut demo = Demo::new(
         registry,
         "",
-        "input: Tab fields · i types · Space chooses · hjkl days · Alt+h j k l panes · :q",
+        "input: Tab fields · i types · Space chooses · arrows days · Alt+arrows panes · Alt+o s q quits",
     );
     demo.command("open form");
     demo.command("open notes");
     demo.command("split v");
     demo.command("open choices");
-    demo.command("focus left");
     demo.command("split v");
     demo.command("open date");
+    demo.command("split h");
     demo.command("open range");
     demo.command("focus up");
     demo.command("focus up");
+    demo.command("resize shrink height 8");
+    demo.command("focus left");
     demo.run();
 }

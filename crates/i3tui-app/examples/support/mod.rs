@@ -38,6 +38,17 @@ pub(crate) fn pane(title: &str, root: impl Into<Element>) -> ComponentPane {
         .focus_first()
 }
 
+/// `children` one under another, each the full width.
+#[must_use]
+pub(crate) fn rows(children: impl IntoIterator<Item = Element>) -> Element {
+    children
+        .into_iter()
+        .fold(i3tui_layout::Row::new(), |row, child| {
+            row.child(i3tui_layout::Col::new(12).child(child))
+        })
+        .into()
+}
+
 /// A component's maker: from what it saved, if anything.
 pub(crate) type Make = fn(Option<&serde_json::Value>) -> Box<dyn Component>;
 
