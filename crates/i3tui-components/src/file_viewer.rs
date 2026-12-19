@@ -155,16 +155,50 @@ impl From<FileViewer> for Element {
 /// What a file reads as, by its kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Read {
-    Text { text: String, size: u64, cut: bool },
-    Binary { head: Vec<u8>, size: u64 },
+    Text {
+        text: String,
+        size: u64,
+        cut: bool,
+    },
+    Binary {
+        head: Vec<u8>,
+        size: u64,
+    },
+    /// An image, drawn by an Image (the `images` feature).
+    #[cfg_attr(not(feature = "images"), allow(dead_code))]
+    Image {
+        size: u64,
+    },
     Failed(String),
 }
 
 /// The most of a file a viewer reads.
 pub(crate) const VIEW: usize = 8 << 20;
 
-/// The file at `path`, read within [`VIEW`].
+/// The file at `path`, read within [`VIEW`]. An archive is its members,
+/// listed from its headers as the file browser's preview lists them, and
+/// an image is drawn, with the `images` feature.
 pub(crate) fn read(path: &Path) -> Read {
+    let name = i3tui_content::paths::name_of(path).to_lowercase();
+    let entry = i3tui_content::paths::resolve(path);
+    if entry.kind == i3tui_content::paths::Kind::File {
+        if [".zip", ".tar", ".tar.gz", ".tgz", ".gz"]
+            .iter()
+            .any(|end| name.ends_with(end))
+        {
+            let listing = i3tui_content::preview::of_file(path);
+            let text: Vec<String> = listing.lines.iter().map(|line| line.text()).collect();
+            return Read::Text {
+                text: text.join("\n"),
+                size: entry.size,
+                cut: false,
+            };
+        }
+        #[cfg(feature = "images")]
+        if i3tui_content::image::is_image(&name) {
+            return Read::Image { size: entry.size };
+        }
+    }
     match i3tui_content::preview::head(path, VIEW) {
         Err(e) => Read::Failed(format!("can't read {}\n{e}", path.display())),
         Ok((bytes, size)) => match i3tui_content::preview::text_of(&bytes) {
@@ -529,13 +563,14 @@ mod imp {
             }
             let label = match read_now.as_deref() {
                 Some(Read::Binary { .. }) => "BINARY".to_owned(),
+                Some(Read::Image { .. }) => "IMAGE".to_owned(),
                 Some(Read::Failed(_)) => "TEXT".to_owned(),
                 _ => kind_name(&kind),
             };
             let size = match read_now.as_deref() {
-                Some(Read::Text { size, .. } | Read::Binary { size, .. }) => {
-                    i3tui_rows::num::size(*size)
-                }
+                Some(
+                    Read::Text { size, .. } | Read::Binary { size, .. } | Read::Image { size },
+                ) => i3tui_rows::num::size(*size),
                 _ => String::new(),
             };
 
@@ -689,6 +724,13 @@ mod imp {
                             body.width.saturating_sub(2),
                             skin.text(),
                         );
+                    }
+                    ctl_lines = None;
+                }
+                Some(Read::Image { .. }) => {
+                    #[cfg(feature = "images")]
+                    if let Some(path) = &path {
+                        child = Some(crate::Image::open(path).into());
                     }
                     ctl_lines = None;
                 }

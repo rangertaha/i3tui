@@ -1953,6 +1953,9 @@ mod imp {
         Folder(Vec<(Item, Option<usize>)>),
         /// A file's head, laid out.
         File(Document),
+        /// An image, shrunk for the preview, or why it can't be shown.
+        #[cfg(feature = "images")]
+        Image(Result<i3tui_content::image::Picture, String>),
     }
 
     /// `path` previewed, within the preview's budget.
@@ -1974,8 +1977,19 @@ mod imp {
                     .collect(),
             );
         }
+        #[cfg(feature = "images")]
+        if i3tui_content::image::is_image(&entry.name) {
+            // Shrunk once here, so each frame lays out few pixels.
+            return Previewed::Image(
+                i3tui_content::image::Picture::open(path).map(|picture| picture.shrunk(PICTURE)),
+            );
+        }
         Previewed::File(preview::of_file_in(path, &Budget::PREVIEW))
     }
+
+    /// The longer side of a picture kept for the preview, in pixels.
+    #[cfg(feature = "images")]
+    const PICTURE: u32 = 400;
 
     /// The navigator's preview of `item` in `area`.
     #[allow(clippy::too_many_arguments)]
@@ -2019,6 +2033,23 @@ mod imp {
                         put(buf, area, cx, y, &count, room, skin.muted());
                     }
                     y += 1;
+                }
+            }
+            #[cfg(feature = "images")]
+            Previewed::Image(picture) => {
+                let size = match picture {
+                    Ok(_) => i3tui_rows::num::size(item.entry.size),
+                    Err(why) => format!("can't be shown: {why}"),
+                };
+                let head = format!("{}  {size}", item.entry.name);
+                put(buf, area, x, y, &head, room, skin.muted());
+                y += 2;
+                if let Ok(picture) = picture
+                    && !skin.look.plain
+                {
+                    let rows = area.bottom().saturating_sub(y);
+                    let halves = picture.halves(room, rows);
+                    crate::image::draw_halves(buf, Rect::new(x, y, room, rows), &halves);
                 }
             }
             Previewed::File(doc) => {

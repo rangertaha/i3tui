@@ -25,6 +25,8 @@ pub struct Markdown {
 struct Props {
     doc: Rc<Document>,
     source: Rc<str>,
+    /// Read as plain text, not Markdown.
+    plain: bool,
     title: Option<String>,
     border: Border,
 }
@@ -32,6 +34,7 @@ struct Props {
 impl PartialEq for Props {
     fn eq(&self, other: &Self) -> bool {
         (Rc::ptr_eq(&self.source, &other.source) || self.source == other.source)
+            && self.plain == other.plain
             && self.title == other.title
             && self.border == other.border
     }
@@ -42,10 +45,23 @@ impl Markdown {
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
         let text: String = text.into();
+        Self::of(laid_out(&Document::markdown(&text)), &text, false)
+    }
+
+    /// `text` as it is, no Markdown read in it: wrapped, scrolled and
+    /// searched the same way.
+    #[must_use]
+    pub fn plain(text: impl Into<String>) -> Self {
+        let text: String = text.into();
+        Self::of(Document::plain(&text), &text, true)
+    }
+
+    fn of(doc: Document, text: &str, plain: bool) -> Self {
         Self {
             props: Props {
-                doc: Rc::new(laid_out(&Document::markdown(&text))),
-                source: Rc::from(text.as_str()),
+                doc: Rc::new(doc),
+                source: Rc::from(text),
+                plain,
                 title: None,
                 border: Border::Auto,
             },

@@ -162,6 +162,38 @@ impl Picture {
         Some((part(r), part(g), part(b)))
     }
 
+    /// It at most `most` pixels on its longer side, each pixel the mean
+    /// of those it covers: a preview keeps this, so laying it out again
+    /// on each draw reads few pixels. One no bigger is kept as it is.
+    #[must_use]
+    pub fn shrunk(&self, most: u32) -> Self {
+        let longer = self.width.max(self.height);
+        if longer <= most || most == 0 {
+            return self.clone();
+        }
+        let side = |n: u32| {
+            u32::try_from((u64::from(n) * u64::from(most)).div_ceil(u64::from(longer)))
+                .unwrap_or(most)
+                .max(1)
+        };
+        let (w, h) = (side(self.width), side(self.height));
+        let src = |t: u32, of: u32, full: u32| {
+            u32::try_from(u64::from(t) * u64::from(full) / u64::from(of)).unwrap_or(full)
+        };
+        let mut rgba = Vec::with_capacity(usize::try_from(w * h * 4).unwrap_or(0));
+        for y in 0..h {
+            for x in 0..w {
+                let from = (src(x, w, self.width), src(y, h, self.height));
+                let to = (src(x + 1, w, self.width), src(y + 1, h, self.height));
+                match self.mean(from, to) {
+                    Some((r, g, b)) => rgba.extend_from_slice(&[r, g, b, 255]),
+                    None => rgba.extend_from_slice(&[0, 0, 0, 0]),
+                }
+            }
+        }
+        Self::from_rgba(w, h, rgba)
+    }
+
     /// It fitted inside `cols` by `rows` cells, two pixels a cell, its
     /// sides in proportion. A cell is about twice as tall as it's wide,
     /// so each half is near square. Each half is the mean of the pixels
@@ -235,6 +267,15 @@ mod tests {
         // Tall: the height is what holds it back.
         let cells = halves_of(10, 40).halves(20, 5);
         assert_eq!((cells.width, cells.height), (3, 5));
+    }
+
+    #[test]
+    fn a_shrunk_picture_keeps_its_proportion_and_colours() {
+        let small = halves_of(400, 200).shrunk(40);
+        assert_eq!(small.size(), (40, 20));
+        assert_eq!(small.pixel(0, 0), Some([255, 0, 0, 255]));
+        assert_eq!(small.pixel(39, 19), Some([0, 0, 255, 255]));
+        assert_eq!(halves_of(4, 2).shrunk(40).size(), (4, 2), "kept");
     }
 
     #[test]

@@ -103,24 +103,36 @@ impl Draw for Cells {
             return;
         }
         // Centred in its area.
-        let x0 = area.x + area.width.saturating_sub(halves.width) / 2;
-        let y0 = area.y + area.height.saturating_sub(halves.height) / 2;
-        let rgb = |(r, g, b): (u8, u8, u8)| Color::Rgb(r, g, b);
-        for (at, (top, bottom)) in halves.cells.iter().enumerate() {
-            let at = u16::try_from(at).unwrap_or(u16::MAX);
-            let (x, y) = (x0 + at % halves.width, y0 + at / halves.width);
-            if x >= area.right() || y >= area.bottom() {
-                continue;
-            }
-            let (glyph, style) = match (top, bottom) {
-                (Some(top), Some(bottom)) => ("▀", Style::new().fg(rgb(*top)).bg(rgb(*bottom))),
-                (Some(top), None) => ("▀", Style::new().fg(rgb(*top))),
-                (None, Some(bottom)) => ("▄", Style::new().fg(rgb(*bottom))),
-                (None, None) => continue,
-            };
-            if let Some(cell) = buf.cell_mut((x, y)) {
-                cell.set_symbol(glyph).set_style(style);
-            }
+        let x = area.x + area.width.saturating_sub(halves.width) / 2;
+        let y = area.y + area.height.saturating_sub(halves.height) / 2;
+        draw_halves(
+            buf,
+            Rect::new(x, y, area.right() - x, area.bottom() - y),
+            halves,
+        );
+    }
+}
+
+/// `halves` from the top left of `area`, as far as it goes: a cell with
+/// both halves seen is `▀` on a ground, one with only its top `▀`, one
+/// with only its bottom `▄`, and one with neither is left as it was.
+pub(crate) fn draw_halves(buf: &mut Buffer, area: Rect, halves: &Halves) {
+    let rgb = |(r, g, b): (u8, u8, u8)| Color::Rgb(r, g, b);
+    let width = halves.width.max(1);
+    for (at, (top, bottom)) in halves.cells.iter().enumerate() {
+        let at = u16::try_from(at).unwrap_or(u16::MAX);
+        let (x, y) = (area.x + at % width, area.y + at / width);
+        if x >= area.right() || y >= area.bottom() {
+            continue;
+        }
+        let (glyph, style) = match (top, bottom) {
+            (Some(top), Some(bottom)) => ("▀", Style::new().fg(rgb(*top)).bg(rgb(*bottom))),
+            (Some(top), None) => ("▀", Style::new().fg(rgb(*top))),
+            (None, Some(bottom)) => ("▄", Style::new().fg(rgb(*bottom))),
+            (None, None) => continue,
+        };
+        if let Some(cell) = buf.cell_mut((x, y)) {
+            cell.set_symbol(glyph).set_style(style);
         }
     }
 }
