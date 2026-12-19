@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use i3tui_kernel::{Callback, Cx, Element, Provider, Registry, component};
+use i3tui_kernel::{Cx, Element, Provider, Registry, Setter, StoreProvider, component};
 
 use crate::theme::Theme;
 
@@ -15,27 +15,29 @@ pub fn use_theme(cx: &mut Cx) -> Theme {
 
 /// Changes the theme of a [`ThemeProvider`]'s subtree at run time. Read it
 /// with `cx.use_context::<ThemeSwitch>()`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ThemeSwitch(Callback<Theme>);
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ThemeSwitch(Setter<Theme>);
 
 impl ThemeSwitch {
     /// Switches to the built-in theme named `name`. A name that's no
     /// built-in theme changes nothing.
     pub fn set(&self, name: &str) {
         if let Some(theme) = Theme::named(name) {
-            self.0.call(theme);
+            self.0.set(theme);
         }
     }
 
     /// Switches to `theme`.
     pub fn set_theme(&self, theme: Theme) {
-        self.0.call(theme);
+        self.0.set(theme);
     }
 }
 
 /// Gives a theme, and a [`ThemeSwitch`] to change it, to everything below
-/// it. Its children stack, each in its full area. For a theme that never
-/// changes, a plain [`Provider`] of a [`Theme`] does the same.
+/// it. It's a store of the theme, so `cx.use_store::<Theme>()` changes it
+/// too. The theme switched to wins over the one given, until the one
+/// given changes. Its children stack, each in its full area, and it adds
+/// nothing to paths.
 pub struct ThemeProvider {
     theme: Theme,
     children: Vec<Element>,
@@ -59,47 +61,32 @@ impl ThemeProvider {
     }
 }
 
-/// What the provider's container is given.
+/// The children, under the store.
 #[derive(Clone)]
-struct Props {
-    theme: Theme,
-    children: Rc<Vec<Element>>,
-}
+struct Children(Rc<Vec<Element>>);
 
-impl PartialEq for Props {
+impl PartialEq for Children {
     // Elements can't be compared, so the same children are the same list.
     fn eq(&self, other: &Self) -> bool {
-        self.theme == other.theme && Rc::ptr_eq(&self.children, &other.children)
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
-/// The theme switched to wins over the one given, until the one given
-/// changes.
-fn themed(cx: &mut Cx, props: &Props) -> Element {
-    let picked = cx.use_state(|| None::<(Theme, Theme)>);
-    let given = props.theme.clone();
-    let switch = cx.use_callback(move |theme: Theme| picked.set(Some((given.clone(), theme))));
-    let theme = match picked.get() {
-        Some((given, theme)) if given == props.theme => theme,
-        _ => props.theme.clone(),
-    };
-    let inner = props
-        .children
+/// Gives the store's setter as a [`ThemeSwitch`].
+fn switch(cx: &mut Cx, children: &Children) -> Element {
+    let set = cx.use_setter::<Theme>();
+    let provider = children
+        .0
         .iter()
         .cloned()
-        .fold(Provider::new(theme), Provider::child);
-    Provider::new(ThemeSwitch(switch)).child(inner).into()
+        .fold(Provider::new(ThemeSwitch(set)), Provider::child);
+    Element::from(provider).transparent()
 }
 
 impl From<ThemeProvider> for Element {
     fn from(provider: ThemeProvider) -> Self {
-        component(
-            themed,
-            Props {
-                theme: provider.theme,
-                children: Rc::new(provider.children),
-            },
-        )
+        let switch = component(switch, Children(Rc::new(provider.children))).transparent();
+        StoreProvider::new(provider.theme).child(switch).into()
     }
 }
 
