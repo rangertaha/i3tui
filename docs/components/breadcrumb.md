@@ -23,6 +23,8 @@ Breadcrumb::new(path.get())
 # }
 ```
 
+![Drawn by the code](../img/shots/component-breadcrumb.svg)
+
 `on_select` gets how many items to keep, 1 for the root, so `truncate` goes there.
 
 ## Variants

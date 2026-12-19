@@ -24,6 +24,8 @@ Row::new()
 # ;
 ```
 
+![Drawn by the code](../img/shots/component-badge.svg)
+
 Each sits in a `Col::auto()`, so the row puts them side by side at their own widths.
 
 A count badge is a letter, a colon and the number, on a block of the variant's colour. The letter says what the number is, so it still reads with no colour. A text badge is just its words on the block.

@@ -18,6 +18,8 @@ Spinner::new().label("Fetching branches…").variant(Variant::Primary)
 # ;
 ```
 
+![Drawn by the code](../img/shots/component-spinner.svg)
+
 ## Variants
 
 Every variant takes its colour from the theme's palette. Each one also has a word, so it reads the same with no colour.

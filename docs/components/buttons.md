@@ -38,6 +38,8 @@ ButtonGroup::new(["Day", "Week", "Month"])
 # }
 ```
 
+![Drawn by the code](../img/shots/component-buttons.svg)
+
 ## Variants
 
 Every variant takes its colour from the theme's palette. Each one also has a word, so it reads the same with no colour.

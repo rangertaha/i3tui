@@ -21,6 +21,8 @@ Placeholder::lines(3).widths(&[6, 12, 6])
 # ;
 ```
 
+![Drawn by the code](../img/shots/component-placeholder.svg)
+
 Show it while the data loads, and the real thing in its place once it's there:
 
 :::{admonition} Not built yet

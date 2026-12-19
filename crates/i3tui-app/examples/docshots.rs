@@ -2,7 +2,8 @@
 //! the parts of the screen around the panes (the bar, the status line,
 //! the leader, help, the picker, the map, the menu, the command line,
 //! the settings), each drawn by i3tui itself at a fixed size and written
-//! to `docs/img/shots/NAME.svg`.
+//! to `docs/img/shots/NAME.svg`. Then the kernel components, the themes
+//! and the grid, from `docshots/components.rs`.
 //!
 //! `make shots`, or `cargo run -q -p i3tui-app --example docshots
 //! [NAME...]`. Drawn from the code, with no terminal and no clock of
@@ -14,6 +15,8 @@
 )]
 #![allow(dead_code, unreachable_pub)]
 
+#[path = "docshots/components.rs"]
+mod components;
 #[path = "gallery/parts.rs"]
 mod parts;
 
@@ -1107,6 +1110,16 @@ fn main() {
         let drawn = svg(&draw(&shot), &shot.title, shot.alone);
         match std::fs::write(&path, drawn) {
             Ok(()) => println!("docs/img/shots/{}.svg", shot.name),
+            Err(why) => eprintln!("{}: {why}", path.display()),
+        }
+    }
+    for picture in components::pictures() {
+        if !wanted.is_empty() && !wanted.iter().any(|name| name == picture.name) {
+            continue;
+        }
+        let path = root.join(format!("{}.svg", picture.name));
+        match std::fs::write(&path, bare_svg(&picture.buffer, picture.title)) {
+            Ok(()) => println!("docs/img/shots/{}.svg", picture.name),
             Err(why) => eprintln!("{}: {why}", path.display()),
         }
     }

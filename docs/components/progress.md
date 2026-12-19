@@ -27,6 +27,8 @@ Progress::new(f64::from(done) / f64::from(total))
 # ;
 ```
 
+![Drawn by the code](../img/shots/component-progress.svg)
+
 ## Variants
 
 Every variant takes its colour from the theme's palette. Each one also has a word, so it reads the same with no colour.

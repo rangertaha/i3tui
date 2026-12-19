@@ -28,6 +28,8 @@ Alert::new("Your settings were written to ~/.config/app/app.toml.")
 # }
 ```
 
+![Drawn by the code](../img/shots/component-alert.svg)
+
 ## Variants
 
 Every variant takes its colour from the theme's palette. Each one also has a word, so it reads the same with no colour.

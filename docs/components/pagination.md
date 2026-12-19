@@ -24,6 +24,8 @@ Pagination::new(20)
 # }
 ```
 
+![Drawn by the code](../img/shots/component-pagination.svg)
+
 ## Variants
 
 The current page is a block in the variant's colour (default `Primary`). With `NO_COLOR` it keeps its brackets, `[3]`, so it still reads.

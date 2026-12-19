@@ -30,6 +30,8 @@ Card::new()
 # ;
 ```
 
+![Drawn by the code](../img/shots/component-card.svg)
+
 :::{admonition} Not built yet
 :class: planned
 The picture's sparkline is a [Sparks](sparks.md), and the footer's muted text is `Text::muted()`. Neither is built yet, so the example draws plain text.
