@@ -802,3 +802,30 @@ fn a_resumed_countdown_turns_on_time() {
     t.apply(Step::Advance(Duration::from_millis(700)));
     assert_ne!(t.screen(), before, "{}", t.screen());
 }
+
+/// An open select's list sits under its field, and moves with it when a
+/// resize moves the field.
+#[test]
+fn a_select_list_moves_with_its_field() {
+    use i3tui_components::{Layers, Select};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    use i3tui_layout::Container;
+    let select = Select::new(["one", "two", "three"]).width(20);
+    let mut t = app(Layers::new(Container::fixed().child(select)), 100, 20);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char(' '));
+    let offset = |t: &TestApp| {
+        let screen = t.screen();
+        let col = |c: char| {
+            screen
+                .lines()
+                .find_map(|l| l.chars().position(|x| x == c))
+                .unwrap_or(0)
+        };
+        col('▔').abs_diff(col('┌'))
+    };
+    let before = offset(&t);
+    t.apply(Step::Resize(150, 20));
+    assert_eq!(offset(&t), before, "{}", t.screen());
+}
