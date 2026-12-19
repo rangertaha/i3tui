@@ -1,10 +1,11 @@
 //! The one way i3tui reads a file a person or a program put somewhere:
 //! a config, a state file, a theme, a directory, a file previewed.
 //!
-//! - What's at the path is looked at before it's opened, so a device is
-//!   never opened (opening a tape or a terminal does something).
+//! - What's at the path is looked at before it's opened, so a device
+//!   found there is never opened (opening a tape or a terminal does
+//!   something).
 //! - It's opened without waiting and looked at again through the handle,
-//!   so a named pipe swapped in between is refused, not waited on.
+//!   so a pipe or a device swapped in between is refused, not waited on.
 //! - At most what the caller allows is read, whatever the file says its
 //!   size is, so one that grows while it's read is no bigger.
 //!
