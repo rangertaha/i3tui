@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
-use i3tui_kernel::{KeyCode, KeyEvent, Mods};
-use i3tui_tiles::{Component, Components, Group};
+use i3tui_components::Look;
+use i3tui_kernel::{KeyCode, KeyEvent, Mods, Provider};
+use i3tui_tiles::component_pane::Clock;
+use i3tui_tiles::{Component, ComponentPane, Components, Group};
 
 use super::apps::{self, Content};
-use super::pane::{Clock, KernelPane};
 
 /// Each pane: its name, its title and what's in it.
 const PANES: [(&str, &str); 9] = [
@@ -29,7 +30,7 @@ pub(crate) struct Desk {
 }
 
 impl Desk {
-    fn pane(&self, name: &str) -> Option<KernelPane> {
+    fn pane(&self, name: &str) -> Option<ComponentPane> {
         let content = self.content;
         let root = match name {
             "shell" => apps::terminal(content),
@@ -44,13 +45,17 @@ impl Desk {
             _ => return None,
         };
         let title = self.title(name)?;
-        let pane = KernelPane::new(
-            &title,
-            root,
-            self.clock.clone(),
-            self.wake.clone(),
-            content == Content::Fixed,
-        );
+        // Fixed content is for a picture: spinners and shimmers stand still.
+        let look = Look {
+            plain: false,
+            still: content == Content::Fixed,
+        };
+        let mut pane = ComponentPane::new(title, Provider::new(look).child(root))
+            .with_clock(self.clock.clone())
+            .focus_first();
+        if let Some(wake) = self.wake.clone() {
+            pane = pane.with_waker(wake);
+        }
         Some(if name == "inbox" {
             pane.then(KeyEvent::new(KeyCode::Char('n'), Mods::ALT))
         } else {

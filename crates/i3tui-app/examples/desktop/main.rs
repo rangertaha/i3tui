@@ -14,7 +14,6 @@
 
 mod apps;
 mod desk;
-mod pane;
 
 use std::rc::Rc;
 use std::sync::Arc;

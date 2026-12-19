@@ -794,6 +794,19 @@ pub trait Component<A: App = NoApp> {
         None
     }
 
+    /// How the terminal draws its cursor while [`Component::cursor`]
+    /// puts it somewhere. A bar by default.
+    fn cursor_shape(&self) -> i3tui_kernel::CursorShape {
+        i3tui_kernel::CursorShape::Bar
+    }
+
+    /// How long from now until it changes by itself (a timer's next
+    /// tick): the host wakes then and asks [`Component::stale`]. None, by
+    /// default: nothing of its own is due.
+    fn due(&self) -> Option<std::time::Duration> {
+        None
+    }
+
     /// Whether it takes every key as it is pressed, in the mode it is in
     /// now (a terminal): i3tui then hands it each key that is not a `$mod`
     /// key ([`Component::key`]) before its own plain keys (`:`, Space,

@@ -1054,6 +1054,25 @@ impl<A: App> Manager<A> {
             .any(|id| self.pane_badge(id).is_some_and(|(_, new)| new))
     }
 
+    /// How long from now until a pane's own work is due, the soonest of
+    /// them: the host sleeps no longer.
+    #[must_use]
+    pub fn due(&self) -> Option<std::time::Duration> {
+        self.panes
+            .values()
+            .filter_map(|pane| pane.instance.due())
+            .min()
+    }
+
+    /// How the focused pane wants the terminal's cursor drawn.
+    #[must_use]
+    pub fn cursor_shape(&self) -> i3tui_kernel::CursorShape {
+        self.tree
+            .focused()
+            .and_then(|id| self.panes.get(&id))
+            .map_or_else(Default::default, |pane| pane.instance.cursor_shape())
+    }
+
     /// The focused pane's word for the bar, if it has one.
     #[must_use]
     pub fn focused_bar_word(&self) -> Option<String> {

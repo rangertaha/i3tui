@@ -77,7 +77,7 @@ impl Turned for Hosted {
         false
     }
 
-    fn due(&self, now: Instant) -> Option<Duration> {
+    fn due(&mut self, now: Instant) -> Option<Duration> {
         let since = now.saturating_duration_since(self.started);
         self.kernel
             .next_deadline()

@@ -362,7 +362,11 @@ pub(crate) trait Turned {
     fn stale(&mut self) -> bool;
     /// How long from `now` until work of its own is due, if any: the loop
     /// sleeps no longer.
-    fn due(&self, now: Instant) -> Option<Duration>;
+    fn due(&mut self, now: Instant) -> Option<Duration>;
+    /// How the terminal draws its cursor after a draw.
+    fn cursor_shape(&mut self) -> i3tui_kernel::CursorShape {
+        i3tui_kernel::CursorShape::Bar
+    }
     /// Draws it into `frame`.
     fn view(&mut self, frame: &mut ratatui::Frame<'_>);
     /// Text it copied, for the clipboard.

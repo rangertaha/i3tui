@@ -82,6 +82,13 @@ pub trait Application {
     /// Writes what it keeps, however the loop ended.
     fn save(&mut self) {}
 
+    /// How long from now until a pane's own work is due, a hosted
+    /// component's next tick say: the loop sleeps no longer. By default
+    /// the soonest of the manager's panes ([`i3tui_tiles::Manager::due`]).
+    fn due(&mut self) -> Option<Duration> {
+        self.manager().due()
+    }
+
     /// What its background work wakes the loop with when it lands: the
     /// runner says what waking does. None: the loop finds such work at
     /// its slow look.
@@ -109,8 +116,12 @@ impl<T: Application> Turned for T {
         self.manager().stale()
     }
 
-    fn due(&self, _: Instant) -> Option<Duration> {
-        None
+    fn due(&mut self, _: Instant) -> Option<Duration> {
+        Application::due(self)
+    }
+
+    fn cursor_shape(&mut self) -> i3tui_kernel::CursorShape {
+        self.manager().cursor_shape()
     }
 
     fn view(&mut self, frame: &mut ratatui::Frame<'_>) {
@@ -223,6 +234,8 @@ static BACKGROUND_PANICS: Mutex<Panics> = Mutex::new(Panics::new());
 #[derive(Default)]
 struct Real {
     terminal: Option<ratatui::DefaultTerminal>,
+    /// The cursor's shape as last set.
+    shape: Option<i3tui_kernel::CursorShape>,
     /// The panic hook as it was before the run.
     before: Option<Arc<PanicHook>>,
     ending: Option<Ending>,
@@ -308,6 +321,11 @@ impl<T: Turned> Outside<T> for Real {
             return Ok(());
         };
         terminal.draw(|frame| app.view(frame))?;
+        let shape = app.cursor_shape();
+        if self.shape != Some(shape) {
+            self.shape = Some(shape);
+            let _ = execute!(io::stdout(), cursor_style(shape));
+        }
         Ok(())
     }
 
@@ -345,6 +363,15 @@ impl<T: Turned> Outside<T> for Real {
         for said in told {
             let _ = writeln!(stderr, "{said}");
         }
+    }
+}
+
+/// The terminal's blinking cursor in `shape`.
+const fn cursor_style(shape: i3tui_kernel::CursorShape) -> SetCursorStyle {
+    match shape {
+        i3tui_kernel::CursorShape::Bar => SetCursorStyle::BlinkingBar,
+        i3tui_kernel::CursorShape::Block => SetCursorStyle::BlinkingBlock,
+        i3tui_kernel::CursorShape::Underline => SetCursorStyle::BlinkingUnderScore,
     }
 }
 

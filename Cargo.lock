@@ -1201,8 +1201,10 @@ dependencies = [
 name = "i3tui-tiles"
 version = "0.1.0"
 dependencies = [
+ "i3tui-components",
  "i3tui-content",
  "i3tui-core",
+ "i3tui-kernel",
  "i3tui-text",
  "i3tui-theme",
  "i3tui-tiles",

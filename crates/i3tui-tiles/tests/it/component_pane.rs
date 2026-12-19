@@ -1,0 +1,235 @@
+//! A tree of kernel components in a pane ([`ComponentPane`]): it's handed
+//! keys but tiling's `$mod` keys, the mouse from its own top-left, the
+//! pane's focus, its size, the theme, its timers' wake-ups, and its
+//! cursor goes on the screen.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use i3tui_components::Input;
+use i3tui_kernel::{Cx, Element, Handled, Text, component};
+use i3tui_theme::{Role, use_theme};
+use i3tui_tiles::{Component, ComponentPane, Components, Event, Manager, Theme};
+use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::layout::Rect;
+use ratatui::style::Style;
+
+use crate::support::{press, screen, terminal, type_in};
+
+type Make = Box<dyn Fn() -> ComponentPane>;
+
+/// Opens every pane as the pane `make` makes.
+struct Hosting(Make);
+
+impl Components for Hosting {
+    fn names(&self) -> Vec<String> {
+        vec!["hosted".to_owned()]
+    }
+
+    fn default_name(&self) -> String {
+        "hosted".to_owned()
+    }
+
+    fn title(&self, _: &str) -> Option<String> {
+        Some("Hosted".to_owned())
+    }
+
+    fn create(&mut self, _: &str, _: Option<&serde_json::Value>) -> Option<Box<dyn Component>> {
+        Some(Box::new((self.0)()))
+    }
+}
+
+/// A manager with one pane of what `make` makes, focused.
+fn hosting(make: impl Fn() -> ComponentPane + 'static) -> Manager {
+    let config = crate::support::parse_i3("").unwrap_or_else(|err| panic!("{err}"));
+    let mut m = Manager::new(config, Box::new(Hosting(Box::new(make))));
+    press(&mut m, "Return");
+    m
+}
+
+/// The inside of the one pane shown on a screen of 60 by 12.
+fn inside(m: &Manager) -> Rect {
+    m.shown(Rect::new(0, 0, 60, 12))
+        .first()
+        .map(|(_, area)| *area)
+        .unwrap_or_else(|| panic!("a pane is shown"))
+}
+
+#[test]
+fn keys_reach_a_hosted_input_and_mod_keys_stay_with_tiling() {
+    let typed = Rc::new(RefCell::new(String::new()));
+    let seen = Rc::clone(&typed);
+    let mut m = hosting(move || {
+        let seen = Rc::clone(&seen);
+        ComponentPane::new(
+            "form",
+            Input::new("").on_change(move |text| *seen.borrow_mut() = text),
+        )
+        .focus_first()
+    });
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "i");
+    type_in(&mut m, "Hi there");
+    assert_eq!(*typed.borrow(), "Hi there");
+    assert!(screen(&mut m, 60, 12).contains("Hi there"));
+    // A second pane, then $mod+h: tiling moves the focus, nothing typed.
+    press(&mut m, "$mod+Return");
+    let right = m.tree().focused();
+    press(&mut m, "$mod+h");
+    assert_ne!(m.tree().focused(), right, "tiling took $mod+h");
+    assert_eq!(*typed.borrow(), "Hi there");
+}
+
+#[test]
+fn the_mouse_comes_from_the_pane_s_own_top_left() {
+    let clicks = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&clicks);
+    let mut m = hosting(move || {
+        let seen = Rc::clone(&seen);
+        let target = Element::from(Text::new("click me")).on_click(move |mouse| {
+            seen.borrow_mut().push((mouse.x, mouse.y));
+            Handled::Yes
+        });
+        ComponentPane::new("clicks", target)
+    });
+    let _ = terminal(&mut m, 60, 12);
+    let area = inside(&m);
+    assert!(area.x > 0 || area.y > 0, "the pane is inset: {area:?}");
+    m.update(Event::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: area.x + 2,
+        row: area.y,
+        modifiers: KeyModifiers::NONE,
+    }));
+    assert_eq!(*clicks.borrow(), [(2, 0)]);
+}
+
+/// Says whether it draws focus, from its pane's focus.
+fn focus_word() -> Element {
+    Element::from(i3tui_kernel::leaf(FocusLeaf)).focusable(true)
+}
+
+#[derive(Clone, PartialEq)]
+struct FocusLeaf;
+
+impl i3tui_kernel::Draw for FocusLeaf {
+    fn draw(
+        &self,
+        area: ratatui::layout::Rect,
+        buf: &mut ratatui::buffer::Buffer,
+        cx: &i3tui_kernel::DrawCx,
+    ) {
+        let word = if cx.focused() { "focused" } else { "resting" };
+        buf.set_string(area.x, area.y, word, Style::default());
+    }
+}
+
+#[test]
+fn the_pane_s_focus_in_and_out_is_the_kernel_s() {
+    let mut m = hosting(|| ComponentPane::new("focus", focus_word()).focus_first());
+    assert!(screen(&mut m, 60, 12).contains("focused"));
+    press(&mut m, "$mod+Return");
+    let drawn = screen(&mut m, 60, 12);
+    assert!(drawn.contains("resting"), "{drawn}");
+    press(&mut m, "$mod+h");
+    let drawn = screen(&mut m, 60, 12);
+    assert!(
+        drawn.contains("focused") && drawn.contains("resting"),
+        "{drawn}"
+    );
+}
+
+/// Counts its ticks, one a second.
+fn ticker(cx: &mut Cx, _: &()) -> Element {
+    let count = cx.use_state(|| 0u32);
+    let now = cx.use_tick_when(Duration::from_secs(1), true);
+    let seen = cx.use_ref(|| now);
+    if *seen.borrow() != now {
+        *seen.borrow_mut() = now;
+        count.set(count.get() + 1);
+    }
+    Text::new(format!("ticks {}", count.get())).into()
+}
+
+#[test]
+fn a_due_timer_wakes_the_host_and_draws() {
+    let clock = Rc::new(Cell::new(Duration::ZERO));
+    let read = Rc::clone(&clock);
+    let mut m = hosting(move || {
+        let read = Rc::clone(&read);
+        ComponentPane::new("ticks", component(ticker, ())).with_clock(Rc::new(move || read.get()))
+    });
+    assert!(screen(&mut m, 60, 12).contains("ticks 0"));
+    let due = m.due().unwrap_or_else(|| panic!("a tick is due"));
+    assert!(
+        due <= Duration::from_secs(1) && due > Duration::ZERO,
+        "{due:?}"
+    );
+    assert!(!m.stale(), "nothing yet");
+    clock.set(Duration::from_millis(1_100));
+    assert_eq!(m.due(), Some(Duration::ZERO));
+    assert!(m.stale(), "the tick is due");
+    assert!(screen(&mut m, 60, 12).contains("ticks 1"));
+}
+
+/// Its word in the theme's danger colour.
+fn swatch(cx: &mut Cx, _: &()) -> Element {
+    let theme = use_theme(cx);
+    Text::new("swatch")
+        .style(Style::default().fg(theme.colour(Role::Danger)))
+        .into()
+}
+
+#[test]
+fn a_theme_change_in_tiling_draws_the_hosted_tree_again() {
+    let mut m = hosting(|| ComponentPane::new("theme", component(swatch, ())));
+    let colour = |m: &mut Manager| {
+        let drawn = terminal(m, 60, 12);
+        let area = inside(m);
+        drawn.backend().buffer()[(area.x, area.y)].fg
+    };
+    let tiles = colour(&mut m);
+    assert_eq!(tiles, Theme::default().danger.colour());
+    let amber = Theme::named("amber").unwrap_or_else(|| panic!("amber is built in"));
+    assert_ne!(amber.danger.colour(), tiles, "a theme that differs");
+    m.set_theme(amber);
+    assert_eq!(colour(&mut m), amber.danger.colour());
+}
+
+#[test]
+fn a_hosted_input_s_cursor_lands_in_its_cell_on_the_screen() {
+    let mut m = hosting(|| ComponentPane::new("form", Input::new("")).focus_first());
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "i");
+    type_in(&mut m, "abc");
+    let drawn = screen(&mut m, 60, 12);
+    let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 60, 12));
+    let at = m
+        .render(buf.area, &mut buf)
+        .unwrap_or_else(|| panic!("a cursor:\n{drawn}"));
+    // Just past the c.
+    let c = (0..60u16)
+        .find(|x| buf[(*x, at.y)].symbol() == "c")
+        .unwrap_or_else(|| panic!("abc on the cursor's row:\n{drawn}"));
+    assert_eq!(at.x, c + 1, "{drawn}");
+    assert_eq!(m.cursor_shape(), i3tui_kernel::CursorShape::Bar);
+    // A pane you've left keeps no cursor: the new pane's Input has it,
+    // at its own start, right of the first pane.
+    press(&mut m, "$mod+Return");
+    let _ = screen(&mut m, 60, 12);
+    let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 60, 12));
+    let now = m
+        .render(buf.area, &mut buf)
+        .unwrap_or_else(|| panic!("the new pane's cursor"));
+    assert!(now.x > at.x, "{now:?} after {at:?}");
+}
+
+#[test]
+fn a_resize_draws_the_tree_at_the_pane_s_new_size() {
+    let mut m = hosting(|| ComponentPane::new("wide", Text::new("x".repeat(200))));
+    let narrow = screen(&mut m, 30, 8);
+    let wide = screen(&mut m, 80, 8);
+    let count = |drawn: &str| drawn.matches('x').count();
+    assert!(count(&wide) > count(&narrow) + 40, "{narrow}\n{wide}");
+}

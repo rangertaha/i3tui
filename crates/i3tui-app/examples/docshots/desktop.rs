@@ -6,8 +6,6 @@
 mod apps;
 #[path = "../desktop/desk.rs"]
 mod desk;
-#[path = "../desktop/pane.rs"]
-mod pane;
 
 use std::cell::Cell;
 use std::path::Path;

@@ -702,6 +702,12 @@ impl<A: App> Component<A> for Fenced<A> {
     fn cursor(&self) -> Option<Position> {
         self.0.cursor()
     }
+    fn cursor_shape(&self) -> i3tui_kernel::CursorShape {
+        self.0.cursor_shape()
+    }
+    fn due(&self) -> Option<std::time::Duration> {
+        self.0.due()
+    }
     fn raw_keys(&self) -> bool {
         self.0.raw_keys()
     }

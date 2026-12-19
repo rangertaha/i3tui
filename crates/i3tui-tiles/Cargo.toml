@@ -20,6 +20,8 @@ i3tui-theme.workspace = true
 i3tui-content.workspace = true
 # Files read bounded and never waiting on a pipe.
 i3tui-text.workspace = true
+# A tree of kernel components hosted in a pane, `ComponentPane`.
+i3tui-kernel.workspace = true
 # Drawing, and the terminal's key events as ratatui re-exports them
 # (`ratatui::crossterm`), so the tree holds the one crossterm ratatui
 # draws with. Only `keys`, `component`, `manager`, `render` and `chrome`
@@ -41,6 +43,8 @@ testing = []
 i3tui-tiles = { path = ".", features = ["testing"] }
 insta.workspace = true
 proptest.workspace = true
+# A real Input hosted in a pane, for ComponentPane's tests.
+i3tui-components.workspace = true
 # A folder of its own for each state-file test.
 tempfile.workspace = true
 

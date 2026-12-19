@@ -1,0 +1,417 @@
+//! A tree of kernel components in a pane.
+//!
+//! [`ComponentPane`] holds a kernel of its own with one view the size of
+//! the pane's inside. Each draw renders that view and copies it in. The
+//! pane hands the kernel what tiling hands it:
+//!
+//! - every key but tiling's `$mod` keys, which stay with tiling
+//! - the mouse, from the pane's inside top-left
+//! - the pane's focus, as the kernel's focus events, so a pane you've
+//!   left draws no focus and no cursor
+//! - pastes, and the pane's size
+//! - the theme tiling draws in, so a theme change reaches the tree
+//! - the clock: the kernel's next tick is the pane's [`Component::due`],
+//!   so the host wakes for `use_tick_when` and tasks
+//!
+//! The kernel's cursor ([`i3tui_kernel::DrawCx::set_cursor`]) becomes the
+//! pane's, so a hosted Input shows the terminal's cursor where you type.
+//!
+//! ```
+//! use i3tui_kernel::Text;
+//! use i3tui_tiles::{Component, ComponentPane};
+//!
+//! let pane = ComponentPane::new("hello", Text::new("Hello"));
+//! assert_eq!(pane.title(), "hello");
+//! ```
+
+use std::borrow::Cow;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use i3tui_kernel::{
+    CursorShape, Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, MouseButton, MouseEvent,
+    MouseKind, Sender, ViewId, Viewport, component,
+};
+use i3tui_theme::{Rgb, Source, ThemeProvider};
+use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::{self as term, KeyModifiers, MouseEventKind};
+use ratatui::layout::{Position, Rect};
+use ratatui::style::Color;
+
+use crate::app::App;
+use crate::component::{Component, Outcome, PaneCtx, PaneView};
+use crate::keys::{Chord, Key};
+use crate::theme::Theme;
+
+/// What the hosted kernel's clock reads: the time since it started.
+pub type Clock = Rc<dyn Fn() -> Duration>;
+
+/// A pane that shows a tree of kernel components.
+pub struct ComponentPane {
+    title: String,
+    kernel: RefCell<Kernel>,
+    view: ViewId,
+    viewport: Viewport,
+    /// What the view drew last, at its own size, from 0, 0.
+    screen: Buffer,
+    /// Where the pane's inside was last drawn on the screen.
+    origin: Position,
+    clock: Clock,
+    /// The pane's focus as the kernel was last told it.
+    focused: Option<bool>,
+    /// Where the pointer last was, for a wheel turned with no place.
+    pointer: Cell<(u16, u16)>,
+    /// The theme the tree draws in, and how to tell it it changed.
+    theme: Rc<ThemeSlot>,
+    /// The tiling theme it was last handed.
+    handed: Option<Theme>,
+    /// Keys sent once the first frame is drawn.
+    first: Vec<KeyEvent>,
+}
+
+impl ComponentPane {
+    /// `root` in a pane titled `title`, its clock started now.
+    #[must_use]
+    pub fn new(title: impl Into<String>, root: impl Into<Element>) -> Self {
+        let started = Instant::now();
+        let mut kernel = Kernel::new();
+        let theme = Rc::new(ThemeSlot::default());
+        let root = component(
+            themed,
+            Themed {
+                slot: Rc::clone(&theme),
+                child: Rc::new(root.into()),
+            },
+        );
+        let viewport = Viewport::new(1, 1);
+        let view = kernel.add_view(root, viewport);
+        Self {
+            title: title.into(),
+            kernel: RefCell::new(kernel),
+            view,
+            viewport,
+            screen: Buffer::empty(Rect::new(0, 0, 1, 1)),
+            origin: Position::new(0, 0),
+            clock: Rc::new(move || started.elapsed()),
+            focused: None,
+            pointer: Cell::new((0, 0)),
+            theme,
+            handed: None,
+            first: Vec::new(),
+        }
+    }
+
+    /// With its clock read from `clock`, a test's or a picture's.
+    #[must_use]
+    pub fn with_clock(mut self, clock: Clock) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// With `wake` called from the kernel's own threads when something
+    /// lands, a shell's output say, so the host draws again.
+    #[must_use]
+    pub fn with_waker(self, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+        self.kernel.borrow_mut().set_waker(wake);
+        self
+    }
+
+    /// With the first thing you can focus focused once it first draws.
+    #[must_use]
+    pub fn focus_first(self) -> Self {
+        self.then(KeyEvent::new(KeyCode::Tab, Mods::NONE))
+    }
+
+    /// With `key` sent once it first draws, after any before it.
+    #[must_use]
+    pub fn then(mut self, key: KeyEvent) -> Self {
+        self.first.push(key);
+        self
+    }
+
+    /// Its kernel's view, for [`ComponentPane::with_kernel`].
+    #[must_use]
+    pub const fn view(&self) -> ViewId {
+        self.view
+    }
+
+    /// Runs `f` on its kernel, its clock set to now first.
+    pub fn with_kernel<R>(&self, f: impl FnOnce(&mut Kernel) -> R) -> R {
+        let mut kernel = self.kernel.borrow_mut();
+        kernel.advance((self.clock)());
+        f(&mut kernel)
+    }
+
+    fn send(&self, event: Event) {
+        let view = self.view;
+        self.with_kernel(|kernel| kernel.event(view, event));
+    }
+
+    /// Tells the kernel the pane's focus when it changed.
+    fn focus(&mut self, focused: bool) {
+        if self.focused != Some(focused) {
+            self.focused = Some(focused);
+            self.send(if focused {
+                Event::FocusGained
+            } else {
+                Event::FocusLost
+            });
+        }
+    }
+}
+
+impl<A: App> Component<A> for ComponentPane {
+    fn title(&self) -> Cow<'_, str> {
+        Cow::Borrowed(&self.title)
+    }
+
+    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
+        if area.is_empty() {
+            return;
+        }
+        self.focus(pane.focused);
+        self.origin = area.as_position();
+        let now = (self.clock)();
+        let kernel = self.kernel.get_mut();
+        kernel.advance(now);
+        let viewport = Viewport::new(area.width, area.height);
+        if viewport != self.viewport {
+            self.viewport = viewport;
+            kernel.resize(self.view, viewport);
+            self.screen = Buffer::empty(Rect::new(0, 0, area.width, area.height));
+        }
+        kernel.frame(self.view, &mut self.screen);
+        if !self.first.is_empty() {
+            for key in self.first.drain(..) {
+                kernel.event(self.view, Event::Key(key));
+                kernel.frame(self.view, &mut self.screen);
+            }
+            // A feed read on another thread may need a frame or two more.
+            for _ in 0..4 {
+                if !kernel.needs_frame() {
+                    break;
+                }
+                kernel.frame(self.view, &mut self.screen);
+            }
+        }
+        for y in 0..area.height {
+            for x in 0..area.width {
+                if let (Some(to), Some(from)) = (
+                    buf.cell_mut((area.x + x, area.y + y)),
+                    self.screen.cell((x, y)),
+                ) {
+                    *to = from.clone();
+                }
+            }
+        }
+    }
+
+    fn stale(&self) -> bool {
+        self.with_kernel(|kernel| kernel.needs_frame())
+    }
+
+    fn due(&self) -> Option<Duration> {
+        let now = (self.clock)();
+        let due = self.kernel.borrow().next_deadline()?;
+        Some(due.saturating_sub(now))
+    }
+
+    fn focus_lost(&mut self) {
+        self.focus(false);
+    }
+
+    fn set_theme(&mut self, theme: &Theme) {
+        if self.handed.as_ref() == Some(theme) {
+            return;
+        }
+        self.handed = Some(*theme);
+        self.theme.set(kernel_theme(theme));
+    }
+
+    fn cursor(&self) -> Option<Position> {
+        let at = self.kernel.borrow().cursor(self.view)?;
+        Some(Position::new(
+            self.origin.x.saturating_add(at.x),
+            self.origin.y.saturating_add(at.y),
+        ))
+    }
+
+    fn cursor_shape(&self) -> CursorShape {
+        self.kernel
+            .borrow()
+            .cursor(self.view)
+            .map_or(CursorShape::Bar, |at| at.shape)
+    }
+
+    fn raw_keys(&self) -> bool {
+        true
+    }
+
+    fn takes_paste(&self) -> bool {
+        true
+    }
+
+    fn key(&mut self, chord: Chord, _pane: &mut PaneCtx<'_>) -> Outcome<A> {
+        if let Some(key) = key_event(chord) {
+            self.send(Event::Key(key));
+        }
+        Outcome::Handled
+    }
+
+    fn paste(&mut self, text: &str, _pane: &mut PaneCtx<'_>) {
+        self.send(Event::Paste(text.to_owned()));
+    }
+
+    fn mouse(&mut self, mouse: term::MouseEvent) -> bool {
+        let Some(event) = mouse_event(mouse) else {
+            return false;
+        };
+        self.pointer.set((event.x, event.y));
+        self.send(Event::Mouse(event));
+        true
+    }
+
+    fn scroll(&mut self, down: bool, lines: usize, _pane: &mut PaneCtx<'_>) -> Outcome<A> {
+        let kind = if down {
+            MouseKind::ScrollDown
+        } else {
+            MouseKind::ScrollUp
+        };
+        let (x, y) = self.pointer.get();
+        for _ in 0..lines {
+            self.send(Event::Mouse(MouseEvent::new(kind, x, y)));
+        }
+        Outcome::Handled
+    }
+}
+
+/// The theme a hosted tree draws in, and the root's sender, posted to
+/// when it changes so the root renders again.
+#[derive(Default)]
+struct ThemeSlot {
+    theme: RefCell<Option<i3tui_theme::Theme>>,
+    root: RefCell<Option<Sender>>,
+}
+
+impl ThemeSlot {
+    fn set(&self, theme: i3tui_theme::Theme) {
+        *self.theme.borrow_mut() = Some(theme);
+        if let Some(root) = self.root.borrow().as_ref() {
+            root.post(Box::new(ThemeChanged));
+        }
+    }
+}
+
+/// Posted to the root when the theme changed.
+struct ThemeChanged;
+
+/// The root's props: the slot, and the tree it wraps.
+#[derive(Clone)]
+struct Themed {
+    slot: Rc<ThemeSlot>,
+    child: Rc<Element>,
+}
+
+impl PartialEq for Themed {
+    // Elements can't be compared, so the same ones are the same props.
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.slot, &other.slot) && Rc::ptr_eq(&self.child, &other.child)
+    }
+}
+
+/// The hosted tree under the theme tiling draws in.
+fn themed(cx: &mut Cx, props: &Themed) -> Element {
+    let _ = cx.use_posted::<ThemeChanged>();
+    if props.slot.root.borrow().is_none() {
+        *props.slot.root.borrow_mut() = Some(cx.sender());
+    }
+    let theme = props.slot.theme.borrow().clone().unwrap_or_default();
+    Element::from(ThemeProvider::new(theme).child((*props.child).clone())).transparent()
+}
+
+/// The tiling theme as the kernel's: each role in the colour tiling draws
+/// it in. A role in a colour that's no RGB, a terminal's own say, keeps
+/// the built-in theme's.
+fn kernel_theme(theme: &Theme) -> i3tui_theme::Theme {
+    i3tui_theme::Role::all().fold(i3tui_theme::Theme::default(), |kernel, role| {
+        match theme.colour(role) {
+            Color::Rgb(r, g, b) => kernel.with_role(role, Source::Rgb(Rgb(r, g, b))),
+            Color::Reset => kernel.with_role(role, Source::Clear),
+            _ => kernel,
+        }
+    })
+}
+
+/// The tiling manager's key as the kernel's. Letters come lower case with
+/// Shift held, and the kernel wants them upper case, as a terminal sends
+/// them. Insert has no kernel key.
+fn key_event(chord: Chord) -> Option<KeyEvent> {
+    let code = match chord.key {
+        Key::Char(c) if chord.shift && c.is_alphabetic() => {
+            KeyCode::Char(c.to_uppercase().next().unwrap_or(c))
+        }
+        Key::Char(c) => KeyCode::Char(c),
+        Key::Space => KeyCode::Char(' '),
+        Key::Enter => KeyCode::Enter,
+        Key::Esc => KeyCode::Esc,
+        Key::Tab if chord.shift => KeyCode::BackTab,
+        Key::Tab => KeyCode::Tab,
+        Key::Backspace => KeyCode::Backspace,
+        Key::Delete => KeyCode::Delete,
+        Key::Left => KeyCode::Left,
+        Key::Right => KeyCode::Right,
+        Key::Up => KeyCode::Up,
+        Key::Down => KeyCode::Down,
+        Key::Home => KeyCode::Home,
+        Key::End => KeyCode::End,
+        Key::PageUp => KeyCode::PageUp,
+        Key::PageDown => KeyCode::PageDown,
+        Key::F(n) => KeyCode::F(n),
+        Key::Insert => return None,
+    };
+    let mut mods = Mods::NONE;
+    // Shift on a character is in the character already, `?` or `A`.
+    let shifted = chord.shift && !matches!(chord.key, Key::Char(_) | Key::Space | Key::Tab);
+    for (held, add) in [
+        (chord.ctrl, Mods::CTRL),
+        (chord.alt || chord.modifier, Mods::ALT),
+        (shifted, Mods::SHIFT),
+    ] {
+        if held {
+            mods |= add;
+        }
+    }
+    Some(KeyEvent::new(code, mods))
+}
+
+/// The terminal's mouse event, from the pane's inside top-left, as the
+/// kernel's.
+fn mouse_event(mouse: term::MouseEvent) -> Option<MouseEvent> {
+    let button = |b: term::MouseButton| match b {
+        term::MouseButton::Left => MouseButton::Left,
+        term::MouseButton::Right => MouseButton::Right,
+        term::MouseButton::Middle => MouseButton::Middle,
+    };
+    let (kind, b) = match mouse.kind {
+        MouseEventKind::Down(b) => (MouseKind::Down, button(b)),
+        MouseEventKind::Up(b) => (MouseKind::Up, button(b)),
+        MouseEventKind::Drag(b) => (MouseKind::Drag, button(b)),
+        MouseEventKind::Moved => (MouseKind::Move, MouseButton::Left),
+        MouseEventKind::ScrollDown => (MouseKind::ScrollDown, MouseButton::Left),
+        MouseEventKind::ScrollUp => (MouseKind::ScrollUp, MouseButton::Left),
+        _ => return None,
+    };
+    let mut event = MouseEvent::new(kind, mouse.column, mouse.row).with_button(b);
+    for (from, to) in [
+        (KeyModifiers::SHIFT, Mods::SHIFT),
+        (KeyModifiers::CONTROL, Mods::CTRL),
+        (KeyModifiers::ALT, Mods::ALT),
+    ] {
+        if mouse.modifiers.contains(from) {
+            event.mods |= to;
+        }
+    }
+    Some(event)
+}
