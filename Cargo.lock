@@ -1182,6 +1182,7 @@ dependencies = [
 name = "i3tui-text"
 version = "0.1.0"
 dependencies = [
+ "argon2",
  "libc",
  "proptest",
  "unicode-segmentation",
@@ -1222,7 +1223,6 @@ dependencies = [
 name = "i3tui-widgets"
 version = "0.1.0"
 dependencies = [
- "argon2",
  "i3tui-content",
  "i3tui-fdc3",
  "i3tui-rows",

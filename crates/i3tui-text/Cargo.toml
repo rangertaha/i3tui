@@ -16,6 +16,13 @@ categories = ["command-line-interface", "text-editors"]
 # Grapheme boundaries, which the editor keeps its cursor on.
 unicode-segmentation.workspace = true
 
+# Passphrases kept as Argon2 hashes (the `passphrase` feature).
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash", "getrandom"], optional = true }
+
+[features]
+# A login's passphrase kept as an Argon2 hash.
+passphrase = ["dep:argon2"]
+
 [target.'cfg(unix)'.dependencies]
 # A file opened without waiting, so a named pipe put in its place is
 # refused, not waited on.

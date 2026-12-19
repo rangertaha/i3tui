@@ -35,8 +35,6 @@ unicode-segmentation.workspace = true
 # sixel where the terminal has them, half blocks elsewhere.
 ratatui-image = { version = "12.0.0", default-features = false, features = ["crossterm"], optional = true }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"], optional = true }
-# Passphrases kept as Argon2 hashes (the `passphrase` feature).
-argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash", "getrandom"], optional = true }
 
 [features]
 default = ["markdown"]
@@ -47,7 +45,7 @@ highlight = ["i3tui-content/highlight"]
 # Previews draw images.
 images = ["dep:ratatui-image", "dep:image", "i3tui-content/images"]
 # The login screens' passphrases, kept hashed.
-passphrase = ["dep:argon2"]
+passphrase = ["i3tui-text/passphrase"]
 
 [dev-dependencies]
 # Files made for the previews' tests.

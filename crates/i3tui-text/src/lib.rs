@@ -22,6 +22,9 @@
 //!
 //! [`TextArea`] puts vim's edits on top: modes, a register, a search.
 //!
+//! [`auth`] is a login's model: the passphrase typed hidden and wiped,
+//! the lockouts, and with the `passphrase` feature its Argon2 hash.
+//!
 //! [`file`] reads a text file someone else may have put there: bounded,
 //! and never waiting on a pipe. [`save`] writes one you keep, whole or
 //! not at all. [`line`] reads lines from a source you don't trust, never
@@ -43,6 +46,7 @@
 //! assert_eq!(line.cursor(), (0, 0));
 //! ```
 
+pub mod auth;
 mod editor;
 pub mod file;
 pub mod line;
