@@ -1,10 +1,16 @@
 //! The trading colour code: what a tone looks like in a theme.
 
+use std::time::Duration;
+
 use ratatui_core::style::Color;
 
 use crate::colour::{BLACK, Bg, Fg, WHITE, mix};
 use crate::role::Role;
 use crate::theme::Theme;
+
+/// How long a cell or a row flashes when it ticks, or a row when it's
+/// new.
+pub const FLASH: Duration = Duration::from_millis(800);
 
 /// A tone of the colour code: what a cell or a row means, drawn the
 /// same in every table.
@@ -43,6 +49,21 @@ impl Tone {
             "muted" | "dim" | "filled" | "cancelled" | "stale" | "halted" => Self::Muted,
             _ => return None,
         })
+    }
+
+    /// Its own name, the one [`Tone::named`] reads back.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Buy => "buy",
+            Self::Sell => "sell",
+            Self::Warn => "warn",
+            Self::Alert => "alert",
+            Self::Info => "info",
+            Self::Muted => "muted",
+        }
     }
 }
 

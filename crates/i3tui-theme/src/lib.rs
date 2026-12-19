@@ -19,5 +19,5 @@ pub use palette::{Palette, Swatch};
 pub use provide::{RegistryTheme, ThemeProvider, ThemeSwitch, use_theme};
 pub use role::{Kind, Role};
 pub use theme::{Roles, Source, THEMES, Theme};
-pub use tone::{Tone, ToneColours};
+pub use tone::{FLASH, Tone, ToneColours};
 pub use variant::Variant;

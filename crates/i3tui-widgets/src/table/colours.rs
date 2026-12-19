@@ -19,14 +19,11 @@
 //! what it can show. `docs/table.md` shows the code with examples.
 
 use std::sync::LazyLock;
-use std::time::Duration;
 
 use ratatui::style::{Color, Modifier, Style};
 
+pub use i3tui_theme::FLASH;
 use i3tui_theme::{Bg, Theme, Tone};
-
-/// How long a ticked cell flashes.
-pub const FLASH: Duration = Duration::from_millis(800);
 
 /// The headings' ground: a slate band across the table's top, as desks
 /// draw a blotter's header strip, its names bold and light on it.
