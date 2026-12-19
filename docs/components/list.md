@@ -434,6 +434,8 @@ A variant colours the row's text, and its badge takes the same colour and a lett
 | builder method | type | default | does |
 |---|---|---|---|
 | `List::feed(feed)` | `Feed` |  | rows from a feed |
+| `.source(name)` | `impl Into<String>` | none | rows from a [source](../customize/connector.md), its events sent back down it, with a badge |
+| `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no rows |
 | `List::new(items)` | `impl IntoIterator<Item = ListItem>` |  | rows built in code |
 | `.title(t)` | `impl Into<String>` | the schema's | the header's title |
 | `.show(field)` | `&str` | `display`, else the first field | the field each row shows |

@@ -281,9 +281,21 @@ let from_code = Table::new(columns)
 
 `Table::feed(feed)` takes a [List](list.md)'s `Feed` as it is, its columns from the feed's schema.
 
+`.source(name)` reads a [source](../customize/connector.md) of the app's runtime by name, a program, a socket or a plug-in set up under `[sources]` in the app config, and sends every event back down it. `.id(id)` reads `source = "…"` from the table's own config section instead.
+
+```rust
+# use i3tui::components::{Column, Table};
+# fn sourced(columns: Vec<Column>) -> [Table; 2] {
+[
+    Table::new(columns.clone()).source("market/quotes"),  // by name
+    Table::new(columns).id("quotes"),                     // [components.quotes] source = "…"
+]
+# }
+```
+
 :::{admonition} Not built yet
 :class: planned
-Reading from any [data source](../kernel/large-data.md#data-sources) with `.source(s)` isn't built yet.
+Reading from any [data source](../kernel/large-data.md#data-sources) with `.from_source(s)` isn't built yet.
 :::
 
 Every row has a key, and every change says what to do with rows by key:
@@ -650,6 +662,8 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.rows(r)` | `impl IntoIterator<Item = Value>` |  | rows from code |
 | `.json_lines(r)` / `.stream(s)` | `impl Read` / `impl Stream<Item = Value>` |  | changes as JSON lines from a reader, or from a stream |
 | `.schema(s)` | `Value` | the columns' | the schema, in place of the columns' own |
+| `.source(name)` | `impl Into<String>` | none | rows from a [source](../customize/connector.md), every event sent back down it, with a badge |
+| `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no rows |
 | `.events_to(w)` | `impl Write` | none | write what the person does as JSON lines |
 | `.on_event(f)` | `Fn(&TableEvent)` | none | called with every event |
 | `.on_select(f)` / `.on_pick(f)` | `Fn(&str)` | none | called with the key of the row the cursor moved to, or the row picked |
@@ -688,7 +702,7 @@ These options aren't built yet:
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `.source(s)` | `impl Source` |  | a live source |
+| `.from_source(s)` | `impl Source` |  | a live source |
 | `.key_by(f)` | `Fn(&T) -> K` | index | the key that keeps the cursor on the same row |
 | `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events through the control socket |
 | `Action::toggle(..).state(f)` | `Fn(&T) -> bool` | off | reads the toggle's state for each row from your data |

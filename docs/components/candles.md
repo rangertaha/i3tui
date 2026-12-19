@@ -53,6 +53,10 @@ Without `.volume(true)` the strip under the chart is gone and the price gets tha
 | builder method | type | default | does |
 |---|---|---|---|
 | `Candles::new(bars)` | `&[Ohlc]` |  | the bars, oldest first |
+| `Candles::feed(feed)` | `Feed` |  | the bars as rows, `time`, `open`, `high`, `low`, `close` and `volume`, keyed so the newest can tick |
+| `.source(name)` | `impl Into<String>` | none | the rows from a [source](../customize/connector.md), with a badge |
+| `.symbol(s)` | `impl Into<String>` | all | only the rows whose `symbol` is this one, and those with none |
+| `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no bars |
 | `.volume(b)` | `bool` | `false` | volume under the chart |
 | `.title(s)` | `impl Into<String>` | none | its name, in its top line |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |

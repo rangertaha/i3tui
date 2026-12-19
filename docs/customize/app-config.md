@@ -43,14 +43,14 @@ These are the keys at the top. Anything else is an issue.
 | `include` | other config files read before this one, see [Including other files](#including-other-files) |
 | `theme` | a built-in theme's name, or a theme file ending in `.toml` |
 | `[paths]` | folders and files, by name. `data` is where saved state goes, and any path can name one as `${data}` |
-| `[sources]` | where the app's feeds come from |
+| `[sources]` | where the app's feeds come from, see [Connector](connector.md) |
 | `[services]` | long-running programs the app starts and stops |
 | `[scripts]` | programs the app runs to the end |
 | `[plugins]` | plug-ins loaded in the app |
 | `[components.<id>]` | one component's settings. A dotted id nests, `desk.left` is `[components.desk.left]` |
 | `[layout]` | how the app lays out its panes |
 
-`[sources]`, `[services]`, `[scripts]` and `[plugins]` are read and kept as written, for the app's runtime. Each example app's folder has a file that shows every key it uses: `trading.toml`, `coding.toml` and `desktop.toml` in `crates/i3tui-app/examples/`.
+`[sources]`, `[services]`, `[scripts]` and `[plugins]` are read by the app's [runtime](runtime.md), and `[sources]` by its [connector](connector.md) too. A component takes a source with `source = "…"` in its own section. Each example app's folder has a file that shows every key it uses: `trading.toml`, `coding.toml` and `desktop.toml` in `crates/i3tui-app/examples/`.
 
 ## Where it's found
 

@@ -11,5 +11,6 @@ colors
 config
 app-config
 runtime
+connector
 keys
 ```

@@ -33,7 +33,7 @@ A depth ladder: prices down the middle, bid sizes to the left and ask sizes to t
 # let asked = cx.use_state(Vec::<OrderRequested>::new);
 Element::from(
     Ladder::new("AAPL")
-        .source(depth)                      // bids, asks, trades and your orders, live
+        .feed(depth)                        // bids, asks, trades and your orders, live
         .qty(100),
 )
 .on::<OrderRequested>(move |o| { asked.update(|all| all.push(o.clone())); Handled::No })
@@ -154,13 +154,13 @@ A click that buys or sells can raise an intent as well, with `.intent("Trade")`,
 
 ## Streaming in and out
 
-The ladder is made for a source that never stops. Changes come in as a [Table](table.md)'s rows from a `Feed`, as a stream with `.stream(s)`, or as lines of JSON from a reader:
+The ladder is made for a source that never stops. Changes come in as a [Table](table.md)'s rows from a `Feed`, from a [source](../customize/connector.md) by name with `.source(name)`, as a stream with `.stream(s)`, or as lines of JSON from a reader:
 
 ```rust
 # use i3tui::components::{Feed, Ladder};
 # fn sources(depth: Feed, child: &mut std::process::Child) -> [Ladder; 2] {
 [
-    Ladder::new("AAPL").source(depth),
+    Ladder::new("AAPL").feed(depth),
     Ladder::new("AAPL").json_lines(child.stdout.take().unwrap()),
 ]
 # }
@@ -179,12 +179,14 @@ A `Feed`'s rows each say a `side` and a `price`: `bid` or `ask` with a `size` fo
 
 Each may carry a `symbol`. Changes are applied once a frame, in one batch, and several changes to one level in a frame become one. Only the rows on screen are drawn. What you do goes up the tree and to the bus as the events below.
 
+Fed by a source, the ladder sends your requests back down it as JSON lines, `{"event": "order", "symbol": "AAPL", "side": "buy", "price": 189.20, "qty": 100}` and `{"event": "cancel", "id": "o1", "price": 189.20}`. `.orders(name)` sends them to another source, like a broker.
+
 :::{admonition} Not built yet
 :class: planned
-`.orders_to(writer)` and `.expose(name)` aren't built yet.
+`.expose(name)` isn't built yet.
 :::
 
-`.orders_to(writer)` writes your requests as JSON lines, `{"event": "order", "side": "buy", "price": 189.20, "qty": 100}`, for a program on the other side. `.expose(name)` lets a script outside the app feed the ladder and read its events through the control socket.
+`.expose(name)` lets a script outside the app feed the ladder and read its events through the control socket.
 
 ## Variants
 
@@ -195,7 +197,10 @@ It takes no variant. Bids and asks use the table's `Buy` and `Sell` tones and yo
 | builder method | type | default | does |
 |---|---|---|---|
 | `Ladder::new(symbol)` | `&str` |  | the instrument |
-| `.source(f)` | `Feed` | none | depth, trades and your orders, live, as rows |
+| `.feed(f)` | `Feed` | none | depth, trades and your orders, live, as rows |
+| `.source(name)` | `impl Into<String>` | none | the rows from a [source](../customize/connector.md), its orders sent back down it, with a badge |
+| `.orders(name)` | `impl Into<String>` | its source | the source orders and cancels go to |
+| `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no book |
 | `.stream(s)` | `impl Stream<Item = Value>` | none | the same as the ladder's own changes |
 | `.json_lines(r)` | `impl Read` | none | the same as JSON lines |
 | `.tick(t)` | `f64` | the source's | the price step |

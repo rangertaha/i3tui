@@ -230,6 +230,9 @@ It takes no variant. The submit button follows the side, Success for Buy and Dan
 | builder method | type | default | does |
 |---|---|---|---|
 | `OrderTicket::new(symbol)` | `&str` |  | the starting symbol |
+| `.source(name)` | `impl Into<String>` | none | the quote from a [source](../customize/connector.md), its orders sent back down it, with a badge |
+| `.orders(name)` | `impl Into<String>` | its source | the source orders go to, as `{"event": "order", "order": …}` |
+| `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no quote |
 | `.quote(f)` | `Feed` | none | live bid, ask and last, rows keyed by symbol |
 | `.quote_lines(r)` | `impl Read` | none | the quote as `{"quote": ..}` lines |
 | `.lot(n)` | `u64` | `1` | the quantity step |

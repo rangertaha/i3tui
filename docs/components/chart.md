@@ -66,6 +66,9 @@ Each series takes the theme's `series.1` to `series.5` colours in order, or a va
 | builder method | type | default | does |
 |---|---|---|---|
 | `.series(s)` | `Series` |  | a line of `(time, value)` points |
+| `.feed(f)` | `Feed` | none | more series as rows: a `time` and a number for each series, named by its field |
+| `.source(name)` | `impl Into<String>` | none | the rows from a [source](../customize/connector.md), with a badge |
+| `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it |
 | `.kind(k)` | `ChartKind` | `Line` | `Line` or `Bars` |
 | `.window(d)` | `Duration` | all | how much time is shown |
 | `.y_range(lo, hi)` | `(f64, f64)` | from data | a fixed scale |

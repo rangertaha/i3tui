@@ -1,6 +1,6 @@
 # Units panel
 
-Every service, script and plug-in your app runs, in a [Table](table.md): its kind, its state, how long it's been up, how often it restarted and the components that use it, grouped by kind. Start, stop, restart and reload from it, and open a unit's log.
+Every service, script, plug-in and socket your app runs, in a [Table](table.md): its kind, its state, how long it's been up, how often it restarted and the components that use it, grouped by kind. Start, stop, restart and reload from it, and open a unit's log.
 
 ## Example
 

@@ -11,6 +11,7 @@ A unit is one of three kinds:
 | service | a program that keeps running, like a market feed | runs it, and runs it again with backoff when it fails | asks it to end, kills it after 1.5 s |
 | script | a program that runs to its end, like a report | runs it once more, with an exit code and output | the same as a service |
 | plug-in | Rust code built into the app | loads it | unloads it |
+| socket | a [source](connector.md)'s connection to a TCP or unix socket | connects, and connects again with backoff when it drops | hangs up |
 
 Each unit has:
 
@@ -22,11 +23,13 @@ Each unit has:
 
 A service that fails waits a quarter second, then starts again. Each time it fails again the wait doubles, up to 30 seconds. One that stayed up 10 seconds starts over from a quarter second.
 
+Each [source](connector.md) under `[sources]` is a unit too: a service for `exec:`, a socket for `tcp://` and `unix:`, a plug-in for `rust:`. The [Connector](connector.md) page has the rest.
+
 The [Units panel](../components/units-panel.md) shows them all, the [Unit detail](../components/unit-detail.md) one of them, and the [Source badge](../components/source-badge.md), [Failed units](../components/failed-units.md) and [Script run](../components/script-run.md) put them where you need them.
 
 ## In the config
 
-`[services]`, `[scripts]` and `[plugins]` in the [app config](app-config.md) are read into units:
+`[services]`, `[scripts]`, `[plugins]` and `[sources]` in the [app config](app-config.md) are read into units. `[sources]` is on the [Connector](connector.md) page:
 
 ```toml
 [services.market]
@@ -48,7 +51,7 @@ alerts = "rust:alerts"
 
 | key | for | what it is |
 |---|---|---|
-| `run` | service, script | the program: a name looked up on `$PATH`, or a path taken from the config's folder |
+| `run` | service, script | the program: a name looked up on `$PATH`, or a path taken from the config's folder. `${data}` and the rest expand as any config path does |
 | `args` | service, script | its arguments, a list, each passed as it is |
 | `cwd` | service, script | the folder it starts in, the app's own when left out |
 | `env` | service, script | variables set on top of the app's |
@@ -142,7 +145,7 @@ With the `RuntimeUi` module, quitting while work is in flight asks first. See [Q
 
 A unit's program starts as a path and its arguments. Nothing reads them as a shell would, so `;`, `|`, `$(…)`, quotes and globs reach the program as you wrote them, and a value in your config can't run something else. A `run` with spaces in it is an issue, not a command line: put the arguments in `args`.
 
-- Its standard input is closed. Its output is read a line at a time, and a line longer than 16 KiB is dropped and the log says so.
+- Its standard input is closed. Its output is read a line at a time, and a line longer than 16 KiB is dropped and the log says so. A source's program is the one difference: its input is where events go, and its lines can be 1 MiB ([Connector](connector.md)).
 - On unix it leads a process group of its own, so stopping it stops what it started too.
 - Only two places in i3tui start programs: the runtime's and the [Terminal](../components/terminal.md)'s. A test reads every crate's sources and fails when a program starts anywhere else, or when anything hands `-c` to a shell.
 

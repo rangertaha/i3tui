@@ -62,6 +62,9 @@ The first six on the same data. The label names the variant, so the picture read
 | builder method | type | default | does |
 |---|---|---|---|
 | `Sparks::new(values)` | `&[f64]` |  | the values, oldest first |
+| `Sparks::feed(feed)` | `Feed` |  | the values as rows with a `value`, in the order they came |
+| `.source(name)` | `impl Into<String>` | none | the rows from a [source](../customize/connector.md), with a badge beside it |
+| `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no values |
 | `.label(s)` | `impl Into<String>` | none | before it |
 | `.last_value(b)` | `bool` | `false` | the newest value after it |
 | `.max(f)` | `f64` | from data | the top of the scale |
