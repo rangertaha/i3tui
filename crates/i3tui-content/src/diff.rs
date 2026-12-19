@@ -19,7 +19,8 @@ use std::collections::HashMap;
 
 /// The most edits compared exactly. Past it, what's left in the middle
 /// is shown as removed then added, so a diff of two unrelated texts
-/// still comes back at once.
+/// still comes back at once. The search holds two rows of this many
+/// diagonals, never one for each round.
 const MOST_EDITS: usize = 2048;
 
 /// The longest line whose words are compared, in bytes.
@@ -232,8 +233,26 @@ fn key_of(line: &str, ignore_space: bool) -> String {
 /// The edits that make `a` into `b`, each an op: `Same` takes one of
 /// each, `Del` one of `a`, `Add` one of `b`.
 fn edits<T: PartialEq>(a: &[T], b: &[T]) -> Vec<Op> {
-    // The same start and end are taken off first: most diffs are small
-    // changes in big texts.
+    let mut ops = Vec::with_capacity(a.len() + b.len());
+    let (mut fwd, mut bwd) = (Vec::new(), Vec::new());
+    split(a, b, &mut ops, &mut fwd, &mut bwd, true);
+    ops
+}
+
+/// The edits of `a` into `b` pushed on `ops`: the same start and end
+/// taken off, then the middle split where a shortest edit crosses it
+/// and each half done the same way. Only the top call is held to
+/// [`MOST_EDITS`]: past it the middle is removed then added. Each half
+/// has fewer edits than the whole, so the halves always get there.
+fn split<T: PartialEq>(
+    a: &[T],
+    b: &[T],
+    ops: &mut Vec<Op>,
+    fwd: &mut Vec<isize>,
+    bwd: &mut Vec<isize>,
+    capped: bool,
+) {
+    // Most diffs are small changes in big texts.
     let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let tail = a[head..]
         .iter()
@@ -241,98 +260,123 @@ fn edits<T: PartialEq>(a: &[T], b: &[T]) -> Vec<Op> {
         .zip(b[head..].iter().rev())
         .take_while(|(x, y)| x == y)
         .count();
-    let (am, bm) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
-    let mut ops = vec![Op::Same; head];
-    ops.extend(myers(am, bm));
+    let (a, b) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
+    ops.extend(std::iter::repeat_n(Op::Same, head));
+    let crossing = if a.is_empty() || b.is_empty() {
+        None
+    } else {
+        bisect(a, b, fwd, bwd, capped)
+    };
+    match crossing {
+        // A crossing at either corner would split nothing off.
+        Some((x, y)) if x <= a.len() && y <= b.len() && x + y > 0 && x + y < a.len() + b.len() => {
+            split(&a[..x], &b[..y], ops, fwd, bwd, false);
+            split(&a[x..], &b[y..], ops, fwd, bwd, false);
+        }
+        _ => {
+            ops.extend(std::iter::repeat_n(Op::Del, a.len()));
+            ops.extend(std::iter::repeat_n(Op::Add, b.len()));
+        }
+    }
     ops.extend(std::iter::repeat_n(Op::Same, tail));
-    ops
 }
 
-/// Myers' greedy diff of `a` and `b`, at most [`MOST_EDITS`] edits deep.
-/// Past that the rest is removed then added.
+/// Where a shortest edit of `a` into `b` crosses the middle, searched
+/// from both ends at once (Myers' linear-space diff, as diff-match-patch
+/// writes it). Only the furthest point on each diagonal is kept, so it
+/// holds two rows of the search, never a trace of every round. None
+/// when `capped` and they are more than [`MOST_EDITS`] apart, and for
+/// two texts with nothing in common.
 #[allow(clippy::many_single_char_names)]
-fn myers<T: PartialEq>(a: &[T], b: &[T]) -> Vec<Op> {
-    let (n, m) = (a.len(), b.len());
-    if n == 0 || m == 0 {
-        let mut ops = vec![Op::Del; n];
-        ops.extend(std::iter::repeat_n(Op::Add, m));
-        return ops;
+fn bisect<T: PartialEq>(
+    a: &[T],
+    b: &[T],
+    fwd: &mut Vec<isize>,
+    bwd: &mut Vec<isize>,
+    capped: bool,
+) -> Option<(usize, usize)> {
+    let signed = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
+    let (n, m) = (signed(a.len()), signed(b.len()));
+    let mut most = (n + m + 1) / 2;
+    if capped {
+        most = most.min(signed(MOST_EDITS.div_ceil(2)));
     }
-    let max = (n + m).min(MOST_EDITS);
-    let offset = max + 1;
-    let mut v = vec![0usize; 2 * max + 3];
-    // Each round's furthest x on each diagonal, for walking back.
-    let mut trace: Vec<Vec<usize>> = Vec::new();
-    let signed = |x: usize| isize::try_from(x).unwrap_or(isize::MAX);
-    let mut found = None;
-    for d in 0..=max {
-        trace.push(v.clone());
-        let d_i = signed(d);
-        let mut k = -d_i;
-        while k <= d_i {
-            let at = |k: isize| usize::try_from(k + signed(offset)).unwrap_or(0);
-            let mut x = if k == -d_i || (k != d_i && v[at(k - 1)] < v[at(k + 1)]) {
-                v[at(k + 1)]
+    let offset = most;
+    let len = 2 * most + 2;
+    // -1 is a diagonal not reached yet.
+    fwd.clear();
+    fwd.resize(usize::try_from(len).unwrap_or(0), -1);
+    bwd.clear();
+    bwd.resize(usize::try_from(len).unwrap_or(0), -1);
+    let at = |k: isize| usize::try_from(offset + k).unwrap_or(0);
+    let index = |i: isize| usize::try_from(i).unwrap_or(0);
+    fwd[at(1)] = 0;
+    bwd[at(1)] = 0;
+    let delta = n - m;
+    // An odd difference meets going forward, an even one going back.
+    let front = delta % 2 != 0;
+    // Diagonals cut off at each end once a path runs off the grid.
+    let (mut k1start, mut k1end, mut k2start, mut k2end) = (0, 0, 0, 0);
+    for d in 0..most {
+        let mut k1 = -d + k1start;
+        while k1 <= d - k1end {
+            let mut x1 = if k1 == -d || (k1 != d && fwd[at(k1 - 1)] < fwd[at(k1 + 1)]) {
+                fwd[at(k1 + 1)]
             } else {
-                v[at(k - 1)] + 1
+                fwd[at(k1 - 1)] + 1
             };
-            let mut y = usize::try_from(signed(x) - k).unwrap_or(0);
-            while x < n && y < m && a[x] == b[y] {
-                x += 1;
-                y += 1;
+            let mut y1 = x1 - k1;
+            while x1 < n && y1 < m && a[index(x1)] == b[index(y1)] {
+                x1 += 1;
+                y1 += 1;
             }
-            v[at(k)] = x;
-            if x >= n && y >= m {
-                found = Some(d);
-                break;
+            fwd[at(k1)] = x1;
+            if x1 > n {
+                k1end += 2;
+            } else if y1 > m {
+                k1start += 2;
+            } else if front {
+                let k2 = delta - k1;
+                if (-offset..len - offset).contains(&k2)
+                    && bwd[at(k2)] != -1
+                    && x1 >= n - bwd[at(k2)]
+                {
+                    return Some((index(x1), index(y1)));
+                }
             }
-            k += 2;
+            k1 += 2;
         }
-        if found.is_some() {
-            break;
+        let mut k2 = -d + k2start;
+        while k2 <= d - k2end {
+            let mut x2 = if k2 == -d || (k2 != d && bwd[at(k2 - 1)] < bwd[at(k2 + 1)]) {
+                bwd[at(k2 + 1)]
+            } else {
+                bwd[at(k2 - 1)] + 1
+            };
+            let mut y2 = x2 - k2;
+            while x2 < n && y2 < m && a[index(n - x2 - 1)] == b[index(m - y2 - 1)] {
+                x2 += 1;
+                y2 += 1;
+            }
+            bwd[at(k2)] = x2;
+            if x2 > n {
+                k2end += 2;
+            } else if y2 > m {
+                k2start += 2;
+            } else if !front {
+                let k1 = delta - k2;
+                if (-offset..len - offset).contains(&k1) && fwd[at(k1)] != -1 {
+                    let x1 = fwd[at(k1)];
+                    let y1 = x1 - k1;
+                    if x1 >= n - x2 {
+                        return Some((index(x1), index(y1)));
+                    }
+                }
+            }
+            k2 += 2;
         }
     }
-    let Some(d_end) = found else {
-        // Too far apart: removed, then added.
-        let mut ops = vec![Op::Del; n];
-        ops.extend(std::iter::repeat_n(Op::Add, m));
-        return ops;
-    };
-    // Walk back from the end through each round's diagonals.
-    let mut ops = Vec::with_capacity(n + m);
-    let (mut x, mut y) = (signed(n), signed(m));
-    for d in (1..=d_end).rev() {
-        let v = &trace[d];
-        let at = |k: isize| usize::try_from(k + signed(offset)).unwrap_or(0);
-        let k = x - y;
-        let d_i = signed(d);
-        let prev_k = if k == -d_i || (k != d_i && v[at(k - 1)] < v[at(k + 1)]) {
-            k + 1
-        } else {
-            k - 1
-        };
-        let prev_x = signed(v[at(prev_k)]);
-        let prev_y = prev_x - prev_k;
-        while x > prev_x && y > prev_y {
-            ops.push(Op::Same);
-            x -= 1;
-            y -= 1;
-        }
-        if x == prev_x {
-            ops.push(Op::Add);
-        } else {
-            ops.push(Op::Del);
-        }
-        x = prev_x;
-        y = prev_y;
-    }
-    while x > 0 && y > 0 {
-        ops.push(Op::Same);
-        x -= 1;
-        y -= 1;
-    }
-    ops.reverse();
-    ops
+    None
 }
 
 /// Whether `line` starts a function or a section, as git's default for
@@ -729,7 +773,53 @@ mod tests {
         assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
     }
 
+    /// The fewest edits of `a` into `b`, from the whole table.
+    fn fewest(a: &[u8], b: &[u8]) -> usize {
+        let mut row = vec![0usize; b.len() + 1];
+        for x in a {
+            let mut diagonal = 0;
+            for (j, y) in b.iter().enumerate() {
+                let kept = row[j + 1];
+                row[j + 1] = if x == y {
+                    diagonal + 1
+                } else {
+                    row[j + 1].max(row[j])
+                };
+                diagonal = kept;
+            }
+        }
+        a.len() + b.len() - 2 * row[b.len()]
+    }
+
     proptest::proptest! {
+        /// The edits make one into the other, and are as few as can be.
+        #[test]
+        fn the_edits_are_a_shortest_way_from_one_to_the_other(
+            a in proptest::collection::vec(0u8..4, 0..40),
+            b in proptest::collection::vec(0u8..4, 0..40),
+        ) {
+            let ops = edits(&a, &b);
+            let (mut x, mut y, mut made) = (0, 0, Vec::new());
+            for op in &ops {
+                match op {
+                    Op::Same => {
+                        proptest::prop_assert_eq!(a[x], b[y]);
+                        made.push(a[x]);
+                        x += 1;
+                        y += 1;
+                    }
+                    Op::Del => x += 1,
+                    Op::Add => {
+                        made.push(b[y]);
+                        y += 1;
+                    }
+                }
+            }
+            proptest::prop_assert_eq!((x, y), (a.len(), b.len()));
+            proptest::prop_assert_eq!(&made, &b);
+            let changed = ops.iter().filter(|op| **op != Op::Same).count();
+            proptest::prop_assert_eq!(changed, fewest(&a, &b));
+        }
         /// A diff's hunks printed as a patch read back as the same hunks.
         #[test]
         fn a_patch_reads_back_as_its_hunks(
