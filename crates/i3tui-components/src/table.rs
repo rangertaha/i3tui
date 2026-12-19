@@ -1063,6 +1063,31 @@ mod imp {
         }
     }
 
+    impl Grouped {
+        /// Each row's place beneath, in the order shown: group by group,
+        /// the rows of closed groups too.
+        fn rows_in_order(&self) -> Vec<usize> {
+            let mut places: Vec<usize> = (0..self.row_group.len()).collect();
+            places.sort_by_key(|p| self.row_group[*p]);
+            places
+        }
+
+        /// Where the row at slot `at` is among all the rows in the order
+        /// shown, from 1, or for a group's line its first row's. The group
+        /// lines aren't counted, nor is a closed group's rows passed over.
+        fn rank(&self, at: usize) -> Option<usize> {
+            let before = |g: usize| self.groups[..g].iter().map(|g| g.len).sum::<usize>();
+            match *self.slots.get(at)? {
+                Slot::Group(g) => Some(before(g.min(self.groups.len())) + 1),
+                Slot::Row(p) => {
+                    let g = *self.row_group.get(p)?;
+                    let within = self.row_group[..p].iter().filter(|o| **o == g).count();
+                    Some(before(g.min(self.groups.len())) + within + 1)
+                }
+            }
+        }
+    }
+
     /// The rows in groups, read by place and by key.
     struct InGroups<'a> {
         grouped: &'a Grouped,
@@ -1348,11 +1373,30 @@ mod imp {
                         .into_iter()
                         .collect()
                 } else {
-                    (0..model.len())
-                        .filter_map(|n| model.sorted_key(n))
-                        .filter(|key| kept.checked.contains(*key))
-                        .cloned()
-                        .collect()
+                    // In the order shown, so it pastes as it reads: group
+                    // by group when grouped, and then any a search left
+                    // out, in the sort's order.
+                    let mut keys: Vec<String> = Vec::new();
+                    let own = &kept.own;
+                    if own.group.is_some() && own.grouped.built.is_some() {
+                        let base = shown_order(model, kept.found.as_ref());
+                        keys.extend(
+                            own.grouped
+                                .rows_in_order()
+                                .into_iter()
+                                .filter_map(|p| base.key(p))
+                                .filter(|key| kept.checked.contains(*key))
+                                .map(ToOwned::to_owned),
+                        );
+                    }
+                    let seen: HashSet<String> = keys.iter().cloned().collect();
+                    keys.extend(
+                        (0..model.len())
+                            .filter_map(|n| model.sorted_key(n))
+                            .filter(|key| kept.checked.contains(*key) && !seen.contains(*key))
+                            .cloned(),
+                    );
+                    keys
                 };
                 if keys.is_empty() {
                     return;
@@ -1696,6 +1740,14 @@ mod imp {
                 (cells, band)
             });
 
+            // The cursor's place among the rows for the bar, the group
+            // lines not counted.
+            let grouped = st.own.group.is_some() && st.own.grouped.built.is_some();
+            let rank = if grouped {
+                st.own.grouped.rank(view.cursor).unwrap_or(0)
+            } else {
+                view.cursor + 1
+            };
             // The rows in view.
             let keys: Vec<Option<String>> = {
                 let order = st.own.order(st.found.as_ref(), model);
@@ -1844,7 +1896,7 @@ mod imp {
                         left.push(("▏".to_owned(), skin.ink(skin.glow())));
                     }
                     let hits = st.found.as_ref().map_or(0, |f| f.keys.len());
-                    let at = if hits == 0 { 0 } else { view.cursor + 1 };
+                    let at = if hits == 0 { 0 } else { rank };
                     return Bar {
                         left,
                         right: (format!("{at} of {hits}  n N ⎋"), muted),
@@ -1864,7 +1916,7 @@ mod imp {
                 if let Some(status) = status {
                     left.push((format!("{status}  "), skin.ink(skin.role(Role::Ok))));
                 }
-                let at = if n == 0 { 0 } else { view.cursor + 1 };
+                let at = if n == 0 { 0 } else { rank };
                 let count = match &st.found {
                     Some(found) => format!("{at}/{} of {total}  ", found.keys.len()),
                     None => format!("{at}/{total}  "),

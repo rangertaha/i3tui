@@ -1403,3 +1403,74 @@ fn tab_leaves_an_order_ticket() {
     assert!(!typed.contains("Symbol"), "{screen}");
     assert!(!typed.is_empty(), "{screen}");
 }
+
+/// A table of 8 rows in 3 groups, each row its account and a number.
+fn grouped_table() -> i3tui_components::Table {
+    use i3tui_components::{Column, Table};
+    use serde_json::json;
+    let rows = (0..8usize).map(|i| {
+        let acct = ["a", "b", "c"][i % 3];
+        json!({"key": format!("r{i}"), "sym": format!("S{i}"), "acct": acct})
+    });
+    Table::new([
+        Column::new("Sym").key("sym"),
+        Column::new("Acct").key("acct"),
+    ])
+    .rows(rows)
+    .group_by("acct")
+    .multi(true)
+}
+
+/// The bar counts rows, not the groups' lines, so the last row of 8 is
+/// 8/8 and not 11/8.
+#[test]
+fn a_grouped_tables_bar_counts_rows() {
+    use i3tui_kernel::KeyCode;
+    let mut t = app(grouped_table(), 40, 16);
+    t.click(5, 3);
+    t.press(KeyCode::Char('G'));
+    assert!(t.screen().contains("8/8"), "{}", t.screen());
+}
+
+/// Rows chosen in a grouped table copy in the order shown, group by
+/// group, and a closed group's chosen rows too.
+#[test]
+fn a_grouped_table_copies_in_the_order_shown() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use i3tui_kernel::{KeyCode, Mods};
+    let copied: Rc<RefCell<String>> = Rc::default();
+    let into = Rc::clone(&copied);
+    let table = grouped_table().on_event(move |e| {
+        if e.event == "copy" {
+            *into.borrow_mut() = e
+                .values
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default();
+        }
+    });
+    let mut t = app(table, 40, 16);
+    t.click(5, 3);
+    // Choose S7 in group b and S2 in group c, then close group b.
+    t.press(KeyCode::Char('G'));
+    t.press(KeyCode::Char('k'));
+    t.press(KeyCode::Char(' '));
+    t.press(KeyCode::Char('k'));
+    t.press(KeyCode::Char('k'));
+    t.press(KeyCode::Char(' '));
+    for _ in 0..3 {
+        t.press(KeyCode::Char('k'));
+    }
+    t.press(KeyCode::Char(' '));
+    assert!(t.screen().contains("▸ b"), "{}", t.screen());
+    t.press_with(KeyCode::Char('c'), Mods::CTRL);
+    let text = copied.borrow().clone();
+    let (s7, s2) = (text.find("S7"), text.find("S2"));
+    assert!(
+        s7.is_some() && s2.is_some() && s7 < s2,
+        "{text}\n{}",
+        t.screen()
+    );
+}
