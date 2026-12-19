@@ -1,0 +1,20 @@
+---
+source: crates/i3tui-app/tests/gallery.rs
+expression: drawn(name)
+---
+MENU  1
+  To do  2                Doing  1                Done  1
+ ┌────────────────────┐  ┌────────────────────┐  ┌────────────────────┐
+ │▌Write the release …│  │ Port the examples  │  │ Merge the docs     │
+ │                    │  │                    │  │                    │
+ │ada                 │  │bo              3/5 │  │chen                │
+ └────────────────────┘  └────────────────────┘  └────────────────────┘
+ ┌────────────────────┐
+ │ Delete the old cra…│
+ │                    │
+ │nobody              │
+ └────────────────────┘
+
+ c1  Write the release notes  To do  1 of 2
+ I  1>1                                                          kanban
+New pane: kanban

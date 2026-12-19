@@ -1,0 +1,20 @@
+---
+source: crates/i3tui-app/tests/gallery.rs
+expression: drawn(name)
+---
+MENU  1
+[x] Reuters
+[x] AP
+[ ] Bloomberg
+( ) error
+(•) warn
+( ) info
+Live updates  ●━━  on
+
+
+
+
+
+
+ I  1>1                                                         choices
+New pane: choices

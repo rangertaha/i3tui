@@ -56,7 +56,7 @@ example: ## Run an example (NAME=gallery; see make examples-list)
 examples-list: ## List the examples
 	@ls crates/i3tui-app/examples | sed 's/\.rs$$//' | grep -v '^support$$'
 
-shots: ## Draw the docs' pictures and widget keys again
+shots: ## Draw the docs' pictures again
 	$(CARGO) run -q -p i3tui-app --example docshots
 
 pictures: ## Draw the component and form pictures from the text mockups

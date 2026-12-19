@@ -1,0 +1,20 @@
+---
+source: crates/i3tui-app/tests/gallery.rs
+expression: drawn(name)
+---
+MENU  1
+ 09:00:01 INFO  service started on :8080
+ 09:00:02 DEBUG cache warmed, 1,204 keys
+ 09:00:14 INFO  user signed in uid=41
+ 09:01:07 WARN  slow query 2.4 s /orders
+ 09:01:09 INFO  invoice sent #3381
+ 09:01:30 ERROR payment refused by the gateway
+ 09:01:31 WARN  retrying (2/3)
+ 09:02:12 TRACE token refreshed
+ 09:02:40 INFO  order placed #9102
+
+
+
+ following  e w i
+ I  1>1                                                             log
+New pane: log

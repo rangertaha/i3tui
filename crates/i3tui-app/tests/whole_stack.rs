@@ -1,4 +1,4 @@
-//! One random driver over the whole stack: the gallery's widgets in
+//! One random driver over the whole stack: the gallery's components in
 //! i3tui's panes, handed random keys, mouse, pastes, sizes, themes,
 //! config reloads, overlays, pane moves and saved sessions. After every
 //! step the screen is drawn and every layer's check runs on it
@@ -60,7 +60,7 @@ impl Components for Gallery {
 }
 
 /// Keys pressed, as a binding writes them: `$mod` keys, the modes'
-/// keys, and the keys a widget reads.
+/// keys, and the keys a component reads.
 const KEYS: &[&str] = &[
     "$mod+Return",
     "$mod+h",

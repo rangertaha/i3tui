@@ -1,5 +1,5 @@
-//! The book's pictures of i3tui, as SVG: every widget of the gallery and
-//! the parts of the screen around the panes (the bar, the status line,
+//! The book's pictures of i3tui, as SVG: the parts of the screen around
+//! the panes, the gallery's components in them (the bar, the status line,
 //! the leader, help, the picker, the map, the menu, the command line,
 //! the settings), each drawn by i3tui itself at a fixed size and written
 //! to `docs/img/shots/NAME.svg`. Then the kernel components, the themes
@@ -144,12 +144,12 @@ type Scene = (
 const SCREENS: [Scene; 16] = [
     (
         "desktop",
-        "a workspace at work: a list, a chart, sparklines, a log and tasks",
+        "a workspace at work: a list, a chart, sparklines, a log and a board",
         120,
         28,
         &[
             "split h",
-            "open tasks",
+            "open kanban",
             "focus left",
             "focus left",
             "split v",
@@ -268,31 +268,10 @@ const SCREENS: [Scene; 16] = [
     ),
 ];
 
-/// A widget's picture, in cells: every one the same size, so they line
-/// up in a grid.
-const WIDGET: (u16, u16) = (60, 16);
-
-/// Every picture: a widget each, alone, then the screen's parts.
+/// Every picture: the screen's parts.
 fn shots() -> Vec<Shot> {
-    let widgets = parts::TABS
-        .iter()
-        .filter(|(name, _)| *name != "spinner")
-        .map(|(name, what)| {
-            // A row more for the bar. `nop` clears "New pane", which would
-            // sit over the pane's last row.
-            let open = format!("open {name}");
-            let mut shot = Shot::new(
-                &format!("widget-{name}"),
-                what,
-                WIDGET.0,
-                WIDGET.1 + 1,
-                &[&open, "nop"],
-            );
-            shot.alone = true;
-            shot
-        });
     let three = ["open list", "open chart", "split v", "open log"];
-    let screens = SCREENS
+    SCREENS
         .iter()
         .map(|(name, title, width, height, more, typed)| {
             let commands: Vec<&str> = three.iter().chain(more.iter()).copied().collect();
@@ -302,8 +281,8 @@ fn shots() -> Vec<Shot> {
             } else {
                 shot.typed(typed)
             }
-        });
-    widgets.chain(screens).collect()
+        })
+        .collect()
 }
 
 /// `shot` drawn: its buffer.
@@ -1050,52 +1029,6 @@ fn write_strokes(out: &mut String, lines: Lines, curves: BTreeMap<(Ink, u8), Str
     }
 }
 
-/// Part `name`'s keys as a Markdown table, read from its keymaps: a
-/// row a thing it does, its keys joined, under a heading per mode when
-/// it has more than one.
-fn keys_table(name: &str) -> Option<String> {
-    let keymaps = parts::part(name)?.keymaps();
-    let mut out = String::new();
-    let many = keymaps.modes.len() > 1;
-    for mode in &keymaps.modes {
-        // A thing done once, every key that does it on its row.
-        let mut rows: Vec<(String, Vec<String>)> = Vec::new();
-        // Only what help lists: a key handed on to a field is not one.
-        for bind in mode.binds.iter().filter(|bind| !bind.unlisted) {
-            let keys = bind
-                .keys
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(" ");
-            match rows.iter_mut().find(|(help, _)| *help == bind.help) {
-                Some((_, all)) => all.push(keys),
-                None => rows.push((bind.help.clone(), vec![keys])),
-            }
-        }
-        if rows.is_empty() {
-            continue;
-        }
-        if many {
-            let _ = writeln!(out, "In {}:\n", mode.word);
-        }
-        out.push_str("| keys | does |\n|---|---|\n");
-        for (help, keys) in rows {
-            let keys = keys
-                .iter()
-                .map(|key| format!("`{}`", key.replace('|', "\\|").replace('`', "\\`")))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let _ = writeln!(out, "| {keys} | {} |", help.replace('|', "\\|"));
-        }
-        out.push('\n');
-    }
-    if out.is_empty() {
-        out.push_str("It takes no keys of its own.\n");
-    }
-    Some(out)
-}
-
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/img/shots");
     if let Err(why) = std::fs::create_dir_all(&root) {
@@ -1103,21 +1036,6 @@ fn main() {
         std::process::exit(1);
     }
     let wanted: Vec<String> = std::env::args().skip(1).collect();
-    // Each widget's keys, for the book to include.
-    let keys = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/engine/keys");
-    if let Err(why) = std::fs::create_dir_all(&keys) {
-        eprintln!("{}: {why}", keys.display());
-        std::process::exit(1);
-    }
-    for (name, _) in parts::TABS {
-        let Some(table) = keys_table(name) else {
-            continue;
-        };
-        let path = keys.join(format!("widget-{name}.md"));
-        if let Err(why) = std::fs::write(&path, table) {
-            eprintln!("{}: {why}", path.display());
-        }
-    }
     for shot in shots() {
         if !wanted.is_empty() && !wanted.contains(&shot.name) {
             continue;

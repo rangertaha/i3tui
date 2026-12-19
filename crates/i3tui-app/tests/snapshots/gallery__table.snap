@@ -1,0 +1,20 @@
+---
+source: crates/i3tui-app/tests/gallery.rs
+expression: drawn(name)
+---
+MENU  1
+ NAME         COUNTRY BORN TITLE
+▌Ada Okafor   Nigeria 1952 Minister of Energy
+ Bo Lindqvist Sweden  1968 Port director
+ Chen Wei     China   1975 Shipping analyst
+ Dara Mendes  Brazil  1981 Union leader
+ Eli Navarro  Spain   1990 Trader
+
+
+
+
+
+
+ People  1/5
+ I  1>1                                                           table
+New pane: table

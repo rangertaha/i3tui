@@ -1,0 +1,20 @@
+---
+source: crates/i3tui-app/tests/gallery.rs
+expression: drawn(name)
+---
+MENU  1
+ Downloading  64 %                                       12.8 / 20.0 MB
+ Indexing  100 %
+ Disk  85 %                                                 nearly full
+
+
+
+
+
+
+
+
+
+
+ I  1>1                                                        progress
+New pane: progress

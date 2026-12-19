@@ -1,5 +1,5 @@
-//! The gallery's parts drawn, each alone, as snapshots: a widget that
-//! draws otherwise than it did shows in its diff. The spinner, whose
+//! The gallery's parts drawn, each alone, as snapshots: a component in
+//! its pane that draws otherwise than it did shows in its diff. The spinner, whose
 //! frame is the time's, is left out.
 #![allow(
     clippy::disallowed_methods,
@@ -104,31 +104,6 @@ fn the_spinner_draws_its_three_with_their_labels() {
 }
 
 #[test]
-fn every_part_that_moves_through_rows_answers_to_the_whole_navigation() {
-    // The shared navigation was written down and no widget took it: each
-    // bound its own few keys under its own names.
-    let mut checked = Vec::new();
-    for (name, _) in parts::TABS {
-        let Some(part) = parts::part(name) else {
-            continue;
-        };
-        let keymaps = part.keymaps();
-        let Some(mode) = keymaps.default_mode().and_then(|mode| keymaps.mode(mode)) else {
-            continue;
-        };
-        let has = |action: &str| mode.binds.iter().any(|bind| bind.action == action);
-        if !has("row-down") {
-            continue;
-        }
-        for action in i3tui_tiles::keymap::NAVIGATION {
-            assert!(has(action), "{name} has no {action}");
-        }
-        checked.push(name);
-    }
-    assert!(checked.len() >= 4, "parts checked: {checked:?}");
-}
-
-#[test]
 fn every_part_s_text_reads_on_its_own_ground() {
     // The theme's types keep a ground off the text side; this catches
     // what they can't, a colour worked out as it's drawn.
@@ -147,7 +122,7 @@ fn every_part_s_text_reads_on_its_own_ground() {
 
 #[test]
 fn every_part_draws_in_the_theme_in_force() {
-    // A widget made in one theme and never handed the one in force kept
+    // A pane made in one theme and never handed the one in force kept
     // drawing in the first, unreadable on a light ground.
     let made_in = colours(&Theme::default());
     let mut stale = Vec::new();

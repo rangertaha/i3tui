@@ -1,0 +1,20 @@
+---
+source: crates/i3tui-app/tests/gallery.rs
+expression: drawn(name)
+---
+MENU  1
+▌▾ {}
+ │   id: "story:s1"
+ │   title: "Minister backs port deal"
+ │   state: "open"
+ │   sources: 6
+ │ ▸ [] topics (2)
+ │ ▸ [] entities (2)
+
+
+
+
+
+
+ I  1>1                                                       inspector
+New pane: inspector

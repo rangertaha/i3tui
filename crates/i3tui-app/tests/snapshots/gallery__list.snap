@@ -1,0 +1,20 @@
+---
+source: crates/i3tui-app/tests/gallery.rs
+expression: drawn(name)
+---
+MENU  1
+                                                                      6
+▌Inbox                                                              12
+ Starred                                                           W:3
+ Sent
+ Drafts                                                              1
+ Spam
+ Archive
+
+
+
+
+
+
+ I  1>1                                                            list
+New pane: list

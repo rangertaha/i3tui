@@ -1,0 +1,20 @@
+---
+source: crates/i3tui-app/tests/gallery.rs
+expression: drawn(name)
+---
+MENU  1
+ # Port strike, Santos
+
+ The union called the strike on November 20. The port authority
+ expects it to end by December 5.
+
+ • Shipping lines reroute to Paranaguá
+ • Container volumes fall by a third
+
+   make example NAME=gallery
+
+
+
+
+ I  1>1                                                        markdown
+New pane: markdown
