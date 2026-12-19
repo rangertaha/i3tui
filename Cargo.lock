@@ -980,6 +980,7 @@ dependencies = [
  "i3tui-components",
  "i3tui-core",
  "i3tui-data",
+ "i3tui-fdc3",
  "i3tui-kernel",
  "i3tui-layout",
  "i3tui-rows",
@@ -1053,6 +1054,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui-fdc3"
+version = "0.1.0"
+dependencies = [
+ "i3tui-core",
+ "i3tui-kernel",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "i3tui-kernel"
 version = "0.1.0"
 dependencies = [
@@ -1121,6 +1133,7 @@ name = "i3tui-widgets"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "i3tui-fdc3",
  "i3tui-rows",
  "i3tui-text",
  "i3tui-theme",

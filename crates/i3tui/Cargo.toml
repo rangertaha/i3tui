@@ -22,15 +22,17 @@ i3tui-tiles = { workspace = true, optional = true }
 i3tui-data = { workspace = true, optional = true }
 i3tui-components = { workspace = true, optional = true }
 i3tui-rows = { workspace = true, optional = true }
+i3tui-fdc3 = { workspace = true, optional = true, features = ["kernel"] }
 
 [features]
-default = ["layout", "components", "tiling", "widgets", "data", "instrument", "markdown"]
+default = ["layout", "components", "tiling", "widgets", "data", "instrument", "markdown", "fdc3"]
 layout = ["dep:i3tui-layout"]
 components = ["layout", "dep:i3tui-components"]
 tiling = ["widgets", "dep:i3tui-tiles"]
 widgets = ["rows", "dep:i3tui-widgets"]
 data = ["dep:i3tui-data"]
 rows = ["dep:i3tui-rows"]
+fdc3 = ["dep:i3tui-fdc3"]
 instrument = ["i3tui-kernel/instrument"]
 markdown = ["widgets", "i3tui-widgets/markdown"]
 highlight = ["widgets", "i3tui-widgets/highlight"]

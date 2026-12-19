@@ -1,0 +1,33 @@
+[package]
+name = "i3tui-fdc3"
+description = "FDC3 for i3tui, a framework for responsive terminal interfaces: contexts, user and app channels, intents and an app directory, as a kernel module with hooks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "fdc3", "finance", "interop", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+# The eight user channels' ids, names and colours, one list with the
+# tiling side's.
+i3tui-core.workspace = true
+# The module, the bus and the hooks. Off, you get the contexts, channels
+# and the app directory with no kernel, for crates that only match rows.
+i3tui-kernel = { workspace = true, optional = true }
+# Contexts are JSON, and the standard ones are serde types.
+serde.workspace = true
+serde_json.workspace = true
+# The app directory file.
+toml.workspace = true
+
+[features]
+default = ["kernel"]
+kernel = ["dep:i3tui-kernel"]
+
+[lints]
+workspace = true

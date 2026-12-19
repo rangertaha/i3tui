@@ -24,6 +24,8 @@ i3tui-text.workspace = true
 # The table's rows and the parser of what its source sends.
 i3tui-rows.workspace = true
 i3tui-theme.workspace = true
+# FDC3's rule for two contexts being one thing, kept in one place.
+i3tui-fdc3.workspace = true
 # Grapheme boundaries, as text is drawn.
 unicode-segmentation.workspace = true
 # Markdown read into the text viewer's lines (the `markdown` feature).

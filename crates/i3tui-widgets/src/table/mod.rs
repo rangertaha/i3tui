@@ -47,6 +47,7 @@ use serde_json::Value as Json;
 use crate::form::{Field, Form};
 use crate::input::{DateInput, Input, Value};
 use crate::selection::{Selection, Viewport};
+pub use i3tui_fdc3::same_context;
 pub use model::Model;
 use model::{Action, FieldKind, FieldSpec, Row};
 
@@ -1059,23 +1060,6 @@ impl Table {
             Some(row) => format!("{}/{len}", row + 1),
             None => format!("-/{len}"),
         }
-    }
-}
-
-/// Whether FDC3 contexts `a` and `b` are of the same thing: one type,
-/// and an identifier both have with the same value (FDC3's matching: a
-/// ticker in one and a ticker and an ISIN in the other is a match).
-/// Contexts with no identifiers match on their names.
-#[must_use]
-pub fn same_context(a: &Json, b: &Json) -> bool {
-    if a["type"] != b["type"] || !a["type"].is_string() {
-        return false;
-    }
-    match (a["id"].as_object(), b["id"].as_object()) {
-        (Some(ids), Some(theirs)) if !ids.is_empty() => ids
-            .iter()
-            .any(|(name, id)| !id.is_null() && theirs.get(name) == Some(id)),
-        _ => a["name"].is_string() && a["name"] == b["name"],
     }
 }
 

@@ -20,6 +20,8 @@ pub use i3tui_theme as theme;
 pub use i3tui_components as components;
 #[cfg(feature = "data")]
 pub use i3tui_data as data;
+#[cfg(feature = "fdc3")]
+pub use i3tui_fdc3 as fdc3;
 #[cfg(feature = "layout")]
 pub use i3tui_layout as layout;
 #[cfg(feature = "rows")]
@@ -47,6 +49,8 @@ pub mod prelude {
         ListItem, Modal, Navbar, Offcanvas, Pagination, Placeholder, Progress, Radio, Select,
         Spinner, Switch, Tabs, Textarea, Tooltip,
     };
+    #[cfg(feature = "fdc3")]
+    pub use i3tui_fdc3::UseFdc3;
     #[cfg(feature = "layout")]
     pub use i3tui_layout::{
         Breakpoint, Breakpoints, Col, Container, Row, Visibility, use_breakpoint,
