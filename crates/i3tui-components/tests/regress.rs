@@ -156,3 +156,22 @@ fn a_ticket_on_a_new_symbol_takes_its_price() {
     );
     assert!(screen.contains("MSFT order"), "{screen}");
 }
+
+/// A file the built-in editor couldn't read is never saved over: what it
+/// holds isn't the file.
+#[test]
+fn the_editor_never_saves_over_a_file_it_couldnt_read() {
+    use i3tui_components::Editor;
+    use i3tui_kernel::{KeyCode, Mods};
+
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let path = dir.path().join("latin.txt");
+    std::fs::write(&path, b"caf\xe9\n").unwrap_or_else(|e| panic!("{e}"));
+    let mut t = app(Editor::builtin(&path), 60, 10);
+    assert!(frames_until(&mut t, "UTF-8") || frames_until(&mut t, "stream"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.type_text("ix");
+    t.press_with(KeyCode::Char('s'), Mods::CTRL);
+    let kept = std::fs::read(&path).unwrap_or_default();
+    assert_eq!(kept, b"caf\xe9\n");
+}

@@ -249,6 +249,13 @@ fn program_for(
     let mut all: Vec<String> = own.to_vec();
     all.extend(args.iter().cloned());
     if let Some(path) = path {
+        // A relative path goes as `./name`, so a file named `-c…` or
+        // `+!cmd` can't be read by the program as an option or a command.
+        let path = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            Path::new(".").join(path)
+        };
         all.push(path.display().to_string());
     }
     Some(crate::term::Program {
@@ -256,6 +263,28 @@ fn program_for(
         args: all,
         ..crate::term::Program::default()
     })
+}
+
+/// The most of a file the built-in editor opens. Past it a file is
+/// refused, not cut, as a save would cut it.
+const EDIT_MOST: usize = 8 << 20;
+
+/// The file at `path` as text to edit: read through the bounded reader,
+/// so a pipe or a device is refused and a huge file isn't read whole.
+/// One that isn't there yet is empty, to be made by the first save. One
+/// too big, or not UTF-8, is refused, as saving it would change it.
+fn read_for_editing(path: &Path) -> Result<String, String> {
+    match i3tui_content::preview::head(path, EDIT_MOST + 1) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!("can't read it, {e}")),
+        Ok((_, size)) if size > EDIT_MOST as u64 => Err(format!(
+            "it's {}, too big to edit here",
+            i3tui_content::preview::size_text(size)
+        )),
+        Ok((bytes, _)) if bytes.len() > EDIT_MOST => Err("it's too big to edit here".to_owned()),
+        Ok((bytes, _)) => String::from_utf8(bytes)
+            .map_err(|_| "it isn't UTF-8 text, so it isn't opened".to_owned()),
+    }
 }
 
 mod imp {
@@ -368,7 +397,7 @@ mod imp {
             // The file, read off the UI thread.
             let read = cx.use_task(p.path.clone(), |path| {
                 let path = path.clone();
-                async move { path.map(|p| std::fs::read_to_string(&p).map_err(|e| e.to_string())) }
+                async move { path.map(|p| super::read_for_editing(&p)) }
             });
             let loaded = match read {
                 i3tui_kernel::Task::Done(done) => Some(done),
@@ -678,8 +707,26 @@ mod imp {
 
             let path = p.path.clone();
             let read_only = p.read_only;
+            // Until the file is read whole, what's here isn't the file: a
+            // save would write it over the file, and typing would be lost.
+            let unread = match (&failed, loading) {
+                (Some(why), _) => Some(why.clone()),
+                (None, true) => Some("it isn't read yet".to_owned()),
+                (None, false) => None,
+            };
             let area_k = kept.area.clone();
             let on_key = move |key: &KeyEvent| {
+                if let Some(why) = &unread {
+                    if !is_ctrl(key, 's') {
+                        return Handled::No;
+                    }
+                    emit.emit(ActionDenied {
+                        action: "save",
+                        path: path.clone(),
+                        reason: why.clone(),
+                    });
+                    return Handled::Yes;
+                }
                 if is_ctrl(key, 's') {
                     let Some(path) = path.clone() else {
                         return Handled::No;
@@ -777,5 +824,47 @@ mod imp {
                 .on_key(on_key)
                 .on_paste(on_paste)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{EDIT_MOST, Which, program_for, read_for_editing};
+
+    #[test]
+    fn a_file_named_like_an_option_goes_as_a_path() {
+        let which = Which::Program("sh".to_owned());
+        let Some(program) = program_for(&which, Some(Path::new("+!touch pwned")), &[]) else {
+            return;
+        };
+        assert_eq!(
+            program.args.last().map(String::as_str),
+            Some("./+!touch pwned")
+        );
+        let program = program_for(&which, Some(Path::new("/tmp/-x")), &[]);
+        assert_eq!(
+            program.and_then(|p| p.args.last().cloned()).as_deref(),
+            Some("/tmp/-x")
+        );
+    }
+
+    #[test]
+    fn the_editor_reads_only_what_it_can_save_back() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let big = dir.path().join("big.txt");
+        std::fs::write(&big, vec![b'a'; EDIT_MOST + 1]).unwrap_or_else(|e| panic!("{e}"));
+        assert!(read_for_editing(&big).is_err());
+        let latin = dir.path().join("latin.txt");
+        std::fs::write(&latin, b"caf\xe9").unwrap_or_else(|e| panic!("{e}"));
+        assert!(read_for_editing(&latin).is_err());
+        assert_eq!(
+            read_for_editing(&dir.path().join("new.txt")),
+            Ok(String::new())
+        );
+        assert!(read_for_editing(dir.path()).is_err());
+        #[cfg(unix)]
+        assert!(read_for_editing(Path::new("/dev/zero")).is_err());
     }
 }
