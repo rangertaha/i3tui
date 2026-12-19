@@ -705,9 +705,6 @@ mod imp {
                         let unfolded = k.unfolded.contains(&line.path);
                         let text = if unfolded {
                             "opened".to_owned()
-                        } else if v.as_f64() == Some(0.0) {
-                            // `-0.0` reads oddly, and it's the same number.
-                            "0".to_owned()
                         } else {
                             inspect::scalar_text(v)
                         };

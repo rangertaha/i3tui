@@ -201,5 +201,11 @@ pub fn every(value: &Value) -> Vec<(Vec<Step>, String)> {
 /// an escape in it shows and is never drawn.
 #[must_use]
 pub fn scalar_text(value: &Value) -> String {
-    value.to_string()
+    // `-0.0` is the same number as `0.0`, and reads oddly.
+    let text = value.to_string();
+    if value.as_f64() == Some(0.0) {
+        text.trim_start_matches('-').to_owned()
+    } else {
+        text
+    }
 }
