@@ -1,0 +1,282 @@
+//! What a List sends out, the same as a Table: events as they happen,
+//! its changes once applied, and exports of the rows as they are.
+
+use std::cell::RefCell;
+use std::collections::{BTreeSet, VecDeque};
+use std::io::{self, Write};
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll, Waker};
+
+use futures_core::Stream;
+use i3tui_kernel::Callback;
+use i3tui_rows::{Model, Row};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+/// Something a person did in a List, written as Table's events are.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct ListEvent {
+    /// What happened: `pick`, `action`, `field_action`, `toggled`,
+    /// `sort` or `key`.
+    pub event: String,
+    /// The row's key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub row: Option<String>,
+    /// The field it's about, outermost first (`["author", "desk"]`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<String>,
+    /// The field's value, or the toggle's state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<Value>,
+    /// The action's key, or the key pressed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    /// The action's form values.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub values: Option<Value>,
+    /// The row's FDC3 context.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<Value>,
+}
+
+/// Where a List's events go.
+#[derive(Default)]
+pub(crate) struct Sinks {
+    /// `events_to`: each event as a JSON line. Dropped once a write
+    /// fails, so a closed pipe isn't written again.
+    pub(crate) events_to: RefCell<Option<Box<dyn Write + Send>>>,
+    /// Every event.
+    pub(crate) on_event: Option<Callback<ListEvent>>,
+    /// A pick, with the row's key.
+    pub(crate) on_pick: Option<Callback<String>>,
+}
+
+/// Sends `e` to each of `sinks`.
+pub(crate) fn emit(sinks: &Sinks, e: ListEvent) {
+    if let (Some(on_pick), "pick", Some(row)) = (&sinks.on_pick, e.event.as_str(), &e.row) {
+        on_pick.call(row.clone());
+    }
+    let mut events_to = sinks.events_to.borrow_mut();
+    if let Some(w) = events_to.as_mut() {
+        let wrote = serde_json::to_writer(&mut *w, &e)
+            .map_err(io::Error::from)
+            .and_then(|()| w.write_all(b"\n"))
+            .and_then(|()| w.flush());
+        if wrote.is_err() {
+            *events_to = None;
+        }
+    }
+    drop(events_to);
+    if let Some(on_event) = &sinks.on_event {
+        on_event.call(e);
+    }
+}
+
+/// How rows are exported.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    /// A header line, then a line a row.
+    Csv,
+    /// One array of row objects.
+    Json,
+    /// A row object a line.
+    JsonLines,
+}
+
+/// Writes `model`'s rows to `w` in view order, with every field.
+pub fn export(model: &mut Model, format: Format, w: &mut dyn Write) -> io::Result<()> {
+    let names = fields(model);
+    let rows = model.rows(0, model.len());
+    match format {
+        Format::Json => {
+            let all: Vec<Value> = rows.iter().map(|row| row_value(row, &names)).collect();
+            serde_json::to_writer(&mut *w, &all)?;
+            w.write_all(b"\n")?;
+        }
+        Format::JsonLines => {
+            for row in rows {
+                serde_json::to_writer(&mut *w, &row_value(row, &names))?;
+                w.write_all(b"\n")?;
+            }
+        }
+        Format::Csv => {
+            let header: Vec<String> = std::iter::once("key".to_owned())
+                .chain(names.iter().cloned())
+                .collect();
+            csv_line(w, header.iter().map(String::as_str))?;
+            for row in rows {
+                let cells: Vec<String> = names
+                    .iter()
+                    .map(|name| row.cells.get(name).map(csv_text).unwrap_or_default())
+                    .collect();
+                csv_line(
+                    w,
+                    std::iter::once(row.key.as_str()).chain(cells.iter().map(String::as_str)),
+                )?;
+            }
+        }
+    }
+    w.flush()
+}
+
+/// The `{"rows": [...]}` snapshot of `model`, in view order, that a late
+/// subscriber to its changes gets first.
+pub(crate) fn snapshot(model: &mut Model) -> Value {
+    let names = fields(model);
+    let rows: Vec<Value> = model
+        .rows(0, model.len())
+        .into_iter()
+        .map(|row| {
+            let mut value = row_value(row, &names);
+            if let (Value::Object(object), Some(context)) = (&mut value, &row.context) {
+                object.insert("context".to_owned(), context.clone());
+            }
+            if let (Value::Object(object), Some(tone)) = (&mut value, row.highlight) {
+                // A tone's variant name is a name `Tone::named` reads back.
+                object.insert(
+                    "highlight".to_owned(),
+                    json!(format!("{tone:?}").to_ascii_lowercase()),
+                );
+            }
+            value
+        })
+        .collect();
+    json!({ "rows": rows })
+}
+
+/// Every field the rows have: the schema's in its order, then the rest
+/// by name, since a row keeps its cells unordered.
+fn fields(model: &mut Model) -> Vec<String> {
+    let mut names: Vec<String> = model.columns().iter().map(|c| c.key.clone()).collect();
+    let mut rest = BTreeSet::new();
+    for row in model.rows(0, model.len()) {
+        for name in row.cells.keys() {
+            if !names.contains(name) {
+                rest.insert(name.clone());
+            }
+        }
+    }
+    names.extend(rest);
+    names
+}
+
+/// A row as an object: its key, then its cells in `names`' order. Cells
+/// whose names the format keeps for itself go under `cells`.
+fn row_value(row: &Row, names: &[String]) -> Value {
+    let own = |name: &str| matches!(name, "key" | "context" | "highlight" | "cells");
+    let mut cells = Map::new();
+    for name in names {
+        if let Some(value) = row.cells.get(name) {
+            cells.insert(name.clone(), value.clone());
+        }
+    }
+    let mut object = Map::new();
+    object.insert("key".to_owned(), Value::String(row.key.clone()));
+    if cells.keys().any(|name| own(name)) {
+        object.insert("cells".to_owned(), Value::Object(cells));
+    } else {
+        object.extend(cells);
+    }
+    Value::Object(object)
+}
+
+/// A cell as CSV text: text as it is, nothing empty, the rest as JSON.
+fn csv_text(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// One CSV line, each field quoted when it must be (RFC 4180).
+fn csv_line<'a>(w: &mut dyn Write, fields: impl Iterator<Item = &'a str>) -> io::Result<()> {
+    for (n, field) in fields.enumerate() {
+        if n > 0 {
+            w.write_all(b",")?;
+        }
+        if field.contains([',', '"', '\n', '\r']) {
+            write!(w, "\"{}\"", field.replace('"', "\"\""))?;
+        } else {
+            w.write_all(field.as_bytes())?;
+        }
+    }
+    w.write_all(b"\r\n")
+}
+
+/// One subscriber's changes waiting to be read.
+#[derive(Default)]
+struct Pipe {
+    waiting: VecDeque<Value>,
+    waker: Option<Waker>,
+    /// The List went, nothing more comes.
+    closed: bool,
+}
+
+fn lock(pipe: &Mutex<Pipe>) -> MutexGuard<'_, Pipe> {
+    // A poisoned lock only means a reader panicked holding it.
+    pipe.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A List's changes as they're applied, the same changes it was fed,
+/// after a snapshot of its rows. It ends when the List goes.
+pub struct Changes(Arc<Mutex<Pipe>>);
+
+impl Stream for Changes {
+    type Item = Value;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Value>> {
+        let mut pipe = lock(&self.0);
+        if let Some(change) = pipe.waiting.pop_front() {
+            return Poll::Ready(Some(change));
+        }
+        if pipe.closed {
+            return Poll::Ready(None);
+        }
+        pipe.waker = Some(cx.waker().clone());
+        Poll::Pending
+    }
+}
+
+/// Every subscriber to a List's changes. With none, sending costs
+/// nothing.
+#[derive(Default)]
+pub(crate) struct Outlets(Vec<Arc<Mutex<Pipe>>>);
+
+impl Outlets {
+    /// A new subscriber, given `first` before anything else.
+    pub(crate) fn subscribe(&mut self, first: Value) -> Changes {
+        let pipe = Arc::new(Mutex::new(Pipe {
+            waiting: VecDeque::from([first]),
+            ..Pipe::default()
+        }));
+        self.0.push(Arc::clone(&pipe));
+        Changes(pipe)
+    }
+
+    /// Sends `change` to every subscriber still there.
+    pub(crate) fn send(&mut self, change: &Value) {
+        // A dropped `Changes` leaves its pipe held only here.
+        self.0.retain(|pipe| Arc::strong_count(pipe) > 1);
+        for pipe in &self.0 {
+            let mut pipe = lock(pipe);
+            pipe.waiting.push_back(change.clone());
+            if let Some(waker) = pipe.waker.take() {
+                waker.wake();
+            }
+        }
+    }
+}
+
+impl Drop for Outlets {
+    fn drop(&mut self) {
+        for pipe in &self.0 {
+            let mut pipe = lock(pipe);
+            pipe.closed = true;
+            if let Some(waker) = pipe.waker.take() {
+                waker.wake();
+            }
+        }
+    }
+}

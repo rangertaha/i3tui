@@ -1019,11 +1019,15 @@ name = "i3tui-components"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "futures-core",
  "i3tui-kernel",
  "i3tui-layout",
+ "i3tui-rows",
  "i3tui-text",
  "i3tui-theme",
  "ratatui-core",
+ "serde",
+ "serde_json",
  "unicode-segmentation",
 ]
 

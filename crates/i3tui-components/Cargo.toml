@@ -24,6 +24,13 @@ unicode-segmentation.workspace = true
 i3tui-text.workspace = true
 # The date picker's days, weeks and months, and today.
 chrono.workspace = true
+# A List's rows: Table's model and parser.
+i3tui-rows.workspace = true
+# Rows, changes and events are JSON.
+serde.workspace = true
+serde_json.workspace = true
+# The Stream a List is fed by, and its changes go out as.
+futures-core.workspace = true
 
 [lints]
 workspace = true

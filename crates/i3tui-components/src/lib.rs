@@ -42,6 +42,12 @@ mod pagination;
 mod placeholder;
 mod progress;
 mod range;
+#[allow(
+    dead_code,
+    unused_imports,
+    reason = "used by the List in the next change"
+)]
+mod rows;
 mod select;
 mod spinner;
 mod stepper;
@@ -72,6 +78,7 @@ pub use pagination::Pagination;
 pub use placeholder::Placeholder;
 pub use progress::Progress;
 pub use range::Range;
+pub use rows::{Changes, Feed, Format, ListEvent, Once, export};
 pub use select::{Matcher, Select, SelectValue};
 pub use spinner::{Spinner, SpinnerStyle};
 pub use stepper::{Step, StepBlocked, StepChanged, Stepper, StepperCancelled, StepperDone};

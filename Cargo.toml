@@ -25,6 +25,8 @@ i3tui-text = { path = "crates/i3tui-text", version = "0.1.0" }
 i3tui-rows = { path = "crates/i3tui-rows", version = "0.1.0" }
 # A source's reads and changes are async, held as `dyn Source`.
 async-trait = "0.1"
+# The Stream a List is fed by and its changes go out as, with no runtime.
+futures-core = "0.3"
 # The clock at the right end of the bar, and the time a record is shown at.
 chrono = "0.4"
 # OSC 52: copied text to the terminal's clipboard, base64.
