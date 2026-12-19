@@ -4,8 +4,11 @@
 //! - What's at the path is looked at before it's opened, so a device
 //!   found there is never opened (opening a tape or a terminal does
 //!   something).
-//! - It's opened without waiting and looked at again through the handle,
-//!   so a pipe or a device swapped in between is refused, not waited on.
+//! - On Linux it's pinned with a handle that opens nothing and looked at
+//!   through that before it's opened, so a pipe or a device swapped in
+//!   after the look is never opened. Elsewhere it's opened without
+//!   waiting and looked at again through the handle, so one swapped in
+//!   is refused, not waited on.
 //! - At most what the caller allows is read, whatever the file says its
 //!   size is, so one that grows while it's read is no bigger.
 //!
@@ -32,6 +35,12 @@ use std::path::Path;
 ///
 /// It isn't there, it isn't a file, or it can't be opened.
 pub fn open(path: &Path) -> io::Result<(File, u64)> {
+    open_between(path, || {})
+}
+
+/// [`open`], with `between` run after the look and before the open, so a
+/// test can swap what's there.
+fn open_between(path: &Path, between: impl FnOnce()) -> io::Result<(File, u64)> {
     let meta = fs::metadata(path)?;
     if meta.is_dir() {
         return Err(io::Error::new(
@@ -42,6 +51,7 @@ pub fn open(path: &Path) -> io::Result<(File, u64)> {
     if !meta.is_file() {
         return Err(not_a_file());
     }
+    between();
     let mut options = fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -51,12 +61,50 @@ pub fn open(path: &Path) -> io::Result<(File, u64)> {
         // becomes this process's.
         options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
     }
+    #[cfg(target_os = "linux")]
+    let file = open_pinned(path, &options)?;
+    #[cfg(not(target_os = "linux"))]
     let file = options.open(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() {
         return Err(not_a_file());
     }
     Ok((file, meta.len()))
+}
+
+/// Opens what's at `path` only once a handle that can't read says it's a
+/// file. Opening a pipe or a device does something even when nothing is
+/// read from it, and what's at the path can be swapped between a look
+/// and an open. An `O_PATH` handle opens nothing, so it's looked at
+/// first, then that same file is opened through `/proc/self/fd`. With no
+/// `/proc` it opens the path and checks it's the same file.
+#[cfg(target_os = "linux")]
+fn open_pinned(path: &Path, options: &fs::OpenOptions) -> io::Result<File> {
+    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+    use std::os::unix::io::AsRawFd as _;
+    let pinned = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH)
+        .open(path)?;
+    let meta = pinned.metadata()?;
+    if meta.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::IsADirectory,
+            "a folder, not a file",
+        ));
+    }
+    if !meta.is_file() {
+        return Err(not_a_file());
+    }
+    let file = match options.open(format!("/proc/self/fd/{}", pinned.as_raw_fd())) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => options.open(path)?,
+        opened => opened?,
+    };
+    let opened = file.metadata()?;
+    if (opened.dev(), opened.ino()) != (meta.dev(), meta.ino()) {
+        return Err(io::Error::other("the file changed as it was opened"));
+    }
+    Ok(file)
 }
 
 /// The first `most` bytes of the file at `path`, and its length in all.
@@ -175,6 +223,48 @@ mod tests {
             assert_eq!(refused, Ok(true), "it waited on the pipe");
         }
         assert!(read(std::path::Path::new("/dev/zero"), 1024).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file swapped for a link to a pipe between the look and the open
+    /// is never opened to read: opening a pipe, like a device, does
+    /// something, here letting a writer that waits on it go.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_pipe_swapped_in_after_the_look_is_never_opened() {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let dir = folder("swap");
+        let pipe = dir.join("p");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        if !made.is_ok_and(|done| done.success()) {
+            return;
+        }
+        let path = dir.join("conf");
+        std::fs::write(&path, b"gaps 4\n").unwrap_or_else(|err| panic!("{err}"));
+        let (tx, rx) = mpsc::channel();
+        let at = pipe.clone();
+        std::thread::spawn(move || {
+            // Opening a pipe to write waits for a reader.
+            let opened = std::fs::OpenOptions::new().write(true).open(&at).is_ok();
+            let _ = tx.send(opened);
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        let swapped = super::open_between(&path, || {
+            std::fs::remove_file(&path).unwrap_or_else(|err| panic!("{err}"));
+            std::os::unix::fs::symlink(&pipe, &path).unwrap_or_else(|err| panic!("{err}"));
+        });
+        assert!(swapped.is_err());
+        let woke = rx.recv_timeout(Duration::from_millis(300)).is_ok();
+        if !woke {
+            // Let the writer go.
+            let _ = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&pipe);
+        }
+        assert!(!woke, "the pipe was opened, and its writer let go");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
