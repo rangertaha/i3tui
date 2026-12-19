@@ -1,7 +1,8 @@
 //! Days and instants, read from text without a clock or a time crate.
 
 /// The day since 1970-01-01 of a civil date.
-pub(crate) const fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+#[must_use]
+pub const fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
     let yoe = year - era * 400;
@@ -13,7 +14,8 @@ pub(crate) const fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
 }
 
 /// The days in `month` of `year`.
-const fn days_in(year: i64, month: u32) -> u32 {
+#[must_use]
+pub const fn days_in(year: i64, month: u32) -> u32 {
     let next = if month == 12 {
         days_from_civil(year + 1, 1, 1)
     } else {
@@ -24,8 +26,12 @@ const fn days_in(year: i64, month: u32) -> u32 {
     days
 }
 
-/// A day as `2026-12-01`, the days since 1970-01-01.
-pub(crate) fn parse_day(text: &str) -> Result<i64, String> {
+/// The day `2026-12-01` names, as days since 1970-01-01.
+///
+/// # Errors
+///
+/// Why it is no date.
+pub fn parse_day(text: &str) -> Result<i64, String> {
     let parts: Vec<&str> = text.trim().split('-').collect();
     let [year, month, day] = parts.as_slice() else {
         return Err(format!("{text} is no date: 2026-12-01"));
@@ -49,7 +55,8 @@ pub(crate) fn parse_day(text: &str) -> Result<i64, String> {
 
 /// An RFC 3339 time (`2026-12-19T10:30:00.5+02:00`) as milliseconds
 /// since the epoch. A date alone reads as midnight UTC.
-pub(crate) fn parse_instant(text: &str) -> Option<i64> {
+#[must_use]
+pub fn parse_instant(text: &str) -> Option<i64> {
     let text = text.trim();
     let (date, rest) = match text.split_once(['T', 't', ' ']) {
         Some((date, rest)) => (date, Some(rest)),

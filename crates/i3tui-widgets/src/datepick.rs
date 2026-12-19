@@ -28,6 +28,7 @@
 //! assert_eq!(range.text(), "2026-11-25 → 2026-12-01");
 //! ```
 
+pub use i3tui_rows::calendar::{days_in, parse_day};
 use i3tui_tiles::Theme;
 use i3tui_tiles::time::{DAY, HOUR, MINUTE, civil, days_from_civil};
 use ratatui::buffer::Buffer;
@@ -57,19 +58,6 @@ pub const MONTH_WIDTH: u16 = 20;
 /// And this tall: its name, the weekdays, six weeks.
 pub const MONTH_HEIGHT: u16 = 8;
 
-/// The days in `month` of `year`.
-#[must_use]
-pub const fn days_in(year: i64, month: u32) -> u32 {
-    let next = if month == 12 {
-        days_from_civil(year + 1, 1, 1)
-    } else {
-        days_from_civil(year, month + 1, 1)
-    };
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let days = (next - days_from_civil(year, month, 1)) as u32;
-    days
-}
-
 /// Day `day`'s weekday, 0 Monday to 6 Sunday (1970-01-01 was a
 /// Thursday).
 #[must_use]
@@ -81,33 +69,6 @@ pub const fn weekday(day: i64) -> i64 {
 #[must_use]
 pub fn day_text(day: i64) -> String {
     i3tui_tiles::time::date_text(day * DAY)
-}
-
-/// The day `2026-12-01` names.
-///
-/// # Errors
-///
-/// Why it is no date.
-pub fn parse_day(text: &str) -> Result<i64, String> {
-    let parts: Vec<&str> = text.trim().split('-').collect();
-    let [year, month, day] = parts.as_slice() else {
-        return Err(format!("{text} is no date: 2026-12-01"));
-    };
-    let (Ok(year), Ok(month), Ok(day)) = (
-        year.parse::<i64>(),
-        month.parse::<u32>(),
-        day.parse::<u32>(),
-    ) else {
-        return Err(format!("{text} is no date: 2026-12-01"));
-    };
-    // Years of four digits: one further counts its seconds past an i64.
-    if !(0..=9999).contains(&year) {
-        return Err(format!("{text}: years 0 to 9999"));
-    }
-    if !(1..=12).contains(&month) || day == 0 || day > days_in(year, month) {
-        return Err(format!("{text}: no such day"));
-    }
-    Ok(days_from_civil(year, month, day))
 }
 
 /// The first and last days a day is typed in: 0000-01-01 and 9999-12-31.

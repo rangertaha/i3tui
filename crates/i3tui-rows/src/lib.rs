@@ -1,9 +1,9 @@
 //! The rows behind a table or a list: columns, rows, sorting, actions and
 //! alerts, read from the JSON a source sends. No terminal, no clock.
 
-mod calendar;
+pub mod calendar;
 pub mod model;
-mod num;
+pub mod num;
 
 pub use model::{
     Action, Alert, Column, Column as Field, ColumnKind, FieldKind, FieldSpec, LONGEST_CELL,

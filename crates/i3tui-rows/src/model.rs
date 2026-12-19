@@ -41,6 +41,9 @@ const TONES: &str = "up, down, buy, sell, warn, alert, info or muted";
 /// oldest go (a holder that never draws).
 const MOST_NEW_TICKS: usize = 4096;
 
+/// The most new keys kept for the holder to take: past it, the oldest go.
+const MOST_NEW_KEYS: usize = 4096;
+
 /// What a column holds, as its schema says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ColumnKind {
@@ -52,7 +55,8 @@ pub enum ColumnKind {
     /// True or false.
     Bool,
     /// An instant: an RFC 3339 string or epoch milliseconds, sorted by
-    /// when it is.
+    /// when it is. A time with no zone (`2026-12-19T10:30:00`) does not
+    /// read as a time.
     Time,
 }
 
@@ -83,8 +87,8 @@ pub struct Column {
     pub actions: Vec<Action>,
 }
 
-/// A tone of the colour code: what a cell or a row
-/// means, drawn the same in every table.
+/// A tone of the colour code: what a cell or a row means, drawn the
+/// same in every table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tone {
     /// Gained, ticked up.
@@ -700,6 +704,9 @@ impl Model {
                     break;
                 }
                 self.index.insert(row.key.clone(), self.rows.len());
+                if self.new_keys.len() >= MOST_NEW_KEYS {
+                    self.new_keys.remove(0);
+                }
                 self.new_keys.push(row.key.clone());
                 self.rows.push(row);
             }
@@ -1021,8 +1028,11 @@ fn compare(a: Option<&Value>, b: Option<&Value>, up: bool, time: bool) -> Orderi
     } else {
         None
     };
+    if let Some((x, y)) = instants {
+        let order = x.cmp(&y);
+        return if up { order } else { order.reverse() };
+    }
     let order = match (a.and_then(number_of), b.and_then(number_of)) {
-        _ if instants.is_some() => instants.map_or(Ordering::Equal, |(x, y)| x.cmp(&y)),
         (Some(x), Some(y)) => x.total_cmp(&y),
         (Some(_), None) => Ordering::Less,
         (None, Some(_)) => Ordering::Greater,
