@@ -470,9 +470,14 @@ proptest! {
                 }
                 LadderOp::Size(w, h) => size = (w, h),
             }
-            // The inside market is the best of each side.
-            let best_bid = bids.iter().map(|(p, _)| quarter(*p)).reduce(f64::max);
-            let best_ask = asks.iter().map(|(p, _)| quarter(*p)).reduce(f64::min);
+            // The inside market is the best of each side. A level sent with
+            // a size of 0 isn't in the book, as the ladder's docs say a size
+            // of 0 removes a level, so it can't be the inside.
+            let held = |side: &[(i16, u16)]| -> Vec<f64> {
+                side.iter().filter(|(_, s)| *s > 0).map(|(p, _)| quarter(*p)).collect()
+            };
+            let best_bid = held(&bids).into_iter().reduce(f64::max);
+            let best_ask = held(&asks).into_iter().reduce(f64::min);
             let (bid, ask) = ladder.inside();
             prop_assert_eq!(bid.map(|l| l.0), best_bid);
             prop_assert_eq!(ask.map(|l| l.0), best_ask);

@@ -13,7 +13,7 @@
 //!
 //! * `bids`, `asks`: every level of the side, in place of those there:
 //!   `[[price, size], …]` or `[{"price", "size"}, …]`, the sizes of a
-//!   price given twice added up;
+//!   price given twice added up and a level of size 0 left out;
 //! * `last`: the last trade's price (and `last_size`);
 //! * `orders`: your working orders, in place of those there:
 //!   `[{"price", "side": "buy" | "sell", "qty"}]`;
