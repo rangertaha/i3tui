@@ -45,6 +45,17 @@ fn counted() -> &'static Mutex<HashMap<PathBuf, Counted>> {
     COUNTED.get_or_init(Mutex::default)
 }
 
+/// The most of a `.git` file or a `HEAD` read: both are a line.
+const MOST_READ: usize = 4096;
+
+/// The small file at `path` as text, none unless it's a file. Read as
+/// each frame draws, so through the bounded reader: a pipe there is
+/// never waited on, and a huge file is never read whole.
+fn small_file(path: &Path) -> Option<String> {
+    let (bytes, _) = i3tui_content::preview::head(path, MOST_READ).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
 /// The repository `dir` is in: its top directory and its git directory.
 fn repository(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     for top in dir.ancestors() {
@@ -53,7 +64,7 @@ fn repository(dir: &Path) -> Option<(PathBuf, PathBuf)> {
             return Some((top.to_owned(), dot));
         }
         // A worktree's or a submodule's: `gitdir: <path>`.
-        if let Ok(text) = std::fs::read_to_string(&dot)
+        if let Some(text) = small_file(&dot)
             && let Some(path) = text.trim().strip_prefix("gitdir: ")
         {
             return Some((top.to_owned(), top.join(path)));
@@ -64,7 +75,7 @@ fn repository(dir: &Path) -> Option<(PathBuf, PathBuf)> {
 
 /// The branch `HEAD` names, else its commit, short.
 fn branch(git_dir: &Path) -> Option<String> {
-    let head = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
+    let head = small_file(&git_dir.join("HEAD"))?;
     let head = head.trim();
     Some(match head.strip_prefix("ref: ") {
         Some(name) => name.strip_prefix("refs/heads/").unwrap_or(name).to_owned(),
@@ -193,6 +204,34 @@ pub(crate) fn short_path(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn a_pipe_for_a_git_file_or_head_is_never_waited_on() {
+        let Ok(dir) = tempfile::tempdir() else {
+            return;
+        };
+        let pipe = |path: &Path| {
+            std::process::Command::new("mkfifo")
+                .arg(path)
+                .status()
+                .is_ok_and(|made| made.success())
+        };
+        let worktree = dir.path().join("worktree");
+        let repo = dir.path().join("repo");
+        let _ = std::fs::create_dir_all(&worktree);
+        let _ = std::fs::create_dir_all(repo.join(".git"));
+        if !pipe(&worktree.join(".git")) || !pipe(&repo.join(".git/HEAD")) {
+            return;
+        }
+        // On a thread, so a wait fails the test rather than hanging it.
+        let (send, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = send.send((branch_of(&worktree), branch_of(&repo)));
+        });
+        let found = heard.recv_timeout(Duration::from_secs(5));
+        assert_eq!(found, Ok((None, None)));
+    }
 
     #[test]
     fn porcelain_lines_are_counted_by_their_status() {
