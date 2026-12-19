@@ -535,3 +535,53 @@ fn a_save_waits_for_another_copy_of_the_app_saving_at_the_same_time() {
         "the other copy's save is kept: {saved}"
     );
 }
+
+#[test]
+fn a_later_save_by_another_copy_isnt_undone_by_this_one_saving_something_else() {
+    let dir = folder();
+    write(
+        &dir.path().join("trading.toml"),
+        "[paths]\ndata = \"data\"\n",
+    );
+    let load = || Config::load(lookup(&dir.path().join("none"), dir.path()));
+    let (one, two) = (load(), load());
+    let mut first = TestApp::new(panes(one)).size(20, 2);
+    let first_set = setter();
+    let mut second = TestApp::new(panes(two)).size(20, 2);
+    let second_set = setter();
+    first_set.save("left", "width", 10);
+    first.frame();
+    // The other copy changes it after.
+    second_set.save("left", "width", 20);
+    second.frame();
+    // This copy saves something else, and the other's change stays.
+    first_set.save("right", "width", 3);
+    first.frame();
+    let t = TestApp::new(panes(load())).size(20, 2);
+    assert_eq!(t.screen(), "left 20\nright 3");
+}
+
+#[test]
+fn something_forgotten_and_then_saved_by_another_copy_stays_saved() {
+    let dir = folder();
+    write(
+        &dir.path().join("trading.toml"),
+        "[paths]\ndata = \"data\"\n",
+    );
+    let load = || Config::load(lookup(&dir.path().join("none"), dir.path()));
+    let (one, two) = (load(), load());
+    let mut first = TestApp::new(panes(one)).size(20, 2);
+    let first_set = setter();
+    let mut second = TestApp::new(panes(two)).size(20, 2);
+    let second_set = setter();
+    first_set.save("left", "width", 10);
+    first.frame();
+    first_set.forget("left");
+    first.frame();
+    second_set.save("left", "width", 20);
+    second.frame();
+    first_set.save("right", "width", 3);
+    first.frame();
+    let t = TestApp::new(panes(load())).size(20, 2);
+    assert_eq!(t.screen(), "left 20\nright 3");
+}

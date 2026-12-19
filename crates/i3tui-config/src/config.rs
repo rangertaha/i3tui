@@ -82,13 +82,13 @@ pub struct Config {
     /// The saved state, a table for each id.
     state: Rc<Table>,
     state_file: Option<PathBuf>,
-    /// What this copy of the app saved and forgot, laid over the state
-    /// file as it is on disk at each write, so two copies of an app
-    /// saving keep what each saved.
+    /// What this copy of the app saved and forgot since its last write
+    /// that worked, laid over the state file as it is on disk at the
+    /// next, so two copies of an app saving keep what each saved.
     mine: Rc<Mine>,
 }
 
-/// What one copy of an app saved and forgot since it started.
+/// What one copy of an app saved and forgot and hasn't written yet.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Mine {
     saved: Table,
@@ -417,7 +417,12 @@ impl Config {
             written
         };
         let issues = match written {
-            Ok(()) => Vec::new(),
+            Ok(()) => {
+                // The file has them now. Laid over it again at the next
+                // write, they'd undo a newer change by another copy.
+                self.mine = Rc::default();
+                Vec::new()
+            }
             Err(err) => vec![Issue::new(
                 Some(&file),
                 "",
