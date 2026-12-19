@@ -207,7 +207,7 @@ impl Paint {
     pub(crate) fn clickable(&self, t: &TestApp, n: u16) -> Option<(u16, u16)> {
         let tree = &t.kernel.tree;
         let modal = top_modal(t);
-        let cells: Vec<(u16, u16)> = focusables(t, (view_root(t), VIEW))
+        let cells: Vec<(u16, u16)> = at_home(t, (view_root(t), VIEW))
             .into_iter()
             .filter_map(|id| self.cell_for(tree, id, modal))
             .collect();
@@ -310,18 +310,26 @@ pub(crate) fn room(t: &TestApp, (id, p): At) -> bool {
 /// itself too. Hidden ones, those a layout gave no room and what's
 /// inside a failed container are left out.
 fn expand(t: &TestApp, from: At) -> Vec<At> {
+    walk(t, from).into_iter().map(|(at, _)| at).collect()
+}
+
+/// The innermost scrolling container's row a node is in, at its path.
+type Row = Option<At>;
+
+/// [`expand`], each with the row it's in under `from`.
+fn walk(t: &TestApp, from: At) -> Vec<(At, Row)> {
     let tree = &t.kernel.tree;
     let placing = tree.placing(view_root(t));
     let mut found = Vec::new();
-    let mut stack = vec![from];
-    while let Some((id, p)) = stack.pop() {
+    let mut stack = vec![(from, None)];
+    while let Some(((id, p), row)) = stack.pop() {
         let Some(node) = tree.get(id) else {
             continue;
         };
         if node.hidden || !room(t, (id, p)) {
             continue;
         }
-        found.push((id, p));
+        found.push(((id, p), row));
         if node.failed.is_some() {
             continue;
         }
@@ -329,13 +337,67 @@ fn expand(t: &TestApp, from: At) -> Vec<At> {
             if let Some(q) = placing.child(p, id)
                 && let Some(path) = placing.path(q)
             {
-                stack.push((path.holder, q));
+                stack.push(((path.holder, q), row));
             }
             continue;
         }
-        stack.extend(node.children.iter().rev().map(|child| (*child, p)));
+        let scrolls = node.scroll.is_some();
+        stack.extend(node.children.iter().rev().map(|child| {
+            let row = if scrolls { Some((*child, p)) } else { row };
+            ((*child, p), row)
+        }));
     }
     found
+}
+
+/// The Tab stops under `from` in order, as docs/kernel/views.md has
+/// them: a control in a shared container once, at the first placement
+/// that shows it outside scrolling rows, else once in each row that
+/// places it, at the first placement there.
+pub(crate) fn stops(t: &TestApp, from: At) -> Vec<At> {
+    let tree = &t.kernel.tree;
+    let walked: Vec<(At, Row)> = walk(t, from)
+        .into_iter()
+        .filter(|((id, _), _)| tree.node(*id).focusable)
+        .collect();
+    let outside: HashSet<NodeId> = walked
+        .iter()
+        .filter(|(_, row)| row.is_none())
+        .map(|((id, _), _)| *id)
+        .collect();
+    let mut seen = HashSet::new();
+    walked
+        .into_iter()
+        .filter(|((id, _), row)| {
+            if outside.contains(id) {
+                row.is_none() && seen.insert((*id, None))
+            } else {
+                seen.insert((*id, *row))
+            }
+        })
+        .map(|(at, _)| at)
+        .collect()
+}
+
+/// A stop told apart from the same control at another placement: the
+/// paths of it and what's above it, up through its placements.
+pub(crate) fn stop_key(tree: &Tree, trail: &[NodeId]) -> String {
+    let paths: Vec<String> = trail.iter().map(|id| path(tree, *id)).collect();
+    paths.join(" < ")
+}
+
+/// The key of the stop focus is at, see [`stop_key`].
+pub(crate) fn focus_key(t: &TestApp) -> Option<String> {
+    focus(t)?;
+    Some(stop_key(&t.kernel.tree, &focus_trail(t)))
+}
+
+/// The keys of [`stops`] under `from`.
+pub(crate) fn stop_keys(t: &TestApp, from: At) -> Vec<String> {
+    stops(t, from)
+        .into_iter()
+        .map(|at| stop_key(&t.kernel.tree, &trail_at(t, at)))
+        .collect()
 }
 
 /// Where each shared container in `shown`, what's shown under a scope in
@@ -394,75 +456,13 @@ fn homes_by(
     home
 }
 
-/// What's shown under `from` in Tab order: each node once, at home.
-fn at_home(t: &TestApp, from: At) -> Vec<At> {
+/// Each focusable under `from` once, where it's at home, in tree order.
+/// What a scripted click counts, so a script found before keeps meaning
+/// the same clicks.
+fn at_home(t: &TestApp, from: At) -> Vec<NodeId> {
+    let tree = &t.kernel.tree;
     let shown = expand(t, from);
     let home = homes(t, &shown, from.1);
-    shown
-        .into_iter()
-        .filter(|(id, p)| home.get(id) == Some(p))
-        .collect()
-}
-
-/// The focusables under `from`, `from` too, in tree order, a control in
-/// a shared container at home.
-pub(crate) fn focusables(t: &TestApp, from: At) -> Vec<NodeId> {
-    let tree = &t.kernel.tree;
-    at_home(t, from)
-        .into_iter()
-        .map(|(id, _)| id)
-        .filter(|id| tree.node(*id).focusable)
-        .collect()
-}
-
-/// [`focusables`], with focus at `focus`. Focus on a control where it
-/// isn't at home, in a row of a container that counts in rows, moves
-/// where that container counts: to the outermost such row on focus's
-/// path, and each container placed in it counts at its first placement
-/// in there. Rows come and go with the window, which moves the first
-/// one, while the one focus is at shows (docs/kernel/views.md).
-pub(crate) fn focusables_around(t: &TestApp, from: At, focus: Option<At>) -> Vec<NodeId> {
-    let tree = &t.kernel.tree;
-    let placing = tree.placing(view_root(t));
-    let shown = expand(t, from);
-    let mut counted = counted(t, &shown);
-    let plain = homes_by(t, &shown, from.1, &counted);
-    let in_rows = |p: PathId| placing.path(p).is_some_and(|path| path.in_rows);
-    let anchor = focus
-        .filter(|(id, p)| plain.get(id) != Some(p))
-        .and_then(|(_, p)| {
-            let mut anchor = None;
-            let mut at = p;
-            while at != from.1
-                && let Some(path) = placing.path(at)
-            {
-                let counts_in_rows = counted.get(&path.holder).is_some_and(|q| in_rows(*q));
-                if path.in_rows && counts_in_rows && shown.iter().any(|(_, q)| *q == at) {
-                    anchor = Some(at);
-                }
-                at = path.parent;
-            }
-            anchor
-        });
-    let home = match anchor {
-        Some(anchor) => {
-            let mut first: HashMap<NodeId, PathId> = HashMap::new();
-            for (_, q) in &shown {
-                if placing.under(*q, anchor)
-                    && let Some(path) = placing.path(*q)
-                {
-                    first.entry(path.holder).or_insert(*q);
-                }
-            }
-            for (holder, q) in first {
-                if let Some(at) = counted.get_mut(&holder).filter(|at| in_rows(**at)) {
-                    *at = q;
-                }
-            }
-            homes_by(t, &shown, from.1, &counted)
-        }
-        None => plain,
-    };
     shown
         .into_iter()
         .filter(|(id, p)| home.get(id) == Some(p) && tree.node(*id).focusable)
@@ -470,18 +470,16 @@ pub(crate) fn focusables_around(t: &TestApp, from: At, focus: Option<At>) -> Vec
         .collect()
 }
 
-/// What's shown under `from` in tree order, a shared container's nodes
-/// at home, every placement itself.
-pub(crate) fn shown_in_order(t: &TestApp, from: At) -> Vec<At> {
-    let tree = &t.kernel.tree;
-    let shown = expand(t, from);
-    let home = homes(t, &shown, from.1);
-    shown
-        .into_iter()
-        .filter(|(id, p)| {
-            matches!(tree.node(*id).kind, NodeKind::Mount(_)) || home.get(id) == Some(p)
-        })
-        .collect()
+/// The focusables under `from`, `from` too, in Tab order, one for each
+/// of its [`stops`].
+pub(crate) fn focusables(t: &TestApp, from: At) -> Vec<NodeId> {
+    stops(t, from).into_iter().map(|(id, _)| id).collect()
+}
+
+/// What's shown under `from` in tree order, each at its path, every
+/// placement itself too.
+pub(crate) fn shown(t: &TestApp, from: At) -> Vec<At> {
+    expand(t, from)
 }
 
 /// The modals shown in the view, in tree order.
@@ -491,41 +489,6 @@ pub(crate) fn modals(t: &TestApp) -> Vec<NodeId> {
     for (id, _) in expand(t, (view_root(t), VIEW)) {
         if tree.node(id).modal && !found.contains(&id) {
             found.push(id);
-        }
-    }
-    found
-}
-
-/// The shared containers under `from` that count at a placement in a
-/// scrolling container's rows, where a row before the first one mounted
-/// isn't mounted, so it may hold a placement they count at once Tab
-/// mounts it.
-pub(crate) fn unplaced(t: &TestApp, from: At) -> Vec<NodeId> {
-    let tree = &t.kernel.tree;
-    let mut found = Vec::new();
-    for (holder, mount) in picked(t, from) {
-        let mut at = mount;
-        // The row the placement is in, and its scrolling container.
-        let row = loop {
-            let Some(parent) = tree.get(at).and_then(|node| node.parent) else {
-                break None;
-            };
-            if tree.node(parent).scroll.is_some() {
-                break Some((parent, tree.node(at).row));
-            }
-            at = parent;
-        };
-        let Some((scroller, row)) = row else {
-            continue;
-        };
-        let mounted: HashSet<u64> = tree
-            .node(scroller)
-            .children
-            .iter()
-            .map(|child| tree.node(*child).row)
-            .collect();
-        if (0..row).any(|earlier| !mounted.contains(&earlier)) {
-            found.push(holder);
         }
     }
     found

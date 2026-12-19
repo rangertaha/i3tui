@@ -1997,3 +1997,585 @@ fn check_lets_shift_tab_meet_a_shared_stop_the_rows_moved() {
         ],
     );
 }
+
+/// Runs `steps` on `root` at `size`, with the checks after each.
+fn run_checked_each(root: Element, size: (u16, u16), steps: &[Step]) {
+    compose::quiet_planted_panics();
+    let mut t = compose::app(root, size.0, size.1);
+
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("at the start: {violation}");
+    }
+    for (at, step) in steps.iter().enumerate() {
+        t.apply(step.clone());
+        if let Err(violation) = compose::check(&mut t) {
+            panic!("after script step {at}: {violation}");
+        }
+    }
+}
+
+// The pair shows in the first row and inside the nested container in the
+// last. Tab from the top keeps the first row mounted, Shift+Tab from the
+// button after the scroll mounts the last row and lets the first go. The
+// stops don't depend on which rows are mounted, so both go the same way.
+#[test]
+fn tab_and_shift_tab_agree_on_a_nested_shared_container_in_a_scroll() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let rows = Fragment::new()
+        .child(s("Shared").sample(471))
+        .child(s("Panicky").sample(43))
+        .child(s("Stack").wrap(s("BigList").sample(0), 0))
+        .child(s("Shared").sample(832))
+        .into();
+    let root = s("ErrorBoundary").wrap(
+        Fragment::new()
+            .child(s("ScrollView").wrap(rows, 0))
+            .child(s("Button").sample(387))
+            .into(),
+        0,
+    );
+    run_checked_each(root, (40, 30), &[]);
+}
+
+// The first row holds a shared button and a leaf that fails as it draws,
+// inside an error boundary. Tab from the end of the list wraps round and
+// mounts that row. The row is drawn before Tab picks a stop in it, so its
+// failure shows and Tab goes past it, not onto a button the frame takes
+// away again.
+#[test]
+fn tab_passes_a_row_that_fails_as_it_draws() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let boundary = Fragment::new()
+        .child(s("Shared").sample(430))
+        .child(s("Panicky").sample(418))
+        .child(s("Reader").sample(260))
+        .child(s("Counter").sample(451))
+        .into();
+    let lists = Fragment::new()
+        .child(s("BigList").sample(404))
+        .child(s("Counter").sample(780))
+        .child(s("Button").sample(785))
+        .child(s("Rows").sample(471))
+        .child(s("Panicky").sample(681))
+        .into();
+    let rest = Fragment::new()
+        .child(s("Fragment").wrap(lists, 8))
+        .child(s("Text").sample(760))
+        .child(s("BigList").sample(301))
+        .child(s("Reader").sample(132))
+        .child(s("Shared").sample(43))
+        .into();
+    let root = s("ScrollView").wrap(
+        Fragment::new()
+            .child(s("ErrorBoundary").wrap(boundary, 455))
+            .child(s("Fragment").wrap(rest, 793))
+            .into(),
+        0,
+    );
+    run_checked_each(root, (60, 12), &failing_row_script());
+}
+
+/// The steps the generated trees found for
+/// [`tab_passes_a_row_that_fails_as_it_draws`].
+fn failing_row_script() -> Vec<Step> {
+    vec![
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::ClickFocusable(39567),
+        Step::Wheel {
+            x: 67,
+            y: 1,
+            down: false,
+        },
+        Step::Key(KeyCode::Home, Mods::NONE),
+        Step::ClickFocusable(52202),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Signal(Signal::Post(682)),
+        Step::Click(154, 10),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::Click(90, 6),
+        Step::Signal(Signal::Reorder(943)),
+        Step::Wheel {
+            x: 39,
+            y: 26,
+            down: true,
+        },
+        Step::Key(KeyCode::End, Mods::NONE),
+        Step::Wheel {
+            x: 132,
+            y: 3,
+            down: false,
+        },
+        Step::ClickFocusable(54837),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Wheel {
+            x: 92,
+            y: 29,
+            down: false,
+        },
+        Step::ClickFocusable(40336),
+        Step::Wheel {
+            x: 16,
+            y: 9,
+            down: false,
+        },
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Key(KeyCode::End, Mods::NONE),
+        Step::ClickFocusable(53368),
+        Step::Wheel {
+            x: 112,
+            y: 8,
+            down: true,
+        },
+        Step::Signal(Signal::Post(959)),
+        Step::Key(KeyCode::End, Mods::NONE),
+        Step::Wheel {
+            x: 71,
+            y: 29,
+            down: true,
+        },
+        Step::Signal(Signal::Reorder(668)),
+        Step::Wheel {
+            x: 84,
+            y: 29,
+            down: true,
+        },
+        Step::Key(KeyCode::Up, Mods::NONE),
+        Step::Click(97, 25),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+        Step::Wheel {
+            x: 121,
+            y: 14,
+            down: true,
+        },
+        Step::ClickFocusable(4702),
+        Step::ClickFocusable(53514),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::ClickFocusable(25581),
+        Step::Resize(140, 20),
+        Step::Wheel {
+            x: 95,
+            y: 23,
+            down: false,
+        },
+        Step::Key(KeyCode::Up, Mods::NONE),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::Resize(140, 30),
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Wheel {
+            x: 40,
+            y: 28,
+            down: true,
+        },
+        Step::Signal(Signal::Post(883)),
+        Step::ClickFocusable(29990),
+        Step::Wheel {
+            x: 176,
+            y: 24,
+            down: true,
+        },
+    ]
+}
+
+// The last row holds an open modal with nothing in it, which a layout
+// gives no room. Shift+Tab from the first row wraps round and mounts the
+// last row to look in it. The modal waits for a frame to open, so it
+// doesn't take focus while Tab looks, and Shift+Tab goes back where Tab
+// came from.
+#[test]
+fn shift_tab_looking_through_an_open_modal_with_no_room_leaves_focus_alone() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let columns = Fragment::new()
+        .child(s("Rows").sample(419))
+        .child(s("Shared").sample(828))
+        .child(s("Rows").sample(973))
+        .child(s("Panicky").sample(405))
+        .into();
+    let rows = Fragment::new()
+        .child(s("Shared").sample(860))
+        .child(s("BigList").sample(558))
+        .child(s("Shared").sample(275))
+        .child(s("Columns").wrap(columns, 26))
+        .child(s("Modal").wrap(Fragment::new().into(), 199))
+        .into();
+    let root = s("ScrollView").wrap(rows, 0);
+    run_checked_each(root, (100, 20), &empty_modal_script());
+}
+
+/// The steps the generated trees found for
+/// [`shift_tab_looking_through_an_open_modal_with_no_room_leaves_focus_alone`].
+fn empty_modal_script() -> Vec<Step> {
+    vec![
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+        Step::Signal(Signal::Reorder(771)),
+        Step::Resize(60, 12),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Wheel {
+            x: 51,
+            y: 17,
+            down: false,
+        },
+        Step::Signal(Signal::Reorder(666)),
+        Step::Signal(Signal::Set(65)),
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Wheel {
+            x: 42,
+            y: 24,
+            down: false,
+        },
+        Step::ClickFocusable(22990),
+        Step::Wheel {
+            x: 0,
+            y: 27,
+            down: true,
+        },
+        Step::Click(58, 26),
+        Step::ClickFocusable(22362),
+        Step::Resize(60, 30),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::Wheel {
+            x: 47,
+            y: 26,
+            down: false,
+        },
+        Step::ClickFocusable(57069),
+        Step::Signal(Signal::Reorder(624)),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::Signal(Signal::Post(181)),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Wheel {
+            x: 62,
+            y: 7,
+            down: true,
+        },
+        Step::Click(145, 2),
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+        Step::ClickFocusable(63073),
+        Step::Click(89, 23),
+        Step::ClickFocusable(22989),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::ClickFocusable(42585),
+        Step::Click(62, 13),
+        Step::Signal(Signal::Set(257)),
+        Step::Signal(Signal::Set(192)),
+        Step::Key(KeyCode::End, Mods::NONE),
+        Step::Key(KeyCode::Up, Mods::NONE),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Signal(Signal::Post(150)),
+        Step::ClickFocusable(6954),
+        Step::Signal(Signal::Post(310)),
+        Step::Key(KeyCode::End, Mods::NONE),
+        Step::Signal(Signal::Post(998)),
+        Step::Click(59, 6),
+        Step::Wheel {
+            x: 53,
+            y: 17,
+            down: false,
+        },
+        Step::ClickFocusable(9200),
+        Step::Click(167, 21),
+    ]
+}
+
+// The pair is placed in every row of a list. Focus is on its second
+// button in a later row when a width gives that button no room anywhere,
+// so focus is handed on to the first button in the first row. The row it
+// left stays mounted while focus waits to come back, so back at the
+// width focus comes back in that row and the list scrolls back to it.
+#[test]
+fn focus_handed_on_by_a_width_comes_back_to_its_row_in_a_list() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let row = Fragment::new()
+        .child(s("Shared").sample(524))
+        .child(s("KeyedList").sample(250))
+        .child(s("Panicky").sample(911))
+        .child(s("Reader").sample(882))
+        .child(s("Rows").sample(943))
+        .into();
+    let root = s("ListOf").wrap(s("Responsive").wrap(row, 941), 531);
+    run_checked_each(root, (180, 30), &width_and_back_script());
+}
+
+/// The steps the generated trees found for
+/// [`focus_handed_on_by_a_width_comes_back_to_its_row_in_a_list`].
+fn width_and_back_script() -> Vec<Step> {
+    vec![
+        Step::Resize(140, 8),
+        Step::Resize(140, 30),
+        Step::Click(126, 6),
+        Step::Resize(100, 8),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Signal(Signal::Post(313)),
+        Step::Click(10, 1),
+        Step::Signal(Signal::Set(280)),
+        Step::Wheel {
+            x: 69,
+            y: 2,
+            down: false,
+        },
+        Step::Click(90, 3),
+        Step::Signal(Signal::Set(120)),
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Wheel {
+            x: 117,
+            y: 7,
+            down: false,
+        },
+        Step::Click(90, 1),
+        Step::Signal(Signal::Reorder(691)),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::Key(KeyCode::End, Mods::NONE),
+        Step::Click(30, 5),
+        Step::Click(10, 3),
+    ]
+}
+
+// The last row's error boundary shows its fallback when Tab wraps round
+// to the first row, which scrolls the last one out of the window. Shift+Tab
+// mounts it again, afresh, and its keyed list is back with stops in it, so
+// Shift+Tab may stop there rather than where Tab came from.
+#[test]
+fn check_lets_shift_tab_stop_in_a_failed_row_that_mounted_afresh() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let first = Fragment::new()
+        .child(s("Shared").sample(36))
+        .child(s("Text").sample(286))
+        .child(s("Reader").sample(547))
+        .child(s("BigList").sample(587))
+        .into();
+    let columns = Fragment::new()
+        .child(s("Panicky").sample(753))
+        .child(s("Text").sample(829))
+        .child(s("Reader").sample(24))
+        .child(s("KeyedList").sample(386))
+        .child(s("Panicky").sample(428))
+        .into();
+    let boundary = Fragment::new()
+        .child(s("KeyedList").sample(800))
+        .child(s("Counter").sample(33))
+        .child(s("Panicky").sample(206))
+        .into();
+    let rows = Fragment::new()
+        .child(s("Fragment").wrap(first, 0))
+        .child(s("BigList").sample(738))
+        .child(s("Columns").wrap(columns, 95))
+        .child(s("ErrorBoundary").wrap(boundary, 515))
+        .into();
+    run_checked_each(
+        s("ScrollView").wrap(rows, 0),
+        (100, 30),
+        &failed_row_script(),
+    );
+}
+
+/// The steps the generated trees found for
+/// [`check_lets_shift_tab_stop_in_a_failed_row_that_mounted_afresh`].
+fn failed_row_script() -> Vec<Step> {
+    vec![
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Up, Mods::NONE),
+        Step::ClickFocusable(53043),
+        Step::Resize(180, 12),
+        Step::ClickFocusable(31024),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Signal(Signal::Set(656)),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Resize(100, 20),
+        Step::Click(65, 12),
+        Step::Signal(Signal::Set(689)),
+        Step::Signal(Signal::Reorder(873)),
+        Step::ClickFocusable(5219),
+        Step::Key(KeyCode::Home, Mods::NONE),
+        Step::Key(KeyCode::Up, Mods::NONE),
+        Step::Key(KeyCode::Down, Mods::NONE),
+        Step::Resize(100, 8),
+        Step::ClickFocusable(9798),
+        Step::Signal(Signal::Set(43)),
+        Step::Signal(Signal::Set(738)),
+        Step::Wheel {
+            x: 122,
+            y: 6,
+            down: false,
+        },
+        Step::Click(25, 17),
+        Step::Signal(Signal::Reorder(581)),
+        Step::ClickFocusable(3817),
+        Step::Key(KeyCode::Up, Mods::NONE),
+        Step::Resize(60, 8),
+        Step::Signal(Signal::Set(225)),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Resize(60, 8),
+        Step::Resize(40, 30),
+        Step::Signal(Signal::Set(240)),
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+        Step::ClickFocusable(3449),
+        Step::ClickFocusable(12971),
+        Step::Key(KeyCode::PageUp, Mods::NONE),
+        Step::Key(KeyCode::PageDown, Mods::NONE),
+        Step::ClickFocusable(24079),
+        Step::Wheel {
+            x: 141,
+            y: 24,
+            down: true,
+        },
+        Step::Signal(Signal::Set(493)),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Signal(Signal::Set(936)),
+        Step::Wheel {
+            x: 50,
+            y: 20,
+            down: true,
+        },
+        Step::Key(KeyCode::Right, Mods::NONE),
+        Step::Signal(Signal::Post(781)),
+        Step::Key(KeyCode::Enter, Mods::NONE),
+        Step::Key(KeyCode::Left, Mods::NONE),
+        Step::ClickFocusable(36812),
+        Step::ClickFocusable(52008),
+        Step::Resize(100, 8),
+    ]
+}
+
+// Each row of the outer list holds lists of its own, so a row is far
+// taller than its estimate until it's laid out. Shift+Tab from the first
+// row wraps round to the last one, whose estimate put it past the end:
+// once the rows before it are measured it's mounted again, so Shift+Tab
+// reaches the last row's last stop, not the one before it.
+#[test]
+fn shift_tab_wraps_round_to_the_last_row_of_a_list_of_tall_rows() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let modal = Fragment::new()
+        .child(s("Panicky").sample(210))
+        .child(s("Text").sample(234))
+        .into();
+    let inner = Fragment::new()
+        .child(s("Counter").sample(747))
+        .child(s("Rows").sample(779))
+        .into();
+    let kept = Fragment::new()
+        .child(s("Rows").sample(121))
+        .child(s("Panicky").sample(605))
+        .child(s("Rows").sample(882))
+        .into();
+    let row = Fragment::new()
+        .child(s("Counter").sample(325))
+        .child(s("Reader").sample(706))
+        .child(s("Modal").wrap(modal, 279))
+        .child(s("ListOf").wrap(inner, 586))
+        .child(s("KeepAlive").wrap(kept, 396))
+        .into();
+    run_checked_each(
+        s("ListOf").wrap(row, 143),
+        (100, 8),
+        &[
+            Step::Key(KeyCode::BackTab, Mods::NONE),
+            Step::Signal(Signal::Reorder(367)),
+            Step::Signal(Signal::Post(526)),
+            Step::Key(KeyCode::BackTab, Mods::NONE),
+        ],
+    );
+}
+
+// At 60 the shared button has no room and nothing else takes focus, so
+// focus is on nothing. Then the kept button shows. Wider, the shared
+// button gets focus back; narrow again it loses it the same way, and
+// focus goes back to nothing, not to the kept button.
+#[test]
+fn a_width_crossed_and_back_leaves_focus_on_nothing_when_it_was() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let root = s("Responsive").wrap(
+        Fragment::new()
+            .child(s("Shared").sample(138))
+            .child(s("KeepAlive").wrap(s("Button").sample(0), 762))
+            .child(s("Text").sample(0))
+            .into(),
+        0,
+    );
+    run_checked_each(root, (40, 8), &nothing_focused_script());
+}
+
+/// The steps the generated trees found for
+/// [`a_width_crossed_and_back_leaves_focus_on_nothing_when_it_was`].
+fn nothing_focused_script() -> Vec<Step> {
+    vec![
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Signal(Signal::Set(7)),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Resize(40, 12),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Click(0, 1),
+        Step::Wheel {
+            x: 122,
+            y: 19,
+            down: true,
+        },
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+        Step::Wheel {
+            x: 110,
+            y: 27,
+            down: true,
+        },
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::Wheel {
+            x: 134,
+            y: 4,
+            down: false,
+        },
+        Step::ClickFocusable(18214),
+        Step::Resize(60, 8),
+        Step::Key(KeyCode::Up, Mods::NONE),
+        Step::Signal(Signal::Set(986)),
+    ]
+}
+
+// The last row holds a keyed list and a leaf that fails as it draws,
+// inside an error boundary, mounted but not yet drawn. Tab onto it brings
+// it into view, where it fails. Drawn before Tab settles, the failure
+// shows and Tab goes again from where it was, so it never sticks on the
+// stop before that row.
+#[test]
+fn tab_into_a_mounted_row_that_fails_as_it_draws_goes_past_it() {
+    let catalog = Catalog::kernel();
+    let s = |n: &str| sample(&catalog, n);
+    let failing = Fragment::new()
+        .child(s("KeyedList").sample(726))
+        .child(s("Panicky").sample(826))
+        .into();
+    let rows = Fragment::new()
+        .child(s("KeyedList").sample(0))
+        .child(s("KeyedList").sample(0))
+        .child(s("Stack").wrap(s("KeyedList").sample(0), 0))
+        .child(s("ErrorBoundary").wrap(s("Stack").wrap(failing, 0), 0))
+        .into();
+    run_checked_each(s("ScrollView").wrap(rows, 0), (60, 20), &[]);
+}

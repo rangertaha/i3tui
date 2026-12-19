@@ -104,6 +104,9 @@ pub(crate) struct ViewFocus {
     /// way again, focus goes back there, so a hide and show and back,
     /// a width crossed and crossed back say, leaves focus where it was.
     pub(crate) gave: Option<NodeId>,
+    /// Focus was on nothing when `lost` got it back. Lost the same way
+    /// again, focus goes back to nothing.
+    pub(crate) gave_nothing: bool,
     /// Scrolls that moved to show where focus was handed when `lost`
     /// lost it, each with where it wanted to be before and after. When
     /// `lost` gets focus back they go back, unless they moved since.
@@ -123,6 +126,17 @@ pub(crate) struct ViewFocus {
     pub(crate) unrevealed: Option<NodeId>,
 }
 
+/// What the last Tab did that the checks need to know.
+#[cfg(feature = "testing")]
+#[derive(Default)]
+pub(crate) struct TabNotes {
+    /// It looked through as many windows of a list as one press may, so
+    /// it may have passed a stop by.
+    pub(crate) looked_out: bool,
+    /// It passed over a row that failed as it drew.
+    pub(crate) drew_failure: bool,
+}
+
 /// Where focus was as a modal opened, to go back to as it closes.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Before {
@@ -136,68 +150,53 @@ pub(crate) struct Before {
 /// focus is in the walk.
 struct Tabbing {
     order: Order,
+    /// The scope's stops, the one list Tab and Shift+Tab go by.
     stops: Vec<Stop>,
     /// Focus's place in the walk, `None` when Tab starts over.
     from: Option<i64>,
-    /// Set when focus went into a shared container by a placement it
-    /// isn't at home at, see [`Inside`].
-    inside: Option<Inside>,
+    /// Set when focus went into a shared container by a placement where
+    /// its controls aren't stops, see [`Detour`].
+    detour: Option<Detour>,
 }
 
-/// Where focus went into a shared container by a placement it isn't at
-/// home at. Tab goes through what's in that placement first, a level at
-/// a time from the innermost, then on from the outermost placement.
-struct Inside {
-    /// Each container focus is in, innermost first: its stops at the
-    /// placement focus went in by, those in the placement inside it
-    /// Tab comes out of left out, and where Tab goes on from in it.
-    levels: Vec<(Vec<Stop>, Option<i64>)>,
-    /// The outermost placement's place in the walk.
+/// Focus went into a shared container by a placement where its controls
+/// aren't stops, a click say. Tab goes through the controls in that
+/// placement first, then on from the placement in the scope's stops.
+struct Detour {
+    /// The stops in the outermost such placement, those at each
+    /// placement focus went in by too.
+    inside: Vec<Stop>,
+    /// That placement's place in the walk.
     leave_from: Option<i64>,
-    /// The stops Tab goes on to from there: the scope's, but for the
-    /// focused node and what's in that placement.
-    leave: Vec<Stop>,
-    /// Where focus is at home, what a planted fault goes on from.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by a planted fault"))]
-    home: Option<i64>,
 }
 
 impl Tabbing {
     /// Where the next Tab goes from, a place in the walk, and the stop
     /// it goes to, `forward` or back.
     fn next(&self, forward: bool) -> (Option<i64>, Option<Stop>) {
-        let Some(inside) = &self.inside else {
+        let Some(detour) = &self.detour else {
             return (self.from, Self::next_from(&self.stops, self.from, forward));
         };
-        for (stops, from) in &inside.levels {
-            let Some(at) = *from else {
-                continue;
-            };
-            let mut stops = stops.iter();
+        if let Some(at) = self.from {
+            let mut inside = detour.inside.iter();
             let found = if forward {
-                stops.find(|stop| stop.0 > at)
+                inside.find(|stop| stop.0 > at)
             } else {
-                stops.rfind(|stop| stop.0 < at)
+                inside.rfind(|stop| stop.0 < at)
             };
             if let Some(found) = found {
-                return (*from, Some(*found));
+                return (self.from, Some(*found));
             }
         }
-        let leave_from = inside.leave_from;
-        #[cfg(test)]
-        let leave_from = if planted(Fault::SharedLeftByCounted) {
-            inside.home.or(leave_from)
-        } else {
-            leave_from
-        };
         (
-            leave_from,
-            Self::next_from(&inside.leave, leave_from, forward),
+            detour.leave_from,
+            Self::next_from(&self.stops, detour.leave_from, forward),
         )
     }
 
     /// The stop in `stops` after place `from`, or before it when not
-    /// `forward`, wrapping round.
+    /// `forward`, wrapping round. The same rule both ways, so Shift+Tab
+    /// undoes Tab.
     fn next_from(stops: &[Stop], from: Option<i64>, forward: bool) -> Option<Stop> {
         if stops.is_empty() {
             return None;
@@ -364,11 +363,9 @@ impl Tree {
         self.get(id).is_some_and(|node| node.failed.is_some()) && self.shown_in(root, id)
     }
 
-    /// The focusables under `id` in the view rooted at `root`, `id` too,
-    /// in Tab order, each with its path. `id` is taken where it's at
-    /// home. Hidden subtrees, and those a layout gave no room, are
-    /// skipped, and a control in a shared container is a stop once, at
-    /// its home.
+    /// The Tab stops under `id` in the view rooted at `root`, `id` too,
+    /// in order, each with its path, see [`Order::stops`]. `id` is taken
+    /// where it's at home.
     pub(crate) fn focusables(&self, root: NodeId, id: NodeId) -> Vec<(NodeId, PathId)> {
         match self.home(root, id) {
             Some(p) => self.stops(root, id, p),
@@ -598,12 +595,13 @@ impl Kernel {
         }
     }
 
-    /// Moves focus to the next focusable in the scope, or the previous
-    /// when not `forward`, wrapping round.
+    /// Moves focus to the next stop in the scope, or the previous when
+    /// not `forward`, wrapping round. Both go by one list, see
+    /// [`Order::stops`], so Shift+Tab undoes Tab.
     ///
     /// Rows of a scrolling container that aren't mounted count too: when
-    /// one comes before the next focusable, it's mounted and scrolled to,
-    /// and the walk goes on from there, so Tab reaches every row in order.
+    /// one comes before the next stop, it's mounted and scrolled to, and
+    /// the walk goes on from there, so Tab reaches every row in order.
     pub(crate) fn tab(&mut self, view: ViewId, forward: bool) {
         #[cfg(test)]
         let forward = forward || planted(Fault::BackTabForward);
@@ -636,6 +634,13 @@ impl Kernel {
         for (id, rows) in empty {
             past.entry(id).or_default().ranges.push(rows);
         }
+        let focus = &self.views[view].focus;
+        let start = (focus.node, focus.trail.clone());
+        let mut redraws = 0;
+        #[cfg(feature = "testing")]
+        {
+            self.last_tab.drew_failure = false;
+        }
         loop {
             let (from, next) = tabbing.next(forward);
             let to = next.map(|(at, _, _)| at);
@@ -645,8 +650,21 @@ impl Kernel {
                 // A row the window leaves out, one with no height, is
                 // passed over like a row with nothing to focus.
                 let was = self.tree.scroll_mark(scroller);
+                self.looking = true;
                 self.mount_row(scroller, row);
                 self.lay_out(view);
+                // Rows not laid out yet have estimated heights, which can
+                // leave the row short of the window. Measured now, once
+                // more brings it in.
+                if self
+                    .tree
+                    .window_of(scroller)
+                    .is_some_and(|rows| !rows.contains(&row))
+                {
+                    self.mount_row(scroller, row);
+                    self.lay_out(view);
+                }
+                self.looking = false;
                 let tried = past.entry(scroller).or_default();
                 tried.was = tried.was.or(was);
                 tried.mounts += 1;
@@ -659,6 +677,30 @@ impl Kernel {
             if let Some((_, id, p)) = next {
                 let trail = self.tree.trail_at(root, id, p);
                 self.set_focus_along(view, trail);
+                // Layout alone can't tell a row that fails as it draws, and
+                // the frame would take the stop away again. Drawn now, out
+                // of sight, with the stop in view, its failure shows, and
+                // Tab goes again from where it was. Each failure fails a
+                // container for good, so it ends.
+                self.looking = true;
+                self.lay_out(view);
+                let failed = self.draw_unseen(view);
+                self.looking = false;
+                #[cfg(feature = "testing")]
+                {
+                    self.last_tab.drew_failure |= failed;
+                }
+                if failed && redraws < crate::kernel::MAX_PASSES {
+                    redraws += 1;
+                    let (node, trail) = start.clone();
+                    self.move_focus_along(view, node, false, Some(trail), None, false);
+                    tabbing = self.tabbing(view);
+                    continue;
+                }
+            }
+            #[cfg(feature = "testing")]
+            {
+                self.last_tab.looked_out = self.looked_out(&past);
             }
             self.unscroll_searched(view, past);
             // Tab may land where focus is, scrolled out of view since, or
@@ -669,7 +711,7 @@ impl Kernel {
     }
 
     /// What Tab in `view` goes by now: its scope's walk and stops, and
-    /// where focus is in it.
+    /// where focus is in it. Tab and Shift+Tab both go by this.
     fn tabbing(&self, view: ViewId) -> Tabbing {
         let root = self.views[view].root;
         let (scope, scope_path) = self.scope_at(view);
@@ -680,85 +722,70 @@ impl Kernel {
             .node
             .filter(|node| focus.trail.first() == Some(node))
             .and_then(|node| Some((node, self.tree.path_of(root, &focus.trail)?)));
-        let stops = order.stops(placing, None, None);
+        let stops = order.stops(placing, None);
+        // On something that's no stop, a modal or a failed container, Tab
+        // goes on from where it is in the walk, else starts over.
+        let from = at.and_then(|at| order.pre.get(&at).copied());
         let mut tabbing = Tabbing {
             order,
             stops,
-            from: None,
-            inside: None,
+            from,
+            detour: None,
         };
         let Some((node, p)) = at else {
             return tabbing;
         };
-        let place = tabbing.order.pre.get(&(node, p)).copied();
         let stop = |stops: &[Stop]| stops.iter().any(|(_, id, q)| *id == node && *q == p);
-        if stop(&tabbing.stops) {
-            tabbing.from = place;
+        if p == scope_path || from.is_none() || stop(&tabbing.stops) {
             return tabbing;
         }
-        // In a row its container doesn't count at, as rows that came into
-        // the window since show it earlier: it counts at focus's row.
-        let stops = tabbing.order.stops(placing, None, Some(p));
-        if stop(&stops) {
-            tabbing.stops = stops;
-            tabbing.from = place;
+        // The outermost placement focus went in by inside the scope.
+        let mut outer = p;
+        while let Some(path) = placing.path(outer).filter(|path| path.parent != scope_path) {
+            outer = path.parent;
+        }
+        let Some(path) = placing.path(outer) else {
+            return tabbing;
+        };
+        let inside = tabbing.order.stops(placing, Some((p, outer)));
+        let group = tabbing.order.group_at(node, p);
+        if !stop(&inside) || group.is_none() {
             return tabbing;
         }
-        // On something no Tab stops at, a modal or a failed container:
-        // Tab starts over.
-        if p == scope_path || place.is_none() {
-            return tabbing;
-        }
-        // Focus went into a shared container by a placement it isn't at
-        // home at, a click say. Tab goes through each container focus is
-        // in at the placement it went in by, innermost first, then on
-        // from the outermost of those inside the scope.
-        let mut levels = Vec::new();
-        let (mut at, mut from, mut passed) = (p, place, None);
-        while let Some(path) = placing.path(at) {
-            let stops = tabbing
-                .order
-                .stops(placing, Some((at, at)), Some(p))
-                .into_iter()
-                .filter(|stop| passed.is_none_or(|passed| !placing.under(stop.2, passed)))
-                .collect();
-            levels.push((stops, from));
-            if path.parent == scope_path {
-                break;
+        #[cfg(test)]
+        let inside = {
+            let mut inside = inside;
+            if planted(Fault::SharedOneLevel) {
+                inside.retain(|stop| stop.2 == p);
             }
-            from = tabbing.order.pre.get(&(path.mount, path.parent)).copied();
-            (passed, at) = (Some(at), path.parent);
-        }
+            if planted(Fault::SharedLeftEarly) {
+                inside.clear();
+            }
+            inside
+        };
+        let leave_from = tabbing.order.pre.get(&(path.mount, path.parent)).copied();
         #[cfg(test)]
-        if planted(Fault::SharedOneLevel) {
-            levels.truncate(1);
-        }
-        #[cfg(test)]
-        if planted(Fault::SharedLeftEarly) {
-            levels.clear();
-        }
-        let leave_from = placing
-            .path(at)
-            .and_then(|path| tabbing.order.pre.get(&(path.mount, path.parent)))
-            .copied();
-        let home = self
-            .tree
-            .home(root, node)
-            .and_then(|home| tabbing.order.pre.get(&(node, home)))
-            .copied();
-        let leave = tabbing
-            .stops
-            .iter()
-            .filter(|stop| stop.1 != node && !placing.under(stop.2, at))
-            .copied()
+        let leave_from = if planted(Fault::SharedLeftByCounted) {
+            let home = tabbing.stops.iter().find(|stop| stop.1 == node);
+            home.map(|stop| stop.0).or(leave_from)
+        } else {
+            leave_from
+        };
+        // Leaving, what's in the placement isn't a stop again, nor the
+        // focused control where it's a stop: that would only move focus
+        // to another placement of it.
+        let leave: Vec<Stop> = tabbing
+            .order
+            .grouped(placing, None)
+            .into_iter()
+            .filter(|(stop, at)| Some(*at) != group && !placing.under(stop.2, outer))
+            .map(|(stop, _)| stop)
             .collect();
-        tabbing.from = place;
-        tabbing.inside = Some(Inside {
-            levels,
-            leave_from,
-            leave,
-            home,
-        });
+        // With nothing else to go to, Tab goes to where it's a stop.
+        if !leave.is_empty() {
+            tabbing.stops = leave;
+        }
+        tabbing.detour = Some(Detour { inside, leave_from });
         tabbing
     }
 
@@ -868,6 +895,7 @@ impl Kernel {
         focus.node = node;
         focus.unrevealed = None;
         focus.gave = None;
+        focus.gave_nothing = false;
         let old = std::mem::replace(&mut focus.trail, trail);
         // Focus never sits on something you can't see. Where a node not
         // laid out yet goes, the next layout says.
@@ -1024,6 +1052,12 @@ impl Kernel {
     /// that lost focus by hiding gets it back if it can, then focus that
     /// went or hid is handed on.
     pub(crate) fn settle_focus(&mut self) {
+        // While Tab looks through rows, focus holds still: a row it
+        // scrolled away or a modal it brought in is settled once it's
+        // done, not in the middle.
+        if self.looking {
+            return;
+        }
         // A list kept from frame to frame, so a frame needn't allocate.
         let mut views = std::mem::take(&mut self.view_ids);
         views.clear();
@@ -1092,11 +1126,18 @@ impl Kernel {
                     top.is_none_or(|modal| self.tree.within_through(root, *gave, modal))
                 });
             let failed = self.tree.failed_above(root, node);
-            let to =
-                failed.or_else(|| back.or_else(|| self.tree.hand_off(root, &focus.trail, &gone)));
+            // Focus came from nothing, so it goes back to nothing.
+            let nothing = failed.is_none() && focus.gave_nothing;
+            let to = failed.or_else(|| {
+                back.or_else(|| {
+                    (!nothing)
+                        .then(|| self.tree.hand_off(root, &focus.trail, &gone))
+                        .flatten()
+                })
+            });
             // Back where focus came from it's as it was, scrolled out of
             // view on purpose maybe, so it's not scrolled to.
-            let returning = failed.is_none() && back.is_some();
+            let returning = failed.is_none() && (back.is_some() || nothing);
             // What showing `to` scrolls, so it can scroll back.
             let scrollers = to
                 .map(|to| self.tree.trail_in(Some(root), to, top))
@@ -1175,6 +1216,7 @@ impl Kernel {
         self.move_focus_along(view, Some(lost), false, Some(trail), None, reveal);
         self.views[view].focus.lost = None;
         self.views[view].focus.gave = from;
+        self.views[view].focus.gave_nothing = from.is_none();
         self.views[view].focus.scrolled = scrolled;
         // What showing it scrolled goes back too.
         self.note_scrolled(view, before);

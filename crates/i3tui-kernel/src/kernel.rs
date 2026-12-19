@@ -68,6 +68,13 @@ pub struct Kernel {
     /// What the last net caught in the last frame or event, a panic in
     /// the kernel's own code.
     pub(crate) crashed: Option<String>,
+    /// Set while Tab mounts rows to look for its next stop. Focus doesn't
+    /// settle meanwhile, so looking never moves it, and where Tab goes
+    /// doesn't depend on which way it looked.
+    pub(crate) looking: bool,
+    /// What the last Tab did that the checks need to know.
+    #[cfg(feature = "testing")]
+    pub(crate) last_tab: crate::focus::TabNotes,
 }
 
 impl Default for Kernel {
@@ -95,6 +102,9 @@ impl Default for Kernel {
             unplaced: Vec::new(),
             held: Vec::new(),
             crashed: None,
+            looking: false,
+            #[cfg(feature = "testing")]
+            last_tab: crate::focus::TabNotes::default(),
         }
     }
 }
@@ -312,6 +322,38 @@ impl Kernel {
             self.render();
             self.tree.layout_view(root, area, viewport);
         }
+    }
+
+    /// Draws `view` where nothing shows it, so a row that fails as it
+    /// draws shows its failure now, in place of what's inside it. Says
+    /// whether anything failed. Tab does this before it settles on a stop.
+    pub(crate) fn draw_unseen(&mut self, view: ViewId) -> bool {
+        let mut failed = false;
+        for _ in 0..MAX_PASSES {
+            let Some(at) = self.views.get(view) else {
+                return failed;
+            };
+            let (root, viewport) = (at.root, at.viewport);
+            let pass = DrawPass {
+                now: self.now,
+                viewport,
+                focus: at.focus.node,
+            };
+            let node = self.tree.node(root);
+            if node.arranged.is_none() {
+                return failed;
+            }
+            let mut unseen = Buffer::empty(node.rect);
+            self.tree.draw(root, &mut unseen, pass, None, 0);
+            self.tree.put_holders_back(root, viewport);
+            if !self.charge_tree_failures() {
+                return failed;
+            }
+            failed = true;
+            self.render();
+            self.lay_out(view);
+        }
+        failed
     }
 
     /// Charges the panics the tree caught in layout, measure, draw and

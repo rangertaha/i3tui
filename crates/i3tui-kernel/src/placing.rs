@@ -12,11 +12,12 @@
 //! A shared container counts at its first path in tree order that isn't
 //! in a scrolling container's rows, else its first. A node inside it is
 //! at home at the path its container counts at when it shows there,
-//! else at the first path that shows it. Tab stops at a control at its
-//! home, and a node with no other say goes up through it.
+//! else at the first path that shows it. A node with no other say goes
+//! up through its home. Tab doesn't go by homes: [`Order::stops`] says
+//! where it stops, the same way whichever rows are mounted.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ratatui_core::layout::Rect;
 
@@ -695,7 +696,7 @@ impl Tree {
     pub(crate) fn stops(&self, root: NodeId, id: NodeId, p: PathId) -> Vec<(NodeId, PathId)> {
         let order = self.tab_order(root, id, p);
         order
-            .stops(self.placing(root), None, None)
+            .stops(self.placing(root), None)
             .into_iter()
             .map(|(_, id, p)| (id, p))
             .collect()
@@ -707,59 +708,85 @@ impl Tree {
         let mut order = Order {
             pre: HashMap::new(),
             found: Vec::new(),
-            entered: Vec::new(),
             last: HashMap::new(),
             scrollers: Vec::new(),
-            scope_path: p,
         };
-        self.visit(self.placing(root), &mut order, scope, p, true, 0);
+        let at = Walk {
+            p,
+            shown: true,
+            depth: 0,
+            row: None,
+        };
+        self.visit(self.placing(root), &mut order, scope, at);
         order
     }
 
-    /// Notes `id` at path `p` in `order` and goes on under it. `shown`
-    /// says whether what's above it shows.
-    fn visit(
-        &self,
-        placing: &Placing,
-        order: &mut Order,
-        id: NodeId,
-        p: PathId,
-        shown: bool,
-        depth: i64,
-    ) {
+    /// Notes `id` in `order` and goes on under it. What can't show, a
+    /// hidden node, one given no room or one under a failed container,
+    /// is noted but never a stop: this is the one test Tab goes by.
+    fn visit(&self, placing: &Placing, order: &mut Order, id: NodeId, at: Walk) {
         let Some(node) = self.get(id) else {
             return;
         };
-        let at = order.place();
-        order.pre.insert((id, p), at);
+        let place = order.place();
+        order.pre.insert((id, at.p), place);
         if node.hidden {
             return;
         }
-        let shown = shown && self.room(placing, p, id);
+        let shown = at.shown && self.room(placing, at.p, id);
         if shown && node.focusable {
-            order.found.push((at, id, p));
+            order.found.push(((place, id, at.p), at.row));
         }
+        let shown = shown && node.failed.is_none();
         if matches!(node.kind, NodeKind::Mount(_)) {
             if shown
-                && node.failed.is_none()
-                && let Some(q) = self.child_path(placing, p, id)
+                && let Some(q) = self.child_path(placing, at.p, id)
                 && let Some(path) = placing.path(q)
             {
-                order.entered.push(q);
-                self.visit(placing, order, path.holder, q, true, depth + 1);
+                let inner = Walk {
+                    p: q,
+                    shown: true,
+                    depth: at.depth + 1,
+                    row: at.row,
+                };
+                self.visit(placing, order, path.holder, inner);
             }
             return;
         }
-        let shown = shown && node.failed.is_none();
+        let scrolls = node.scroll.is_some();
         for child in &node.children {
-            self.visit(placing, order, *child, p, shown, depth + 1);
+            let inner = Walk {
+                shown,
+                depth: at.depth + 1,
+                row: if scrolls {
+                    Some((*child, at.p))
+                } else {
+                    at.row
+                },
+                ..at
+            };
+            self.visit(placing, order, *child, inner);
         }
-        if node.scroll.is_some() {
-            order.last.insert((id, p), order.place() - 1);
-            order.scrollers.push(((id, p), depth));
+        if scrolls {
+            order.last.insert((id, at.p), order.place() - 1);
+            order.scrollers.push(((id, at.p), at.depth));
         }
     }
 }
+
+/// Where the Tab walk is: the path, whether what's above shows, how deep
+/// it is and the scrolling container's row it's in.
+#[derive(Clone, Copy)]
+struct Walk {
+    p: PathId,
+    shown: bool,
+    depth: i64,
+    row: Row,
+}
+
+/// The innermost scrolling container's row a node is in, with the path
+/// it's at, `None` outside any.
+pub(crate) type Row = Option<(NodeId, PathId)>;
 
 /// A Tab scope's nodes in walk order, hidden subtrees not entered, each
 /// shared container at every path that shows it.
@@ -767,16 +794,12 @@ impl Tree {
 pub(crate) struct Order {
     /// Each node's place in the walk, at each path it's met at.
     pub(crate) pre: HashMap<(NodeId, PathId), i64>,
-    /// The focusables that show, each with its place and path.
-    found: Vec<(i64, NodeId, PathId)>,
-    /// The paths the walk went into, in tree order.
-    entered: Vec<PathId>,
+    /// The focusables that show, each with its place, path and row.
+    found: Vec<(Stop, Row)>,
     /// The place of the last node under each scrolling container.
     pub(crate) last: HashMap<(NodeId, PathId), i64>,
     /// The scrolling containers, with their depth.
     pub(crate) scrollers: Vec<((NodeId, PathId), i64)>,
-    /// The path the scope is at.
-    scope_path: PathId,
 }
 
 /// A Tab stop: its place in the walk, the focusable and its path.
@@ -788,114 +811,79 @@ impl Order {
         i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4)
     }
 
-    /// Where each shared container in the scope counts: its first path
-    /// in it that isn't in a scrolling container's rows, else its first,
-    /// or with focus at path `focus` in it, the one focus is at, those
-    /// placed in it counting there too. Rows come and go with the window,
-    /// which moves the first one, while the one focus is at shows. With
-    /// `outer`, only the paths under it, each with whether it's out of
-    /// rows.
-    fn counted(
-        &self,
-        placing: &Placing,
-        outer: Option<PathId>,
-        focus: Option<PathId>,
-    ) -> HashMap<NodeId, (PathId, bool)> {
-        let mut counted: HashMap<NodeId, (PathId, bool)> = HashMap::new();
-        for q in &self.entered {
-            let Some(path) = placing.path(*q) else {
-                continue;
-            };
-            if outer.is_some_and(|outer| !placing.under(*q, outer)) {
-                continue;
-            }
-            let at = counted.entry(path.holder).or_insert((*q, !path.in_rows));
-            if !at.1 && !path.in_rows {
-                *at = (*q, true);
-            }
-        }
-        // The outermost placement focus is in that's in rows, its
-        // container counting in rows: there the container counts, and
-        // those placed in it count inside it.
-        let mut anchor = None;
-        let mut at = focus.unwrap_or(VIEW);
-        while at != self.scope_path
-            && let Some(path) = placing.path(at)
-        {
-            if path.in_rows
-                && counted.get(&path.holder).is_some_and(|counted| !counted.1)
-                && self.entered.contains(&at)
-            {
-                anchor = Some(at);
-            }
-            at = path.parent;
-        }
-        if let Some(anchor) = anchor {
-            let mut first: HashMap<NodeId, PathId> = HashMap::new();
-            for q in &self.entered {
-                if let Some(path) = placing.path(*q).filter(|_| placing.under(*q, anchor)) {
-                    first.entry(path.holder).or_insert(*q);
-                }
-            }
-            for (holder, q) in first {
-                if let Some(counted) = counted.get_mut(&holder).filter(|counted| !counted.1) {
-                    *counted = (q, false);
-                }
-            }
-        }
-        counted
+    /// The Tab stops in order, the one list Tab and Shift+Tab both go by.
+    ///
+    /// A control in a shared container is a stop once, at the first
+    /// placement that shows it outside scrolling rows. With none there,
+    /// it's a stop once in each row that places it, at the first
+    /// placement in that row that shows it. A row mounts whole, so which
+    /// placements count never depends on which rows the window holds.
+    ///
+    /// With `within`, a path focus is at and a placement it went in by,
+    /// only the stops in that placement, those at each placement focus
+    /// went in by too.
+    pub(crate) fn stops(&self, placing: &Placing, within: Option<(PathId, PathId)>) -> Vec<Stop> {
+        self.grouped(placing, within)
+            .into_iter()
+            .map(|(stop, _)| stop)
+            .collect()
     }
 
-    /// The stops in Tab order: each focusable that shows, a shared
-    /// container's at its home in the scope, where it counts as
-    /// [`Order::counted`] says with focus at path `focus`.
-    ///
-    /// With `went_in`, a path focus went in by and the outermost path on
-    /// it inside the scope, only the stops inside that outer placement:
-    /// Tab goes through it there as if it were a scope of its own, each
-    /// container on the way in counting where focus went in.
-    pub(crate) fn stops(
+    /// The controls `inside` says to look at that show outside rows.
+    fn outside_rows(&self, inside: &dyn Fn(PathId) -> bool) -> HashSet<NodeId> {
+        self.found
+            .iter()
+            .filter(|((_, _, p), row)| row.is_none() && inside(*p))
+            .map(|((_, id, _), _)| *id)
+            .collect()
+    }
+
+    /// What makes `id` at path `p` one stop in [`Order::stops`], wherever
+    /// it's a stop: see [`Order::grouped`].
+    pub(crate) fn group_at(&self, id: NodeId, p: PathId) -> Option<(NodeId, Row)> {
+        let row = self
+            .found
+            .iter()
+            .find(|((_, at, q), _)| *at == id && *q == p)
+            .map(|(_, row)| *row)?;
+        let outside = self.outside_rows(&|_| true).contains(&id);
+        Some((id, row.filter(|_| !outside)))
+    }
+
+    /// [`Order::stops`], each with what makes it one: the control, and
+    /// the row it's a stop in, `None` when it's a stop outside rows.
+    pub(crate) fn grouped(
         &self,
         placing: &Placing,
-        went_in: Option<(PathId, PathId)>,
-        focus: Option<PathId>,
-    ) -> Vec<Stop> {
-        let inside = |p: PathId| match went_in {
-            Some((_, outer)) => placing.under(p, outer),
-            None => true,
-        };
-        let mut counted = self.counted(placing, went_in.map(|(_, outer)| outer), focus);
-        if let Some((went, outer)) = went_in {
-            let mut at = went;
+        within: Option<(PathId, PathId)>,
+    ) -> Vec<(Stop, (NodeId, Row))> {
+        let mut through = Vec::new();
+        if let Some((focus, outer)) = within {
+            let mut at = focus;
             while let Some(path) = placing.path(at) {
-                counted.insert(path.holder, (at, true));
+                through.push(at);
                 if at == outer {
                     break;
                 }
                 at = path.parent;
             }
         }
-        let holder = |p: PathId| placing.path(p).map(|path| path.holder);
-        let mut home: HashMap<NodeId, PathId> = HashMap::new();
-        for (_, id, p) in &self.found {
-            if let Some(holder) = holder(*p).filter(|_| *p != self.scope_path)
-                && counted.get(&holder).is_some_and(|(at, _)| at == p)
-            {
-                home.insert(*id, *p);
-            }
-        }
-        for (_, id, p) in &self.found {
-            if *p != self.scope_path {
-                home.entry(*id).or_insert(*p);
+        let inside = |p: PathId| within.is_none_or(|(_, outer)| placing.under(p, outer));
+        let outside_rows = self.outside_rows(&inside);
+        let group = |id: NodeId, row: Row| (id, row.filter(|_| !outside_rows.contains(&id)));
+        let mut picked: HashMap<(NodeId, Row), i64> = HashMap::new();
+        for ((place, id, p), row) in &self.found {
+            // A control shown outside rows isn't a stop in a row.
+            if inside(*p) && (row.is_none() || !outside_rows.contains(id)) {
+                picked.entry(group(*id, *row)).or_insert(*place);
             }
         }
         self.found
             .iter()
-            .filter(|(_, id, p)| {
-                let home = *p == self.scope_path || home.get(id) == Some(p);
-                home && (went_in.is_none() || (*p != self.scope_path && inside(*p)))
+            .filter(|((place, id, p), row)| {
+                picked.get(&group(*id, *row)) == Some(place) || through.contains(p)
             })
-            .copied()
+            .map(|(stop, row)| (*stop, group(stop.1, *row)))
             .collect()
     }
 }

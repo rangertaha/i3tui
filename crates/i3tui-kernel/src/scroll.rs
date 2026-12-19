@@ -1355,12 +1355,17 @@ impl Kernel {
             }
         });
         // A container waiting to get focus back stays, or it couldn't,
-        // and so does the one focus goes back to if it hides again.
-        let lost = self
-            .views
-            .values()
-            .flat_map(|view| [view.focus.lost, view.focus.gave])
-            .flatten();
+        // and so does the one focus goes back to if it hides again. One
+        // in a shared container comes back by the placement it lost focus
+        // at, so the rows on that trail stay too.
+        let lost = self.views.values().flat_map(|view| {
+            let focus = &view.focus;
+            let trail = focus.lost.map_or(&[][..], |_| &focus.lost_trail[..]);
+            [focus.lost, focus.gave]
+                .into_iter()
+                .flatten()
+                .chain(trail.iter().copied())
+        });
         for node in lost {
             up_from(&mut keep, node);
         }
@@ -1447,6 +1452,21 @@ impl Kernel {
             }
         }
         best.map(|(_, scroller, row)| (scroller, row))
+    }
+
+    /// Whether a Tab that mounted `past` looked through as many windows
+    /// as a press may in a container that can't say which rows hold a
+    /// focusable, so it may have gone past one.
+    #[cfg(feature = "testing")]
+    pub(crate) fn looked_out(&self, past: &HashMap<NodeId, Tried>) -> bool {
+        past.iter().any(|(id, tried)| {
+            tried.mounts >= MAX_LOOKS
+                && self
+                    .tree
+                    .get(*id)
+                    .and_then(|node| node.scroll.as_ref())
+                    .is_some_and(|scroll| scroll.list().is_none_or(|list| list.focusable.is_none()))
+        })
     }
 
     /// Scrolls `scroller` to show `row`, mounts its window and renders

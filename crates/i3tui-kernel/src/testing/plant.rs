@@ -139,7 +139,7 @@ mod tests {
         let (planted, clean) = checked(&root, &tab, Fault::ScopeLeaks);
         assert_eq!(clean, Ok(()));
         assert!(
-            matches!(&planted, Err(Violation::TabOrder { problem, .. }) if problem.contains("isn't a focusable")),
+            matches!(&planted, Err(Violation::TabOrder { problem, .. }) if problem.contains("isn't a stop")),
             "{planted:?}"
         );
     }
