@@ -13,7 +13,7 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
 use crate::base::{Outline, Shrink, Skin, bold, put, put_fit, width};
-use crate::card::{Border, Framed};
+use crate::card::Border;
 
 /// When a component's pick goes out on its FDC3 channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -43,7 +43,7 @@ impl Boxed {
     /// container that draws its own. It reads the tree, so call it at the
     /// top of a render.
     pub(crate) fn new(cx: &mut Cx, skin: &Skin, border: Border, title: Option<&str>) -> Self {
-        let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
+        let framed = crate::card::framed(cx);
         let border = match border {
             Border::Auto if framed => Border::None,
             b => b,

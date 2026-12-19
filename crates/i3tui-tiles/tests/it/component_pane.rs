@@ -290,3 +290,37 @@ fn a_resize_draws_the_tree_at_the_pane_s_new_size() {
     let count = |drawn: &str| drawn.matches('x').count();
     assert!(count(&wide) > count(&narrow) + 40, "{narrow}\n{wide}");
 }
+
+/// Says whether its render saw focus, as a Table's border does.
+fn watches_focus(cx: &mut Cx, _: &()) -> Element {
+    let word = if cx.use_focus().shown() {
+        "focused"
+    } else {
+        "resting"
+    };
+    Element::from(Text::new(word)).focusable(true)
+}
+
+#[test]
+fn a_hosted_tree_s_rendered_focus_follows_its_pane_s() {
+    // A Table in a pane you'd left still drew its focused border: the
+    // pane's focus reached the leaves' draw but not a render's use_focus.
+    let mut m = hosting(|| ComponentPane::new("focus", component(watches_focus, ())).focus_first());
+    assert!(screen(&mut m, 60, 12).contains("focused"));
+    press(&mut m, "$mod+Return");
+    let words = |m: &mut Manager| {
+        let drawn = screen(m, 60, 12);
+        let line = drawn.lines().nth(1).unwrap_or_default().to_owned();
+        let words: Vec<String> = line
+            .split(|c: char| !c.is_alphabetic())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect();
+        (words, drawn)
+    };
+    let (seen, drawn) = words(&mut m);
+    assert_eq!(seen, ["resting", "focused"], "{drawn}");
+    press(&mut m, "$mod+h");
+    let (seen, drawn) = words(&mut m);
+    assert_eq!(seen, ["focused", "resting"], "{drawn}");
+}

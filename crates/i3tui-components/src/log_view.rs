@@ -485,7 +485,7 @@ mod imp {
                 levels: p.levels,
                 levels_given: p.levels,
             });
-            let focused = frame.focus.has();
+            let focused = frame.focus.shown();
             let title = p.title.clone();
             let boxed_title = {
                 let kept = frame.kept.borrow();

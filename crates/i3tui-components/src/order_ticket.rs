@@ -513,7 +513,7 @@ mod imp {
                 &Taps::default(),
             );
             let area = cx.use_area();
-            let focused = cx.use_focus().has();
+            let focused = cx.use_focus().shown();
             let (desktop, heard) = use_channel(cx);
             let emit = cx.emitter();
             let ticket = cx

@@ -301,7 +301,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let area = cx.use_area();
-            let focused = cx.use_focus().has();
+            let focused = cx.use_focus().shown();
             let boxed = Boxed::new(cx, &skin, p.border, p.title.as_deref());
             let (desktop, heard) = use_channel(cx);
             let emit = cx.emitter();

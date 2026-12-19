@@ -321,7 +321,7 @@ mod imp {
             let dismissed = cx.use_state(|| false);
             let rested = use_rested(cx, hover.get(), p.tip.delay);
             layer.watch(hover_watch(&spot, hover));
-            let focused = p.tip.on_focus && focus.has();
+            let focused = p.tip.on_focus && focus.shown();
             if !hover.get() && !focused && dismissed.get() {
                 dismissed.set(false);
             }

@@ -519,7 +519,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let area = cx.use_area();
-            let focused = cx.use_focus().has();
+            let focused = cx.use_focus().shown();
             let bump = cx.use_state(|| 0u64);
             let _ = bump.get();
             let shown = crate::base::use_follow(cx, &p.path);

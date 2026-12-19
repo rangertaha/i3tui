@@ -772,7 +772,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props<T>) -> Element {
             let skin = Skin::of(cx);
             let area = cx.use_area();
-            let focused = cx.use_focus().has();
+            let focused = cx.use_focus().shown();
             let boxed = Boxed::new(cx, &skin, p.border, p.title.as_deref());
             let bump = cx.use_state(|| 0u64);
             let _ = bump.get();

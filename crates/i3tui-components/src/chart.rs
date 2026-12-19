@@ -323,7 +323,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let area = cx.use_area();
-            let focused = cx.use_focus().has();
+            let focused = cx.use_focus().shown();
             let small = skin.bp < Breakpoint::Sm;
             let title = p.y_label.as_deref().filter(|_| !small);
             let boxed = Boxed::new(cx, &skin, p.border, title).badge(p.fed);

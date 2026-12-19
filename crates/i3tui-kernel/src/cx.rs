@@ -215,13 +215,19 @@ impl Cx {
     }
 
     /// Whether focus is on this container or under it, and a way to ask
-    /// for it. Once called, focus coming or going renders it again.
+    /// for it. Once called, focus coming or going renders it again, and
+    /// so does its view's window focus ([`Focus::shown`]).
     pub fn use_focus(&mut self) -> Focus {
         self.watches_focus = true;
         let node = self.node;
-        let has =
-            with_store(self.store, |store| store.focus_chain.contains(&node)).unwrap_or(false);
-        Focus::new(has, self.store, node)
+        let (has, shown) = with_store(self.store, |store| {
+            (
+                store.focus_chain.contains(&node),
+                store.shown_chain.contains(&node),
+            )
+        })
+        .unwrap_or((false, false));
+        Focus::new(has, shown, self.store, node)
     }
 
     /// Whether this render called [`Cx::use_focus`].

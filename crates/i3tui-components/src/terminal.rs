@@ -387,7 +387,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let area = cx.use_area();
-            let focused = cx.use_focus().has();
+            let focused = cx.use_focus().shown();
             let emit = cx.emitter();
             let m = use_mod_key(cx);
             let (sender, heard) = cx.use_stream::<Heard>(Stream::default());

@@ -178,3 +178,31 @@ fn a_kernel_drawn_inside_a_leaf_leaves_the_outer_frame_s_cursor_alone() {
     let at = cursor(&mut t).unwrap_or_else(|| panic!("a cursor:\n{}", t.screen()));
     assert_eq!((at.x, at.y), (3, 0));
 }
+
+/// Says what its render's focus says: `has` and `shown`.
+fn focus_words(cx: &mut i3tui_kernel::Cx, _: &()) -> i3tui_kernel::Element {
+    let focus = cx.use_focus();
+    let word = |on: bool| if on { "yes" } else { "no" };
+    i3tui_kernel::Element::from(Text::new(format!(
+        "has {} shown {}",
+        word(focus.has()),
+        word(focus.shown())
+    )))
+    .focusable(true)
+}
+
+#[test]
+fn a_view_that_lost_the_window_s_focus_renders_its_focus_unshown() {
+    // Focus::has stays, a form's structure goes by it. Looks go by shown.
+    let mut t = TestApp::new(i3tui_kernel::component(focus_words, ())).size(20, 1);
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert!(t.screen().contains("has yes shown yes"), "{}", t.screen());
+    let view = t.view();
+    t.with(|kernel| kernel.event(view, Event::FocusLost));
+    t.frame();
+    assert!(t.screen().contains("has yes shown no"), "{}", t.screen());
+    t.with(|kernel| kernel.event(view, Event::FocusGained));
+    t.frame();
+    assert!(t.screen().contains("has yes shown yes"), "{}", t.screen());
+}

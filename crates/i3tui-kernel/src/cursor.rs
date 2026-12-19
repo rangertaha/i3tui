@@ -164,7 +164,8 @@ impl Kernel {
     }
 
     /// Notes that `view` gained or lost the window's focus. Its next frame
-    /// draws focus, or none, and sets a cursor, or none.
+    /// draws focus, or none, and sets a cursor, or none, and
+    /// [`crate::Cx::use_focus`] in it says so too.
     pub(crate) fn window_focus(&mut self, id: ViewId, focused: bool) {
         if let Some(view) = self.views.get_mut(id)
             && view.blurred == focused
@@ -174,6 +175,18 @@ impl Kernel {
             if !focused {
                 view.cursor = None;
             }
+            // What renders by its focus renders again, with it or without.
+            let watching: Vec<_> = view
+                .focus
+                .trail
+                .iter()
+                .copied()
+                .filter(|node| self.tree.get(*node).is_some_and(|node| node.watches_focus))
+                .collect();
+            for node in watching {
+                self.tree.mark_dirty(node, crate::Why::Context);
+            }
+            self.share_focus();
         }
     }
 }

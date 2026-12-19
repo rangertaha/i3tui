@@ -21,24 +21,40 @@ use crate::tree::{NodeId, NodeKind, Tree};
 #[derive(Clone, Copy)]
 pub struct Focus {
     has: bool,
+    shown: bool,
     store: StoreId,
     node: NodeId,
 }
 
 impl Focus {
-    pub(crate) fn new(has: bool, store: StoreId, node: NodeId) -> Self {
-        Self { has, store, node }
+    pub(crate) fn new(has: bool, shown: bool, store: StoreId, node: NodeId) -> Self {
+        Self {
+            has,
+            shown,
+            store,
+            node,
+        }
     }
 
     /// Whether focus is on this container or one under it in any view,
     /// as of this render. For structure, not looks: a shared container
-    /// has it in every view when one view focuses it. Draw focus with
-    /// [`DrawCx::focused`], which is per view.
+    /// has it in every view when one view focuses it, and it keeps it
+    /// while the window's focus is away. Draw focus with
+    /// [`Focus::shown`] in a render, or [`DrawCx::focused`] in a leaf.
     ///
     /// [`DrawCx::focused`]: crate::DrawCx::focused
     #[must_use]
     pub fn has(&self) -> bool {
         self.has
+    }
+
+    /// Whether to draw it focused: it [`Focus::has`] focus in a view that
+    /// has the window's focus, so a tree hosted in a pane you've left, or
+    /// in a terminal that lost the focus, draws none
+    /// ([`crate::Event::FocusLost`]). For looks, as of this render.
+    #[must_use]
+    pub fn shown(&self) -> bool {
+        self.shown
     }
 
     /// Moves focus here: to this container if it's focusable, else to
@@ -1056,14 +1072,24 @@ impl Kernel {
         self.tree.reveal(&trail);
     }
 
-    /// Tells [`Focus::has`] what every view's focus trail holds now.
+    /// Tells [`Focus::has`] what every view's focus trail holds now, and
+    /// [`Focus::shown`] what those of views with the window's focus hold.
     pub(crate) fn share_focus(&mut self) {
         let chain: Vec<NodeId> = self
             .views
             .values()
             .flat_map(|view| view.focus.trail.iter().copied())
             .collect();
-        with_store(self.store, |store| store.focus_chain = chain);
+        let shown: Vec<NodeId> = self
+            .views
+            .values()
+            .filter(|view| !view.blurred)
+            .flat_map(|view| view.focus.trail.iter().copied())
+            .collect();
+        with_store(self.store, |store| {
+            store.focus_chain = chain;
+            store.shown_chain = shown;
+        });
     }
 
     /// Applies focus requests in the order they came.

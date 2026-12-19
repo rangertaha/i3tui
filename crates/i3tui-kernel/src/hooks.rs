@@ -138,6 +138,8 @@ pub(crate) struct Store {
     pub(crate) inbox: Arc<Inbox>,
     /// Each view's focused node and its ancestors, what `Focus::has` reads.
     pub(crate) focus_chain: Vec<NodeId>,
+    /// The same of views with the window's focus, what `Focus::shown` reads.
+    pub(crate) shown_chain: Vec<NodeId>,
     /// Nodes that asked for focus, applied in order.
     pub(crate) focus_requests: Vec<NodeId>,
     /// Events raised with `emit`, waiting for the end of the pass.

@@ -955,7 +955,7 @@ mod imp {
             };
             let frame = use_rows(cx, &wiring, p.sort.as_ref(), || Own::new(p));
             let fed_by = frame.feed.clone();
-            let (area, focused, now) = (frame.area, frame.focus.has(), frame.now);
+            let (area, focused, now) = (frame.area, frame.focus.shown(), frame.now);
 
             let mut guard = frame.fed.borrow_mut();
             let fed_now = &mut *guard;

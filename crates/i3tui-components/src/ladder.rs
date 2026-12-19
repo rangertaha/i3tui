@@ -498,7 +498,7 @@ mod imp {
             );
             let area = cx.use_area();
             let points = use_breakpoints(cx);
-            let focused = cx.use_focus().has();
+            let focused = cx.use_focus().shown();
             let (desktop, heard) = use_channel(cx);
             let emit = cx.emitter();
             let state = cx

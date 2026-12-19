@@ -392,7 +392,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let area_rect = cx.use_area();
-            let focused = cx.use_focus().has();
+            let focused = cx.use_focus().shown();
             let emit = cx.emitter();
             // The file, read off the UI thread.
             let read = cx.use_task(p.path.clone(), |path| {

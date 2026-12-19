@@ -204,7 +204,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let value = use_follow(cx, &p.value);
-            let focused = cx.use_focus().has();
+            let focused = cx.use_focus().shown();
             let spot = cx
                 .use_ref(Shared::<ratatui_core::layout::Rect>::default)
                 .borrow()
