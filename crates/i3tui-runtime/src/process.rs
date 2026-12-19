@@ -56,6 +56,8 @@ pub(crate) type Sink = Arc<dyn Fn(Stream, String) + Send + Sync>;
 /// stops.
 pub(crate) struct Started {
     child: Child,
+    /// The threads reading its output.
+    readers: Vec<std::thread::JoinHandle<()>>,
 }
 
 /// How a program's standard streams are set up.
@@ -90,12 +92,43 @@ impl Started {
     pub(crate) fn ended(&mut self) -> Option<ExitStatus> {
         self.child.try_wait().ok().flatten()
     }
+
+    /// Whether anything is left in the process group it led. Ask once it
+    /// has ended: the group outlives it while what it started runs.
+    pub(crate) fn group_left(&self) -> bool {
+        #[cfg(unix)]
+        {
+            use rustix::process::{Pid, test_kill_process_group};
+            i32::try_from(self.pid())
+                .ok()
+                .and_then(Pid::from_raw)
+                .is_some_and(|pid| test_kill_process_group(pid).is_ok())
+        }
+        #[cfg(not(unix))]
+        false
+    }
+
+    /// Waits up to `wait` for its output to be read to the end, so every
+    /// line it wrote is in before its exit is. Something that left its
+    /// group and holds the pipe can keep it open, hence the bound.
+    pub(crate) fn drain(&mut self, wait: std::time::Duration) {
+        let end = std::time::Instant::now() + wait;
+        while self.readers.iter().any(|r| !r.is_finished()) && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        for reader in std::mem::take(&mut self.readers) {
+            if reader.is_finished() {
+                let _ = reader.join();
+            }
+        }
+    }
 }
 
 /// Starts `program` with its output read on threads of their own, each
 /// line handed to `sink`. Standard input is closed unless `io` says
 /// otherwise. On unix it leads a process group of its own, so a stop
-/// reaches what it starts too.
+/// reaches what it starts too, and what it leaves behind as it ends goes
+/// with it.
 pub(crate) fn start(program: &Program, sink: &Sink, io: Io) -> io::Result<Started> {
     if program.command.trim().is_empty() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "no command"));
@@ -119,19 +152,25 @@ pub(crate) fn start(program: &Program, sink: &Sink, io: Io) -> io::Result<Starte
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn()?;
+    let mut readers = Vec::new();
     if let Some(out) = child.stdout.take() {
-        read_lines(out, Stream::Out, Arc::clone(sink), io.longest);
+        readers.extend(read_lines(out, Stream::Out, Arc::clone(sink), io.longest));
     }
     if let Some(err) = child.stderr.take() {
-        read_lines(err, Stream::Err, Arc::clone(sink), io.longest);
+        readers.extend(read_lines(err, Stream::Err, Arc::clone(sink), io.longest));
     }
-    Ok(Started { child })
+    Ok(Started { child, readers })
 }
 
 /// Reads `from` a line at a time on a thread, until it ends. A line past
 /// `longest` bytes is dropped, and `sink` hears of it as a system line.
-fn read_lines(from: impl io::Read + Send + 'static, stream: Stream, sink: Sink, longest: usize) {
-    let _ = std::thread::Builder::new()
+fn read_lines(
+    from: impl io::Read + Send + 'static,
+    stream: Stream,
+    sink: Sink,
+    longest: usize,
+) -> Option<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new()
         .name("i3tui-unit-output".to_owned())
         .spawn(move || {
             let mut reader = BufReader::new(from);
@@ -151,7 +190,8 @@ fn read_lines(from: impl io::Read + Send + 'static, stream: Stream, sink: Sink, 
                     }
                 }
             }
-        });
+        })
+        .ok()
 }
 
 /// Asks the process group `pid` leads to end: TERM, or KILL when `hard`.

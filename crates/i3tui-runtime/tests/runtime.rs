@@ -384,3 +384,100 @@ fn quitting_asks_only_with_work_in_flight_and_a_dialog_to_ask() {
     let _work = lone.begin("upload", "transfer");
     assert!(!lone.ask_quit(), "with no dialog to ask it quits");
 }
+
+/// Reads the pid a program wrote to `path`, once it's there.
+fn pid_in(path: &std::path::Path) -> String {
+    assert!(until(
+        || std::fs::read_to_string(path).is_ok_and(|t| t.trim().parse::<u32>().is_ok())
+    ));
+    std::fs::read_to_string(path).unwrap().trim().to_owned()
+}
+
+fn gone(pid: &str) -> bool {
+    until(|| {
+        // A zombie has ended too: its parent just hasn't waited yet.
+        std::fs::read_to_string(format!("/proc/{pid}/stat"))
+            .map_or(true, |stat| stat.split_whitespace().nth(2) == Some("Z"))
+    })
+}
+
+#[test]
+fn a_stop_kills_what_the_program_started_even_after_the_program_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("grandchild");
+    // The program ends on TERM. What it started ignores TERM.
+    let line = format!(
+        "sh -c 'trap \"\" TERM; echo $$ > {}; while true; do sleep 1; done' & wait",
+        file.display()
+    );
+    let rt = Runtime::new();
+    rt.add("svc", Spec::service(sh(&line)));
+    rt.unit("svc").start();
+    let pid = pid_in(&file);
+    rt.unit("svc").stop();
+    assert!(until(|| rt.unit("svc").state() == State::Stopped));
+    assert!(gone(&pid), "process {pid} still runs after a stop");
+    rt.stop_all();
+}
+
+#[test]
+fn what_a_program_leaves_behind_as_it_ends_goes_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("left");
+    // It starts something and ends, like a program that forks.
+    let line = format!(
+        "sh -c 'trap \"\" TERM; echo $$ > {0}; while true; do sleep 1; done' > /dev/null 2>&1 & \
+         while [ ! -s {0} ]; do sleep 0.05; done",
+        file.display()
+    );
+    let rt = Runtime::new();
+    rt.add("forks", Spec::service(sh(&line)).restart(Restart::Never));
+    rt.unit("forks").start();
+    let pid = pid_in(&file);
+    assert!(until(|| rt.unit("forks").state() == State::Stopped));
+    rt.stop_all();
+    assert!(gone(&pid), "process {pid} outlived the app");
+}
+
+#[test]
+fn a_reload_from_plugin_to_service_unloads_it_and_starts_the_service() {
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let rt = Runtime::new();
+    rt.plugin("feed", Counter(Arc::clone(&counts)));
+    rt.launch();
+    assert_eq!(rt.unit("feed").state(), State::Running);
+    rt.add(
+        "feed",
+        Spec::service(sh("echo up; exec sleep 30")).start(true),
+    );
+    assert_eq!(
+        counts.lock().unwrap().unloads,
+        1,
+        "the plug-in wasn't unloaded"
+    );
+    assert!(until(|| texts(&rt, "feed").contains(&"up".to_owned())));
+    assert_eq!(rt.unit("feed").state(), State::Running);
+    // And back: the service stops and the plug-in loads.
+    rt.add("feed", Spec::plugin("feed").start(true));
+    assert!(until(|| rt.unit("feed").state() == State::Running));
+    assert_eq!(counts.lock().unwrap().loads, 2);
+    assert!(until(|| !rt.any_running()), "the service still runs");
+    rt.stop_all();
+}
+
+#[test]
+fn a_reload_to_another_module_unloads_the_one_that_was_loaded() {
+    let a = Arc::new(Mutex::new(Counts::default()));
+    let b = Arc::new(Mutex::new(Counts::default()));
+    let rt = Runtime::new();
+    rt.plugin("a", Counter(Arc::clone(&a)));
+    rt.plugin("b", Counter(Arc::clone(&b)));
+    let one = |module: &str| BTreeMap::from([("p".to_owned(), Spec::plugin(module).start(true))]);
+    let _ = rt.apply(&one("a"));
+    assert_eq!(rt.unit("p").state(), State::Running);
+    let _ = rt.apply(&one("b"));
+    assert_eq!(rt.unit("p").state(), State::Running);
+    let (a, b) = (a.lock().unwrap(), b.lock().unwrap());
+    assert_eq!((a.loads, a.unloads), (1, 1), "module a");
+    assert_eq!((b.loads, b.unloads), (1, 0), "module b");
+}

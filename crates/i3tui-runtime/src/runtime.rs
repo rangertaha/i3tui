@@ -140,6 +140,9 @@ struct Unit {
     turn: u64,
     /// The generation of the thread holding a live process.
     live: Option<u64>,
+    /// The plug-in module it has loaded. A stop unloads this one, not the
+    /// one its spec names now, which a reload may have changed.
+    loaded: Option<String>,
     retry_at: Option<Instant>,
     started_at: Option<Instant>,
     attempt: u32,
@@ -170,6 +173,7 @@ impl Unit {
             state: State::Stopped,
             turn: 0,
             live: None,
+            loaded: None,
             retry_at: None,
             started_at: None,
             attempt: 0,
@@ -1018,17 +1022,11 @@ impl UnitRef {
             for run in &mut unit.runs {
                 run.cancelled = true;
             }
-            if let Kind::Plugin { lang } = unit.spec.kind {
-                if unit.state != State::Running {
-                    return None;
-                }
+            // What runs decides how it stops, not the spec: a reload may
+            // have changed its kind or module already.
+            if let Some(module) = unit.loaded.take() {
                 unit.go(Step::Stop);
-                let module = unit
-                    .spec
-                    .module
-                    .clone()
-                    .unwrap_or_else(|| self.name.clone());
-                return Some((module, lang));
+                return Some(module);
             }
             if unit.live.is_some() {
                 if unit.go(Step::Stop) {
@@ -1040,7 +1038,7 @@ impl UnitRef {
             }
             None
         });
-        if let Some((module, Lang::Rust)) = unload {
+        if let Some(module) = unload {
             self.unload(&module);
         }
         // A socket's reader waits on its connection: ending it wakes it.
@@ -1162,7 +1160,8 @@ impl UnitRef {
             let Kind::Plugin { lang } = unit.spec.kind else {
                 return None;
             };
-            if unit.state.is_live() {
+            // A process still ending from before a reload doesn't hold it up.
+            if unit.loaded.is_some() || (unit.state.is_live() && unit.state != State::Stopping) {
                 return None;
             }
             unit.state = State::Stopped;
@@ -1207,12 +1206,13 @@ impl UnitRef {
         }
         let now = Instant::now();
         self.runtime.edit(|core| {
-            core.modules.insert(module, Some(plugin));
+            core.modules.insert(module.clone(), Some(plugin));
             let Some(unit) = core.units.get_mut(&self.name) else {
                 return;
             };
             match loaded {
                 Ok(()) => {
+                    unit.loaded = Some(module);
                     unit.go(Step::Up);
                     unit.started_at = Some(now);
                     unit.note(now, "loaded");
@@ -1669,6 +1669,7 @@ fn wait_end(
     let mut killed = false;
     loop {
         if let Some(status) = child.ended() {
+            end_leftovers(child, asked);
             return (status, asked.is_some());
         }
         let stop = runtime.read(|core| match run {
@@ -1703,6 +1704,34 @@ fn wait_end(
             .wait_timeout(core, POLL)
             .unwrap_or_else(PoisonError::into_inner);
     }
+}
+
+/// Ends what the process left in its group once it ended itself, like a
+/// program that forks and exits, or one that ends on TERM before what it
+/// started does: TERM, then KILL once [`GRACE`] has passed since the
+/// first ask. Nothing a unit started outlives it, so a restart never runs
+/// beside an old copy and quitting leaves nothing behind. Then its output
+/// is read to the end, so its last lines come before its exit.
+fn end_leftovers(child: &mut process::Started, asked: Option<Instant>) {
+    let mut termed = asked;
+    let mut killed_at: Option<Instant> = None;
+    while child.group_left() {
+        match (termed, killed_at) {
+            (None, _) => {
+                process::signal(child, false);
+                termed = Some(Instant::now());
+            }
+            (Some(at), None) if at.elapsed() >= GRACE => {
+                process::signal(child, true);
+                killed_at = Some(Instant::now());
+            }
+            // A zombie whose parent hasn't waited yet still counts.
+            (_, Some(at)) if at.elapsed() >= POLL * 25 => break,
+            _ => {}
+        }
+        std::thread::sleep(POLL);
+    }
+    child.drain(POLL * 25);
 }
 
 /// The process ended: its exit kept, and the unit's state moved on.
