@@ -1,10 +1,5 @@
 # Editor
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A text file, open for editing in a pane: your Neovim by default, or a built-in editor with line numbers, syntax colours, vim keys or plain ones, search, and files of any size.
 
 ## Example
@@ -25,27 +20,77 @@ A text file, open for editing in a pane: your Neovim by default, or a built-in e
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-Editor::open("src/main.rs")
-    .on::<FileSaved>(|e| { toast(format!("saved {}", e.path.display())); Handled::No })
+```rust
+# use i3tui::components::Editor;
+# use i3tui::components::editor::FileSaved;
+# use i3tui::kernel::{Element, Handled};
+# fn edit() -> Element {
+Element::from(Editor::open("src/main.rs"))
+    .on::<FileSaved>(|e| { eprintln!("saved {}", e.path.display()); Handled::No })
+# }
 ```
+
+Drawn by the code, the built-in editor on a Rust file, focused, in normal mode:
+
+![Drawn by the code](../img/shots/component-editor.svg)
 
 ## Parts
 
 A border, the body with line numbers, and one shaded bar. The bar shows the mode, the file's name with `+` when it has changes you haven't saved, its language, and where the cursor is as `line:column`. The line the cursor is on is shaded. The keys show at `Md` and wider.
 
-It's the editor a [File browser](file-browser.md) opener hands a file to: `open rs view editor`.
+:::{admonition} Not built yet
+:class: planned
+Being the editor a [File browser](file-browser.md) opener hands a file to, `open rs view editor`, isn't built yet.
+:::
+
 
 ## Neovim by default
 
-The Editor is your Neovim, with your config, your plugins and your keys. Whatever editor is chosen, Neovim by default or the one in the config, if it isn't installed or won't start, the Editor opens in our own built-in editor instead and the app says so once in a Toast. An Editor always opens. You can pick another editor per Editor, or let the person pick in the config:
+The Editor is your Neovim, with your config, your plugins and your keys. Whatever editor is chosen, if it isn't installed, the Editor opens in our own built-in editor instead and the app says so once in a Toast. An Editor always opens. You can pick another editor per Editor:
 
-```rust,compile_fail
-Editor::open("src/main.rs")                         // Neovim, or the built-in editor without it
-Editor::builtin("src/main.rs")                      // always the built-in editor
-Editor::program("vim", "src/main.rs")               // vim, nano, helix, kakoune, ...; ours if it's missing
-Editor::from_env("src/main.rs")                     // $VISUAL, then $EDITOR, then ours
+```rust
+# use i3tui::components::Editor;
+# fn editors() -> [Editor; 4] {
+[
+Editor::open("src/main.rs"),                        // Neovim, or the built-in editor without it
+Editor::builtin("src/main.rs"),                     // always the built-in editor
+Editor::program("vim", "src/main.rs"),              // vim, nano, helix, kakoune, ...; ours if it's missing
+Editor::from_env("src/main.rs"),                    // $VISUAL, then $EDITOR, then ours
+]
+# }
 ```
+
+Neovim, vim, nano or anything else runs inside a [Terminal](terminal.md), so every program that works in a terminal works here. The terminal's modes apply: `$mod+Esc` takes you to command mode to scroll, search or copy, and the border says `TERMINAL`, `COMMAND` or `VISUAL`. The app learns about saves by watching the file, so `FileSaved` still comes; modes and the cursor aren't known.
+
+![editor nano](../img/components/editor-nano.svg)
+
+<!-- svg: editor-nano -->
+```text
+┌─ nano  notes.txt ──────────────────────────────────────── TERMINAL ──┐
+│  GNU nano 8.2               notes.txt               Modified         │
+│                                                                      │
+│ Release on Friday.                                                   │
+│ Push main first, then develop.                                       │
+│ Pages on a tag only.                                                 │
+│                                                                      │
+│                                                                      │
+│ ^G Help    ^O Write Out ^W Where Is  ^K Cut       ^T Execute         │
+│ ^X Exit    ^R Read File ^\ Replace   ^U Paste     ^J Justify         │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Whichever program it is:
+
+- `$mod` keys stay the app's, so `$mod+h` still moves focus out of Neovim or nano. Every other key goes to the editor, `:` and `/` included, which are the editor's own command line and search.
+- Its own config is used as is: your `init.lua`, `.vimrc` or `.nanorc`. `.args([...])` passes more, like `--clean` for a known state.
+- A program from `$VISUAL` or `$EDITOR` is split at spaces and run as words; no shell reads it.
+
+The rest of this page, from Modes down, describes the built-in editor, the one you get with `Editor::builtin` or without the program.
+
+:::{admonition} Not built yet
+:class: planned
+Choosing the editor in the config, `editor nvim`, isn't built yet. Nor is Neovim run headless over its own UI protocol: for now it runs in a Terminal like any other. `Editor::open_in(path)`, a File browser opener sending files to it, and asking before closing a program with changes it hasn't saved, aren't built yet either. Closing ends the program.
+:::
 
 ```text
 editor nvim           # the default; or: vim, nano, builtin, env. Missing? Ours.
@@ -71,39 +116,14 @@ Neovim is run headless, `nvim --embed`, and i3tui talks to it over Neovim's own 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-vim, nano or anything else runs inside a [Terminal](terminal.md), so every program that works in a terminal works here. The terminal's modes apply: `$mod+Esc` takes you to command mode to scroll, search or copy, and the border says `TERMINAL`, `COMMAND` or `VISUAL`. The app learns about saves by watching the file, so `FileSaved` still comes; modes and the cursor aren't known.
-
-![editor nano](../img/components/editor-nano.svg)
-
-<!-- svg: editor-nano -->
-```text
-┌─ nano  notes.txt ──────────────────────────────────────── TERMINAL ──┐
-│  GNU nano 8.2               notes.txt               Modified         │
-│                                                                      │
-│ Release on Friday.                                                   │
-│ Push main first, then develop.                                       │
-│ Pages on a tag only.                                                 │
-│                                                                      │
-│                                                                      │
-│ ^G Help    ^O Write Out ^W Where Is  ^K Cut       ^T Execute         │
-│ ^X Exit    ^R Read File ^\ Replace   ^U Paste     ^J Justify         │
-└──────────────────────────────────────────────────────────────────────┘
-```
-
-Whichever editor it is:
-
-- `$mod` keys stay the app's, so `$mod+h` still moves focus out of Neovim or nano. Every other key goes to the editor, `:` and `/` included, which are the editor's own command line and search.
 - A [File browser](file-browser.md) opener sends files to it the same way, `open rs view editor`, and `Editor::open_in(path)` opens another file in the one that's running. Neovim gets it over its protocol; other programs start again with the new file.
 - Closing ends the program. If it has changes it hasn't saved, it's asked first, the way it would ask you; nothing is closed behind its back.
-- Its own config is used as is: your `init.lua`, `.vimrc` or `.nanorc`. `.args([...])` passes more, like `--clean` for a known state.
-
-The rest of this page, from Modes down, describes the built-in editor, the one you get with `Editor::builtin` or without Neovim.
 
 ## Modes
 
 With vim keys, the default, it starts in `NORMAL`. `i`, `a` or `o` go to `INSERT`, `v` to `VISUAL`, and `Esc` back. The mode sits at the left of the bar in the mode colour. With `.vim(false)` there are no modes: you type, arrows move, and `Ctrl+s` saves.
 
-`/` searches the file, like the file browser's `/`: the bar turns into an input box, the matches are marked in orange as you type, and the bar says which match you're on.
+`/` searches the file, like the file browser's `/`: the bar turns into an input box, the matches are marked in orange as you type, and the bar says how many there are. `Enter` goes to the first, and `n` and `N` to the next and last.
 
 ![editor search](../img/components/editor-search.svg)
 
@@ -122,11 +142,22 @@ With vim keys, the default, it starts in `NORMAL`. `i`, `a` or `o` go to `INSERT
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
+:::{admonition} Not built yet
+:class: planned
+`VISUAL` mode, and the `:` command line with `:w`, `:q`, `:wq` and the commands your app adds, aren't built yet. `Ctrl+s` saves.
+:::
+
 `:` opens the same command line as the file browser, with `:w`, `:q`, `:wq` and the commands your app adds.
 
 ## Variants
 
-It takes no variant. Syntax colours come from the theme: keywords in `info`, strings in `ok`, types in `scope`, comments in `muted`.
+It takes no variant. With the `highlight` feature the text is coloured by its language, the way the [File viewer](file-viewer.md) colours it.
+
+:::{admonition} Not built yet
+:class: planned
+Syntax colours from the theme's roles, keywords in `info`, strings in `ok`, types in `scope` and comments in `muted`, aren't built yet. The colours are the highlighter's own.
+:::
+
 
 ## Options
 
@@ -139,14 +170,24 @@ It takes no variant. Syntax colours come from the theme: keywords in `info`, str
 | `.vim(b)` | `bool` | `true` | vim keys and modes, or plain keys |
 | `.language(l)` | `&str` | from the extension | which syntax colours |
 | `.line_numbers(n)` | `LineNumbers` | `Absolute` | `Absolute`, `Relative` or `Off` |
-| `.wrap(b)` | `bool` | `false` | wrap long lines |
 | `.tab_width(n)` | `u8` | `4` | spaces a tab takes |
 | `.read_only(b)` | `bool` | `false` | can be read, searched and copied, not changed |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
-Plus the [common options](../kernel/composition.md#common-options).
+Plus the [common options](../kernel/composition.md#common-options). `LineNumbers` and the events live in `i3tui::components::editor`. Built without the `terminal` feature, every Editor is the built-in one.
+
+:::{admonition} Not built yet
+:class: planned
+`.wrap(b)`, wrapping long lines, isn't built yet.
+:::
+
 
 ## Large files
 
+:::{admonition} Not built yet
+:class: planned
+Text kept in pieces, colours worked out off the UI thread for only what's on screen, and showing a file while it loads, aren't built yet. The built-in editor reads the whole file off the UI thread, then shows it.
+:::
 The text is kept in pieces, so a change in a 2 GB log costs the same as in a small file. Only what's on screen, and a little around it, gets syntax colours, worked out off the UI thread. A language's rules load the first time a file of it opens, from a file compiled ahead of time, so an app with the Editor in it starts as fast as one without. A file still loading shows what it has so far.
 
 ## Responsive
@@ -277,25 +318,6 @@ A tall, narrow editor is the `Xs` one with more lines, so it has no picture of i
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-`VISUAL` marks what you've selected:
-
-![editor visual](../img/components/editor-visual.svg)
-
-<!-- svg: editor-visual -->
-```text
-┌──────────────────────────────────────────────────────────────────────┐
-│   1  use i3tui::prelude::*;                                          │
-│   2                                                                  │
-│   3  fn main() -> Result<()> {                                       │
-│   4      let app = App::new("hello");                                │
-│   5      app.run(|cx| {                                              │
-│   6          Text::new("Hello, i3tui").into()                        │
-│   7      })                                                          │
-│   8  }                                                               │
-│ VISUAL  src/main.rs +  rust                            4:30  y d Esc │
-└──────────────────────────────────────────────────────────────────────┘
-```
-
 With `.vim(false)` there are no modes, so the bar has no mode chip:
 
 ![editor plain](../img/components/editor-plain.svg)
@@ -312,6 +334,30 @@ With `.vim(false)` there are no modes, so the bar has no mode chip:
 │   7      })                                                          │
 │   8  }                                                               │
 │ src/main.rs +  rust                                      4:9  Ctrl+s │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+:::{admonition} Not built yet
+:class: planned
+`VISUAL` mode and the `:` command line aren't built yet.
+:::
+
+`VISUAL` marks what you've selected:
+
+![editor visual](../img/components/editor-visual.svg)
+
+<!-- svg: editor-visual -->
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│   1  use i3tui::prelude::*;                                          │
+│   2                                                                  │
+│   3  fn main() -> Result<()> {                                       │
+│   4      let app = App::new("hello");                                │
+│   5      app.run(|cx| {                                              │
+│   6          Text::new("Hello, i3tui").into()                        │
+│   7      })                                                          │
+│   8  }                                                               │
+│ VISUAL  src/main.rs +  rust                            4:30  y d Esc │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -414,7 +460,17 @@ With vim keys:
 | `Ctrl+s` | save, in any mode |
 | `Esc` | back to `NORMAL` |
 
+:::{admonition} Not built yet
+:class: planned
+`v`, `V`, `:`, and `d` and `y` with a motion other than a whole line, aren't built yet.
+:::
+
 ## Mouse
+
+:::{admonition} Not built yet
+:class: planned
+The mouse isn't built yet: a click, a drag, the wheel and a double click.
+:::
 
 A click puts the cursor there. A drag selects. The wheel scrolls. A double click selects a word.
 
@@ -430,7 +486,14 @@ A click puts the cursor there. A drag selects. The wheel scrolls. A double click
 
 ## Accessibility
 
-The mode is a word, not only a colour. The cursor is a block in its own colour. Syntax colours are never the only thing that marks an error: the line number of a line with a problem gets a mark too.
+The mode is a word, not only a colour. The cursor is a block in its own colour.
+
+:::{admonition} Not built yet
+:class: planned
+A mark on the line number of a line with a problem isn't built yet.
+:::
+
+Syntax colours are never the only thing that marks an error: the line number of a line with a problem gets a mark too.
 
 ## Made from
 

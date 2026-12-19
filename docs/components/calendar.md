@@ -1,10 +1,5 @@
 # Calendar
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A month or a week with events in it. Each event has a title, a time and a kind, and the kind shows as a colour and a word. Today is marked in orange, like the heatmap. You move through months and weeks with `hjkl` or the wheel, pick a day or an event, and at small sizes it turns into an agenda list.
 
 ## Example
@@ -34,14 +29,26 @@ A month or a week with events in it. Each event has a title, a time and a kind, 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-Calendar::month()
-    .title("calendar")
-    .events(events)                        // impl IntoIterator<Item = Event>
-    .kind("meeting", Kind::new("M", "MEETING").tone(Tone::Info))
-    .kind("deadline", Kind::new("D", "DEADLINE").tone(Tone::Down))
-    .on::<EventOpened>(move |e| { open.set(e.id.clone()); Handled::No })
+```rust
+# use i3tui::components::calendar::{Calendar, Event, EventOpened, Kind};
+# use i3tui::kernel::{Cx, Element, Handled};
+# use i3tui::theme::Tone;
+# fn month(cx: &mut Cx, events: Vec<Event>) -> Element {
+# let open = cx.use_state(String::new);
+Element::from(
+    Calendar::month()
+        .title("calendar")
+        .events(events)                        // impl IntoIterator<Item = Event>
+        .kind("meeting", Kind::new("M", "MEETING").tone(Tone::Info))
+        .kind("deadline", Kind::new("D", "DEADLINE").tone(Tone::Down)),
+)
+.on::<EventOpened>(move |e| { open.set(e.id.clone()); Handled::No })
+# }
 ```
+
+An event is `Event::new(id, title, kind)` with `.at(start, end)`, or `.all_day(date)` for a whole day, and a `.place` and `.who` for its panel. Drawn by the code, a month that's gone, the picked day white and today orange:
+
+![Drawn by the code](../img/shots/component-calendar.svg)
 
 ## Parts
 
@@ -151,18 +158,28 @@ An agenda is the events as a list, a day at a time, each row with its time, the 
 
 ## Events from a source
 
-Events can be a list you hold, or a source that fills them in as it goes. A calendar asks its source for the days it's showing and a week either side, so scrolling is smooth, and the source can push changes at any time, which appear at once.
+Events can be a list you hold, or a source that fills them in as it goes. The source can push changes at any time, which appear at once, and `CalendarRangeChanged` says which days are in view, so it knows what to send.
 
-```rust,compile_fail
-Calendar::month().source(events_source)       // a source of Event, by id
+```rust
+# use i3tui::components::calendar::Calendar;
+# fn live(reader: std::process::ChildStdout) -> Calendar {
+Calendar::month().json_lines(reader)       // or .feed(Feed), .stream(rx)
+# }
 ```
 
-A source streams in the same JSON lines a table's does, and what the person does streams back out:
+A source streams in the same JSON lines a table's does, each event a row keyed by its id:
 
 ```text
-{"upsert":[{"id":"e41","title":"Retro","kind":"meeting","start":"2026-12-18T16:00","end":"2026-12-18T17:00"}]}
+{"upsert":[{"key":"e41","title":"Retro","kind":"meeting","start":"2026-12-18T16:00","end":"2026-12-18T17:00"}]}
 {"remove":["e17"]}
 ```
+
+Events from `.events(...)` take the same path, so code and a source are one.
+
+:::{admonition} Not built yet
+:class: planned
+Keeping only the days near the ones shown, and `.expose`, which streams what you do back out as JSON lines, aren't built yet. A calendar keeps every event it's sent.
+:::
 
 An all-day event has a `date` and no times. A calendar holds only what's near the days shown, so a year of events costs nothing. An exposed calendar sends what you do as JSON lines, `i3tui stream calendar events`: the day picked and the event opened.
 
@@ -174,7 +191,7 @@ Picking a day sends it as an FDC3 context on the calendar's channel, so a table,
 {"type": "fdc3.timeRange", "startTime": "2026-12-22T00:00:00Z", "endTime": "2026-12-23T00:00:00Z"}
 ```
 
-In the week view the pick is the week, seven days in one `fdc3.timeRange`. It goes out when you pick, with `Enter` or a click, and as the cursor moves too if you say `.broadcast(Broadcast::OnSelect)`, at most once a frame. `.context(|day, events| ...)` builds your own. It works the other way as well: a `fdc3.timeRange` arriving on the channel moves the calendar to the day it starts on, so it follows whatever else on the channel picks a time.
+In the week view the pick is the week, seven days in one `fdc3.timeRange`. It goes out when you pick, with `Enter` or a click, and as the cursor moves too if you say `.broadcast(Broadcast::OnSelect)`, at most once a frame. `.context(|from, to, ids| ...)` builds your own, from the first and last day and the ids of the day's events. It works the other way as well: a `fdc3.timeRange` arriving on the channel moves the calendar to the day it starts on, so it follows whatever else on the channel picks a time.
 
 ![calendar with heatmap md](../img/components/calendar-with-heatmap-md.svg)
 
@@ -218,19 +235,24 @@ The views are `Month`, `Week` and `Agenda`, one at a time. `.variant(v)` doesn't
 |---|---|---|---|
 | `Calendar::month()` / `::week()` / `::agenda()` | |  | the view it opens in |
 | `.events(e)` | `impl IntoIterator<Item = Event>` | none | the events you hold |
-| `.source(s)` | `Source<Event>` | none | events that arrive live, by id |
+| `.feed(f)` / `.json_lines(r)` / `.stream(s)` | `Feed` / `impl Read` / `impl Stream` | none | events that arrive live, rows keyed by id |
 | `.kind(name, k)` | `Kind` | the five above | a kind's letter, word and colour |
 | `.title(s)` | `impl Into<String>` | none | the name on the border |
 | `.date(d)` | `Date` | today | the day to open on |
+| `.today(d)` | `Date` | the clock's | the day marked as today |
 | `.week_starts(d)` | `Weekday` | `Sunday` | the first column |
 | `.hours(a, b)` | `u8, u8` | `8, 18` | the hours the week shows |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel days go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the day on pick, on every select, or never |
-| `.context(f)` | `Fn(TimeRange, &[Event]) -> Context` | `fdc3.timeRange` | the context a day, or a week in the week view, goes out as |
-| `.draggable(b)` | `bool` | `false` | not its own; in a Modal or another floating container, it's the floating container around it that moves |
-| `.expose(name)` | `&str` | none | lets programs outside the app read what's picked and add events through the control socket |
+| `.context(f)` | `Fn(Date, Date, &[String]) -> Context` | `fdc3.timeRange` | the context a day, or a week in the week view, goes out as |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
-Plus the [common options](../kernel/composition.md#common-options).
+Plus the [common options](../kernel/composition.md#common-options). It isn't draggable itself: in a Modal or another floating container, it's the floating container around it that moves.
+
+:::{admonition} Not built yet
+:class: planned
+`.expose(name)`, for programs outside the app to read what's picked and add events through the control socket, isn't built yet.
+:::
 
 ## Responsive
 
@@ -316,6 +338,11 @@ The month shows as much of each event as the width allows. Below `Sm` it becomes
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+:::{admonition} Not built yet
+:class: planned
+The selected day's agenda beside the month at `Lg` isn't built yet. The month takes the width.
+:::
+
 `Lg`, 140 columns: the month with the selected day's agenda beside it, as its own box.
 
 ![calendar lg](../img/components/calendar-lg.svg)
@@ -392,9 +419,15 @@ A [Toast](toast.md) can announce an event. Here a reminder sits over the agenda 
 
 `h j k l` always move the way they point on the screen. In the month a row is a week, so `h` and `l` move a day and `j` and `k` a week. In the week view `j` and `k` move through the hours, and in the agenda through the list.
 
+:::{admonition} Not built yet
+:class: planned
+`/`, `n`, `N` and the `:` command line aren't built yet.
+:::
+
+
 ## Mouse
 
-A click on a day picks it, and a click on an event opens it. The wheel scrolls: in the month, a week at a time; in the week, the hours. With `Shift`, or a sideways wheel or trackpad, it goes a month, or a week in the week view. Click `<<` and `>>` for the month before and after, and the view's chip to change view.
+A click on a day picks it, and a click on an event opens it. The wheel scrolls a week at a time, and with `Shift` a month. Click `<<` and `>>` for the month before and after, and the view's chip to change view.
 
 ## Events
 

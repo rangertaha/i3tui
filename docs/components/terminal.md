@@ -1,10 +1,5 @@
 # Terminal
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A shell, or any program, running in a pane. It's a real terminal: colours, the cursor, full-screen programs like `vim` and `htop`, the mouse when the program asks for it, and scrollback you can search and copy from.
 
 ## Example
@@ -24,17 +19,35 @@ A shell, or any program, running in a pane. It's a real terminal: colours, the c
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-Terminal::new()                       // your $SHELL
-    .cwd("~/projects/i3tui")
-    .on::<TerminalExited>(|e| { log::info!("exited {}", e.code); Handled::No })
+```rust
+# use i3tui::components::Terminal;
+# use i3tui::components::terminal::TerminalExited;
+# use i3tui::kernel::{Element, Handled};
+# fn panes() -> (Element, Element) {
+let shell = Element::from(
+    Terminal::new()                       // your $SHELL
+        .cwd("/home/me/projects/i3tui"),
+)
+.on::<TerminalExited>(|e| { eprintln!("exited {}", e.code); Handled::No });
 
-Terminal::command("htop", [] as [&str; 0])
+let top = Terminal::command("htop", [] as [&str; 0]);
+# (shell, top.into())
+# }
 ```
+
+It runs only the program it's given, by its name and arguments: no shell reads them, so nothing in them is expanded or run, `~` included. Drawn by the code from a fixed screen with `Terminal::output(bytes)`, so nothing runs:
+
+![Drawn by the code](../img/shots/component-terminal.svg)
 
 ## Parts
 
-A border and the program's screen, nothing else: the program gets every row. The program's title, or its name and the folder it started in, sits on the top border. While you resize the pane, the new size shows there too, like `120×30`, until you stop.
+A border and the program's screen, nothing else: the program gets every row. The program's title, or its name and the folder it started in, sits on the top border, and the mode's chip at the right. When the program ends, `exited 0` shows on the bottom border.
+
+:::{admonition} Not built yet
+:class: planned
+The new size on the border while you resize the pane, like `120×30`, isn't built yet.
+:::
+
 
 ## Modes
 
@@ -84,7 +97,7 @@ From command mode, `v` starts visual mode where the cursor is, and `V` starts it
 
 ## Commands and search
 
-`:` works only in command mode. `/` works in command mode, and in visual mode it moves the selection's end to the match. In terminal mode both are keys like any other and go to the program. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done.
+`/` works in command mode, and in visual mode it moves the selection's end to the match. In terminal mode it's a key like any other and goes to the program. A line opens at the bottom of the pane only while you type, over the program's last row, and goes away when you're done.
 
 ![terminal search](../img/components/terminal-search.svg)
 
@@ -102,7 +115,13 @@ From command mode, `v` starts visual mode where the cursor is, and `V` starts it
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-Search works like the [File browser](file-browser.md)'s and the [Editor](editor.md)'s: matches are marked in orange as you type, the line says which match you're on, `n` and `N` go to the next and last, and `Enter` puts the cursor on the match, still in command mode, so `v` can select from there.
+Search works like the [File browser](file-browser.md)'s and the [Editor](editor.md)'s: matches are marked in orange as you type, `Enter` puts the cursor on the first match after it, still in command mode, so `v` can select from there, the bottom border says which match you're on, and `n` and `N` go to the next and last. A copy with `y` goes out as `TerminalCopied`, for your app to put on the clipboard.
+
+:::{admonition} Not built yet
+:class: planned
+The `:` command line isn't built yet: its commands, completing their names, and commands of your own.
+:::
+
 
 `:` completes command names as you type, in a narrow panel above the line, like the file browser's:
 
@@ -135,6 +154,10 @@ reg.terminal_command("deploy", |term, args| term.send(format!("make deploy ENV={
 
 ## History
 
+:::{admonition} Not built yet
+:class: planned
+The history of commands isn't built yet, nor what it needs from shell integration.
+:::
 The terminal keeps a history of the commands you run in it, and you can search it. In command mode, `Ctrl+r` or `:history` opens it at the bottom of the pane: newest first, each with how it ended, how long it took and when. Type and it narrows, fuzzy, like the file browser's `/`, with the matched letters in orange.
 
 ![terminal history](../img/components/terminal-history.svg)
@@ -178,21 +201,23 @@ It takes no variant. Its colours are the program's, read through the theme's 16-
 | `.cwd(path)` | `impl Into<PathBuf>` | the app's | where it starts |
 | `.env(key, value)` | `&str`, `&str` | the app's | adds to its environment |
 | `.scrollback(n)` | `usize` | `10_000` | lines kept above the screen |
-| `.command_key(k)` | `Key` | `$mod+Esc` | the key that takes you from terminal mode to command mode |
-| `.commands(b)` | `bool` | `true` | the `:` command line in command mode |
-| `.clipboard(c)` | `Clipboard` | `WriteOnly` | whether the program may set the clipboard; it can never read it |
-| `.links(b)` | `bool` | `true` | links the program prints can be opened, after you confirm |
-| `.history(b)` | `bool` | `true` | keep a searchable history of the commands run |
-| `.history_limit(n)` | `usize` | `10_000` | commands kept, oldest dropped first |
-| `.import_shell_history(b)` | `bool` | `false` | start from your shell's history file |
+| `Terminal::output(bytes)` | `impl Into<Vec<u8>>` |  | what a program printed, shown with nothing running |
+| `.title(s)` | `impl Into<String>` | the program's | the name on its border |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
-Plus the [common options](../kernel/composition.md#common-options).
+Plus the [common options](../kernel/composition.md#common-options). Built without the `terminal` feature, a Terminal runs nothing and only shows output it's given.
+
+:::{admonition} Not built yet
+:class: planned
+`.command_key(k)`, `.commands(b)`, `.clipboard(c)`, `.links(b)`, `.history(b)`, `.history_limit(n)` and `.import_shell_history(b)` aren't built yet. The program can't read or set the clipboard.
+:::
+
 
 ## Responsive
 
 The program is told its new size each time the pane changes, the way a terminal window tells it, and redraws itself. A program that doesn't redraw gets its long lines broken at the new width, so the same output wraps differently at each size. The mode chip stays on the border at every size.
 
-Below `Md` the title on the border drops the folder. Below `Sm` the title goes and the border is plain. The command and search line keeps its keys only at `Md` and wider.
+Below `Md` the title on the border drops the folder. Below `Sm` the title goes and the border is plain. The search line is what you type, at every size.
 
 `Xs`, 36 columns: no title, a plain border and the mode. Long lines break at the edge.
 
@@ -367,7 +392,7 @@ In terminal mode every key goes to the program, except `$mod` keys:
 | keys | does |
 |---|---|
 | `$mod+Esc` | command mode |
-| other `$mod` keys | the tiling module's, as everywhere; `pass` sends the next one to the program instead ([commands](../reference/commands.md)) |
+| other `$mod` keys | the app's, as everywhere |
 
 In command mode:
 
@@ -385,11 +410,23 @@ In command mode:
 | `p` | paste into the program |
 | `i`, `Esc` | back to terminal mode |
 
-In visual mode the moving keys and `/` work the same, and the selection follows. `y` copies and goes back to command mode, and `Esc` goes back without copying. `:` does nothing in visual mode: commands are only for command mode.
+In visual mode the moving keys and `/` work the same, and the selection follows. `y` copies and goes back to command mode, and `Esc` goes back without copying.
+
+:::{admonition} Not built yet
+:class: planned
+`:`, `Ctrl+r`, `[`, `]`, `o` and `p` in command mode aren't built yet, nor `pass` for a `$mod` key the program should get.
+:::
+
 
 ## Mouse
 
-The wheel scrolls the scrollback, unless the program asked for the mouse, and then it gets the wheel and clicks. Hold `Shift` to select with the mouse anyway. Selecting with the mouse is visual mode: it copies when you let go and goes back to the mode you were in.
+The wheel scrolls the scrollback. Typing goes back to the live screen.
+
+:::{admonition} Not built yet
+:class: planned
+The mouse for a program that asks for it, and selecting with the mouse, aren't built yet.
+:::
+
 
 ## Events
 
@@ -398,11 +435,15 @@ The wheel scrolls the scrollback, unless the program asked for the mouse, and th
 | `TerminalTitle` | `title` | the program set its title |
 | `TerminalBell` |  | the program rang the bell |
 | `TerminalExited` | `code` | the program ended |
-| `CommandFinished` | `command`, `code`, `duration`, `cwd` | a command finished, with shell integration |
-| `TerminalLink` | `url` | you opened a link it printed |
-| `ActionDenied` | `action`, `reason` | the program tried something it may not, like reading the clipboard |
+| `TerminalCopied` | `text` | `y` copied what was selected |
 
-They go up through the terminal's ancestors and then to the bus, like every component's events.
+They go up through the terminal's ancestors and then to the bus, like every component's events. The events live in `i3tui::components::terminal`.
+
+:::{admonition} Not built yet
+:class: planned
+`CommandFinished`, `TerminalLink` and `ActionDenied` aren't built yet.
+:::
+
 
 ## Accessibility
 
@@ -410,4 +451,4 @@ Command and visual mode read the screen as text, so a screen reader's text dump 
 
 ## Made from
 
-New in i3tui, from imux's panes, which run programs the same way.
+New in i3tui, from imux's panes, which run programs the same way: a pseudo-terminal from `portable-pty`, and the screen read by `vt100`. The [Editor](editor.md)'s programs run in the same one.

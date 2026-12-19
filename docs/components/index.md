@@ -39,17 +39,17 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [Heatmap](heatmap.md): a value for every day, as a calendar of squares
 - [Timer](timer.md): a countdown or a stopwatch in large digits
 - [Calendar](calendar.md): a month or a week with events, today in orange, an agenda at small sizes
-- [Kanban board](kanban.md): columns of cards you drag between, with limits
+- [Kanban board](kanban.md): columns of cards you move between, with limits
 - [Notification centre](notifications.md): every toast and alert kept, grouped by source
 - [Tooltip and popover](tooltip.md): a hint next to what you point at, and a panel you open
 - [QR code](qr-code.md): a code to scan, drawn with half blocks
 - [Key cap](kbd.md): keys drawn as small key shapes, for help and hints
 - [Depth ladder](ladder.md): bid and ask sizes by price, your orders, click to trade
-- [Order ticket](order-ticket.md): a small, fast order form with a live quote and limits
+- [Order ticket](order-ticket.md): a small, fast order form with a live quote
 - [Treemap](treemap.md): tiles sized by weight and coloured by change
 - [Ticker tape](ticker-tape.md): one scrolling line of prices or headlines
 - [Diff viewer](diff.md): two texts, files or a git diff, unified or side by side
-- [Graph view](graph.md): nodes and edges as a DAG or a free layout, with states
+- [Graph view](graph.md): nodes and edges as a DAG, with states
 - [Log view](log-view.md): log lines with levels, a filter and follow mode
 - [Inspector](inspector.md): any JSON value as a tree
 - [Markdown reader](markdown.md): CommonMark, laid out for the terminal

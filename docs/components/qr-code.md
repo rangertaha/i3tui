@@ -1,10 +1,5 @@
 # QR code
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A QR code drawn with half blocks, two modules to a cell. It's for what you'd rather scan than type: pairing a phone, sharing a link, setting up two-factor. When the pane is too small to scan, it says so in words and draws nothing.
 
 ## Example
@@ -33,12 +28,27 @@ A QR code drawn with half blocks, two modules to a cell. It's for what you'd rat
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-Qr::new("https://i3.dev/p/7Q2K9M")
-    .level(Level::M)
-    .expires(Duration::from_secs(5 * 60))
-    .on::<QrExpired>(|_| { refresh_pairing(); Handled::No })
+```rust
+# use std::time::Duration;
+# use i3tui::components::qr::{Level, Qr, QrExpired};
+# use i3tui::kernel::{Element, Handled};
+# fn refresh_pairing() {}
+# fn pair() -> Element {
+Element::from(
+    Qr::new("https://i3.dev/p/7Q2K9M")
+        .level(Level::M)
+        .caption("Pair your phone\nOpen the camera app and point it at the code.")
+        .expires(Duration::from_secs(5 * 60)),
+)
+.on::<QrExpired>(|_| { refresh_pairing(); Handled::No })
+# }
 ```
+
+Drawn by the code, focused:
+
+![Drawn by the code](../img/shots/component-qr-code.svg)
+
+`Level`, `Invert` and the events live in `i3tui::components::qr`, since a log's `Level` has the short name.
 
 ## Parts
 
@@ -101,7 +111,7 @@ A code carries extra data so it still reads when part of it is hidden or dirty. 
 
 The same link at `M` and at `H`. The `H` code has more modules, so it's bigger. It's the smallest version that holds the text at that level, and `.min_version(v)` makes it bigger still.
 
-How much text fits depends on the level. At version 2 it's 32 bytes at `L`, 26 at `M`, 20 at `Q` and 14 at `H`. The default limit is version 10, 57 x 57, which fits 174 bytes at `M` and takes 65 columns by 33 rows. Past that the pane says `TOO LONG` and draws nothing. Raise the limit with `.max_version(v)` if you have the room.
+How much text fits depends on the level. At version 2 it's 32 bytes at `L`, 26 at `M`, 20 at `Q` and 14 at `H`. The default limit is version 10, 57 x 57, which fits 213 bytes at `M` and takes 65 columns by 33 rows. Past that the pane says `TOO LONG` and draws nothing. Raise the limit with `.max_version(v)` if you have the room.
 
 ## Too small to scan
 
@@ -122,7 +132,14 @@ A code that's squeezed, scaled or cut off doesn't scan, and one that almost scan
 └────────────────────────────────────────────────┘
 ```
 
-It says how many cells the code needs and how many the pane has. `z` opens the code over the whole screen, which is usually enough. When the screen is too small as well, the message says that. Colour isn't the message: `TOO SMALL` and `TOO LONG` are words.
+It says how many cells the code needs and how many the pane has. Colour isn't the message: `TOO SMALL` and `TOO LONG` are words.
+
+:::{admonition} Not built yet
+:class: planned
+`z`, the code over the whole screen, and the double size it uses there, aren't built yet.
+:::
+
+`z` opens the code over the whole screen, which is usually enough. When the screen is too small as well, the message says that.
 
 A code is drawn at one of two sizes. Single size is one column by half a row to a module. Double size is two columns by one row, which is twice as big each way, so a version 2 code takes 66 columns by 33 rows. The full-screen view uses double size when the screen has the room and single size when it doesn't.
 
@@ -167,9 +184,14 @@ A code is drawn at one of two sizes. Single size is one column by half a row to 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-A two-factor code is a secret. The terminal keeps what it draws in its scrollback, so give the code `.secret(true)`: it clears when the pane loses focus and after `.expires(d)`, and shows `HIDDEN` and the key to press until you ask for it again. It's never written to a log, and `.copy()` hands the text to the clipboard only when you press `c`.
+A two-factor code is a secret. The terminal keeps what it draws in its scrollback, so give the code `.secret(true)`: it clears when the pane loses focus and after `.expires(d)`, and shows `HIDDEN` and the key to press until you ask for it again. It's never written to a log, and it only goes out as `QrCopied` when you press `c`.
 
 ## Live
+
+:::{admonition} Not built yet
+:class: planned
+A code fed by a source, `.expose`, and `.from_context` aren't built yet. Give the Qr new text and it draws the new code.
+:::
 
 A code that changes, like a pairing code that rotates every few minutes, takes its text from a source, and `expires` draws the countdown and replaces the code when it runs out. A line from a source sets the data:
 
@@ -206,12 +228,15 @@ It takes no variant. The modules are dark and the ground is light, and that does
 | `.caption(s)` | `impl Into<String>` | none | the text beside or under the code |
 | `.secret(b)` | `bool` | `false` | hide on blur and after the timeout, show on a key |
 | `.expires(d)` | `Duration` | none | counts down, then says `EXPIRED` and emits `QrExpired` |
-| `.source(s)` | `impl Stream<Item = Line>` | none | JSON lines that set the data |
-| `.from_context(f)` | `Fn(&Context) -> Option<String>` | none | follow a context on the channel |
-| `.expose(name)` | `&str` | none | lets programs outside the app set it and read its events |
-| `.draggable(b)` | `bool` | `false` | can be moved with `$mod+Shift+hjkl` when it floats; a code in a layout stays put |
+| `.title(s)` | `impl Into<String>` | none | the name in its top line |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+`.source(s)`, `.from_context(f)`, `.expose(name)` and `.draggable(b)` aren't built yet.
+:::
 
 ## Responsive
 
@@ -298,6 +323,11 @@ The code is drawn at the size it takes. It never shrinks, so what changes with t
 │█████████████████████████████████                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+:::{admonition} Not built yet
+:class: planned
+The facts at the far right at `Lg`, and the whole caption under the code in a tall pane, aren't built yet. Below the width for a caption beside it, the code takes one line under it.
+:::
 
 `Lg`, 140 columns: the facts about the code at the far right, its size, its level and how long it has left.
 
@@ -435,11 +465,16 @@ A code beside a [Terminal](terminal.md) in two tiled panes, at `Lg`. The shell s
 | `v` | flip light and dark, for when a phone won't read it |
 | `:` | the command line: `qr copy`, `qr save pair.png`, `qr level H` |
 
+:::{admonition} Not built yet
+:class: planned
+`s`, `z` and `:` aren't built yet.
+:::
+
 `/` isn't used, since the code holds one text and there's nothing to search. A button next to it, like `Copy`, is its own component with its own keys.
 
 ## Mouse
 
-A click copies the text, like `c`. A second click on the full-screen code closes it. The wheel does nothing.
+A click copies the text, like `c`. The wheel does nothing.
 
 ## Events
 
@@ -447,10 +482,15 @@ A click copies the text, like `c`. A second click on the full-screen code closes
 |---|---|---|
 | `QrShown` | `data`, `version`, `level` | a code was drawn for new text, or after it was hidden |
 | `QrCopied` | `data` | the text was copied |
-| `QrSaved` | `path`, `format` | the image was saved |
 | `QrExpired` | `data` | `.expires(d)` ran out |
 
 Events go up the tree and to the bus, and are only built when something listens, like every component's events.
+
+:::{admonition} Not built yet
+:class: planned
+`QrSaved`, when the image was saved, isn't built yet.
+:::
+
 
 ## Accessibility
 

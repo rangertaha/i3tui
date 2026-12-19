@@ -51,6 +51,16 @@ These are the Bootstrap components, built on the kernel. Each one is a container
 <tr><td width="50%" valign="top"><a href="docs/components/diff.md"><img src="docs/img/shots/component-diff.svg" width="400" alt="Two texts compared, line by line and word by word"></a><br><a href="docs/components/diff.md">Diff</a><br><sub>Two texts compared, line by line and word by word</sub></td><td width="50%" valign="top"><a href="docs/components/history.md"><img src="docs/img/shots/component-history.svg" width="400" alt="What was typed or run, found again"></a><br><a href="docs/components/history.md">History</a><br><sub>What was typed or run, found again</sub></td></tr>
 </table>
 
+### Work and tools
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/components/kbd.md"><img src="docs/img/shots/component-kbd.svg" width="400" alt="Keys drawn as chips, chords and sequences"></a><br><a href="docs/components/kbd.md">Key cap</a><br><sub>Keys drawn as chips, chords and sequences</sub></td><td width="50%" valign="top"><a href="docs/components/qr-code.md"><img src="docs/img/shots/component-qr-code.svg" width="400" alt="A code to scan, light on dark"></a><br><a href="docs/components/qr-code.md">QR code</a><br><sub>A code to scan, light on dark</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/calendar.md"><img src="docs/img/shots/component-calendar.svg" width="400" alt="A month of events, a week, an agenda"></a><br><a href="docs/components/calendar.md">Calendar</a><br><sub>A month of events, a week, an agenda</sub></td><td width="50%" valign="top"><a href="docs/components/graph.md"><img src="docs/img/shots/component-graph.svg" width="400" alt="A pipeline in layers, each state a word"></a><br><a href="docs/components/graph.md">Graph</a><br><sub>A pipeline in layers, each state a word</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/kanban.md"><img src="docs/img/shots/component-kanban.svg" width="400" alt="Cards in columns, moved by key"></a><br><a href="docs/components/kanban.md">Kanban</a><br><sub>Cards in columns, moved by key</sub></td><td width="50%" valign="top"><a href="docs/components/notifications.md"><img src="docs/img/shots/component-notifications.svg" width="400" alt="Every toast kept, grouped by source"></a><br><a href="docs/components/notifications.md">Notifications</a><br><sub>Every toast kept, grouped by source</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/order-ticket.md"><img src="docs/img/shots/component-order-ticket.svg" width="400" alt="An order form with the live quote"></a><br><a href="docs/components/order-ticket.md">Order ticket</a><br><sub>An order form with the live quote</sub></td><td width="50%" valign="top"><a href="docs/components/terminal.md"><img src="docs/img/shots/component-terminal.svg" width="400" alt="A shell in a pane, scrollback you can search"></a><br><a href="docs/components/terminal.md">Terminal</a><br><sub>A shell in a pane, scrollback you can search</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/editor.md"><img src="docs/img/shots/component-editor.svg" width="400" alt="Your editor, or the built-in one"></a><br><a href="docs/components/editor.md">Editor</a><br><sub>Your editor, or the built-in one</sub></td><td width="50%" valign="top"></td></tr>
+</table>
+
 ### Navigation and overlays
 
 <table>
@@ -142,10 +152,11 @@ The docs came first and describe i3tui as designed. What's in the code today:
 - forms, the third wave: input, textarea, select, checks, radios and switches, range, date and time picker, tag input, form, stepper and validation
 - charts and data, the fourth wave: chart, sparks, candles, timeline, heatmap, treemap and ticker tape, the live ones fed like a Table
 - files and text, the fifth wave: tree, file browser, file viewer, log view, inspector, Markdown reader, diff and history, the log view on the List's engine, reading files through bounded readers shared with the widgets in `i3tui-content`
-- FDC3 in the List and the Table, the tree, the heatmap, the treemap and the ticker tape: what you pick goes out on a channel, a context on it moves the cursor, and an action's intent is raised
+- work and tools, the last wave: key cap, QR code, calendar, graph, kanban, notifications, order ticket, terminal and editor, the live ones fed like a Table, a QR encoder of its own, and programs run in one pseudo-terminal with a VT100 screen that the terminal and the editor share
+- FDC3 in the List and the Table, the tree, the heatmap, the treemap, the ticker tape, the calendar, the graph, the kanban, the notification centre and the order ticket: what you pick goes out on a channel, a context on it moves the cursor, and an action's intent is raised
 - the tiling engine, its widgets, live data and the runner, brought over from ctm in [imux](https://github.com/rangertaha/imux)
 
-Next up are the rest of the components, [FDC3](docs/fdc3/index.md) in the rest of them, and [Rune](docs/rune/index.md).
+Every component the docs design is built now, past the chrome, the ladder and the timer, with the parts still to come under "Not built yet" boxes on each page. Next up are those three, [FDC3](docs/fdc3/index.md) in the rest of the components, and [Rune](docs/rune/index.md).
 
 ## Crates
 
@@ -155,7 +166,7 @@ Next up are the rest of the components, [FDC3](docs/fdc3/index.md) in the rest o
 | `i3tui-kernel` | the microkernel: containers, hooks, layout, events, focus, views, scrolling, the test kit |
 | `i3tui-theme` | roles, the palette, the eight variants, eight built-in themes, themes from TOML, a provider for a subtree |
 | `i3tui-layout` | the six breakpoints, the twelve-column grid (`Container`, `Row`, `Col`) and hiding by breakpoint |
-| `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, table, accordion, modal, offcanvas, toast, tooltip and popover, the forms: input, textarea, select, check, radio and switch, range, date picker, tag input, form, stepper and validation, the charts and data: chart, sparks, candles, timeline, heatmap, treemap and ticker tape, and the files and text: tree, file browser, file viewer, log view, inspector, Markdown reader, diff and history |
+| `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, table, accordion, modal, offcanvas, toast, tooltip and popover, the forms: input, textarea, select, check, radio and switch, range, date picker, tag input, form, stepper and validation, the charts and data: chart, sparks, candles, timeline, heatmap, treemap and ticker tape, the files and text: tree, file browser, file viewer, log view, inspector, Markdown reader, diff and history, and the work and tools: key cap, QR code, calendar, graph, kanban, notifications, order ticket, terminal and editor |
 | `i3tui-text` | the editor every typed field shares: one buffer with a grapheme cursor, readline's keys, vim's edits and undo |
 | `i3tui-rows` | the row engine behind the List and the Table: columns, rows, sorting, actions and alerts read from a source's JSON, and the number and chart math the components and widgets share, with no terminal |
 | `i3tui-content` | what the file and text views read, shared by the components and the widgets: paths and links, bounded file previews, Markdown and text as styled lines, trees read as they open, JSON as lines, log levels and line diffs, with no terminal |

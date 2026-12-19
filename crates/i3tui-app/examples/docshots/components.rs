@@ -8,13 +8,14 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use i3tui_components::{
-    Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Candles, Card, Chart,
-    Check, Column, Date, DatePicker, Diff, Dir, Edge, Entry, Feed, FileBrowser, FileViewer, Form,
-    Heatmap, History, Input, InputKind, Inspector, Kind, Layers, List, LogView, Look, Markdown,
-    Modal, ModalSize, Nav, Navbar, Offcanvas, Ohlc, Pagination, Placeholder, Progress, Radio,
-    Range, Select, Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, Switch, TabStyle,
-    Table, Tabs, TagInput, Textarea, TickerTape, Timeline, Toast, Toasts, Tooltip, Tree, Treemap,
-    UseForm, WithTooltip, use_toasts, validate,
+    Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
+    Card, Chart, Check, Column, Date, DatePicker, Diff, Dir, Edge, Editor, Entry, Feed,
+    FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind, Inspector, Kanban,
+    Kbd, Kind, Layers, List, LogView, Look, Markdown, Modal, ModalSize, Nav, Navbar, Offcanvas,
+    Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Select, Series, Span,
+    Sparks, Spinner, SpinnerStyle, Step, Stepper, Switch, TabStyle, Table, Tabs, TagInput,
+    Terminal, Textarea, TickerTape, Timeline, Toast, Toasts, Tooltip, Tree, Treemap, UseForm,
+    WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -143,6 +144,7 @@ pub fn pictures() -> Vec<Picture> {
     all.extend(navigation());
     all.extend(forms());
     all.extend(files_and_text());
+    all.extend(work_and_tools());
     all
 }
 
@@ -1995,4 +1997,346 @@ fn file_browser() -> Element {
 fn file_viewer() -> Element {
     let root = project();
     FileViewer::new().path(root.join("README.md")).into()
+}
+
+/// The last components: key caps, a QR code, a calendar, a graph, a
+/// board, the notification centre, an order ticket, a terminal and an
+/// editor. Nothing here runs a program: the terminal and the editor draw
+/// a fixed screen.
+#[allow(
+    clippy::too_many_lines,
+    reason = "a list of pictures, one after another"
+)]
+fn work_and_tools() -> Vec<Picture> {
+    vec![
+        shot(
+            "component-kbd",
+            "Key cap: shortcuts as chips, chords joined by a plus",
+            kbd(),
+            72,
+            8,
+            Script::default(),
+        ),
+        shot(
+            "component-qr-code",
+            "QR code: a pairing link, light on dark, with its caption",
+            qr_code(),
+            72,
+            19,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-calendar",
+            "Calendar: a month with its events, a day picked",
+            calendar(),
+            72,
+            20,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-graph",
+            "Graph: a pipeline in layers, each node's state a word",
+            graph(),
+            72,
+            13,
+            Script::keys(&[
+                KeyCode::Tab,
+                KeyCode::Char('l'),
+                KeyCode::Char('l'),
+                KeyCode::Char('j'),
+            ]),
+        ),
+        shot(
+            "component-kanban",
+            "Kanban: a sprint's board, a column at its limit",
+            kanban(),
+            72,
+            16,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        Picture {
+            name: "component-notifications",
+            title: "Notifications: the centre open over the page, grouped by source",
+            buffer: notifications(),
+        },
+        shot(
+            "component-order-ticket",
+            "Order ticket: a limit buy, the live quote over it",
+            order_ticket(),
+            60,
+            15,
+            Script::keys(&[KeyCode::Tab]).wait(1),
+        ),
+        shot(
+            "component-terminal",
+            "Terminal: a shell's tests, drawn from a fixed screen",
+            terminal(),
+            72,
+            10,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-editor",
+            "Editor: the built-in editor on a Rust file, in normal mode",
+            editor(),
+            72,
+            14,
+            Script::keys(&[
+                KeyCode::Tab,
+                KeyCode::Char('j'),
+                KeyCode::Char('j'),
+                KeyCode::Char('w'),
+            ])
+            .wait(1),
+        ),
+    ]
+}
+
+fn kbd() -> Element {
+    let rows = [
+        ("Save the file", "Ctrl+s"),
+        ("Split right", "$mod+b"),
+        ("Go to the top", "g g"),
+        ("Open the picker", "$mod+Space Space"),
+        ("Quit", ": q Enter"),
+    ];
+    let mut card = Card::new().title("shortcuts");
+    for (does, keys) in rows {
+        card = card.child(line([
+            Text::new(format!("{does:<18}")).into(),
+            Cap::of(24, Kbd::new(keys).into()),
+            muted(keys),
+        ]));
+    }
+    card.into()
+}
+
+/// `child` in a cell `cells` wide.
+struct Cap;
+
+impl Cap {
+    fn of(cells: u16, child: Element) -> Element {
+        Row::new()
+            .child(Col::auto().child(child))
+            .child(Col::auto().child(Text::new(" ".repeat(usize::from(cells)))))
+            .into()
+    }
+}
+
+fn qr_code() -> Element {
+    Qr::new("https://i3.dev/p/7Q2K9M")
+        .title("pair phone")
+        .caption("Pair your phone\nOpen the camera app and point it at the code.")
+        .expires(Duration::from_mins(5))
+        .into()
+}
+
+fn on(d: u32, h: u32, m: u32) -> chrono::NaiveDateTime {
+    day(d).and_hms_opt(h, m, 0).unwrap_or_default()
+}
+
+fn calendar() -> Element {
+    use i3tui_components::calendar::Event;
+    let meet = |id: &str, title: &str, d: u32, h: u32, m: u32, mins: i64| {
+        let start = on(d, h, m);
+        Event::new(id, title, "meeting").at(start, start + chrono::Duration::minutes(mins))
+    };
+    let events = vec![
+        meet("s3", "Standup", 3, 9, 30, 30),
+        Event::new("r09", "v0.9.0", "release").at(on(4, 14, 0), on(4, 15, 0)),
+        meet("rv5", "Review", 5, 11, 0, 60),
+        Event::new("f5", "Focus", "focus").at(on(5, 13, 0), on(5, 16, 0)),
+        meet("s9", "Standup", 9, 9, 30, 30),
+        Event::new("rep", "Report due", "deadline").all_day(day(11)),
+        meet("pl12", "Planning", 12, 10, 0, 90),
+        meet("oo12", "1:1", 12, 15, 0, 30),
+        meet("s17", "Standup", 17, 9, 30, 30),
+        Event::new("f18", "Focus", "focus").at(on(18, 9, 0), on(18, 12, 0)),
+        meet("rv19", "Review", 19, 11, 0, 60),
+        meet("s20", "Standup", 20, 9, 30, 30),
+        Event::new("ship", "Ship v1.0.0", "release").at(on(20, 14, 0), on(20, 16, 0)),
+        meet("retro", "Retro", 20, 16, 0, 60),
+        meet("s23", "Standup", 23, 9, 30, 30),
+        Event::new("inv", "Invoices", "deadline").all_day(day(24)),
+        meet("s24", "Standup", 24, 9, 30, 30),
+        Event::new("hol", "Holiday", "other").all_day(day(26)),
+    ];
+    Calendar::month()
+        .title("calendar")
+        .date(day(24))
+        .today(day(20))
+        .events(events)
+        .into()
+}
+
+fn graph() -> Element {
+    use i3tui_components::graph::{State, Zoom};
+    Graph::new()
+        .title("pipeline")
+        .node_with("fetch", "fetch", State::Done, "12s")
+        .node_with("build", "build", State::Done, "41s")
+        .node_with("test", "test", State::Run, "62%")
+        .node("lint", "lint", State::Error)
+        .node("deploy", "deploy", State::Wait)
+        .edge("fetch", "build")
+        .edge("build", "test")
+        .edge("build", "lint")
+        .edge("test", "deploy")
+        .edge("lint", "deploy")
+        .zoom(Zoom::Boxes)
+        .into()
+}
+
+fn kanban() -> Element {
+    use i3tui_components::kanban::{Card as Ticket, Column as Lane, Label};
+    let bug = || Label::new("bug").variant(Variant::Danger);
+    let feature = || Label::new("feature").variant(Variant::Info);
+    let cards = vec![
+        Ticket::new("T-14", "Fix login loop")
+            .column("todo")
+            .label(bug())
+            .label("auth")
+            .who("ana")
+            .done(1, 3),
+        Ticket::new("T-15", "Export to CSV")
+            .column("todo")
+            .label(feature())
+            .who("raj")
+            .done(0, 5),
+        Ticket::new("T-18", "Dark mode toggle")
+            .column("todo")
+            .label(feature())
+            .who("mei")
+            .done(0, 2),
+        Ticket::new("T-11", "Search history")
+            .column("doing")
+            .label(feature())
+            .who("mei")
+            .done(2, 4),
+        Ticket::new("T-12", "Retry on timeout")
+            .column("doing")
+            .label(bug())
+            .label("api")
+            .who("raj")
+            .done(3, 3),
+        Ticket::new("T-7", "Update readme")
+            .column("done")
+            .label(Label::new("docs").variant(Variant::Success))
+            .who("mei")
+            .done(2, 2),
+        Ticket::new("T-8", "Bump deps")
+            .column("done")
+            .label("chore")
+            .who("ana")
+            .done(1, 1),
+        Ticket::new("T-5", "Fix typo")
+            .column("done")
+            .label("docs")
+            .who("raj")
+            .done(1, 1),
+        Ticket::new("T-3", "CI cache")
+            .column("done")
+            .label("chore")
+            .who("ana")
+            .done(1, 1),
+    ];
+    Kanban::new()
+        .title("sprint 14")
+        .column(Lane::new("todo", "TODO"))
+        .column(Lane::new("doing", "DOING").limit(2))
+        .column(Lane::new("done", "DONE"))
+        .cards(cards)
+        .into()
+}
+
+/// The notification centre opened with `$mod+n` over a page, fed from
+/// lines with fixed times, so the picture is the same every run.
+fn notifications() -> Buffer {
+    use i3tui_components::Notifications;
+    let theme = Theme::default();
+    // 20 Nov 2026, a day that's gone, so each row says its day.
+    let day = 1_795_651_200_i64;
+    let note = |level: &str, source: &str, text: &str, mins: i64| json!({"notify": {"level": level, "source": source, "text": text, "at": day + mins * 60}});
+    let feed = lines(&[
+        note("done", "build", "Pushed main to origin", 600),
+        note("warn", "build", "Tests took 4m, the usual is 2m", 692),
+        note("error", "build", "Build failed on main", 724),
+        note("done", "deploy", "Deployed 1.4.2 to staging", 641),
+        note("info", "deploy", "Rollout waits for approval", 718),
+        note("warn", "prices", "TSLA down 3%", 707),
+        note("error", "disk", "/var is 94% full", 555),
+    ]);
+    let mut page = Card::new().title("sysmon");
+    for row in [
+        "PID   NAME      CPU    MEM",
+        "412   i3tui     2.1%   41M",
+        "518   sshd      0.0%   6M",
+        "733   postgres  1.4%   210M",
+        "901   nginx     0.3%   18M",
+        "1022  cron      0.0%   2M",
+        "1187  rsyslogd  0.1%   4M",
+    ] {
+        page = page.child(Text::new(row));
+    }
+    let page = page.footer(Button::new("Refresh"));
+    let root = Notifications::new()
+        .json_lines(Cursor::new(feed))
+        .around(Layers::new(Toasts::new(page)));
+    let buffer = run_with(root, &theme, 72, 16, |k, v, b| {
+        frame_until(k, v, b, &["sysmon"]);
+        press(k, v, b, KeyCode::Tab);
+        k.event(v, Event::Key(KeyEvent::new(KeyCode::Char('n'), Mods::ALT)));
+        k.frame(v, b);
+        frame_until(k, v, b, &["NOTIFICATIONS", "Build failed"]);
+    });
+    trim(&buffer, &theme)
+}
+
+fn order_ticket() -> Element {
+    let quote = lines(&[
+        json!({"quote": {"symbol": "AAPL", "bid": 188.76, "ask": 188.78, "last": 188.77}}),
+    ]);
+    OrderTicket::new("AAPL")
+        .quote_lines(Cursor::new(quote))
+        .into()
+}
+
+/// A shell's screen as bytes, nothing run: the prompt, a test run with
+/// its colours, and the prompt again.
+const SHELL: &str = "\x1b[36m~/projects/i3tui\x1b[0m $ cargo test -p i3tui-kernel\r\n\
+\x1b[1;32m    Finished\x1b[0m test profile [unoptimized] target(s) in 0.42s\r\n\
+\x1b[1;32m     Running\x1b[0m tests/compose.rs\r\n\
+test any_tree_keeps_focus ... \x1b[32mok\x1b[0m\r\n\
+test wheel_scrolls_the_list_under_it ... \x1b[32mok\x1b[0m\r\n\
+test tab_reaches_a_shared_container ... \x1b[32mok\x1b[0m\r\n\
+test result: \x1b[32mok\x1b[0m. 48 passed; 0 failed\r\n\
+\x1b[36m~/projects/i3tui\x1b[0m $ ";
+
+fn terminal() -> Element {
+    Terminal::output(SHELL)
+        .title("zsh  ~/projects/i3tui")
+        .into()
+}
+
+const MAIN_RS: &str = "use i3tui::components::{Badge, Card};
+use i3tui::kernel::Element;
+
+/// The inbox, with its count.
+fn inbox(unread: u64) -> Element {
+    // A badge only when there's something to read.
+    let card = Card::new().title(\"Inbox\");
+    if unread == 0 {
+        return card.into();
+    }
+    card.child(Badge::count(unread)).into()
+}
+";
+
+/// A small Rust file on disk, made once, for the editor's picture.
+fn editor() -> Element {
+    let dir = std::env::temp_dir().join("i3tui-docshots-editor");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("main.rs");
+    let _ = std::fs::write(&path, MAIN_RS);
+    Editor::builtin(path).into()
 }

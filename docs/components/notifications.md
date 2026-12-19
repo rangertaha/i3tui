@@ -1,10 +1,5 @@
 # Notifications
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 The notification centre. Every toast and alert that went by is kept here, grouped by where it came from, newest first, so a message you missed isn't gone. It opens from the bar, where the unread count sits as a badge, or with `$mod+n`.
 
 ## Example
@@ -31,16 +26,35 @@ The notification centre. Every toast and alert that went by is kept here, groupe
   1760  agetty          0.0%   1M     sleeping                          
 ```
 
-```rust,compile_fail
-app.module(Notifications::new().keep(500))
-
-let unread = cx.use_context::<Notifications>().unread();
-Navbar::new().end(Badge::count(unread).letter('U'))
+```rust
+# use i3tui::components::{Badge, Navbar, Notifications, Overlays, use_notifications};
+# use i3tui::kernel::{Cx, Element, Kernel, ModuleError};
+# fn setup(kernel: &mut Kernel) -> Result<(), ModuleError> {
+kernel.module(Overlays)?;
+kernel.module(Notifications::new())?;      // after Overlays, so its toasts reach the centre
+# Ok(())
+# }
+# fn bar(cx: &mut Cx) -> Element {
+let unread = use_notifications(cx).unread();
+Navbar::new().end(Badge::count(unread as u64).letter('U'))
+# .into()
+# }
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Toast, use_toasts};
+# use i3tui::kernel::{Cx, Element, Text};
+# use i3tui::theme::Variant;
+# fn failed(cx: &mut Cx, _: &()) -> Element {
+# let toasts = use_toasts(cx);
 toasts.push(Toast::new("Build failed on main").variant(Variant::Danger).source("build"));
+# Text::new("").into()
+# }
 ```
+
+Added as a module it takes the defaults. To set them, put it around your root yourself, `Notifications::new().keep(1000).around(root)`. Drawn by the code, opened with `$mod+n` over a page:
+
+![Drawn by the code](../img/shots/component-notifications.svg)
 
 ## Parts
 
@@ -64,7 +78,13 @@ Anything that tells you something goes in:
 
 Level words are the same everywhere: `ERROR`, `WARNING`, `INFO`, `DONE`. A kept notification keeps its context too, if it had one: a price alert carries the instrument, a failed build carries the build.
 
-The centre keeps the newest 500 by default and drops the oldest read ones first, then the oldest. `.persist("notifications.jsonl")` keeps them across runs in a file.
+The centre keeps the newest 500 by default and drops the oldest read ones first, then the oldest. A `Notified` event sent from anywhere below the centre is kept too, so a component of yours raises one with `cx.emitter().emit(Notified::new(level, source, text))`.
+
+:::{admonition} Not built yet
+:class: planned
+`notify(...)` from Rune, and `.persist("notifications.jsonl")` to keep them across runs in a file, aren't built yet.
+:::
+
 
 ## Reading them
 
@@ -97,11 +117,18 @@ Moving onto a row doesn't read it. `r` marks the row read, or unread again, and 
 
 ## Clearing
 
-`x` clears the row, or the whole group from its header. `X` clears everything, after a line on the bar asks `Clear 8 notifications?  y n`. Cleared notifications are gone, so an unread one asks the same question.
+`x` clears the row, or the whole group from its header. `X` clears everything, after a line on the bar asks `Clear 8 notifications?  y n`.
+
+:::{admonition} Not built yet
+:class: planned
+Asking first before `x` clears an unread one isn't built yet.
+:::
+
 
 ## Muting a source
 
-`m` on a row or a header mutes its source. A menu asks for how long: an hour, until tomorrow, or for good.
+`m` on a row or a header mutes its source, for `.mute_for(d)`, an hour by default.
+
 
 ![notifications mute](../img/components/notifications-mute.svg)
 
@@ -128,11 +155,17 @@ Moving onto a row doesn't read it. `r` marks the row read, or unread again, and 
   1901  top             0.3%   3M     running                           
 ```
 
-A muted source is still kept, so nothing is lost, but it stops popping toasts and stops counting in the badge. Its group stays at the bottom with `muted` on its header, and a number of how many it held back. `u` on the header unmutes it. Muted rows are hidden in the list by time unless you press `M`. A mute for an hour or until tomorrow ends by itself and says so in a toast.
+A muted source is still kept, so nothing is lost, but it stops popping toasts and stops counting in the badge. Its group stays at the bottom with `muted` on its header, and a number of how many it held back. `u` on the header unmutes it. Muted rows are hidden in the list by time unless you press `M`. A mute ends by itself when its time is up.
+
+:::{admonition} Not built yet
+:class: planned
+The menu that asks for how long, an hour, until tomorrow or for good, isn't built yet.
+:::
+
 
 ## Finding
 
-`/` searches the messages, and the sources too. The list shrinks to the notifications that match and the letters that matched are orange. Groups with no match go. Muted sources are searched as well, so a message you silenced is still findable.
+`/` searches the messages, and the sources too. The list shrinks to the notifications that match. Groups with no match go. Muted sources are searched as well, so a message you silenced is still findable.
 
 ![notifications search](../img/components/notifications-search.svg)
 
@@ -157,36 +190,66 @@ A muted source is still kept, so nothing is lost, but it stops popping toasts an
   1760  agetty          0.0%   1M     sleeping                          
 ```
 
-`n` and `N` go to the next and last match, and `Esc` clears the search. While you type in the field, keys are characters. `:` opens the command line with its commands first: `notifications clear`, `notifications read`, `notifications mute disk 1h`, `notifications unmute disk`.
+`n` and `N` go to the next and last match, and `Esc` clears the search. While you type in the field, keys are characters.
+
+:::{admonition} Not built yet
+:class: planned
+The matched letters in orange, and the `:` command line with `notifications clear`, `notifications read`, `notifications mute disk 1h` and `notifications unmute disk`, aren't built yet.
+:::
+
 
 ## Context
 
-A notification can carry an FDC3 context, and picking it with `Enter` or a double click sends it out on the centre's channel ([FDC3](../fdc3/index.md)). `TSLA down 3%` carries the instrument, so a table on the channel jumps to TSLA. `Build failed on main` carries the build, so a pipeline view opens it. A notification with no context sends nothing and `Enter` only opens it. A context arriving on the channel moves the cursor to the newest notification that has the same context, and opens its group if it was folded.
+A notification can carry an FDC3 context, and picking it with `Enter` sends it out on the centre's channel ([FDC3](../fdc3/index.md)). `TSLA down 3%` carries the instrument, so a table on the channel jumps to TSLA. `Build failed on main` carries the build, so a pipeline view opens it. A notification with no context sends nothing.
 
-```rust,compile_fail
-Toast::new("TSLA down 3%")
-    .variant(Variant::Warning)
-    .source("prices")
-    .context(json!({"type": "fdc3.instrument", "id": {"ticker": "TSLA"}}))
+```rust
+# use i3tui::components::notifications::{Level, Notified};
+# use i3tui::kernel::{Cx, Element, Text};
+# use serde_json::json;
+# fn prices(cx: &mut Cx, _: &()) -> Element {
+cx.emitter().emit(
+    Notified::new(Level::Warning, "prices", "TSLA down 3%")
+        .context(json!({"type": "fdc3.instrument", "id": {"ticker": "TSLA"}})),
+);
+# Text::new("").into()
+# }
 ```
+
+:::{admonition} Not built yet
+:class: planned
+A context arriving on the channel moving the cursor to the newest notification with the same context isn't built yet, nor a context on a Toast.
+:::
+
 
 ## Streaming in and out
 
-Notifications are made for a stream. They come in from a source, one JSON line each, and what you do with them goes back out.
+Notifications are made for a stream. They come in from a source, one JSON line each, and become rows of the centre's like any other.
 
-```rust,compile_fail
-Notifications::new().json_lines(child.stdout.take().unwrap())     // a process, a socket, stdin
-Notifications::new().events_to(logger_stdin)                       // what you do, as JSON lines
-Notifications::new().expose("alerts")                              // for scripts outside the app
+```rust
+# use i3tui::components::Notifications;
+# fn fed(stdout: std::process::ChildStdout) -> Notifications {
+Notifications::new().json_lines(stdout)     // a process, a socket, stdin
+# }
 ```
 
 ```json
 {"notify": {"level": "warn", "source": "prices", "text": "TSLA down 3%", "context": {"type": "fdc3.instrument", "id": {"ticker": "TSLA"}}}}
 {"notify": {"level": "error", "source": "build", "text": "Build failed on main"}}
-{"clear": "build"}
 ```
 
-Levels are `error`, `warn`, `info` and `done`. A line that doesn't read is skipped and counted. What people do goes out the same way:
+Levels are `error`, `warn`, `info` and `done`. A line that doesn't read is skipped and counted.
+
+:::{admonition} Not built yet
+:class: planned
+`{"clear": "build"}` from a stream, and what people do going back out with `.events_to(w)` and `.expose(name)`, aren't built yet.
+:::
+
+```rust,compile_fail
+Notifications::new().events_to(logger_stdin)                       // what you do, as JSON lines
+Notifications::new().expose("alerts")                              // for scripts outside the app
+```
+
+What people do goes out the same way:
 
 ```json
 {"event": "read", "id": "n-412", "state": true}
@@ -209,31 +272,38 @@ It takes no variant. Each notification takes its colour and word from its level.
 
 ## Moving
 
+:::{admonition} Not built yet
+:class: planned
+Moving the centre isn't built yet.
+:::
 The centre floats, so it can be dragged by its title with the left mouse button, or moved with `$mod+Shift+hjkl` while it's focused. It opens at its anchor again next time, unless you give it `.remember_position(true)`. See [Floating](../layout/floating.md#moving).
 
 ## Options
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `Notifications::new()` | |  | the centre; install it with `app.module(...)` |
+| `Notifications::new()` | |  | the centre; add it with `kernel.module(...)` after `Overlays` |
+| `.around(root)` | `impl Into<Element>` | | the centre around your root, with the options you set |
 | `.keep(n)` | `usize` | `500` | how many to keep |
-| `.persist(path)` | `impl AsRef<Path>` | none | keep them across runs in a JSON lines file |
 | `.group(g)` | `Group` | `Source` | `Source`, or `None` for one list by time |
-| `.toggle_key(k)` | `Key` | `$mod+n` | opens and closes it |
-| `.mute_for(d)` | `Duration` | `1 h` | what the first choice in the mute menu is |
+| `.mute_for(d)` | `Duration` | `1 h` | how long `m` mutes a source |
 | `Notifications::badge()` | | | a `Badge` of the unread count, `U:5`, for a bar |
-| `.draggable(b)` | `bool` | `true` | can be moved with the mouse or `$mod+Shift+hjkl` |
-| `.json_lines(r)` / `.source(s)` | `AsyncRead` / `Source` | none | notifications from a stream |
-| `.events_to(w)` | `impl AsyncWrite` | none | the events as JSON lines |
-| `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events through the control socket |
-| `.channel(c)` | `Channel` | the app's | the FDC3 channel contexts go out and come in on |
+| `.json_lines(r)` | `impl Read` | none | notifications from a stream |
+| `.channel(c)` | `Channel` | the app's | the FDC3 channel contexts go out on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the context on pick, on every select, or never |
 
-Plus the [common options](../kernel/composition.md#common-options).
+`use_notifications(cx)` gives the centre's store: `.push(&Notified)` keeps one, `.unread()` counts, and `.toggle()` opens and closes it. `Level`, `Group` and the events live in `i3tui::components::notifications`.
+
+:::{admonition} Not built yet
+:class: planned
+`.persist(path)`, `.toggle_key(k)`, `.draggable(b)`, `.events_to(w)` and `.expose(name)` aren't built yet. The key is `$mod+n`.
+:::
+
 
 ## Responsive
 
-The panel is at most 64 cells wide, at the right under the bar. Below `Md` it takes the full width. At `Lg` there's room for a second panel beside it with the selected notification in full. Keys show on the bar from `Md`.
+The panel is at most 64 cells wide, at the right. Below `Md` it takes the full width. Keys show on the bar from `Md`.
+
 
 `Xs`, 36 columns: the panel fills the screen under the bar, and messages are cut with `…`.
 
@@ -308,6 +378,11 @@ The panel is at most 64 cells wide, at the right under the bar. Below `Md` it ta
   1760  agetty          0.0%   1M     sleeping                                                      
 ```
 
+:::{admonition} Not built yet
+:class: planned
+The second panel at `Lg`, with the selected notification in full, isn't built yet.
+:::
+
 `Lg`, 140 columns: a second panel shows the selected notification in full, with its context and the things you can do with it, as buttons.
 
 ![notifications lg](../img/components/notifications-lg.svg)
@@ -336,7 +411,13 @@ The panel is at most 64 cells wide, at the right under the bar. Below `Md` it ta
 
 ### Tall and narrow
 
-A tall `Xs` screen shows more groups open at once. Past what fits the panel scrolls, with a thumb in a scrollbar inside its right edge.
+A tall `Xs` screen shows more groups open at once. Past what fits the panel scrolls with the cursor.
+
+:::{admonition} Not built yet
+:class: planned
+The scrollbar inside the panel's right edge isn't built yet.
+:::
+
 
 ![notifications tall xs](../img/components/notifications-tall-xs.svg)
 
@@ -442,9 +523,22 @@ When it's closed, a new notification still comes as a [Toast](toast.md) and the 
 | `$mod+Shift+h/j/k/l` | move the panel |
 | `Esc` | close the centre, or leave a search |
 
+`j`, `k` and the arrows move; `h` and `l` aren't used.
+
+:::{admonition} Not built yet
+:class: planned
+`:` and `$mod+Shift+h/j/k/l` aren't built yet.
+:::
+
 ## Mouse
 
-Click the badge on the bar to open or close it. Click a row to move to it, a double click to pick it, and a click on a group header to fold it. Right-click a row for its menu: read, clear, mute. Drag the title to move the panel. The wheel scrolls.
+A click on what's behind the panel closes it.
+
+:::{admonition} Not built yet
+:class: planned
+Clicking the badge to open it, clicking rows and headers, a row's menu on a right-click, dragging the title, and the wheel aren't built yet.
+:::
+
 
 ## Events
 
@@ -452,7 +546,7 @@ Click the badge on the bar to open or close it. Click a row to move to it, a dou
 |---|---|---|
 | `Notified` | `level`, `source`, `text`, `context` | a toast, an alert, a stream or a script raised a notification; the centre listens for it |
 | `NotificationSelected` | `id`, `source`, `context` | the cursor moved to a row; coalesced to one a frame |
-| `NotificationPicked` | `id`, `source`, `context` | `Enter` or a double click |
+| `NotificationPicked` | `id`, `source`, `context` | `Enter` |
 | `NotificationsRead` | `ids`, `state` | rows marked read or unread |
 | `NotificationsCleared` | `ids` | rows cleared |
 | `SourceMuted` | `source`, `until` | a source muted or unmuted |
@@ -465,7 +559,13 @@ No meaning rests on colour alone. The level is a word, `ERROR` or `DONE`, unread
 
 ## Limits
 
-500 notifications kept by default (`.keep(n)`), 64 sources, and 1,024 characters of a message.
+500 notifications kept by default (`.keep(n)`).
+
+:::{admonition} Not built yet
+:class: planned
+The limits of 64 sources and 1,024 characters of a message aren't built yet.
+:::
+
 
 ## Made from
 

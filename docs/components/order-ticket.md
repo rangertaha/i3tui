@@ -1,11 +1,6 @@
 # Order ticket
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
-A small, fast order form: symbol, side, quantity, price type, price and time in force, with the live bid, ask and last in it. Hotkeys fill it in, and one key sends it, once the desk is armed.
+A small, fast order form: symbol, side, quantity, price type, price and time in force, with the live bid, ask and last in it. Hotkeys fill it in, and one key submits it. Submitting only says what was filled in, as an event; the ticket never sends an order anywhere itself.
 
 ## Example
 
@@ -28,29 +23,48 @@ A small, fast order form: symbol, side, quantity, price type, price and time in 
 └────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-OrderTicket::new("AAPL")
-    .quote(quotes)                           // live bid, ask and last
-    .limits(Limits::new().max_qty(10_000).max_value(1_000_000))
-    .intent("Trade")
-    .on::<OrderSubmitted>(move |o| { orders.send(o.clone()); Handled::No })
+```rust
+# use i3tui::components::Feed;
+# use i3tui::components::order_ticket::{OrderSubmitted, OrderTicket};
+# use i3tui::kernel::{Cx, Element, Handled};
+# fn ticket(cx: &mut Cx, quotes: Feed) -> Element {
+# let submitted = cx.use_state(|| None::<serde_json::Value>);
+Element::from(
+    OrderTicket::new("AAPL")
+        .quote(quotes),                      // live bid, ask and last
+)
+.on::<OrderSubmitted>(move |o| { submitted.set(Some(o.context.clone())); Handled::No })
+# }
 ```
+
+Drawn by the code at `Sm`, focused, a limit buy at the last price:
+
+![Drawn by the code](../img/shots/component-order-ticket.svg)
+
+The order's types, `Side`, `OrderType`, `Tif` and `Order`, and the events live in `i3tui::components::order_ticket`. The arming and limits in the picture above aren't built yet ([Armed](#armed-and-limits-that-ask-again)).
 
 ## Parts
 
 - **The quote**: a shaded band across the top with the bid, the ask and the last price. `▲` or `▼` follows the last price when it ticks, as in a [Table](table.md).
-- **Symbol**: a one-row field. Type to complete from the symbols you give it.
+- **Symbol**: a one-row field.
 - **Side**: Buy and Sell, a choice of two. The one you've picked lights its whole half, green for Buy and red for Sell, and carries a `●` and the word, so it reads with no colour.
-- **Quantity**: a number field with `-` and `+` to step by a lot. At `Md` and up, presets under it: `100`, `500`, `1k`, `5k`.
+- **Quantity**: a number field with `-` and `+` to step by a lot.
 - **Type**: Market, Limit or Stop. The picked one is a Tron block with a `●`.
 - **Price**: the limit price, or the stop price for a Stop. For a Market order it's switched off and says `market`.
-- **Time**: Day, GTC, IOC or FOK, in a drop-down.
-- **The message line**: the estimated value against your limit, or the first thing wrong with the order.
+- **Time**: Day, GTC, IOC or FOK. `Enter` on it goes to the next.
+- **The message line**: the estimated value, or the first thing wrong with the order.
 - **The buttons**: Reset, and the submit button, which says what it will do, `Buy 100 AAPL`. It follows the side: green for Buy, red for Sell, and shaded when it can't send.
 - **The bar**: a shaded band along the bottom with the keys.
 - **No border**: with `.border(Border::None)` the ticket's name goes to its parent's top line or its bar, and focus shows by the focused field's glow, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
-`ARMED` shows on the border in the danger colour while the ticket can send. Fields are single rows on a shaded ground, so the whole ticket stays small.
+Fields are single rows on a shaded ground, so the whole ticket stays small. The price starts at the last price, once the quote has one.
+
+:::{admonition} Not built yet
+:class: planned
+Completing the symbol from a list, the quantity presets at `Md`, a drop-down for the time, the estimate against a limit, `ARMED` on the border, and the keys underlined in the labels aren't built yet.
+:::
+
+`ARMED` shows on the border in the danger colour while the ticket can send.
 
 Keys in Tron cyan are underlined in the labels: the `B` of Buy, the `S` of Sell, the `M` of Market, the `L` of Limit and the `t` of Stop.
 
@@ -100,7 +114,7 @@ A market order has no price, so the field is switched off:
 └────────────────────────────────────────────┘
 ```
 
-Choosing Market clears the price. Choosing Limit or Stop brings the field back.
+Choosing Market switches the price off. Choosing Limit or Stop brings the field back.
 
 ## Hotkeys
 
@@ -110,13 +124,13 @@ They work while the ticket has the focus and the cursor isn't in a text field. I
 |---|---|
 | `b`, `s` | Buy, Sell |
 | `m`, `l`, `t` | Market, Limit, Stop |
-| `+`, `-` | the quantity, a lot more or less; with `Shift`, ten lots |
+| `+`, `-` | the quantity, a lot more or less |
 | `Tab`, `Shift+Tab` | the next field, the last |
 | `Ctrl+s` | send |
 
 ## Validation
 
-The ticket is checked as you type, the way a [Form](../forms/form.md) is. The price has to be on a tick, the quantity a whole number of lots and under the maximum, and a limit price within the band you set around the last price. The submit button stays shaded until every field is right. The first thing wrong is in the message line, starting with the word `ERROR`, and the field itself turns dark red.
+The ticket is checked as you type, the way a [Form](../forms/form.md) is. The price has to be on a tick, `.tick(t)`, the quantity a whole number of lots, and a limit price within the band you set around the last price. The submit button stays shaded until every field is right. The first thing wrong is in the message line, starting with the word `ERROR`, and the field itself turns dark red.
 
 ![order ticket error](../img/components/order-ticket-error.svg)
 
@@ -140,6 +154,10 @@ The ticket is checked as you type, the way a [Form](../forms/form.md) is. The pr
 
 ## Armed, and limits that ask again
 
+:::{admonition} Not built yet
+:class: planned
+Arming and desk limits aren't built yet. They're shared by the components linked on one channel, so they come with the Table's and the Ladder's.
+:::
 Like the table's order actions ([Trading from the keyboard, safely](table.md#trading-from-the-keyboard-safely)), a ticket starts safe:
 
 - It only sends once you arm it with `$mod+a`. Until then the submit button is shaded and the line says `DISARMED  $mod+a arms it`.
@@ -170,17 +188,19 @@ Like the table's order actions ([Trading from the keyboard, safely](table.md#tra
 
 ## Sending
 
-Submitting goes out three ways, each only when something wants it:
-
-- **An event**: `OrderSubmitted`, up the tree and to the bus, for your app's code.
-- **An FDC3 intent**: with `.intent("Trade")`, the order is raised as that intent, an app intent of i3tui's own rather than a standard FDC3 one, with an order context, and whoever handles it takes it from there ([FDC3](../fdc3/index.md)).
-- **A line of JSON**: `.orders_to(writer)` writes it to a file, a socket or a program's stdin.
+Submitting sends `OrderSubmitted` up the tree and to the bus, with the order and the order as an `fdc3.order` context. That's all the ticket does: what happens to the order is your app's to say.
 
 ```json
 {"type": "fdc3.order", "details": {"side": "buy", "quantity": 100, "orderType": "limit", "limitPrice": 188.77, "timeInForce": "day", "product": {"type": "fdc3.instrument", "id": {"ticker": "AAPL"}}}}
 ```
 
-If whoever handles the intent answers, the message line says so, `SENT` or `REJECTED` and the reason. After a send the ticket keeps its values, so a second press sends another; `.after(After::Clear)` empties the quantity and price instead.
+After a submit the ticket keeps its values, so a second press submits another; `.after(After::Clear)` empties the quantity and price instead. A submit with something wrong sends `OrderDenied` with the first thing wrong, and the cursor goes to that field.
+
+:::{admonition} Not built yet
+:class: planned
+Raising an FDC3 intent with `.intent("Trade")`, writing orders with `.orders_to(writer)`, and `SENT` or `REJECTED` when whoever takes it answers, aren't built yet.
+:::
+
 
 ## Context
 
@@ -188,11 +208,16 @@ A ticket on a channel follows it. An `fdc3.instrument` coming in sets the symbol
 
 ## Streaming in and out
 
-The quote comes from a source, an async stream, or lines of JSON from a reader, and is applied once a frame:
+The quote comes from a feed in a Table's change format, rows keyed by symbol, or from lines like these with `.quote_lines(reader)`, and is applied once a frame:
 
 ```json
 {"quote": {"symbol": "AAPL", "bid": 188.76, "ask": 188.78, "last": 188.77}}
 ```
+
+:::{admonition} Not built yet
+:class: planned
+`.orders_to(writer)` and `.expose(name)` aren't built yet.
+:::
 
 Out, `.orders_to(writer)` writes each submitted order as a JSON line. `.expose(name)` lets a script outside the app fill the ticket, `{"set": {"side": "sell", "qty": 500}}`, and read its events through the control socket. Filling it never sends it. Only a person, with the ticket armed, does.
 
@@ -205,25 +230,23 @@ It takes no variant. The submit button follows the side, Success for Buy and Dan
 | builder method | type | default | does |
 |---|---|---|---|
 | `OrderTicket::new(symbol)` | `&str` |  | the starting symbol |
-| `.quote(s)` | `impl Source` | none | live bid, ask and last |
-| `.symbols(s)` | `impl IntoIterator<Item = Symbol>` | none | what the symbol field completes from |
+| `.quote(f)` | `Feed` | none | live bid, ask and last, rows keyed by symbol |
+| `.quote_lines(r)` | `impl Read` | none | the quote as `{"quote": ..}` lines |
 | `.lot(n)` | `u64` | `1` | the quantity step |
-| `.presets(p)` | `impl IntoIterator<Item = u64>` | `100, 500, 1000, 5000` | the quantity chips at `Md` and up |
-| `.types(t)` | `impl IntoIterator<Item = OrderType>` | market, limit, stop | the price types offered |
-| `.tif(t)` | `impl IntoIterator<Item = Tif>` | day, GTC, IOC, FOK | the times in force offered |
+| `.tick(t)` | `f64` | `0.01` | the price step |
 | `.band(pct)` | `f64` | `10.0` | how far a limit price may be from the last |
-| `.limits(l)` | `Limits` | none | the size and value that ask again, and a hard limit |
-| `.after(a)` | `After` | `Keep` | keep the values after a send, or clear them |
-| `.intent(name)` | `&str` | none | raise this FDC3 intent on submit |
+| `.after(a)` | `After` | `Keep` | keep the values after a submit, or clear them |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel it follows |
-| `.broadcast(b)` | `Broadcast` | `OnPick` | send the symbol when you commit it, on every change, or never |
-| `.context(f)` | `Fn(&Symbol) -> Context` | `fdc3.instrument` | the context a symbol goes out as |
-| `.orders_to(w)` | `impl AsyncWrite` | none | submitted orders as JSON lines |
-| `.events_to(w)` | `impl AsyncWrite` | none | what the person does, as JSON lines |
-| `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
-| `.expose(name)` | `&str` | none | lets programs outside the app fill it and read its events through the control socket |
+| `.broadcast(b)` | `Broadcast` | `OnPick` | send the symbol when you commit it, or never |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+`.symbols(s)`, `.presets(p)`, `.types(t)`, `.tif(t)`, `.limits(l)`, `.intent(name)`, `.context(f)`, `.orders_to(w)`, `.events_to(w)`, `.draggable(b)` and `.expose(name)` aren't built yet.
+:::
+
 
 ## Responsive
 
@@ -269,6 +292,11 @@ The ticket always lists its fields in the same order. Fields stay single rows, s
 │ b s  m l t  Tab  Ctrl+s                                  │
 └──────────────────────────────────────────────────────────┘
 ```
+
+:::{admonition} Not built yet
+:class: planned
+Two columns of fields at `Md` and one row at `Lg` aren't built yet. The fields stay one under another, with the quote band from `Sm`.
+:::
 
 `Md`, 100 columns: two columns of fields, the quantity presets, and the shortcut for arming in the bar.
 
@@ -357,21 +385,32 @@ Hotkeys are in the table under [Hotkeys](#hotkeys). Besides those:
 | `:` | the command line: `order buy 100 AAPL @ 188.77`, `order clear` |
 | `$mod+Shift+h/j/k/l` | move it among its siblings, when it's draggable |
 
+`j`, `k` and the arrows move between fields too, and a digit on the quantity or the price starts typing it.
+
+:::{admonition} Not built yet
+:class: planned
+`$mod+a`, `:` and `$mod+Shift+h/j/k/l` aren't built yet.
+:::
+
 ## Mouse
 
-Click a side, a type or a preset to choose it, `-` and `+` to step the quantity, a field to type in it, and the button to send. The wheel over the quantity steps a lot, and over the price steps a tick.
+Click a side or a type to choose it, `-` and `+` to step the quantity, a field to type in it, and the button to send. The wheel over the quantity steps a lot, and over the price steps a tick.
 
 ## Events
 
 | event | carries | when |
 |---|---|---|
 | `OrderChanged` | `order` | a field changed; one a frame |
-| `OrderSubmitted` | `order`, `context` | sent: `Ctrl+s`, `Enter` in the last field, or the button |
-| `OrderResult` | `status`, `reason` | whoever took the intent answered |
-| `OrderDenied` | `reason` | a hard limit, or the ticket wasn't armed |
-| `ArmedChanged` | `armed` | `$mod+a`, the timeout, or the focus left the group; the same event type as the [Ladder](ladder.md)'s |
+| `OrderSubmitted` | `order`, `context` | submitted: `Ctrl+s`, `Enter` on the price, or the button |
+| `OrderDenied` | `reason` | a submit while something's wrong |
 
 Only built when something listens, like every component's events.
+
+:::{admonition} Not built yet
+:class: planned
+`OrderResult` and `ArmedChanged` aren't built yet.
+:::
+
 
 ## Accessibility
 

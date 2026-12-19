@@ -1,10 +1,5 @@
 # Key cap
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Keys drawn as small key shapes. `Ctrl+s` becomes a chip for `Ctrl`, a `+`, and a chip for `s`. It's for help, hints and docs, anywhere you tell someone what to press.
 
 ## Example
@@ -23,14 +18,23 @@ Keys drawn as small key shapes. `Ctrl+s` becomes a chip for `Ctrl`, a `+`, and a
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Card, Kbd};
+# use i3tui::kernel::Element;
+# fn shortcuts() -> Element {
 Card::new().title("shortcuts")
     .child(Kbd::new("Ctrl+s"))
     .child(Kbd::new("$mod+b"))
     .child(Kbd::new("g g"))
     .child(Kbd::new("$mod+Space Space"))
     .child(Kbd::new(": q Enter"))
+# .into()
+# }
 ```
+
+Drawn by the code, each row a line of text with its keys:
+
+![Drawn by the code](../img/shots/component-kbd.svg)
 
 The pictures draw `$mod` as `Alt`, with the default `$mod`. See [`$mod`](#mod) for the other ways.
 
@@ -58,11 +62,26 @@ Write keys the way the keymap files do. `Kbd::new` reads one binding:
 
 Names are `Ctrl`, `Alt`, `Shift`, `Super`, `Space`, `Enter`, `Esc`, `Tab`, `Backspace`, `Up`, `Down`, `Left`, `Right`, `F1` to `F12`, and any single character. `Enter`, `Tab`, `Backspace` and the arrows draw as symbols, `⏎ ⇥ ⌫ ↑ ↓ ← →`, since those are short and everyone knows them. `.symbols(false)` spells them out. `Shift+h` is drawn as written. It isn't turned into `H`, since a vim `H` and `Shift+h` are the same key press and the keymap says which one it means.
 
+:::{admonition} Not built yet
+:class: planned
+`Kbd::action`, a cap read from the keymap, isn't built yet. Write the binding with `Kbd::new` for now.
+:::
+
 To show what a key does right now, ask the keymap and not your own text: `Kbd::action("split-h")` draws whatever `split-h` is bound to, so it's never out of date when someone rebinds it. An action with more than one binding draws the first, and `Kbd::action("split-h").all()` draws them all with `or` between. An action with no binding draws `unbound` in muted text, which is a reminder and not an error.
 
 ## `$mod`
 
-`$mod` is set by the config, and nobody should have to know what it is. A cap shows what it is today: `Alt` by default, `Super` or whatever the config says, or its prefix.
+`$mod` is set by the config, and nobody should have to know what it is. A cap shows what it is today: `Alt` by default, `Super` or whatever the config says, or its prefix. The app says which with a `Provider` of `ModKey::new("Super")`, and every cap under it follows.
+
+```rust
+# use i3tui::components::{Kbd, ModKey};
+# use i3tui::kernel::{Element, Provider};
+# fn help() -> Element {
+Provider::new(ModKey::new("Ctrl+a"))
+    .child(Kbd::new("$mod+Shift+h"))   // Ctrl + a, then Shift + h
+# .into()
+# }
+```
 
 ![kbd mod](../img/components/kbd-mod.svg)
 
@@ -79,7 +98,14 @@ To show what a key does right now, ask the keymap and not your own text: `Kbd::a
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-A prefix, like tmux's, is a chord pressed first, so it draws as its own step: `$mod+Shift+h` with `set $mod Ctrl+a` is `Ctrl + a`, then `Shift + h`. The picture shows the four ways. Pointing at a cap that came from `$mod` says `$mod is Alt` in the bar, for anyone who wrote the config and wonders why the help has changed.
+A prefix, like tmux's, is a chord pressed first, so it draws as its own step: `$mod+Shift+h` with `set $mod Ctrl+a` is `Ctrl + a`, then `Shift + h`. The picture shows the four ways.
+
+:::{admonition} Not built yet
+:class: planned
+Pointing at a cap to see what `$mod` is isn't built yet.
+:::
+
+Pointing at a cap that came from `$mod` says `$mod is Alt` in the bar, for anyone who wrote the config and wonders why the help has changed.
 
 ## Chords and sequences
 
@@ -145,15 +171,19 @@ It takes no variant. The cap's colour is one muted shade, so a help screen full 
 | builder method | type | default | does |
 |---|---|---|---|
 | `Kbd::new(s)` | `impl Into<String>` | | the binding to draw, a chord, or a sequence with spaces |
-| `Kbd::action(name)` | `&str` | | draw what the keymap binds to this action |
-| `.all()` | | first binding only | draw every binding, with `or` between |
+| `Kbd::seq(s)` | `impl Into<String>` | | the same, said where a sequence reads better |
 | `.compact(b)` | `bool` | `false` | one chip for each chord |
 | `.bare(b)` | `bool` | `false` | muted text with no chip, for bars |
 | `.lit(b)` | `bool` | `false` | the chip lit, for a pressed key |
 | `.symbols(b)` | `bool` | `true` | `⏎ ⇥ ⌫` and arrows, or the words |
-| `.clickable(b)` | `bool` | `false` | a click presses the key |
+| `.clickable(b)` | `bool` | `false` | a click sends `KbdClicked` |
 
-Plus the [common options](../kernel/composition.md#common-options).
+Plus the [common options](../kernel/composition.md#common-options). `ModKey::new(s)` in a `Provider` says what `$mod` is, `Alt` by default.
+
+:::{admonition} Not built yet
+:class: planned
+`Kbd::action(name)` and `.all()`, caps read from the keymap with every binding, aren't built yet.
+:::
 
 It isn't a container you move, so it has no `.draggable`. The panel it's in is, and the panel moves with `$mod+Shift+hjkl`.
 
@@ -309,13 +339,19 @@ None. A cap shows a key, it doesn't take one, and it never has the focus or sits
 
 ## Mouse
 
-Pointing at a cap that came from `$mod` says what `$mod` is. A click does nothing unless `.clickable(true)` is set. Then it presses the key, as if you had typed it, which helps on a touch screen or a remote session with no keyboard, and a hint bar becomes a row of buttons.
+A click does nothing unless `.clickable(true)` is set. Then it sends `KbdClicked` with the binding, and your app does what the key would, which helps on a touch screen or a remote session with no keyboard, and a hint bar becomes a row of buttons.
+
+:::{admonition} Not built yet
+:class: planned
+Pointing at a cap that came from `$mod` to see what `$mod` is, and a click sending the key to the focused container by itself, aren't built yet.
+:::
+
 
 ## Events
 
 | event | carries | when |
 |---|---|---|
-| `KbdClicked` | `keys` | a `.clickable(true)` cap was clicked; the key is then sent to the focused container |
+| `KbdClicked` | `keys` | a `.clickable(true)` cap was clicked |
 
 Only built when something listens, like every component's events. There's nothing to stream and nothing to send as a context. A cap shows what the keymap says and is drawn again when the keymap, `$mod` or the theme changes.
 

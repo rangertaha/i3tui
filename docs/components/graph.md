@@ -1,10 +1,5 @@
 # Graph
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Nodes and edges drawn with box lines: the tasks of a pipeline, the services of a system, the steps of a plan. It lays them out left to right, or where you put them, shows each node's state in a word, and follows the graph as it changes while it runs.
 
 ## Example
@@ -27,14 +22,26 @@ Nodes and edges drawn with box lines: the tasks of a pipeline, the services of a
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-Graph::new()
-    .node("fetch", "fetch", State::Done)
-    .node("build", "build", State::Done)
-    .node("lint", "lint", State::Error)
-    .edge("build", "lint")
-    .on::<NodePicked>(move |n| { shown.set(n.key.clone()); Handled::No })
+```rust
+# use i3tui::components::graph::{Graph, NodePicked, State};
+# use i3tui::kernel::{Cx, Element, Handled};
+# fn pipeline(cx: &mut Cx) -> Element {
+# let shown = cx.use_state(String::new);
+Element::from(
+    Graph::new()
+        .node("fetch", "fetch", State::Done)
+        .node("build", "build", State::Done)
+        .node("lint", "lint", State::Error)
+        .edge("fetch", "build")
+        .edge("build", "lint"),
+)
+.on::<NodePicked>(move |n| { shown.set(n.key.clone()); Handled::No })
+# }
 ```
+
+`.node_with(key, label, state, detail)` adds the short detail under the state. Drawn by the code as boxes, the cursor on `test`:
+
+![Drawn by the code](../img/shots/component-graph.svg)
 
 ## Parts
 
@@ -43,6 +50,11 @@ Graph::new()
 - **The bar** at the bottom, shaded: the layout as a cyan chip, `DAG`, `FREE` or `MAP`, then the node you're on with its state and what it needs and blocks, and at the right the keys, from `Md` up.
 - **The map**, when there's room: the whole graph as a letter for each node, with the part the pane shows shaded.
 - **No border**: with `.border(Border::None)` the graph's name goes to its parent's top line or its bar, and focus shows by the glow on the node you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
+
+:::{admonition} Not built yet
+:class: planned
+The cyan lines for the edges of the node you're on, and the map beside the graph, aren't built yet.
+:::
 
 ## States
 
@@ -70,7 +82,13 @@ A node is in one of four states. Each is a word first, so it reads with no colou
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-A state is whatever your data says. `.state(|n| ...)` maps your own values onto the four, and `detail` is any short text. A node that changes state flashes for a moment, filled with the new state's colour, like a table cell.
+A state is a word your data sends: the four, or one pipelines use, like `running`, `passed` or `failed`. `detail` is any short text.
+
+:::{admonition} Not built yet
+:class: planned
+`.state(|n| ...)`, your own values mapped onto the four, and the flash when a node changes state, aren't built yet.
+:::
+
 
 ## Layouts
 
@@ -80,10 +98,20 @@ The default, and the way to draw a DAG. Each node goes in a layer after everythi
 
 Order inside a layer is picked to keep edges from crossing, and it stays the same as the graph changes, so nodes don't swap places under you.
 
-A graph with a loop, a retry or a cycle between services, can't be put in layers. The back edge is drawn under the nodes with `◀`, or you can use the free layout.
+A graph with a loop, a retry or a cycle between services, can't be put in layers. Its nodes still get one, a layer after what placed them.
+
+:::{admonition} Not built yet
+:class: planned
+The back edge of a loop, drawn under the nodes with `◀`, isn't built yet. It's left out of the picture.
+:::
+
 
 ### Free
 
+:::{admonition} Not built yet
+:class: planned
+The free layout isn't built yet.
+:::
 Every node has a place, a row and a column, and an edge is a line between two of them, with a head at either end or both. Nodes you haven't placed are put for you, pulled toward the nodes they connect to. `m` moves the node you're on with `hjkl`, or drag it with the mouse, and its place is kept, in the app's saved state or in your data.
 
 ![graph free](../img/components/graph-free.svg)
@@ -131,11 +159,17 @@ The size follows the pane unless you've changed it: map below `Sm`, words at `Sm
 
 A graph follows its source. Nodes and edges come in, change and go while it runs, and nothing jumps: a new node slots into a layer without moving the others, the cursor stays on its node by key, and a node that's new is in the `new` colour until you move onto it, with the count in the bar, `1 new`.
 
-```rust,compile_fail
-Graph::new().source(runs)                                      // a Source
-Graph::new().stream(rx)                                        // any Stream<Item = Change>
-Graph::new().json_lines(child.stdout.take().unwrap())           // a process, a socket, stdin
+```rust
+# use i3tui::components::Feed;
+# use i3tui::components::graph::Graph;
+# fn sources(feed: Feed, stdout: std::process::ChildStdout) {
+Graph::new().feed(feed);              // rows in a Table's change format
+Graph::new().json_lines(stdout);      // a process, a socket, stdin
+// .stream(rx) takes any Stream of the lines below
+# }
 ```
+
+The lines below are turned into a Table's changes as they're read, a node a row keyed by its id and an edge a row of its own, so all three take the same path, and so do nodes from `.node(...)`.
 
 Every change is a line of JSON:
 
@@ -176,10 +210,19 @@ A source starts with a snapshot and then sends changes. A line that doesn't read
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
+:::{admonition} Not built yet
+:class: planned
+What goes out, `.events_to(writer)`, `graph.changes()` and `.expose(name)`, isn't built yet.
+:::
+
 `ci.py` writes lines in, the graph shows them, and what you do goes out as lines to `review.py`. Either side can be a process, a socket, a file, a Rune script, an FDC3 channel or code in your app. What goes out is the graph's events as JSON lines, `.events_to(writer)`, and `graph.changes()` is a stream of its changes, so one graph can feed another. `.expose("pipeline")` lets a program outside the app write to the graph's `feed` and read its `events`, the way [Table](table.md#from-rune-and-from-scripts) does.
 
 ## Actions
 
+:::{admonition} Not built yet
+:class: planned
+Actions on a node aren't built yet.
+:::
 `a` on a node, or a right-click, shows its actions where you are, in a panel like the app's menus, and an action's key or a click runs it. An action can show only for some states, a retry on `ERROR` and a cancel on `RUN`. Toggles light the whole row, `on` green and `off` red, with the word at the right, and an action can open a form first. They work as a [Table](table.md#actions)'s do.
 
 ![graph actions](../img/components/graph-actions.svg)
@@ -208,15 +251,24 @@ A source starts with a snapshot and then sends changes. A line that doesn't read
 
 ## Map
 
+:::{admonition} Not built yet
+:class: planned
+The map beside the graph isn't built yet. The map zoom, `-` twice or `z`, shows the whole graph in the pane.
+:::
 When the graph is wider than the pane, a map shows the whole of it beside the graph, from `Lg` up and when you ask for it with `.map(true)` below that. Each node is a letter for its state with the edges between, the node you're on is `›E‹`, and the shaded part is what the pane shows. Click the map to go there, or drag the shaded part. `M` shows it or hides it.
 
 ## Variants
 
 - **Layers**: the default, left to right or top to bottom.
-- **Free**: nodes where you put them, edges with a head at one end or both.
 - **Boxes, words, map**: the three zooms.
 
-`.layout(Layout::Free)` and `.zoom(Zoom::Words)` fix them.
+`.zoom(Zoom::Words)` fixes the zoom, and `.direction(Direction::Down)` the flow. `Zoom`, `Direction`, `State` and the events live in `i3tui::components::graph`.
+
+:::{admonition} Not built yet
+:class: planned
+The free layout, nodes where you put them, isn't built yet.
+:::
+
 
 ## Options
 
@@ -224,23 +276,23 @@ When the graph is wider than the pane, a map shows the whole of it beside the gr
 |---|---|---|---|
 | `Graph::new()` | |  | an empty graph, filled by `.node` and `.edge` or a source |
 | `.node(key, label, state)` | `&str`, `&str`, `State` |  | add a node |
+| `.node_with(key, label, state, detail)` | `&str`, `&str`, `State`, `&str` |  | add a node with a detail |
 | `.edge(from, to)` | `&str`, `&str` |  | add an edge, from one node's key to another's |
-| `.source(s)` / `.stream(rx)` / `.json_lines(r)` | |  | read nodes and edges from a source, a stream or lines of JSON |
-| `.layout(l)` | `Layout` | `Layers` | `Layers` or `Free` |
+| `.feed(f)` / `.stream(rx)` / `.json_lines(r)` | `Feed` / `impl Stream` / `impl Read` |  | read nodes and edges from a Table feed, a stream or lines of JSON |
 | `.direction(d)` | `Direction` | `Auto` | `Auto`, `Right` or `Down`; `Auto` goes with the pane's shape |
 | `.zoom(z)` | `Zoom` | `Auto` | `Auto`, `Boxes`, `Words` or `Map` |
-| `.map(b)` | `bool` | wide panes | the map beside the graph |
-| `.state(f)` | `Fn(&Node) -> State` | the node's | how your values become `DONE`, `RUN`, `ERROR` and `WAIT` |
-| `.action(k, a)` | `char`, `Action` | none | an action on the node you're on |
-| `.title(s)` | `&str` | none | the name in the top line |
+| `.title(s)` | `impl Into<String>` | none | the name in the top line |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel nodes go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the node on pick, on every select, or never |
-| `.context(f)` | `Fn(&Node) -> Context` | `i3tui.graphNode` | the context a node goes out as |
-| `.events_to(w)` | `impl AsyncWrite` | none | what you do, as JSON lines |
-| `.expose(name)` | `&str` | none | lets programs outside the app read and write the graph through the control socket |
-| `.draggable(b)` | `bool` | `false` | the whole component can be moved with the mouse or `$mod+Shift+hjkl` |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+`.layout(l)`, `.map(b)`, `.state(f)`, `.action(k, a)`, `.context(f)`, `.events_to(w)`, `.expose(name)` and `.draggable(b)` aren't built yet.
+:::
+
 
 ## Responsive
 
@@ -310,6 +362,11 @@ The zoom follows the width, and the flow follows the shape. The bar shortens as 
 │ DAG   lint  ERROR  needs build  blocks package  11 nodes  13 edges             hjkl ⏎ + - m / :  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+:::{admonition} Not built yet
+:class: planned
+The map beside the graph at `Lg`, and the arrow at the border for an edge that goes on past the pane, aren't built yet.
+:::
 
 `Lg`, 140 columns: boxes, and the map at the right with the shaded part showing where the pane is. An edge that goes on past the edge of the pane has an arrow at the border.
 
@@ -436,22 +493,36 @@ The zoom follows the width, and the flow follows the shape. The bar shortens as 
 | `:` | the command line, with `zoom`, `layout`, `map` and `export` first |
 | `$mod+Shift+hjkl` | move the graph, when it's draggable |
 
+:::{admonition} Not built yet
+:class: planned
+`a`, `M`, `m`, `:` and `$mod+Shift+hjkl` aren't built yet.
+:::
+
 ## Mouse
 
-A click puts the cursor on a node, a double click picks it. A right-click opens its actions where you clicked. The wheel scrolls up and down, `Shift` with the wheel sideways, and `Ctrl` with the wheel zooms. Drag the empty ground to pan. In the free layout drag a node to move it. Click the map to go there.
+A click puts the cursor on a node, and a second click on it picks it. The wheel scrolls up and down, and `Shift` with the wheel sideways.
+
+:::{admonition} Not built yet
+:class: planned
+A right-click for actions, `Ctrl` with the wheel to zoom, dragging to pan or to move a node, and a click on the map aren't built yet.
+:::
+
 
 ## Events
 
 | event | carries | when |
 |---|---|---|
 | `NodeSelected` | `key`, `state`, `context` | the cursor moved to a node; the latest one a frame |
-| `NodePicked` | `key`, `state`, `context` | `Enter` or a double click |
-| `ActionRun` | `action`, `key`, `values` | an action ran |
-| `NodeMoved` | `key`, `row`, `col` | a node was moved in the free layout |
+| `NodePicked` | `key`, `state`, `context` | `Enter` or a second click |
 | `ZoomChanged` | `zoom` | boxes, words and map switched |
 | `GraphChanged` | `nodes`, `edges`, `by_state` | the source changed the graph; at most once a frame |
 
 Only built when something listens, like every component's events.
+
+:::{admonition} Not built yet
+:class: planned
+`ActionRun` and `NodeMoved` aren't built yet.
+:::
 
 ### Context
 
@@ -461,7 +532,7 @@ Picking a node, or moving onto one with `.broadcast(Broadcast::OnSelect)` at mos
 {"type": "i3tui.graphNode", "id": {"key": "lint"}, "name": "lint", "state": "ERROR"}
 ```
 
-`.context(|node| ...)` builds your own instead, an `fdc3.instrument` for a graph of positions or an `fdc3.organization` for an org chart. It works the other way as well: an `i3tui.graphNode` arriving on the channel moves the cursor to the node with that key and scrolls it into view, so a graph follows whatever else on the channel picks a node.
+A node's row can carry a `context` of its own instead, an `fdc3.instrument` for a graph of positions or an `fdc3.organization` for an org chart. It works the other way as well: an `i3tui.graphNode` arriving on the channel moves the cursor to the node with that key and scrolls it into view, so a graph follows whatever else on the channel picks a node.
 
 ## Accessibility
 
