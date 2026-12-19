@@ -280,3 +280,44 @@ fn a_ref_keeps_its_value_and_dirties_nothing() {
     assert_eq!(t.screen(), "2 root/noted", "the ref kept its value");
     assert!(!t.with(|k| k.needs_frame()));
 }
+
+fn slow(cx: &mut Cx, _: &()) -> Element {
+    let task = cx.use_task((), |()| async {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        7u32
+    });
+    Text::new(match task {
+        i3tui_kernel::Task::Done(n) => format!("got {n}"),
+        i3tui_kernel::Task::Pending => "waiting".to_owned(),
+    })
+    .into()
+}
+
+fn waits_forever(cx: &mut Cx, _: &()) -> Element {
+    let _ = cx.use_task((), |()| std::future::pending::<u32>());
+    Text::new("on").into()
+}
+
+/// Frames until the kernel is idle, up to five seconds. Says if it got
+/// there.
+fn idle(t: &mut TestApp) -> bool {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < end {
+        if t.with(|k| k.is_idle()) {
+            return true;
+        }
+        t.frame();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    false
+}
+
+#[test]
+fn a_task_at_work_keeps_the_kernel_from_idle_and_one_waiting_doesnt() {
+    let mut t = TestApp::new(component(slow, ())).size(10, 1);
+    assert!(!t.with(|k| k.is_idle()), "the task is still at work");
+    assert!(idle(&mut t));
+    assert!(t.screen().contains("got 7"), "{}", t.screen());
+    let mut t = TestApp::new(component(waits_forever, ())).size(10, 1);
+    assert!(idle(&mut t), "a task waiting on nothing that comes is idle");
+}

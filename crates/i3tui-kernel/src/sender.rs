@@ -3,6 +3,7 @@
 
 use std::any::Any;
 use std::fmt;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::tree::NodeId;
@@ -15,6 +16,8 @@ pub(crate) type Waker = Arc<dyn Fn() + Send + Sync>;
 pub(crate) struct Inbox {
     posts: Mutex<Vec<(NodeId, Box<dyn Any + Send>)>>,
     waker: Mutex<Option<Waker>>,
+    /// Tasks at work: started and not yet waiting on a wake or done.
+    working: AtomicUsize,
 }
 
 /// A poisoned lock only means a thread panicked while it held it. The
@@ -37,6 +40,17 @@ impl Inbox {
         std::mem::take(&mut *lock(&self.posts))
     }
 
+    /// How many tasks are at work.
+    pub(crate) fn working(&self) -> usize {
+        self.working.load(Ordering::Acquire)
+    }
+
+    /// A task is at work until the [`Working`] it gives drops.
+    pub(crate) fn work(self: &Arc<Self>) -> Working {
+        self.working.fetch_add(1, Ordering::AcqRel);
+        Working(Arc::clone(self))
+    }
+
     pub(crate) fn post(&self, node: NodeId, value: Box<dyn Any + Send>) {
         lock(&self.posts).push((node, value));
         // Called outside the lock, so a waker that posts again can't
@@ -45,6 +59,22 @@ impl Inbox {
         if let Some(waker) = waker {
             waker();
         }
+    }
+}
+
+/// A task at work, from [`Inbox::work`]. It counts until it drops.
+pub(crate) struct Working(Arc<Inbox>);
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        self.0.working.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+impl Working {
+    /// The inbox it counts in.
+    pub(crate) fn inbox(&self) -> &Arc<Inbox> {
+        &self.0
     }
 }
 

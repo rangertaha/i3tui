@@ -371,6 +371,18 @@ impl Kernel {
         any
     }
 
+    /// Whether there's nothing left to do: no frame needed, and no
+    /// [`Cx::use_task`] at work. A task waiting on a wake, a socket or a
+    /// feed say, counts as idle. One stuck in a blocking call doesn't, so
+    /// wait for this with a deadline. For pictures and tests that must
+    /// draw the same every run, whatever the load.
+    ///
+    /// [`Cx::use_task`]: crate::Cx::use_task
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        self.inbox.working() == 0 && !self.needs_frame()
+    }
+
     /// Whether something changed since the last frame: state, a post, a
     /// tick that's due, or a view not drawn since the tree last changed.
     /// It stays true until every view is drawn, so with several views the

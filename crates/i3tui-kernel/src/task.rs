@@ -11,6 +11,7 @@ use std::thread::{self, Thread};
 
 use crate::cx::Cx;
 use crate::hooks::{HookKind, with_store};
+use crate::sender::Working;
 
 /// Where a [`Cx::use_task`] is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,8 +83,14 @@ impl Wake for Unpark {
 }
 
 /// Polls `future` on this thread until it's done, or until `run` is
-/// cancelled, which drops it unfinished.
-fn block_on<F: Future, T>(future: F, run: &Run<T>) -> Option<F::Output> {
+/// cancelled, which drops it unfinished. `working` counts it as at work
+/// except while it waits on a wake, and is left counting when it's done.
+fn block_on<F: Future, T>(
+    future: F,
+    run: &Run<T>,
+    working: &mut Option<Working>,
+) -> Option<F::Output> {
+    let inbox = working.as_ref().map(|at| Arc::clone(at.inbox()));
     let mut future = pin!(future);
     let waker = Waker::from(Arc::new(Unpark(thread::current())));
     let mut cx = Context::from_waker(&waker);
@@ -91,9 +98,13 @@ fn block_on<F: Future, T>(future: F, run: &Run<T>) -> Option<F::Output> {
         if run.cancelled.load(Ordering::Acquire) {
             return None;
         }
+        if working.is_none() {
+            *working = inbox.as_ref().map(crate::sender::Inbox::work);
+        }
         if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {
             return Some(value);
         }
+        *working = None;
         thread::park();
     }
 }
@@ -134,15 +145,22 @@ impl Cx {
             });
             let sender = self.sender();
             let theirs = Arc::clone(&run);
+            // At work from now, before its thread is even up, so a kernel
+            // never looks idle with a task about to start.
+            let working = with_store(self.store, |store| store.inbox.work());
             let spawned = thread::Builder::new()
                 .name("i3tui-task".to_owned())
                 .spawn(move || {
                     *theirs.thread.lock().unwrap_or_else(PoisonError::into_inner) =
                         Some(thread::current());
-                    if let Some(value) = block_on(future, &theirs) {
+                    let mut working = working;
+                    if let Some(value) = block_on(future, &theirs, &mut working) {
                         *theirs.result.lock().unwrap_or_else(PoisonError::into_inner) = Some(value);
                         sender.post(Box::new(Finished));
                     }
+                    // Posted before it stops counting, so there's no moment
+                    // it's neither at work nor waiting in the inbox.
+                    drop(working);
                 });
             // With no thread to be had it stays pending, as the OS said.
             drop(spawned);
