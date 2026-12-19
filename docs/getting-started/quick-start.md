@@ -53,7 +53,7 @@ fn todo(cx: &mut Cx, _: &()) -> Element {
                         }),
                 ))
                 .child(Col::new(12).md(8).child(
-                    ListGroup::new(items.get().iter().map(Text::new)),
+                    List::new(items.get().iter().map(Text::new)),
                 )),
         )
         .into()

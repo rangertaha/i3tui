@@ -479,7 +479,7 @@ PAGE_HINTS = {
         ("@1-99", "fg " + TEXT, 8),
         ("@2-11", "fg " + TEXT, 8),
     ],
-    "accordion-with-list-group-tall-xs": [
+    "accordion-with-list-tall-xs": [
         ("@0-36", "fg " + "#17414a", 0),
         ("@0-36", "fg " + "#17414a", 21),
         ("@0-1", "fg " + "#17414a", 1),

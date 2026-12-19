@@ -1,10 +1,10 @@
-# List group
+# List
 
 A list of rows you move through and choose from, with optional badges and actions.
 
 ## Example
 
-![List group drawn in the i3tui theme](../img/components/list-group.svg)
+![List drawn in the i3tui theme](../img/components/list.svg)
 
 ```text
 ┌──────────────────────────────┐
@@ -16,7 +16,7 @@ A list of rows you move through and choose from, with optional badges and action
 ```
 
 ```rust
-# use i3tui::components::{ListGroup, ListItem};
+# use i3tui::components::{List, ListItem};
 # use i3tui::kernel::{Cx, Element};
 # #[derive(Clone, PartialEq)]
 # struct Channel { id: u64, name: String, unread: u64 }
@@ -24,7 +24,7 @@ A list of rows you move through and choose from, with optional badges and action
 # fn channels_list(cx: &mut Cx, _: &()) -> Element {
 # let channels = cx.use_state(Vec::<Channel>::new);
 # let sel = cx.use_state(|| 0);
-ListGroup::new(channels.get().iter().map(|c| {
+List::new(channels.get().iter().map(|c| {
     ListItem::new(&c.name).badge(c.unread).key(c.id)
 }))
 .selected(sel.get())
@@ -37,9 +37,9 @@ ListGroup::new(channels.get().iter().map(|c| {
 ## Variants
 A row can take a variant (`ListItem::variant`), which colours its text. Its badge takes the same colour and a letter: `S` success, `E` danger, `W` warning, `I` info. Primary and Secondary badges, and a row with no variant, show just the number. A badge of 0 shows nothing. The selected row has a `▌` bar on the left, so it reads without colour.
 
-![list group variants](../img/components/list-group-variants.svg)
+![list variants](../img/components/list-variants.svg)
 
-<!-- svg: list-group-variants -->
+<!-- svg: list-variants -->
 ```text
 ┌──────────────────────────────────────────┐
 │  general                             12  │
@@ -53,9 +53,9 @@ A row can take a variant (`ListItem::variant`), which colours its text. Its badg
 
 `.multi(true)` puts a checkbox before every row. `Space` ticks the row under the cursor, and a shaded bar at the bottom counts what's chosen.
 
-![list group multi](../img/components/list-group-multi.svg)
+![list multi](../img/components/list-multi.svg)
 
-<!-- svg: list-group-multi -->
+<!-- svg: list-multi -->
 ```text
 ┌──────────────────────────────────┐
 │ [x] general                      │
@@ -70,7 +70,7 @@ A row can take a variant (`ListItem::variant`), which colours its text. Its badg
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `ListGroup::new(items)` | `impl IntoIterator<Item = ListItem>` |  | the rows |
+| `List::new(items)` | `impl IntoIterator<Item = ListItem>` |  | the rows |
 | `.selected(i)` | `usize` | `0` | the selected row |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `.flush(b)` | `bool` | `false` | the same as `.border(Border::None)` |
@@ -86,9 +86,9 @@ Rows are virtualized: only the visible ones render, so 100k rows scroll as fast 
 
 `Xs`, 36 columns: the badge sits at the start of the row and the name is cut to what's left.
 
-![list group xs](../img/components/list-group-xs.svg)
+![list xs](../img/components/list-xs.svg)
 
-<!-- svg: list-group-xs -->
+<!-- svg: list-xs -->
 ```text
 ┌──────────────────────────────────┐
 │▌ U:12  general                  ┃│
@@ -102,9 +102,9 @@ Rows are virtualized: only the visible ones render, so 100k rows scroll as fast 
 
 `Sm`, 60 columns: badges move to the right edge. The name still has room for most channels.
 
-![list group sm](../img/components/list-group-sm.svg)
+![list sm](../img/components/list-sm.svg)
 
-<!-- svg: list-group-sm -->
+<!-- svg: list-sm -->
 ```text
 ┌──────────────────────────────────────────────────────────┐
 │▌ general                                          U:12  ┃│
@@ -118,9 +118,9 @@ Rows are virtualized: only the visible ones render, so 100k rows scroll as fast 
 
 `Md`, 100 columns: names are never cut. The rows only get wider.
 
-![list group md](../img/components/list-group-md.svg)
+![list md](../img/components/list-md.svg)
 
-<!-- svg: list-group-md -->
+<!-- svg: list-md -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │▌ general                                                                                  U:12  ┃│
@@ -132,11 +132,11 @@ Rows are virtualized: only the visible ones render, so 100k rows scroll as fast 
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-`Lg`, 140 columns: the same rows with more room, so a list group is usually put beside something instead.
+`Lg`, 140 columns: the same rows with more room, so a list is usually put beside something instead.
 
-![list group lg](../img/components/list-group-lg.svg)
+![list lg](../img/components/list-lg.svg)
 
-<!-- svg: list-group-lg -->
+<!-- svg: list-lg -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │▌ general                                                                                                                          U:12  ┃│
@@ -150,9 +150,9 @@ Rows are virtualized: only the visible ones render, so 100k rows scroll as fast 
 
 Tall and narrow: more rows are in view, the scrollbar's thumb shrinks to say how long the list is, and the cursor stays in view.
 
-![list group tall xs](../img/components/list-group-tall-xs.svg)
+![list tall xs](../img/components/list-tall-xs.svg)
 
-<!-- svg: list-group-tall-xs -->
+<!-- svg: list-tall-xs -->
 ```text
 ┌──────────────────────────────────┐
 │  U:12  general                  ┃│
@@ -184,9 +184,9 @@ Tall and narrow: more rows are in view, the scrollbar's thumb shrinks to say how
 
 Inside a Card, with a Pagination in its footer bar. The card's title carries a count.
 
-![list group with card xs](../img/components/list-group-with-card-xs.svg)
+![list with card xs](../img/components/list-with-card-xs.svg)
 
-<!-- svg: list-group-with-card-xs -->
+<!-- svg: list-with-card-xs -->
 ```text
 ┌─ Channels ─────────────── 3 new ─┐
 │▌ U:12  general                  ┃│
@@ -198,11 +198,11 @@ Inside a Card, with a Pagination in its footer bar. The card's title carries a c
 └──────────────────────────────────┘
 ```
 
-At `Md` the list group sits under Nav tabs, and the selected row's channel opens in the pane beside it.
+At `Md` the list sits under Nav tabs, and the selected row's channel opens in the pane beside it.
 
-![list group with tabs md](../img/components/list-group-with-tabs-md.svg)
+![list with tabs md](../img/components/list-with-tabs-md.svg)
 
-<!-- svg: list-group-with-tabs-md -->
+<!-- svg: list-with-tabs-md -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ Channels  People  Files                                                                          │
@@ -217,9 +217,9 @@ At `Md` the list group sits under Nav tabs, and the selected row's channel opens
 
 Tall and narrow, with a Toast over the bottom of the list. The toast floats, so the rows under it keep their place.
 
-![list group with toast tall xs](../img/components/list-group-with-toast-tall-xs.svg)
+![list with toast tall xs](../img/components/list-with-toast-tall-xs.svg)
 
-<!-- svg: list-group-with-toast-tall-xs -->
+<!-- svg: list-with-toast-tall-xs -->
 ```text
 ┌──────────────────────────────────┐
 │  U:12  general                  ┃│

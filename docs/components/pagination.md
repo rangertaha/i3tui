@@ -139,9 +139,9 @@ A Table's pages. The pagination sits in the card's footer band, centred, with th
 
 A long list at `Xs`, tall enough for eight rows. The pagination takes one row and shrinks to `‹ 3 / 9 ›`.
 
-![pagination with list group xs](../img/components/pagination-with-list-group-xs.svg)
+![pagination with list xs](../img/components/pagination-with-list-xs.svg)
 
-<!-- svg: pagination-with-list-group-xs -->
+<!-- svg: pagination-with-list-xs -->
 ```text
 ┌─ Results ─────────────────── 84 ─┐
 │  component_registry.rs           │

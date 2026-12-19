@@ -7,7 +7,7 @@ Seven apps you could build with i3tui, each designed before any of it is built. 
 - [Git client](git.md): i3 tiling, the command line, tabs on narrow screens.
 - [Log explorer](logs.md): a live log, filters, and the inspector open beside it.
 - [Kanban board](board.md): keyed Cards you move with keys or the mouse, a Carousel when narrow.
-- [Chat client](chat.md): streamed messages, a ListGroup of chats, an Offcanvas sidebar.
+- [Chat client](chat.md): streamed messages, a List of chats, an Offcanvas sidebar.
 - [Settings wizard](setup.md): forms, validation, steps, and a live theme preview.
 - [Looks like imux](imux/index.md): apps that draw imux's screens cell for cell, checked against its screenshots.
 

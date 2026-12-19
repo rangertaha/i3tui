@@ -251,11 +251,11 @@ Dragging works at every size, but a full-width panel has nowhere to go until you
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-`Xs`, tall: the Offcanvas takes the whole screen, so the conversations are the only thing there. A List group fills it and a Button closes it.
+`Xs`, tall: the Offcanvas takes the whole screen, so the conversations are the only thing there. A List fills it and a Button closes it.
 
-![offcanvas with list group tall xs](../img/components/offcanvas-with-list-group-tall-xs.svg)
+![offcanvas with list tall xs](../img/components/offcanvas-with-list-tall-xs.svg)
 
-<!-- svg: offcanvas-with-list-group-tall-xs -->
+<!-- svg: offcanvas-with-list-tall-xs -->
 ```text
   Conversations                     
   general                     U:12  

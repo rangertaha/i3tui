@@ -13,7 +13,7 @@ Every component is a container. You build one with plain Rust builders, nest it 
 - [Accordion](accordion.md): sections, one open at a time
 - [Navbar](navbar.md): the bar across the top of an app
 - [Nav and tabs](nav-tabs.md): a row of tabs that switches the view
-- [List group](list-group.md): rows you move through and choose from
+- [List](list.md): rows you move through and choose from
 - [Table](table.md): rows and columns, sorted, filtered, virtualized
 - [Placeholder](placeholder.md): the shape of content while it loads
 - [Progress](progress.md): how far a task has got
@@ -70,7 +70,7 @@ pagination
 accordion
 navbar
 nav-tabs
-list-group
+list
 table
 placeholder
 progress

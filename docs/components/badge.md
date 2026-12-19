@@ -141,7 +141,7 @@ A text badge in a Table column carries the state next to its name. At `Sm` the t
 └──────────────────────────────────────────────────────────┘
 ```
 
-Counts beside rows of a List group, and one on a tab. Names are cut before the badge is.
+Counts beside rows of a List, and one on a tab. Names are cut before the badge is.
 
 ![badge with nav tabs xs](../img/components/badge-with-nav-tabs-xs.svg)
 

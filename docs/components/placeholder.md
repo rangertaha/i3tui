@@ -147,11 +147,11 @@ At `Md`, under Nav tabs. The tabs are real, only the content is waiting.
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Tall and narrow, standing in for a List group.
+Tall and narrow, standing in for a List.
 
-![placeholder with list group tall xs](../img/components/placeholder-with-list-group-tall-xs.svg)
+![placeholder with list tall xs](../img/components/placeholder-with-list-tall-xs.svg)
 
-<!-- svg: placeholder-with-list-group-tall-xs -->
+<!-- svg: placeholder-with-list-tall-xs -->
 ```text
 ┌─ Channels ───────────────────────┐
 │ ░░░░ ░░░░░░░░░░░░                │

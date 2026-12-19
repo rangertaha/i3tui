@@ -55,7 +55,7 @@ Every builder turns into `Element` with `.into()`, and anything that takes a chi
 Children are matched to the previous render by position. When a list can reorder, give each item a key:
 
 ```rust
-ListGroup::new(rows.iter().map(|row| Text::new(&row.name).key(row.id)))
+List::new(rows.iter().map(|row| Text::new(&row.name).key(row.id)))
 ```
 
 With keys, a row that moves keeps its state and its focus. Without them, the state stays at the old position.

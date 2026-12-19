@@ -164,7 +164,7 @@ The same tabs at four widths. When the labels don't fit, the row scrolls and sho
 
 ## With other components
 
-Tabs with counts on them, over a list group. The counts are Badges, and the selected row is a List group row.
+Tabs with counts on them, over a list. The counts are Badges, and the selected row is a List row.
 
 ![nav tabs with badge sm](../img/components/nav-tabs-with-badge-sm.svg)
 
@@ -199,11 +199,11 @@ At `Md` the content under the tabs is a pair of Cards side by side, each at half
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Tall and narrow: the tabs scroll, a one-line Alert sits under them, the List group below scrolls with its own scrollbar, and a Pagination closes it off.
+Tall and narrow: the tabs scroll, a one-line Alert sits under them, the List below scrolls with its own scrollbar, and a Pagination closes it off.
 
-![nav tabs with list group tall xs](../img/components/nav-tabs-with-list-group-tall-xs.svg)
+![nav tabs with list tall xs](../img/components/nav-tabs-with-list-tall-xs.svg)
 
-<!-- svg: nav-tabs-with-list-group-tall-xs -->
+<!-- svg: nav-tabs-with-list-tall-xs -->
 ```text
 ┌──────────────────────────────────┐
 │ ‹ Inbox  I:12  Sent  Drafts     ›│

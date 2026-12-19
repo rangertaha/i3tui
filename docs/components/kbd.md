@@ -244,7 +244,7 @@ A row that doesn't fit its column drops to compact caps by itself, and then to b
 
 ## With other components
 
-A [List group](list-group.md) in a [Card](card.md), with the keys at the right of each row, at `Sm`. The selected row has its `▌` and the caps keep their shade.
+A [List](list.md) in a [Card](card.md), with the keys at the right of each row, at `Sm`. The selected row has its `▌` and the caps keep their shade.
 
 ![kbd with list sm](../img/components/kbd-with-list-sm.svg)
 

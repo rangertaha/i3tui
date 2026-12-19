@@ -1,5 +1,5 @@
-//! List group: rows you move through and choose from. See
-//! docs/components/list-group.md.
+//! List: rows you move through and choose from. See
+//! docs/components/list.md.
 
 use i3tui_kernel::{Callback, Draw, DrawCx, Element, Key, Limits, Size, element};
 use i3tui_theme::Variant;
@@ -10,7 +10,7 @@ use ratatui_core::style::Style;
 use crate::base::{Common, Shared, Shrink, common_options, put, put_fit, width};
 use crate::card::Border;
 
-/// One row of a [`ListGroup`].
+/// One row of a [`List`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct ListItem {
     text: String,
@@ -77,7 +77,7 @@ impl ListItem {
 /// A list of rows you move through and choose from. Only the rows in
 /// view are drawn, so a long list is as quick as a short one.
 #[derive(Clone)]
-pub struct ListGroup {
+pub struct List {
     props: Props,
     common: Common,
 }
@@ -93,7 +93,7 @@ struct Props {
     on_choose: Option<Callback<Vec<usize>>>,
 }
 
-impl ListGroup {
+impl List {
     /// The rows.
     #[must_use]
     pub fn new(items: impl IntoIterator<Item = ListItem>) -> Self {
@@ -165,9 +165,9 @@ impl ListGroup {
     common_options!();
 }
 
-impl From<ListGroup> for Element {
-    fn from(list: ListGroup) -> Self {
-        list.common.apply(element(imp::ListGroup, list.props))
+impl From<List> for Element {
+    fn from(list: List) -> Self {
+        list.common.apply(element(imp::List, list.props))
     }
 }
 
@@ -316,9 +316,9 @@ mod imp {
     use crate::base::{Column, Grow, Shared, Skin, Strip, fire, is_char, is_press, line_step};
     use crate::card::Card;
 
-    pub(super) struct ListGroup;
+    pub(super) struct List;
 
-    impl Component for ListGroup {
+    impl Component for List {
         type Props = Props;
 
         #[allow(clippy::too_many_lines)]

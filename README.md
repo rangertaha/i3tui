@@ -30,7 +30,7 @@ These are the Bootstrap components, built on the kernel. Each one is a container
 <tr><td width="50%" valign="top"><a href="docs/components/progress.md"><img src="docs/img/shots/component-progress.svg" width="400" alt="Done so far, or no total yet"></a><br><a href="docs/components/progress.md">Progress</a><br><sub>Done so far, or no total yet</sub></td><td width="50%" valign="top"></td></tr>
 </table>
 
-The second wave is built too, its pictures still to come: [Nav and tabs](docs/components/nav-tabs.md), [Navbar](docs/components/navbar.md), [List group](docs/components/list-group.md), [Accordion](docs/components/accordion.md), [Modal](docs/components/modal.md), [Offcanvas](docs/components/offcanvas.md), [Toast](docs/components/toast.md) and [Tooltip](docs/components/tooltip.md).
+The second wave is built too, its pictures still to come: [Nav and tabs](docs/components/nav-tabs.md), [Navbar](docs/components/navbar.md), [List](docs/components/list.md), [Accordion](docs/components/accordion.md), [Modal](docs/components/modal.md), [Offcanvas](docs/components/offcanvas.md), [Toast](docs/components/toast.md) and [Tooltip](docs/components/tooltip.md).
 
 ### Themes
 
@@ -98,7 +98,7 @@ The docs came first and describe i3tui as designed. What's in the code today:
 - themes: roles, the palette, the variants, eight built-in themes, theme files and a theme for part of the screen
 - layout: six breakpoints, the twelve-column grid, containers and hiding by breakpoint
 - components, the first wave: alert, badge, buttons, card, breadcrumb, pagination, placeholder, spinner and progress
-- components, the second wave: nav and tabs, navbar, list group, accordion, modal, offcanvas, toast and tooltip
+- components, the second wave: nav and tabs, navbar, list, accordion, modal, offcanvas, toast and tooltip
 - the tiling engine, its widgets, live data and the runner, brought over from ctm in [imux](https://github.com/rangertaha/imux)
 
 Next up are the rest of the components, [FDC3](docs/fdc3/index.md) and [Rune](docs/rune/index.md).
@@ -111,7 +111,7 @@ Next up are the rest of the components, [FDC3](docs/fdc3/index.md) and [Rune](do
 | `i3tui-kernel` | the microkernel: containers, hooks, layout, events, focus, views, scrolling, the test kit |
 | `i3tui-theme` | roles, the palette, the eight variants, eight built-in themes, themes from TOML, a provider for a subtree |
 | `i3tui-layout` | the six breakpoints, the twelve-column grid (`Container`, `Row`, `Col`) and hiding by breakpoint |
-| `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list group, accordion, modal, offcanvas, toast, tooltip and popover |
+| `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, accordion, modal, offcanvas, toast, tooltip and popover |
 | `i3tui-core` | the i3 model: the tiling tree, commands, keys, keymaps, the config |
 | `i3tui-tiles` | i3-style tiling and its chrome: bar, command line, menus, help, and split, tabbed, stacked and floating layouts |
 | `i3tui-widgets` | the tiling engine's widgets: lists, tables, forms, trees, logs, charts, a file browser and more |

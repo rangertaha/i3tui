@@ -19,14 +19,14 @@ PAGE_HINTS.update({
     'placeholder-with-tabs-md': [
         ('@1-99', "fg " + MUTED, 1),
         (' Processes ', "chip " + TRON, 1)],
-    'placeholder-with-list-group-tall-xs': [
+    'placeholder-with-list-tall-xs': [
         ('@1-35', "fg " + MUTED, 9),
         ('@2-3', "fg " + TRON, 9)],
 })
 PAGE_BAND_HINTS = {
     'placeholder-with-card-sm': [5],
     'placeholder-with-tabs-md': [1],
-    'placeholder-with-list-group-tall-xs': [9],
+    'placeholder-with-list-tall-xs': [9],
 }
 try:
     PAGE_BOX_HINTS
@@ -40,5 +40,5 @@ PAGE_BOX_HINTS.update({
     'placeholder-lg': [(0, UNFOCUSED)],
     'placeholder-with-card-sm': [(0, TRON)],
     'placeholder-with-tabs-md': [(0, UNFOCUSED)],
-    'placeholder-with-list-group-tall-xs': [(0, TRON)],
+    'placeholder-with-list-tall-xs': [(0, TRON)],
 })

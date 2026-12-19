@@ -329,7 +329,7 @@ In a [Form](../forms/form.md) a field's tooltip lists its rules while it has the
 └──────────────────────────────────────────────────────────┘
 ```
 
-A [Badge](badge.md) in a [Navbar](navbar.md) can open a popover holding a [List group](list-group.md) of what it counts. The popover hangs under the badge, at the right edge of the screen, and its rows are the same words the alerts use.
+A [Badge](badge.md) in a [Navbar](navbar.md) can open a popover holding a [List](list.md) of what it counts. The popover hangs under the badge, at the right edge of the screen, and its rows are the same words the alerts use.
 
 ![tooltip with popover md](../img/components/tooltip-with-popover-md.svg)
 

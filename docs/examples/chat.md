@@ -5,7 +5,7 @@
 This page shows the API as designed. The code doesn't have it yet.
 :::
 
-A chat client: a ListGroup of conversations, messages streamed in through a data hook, a Textarea to write in, and an Offcanvas sidebar on narrow screens. It shows off streaming data that arrives faster than frames, a list that grows forever without slowing down, and focus that goes where you expect.
+A chat client: a List of conversations, messages streamed in through a data hook, a Textarea to write in, and an Offcanvas sidebar on narrow screens. It shows off streaming data that arrives faster than frames, a list that grows forever without slowing down, and focus that goes where you expect.
 
 ## The screen
 
@@ -88,11 +88,11 @@ App
 └── Container (fluid)
     ├── Navbar                         ≡ toggle below md
     ├── Row
-    │   ├── Col(12).md(4).lg(3) ── ListGroup "Chats"   Offcanvas below md
+    │   ├── Col(12).md(4).lg(3) ── List "Chats"   Offcanvas below md
     │   ├── Col(12).md(8).lg(6)
     │   │   ├── MessageList (virtualized, follows)
     │   │   └── Textarea (grows to 5 lines)
-    │   └── Col(lg 3) ── ListGroup "Members"           .hidden_below(Lg)
+    │   └── Col(lg 3) ── List "Members"           .hidden_below(Lg)
     └── Toasts
 ```
 
@@ -105,10 +105,10 @@ fn chat(cx: &mut Cx, client: &Client) -> Element {
     let bp = cx.use_context::<Breakpoint>();
     let rooms = cx.use_feed(client.rooms());
 
-    let list = ListGroup::new()
+    let list = List::new()
         .children(rooms.latest().iter().map(|r| {
             let id = r.id;
-            ListGroupItem::new(&r.name)
+            ListItem::new(&r.name)
                 .key(id)
                 .active(id == current.get())
                 .badge((r.unread > 0).then(|| Badge::new(r.unread.to_string()).variant(Variant::Primary)))
@@ -177,4 +177,4 @@ fn room(cx: &mut Cx, (client, id): &(Client, RoomId)) -> Element {
 
 ## Uses
 
-Navbar, ListGroup, Badge, Offcanvas, Stack, MessageList, Textarea, Toast. Modules: layout, theme, widgets, data, app.
+Navbar, List, Badge, Offcanvas, Stack, MessageList, Textarea, Toast. Modules: layout, theme, widgets, data, app.

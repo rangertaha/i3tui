@@ -39,7 +39,7 @@ pages! {
     components_kanban => "components/kanban.md",
     components_kbd => "components/kbd.md",
     components_ladder => "components/ladder.md",
-    components_list_group => "components/list-group.md",
+    components_list => "components/list.md",
     components_log_view => "components/log-view.md",
     components_markdown => "components/markdown.md",
     components_modal => "components/modal.md",

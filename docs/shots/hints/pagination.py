@@ -66,7 +66,7 @@ PAGE_HINTS = {
         ("@1-99", "fg " + TEXT, 8),
         ("@46-49", "chip " + TRON, 8),
     ],
-    "pagination-with-list-group-xs": [
+    "pagination-with-list-xs": [
         ("@0-36", "fg " + "#17414a", 0),
         ("@0-36", "fg " + "#17414a", 11),
         ("@0-1", "fg " + "#17414a", 1),

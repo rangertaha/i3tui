@@ -250,9 +250,9 @@ Progress bars in the open section, with a count on the title of the ones still r
 
 Many sections on a tall, narrow screen. Closed sections cost one row each, the open one scrolls inside its own space, and the rest stay visible.
 
-![accordion with list group tall xs](../img/components/accordion-with-list-group-tall-xs.svg)
+![accordion with list tall xs](../img/components/accordion-with-list-tall-xs.svg)
 
-<!-- svg: accordion-with-list-group-tall-xs -->
+<!-- svg: accordion-with-list-tall-xs -->
 ```text
 ┌──────────────────────────────────┐
 │ ▸ Inbox                    I:12  │

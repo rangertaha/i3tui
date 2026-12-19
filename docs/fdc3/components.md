@@ -10,7 +10,7 @@ These join in with no code once they're on a channel. Each page has the details.
 | component | broadcasts | follows a context | raises |
 |---|---|---|---|
 | `Table` | Enter on a row with a `.context(...)` | moves its cursor to the row with the same context (same type, a shared id such as `ticker` or `ISIN`) | a row action with an `.intent(...)` |
-| `ListGroup` | Enter on an item with a context | moves to the matching item | an item action with an intent |
+| `List` | Enter on an item with a context | moves to the matching item | an item action with an intent |
 | `Tree` | Enter on a node with a context | expands to and selects the matching node | a node action with an intent |
 | `Chart`, `Candles` | a click on a series point with a context | shows the instrument it's told, when built with `.follow("fdc3.instrument", load)` | no |
 | `Inspector` | no | shows the newest context on its channel | no |

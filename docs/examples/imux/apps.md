@@ -13,7 +13,7 @@ Split::h
 ├── Pane "shell"  TextView (prompt, recorded)
 └── Pane "chat"   Card
                   ├── LogView (messages, follows)
-                  ├── ListGroup (people and status)
+                  ├── List (people and status)
                   └── Input (focused)
 ```
 

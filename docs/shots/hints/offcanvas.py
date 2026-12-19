@@ -136,7 +136,7 @@ PAGE_HINTS = {
         ('Cancel', "fg " + TEXT, 12),
         (' Save ', "chip " + TRON, 12),
     ],
-    'offcanvas-with-list-group-tall-xs': [
+    'offcanvas-with-list-tall-xs': [
         (' U:3 ', "chip " + INFO, 3),
         (' U:1 ', "chip " + INFO, 5),
         (' U:7 ', "chip " + INFO, 8),
@@ -159,7 +159,7 @@ PAGE_BOX_HINTS = {
     'offcanvas-lg': [(0, UNFOCUSED)],
     'offcanvas-with-navbar-sm': [(0, UNFOCUSED)],
     'offcanvas-with-form-md': [(0, UNFOCUSED), (2, 1, DIM), (5, 60, FOCUSED)],
-    'offcanvas-with-list-group-tall-xs': [],
+    'offcanvas-with-list-tall-xs': [],
 }
 PAGE_PANEL_HINTS = {
     'offcanvas': [{"at": (0, 0, 6, 24), "selected": [1], "edge": TRON}],
@@ -172,5 +172,5 @@ PAGE_PANEL_HINTS = {
     'offcanvas-lg': [{"at": (2, 2, 11, 32), "selected": [3], "edge": TRON}],
     'offcanvas-with-navbar-sm': [{"at": (2, 1, 9, 25), "selected": [3], "edge": TRON}],
     'offcanvas-with-form-md': [{"at": (2, 58, 14, 99), "selected": [], "edge": TRON}],
-    'offcanvas-with-list-group-tall-xs': [{"at": (0, 0, 15, 36), "selected": [1], "edge": TRON}],
+    'offcanvas-with-list-tall-xs': [{"at": (0, 0, 15, 36), "selected": [1], "edge": TRON}],
 }

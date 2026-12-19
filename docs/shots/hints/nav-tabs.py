@@ -81,7 +81,7 @@ PAGE_HINTS.update({
         ('@55-94', "chip " + SHADE, 5),
         ('@55-94', "fg " + TEXT, 5),
         ('@50-55', "chip " + INFO, 5)],
-    'nav-tabs-with-list-group-tall-xs': [
+    'nav-tabs-with-list-tall-xs': [
         ('@1-35', "fg " + MUTED, 1),
         (' Inbox ', "chip " + TRON, 1),
         (' I:12 ', "chip " + INFO, 1),
@@ -112,7 +112,7 @@ PAGE_BAND_HINTS = {
     'nav-tabs-lg': [1],
     'nav-tabs-with-badge-sm': [1],
     'nav-tabs-with-card-md': [1],
-    'nav-tabs-with-list-group-tall-xs': [1, 18],
+    'nav-tabs-with-list-tall-xs': [1, 18],
 }
 try:
     PAGE_BOX_HINTS
@@ -128,5 +128,5 @@ PAGE_BOX_HINTS.update({
     'nav-tabs-lg': [(0, UNFOCUSED)],
     'nav-tabs-with-badge-sm': [(0, UNFOCUSED)],
     'nav-tabs-with-card-md': [(0, UNFOCUSED), (3, TRON)],
-    'nav-tabs-with-list-group-tall-xs': [(0, UNFOCUSED)],
+    'nav-tabs-with-list-tall-xs': [(0, UNFOCUSED)],
 })

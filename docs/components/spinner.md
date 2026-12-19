@@ -123,7 +123,7 @@ In a Button, while a form saves, at `Xs`. The button's label changes and its blo
 └──────────────────────────────────┘
 ```
 
-In a Card's title and in its status bar, at `Md`, beside a List group.
+In a Card's title and in its status bar, at `Md`, beside a List.
 
 ![spinner with card md](../img/components/spinner-with-card-md.svg)
 
