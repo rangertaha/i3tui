@@ -14,7 +14,7 @@ categories = ["command-line-interface"]
 
 [dependencies]
 i3tui-kernel.workspace = true
-i3tui-layout.workspace = true
+i3tui-layout = { workspace = true, optional = true }
 i3tui-theme.workspace = true
 i3tui-app.workspace = true
 i3tui-widgets = { workspace = true, optional = true }
@@ -22,7 +22,8 @@ i3tui-tiles = { workspace = true, optional = true }
 i3tui-data = { workspace = true, optional = true }
 
 [features]
-default = ["tiling", "widgets", "data", "instrument", "markdown"]
+default = ["layout", "tiling", "widgets", "data", "instrument", "markdown"]
+layout = ["dep:i3tui-layout"]
 tiling = ["widgets", "dep:i3tui-tiles"]
 widgets = ["dep:i3tui-widgets"]
 data = ["dep:i3tui-data"]

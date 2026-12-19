@@ -1,16 +1,21 @@
 # Containers
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 `Container` is the outer box of a page, as in Bootstrap. It's a layout container like any other.
 
-```rust,compile_fail
+```rust
+# use i3tui::kernel::Text;
+# use i3tui::layout::{Breakpoint, Container};
+# let content = Text::new("page");
+# let _ =
 Container::new().child(content)           // fluid: the full width
+# ;
+# let content = Text::new("page");
+# let _ =
 Container::fixed().child(content)         // capped at the breakpoint's width
+# ;
+# let _ =
 Container::fixed_from(Breakpoint::Lg)     // fluid below lg, capped from lg
+# ;
 ```
 
 | breakpoint | `fixed()` max width |

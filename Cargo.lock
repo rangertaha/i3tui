@@ -1048,6 +1048,7 @@ name = "i3tui-layout"
 version = "0.1.0"
 dependencies = [
  "i3tui-kernel",
+ "ratatui-core",
 ]
 
 [[package]]

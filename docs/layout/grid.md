@@ -1,10 +1,5 @@
 # Grid
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A 12-column grid of rows and columns that wraps as the terminal narrows.
 
 ![grid twelve](../img/components/grid-twelve.svg)
@@ -23,10 +18,15 @@ A 12-column grid of rows and columns that wraps as the terminal narrows.
 
 A row is twelve columns wide. A `Col` takes some of them: 12 is the whole row, 6 is half, 4 a third, 3 a quarter. Each line above is one row. The first line numbers the twelve columns.
 
-```rust,compile_fail
+```rust
+# use i3tui::kernel::Text;
+# use i3tui::layout::{Col, Row};
+# let (left, right) = (Text::new("left"), Text::new("right"));
+# let _ =
 Row::new()
     .child(Col::new(12).md(6).child(left))
     .child(Col::new(12).md(6).child(right))
+# ;
 ```
 
 ## Wrapping
@@ -103,12 +103,17 @@ Four columns, each `Col::new(12).sm(6).md(4).lg(3)`, in a row with the default g
 
 Nest rows for sub-grids:
 
-```rust,compile_fail
+```rust
+# use i3tui::kernel::Text;
+# use i3tui::layout::{Col, Row};
+# let (a, b) = (Text::new("a"), Text::new("b"));
+# let _ =
 Col::new(8).child(
     Row::new()
         .child(Col::new(6).child(a))
         .child(Col::new(6).child(b)),
 )
+# ;
 ```
 
 ![grid nested](../img/components/grid-nested.svg)

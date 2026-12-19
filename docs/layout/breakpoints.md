@@ -37,10 +37,19 @@ Six steps, each starting where the last one ends. `Xs` is everything under 60 co
 
 The same app is drawn at each width. A bar on top, a `files` list that shows from `Md` up, a `details` panel that shows from `Xl` up, and six cards in a grid.
 
-```rust,compile_fail
+```rust
+# use i3tui::kernel::Text;
+# use i3tui::layout::{Breakpoint, Col, Visibility};
+# let (sidebar, details) = (Text::new("files"), Text::new("details"));
+# let _ =
 sidebar.hidden_below(Breakpoint::Md)
+# ;
+# let _ =
 details.hidden_below(Breakpoint::Xl)
+# ;
+# let _ =
 Col::new(12).sm(6).lg(4).xxl(3)       // each card
+# ;
 ```
 
 `Xs`, 36 columns. One card to a line, no list, no panel. The bar says where you are.
@@ -160,9 +169,14 @@ Like Bootstrap, a setting for a breakpoint applies from that width up. `Col::new
 
 ## Read the breakpoint
 
-```rust,compile_fail
+```rust
+# use i3tui::kernel::{Cx, Element, Text};
+# use i3tui::layout::Breakpoint;
+# fn view(cx: &mut Cx, _: &()) -> Element {
 let bp = cx.use_context::<Breakpoint>().unwrap_or_default();
 if bp >= Breakpoint::Md { /* wide */ }
+# Text::new("").into()
+# }
 ```
 
 For a container's own width rather than the terminal's (a container query):

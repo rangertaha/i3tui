@@ -7,12 +7,23 @@ This page shows the API as designed. The code doesn't have it yet.
 
 ## Spans
 
-```rust,compile_fail
+```rust
+# use i3tui::layout::Col;
+# let _ =
 Col::new(12)            // 12 of 12 at every width
+# ;
+# let _ =
 Col::new(12).md(6)      // full below md, half from md
+# ;
+# let _ =
 Col::new(12).md(6).lg(4)
+# ;
+# let _ =
 Col::auto()             // as wide as its content
+# ;
+# let _ =
 Col::fill()             // shares what's left with other fill columns
+# ;
 ```
 
 A span set for a breakpoint applies to the ones above it too, until another span overrides it.
@@ -47,8 +58,11 @@ auto is as wide as its text, the two fills share the rest
 
 ## Offset
 
-```rust,compile_fail
+```rust
+# use i3tui::layout::Col;
+# let _ =
 Col::new(4).offset_md(4)   // skips 4 columns from md up
+# ;
 ```
 
 ![columns offset](../img/components/columns-offset.svg)
@@ -67,8 +81,11 @@ Below `Md` the column starts at the left edge. From `Md` it skips 4 columns firs
 
 ## Order
 
-```rust,compile_fail
+```rust
+# use i3tui::layout::Col;
+# let _ =
 Col::new(6).order_md(2)    // drawn and focused second from md up
+# ;
 ```
 
 Order changes where a column goes and where it sits in the Tab order. It doesn't change its state or its key.
@@ -90,7 +107,12 @@ A is drawn first below `Md`, and Tab reaches A before B. From `Md` the two swap 
 
 ## Alignment
 
-```rust,compile_fail
+```rust
+# use i3tui::layout::{Align, Justify, Row};
+# let _ =
 Row::new().align(Align::Center)        // vertical, within a line
+# ;
+# let _ =
 Row::new().justify(Justify::Between)   // horizontal, leftover space
+# ;
 ```

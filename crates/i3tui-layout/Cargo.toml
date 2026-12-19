@@ -14,6 +14,8 @@ categories = ["command-line-interface"]
 
 [dependencies]
 i3tui-kernel.workspace = true
+# The rects a layout hands the kernel.
+ratatui-core.workspace = true
 
 [lints]
 workspace = true
