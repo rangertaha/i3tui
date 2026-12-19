@@ -476,7 +476,7 @@ fn look(cell: &ratatui::buffer::Cell) -> Look {
 /// their cells' columns).
 fn svg(buffer: &Buffer, title: &str, alone: bool) -> String {
     if alone {
-        return bare_svg(buffer, title);
+        return bare_svg(buffer, title, false);
     }
     let (cols, rows) = (buffer.area.width, buffer.area.height);
     let width = f64::from(cols).mul_add(CELL_W, PAD * 2.0);
@@ -516,12 +516,20 @@ fn svg(buffer: &Buffer, title: &str, alone: bool) -> String {
 
 /// `buffer`, a component alone, as an SVG: its cells on the ground with
 /// a small margin, nothing around them.
-fn bare_svg(buffer: &Buffer, title: &str) -> String {
+fn bare_svg(buffer: &Buffer, title: &str, corner: bool) -> String {
     const MARGIN: f64 = 10.0;
     let (cols, rows) = (buffer.area.width, buffer.area.height);
     let width = f64::from(cols).mul_add(CELL_W, MARGIN * 2.0);
     let height = f64::from(rows).mul_add(CELL_H, MARGIN * 2.0);
-    // The margin on the component's own ground, so it shows no seam.
+    // The margin on the component's own ground, so it shows no seam: for
+    // a component's picture the corner's, which trimming pads with the
+    // ground, as a treemap's tiles outnumber its ground; else the ground
+    // most cells have.
+    let corner = buffer
+        .content()
+        .first()
+        .filter(|_| corner)
+        .and_then(|cell| look(cell).bg);
     let mut grounds: Vec<(Option<String>, usize)> = Vec::new();
     for cell in buffer.content() {
         let bg = look(cell).bg;
@@ -533,8 +541,8 @@ fn bare_svg(buffer: &Buffer, title: &str) -> String {
     let ground = grounds
         .into_iter()
         .max_by_key(|(_, count)| *count)
-        .and_then(|(bg, _)| bg)
-        .unwrap_or_else(|| GROUND.to_owned());
+        .and_then(|(bg, _)| bg);
+    let ground = corner.or(ground).unwrap_or_else(|| GROUND.to_owned());
     let mut out = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" width="{width:.0}" height="{height:.0}" role="img" aria-label="{title}"><rect width="{width:.0}" height="{height:.0}" rx="8" fill="{ground}"/>"#,
         title = escape(title),
@@ -1120,7 +1128,7 @@ fn main() {
             continue;
         }
         let path = root.join(format!("{}.svg", picture.name));
-        match std::fs::write(&path, bare_svg(&picture.buffer, picture.title)) {
+        match std::fs::write(&path, bare_svg(&picture.buffer, picture.title, true)) {
             Ok(()) => println!("docs/img/shots/{}.svg", picture.name),
             Err(why) => eprintln!("{}: {why}", path.display()),
         }

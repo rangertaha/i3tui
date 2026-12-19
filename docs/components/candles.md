@@ -1,10 +1,5 @@
 # Candles
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Open, high, low and close over time, as candlesticks with volume.
 
 ## Example
@@ -20,9 +15,19 @@ Open, high, low and close over time, as candlesticks with volume.
      ▂▃▅▂▇▃▂▁▂
 ```
 
-```rust,compile_fail
-Candles::new(bars.get()).volume(true).interval(Duration::from_secs(60))
+```rust
+# use i3tui::components::{Candles, Ohlc};
+# use i3tui::kernel::{Cx, Element};
+# fn eth(cx: &mut Cx, _: &()) -> Element {
+# let bars = cx.use_state(Vec::<Ohlc>::new);
+Candles::new(bars.get()).volume(true).title("ETH 1m")
+#     .into()
+# }
 ```
+
+Drawn by the code, focused, an hour of minute candles with the volume under them:
+
+![Drawn by the code](../img/shots/component-candles.svg)
 
 ## Variants
 
@@ -47,11 +52,20 @@ Without `.volume(true)` the strip under the chart is gone and the price gets tha
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `Candles::new(bars)` | `&[Ohlc]` |  | the bars |
+| `Candles::new(bars)` | `&[Ohlc]` |  | the bars, oldest first |
 | `.volume(b)` | `bool` | `false` | volume under the chart |
-| `.interval(d)` | `Duration` | from data | time per candle |
+| `.title(s)` | `impl Into<String>` | none | its name, in its top line |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
+| `.on_cursor(f)` | `Fn(Option<&Ohlc>)` | none | called as the cursor moves |
+| `Ohlc::new(time, open, high, low, close)` | `DateTime`, `f64` × 4 |  | one period |
+| `Ohlc::volume(v)` | `f64` | `0` | what traded in it |
 
 Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+`.interval(d)`, the time each candle stands for, isn't built yet. The candles are as many as you give.
+:::
 
 ## Responsive
 
@@ -248,9 +262,13 @@ It shows as many of the newest candles as fit, one per two cells, so a wider scr
 |---|---|
 | `h`, `l` | the cursor to the candle before, after |
 | `+`, `-` | zoom in, out |
-| `:` | the command line, this component's commands first |
 
 The cursor is held by its candle's time, so it stays on its candle as new ones come and the oldest drop off. If its candle goes, the cursor follows the newest again.
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, isn't built yet.
+:::
 
 ## Events
 
@@ -259,6 +277,11 @@ The cursor is held by its candle's time, so it stays on its candle as new ones c
 | `on_cursor` | `Option<&Ohlc>` | the cursor moved |
 
 ## FDC3
+
+:::{admonition} Not built yet
+:class: planned
+Candles don't take part in FDC3 yet.
+:::
 
 A click on a candle with a context sends it out on the chart's FDC3 channel ([FDC3](../fdc3/index.md)). Built with `.follow("fdc3.instrument", load)`, it also shows whatever instrument arrives on the channel, calling `load` for its candles. `.channel(c)` picks the channel; it's the app's by default. Candles raise no intents.
 

@@ -1,10 +1,5 @@
 # Timeline
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Events along a time axis, with spans for things that took a while.
 
 ## Example
@@ -18,12 +13,29 @@ test                  ├──────────────┤ failed
 deploy                                │ skipped
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{DateTime, Span, Timeline};
+# use i3tui::kernel::{Cx, Element};
+# use i3tui::theme::Variant;
+# #[derive(Clone, PartialEq)]
+# struct Step { name: String, start: DateTime, end: DateTime, passed: bool }
+# impl Step {
+#     fn variant(&self) -> Variant { if self.passed { Variant::Success } else { Variant::Danger } }
+# }
+# fn pipeline(cx: &mut Cx, _: &()) -> Element {
+# let steps = cx.use_state(Vec::<Step>::new);
+# let (start, end) = (DateTime::default(), DateTime::default());
 Timeline::new(steps.get().iter().map(|s| {
     Span::new(&s.name, s.start, s.end).variant(s.variant())
 }))
 .window(start, end)
+#     .into()
+# }
 ```
+
+Drawn by the code, focused, the cursor on the second step:
+
+![Drawn by the code](../img/shots/component-timeline.svg)
 
 ## Variants
 
@@ -63,9 +75,18 @@ Six spans in six colours, and the line for `now`. Each span carries a word after
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `Timeline::new(spans)` | `impl IntoIterator<Item = Span>` |  | the spans and points |
-| `.window(from, to)` | `(Time, Time)` | from data | the range shown |
+| `Timeline::new(spans)` | `impl IntoIterator<Item = Span>` |  | the spans and points, a row each |
+| `.window(from, to)` | `(DateTime, DateTime)` | from data | the range shown |
 | `.now(b)` | `bool` | `true` | a `│` at the current time |
+| `.now_at(t)` | `DateTime` | the clock's | where that `│` stands, for a replay |
+| `.title(s)` | `impl Into<String>` | none | its name, in its top line |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
+| `.on_select(f)` | `Fn(usize)` | none | called with the row the cursor moved to |
+| `Span::new(label, from, to)` | `&str`, `DateTime`, `DateTime` |  | something that took a while |
+| `Span::at(label, time)` | `&str`, `DateTime` |  | a point in time, drawn `│` |
+| `Span::note(s)` | `impl Into<String>` | none | the word after it, like `passed` |
+| `Span::variant(v)` | `Variant` | the theme's text | its colour |
+| `Span::key(k)` | `impl Into<String>` | its label | what holds the cursor on it |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -245,9 +266,13 @@ From `Sm` up the labels sit in a column on the left and the spans fill the rest.
 | `h`, `l` | earlier, later |
 | `+`, `-` | zoom in, out |
 | `/`, `n`, `N` | search span and event names; the next and last match |
-| `:` | the command line, this component's commands first |
 
-The cursor is held by its entry's key, so it stays on its entry, and on its row inside a card, as the sources send again. If its entry goes, it lands on the card now at its place.
+The cursor is held by its span's key, so it stays on its span as the spans are sent again. If its span goes, it lands on the span now at its place.
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, isn't built yet.
+:::
 
 ## Events
 

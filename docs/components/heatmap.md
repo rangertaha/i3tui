@@ -1,10 +1,5 @@
 # Heatmap
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A value for every day, laid out as a calendar: a week to a column, a day to a square, each square as bright as its day was busy. Commits, trades, errors, sales, hours worked: anything you count by day.
 
 ## Example
@@ -26,12 +21,23 @@ A value for every day, laid out as a calendar: a week to a column, a day to a sq
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-Heatmap::days(commits_by_day)            // impl IntoIterator<Item = (Date, u64)>
-    .title("activity")
-    .unit("commits")
-    .on::<DaySelected>(move |d| { picked.set(d.date); Handled::No })
+```rust
+# use i3tui::components::{Date, DaySelected, Heatmap};
+# use i3tui::kernel::{Cx, Element, Handled};
+# fn activity(cx: &mut Cx, commits_by_day: Vec<(Date, u64)>) -> Element {
+# let picked = cx.use_state(|| None::<Date>);
+Element::from(
+    Heatmap::days(commits_by_day)        // impl IntoIterator<Item = (Date, u64)>
+        .title("activity")
+        .unit("commits"),
+)
+.on::<DaySelected>(move |d| { picked.set(Some(d.date)); Handled::No })
+# }
 ```
+
+Drawn by the code, focused, the cursor on the last day:
+
+![Drawn by the code](../img/shots/component-heatmap.svg)
 
 ## Parts
 
@@ -64,12 +70,13 @@ Days are put in five steps: none, then four steps between the least and the most
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel days go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the day on pick, on every select, or never |
 | `.context(f)` | `Fn(Date, u64) -> Context` | `fdc3.timeRange` | the context a day goes out as |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
-It shows as many weeks as fit, the newest at the right, and scrolls sideways for the rest: `h` and `l` move a week and scroll when they reach an edge, the wheel scrolls, and the scrollbar can be dragged. The scale at the right of the bar goes below `Sm`.
+It shows as many weeks as fit, the newest at the right, and scrolls sideways for the rest: `h` and `l` move a week and scroll when they reach an edge, and the wheel scrolls. The scale at the right of the bar goes below `Sm`.
 
 `Xs`, 36 columns: 15 weeks.
 
@@ -139,14 +146,23 @@ It shows as many weeks as fit, the newest at the right, and scrolls sideways for
 | `j`, `k` | the day after, before |
 | `g g`, `G` | the first day, today |
 | `Enter` | pick the day |
-| `/` | go to a date, `2026-11-13` or `last friday` |
-| `:` | the command line |
+| `/` | go to a date, like `2026-11-13` |
 
 `h j k l` always move the way they point on the screen. A column is a week, so `h` and `l` move a week and `j` and `k` a day, unlike the [Calendar](calendar.md), where a row is a week.
 
+:::{admonition} Not built yet
+:class: planned
+`/` with a day in words, like `last friday`, and `:`, the command line, aren't built yet.
+:::
+
 ## Mouse
 
-Pointing at a square shows its day in the bar; a click picks it. The wheel scrolls through the weeks, up going back and down going on, and so does `Shift` with the wheel; a sideways wheel or a trackpad scrolls as it moves. Drag the scrollbar's thumb to go anywhere in the year, or click its track to jump there.
+Pointing at a square shows its day in the bar; a click picks it. The wheel scrolls through the weeks, up going back and down going on, and so does `Shift` with the wheel.
+
+:::{admonition} Not built yet
+:class: planned
+A sideways wheel, dragging the scrollbar's thumb, and a click on its track to jump there aren't built yet.
+:::
 
 ## Events
 
@@ -155,7 +171,7 @@ Pointing at a square shows its day in the bar; a click picks it. The wheel scrol
 | `DaySelected` | `date`, `count`, `from` | the cursor moved to a day; the latest one a frame |
 | `DayPicked` | `date`, `count`, `from` | `Enter` or a click |
 
-The [Calendar](calendar.md) sends the same two types, so one handler hears both, and `from` says which sent it. Only built when something listens, like every component's events.
+`from` is the path of the heatmap that sent it. The [Calendar](calendar.md) is to send the same two types, so one handler hears both. Only built when something listens, like every component's events.
 
 ### Context
 
@@ -169,7 +185,12 @@ It goes out when you pick a day, with `Enter` or a click, and as the cursor move
 
 ## Accessibility
 
-The bar always says the selected day's count in words. Today isn't only orange: when it's selected the bar says `TODAY`, and a screen reader reads its week with `today` after its count. A screen reader gets each week as text: `week of 8 Nov: 3, 0, 11, 19, 6, 2, 0 commits`.
+The bar always says the selected day's count in words. Today isn't only orange: when it's selected the bar says `TODAY`.
+
+:::{admonition} Not built yet
+:class: planned
+A screen reader getting each week as text, `week of 8 Nov: 3, 0, 11, 19, 6, 2, 0 commits`, with `today` after today's count, isn't built yet.
+:::
 
 ## Made from
 

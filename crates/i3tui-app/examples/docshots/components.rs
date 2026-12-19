@@ -8,11 +8,12 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use i3tui_components::{
-    Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Card, Check, Column,
-    Date, DatePicker, Dir, Edge, Feed, Form, Input, InputKind, Layers, List, Look, Modal,
-    ModalSize, Nav, Navbar, Offcanvas, Pagination, Placeholder, Progress, Radio, Range, Select,
-    Spinner, SpinnerStyle, Step, Stepper, Switch, TabStyle, Table, Tabs, TagInput, Textarea, Toast,
-    Toasts, Tooltip, UseForm, WithTooltip, use_toasts, validate,
+    Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Candles, Card, Chart,
+    Check, Column, Date, DatePicker, Dir, Edge, Feed, Form, Heatmap, Input, InputKind, Layers,
+    List, Look, Modal, ModalSize, Nav, Navbar, Offcanvas, Ohlc, Pagination, Placeholder, Progress,
+    Radio, Range, Select, Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, Switch,
+    TabStyle, Table, Tabs, TagInput, Textarea, TickerTape, Timeline, Toast, Toasts, Tooltip,
+    Treemap, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -137,9 +138,269 @@ pub fn pictures() -> Vec<Picture> {
         },
     ];
     all.extend(live());
+    all.extend(charts());
     all.extend(navigation());
     all.extend(forms());
     all
+}
+
+/// The charts and data components, each focused where it takes keys.
+fn charts() -> Vec<Picture> {
+    vec![
+        shot(
+            "component-chart",
+            "Chart: requests a second for two services over twenty minutes",
+            chart(),
+            64,
+            13,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-sparks",
+            "Sparks: a host's cpu, memory and network, and the six variants",
+            sparks(),
+            60,
+            14,
+            Script::default(),
+        ),
+        shot(
+            "component-candles",
+            "Candles: a minute's open, high, low and close, with volume",
+            candles(),
+            64,
+            12,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-timeline",
+            "Timeline: a pipeline's steps, a span each, and the line for now",
+            timeline(),
+            72,
+            9,
+            Script::keys(&[KeyCode::Tab, KeyCode::Char('j')]),
+        ),
+        shot(
+            "component-heatmap",
+            "Heatmap: a year of commits, a week to a column",
+            heatmap(),
+            76,
+            12,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-treemap",
+            "Treemap: a market by sector, sized by cap, coloured by the day's change",
+            treemap(),
+            72,
+            22,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-ticker-tape",
+            "Ticker tape: quotes, and headlines under them",
+            ticker_tape(),
+            72,
+            3,
+            Script::default(),
+        ),
+    ]
+}
+
+/// A day's minute candles from noon: a walk that rises, falls and comes
+/// back, with volume heavier on the moves.
+fn candles() -> Element {
+    let mut price = 104.0_f64;
+    let bars: Vec<Ohlc> = (0..60)
+        .map(|i| {
+            let x = f64::from(u32::try_from(i).unwrap_or(0));
+            let step = (x / 3.0).sin() * 1.6 + (x / 7.0).cos() * 0.9;
+            let open = price;
+            let close = (open + step).clamp(96.5, 111.5);
+            let high = open.max(close) + 0.4 + (x / 2.0).sin().abs() * 0.8;
+            let low = open.min(close) - 0.3 - (x / 5.0).cos().abs() * 0.7;
+            price = close;
+            Ohlc::new(at_minute(i64::from(i)), open, high, low, close)
+                .volume(1000.0 + step.abs() * 900.0)
+        })
+        .collect();
+    Candles::new(bars).volume(true).title("ETH 1m").into()
+}
+
+fn timeline() -> Element {
+    let step = |name: &str, from: i64, to: i64, note: &str, variant: Variant| {
+        Span::new(name, at_minute(from), at_minute(to))
+            .note(note)
+            .variant(variant)
+    };
+    Timeline::new([
+        step("build", 0, 5, "passed", Variant::Success),
+        step("scan", 1, 3, "info", Variant::Info),
+        step("lint", 2, 4, "slow", Variant::Warning),
+        step("docs", 3, 7, "queued", Variant::Secondary),
+        step("test", 5, 11, "failed", Variant::Danger),
+        Span::at("deploy", at_minute(11))
+            .note("skipped")
+            .variant(Variant::Primary),
+    ])
+    .title("Pipeline #418")
+    .window(at_minute(0), at_minute(15))
+    .now_at(at_minute(13))
+    .into()
+}
+
+fn heatmap() -> Element {
+    let end = Date::from_ymd_opt(2026, 11, 27).unwrap_or_default();
+    let days = (0..365u32).map(|back| {
+        let day = end - chrono::Days::new(u64::from(back));
+        let weekday = u64::from(chrono::Datelike::weekday(&day).num_days_from_monday());
+        let wave = u64::from(back * 7 % 23) + u64::from(back % 5) * 3;
+        let count = if weekday >= 5 { wave / 6 } else { wave };
+        (day, count)
+    });
+    Heatmap::days(days)
+        .title("activity")
+        .unit("commits")
+        .to(end)
+        .into()
+}
+
+/// A stock as the treemap reads it.
+struct Stock {
+    ticker: &'static str,
+    name: &'static str,
+    sector: &'static str,
+    cap: f64,
+    change: f64,
+}
+
+fn treemap() -> Element {
+    let stock = |ticker, name, sector, cap: f64, change| Stock {
+        ticker,
+        name,
+        sector,
+        cap: cap * 1e9,
+        change,
+    };
+    Treemap::new([
+        stock("MSFT", "Microsoft", "Technology", 3100.0, 0.29),
+        stock("AAPL", "Apple", "Technology", 3000.0, -0.91),
+        stock("NVDA", "Nvidia", "Technology", 2900.0, 0.27),
+        stock("AVGO", "Broadcom", "Technology", 800.0, 1.4),
+        stock("ORCL", "Oracle", "Technology", 400.0, 2.2),
+        stock("CRM", "Salesforce", "Technology", 260.0, -0.4),
+        stock("GOOGL", "Alphabet", "Communication", 2100.0, 0.85),
+        stock("META", "Meta", "Communication", 1500.0, 1.9),
+        stock("NFLX", "Netflix", "Communication", 260.0, 1.67),
+        stock("AMZN", "Amazon", "Consumer", 1900.0, -0.48),
+        stock("TSLA", "Tesla", "Consumer", 800.0, -3.2),
+        stock("HD", "Home Depot", "Consumer", 350.0, 0.6),
+        stock("JPM", "JPMorgan", "Financials", 600.0, -0.74),
+        stock("V", "Visa", "Financials", 550.0, 0.42),
+        stock("MA", "Mastercard", "Financials", 450.0, 0.1),
+        stock("LLY", "Eli Lilly", "Health", 700.0, 2.6),
+        stock("UNH", "UnitedHealth", "Health", 480.0, -2.9),
+        stock("JNJ", "Johnson & Johnson", "Health", 380.0, -0.2),
+    ])
+    .label(|s| s.ticker.to_owned())
+    .name(|s| s.name.to_owned())
+    .group(|s| s.sector.to_owned())
+    .weight(|s| s.cap)
+    .change(|s| s.change)
+    .title("market")
+    .into()
+}
+
+fn ticker_tape() -> Element {
+    let quote = |key: &str, name: &str, last: f64, change: f64| json!({"key": key, "name": name, "last": last, "change": change});
+    let quotes = Feed::rows([
+        quote("NVDA", "Nvidia", 120.63, 0.27),
+        quote("MSFT", "Microsoft", 411.18, 0.29),
+        quote("AAPL", "Apple", 188.77, -0.91),
+        quote("AMZN", "Amazon", 179.34, -0.48),
+        quote("TSLA", "Tesla", 237.65, -3.23),
+    ]);
+    let headlines = Feed::rows([
+        json!({"key": "h1", "time": "09:41", "tag": "NVDA", "change": 0.27,
+               "text": "Nvidia lifts its outlook on data centre demand"}),
+        json!({"key": "h2", "time": "09:37", "tag": "MACRO",
+               "text": "Fed holds rates and signals one cut this year"}),
+        json!({"key": "h3", "time": "09:30", "tag": "TSLA", "change": -3.23,
+               "text": "Tesla deliveries miss as prices fall"}),
+    ]);
+    column([
+        TickerTape::quotes(quotes).into(),
+        TickerTape::headlines(headlines).into(),
+    ])
+}
+
+/// A minute past noon on a day in December 2026.
+fn at_minute(minute: i64) -> chrono::NaiveDateTime {
+    let noon = chrono::NaiveDate::from_ymd_opt(2026, 12, 19)
+        .and_then(|d| d.and_hms_opt(12, 0, 0))
+        .unwrap_or_default();
+    noon + chrono::TimeDelta::minutes(minute)
+}
+
+/// A wave of `n` values, `low` to `high`, `phase` along.
+fn wave(n: usize, low: f64, high: f64, phase: f64) -> Vec<f64> {
+    (0..n)
+        .map(|i| {
+            let x = f64::from(u32::try_from(i).unwrap_or(0)) / 4.0 + phase;
+            let shape = (x.sin() + (x * 0.37).cos() * 0.6 + 1.6) / 3.2;
+            low + (high - low) * shape
+        })
+        .collect()
+}
+
+fn chart() -> Element {
+    let points = |values: Vec<f64>| {
+        values
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| (at_minute(i64::try_from(i).unwrap_or(0)), v.round()))
+            .collect::<Vec<_>>()
+    };
+    Chart::new()
+        .series(Series::new("api", points(wave(24, 90.0, 400.0, 0.0))).variant(Variant::Primary))
+        .series(Series::new("web", points(wave(24, 40.0, 220.0, 2.0))).variant(Variant::Info))
+        .y_label("Requests / s")
+        .into()
+}
+
+fn sparks() -> Element {
+    let host = Card::new()
+        .title("Host")
+        .child(
+            Sparks::new(wave(60, 2.0, 60.0, 0.0))
+                .label("cpu")
+                .last_value(true)
+                .unit("%"),
+        )
+        .child(
+            Sparks::new(wave(60, 20.0, 80.0, 1.5))
+                .label("mem")
+                .last_value(true)
+                .unit("%"),
+        )
+        .child(
+            Sparks::new(wave(60, 0.1, 2.0, 3.0))
+                .label("net")
+                .last_value(true)
+                .unit("MB/s")
+                .variant(Variant::Info),
+        );
+    let mut variants = Card::new().title("Variants");
+    for (i, (variant, name)) in VARIANTS.iter().enumerate() {
+        let phase = f64::from(u32::try_from(i).unwrap_or(0));
+        variants = variants.child(
+            Sparks::new(wave(40, 1.0, 99.0, phase))
+                .label(format!("{:<9}", name.to_lowercase()))
+                .last_value(true)
+                .unit("%")
+                .variant(*variant),
+        );
+    }
+    column([host.into(), variants.into()])
 }
 
 /// The live rows: the List and the Table.

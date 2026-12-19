@@ -1,10 +1,5 @@
 # Sparks
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A one-row chart of recent values, for a trend at a glance.
 
 ## Example
@@ -15,9 +10,19 @@ A one-row chart of recent values, for a trend at a glance.
 cpu ▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇  42 %
 ```
 
-```rust,compile_fail
-Sparks::new(history.get()).label("cpu").last_value(true)
+```rust
+# use i3tui::components::Sparks;
+# use i3tui::kernel::{Cx, Element};
+# fn host(cx: &mut Cx, _: &()) -> Element {
+# let history = cx.use_state(Vec::<f64>::new);
+Sparks::new(history.get()).label("cpu").last_value(true).unit("%")
+#     .into()
+# }
 ```
+
+Drawn by the code: a host's three rows in a Card, then the six variants:
+
+![Drawn by the code](../img/shots/component-sparks.svg)
 
 ## Variants
 
@@ -60,6 +65,8 @@ The first six on the same data. The label names the variant, so the picture read
 | `.label(s)` | `impl Into<String>` | none | before it |
 | `.last_value(b)` | `bool` | `false` | the newest value after it |
 | `.max(f)` | `f64` | from data | the top of the scale |
+| `.unit(s)` | `impl Into<String>` | none | the word after the last value, like `%` or `MB/s` |
+| `.variant(v)` | `Variant` | `Primary` | the bars' colour |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

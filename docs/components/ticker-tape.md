@@ -1,10 +1,5 @@
 # Ticker tape
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 One line that scrolls: prices with their change, or headlines. It pauses while you point at it or have the focus, runs at the speed you choose, and a click on a symbol picks it.
 
 ## Example
@@ -19,12 +14,23 @@ A ▲  Nvidia lifts its outlook on data centre demand   ·   09:37 MACRO  F
 
 ```
 
-```rust,compile_fail
-TickerTape::quotes(prices)                   // symbol, last and change, live
-    .speed(Speed::Cells(8))                  // cells a second
-    .pause_on(Pause::HoverOrFocus)
-    .on::<SymbolPicked>(move |s| { picked.set(s.symbol.clone()); Handled::No })
+```rust
+# use i3tui::components::{Feed, Pause, Speed, SymbolPicked, TickerTape};
+# use i3tui::kernel::{Cx, Element, Handled};
+# fn tape(cx: &mut Cx, prices: Feed) -> Element {
+# let picked = cx.use_state(String::new);
+Element::from(
+    TickerTape::quotes(prices)               // symbol, last and change, live
+        .speed(Speed::Cells(8))              // cells a second
+        .pause_on(Pause::HoverOrFocus),
+)
+.on::<SymbolPicked>(move |s| { picked.set(s.symbol.clone()); Handled::No })
+# }
 ```
+
+Drawn by the code, with motion reduced so it holds its first screenful: quotes, and headlines under them:
+
+![Drawn by the code](../img/shots/component-ticker-tape.svg)
 
 ## Parts
 
@@ -34,7 +40,7 @@ TickerTape::quotes(prices)                   // symbol, last and change, live
 - **The edges**: the first and last three cells fade, so items slide in and out instead of being cut off.
 - **The item under the pointer or the cursor**: lit on a selected block with bright bold text.
 - **A word when it stops**: `PAUSED` on a block of colour at the left, so you can tell a stopped line from a quiet market.
-- **No border**: with `.border(Border::None)` the tape's name goes to its parent's top line or its bar, and focus shows by the glow on the item you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
+- **No border**: it draws no lines, so it docks flush above or below what it sits with, and focus shows by the glow on the item you're on.
 
 ## Quotes and headlines
 
@@ -68,7 +74,7 @@ By default it pauses while the pointer is over it or the tape has the focus, `.p
 
 ```
 
-With the terminal's reduced-motion setting, or `NO_MOTION` in the environment, the tape doesn't scroll. It shows one screenful and steps to the next every few seconds, `.step(Duration::from_secs(4))`.
+With reduced motion, `I3TUI_REDUCED_MOTION=1` in the environment or a [`Look`](../customize/look.md) with `still` set, the tape doesn't scroll. It shows one screenful and steps to the next every few seconds, `.step(Duration::from_secs(4))`.
 
 ## Context
 
@@ -78,20 +84,34 @@ An item has a symbol, and picking it sends the instrument out on the tape's FDC3
 {"type": "fdc3.instrument", "name": "Nvidia", "id": {"ticker": "NVDA"}}
 ```
 
-It goes out when you pick a symbol, with `Enter` or a click, and as the selection moves while it's paused too if you say `.broadcast(Broadcast::OnSelect)`. An `fdc3.instrument` arriving on the channel moves the tape to that symbol's item, so it can show you where it is. `.context(f)` builds your own.
+It goes out when you pick a symbol, with `Enter` or a click, and as the selection moves while it's paused too if you say `.broadcast(Broadcast::OnSelect)`. An `fdc3.instrument` arriving on the channel moves the tape to that symbol's item, so it can show you where it is. A row's own `context` goes out in place of the instrument.
 
 ## Streaming in and out
 
-Items come from a source, an async stream, or lines of JSON from a reader. Every item has a key, and a change says what to do by key:
+Items come from a [Feed](list.md#options), the same as a [Table](table.md)'s rows: rows from code, lines of JSON from a reader, or a stream of changes, in the Table's change format. Every item is a row with a key, and a change says what to do by key:
 
 | change | JSON line | what happens |
 |---|---|---|
-| `Items` | `{"items": [...]}` | every item, in place of those there: a snapshot |
-| `Upsert` | `{"upsert": [{"key": "NVDA", "last": 120.63, "change": 0.27}]}` | items by key, changed or added |
-| `Remove` | `{"remove": ["key", ...]}` | items taken away |
-| `Headline` | `{"headline": {"time": "09:41", "tag": "NVDA", "text": "Nvidia lifts its outlook"}}` | a new headline, at the front of the line |
+| snapshot | `{"rows": [...]}` | every item, in place of those there |
+| upsert | `{"upsert": [{"key": "NVDA", "last": 120.63, "change": 0.27}]}` | items by key, changed or added |
+| remove | `{"remove": ["key", ...]}` | items taken away |
+| a headline | `{"upsert": [{"key": "h41", "time": "09:41", "tag": "NVDA", "change": 0.27, "text": "Nvidia lifts its outlook"}]}` | a new headline, at the end of the line |
 
-A price that changes while it's on screen changes where it stands, and the items don't move. New headlines wait their turn and join at the end of the line, so what you're reading doesn't jump. Changes are applied once a frame. What you do streams out as the events below, and `.events_to(writer)` writes them as JSON lines. `.expose(name)` lets programs outside the app feed the tape and read its events.
+A quote's fields are its `key`, the symbol, a `name`, the `last` price and the `change` in percent. A headline's are `time`, `tag`, `text`, the `symbols` it's about and a `change` for its tag's arrow.
+
+```rust
+# use i3tui::components::{Feed, TickerTape};
+# fn news(wire: std::process::ChildStdout) -> TickerTape {
+TickerTape::headlines(Feed::json_lines(wire))
+# }
+```
+
+A price that changes while it's on screen changes where it stands, and the items don't move. New headlines wait their turn and join at the end of the line, so what you're reading doesn't jump. Changes are applied once a frame. What you do goes out as the events below.
+
+:::{admonition} Not built yet
+:class: planned
+`.events_to(writer)`, writing the events as JSON lines, and `.expose(name)`, letting programs outside the app feed the tape and read its events, aren't built yet.
+:::
 
 ## Variants
 
@@ -101,9 +121,8 @@ It takes no variant. Up and down use the table's colours from the theme, and `.c
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `TickerTape::quotes(s)` | `impl Source` |  | symbol, last and change |
-| `TickerTape::headlines(s)` | `impl Source` |  | time, tag and text |
-| `.stream(s)` / `.json_lines(r)` | `impl Stream<Item = Change>` / `impl AsyncRead` |  | items from a stream or a reader |
+| `TickerTape::quotes(f)` | `Feed` |  | symbol, last and change |
+| `TickerTape::headlines(f)` | `Feed` |  | time, tag and text |
 | `.speed(s)` | `Speed` | `Cells(8)` | how fast it moves |
 | `.direction(d)` | `Direction` | `Left` | which way it moves |
 | `.pause_on(p)` | `Pause` | `HoverOrFocus` | when it stops by itself |
@@ -111,12 +130,22 @@ It takes no variant. Up and down use the table's colours from the theme, and `.c
 | `.step(d)` | `Duration` | `4 s` | how long each screenful stays up when motion is reduced |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel symbols go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the symbol on pick, on every select, or never |
+| `.colours(c)` | `Colours` | `GreenUp` | `RedUp` swaps up and down |
+
+Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+These options aren't built yet:
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `TickerTape::quotes(s)` with a source | `impl Source` |  | items from a live source |
 | `.context(f)` | `Fn(&Item) -> Context` | `fdc3.instrument` | the context a symbol goes out as |
 | `.events_to(w)` | `impl AsyncWrite` | none | what the person does, as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings, like to the bottom of the screen |
 | `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events |
-
-Plus the [common options](../kernel/composition.md#common-options).
+:::
 
 ## Responsive
 
@@ -257,12 +286,25 @@ A headline tape over a [Treemap](treemap.md) at `Sm`:
 | `+`, `-` | faster, slower |
 | `r` | the other direction |
 | `/`, `n`, `N` | find a symbol or a word in the items; the next and last match |
+
+:::{admonition} Not built yet
+:class: planned
+These keys aren't built yet:
+
+| keys | does |
+|---|---|
 | `:` | the command line: `tape pause`, `tape speed 12`, `tape find NVDA` |
 | `$mod+Shift+h/j/k/l` | move it among its siblings, when it's draggable |
+:::
 
 ## Mouse
 
-Pointing at the tape pauses it, and the item under the pointer is lit. A click on a symbol picks it, and a double click on a headline opens its story. The wheel moves the line by hand, and dragging does too, so you can go back to the one that just went by.
+Pointing at the tape pauses it, and the item under the pointer is lit. A click on a symbol picks it, and a double click on a headline opens its story. The wheel moves the line by hand, so you can go back to the one that just went by.
+
+:::{admonition} Not built yet
+:class: planned
+Dragging the line by hand isn't built yet.
+:::
 
 ## Events
 
@@ -277,7 +319,12 @@ Events go up the tree and to the bus, and only get built when something listens 
 
 ## Accessibility
 
-A moving line is hard to read, so everything that moves can be stopped: hovering, the focus, `Space`, or reduced motion, which stops it for good. Direction is the arrow as well as the colour, and `PAUSED` is a word. A screen reader doesn't get the line as it scrolls. It gets the items as a list, in order, each as text (`Nvidia, 120.63, up 0.27 percent`), and a price that changes isn't announced unless you ask for the list again.
+A moving line is hard to read, so everything that moves can be stopped: hovering, the focus, `Space`, or reduced motion, which stops it for good. Direction is the arrow as well as the colour, and `PAUSED` is a word.
+
+:::{admonition} Not built yet
+:class: planned
+A screen reader getting the items as a list, in order, each as text (`Nvidia, 120.63, up 0.27 percent`), in place of the line as it scrolls, isn't built yet.
+:::
 
 ## Made from
 

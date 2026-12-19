@@ -1,10 +1,5 @@
 # Chart
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Lines or bars over time, with a cursor to read exact values.
 
 ## Example
@@ -23,13 +18,26 @@ Lines or bars over time, with a cursor to read exact values.
 └────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use std::time::Duration;
+# use i3tui::components::{Chart, DateTime, Series};
+# use i3tui::kernel::{Cx, Element};
+# use i3tui::theme::Variant;
+# fn traffic(cx: &mut Cx, _: &()) -> Element {
+# let api = cx.use_state(Vec::<(DateTime, f64)>::new);
+# let web = cx.use_state(Vec::<(DateTime, f64)>::new);
 Chart::new()
     .series(Series::new("api", api.get()).variant(Variant::Primary))
     .series(Series::new("web", web.get()).variant(Variant::Secondary))
     .y_label("Requests / s")
     .window(Duration::from_secs(20 * 60))
+#     .into()
+# }
 ```
+
+A series is `(DateTime, f64)` points, put in time order as it's built. Drawn by the code, focused:
+
+![Drawn by the code](../img/shots/component-chart.svg)
 
 ## Variants
 
@@ -63,6 +71,10 @@ Each series takes the theme's `series.1` to `series.5` colours in order, or a va
 | `.y_range(lo, hi)` | `(f64, f64)` | from data | a fixed scale |
 | `.y_label(s)` | `impl Into<String>` | none | the name of the y axis |
 | `.legend(b)` | `bool` | `true` | the series and their last values |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
+| `.on_cursor(f)` | `Fn(Option<(DateTime, f64)>)` | none | called as the cursor moves |
+| `Series::new(name, points)` | `&str`, `impl IntoIterator<Item = (DateTime, f64)>` |  | a series; a value that isn't a number is a gap |
+| `Series::variant(v)` | `Variant` | the next `series.N` | its colour |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -271,15 +283,24 @@ Below `Sm` the axes' labels drop, the title and the times under the axis, and th
 | `Shift+h`, `Shift+l` | earlier, later |
 | `0` | all of it, no cursor |
 | `b` | lines or bars |
-| `:` | the command line, this component's commands first |
 
 ## Events
 
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line with this component's commands first, isn't built yet.
+:::
+
 | callback | gets | when |
 |---|---|---|
-| `on_cursor` | `Option<(Time, f64)>` | the cursor moved |
+| `on_cursor` | `Option<(DateTime, f64)>` | the cursor moved, with the time under it and the first series' value there |
 
 ## FDC3
+
+:::{admonition} Not built yet
+:class: planned
+A chart doesn't take part in FDC3 yet.
+:::
 
 A click on a point with a context sends it out on the chart's FDC3 channel ([FDC3](../fdc3/index.md)). Built with `.follow("fdc3.instrument", load)`, the chart also shows whatever instrument arrives on the channel, calling `load` for its series. `.channel(c)` picks the channel; it's the app's by default. A chart raises no intents.
 

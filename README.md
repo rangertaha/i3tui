@@ -33,6 +33,15 @@ These are the Bootstrap components, built on the kernel. Each one is a container
 <tr><td width="50%" valign="top"><a href="docs/components/table.md"><img src="docs/img/shots/component-table.svg" width="400" alt="Live rows in columns, sorted and searched"></a><br><a href="docs/components/table.md">Table</a><br><sub>Live rows in columns, sorted and searched</sub></td><td width="50%" valign="top"></td></tr>
 </table>
 
+### Charts and data
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/components/chart.md"><img src="docs/img/shots/component-chart.svg" width="400" alt="Lines over time, with a cursor to read them"></a><br><a href="docs/components/chart.md">Chart</a><br><sub>Lines over time, with a cursor to read them</sub></td><td width="50%" valign="top"><a href="docs/components/sparks.md"><img src="docs/img/shots/component-sparks.svg" width="400" alt="A row of bars for a trend at a glance"></a><br><a href="docs/components/sparks.md">Sparks</a><br><sub>A row of bars for a trend at a glance</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/candles.md"><img src="docs/img/shots/component-candles.svg" width="400" alt="Open, high, low and close, with volume"></a><br><a href="docs/components/candles.md">Candles</a><br><sub>Open, high, low and close, with volume</sub></td><td width="50%" valign="top"><a href="docs/components/timeline.md"><img src="docs/img/shots/component-timeline.svg" width="400" alt="Spans along a time axis, a row each"></a><br><a href="docs/components/timeline.md">Timeline</a><br><sub>Spans along a time axis, a row each</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/heatmap.md"><img src="docs/img/shots/component-heatmap.svg" width="400" alt="A count for every day, as a calendar"></a><br><a href="docs/components/heatmap.md">Heatmap</a><br><sub>A count for every day, as a calendar</sub></td><td width="50%" valign="top"><a href="docs/components/treemap.md"><img src="docs/img/shots/component-treemap.svg" width="400" alt="Tiles sized by weight, coloured by change"></a><br><a href="docs/components/treemap.md">Treemap</a><br><sub>Tiles sized by weight, coloured by change</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/ticker-tape.md"><img src="docs/img/shots/component-ticker-tape.svg" width="400" alt="Quotes and headlines that scroll"></a><br><a href="docs/components/ticker-tape.md">Ticker tape</a><br><sub>Quotes and headlines that scroll</sub></td><td width="50%" valign="top"></td></tr>
+</table>
+
 ### Navigation and overlays
 
 <table>
@@ -122,9 +131,11 @@ The docs came first and describe i3tui as designed. What's in the code today:
 - the List: a live one-column table that shows one field of each row, with levels you open, actions and a menu, on the row engine in `i3tui-rows`
 - the Table: the List's many-column sibling on the same engine, with columns fitted to the room, a sort that holds still, groups, the colour code and copying
 - forms, the third wave: input, textarea, select, checks, radios and switches, range, date and time picker, tag input, form, stepper and validation
+- charts and data, the fourth wave: chart, sparks, candles, timeline, heatmap, treemap and ticker tape, the live ones fed like a Table
+- FDC3 in the List and the Table, the heatmap, the treemap and the ticker tape: what you pick goes out on a channel, a context on it moves the cursor, and an action's intent is raised
 - the tiling engine, its widgets, live data and the runner, brought over from ctm in [imux](https://github.com/rangertaha/imux)
 
-Next up are the rest of the components, [FDC3](docs/fdc3/index.md) and [Rune](docs/rune/index.md).
+Next up are the rest of the components, [FDC3](docs/fdc3/index.md) in the rest of them, and [Rune](docs/rune/index.md).
 
 ## Crates
 
@@ -134,9 +145,10 @@ Next up are the rest of the components, [FDC3](docs/fdc3/index.md) and [Rune](do
 | `i3tui-kernel` | the microkernel: containers, hooks, layout, events, focus, views, scrolling, the test kit |
 | `i3tui-theme` | roles, the palette, the eight variants, eight built-in themes, themes from TOML, a provider for a subtree |
 | `i3tui-layout` | the six breakpoints, the twelve-column grid (`Container`, `Row`, `Col`) and hiding by breakpoint |
-| `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, accordion, modal, offcanvas, toast, tooltip and popover, and the forms: input, textarea, select, check, radio and switch, range, date picker, tag input, form, stepper and validation |
+| `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, table, accordion, modal, offcanvas, toast, tooltip and popover, the forms: input, textarea, select, check, radio and switch, range, date picker, tag input, form, stepper and validation, and the charts and data: chart, sparks, candles, timeline, heatmap, treemap and ticker tape |
 | `i3tui-text` | the editor every typed field shares: one buffer with a grapheme cursor, readline's keys, vim's edits and undo |
-| `i3tui-rows` | the row engine behind the List: columns, rows, sorting, actions and alerts read from a source's JSON, with no terminal |
+| `i3tui-rows` | the row engine behind the List and the Table: columns, rows, sorting, actions and alerts read from a source's JSON, and the number and chart math the components and widgets share, with no terminal |
+| `i3tui-fdc3` | [FDC3](docs/fdc3/index.md): contexts, user and app channels, intents and an app directory, as a kernel module with hooks |
 | `i3tui-core` | the i3 model: the tiling tree, commands, keys, keymaps, the config |
 | `i3tui-tiles` | i3-style tiling and its chrome: bar, command line, menus, help, and split, tabbed, stacked and floating layouts |
 | `i3tui-widgets` | the tiling engine's widgets: lists, tables, forms, trees, logs, charts, a file browser and more |

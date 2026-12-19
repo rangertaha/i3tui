@@ -1,10 +1,5 @@
 # Treemap
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Tiles sized by a weight and coloured by a signed change: a whole market, a portfolio or a disk on one screen. Big tiles are the big things, green is up and red is down, the further the change the brighter the tile.
 
 ## Example
@@ -40,13 +35,26 @@ Tiles sized by a weight and coloured by a signed change: a whole market, a portf
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
-Treemap::new(stocks)                         // impl IntoIterator<Item = Stock>
-    .weight(|s| s.market_cap)
-    .change(|s| s.change_pct)
-    .group(|s| s.sector.clone())
-    .on::<TilePicked>(move |t| { picked.set(t.key.clone()); Handled::No })
+```rust
+# use i3tui::components::{TilePicked, Treemap};
+# use i3tui::kernel::{Cx, Element, Handled};
+# struct Stock { ticker: String, sector: String, market_cap: f64, change_pct: f64 }
+# fn market(cx: &mut Cx, stocks: Vec<Stock>) -> Element {
+# let picked = cx.use_state(String::new);
+Element::from(
+    Treemap::new(stocks)                     // impl IntoIterator<Item = Stock>
+        .label(|s| s.ticker.clone())
+        .weight(|s| s.market_cap)
+        .change(|s| s.change_pct)
+        .group(|s| s.sector.clone()),
+)
+.on::<TilePicked>(move |t| { picked.set(t.key.clone()); Handled::No })
+# }
 ```
+
+Drawn by the code, focused, on the biggest tile:
+
+![Drawn by the code](../img/shots/component-treemap.svg)
 
 ## Parts
 
@@ -76,7 +84,13 @@ Colour is never the only sign. Each tile's `▲` or `▼` and its signed number 
 
 ## Groups and drilling in
 
-`.group(f)` sorts tiles into groups, and the groups are laid out first, by their total weight. Groups can nest: `.group(sector).then(industry)`.
+`.group(f)` sorts tiles into groups, and the groups are laid out first, by their total weight.
+
+:::{admonition} Not built yet
+:class: planned
+Groups in groups, `.group(sector).then(industry)`, aren't built yet.
+:::
+
 
 `d`, or a click on a group's name, drills in: the group fills the whole treemap, its tiles get bigger, and the little ones come out of `N more` and show up. The title becomes the path. `u`, `Backspace` or a right click goes back up.
 
@@ -106,7 +120,12 @@ Colour is never the only sign. Each tile's `▲` or `▼` and its signed number 
 
 ## Picking a tile
 
-`Enter` on a tile, or a click, picks it. Moving to a tile (with `h j k l` or the pointer) selects it, which shows it in the bar and emits `TileSelected` once a frame. Resting the pointer on a tile for half a second opens a panel beside it with the full name, group, weight and change:
+`Enter` on a tile, or a click, picks it. Moving to a tile (with `h j k l` or the pointer) selects it, which shows it in the bar and emits `TileSelected` once a frame.
+
+:::{admonition} Not built yet
+:class: planned
+The panel isn't built yet: resting the pointer on a tile for half a second is to open it beside the tile, with the full name, group, weight and change.
+:::
 
 ![treemap tip](../img/components/treemap-tip.svg)
 
@@ -152,18 +171,31 @@ It goes out when you pick a tile, and as the cursor moves too if you say `.broad
 
 ## Streaming in and out
 
-Tiles come from a source, an async stream, or lines of JSON from a reader. Every tile has a key, and every change says what to do with the tiles by key:
+Tiles come from a [Feed](list.md#options), the same as a [Table](table.md)'s rows: rows from code, lines of JSON from a reader, or a stream of changes, in the Table's change format. Every tile is a row with a key, and every change says what to do with the tiles by key:
 
 | change | JSON line | what happens |
 |---|---|---|
-| `Tiles` | `{"tiles": [...]}` | every tile, in place of those there: a snapshot |
-| `Upsert` | `{"upsert": [{"key": "NVDA", "label": "Nvidia", "group": "Technology", "weight": 2900, "change": 0.27}]}` | tiles by key, changed or added; only the fields sent change |
-| `Remove` | `{"remove": ["key", ...]}` | tiles taken away |
-| `Status` | `{"status": "live"}` | what the source is doing, on the bar |
+| snapshot | `{"rows": [...]}` | every tile, in place of those there |
+| upsert | `{"upsert": [{"key": "NVDA", "label": "NVDA", "name": "Nvidia", "group": "Technology", "weight": 2900, "change": 0.27}]}` | tiles by key, changed or added; only the fields sent change |
+| remove | `{"remove": ["key", ...]}` | tiles taken away |
 
-A change that only moves a tile's colour redraws that tile and nothing else. The layout is made again only when a weight, a key or the size changes, so tiles don't jump about on every tick. Changes are applied once a frame, in one batch.
+A tile's fields are `label`, its short name (its key when there's none), `name`, `group`, `weight` and `change` in percent, and its `context` goes out when it's picked.
 
-What you do streams out as the events below, up the tree and to the bus, and `.events_to(writer)` writes them as JSON lines too, `{"event": "pick", "key": "NVDA", "context": {"type": "fdc3.instrument"}}`. `.expose(name)` lets programs outside the app feed the treemap and read its events through the control socket.
+```rust
+# use i3tui::components::Treemap;
+# fn live(prices: std::process::ChildStdout) -> Treemap {
+Treemap::json_lines(prices).title("market")
+# }
+```
+
+A change that only moves a tile's colour repaints it where it is. The layout is made again only when a weight, a group, a key or the size changes, so tiles don't jump about on every tick. Changes are applied once a frame, in one batch.
+
+What you do goes out as the events below, up the tree and to the bus.
+
+:::{admonition} Not built yet
+:class: planned
+`.events_to(writer)`, writing the events as JSON lines, `{"event": "pick", "key": "NVDA", "context": {"type": "fdc3.instrument"}}`, a source's `status` on the bar, and `.expose(name)`, letting programs outside the app feed the treemap and read its events through the control socket, aren't built yet.
+:::
 
 ## Variants
 
@@ -174,10 +206,12 @@ It takes no variant. The colours are the scale above, from the theme.
 | builder method | type | default | does |
 |---|---|---|---|
 | `Treemap::new(tiles)` | `impl IntoIterator<Item = T>` |  | the tiles |
-| `.source(s)` / `.stream(s)` / `.json_lines(r)` | `impl Source` / `impl Stream<Item = Change>` / `impl AsyncRead` |  | tiles from a live source |
+| `Treemap::feed(f)` / `Treemap::stream(s)` / `Treemap::json_lines(r)` | `Feed` / `impl Stream<Item = Value> + Send` / `impl Read + Send` |  | tiles from a live source |
 | `.weight(f)` | `Fn(&T) -> f64` |  | what sizes a tile |
 | `.change(f)` | `Fn(&T) -> f64` |  | the signed change that colours it, in percent |
-| `.label(f)` | `Fn(&T) -> String` | the key | the tile's short name |
+| `.label(f)` | `Fn(&T) -> String` | its place | the tile's short name, and its key |
+| `.name(f)` | `Fn(&T) -> String` | none | its full name, on big tiles and in the bar |
+| `.title(s)` | `impl Into<String>` | none | its name, first in the path |
 | `.group(f)` | `Fn(&T) -> String` | none | which group a tile is in |
 | `.scale(s)` | `Scale` | `0.25, [1, 2, 3]` | the change at each step of the colours |
 | `.colours(c)` | `Colours` | `GreenUp` | `RedUp` swaps up and down |
@@ -185,11 +219,21 @@ It takes no variant. The colours are the scale above, from the theme.
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel tiles go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the tile on pick, on every select, or never |
 | `.context(f)` | `Fn(&T) -> Context` | `fdc3.instrument` | the context a tile goes out as |
+| `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
+
+Plus the [common options](../kernel/composition.md#common-options).
+
+:::{admonition} Not built yet
+:class: planned
+These options aren't built yet:
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `.source(s)` | `impl Source` |  | tiles from a live source |
 | `.events_to(w)` | `impl AsyncWrite` | none | what the person does, as JSON lines |
 | `.draggable(b)` | `bool` | `false` | can be moved with the mouse or `$mod+Shift+hjkl` among its siblings |
 | `.expose(name)` | `&str` | none | lets programs outside the app feed it and read its events |
-
-Plus the [common options](../kernel/composition.md#common-options).
+:::
 
 ## Responsive
 
@@ -400,15 +444,23 @@ A treemap, a [Ladder](ladder.md) and an [Order ticket](order-ticket.md) in a row
 | `Enter` | pick the tile |
 | `d` | drill into the tile's group |
 | `u`, `Backspace` | go back up |
+| `/`, `n`, `N` | find a tile by symbol or name; the next and last match |
+
+:::{admonition} Not built yet
+:class: planned
+These keys aren't built yet:
+
+| keys | does |
+|---|---|
 | `w` | the next weight, if you gave it more than one |
 | `c` | the next change window, like day, week, month |
-| `/`, `n`, `N` | find a tile by symbol or name; the next and last match |
 | `:` | the command line: `treemap drill Technology`, `treemap up`, `treemap weight volume` |
 | `$mod+Shift+h/j/k/l` | move it among its siblings, when it's draggable |
+:::
 
 ## Mouse
 
-Pointing at a tile selects it and shows it in the bar. A click picks it, and a click on a group's name drills in. Rest on a tile for its panel. A right click goes up.
+Pointing at a tile selects it and shows it in the bar. A click picks it, and a click on a group's name or an `N more` tile drills in. A right click goes up.
 
 ## Events
 
@@ -423,7 +475,12 @@ Events go up the tree and to the bus, and only get built when something listens 
 
 ## Accessibility
 
-Every tile has its direction and size as text, `▲ +0.27%`, so nothing rests on telling reds from greens. Groups carry their name and change in words. A screen reader gets the treemap as a list, group by group, biggest first: `Technology, up 0.03 percent. Microsoft, up 0.29 percent, weight 3.1 trillion`. With `NO_COLOR` tiles keep their text and arrows, and the steps are shown as `░` `▒` `▓` `█` fills.
+Every tile has its direction and size as text, `▲ +0.27%`, so nothing rests on telling reds from greens. Groups carry their name and change in words. With `NO_COLOR` tiles keep their text and arrows, and the steps are shown as `░` `▒` `▓` `█` fills.
+
+:::{admonition} Not built yet
+:class: planned
+A screen reader getting the treemap as a list, group by group, biggest first, `Technology, up 0.03 percent. Microsoft, up 0.29 percent, weight 3.1 trillion`, isn't built yet.
+:::
 
 ## Made from
 
