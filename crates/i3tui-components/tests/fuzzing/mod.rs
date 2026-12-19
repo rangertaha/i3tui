@@ -195,9 +195,6 @@ pub(crate) enum Gap {
     /// on a form's submit goes to the first field that failed, and a
     /// stepper's Back on the second step turns itself off.
     ClickMovesFocus,
-    /// It scrolls fields that take Home and the page keys for their own
-    /// text, so the page keys can't be held to what the wheel does.
-    FieldsTakeKeys,
 }
 
 /// Runs `root` through the script and checks it, a resize there and back
@@ -242,7 +239,6 @@ pub(crate) fn run_with(
         Violation::NotRepeatable { .. } if allow.contains(&Gap::Reading) => Ok(()),
         Violation::Crossing { .. } if allow.contains(&Gap::Crossing) => Ok(()),
         Violation::ClickTab { .. } if allow.contains(&Gap::ClickMovesFocus) => Ok(()),
-        Violation::Wheel { .. } if allow.contains(&Gap::FieldsTakeKeys) => Ok(()),
         _ => Err(v),
     });
     if let Err(v) = checked {

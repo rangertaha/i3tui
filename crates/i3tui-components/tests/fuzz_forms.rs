@@ -18,8 +18,8 @@ use proptest::prelude::*;
 use serde_json::json;
 
 /// A press on a form's submit moves the focus to the first field that
-/// failed, on purpose. Its fields take Home for their text.
-const FORM: &[Gap] = &[Gap::ClickMovesFocus, Gap::FieldsTakeKeys];
+/// failed, on purpose.
+const FORM: &[Gap] = &[Gap::ClickMovesFocus];
 
 /// A stepper's Back on the second step turns itself off, on purpose. Its
 /// step mounted where it had no room measures as nothing until it's drawn

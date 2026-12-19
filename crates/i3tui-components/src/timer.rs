@@ -524,9 +524,11 @@ mod imp {
                 }
                 match mouse.kind {
                     MouseKind::Down => ask(Act::Toggle),
-                    MouseKind::ScrollUp if down => ask(Act::More),
-                    MouseKind::ScrollDown if down => ask(Act::Less),
-                    _ => Handled::No,
+                    _ => match crate::base::turned(focused && down, mouse) {
+                        Some(1) => ask(Act::More),
+                        Some(_) => ask(Act::Less),
+                        None => Handled::No,
+                    },
                 }
             };
             leaf(painted)

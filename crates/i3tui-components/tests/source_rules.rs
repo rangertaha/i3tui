@@ -252,3 +252,28 @@ fn a_terminal_turns_cells_to_bytes_in_one_place() {
         &hits,
     );
 }
+
+#[test]
+fn only_a_focused_control_turns_its_value_with_the_wheel() {
+    // These scroll what they show with the wheel, the way a page would.
+    // A control that turns a value with it goes through base::turned.
+    let scrollers = [
+        "base.rs",
+        "calendar.rs",
+        "date_picker.rs",
+        "graph.rs",
+        "heatmap.rs",
+        "kanban.rs",
+        "ladder.rs",
+        "list.rs",
+        "log_view.rs",
+        "reading.rs",
+        "rows/engine.rs",
+        "terminal.rs",
+        "ticker_tape.rs",
+    ];
+    none(
+        "a wheel read by hand, use base::turned for a value",
+        &found("MouseKind::ScrollUp", &scrollers, |_| false),
+    );
+}

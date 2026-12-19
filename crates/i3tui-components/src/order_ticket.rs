@@ -1070,6 +1070,7 @@ mod imp {
                     return Handled::No;
                 };
                 let mut t = ticket.borrow_mut();
+                let turned = crate::base::turned(focused, mouse);
                 match mouse.kind {
                     MouseKind::Down => match *hit {
                         Hit::Side(s) => t.side = s,
@@ -1091,8 +1092,8 @@ mod imp {
                             return Handled::Yes;
                         }
                     },
-                    MouseKind::ScrollUp | MouseKind::ScrollDown => {
-                        let up = mouse.kind == MouseKind::ScrollUp;
+                    _ if turned.is_some() => {
+                        let up = turned > Some(0);
                         match *hit {
                             Hit::Field(Spot::Qty) | Hit::Less | Hit::More => {
                                 step_qty(&mut t, if up { 1 } else { -1 });

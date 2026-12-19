@@ -397,7 +397,7 @@ Hotkeys are in the table under [Hotkeys](#hotkeys). Besides those:
 
 ## Mouse
 
-Click a side or a type to choose it, `-` and `+` to step the quantity, a field to type in it, and the button to send. The wheel over the quantity steps a lot, and over the price steps a tick.
+Click a side or a type to choose it, `-` and `+` to step the quantity, a field to type in it, and the button to send. While the ticket has focus, the wheel over the quantity steps a lot, and over the price steps a tick. Without focus the wheel scrolls the page.
 
 ## Events
 

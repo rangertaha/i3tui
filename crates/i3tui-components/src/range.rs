@@ -204,6 +204,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let value = use_follow(cx, &p.value);
+            let focused = cx.use_focus().has();
             let spot = cx
                 .use_ref(Shared::<ratatui_core::layout::Rect>::default)
                 .borrow()
@@ -295,6 +296,10 @@ mod imp {
                 }
             };
             let on_mouse = move |mouse: &MouseEvent| {
+                if let Some(way) = crate::base::turned(focused, mouse) {
+                    go(value.get() + by * f64::from(way));
+                    return Handled::Yes;
+                }
                 let rect = spot.get();
                 match mouse.kind {
                     MouseKind::Down | MouseKind::Drag
@@ -306,14 +311,6 @@ mod imp {
                         let inner = f64::from(rect.width - 3).max(1.0);
                         let at = f64::from(mouse.x.saturating_sub(rect.x + 1)).min(inner) / inner;
                         go(least + at * (most - least));
-                        Handled::Yes
-                    }
-                    MouseKind::ScrollUp => {
-                        go(value.get() + by);
-                        Handled::Yes
-                    }
-                    MouseKind::ScrollDown => {
-                        go(value.get() - by);
                         Handled::Yes
                     }
                     _ => Handled::No,

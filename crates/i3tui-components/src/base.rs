@@ -368,6 +368,17 @@ pub(crate) fn line_step(key: &KeyEvent) -> Option<Step> {
     }
 }
 
+/// A wheel notch that turns a control's value: `1` up, `-1` down. `None`
+/// for anything else, and while the control hasn't focus, so the wheel
+/// over a slider or a field you're only passing scrolls the page.
+pub(crate) fn turned(focused: bool, mouse: &MouseEvent) -> Option<i8> {
+    match mouse.kind {
+        MouseKind::ScrollUp if focused => Some(1),
+        MouseKind::ScrollDown if focused => Some(-1),
+        _ => None,
+    }
+}
+
 /// Whether `key` presses what has focus: Enter or Space.
 pub(crate) fn is_press(key: &KeyEvent) -> bool {
     key.mods.is_empty() && matches!(key.code, KeyCode::Enter | KeyCode::Char(' '))

@@ -259,7 +259,7 @@ These keys aren't built yet:
 
 ## Mouse
 
-A click pauses or resumes it. The wheel adds or takes off a minute.
+A click pauses or resumes it. While it has focus, the wheel adds or takes off a minute.
 
 ## Events
 
