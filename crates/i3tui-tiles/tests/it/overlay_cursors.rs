@@ -410,11 +410,13 @@ mod random {
                 let (w, h) = world.size;
                 let (buf, cursor) = draw(&mut world.m, w, h);
                 // Enter in the picker's Open tab goes to the pane drawn
-                // as the one on.
+                // as the one on. A launcher row (a component's name, with
+                // no workspace) opens a new pane, so it is left out.
                 if matches!(step, Step::Enter)
                     && which == "picker open"
                     && let Some(was) = &was_on
                     && was.starts_with("Table ")
+                    && was.contains(" workspace ")
                 {
                     let name = world
                         .m

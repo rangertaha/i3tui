@@ -102,7 +102,12 @@ fn each_crate_names_only_the_ctm_crates_before_it_and_nothing_of_gns() {
             );
             if dependency.starts_with("i3tui") {
                 let before = LAYERS[..at].contains(&dependency.as_str());
-                assert!(before, "{name} depends on {dependency}, not before it");
+                assert!(
+                    before,
+                    "{name} depends on {dependency}, not before it. If {dependency} is missing \
+                     from LAYERS, add it after the last crate it depends on and before {name}. \
+                     If it is listed after {name}, a lower crate must not depend on a higher one."
+                );
             }
         }
         // A crate before the first with a runtime runs none.
@@ -130,7 +135,14 @@ fn every_ctm_crate_is_in_the_table() {
     found.sort();
     let mut listed: Vec<String> = LAYERS.iter().map(|name| (*name).to_owned()).collect();
     listed.sort();
-    assert_eq!(found, listed, "an i3tui crate not in LAYERS, or one gone");
+    let missing: Vec<&String> = found.iter().filter(|name| !listed.contains(name)).collect();
+    let gone: Vec<&String> = listed.iter().filter(|name| !found.contains(name)).collect();
+    assert!(
+        missing.is_empty() && gone.is_empty(),
+        "LAYERS is out of step with crates/. Add {missing:?} as new \"name\", lines of LAYERS in \
+         crates/i3tui-tiles/tests/it/layers.rs, after the last i3tui crate its manifest names, \
+         and raise the array length. Remove {gone:?}."
+    );
 }
 
 #[test]
