@@ -23,6 +23,8 @@ mod desktop;
 mod news;
 #[path = "gallery/parts.rs"]
 mod parts;
+#[path = "docshots/trading.rs"]
+mod trading;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -1138,4 +1140,5 @@ fn main() {
     if wanted.is_empty() || wanted.iter().any(|name| name == "app-desktop") {
         desktop::write(&root);
     }
+    trading::write(&root, &wanted);
 }

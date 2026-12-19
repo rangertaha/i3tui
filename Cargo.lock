@@ -1019,6 +1019,7 @@ dependencies = [
  "crossterm",
  "i3tui-components",
  "i3tui-data",
+ "i3tui-fdc3",
  "i3tui-kernel",
  "i3tui-layout",
  "i3tui-theme",
