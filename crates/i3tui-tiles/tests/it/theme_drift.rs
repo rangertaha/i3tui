@@ -80,6 +80,10 @@ const KEPT: &[(&str, &str)] = &[
     ("components/metrics.rs", "theme: Theme"),
     ("widget.rs", "theme: Theme"),
     ("widget/timer.rs", "theme: Theme"),
+    // Handed the theme before every draw, and passed on to the hosted
+    // tree when it changed: the last handed, and the tree's copy of it.
+    ("component_pane.rs", "handed: Option<Theme>"),
+    ("component_pane.rs", "theme: RefCell<Option<i3tui_theme::Theme>>"),
     // The host's own colour for a timer's digits, not the theme's.
     ("widget/timer.rs", "colour: Option<Color>"),
     // Worked out each frame from the theme it is drawn in.
