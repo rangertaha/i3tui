@@ -1286,3 +1286,41 @@ fn a_scroll_to_focus_handed_to_a_new_row_goes_back_when_focus_does() {
     assert_eq!(focused(&t), x);
     assert_eq!(t.screen(), before);
 }
+
+/// `a`, where `o` opens a modal holding `m1`.
+fn opener(cx: &mut Cx, _: &()) -> Element {
+    let open = cx.use_state(|| 0u8);
+    SHOWN.with(|s| s.set(Some(open)));
+    let a = item("a").on_key(move |key| {
+        if let KeyCode::Char(c) = key.code {
+            log(format!("a:{c}"));
+        }
+        if key.code == KeyCode::Char('o') {
+            open.set(1);
+            return Handled::Yes;
+        }
+        Handled::No
+    });
+    let mut children = vec![a];
+    if open.get() == 1 {
+        children.push(
+            rows([logs_keys("m1", '?', item("m1"))])
+                .key("modal")
+                .modal(true),
+        );
+    }
+    logs_keys("root", '?', rows(children))
+}
+
+/// Keys read in one batch, before a frame: the one after the key that
+/// opened a modal goes into the modal, as it would a frame later.
+#[test]
+fn a_key_right_after_one_that_opens_a_modal_goes_into_it() {
+    let mut t = TestApp::new(component(opener, ())).size(10, 3);
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), "root/opener/Stack/Text#a");
+    take_log();
+    t.type_text("ox");
+    assert_eq!(focused(&t), "root/opener/Stack/Stack#modal/Text#m1");
+    assert_eq!(take_log(), ["a:o", "m1:x"]);
+}

@@ -451,13 +451,24 @@ impl Kernel {
     /// Handles one event in `view`. A key goes to the focused container
     /// and up its ancestors, a mouse event to the container under the
     /// pointer and up. What callbacks change shows on the next frame.
+    ///
+    /// An event that comes after one that changed state, in a batch read
+    /// before a frame, goes where it would a frame later: what changed is
+    /// rendered first, so a key right after the one that opened a modal
+    /// goes into the modal, not behind it.
     pub fn event(&mut self, view: ViewId, event: Event) {
-        self.input_view = Some(view);
         // The last net: callbacks are caught where they run, so a panic
         // here is the kernel's own.
         let handled = guard(|| {
             #[cfg(test)]
             crate::wrappers::fault();
+            if self.tree.has_dirty()
+                || crate::hooks::with_store(self.store, |store| !store.dirty.is_empty())
+                    .unwrap_or(false)
+            {
+                self.render();
+            }
+            self.input_view = Some(view);
             match event {
                 Event::Key(key) => self.key(view, &key),
                 Event::Mouse(mouse) => self.mouse(view, mouse),
