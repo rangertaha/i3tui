@@ -1,5 +1,10 @@
 # Candles
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Open, high, low and close over time, as candlesticks with volume.
 
 ## Example
@@ -15,7 +20,7 @@ Open, high, low and close over time, as candlesticks with volume.
      ▂▃▅▂▇▃▂▁▂
 ```
 
-```rust
+```rust,compile_fail
 Candles::new(bars.get()).volume(true).interval(Duration::from_secs(60))
 ```
 

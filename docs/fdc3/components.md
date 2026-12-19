@@ -1,5 +1,10 @@
 # Components that take part
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 These join in with no code once they're on a channel. Each page has the details. Intents use FDC3's names with no prefix, and `Trade` is an app intent of i3tui's own ([Intents](intents.md#names)).
 
 | component | broadcasts | follows a context | raises |
@@ -21,7 +26,7 @@ These join in with no code once they're on a channel. Each page has the details.
 | `Order ticket` | committing a typed symbol, as `fdc3.instrument` | sets the symbol, or the price from an `i3tui.price` | `Trade`, on submit |
 | `QR code` | no | shows a context as a code, when built with `.from_context(f)` | no |
 
-```rust
+```rust,compile_fail
 Table::new(columns)
     .source(quotes)
     .context(|q: &Quote| Context::instrument().ticker(&q.ticker))

@@ -8,11 +8,12 @@ its keys, that `WidgetPane` makes a pane of its own.
 
 ```rust
 use i3tui_tiles::Theme;
-use i3tui_tiles::widget::WidgetPane;
+use i3tui_tiles::widget::{Widget, WidgetPane};
 use i3tui_widgets::list::{List, ListModel};
 
 let model = ListModel::new(vec!["name".to_owned(), "born".to_owned()]);
-let pane = WidgetPane::new("people", Box::new(List::new(model, Theme::default())));
+let list: Box<dyn Widget> = Box::new(List::new(model, Theme::default()));
+let pane = WidgetPane::new("people", list);
 ```
 
 A component's registry (`Components::create`) hands that pane back for
@@ -20,7 +21,7 @@ a name, and `open people` opens it. [Making a UI, step by
 step](../tutorial.rst) builds an application from these; every
 widget below is also live in the gallery:
 
-```
+```text
 make example NAME=gallery            # every widget, a tab each
 make example NAME=gallery TAB=tree   # open on one
 ```

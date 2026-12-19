@@ -1,8 +1,13 @@
 # Write a component
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Most components are functions that put other components together. Write one when you'd copy the same tree twice.
 
-```rust
+```rust,compile_fail
 #[derive(Clone, PartialEq)]
 pub struct StatProps {
     pub label: String,

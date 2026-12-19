@@ -1,8 +1,13 @@
 # Floating
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A floating container is drawn over the others. Modals, Offcanvas, Toasts and i3's floating windows all use it.
 
-```rust
+```rust,compile_fail
 Floating::new()
     .anchor(Anchor::Center)
     .size(Size::percent(60, 50))

@@ -15,7 +15,7 @@ limits
 
 ## A first app
 
-```rust
+```rune
 // counter.rn
 use i3tui::{App, Card, Row, Col, Text, Button, Variant};
 
@@ -35,7 +35,7 @@ pub fn main() {
 }
 ```
 
-```
+```text
 $ i3tui run counter.rn
 ```
 

@@ -1,5 +1,10 @@
 # Offcanvas
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A panel that slides over the screen from an edge, for navigation or details you open and close.
 
 ## Example
@@ -15,7 +20,7 @@ A panel that slides over the screen from an edge, for navigation or details you 
                                                  
 ```
 
-```rust
+```rust,compile_fail
 let open = cx.use_state(|| false);
 
 Offcanvas::new(conversations())

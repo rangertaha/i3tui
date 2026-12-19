@@ -1,5 +1,10 @@
 # Log view
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Log lines as they arrive, with levels you can show or hide, a filter, and follow mode.
 
 ## Example
@@ -14,7 +19,7 @@ Log lines as they arrive, with levels you can show or hide, a filter, and follow
 following  e w i                         
 ```
 
-```rust
+```rust,compile_fail
 LogView::new(lines)          // a feed from i3tui-data
     .follow(true)
     .levels(Levels::INFO_UP)

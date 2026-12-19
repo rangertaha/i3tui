@@ -1,5 +1,10 @@
 # Terminal
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A shell, or any program, running in a pane. It's a real terminal: colours, the cursor, full-screen programs like `vim` and `htop`, the mouse when the program asks for it, and scrollback you can search and copy from.
 
 ## Example
@@ -19,7 +24,7 @@ A shell, or any program, running in a pane. It's a real terminal: colours, the c
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Terminal::new()                       // your $SHELL
     .cwd("~/projects/i3tui")
     .on::<TerminalExited>(|e| { log::info!("exited {}", e.code); Handled::No })
@@ -119,12 +124,12 @@ Search works like the [File browser](file-browser.md)'s and the [Editor](editor.
 
 Built in: `history`, `clear`, `reset`, `close`, `restart`, `rename NAME`, `copy`, `paste`, `send TEXT`, `save FILE` (the scrollback to a file) and `split h` or `split v` (another terminal beside it). Your own come from the config, a Rune plugin or a module, the same way as the file browser's:
 
-```
+```text
 command build   "cargo build"        # typed into the program, then Enter
 command logs    "tail -f %d/log"     # %d: the folder the program is in
 ```
 
-```rust
+```rust,compile_fail
 reg.terminal_command("deploy", |term, args| term.send(format!("make deploy ENV={}\n", args[0])));
 ```
 

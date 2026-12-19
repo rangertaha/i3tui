@@ -1,5 +1,10 @@
 # Validation
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Checking what was entered, and saying what's wrong next to the field it's about.
 
 ## Example
@@ -19,7 +24,7 @@ Port
 └──────────┘
 ```
 
-```rust
+```rust,compile_fail
 Input::bind(form.field(|s| &mut s.email))
     .required(true)
     .validate(|s: &str| {

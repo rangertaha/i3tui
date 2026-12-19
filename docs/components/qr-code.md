@@ -1,5 +1,10 @@
 # QR code
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A QR code drawn with half blocks, two modules to a cell. It's for what you'd rather scan than type: pairing a phone, sharing a link, setting up two-factor. When the pane is too small to scan, it says so in words and draws nothing.
 
 ## Example
@@ -28,7 +33,7 @@ A QR code drawn with half blocks, two modules to a cell. It's for what you'd rat
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Qr::new("https://i3.dev/p/7Q2K9M")
     .level(Level::M)
     .expires(Duration::from_secs(5 * 60))
@@ -168,11 +173,11 @@ A two-factor code is a secret. The terminal keeps what it draws in its scrollbac
 
 A code that changes, like a pairing code that rotates every few minutes, takes its text from a source, and `expires` draws the countdown and replaces the code when it runs out. A line from a source sets the data:
 
-```
+```text
 {"data":"https://i3.dev/p/H4X1WQ","level":"M","expires_s":300}
 ```
 
-```rust
+```rust,compile_fail
 Qr::new("")
     .source(pairing_tokens)     // JSON lines like the one above
     .expose("pair")

@@ -12,14 +12,21 @@ chosen, picking another moves the choice, and `n` leaves none chosen.
 ## Usage
 
 ```rust
+# use i3tui::tiles::widget::Widget;
+# use i3tui::tiles::widget::{Axis, Stack};
+# use i3tui::widgets::choice::{Choices, ChoicesWidget, Look, Pick};
+# use i3tui::tiles::Theme;
+# let theme = Theme::default();
 let mut sources = Choices::new(["Reuters", "AP", "Bloomberg"], Pick::Many);
 sources.set_chosen(&["Reuters"]);
 let mut level = Choices::new(["error", "warn", "info"], Pick::One);
 level.set_chosen(&["warn"]);
+# let _: Box<dyn Widget> = Box::new(
 Stack::new(Axis::Down)
     .part(ChoicesWidget::new(sources, Look::Check, theme))
     .part(ChoicesWidget::new(level, Look::Radio, theme))
     .part(ChoicesWidget::new(Choices::single("Live updates", true), Look::Toggle, theme))
+# );
 ```
 
 ## Keys

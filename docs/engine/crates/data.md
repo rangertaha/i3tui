@@ -106,6 +106,11 @@ one's place, so the same read again changes nothing. A number is compared by its
 change. From the crate's tests:
 
 ```rust
+# use i3tui_data::cell::{Cell, Record};
+# use i3tui_data::store::{Applied, Rows};
+# fn row(key: &str, text: &str) -> Record {
+#     Record::new(key, vec![Cell::text(text)])
+# }
 let mut rows = Rows::default();
 assert_eq!(
     rows.merge(vec![row("a", "A"), row("b", "B"), row("c", "C")]),
@@ -156,6 +161,9 @@ A `Source` is where rows come from. It reads every row there is now,
 and, where it can, follows what changes from then on:
 
 ```rust
+# use async_trait::async_trait;
+# use i3tui_data::cell::{Change, Record};
+# use i3tui_data::source::Failure;
 #[async_trait]
 pub trait Source: Send + Sync + 'static {
     async fn read(&self) -> Result<Vec<Record>, Failure>;
@@ -203,8 +211,10 @@ impl Source for Broadcasting {
     }
 }
 
+# let runtime = tokio::runtime::Runtime::new().unwrap();
 let (sender, _) = tokio::sync::broadcast::channel(16);
 let feed = Feed::start(Arc::new(Broadcasting(sender)), runtime.handle(), Every::default());
+# drop(feed);
 ```
 
 `runtime` is a tokio runtime; `Feed::start` takes its `Handle`.
@@ -255,6 +265,14 @@ feed is used in `render`, as below; keep the `RowsGuard` only while
 drawing, since the feed's task waits on the same lock.
 
 ```rust
+# use std::borrow::Cow;
+# use i3tui_data::source::Feed;
+# use i3tui_tiles::{Component, PaneView};
+# use ratatui::buffer::Buffer;
+# use ratatui::layout::Rect;
+# struct People { feed: Feed }
+# impl Component for People {
+#     fn title(&self) -> Cow<'_, str> { Cow::Borrowed("people") }
 fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
     self.feed.seen(pane.focused);
     for applied in self.feed.take_applied() {
@@ -265,6 +283,7 @@ fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
         // Draw `record`.
     }
 }
+# }
 ```
 
 [Step 5 of the UI tutorial](../tutorial.rst) shows the same shape
@@ -332,16 +351,41 @@ run a second time), it wakes the loop set last. With
 `Application::waker`, and `i3tui_app::run` sets it:
 
 ```rust
+# use std::time::Instant;
+# use i3tui_app::{Application, Flow};
+# use i3tui_data::waker::Waker;
+# use i3tui_tiles::Manager;
+# struct App { manager: Manager, waker: Waker }
+# impl Application for App {
+#     type App = i3tui_tiles::NoApp;
+#     fn manager(&mut self) -> &mut Manager { &mut self.manager }
+#     fn event(&mut self, _: i3tui_tiles::Event, _: Instant) -> Flow { Flow::Continue }
+#     fn exiting(&self) -> bool { false }
+#     fn exit(&mut self) {}
 /// The runner tells the waker what waking does: wake its loop.
 fn waker(&self) -> Option<Waker> {
     Some(self.waker.clone())
 }
+# }
 ```
 
 A feed wakes the loop by the same waker once given it, so its rows
 are drawn as they land:
 
 ```rust
+# use std::sync::Arc;
+# use async_trait::async_trait;
+# use i3tui_data::cell::Record;
+# use i3tui_data::source::{Every, Failure, Feed, Source};
+# use i3tui_data::waker::Waker;
+# struct Nothing;
+# #[async_trait]
+# impl Source for Nothing {
+#     async fn read(&self) -> Result<Vec<Record>, Failure> { Ok(Vec::new()) }
+# }
+# let runtime = tokio::runtime::Runtime::new().unwrap();
+# let source = Arc::new(Nothing);
+# let waker = Waker::default();
 let feed = Feed::start(source, runtime.handle(), Every::default());
 feed.wakes(&waker);
 ```

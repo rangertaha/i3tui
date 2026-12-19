@@ -1,5 +1,10 @@
 # File browser
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Browse folders five ways: a navigator of Miller columns, columns of names, a detailed list, a tree, or a grid of folder tiles. Switch with `v`, or keys `1` to `5`.
 
 ## Example
@@ -17,7 +22,7 @@ Browse folders five ways: a navigator of Miller columns, columns of names, a det
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 FileBrowser::new(start_dir)
     .view(View::Navigator)
     .preview(true)
@@ -174,7 +179,7 @@ As you type, a small dark panel with a glowing edge just above the bar lists the
 
 Your own commands, in the config:
 
-```
+```text
 command touch-today  "touch %d/$(date +%F).md"
 command mkpy         "mkdir -p %d/%1 && touch %d/%1/__init__.py"   # %1: the first argument
 command open-in-tab  :open-tab %f
@@ -184,7 +189,7 @@ command open-in-tab  :open-tab %f
 
 From a module, or a Rune plugin:
 
-```rust
+```rust,compile_fail
 reg.command("render-docs", "run docs/build.rn on %d")
     .args([Arg::path("FOLDER").default("%d")])
     .run(|cx, args| cx.spawn_script("docs/build.rn", args));
@@ -954,7 +959,7 @@ The browser doesn't show files. It says which file you picked and leaves the sho
 
 Both go up through the browser's ancestors first, so your app catches them with `.on::<FileSelected>()` and `.on::<FileOpen>()`. What nothing handles goes on to the bus, where a File viewer or an opener picks it up. Folders never emit these, they open in place.
 
-```rust
+```rust,compile_fail
 FileBrowser::new("~/projects/i3tui")
     .on::<FileOpen>(|e| { log::info!("opened {}", e.path.display()); Handled::No })
 ```
@@ -1033,7 +1038,7 @@ The bar says it in one line, with one word in the `danger` colour. It goes back 
 
 Your app decides what's allowed with `.allow(...)`. A denied action still emits `ActionDenied`, with `reason: Policy`, so you can log it or explain it:
 
-```rust
+```rust,compile_fail
 FileBrowser::new("~/projects/i3tui")
     .allow(Action::Delete, false)                 // no deleting here
     .allow(Action::Rename, |p: &Path| !p.starts_with("crates"))

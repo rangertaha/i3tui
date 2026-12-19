@@ -2,21 +2,41 @@
 
 A theme is a palette plus the roles every component draws with. It's provided as context, so changing it redraws everything in the next frame.
 
-```rust
-App::builder().theme("i3tui")
+The config picks one with `theme`, and `:set theme` changes it while you work. A `client.<role>` line changes one colour, see [Settings](../reference/settings.md).
+
+```text
+theme amber
+client.focused #ff9a1f
 ```
 
 ## Built in
 
 | name | what it is |
 |---|---|
-| `i3tui` | the default: imux's look, see [The look](look.md) |
+| `tron` | the default: imux's look, see [The look](look.md) |
+| `amber`, `mono`, `light` | ctm's other themes |
+
+:::{admonition} Not built yet
+:class: planned
+Picking a theme from Rust, and these themes, are designed. The code doesn't have them yet.
+
+```rust,compile_fail
+App::builder().theme("i3tui")
+```
+
+| name | what it is |
+|---|---|
+| `i3tui` | the default, `tron` under a new name |
 | `bootstrap-dark` | Bootstrap's colours on a dark ground |
 | `bootstrap-light` | the same on a light ground |
-| `amber`, `mono`, `light` | ctm's other themes (`tron` is the old name of `i3tui`) |
 | `i3tui-cb` | the Tron look in colours that stay apart for colour-blind eyes ([Colour blindness](colors.md#colour-blindness)) |
+:::
 
 ## From a file
+
+:::{admonition} Not built yet
+:class: planned
+Themes from a file are designed. The code doesn't have them yet.
 
 ```toml
 # ~/.config/myapp/theme.toml
@@ -33,18 +53,26 @@ focused = "primary"
 selected = "#1c3a5e"
 ```
 
-```rust
+```rust,compile_fail
 App::builder().theme_file("~/.config/myapp/theme.toml")
 ```
 
 `base` fills in what the file leaves out. A role can name a palette colour or give its own.
+:::
 
 ## Switch at run time
 
-```rust
+`:set theme` switches it, and so does `t` in Settings › Colours. A host hands in a palette of its own with `Manager::set_theme`, see below.
+
+:::{admonition} Not built yet
+:class: planned
+Switching from a component is designed. The code doesn't have it yet.
+
+```rust,compile_fail
 let theme = cx.use_context::<ThemeSwitch>().unwrap();
 theme.set("bootstrap-light");
 ```
+:::
 
 ## What's drawn
 

@@ -975,13 +975,18 @@ dependencies = [
 name = "i3tui"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "i3tui-app",
+ "i3tui-core",
  "i3tui-data",
  "i3tui-kernel",
  "i3tui-layout",
  "i3tui-theme",
  "i3tui-tiles",
  "i3tui-widgets",
+ "ratatui",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

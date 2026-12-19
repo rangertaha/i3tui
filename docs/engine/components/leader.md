@@ -14,7 +14,7 @@ one come first.
 
 The config's `leader` lines make the tree, a key or a group at a time:
 
-```
+```text
 leader l +layout
 leader l c layout cards
 leader l f collapse

@@ -44,7 +44,7 @@ over a line or an outline takes the click itself.
 The pictures in this section are drawn by i3tui itself, at a fixed size,
 from the gallery's widgets:
 
-```
+```text
 make shots
 ```
 

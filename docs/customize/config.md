@@ -2,11 +2,18 @@
 
 Apps that use the tiling module read an i3-style config file. Apps that don't can still read one for keys and themes.
 
-```rust
+```rust,no_run
+# use std::path::Path;
+# use i3tui::tiles::Config;
+# fn main() -> Result<(), String> {
+# let home = Path::new("/home/you");
 let config = Config::load_file(Path::new("/home/you/.config/myapp/config"), Some(home))?;
+# drop(config);
+# Ok(())
+# }
 ```
 
-```
+```text
 # keys
 set $mod Alt
 bindsym $mod+Return open terminal

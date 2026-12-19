@@ -1,5 +1,10 @@
 # Table
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Rows and columns of live data you can sort, search, act on and move through, at any size. Every table speaks the same colour code, taken from trading screens, so a price that rose, a bid or an alert looks the same in every table of every app.
 
 ## Example
@@ -20,7 +25,7 @@ Rows and columns of live data you can sort, search, act on and move through, at 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Table::new(vec![
         Column::new("Symbol").width(6),
         Column::new("Name").fill().priority(2),
@@ -120,7 +125,7 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 
 An action can be on or off for each row, like watching a symbol, pinning a row to the top, or muting its alerts. The whole row shows its state: on is a dark green row with a glowing green edge and green text, off a dark red row with a faint red edge and muted text, with the word `on` or `off` at the right so it reads with no colour. Running it flips it. The panel is the same as the app's menus: dark, with a thin glowing edge, and the row you're on glows. The state is the row's, so it comes from your data and goes back to it:
 
-```rust
+```rust,compile_fail
 .action('w', Action::toggle("Watch")
     .state(|row: &Quote| row.watched)              // read it for each row
     .on_toggle(move |row, on| watch.set(row.key(), on)))
@@ -217,7 +222,7 @@ A table is built for data that never stops: rows stream in from anywhere, and ev
 
 A table reads from a source: any [data source](../kernel/large-data.md#data-sources), an async stream, or lines of JSON from a reader.
 
-```rust
+```rust,compile_fail
 Table::new(columns).source(quotes)                              // a Source
 Table::new(columns).stream(rx)                                  // any Stream<Item = Change>
 Table::new(columns).json_lines(child.stdout.take().unwrap())     // a process, a socket, stdin
@@ -252,7 +257,7 @@ Three things stream out, each only while something listens ([Events](../kernel/e
 - **Changes**: the table's rows as they change, after the source's changes are applied, as the same `Change`s that came in. `table.changes()` is a stream of them, so one table can feed another, a file, or a socket, and a viewer joining late gets a snapshot first.
 - **Exports**: the rows as they are now, in view order, with the filter and the hidden columns as you see them. `:export prices.csv`, `.json` or `.jsonl`, or `table.export(Format::Csv, writer)`.
 
-```rust
+```rust,compile_fail
 let quotes = Table::new(columns).json_lines(feed);
 quotes.events_to(orders_stdin);                 // what you do, to another program
 book.source(quotes.changes().filter(|c| c.key() == picked));   // one table feeding another
@@ -282,7 +287,7 @@ quotes.on("ActionRun", |e| orders.send(e.values));
 
 A program outside the app, in any language, talks to a table the app has exposed by name. It writes JSON lines to the table's `feed` and reads JSON lines from its `events`:
 
-```rust
+```rust,compile_fail
 Table::new(columns).expose("prices")       // in the app
 App::builder().control_socket(true)        // off by default
 ```
@@ -326,7 +331,7 @@ Prices are exact decimals, never floating point, and every instrument has its ow
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Column::price("Bid").format(Price::Fx { pips_at: 4 })
 Column::price("Bid").format(Price::ThirtySeconds)
 Column::number("Volume").format(Number::Short)
@@ -381,7 +386,7 @@ Rows group by any column, like account, desk or sector. Each group has a row of 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 .group_by("account")
 .total("Value", Agg::Sum).total("P&L", Agg::Sum).total("P&L %", Agg::WeightedBy("Value"))
 .pin_columns(1)

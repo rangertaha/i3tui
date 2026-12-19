@@ -30,6 +30,17 @@ instrument = ["i3tui-kernel/instrument"]
 markdown = ["widgets", "i3tui-widgets/markdown"]
 highlight = ["widgets", "i3tui-widgets/highlight"]
 images = ["widgets", "i3tui-widgets/images"]
+passphrase = ["widgets", "i3tui-widgets/passphrase"]
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# The docs' Rust blocks are compiled as this crate's doctests, and the
+# pages about the i3 model name it.
+i3tui-core.workspace = true
+# What the engine pages' blocks use besides.
+async-trait.workspace = true
+ratatui.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

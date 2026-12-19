@@ -1,5 +1,10 @@
 # Date and time picker
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 One widget for a date, a date and time, or a range of dates, chosen from a calendar or typed. The calendar and the time are two faces of the same box, not two components.
 
 ## Example
@@ -18,7 +23,7 @@ One widget for a date, a date and time, or a range of dates, chosen from a calen
 └──────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 DatePicker::new(day.get())
     .label("Due")
     .time(false)
@@ -74,7 +79,7 @@ For a range with times at both ends, the way a dashboard or a trading screen pic
 - **The time zone** at the bottom left, `UTC ▾`, says how the times are read and shown. Changing it changes the times you see, not the range.
 - **Apply** sets the range and closes; **Cancel** or `Esc` keeps the one you had. Nothing changes until you apply, so a range half set never reaches your data.
 
-```rust
+```rust,compile_fail
 DatePicker::range_time(Range::last(Duration::from_secs(24 * 3600)))
     .label("When")
     .presets([Preset::last_minutes(15), Preset::last_hours(1), Preset::last_hours(24),

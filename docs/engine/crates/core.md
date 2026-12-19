@@ -452,6 +452,9 @@ and refuses one no terminal sends as `bindsym` does. The counter from `make exam
 NAME=tutorial-3`, through i3tui's re-exports:
 
 ```rust
+# use i3tui_core::keymap::{Bind, Keymaps, ModeMap};
+# struct Counter;
+# impl Counter {
 /// Its keys, by mode: each key names an action, said in the help.
 fn keymaps(&self) -> Keymaps {
     Keymaps {
@@ -464,6 +467,7 @@ fn keymaps(&self) -> Keymaps {
         ])],
     }
 }
+# }
 ```
 
 A `Reader` turns keys into what they mean, a `Step`. A count before an

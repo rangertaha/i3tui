@@ -1,5 +1,10 @@
 # Inspector
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Any JSON or serde value as a tree you can open, read and copy from.
 
 ## Example
@@ -16,7 +21,7 @@ Any JSON or serde value as a tree you can open, read and copy from.
 │   took_ms: 41
 ```
 
-```rust
+```rust,compile_fail
 Inspector::new(serde_json::to_value(&response)?)
     .title("response")
 ```

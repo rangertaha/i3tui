@@ -11,10 +11,18 @@ reports through.
 ## Usage
 
 ```rust
+# use i3tui::tiles::widget::Widget;
+# use std::time::Instant;
+# use i3tui::widgets::tasks::{Tasks, TasksWidget};
+# use i3tui::tiles::Theme;
+# let theme = Theme::default();
+# let now = Instant::now();
 let tasks = Tasks::default();
 tasks.start("Indexing stories", Some(400), now).set(100, now);
 tasks.start("Reading the feed", None, now).fail("the service went away");
+# let _: Box<dyn Widget> = Box::new(
 TasksWidget::new(tasks, theme)
+# );
 ```
 
 ## Keys

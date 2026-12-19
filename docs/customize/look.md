@@ -1,6 +1,6 @@
 # The look
 
-i3tui's default theme, `i3tui`, looks and feels like imux. Every component is drawn to match it: thin lines, names as chips, green for the focused container, cyan for where you are inside it, and everything else quiet.
+i3tui's default theme, `tron`, looks and feels like imux. Every component is drawn to match it: thin lines, names as chips, green for the focused container, cyan for where you are inside it, and everything else quiet.
 
 ![Four panes tiled, each named, the focused one's name a green chip](../img/look/hero.svg)
 
@@ -105,7 +105,10 @@ Every component shares one look, after the grid of *Tron*: dark grounds and thin
 - **Tiles have cut corners.** A folder tile in the file browser is the one place with a 45 degree corner, on both its layers.
 - **Fixed containers keep their lines.** A card, a pane or a table is drawn with thin lines blended into the ground, bright corners, and its name in its top line.
 
-The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes only the colours that clash for colour-blind eyes.
+:::{admonition} Not built yet
+:class: planned
+The [`i3tui-cb`](colors.md#colour-blindness) theme is designed to keep all of this and change only the colours that clash for colour-blind eyes. The code doesn't have it yet.
+:::
 
 ## Components in this look
 
@@ -125,4 +128,9 @@ The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes
 
 ## The other themes
 
-`bootstrap-dark` and `bootstrap-light` give Bootstrap's own colours with the same lines and chips. ctm's `amber`, `mono` and `light` are there too. Every component looks right in all of them, and the [composition tests](../kernel/testing.md#checked-against-the-theme) check it.
+ctm's `amber`, `mono` and `light` keep the same lines and chips in their own colours. Every component looks right in all of them, and the [composition tests](../kernel/testing.md#checked-against-the-theme) check it.
+
+:::{admonition} Not built yet
+:class: planned
+`bootstrap-dark` and `bootstrap-light`, with Bootstrap's own colours, are designed. The code doesn't have them yet.
+:::

@@ -1,5 +1,10 @@
 # Toast
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A short notice in a corner that goes away by itself. It's a one line Tron panel, a dark fill with a thin glowing edge in its variant's colour.
 
 ## Example
@@ -15,7 +20,7 @@ A short notice in a corner that goes away by itself. It's a one line Tron panel,
                                                                       
 ```
 
-```rust
+```rust,compile_fail
 let toasts = cx.use_context::<Toasts>();
 
 toasts.push(Toast::new("Pushed main to origin").variant(Variant::Success));

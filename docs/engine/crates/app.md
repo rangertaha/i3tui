@@ -27,6 +27,8 @@ on these crates, a step an example. This page is the reference.
 ## The application trait
 
 ```rust
+# use std::time::Instant;
+# use i3tui_app::Flow;
 pub trait Application {
     type App: i3tui_tiles::App;
 
@@ -68,7 +70,19 @@ The smallest application, from `make example NAME=tutorial-1`: a
 manager, and whether it is ending. Every event goes to the manager;
 what it asks of the application comes back as effects.
 
-```rust
+```rust,no_run
+# use std::time::Instant;
+# use i3tui_app::{Application, Flow};
+# use i3tui_tiles::{Component, Components, Config, Effect, Manager};
+# struct Parts;
+# impl Components for Parts {
+#     fn names(&self) -> Vec<String> { vec!["hello".to_owned()] }
+#     fn default_name(&self) -> String { "hello".to_owned() }
+#     fn title(&self, _: &str) -> Option<String> { None }
+#     fn create(&mut self, _: &str, _: Option<&serde_json::Value>) -> Option<Box<dyn Component>> {
+#         None
+#     }
+# }
 /// The application: the manager it holds, and whether it is ending.
 struct Tutorial {
     manager: Manager,
@@ -127,6 +141,21 @@ A component asks for a copy or a URL through the manager, as
 runner do them, keep each in `event` and give it back when asked:
 
 ```rust
+# use std::time::Instant;
+# use i3tui_app::{Application, Flow};
+# use i3tui_tiles::{Effect, Manager};
+# struct Tutorial {
+#     manager: Manager,
+#     exiting: bool,
+#     copied: Option<String>,
+#     browse: Option<String>,
+# }
+# impl Application for Tutorial {
+#     type App = i3tui_tiles::NoApp;
+#     fn manager(&mut self) -> &mut Manager { &mut self.manager }
+#     fn exiting(&self) -> bool { self.exiting }
+#     fn exit(&mut self) { self.exiting = true; }
+#     fn event(&mut self, event: i3tui_tiles::Event, _now: Instant) -> Flow {
 for effect in self.manager.update(event) {
     match effect {
         Effect::Exit => self.exiting = true,
@@ -135,6 +164,8 @@ for effect in self.manager.update(event) {
         _ => {}
     }
 }
+#         Flow::Continue
+#     }
 
 // In the impl:
 fn take_clipboard(&mut self) -> Option<String> {
@@ -144,6 +175,7 @@ fn take_clipboard(&mut self) -> Option<String> {
 fn take_browse(&mut self) -> Option<String> {
     self.browse.take()
 }
+# }
 ```
 
 The runner opens only http and https URLs with a host and mailto URLs,
@@ -158,6 +190,17 @@ A session kept between runs is `save` writing `manager.state()`, and
 `manager.restore`, as `make example NAME=tutorial-7` does:
 
 ```rust
+# use std::time::Instant;
+# use i3tui_app::{Application, Flow};
+# use i3tui_tiles::Manager;
+# fn session() -> std::path::PathBuf { std::env::temp_dir().join("session.json") }
+# struct Tutorial { manager: Manager }
+# impl Application for Tutorial {
+#     type App = i3tui_tiles::NoApp;
+#     fn manager(&mut self) -> &mut Manager { &mut self.manager }
+#     fn event(&mut self, _: i3tui_tiles::Event, _: Instant) -> Flow { Flow::Continue }
+#     fn exiting(&self) -> bool { false }
+#     fn exit(&mut self) {}
 /// Writes the session as it ends: every workspace, its panes and
 /// what each pane saved.
 fn save(&mut self) {
@@ -165,12 +208,15 @@ fn save(&mut self) {
         let _ = std::fs::write(session(), text);
     }
 }
+# }
 ```
 
 ## run
 
 ```rust
+# use i3tui_app::{Application, RunError};
 pub fn run<T: Application>(app: &mut T) -> Result<(), RunError>
+# { i3tui_app::run(app) }
 ```
 
 `run` checks that standard input and output are a terminal

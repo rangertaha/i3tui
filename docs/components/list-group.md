@@ -1,5 +1,10 @@
 # List group
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A list of rows you move through and choose from, with optional badges and actions.
 
 ## Example
@@ -15,7 +20,7 @@ A list of rows you move through and choose from, with optional badges and action
 └──────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 ListGroup::new(channels.get().iter().map(|c| {
     ListItem::new(&c.name).badge(c.unread).key(c.id)
 }))

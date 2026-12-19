@@ -1,5 +1,10 @@
 # Textarea
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Several lines of text, with vim keys when you want them.
 
 ## Example
@@ -14,7 +19,7 @@ Message
 └──────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Textarea::new(draft.get())
     .label("Message")
     .rows(4)

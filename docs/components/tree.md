@@ -1,5 +1,10 @@
 # Tree
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Nested rows you open and close, loaded as you go.
 
 ## Example
@@ -16,7 +21,7 @@ Nested rows you open and close, loaded as you go.
   Cargo.toml
 ```
 
-```rust
+```rust,compile_fail
 Tree::new(root)
     .children(|node| fs_children(node))   // runs off the UI thread
     .label(|node| node.name())

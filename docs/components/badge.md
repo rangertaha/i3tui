@@ -1,5 +1,10 @@
 # Badge
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A small label or count, drawn inline next to text or in a title.
 
 ## Example
@@ -10,7 +15,7 @@ A small label or count, drawn inline next to text or in a title.
 Inbox  I:12    Errors  E:3    build  passing    v0.1.0 
 ```
 
-```rust
+```rust,compile_fail
 Row::new()
     .child(Text::new("Inbox "))
     .child(Badge::count(12).variant(Variant::Info))

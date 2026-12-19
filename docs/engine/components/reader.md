@@ -9,10 +9,16 @@ Text and Markdown read, wrapped, searched.
 ## Usage
 
 ```rust
+# use i3tui::tiles::widget::Widget;
+# use i3tui::widgets::textview::{Document, ReaderWidget};
+# use i3tui::tiles::Theme;
+# let theme = Theme::default();
+# let _: Box<dyn Widget> = Box::new(
 ReaderWidget::new(
     Document::markdown("# The gallery\n\nEvery widget of *i3tui-widgets*, a tab each.\n"),
     theme,
 )
+# );
 ```
 
 ## Keys

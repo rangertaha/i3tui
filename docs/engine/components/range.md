@@ -10,9 +10,16 @@ seven days here) or picked.
 ## Usage
 
 ```rust
+# use i3tui::tiles::widget::Widget;
+# use i3tui::widgets::datepick::{RangePicker, RangePickerWidget};
+# use i3tui::tiles::Theme;
+# let theme = Theme::default();
+# let today = 20_000;
 let mut range = RangePicker::new(today);
 range.preset(7);
+# let _: Box<dyn Widget> = Box::new(
 RangePickerWidget::new(range, theme)
+# );
 ```
 
 ## Keys

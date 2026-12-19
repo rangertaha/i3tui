@@ -1,5 +1,10 @@
 # Form
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Fields together, with their labels lined up, `Tab` between them, validation, and one submit.
 
 ## Example
@@ -23,7 +28,7 @@ Fields together, with their labels lined up, `Tab` between them, validation, and
 └──────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 let form = cx.use_form(Server::default());
 
 Form::new(&form)

@@ -14,7 +14,18 @@ members, as the [file browser](../../components/file-browser.md) says.
 ## Usage
 
 ```rust
+# use i3tui::tiles::widget::Widget;
+# use i3tui::widgets::miller::{MillerWidget, NoPreview};
+# use i3tui::widgets::tree::{Node, TreeSource};
+# use i3tui::tiles::Theme;
+# let theme = Theme::default();
+# struct Project;
+# impl TreeSource for Project {
+#     fn children(&self, _: &[String]) -> Vec<Node> { Vec::new() }
+# }
+# let _: Box<dyn Widget> = Box::new(
 MillerWidget::new(Project, NoPreview, theme)
+# );
 ```
 
 ## Keys

@@ -10,7 +10,7 @@ where the focused pane is in the tiling, its workspace and its place at
 each level down (`1>1>3`); its program and position at the right. The
 config names the segments and their order, left `|` right:
 
-```
+```text
 statusline mode pane | program position   # the default
 statusbars screen      # screen (the default), all, focused, or off
 ```

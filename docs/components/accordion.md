@@ -1,5 +1,10 @@
 # Accordion
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Sections with a title row each, one open at a time. It's the stacked layout with a nicer face.
 
 ## Example
@@ -18,7 +23,7 @@ Sections with a title row each, one open at a time. It's the stacked layout with
 └──────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Accordion::new()
     .item("General", general_settings())
     .item("Appearance", appearance_settings())

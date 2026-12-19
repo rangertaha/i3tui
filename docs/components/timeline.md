@@ -1,5 +1,10 @@
 # Timeline
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 Events along a time axis, with spans for things that took a while.
 
 ## Example
@@ -13,7 +18,7 @@ test                  ├──────────────┤ failed
 deploy                                │ skipped
 ```
 
-```rust
+```rust,compile_fail
 Timeline::new(steps.get().iter().map(|s| {
     Span::new(&s.name, s.start, s.end).variant(s.variant())
 }))

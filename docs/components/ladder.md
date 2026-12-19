@@ -1,5 +1,10 @@
 # Ladder
 
+:::{admonition} Not built yet
+:class: planned
+This page shows the API as designed. The code doesn't have it yet.
+:::
+
 A depth ladder: prices down the middle, bid sizes to the left and ask sizes to the right as bars sized against the largest, the inside market marked, and your own working orders in the outer columns. Click a price, or press `b` or `s` on it, to buy or sell there.
 
 ## Example
@@ -25,7 +30,7 @@ A depth ladder: prices down the middle, bid sizes to the left and ask sizes to t
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust
+```rust,compile_fail
 Ladder::new("AAPL")
     .source(depth)                          // bids, asks, trades and your orders, live
     .qty(100)
@@ -126,7 +131,7 @@ A click that buys or sells can raise an intent as well, with `.intent("Trade")`,
 
 The ladder is made for a source that never stops. Changes come in from any [data source](../kernel/large-data.md#data-sources), a stream, or lines of JSON from a reader:
 
-```rust
+```rust,compile_fail
 Ladder::new("AAPL").source(depth)
 Ladder::new("AAPL").stream(rx)
 Ladder::new("AAPL").json_lines(child.stdout.take().unwrap())

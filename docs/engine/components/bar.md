@@ -13,7 +13,7 @@ A pane can put a progress bar, a clock or a dot on its workspace's chip
 (`Component::progress`, `running`, `badge`), so work on a workspace not
 showing still shows.
 
-```
+```text
 bar {
     position bottom     # the line above the command line; top by default
 }
