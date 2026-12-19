@@ -7,10 +7,11 @@ This is the app's file. The tiling module's i3-style file is on [Config file](co
 ## The file
 
 ```toml
+include = ["~/.config/i3tui/common.toml"]
 theme = "amber"
 
 [paths]
-data = "~/.local/share/i3tui/trading"
+data = "${XDG_DATA_HOME:-~/.local/share}/i3tui/${app}"
 sims = "../sims"
 
 [sources]
@@ -39,8 +40,9 @@ These are the keys at the top. Anything else is an issue.
 
 | key | what it holds |
 |---|---|
+| `include` | other config files read before this one, see [Including other files](#including-other-files) |
 | `theme` | a built-in theme's name, or a theme file ending in `.toml` |
-| `[paths]` | folders and files, by name. `data` is where saved state goes |
+| `[paths]` | folders and files, by name. `data` is where saved state goes, and any path can name one as `${data}` |
 | `[sources]` | where the app's feeds come from |
 | `[services]` | long-running programs the app starts and stops |
 | `[scripts]` | programs the app runs to the end |
@@ -91,17 +93,100 @@ The file is read through the same bounded reader as every other file. A file ove
 Paths in the file expand before anything uses them:
 
 - `~` at the start is your home folder
-- `$NAME` and `${NAME}` are environment variables
-- a path that's still relative is taken from the file's folder, not from where you ran the app
+- `${name}` or `$name` is a `[paths]` key, a built-in name, or an environment variable, in that order
+- `${name:-default}` is `default` when `name` isn't set or is empty. The default can hold `~` and refs of its own
+- a path that's still relative is taken from the folder of the file it's written in, not from where you ran the app
 
-A variable that isn't set, or a path that isn't there, is an issue. `data` is the one path that needn't be there yet, it's made when something is first saved.
+Two names are built in, and a `[paths]` key can't take them:
+
+- `${config}`, the main config file's folder
+- `${app}`, the app's name
+
+So you write the data folder once and name it everywhere else. `[paths]` keys can name each other in any order:
+
+```toml
+[paths]
+data = "${XDG_DATA_HOME:-~/.local/share}/i3tui/${app}"
+cache = "${data}/cache"
+feeds = "${cache}/feeds"
+
+[components.rss]
+db = "${data}/rss.db"
+```
+
+A `[paths]` key wins over an environment variable of the same name, and `$HOME`, `${XDG_DATA_HOME}` and the rest still work when no key has the name. A name that isn't set and has no fallback, a cycle like `a = "${b}"` and `b = "${a}"`, or a path that isn't there is an issue on its line. `data` and anything under it needn't be there yet, it's made when something is first saved.
 
 ```rust
 use std::path::Path;
 use i3tui::config::Config;
 
-let config = Config::from_toml("[paths]\nlogs = \"/var/log\"\n");
-assert_eq!(config.path("logs"), Some(Path::new("/var/log")));
+let config = Config::from_toml(
+    "[paths]\ndata = \"/srv/i3tui/${app}\"\ncache = \"${data}/cache\"\n",
+);
+assert_eq!(config.path("data"), Some(Path::new("/srv/i3tui/app")));
+assert_eq!(config.path("cache"), Some(Path::new("/srv/i3tui/app/cache")));
+assert_eq!(config.expand("${cache}/feeds"), Ok("/srv/i3tui/app/cache/feeds".into()));
+assert_eq!(config.expand("${I3TUI_NOT_SET:-/opt}/x"), Ok("/opt/x".into()));
+```
+
+### A component's paths
+
+Give a path setting the type `ConfigPath` and it expands by the same rules when the section is read. A value that doesn't expand is an issue on its line, like a value of the wrong type:
+
+```rust
+use i3tui::config::{Config, ConfigPath, ConfigProvider, UseConfig};
+use i3tui::kernel::{Cx, Element, Text, component};
+use serde::Deserialize;
+
+#[derive(Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+struct Rss {
+    db: Option<ConfigPath>,
+}
+
+fn rss(cx: &mut Cx, _: &()) -> Element {
+    let config: Rss = cx.use_config("rss");
+    let db = config.db.map(|db| db.display().to_string()).unwrap_or_default();
+    Text::new(db).into()
+}
+
+let config = Config::from_toml(
+    "[paths]\ndata = \"/srv/rss\"\n[components.rss]\ndb = \"${data}/rss.db\"\n",
+);
+let db = config.setting::<ConfigPath>("rss", "db").and_then(Result::ok);
+assert_eq!(db.as_deref(), Some(std::path::Path::new("/srv/rss/rss.db")));
+let app: Element = ConfigProvider::new(config)
+    .child(component(rss, ()))
+    .into();
+# drop(app);
+```
+
+Outside a component, `config.setting::<ConfigPath>(id, key)` reads one setting the same way. For a path in a top table, like a service's `run`, `config.expand_at("services.market.run", raw)` expands it from the folder of the file that set it.
+
+## Including other files
+
+`include` at the top reads other config files under this one, so settings you share between apps live in one place:
+
+```toml
+include = ["~/.config/i3tui/common.toml", "${config}/conf.d/*.toml"]
+```
+
+- Each path expands as above. An include can name the `[paths]` keys of its own file, the built-in names and environment variables
+- A `*` or `?` in the file name is a pattern. The files it matches are read in name order, files starting with a dot only when the pattern does, and a pattern that matches nothing is fine. A file named that isn't there is an issue
+- The included files are read first, in order, then the file that includes them, and later wins. Tables merge key by key. Arrays and values replace
+- Included files can include others. A file that includes itself, even through another, or a file read twice is an issue on the `include` line, and the rest still loads
+- A relative path in an included file is taken from that file's folder
+- An issue in an included file names that file and its line
+- Every file goes through the same bounded reader as the main one, so a pipe or a file over 1 MiB is an issue, never waited on
+
+`:reload` reads the included files again too, and `config.files()` lists every file read, the main one first.
+
+```rust
+use i3tui::config::Config;
+
+let config = Config::from_toml("include = [\"${config}/no-such-folder/*.toml\"]\n");
+assert!(config.issues().is_empty());
+assert_eq!(config.files().len(), 0);
 ```
 
 ## A component's section
@@ -193,7 +278,8 @@ A config never stops the app. What doesn't read is kept as an issue with its fil
 - a key at the top the file shouldn't have
 - a key a component's type doesn't have
 - a value of the wrong type. That key is left out and the rest of the section still reads
-- a path that doesn't expand or isn't there
+- a path that doesn't expand or isn't there, or `[paths]` keys that name each other in a cycle
+- an include that isn't there, includes itself or is read twice
 - a theme that isn't built in and isn't a file that loads
 - a file that isn't there, won't parse, or isn't a file at all
 

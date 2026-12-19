@@ -3,6 +3,9 @@
 //!
 //! - [`Lookup`] finds the file: `--config path`, then
 //!   `~/.config/i3tui/<app>.toml`, then `<app>.toml` beside the app.
+//! - `include = [...]` reads other files under it, later wins, and any
+//!   path can name a `[paths]` key as `${data}`, with a fallback as
+//!   `${name:-default}`. A component's path setting is a [`ConfigPath`].
 //! - [`ConfigProvider`] keeps the [`Config`] in a store for everything
 //!   below it, and hands `theme = "…"` to the theme.
 //! - [`UseConfig::use_config`] reads a section into your type. Code wins,
