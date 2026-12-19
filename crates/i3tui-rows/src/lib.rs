@@ -2,6 +2,7 @@
 //! alerts, read from the JSON a source sends, and the number and chart
 //! math the components and the widgets share, with a ladder's book and a
 //! timer's digits, and a gauge's reading. No terminal, no clock.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod book;
 pub mod calendar;

@@ -18,6 +18,7 @@
 //! ```
 //!
 //! [`Buffer`]: ratatui_core::buffer::Buffer
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod bus;
 mod callback;

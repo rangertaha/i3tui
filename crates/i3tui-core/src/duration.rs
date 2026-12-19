@@ -5,8 +5,8 @@
 //! forms and none overflows on a large number.
 //!
 //! The arithmetic is whole numbers of nanoseconds, checked, never
-//! floating point: `0.1s` is 100ms exactly, and what [`format`] writes
-//! [`parse`] reads back as the same duration.
+//! floating point: `0.1s` is 100ms exactly, and what [`format()`] writes
+//! [`parse()`] reads back as the same duration.
 
 use std::fmt::Write as _;
 use std::time::Duration;

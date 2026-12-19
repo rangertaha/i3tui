@@ -9,6 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 readme = "../../README.md"
+documentation = "https://docs.rs/i3tui"
 keywords = ["tui", "terminal", "ui", "bootstrap", "tiling"]
 categories = ["command-line-interface"]
 
@@ -55,3 +56,7 @@ serde_json.workspace = true
 # The app config page's sections are serde types.
 serde.workspace = true
 tokio.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

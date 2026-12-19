@@ -128,6 +128,22 @@ pub fn pictures() -> Vec<Picture> {
             14,
             0,
         ),
+        one(
+            "component-progress-gauge",
+            "Progress as gauges: a disk, memory past its warning, a low battery, and one on two lines",
+            gauges(),
+            56,
+            10,
+            0,
+        ),
+        one(
+            "component-image",
+            "Image: a sunset drawn in half blocks, its sides in proportion",
+            image(),
+            44,
+            12,
+            0,
+        ),
         Picture {
             name: "themes",
             title: "The eight built-in themes, a small card in each",
@@ -958,6 +974,84 @@ fn progress() -> Element {
             .stacked(&[(0.42, Variant::Primary), (0.18, Variant::Info)])
             .into(),
     ])
+}
+
+fn gauges() -> Element {
+    use i3tui_components::Gauge;
+    let disk = Gauge::new("disk", 0.0, 100.0)
+        .unit("%")
+        .warn_at(80.0)
+        .danger_at(95.0);
+    let battery = Gauge::new("battery", 0.0, 100.0)
+        .unit("%")
+        .warn_at(20.0)
+        .danger_at(5.0)
+        .falling();
+    let temp = Gauge::new("cpu temp", 20.0, 100.0)
+        .unit(" °C")
+        .warn_at(75.0)
+        .danger_at(90.0);
+    column([
+        Progress::gauge(disk.clone().at(42.0)).into(),
+        Progress::gauge(disk.at(88.5)).label("memory").into(),
+        Progress::gauge(battery.at(12.0)).into(),
+        Progress::gauge(temp.at(93.0)).tall(true).into(),
+    ])
+}
+
+/// A colour part from 0.0 to 255.0, held to a byte.
+fn byte(value: f64) -> u8 {
+    // Held to 0..=255 first, so the cast loses nothing.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let byte = value.clamp(0.0, 255.0).round() as u8;
+    byte
+}
+
+/// A sunset made in code: a sky from orange to deep blue, a sun, and the
+/// sea under it with the sun's light on it.
+fn image() -> Element {
+    let (w, h) = (64u32, 32u32);
+    let mut rgba = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = (f64::from(x), f64::from(y));
+            let t = fy / f64::from(h);
+            let sun = (fx - 32.0).powi(2) + (fy - 18.0).powi(2) * 1.6 < 90.0;
+            let shine = y >= 20 && y % 2 == 0 && (fx - 32.0).abs() < 6.0 - (fy - 20.0) * 0.4;
+            let (r, g, b) = if y >= 20 {
+                let light = if shine { 80.0 } else { 0.0 };
+                (20.0 + light, 40.0 + light * 0.7, 90.0 - t * 30.0)
+            } else if sun {
+                (255.0, 214.0, 90.0)
+            } else {
+                (255.0 - t * 200.0, 120.0 - t * 90.0, 60.0 + t * 120.0)
+            };
+            rgba.extend_from_slice(&[byte(r), byte(g), byte(b), 255]);
+        }
+    }
+    i3tui_components::Image::picture(i3tui_components::Picture::from_rgba(w, h, rgba))
+        .alt("a sunset")
+        .into()
+}
+
+fn kanban_tasks() -> Element {
+    use i3tui_components::kanban::Tasks;
+    use std::time::Instant;
+    let tasks = Tasks::default();
+    let now = Instant::now();
+    let backup = tasks.start("Nightly backup", Some(12), now);
+    backup.set(12, now);
+    backup.done();
+    let export = tasks.start("Export to CSV", Some(40), now);
+    export.set(26, now);
+    let index = tasks.start("Index the docs", None, now);
+    index.set(318, now);
+    let sync = tasks.start("Sync photos", Some(200), now);
+    sync.set(61, now);
+    sync.fail("the server went away");
+    let upload = tasks.start("Upload logs", Some(8), now);
+    upload.stopped();
+    Kanban::tasks(tasks).title("tasks").into()
 }
 
 /// Draws frames until the kernel is idle: no task at work and nothing
@@ -2070,6 +2164,14 @@ fn work_and_tools() -> Vec<Picture> {
             "Kanban: a sprint's board, a column at its limit",
             kanban(),
             72,
+            16,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-kanban-tasks",
+            "Kanban's tasks mode: background work by how it stands",
+            kanban_tasks(),
+            100,
             16,
             Script::keys(&[KeyCode::Tab]),
         ),

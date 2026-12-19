@@ -275,7 +275,7 @@ impl Widget for LogoutView<'_> {
 
 impl LogoutView<'_> {
     /// Draws it in `area`: where its buttons went, for a click
-    /// ([`Logout::click`]).
+    /// (`Logout::click`).
     pub fn drawn(self, area: Rect, buf: &mut Buffer) -> crate::button::Hits {
         if area.width < 20 || area.height < 7 {
             return crate::button::Hits::default();

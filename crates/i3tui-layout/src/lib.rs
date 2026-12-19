@@ -17,6 +17,7 @@
 //!     );
 //! # let _ = i3tui_kernel::Element::from(page);
 //! ```
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod breakpoint;
 mod by_breakpoint;

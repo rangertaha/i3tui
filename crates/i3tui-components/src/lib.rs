@@ -20,6 +20,7 @@
 //!     .footer(Button::new("Open").variant(Variant::Primary))
 //!     .into();
 //! ```
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod accordion;
 mod alert;

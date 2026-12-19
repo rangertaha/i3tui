@@ -1159,7 +1159,7 @@ impl UnitRef {
     }
 
     /// A run of this script, `None` once it's dropped from the last
-    /// [`RUNS`](self) it keeps.
+    /// `RUNS` it keeps.
     #[must_use]
     pub fn run_info(&self, id: RunId) -> Option<RunInfo> {
         self.runtime.read(|core| {

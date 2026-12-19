@@ -29,6 +29,7 @@
     test,
     allow(clippy::disallowed_methods, reason = "tests write as they like")
 )]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod actions;
 pub mod app;

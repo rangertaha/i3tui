@@ -41,6 +41,7 @@
 //!     .into();
 //! # drop(app);
 //! ```
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod config;
 mod hooks;

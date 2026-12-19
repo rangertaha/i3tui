@@ -105,8 +105,8 @@ pub fn included(line: &str) -> Option<&str> {
 /// # Errors
 ///
 /// `path` does not read, an included file named outright does not read,
-/// includes nest past [`DEEPEST`], or a file or all of them together
-/// hold more than [`LARGEST`] bytes.
+/// includes nest past `DEEPEST`, or a file or all of them together
+/// hold more than `LARGEST` bytes.
 pub fn expand(path: &Path, home: Option<&Path>) -> Result<Expanded, String> {
     let mut expanded = Expanded::default();
     let mut seen = Vec::new();

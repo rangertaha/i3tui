@@ -26,6 +26,7 @@
 //! rt.add("clock", Spec::service(Program::new("date")));
 //! assert_eq!(rt.unit("clock").state(), State::Stopped);
 //! ```
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod config;
 mod hook;

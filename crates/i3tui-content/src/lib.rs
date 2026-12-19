@@ -25,6 +25,7 @@
 //! assert_eq!(diff.files[0].hunks.len(), 1);
 //! assert_eq!(diff.totals(), (1, 1));
 //! ```
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod diff;
 pub mod doc;

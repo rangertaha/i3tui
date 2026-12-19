@@ -8,6 +8,7 @@
 //!
 //! With the `kernel` feature off you get the contexts, channels and app
 //! directory alone, for a crate that only matches rows to contexts.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod channel;
 mod context;

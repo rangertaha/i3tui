@@ -3,6 +3,7 @@
 //! Roles, the palette, the eight Bootstrap variants, the built-in light and
 //! dark themes, and themes read from TOML. A theme reaches a subtree of
 //! containers through the kernel's context. See docs/customize/theme.md.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod colour;
 mod file;

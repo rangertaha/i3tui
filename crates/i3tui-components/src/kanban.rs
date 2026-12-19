@@ -825,12 +825,18 @@ mod imp {
             lx += w + 1;
         }
         let row = r.y + 3;
+        // The count keeps its cells, and a long name ends a cell before it.
+        let count_room = if card.count.is_empty() {
+            0
+        } else {
+            width(&card.count) + 1
+        };
         put_fit(
             buf,
             r,
             (x, row),
             &card.who,
-            inside,
+            inside.saturating_sub(count_room),
             Shrink::End,
             skin.muted(),
         );

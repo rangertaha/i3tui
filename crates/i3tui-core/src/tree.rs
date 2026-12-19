@@ -1220,7 +1220,7 @@ impl Tree {
     /// aside, a focus put back, the focus moved between the layers): a
     /// pane shown fullscreen, tiled or floating, that has not the focus
     /// is shown fullscreen no more, unless a float has the focus over it
-    /// ([`Self::fullscreen_unfocused`], the rule [`Self::check`] holds).
+    /// (`Self::fullscreen_unfocused`, the rule [`Self::check`] holds).
     /// Never in `tidy`, which runs halfway through an operation that puts
     /// the focus back after it.
     pub fn settle_fullscreen(&mut self) {
@@ -1592,7 +1592,7 @@ impl Tree {
     /// The focus that was on a float gone goes where i3's focus stack
     /// sends it. An empty workspace goes too, unless it is showing or
     /// pinned; a root laid out as tabs or a stack hands that layout to a
-    /// container of its children ([`Self::split_root`]).
+    /// container of its children (`Self::split_root`).
     pub fn tidy(&mut self) {
         let numbers: Vec<u16> = self.workspaces.keys().copied().collect();
         for n in numbers {

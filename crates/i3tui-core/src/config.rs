@@ -1172,7 +1172,7 @@ impl Config {
     }
 
     /// The settings `:set` changes, each with its value now: one config
-    /// line each, at the top level ([`SETTINGS`]).
+    /// line each, at the top level (`SETTINGS`).
     #[must_use]
     pub fn settings(&self) -> Vec<Setting> {
         SETTINGS

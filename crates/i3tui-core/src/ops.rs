@@ -151,7 +151,7 @@ impl Shape {
 }
 
 /// Where a node sat, to put one like it back there (`undo`): its shape,
-/// its workspace, its place by the panes beside it (each [`Beside`], the
+/// its workspace, its place by the panes beside it (each `Beside`, the
 /// one before it first), its weight, whether it sat inside a locked
 /// group, or where it floated.
 #[derive(Debug, Clone, PartialEq)]
@@ -506,10 +506,10 @@ impl Tree {
     /// where a pane beside it had none: `beside`'s container laid out as
     /// tabs (which hold any number) when `share` and it is a container of
     /// its own (never the workspace, whose every pane it would tab), else
-    /// `beside` alone put in tabs made for room ([`Container::room`]),
+    /// `beside` alone put in tabs made for room (`Container::room`),
     /// the new pane after it (the same tabs again, when `beside` is in
     /// some already). Nothing else of the tree changes: the focus goes to
-    /// the new pane as any opening's does ([`Self::focus_new`], a pane
+    /// the new pane as any opening's does (`Self::focus_new`, a pane
     /// shown fullscreen kept). False when `beside` is not tiled.
     pub fn insert_pane_as_tabs(&mut self, beside: PaneId, pane: PaneId, share: bool) -> bool {
         let Some(leaf) = self.leaf(beside) else {

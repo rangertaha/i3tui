@@ -25,9 +25,9 @@
 //! [`auth`] is a login's model: the passphrase typed hidden and wiped,
 //! the lockouts, and with the `passphrase` feature its Argon2 hash.
 //!
-//! [`file`] reads a text file someone else may have put there: bounded,
+//! [`mod@file`] reads a text file someone else may have put there: bounded,
 //! and never waiting on a pipe. [`save`] writes one you keep, whole or
-//! not at all. [`line`] reads lines from a source you don't trust, never
+//! not at all. [`mod@line`] reads lines from a source you don't trust, never
 //! more than a cap held.
 //!
 //! ```
@@ -45,6 +45,7 @@
 //! assert!(line.press(Press::plain(KeyName::Home)));
 //! assert_eq!(line.cursor(), (0, 0));
 //! ```
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod auth;
 mod editor;

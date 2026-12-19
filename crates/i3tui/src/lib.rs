@@ -10,6 +10,7 @@
 //!
 //! The docs come first: until 0.1 ships, the API they describe is still
 //! being written.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub use i3tui_app as app;
 pub use i3tui_app::{App, Error};

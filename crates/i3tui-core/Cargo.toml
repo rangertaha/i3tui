@@ -6,8 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 authors.workspace = true
 readme = "README.md"
+documentation = "https://docs.rs/i3tui-core"
 keywords = ["tui", "tiling", "i3", "keymap", "terminal"]
 categories = ["command-line-interface"]
 
@@ -31,3 +33,7 @@ workspace = true
 # Print and parse round trips of names and durations, and lines that
 # must read without panicking, over generated input.
 proptest.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
