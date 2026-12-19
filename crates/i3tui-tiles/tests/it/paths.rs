@@ -75,8 +75,8 @@ fn a_name_not_utf8_or_with_controls_is_shown_safely_and_found_again() {
         .collect();
     names.sort();
     assert_eq!(names, ["caf\u{fffd}", "redname "]);
-    assert_eq!(paths::child(root, "caf\u{fffd}"), root.join(odd));
-    assert_eq!(paths::child(root, "redname "), root.join(escaped));
+    assert_eq!(paths::child(root, "caf\u{fffd}"), Some(root.join(odd)));
+    assert_eq!(paths::child(root, "redname "), Some(root.join(escaped)));
     assert_eq!(paths::name_of(Path::new("/")), "/");
 }
 

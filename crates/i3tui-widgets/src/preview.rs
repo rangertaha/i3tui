@@ -51,11 +51,11 @@ impl Files {
 
     /// Where `path` (keys from the root) is on disk. A key is its file's
     /// name as shown: one not UTF-8 (`caf\xe9`) is found by the name it
-    /// shows as.
+    /// shows as. None for a key nothing under the root shows as.
     #[must_use]
-    pub fn at(&self, path: &[String]) -> PathBuf {
+    pub fn at(&self, path: &[String]) -> Option<PathBuf> {
         path.iter()
-            .fold(self.root.clone(), |at, part| paths::child(&at, part))
+            .try_fold(self.root.clone(), |at, part| paths::child(&at, part))
     }
 }
 
@@ -69,7 +69,9 @@ fn nodes(dir: &Path) -> std::io::Result<Vec<Node>> {
 
 impl TreeSource for Files {
     fn children(&self, path: &[String]) -> Vec<Node> {
-        nodes(&self.at(path)).unwrap_or_default()
+        self.at(path)
+            .and_then(|dir| nodes(&dir).ok())
+            .unwrap_or_default()
     }
 }
 
@@ -108,7 +110,9 @@ impl FilePreviewer {
 
 impl Previewer for FilePreviewer {
     fn preview(&self, path: &[String], _node: &Node) -> Document {
-        of_file(&self.files.at(path))
+        self.files
+            .at(path)
+            .map_or_else(|| Document::plain("not found"), |at| of_file(&at))
     }
 
     /// An image, drawn; anything else, its text.
@@ -126,7 +130,9 @@ impl Previewer for FilePreviewer {
         if !crate::image::is_image(&node.key) {
             return false;
         }
-        let at = self.files.at(path);
+        let Some(at) = self.files.at(path) else {
+            return false;
+        };
         let mut shown = self.shown.borrow_mut();
         if shown.as_ref().is_none_or(|(was, _)| *was != at) {
             *shown = Some((at.clone(), pictures.open(&at)));

@@ -44,7 +44,11 @@ fn a_folder_whose_name_is_not_utf8_opens_and_its_files_preview() {
     assert!(folder.branch, "{folder:?}");
     let path = [folder.key.clone(), "inside.txt".to_owned()];
     assert_eq!(files.children(&path[..1]).len(), 1, "its file listed");
-    assert_eq!(files.at(&path), odd.join("inside.txt"), "and found on disk");
+    assert_eq!(
+        files.at(&path),
+        Some(odd.join("inside.txt")),
+        "and found on disk"
+    );
 }
 
 #[test]

@@ -109,20 +109,36 @@ pub fn listing(dir: &Path, most: usize) -> io::Result<Vec<Entry>> {
 }
 
 /// Where `shown` (a name as [`shown`] gives it) is in `dir`: the path of
-/// that name if there is one, else the entry it was shown for (one not
-/// UTF-8, `caf\xe9`, or with a control character in it).
+/// that name if it's a plain file name, else the entry it was shown for
+/// (one not UTF-8, `caf\xe9`, or with a control character in it). None
+/// when no entry shows as it and it isn't a plain name.
+///
+/// The path found is always in `dir`. A name with a control character
+/// in it can show as `..`, `.` or nothing, and joined as it shows it
+/// would be the folder above, or `dir` itself.
 #[must_use]
-pub fn child(dir: &Path, shown_as: &str) -> PathBuf {
-    let joined = dir.join(shown_as);
-    if fs::symlink_metadata(&joined).is_ok() {
-        return joined;
+pub fn child(dir: &Path, shown_as: &str) -> Option<PathBuf> {
+    if plain(shown_as) {
+        let joined = dir.join(shown_as);
+        if fs::symlink_metadata(&joined).is_ok() {
+            return Some(joined);
+        }
     }
     fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .find(|found| shown(&found.file_name()) == shown_as)
-        .map_or(joined, |found| found.path())
+        .map(|found| found.path())
+        .or_else(|| plain(shown_as).then(|| dir.join(shown_as)))
+}
+
+/// Whether `name` is one file name: not empty, not `.` or `..`, and no
+/// separator in it.
+fn plain(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    matches!(parts.next(), Some(std::path::Component::Normal(part)) if part == name)
+        && parts.next().is_none()
 }
 
 fn entry(path: PathBuf, link: bool, meta: Option<fs::Metadata>) -> Entry {
@@ -138,5 +154,45 @@ fn entry(path: PathBuf, link: bool, meta: Option<fs::Metadata>) -> Entry {
         kind,
         link,
         size,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_name_shown_as_dots_or_nothing_never_leaves_its_folder() {
+        use std::os::unix::ffi::OsStrExt;
+        let Ok(dir) = tempfile::tempdir() else {
+            panic!("a folder");
+        };
+        let root = dir.path().join("root");
+        let _ = fs::create_dir(&root);
+        // Shown, these read `..`, `.`, nothing and `../x`.
+        for raw in [&b".\x01."[..], b"\x01.", b"\x1b", b"\x01"] {
+            let _ = fs::write(root.join(OsStr::from_bytes(raw)), "x");
+        }
+        for shown_as in ["..", ".", "", "../root", "/etc", "a/../..", "a/", "x"] {
+            let Some(found) = child(&root, shown_as) else {
+                continue;
+            };
+            assert_eq!(
+                found.parent(),
+                Some(root.as_path()),
+                "{shown_as:?}: {found:?}"
+            );
+            assert!(found.file_name().is_some(), "{shown_as:?}: {found:?}");
+        }
+        let at = |raw: &[u8]| Some(root.join(OsStr::from_bytes(raw)));
+        assert_eq!(child(&root, ".."), at(b".\x01."));
+        assert_eq!(child(&root, "."), at(b"\x01."));
+        assert_eq!(child(&root, "/etc"), None);
+        assert_eq!(
+            child(&root, "new"),
+            Some(root.join("new")),
+            "a plain name not there yet"
+        );
     }
 }
