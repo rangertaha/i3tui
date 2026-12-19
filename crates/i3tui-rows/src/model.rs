@@ -25,8 +25,9 @@
 //! - `"when": {"field": "state", "is": "ERROR"}`: offered only on rows
 //!   whose `state` is `ERROR`. `is` and `not` take a value or a list of
 //!   them, and `field` may name a field inside one, `"author.desk"`.
-//!   Two values that both read as numbers are compared by value, so
-//!   `"1"` is `1`.
+//!   A number and text that reads as one are compared by value, so
+//!   `"1"` is `1`. Two texts are compared as written, so `"1.10"` is not
+//!   `"1.1"`.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -244,10 +245,15 @@ impl When {
     }
 }
 
-/// Whether two values are the same: by value when both read as numbers,
-/// so `1`, `1.0` and `"1"` are one, else exactly. A source may send a
-/// number as text, and a `when` written by hand may quote it.
+/// Whether two values are the same: by value when one is a number and
+/// the other reads as one, so `1`, `1.0` and `"1"` are one, else exactly.
+/// A source may send a number as text, and a `when` written by hand may
+/// quote it. Two texts are only the same written the same: a version
+/// `"1.10"` or a code `"007"` reads as a number but isn't one.
 fn same(a: &Value, b: &Value) -> bool {
+    if a.is_string() && b.is_string() {
+        return a == b;
+    }
     match (number_of(a), number_of(b)) {
         (Some(x), Some(y)) => x.total_cmp(&y).is_eq(),
         _ => a == b,
@@ -1854,7 +1860,7 @@ mod tests {
             (json!("1"), json!(1)),
             (json!(1), json!("1")),
             (json!(1), json!(1.0)),
-            (json!("1.0"), json!(" 1 ")),
+            (json!(1), json!(" 1.0 ")),
             (json!("-0"), json!(0)),
         ] {
             assert!(
@@ -1864,6 +1870,8 @@ mod tests {
         }
         for (is, cell) in [
             (json!("1"), json!(2)),
+            (json!("1.10"), json!("1.1")),
+            (json!("007"), json!("7")),
             (json!("one"), json!(1)),
             (json!("ERROR"), json!("error")),
             (json!(true), json!(1)),

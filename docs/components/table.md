@@ -159,7 +159,7 @@ Reading the state with a function of your own, calling one when it flips, the bu
 ```
 :::
 
-A source declares the same in its schema. `toggle` names the row's field that holds the state, true, `"on"` or a number other than 0 being on. `cycle` names the field and its states. `when` offers an action only on rows whose field is one of `is`, and none of `not`. Each takes a value or a list, and `field` can name a field inside an object, `"author.desk"`. Two values that both read as numbers match by value, so `"is": "1"` matches a cell of `1` or `1.0`. Anything else matches only itself, case and all. An action's name can come as `name` or `label`:
+A source declares the same in its schema. `toggle` names the row's field that holds the state, true, `"on"` or a number other than 0 being on. `cycle` names the field and its states. `when` offers an action only on rows whose field is one of `is`, and none of `not`. Each takes a value or a list, and `field` can name a field inside an object, `"author.desk"`. A number and text that reads as one match by value, so `"is": "1"` matches a cell of `1` or `1.0`. Two texts match only as written, so `"1.10"` isn't `"1.1"`. Anything else matches only itself, case and all. An action's name can come as `name` or `label`:
 
 ```json
 {"schema": {"columns": [...], "actions": [
