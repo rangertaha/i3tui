@@ -33,8 +33,8 @@ fn screen(rt: &Runtime, root: impl Into<Element>, w: u16, h: u16) -> String {
 fn up_times_read_short() {
     assert_eq!(uptime(Duration::from_secs(12)), "12s");
     assert_eq!(uptime(Duration::from_secs(192)), "3m 12s");
-    assert_eq!(uptime(Duration::from_secs(7500)), "2h 05m");
-    assert_eq!(uptime(Duration::from_secs(273_600)), "3d 4h");
+    assert_eq!(uptime(Duration::from_mins(125)), "2h 05m");
+    assert_eq!(uptime(Duration::from_hours(76)), "3d 4h");
 }
 
 #[test]
