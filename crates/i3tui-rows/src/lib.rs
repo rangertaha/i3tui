@@ -1,11 +1,14 @@
 //! The rows behind a table or a list: columns, rows, sorting, actions and
 //! alerts, read from the JSON a source sends, and the number and chart
-//! math the components and the widgets share. No terminal, no clock.
+//! math the components and the widgets share, with a ladder's book and a
+//! timer's digits. No terminal, no clock.
 
+pub mod book;
 pub mod calendar;
 pub mod model;
 pub mod num;
 pub mod plot;
+pub mod timer;
 
 pub use model::{
     Action, ActionState, Alert, Column, Column as Field, ColumnKind, FieldKind, FieldSpec,

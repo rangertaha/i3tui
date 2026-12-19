@@ -28,6 +28,8 @@
 
 use std::fmt::Write as _;
 
+use i3tui_rows::book::{Book, same, size_said};
+pub use i3tui_rows::book::{Level, MOST_LEVELS, Order, Side};
 use i3tui_tiles::{Chord, Key, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -36,41 +38,6 @@ use serde_json::Value;
 
 use crate::table::colours;
 use crate::table::model::Tone;
-
-/// The most levels a side keeps, and the most rows a ladder makes
-/// between its top and bottom levels when it fills in the ticks.
-pub const MOST_LEVELS: usize = 1000;
-
-/// Which side of the market.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Side {
-    /// Buying: a bid.
-    Buy,
-    /// Selling: an ask, an offer.
-    Sell,
-}
-
-impl Side {
-    /// Its name, as a source writes it.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Buy => "buy",
-            Self::Sell => "sell",
-        }
-    }
-}
-
-/// One of your orders, working.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Order {
-    /// Its price.
-    pub price: f64,
-    /// Buying or selling.
-    pub side: Side,
-    /// How much.
-    pub qty: f64,
-}
 
 /// What the person did, for the source.
 #[derive(Debug, Clone, PartialEq)]
@@ -94,122 +61,16 @@ pub enum Event {
     },
 }
 
-/// A price level: its price and the size there.
-pub type Level = (f64, f64);
-
-/// A depth ladder.
+/// A depth ladder. Its book is `i3tui_rows::book`'s, shared with the
+/// ladder component.
 #[derive(Debug)]
 pub struct Ladder {
     theme: Theme,
-    /// Its title, as its source said.
-    pub title: Option<String>,
-    /// The bids, the best (highest) first.
-    bids: Vec<(f64, f64)>,
-    /// The asks, the best (lowest) first.
-    asks: Vec<(f64, f64)>,
-    last: Option<f64>,
-    last_size: Option<f64>,
-    orders: Vec<Order>,
-    tick: Option<f64>,
-    decimals: Option<usize>,
+    book: Book,
     /// The price the cursor is on; none: centred on the inside market,
     /// kept there as it moves.
     cursor: Option<f64>,
     events: Vec<Event>,
-}
-
-fn number(value: &Value) -> Option<f64> {
-    match value {
-        Value::Number(n) => n.as_f64(),
-        Value::String(text) => text.trim().parse().ok(),
-        _ => None,
-    }
-    .filter(|n: &f64| n.is_finite())
-}
-
-/// A side's levels as a source writes them.
-fn levels_of(value: &Value, name: &str) -> Result<Vec<(f64, f64)>, String> {
-    let items = value
-        .as_array()
-        .ok_or_else(|| format!("{name} is a list of [price, size]"))?;
-    if items.len() > MOST_LEVELS {
-        return Err(format!("more than {MOST_LEVELS} {name}"));
-    }
-    items
-        .iter()
-        .map(|level| {
-            let (price, size) = match level {
-                Value::Array(pair) => (pair.first(), pair.get(1)),
-                Value::Object(object) => (object.get("price"), object.get("size")),
-                _ => (None, None),
-            };
-            match (price.and_then(number), size.and_then(number)) {
-                (Some(price), Some(size)) => Ok((price, size)),
-                _ => Err(format!("a level of {name} is [price, size]")),
-            }
-        })
-        .collect()
-}
-
-/// Your orders as a source writes them.
-fn orders_of(value: &Value) -> Result<Vec<Order>, String> {
-    let items = value.as_array().ok_or("orders is a list")?;
-    items
-        .iter()
-        .take(MOST_LEVELS)
-        .map(|order| {
-            let price = order.get("price").and_then(number);
-            let qty = order.get("qty").and_then(number).unwrap_or(0.0);
-            let side = match order
-                .get("side")
-                .and_then(Value::as_str)
-                .map(str::to_ascii_lowercase)
-            {
-                Some(side) if side == "buy" || side == "bid" => Side::Buy,
-                Some(side) if side == "sell" || side == "ask" => Side::Sell,
-                _ => return Err("an order's side is buy or sell".to_owned()),
-            };
-            price
-                .map(|price| Order { price, side, qty })
-                .ok_or_else(|| "an order has a price".to_owned())
-        })
-        .collect()
-}
-
-/// Two prices the same, to a hair (prices come as text and floats). The
-/// hair is far below a tick even at large prices: at 1e-9 of the price,
-/// two levels a cent apart at twenty million were one.
-fn same(a: f64, b: f64) -> bool {
-    (a - b).abs() <= a.abs().max(b.abs()).max(1.0) * 1e-12
-}
-
-/// `levels`, sorted, with those at the same price made one holding their
-/// sizes together. A side has one level a price: a row shows one, and the
-/// head's totals and the bars are worked out from the levels, so two at a
-/// price would show one size and count both.
-fn one_a_price(levels: Vec<Level>) -> Vec<Level> {
-    let mut merged: Vec<Level> = Vec::with_capacity(levels.len());
-    for (price, size) in levels {
-        match merged.last_mut() {
-            Some(last) if same(last.0, price) => {
-                last.1 = crate::num::sum(&[last.1, size]);
-            }
-            _ => merged.push((price, size)),
-        }
-    }
-    merged
-}
-
-/// A size, short: whole or to two places, then thousands whole (`12k`),
-/// then millions to a tenth (`1.2M`). A size that would round to `1000k`
-/// is already `1.0M`.
-fn size_said(size: f64) -> String {
-    use crate::num::fixed;
-    match size.abs() {
-        s if s >= 999_500.0 => format!("{}M", fixed(size / 1e6, 1)),
-        s if s >= 1e4 => format!("{}k", fixed(size / 1e3, 0)),
-        _ => crate::num::number(size, 2),
-    }
 }
 
 impl Ladder {
@@ -218,17 +79,16 @@ impl Ladder {
     pub fn new(theme: Theme) -> Self {
         Self {
             theme,
-            title: None,
-            bids: Vec::new(),
-            asks: Vec::new(),
-            last: None,
-            last_size: None,
-            orders: Vec::new(),
-            tick: None,
-            decimals: None,
+            book: Book::default(),
             cursor: None,
             events: Vec::new(),
         }
+    }
+
+    /// Its title, as its source said.
+    #[must_use]
+    pub fn title(&self) -> Option<&str> {
+        self.book.title.as_deref()
     }
 
     /// Draws in `theme` from now on: its host hands it the theme in force
@@ -240,13 +100,13 @@ impl Ladder {
     /// The best bid and the best ask.
     #[must_use]
     pub fn inside(&self) -> (Option<Level>, Option<Level>) {
-        (self.bids.first().copied(), self.asks.first().copied())
+        self.book.inside()
     }
 
     /// Your working orders.
     #[must_use]
     pub fn orders(&self) -> &[Order] {
-        &self.orders
+        self.book.orders()
     }
 
     /// The price the cursor is on: as moved, else the best bid (else the
@@ -254,119 +114,34 @@ impl Ladder {
     #[must_use]
     pub fn cursor_price(&self) -> Option<f64> {
         self.cursor
-            .or_else(|| self.bids.first().map(|level| level.0))
-            .or_else(|| self.asks.first().map(|level| level.0))
-            .or(self.last)
+            .or_else(|| self.book.bids().first().map(|level| level.0))
+            .or_else(|| self.book.asks().first().map(|level| level.0))
+            .or(self.book.last())
             // A ladder of only your orders still has prices to move on.
             .or_else(|| self.prices().first().copied())
     }
 
-    /// Takes one message from its source.
+    /// Takes one message from its source, as [`Book::apply`] reads it.
     ///
     /// # Errors
     ///
     /// Why it does not read: nothing of it is taken then.
     pub fn apply(&mut self, message: &Value) -> Result<(), String> {
-        let object = message.as_object().ok_or("a message is an object")?;
-        let bids = object
-            .get("bids")
-            .map(|b| levels_of(b, "bids"))
-            .transpose()?;
-        let asks = object
-            .get("asks")
-            .map(|a| levels_of(a, "asks"))
-            .transpose()?;
-        let orders = object.get("orders").map(orders_of).transpose()?;
-        let tick = match object.get("tick") {
-            None => self.tick,
-            Some(Value::Null) => None,
-            Some(tick) => Some(
-                number(tick)
-                    .filter(|t| *t > 0.0)
-                    .ok_or("tick is a price step above nought")?,
-            ),
-        };
-        if object.get("clear").and_then(Value::as_bool) == Some(true) {
-            self.bids.clear();
-            self.asks.clear();
-            self.orders.clear();
-            self.last = None;
-            self.last_size = None;
+        self.book.apply(message)?;
+        if message.get("clear").and_then(Value::as_bool) == Some(true) {
             self.cursor = None;
-        }
-        self.tick = tick;
-        if let Some(mut bids) = bids {
-            bids.sort_by(|a, b| b.0.total_cmp(&a.0));
-            self.bids = one_a_price(bids);
-        }
-        if let Some(mut asks) = asks {
-            asks.sort_by(|a, b| a.0.total_cmp(&b.0));
-            self.asks = one_a_price(asks);
-        }
-        if let Some(orders) = orders {
-            self.orders = orders;
-        }
-        if let Some(last) = object.get("last") {
-            self.last = number(last);
-        }
-        if let Some(size) = object.get("last_size") {
-            self.last_size = number(size);
-        }
-        if let Some(title) = object.get("title") {
-            self.title = title.as_str().map(str::to_owned);
-        }
-        if let Some(decimals) = object.get("decimals").and_then(Value::as_u64) {
-            self.decimals = usize::try_from(decimals.min(10)).ok();
         }
         Ok(())
     }
 
-    /// The prices it has rows for, the highest first: every level's, the
-    /// last price's and your orders', and with a tick every step between
-    /// the lowest and the highest (at most [`MOST_LEVELS`]).
+    /// The prices it has rows for, the highest first ([`Book::prices`]).
     #[must_use]
     pub fn prices(&self) -> Vec<f64> {
-        let mut prices: Vec<f64> = self
-            .bids
-            .iter()
-            .chain(&self.asks)
-            .map(|level| level.0)
-            .chain(self.last)
-            .chain(self.orders.iter().map(|order| order.price))
-            .collect();
-        if let Some(tick) = self.tick
-            && let (Some(low), Some(high)) = (
-                prices.iter().copied().reduce(f64::min),
-                prices.iter().copied().reduce(f64::max),
-            )
-        {
-            let steps = ((high - low) / tick).round();
-            let most = crate::num::of_count(u64::try_from(MOST_LEVELS).unwrap_or(u64::MAX));
-            if steps.is_finite() && steps < most {
-                let steps = crate::num::to_u64(steps);
-                prices.extend(
-                    (0..=steps)
-                        .map(|n| (low + crate::num::of_count(n) * tick) / tick)
-                        .map(|units| units.round() * tick),
-                );
-            }
-        }
-        prices.sort_by(|a, b| b.total_cmp(a));
-        prices.dedup_by(|a, b| same(*a, *b));
-        prices
+        self.book.prices()
     }
 
     fn places(&self) -> usize {
-        self.decimals.unwrap_or_else(|| {
-            self.tick.map_or(2, |tick| {
-                // A tick's own places, as it was written; no more than a
-                // price is ever shown to.
-                let text = tick.to_string();
-                text.split_once('.')
-                    .map_or(0, |(_, places)| places.len())
-                    .min(10)
-            })
-        })
+        self.book.places()
     }
 
     /// What the person did since last asked.
@@ -451,9 +226,9 @@ impl Ladder {
             let _ = write!(
                 text,
                 "\n{}\t{}\t{}",
-                size(&self.bids),
+                size(self.book.bids()),
                 crate::num::fixed(price, d),
-                size(&self.asks)
+                size(self.book.asks())
             );
         }
         text
@@ -499,7 +274,7 @@ impl Ladder {
             .cursor
             .or_else(|| match (best_bid, best_ask) {
                 (Some(bid), Some(ask)) => Some(f64::midpoint(bid.0, ask.0)),
-                (bid, ask) => bid.or(ask).map(|level| level.0).or(self.last),
+                (bid, ask) => bid.or(ask).map(|level| level.0).or(self.book.last()),
             })
             .and_then(|price| prices.iter().position(|p| *p < price || same(*p, price)))
             .unwrap_or(0);
@@ -507,9 +282,10 @@ impl Ladder {
             .saturating_sub(rows / 2)
             .min(prices.len().saturating_sub(rows));
         let sizes: Vec<f64> = self
-            .bids
+            .book
+            .bids()
             .iter()
-            .chain(&self.asks)
+            .chain(self.book.asks())
             .map(|level| level.1)
             .collect();
         let most = crate::num::range(&sizes).map_or(0.0, |(_, most)| most.max(0.0));
@@ -521,7 +297,7 @@ impl Ladder {
                 price: *price,
             };
             let level = |side: &[Level]| side.iter().find(|l| same(l.0, *price)).map(|l| l.1);
-            let (bid, ask) = (level(&self.bids), level(&self.asks));
+            let (bid, ask) = (level(self.book.bids()), level(self.book.asks()));
             if let Some(size) = bid {
                 draw_size(&row, &cols, Side::Buy, size / most, size, buf);
             }
@@ -546,9 +322,9 @@ impl Ladder {
         };
         let head = format!(
             "{}  {spread}  bids {}  asks {}",
-            self.title.as_deref().unwrap_or(""),
-            size_said(total(&self.bids)),
-            size_said(total(&self.asks))
+            self.title().unwrap_or(""),
+            size_said(total(self.book.bids())),
+            size_said(total(self.book.asks()))
         );
         crate::put_in(
             buf,
@@ -614,7 +390,7 @@ impl Ladder {
         );
         let width = usize::from(cols.price_width);
         crate::put_in(buf, row.area, (cols.price, row.y), &text, width, style);
-        if self.last.is_some_and(|l| same(l, price)) {
+        if self.book.last().is_some_and(|l| same(l, price)) {
             let mark = plain
                 .fg(colours::text(Tone::Info, false))
                 .add_modifier(Modifier::BOLD);
@@ -632,12 +408,7 @@ impl Ladder {
             (Side::Buy, cols.left_orders),
             (Side::Sell, cols.right_orders),
         ] {
-            let qty: f64 = self
-                .orders
-                .iter()
-                .filter(|o| o.side == side && same(o.price, row.price))
-                .map(|o| o.qty)
-                .sum();
+            let qty = self.book.mine_at(side, row.price);
             if qty > 0.0 {
                 let text = i3tui_tiles::text::centre(&size_said(qty), width);
                 let style = colours::row(Tone::Info, false);
