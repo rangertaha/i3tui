@@ -92,6 +92,12 @@ impl Skin {
         &self.theme
     }
 
+    /// This, with up and down in blue and orange.
+    pub(crate) fn blue_orange(mut self) -> Self {
+        self.theme = self.theme.blue_orange();
+        self
+    }
+
     pub(crate) fn variant(&self, variant: Variant) -> Color {
         self.theme.variant(variant)
     }

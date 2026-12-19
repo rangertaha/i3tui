@@ -46,6 +46,7 @@ mod rows;
 mod select;
 mod spinner;
 mod stepper;
+mod table;
 mod tabs;
 mod tag_input;
 mod textarea;
@@ -73,10 +74,11 @@ pub use pagination::Pagination;
 pub use placeholder::Placeholder;
 pub use progress::Progress;
 pub use range::Range;
-pub use rows::{Feed, FeedSource, Format, ListEvent, export};
+pub use rows::{Changes, Feed, FeedSource, Format, ListEvent, TableEvent, export};
 pub use select::{Matcher, Select, SelectValue};
 pub use spinner::{Spinner, SpinnerStyle};
 pub use stepper::{Step, StepBlocked, StepChanged, Stepper, StepperCancelled, StepperDone};
+pub use table::{Action, Case, Colours, Column, Headings, Resort, Table};
 pub use tabs::{Nav, TabStyle, Tabs};
 pub use tag_input::{
     Rejection, Suggestion, TagAdded, TagInput, TagRejected, TagRemoved, TagsChanged,

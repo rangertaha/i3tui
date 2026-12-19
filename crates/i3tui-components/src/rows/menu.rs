@@ -1,5 +1,6 @@
-//! A List's menu: its sort, how it looks, and what feeds it and where
-//! it exports to. See the Menu part of docs/components/table.md.
+//! The menu of a List or a Table: its columns, its sort, how it looks,
+//! and what feeds it and where it exports to. Each takes the tabs it
+//! wants. See the Menu part of docs/components/table.md.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -27,13 +28,16 @@ use crate::tabs::Tabs;
 /// The menu's tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tab {
+    /// Each column, shown or hidden, in order.
+    Columns,
     Sort,
+    /// How a List's rows look.
     View,
     Sources,
 }
 
 impl Tab {
-    const ALL: [Self; 3] = [Self::Sort, Self::View, Self::Sources];
+    const ALL: [Self; 4] = [Self::Columns, Self::Sort, Self::View, Self::Sources];
 
     fn place(self) -> usize {
         Self::ALL.iter().position(|t| *t == self).unwrap_or(0)
@@ -41,6 +45,7 @@ impl Tab {
 
     fn label(self) -> &'static str {
         match self {
+            Self::Columns => "Columns",
             Self::Sort => "Sort",
             Self::View => "View",
             Self::Sources => "Sources",
@@ -77,15 +82,19 @@ pub(crate) enum Act {
     Back,
     /// Row `.1` of tab `.0` was picked.
     Pick(Tab, usize),
+    /// Row `.1` of tab `.0` moves a place earlier (`.2`) or later.
+    Shift(Tab, usize, bool),
     /// An export row was picked.
     Export(Format),
 }
 
 /// An open menu, kept between frames.
 pub(crate) struct Menu {
+    /// The tabs it has, in order.
+    tabs: &'static [Tab],
     tab: Tab,
-    /// Each tab's cursor.
-    on: [usize; 3],
+    /// Each tab's cursor, by its place in [`Tab::ALL`].
+    on: [usize; 4],
     /// What it opens beside, on screen.
     at: Rect,
     path: String,
@@ -110,11 +119,12 @@ pub(crate) fn fields(model: &Model) -> Vec<(String, String)> {
 }
 
 impl Menu {
-    /// A menu open on the Sort tab, beside `at`.
-    pub(crate) fn open(at: Rect) -> Self {
+    /// A menu of `tabs`, open on the first, beside `at`.
+    pub(crate) fn open(at: Rect, tabs: &'static [Tab]) -> Self {
         Self {
-            tab: Tab::Sort,
-            on: [0; 3],
+            tabs,
+            tab: tabs.first().copied().unwrap_or(Tab::Sort),
+            on: [0; 4],
             at,
             path: String::new(),
             format: Format::Csv,
@@ -124,19 +134,19 @@ impl Menu {
         }
     }
 
-    /// Shows tab `at`.
+    /// Shows tab `at`, by its place in the menu.
     pub(crate) fn show(&mut self, at: usize) {
-        if let Some(tab) = Tab::ALL.get(at) {
+        if let Some(tab) = self.tabs.get(at) {
             self.tab = *tab;
             self.typing = false;
         }
     }
 
-    /// How many rows the tab has, `fields` being how many fields there
-    /// are to sort by.
-    fn len(&self, fields: usize) -> usize {
+    /// How many rows the tab shown has.
+    fn len(&self, model: &Model) -> usize {
         match self.tab {
-            Tab::Sort => fields + 1,
+            Tab::Columns => model.order().len(),
+            Tab::Sort => fields(model).len() + 1,
             Tab::View => 3,
             Tab::Sources => INFO + FORMATS.len(),
         }
@@ -144,8 +154,8 @@ impl Menu {
 
     /// Moves to the next tab, or the one before, round the ends.
     fn step(&mut self, forward: bool) {
-        let n = Tab::ALL.len();
-        let at = self.tab.place();
+        let n = self.tabs.len().max(1);
+        let at = self.tabs.iter().position(|t| *t == self.tab).unwrap_or(0);
         self.show(if forward {
             (at + 1) % n
         } else {
@@ -165,8 +175,9 @@ impl Menu {
 
     /// A key while the menu is open. `j`, `k` and the arrows move, `h`,
     /// `l` and Tab change tabs, Enter picks, `p` types the export's
-    /// path, Esc closes.
-    pub(crate) fn key(&mut self, key: &KeyEvent, fields: usize) -> Act {
+    /// path, Esc closes. On the Columns tab `h` and `l` move the column
+    /// and `Space` picks it too.
+    pub(crate) fn key(&mut self, key: &KeyEvent, model: &Model) -> Act {
         let none = key.mods.is_empty();
         if key.code == KeyCode::Esc {
             if self.typing {
@@ -176,7 +187,21 @@ impl Menu {
             return Act::Close;
         }
         let back = std::mem::take(&mut self.typing);
+        let columns = self.tab == Tab::Columns;
+        let last = self.len(model).saturating_sub(1);
         let act = match key.code {
+            KeyCode::Char(c @ ('h' | 'l')) if none && columns => {
+                let on = &mut self.on[self.tab.place()];
+                let at = *on;
+                let earlier = c == 'h';
+                *on = if earlier {
+                    at.saturating_sub(1)
+                } else {
+                    (at + 1).min(last)
+                };
+                Act::Shift(Tab::Columns, at, earlier)
+            }
+            KeyCode::Char(' ') if none && columns => self.pick(self.on[self.tab.place()]),
             KeyCode::Tab | KeyCode::Right | KeyCode::Char('l') if none => {
                 self.step(true);
                 Act::Held
@@ -190,7 +215,6 @@ impl Menu {
                 Act::Held
             }
             KeyCode::Char('j') | KeyCode::Down if none => {
-                let last = self.len(fields).saturating_sub(1);
                 let on = &mut self.on[self.tab.place()];
                 *on = (*on + 1).min(last);
                 self.sync();
@@ -260,6 +284,17 @@ impl Menu {
     /// What the menu draws this frame.
     pub(crate) fn shown(&self, facts: &Facts<'_>) -> Shown {
         let fields = fields(facts.model);
+        let model = facts.model;
+        let columns: Vec<(String, String)> = model
+            .order()
+            .iter()
+            .filter_map(|key| model.column(key))
+            .map(|c| {
+                let word = if model.is_hidden(&c.key) { "off" } else { "on" };
+                (c.name.clone(), word.to_owned())
+            })
+            .collect();
+        let lit: Vec<Option<bool>> = columns.iter().map(|(_, word)| Some(word == "on")).collect();
         let on = |tab: Tab| self.on[tab.place()];
 
         let current = facts.sort.filter(|(path, _)| !path.is_empty());
@@ -279,25 +314,11 @@ impl Menu {
         ));
         let sorted = match current {
             Some((path, dir)) => format!("Sorted by {} {}", name_of(facts.model, path), way(*dir)),
-            None => match facts.model.time_field() {
+            None => match facts.model.time_field().filter(|_| facts.time_first) {
                 Some(time) => format!("Sorted by {time}, newest first"),
                 None => "Not sorted".to_owned(),
             },
         };
-
-        let new_for = if facts.new_for.is_zero() {
-            "off".to_owned()
-        } else {
-            format!("{} s", facts.new_for.as_secs_f64())
-        };
-        let view = vec![
-            ("Shown field".to_owned(), name_of(facts.model, facts.shown)),
-            (
-                "Row numbers".to_owned(),
-                numbers_word(facts.numbers).to_owned(),
-            ),
-            ("New tag for".to_owned(), new_for),
-        ];
 
         let reason = |why: &Option<String>| match why {
             Some(why) if width(why) > 28 => format!("{}…", cut(why, 27)),
@@ -323,13 +344,27 @@ impl Menu {
             .iter()
             .find(|(f, _)| *f == self.format)
             .map_or("csv", |(_, name)| name);
+        let panes = self
+            .tabs
+            .iter()
+            .map(|tab| {
+                let pane = match tab {
+                    Tab::Columns => {
+                        Pane::new("Shown and hidden".to_owned(), columns.clone(), on(*tab))
+                            .lit(&lit)
+                    }
+                    Tab::Sort => Pane::new(sorted.clone(), sort.clone(), on(*tab)),
+                    Tab::View => {
+                        Pane::new("How the rows look".to_owned(), facts.view.clone(), on(*tab))
+                    }
+                    Tab::Sources => Pane::new("The source".to_owned(), sources.clone(), on(*tab)),
+                };
+                (*tab, pane)
+            })
+            .collect();
         Shown {
-            tab: self.tab.place(),
-            panes: [
-                Pane::new(sorted, sort, on(Tab::Sort)),
-                Pane::new("How the rows look".to_owned(), view, on(Tab::View)),
-                Pane::new("The source".to_owned(), sources, on(Tab::Sources)),
-            ],
+            tab: self.tabs.iter().position(|t| *t == self.tab).unwrap_or(0),
+            panes,
             path: self.path.clone(),
             help: format!("Enter saves as {name}, p types the path"),
             said: self.said.clone(),
@@ -339,14 +374,14 @@ impl Menu {
     }
 }
 
-/// What the menu shows, from the List.
+/// What the menu shows, from the List or the Table.
 pub(crate) struct Facts<'a> {
     pub(crate) model: &'a Model,
     pub(crate) sort: Option<&'a (Vec<String>, Dir)>,
-    /// The field shown, as a path.
-    pub(crate) shown: &'a [String],
-    pub(crate) numbers: Numbers,
-    pub(crate) new_for: Duration,
+    /// Whether the rows go newest first with no sort.
+    pub(crate) time_first: bool,
+    /// The View tab's rows, for a menu that has it.
+    pub(crate) view: Vec<(String, String)>,
     pub(crate) feed: &'a Feed,
     pub(crate) read: u64,
     pub(crate) skipped: &'a (u64, Option<String>),
@@ -391,7 +426,7 @@ pub(crate) fn next_new_for(time: Duration) -> Duration {
 }
 
 /// A field by its column's name, or its path in dots.
-fn name_of(model: &Model, path: &[String]) -> String {
+pub(crate) fn name_of(model: &Model, path: &[String]) -> String {
     match path {
         [] => "none".to_owned(),
         [one] => model
@@ -401,7 +436,7 @@ fn name_of(model: &Model, path: &[String]) -> String {
     }
 }
 
-/// What feeds the List, in a word.
+/// What feeds the rows, in a word.
 fn status(feed: &Feed) -> &'static str {
     match feed {
         Feed::Rows(_) => "rows from code",
@@ -442,6 +477,8 @@ fn write(model: &mut Model, format: Format, path: &str) -> Result<String, String
 struct Pane {
     title: String,
     rows: Vec<(String, String)>,
+    /// Rows lit green for on and red for off.
+    lit: Vec<Option<bool>>,
     on: usize,
     /// The place in the tab of the first row shown.
     start: usize,
@@ -453,9 +490,15 @@ impl Pane {
         Self {
             title,
             rows: rows.into_iter().skip(start).take(MOST).collect(),
+            lit: Vec::new(),
             on: on - start,
             start,
         }
+    }
+
+    fn lit(mut self, lit: &[Option<bool>]) -> Self {
+        self.lit = lit.iter().skip(self.start).take(MOST).copied().collect();
+        self
     }
 }
 
@@ -463,7 +506,7 @@ impl Pane {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Shown {
     tab: usize,
-    panes: [Pane; 3],
+    panes: Vec<(Tab, Pane)>,
     path: String,
     help: String,
     said: Option<(String, bool)>,
@@ -526,35 +569,39 @@ impl Component for Panel {
         let Some(shown) = &p.shown else {
             return layer.hide();
         };
-        let lines = |at: usize| {
-            let pane = &shown.panes[at];
-            let lines = Lines::of(&skin, pane.title.clone(), pane.rows.clone(), pane.on);
+        let lines = |pane: &Pane| {
+            let lines = Lines::of(&skin, pane.title.clone(), pane.rows.clone(), pane.on)
+                .lit(pane.lit.clone());
             lines.leaf(pane.start, p.on_pick.clone())
         };
-        let mut sources = vec![lines(2)];
-        sources.push(element(
-            Path,
-            PathProps {
-                value: shown.path.clone(),
-                help: shown.help.clone(),
-                ask: shown.ask,
-                on_type: p.on_type.clone(),
-                on_save: p.on_save.clone(),
-            },
-        ));
-        if let Some((said, ok)) = &shown.said {
-            let role = if *ok { Role::Ok } else { Role::Danger };
-            sources.push(leaf(
-                Text::new(said.clone()).style(skin.ink(skin.role(role))),
-            ));
-        }
         let on_tab = p.on_tab.clone();
-        let tabs = Tabs::new()
+        let mut tabs = Tabs::new()
             .selected(shown.tab)
-            .on_change(move |at| on_tab.call(at))
-            .tab(Tab::Sort.label(), lines(0))
-            .tab(Tab::View.label(), lines(1))
-            .tab(Tab::Sources.label(), Column::of(sources));
+            .on_change(move |at| on_tab.call(at));
+        for (tab, pane) in &shown.panes {
+            if *tab != Tab::Sources {
+                tabs = tabs.tab(tab.label(), lines(pane));
+                continue;
+            }
+            let mut sources = vec![lines(pane)];
+            sources.push(element(
+                Path,
+                PathProps {
+                    value: shown.path.clone(),
+                    help: shown.help.clone(),
+                    ask: shown.ask,
+                    on_type: p.on_type.clone(),
+                    on_save: p.on_save.clone(),
+                },
+            ));
+            if let Some((said, ok)) = &shown.said {
+                let role = if *ok { Role::Ok } else { Role::Danger };
+                sources.push(leaf(
+                    Text::new(said.clone()).style(skin.ink(skin.role(role))),
+                ));
+            }
+            tabs = tabs.tab(tab.label(), Column::of(sources));
+        }
         let place = Place {
             anchor: Anchor::Beside(shown.at, Placement::Below),
             width: Want::Measure(WIDEST),

@@ -1,4 +1,4 @@
-//! The rows a List shows for its height, and its cursor, both held by
+//! The rows a List or a Table shows for its height, and its cursor, both held by
 //! key so rows coming, going and moving don't shift what you look at.
 
 /// Rows in the order shown, read by place and by key.
@@ -57,7 +57,7 @@ impl Window {
 
     /// Moves the cursor to `place`. Gives the row's key if that's a
     /// different row.
-    pub(crate) fn go(&mut self, order: &impl Order, place: usize) -> Option<String> {
+    pub(crate) fn go(&mut self, order: &(impl Order + ?Sized), place: usize) -> Option<String> {
         let n = order.len();
         if n == 0 {
             return None;
@@ -85,7 +85,12 @@ impl Window {
     /// don't move what you see. At the top it stays at the top, so new
     /// rows sorted first come into view. It moves only as far as it must
     /// to show the cursor.
-    pub(crate) fn settle(&mut self, order: &impl Order, lines: usize, cover: usize) -> View {
+    pub(crate) fn settle(
+        &mut self,
+        order: &(impl Order + ?Sized),
+        lines: usize,
+        cover: usize,
+    ) -> View {
         self.lines = lines;
         let n = order.len();
         if n == 0 {

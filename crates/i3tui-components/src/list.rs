@@ -1,9 +1,7 @@
 //! List: live rows in Table's format, one field shown. See
 //! docs/components/list.md.
 
-use std::cell::RefCell;
 use std::io::Write;
-use std::rc::Rc;
 use std::time::Duration;
 
 use i3tui_kernel::{Callback, Draw, DrawCx, Element, Key, Limits, Size, element};
@@ -15,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::base::{Common, Outline, Shrink, common_options, put, put_fit, width};
 use crate::card::Border;
-use crate::rows::{Feed, ListEvent};
+use crate::rows::{Feed, ListEvent, Writer};
 
 /// One row of a [`List`] built in code.
 #[derive(Clone, Debug, PartialEq)]
@@ -106,17 +104,6 @@ pub enum Numbers {
     On,
     /// How far each row is from the cursor, the cursor's row its place.
     Relative,
-}
-
-/// A writer the List takes once. Clones share it and are equal only to
-/// each other.
-#[derive(Clone)]
-struct Writer(Rc<RefCell<Option<Box<dyn Write + Send>>>>);
-
-impl PartialEq for Writer {
-    fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
 }
 
 /// Live rows you watch, search, act on and move through, one field of
@@ -261,8 +248,7 @@ impl List {
     /// Writes each event as a JSON line, the same as a Table's.
     #[must_use]
     pub fn events_to(mut self, w: impl Write + Send + 'static) -> Self {
-        let w: Box<dyn Write + Send> = Box::new(w);
-        self.props.events_to = Some(Writer(Rc::new(RefCell::new(Some(w)))));
+        self.props.events_to = Some(Writer::new(w));
         self
     }
 
@@ -541,257 +527,51 @@ fn badge_text(n: u64, variant: Option<Variant>) -> String {
 }
 
 mod imp {
-    use std::cell::RefCell;
-    use std::collections::{BTreeMap, HashMap, HashSet};
-    use std::rc::Rc;
+    use std::collections::HashMap;
     use std::time::{Duration, Instant};
 
     use i3tui_kernel::{
-        Callback, Component, Cx, Element, Focus, Handled, KeyCode, KeyEvent, Mods, MouseButton,
-        MouseEvent, MouseKind, Size, Stack, State, Stream, leaf,
+        Component, Cx, Element, Handled, KeyEvent, MouseButton, MouseEvent, MouseKind, Size, Stack,
+        Stream, leaf,
     };
-    use i3tui_rows::{ActionState, Model, Row, Tone, Touched, number_of, shown, value_at};
+    use i3tui_rows::{ActionState, Model, Row, Tone, number_of, value_at};
     use i3tui_theme::{Role, Variant};
     use ratatui_core::layout::{Position, Rect};
     use ratatui_core::style::{Modifier, Style};
-    use serde_json::{Value, json};
-    use unicode_segmentation::UnicodeSegmentation;
+    use serde_json::Value;
 
-    use super::{Body, Dir, Header, Line, Looks, Numbers, Props, Writer, badge_text};
+    use super::{Body, Dir, Header, Line, Looks, Numbers, Props, badge_text};
     use crate::base::{Outline, Skin, bold, fire, width};
-    use crate::card::{Border, Framed};
+    use crate::card::Border;
     use crate::rows::{
-        Act, Actions, Does, FLASH, Facts, Format, Levels, ListEvent, Menu, Order, SLIDE, Sinks,
-        Step, Tab, Target, Took, View, Window, actions_panel, alert_tone, copy_text, emit,
-        field_text, fields, flash, menu_panel, next_new_for, next_numbers, render_levels,
-        sign_tone, slide_in, text_tone, trend_tone, use_feed,
+        Actions, Ctl, Does, FLASH, Filter, Found, Host, Kept, Levels, Order, Placed, Tab, Taps,
+        Took, Widths, Wiring, alert_tone, facts, field_text, fields, find, flash, name_of,
+        next_new_for, next_numbers, numbers_word, render_levels, settle, shown_order, sign_tone,
+        slide_in, text_tone, trend_tone, use_rows,
     };
 
-    /// Rows the wheel moves a step.
+    /// Rows the wheel moves a step, in a level.
     const WHEEL: usize = 3;
-
-    /// The most a count before a motion goes to.
-    const MOST_COUNT: usize = 10_000_000;
 
     /// How soon a second press on the same cell makes a double click, as
     /// the kernel counts it.
     const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 
-    /// Rows matching a search and a filter, in view order. Kept up as
-    /// rows change: only the rows touched are tried again.
-    struct Found {
-        /// The query and the filter they were found for.
-        asked: String,
-        hits: HashSet<String>,
-        /// The model's move count when `keys` was put in order.
-        moves: u64,
-        keys: Vec<String>,
-        places: HashMap<String, usize>,
-    }
-
-    impl Found {
-        /// `hits` put in view order.
-        fn order(&mut self, model: &Model) {
-            let mut placed: Vec<(usize, &String)> = self
-                .hits
-                .iter()
-                .filter_map(|key| Some((model.sorted_place(key)?, key)))
-                .collect();
-            placed.sort_unstable();
-            self.keys = placed.into_iter().map(|(_, key)| key.clone()).collect();
-            self.places = self
-                .keys
-                .iter()
-                .enumerate()
-                .map(|(at, key)| (key.clone(), at))
-                .collect();
-            self.moves = model.moves();
-        }
-    }
-
-    /// The widest shown text, kept up as rows change: only the rows
-    /// touched are measured again, and every row when rows go.
-    #[derive(Default)]
-    struct Widest {
-        /// The field measured, as a path.
-        field: Option<Vec<String>>,
-        /// Each row's width, by key.
-        each: HashMap<String, u16>,
-        /// How many rows have each width.
-        counts: BTreeMap<u16, usize>,
-    }
-
-    impl Widest {
-        /// The widest text of field `path`, after `touched` changed.
-        fn of(&mut self, model: &Model, path: &[String], touched: &Touched) -> u16 {
-            let measure = |row: &Row| width(&field_text(value_at(row, path), ""));
-            match touched {
-                Touched::Rows(keys) if self.field.as_deref() == Some(path) => {
-                    for key in keys {
-                        if let Some(row) = model.get(key) {
-                            self.set(key, measure(row));
-                        }
-                    }
-                }
-                _ => {
-                    self.field = Some(path.to_vec());
-                    self.each.clear();
-                    self.counts.clear();
-                    for row in (0..model.len()).filter_map(|n| model.sorted_row(n)) {
-                        self.set(&row.key, measure(row));
-                    }
-                }
-            }
-            self.counts.last_key_value().map_or(0, |(w, _)| *w)
-        }
-
-        fn set(&mut self, key: &str, w: u16) {
-            match self.each.get_mut(key) {
-                Some(was) if *was == w => return,
-                Some(was) => {
-                    let old = std::mem::replace(was, w);
-                    if let Some(n) = self.counts.get_mut(&old) {
-                        *n -= 1;
-                        if *n == 0 {
-                            self.counts.remove(&old);
-                        }
-                    }
-                }
-                None => {
-                    self.each.insert(key.to_owned(), w);
-                }
-            }
-            *self.counts.entry(w).or_insert(0) += 1;
-        }
-    }
-
-    /// The rows in the order shown: all of them, or a search's matches.
-    enum Shown<'a> {
-        All(&'a Model),
-        Found(&'a Found),
-    }
-
-    impl Order for Shown<'_> {
-        fn len(&self) -> usize {
-            match self {
-                Self::All(model) => model.len(),
-                Self::Found(found) => found.keys.len(),
-            }
-        }
-
-        fn key(&self, place: usize) -> Option<&str> {
-            match self {
-                Self::All(model) => model.sorted_key(place).map(String::as_str),
-                Self::Found(found) => found.keys.get(place).map(String::as_str),
-            }
-        }
-
-        fn place(&self, key: &str) -> Option<usize> {
-            match self {
-                Self::All(model) => model.sorted_place(key),
-                Self::Found(found) => found.places.get(key).copied(),
-            }
-        }
-    }
-
-    /// The order shown, sorted first.
-    fn shown_order<'a>(model: &'a mut Model, found: Option<&'a Found>) -> Shown<'a> {
-        model.resort();
-        match found {
-            Some(found) => Shown::Found(found),
-            None => Shown::All(model),
-        }
-    }
-
-    /// Where the last frame put things, for clicks.
-    #[derive(Clone, Copy, Default)]
-    struct Placed {
-        view: View,
-        /// Where the rows are drawn, from the List's top left. Lines, the
-        /// scrollbar and the chosen band are outside it.
-        rows: Rect,
-        header: bool,
-        len: usize,
-        /// The List on screen, and its inside, where levels open.
-        screen: Rect,
-        inside: Rect,
-    }
-
-    /// Rows kept by `f` on a field: those whose field is `value`, or with
-    /// none, those that have the field.
-    struct Filter {
-        path: Vec<String>,
-        value: Option<Value>,
-    }
-
-    impl Filter {
-        fn keeps(&self, row: &Row) -> bool {
-            let here = value_at(row, &self.path).filter(|v| !v.is_null());
-            match &self.value {
-                Some(value) => here == Some(value),
-                None => here.is_some(),
-            }
-        }
-
-        /// What the header says of it: `author.desk = Rates`.
-        fn text(&self) -> String {
-            let name = self.path.join(".");
-            match &self.value {
-                Some(value) => format!("{name} = {}", field_text(Some(value), "—")),
-                None => format!("has {name}"),
-            }
-        }
-    }
-
-    /// What a List keeps between frames, shared with its handlers.
-    struct Inner {
-        win: Window,
-        placed: Placed,
-        /// A count typed before a motion, the 5 of `5j`.
-        count: Option<usize>,
-        /// `g` pressed once, waiting for the second.
-        g: bool,
-        query: String,
-        typing: bool,
-        found: Option<Found>,
-        /// Each row's fields as one text in lower case, by key, kept
-        /// while a search is on.
-        texts: Option<HashMap<String, String>>,
-        checked: HashSet<String>,
-        /// Rows flashing: which way their trend moved and when.
-        flashes: HashMap<String, (bool, Duration)>,
-        /// New rows and when they came.
-        news: HashMap<String, Duration>,
-        /// The sort `s` or the code set, none for the default: a field's
-        /// path from the row, outermost first, and its way.
-        sort: Option<(Vec<String>, Dir)>,
-        sort_given: Option<(String, Dir)>,
+    /// What only a List keeps between frames.
+    struct Own {
         /// The field `d` shows on the rows, over the code's.
         show: Option<Vec<String>>,
         show_given: Option<String>,
-        /// The field each row shows, as of the last frame.
+        /// The field each row shows, as of the last frame, as a path.
         shown: Vec<String>,
-        /// The rows `f` keeps.
-        filter: Option<Filter>,
-        /// The actions panel, open on a row or a field.
-        actions: Option<Actions>,
-        /// The schema actions already counted as left out of a panel.
-        told: HashSet<String>,
-        /// Schema actions left out for a key the List keeps, and why
-        /// the last one was.
-        clashes: (u64, Option<String>),
-        /// The cell and time of the press that opened the levels, so the
-        /// second press of a double click doesn't land on them.
-        pressed: Option<(u16, u16, Instant)>,
-        selected_given: Option<usize>,
-        writer: Option<Writer>,
-        widest: Widest,
-        /// The field each row shows, as of the last frame.
+        /// The same, when it's a field of the row itself.
         field: Option<String>,
         /// A row's hidden fields, open over the rows.
         levels: Levels,
-        /// The menu, when it's open.
-        menu: Option<Menu>,
+        /// The cell and time of the press that opened the levels, so the
+        /// second press of a double click doesn't land on them.
+        pressed: Option<(u16, u16, Instant)>,
+        widest: Widths,
         /// The row numbers and the `new` tag's time the menu set, over
         /// the code's, which are kept to see when the code changes them.
         numbers: Numbers,
@@ -800,37 +580,16 @@ mod imp {
         new_for_given: Duration,
     }
 
-    impl Inner {
+    impl Own {
         fn new(p: &Props) -> Self {
             Self {
-                win: Window::default(),
-                placed: Placed::default(),
-                count: None,
-                g: false,
-                query: String::new(),
-                typing: false,
-                found: None,
-                texts: None,
-                checked: HashSet::new(),
-                flashes: HashMap::new(),
-                news: HashMap::new(),
-                sort: p.sort.clone().map(|(field, dir)| (vec![field], dir)),
-                sort_given: p.sort.clone(),
                 show: None,
                 show_given: p.show.clone(),
                 shown: Vec::new(),
-                filter: None,
-                actions: None,
-                told: HashSet::new(),
-                clashes: (0, None),
-                pressed: None,
-                // So the first frame goes to it.
-                selected_given: None,
-                writer: None,
-                widest: Widest::default(),
                 field: None,
                 levels: Levels::default(),
-                menu: None,
+                pressed: None,
+                widest: Widths::default(),
                 numbers: p.numbers,
                 numbers_given: p.numbers,
                 new_for: p.new_for,
@@ -839,108 +598,87 @@ mod imp {
         }
     }
 
-    /// What the handlers share.
-    #[derive(Clone)]
-    struct Ctl {
-        fed: Rc<RefCell<crate::rows::Fed>>,
-        inner: Rc<RefCell<Inner>>,
-        sinks: Rc<RefCell<Sinks>>,
-        bump: State<u64>,
-        on_select: Option<Callback<String>>,
-        on_choose: Option<Callback<Vec<String>>>,
-        multi: bool,
-        /// The List's focus, asked for on a click on its levels.
-        focus: Focus,
+    impl Host for Own {
+        const TABS: &'static [Tab] = &[Tab::Sort, Tab::View, Tab::Sources];
+
+        fn order<'a>(
+            &'a self,
+            found: Option<&'a Found>,
+            model: &'a mut Model,
+        ) -> Box<dyn Order + 'a> {
+            Box::new(shown_order(model, found))
+        }
+
+        fn key(ctl: &Ctl<Self>, key: &KeyEvent) -> Option<Handled> {
+            let open = ctl.kept.borrow().own.levels.is_open();
+            open.then(|| ctl.levels_key(key))
+        }
+
+        fn sort(ctl: &Ctl<Self>) {
+            ctl.step_sort();
+        }
+
+        fn picked(ctl: &Ctl<Self>, key: &str) {
+            let fed = ctl.fed.borrow();
+            let mut kept = ctl.kept.borrow_mut();
+            let own = &mut kept.own;
+            own.levels.open(&fed.model, key, own.field.as_deref());
+        }
+
+        fn title(kept: &Kept<Self>, row: &Row) -> String {
+            field_text(value_at(row, &kept.own.shown), "")
+        }
+
+        fn menu_row(ctl: &Ctl<Self>, tab: Tab, at: usize, _shift: Option<bool>) {
+            if tab != Tab::View {
+                return;
+            }
+            let all = fields(&ctl.fed.borrow().model);
+            let own = &mut ctl.kept.borrow_mut().own;
+            match at {
+                0 => {
+                    let now = match own.shown.as_slice() {
+                        [one] => all.iter().position(|f| f.0 == *one),
+                        _ => None,
+                    };
+                    let next = now.map_or(0, |n| (n + 1) % all.len().max(1));
+                    if let Some((key, _)) = all.into_iter().nth(next) {
+                        own.show = Some(vec![key]);
+                    }
+                }
+                1 => own.numbers = next_numbers(own.numbers),
+                _ => own.new_for = next_new_for(own.new_for),
+            }
+        }
+
+        fn field_view(kept: &mut Kept<Self>, does: &Does, path: &[String], value: &Value) {
+            match does {
+                Does::Filter => {
+                    let nested = matches!(value, Value::Object(_) | Value::Array(_));
+                    kept.filter = Some(Filter {
+                        path: path.to_vec(),
+                        value: (!nested).then(|| value.clone()),
+                    });
+                    kept.win.fall_back(0);
+                }
+                Does::Show => kept.own.show = Some(path.to_vec()),
+                Does::Open => {
+                    kept.own.levels.open_path(path);
+                }
+                Does::Copy | Does::Sort | Does::Edit | Does::Schema(_) => {}
+            }
+        }
     }
 
-    impl Ctl {
-        fn redraw(&self) {
-            self.bump.set(self.bump.get().wrapping_add(1));
-        }
-
-        /// How many rows are shown, and the cursor's place.
-        fn here(&self) -> (usize, usize) {
-            let mut fed = self.fed.borrow_mut();
-            let inner = self.inner.borrow();
-            let order = shown_order(&mut fed.model, inner.found.as_ref());
-            (order.len(), inner.win.at())
-        }
-
-        /// Moves the cursor to `place`.
-        fn go(&self, place: usize) {
-            let moved = {
-                let mut fed = self.fed.borrow_mut();
-                let mut inner = self.inner.borrow_mut();
-                let inner = &mut *inner;
-                let order = shown_order(&mut fed.model, inner.found.as_ref());
-                inner.win.go(&order, place)
-            };
-            if let Some(key) = moved {
-                fire(self.on_select.as_ref(), key);
-            }
-            self.redraw();
-        }
-
-        /// Sends a pick for the cursor's row, and opens it.
-        fn pick(&self) {
-            let event = {
-                let fed = self.fed.borrow();
-                let inner = self.inner.borrow();
-                let Some(key) = inner.win.cursor() else {
-                    return;
-                };
-                let Some(row) = fed.model.get(key) else {
-                    return;
-                };
-                ListEvent {
-                    event: "pick".to_owned(),
-                    row: Some(row.key.clone()),
-                    context: row.context.clone(),
-                    ..ListEvent::default()
-                }
-            };
-            let key = event.row.clone().unwrap_or_default();
-            emit(&self.sinks.borrow(), event);
-            {
-                let fed = self.fed.borrow();
-                let mut inner = self.inner.borrow_mut();
-                let inner = &mut *inner;
-                inner.levels.open(&fed.model, &key, inner.field.as_deref());
-            }
-            self.redraw();
-        }
-
-        /// Ticks or clears the cursor's row.
-        fn choose(&self) {
-            let chosen = {
-                let mut fed = self.fed.borrow_mut();
-                let mut inner = self.inner.borrow_mut();
-                let Some(key) = inner.win.cursor().map(ToOwned::to_owned) else {
-                    return;
-                };
-                if !inner.checked.remove(&key) {
-                    inner.checked.insert(key);
-                }
-                let model = &mut fed.model;
-                model.resort();
-                (0..model.len())
-                    .filter_map(|n| model.sorted_key(n))
-                    .filter(|key| inner.checked.contains(*key))
-                    .cloned()
-                    .collect::<Vec<_>>()
-            };
-            fire(self.on_choose.as_ref(), chosen);
-            self.redraw();
-        }
-
-        /// `s`: the next field's sort, each field down, then up, then
-        /// back to the default.
+    impl Ctl<Own> {
+        /// `s`: the next field's sort, each field down, then up, then back
+        /// to the default.
         fn step_sort(&self) {
             let next = {
                 let fed = self.fed.borrow();
-                let mut inner = self.inner.borrow_mut();
+                let mut kept = self.kept.borrow_mut();
                 let fields: Vec<String> = fields(&fed.model).into_iter().map(|f| f.0).collect();
-                let next = match &inner.sort {
+                let next = match &kept.sort {
                     None => fields.first().map(|f| (vec![f.clone()], Dir::Desc)),
                     Some((f, Dir::Desc)) => Some((f.clone(), Dir::Asc)),
                     Some((f, Dir::Asc)) => fields
@@ -949,78 +687,10 @@ mod imp {
                         .and_then(|at| fields.get(at + 1))
                         .map(|f| (vec![f.clone()], Dir::Desc)),
                 };
-                inner.sort.clone_from(&next);
+                kept.sort.clone_from(&next);
                 next
             };
             self.sorted(next);
-        }
-
-        /// `s` on a field: by it down, or up if it's down already.
-        fn sort_on(&self, path: Vec<String>) {
-            let next = {
-                let mut inner = self.inner.borrow_mut();
-                let dir = match &inner.sort {
-                    Some((on, Dir::Desc)) if *on == path => Dir::Asc,
-                    _ => Dir::Desc,
-                };
-                inner.sort = Some((path, dir));
-                inner.sort.clone()
-            };
-            self.sorted(next);
-        }
-
-        /// Sends the sort that's now on.
-        fn sorted(&self, sort: Option<(Vec<String>, Dir)>) {
-            let (path, state) = match sort {
-                Some((path, dir)) => {
-                    let dir = if dir == Dir::Asc { "asc" } else { "desc" };
-                    (path, Some(dir.to_owned()))
-                }
-                None => (Vec::new(), None),
-            };
-            let event = ListEvent {
-                event: "sort".to_owned(),
-                path,
-                state,
-                ..ListEvent::default()
-            };
-            emit(&self.sinks.borrow(), event);
-            self.redraw();
-        }
-
-        /// `a` on the rows: the cursor row's actions, under it.
-        fn row_actions(&self) {
-            let actions = {
-                let fed = self.fed.borrow();
-                let inner = self.inner.borrow();
-                let Some(key) = inner.win.cursor() else {
-                    return;
-                };
-                let placed = inner.placed;
-                let line = isize::try_from(placed.view.cursor)
-                    .unwrap_or(isize::MAX)
-                    .saturating_sub(placed.view.top)
-                    .max(0);
-                let line = u16::try_from(line).unwrap_or(u16::MAX);
-                let at = Rect::new(
-                    placed.screen.x.saturating_add(placed.rows.x),
-                    placed
-                        .screen
-                        .y
-                        .saturating_add(placed.rows.y)
-                        .saturating_add(line),
-                    placed.rows.width,
-                    1,
-                );
-                let title = fed
-                    .model
-                    .get(key)
-                    .map(|row| field_text(value_at(row, &inner.shown), ""))
-                    .filter(|t| !t.is_empty())
-                    .unwrap_or_else(|| key.to_owned());
-                Actions::row(&fed.model, key, title, at)
-            };
-            self.show_actions(actions);
         }
 
         /// `a`, or Enter on a leaf, in a level: the actions on the field
@@ -1028,12 +698,12 @@ mod imp {
         fn field_actions(&self) {
             let actions = {
                 let fed = self.fed.borrow();
-                let inner = self.inner.borrow();
-                let (Some(row), Some(here)) = (inner.levels.row(), inner.levels.here(&fed.model))
-                else {
+                let kept = self.kept.borrow();
+                let levels = &kept.own.levels;
+                let (Some(row), Some(here)) = (levels.row(), levels.here(&fed.model)) else {
                     return;
                 };
-                let inside = inner.placed.inside;
+                let inside = kept.placed.inside;
                 let at = here.spot.map_or(inside, |spot| {
                     Rect::new(
                         inside.x.saturating_add(spot.x),
@@ -1047,353 +717,9 @@ mod imp {
             self.show_actions(actions);
         }
 
-        /// Shows `actions`, counting the schema actions it left out once
-        /// each. With none left to show it stays shut.
-        fn show_actions(&self, actions: Option<Actions>) {
-            let Some(mut actions) = actions else {
-                return;
-            };
-            let mut inner = self.inner.borrow_mut();
-            for why in std::mem::take(&mut actions.skipped) {
-                if inner.told.insert(why.clone()) {
-                    inner.clashes.0 += 1;
-                    inner.clashes.1 = Some(why);
-                }
-            }
-            if !actions.is_empty() {
-                inner.actions = Some(actions);
-            }
-            drop(inner);
-            self.redraw();
-        }
-
-        /// A key while the actions panel is open. While its form is open
-        /// the form has the keys.
-        fn actions_key(&self, key: &KeyEvent) -> Handled {
-            let step = {
-                let mut inner = self.inner.borrow_mut();
-                match inner.actions.as_mut() {
-                    Some(actions) if !actions.asking() => actions.key(key),
-                    _ => return Handled::No,
-                }
-            };
-            self.step(step)
-        }
-
-        /// A click on the panel's action `at`.
-        fn actions_pick(&self, at: usize) {
-            let step = match self.inner.borrow_mut().actions.as_mut() {
-                Some(actions) => actions.pick(at),
-                None => return,
-            };
-            self.step(step);
-        }
-
-        fn step(&self, step: Step) -> Handled {
-            match step {
-                Step::No => return Handled::No,
-                Step::Held => self.redraw(),
-                Step::Close => self.close_actions(),
-                Step::Run(entry) => {
-                    let target = self.inner.borrow_mut().actions.take().map(|a| a.target);
-                    if let Some(target) = target {
-                        self.run(target, &entry.does, entry.key, None);
-                    }
-                }
-            }
-            Handled::Yes
-        }
-
-        fn close_actions(&self) {
-            self.inner.borrow_mut().actions = None;
-            self.redraw();
-        }
-
-        /// An action's form was sent with `values`.
-        fn send_form(&self, values: Value) {
-            let taken = {
-                let mut inner = self.inner.borrow_mut();
-                let entry = inner.actions.as_mut().and_then(Actions::take_asked);
-                let target = inner.actions.take().map(|a| a.target);
-                entry.zip(target)
-            };
-            if let Some((entry, target)) = taken {
-                self.run(target, &entry.does, entry.key, Some(values));
-            }
-        }
-
-        /// Runs action `key` on `target`, with its form's `values`.
-        fn run(&self, target: Target, does: &Does, key: char, values: Option<Value>) {
-            let (row, context, state) = {
-                let fed = self.fed.borrow();
-                let row = match &target {
-                    Target::Row(row) | Target::Field { row, .. } => row,
-                };
-                // A row that went takes no action.
-                let Some(found) = fed.model.get(row) else {
-                    self.redraw();
-                    return;
-                };
-                let state = match does {
-                    Does::Schema(action) => action.next_state(found),
-                    _ => None,
-                };
-                (row.clone(), found.context.clone(), state)
-            };
-            let action = Some(key.to_string());
-            let values = Some(values.unwrap_or_else(|| json!({})));
-            let event = match target {
-                // A toggle or a cycle says its new state. The source sends
-                // the row back with it, so the List shows it then.
-                Target::Row(_) | Target::Field { .. } if state.is_some() => {
-                    let path = match target {
-                        Target::Field { path, .. } => path,
-                        Target::Row(_) => Vec::new(),
-                    };
-                    ListEvent {
-                        event: "toggled".to_owned(),
-                        row: Some(row),
-                        path,
-                        action,
-                        state,
-                        ..ListEvent::default()
-                    }
-                }
-                Target::Row(_) => ListEvent {
-                    event: "action".to_owned(),
-                    row: Some(row),
-                    action,
-                    values,
-                    context,
-                    ..ListEvent::default()
-                },
-                Target::Field { path, value, .. } => {
-                    if *does == Does::Sort {
-                        // A sort goes out as the List's own `sort` event.
-                        self.sort_on(path);
-                        return;
-                    }
-                    let values = match does {
-                        // No clipboard reaches a component, so the host
-                        // copies this text.
-                        Does::Copy => Some(json!({ "text": copy_text(&value) })),
-                        _ => values,
-                    };
-                    self.field_view(does, &path, &value);
-                    ListEvent {
-                        event: "field_action".to_owned(),
-                        row: Some(row),
-                        path,
-                        value: Some(value),
-                        action,
-                        values,
-                        ..ListEvent::default()
-                    }
-                }
-            };
-            emit(&self.sinks.borrow(), event);
-            self.redraw();
-        }
-
-        /// What a built in field action does to the List's own view.
-        fn field_view(&self, does: &Does, path: &[String], value: &Value) {
-            let mut inner = self.inner.borrow_mut();
-            match does {
-                Does::Filter => {
-                    let nested = matches!(value, Value::Object(_) | Value::Array(_));
-                    inner.filter = Some(Filter {
-                        path: path.to_vec(),
-                        value: (!nested).then(|| value.clone()),
-                    });
-                    inner.win.fall_back(0);
-                }
-                Does::Show => inner.show = Some(path.to_vec()),
-                Does::Open => {
-                    inner.levels.open_path(path);
-                }
-                Does::Copy | Does::Sort | Does::Edit | Does::Schema(_) => {}
-            }
-        }
-
-        /// `m`: opens the menu under the header.
-        fn open_menu(&self) {
-            let at = {
-                let inner = self.inner.borrow();
-                let placed = inner.placed;
-                Rect::new(
-                    placed.screen.x.saturating_add(placed.rows.x),
-                    placed.screen.y.saturating_add(placed.rows.y),
-                    placed.rows.width,
-                    1,
-                )
-            };
-            self.inner.borrow_mut().menu = Some(Menu::open(at));
-            self.redraw();
-        }
-
-        fn close_menu(&self) {
-            self.inner.borrow_mut().menu = None;
-            // Its Input may have had the keys.
-            self.focus.request();
-            self.redraw();
-        }
-
-        /// A key while the menu is open.
-        fn menu_key(&self, key: &KeyEvent) -> Handled {
-            let act = {
-                let fed = self.fed.borrow();
-                let mut inner = self.inner.borrow_mut();
-                let fields = fields(&fed.model).len();
-                match inner.menu.as_mut() {
-                    Some(menu) => menu.key(key, fields),
-                    None => return Handled::No,
-                }
-            };
-            self.menu_act(act)
-        }
-
-        /// A click on the menu's row `at`.
-        fn menu_pick(&self, at: usize) {
-            let act = match self.inner.borrow_mut().menu.as_mut() {
-                Some(menu) => menu.pick(at),
-                None => return,
-            };
-            self.menu_act(act);
-        }
-
-        /// A tab of the menu was chosen.
-        fn menu_tab(&self, at: usize) {
-            if let Some(menu) = self.inner.borrow_mut().menu.as_mut() {
-                menu.show(at);
-            }
-            self.redraw();
-        }
-
-        /// The export path was typed in.
-        fn menu_typed(&self, path: String) {
-            if let Some(menu) = self.inner.borrow_mut().menu.as_mut() {
-                menu.typed(path);
-            }
-        }
-
-        /// Enter in the export path.
-        fn menu_saved(&self, path: String) {
-            let format = {
-                let mut inner = self.inner.borrow_mut();
-                let Some(menu) = inner.menu.as_mut() else {
-                    return;
-                };
-                menu.typed(path);
-                menu.format()
-            };
-            self.export(format);
-        }
-
-        /// Writes the rows to the menu's path.
-        fn export(&self, format: Format) {
-            {
-                let mut fed = self.fed.borrow_mut();
-                let mut inner = self.inner.borrow_mut();
-                if let Some(menu) = inner.menu.as_mut() {
-                    menu.save(&mut fed.model, format);
-                }
-            }
-            self.redraw();
-        }
-
-        fn menu_act(&self, act: Act) -> Handled {
-            match act {
-                Act::No => return Handled::No,
-                Act::Held => {}
-                Act::Back => self.focus.request(),
-                Act::Close => {
-                    self.close_menu();
-                    return Handled::Yes;
-                }
-                Act::Pick(tab, at) => self.menu_row(tab, at),
-                Act::Export(format) => self.export(format),
-            }
-            self.redraw();
-            Handled::Yes
-        }
-
-        /// What picking row `at` of `tab` does, at once.
-        fn menu_row(&self, tab: Tab, at: usize) {
-            match tab {
-                Tab::Sort => {
-                    let field = fields(&self.fed.borrow().model).into_iter().nth(at);
-                    if let Some((key, _)) = field {
-                        self.sort_on(vec![key]);
-                    } else {
-                        self.inner.borrow_mut().sort = None;
-                        self.sorted(None);
-                    }
-                }
-                Tab::View => {
-                    let mut inner = self.inner.borrow_mut();
-                    match at {
-                        0 => {
-                            let all = fields(&self.fed.borrow().model);
-                            let now = match inner.shown.as_slice() {
-                                [one] => all.iter().position(|f| f.0 == *one),
-                                _ => None,
-                            };
-                            let next = now.map_or(0, |n| (n + 1) % all.len().max(1));
-                            if let Some((key, _)) = all.into_iter().nth(next) {
-                                inner.show = Some(vec![key]);
-                            }
-                        }
-                        1 => inner.numbers = next_numbers(inner.numbers),
-                        _ => inner.new_for = next_new_for(inner.new_for),
-                    }
-                }
-                Tab::Sources => {}
-            }
-        }
-
-        /// A key while the search line takes typing.
-        fn typing(&self, key: &KeyEvent) -> Handled {
-            let plain = key.mods.is_empty() || key.mods == Mods::SHIFT;
-            let mut inner = self.inner.borrow_mut();
-            match key.code {
-                KeyCode::Esc => {
-                    inner.query.clear();
-                    inner.typing = false;
-                }
-                KeyCode::Enter => inner.typing = false,
-                KeyCode::Backspace => {
-                    let keep = inner
-                        .query
-                        .grapheme_indices(true)
-                        .next_back()
-                        .map_or(0, |(at, _)| at);
-                    inner.query.truncate(keep);
-                    inner.win.fall_back(0);
-                }
-                KeyCode::Char(c) if plain => {
-                    inner.query.push(c);
-                    inner.win.fall_back(0);
-                }
-                KeyCode::Up | KeyCode::Down => {
-                    drop(inner);
-                    let (_, at) = self.here();
-                    self.go(if key.code == KeyCode::Up {
-                        at.saturating_sub(1)
-                    } else {
-                        at + 1
-                    });
-                    return Handled::Yes;
-                }
-                _ => return Handled::No,
-            }
-            drop(inner);
-            self.redraw();
-            Handled::Yes
-        }
-
         /// A key while a row's levels are open.
         fn levels_key(&self, key: &KeyEvent) -> Handled {
-            let took = self.inner.borrow_mut().levels.key(key);
+            let took = self.kept.borrow_mut().own.levels.key(key);
             match took {
                 Took::No => Handled::No,
                 Took::Yes => {
@@ -1407,107 +733,11 @@ mod imp {
             }
         }
 
-        fn key(&self, key: &KeyEvent) -> Handled {
-            if self.inner.borrow().typing {
-                return self.typing(key);
-            }
-            if self.inner.borrow().actions.is_some() {
-                return self.actions_key(key);
-            }
-            if self.inner.borrow().menu.is_some() {
-                return self.menu_key(key);
-            }
-            if self.inner.borrow().levels.is_open() {
-                return self.levels_key(key);
-            }
-            let none = key.mods.is_empty();
-            let plain = none || key.mods == Mods::SHIFT;
-            let ctrl = key.mods == Mods::CTRL;
-            let (count, gg) = {
-                let mut inner = self.inner.borrow_mut();
-                if let KeyCode::Char(d @ '0'..='9') = key.code
-                    && none
-                    && (d != '0' || inner.count.is_some())
-                {
-                    let digit = usize::from(d as u8 - b'0');
-                    let count = inner.count.unwrap_or(0) * 10 + digit;
-                    inner.count = Some(count.min(MOST_COUNT));
-                    return Handled::Yes;
-                }
-                let count = inner.count.take();
-                let g = key.code == KeyCode::Char('g') && none;
-                let gg = g && inner.g;
-                inner.g = g && !gg;
-                if inner.g {
-                    // The count waits for the second `g`.
-                    inner.count = count;
-                    return Handled::Yes;
-                }
-                (count, gg)
-            };
-            let (n, at) = self.here();
-            let last = n.saturating_sub(1);
-            let times = count.unwrap_or(1);
-            let page = self.inner.borrow().win.lines.max(1);
-            let half = (page / 2).max(1);
-            let to = match key.code {
-                _ if gg => Some(count.map_or(0, |c| c.saturating_sub(1))),
-                KeyCode::Char('G') if plain => Some(count.map_or(last, |c| c.saturating_sub(1))),
-                KeyCode::Char('j') | KeyCode::Down if none => Some(at.saturating_add(times)),
-                KeyCode::Char('k') | KeyCode::Up if none => Some(at.saturating_sub(times)),
-                KeyCode::Char('d') if ctrl => Some(at.saturating_add(half * times)),
-                KeyCode::Char('u') if ctrl => Some(at.saturating_sub(half * times)),
-                KeyCode::PageDown if none => Some(at.saturating_add(page * times)),
-                KeyCode::PageUp if none => Some(at.saturating_sub(page * times)),
-                KeyCode::Home if none => Some(0),
-                KeyCode::End if none => Some(last),
-                _ => None,
-            };
-            if let Some(place) = to {
-                if n > 0 {
-                    self.go(place.min(last));
-                }
-                return Handled::Yes;
-            }
-            let searching = !self.inner.borrow().query.is_empty();
-            let filtered = self.inner.borrow().filter.is_some();
-            match key.code {
-                KeyCode::Char('/') if plain => {
-                    let mut inner = self.inner.borrow_mut();
-                    inner.query.clear();
-                    inner.typing = true;
-                    drop(inner);
-                    self.redraw();
-                }
-                KeyCode::Char('n') if none && searching && n > 0 => {
-                    self.go(if at >= last { 0 } else { at + 1 });
-                }
-                KeyCode::Char('N') if plain && searching && n > 0 => {
-                    self.go(if at == 0 { last } else { at - 1 });
-                }
-                KeyCode::Esc if none && searching => {
-                    self.inner.borrow_mut().query.clear();
-                    self.redraw();
-                }
-                KeyCode::Esc if none && filtered => {
-                    self.inner.borrow_mut().filter = None;
-                    self.redraw();
-                }
-                KeyCode::Char('s') if none => self.step_sort(),
-                KeyCode::Char(' ') if none && self.multi && n > 0 => self.choose(),
-                KeyCode::Enter if none && n > 0 => self.pick(),
-                KeyCode::Char('a') if none && n > 0 => self.row_actions(),
-                KeyCode::Char('m') if none => self.open_menu(),
-                _ => return Handled::No,
-            }
-            Handled::Yes
-        }
-
         fn click(&self, mouse: &MouseEvent) -> Handled {
             if mouse.kind != MouseKind::Down {
                 return Handled::No;
             }
-            let placed = self.inner.borrow().placed;
+            let placed = self.kept.borrow().placed;
             let (Some(x), Some(y)) = (
                 mouse.x.checked_sub(mouse.area.x),
                 mouse.y.checked_sub(mouse.area.y),
@@ -1531,8 +761,9 @@ mod imp {
                     self.row_actions();
                 } else {
                     self.pick();
-                    let mut inner = self.inner.borrow_mut();
-                    inner.pressed = inner
+                    let mut kept = self.kept.borrow_mut();
+                    let own = &mut kept.own;
+                    own.pressed = own
                         .levels
                         .is_open()
                         .then(|| (mouse.x, mouse.y, Instant::now()));
@@ -1541,8 +772,8 @@ mod imp {
             Handled::Yes
         }
 
-        /// A click on the levels. Past them, on the List's own rows, it's
-        /// a click on the List.
+        /// A click on the levels. Past them, on the List's own rows, it's a
+        /// click on the List.
         fn stage_click(&self, mouse: &MouseEvent) -> Handled {
             if mouse.kind != MouseKind::Down {
                 return Handled::No;
@@ -1557,14 +788,14 @@ mod imp {
                 return Handled::Yes;
             };
             let (rows, past) = {
-                let inner = self.inner.borrow();
-                let levels = &inner.levels;
+                let kept = self.kept.borrow();
+                let levels = &kept.own.levels;
                 let past = !levels.is_open() || x < levels.base().unwrap_or(0);
-                (inner.placed.rows, past)
+                (kept.placed.rows, past)
             };
             // The second press of a double click on a row is for neither
             // the levels the first one opened under it, nor the row again.
-            let pressed = self.inner.borrow_mut().pressed.take();
+            let pressed = self.kept.borrow_mut().own.pressed.take();
             if pressed.is_some_and(|(px, py, at)| {
                 (px, py) == (mouse.x, mouse.y) && at.elapsed() <= DOUBLE_CLICK
             }) {
@@ -1582,13 +813,13 @@ mod imp {
             }
             if mouse.button == MouseButton::Right {
                 // A right-click opens the actions on the field it's on.
-                if self.inner.borrow_mut().levels.point(x, y) {
+                if self.kept.borrow_mut().own.levels.point(x, y) {
                     self.redraw();
                     self.field_actions();
                 }
                 return Handled::Yes;
             }
-            self.inner.borrow_mut().levels.click(x, y);
+            self.kept.borrow_mut().own.levels.click(x, y);
             self.redraw();
             Handled::Yes
         }
@@ -1603,29 +834,15 @@ mod imp {
             };
             let x = mouse.x.saturating_sub(mouse.area.x);
             let past = {
-                let levels = &self.inner.borrow().levels;
+                let levels = &self.kept.borrow().own.levels;
                 !levels.is_open() || x < levels.base().unwrap_or(0)
             };
             if past {
                 return self.wheel(mouse);
             }
             let rows = usize::from(mouse.repeat.max(1)) * WHEEL;
-            self.inner.borrow_mut().levels.wheel(down, rows);
+            self.kept.borrow_mut().own.levels.wheel(down, rows);
             self.redraw();
-            Handled::Yes
-        }
-
-        fn wheel(&self, mouse: &MouseEvent) -> Handled {
-            let rows = usize::from(mouse.repeat.max(1)) * WHEEL;
-            let (n, at) = self.here();
-            if n == 0 {
-                return Handled::No;
-            }
-            match mouse.kind {
-                MouseKind::ScrollDown => self.go((at + rows).min(n - 1)),
-                MouseKind::ScrollUp => self.go(at.saturating_sub(rows)),
-                _ => return Handled::No,
-            }
             Handled::Yes
         }
     }
@@ -1633,11 +850,11 @@ mod imp {
     /// The tones a row is drawn in, and the arrow its trend gives it.
     struct Tones {
         /// The one that gives the whole row a ground: its highlight, an
-        /// alert on it, or a toggle's state. table.md's colour code gives
-        /// a ground to nothing else.
+        /// alert on it, or a toggle's state. table.md's colour code gives a
+        /// ground to nothing else.
         ground: Option<Tone>,
-        /// The one its text takes: the ground's, else a trend's last
-        /// move, the sign, or the shown field's tone.
+        /// The one its text takes: the ground's, else a trend's last move,
+        /// the sign, or the shown field's tone.
         text: Option<Tone>,
         trend: Option<bool>,
     }
@@ -1685,86 +902,6 @@ mod imp {
         Some(toggle.state_of(row)? == "on")
     }
 
-    /// Every field of `row` as one text in lower case, for a search.
-    /// Fields are kept apart, so a match can't span two.
-    fn row_text(row: &Row) -> String {
-        let mut text = String::new();
-        for value in row.cells.values() {
-            text.push_str(&shown(Some(value)).to_lowercase());
-            text.push('\n');
-        }
-        text
-    }
-
-    /// The search's matches and the rows the filter keeps, after
-    /// `touched` changed. A new query or filter tries every row, and a
-    /// change tries only the rows it touched. They're put in view order
-    /// again only when that changed.
-    fn find(model: &Model, st: &mut Inner, touched: &Touched) {
-        if st.query.is_empty() {
-            st.texts = None;
-        } else if let (Some(texts), Touched::Rows(keys)) = (&mut st.texts, touched) {
-            for key in keys {
-                if let Some(row) = model.get(key) {
-                    texts.insert(key.clone(), row_text(row));
-                }
-            }
-        } else {
-            let rows = (0..model.len()).filter_map(|n| model.sorted_row(n));
-            st.texts = Some(rows.map(|row| (row.key.clone(), row_text(row))).collect());
-        }
-        if st.query.is_empty() && st.filter.is_none() {
-            st.found = None;
-            return;
-        }
-        // By the filter's JSON, so two values that read alike (`1` and
-        // `"1"`) aren't taken for each other.
-        let filter = st
-            .filter
-            .as_ref()
-            .map(|f| json!([f.path, f.value]).to_string())
-            .unwrap_or_default();
-        let asked = format!("{}\u{0}{filter}", st.query);
-        let query = st.query.to_lowercase();
-        let (texts, kept) = (st.texts.as_ref(), st.filter.as_ref());
-        let hit = |row: &Row| {
-            let said = texts
-                .and_then(|t| t.get(&row.key))
-                .is_none_or(|text| text.contains(&query));
-            said && kept.is_none_or(|f| f.keeps(row))
-        };
-        let mut found = match st.found.take() {
-            Some(found) if found.asked == asked && *touched != Touched::All => found,
-            _ => {
-                let rows = (0..model.len()).filter_map(|n| model.sorted_row(n));
-                let mut found = Found {
-                    asked,
-                    hits: rows.filter(|r| hit(r)).map(|r| r.key.clone()).collect(),
-                    moves: 0,
-                    keys: Vec::new(),
-                    places: HashMap::new(),
-                };
-                found.order(model);
-                st.found = Some(found);
-                return;
-            }
-        };
-        let mut changed = false;
-        if let Touched::Rows(keys) = touched {
-            for key in keys {
-                changed |= if model.get(key).is_some_and(hit) {
-                    found.hits.insert(key.clone())
-                } else {
-                    found.hits.remove(key)
-                };
-            }
-        }
-        if changed || found.moves != model.moves() {
-            found.order(model);
-        }
-        st.found = Some(found);
-    }
-
     pub(super) struct List;
 
     impl Component for List {
@@ -1773,83 +910,43 @@ mod imp {
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
-            let fed = use_feed(cx, &p.feed, p.schema.as_ref(), Stream::default());
-            let inner = cx
-                .use_ref(|| Rc::new(RefCell::new(Inner::new(p))))
-                .borrow()
-                .clone();
-            let sinks = cx
-                .use_ref(|| Rc::new(RefCell::new(Sinks::default())))
-                .borrow()
-                .clone();
-            let bump = cx.use_state(|| 0u64);
-            let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
-            let area = cx.use_area();
-            let focus = cx.use_focus();
-            let focused = focus.has();
-            let now = cx.now();
+            let wiring = Wiring {
+                feed: &p.feed,
+                schema: p.schema.as_ref(),
+                buffer: Stream::default(),
+                taps: &Taps::default(),
+                events_to: p.events_to.as_ref(),
+                on_event: p.on_event.as_ref(),
+                on_pick: p.on_pick.as_ref(),
+            };
+            let frame = use_rows(cx, &wiring, p.sort.as_ref(), || Own::new(p));
+            let (area, focused, now) = (frame.area, frame.focus.has(), frame.now);
 
-            {
-                let mut sinks = sinks.borrow_mut();
-                sinks.on_pick.clone_from(&p.on_pick);
-                sinks.on_event.clone_from(&p.on_event);
-                let mut st = inner.borrow_mut();
-                if st.writer != p.events_to {
-                    st.writer.clone_from(&p.events_to);
-                    if let Some(w) = &p.events_to {
-                        *sinks.events_to.borrow_mut() = w.0.borrow_mut().take();
-                    }
-                }
-            }
-
-            let mut guard = fed.borrow_mut();
+            let mut guard = frame.fed.borrow_mut();
             let fed_now = &mut *guard;
-            let (model, read, skipped) = (&mut fed_now.model, fed_now.read, &fed_now.skipped);
-            let mut guard_inner = inner.borrow_mut();
-            let st = &mut *guard_inner;
+            let mut guard_kept = frame.kept.borrow_mut();
+            let st = &mut *guard_kept;
+            let model = &mut fed_now.model;
             let red_up = model.red_up;
 
             // The sort: the code's or the person's, else newest first.
-            if st.sort_given != p.sort {
-                st.sort_given.clone_from(&p.sort);
-                st.sort = p.sort.clone().map(|(field, dir)| (vec![field], dir));
-            }
-            let want = match &st.sort {
-                Some((path, dir)) if !path.is_empty() => Some((path.clone(), *dir == Dir::Asc)),
-                _ => model.time_field().map(|t| (vec![t.to_owned()], false)),
-            };
-            let by = want
-                .as_ref()
-                .and_then(|(path, up)| Some((path.split_first()?, *up)));
-            model.set_sort(by.map(|((field, _), up)| (field.as_str(), up)));
-            model.set_sort_inside(by.map_or(&[][..], |((_, inside), _)| inside));
-            model.resort();
+            st.sort_given(p.sort.as_ref());
+            st.sort_model(model, true);
 
             // The menu's numbers and `new` time, until the code sets its own.
-            if st.numbers_given != p.numbers {
-                st.numbers_given = p.numbers;
-                st.numbers = p.numbers;
+            let own = &mut st.own;
+            if own.numbers_given != p.numbers {
+                own.numbers_given = p.numbers;
+                own.numbers = p.numbers;
             }
-            if st.new_for_given != p.new_for {
-                st.new_for_given = p.new_for;
-                st.new_for = p.new_for;
+            if own.new_for_given != p.new_for {
+                own.new_for_given = p.new_for;
+                own.new_for = p.new_for;
             }
-            let (numbers, new_for) = (st.numbers, st.new_for);
+            let (numbers, new_for) = (own.numbers, own.new_for);
 
             // What's new and what moved, since the last frame.
-            let marks = !new_for.is_zero();
-            for key in model.new_keys() {
-                if marks {
-                    st.news.insert(key, now);
-                }
-            }
-            for (key, _, up) in model.take_ticks() {
-                st.flashes.insert(key, (up, now));
-            }
-            st.flashes
-                .retain(|key, (_, at)| now.saturating_sub(*at) < FLASH && model.has_row(key));
-            st.news
-                .retain(|key, at| now.saturating_sub(*at) < new_for && model.has_row(key));
+            st.mark(model, now, new_for);
 
             // The rows that changed since the last frame, the only ones
             // searched and measured again.
@@ -1857,11 +954,12 @@ mod imp {
             find(model, st, &touched);
 
             // The field shown: `d`'s, else the code's, else the schema's.
-            if st.show_given != p.show {
-                st.show_given.clone_from(&p.show);
-                st.show = None;
+            let own = &mut st.own;
+            if own.show_given != p.show {
+                own.show_given.clone_from(&p.show);
+                own.show = None;
             }
-            let path: Vec<String> = st.show.clone().unwrap_or_else(|| {
+            let path: Vec<String> = own.show.clone().unwrap_or_else(|| {
                 p.show
                     .clone()
                     .or_else(|| model.display_field().map(ToOwned::to_owned))
@@ -1873,12 +971,12 @@ mod imp {
                 [one] => Some(one.clone()),
                 _ => None,
             };
-            st.shown.clone_from(&path);
+            own.shown.clone_from(&path);
             let total = model.len();
 
             // Geometry.
             let border = match p.border {
-                Border::Auto if framed => Border::None,
+                Border::Auto if frame.framed => Border::None,
                 b => b,
             };
             let glyphs = border.glyphs();
@@ -1887,23 +985,7 @@ mod imp {
             let height = usize::from(area.height.saturating_sub(edge * 2 + band));
             let header = focused && height >= 2;
 
-            let order = shown_order(model, st.found.as_ref());
-            // Taken only once there are rows to put the cursor on.
-            if st.selected_given != p.selected && order.len() > 0 {
-                st.selected_given = p.selected;
-                if let Some(i) = p.selected {
-                    st.win.go(&order, i);
-                }
-            }
-            let before = st.win.cursor().map(ToOwned::to_owned);
-            let view = st.win.settle(&order, height, usize::from(header));
-            let n = order.len();
-            // A row going or a search moved the cursor to another row.
-            let moved = st
-                .win
-                .cursor()
-                .filter(|now| before.as_deref().is_some_and(|was| was != *now))
-                .map(ToOwned::to_owned);
+            let (view, n, moved) = settle(st, model, p.selected, height, usize::from(header));
             let scroll = u16::from(n > height && height > 0);
             let inside = Rect::new(
                 area.x + edge,
@@ -1927,18 +1009,16 @@ mod imp {
 
             // The levels over the rows, read again. If the cursor went to
             // another row, they show that row.
-            st.field.clone_from(&field);
-            st.levels.refresh(model, field.as_deref(), now);
-            let other = st
-                .win
-                .cursor()
-                .filter(|key| st.levels.row().is_some_and(|row| row != *key))
-                .map(ToOwned::to_owned);
+            let cursor = st.win.cursor().map(ToOwned::to_owned);
+            let own = &mut st.own;
+            own.field.clone_from(&field);
+            own.levels.refresh(model, field.as_deref(), now);
+            let other = cursor.filter(|key| own.levels.row().is_some_and(|row| row != *key));
             if let Some(key) = other {
-                st.levels.follow(model, &key, field.as_deref());
+                own.levels.follow(model, &key, field.as_deref());
             }
-            let stage = st.levels.stage(&skin, inside, model, numbers, red_up);
-            let collapsed = st.levels.collapsed();
+            let stage = own.levels.stage(&skin, inside, model, numbers, red_up);
+            let collapsed = own.levels.collapsed();
 
             // The rows in view.
             let alerts: HashMap<&str, &str> = model
@@ -2003,8 +1083,8 @@ mod imp {
                 });
                 let came = st.news.get(&row.key).copied();
                 let age = came.map(|at| now.saturating_sub(at));
-                let flashed = match st.flashes.get(&row.key) {
-                    Some(&(up, _)) => flash(&skin, Some(up), tone, red_up),
+                let flashed = match st.flashes.row(&row.key) {
+                    Some(up) => flash(&skin, Some(up), tone, red_up),
                     None if age.is_some_and(|a| a < FLASH) => flash(&skin, None, tone, red_up),
                     None => None,
                 };
@@ -2072,7 +1152,7 @@ mod imp {
 
             // The header: the title, or the search, and the count.
             let header = header.then(|| {
-                let left = if st.typing || !st.query.is_empty() {
+                let mut left = if st.typing || !st.query.is_empty() {
                     let mut left = vec![
                         (" / ".to_owned(), skin.muted()),
                         (st.query.clone(), skin.text()),
@@ -2086,7 +1166,6 @@ mod imp {
                     let style = skin.ink(skin.role(Role::Title)).patch(bold());
                     vec![(format!(" {}", title.unwrap_or_default()), style)]
                 };
-                let mut left = left;
                 if let Some(filter) = &st.filter {
                     left.push(("  only ".to_owned(), skin.muted()));
                     left.push((filter.text(), skin.text()));
@@ -2116,7 +1195,7 @@ mod imp {
                 )
             });
 
-            let frame = glyphs.map(|glyphs| {
+            let outline = glyphs.map(|glyphs| {
                 if focused {
                     Outline::focused(&skin, glyphs)
                 } else {
@@ -2130,7 +1209,13 @@ mod imp {
             });
 
             // As wide as its widest text.
-            let widest = st.widest.of(model, &path, &touched);
+            let widest = st
+                .own
+                .widest
+                .of(model, std::slice::from_ref(&path), &touched)
+                .first()
+                .copied()
+                .unwrap_or(0);
             let chrome = 2 + edge * 2 + if digits > 0 { digits + 1 } else { 0 } + 8;
             let check = if p.multi { 4 } else { 0 };
             let size = Size {
@@ -2141,33 +1226,26 @@ mod imp {
             };
 
             // Ticks only while something moves or fades.
-            let sliding = !still && st.news.values().any(|at| now.saturating_sub(*at) < SLIDE);
-            let flashing = !st.flashes.is_empty()
-                || st.news.values().any(|at| now.saturating_sub(*at) < FLASH);
-            let every = if sliding {
-                Duration::from_millis(33)
-            } else if flashing {
-                Duration::from_millis(100)
-            } else {
-                Duration::from_millis(500)
-            };
-            let moving = sliding || flashing || !st.news.is_empty();
+            let (every, moving) = st.pace(now, still);
             let actions = st.actions.as_ref().map(Actions::shown);
-            let menu = st.menu.as_ref().map(|menu| {
-                menu.shown(&Facts {
-                    model,
-                    sort: st.sort.as_ref(),
-                    shown: &st.shown,
-                    numbers,
-                    new_for,
-                    feed: &p.feed,
-                    read,
-                    skipped,
-                    clashes: &st.clashes,
-                })
-            });
+            let view_rows = {
+                let shown_new = if new_for.is_zero() {
+                    "off".to_owned()
+                } else {
+                    format!("{} s", new_for.as_secs_f64())
+                };
+                vec![
+                    ("Shown field".to_owned(), name_of(model, &st.own.shown)),
+                    ("Row numbers".to_owned(), numbers_word(numbers).to_owned()),
+                    ("New tag for".to_owned(), shown_new),
+                ]
+            };
+            let menu = st
+                .menu
+                .as_ref()
+                .map(|menu| menu.shown(&facts(st, fed_now, &p.feed, true, view_rows)));
             let focusable = total > 0;
-            drop(guard_inner);
+            drop(guard_kept);
             drop(guard);
             let _ = cx.use_tick_when(every, moving);
             if let Some(key) = moved {
@@ -2175,7 +1253,7 @@ mod imp {
             }
 
             let body = Body {
-                frame,
+                frame: outline,
                 header,
                 lines,
                 thumb,
@@ -2198,40 +1276,10 @@ mod imp {
                 size,
             };
 
-            let ctl = Ctl {
-                fed,
-                inner,
-                sinks,
-                bump,
-                on_select: p.on_select.clone(),
-                on_choose: p.on_choose.clone(),
-                multi: p.multi,
-                focus,
-            };
+            let ctl = frame.ctl(p.on_select.as_ref(), p.on_choose.as_ref(), p.multi);
+            let (panel, menu) = ctl.panels(actions, menu);
             let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl.clone());
-            let (stage_clicks, stage_wheel) = (ctl.clone(), ctl.clone());
-            let (tabs, menu_picks, menu_closes) = (ctl.clone(), ctl.clone(), ctl.clone());
-            let (menu_keys, typed, saved) = (ctl.clone(), ctl.clone(), ctl.clone());
-            let (picks, closes, sends) = (ctl.clone(), ctl.clone(), ctl);
-            let panel = actions_panel(
-                actions,
-                Callback::new(move |at: usize| picks.actions_pick(at)),
-                Callback::new(move |()| closes.close_actions()),
-                Callback::new(move |values: Value| sends.send_form(values)),
-            );
-            let menu = menu_panel(
-                menu,
-                Callback::new(move |at: usize| tabs.menu_tab(at)),
-                Callback::new(move |at: usize| menu_picks.menu_pick(at)),
-                Callback::new(move |()| menu_closes.close_menu()),
-                Callback::new(move |key: KeyEvent| {
-                    menu_keys.menu_key(&key);
-                }),
-                (
-                    Callback::new(move |path: String| typed.menu_typed(path)),
-                    Callback::new(move |path: String| saved.menu_saved(path)),
-                ),
-            );
+            let (stage_clicks, stage_wheel) = (ctl.clone(), ctl);
             let levels = render_levels(
                 cx,
                 inside,

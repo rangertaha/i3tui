@@ -1,10 +1,12 @@
-//! What a List's rows and its levels draw alike: how long a flash and a
-//! slide take, a slide's cells, a flash's colours, the tones an alert and
-//! a sign give, and a value's text.
+//! What a List's rows, its levels and a Table's cells draw alike: how
+//! long a flash and a slide take, a slide's cells, which cells flash, a
+//! flash's colours, the tones an alert and a sign give, and a value's
+//! text.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
-use i3tui_rows::{Tone, number_of, shown};
+use i3tui_rows::{Model, Tone, number_of, shown};
 use i3tui_theme::Role;
 use ratatui_core::style::Style;
 use serde_json::Value;
@@ -41,6 +43,40 @@ pub(crate) fn slide_in(age: Duration, cells: u16) -> u16 {
 pub(crate) fn slide_out(age: Duration, cells: u16) -> u16 {
     let gone = done(age);
     of(cells, gone * gone)
+}
+
+/// Cells flashing after a tick: which way each moved and when, by row
+/// then column. Only cells still flashing are kept.
+#[derive(Default)]
+pub(crate) struct Flashes(HashMap<String, HashMap<String, (bool, Duration)>>);
+
+impl Flashes {
+    /// Takes the ticks since the last frame, at `now`, and lets go of
+    /// the flashes done and the rows gone.
+    pub(crate) fn update(&mut self, model: &mut Model, now: Duration) {
+        for (key, column, up) in model.take_ticks() {
+            self.0.entry(key).or_default().insert(column, (up, now));
+        }
+        self.0.retain(|key, cells| {
+            cells.retain(|_, (_, at)| now.saturating_sub(*at) < FLASH);
+            !cells.is_empty() && model.has_row(key)
+        });
+    }
+
+    /// Which way row `key`'s cell in `column` moved, while it flashes.
+    pub(crate) fn cell(&self, key: &str, column: &str) -> Option<bool> {
+        self.0.get(key)?.get(column).map(|(up, _)| *up)
+    }
+
+    /// Which way row `key`'s newest flashing cell moved.
+    pub(crate) fn row(&self, key: &str) -> Option<bool> {
+        let cells = self.0.get(key)?;
+        cells.values().max_by_key(|(_, at)| *at).map(|(up, _)| *up)
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 /// A flash's text and ground: up or down for a number that moved, else

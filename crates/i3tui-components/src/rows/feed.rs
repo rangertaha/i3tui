@@ -17,7 +17,7 @@ use i3tui_kernel::{Cx, Stream as Buffer, StreamSender};
 use i3tui_rows::{Model, key_of};
 use serde_json::{Map, Value, json};
 
-use super::out::{Changes, Outlets, snapshot};
+use super::out::{Outlets, Taps, snapshot};
 
 /// A source a feed reads once. Clones share it, and are equal only to
 /// each other, so a new source starts a new read.
@@ -88,7 +88,7 @@ impl Feed {
 /// keeps fits, and a line past it is skipped, not held.
 const LONGEST_LINE: usize = 64 << 20;
 
-/// What a read sends the List, tagged with the read it came from.
+/// What a read sends the rows, tagged with the read it came from.
 struct In {
     read: u64,
     what: What,
@@ -100,7 +100,7 @@ enum What {
     Skipped(String),
 }
 
-/// A List's rows as fed, shared by its render and its handlers.
+/// The rows as fed, shared by a render and its handlers.
 #[derive(Default)]
 pub(crate) struct Fed {
     /// The rows, columns, actions and alerts.
@@ -121,13 +121,6 @@ pub(crate) struct Fed {
 }
 
 impl Fed {
-    /// The changes as they're applied, after a snapshot of the rows now.
-    #[allow(dead_code, reason = "no List builder hands it out yet")]
-    pub(crate) fn changes(&mut self) -> Changes {
-        let first = snapshot(&mut self.model);
-        self.changes.subscribe(first)
-    }
-
     /// Applies one frame's batch, oldest first. What an old read sent
     /// before the feed changed is dropped.
     fn take(&mut self, batch: Vec<In>) {
@@ -182,16 +175,18 @@ impl Fed {
     }
 }
 
-/// Feeds a List from `feed`, buffered as `buffer` says, and gives its
-/// rows. Live changes are read on a task thread and applied once a
-/// frame. `schema` is applied first whenever it changes, for rows from
-/// code that come without one. It's a hook, call it at the top of a
+/// Feeds a List or a Table from `feed`, buffered as `buffer` says, and
+/// gives its rows. Live changes are read on a task thread and applied
+/// once a frame. `schema` is applied first whenever it changes, for rows
+/// from code that come without one. Subscribers waiting in `taps` get a
+/// snapshot, then every change. It's a hook, call it at the top of a
 /// render.
 pub(crate) fn use_feed(
     cx: &mut Cx,
     feed: &Feed,
     schema: Option<&Value>,
     buffer: Buffer,
+    taps: &Taps,
 ) -> Rc<RefCell<Fed>> {
     let shared = cx
         .use_ref(|| Rc::new(RefCell::new(Fed::default())))
@@ -242,6 +237,10 @@ pub(crate) fn use_feed(
         Feed::Rows(_) => {}
         // So the same rows given again later are applied again.
         Feed::JsonLines(_) | Feed::Stream(_) => state.rows_from_code = None,
+    }
+    if taps.waiting() {
+        let first = snapshot(&mut state.model);
+        state.changes.adopt(taps, &first);
     }
     if !batch.is_empty() {
         state.take(batch);

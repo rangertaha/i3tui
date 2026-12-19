@@ -1,0 +1,1951 @@
+//! Table: live rows in columns, on the same row engine as List. See
+//! docs/components/table.md.
+
+use std::io::{Read, Write};
+use std::rc::Rc;
+use std::time::Duration;
+
+use futures_core::Stream;
+use i3tui_kernel::{Callback, Draw, DrawCx, Element, Limits, Policy, Size, element};
+use i3tui_theme::Tone;
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+use ratatui_core::style::Style;
+use serde_json::{Map, Value, json};
+
+use crate::base::{Common, Outline, Shrink, common_options, put, put_fit, width};
+use crate::card::Border;
+use crate::list::Dir;
+use crate::rows::{Changes, Feed, ListEvent, Taps, Writer};
+
+/// One column of a [`Table`]: its heading, what it holds, its width and
+/// its colours.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Column {
+    key: String,
+    name: String,
+    kind: &'static str,
+    width: Option<u16>,
+    fill: bool,
+    priority: u8,
+    trend: bool,
+    sign: bool,
+    tone: Option<Tone>,
+}
+
+impl Column {
+    /// A column of text headed `name`. Its key is `name` in lower case.
+    #[must_use]
+    pub fn new(name: impl Into<String>) -> Self {
+        let name = name.into();
+        Self {
+            key: name.to_lowercase(),
+            name,
+            kind: "string",
+            width: None,
+            fill: false,
+            priority: 1,
+            trend: false,
+            sign: false,
+            tone: None,
+        }
+    }
+
+    /// A column of numbers: right-aligned and sorted as numbers.
+    #[must_use]
+    pub fn number(name: impl Into<String>) -> Self {
+        Self {
+            kind: "number",
+            ..Self::new(name)
+        }
+    }
+
+    /// A column of times, sorted by when they are.
+    #[must_use]
+    pub fn time(name: impl Into<String>) -> Self {
+        Self {
+            kind: "time",
+            ..Self::new(name)
+        }
+    }
+
+    /// The field of each row it shows. `name` in lower case by default.
+    #[must_use]
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = key.into();
+        self
+    }
+
+    /// Always this many cells wide. As wide as its widest cell by default.
+    #[must_use]
+    pub fn width(mut self, cells: u16) -> Self {
+        self.width = Some(cells);
+        self
+    }
+
+    /// Takes the room the other columns leave.
+    #[must_use]
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
+        self
+    }
+
+    /// Which columns go first when it's narrow: the highest number goes
+    /// first, and 1, the default, never does.
+    #[must_use]
+    pub fn priority(mut self, n: u8) -> Self {
+        self.priority = n.max(1);
+        self
+    }
+
+    /// Marks each change of a cell's number with `▲` or `▼`, and flashes
+    /// the cell.
+    #[must_use]
+    pub fn trend(mut self, on: bool) -> Self {
+        self.trend = on;
+        self
+    }
+
+    /// Above nought in the up colour, below it in the down colour.
+    #[must_use]
+    pub fn sign(mut self, on: bool) -> Self {
+        self.sign = on;
+        self
+    }
+
+    /// Every cell in `tone`, like a book's bids and asks.
+    #[must_use]
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = Some(tone);
+        self
+    }
+
+    /// The column as a schema names it.
+    fn schema(&self) -> Value {
+        let mut column = json!({ "key": self.key, "name": self.name, "type": self.kind });
+        if self.trend {
+            column["trend"] = json!(true);
+        }
+        if self.sign {
+            column["sign"] = json!(true);
+        }
+        if let Some(tone) = self.tone {
+            column["tone"] = json!(tone.name());
+        }
+        column
+    }
+}
+
+/// What an action does each time it runs.
+#[derive(Clone, Debug, PartialEq)]
+enum Does {
+    Run,
+    Toggle(String),
+    Cycle(String, Vec<String>),
+}
+
+/// An action on a row of a [`Table`], run from its actions panel.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Action {
+    name: String,
+    does: Does,
+    form: Option<Value>,
+    intent: Option<String>,
+    when: Option<Value>,
+}
+
+impl Action {
+    /// An action called `name` that runs at once, or after its form.
+    #[must_use]
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            does: Does::Run,
+            form: None,
+            intent: None,
+            when: None,
+        }
+    }
+
+    /// An action that's on or off for each row, read from the row's field
+    /// of `name` in lower case, or the one [`Action::field`] names.
+    #[must_use]
+    pub fn toggle(name: impl Into<String>) -> Self {
+        let name = name.into();
+        Self {
+            does: Does::Toggle(name.to_lowercase()),
+            ..Self::new(name)
+        }
+    }
+
+    /// An action that steps each row through `states`, read from its
+    /// field as [`Action::toggle`] does.
+    #[must_use]
+    pub fn cycle(name: impl Into<String>, states: impl IntoIterator<Item = &'static str>) -> Self {
+        let name = name.into();
+        let states = states.into_iter().map(ToOwned::to_owned).collect();
+        Self {
+            does: Does::Cycle(name.to_lowercase(), states),
+            ..Self::new(name)
+        }
+    }
+
+    /// The row's field a toggle or a cycle keeps its state in.
+    #[must_use]
+    pub fn field(mut self, field: impl Into<String>) -> Self {
+        match &mut self.does {
+            Does::Toggle(f) | Does::Cycle(f, _) => *f = field.into(),
+            Does::Run => {}
+        }
+        self
+    }
+
+    /// Asks with a form first, its fields in the schema's format.
+    #[must_use]
+    pub fn form(mut self, fields: Value) -> Self {
+        self.form = Some(fields);
+        self
+    }
+
+    /// The FDC3 intent it names, like `ViewChart`, sent with its event.
+    #[must_use]
+    pub fn intent(mut self, intent: impl Into<String>) -> Self {
+        self.intent = Some(intent.into());
+        self
+    }
+
+    /// Offered only on rows whose `field` is `is`, a value or a list.
+    #[must_use]
+    pub fn when(mut self, field: &str, is: impl Into<Value>) -> Self {
+        self.when = Some(json!({ "field": field, "is": is.into() }));
+        self
+    }
+
+    /// The action as a schema names it, under `key`.
+    fn schema(&self, key: char) -> Value {
+        let mut action = Map::new();
+        action.insert("key".to_owned(), json!(key.to_string()));
+        action.insert("name".to_owned(), json!(self.name));
+        match &self.does {
+            Does::Run => {}
+            Does::Toggle(field) => {
+                action.insert("toggle".to_owned(), json!(field));
+            }
+            Does::Cycle(field, states) => {
+                action.insert(
+                    "cycle".to_owned(),
+                    json!({ "field": field, "states": states }),
+                );
+            }
+        }
+        for (name, value) in [
+            ("fields", self.form.clone()),
+            ("intent", self.intent.clone().map(Value::String)),
+            ("when", self.when.clone()),
+        ] {
+            if let Some(value) = value {
+                action.insert(name.to_owned(), value);
+            }
+        }
+        Value::Object(action)
+    }
+}
+
+/// Which way up and down are drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Colours {
+    /// Up green, down red.
+    #[default]
+    GreenUp,
+    /// Up red, down green, as markets in China, Japan and Korea draw them.
+    RedUp,
+    /// Up blue, down orange, for traders who can't tell green from red.
+    BlueOrange,
+}
+
+/// When a live sort is made again. Until then rows hold their places.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Resort {
+    /// Every so often.
+    Every(Duration),
+    /// Only when you press `S`.
+    OnKey,
+    /// On every change, so rows move as they change.
+    Live,
+}
+
+impl Default for Resort {
+    fn default() -> Self {
+        Self::Every(Duration::from_secs(3))
+    }
+}
+
+/// When the headings show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Headings {
+    /// Only while the table has the focus.
+    #[default]
+    WhenFocused,
+    /// Always.
+    Always,
+    /// Never: the rows take their line.
+    Never,
+}
+
+/// How the headings are written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Case {
+    /// In upper case.
+    #[default]
+    Upper,
+    /// As the columns are named.
+    AsGiven,
+}
+
+/// Rows and columns of live data you sort, search, act on and move
+/// through. Only the rows in view are drawn.
+#[derive(Clone)]
+pub struct Table {
+    props: Props,
+    actions: Vec<(char, Action)>,
+    common: Common,
+}
+
+/// The parts a Table can leave out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Parts {
+    bar: bool,
+    menu: bool,
+    actions: bool,
+}
+
+#[derive(Clone, PartialEq)]
+struct Props {
+    feed: Feed,
+    columns: Rc<[Column]>,
+    /// Applied before the feed: the code's columns and actions, or the
+    /// one given.
+    schema: Option<Value>,
+    title: Option<String>,
+    sort: Option<(String, Dir)>,
+    multi: bool,
+    border: Border,
+    headings: Headings,
+    case: Case,
+    parts: Parts,
+    colours: Colours,
+    resort: Resort,
+    group: Option<String>,
+    pin: usize,
+    buffer: i3tui_kernel::Stream,
+    taps: Taps,
+    events_to: Option<Writer>,
+    on_event: Option<Callback<ListEvent>>,
+    on_select: Option<Callback<String>>,
+    on_pick: Option<Callback<String>>,
+    on_choose: Option<Callback<Vec<String>>>,
+}
+
+impl Table {
+    /// A table of `columns`, its rows to come from `.rows`, `.feed`,
+    /// `.json_lines` or `.stream`.
+    #[must_use]
+    pub fn new(columns: impl IntoIterator<Item = Column>) -> Self {
+        Self {
+            props: Props {
+                feed: Feed::rows([]),
+                columns: columns.into_iter().collect(),
+                schema: None,
+                title: None,
+                sort: None,
+                multi: false,
+                border: Border::Auto,
+                headings: Headings::WhenFocused,
+                case: Case::Upper,
+                parts: Parts {
+                    bar: true,
+                    menu: true,
+                    actions: true,
+                },
+                colours: Colours::GreenUp,
+                resort: Resort::default(),
+                group: None,
+                pin: 0,
+                buffer: i3tui_kernel::Stream::default(),
+                taps: Taps::default(),
+                events_to: None,
+                on_event: None,
+                on_select: None,
+                on_pick: None,
+                on_choose: None,
+            },
+            actions: Vec::new(),
+            common: Common::default(),
+        }
+    }
+
+    /// A table whose columns come from its feed's schema.
+    #[must_use]
+    pub fn feed(feed: Feed) -> Self {
+        Self::new([]).with_feed(feed)
+    }
+
+    /// Rows from a feed, in the change format.
+    #[must_use]
+    pub fn with_feed(mut self, feed: Feed) -> Self {
+        self.props.feed = feed;
+        self
+    }
+
+    /// Rows from code, each an object with a `key` and its cells.
+    #[must_use]
+    pub fn rows(self, rows: impl IntoIterator<Item = Value>) -> Self {
+        self.with_feed(Feed::rows(rows))
+    }
+
+    /// One change a line from `reader`: a process, a socket, stdin.
+    #[must_use]
+    pub fn json_lines(self, reader: impl Read + Send + 'static) -> Self {
+        self.with_feed(Feed::json_lines(reader))
+    }
+
+    /// Changes from any stream.
+    #[must_use]
+    pub fn stream(self, stream: impl Stream<Item = Value> + Send + 'static) -> Self {
+        self.with_feed(Feed::stream(stream))
+    }
+
+    /// The schema, in the change format, in place of the columns' own.
+    #[must_use]
+    pub fn schema(mut self, schema: Value) -> Self {
+        self.props.schema = Some(schema);
+        self
+    }
+
+    /// The title on the bar.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.props.title = Some(title.into());
+        self
+    }
+
+    /// Sorts by the column of `key` to begin with. As the rows came by
+    /// default.
+    #[must_use]
+    pub fn sorted_by(mut self, key: &str, dir: Dir) -> Self {
+        self.props.sort = Some((key.to_owned(), dir));
+        self
+    }
+
+    /// An action on a row, run with `key` from its actions panel. Any key
+    /// but `j` and `k`.
+    #[must_use]
+    pub fn action(mut self, key: char, action: Action) -> Self {
+        self.actions.retain(|(k, _)| *k != key);
+        self.actions.push((key, action));
+        self
+    }
+
+    /// Rows are chosen with `Space`.
+    #[must_use]
+    pub fn multi(mut self, multi: bool) -> Self {
+        self.props.multi = multi;
+        self
+    }
+
+    /// Its lines, as a Card's.
+    #[must_use]
+    pub fn border(mut self, border: Border) -> Self {
+        self.props.border = border;
+        self
+    }
+
+    /// When the headings show. Only while it has the focus by default.
+    #[must_use]
+    pub fn headings(mut self, headings: Headings) -> Self {
+        self.props.headings = headings;
+        self
+    }
+
+    /// How the headings are written. In upper case by default.
+    #[must_use]
+    pub fn heading_case(mut self, case: Case) -> Self {
+        self.props.case = case;
+        self
+    }
+
+    /// The bar along the bottom. On by default.
+    #[must_use]
+    pub fn bar(mut self, on: bool) -> Self {
+        self.props.parts.bar = on;
+        self
+    }
+
+    /// The menu on `m`. On by default.
+    #[must_use]
+    pub fn menu(mut self, on: bool) -> Self {
+        self.props.parts.menu = on;
+        self
+    }
+
+    /// The actions panel on `a`. On by default.
+    #[must_use]
+    pub fn actions(mut self, on: bool) -> Self {
+        self.props.parts.actions = on;
+        self
+    }
+
+    /// Which way up and down are drawn. Green up by default.
+    #[must_use]
+    pub fn colours(mut self, colours: Colours) -> Self {
+        self.props.colours = colours;
+        self
+    }
+
+    /// When a live sort is made again. Every 3 s by default.
+    #[must_use]
+    pub fn resort(mut self, resort: Resort) -> Self {
+        self.props.resort = resort;
+        self
+    }
+
+    /// Groups the rows by the field of `key`, each group opened and
+    /// closed with `Space`.
+    #[must_use]
+    pub fn group_by(mut self, key: &str) -> Self {
+        self.props.group = Some(key.to_owned());
+        self
+    }
+
+    /// The first `n` columns stay put when it scrolls sideways.
+    #[must_use]
+    pub fn pin_columns(mut self, n: usize) -> Self {
+        self.props.pin = n;
+        self
+    }
+
+    /// How many changes may wait for a frame. 65,536 by default.
+    #[must_use]
+    pub fn buffer(mut self, n: usize) -> Self {
+        self.props.buffer = self.props.buffer.buffer(n);
+        self
+    }
+
+    /// What happens to changes past the buffer. `Coalesce` by default.
+    #[must_use]
+    pub fn on_overflow(mut self, policy: Policy) -> Self {
+        self.props.buffer = self.props.buffer.on_overflow(policy);
+        self
+    }
+
+    /// Writes each event as a JSON line.
+    #[must_use]
+    pub fn events_to(mut self, w: impl Write + Send + 'static) -> Self {
+        self.props.events_to = Some(Writer::new(w));
+        self
+    }
+
+    /// Called with every event, the same ones [`Table::events_to`] writes.
+    #[must_use]
+    pub fn on_event(mut self, f: impl Fn(&ListEvent) + 'static) -> Self {
+        self.props.on_event = Some(Callback::new(move |e: ListEvent| f(&e)));
+        self
+    }
+
+    /// Called with the key of the row the cursor moved to.
+    #[must_use]
+    pub fn on_select(mut self, f: impl Fn(&str) + 'static) -> Self {
+        self.props.on_select = Some(Callback::new(move |key: String| f(&key)));
+        self
+    }
+
+    /// Called with the key of the row `Enter` or a double click picked.
+    #[must_use]
+    pub fn on_pick(mut self, f: impl Fn(&str) + 'static) -> Self {
+        self.props.on_pick = Some(Callback::new(move |key: String| f(&key)));
+        self
+    }
+
+    /// Called with every chosen row's key, in order, when one's chosen.
+    #[must_use]
+    pub fn on_choose(mut self, f: impl Fn(Vec<String>) + 'static) -> Self {
+        self.props.on_choose = Some(Callback::new(f));
+        self
+    }
+
+    /// The rows as they change, after a snapshot of them, so one table
+    /// can feed another, a file or a socket.
+    #[must_use]
+    pub fn changes(&self) -> Changes {
+        self.props.taps.tap()
+    }
+
+    common_options!();
+}
+
+impl From<Table> for Element {
+    fn from(table: Table) -> Self {
+        let Table {
+            mut props,
+            actions,
+            common,
+        } = table;
+        if props.schema.is_none() && (!props.columns.is_empty() || !actions.is_empty()) {
+            let columns: Vec<Value> = props.columns.iter().map(Column::schema).collect();
+            let actions: Vec<Value> = actions.iter().map(|(k, a)| a.schema(*k)).collect();
+            props.schema = Some(json!({ "columns": columns, "actions": actions }));
+        }
+        common.apply(element(imp::Table, props))
+    }
+}
+
+/// One cell as drawn, `x` from the start of the row's cells.
+#[derive(Clone, Debug, PartialEq)]
+struct Cell {
+    x: u16,
+    w: u16,
+    text: String,
+    right: bool,
+    style: Style,
+    ground: Option<Style>,
+    /// A trend column keeps its last cell for the arrow.
+    trend: bool,
+    arrow: Option<(&'static str, Style)>,
+}
+
+impl Cell {
+    fn draw(&self, buf: &mut Buffer, row: Rect, x0: u16) {
+        let x = x0.saturating_add(self.x);
+        if x >= row.right() {
+            return;
+        }
+        let w = self.w.min(row.right() - x);
+        if let Some(ground) = self.ground {
+            buf.set_style(Rect::new(x, row.y, w, 1), ground);
+        }
+        let mut room = w;
+        if self.trend {
+            room = room.saturating_sub(1);
+            if let Some((glyph, style)) = self.arrow {
+                put(buf, row, x + room, row.y, glyph, 1, style);
+            }
+        }
+        let tw = width(&self.text);
+        if self.right && tw <= room {
+            put(buf, row, x + room - tw, row.y, &self.text, tw, self.style);
+        } else {
+            put_fit(
+                buf,
+                row,
+                (x, row.y),
+                &self.text,
+                room,
+                Shrink::End,
+                self.style,
+            );
+        }
+    }
+}
+
+/// One line of rows as drawn.
+#[derive(Clone, Debug, PartialEq)]
+enum Line {
+    Row {
+        cells: Vec<Cell>,
+        ground: Option<Style>,
+        check: Option<(bool, Style)>,
+        cursor: bool,
+    },
+    Group {
+        text: String,
+        style: Style,
+        ground: Option<Style>,
+        cursor: bool,
+    },
+}
+
+/// The bar: pieces from the left, and the keys at the right.
+#[derive(Clone, Debug, PartialEq)]
+struct Bar {
+    left: Vec<(String, Style)>,
+    right: (String, Style),
+    ground: Style,
+}
+
+impl Bar {
+    fn draw(&self, buf: &mut Buffer, band: Rect) {
+        let y = band.y;
+        buf.set_style(band, self.ground);
+        let (text, style) = &self.right;
+        let rw = width(text);
+        let rx = band.right().saturating_sub(rw + 1);
+        let mut x = band.x + 1;
+        for (piece, style) in &self.left {
+            let room = rx.saturating_sub(x).saturating_sub(1);
+            if room == 0 {
+                break;
+            }
+            x += put_fit(buf, band, (x, y), piece, room, Shrink::End, *style);
+        }
+        if rx > x {
+            put(buf, band, rx, y, text, rw, *style);
+        }
+    }
+}
+
+/// Everything a Table draws, laid out in one leaf.
+#[derive(Clone, Debug, PartialEq)]
+struct Body {
+    frame: Option<Outline>,
+    heads: Option<(Vec<Cell>, Style)>,
+    lines: Vec<Option<Line>>,
+    bar: Option<Bar>,
+    /// Cells before the first column: the cursor's mark and a check.
+    lead: u16,
+    thumb: Option<(u16, u16)>,
+    mark: Style,
+    track: Style,
+    knob: Style,
+    size: Size,
+}
+
+impl Draw for Body {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        let area = area.intersection(buf.area);
+        if area.is_empty() {
+            return;
+        }
+        let mut inside = area;
+        if let Some(frame) = &self.frame {
+            frame.draw(buf, area);
+            inside = Rect::new(
+                area.x + 1,
+                area.y + 1,
+                area.width.saturating_sub(2),
+                area.height.saturating_sub(2),
+            );
+        }
+        if inside.is_empty() {
+            return;
+        }
+        if let Some(bar) = &self.bar {
+            let band = Rect::new(inside.x, inside.bottom() - 1, inside.width, 1);
+            bar.draw(buf, band);
+            inside.height -= 1;
+        }
+        if let Some((cells, ground)) = &self.heads
+            && inside.height > 0
+        {
+            let band = Rect::new(inside.x, inside.y, inside.width, 1);
+            buf.set_style(band, *ground);
+            for cell in cells {
+                cell.draw(buf, band, band.x + self.lead);
+            }
+            inside.y += 1;
+            inside.height -= 1;
+        }
+        let right = inside.right() - u16::from(self.thumb.is_some());
+        let row_w = right.saturating_sub(inside.x);
+        for (line, y) in self.lines.iter().zip(inside.y..inside.bottom()) {
+            let row = Rect::new(inside.x, y, row_w, 1);
+            match line {
+                None => {}
+                Some(Line::Row {
+                    cells,
+                    ground,
+                    check,
+                    cursor,
+                }) => {
+                    if let Some(ground) = ground {
+                        buf.set_style(row, *ground);
+                    }
+                    if *cursor {
+                        put(buf, row, row.x, y, "▌", 1, self.mark);
+                    }
+                    if let Some((on, style)) = check {
+                        let mark = if *on { "[x]" } else { "[ ]" };
+                        put(buf, row, row.x + 1, y, mark, 3, *style);
+                    }
+                    for cell in cells {
+                        cell.draw(buf, row, row.x + self.lead);
+                    }
+                }
+                Some(Line::Group {
+                    text,
+                    style,
+                    ground,
+                    cursor,
+                }) => {
+                    if let Some(ground) = ground {
+                        buf.set_style(row, *ground);
+                    }
+                    if *cursor {
+                        put(buf, row, row.x, y, "▌", 1, self.mark);
+                    }
+                    let room = row.width.saturating_sub(2);
+                    put_fit(buf, row, (row.x + 1, y), text, room, Shrink::End, *style);
+                }
+            }
+        }
+        if let Some((at, len)) = self.thumb {
+            let x = inside.right() - 1;
+            for (r, y) in (0..inside.height).zip(inside.y..) {
+                let (glyph, style) = if r >= at && r < at + len {
+                    ("┃", self.knob)
+                } else {
+                    ("│", self.track)
+                };
+                put(buf, inside, x, y, glyph, 1, style);
+            }
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.clamp(self.size)
+    }
+}
+
+/// Where each column goes in `room` cells: the columns' natural widths,
+/// priorities and fills, the first `pin` kept in place, and `at` the
+/// column that must show. Gives each shown column's place in `cols`, its
+/// x and width, and the columns left after the narrow ones went, which
+/// `h` and `l` move through.
+fn lay(
+    cols: &[(u16, u8, bool)],
+    room: u16,
+    pin: usize,
+    at: usize,
+    scroll: &mut usize,
+) -> (Vec<(usize, u16, u16)>, Vec<usize>) {
+    let need = |kept: &[usize]| -> u32 {
+        let sum: u32 = kept.iter().map(|&i| u32::from(cols[i].0)).sum();
+        sum + u32::try_from(kept.len().saturating_sub(1)).unwrap_or(0)
+    };
+    let mut kept: Vec<usize> = (0..cols.len()).collect();
+    // The highest priority goes first, the rightmost of a tie.
+    while need(&kept) > u32::from(room) {
+        let most = kept
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| cols[**i].1 > 1)
+            .max_by_key(|(n, i)| (cols[**i].1, *n));
+        match most {
+            Some((n, _)) => {
+                kept.remove(n);
+            }
+            None => break,
+        }
+    }
+    let mut out = Vec::with_capacity(kept.len());
+    let total = need(&kept);
+    if total <= u32::from(room) {
+        let extra = u16::try_from(u32::from(room) - total).unwrap_or(0);
+        let fills = kept.iter().filter(|&&i| cols[i].2).count();
+        let fills = u16::try_from(fills).unwrap_or(u16::MAX);
+        let mut x = 0u16;
+        let mut first = true;
+        for &i in &kept {
+            let mut w = cols[i].0;
+            if cols[i].2 && fills > 0 {
+                w += extra / fills + u16::from(first && extra % fills > 0) * (extra % fills);
+                first = false;
+            }
+            out.push((i, x, w));
+            x = x.saturating_add(w + 1);
+        }
+        *scroll = 0;
+        return (out, kept);
+    }
+    // Too wide still: the pinned columns stay and the rest scroll.
+    let pin = pin.min(kept.len());
+    let mut x = 0u16;
+    for &i in &kept[..pin] {
+        out.push((i, x, cols[i].0));
+        x = x.saturating_add(cols[i].0 + 1);
+    }
+    let rest = &kept[pin..];
+    let avail = room.saturating_sub(x);
+    let want = kept
+        .iter()
+        .position(|&i| i == at)
+        .and_then(|n| n.checked_sub(pin));
+    let mut start = (*scroll).min(rest.len().saturating_sub(1));
+    if let Some(want) = want {
+        start = start.min(want);
+        let fits = |from: usize| {
+            let span: u32 = rest[from..=want]
+                .iter()
+                .map(|&i| u32::from(cols[i].0) + 1)
+                .sum();
+            span <= u32::from(avail) + 1
+        };
+        while start < want && !fits(start) {
+            start += 1;
+        }
+    }
+    *scroll = start;
+    for &i in &rest[start..] {
+        if x >= room {
+            break;
+        }
+        let w = cols[i].0.min(room - x);
+        out.push((i, x, w));
+        x = x.saturating_add(w + 1);
+    }
+    (out, kept)
+}
+
+mod imp {
+    use std::collections::{HashMap, HashSet};
+    use std::time::{Duration, Instant};
+
+    use i3tui_kernel::{
+        Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, MouseButton,
+        MouseEvent, MouseKind, Provider, Size, Stack, leaf,
+    };
+    use i3tui_layout::Breakpoint;
+    use i3tui_rows::{ColumnKind, Model, Row, Tone, Touched, value_at};
+    use i3tui_theme::Role;
+    use ratatui_core::layout::{Position, Rect};
+    use ratatui_core::style::{Modifier, Style};
+    use serde_json::json;
+
+    use super::{Bar, Body, Case, Cell, Colours, Headings, Line, Parts, Props, Resort, lay};
+    use crate::base::{Outline, Skin, bold, fire, width};
+    use crate::card::Border;
+    use crate::list::Dir;
+    use crate::rows::{
+        Actions, Ctl, FLASH, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Widths,
+        Wiring, facts, field_text, find, flash, settle, shown_order, sign_tone, trend_tone,
+        use_rows,
+    };
+
+    /// How soon a second press on the same cell makes a double click.
+    const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+
+    /// What a group's key starts with. No row's key does, as sources send
+    /// them.
+    const GROUP: &str = "\u{1}group\u{1}";
+
+    fn is_group(key: &str) -> bool {
+        key.starts_with(GROUP)
+    }
+
+    /// One group of rows under its own line.
+    struct Group {
+        name: String,
+        key: String,
+        len: usize,
+    }
+
+    /// A place under the groups: a group's own line, or a row by its place
+    /// in the order beneath.
+    #[derive(Clone, Copy)]
+    enum Slot {
+        Group(usize),
+        Row(usize),
+    }
+
+    /// The rows in groups, built again only when the order beneath moved,
+    /// a group opened or closed, or a row changed its group.
+    #[derive(Default)]
+    struct Grouped {
+        /// What it was built from: the model's move count, the search's
+        /// version, the field, and the count of opens and closes.
+        built: Option<(u64, Option<u64>, String, u64)>,
+        groups: Vec<Group>,
+        slots: Vec<Slot>,
+        /// Each row's group and slot, by its place in the order beneath.
+        /// No slot when its group is closed.
+        row_group: Vec<usize>,
+        row_slot: Vec<Option<usize>>,
+        group_at: HashMap<String, usize>,
+    }
+
+    impl Grouped {
+        /// Builds the groups again if they're out of date.
+        fn refresh(
+            &mut self,
+            model: &mut Model,
+            found: Option<&Found>,
+            field: &str,
+            closed: &HashSet<String>,
+            opens: u64,
+            touched: &Touched,
+        ) {
+            let built = (
+                model.moves(),
+                found.map(|f| f.version),
+                field.to_owned(),
+                opens,
+            );
+            model.resort();
+            let model: &Model = model;
+            let base = match found {
+                Some(found) => Shown::Found(found),
+                None => Shown::All(model),
+            };
+            let name_of = |row: &Row| field_text(value_at(row, &[field.to_owned()]), "—");
+            let moved_group = match touched {
+                Touched::All => true,
+                Touched::Rows(keys) => keys.iter().any(|key| {
+                    let Some(row) = model.get(key) else {
+                        return false;
+                    };
+                    // A row a search left out is the search's to bring in.
+                    let Some(p) = base.place(key) else {
+                        return found.is_none();
+                    };
+                    let group = self.row_group.get(p).and_then(|g| self.groups.get(*g));
+                    group.is_none_or(|g| g.name != name_of(row))
+                }),
+            };
+            if self.built.as_ref() == Some(&built) && !moved_group {
+                return;
+            }
+            let mut at: HashMap<String, usize> = HashMap::new();
+            let mut members: Vec<(String, Vec<usize>)> = Vec::new();
+            let mut row_group = vec![0; base.len()];
+            for (p, slot) in row_group.iter_mut().enumerate() {
+                let Some(row) = base.key(p).and_then(|key| model.get(key)) else {
+                    continue;
+                };
+                let name = name_of(row);
+                let g = *at.entry(name.clone()).or_insert_with(|| {
+                    members.push((name, Vec::new()));
+                    members.len() - 1
+                });
+                members[g].1.push(p);
+                *slot = g;
+            }
+            // Groups by name, each keeping the order beneath.
+            let mut by_name: Vec<usize> = (0..members.len()).collect();
+            by_name.sort_by(|a, b| members[*a].0.cmp(&members[*b].0));
+            let mut renumber = vec![0; members.len()];
+            self.groups.clear();
+            self.slots.clear();
+            self.group_at.clear();
+            self.row_slot = vec![None; base.len()];
+            for (new, &old) in by_name.iter().enumerate() {
+                renumber[old] = new;
+                let (name, rows) = &members[old];
+                let key = format!("{GROUP}{name}");
+                self.group_at.insert(key.clone(), self.slots.len());
+                self.slots.push(Slot::Group(new));
+                if !closed.contains(name) {
+                    for &p in rows {
+                        self.row_slot[p] = Some(self.slots.len());
+                        self.slots.push(Slot::Row(p));
+                    }
+                }
+                self.groups.push(Group {
+                    name: name.clone(),
+                    key,
+                    len: rows.len(),
+                });
+            }
+            for g in &mut row_group {
+                *g = renumber.get(*g).copied().unwrap_or(0);
+            }
+            self.row_group = row_group;
+            self.built = Some(built);
+        }
+    }
+
+    /// The rows in groups, read by place and by key.
+    struct InGroups<'a> {
+        grouped: &'a Grouped,
+        base: Shown<'a>,
+    }
+
+    impl Order for InGroups<'_> {
+        fn len(&self) -> usize {
+            self.grouped.slots.len()
+        }
+
+        fn key(&self, place: usize) -> Option<&str> {
+            match *self.grouped.slots.get(place)? {
+                Slot::Group(g) => self.grouped.groups.get(g).map(|g| g.key.as_str()),
+                Slot::Row(p) => self.base.key(p),
+            }
+        }
+
+        fn place(&self, key: &str) -> Option<usize> {
+            if is_group(key) {
+                return self.grouped.group_at.get(key).copied();
+            }
+            let p = self.base.place(key)?;
+            self.grouped.row_slot.get(p).copied().flatten()
+        }
+    }
+
+    /// What only a Table keeps between frames.
+    #[derive(Default)]
+    struct Own {
+        /// The column the cursor's in, by key.
+        col: Option<String>,
+        /// The cursor's on the headings.
+        heads: bool,
+        /// The first column shown of those that scroll sideways.
+        scroll: usize,
+        /// The columns left after the narrow ones went, in order.
+        cols: Vec<String>,
+        /// Each shown column's key, x and width, from the start of the
+        /// cells, and where the cells start and the headings are.
+        laid: Vec<(String, u16, u16)>,
+        lead: u16,
+        heads_y: Option<u16>,
+        /// The field rows group by, and the groups closed.
+        group: Option<String>,
+        closed: HashSet<String>,
+        opens: u64,
+        grouped: Grouped,
+        widths: Widths,
+        /// The sort last seen, and when the rows were last put in order.
+        sort_seen: Option<(String, bool)>,
+        sorted_at: Duration,
+        /// `S` asked for a sort now.
+        resort_now: bool,
+        /// The last press, for a double click.
+        pressed: Option<(u16, u16, Instant)>,
+        /// The first column's key, which a row's actions are titled by.
+        first: Option<String>,
+        parts: Parts,
+    }
+
+    impl Own {
+        /// Moves the column cursor one column on, or back, among those
+        /// left after the narrow ones went.
+        fn step_col(&mut self, forward: bool) {
+            let at = self
+                .col
+                .as_ref()
+                .and_then(|c| self.cols.iter().position(|k| k == c))
+                .unwrap_or(0);
+            let to = if forward {
+                (at + 1).min(self.cols.len().saturating_sub(1))
+            } else {
+                at.saturating_sub(1)
+            };
+            self.col = self.cols.get(to).cloned();
+        }
+    }
+
+    impl Host for Own {
+        const TABS: &'static [Tab] = &[Tab::Columns, Tab::Sort, Tab::Sources];
+
+        fn order<'a>(
+            &'a self,
+            found: Option<&'a Found>,
+            model: &'a mut Model,
+        ) -> Box<dyn Order + 'a> {
+            let base = shown_order(model, found);
+            if self.group.is_some() && self.grouped.built.is_some() {
+                Box::new(InGroups {
+                    grouped: &self.grouped,
+                    base,
+                })
+            } else {
+                Box::new(base)
+            }
+        }
+
+        fn key(ctl: &Ctl<Self>, key: &KeyEvent) -> Option<Handled> {
+            ctl.table_key(key)
+        }
+
+        fn sort(ctl: &Ctl<Self>) {
+            ctl.sort_col();
+        }
+
+        fn picked(_ctl: &Ctl<Self>, _key: &str) {}
+
+        fn title(kept: &Kept<Self>, row: &Row) -> String {
+            let first = kept.own.first.as_ref();
+            first
+                .map(|key| field_text(row.cells.get(key), ""))
+                .unwrap_or_default()
+        }
+
+        fn menu_row(ctl: &Ctl<Self>, tab: Tab, at: usize, shift: Option<bool>) {
+            if tab != Tab::Columns {
+                return;
+            }
+            let event = {
+                let mut fed = ctl.fed.borrow_mut();
+                let model = &mut fed.model;
+                let Some(key) = model.order().get(at).cloned() else {
+                    return;
+                };
+                match shift {
+                    Some(earlier) => model.move_column(&key, earlier),
+                    None => model.toggle_hidden(&key),
+                }
+                let hidden: Vec<&String> = model
+                    .order()
+                    .iter()
+                    .filter(|k| model.is_hidden(k))
+                    .collect();
+                ListEvent {
+                    event: "columns".to_owned(),
+                    values: Some(json!({ "order": model.order(), "hidden": hidden })),
+                    ..ListEvent::default()
+                }
+            };
+            ctl.emit(event);
+        }
+    }
+
+    impl Ctl<Own> {
+        /// The keys only a Table has, before the engine's.
+        fn table_key(&self, key: &KeyEvent) -> Option<Handled> {
+            let none = key.mods.is_empty();
+            let plain = none || key.mods == Mods::SHIFT;
+            let (heads, on_group, counting, menu, actions) = {
+                let kept = self.kept.borrow();
+                let on_group = kept.win.cursor().is_some_and(is_group);
+                let own = &kept.own;
+                (
+                    own.heads,
+                    on_group,
+                    kept.count.is_some(),
+                    own.parts.menu,
+                    own.parts.actions,
+                )
+            };
+            // Changes what only the Table keeps, and draws again.
+            let own = |f: &dyn Fn(&mut Own)| {
+                f(&mut self.kept.borrow_mut().own);
+                self.redraw();
+                Some(Handled::Yes)
+            };
+            match key.code {
+                KeyCode::Char('c') if key.mods == Mods::CTRL => {
+                    self.copy();
+                    return Some(Handled::Yes);
+                }
+                KeyCode::Char('h') | KeyCode::Left if none => {
+                    return own(&|own| own.step_col(false));
+                }
+                KeyCode::Char('l') | KeyCode::Right if none => {
+                    return own(&|own| own.step_col(true));
+                }
+                KeyCode::Char('S') if plain => return own(&|own| own.resort_now = true),
+                KeyCode::Char('m') if none && !menu => return Some(Handled::No),
+                KeyCode::Char('a') if none && !actions => return Some(Handled::No),
+                _ => {}
+            }
+            if heads {
+                match key.code {
+                    KeyCode::Char('j') | KeyCode::Down if none => {
+                        return own(&|own| own.heads = false);
+                    }
+                    KeyCode::Char('k') | KeyCode::Up if none => return Some(Handled::Yes),
+                    KeyCode::Enter | KeyCode::Char('s') if none => {
+                        self.sort_col();
+                        return Some(Handled::Yes);
+                    }
+                    _ => self.kept.borrow_mut().own.heads = false,
+                }
+            }
+            match key.code {
+                KeyCode::Char('k') | KeyCode::Up if none && !counting => {
+                    let at_top = self.here().1 == 0;
+                    let can = self.kept.borrow().own.heads_y.is_some();
+                    (at_top && can)
+                        .then(|| own(&|own| own.heads = true))
+                        .flatten()
+                }
+                KeyCode::Char(' ') | KeyCode::Enter if none && on_group => {
+                    self.flip_group();
+                    Some(Handled::Yes)
+                }
+                _ => None,
+            }
+        }
+
+        /// `s`: sorts by the cursor's column, up, then down, then not.
+        fn sort_col(&self) {
+            let next = {
+                let mut kept = self.kept.borrow_mut();
+                let Some(col) = kept.own.col.clone() else {
+                    return;
+                };
+                let path = vec![col];
+                let next = match &kept.sort {
+                    Some((on, Dir::Asc)) if *on == path => Some((path, Dir::Desc)),
+                    Some((on, Dir::Desc)) if *on == path => None,
+                    _ => Some((path, Dir::Asc)),
+                };
+                kept.sort.clone_from(&next);
+                next
+            };
+            self.sorted(next);
+        }
+
+        /// Opens or closes the cursor's group.
+        fn flip_group(&self) {
+            let mut kept = self.kept.borrow_mut();
+            let Some(name) = kept
+                .win
+                .cursor()
+                .and_then(|key| key.strip_prefix(GROUP))
+                .map(ToOwned::to_owned)
+            else {
+                return;
+            };
+            let own = &mut kept.own;
+            if !own.closed.remove(&name) {
+                own.closed.insert(name);
+            }
+            own.opens = own.opens.wrapping_add(1);
+            drop(kept);
+            self.redraw();
+        }
+
+        /// `Ctrl+c`: the chosen rows, or the cursor's, as tab-separated
+        /// text under the headings, sent for the host to copy.
+        fn copy(&self) {
+            let text = {
+                let mut fed = self.fed.borrow_mut();
+                let kept = self.kept.borrow();
+                let model = &mut fed.model;
+                model.resort();
+                let keys: Vec<String> = if kept.checked.is_empty() {
+                    kept.win
+                        .cursor()
+                        .filter(|key| !is_group(key))
+                        .map(ToOwned::to_owned)
+                        .into_iter()
+                        .collect()
+                } else {
+                    (0..model.len())
+                        .filter_map(|n| model.sorted_key(n))
+                        .filter(|key| kept.checked.contains(*key))
+                        .cloned()
+                        .collect()
+                };
+                if keys.is_empty() {
+                    return;
+                }
+                let columns = model.shown();
+                let clean = |text: String| text.replace(['\t', '\n', '\r'], " ");
+                let mut lines = vec![
+                    columns
+                        .iter()
+                        .map(|c| clean(c.name.clone()))
+                        .collect::<Vec<_>>()
+                        .join("\t"),
+                ];
+                for key in &keys {
+                    let Some(row) = model.get(key) else {
+                        continue;
+                    };
+                    let cells: Vec<String> = columns
+                        .iter()
+                        .map(|c| clean(field_text(row.cells.get(&c.key), "")))
+                        .collect();
+                    lines.push(cells.join("\t"));
+                }
+                lines.join("\n")
+            };
+            self.emit(ListEvent {
+                event: "copy".to_owned(),
+                values: Some(json!({ "text": text })),
+                ..ListEvent::default()
+            });
+        }
+
+        fn click(&self, mouse: &MouseEvent) -> Handled {
+            if mouse.kind != MouseKind::Down {
+                return Handled::No;
+            }
+            let (Some(x), Some(y)) = (
+                mouse.x.checked_sub(mouse.area.x),
+                mouse.y.checked_sub(mouse.area.y),
+            ) else {
+                return Handled::Yes;
+            };
+            let (placed, heads_y, col) = {
+                let kept = self.kept.borrow();
+                let own = &kept.own;
+                let col = x.checked_sub(kept.placed.rows.x + own.lead).and_then(|cx| {
+                    own.laid
+                        .iter()
+                        .find(|(_, at, w)| cx >= *at && cx < at + w)
+                        .map(|(key, _, _)| key.clone())
+                });
+                (kept.placed, own.heads_y, col)
+            };
+            if heads_y == Some(y) {
+                if mouse.button == MouseButton::Right {
+                    self.open_menu();
+                } else if let Some(col) = col {
+                    self.kept.borrow_mut().own.col = Some(col);
+                    self.sort_col();
+                }
+                return Handled::Yes;
+            }
+            if !placed.rows.contains(Position::new(x, y)) {
+                return Handled::Yes;
+            }
+            let line = y - placed.rows.y;
+            let Some(row) = placed.view.row(usize::from(line), placed.len) else {
+                return Handled::Yes;
+            };
+            {
+                let mut kept = self.kept.borrow_mut();
+                kept.own.heads = false;
+                if col.is_some() {
+                    kept.own.col = col;
+                }
+            }
+            self.go(row);
+            if self.kept.borrow().win.cursor().is_some_and(is_group) {
+                self.flip_group();
+                return Handled::Yes;
+            }
+            if mouse.button == MouseButton::Right {
+                self.row_actions();
+                return Handled::Yes;
+            }
+            let pressed = self.kept.borrow_mut().own.pressed.take();
+            let double = pressed.is_some_and(|(px, py, at)| {
+                (px, py) == (mouse.x, mouse.y) && at.elapsed() <= DOUBLE_CLICK
+            });
+            if double {
+                self.pick();
+            } else {
+                self.kept.borrow_mut().own.pressed = Some((mouse.x, mouse.y, Instant::now()));
+            }
+            Handled::Yes
+        }
+    }
+
+    /// The tones a row's text and ground take, and its column's.
+    fn text_tone(model: &Model, row: &Row, key: &str) -> (Option<Tone>, Option<bool>) {
+        let Some(column) = model.column(key) else {
+            return (None, None);
+        };
+        let tick = if column.trend {
+            model.tick_of(&row.key, key)
+        } else {
+            None
+        };
+        let sign = || {
+            column
+                .sign
+                .then(|| row.cells.get(key).and_then(sign_tone))
+                .flatten()
+        };
+        // A column's own tone first, so a book's bids stay bids as they
+        // tick, then its sign, then its last move.
+        let tone = column.tone.or_else(sign).or(tick.map(trend_tone));
+        (tone, tick)
+    }
+
+    /// The alerts as a badge: the worst level's letter and how many.
+    fn badge(model: &Model) -> Option<(String, Tone)> {
+        let n = model.alerts.len();
+        if n == 0 {
+            return None;
+        }
+        let has = |level: &str| model.alerts.iter().any(|a| a.level == level);
+        let (letter, tone) = if has("error") {
+            ('E', Tone::Alert)
+        } else if has("warn") {
+            ('W', Tone::Warn)
+        } else {
+            ('I', Tone::Info)
+        };
+        Some((format!("{letter}:{n}"), tone))
+    }
+
+    pub(super) struct Table;
+
+    impl Component for Table {
+        type Props = Props;
+
+        #[allow(clippy::too_many_lines)]
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            let mut skin = Skin::of(cx);
+            if p.colours == Colours::BlueOrange {
+                skin = skin.blue_orange();
+            }
+            let wiring = Wiring {
+                feed: &p.feed,
+                schema: p.schema.as_ref(),
+                buffer: p.buffer,
+                taps: &p.taps,
+                events_to: p.events_to.as_ref(),
+                on_event: p.on_event.as_ref(),
+                on_pick: p.on_pick.as_ref(),
+            };
+            let frame = use_rows(cx, &wiring, p.sort.as_ref(), Own::default);
+            let (area, focused, now) = (frame.area, frame.focus.has(), frame.now);
+
+            let mut guard = frame.fed.borrow_mut();
+            let fed_now = &mut *guard;
+            let mut guard_kept = frame.kept.borrow_mut();
+            let st = &mut *guard_kept;
+            let model = &mut fed_now.model;
+            let red_up = model.red_up || p.colours == Colours::RedUp;
+            st.own.parts = Parts {
+                bar: p.parts.bar && !model.left_out.status,
+                menu: p.parts.menu && !model.left_out.menu,
+                actions: p.parts.actions && !model.left_out.actions,
+            };
+
+            // The sort, held between resorts unless it's live.
+            st.sort_given(p.sort.as_ref());
+            st.sort_model(model, false);
+            model.hold(p.resort != Resort::Live);
+            let own = &mut st.own;
+            let sort_now = model.sort().map(|(key, up)| (key.to_owned(), up));
+            if sort_now != own.sort_seen {
+                own.sort_seen = sort_now;
+                own.sorted_at = now;
+            }
+            let due = match p.resort {
+                Resort::Every(every) => now.saturating_sub(own.sorted_at) >= every,
+                Resort::OnKey | Resort::Live => false,
+            };
+            if due || std::mem::take(&mut own.resort_now) {
+                model.release();
+                own.sorted_at = now;
+            }
+            model.resort();
+
+            // New rows flash once, and ticked cells flash.
+            st.mark(model, now, FLASH);
+            let touched = model.take_touched();
+            find(model, st, &touched);
+            let own = &mut st.own;
+            own.group.clone_from(&p.group);
+            if let Some(field) = &p.group {
+                own.grouped.refresh(
+                    model,
+                    st.found.as_ref(),
+                    field,
+                    &own.closed,
+                    own.opens,
+                    &touched,
+                );
+            }
+
+            // The columns shown, and how wide each wants to be.
+            let shown: Vec<(String, String, bool, bool)> = model
+                .shown()
+                .iter()
+                .map(|c| {
+                    let name = match p.case {
+                        Case::Upper => c.name.to_uppercase(),
+                        Case::AsGiven => c.name.clone(),
+                    };
+                    let number = matches!(c.kind, ColumnKind::Number);
+                    (c.key.clone(), name, number, c.trend)
+                })
+                .collect();
+            let paths: Vec<Vec<String>> = shown.iter().map(|c| vec![c.0.clone()]).collect();
+            let widest = st.own.widths.of(model, &paths, &touched);
+            let spec = |key: &str| p.columns.iter().find(|c| c.key == key);
+            let wants: Vec<(u16, u8, bool)> = shown
+                .iter()
+                .zip(&widest)
+                .map(|((key, name, _, trend), w)| {
+                    let natural = (*w + u16::from(*trend)).max(width(name)).max(1);
+                    match spec(key) {
+                        Some(c) => (c.width.unwrap_or(natural), c.priority, c.fill),
+                        None => (natural, 1, false),
+                    }
+                })
+                .collect();
+
+            // Geometry.
+            let border = match p.border {
+                Border::Auto if frame.framed => Border::None,
+                b => b,
+            };
+            let glyphs = border.glyphs();
+            let edge = u16::from(glyphs.is_some());
+            let inner_h = area.height.saturating_sub(edge * 2);
+            let bar_on = st.own.parts.bar && focused && inner_h >= 3;
+            let heads_on = match p.headings {
+                Headings::WhenFocused => focused,
+                Headings::Always => true,
+                Headings::Never => false,
+            } && inner_h >= 2 + u16::from(bar_on);
+            let height = usize::from(inner_h - u16::from(bar_on) - u16::from(heads_on));
+            let lead = 1 + if p.multi { 4 } else { 0 };
+            let (view, n, moved) = settle(st, model, None, height, 0);
+            let scroll = u16::from(n > height && height > 0);
+            let row_w = area.width.saturating_sub(edge * 2 + scroll);
+            let room = row_w.saturating_sub(lead + 1);
+            let own = &mut st.own;
+            let col_at = own
+                .col
+                .as_ref()
+                .and_then(|c| shown.iter().position(|s| s.0 == *c));
+            let (laid, kept_cols) = lay(&wants, room, p.pin, col_at.unwrap_or(0), &mut own.scroll);
+            own.cols = kept_cols.iter().map(|&i| shown[i].0.clone()).collect();
+            if own.col.as_ref().is_none_or(|c| !own.cols.contains(c)) {
+                own.col = own.cols.first().cloned();
+            }
+            own.laid = laid
+                .iter()
+                .map(|&(i, x, w)| (shown[i].0.clone(), x, w))
+                .collect();
+            own.lead = lead;
+            own.first = shown.first().map(|c| c.0.clone());
+            let heads_y = heads_on.then_some(edge);
+            own.heads_y = heads_y;
+            if !heads_on {
+                own.heads = false;
+            }
+            let (heads_cursor, col) = (own.heads, own.col.clone());
+            let rows_y = edge + u16::from(heads_on);
+            st.placed = Placed {
+                view,
+                rows: Rect::new(
+                    edge,
+                    rows_y,
+                    row_w,
+                    u16::try_from(height).unwrap_or(u16::MAX),
+                ),
+                header: false,
+                len: n,
+                screen: area,
+                inside: Rect::new(
+                    area.x + edge,
+                    area.y + edge,
+                    area.width.saturating_sub(edge * 2),
+                    inner_h,
+                ),
+            };
+
+            // The headings.
+            let band = if skin.look.plain {
+                Style::new().add_modifier(Modifier::REVERSED)
+            } else {
+                skin.ground(skin.band())
+            };
+            let sorted = model.sort().map(|(key, up)| (key.to_owned(), up));
+            let heads = heads_on.then(|| {
+                let cells = laid
+                    .iter()
+                    .map(|&(i, x, w)| {
+                        let (key, name, number, _) = &shown[i];
+                        let on = col.as_deref() == Some(key.as_str());
+                        let style = if on && heads_cursor && focused {
+                            skin.cursor()
+                        } else if on && focused {
+                            skin.ink(skin.glow()).patch(bold())
+                        } else {
+                            skin.ink(skin.role(Role::Title)).patch(bold())
+                        };
+                        Cell {
+                            x,
+                            w,
+                            text: name.clone(),
+                            right: *number,
+                            style,
+                            ground: (on && heads_cursor && focused).then_some(skin.cursor()),
+                            trend: false,
+                            arrow: None,
+                        }
+                    })
+                    .collect();
+                (cells, band)
+            });
+
+            // The rows in view.
+            let keys: Vec<Option<String>> = {
+                let order = st.own.order(st.found.as_ref(), model);
+                (0..height)
+                    .map(|line| {
+                        view.row(line, n)
+                            .and_then(|r| order.key(r))
+                            .map(ToOwned::to_owned)
+                    })
+                    .collect()
+            };
+            let chosen = skin.cursor();
+            let mut lines = Vec::with_capacity(height);
+            for (line, key) in keys.iter().enumerate() {
+                let Some(key) = key else {
+                    lines.push(None);
+                    continue;
+                };
+                let cursor = view.row(line, n) == Some(view.cursor) && !heads_cursor;
+                if let Some(name) = key.strip_prefix(GROUP) {
+                    let own = &st.own;
+                    let open = !own.closed.contains(name);
+                    let len = own
+                        .grouped
+                        .groups
+                        .iter()
+                        .find(|g| g.name == name)
+                        .map_or(0, |g| g.len);
+                    let arrow = if open { "▾" } else { "▸" };
+                    lines.push(Some(Line::Group {
+                        text: format!("{arrow} {name}  {len}"),
+                        style: if cursor {
+                            chosen
+                        } else {
+                            skin.ink(skin.role(Role::Title)).patch(bold())
+                        },
+                        ground: Some(if cursor { chosen } else { band }),
+                        cursor,
+                    }));
+                    continue;
+                }
+                let Some(row) = model.get(key) else {
+                    lines.push(None);
+                    continue;
+                };
+                let hl = row.highlight;
+                let alert_row = hl == Some(Tone::Alert);
+                let (hl_text, hl_ground) = match hl {
+                    Some(t) => {
+                        let (text, ground) = skin.tone(t, red_up);
+                        (Some(text), ground)
+                    }
+                    None => (None, None),
+                };
+                let mut ground = hl_ground;
+                let age = st.news.get(&row.key).map(|at| now.saturating_sub(*at));
+                if age.is_some_and(|a| a < FLASH) {
+                    ground = flash(&skin, None, hl, red_up).or(ground);
+                }
+                if cursor {
+                    ground = Some(chosen);
+                }
+                let cells = laid
+                    .iter()
+                    .map(|&(i, x, w)| {
+                        let (ckey, _, number, trend) = &shown[i];
+                        let (tone, tick) = text_tone(model, row, ckey);
+                        let coloured = !alert_row && tone.is_some();
+                        let mut style = match (alert_row, tone) {
+                            (false, Some(t)) => skin.tone(t, red_up).0,
+                            _ => hl_text.unwrap_or_else(|| skin.text()),
+                        };
+                        let mut cell_ground = None;
+                        let ticked = st.flashes.cell(&row.key, ckey);
+                        if ticked.is_some() && skin.look.plain {
+                            // With no colour a flash is bold.
+                            style = style.patch(bold());
+                        }
+                        if let Some(up) = ticked
+                            && let Some(flashed) = flash(&skin, Some(up), None, red_up)
+                        {
+                            if cursor {
+                                // The cursor's ground wins, and the flash
+                                // keeps only its colour.
+                                let moved = skin.tone(trend_tone(up), red_up).0;
+                                style = moved.fg.map_or(chosen, |fg| chosen.fg(fg));
+                            } else {
+                                style = flashed;
+                                cell_ground = Some(flashed);
+                            }
+                        } else if cursor {
+                            style = match style.fg.filter(|_| coloured || hl.is_some()) {
+                                Some(fg) => chosen.fg(fg),
+                                None => chosen,
+                            };
+                        }
+                        let arrow = tick.filter(|_| *trend).map(|up| {
+                            let glyph = if up { "▲" } else { "▼" };
+                            let style = skin.tone(trend_tone(up), red_up).0;
+                            let style = match (cell_ground, cursor) {
+                                (Some(g), _) => g,
+                                (None, true) => style.fg.map_or(chosen, |fg| chosen.fg(fg)),
+                                (None, false) => style,
+                            };
+                            (glyph, style)
+                        });
+                        Cell {
+                            x,
+                            w,
+                            text: field_text(row.cells.get(ckey), ""),
+                            right: *number,
+                            style,
+                            ground: cell_ground,
+                            trend: *trend,
+                            arrow,
+                        }
+                    })
+                    .collect();
+                let check = p.multi.then(|| {
+                    let style = if cursor { chosen } else { skin.text() };
+                    (st.checked.contains(&row.key), style)
+                });
+                lines.push(Some(Line::Row {
+                    cells,
+                    ground,
+                    check,
+                    cursor,
+                }));
+            }
+
+            // The bar: the title, the status, where the cursor is, the
+            // sort, what's held, the alerts and the keys.
+            let total = model.len();
+            let live = !matches!(p.feed, crate::rows::Feed::Rows(_));
+            let drifted = model.drifted();
+            let held = drifted && sorted.is_some() && p.resort != Resort::Live;
+            let bar = bar_on.then(|| {
+                let muted = skin.muted();
+                let text = skin.text();
+                let sm = skin.bp >= Breakpoint::Sm;
+                let md = skin.bp >= Breakpoint::Md;
+                let searching = st.typing || !st.query.is_empty();
+                if searching {
+                    let mut left = vec![("/ ".to_owned(), muted), (st.query.clone(), text)];
+                    if st.typing {
+                        left.push(("▏".to_owned(), skin.ink(skin.glow())));
+                    }
+                    let hits = st.found.as_ref().map_or(0, |f| f.keys.len());
+                    let at = if hits == 0 { 0 } else { view.cursor + 1 };
+                    return Bar {
+                        left,
+                        right: (format!("{at} of {hits}  n N ⎋"), muted),
+                        ground: band,
+                    };
+                }
+                let mut left = Vec::new();
+                let title = p.title.clone().or_else(|| model.title.clone());
+                if let Some(title) = title {
+                    let style = skin.ink(skin.role(Role::Title)).patch(bold());
+                    left.push((format!("{title}  "), style));
+                }
+                let status = model
+                    .status
+                    .clone()
+                    .or_else(|| live.then(|| "live".to_owned()));
+                if let Some(status) = status {
+                    left.push((format!("{status}  "), skin.ink(skin.role(Role::Ok))));
+                }
+                let at = if n == 0 { 0 } else { view.cursor + 1 };
+                let count = match &st.found {
+                    Some(found) => format!("{at}/{} of {total}  ", found.keys.len()),
+                    None => format!("{at}/{total}  "),
+                };
+                left.push((count, muted));
+                if let Some(filter) = &st.filter {
+                    left.push((format!("only {}  ", filter.text()), text));
+                }
+                if sm && let Some((key, up)) = &sorted {
+                    let name = model.column(key).map_or(key.as_str(), |c| c.name.as_str());
+                    let way = if *up { "▴" } else { "▾" };
+                    left.push((format!("{name} {way}  "), text));
+                }
+                if held {
+                    let secs = now.saturating_sub(st.own.sorted_at).as_secs();
+                    left.push((format!("held {secs} s  "), muted));
+                }
+                if p.multi {
+                    let count = st.checked.iter().filter(|k| model.has_row(k)).count();
+                    left.push((format!("{count} chosen  "), text));
+                }
+                if sm && let Some((said, tone)) = badge(model) {
+                    let (ink, ground) = skin.tone(tone, red_up);
+                    let style = ground.map_or(ink, |g| g.patch(ink));
+                    left.push((format!(" {said} "), style));
+                }
+                let mut keys = String::from("hjkl /");
+                if st.own.parts.actions && !model.actions.is_empty() {
+                    keys.push_str(" a");
+                }
+                if st.own.parts.menu {
+                    keys.push_str(" m");
+                }
+                Bar {
+                    left,
+                    right: (if md { keys } else { String::new() }, muted),
+                    ground: band,
+                }
+            });
+
+            let thumb = (n > height && height > 0).then(|| {
+                let len = (height * height / n).max(1);
+                let top = usize::try_from(view.top.max(0)).unwrap_or(0);
+                let at = (top * height).div_ceil(n).min(height - len);
+                (
+                    u16::try_from(at).unwrap_or(0),
+                    u16::try_from(len).unwrap_or(1),
+                )
+            });
+            let outline = glyphs.map(|glyphs| {
+                if focused {
+                    Outline::focused(&skin, glyphs)
+                } else {
+                    Outline::container(&skin, glyphs, skin.role(Role::Unfocused))
+                }
+            });
+            let natural: u16 = wants
+                .iter()
+                .map(|w| w.0 + 1)
+                .fold(0u16, u16::saturating_add);
+            let size = Size {
+                width: natural.saturating_add(lead + edge * 2 + 1),
+                height: u16::try_from(total).unwrap_or(u16::MAX).saturating_add(
+                    edge * 2 + u16::from(p.parts.bar) + u16::from(p.headings != Headings::Never),
+                ),
+            };
+
+            let (mut every, mut moving) = st.pace(now, true);
+            if held || matches!(p.resort, Resort::Every(_)) && drifted {
+                every = every.min(Duration::from_secs(1));
+                moving = true;
+            }
+            let actions = st.actions.as_ref().map(Actions::shown);
+            let menu = st
+                .menu
+                .as_ref()
+                .map(|menu| menu.shown(&facts(st, fed_now, &p.feed, false, Vec::new())));
+            let focusable = total > 0;
+            drop(guard_kept);
+            drop(guard);
+            let _ = cx.use_tick_when(every, moving);
+            let on_select = p.on_select.clone().map(|f| {
+                Callback::new(move |key: String| {
+                    if !is_group(&key) {
+                        f.call(key);
+                    }
+                })
+            });
+            if let Some(key) = moved {
+                fire(on_select.as_ref(), key);
+            }
+
+            let body = Body {
+                frame: outline,
+                heads,
+                lines,
+                bar,
+                lead,
+                thumb,
+                mark: skin.ink(skin.glow()),
+                track: skin.ink(skin.role(Role::Unfocused)),
+                knob: skin.ink(skin.glow()),
+                size,
+            };
+            let ctl = frame.ctl(on_select.as_ref(), p.on_choose.as_ref(), p.multi);
+            let (panel, menu) = ctl.panels(actions, menu);
+            let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl);
+            let rows = leaf(body)
+                .focusable(focusable)
+                .on_key(move |key: &KeyEvent| keys.key(key))
+                .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
+                .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));
+            let stack = Element::from(Stack::new().child(rows).child(panel).child(menu));
+            if p.colours == Colours::BlueOrange {
+                // The panels draw with the same colours.
+                Provider::new(skin.theme().clone()).child(stack).into()
+            } else {
+                stack
+            }
+        }
+    }
+}

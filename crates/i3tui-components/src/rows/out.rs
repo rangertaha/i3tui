@@ -1,10 +1,11 @@
-//! What a List sends out, the same as a Table: events as they happen,
-//! its changes once applied, and exports of the rows as they are.
+//! What a List or a Table sends out: events as they happen, its changes
+//! once applied, and exports of the rows as they are.
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{self, Write};
 use std::pin::Pin;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
 
@@ -14,11 +15,11 @@ use i3tui_rows::{Model, Row};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-/// Something a person did in a List, written as Table's events are.
+/// Something a person did in a List or a Table, as it's written out.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ListEvent {
     /// What happened: `pick`, `action`, `field_action`, `toggled`,
-    /// `sort` or `key`.
+    /// `sort`, `columns`, `copy` or `key`.
     pub event: String,
     /// The row's key.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -41,6 +42,27 @@ pub struct ListEvent {
     /// A toggle's new state, `on` or `off`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
+}
+
+/// A Table's events, the same as a List's.
+pub type TableEvent = ListEvent;
+
+/// A writer taken once. Clones share it and are equal only to each
+/// other.
+#[derive(Clone)]
+pub(crate) struct Writer(pub(crate) Rc<RefCell<Option<Box<dyn Write + Send>>>>);
+
+impl Writer {
+    pub(crate) fn new(w: impl Write + Send + 'static) -> Self {
+        let w: Box<dyn Write + Send> = Box::new(w);
+        Self(Rc::new(RefCell::new(Some(w))))
+    }
+}
+
+impl PartialEq for Writer {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 /// Where a List's events go.
@@ -244,10 +266,9 @@ fn lock(pipe: &Mutex<Pipe>) -> MutexGuard<'_, Pipe> {
     pipe.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A List's changes as they're applied, the same changes it was fed,
-/// after a snapshot of its rows. It ends when the List goes. Kept in
-/// the crate until a List hands it out.
-pub(crate) struct Changes(Arc<Mutex<Pipe>>);
+/// A Table's rows as they change, the same changes it was fed, after a
+/// snapshot of its rows. It ends when the Table goes.
+pub struct Changes(Arc<Mutex<Pipe>>);
 
 impl Stream for Changes {
     type Item = Value;
@@ -271,15 +292,14 @@ impl Stream for Changes {
 pub(crate) struct Outlets(Vec<Arc<Mutex<Pipe>>>);
 
 impl Outlets {
-    /// A new subscriber, given `first` before anything else.
-    #[allow(dead_code, reason = "no List builder hands it out yet")]
-    pub(crate) fn subscribe(&mut self, first: Vec<Value>) -> Changes {
-        let pipe = Arc::new(Mutex::new(Pipe {
-            waiting: VecDeque::from(first),
-            ..Pipe::default()
-        }));
-        self.0.push(Arc::clone(&pipe));
-        Changes(pipe)
+    /// Takes the subscribers `taps` handed out, each given `first`
+    /// before anything else.
+    pub(crate) fn adopt(&mut self, taps: &Taps, first: &[Value]) {
+        let waiting = std::mem::take(&mut *taps.0.borrow_mut());
+        for pipe in waiting {
+            lock(&pipe).waiting.extend(first.iter().cloned());
+            self.0.push(pipe);
+        }
     }
 
     /// Sends `change`, just applied to `model`, to every subscriber
@@ -302,6 +322,31 @@ impl Outlets {
                 waker.wake();
             }
         }
+    }
+}
+
+/// Subscribers handed out by a builder before its rows exist. The
+/// rows take them on their next frame, with a snapshot first. Clones
+/// share them and are equal only to each other.
+#[derive(Clone, Default)]
+pub(crate) struct Taps(Rc<RefCell<Vec<Arc<Mutex<Pipe>>>>>);
+
+impl Taps {
+    /// A new subscriber.
+    pub(crate) fn tap(&self) -> Changes {
+        let pipe = Arc::new(Mutex::new(Pipe::default()));
+        self.0.borrow_mut().push(Arc::clone(&pipe));
+        Changes(pipe)
+    }
+
+    pub(crate) fn waiting(&self) -> bool {
+        !self.0.borrow().is_empty()
+    }
+}
+
+impl PartialEq for Taps {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
 

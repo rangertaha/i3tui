@@ -8,7 +8,7 @@ use i3tui_kernel::{
     Callback, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods,
     MouseEvent, MouseKind, Size, element, leaf,
 };
-use i3tui_rows::{Action, ActionState, FieldKind, FieldSpec, Model, Row, shown};
+use i3tui_rows::{Action, ActionState, FieldKind, FieldSpec, Model, Row, Tone, shown};
 use i3tui_theme::Role;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -80,7 +80,7 @@ const TAKEN: [char; 8] = ['y', 'f', 's', 'd', 'e', 'o', 'j', 'k'];
 fn clash(action: &Action, taken: &[char], on: &str) -> Option<String> {
     taken.contains(&action.key).then(|| {
         format!(
-            "action {} on {on} has key {}, which the List keeps for itself",
+            "action {} on {on} has key {}, which is kept for moving",
             action.name, action.key
         )
     })
@@ -320,6 +320,15 @@ impl Actions {
                     (e.label.clone(), right)
                 })
                 .collect(),
+            lit: self
+                .entries
+                .iter()
+                .map(|e| match e.state.as_deref() {
+                    Some("on") => Some(true),
+                    Some("off") => Some(false),
+                    _ => None,
+                })
+                .collect(),
             on: self.on,
             at: self.at,
             form: self.asked.as_ref().map(|asked| AskedForm {
@@ -387,6 +396,7 @@ pub(crate) struct AskedForm {
 pub(crate) struct Shown {
     title: String,
     rows: Vec<(String, String)>,
+    lit: Vec<Option<bool>>,
     on: usize,
     at: Rect,
     form: Option<AskedForm>,
@@ -430,11 +440,16 @@ pub(crate) fn actions_panel(
 pub(super) struct Lines {
     title: String,
     rows: Vec<(String, String)>,
+    /// Rows lit green for on and red for off.
+    lit: Vec<Option<bool>>,
     on: usize,
     title_style: Style,
     text: Style,
     key: Style,
     chosen: Style,
+    /// On's text and ground, and off's.
+    lit_on: (Style, Option<Style>),
+    lit_off: (Style, Option<Style>),
 }
 
 impl Lines {
@@ -443,12 +458,21 @@ impl Lines {
         Self {
             title,
             rows,
+            lit: Vec::new(),
             on,
             title_style: skin.ink(skin.role(Role::Title)).patch(bold()),
             text: skin.text(),
             key: skin.ink(skin.glow()),
             chosen: skin.cursor(),
+            lit_on: skin.tone(Tone::Up, false),
+            lit_off: (skin.muted(), skin.tone(Tone::Down, false).1),
         }
+    }
+
+    /// Lights each row green for on, red for off, by `lit`.
+    pub(super) fn lit(mut self, lit: Vec<Option<bool>>) -> Self {
+        self.lit = lit;
+        self
     }
 
     /// As a leaf, a click on a row calling `on_pick` with its place,
@@ -485,9 +509,16 @@ impl Draw for Lines {
         );
         for (i, ((label, key), y)) in self.rows.iter().zip(area.y + 1..area.bottom()).enumerate() {
             let line = Rect::new(area.x, y, area.width, 1);
+            let lit = self.lit.get(i).copied().flatten();
             let (text, key_style) = if i == self.on {
                 buf.set_style(line, self.chosen);
                 (self.chosen, self.chosen)
+            } else if let Some(on) = lit {
+                let (text, ground) = if on { self.lit_on } else { self.lit_off };
+                if let Some(ground) = ground {
+                    buf.set_style(line, ground);
+                }
+                (text, text)
             } else {
                 (self.text, self.key)
             };
@@ -768,7 +799,8 @@ mod imp {
                 // A fresh key each time, so a form's values start over.
                 return element(AskForm, props).key(form.serial);
             }
-            let lines = Lines::of(&skin, shown.title.clone(), shown.rows.clone(), shown.on);
+            let lines = Lines::of(&skin, shown.title.clone(), shown.rows.clone(), shown.on)
+                .lit(shown.lit.clone());
             let content = lines.leaf(0, p.on_pick.clone());
             let place = Place {
                 anchor: Anchor::Beside(shown.at, Placement::Below),

@@ -1,0 +1,1205 @@
+//! What a List and a Table share past the feed: a search's matches, the
+//! widest text of each field, the cursor and the keys that move it, the
+//! actions panel, the menu, and the work every frame does before either
+//! draws. Each brings a [`Host`] for what's its own.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+use std::time::Duration;
+
+use i3tui_kernel::{
+    Callback, Cx, Element, Focus, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind, State,
+    Stream,
+};
+use i3tui_rows::{Model, Row, Touched, shown, value_at};
+use ratatui_core::layout::Rect;
+use serde_json::{Value, json};
+use unicode_segmentation::UnicodeSegmentation;
+
+use super::actions::{self, Actions, Does, Step, Target, actions_panel, copy_text};
+use super::feed::{Fed, Feed, use_feed};
+use super::marks::{FLASH, Flashes, SLIDE, field_text};
+use super::menu::{self, Act, Facts, Menu, Tab, fields, menu_panel};
+use super::out::{Format, ListEvent, Sinks, Taps, Writer, emit};
+use super::window::{Order, View, Window};
+use crate::base::{fire, width};
+use crate::card::Framed;
+use crate::list::Dir;
+
+/// Rows the wheel moves a step.
+const WHEEL: usize = 3;
+
+/// The most a count before a motion goes to.
+const MOST_COUNT: usize = 10_000_000;
+
+/// Rows matching a search and a filter, in view order. Kept up as rows
+/// change: only the rows touched are tried again.
+pub(crate) struct Found {
+    /// The query and the filter they were found for.
+    asked: String,
+    hits: HashSet<String>,
+    /// The model's move count when `keys` was put in order.
+    moves: u64,
+    pub(crate) keys: Vec<String>,
+    places: HashMap<String, usize>,
+    /// Counts the times `keys` was put in order, so what's built on it
+    /// knows when to build again.
+    pub(crate) version: u64,
+}
+
+impl Found {
+    /// `hits` put in view order.
+    fn order(&mut self, model: &Model) {
+        let mut placed: Vec<(usize, &String)> = self
+            .hits
+            .iter()
+            .filter_map(|key| Some((model.sorted_place(key)?, key)))
+            .collect();
+        placed.sort_unstable();
+        self.keys = placed.into_iter().map(|(_, key)| key.clone()).collect();
+        self.places = self
+            .keys
+            .iter()
+            .enumerate()
+            .map(|(at, key)| (key.clone(), at))
+            .collect();
+        self.moves = model.moves();
+        self.version = self.version.wrapping_add(1);
+    }
+}
+
+/// The rows in the order shown: all of them, or a search's matches.
+pub(crate) enum Shown<'a> {
+    All(&'a Model),
+    Found(&'a Found),
+}
+
+impl Order for Shown<'_> {
+    fn len(&self) -> usize {
+        match self {
+            Self::All(model) => model.len(),
+            Self::Found(found) => found.keys.len(),
+        }
+    }
+
+    fn key(&self, place: usize) -> Option<&str> {
+        match self {
+            Self::All(model) => model.sorted_key(place).map(String::as_str),
+            Self::Found(found) => found.keys.get(place).map(String::as_str),
+        }
+    }
+
+    fn place(&self, key: &str) -> Option<usize> {
+        match self {
+            Self::All(model) => model.sorted_place(key),
+            Self::Found(found) => found.places.get(key).copied(),
+        }
+    }
+}
+
+/// The order shown, sorted first.
+pub(crate) fn shown_order<'a>(model: &'a mut Model, found: Option<&'a Found>) -> Shown<'a> {
+    model.resort();
+    match found {
+        Some(found) => Shown::Found(found),
+        None => Shown::All(model),
+    }
+}
+
+/// The widest text of each of some fields, kept up as rows change: only
+/// the rows touched are measured again, and every row when rows go or
+/// the fields change.
+#[derive(Default)]
+pub(crate) struct Widths {
+    /// The fields measured, each as a path.
+    fields: Vec<Vec<String>>,
+    /// Each row's widths, by key, a field's at its place.
+    each: HashMap<String, Vec<u16>>,
+    /// For each field, how many rows have each width.
+    counts: Vec<BTreeMap<u16, usize>>,
+}
+
+impl Widths {
+    /// The widest text of each of `fields`, after `touched` changed.
+    pub(crate) fn of(
+        &mut self,
+        model: &Model,
+        fields: &[Vec<String>],
+        touched: &Touched,
+    ) -> Vec<u16> {
+        let measure = |row: &Row| -> Vec<u16> {
+            fields
+                .iter()
+                .map(|path| width(&field_text(value_at(row, path), "")))
+                .collect()
+        };
+        match touched {
+            Touched::Rows(keys) if self.fields == fields => {
+                for key in keys {
+                    if let Some(row) = model.get(key) {
+                        self.set(key, measure(row));
+                    }
+                }
+            }
+            _ => {
+                self.fields = fields.to_vec();
+                self.each.clear();
+                self.counts = vec![BTreeMap::new(); fields.len()];
+                for row in (0..model.len()).filter_map(|n| model.sorted_row(n)) {
+                    self.set(&row.key, measure(row));
+                }
+            }
+        }
+        self.counts
+            .iter()
+            .map(|counts| counts.last_key_value().map_or(0, |(w, _)| *w))
+            .collect()
+    }
+
+    fn set(&mut self, key: &str, widths: Vec<u16>) {
+        let Self { each, counts, .. } = self;
+        if let Some(was) = each.get(key) {
+            if *was == widths {
+                return;
+            }
+            for (counts, old) in counts.iter_mut().zip(was) {
+                if let Some(n) = counts.get_mut(old) {
+                    *n -= 1;
+                    if *n == 0 {
+                        counts.remove(old);
+                    }
+                }
+            }
+        }
+        for (counts, w) in counts.iter_mut().zip(&widths) {
+            *counts.entry(*w).or_insert(0) += 1;
+        }
+        each.insert(key.to_owned(), widths);
+    }
+}
+
+/// Rows kept by `f` on a field: those whose field is `value`, or with
+/// none, those that have the field.
+pub(crate) struct Filter {
+    pub(crate) path: Vec<String>,
+    pub(crate) value: Option<Value>,
+}
+
+impl Filter {
+    fn keeps(&self, row: &Row) -> bool {
+        let here = value_at(row, &self.path).filter(|v| !v.is_null());
+        match &self.value {
+            Some(value) => here == Some(value),
+            None => here.is_some(),
+        }
+    }
+
+    /// What the header says of it: `author.desk = Rates`.
+    pub(crate) fn text(&self) -> String {
+        let name = self.path.join(".");
+        match &self.value {
+            Some(value) => format!("{name} = {}", field_text(Some(value), "—")),
+            None => format!("has {name}"),
+        }
+    }
+}
+
+/// Where the last frame put things, for clicks and for the panels.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Placed {
+    pub(crate) view: View,
+    /// Where the rows are drawn, from the top left. Lines, headings and
+    /// bars are outside it.
+    pub(crate) rows: Rect,
+    pub(crate) header: bool,
+    pub(crate) len: usize,
+    /// The rows on screen, and their inside.
+    pub(crate) screen: Rect,
+    pub(crate) inside: Rect,
+}
+
+/// What a List or a Table keeps between frames, shared with its
+/// handlers. `own` is what only the one has.
+pub(crate) struct Kept<H> {
+    pub(crate) win: Window,
+    pub(crate) placed: Placed,
+    /// A count typed before a motion, the 5 of `5j`.
+    pub(crate) count: Option<usize>,
+    /// `g` pressed once, waiting for the second.
+    pub(crate) g: bool,
+    pub(crate) query: String,
+    pub(crate) typing: bool,
+    pub(crate) found: Option<Found>,
+    /// Each row's fields as one text in lower case, by key, kept while a
+    /// search is on.
+    texts: Option<HashMap<String, String>>,
+    /// The rows `f` keeps.
+    pub(crate) filter: Option<Filter>,
+    pub(crate) checked: HashSet<String>,
+    pub(crate) flashes: Flashes,
+    /// New rows and when they came.
+    pub(crate) news: HashMap<String, Duration>,
+    /// The sort `s` or the code set, none for the default: a field's path
+    /// from the row, outermost first, and its way.
+    pub(crate) sort: Option<(Vec<String>, Dir)>,
+    sort_given: Option<(String, Dir)>,
+    /// The actions panel, open on a row or a field.
+    pub(crate) actions: Option<Actions>,
+    /// The schema actions already counted as left out of a panel.
+    told: HashSet<String>,
+    /// Schema actions left out for a key kept for moving, and why the
+    /// last one was.
+    pub(crate) clashes: (u64, Option<String>),
+    /// The menu, when it's open.
+    pub(crate) menu: Option<Menu>,
+    selected_given: Option<usize>,
+    writer: Option<Writer>,
+    pub(crate) own: H,
+}
+
+impl<H> Kept<H> {
+    fn new(sort: Option<&(String, Dir)>, own: H) -> Self {
+        Self {
+            win: Window::default(),
+            placed: Placed::default(),
+            count: None,
+            g: false,
+            query: String::new(),
+            typing: false,
+            found: None,
+            texts: None,
+            filter: None,
+            checked: HashSet::new(),
+            flashes: Flashes::default(),
+            news: HashMap::new(),
+            sort: sort.map(|(field, dir)| (vec![field.clone()], *dir)),
+            sort_given: sort.cloned(),
+            actions: None,
+            told: HashSet::new(),
+            clashes: (0, None),
+            menu: None,
+            // So the first frame goes to it.
+            selected_given: None,
+            writer: None,
+            own,
+        }
+    }
+
+    /// The code's sort, when it changes, over the one `s` set.
+    pub(crate) fn sort_given(&mut self, given: Option<&(String, Dir)>) {
+        if self.sort_given.as_ref() != given {
+            self.sort_given = given.cloned();
+            self.sort = given.map(|(field, dir)| (vec![field.clone()], *dir));
+        }
+    }
+
+    /// Sorts `model` by the sort that's on, else by its time newest
+    /// first when `time_first`, else as the rows came.
+    pub(crate) fn sort_model(&self, model: &mut Model, time_first: bool) {
+        let want = match &self.sort {
+            Some((path, dir)) if !path.is_empty() => Some((path.clone(), *dir == Dir::Asc)),
+            _ if time_first => model.time_field().map(|t| (vec![t.to_owned()], false)),
+            _ => None,
+        };
+        let by = want
+            .as_ref()
+            .and_then(|(path, up)| Some((path.split_first()?, *up)));
+        model.set_sort(by.map(|((field, _), up)| (field.as_str(), up)));
+        model.set_sort_inside(by.map_or(&[][..], |((_, inside), _)| inside));
+        model.resort();
+    }
+
+    /// Takes the new rows and the ticks since the last frame, at `now`.
+    /// New rows are kept `new_for`, and none with zero.
+    pub(crate) fn mark(&mut self, model: &mut Model, now: Duration, new_for: Duration) {
+        for key in model.new_keys() {
+            if !new_for.is_zero() {
+                self.news.insert(key, now);
+            }
+        }
+        self.flashes.update(model, now);
+        self.news
+            .retain(|key, at| now.saturating_sub(*at) < new_for && model.has_row(key));
+    }
+
+    /// How often to draw again, and whether to at all: fast while a new
+    /// row slides in, less while something flashes, and slowly while a
+    /// new row's tag waits to go.
+    pub(crate) fn pace(&self, now: Duration, still: bool) -> (Duration, bool) {
+        let sliding = !still && self.news.values().any(|at| now.saturating_sub(*at) < SLIDE);
+        let flashing = !self.flashes.is_empty()
+            || self.news.values().any(|at| now.saturating_sub(*at) < FLASH);
+        let every = if sliding {
+            Duration::from_millis(33)
+        } else if flashing {
+            Duration::from_millis(100)
+        } else {
+            Duration::from_millis(500)
+        };
+        (every, sliding || flashing || !self.news.is_empty())
+    }
+}
+
+/// What's a List's or a Table's own in the engine.
+pub(crate) trait Host: Sized + 'static {
+    /// The menu's tabs.
+    const TABS: &'static [Tab];
+
+    /// The rows in the order shown, sorted first.
+    fn order<'a>(&'a self, found: Option<&'a Found>, model: &'a mut Model) -> Box<dyn Order + 'a>;
+
+    /// A key the host takes before the engine's own, or none.
+    fn key(ctl: &Ctl<Self>, key: &KeyEvent) -> Option<Handled>;
+
+    /// `s` on the rows.
+    fn sort(ctl: &Ctl<Self>);
+
+    /// After row `key`'s pick went out.
+    fn picked(ctl: &Ctl<Self>, key: &str);
+
+    /// What a row's actions panel is titled.
+    fn title(kept: &Kept<Self>, row: &Row) -> String;
+
+    /// Row `at` of a tab the engine leaves to the host was picked, or
+    /// with `shift`, moved a place earlier (true) or later.
+    fn menu_row(ctl: &Ctl<Self>, tab: Tab, at: usize, shift: Option<bool>);
+
+    /// What a built in field action does to the view.
+    fn field_view(_kept: &mut Kept<Self>, _does: &Does, _path: &[String], _value: &Value) {}
+}
+
+/// What the handlers share.
+pub(crate) struct Ctl<H> {
+    pub(crate) fed: Rc<RefCell<Fed>>,
+    pub(crate) kept: Rc<RefCell<Kept<H>>>,
+    pub(crate) sinks: Rc<RefCell<Sinks>>,
+    pub(crate) bump: State<u64>,
+    pub(crate) on_select: Option<Callback<String>>,
+    pub(crate) on_choose: Option<Callback<Vec<String>>>,
+    pub(crate) multi: bool,
+    /// The focus of the rows, asked for back when a panel lets go.
+    pub(crate) focus: Focus,
+}
+
+impl<H> Clone for Ctl<H> {
+    fn clone(&self) -> Self {
+        Self {
+            fed: Rc::clone(&self.fed),
+            kept: Rc::clone(&self.kept),
+            sinks: Rc::clone(&self.sinks),
+            bump: self.bump,
+            on_select: self.on_select.clone(),
+            on_choose: self.on_choose.clone(),
+            multi: self.multi,
+            focus: self.focus,
+        }
+    }
+}
+
+impl<H: Host> Ctl<H> {
+    pub(crate) fn redraw(&self) {
+        self.bump.set(self.bump.get().wrapping_add(1));
+    }
+
+    /// Sends `event` to every sink.
+    pub(crate) fn emit(&self, event: ListEvent) {
+        emit(&self.sinks.borrow(), event);
+    }
+
+    /// How many rows are shown, and the cursor's place.
+    pub(crate) fn here(&self) -> (usize, usize) {
+        let mut fed = self.fed.borrow_mut();
+        let kept = self.kept.borrow();
+        let order = kept.own.order(kept.found.as_ref(), &mut fed.model);
+        (order.len(), kept.win.at())
+    }
+
+    /// Moves the cursor to `place`.
+    pub(crate) fn go(&self, place: usize) {
+        let moved = {
+            let mut fed = self.fed.borrow_mut();
+            let mut kept = self.kept.borrow_mut();
+            let kept = &mut *kept;
+            let order = kept.own.order(kept.found.as_ref(), &mut fed.model);
+            kept.win.go(&*order, place)
+        };
+        if let Some(key) = moved {
+            fire(self.on_select.as_ref(), key);
+        }
+        self.redraw();
+    }
+
+    /// Sends a pick for the cursor's row.
+    pub(crate) fn pick(&self) {
+        let event = {
+            let fed = self.fed.borrow();
+            let kept = self.kept.borrow();
+            let Some(row) = kept.win.cursor().and_then(|key| fed.model.get(key)) else {
+                return;
+            };
+            ListEvent {
+                event: "pick".to_owned(),
+                row: Some(row.key.clone()),
+                context: row.context.clone(),
+                ..ListEvent::default()
+            }
+        };
+        let key = event.row.clone().unwrap_or_default();
+        self.emit(event);
+        H::picked(self, &key);
+        self.redraw();
+    }
+
+    /// Ticks or clears the cursor's row.
+    pub(crate) fn choose(&self) {
+        let chosen = {
+            let mut fed = self.fed.borrow_mut();
+            let mut kept = self.kept.borrow_mut();
+            let Some(key) = kept.win.cursor().map(ToOwned::to_owned) else {
+                return;
+            };
+            if !kept.checked.remove(&key) {
+                kept.checked.insert(key);
+            }
+            let model = &mut fed.model;
+            model.resort();
+            (0..model.len())
+                .filter_map(|n| model.sorted_key(n))
+                .filter(|key| kept.checked.contains(*key))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        fire(self.on_choose.as_ref(), chosen);
+        self.redraw();
+    }
+
+    /// `s` on a field: by it down, or up if it's down already.
+    pub(crate) fn sort_on(&self, path: Vec<String>) {
+        let next = {
+            let mut kept = self.kept.borrow_mut();
+            let dir = match &kept.sort {
+                Some((on, Dir::Desc)) if *on == path => Dir::Asc,
+                _ => Dir::Desc,
+            };
+            kept.sort = Some((path, dir));
+            kept.sort.clone()
+        };
+        self.sorted(next);
+    }
+
+    /// Sends the sort that's now on.
+    pub(crate) fn sorted(&self, sort: Option<(Vec<String>, Dir)>) {
+        let (path, state) = match sort {
+            Some((path, dir)) => {
+                let dir = if dir == Dir::Asc { "asc" } else { "desc" };
+                (path, Some(dir.to_owned()))
+            }
+            None => (Vec::new(), None),
+        };
+        self.emit(ListEvent {
+            event: "sort".to_owned(),
+            path,
+            state,
+            ..ListEvent::default()
+        });
+        self.redraw();
+    }
+
+    /// `a` on the rows: the cursor row's actions, under it.
+    pub(crate) fn row_actions(&self) {
+        let actions = {
+            let fed = self.fed.borrow();
+            let kept = self.kept.borrow();
+            let Some(key) = kept.win.cursor() else {
+                return;
+            };
+            let placed = kept.placed;
+            let line = isize::try_from(placed.view.cursor)
+                .unwrap_or(isize::MAX)
+                .saturating_sub(placed.view.top)
+                .max(0);
+            let line = u16::try_from(line).unwrap_or(u16::MAX);
+            let at = Rect::new(
+                placed.screen.x.saturating_add(placed.rows.x),
+                placed
+                    .screen
+                    .y
+                    .saturating_add(placed.rows.y)
+                    .saturating_add(line),
+                placed.rows.width,
+                1,
+            );
+            let title = fed
+                .model
+                .get(key)
+                .map(|row| H::title(&kept, row))
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| key.to_owned());
+            Actions::row(&fed.model, key, title, at)
+        };
+        self.show_actions(actions);
+    }
+
+    /// Shows `actions`, counting the schema actions it left out once
+    /// each. With none left to show it stays shut.
+    pub(crate) fn show_actions(&self, actions: Option<Actions>) {
+        let Some(mut actions) = actions else {
+            return;
+        };
+        let mut kept = self.kept.borrow_mut();
+        for why in std::mem::take(&mut actions.skipped) {
+            if kept.told.insert(why.clone()) {
+                kept.clashes.0 += 1;
+                kept.clashes.1 = Some(why);
+            }
+        }
+        if !actions.is_empty() {
+            kept.actions = Some(actions);
+        }
+        drop(kept);
+        self.redraw();
+    }
+
+    /// A key while the actions panel is open. While its form is open the
+    /// form has the keys.
+    fn actions_key(&self, key: &KeyEvent) -> Handled {
+        let step = {
+            let mut kept = self.kept.borrow_mut();
+            match kept.actions.as_mut() {
+                Some(actions) if !actions.asking() => actions.key(key),
+                _ => return Handled::No,
+            }
+        };
+        self.step(step)
+    }
+
+    /// A click on the panel's action `at`.
+    fn actions_pick(&self, at: usize) {
+        let step = match self.kept.borrow_mut().actions.as_mut() {
+            Some(actions) => actions.pick(at),
+            None => return,
+        };
+        self.step(step);
+    }
+
+    fn step(&self, step: Step) -> Handled {
+        match step {
+            Step::No => return Handled::No,
+            Step::Held => self.redraw(),
+            Step::Close => self.close_actions(),
+            Step::Run(entry) => {
+                let target = self.kept.borrow_mut().actions.take().map(|a| a.target);
+                if let Some(target) = target {
+                    self.run(target, &entry.does, entry.key, None);
+                }
+            }
+        }
+        Handled::Yes
+    }
+
+    fn close_actions(&self) {
+        self.kept.borrow_mut().actions = None;
+        self.redraw();
+    }
+
+    /// An action's form was sent with `values`.
+    fn send_form(&self, values: Value) {
+        let taken = {
+            let mut kept = self.kept.borrow_mut();
+            let entry = kept.actions.as_mut().and_then(Actions::take_asked);
+            let target = kept.actions.take().map(|a| a.target);
+            entry.zip(target)
+        };
+        if let Some((entry, target)) = taken {
+            self.run(target, &entry.does, entry.key, Some(values));
+        }
+    }
+
+    /// Runs action `key` on `target`, with its form's `values`.
+    fn run(&self, target: Target, does: &Does, key: char, values: Option<Value>) {
+        let (row, context, state) = {
+            let fed = self.fed.borrow();
+            let row = match &target {
+                Target::Row(row) | Target::Field { row, .. } => row,
+            };
+            // A row that went takes no action.
+            let Some(found) = fed.model.get(row) else {
+                self.redraw();
+                return;
+            };
+            let state = match does {
+                Does::Schema(action) => action.next_state(found),
+                _ => None,
+            };
+            (row.clone(), found.context.clone(), state)
+        };
+        let action = Some(key.to_string());
+        let values = Some(values.unwrap_or_else(|| json!({})));
+        let event = match target {
+            // A toggle or a cycle says its new state. The source sends the
+            // row back with it, so it shows then.
+            Target::Row(_) | Target::Field { .. } if state.is_some() => {
+                let path = match target {
+                    Target::Field { path, .. } => path,
+                    Target::Row(_) => Vec::new(),
+                };
+                ListEvent {
+                    event: "toggled".to_owned(),
+                    row: Some(row),
+                    path,
+                    action,
+                    state,
+                    ..ListEvent::default()
+                }
+            }
+            Target::Row(_) => ListEvent {
+                event: "action".to_owned(),
+                row: Some(row),
+                action,
+                values,
+                context,
+                ..ListEvent::default()
+            },
+            Target::Field { path, value, .. } => {
+                if *does == Does::Sort {
+                    // A sort goes out as its own `sort` event.
+                    self.sort_on(path);
+                    return;
+                }
+                let values = match does {
+                    // No clipboard reaches a component, so the host copies
+                    // this text.
+                    Does::Copy => Some(json!({ "text": copy_text(&value) })),
+                    _ => values,
+                };
+                H::field_view(&mut self.kept.borrow_mut(), does, &path, &value);
+                ListEvent {
+                    event: "field_action".to_owned(),
+                    row: Some(row),
+                    path,
+                    value: Some(value),
+                    action,
+                    values,
+                    ..ListEvent::default()
+                }
+            }
+        };
+        self.emit(event);
+        self.redraw();
+    }
+
+    /// `m`: opens the menu over the rows' top.
+    pub(crate) fn open_menu(&self) {
+        let at = {
+            let kept = self.kept.borrow();
+            let placed = kept.placed;
+            Rect::new(
+                placed.screen.x.saturating_add(placed.rows.x),
+                placed.screen.y.saturating_add(placed.rows.y),
+                placed.rows.width,
+                1,
+            )
+        };
+        self.kept.borrow_mut().menu = Some(Menu::open(at, H::TABS));
+        self.redraw();
+    }
+
+    fn close_menu(&self) {
+        self.kept.borrow_mut().menu = None;
+        // Its Input may have had the keys.
+        self.focus.request();
+        self.redraw();
+    }
+
+    /// A key while the menu is open.
+    fn menu_key(&self, key: &KeyEvent) -> Handled {
+        let act = {
+            let fed = self.fed.borrow();
+            let mut kept = self.kept.borrow_mut();
+            match kept.menu.as_mut() {
+                Some(menu) => menu.key(key, &fed.model),
+                None => return Handled::No,
+            }
+        };
+        self.menu_act(act)
+    }
+
+    /// A click on the menu's row `at`.
+    fn menu_pick(&self, at: usize) {
+        let act = match self.kept.borrow_mut().menu.as_mut() {
+            Some(menu) => menu.pick(at),
+            None => return,
+        };
+        self.menu_act(act);
+    }
+
+    /// A tab of the menu was chosen.
+    fn menu_tab(&self, at: usize) {
+        if let Some(menu) = self.kept.borrow_mut().menu.as_mut() {
+            menu.show(at);
+        }
+        self.redraw();
+    }
+
+    /// The export path was typed in.
+    fn menu_typed(&self, path: String) {
+        if let Some(menu) = self.kept.borrow_mut().menu.as_mut() {
+            menu.typed(path);
+        }
+    }
+
+    /// Enter in the export path.
+    fn menu_saved(&self, path: String) {
+        let format = {
+            let mut kept = self.kept.borrow_mut();
+            let Some(menu) = kept.menu.as_mut() else {
+                return;
+            };
+            menu.typed(path);
+            menu.format()
+        };
+        self.export(format);
+    }
+
+    /// Writes the rows to the menu's path.
+    fn export(&self, format: Format) {
+        {
+            let mut fed = self.fed.borrow_mut();
+            let mut kept = self.kept.borrow_mut();
+            if let Some(menu) = kept.menu.as_mut() {
+                menu.save(&mut fed.model, format);
+            }
+        }
+        self.redraw();
+    }
+
+    fn menu_act(&self, act: Act) -> Handled {
+        match act {
+            Act::No => return Handled::No,
+            Act::Held | Act::Pick(Tab::Sources, _) => {}
+            Act::Back => self.focus.request(),
+            Act::Close => {
+                self.close_menu();
+                return Handled::Yes;
+            }
+            Act::Pick(Tab::Sort, at) => {
+                let field = fields(&self.fed.borrow().model).into_iter().nth(at);
+                if let Some((key, _)) = field {
+                    self.sort_on(vec![key]);
+                } else {
+                    self.kept.borrow_mut().sort = None;
+                    self.sorted(None);
+                }
+            }
+            Act::Pick(tab, at) => H::menu_row(self, tab, at, None),
+            Act::Shift(tab, at, earlier) => H::menu_row(self, tab, at, Some(earlier)),
+            Act::Export(format) => self.export(format),
+        }
+        self.redraw();
+        Handled::Yes
+    }
+
+    /// A key while the search line takes typing.
+    fn typing(&self, key: &KeyEvent) -> Handled {
+        let plain = key.mods.is_empty() || key.mods == Mods::SHIFT;
+        let mut kept = self.kept.borrow_mut();
+        match key.code {
+            KeyCode::Esc => {
+                kept.query.clear();
+                kept.typing = false;
+            }
+            KeyCode::Enter => kept.typing = false,
+            KeyCode::Backspace => {
+                let keep = kept
+                    .query
+                    .grapheme_indices(true)
+                    .next_back()
+                    .map_or(0, |(at, _)| at);
+                kept.query.truncate(keep);
+                kept.win.fall_back(0);
+            }
+            KeyCode::Char(c) if plain => {
+                kept.query.push(c);
+                kept.win.fall_back(0);
+            }
+            KeyCode::Up | KeyCode::Down => {
+                drop(kept);
+                let (_, at) = self.here();
+                self.go(if key.code == KeyCode::Up {
+                    at.saturating_sub(1)
+                } else {
+                    at + 1
+                });
+                return Handled::Yes;
+            }
+            _ => return Handled::No,
+        }
+        drop(kept);
+        self.redraw();
+        Handled::Yes
+    }
+
+    pub(crate) fn key(&self, key: &KeyEvent) -> Handled {
+        if self.kept.borrow().typing {
+            return self.typing(key);
+        }
+        if self.kept.borrow().actions.is_some() {
+            return self.actions_key(key);
+        }
+        if self.kept.borrow().menu.is_some() {
+            return self.menu_key(key);
+        }
+        if let Some(handled) = H::key(self, key) {
+            return handled;
+        }
+        let none = key.mods.is_empty();
+        let plain = none || key.mods == Mods::SHIFT;
+        let ctrl = key.mods == Mods::CTRL;
+        let (count, gg) = {
+            let mut kept = self.kept.borrow_mut();
+            if let KeyCode::Char(d @ '0'..='9') = key.code
+                && none
+                && (d != '0' || kept.count.is_some())
+            {
+                let digit = usize::from(d as u8 - b'0');
+                let count = kept.count.unwrap_or(0) * 10 + digit;
+                kept.count = Some(count.min(MOST_COUNT));
+                return Handled::Yes;
+            }
+            let count = kept.count.take();
+            let g = key.code == KeyCode::Char('g') && none;
+            let gg = g && kept.g;
+            kept.g = g && !gg;
+            if kept.g {
+                // The count waits for the second `g`.
+                kept.count = count;
+                return Handled::Yes;
+            }
+            (count, gg)
+        };
+        let (n, at) = self.here();
+        let last = n.saturating_sub(1);
+        let times = count.unwrap_or(1);
+        let page = self.kept.borrow().win.lines.max(1);
+        let half = (page / 2).max(1);
+        let to = match key.code {
+            _ if gg => Some(count.map_or(0, |c| c.saturating_sub(1))),
+            KeyCode::Char('G') if plain => Some(count.map_or(last, |c| c.saturating_sub(1))),
+            KeyCode::Char('j') | KeyCode::Down if none => Some(at.saturating_add(times)),
+            KeyCode::Char('k') | KeyCode::Up if none => Some(at.saturating_sub(times)),
+            KeyCode::Char('d') if ctrl => Some(at.saturating_add(half * times)),
+            KeyCode::Char('u') if ctrl => Some(at.saturating_sub(half * times)),
+            KeyCode::PageDown if none => Some(at.saturating_add(page * times)),
+            KeyCode::PageUp if none => Some(at.saturating_sub(page * times)),
+            KeyCode::Home if none => Some(0),
+            KeyCode::End if none => Some(last),
+            _ => None,
+        };
+        if let Some(place) = to {
+            if n > 0 {
+                self.go(place.min(last));
+            }
+            return Handled::Yes;
+        }
+        let searching = !self.kept.borrow().query.is_empty();
+        let filtered = self.kept.borrow().filter.is_some();
+        match key.code {
+            KeyCode::Char('/') if plain => {
+                let mut kept = self.kept.borrow_mut();
+                kept.query.clear();
+                kept.typing = true;
+                drop(kept);
+                self.redraw();
+            }
+            KeyCode::Char('n') if none && searching && n > 0 => {
+                self.go(if at >= last { 0 } else { at + 1 });
+            }
+            KeyCode::Char('N') if plain && searching && n > 0 => {
+                self.go(if at == 0 { last } else { at - 1 });
+            }
+            KeyCode::Esc if none && searching => {
+                self.kept.borrow_mut().query.clear();
+                self.redraw();
+            }
+            KeyCode::Esc if none && filtered => {
+                self.kept.borrow_mut().filter = None;
+                self.redraw();
+            }
+            KeyCode::Char('s') if none => H::sort(self),
+            KeyCode::Char(' ') if none && self.multi && n > 0 => self.choose(),
+            KeyCode::Enter if none && n > 0 => self.pick(),
+            KeyCode::Char('a') if none && n > 0 => self.row_actions(),
+            KeyCode::Char('m') if none => self.open_menu(),
+            _ => return Handled::No,
+        }
+        Handled::Yes
+    }
+
+    pub(crate) fn wheel(&self, mouse: &MouseEvent) -> Handled {
+        let rows = usize::from(mouse.repeat.max(1)) * WHEEL;
+        let (n, at) = self.here();
+        if n == 0 {
+            return Handled::No;
+        }
+        match mouse.kind {
+            MouseKind::ScrollDown => self.go((at + rows).min(n - 1)),
+            MouseKind::ScrollUp => self.go(at.saturating_sub(rows)),
+            _ => return Handled::No,
+        }
+        Handled::Yes
+    }
+
+    /// The actions panel and the menu, wired to these handlers.
+    pub(crate) fn panels(
+        &self,
+        actions: Option<actions::Shown>,
+        menu: Option<menu::Shown>,
+    ) -> (Element, Element) {
+        let (picks, closes, sends) = (self.clone(), self.clone(), self.clone());
+        let panel = actions_panel(
+            actions,
+            Callback::new(move |at: usize| picks.actions_pick(at)),
+            Callback::new(move |()| closes.close_actions()),
+            Callback::new(move |values: Value| sends.send_form(values)),
+        );
+        let (tabs, menu_picks, menu_closes) = (self.clone(), self.clone(), self.clone());
+        let (menu_keys, typed, saved) = (self.clone(), self.clone(), self.clone());
+        let menu = menu_panel(
+            menu,
+            Callback::new(move |at: usize| tabs.menu_tab(at)),
+            Callback::new(move |at: usize| menu_picks.menu_pick(at)),
+            Callback::new(move |()| menu_closes.close_menu()),
+            Callback::new(move |key: KeyEvent| {
+                menu_keys.menu_key(&key);
+            }),
+            (
+                Callback::new(move |path: String| typed.menu_typed(path)),
+                Callback::new(move |path: String| saved.menu_saved(path)),
+            ),
+        );
+        (panel, menu)
+    }
+}
+
+/// Every field of `row` as one text in lower case, for a search. Fields
+/// are kept apart, so a match can't span two.
+fn row_text(row: &Row) -> String {
+    let mut text = String::new();
+    for value in row.cells.values() {
+        text.push_str(&shown(Some(value)).to_lowercase());
+        text.push('\n');
+    }
+    text
+}
+
+/// The search's matches and the rows the filter keeps, after `touched`
+/// changed. A new query or filter tries every row, and a change tries
+/// only the rows it touched. They're put in view order again only when
+/// that changed.
+pub(crate) fn find<H>(model: &Model, st: &mut Kept<H>, touched: &Touched) {
+    if st.query.is_empty() {
+        st.texts = None;
+    } else if let (Some(texts), Touched::Rows(keys)) = (&mut st.texts, touched) {
+        for key in keys {
+            if let Some(row) = model.get(key) {
+                texts.insert(key.clone(), row_text(row));
+            }
+        }
+    } else {
+        let rows = (0..model.len()).filter_map(|n| model.sorted_row(n));
+        st.texts = Some(rows.map(|row| (row.key.clone(), row_text(row))).collect());
+    }
+    if st.query.is_empty() && st.filter.is_none() {
+        st.found = None;
+        return;
+    }
+    // By the filter's JSON, so two values that read alike (`1` and `"1"`)
+    // aren't taken for each other.
+    let filter = st
+        .filter
+        .as_ref()
+        .map(|f| json!([f.path, f.value]).to_string())
+        .unwrap_or_default();
+    let asked = format!("{}\u{0}{filter}", st.query);
+    let query = st.query.to_lowercase();
+    let (texts, kept) = (st.texts.as_ref(), st.filter.as_ref());
+    let hit = |row: &Row| {
+        let said = texts
+            .and_then(|t| t.get(&row.key))
+            .is_none_or(|text| text.contains(&query));
+        said && kept.is_none_or(|f| f.keeps(row))
+    };
+    let mut found = match st.found.take() {
+        Some(found) if found.asked == asked && *touched != Touched::All => found,
+        last => {
+            let rows = (0..model.len()).filter_map(|n| model.sorted_row(n));
+            let mut found = Found {
+                asked,
+                hits: rows.filter(|r| hit(r)).map(|r| r.key.clone()).collect(),
+                moves: 0,
+                keys: Vec::new(),
+                places: HashMap::new(),
+                version: last.map_or(0, |f| f.version),
+            };
+            found.order(model);
+            st.found = Some(found);
+            return;
+        }
+    };
+    let mut changed = false;
+    if let Touched::Rows(keys) = touched {
+        for key in keys {
+            changed |= if model.get(key).is_some_and(hit) {
+                found.hits.insert(key.clone())
+            } else {
+                found.hits.remove(key)
+            };
+        }
+    }
+    if changed || found.moves != model.moves() {
+        found.order(model);
+    }
+    st.found = Some(found);
+}
+
+/// Places the cursor and the view in `lines` lines, `cover` of them under
+/// a header, going to `selected` first when the code changed it. Gives
+/// the view, how many rows are shown, and the cursor's key if a row
+/// going or a search moved it to another row.
+pub(crate) fn settle<H: Host>(
+    kept: &mut Kept<H>,
+    model: &mut Model,
+    selected: Option<usize>,
+    lines: usize,
+    cover: usize,
+) -> (View, usize, Option<String>) {
+    let order = kept.own.order(kept.found.as_ref(), model);
+    // Taken only once there are rows to put the cursor on.
+    if kept.selected_given != selected && order.len() > 0 {
+        kept.selected_given = selected;
+        if let Some(i) = selected {
+            kept.win.go(&*order, i);
+        }
+    }
+    let before = kept.win.cursor().map(ToOwned::to_owned);
+    let view = kept.win.settle(&*order, lines, cover);
+    let moved = kept
+        .win
+        .cursor()
+        .filter(|now| before.as_deref().is_some_and(|was| was != *now))
+        .map(ToOwned::to_owned);
+    (view, order.len(), moved)
+}
+
+/// Where a List's or a Table's rows come from and where its events go.
+pub(crate) struct Wiring<'a> {
+    pub(crate) feed: &'a Feed,
+    pub(crate) schema: Option<&'a Value>,
+    pub(crate) buffer: Stream,
+    pub(crate) taps: &'a Taps,
+    pub(crate) events_to: Option<&'a Writer>,
+    pub(crate) on_event: Option<&'a Callback<ListEvent>>,
+    pub(crate) on_pick: Option<&'a Callback<String>>,
+}
+
+/// What every frame of a List or a Table starts from.
+pub(crate) struct Frame<H> {
+    pub(crate) fed: Rc<RefCell<Fed>>,
+    pub(crate) kept: Rc<RefCell<Kept<H>>>,
+    pub(crate) sinks: Rc<RefCell<Sinks>>,
+    pub(crate) bump: State<u64>,
+    /// Whether a container around it draws the lines.
+    pub(crate) framed: bool,
+    pub(crate) area: Rect,
+    pub(crate) focus: Focus,
+    pub(crate) now: Duration,
+}
+
+impl<H: Host> Frame<H> {
+    /// The handlers' shared state.
+    pub(crate) fn ctl(
+        &self,
+        on_select: Option<&Callback<String>>,
+        on_choose: Option<&Callback<Vec<String>>>,
+        multi: bool,
+    ) -> Ctl<H> {
+        Ctl {
+            fed: Rc::clone(&self.fed),
+            kept: Rc::clone(&self.kept),
+            sinks: Rc::clone(&self.sinks),
+            bump: self.bump,
+            on_select: on_select.cloned(),
+            on_choose: on_choose.cloned(),
+            multi,
+            focus: self.focus,
+        }
+    }
+}
+
+/// Feeds the rows and reads what every frame needs, `own` made on the
+/// first. `sort` is the code's. It's a hook, call it at the top of a
+/// render.
+pub(crate) fn use_rows<H: Host>(
+    cx: &mut Cx,
+    wiring: &Wiring<'_>,
+    sort: Option<&(String, Dir)>,
+    own: impl FnOnce() -> H,
+) -> Frame<H> {
+    let fed = use_feed(cx, wiring.feed, wiring.schema, wiring.buffer, wiring.taps);
+    let kept = cx
+        .use_ref(|| Rc::new(RefCell::new(Kept::new(sort, own()))))
+        .borrow()
+        .clone();
+    let sinks = cx
+        .use_ref(|| Rc::new(RefCell::new(Sinks::default())))
+        .borrow()
+        .clone();
+    let bump = cx.use_state(|| 0u64);
+    let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
+    let area = cx.use_area();
+    let focus = cx.use_focus();
+    let now = cx.now();
+    {
+        let mut sinks = sinks.borrow_mut();
+        sinks.on_pick = wiring.on_pick.cloned();
+        sinks.on_event = wiring.on_event.cloned();
+        let mut st = kept.borrow_mut();
+        if st.writer.as_ref() != wiring.events_to {
+            st.writer = wiring.events_to.cloned();
+            if let Some(w) = wiring.events_to {
+                *sinks.events_to.borrow_mut() = w.0.borrow_mut().take();
+            }
+        }
+    }
+    Frame {
+        fed,
+        kept,
+        sinks,
+        bump,
+        framed,
+        area,
+        focus,
+        now,
+    }
+}
+
+/// What the menu shows of `model` and the feed.
+pub(crate) fn facts<'a, H>(
+    kept: &'a Kept<H>,
+    fed: &'a Fed,
+    source: &'a Feed,
+    time_first: bool,
+    view: Vec<(String, String)>,
+) -> Facts<'a> {
+    Facts {
+        model: &fed.model,
+        sort: kept.sort.as_ref(),
+        time_first,
+        view,
+        feed: source,
+        read: fed.read,
+        skipped: &fed.skipped,
+        clashes: &kept.clashes,
+    }
+}
