@@ -361,7 +361,9 @@ mod tests {
         // 16384 by 16384 grey is 256 MiB to decode, under the decode's own
         // limit, and a gigabyte as a picture's four bytes a pixel. Its
         // zeros pack into a file a few hundred kilobytes long.
-        let refused = decode(&png_header(MOST_SIDE, MOST_SIDE)).err().unwrap_or_default();
+        let refused = decode(&png_header(MOST_SIDE, MOST_SIDE))
+            .err()
+            .unwrap_or_default();
         assert!(refused.contains("too many pixels"), "{refused}");
         let fine = decode(&png_header(64, 64)).err().unwrap_or_default();
         assert!(!fine.contains("too many pixels"), "{fine}");
