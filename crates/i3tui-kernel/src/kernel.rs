@@ -223,7 +223,8 @@ impl Kernel {
         let pass = DrawPass {
             now: self.now,
             viewport,
-            focus: view.focus.node,
+            // A view that lost the window's focus draws none.
+            focus: if view.blurred { None } else { view.focus.node },
         };
         self.tree.layout_view(root, area, viewport);
         self.settle_layout(id, root, area, viewport);
@@ -251,6 +252,7 @@ impl Kernel {
                     }
                 }
             }
+            crate::cursor::begin();
             self.tree.draw_view(root, buf, pass);
             // Drawing lays each shared container out at each placement,
             // the last one drawn wins; focus goes by the one it counts at.
@@ -268,6 +270,7 @@ impl Kernel {
         }
         if let Some(view) = self.views.get_mut(id) {
             view.focus.unrevealed = None;
+            view.cursor = crate::cursor::take();
         }
         // After layout and draw, as settling a layout mounts rows and
         // changes the tree. Before, every scroll asked for a spare frame.

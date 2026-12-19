@@ -14,8 +14,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use i3tui_kernel::{
-    Children, Cx, Draw, DrawCx, Element, Focus, KeyCode, KeyEvent, Layout, Limits, Mods, Size,
-    Stack,
+    Children, CursorShape, Cx, Draw, DrawCx, Element, Focus, KeyCode, KeyEvent, Layout, Limits,
+    Mods, Size, Stack,
 };
 use i3tui_layout::Breakpoint;
 use i3tui_text::{KeyName, Press};
@@ -701,6 +701,7 @@ impl Draw for TextLine {
                 } else if let Some(cell) = buf.cell_mut((x, area.y)) {
                     cell.modifier.insert(Modifier::REVERSED);
                 }
+                cx.set_cursor(x, area.y, CursorShape::Bar);
             }
             return;
         }
@@ -738,6 +739,9 @@ impl Draw for TextLine {
         }
         if focused && self.cursor >= self.text.len() && cursor >= left && cursor < left + room {
             put(buf, area, x + cursor - left, area.y, "▏", 1, self.bar);
+        }
+        if cursor >= left && cursor < left + room {
+            cx.set_cursor(x + cursor - left, area.y, CursorShape::Bar);
         }
     }
 

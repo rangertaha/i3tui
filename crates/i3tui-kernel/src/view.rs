@@ -44,6 +44,10 @@ pub(crate) struct View {
     pub(crate) restore_focus: Option<String>,
     /// What the pointer was last over, deepest first, for hover.
     pub(crate) hovered: Vec<NodeId>,
+    /// Where the last frame put the terminal's cursor.
+    pub(crate) cursor: Option<crate::cursor::Cursor>,
+    /// Lost the window's focus: drawn with no focus, and no cursor.
+    pub(crate) blurred: bool,
 }
 
 impl View {
@@ -56,6 +60,8 @@ impl View {
             mode: "normal".to_owned(),
             restore_focus: None,
             hovered: Vec::new(),
+            cursor: None,
+            blurred: false,
         }
     }
 }

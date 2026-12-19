@@ -1,7 +1,7 @@
 //! `Textarea`: several lines of text, with vim's keys when you want them.
 //! See docs/forms/textarea.md.
 
-use i3tui_kernel::{Callback, Draw, DrawCx, Element, Limits, Size, element};
+use i3tui_kernel::{Callback, CursorShape, Draw, DrawCx, Element, Limits, Size, element};
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
@@ -214,6 +214,11 @@ impl Draw for Lines {
             return;
         }
         let focused = cx.focused();
+        let shape = if self.block {
+            CursorShape::Block
+        } else {
+            CursorShape::Bar
+        };
         let (rows, _) = self.layout(area.width);
         let h = usize::from(area.height);
         let scroll = rows.len() > h;
@@ -239,6 +244,9 @@ impl Draw for Lines {
                     break;
                 }
                 let here = focused && row == crow && a + off == cat;
+                if here {
+                    cx.set_cursor(x, y, shape);
+                }
                 let style = if here {
                     self.style.add_modifier(Modifier::REVERSED)
                 } else {
@@ -250,6 +258,7 @@ impl Draw for Lines {
             let ends_here =
                 row == crow && cat >= b && (i + 1 == rows.len() || rows[i + 1].0 != row);
             if focused && ends_here && x < area.x + room {
+                cx.set_cursor(x, y, shape);
                 if self.block {
                     put(
                         buf,

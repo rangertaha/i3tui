@@ -474,8 +474,8 @@ impl Kernel {
                 Event::Mouse(mouse) => self.mouse(view, mouse),
                 Event::Paste(text) => self.paste(view, &text),
                 Event::Resize(viewport) => self.resize(view, viewport),
-                // Nothing takes these yet.
-                Event::FocusGained | Event::FocusLost => {}
+                Event::FocusGained => self.window_focus(view, true),
+                Event::FocusLost => self.window_focus(view, false),
             }
             // A callback may have asked for focus, and so may a handler of
             // what callbacks emitted.
