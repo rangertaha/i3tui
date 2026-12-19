@@ -1,0 +1,154 @@
+//! Bug classes that came back before, each kept to one place. This reads
+//! the crate's sources and fails when one shows up somewhere else.
+//!
+//! - A scrollbar's thumb comes from `reading::thumb`, so a tiny bar can't
+//!   underflow in one of them.
+//! - Dates move through `date_picker::days_after` and `days_before`, held
+//!   at the ends of time instead of panicking.
+//! - Lines are read by `rows::read_line`, never more than its cap held.
+//! - Files are read through `i3tui_content`'s bounded readers.
+//! - A program runs from `term.rs` only, as a path and its arguments,
+//!   never a line handed to a shell.
+//! - What a component gives you goes through `Common::apply`, so
+//!   `.on::<E>()` on it catches what it emits.
+
+use std::path::{Path, PathBuf};
+
+fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            sources(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// Each source file under `src`, its path from there and its code, the
+/// tests at its end cut off.
+fn code() -> Vec<(String, String)> {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&src, &mut files);
+    files.sort();
+    files
+        .into_iter()
+        .map(|path| {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let text = match text.find("#[cfg(test)]\nmod tests") {
+                Some(at) => text[..at].to_owned(),
+                None => text,
+            };
+            let name = path
+                .strip_prefix(&src)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default();
+            (name, text)
+        })
+        .collect()
+}
+
+/// Lines of code (comments cut off) holding `needle`, outside `allowed`
+/// files and lines the `keep` test lets through.
+fn found(needle: &str, allowed: &[&str], keep: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut out = Vec::new();
+    for (name, text) in code() {
+        if allowed.contains(&name.as_str()) {
+            continue;
+        }
+        for (n, line) in text.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            if code.contains(needle) && !keep(code) {
+                out.push(format!("{name}:{}: {}", n + 1, line.trim()));
+            }
+        }
+    }
+    out
+}
+
+fn none(what: &str, found: &[String]) {
+    assert!(found.is_empty(), "{what}:\n{}", found.join("\n"));
+}
+
+#[test]
+fn scrollbar_thumbs_come_from_one_place() {
+    none(
+        "a thumb worked out by hand, use reading::thumb",
+        &found("- len)", &["reading.rs"], |_| false),
+    );
+}
+
+#[test]
+fn dates_move_without_panicking() {
+    none(
+        "a date moved by hand, use date_picker::days_after or days_before",
+        &found("Days::new(", &["date_picker.rs"], |line| {
+            line.contains("checked_add_days") || line.contains("checked_sub_days")
+        }),
+    );
+}
+
+#[test]
+fn lines_are_read_by_the_bounded_reader() {
+    for needle in ["read_until(", ".read_line(", ".lines()"] {
+        let hits = found(needle, &["rows/feed.rs"], |line| {
+            // Lines of text already in memory.
+            needle == ".lines()" && !line.contains("reader")
+        });
+        none("a line read without a cap, use rows::read_line", &hits);
+    }
+}
+
+#[test]
+fn files_are_read_through_the_bounded_readers() {
+    for needle in ["fs::read_to_string", "fs::read(", "File::open"] {
+        none(
+            "a file read whole, use i3tui_content::preview::head",
+            &found(needle, &[], |_| false),
+        );
+    }
+}
+
+#[test]
+fn programs_run_from_one_place_as_path_and_arguments() {
+    for needle in ["CommandBuilder::new", "Command::new"] {
+        none(
+            "a program started outside term.rs",
+            &found(needle, &["term.rs"], |_| false),
+        );
+    }
+    none(
+        "a line for a shell to read",
+        &found("\"-c\"", &[], |_| false),
+    );
+}
+
+#[test]
+fn components_sit_under_the_element_you_get() {
+    // Parts drawn inside other components, never given to you.
+    let inner = [
+        "Strip", "Fill", "Para", "VLine", "Frame", "Ends", "TextLine", "Layers", "Choices",
+        "Toasts",
+    ];
+    let mut bad = Vec::new();
+    for (name, text) in code() {
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("impl From<") {
+            rest = &rest[at + "impl From<".len()..];
+            let Some(close) = rest.find('>') else { break };
+            let ty = rest[..close].trim();
+            if !rest[close..].starts_with("> for Element") || inner.contains(&ty) {
+                continue;
+            }
+            let body_end = rest.find("\n}\n").unwrap_or(rest.len());
+            if !rest[..body_end].contains(".apply(") {
+                bad.push(format!("{name}: {ty}"));
+            }
+        }
+    }
+    none("a component's element not made by Common::apply", &bad);
+}

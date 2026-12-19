@@ -783,14 +783,17 @@ mod imp {
                     let weeks = ((months(first, 1) - start).num_days() + 6) / 7;
                     (
                         start,
-                        start + Days::new(u64::try_from(weeks * 7 - 1).unwrap_or(41)),
+                        crate::date_picker::days_after(
+                            start,
+                            u64::try_from(weeks * 7 - 1).unwrap_or(41),
+                        ),
                     )
                 }
                 View::Week => {
                     let start = week_of(day, p.week_starts);
-                    (start, start + Days::new(6))
+                    (start, crate::date_picker::days_after(start, 6))
                 }
-                View::Agenda => (day, day + Days::new(31)),
+                View::Agenda => (day, crate::date_picker::days_after(day, 31)),
             };
             cx.use_effect((view, range), move |(view, (from, to))| {
                 emit.emit(CalendarRangeChanged {
@@ -852,7 +855,9 @@ mod imp {
                     buf.set_style(wd, band(&skin));
                     let col = (body.width.saturating_sub(1) / 7).max(3);
                     for d in 0..7u16 {
-                        let name = (start + Days::new(u64::from(d))).format("%a").to_string();
+                        let name = (crate::date_picker::days_after(start, u64::from(d)))
+                            .format("%a")
+                            .to_string();
                         put(
                             buf,
                             wd,
@@ -867,7 +872,7 @@ mod imp {
                     let week_h = (grid_h / weeks).max(1);
                     for w in 0..weeks {
                         for d in 0..7u16 {
-                            let date = start + Days::new(u64::from(w * 7 + d));
+                            let date = crate::date_picker::days_after(start, u64::from(w * 7 + d));
                             let x = body.x + 1 + d * col;
                             let y = body.y + 1 + w * week_h;
                             let cell = Rect::new(x, y, col, week_h).intersection(body);
@@ -936,14 +941,14 @@ mod imp {
                 }
                 View::Week => {
                     let start = week_of(day, p.week_starts);
-                    let end = start + Days::new(6);
+                    let end = crate::date_picker::days_after(start, 6);
                     let said = format!("{} to {}", start.format("%-d"), end.format("%-d %b %Y"));
                     top_bar(buf, top_r, &said, View::Week, &skin, &mut hits);
                     let gutter = 6u16;
                     let col = (body.width.saturating_sub(gutter + 1) / 7).max(3);
                     let head = Rect::new(body.x, body.y, body.width, 1);
                     for d in 0..7u16 {
-                        let date = start + Days::new(u64::from(d));
+                        let date = crate::date_picker::days_after(start, u64::from(d));
                         let x = body.x + gutter + 1 + d * col;
                         let style = if date == day {
                             picked_style(&skin)
@@ -986,7 +991,7 @@ mod imp {
                     }
                     let mut selected: Option<&Ev> = None;
                     for d in 0..7u16 {
-                        let date = start + Days::new(u64::from(d));
+                        let date = crate::date_picker::days_after(start, u64::from(d));
                         let x = body.x + gutter + 1 + d * col;
                         for (i, ev) in st.of_day(date).into_iter().enumerate() {
                             let Some(s) = ev.start else { continue };
@@ -1063,7 +1068,7 @@ mod imp {
                         let start = week_of(day, p.week_starts);
                         let mut x = body.x + 1;
                         for d in 0..7u64 {
-                            let date = start + Days::new(d);
+                            let date = crate::date_picker::days_after(start, d);
                             let n = format!("{:>2}", date.day());
                             let style = if date == day {
                                 picked_style(&skin)
@@ -1241,7 +1246,7 @@ mod imp {
                 move |day: Date, ids: &[String]| {
                     let (from, to) = if view == View::Week {
                         let start = week_of(day, week_starts);
-                        (start, start + Days::new(6))
+                        (start, crate::date_picker::days_after(start, 6))
                     } else {
                         (day, day)
                     };

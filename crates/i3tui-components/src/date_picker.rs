@@ -64,6 +64,20 @@ impl Props {
     }
 }
 
+/// `n` days after `date`, held at the last date there is instead of
+/// panicking. Date arithmetic in the components goes through this and
+/// [`days_before`].
+pub(crate) fn days_after(date: Date, n: u64) -> Date {
+    date.checked_add_days(chrono::Days::new(n))
+        .unwrap_or(Date::MAX)
+}
+
+/// `n` days before `date`, held at the first date there is.
+pub(crate) fn days_before(date: Date, n: u64) -> Date {
+    date.checked_sub_days(chrono::Days::new(n))
+        .unwrap_or(Date::MIN)
+}
+
 /// Today, by the local clock.
 #[must_use]
 pub fn today() -> Date {
@@ -948,5 +962,17 @@ mod imp {
                 .on_mouse(on_mouse);
             Element::from(Stack::new().child(el).child(floats))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Date, days_after, days_before};
+
+    #[test]
+    fn dates_moved_past_the_ends_stay_at_them() {
+        assert_eq!(days_after(Date::MAX, 7), Date::MAX);
+        assert_eq!(days_before(Date::MIN, 7), Date::MIN);
+        assert_eq!(days_after(Date::MIN, u64::MAX), Date::MAX);
     }
 }

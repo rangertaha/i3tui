@@ -234,13 +234,33 @@ impl Clicks {
 
 /// Where a scrollbar's thumb starts and how long it is, for `rows` rows
 /// showing `total` from `first`. None when they all fit.
+///
+/// Every scrollbar's thumb comes from here, so a tiny or empty bar can't
+/// underflow in one of them.
 pub(crate) fn thumb(total: usize, first: usize, rows: usize) -> Option<(usize, usize)> {
-    if total <= rows || rows == 0 {
+    thumb_in(total, first, rows, rows)
+}
+
+/// Where a thumb starts and how long it is in a bar `cells` long, for
+/// `shown` of `total` showing from `first`. None when they all show or
+/// there's no bar.
+pub(crate) fn thumb_in(
+    total: usize,
+    first: usize,
+    shown: usize,
+    cells: usize,
+) -> Option<(usize, usize)> {
+    if total <= shown || cells == 0 {
         return None;
     }
-    let len = (rows * rows / total).max(1);
-    let at = (first * rows).div_ceil(total).min(rows - len);
-    Some((at, len))
+    // In u128, so no product overflows.
+    let wide = |n: usize| u128::try_from(n).unwrap_or(u128::MAX);
+    let (all, wide_cells) = (wide(total), wide(cells));
+    let len = usize::try_from(wide_cells * wide(shown) / all)
+        .unwrap_or(cells)
+        .clamp(1, cells);
+    let at = usize::try_from((wide(first) * wide_cells).div_ceil(all)).unwrap_or(cells);
+    Some((at.min(cells - len), len))
 }
 
 /// Draws a scrollbar down column `x` from `y` for `rows` rows: a muted
@@ -371,4 +391,23 @@ pub(crate) fn in_view(top: usize, at: usize, rows: usize, total: usize) -> usize
         top = at + 1 - rows;
     }
     top
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{thumb, thumb_in};
+
+    #[test]
+    fn a_thumb_fits_any_bar_however_small() {
+        assert_eq!(thumb_in(10, 3, 2, 0), None);
+        assert_eq!(thumb_in(10, 3, 20, 4), None);
+        assert_eq!(thumb_in(100, 99, 5, 1), Some((0, 1)));
+        assert_eq!(thumb(usize::MAX, usize::MAX, 3), Some((2, 1)));
+        for cells in 1..12 {
+            for first in 0..40 {
+                let (at, len) = thumb_in(40, first, 7, cells).unwrap_or((0, 0));
+                assert!(len >= 1 && at + len <= cells, "{cells} {first}");
+            }
+        }
+    }
 }

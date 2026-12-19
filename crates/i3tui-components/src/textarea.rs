@@ -269,11 +269,8 @@ impl Draw for Lines {
                 }
             }
         }
-        if scroll {
+        if scroll && let Some((at, len)) = crate::reading::thumb(rows.len(), top, h) {
             let x = area.right() - 1;
-            let n = rows.len();
-            let len = (h * h / n).max(1);
-            let at = (top * h).div_ceil(n).min(h - len);
             for (r, y) in (0..h).zip(area.y..) {
                 let (glyph, style) = if r >= at && r < at + len {
                     ("┃", self.thumb)

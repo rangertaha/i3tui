@@ -1879,10 +1879,8 @@ mod imp {
                 }
             });
 
-            let thumb = (n > height && height > 0).then(|| {
-                let len = (height * height / n).max(1);
-                let top = usize::try_from(view.top.max(0)).unwrap_or(0);
-                let at = (top * height).div_ceil(n).min(height - len);
+            let top = usize::try_from(view.top.max(0)).unwrap_or(0);
+            let thumb = crate::reading::thumb(n, top, height).map(|(at, len)| {
                 (
                     u16::try_from(at).unwrap_or(0),
                     u16::try_from(len).unwrap_or(1),

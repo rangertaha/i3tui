@@ -369,10 +369,8 @@ mod imp {
                     }
                 }
                 // The scrollbar, when the rows don't all fit.
-                if p.spans.len() > room && room > 0 {
-                    let h = room * per;
-                    let len = (h * room / p.spans.len()).max(1);
-                    let at_y = (top * h).div_ceil(p.spans.len()).min(h - len);
+                let h = room * per;
+                if let Some((at_y, len)) = crate::reading::thumb_in(p.spans.len(), top, room, h) {
                     let x = inner.right().saturating_sub(1);
                     for r in 0..h {
                         let on = (at_y..at_y + len).contains(&r);

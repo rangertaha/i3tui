@@ -215,7 +215,7 @@ pub(crate) fn day_of(context: &Context) -> Option<Date> {
 /// The first day of the week holding `date`.
 pub(crate) fn week_of(date: Date, starts: Weekday) -> Date {
     let back = (7 + date.weekday().num_days_from_sunday() - starts.num_days_from_sunday()) % 7;
-    date - chrono::Days::new(u64::from(back))
+    crate::date_picker::days_before(date, u64::from(back))
 }
 
 /// The least count of each of the four shades.
@@ -317,7 +317,7 @@ mod imp {
             let to = p.to.unwrap_or(today);
             let from = p
                 .from
-                .unwrap_or_else(|| months(to, -12) + Days::new(1))
+                .unwrap_or_else(|| crate::date_picker::days_after(months(to, -12), 1))
                 .min(to);
             // A time range heard on the channel moves the cursor, and isn't
             // sent back.
@@ -385,8 +385,10 @@ mod imp {
             // Months along the top, at the week each starts in.
             let mut free = x0;
             for w in first..(first + fit).min(weeks) {
-                let week = start + Days::new(7 * w as u64);
-                let starts = (0..7).map(|d| week + Days::new(d)).find(|d| d.day() == 1);
+                let week = crate::date_picker::days_after(start, 7 * w as u64);
+                let starts = (0..7)
+                    .map(|d| crate::date_picker::days_after(week, d))
+                    .find(|d| d.day() == 1);
                 if let Some(day) = starts.or_else(|| (w == first).then_some(week)) {
                     let x = x0 + u16::try_from((w - first) * 2).unwrap_or(0);
                     let name = day.format("%b").to_string();
@@ -413,7 +415,7 @@ mod imp {
             for w in first..(first + fit).min(weeks) {
                 let x = x0 + u16::try_from((w - first) * 2).unwrap_or(0);
                 for d in 0..7u16 {
-                    let day = start + Days::new(7 * w as u64 + u64::from(d));
+                    let day = crate::date_picker::days_after(start, 7 * w as u64 + u64::from(d));
                     if day < from || day > to {
                         continue;
                     }
@@ -437,10 +439,10 @@ mod imp {
             }
             // The scrollbar, when the weeks don't all fit.
             let y = inner.y + 8;
-            if weeks > fit && y < inner.bottom() {
-                let room = usize::from(inner.right().saturating_sub(x0 + 1));
-                let len = (room * fit / weeks).max(1);
-                let at = (room * first / weeks).min(room - len);
+            let room = usize::from(inner.right().saturating_sub(x0 + 1));
+            if y < inner.bottom()
+                && let Some((at, len)) = crate::reading::thumb_in(weeks, first, fit, room)
+            {
                 for i in 0..room {
                     let on = (at..at + len).contains(&i);
                     let (glyph, style) = if on {
@@ -526,7 +528,7 @@ mod imp {
                 }
             };
             look.cursor = Some(cursor);
-            look.first = Some(start + Days::new(7 * first as u64));
+            look.first = Some(crate::date_picker::days_after(start, 7 * first as u64));
             if look != looking.get() {
                 looking.set(look.clone());
             }
@@ -629,7 +631,7 @@ mod imp {
                     return None;
                 }
                 let w = first + usize::from(col / 2);
-                let day = start + Days::new(7 * w as u64 + u64::from(row));
+                let day = crate::date_picker::days_after(start, 7 * w as u64 + u64::from(row));
                 (from..=to).contains(&day).then_some(day)
             };
             let last_week = week_of(to, p.week_starts);
