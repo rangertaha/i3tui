@@ -97,7 +97,7 @@ pub mod fields;
 pub mod form;
 pub mod gauge;
 #[cfg(feature = "highlight")]
-pub mod highlight;
+pub use i3tui_content::highlight;
 #[cfg(feature = "images")]
 pub mod image;
 pub mod input;

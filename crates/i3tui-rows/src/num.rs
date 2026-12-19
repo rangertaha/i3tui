@@ -314,3 +314,21 @@ pub fn short(number: f64, places: usize) -> String {
     }
     exponent(number)
 }
+
+/// `bytes` as people read a size: `812 B`, `3.4 KiB`, `1.2 MiB`, on to
+/// `EiB`. The unit is picked after rounding to a tenth: 1023.95 KiB
+/// reads `1.0 MiB`, not `1024.0 KiB`.
+#[must_use]
+pub fn size(bytes: u64) -> String {
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let mut size = of_count(bytes) / 1024.0;
+    for unit in ["KiB", "MiB", "GiB", "TiB", "PiB"] {
+        if size < 1023.95 {
+            return format!("{} {unit}", fixed(size, 1));
+        }
+        size /= 1024.0;
+    }
+    format!("{} EiB", fixed(size, 1))
+}

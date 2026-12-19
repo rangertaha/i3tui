@@ -1,0 +1,39 @@
+[package]
+name = "i3tui-content"
+description = "What i3tui's file and text views read, with no terminal: paths and links, bounded file previews, Markdown and text as styled lines, trees read as they open, JSON as lines, log levels and line diffs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+keywords = ["tui", "markdown", "diff", "preview", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+# Sizes as people read them.
+i3tui-rows.workspace = true
+# Text measured grapheme by grapheme, as the buffer draws it.
+ratatui-core.workspace = true
+unicode-segmentation.workspace = true
+# JSON laid out in a preview, and walked as lines.
+serde_json.workspace = true
+# CommonMark read into styled lines.
+pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
+# Text coloured by its language.
+syntect = { version = "5.3.0", default-features = false, features = ["parsing", "default-syntaxes", "default-themes", "regex-fancy", "dump-load"], optional = true }
+
+[features]
+default = ["markdown"]
+markdown = ["dep:pulldown-cmark"]
+highlight = ["dep:syntect"]
+
+
+[dev-dependencies]
+tempfile.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

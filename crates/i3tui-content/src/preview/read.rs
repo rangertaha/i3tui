@@ -176,7 +176,7 @@ pub(super) fn name(raw: &[u8], most: usize) -> String {
         ("", raw)
     };
     let text = String::from_utf8_lossy(kept);
-    format!("{mark}{}", i3tui_tiles::text::printable(&text))
+    format!("{mark}{}", crate::text::printable(&text))
 }
 
 #[cfg(test)]

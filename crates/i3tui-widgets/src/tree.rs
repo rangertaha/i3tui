@@ -33,8 +33,7 @@
 //! assert_eq!(tree.path(), ["1", "1"]);
 //! ```
 
-use std::collections::{HashMap, HashSet};
-
+use i3tui_content::tree::Forest;
 use i3tui_tiles::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -43,29 +42,7 @@ use ratatui::widgets::Widget;
 
 use crate::selection::{Selection, Viewport};
 
-/// A node: its key among its siblings, its label, whether it may have
-/// children (they are read when it opens).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Node {
-    /// Its key among its siblings: a part of a path.
-    pub key: String,
-    /// What it shows.
-    pub label: String,
-    /// Whether it may have children.
-    pub branch: bool,
-}
-
-impl Node {
-    /// A node `key`, showing `label`, a branch or a leaf.
-    #[must_use]
-    pub fn new(key: &str, label: &str, branch: bool) -> Self {
-        Self {
-            key: key.to_owned(),
-            label: label.to_owned(),
-            branch,
-        }
-    }
-}
+pub use i3tui_content::tree::{Node, Shown};
 
 /// Where a tree's nodes come from.
 pub trait TreeSource {
@@ -74,25 +51,11 @@ pub trait TreeSource {
     fn children(&self, path: &[String]) -> Vec<Node>;
 }
 
-/// One line showing: a node, its level, its path, whether it is open.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Shown {
-    /// The node.
-    pub node: Node,
-    /// Its level: 0 for the root's children.
-    pub depth: usize,
-    /// Its path.
-    pub path: Vec<String>,
-    /// Whether it is open.
-    pub open: bool,
-}
-
 /// A tree over a source: what is open, what was read, the cursor.
 pub struct Tree<S> {
     source: S,
-    /// Each node's children as read, by its path.
-    read: HashMap<Vec<String>, Vec<Node>>,
-    open: HashSet<Vec<String>>,
+    /// What was read and what is open.
+    forest: Forest,
     /// The cursor's node, by its path: found again as nodes are read
     /// again, opened and closed.
     cursor: Selection<Vec<String>>,
@@ -104,8 +67,7 @@ impl<S: TreeSource> Tree<S> {
     pub fn new(source: S) -> Self {
         Self {
             source,
-            read: HashMap::new(),
-            open: HashSet::new(),
+            forest: Forest::new(),
             cursor: Selection::new(),
         }
     }
@@ -116,21 +78,13 @@ impl<S: TreeSource> Tree<S> {
         &self.source
     }
 
-    /// The children of `path`, read once.
-    fn children(&mut self, path: &[String]) -> Vec<Node> {
-        if let Some(read) = self.read.get(path) {
-            return read.clone();
-        }
-        let read = self.source.children(path);
-        self.read.insert(path.to_vec(), read.clone());
-        read
-    }
-
     /// The lines showing, top to bottom: each open node's children under
     /// it.
     pub fn shown(&mut self) -> Vec<Shown> {
-        let mut lines = Vec::new();
-        self.walk(&[], 0, &mut lines);
+        let source = &self.source;
+        let lines = self
+            .forest
+            .shown(&mut |path: &[String], _: Option<&()>| source.children(path));
         self.cursor
             .resolve(lines.len(), |at| lines.get(at).map(|line| &line.path));
         lines
@@ -140,23 +94,6 @@ impl<S: TreeSource> Tree<S> {
     fn select(&mut self, at: usize, lines: &[Shown]) {
         self.cursor
             .select(at, lines.len(), |at| lines.get(at).map(|line| &line.path));
-    }
-
-    fn walk(&mut self, path: &[String], depth: usize, lines: &mut Vec<Shown>) {
-        for node in self.children(path) {
-            let mut at = path.to_vec();
-            at.push(node.key.clone());
-            let open = node.branch && self.open.contains(&at);
-            lines.push(Shown {
-                node,
-                depth,
-                path: at.clone(),
-                open,
-            });
-            if open {
-                self.walk(&at, depth + 1, lines);
-            }
-        }
     }
 
     /// The cursor's line.
@@ -206,7 +143,7 @@ impl<S: TreeSource> Tree<S> {
             }
             return has;
         }
-        self.open.insert(line.path.clone());
+        self.forest.set_open(&line.path, true);
         true
     }
 
@@ -218,7 +155,7 @@ impl<S: TreeSource> Tree<S> {
             return false;
         };
         if line.open {
-            self.open.remove(&line.path);
+            self.forest.set_open(&line.path, false);
             return true;
         }
         let parent = &line.path[..line.path.len().saturating_sub(1)];
@@ -235,7 +172,7 @@ impl<S: TreeSource> Tree<S> {
     /// `zM`: every node closed, the cursor on its top-level node.
     pub fn close_all(&mut self) {
         let path = self.path();
-        self.open.clear();
+        self.forest.close_all(|_| false);
         let top = path.first().cloned();
         let lines = self.shown();
         let at = lines
@@ -249,9 +186,9 @@ impl<S: TreeSource> Tree<S> {
     /// is a leaf at the top), on their next showing.
     pub fn reload(&mut self) {
         let path = self.path();
-        self.read.retain(|read, _| !read.starts_with(&path));
+        self.forest.forget(&path);
         if path.len() <= 1 {
-            self.read.remove(&Vec::new());
+            self.forest.forget_only(&[]);
         }
     }
 }

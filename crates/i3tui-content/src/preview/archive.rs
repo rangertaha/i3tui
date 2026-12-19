@@ -7,7 +7,7 @@ use std::io::{Read, Seek};
 
 use super::read::{Budget, Cut, Reader, le, name};
 use super::{line, size_text};
-use crate::textview::{Document, Line, Role};
+use crate::doc::{Document, Line, Role};
 
 /// An archive's format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

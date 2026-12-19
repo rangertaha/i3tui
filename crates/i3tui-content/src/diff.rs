@@ -1,0 +1,685 @@
+//! What changed between two texts: lines compared with Myers' diff,
+//! grouped into hunks with a few unchanged lines around each change, and
+//! the words that differ inside a changed line. A unified diff, from
+//! `git diff` or a review tool, is read back into the same hunks.
+//!
+//! A diff holds only its hunks' lines: the unchanged runs between hunks
+//! are counts, never copies.
+//!
+//! ```
+//! use i3tui_content::diff::{Compared, Op};
+//!
+//! let diff = Compared::unified("--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n");
+//! let hunk = &diff.files[0].hunks[0];
+//! assert_eq!(hunk.rows[1].op, Op::Del);
+//! assert_eq!((hunk.adds, hunk.dels), (1, 1));
+//! ```
+
+use std::collections::HashMap;
+
+/// The most edits compared exactly. Past it, what's left in the middle
+/// is shown as removed then added, so a diff of two unrelated texts
+/// still comes back at once.
+const MOST_EDITS: usize = 2048;
+
+/// The longest line whose words are compared, in bytes.
+pub const LONGEST_WORDS: usize = 2000;
+
+/// What a line in a hunk is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Op {
+    /// The same on both sides.
+    Same,
+    /// Only in the old text.
+    Del,
+    /// Only in the new text.
+    Add,
+}
+
+impl Op {
+    /// Its sign, as a unified diff writes it.
+    #[must_use]
+    pub const fn sign(self) -> char {
+        match self {
+            Self::Same => ' ',
+            Self::Del => '-',
+            Self::Add => '+',
+        }
+    }
+}
+
+/// One line of a hunk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// What it is.
+    pub op: Op,
+    /// Its number in the old text, from 1, if it's there.
+    pub old: Option<usize>,
+    /// Its number in the new text, from 1, if it's there.
+    pub new: Option<usize>,
+    /// What it says, without its line break.
+    pub text: String,
+}
+
+/// A run of changed lines with the unchanged ones around them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Hunk {
+    /// Where it starts in the old text, from 1, and how many lines.
+    pub old_start: usize,
+    /// How many old lines it covers.
+    pub old_len: usize,
+    /// Where it starts in the new text, from 1.
+    pub new_start: usize,
+    /// How many new lines it covers.
+    pub new_len: usize,
+    /// The function it's in, as the header after `@@` says.
+    pub name: String,
+    /// Its lines.
+    pub rows: Vec<Row>,
+    /// Lines added.
+    pub adds: usize,
+    /// Lines removed.
+    pub dels: usize,
+}
+
+impl Hunk {
+    /// Its header: `@@ -41,8 +41,9 @@`.
+    #[must_use]
+    pub fn header(&self) -> String {
+        format!(
+            "@@ -{},{} +{},{} @@",
+            self.old_start, self.old_len, self.new_start, self.new_len
+        )
+    }
+
+    /// The hunk as a patch: its header and its lines, each with its sign.
+    #[must_use]
+    pub fn patch(&self) -> String {
+        let mut out = self.header();
+        if !self.name.is_empty() {
+            out.push(' ');
+            out.push_str(&self.name);
+        }
+        out.push('\n');
+        for row in &self.rows {
+            out.push(row.op.sign());
+            out.push_str(&row.text);
+            out.push('\n');
+        }
+        out
+    }
+
+    fn count(&mut self) {
+        self.adds = self.rows.iter().filter(|r| r.op == Op::Add).count();
+        self.dels = self.rows.iter().filter(|r| r.op == Op::Del).count();
+    }
+}
+
+/// What happened to a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Status {
+    /// It changed.
+    #[default]
+    Modified,
+    /// It's new.
+    Added,
+    /// It was deleted.
+    Deleted,
+    /// It moved, and may have changed too.
+    Renamed,
+}
+
+impl Status {
+    /// Its letter: `M`, `A`, `D` or `R`.
+    #[must_use]
+    pub const fn letter(self) -> char {
+        match self {
+            Self::Modified => 'M',
+            Self::Added => 'A',
+            Self::Deleted => 'D',
+            Self::Renamed => 'R',
+        }
+    }
+}
+
+/// One file's changes.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FileDiff {
+    /// Its name before.
+    pub old_name: String,
+    /// Its name after: the one shown.
+    pub new_name: String,
+    /// What happened to it.
+    pub status: Status,
+    /// Its hunks, in order.
+    pub hunks: Vec<Hunk>,
+    /// Whether it's a binary file, compared as a whole.
+    pub binary: bool,
+}
+
+impl FileDiff {
+    /// Its name as shown: the new one, or the old one when it's gone.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        if self.new_name.is_empty() {
+            &self.old_name
+        } else {
+            &self.new_name
+        }
+    }
+
+    /// Lines added and removed in it.
+    #[must_use]
+    pub fn totals(&self) -> (usize, usize) {
+        self.hunks
+            .iter()
+            .fold((0, 0), |(a, d), h| (a + h.adds, d + h.dels))
+    }
+}
+
+/// A diff of one file or more.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Compared {
+    /// Its files, in order.
+    pub files: Vec<FileDiff>,
+}
+
+impl Compared {
+    /// `old` and `new` compared line by line, with `context` unchanged
+    /// lines around each change. With `ignore_space`, lines that differ
+    /// only in whitespace are the same.
+    #[must_use]
+    pub fn strings(old: &str, new: &str, context: usize, ignore_space: bool) -> Self {
+        let file = FileDiff {
+            hunks: hunks(old, new, context, ignore_space),
+            ..FileDiff::default()
+        };
+        Self { files: vec![file] }
+    }
+
+    /// A unified diff read back: `git diff`'s files, renames and binary
+    /// files included, or a plain `---`, `+++` and `@@` patch.
+    #[must_use]
+    pub fn unified(text: &str) -> Self {
+        read_unified(text)
+    }
+
+    /// Lines added and removed in every file.
+    #[must_use]
+    pub fn totals(&self) -> (usize, usize) {
+        self.files.iter().fold((0, 0), |(a, d), f| {
+            let (fa, fd) = f.totals();
+            (a + fa, d + fd)
+        })
+    }
+}
+
+/// `text`'s lines, without their breaks.
+fn lines_of(text: &str) -> Vec<&str> {
+    text.lines().collect()
+}
+
+/// What a line is compared by: itself, or with `ignore_space`, its words
+/// alone.
+fn key_of(line: &str, ignore_space: bool) -> String {
+    if ignore_space {
+        line.split_whitespace().collect::<Vec<_>>().join(" ")
+    } else {
+        line.to_owned()
+    }
+}
+
+/// The edits that make `a` into `b`, each an op: `Same` takes one of
+/// each, `Del` one of `a`, `Add` one of `b`.
+fn edits<T: PartialEq>(a: &[T], b: &[T]) -> Vec<Op> {
+    // The same start and end are taken off first: most diffs are small
+    // changes in big texts.
+    let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let tail = a[head..]
+        .iter()
+        .rev()
+        .zip(b[head..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let (am, bm) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
+    let mut ops = vec![Op::Same; head];
+    ops.extend(myers(am, bm));
+    ops.extend(std::iter::repeat_n(Op::Same, tail));
+    ops
+}
+
+/// Myers' greedy diff of `a` and `b`, at most [`MOST_EDITS`] edits deep.
+/// Past that the rest is removed then added.
+#[allow(clippy::many_single_char_names)]
+fn myers<T: PartialEq>(a: &[T], b: &[T]) -> Vec<Op> {
+    let (n, m) = (a.len(), b.len());
+    if n == 0 || m == 0 {
+        let mut ops = vec![Op::Del; n];
+        ops.extend(std::iter::repeat_n(Op::Add, m));
+        return ops;
+    }
+    let max = (n + m).min(MOST_EDITS);
+    let offset = max + 1;
+    let mut v = vec![0usize; 2 * max + 3];
+    // Each round's furthest x on each diagonal, for walking back.
+    let mut trace: Vec<Vec<usize>> = Vec::new();
+    let signed = |x: usize| isize::try_from(x).unwrap_or(isize::MAX);
+    let mut found = None;
+    for d in 0..=max {
+        trace.push(v.clone());
+        let d_i = signed(d);
+        let mut k = -d_i;
+        while k <= d_i {
+            let at = |k: isize| usize::try_from(k + signed(offset)).unwrap_or(0);
+            let mut x = if k == -d_i || (k != d_i && v[at(k - 1)] < v[at(k + 1)]) {
+                v[at(k + 1)]
+            } else {
+                v[at(k - 1)] + 1
+            };
+            let mut y = usize::try_from(signed(x) - k).unwrap_or(0);
+            while x < n && y < m && a[x] == b[y] {
+                x += 1;
+                y += 1;
+            }
+            v[at(k)] = x;
+            if x >= n && y >= m {
+                found = Some(d);
+                break;
+            }
+            k += 2;
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let Some(d_end) = found else {
+        // Too far apart: removed, then added.
+        let mut ops = vec![Op::Del; n];
+        ops.extend(std::iter::repeat_n(Op::Add, m));
+        return ops;
+    };
+    // Walk back from the end through each round's diagonals.
+    let mut ops = Vec::with_capacity(n + m);
+    let (mut x, mut y) = (signed(n), signed(m));
+    for d in (1..=d_end).rev() {
+        let v = &trace[d];
+        let at = |k: isize| usize::try_from(k + signed(offset)).unwrap_or(0);
+        let k = x - y;
+        let d_i = signed(d);
+        let prev_k = if k == -d_i || (k != d_i && v[at(k - 1)] < v[at(k + 1)]) {
+            k + 1
+        } else {
+            k - 1
+        };
+        let prev_x = signed(v[at(prev_k)]);
+        let prev_y = prev_x - prev_k;
+        while x > prev_x && y > prev_y {
+            ops.push(Op::Same);
+            x -= 1;
+            y -= 1;
+        }
+        if x == prev_x {
+            ops.push(Op::Add);
+        } else {
+            ops.push(Op::Del);
+        }
+        x = prev_x;
+        y = prev_y;
+    }
+    while x > 0 && y > 0 {
+        ops.push(Op::Same);
+        x -= 1;
+        y -= 1;
+    }
+    ops.reverse();
+    ops
+}
+
+/// Whether `line` starts a function or a section, as git's default for
+/// a hunk's name has it: a letter, `_` or `$` first.
+fn starts_section(line: &str) -> bool {
+    line.chars()
+        .next()
+        .is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
+}
+
+/// A section line as a hunk names it: up to its first `(` or `{`.
+fn section_name(line: &str) -> String {
+    let end = line.find(['(', '{']).unwrap_or(line.len());
+    let name = line[..end].trim_end();
+    crate::text::cut(name, 60).to_owned()
+}
+
+/// The name of the hunk starting at old line `start` (from 0): the last
+/// section line before it.
+fn hunk_name(old: &[&str], start: usize) -> String {
+    old[..start.min(old.len())]
+        .iter()
+        .rev()
+        .find(|line| starts_section(line))
+        .map(|line| section_name(line))
+        .unwrap_or_default()
+}
+
+/// `old` and `new`'s hunks, `context` lines around each change.
+#[allow(clippy::many_single_char_names)]
+fn hunks(old: &str, new: &str, context: usize, ignore_space: bool) -> Vec<Hunk> {
+    let (a, b) = (lines_of(old), lines_of(new));
+    // Lines as numbers, so comparing them is cheap.
+    let mut ids: HashMap<String, usize> = HashMap::new();
+    let mut id = |line: &str| {
+        let next = ids.len();
+        *ids.entry(key_of(line, ignore_space)).or_insert(next)
+    };
+    let ai: Vec<usize> = a.iter().map(|l| id(l)).collect();
+    let bi: Vec<usize> = b.iter().map(|l| id(l)).collect();
+    let ops = edits(&ai, &bi);
+    // Each op with the old and new line it's at, from 0.
+    let mut placed = Vec::with_capacity(ops.len());
+    let (mut x, mut y) = (0, 0);
+    for op in ops {
+        placed.push((op, x, y));
+        match op {
+            Op::Same => {
+                x += 1;
+                y += 1;
+            }
+            Op::Del => x += 1,
+            Op::Add => y += 1,
+        }
+    }
+    let changed: Vec<usize> = placed
+        .iter()
+        .enumerate()
+        .filter(|(_, (op, _, _))| *op != Op::Same)
+        .map(|(i, _)| i)
+        .collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < changed.len() {
+        let first = changed[i];
+        let mut last = first;
+        while i + 1 < changed.len() && changed[i + 1] <= last + 2 * context + 1 {
+            i += 1;
+            last = changed[i];
+        }
+        i += 1;
+        let from = first.saturating_sub(context);
+        let to = (last + context + 1).min(placed.len());
+        let (_, ox, oy) = placed[from];
+        let mut hunk = Hunk {
+            old_start: ox + 1,
+            new_start: oy + 1,
+            name: hunk_name(&a, ox),
+            ..Hunk::default()
+        };
+        for &(op, x, y) in &placed[from..to] {
+            let (old_no, new_no, text) = match op {
+                Op::Same => (Some(x + 1), Some(y + 1), b[y]),
+                Op::Del => (Some(x + 1), None, a[x]),
+                Op::Add => (None, Some(y + 1), b[y]),
+            };
+            hunk.old_len += usize::from(old_no.is_some());
+            hunk.new_len += usize::from(new_no.is_some());
+            hunk.rows.push(Row {
+                op,
+                old: old_no,
+                new: new_no,
+                text: text.to_owned(),
+            });
+        }
+        // An empty side starts at the line before, as diff writes it.
+        if hunk.old_len == 0 {
+            hunk.old_start -= 1;
+        }
+        if hunk.new_len == 0 {
+            hunk.new_start -= 1;
+        }
+        hunk.count();
+        out.push(hunk);
+    }
+    out
+}
+
+/// A word's kind, so a run is one word.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Class {
+    Word,
+    Space,
+    Mark,
+}
+
+fn class(c: char) -> Class {
+    if c.is_alphanumeric() || c == '_' {
+        Class::Word
+    } else if c.is_whitespace() {
+        Class::Space
+    } else {
+        Class::Mark
+    }
+}
+
+/// `line` cut into words: runs of letters and digits, runs of spaces,
+/// and each mark alone. Each is its byte range.
+fn words_of(line: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut start = None;
+    let mut last = Class::Mark;
+    for (at, c) in line.char_indices() {
+        let k = class(c);
+        match start {
+            Some(s) if k == last && k != Class::Mark => {
+                let _ = s;
+            }
+            Some(s) => {
+                out.push((s, at));
+                start = Some(at);
+            }
+            None => start = Some(at),
+        }
+        last = k;
+    }
+    if let Some(s) = start {
+        out.push((s, line.len()));
+    }
+    out
+}
+
+/// Byte ranges in a line, each start and end.
+pub type Marks = Vec<(usize, usize)>;
+
+/// The byte ranges of `old` and of `new` that aren't in the other, word
+/// by word. With `ignore_space`, a change of spaces alone isn't marked.
+/// Lines longer than [`LONGEST_WORDS`] get no marks.
+#[must_use]
+pub fn words(old: &str, new: &str, ignore_space: bool) -> (Marks, Marks) {
+    if old.len() > LONGEST_WORDS || new.len() > LONGEST_WORDS {
+        return (Vec::new(), Vec::new());
+    }
+    let (wa, wb) = (words_of(old), words_of(new));
+    let ta: Vec<&str> = wa.iter().map(|(s, e)| &old[*s..*e]).collect();
+    let tb: Vec<&str> = wb.iter().map(|(s, e)| &new[*s..*e]).collect();
+    let mut marks = (Vec::new(), Vec::new());
+    let (mut x, mut y) = (0, 0);
+    let space = |t: &str| t.chars().all(char::is_whitespace);
+    for op in edits(&ta, &tb) {
+        match op {
+            Op::Same => {
+                x += 1;
+                y += 1;
+            }
+            Op::Del => {
+                if !(ignore_space && space(ta[x])) {
+                    join(&mut marks.0, wa[x]);
+                }
+                x += 1;
+            }
+            Op::Add => {
+                if !(ignore_space && space(tb[y])) {
+                    join(&mut marks.1, wb[y]);
+                }
+                y += 1;
+            }
+        }
+    }
+    marks
+}
+
+/// Adds `range` to `marks`, joined to the last one when they touch.
+fn join(marks: &mut Vec<(usize, usize)>, range: (usize, usize)) {
+    match marks.last_mut() {
+        Some(last) if last.1 == range.0 => last.1 = range.1,
+        _ => marks.push(range),
+    }
+}
+
+/// A name after `a/` or `b/`, as git writes it, and none for
+/// `/dev/null`.
+fn side_name(name: &str) -> Option<String> {
+    let name = name.split('\t').next().unwrap_or(name).trim_end();
+    if name == "/dev/null" {
+        return None;
+    }
+    let name = name
+        .strip_prefix("a/")
+        .or_else(|| name.strip_prefix("b/"))
+        .unwrap_or(name);
+    Some(crate::text::printable(name).into_owned())
+}
+
+/// `-41,8` or `+41`: where a side starts and how many lines.
+fn range_of(part: &str) -> (usize, usize) {
+    let part = &part[1..];
+    let mut it = part.splitn(2, ',');
+    let start = it.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let len = it.next().map_or(1, |s| s.parse().unwrap_or(0));
+    (start, len)
+}
+
+#[allow(clippy::too_many_lines)]
+fn read_unified(text: &str) -> Compared {
+    let mut files: Vec<FileDiff> = Vec::new();
+    // The hunk being read: its next old and new numbers, and how many
+    // lines of each side it still has.
+    let (mut old_no, mut new_no) = (0, 0);
+    let (mut old_left, mut new_left) = (0usize, 0usize);
+    // Whether the file last started has had its `---` line.
+    let mut named = false;
+    for line in text.lines() {
+        if old_left > 0 || new_left > 0 {
+            let (op, rest) = match line.chars().next() {
+                Some('+') => (Op::Add, &line[1..]),
+                Some('-') => (Op::Del, &line[1..]),
+                Some(' ') => (Op::Same, &line[1..]),
+                Some('\\') => continue,
+                None => (Op::Same, ""),
+                // Not a hunk's line: the hunk ended early.
+                _ => {
+                    old_left = 0;
+                    new_left = 0;
+                    (Op::Same, "")
+                }
+            };
+            if old_left > 0 || new_left > 0 {
+                let (old, new) = match op {
+                    Op::Same => (Some(old_no), Some(new_no)),
+                    Op::Del => (Some(old_no), None),
+                    Op::Add => (None, Some(new_no)),
+                };
+                if old.is_some() {
+                    old_no += 1;
+                    old_left = old_left.saturating_sub(1);
+                }
+                if new.is_some() {
+                    new_no += 1;
+                    new_left = new_left.saturating_sub(1);
+                }
+                if let Some(hunk) = files.last_mut().and_then(|f| f.hunks.last_mut()) {
+                    hunk.rows.push(Row {
+                        op,
+                        old,
+                        new,
+                        text: rest.to_owned(),
+                    });
+                    hunk.count();
+                }
+                continue;
+            }
+        }
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            let mut parts = rest.splitn(2, " b/");
+            let old = parts.next().map_or("", |a| a.trim_start_matches("a/"));
+            let new = parts.next().unwrap_or(old);
+            files.push(FileDiff {
+                old_name: crate::text::printable(old).into_owned(),
+                new_name: crate::text::printable(new).into_owned(),
+                ..FileDiff::default()
+            });
+            named = false;
+            continue;
+        }
+        if let Some(name) = line.strip_prefix("--- ") {
+            let fresh = files.last().is_some_and(|f| f.hunks.is_empty() && !named);
+            if !fresh {
+                files.push(FileDiff::default());
+            }
+            if let Some(file) = files.last_mut() {
+                match side_name(name) {
+                    Some(n) => file.old_name = n,
+                    None => file.status = Status::Added,
+                }
+            }
+            named = true;
+            continue;
+        }
+        let Some(file) = files.last_mut() else {
+            continue;
+        };
+        if let Some(name) = line.strip_prefix("+++ ") {
+            if let Some(n) = side_name(name) {
+                file.new_name = n;
+            } else {
+                file.status = Status::Deleted;
+                file.new_name.clear();
+            }
+        } else if line.starts_with("new file mode") {
+            file.status = Status::Added;
+        } else if line.starts_with("deleted file mode") {
+            file.status = Status::Deleted;
+        } else if let Some(name) = line.strip_prefix("rename from ") {
+            file.old_name = crate::text::printable(name).into_owned();
+            file.status = Status::Renamed;
+        } else if let Some(name) = line.strip_prefix("rename to ") {
+            file.new_name = crate::text::printable(name).into_owned();
+            file.status = Status::Renamed;
+        } else if line.starts_with("Binary files ") || line.starts_with("GIT binary patch") {
+            file.binary = true;
+        } else if let Some(rest) = line.strip_prefix("@@ ") {
+            let mut parts = rest.splitn(2, " @@");
+            let ranges = parts.next().unwrap_or("");
+            let name = parts.next().unwrap_or("").trim();
+            let mut sides = ranges.split_whitespace();
+            let (os, ol) = sides.next().map_or((0, 0), range_of);
+            let (ns, nl) = sides.next().map_or((0, 0), range_of);
+            file.hunks.push(Hunk {
+                old_start: os,
+                old_len: ol,
+                new_start: ns,
+                new_len: nl,
+                name: crate::text::printable(name).into_owned(),
+                ..Hunk::default()
+            });
+            // An empty side starts at the line before, as diff writes it.
+            old_no = if ol == 0 { os + 1 } else { os };
+            new_no = if nl == 0 { ns + 1 } else { ns };
+            old_left = ol;
+            new_left = nl;
+        }
+    }
+    for file in &mut files {
+        if file.new_name.is_empty() && file.status != Status::Deleted {
+            file.new_name.clone_from(&file.old_name);
+        }
+    }
+    Compared { files }
+}

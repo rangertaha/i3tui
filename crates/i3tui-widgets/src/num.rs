@@ -20,7 +20,7 @@ use std::time::Duration;
 
 pub use i3tui_rows::num::{
     GAP, cells, compact, exponent, finite, finite_values, fit, fixed, fraction, mean, number,
-    of_count, plain, range, saturate, short, signed, span, sum, to_i64, to_u64, to_usize,
+    of_count, plain, range, saturate, short, signed, size, span, sum, to_i64, to_u64, to_usize,
 };
 
 /// The first and last years a date is read or shown in.
@@ -42,24 +42,6 @@ pub fn mean_i64(values: &[i64]) -> Option<f64> {
 #[must_use]
 pub fn year(year: i64) -> i64 {
     year.clamp(*YEARS.start(), *YEARS.end())
-}
-
-/// `bytes` as people read a size: `812 B`, `3.4 KiB`, `1.2 MiB`, on to
-/// `EiB`. The unit is picked after rounding to a tenth: 1023.95 KiB
-/// reads `1.0 MiB`, not `1024.0 KiB`.
-#[must_use]
-pub fn size(bytes: u64) -> String {
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    let mut size = of_count(bytes) / 1024.0;
-    for unit in ["KiB", "MiB", "GiB", "TiB", "PiB"] {
-        if size < 1023.95 {
-            return format!("{} {unit}", fixed(size, 1));
-        }
-        size /= 1024.0;
-    }
-    format!("{} EiB", fixed(size, 1))
 }
 
 /// `fraction` (0 to 1) as a whole percent, floored so 100% is only all

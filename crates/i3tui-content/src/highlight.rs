@@ -9,7 +9,7 @@ use syntect::highlighting::ThemeSet;
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
 
-use crate::textview::{Document, Line, Role};
+use crate::doc::{Document, Line, Role};
 
 /// The syntaxes and themes, loaded once.
 fn sets() -> &'static (SyntaxSet, ThemeSet) {

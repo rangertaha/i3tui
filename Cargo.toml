@@ -23,6 +23,7 @@ i3tui-app = { path = "crates/i3tui-app", version = "0.1.0" }
 i3tui-components = { path = "crates/i3tui-components", version = "0.1.0" }
 i3tui-text = { path = "crates/i3tui-text", version = "0.1.0" }
 i3tui-rows = { path = "crates/i3tui-rows", version = "0.1.0" }
+i3tui-content = { path = "crates/i3tui-content", version = "0.1.0", default-features = false }
 # Off by default so a crate that only matches contexts skips the kernel.
 i3tui-fdc3 = { path = "crates/i3tui-fdc3", version = "0.1.0", default-features = false }
 # A source's reads and changes are async, held as `dyn Source`.

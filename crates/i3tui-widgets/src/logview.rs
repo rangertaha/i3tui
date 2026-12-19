@@ -36,74 +36,16 @@ use crate::selection::{Selection, Viewport};
 /// How many lines a log holds at most by default.
 pub const MILLION: usize = 1_000_000;
 
-/// A line's level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Level {
-    /// Something failed.
-    Error,
-    /// Something to look at.
-    Warn,
-    /// What happened.
-    Info,
-    /// For finding why.
-    Debug,
-    /// Everything.
-    Trace,
-}
+pub use i3tui_content::log::Level;
 
-impl Level {
-    /// The levels, the most urgent first.
-    pub const ALL: [Self; 5] = [
-        Self::Error,
-        Self::Warn,
-        Self::Info,
-        Self::Debug,
-        Self::Trace,
-    ];
-
-    /// Its tag, five wide.
-    #[must_use]
-    pub const fn tag(self) -> &'static str {
-        match self {
-            Self::Error => "ERROR",
-            Self::Warn => "WARN ",
-            Self::Info => "INFO ",
-            Self::Debug => "DEBUG",
-            Self::Trace => "TRACE",
-        }
-    }
-
-    /// The level a line names in its first words (`ERROR`, `[warn]`,
-    /// `level=debug`); info when none.
-    #[must_use]
-    pub fn of_line(line: &str) -> Self {
-        let head: String = line.chars().take(40).collect::<String>().to_lowercase(); // not drawn: words to read a level from
-        let found = head
-            .split(|c: char| !c.is_alphanumeric())
-            .find_map(|word| match word {
-                "err" | "error" | "fatal" => Some(Self::Error),
-                "warn" | "warning" => Some(Self::Warn),
-                "info" => Some(Self::Info),
-                "debug" => Some(Self::Debug),
-                "trace" => Some(Self::Trace),
-                _ => None,
-            });
-        found.unwrap_or(Self::Info)
-    }
-
-    const fn bit(self) -> u8 {
-        1 << self as u8
-    }
-
-    /// Its colour in `theme`.
-    #[must_use]
-    pub const fn colour(self, theme: &Theme) -> i3tui_tiles::Fg {
-        match self {
-            Self::Error => theme.danger,
-            Self::Warn => theme.warning,
-            Self::Info => theme.info,
-            Self::Debug | Self::Trace => theme.muted,
-        }
+/// `level`'s colour in `theme`.
+#[must_use]
+pub const fn level_colour(level: Level, theme: &Theme) -> i3tui_tiles::Fg {
+    match level {
+        Level::Error => theme.danger,
+        Level::Warn => theme.warning,
+        Level::Info => theme.info,
+        Level::Debug | Level::Trace => theme.muted,
     }
 }
 
@@ -388,7 +330,8 @@ impl Widget for LogView<'_> {
             if on {
                 buf.set_style(Rect::new(area.x, y, area.width, 1), base);
             }
-            let tag = Theme::coloured(line.level.colour(self.theme)).add_modifier(Modifier::BOLD);
+            let tag =
+                Theme::coloured(level_colour(line.level, self.theme)).add_modifier(Modifier::BOLD);
             buf.set_stringn(
                 area.x,
                 y,

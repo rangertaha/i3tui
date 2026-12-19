@@ -25,6 +25,7 @@
 
 use std::collections::HashSet;
 
+use i3tui_content::inspect;
 use i3tui_tiles::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -34,27 +35,7 @@ use serde_json::Value;
 
 use crate::selection::{Selection, Viewport};
 
-/// A part of a path: an object's key or an array's index.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Step {
-    /// An object's key.
-    Key(String),
-    /// An array's index.
-    Index(usize),
-}
-
-/// One line showing: its path, its level, what it is called, its value.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Shown {
-    /// Its path from the root.
-    pub path: Vec<Step>,
-    /// Its level: 0 for the root.
-    pub depth: usize,
-    /// Its key or index, as shown (`title`, `[2]`); the root's empty.
-    pub name: String,
-    /// Whether it is an object or an array, open or not.
-    pub container: Option<bool>,
-}
+pub use i3tui_content::inspect::{Shown, Step, path_text};
 
 /// A value inspected: what is open, the cursor.
 #[derive(Debug, Clone)]
@@ -67,40 +48,6 @@ pub struct Inspector {
     /// The line drawn first, by its path: kept until the cursor leaves
     /// the view.
     top: Viewport<Vec<Step>>,
-}
-
-/// `path` as text: `a.b[2].c`, a key that is not a plain name quoted in
-/// brackets (`a["x.y"][""]`).
-#[must_use]
-pub fn path_text(path: &[Step]) -> String {
-    use std::fmt::Write as _;
-    let mut text = String::new();
-    for step in path {
-        match step {
-            Step::Key(key) if plain_name(key) => {
-                if !text.is_empty() {
-                    text.push('.');
-                }
-                text.push_str(key);
-            }
-            Step::Key(key) => {
-                let quoted = serde_json::to_string(key).unwrap_or_default();
-                let _ = write!(text, "[{quoted}]");
-            }
-            Step::Index(at) => {
-                let _ = write!(text, "[{at}]");
-            }
-        }
-    }
-    text
-}
-
-/// Whether `key` reads as itself after a dot: a letter or `_`, then
-/// letters, digits and `_`.
-fn plain_name(key: &str) -> bool {
-    let mut chars = key.chars();
-    chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
-        && chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
 impl Inspector {
@@ -127,10 +74,7 @@ impl Inspector {
     /// The value at `path`.
     #[must_use]
     pub fn at(&self, path: &[Step]) -> Option<&Value> {
-        path.iter().try_fold(&self.value, |value, step| match step {
-            Step::Key(key) => value.get(key),
-            Step::Index(at) => value.get(at),
-        })
+        inspect::value_at(&self.value, path)
     }
 
     /// The line drawn first in a view of `rows` rows, the cursor kept in
@@ -159,56 +103,17 @@ impl Inspector {
             .select(at, lines.len(), |at| lines.get(at).map(|line| &line.path));
     }
 
-    /// The lines showing: each open container's members under it.
+    /// The lines showing: each open container's members under it, an
+    /// index named `[2]`.
     #[must_use]
     pub fn shown(&self) -> Vec<Shown> {
-        let mut lines = Vec::new();
-        self.walk(&self.value, &[], String::new(), 0, &mut lines);
+        let mut lines = inspect::lines(&self.value, &self.open);
+        for line in &mut lines {
+            if let Some(Step::Index(at)) = line.path.last() {
+                line.name = format!("[{at}]");
+            }
+        }
         lines
-    }
-
-    fn walk(
-        &self,
-        value: &Value,
-        path: &[Step],
-        name: String,
-        depth: usize,
-        lines: &mut Vec<Shown>,
-    ) {
-        let container = matches!(value, Value::Object(_) | Value::Array(_));
-        let open = container && self.open.contains(path);
-        lines.push(Shown {
-            path: path.to_vec(),
-            depth,
-            name,
-            container: container.then_some(open),
-        });
-        if !open {
-            return;
-        }
-        match value {
-            Value::Object(map) => {
-                for (key, member) in map {
-                    let mut at = path.to_vec();
-                    at.push(Step::Key(key.clone()));
-                    // A key with a newline or an escape in it quoted, as JSON.
-                    let name = if key.contains(char::is_control) {
-                        Value::String(key.clone()).to_string()
-                    } else {
-                        key.clone()
-                    };
-                    self.walk(member, &at, name, depth + 1, lines);
-                }
-            }
-            Value::Array(items) => {
-                for (index, member) in items.iter().enumerate() {
-                    let mut at = path.to_vec();
-                    at.push(Step::Index(index));
-                    self.walk(member, &at, format!("[{index}]"), depth + 1, lines);
-                }
-            }
-            _ => {}
-        }
     }
 
     /// The cursor's line.
@@ -281,27 +186,8 @@ impl Inspector {
 
     /// `zR`: every container open.
     pub fn open_all(&mut self) {
-        let mut stack = vec![(Vec::new(), &self.value)];
-        while let Some((path, value)) = stack.pop() {
-            match value {
-                Value::Object(map) => {
-                    for (key, member) in map {
-                        let mut at = path.clone();
-                        at.push(Step::Key(key.clone()));
-                        stack.push((at, member));
-                    }
-                }
-                Value::Array(items) => {
-                    for (index, member) in items.iter().enumerate() {
-                        let mut at = path.clone();
-                        at.push(Step::Index(index));
-                        stack.push((at, member));
-                    }
-                }
-                _ => continue,
-            }
-            self.open.insert(path);
-        }
+        self.open
+            .extend(inspect::containers(&self.value, usize::MAX));
         self.refind();
     }
 
