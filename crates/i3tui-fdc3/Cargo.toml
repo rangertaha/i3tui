@@ -29,6 +29,8 @@ i3tui-text.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+# The hooks' tests run them in the kernel's test kit.
+i3tui-kernel = { workspace = true, features = ["testing"] }
 
 [features]
 default = ["kernel"]

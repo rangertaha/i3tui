@@ -262,9 +262,14 @@ fn listen(cx: &mut Cx, desktop: &Desktop, channel: Option<Channel>, kind: &str) 
     let value = if on == channel {
         found
     } else {
-        channel
+        let value = channel
             .as_ref()
-            .and_then(|on| newest(agent.as_ref(), on, kind))
+            .and_then(|on| newest(agent.as_ref(), on, kind));
+        // Kept with the channel it's on now. What it heard on the one
+        // before goes stale while it's away, and coming back would show
+        // that.
+        heard.set((channel.clone(), value.clone()));
+        value
     };
     let kind = kind.to_owned();
     let me = Rc::clone(&desktop.me);
