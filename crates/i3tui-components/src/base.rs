@@ -1101,7 +1101,9 @@ impl Layout for Column {
 }
 
 /// `text` broken into lines of at most `cells` cells, at spaces where it
-/// can, and inside a word only when the word alone is wider.
+/// can, and inside a word only when the word alone is wider. Each
+/// grapheme is read once, so a line of any length wraps in time to its
+/// length.
 pub(crate) fn wrap(text: &str, cells: u16) -> Vec<String> {
     let cells = cells.max(1);
     let mut lines = Vec::new();
@@ -1109,9 +1111,10 @@ pub(crate) fn wrap(text: &str, cells: u16) -> Vec<String> {
         let mut line = String::new();
         let mut used = 0u16;
         for word in para.split(' ').filter(|w| !w.is_empty()) {
-            let mut word = word;
-            let mut wide = width(word);
-            if used > 0 && used + 1 + wide <= cells {
+            // Saturated at u16::MAX for a huge word, so it's wider than
+            // any line and never added to.
+            let wide = width(word);
+            if used > 0 && u32::from(used) + 1 + u32::from(wide) <= u32::from(cells) {
                 line.push(' ');
                 line.push_str(word);
                 used += 1 + wide;
@@ -1119,21 +1122,23 @@ pub(crate) fn wrap(text: &str, cells: u16) -> Vec<String> {
             }
             if used > 0 {
                 lines.push(std::mem::take(&mut line));
+                used = 0;
             }
-            while wide > cells {
-                let head = cut(word, cells);
-                let head = if head.is_empty() {
-                    // A grapheme wider than the line goes on a line alone.
-                    word.graphemes(true).next().unwrap_or(word)
-                } else {
-                    head
-                };
-                lines.push(head.to_owned());
-                word = &word[head.len()..];
-                wide = width(word);
+            if wide <= cells {
+                line.push_str(word);
+                used = wide;
+                continue;
             }
-            line.push_str(word);
-            used = wide;
+            // Too wide for a line: cut between graphemes. One wider than
+            // the line goes on a line alone.
+            for (_, g, w) in graphemes(word) {
+                if used > 0 && used.saturating_add(w) > cells {
+                    lines.push(std::mem::take(&mut line));
+                    used = 0;
+                }
+                line.push_str(g);
+                used = used.saturating_add(w);
+            }
         }
         lines.push(line);
     }
@@ -1335,7 +1340,21 @@ mod tests {
     use ratatui_core::layout::Rect;
     use ratatui_core::style::Style;
 
-    use super::{Shrink, numeric, put, put_fit};
+    use super::{Shrink, numeric, put, put_fit, width, wrap};
+
+    #[test]
+    fn a_huge_word_wraps_in_one_pass_after_another_word() {
+        // Past u16::MAX cells, after a word, where the sum overflowed.
+        let text = format!("a {}", "x".repeat(200_000));
+        let start = std::time::Instant::now();
+        let lines = wrap(&text, 40);
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+        assert_eq!(lines[0], "a");
+        assert!(lines.iter().all(|l| width(l) <= 40));
+        assert_eq!(lines.iter().map(String::len).sum::<usize>(), 200_001);
+        assert_eq!(wrap("ab cd 日本語", 3), ["ab", "cd", "日", "本", "語"]);
+        assert_eq!(wrap("日本", 1), ["日", "本"]);
+    }
 
     #[test]
     fn a_number_is_never_cut_into_another() {
