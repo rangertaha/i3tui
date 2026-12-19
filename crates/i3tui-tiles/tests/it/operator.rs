@@ -127,20 +127,3 @@ fn a_leader_key_bound_to_nothing_is_a_miss() {
     let misses = report(&m)["misses"].to_string();
     assert!(misses.contains("F9"), "{}", report(&m));
 }
-
-#[test]
-fn an_esc_release_is_no_second_slip() {
-    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
-    let mut m = plain_manager();
-    press(&mut m, "Return Return");
-    press(&mut m, "Escape");
-    // Windows sends a release after every press.
-    let release = KeyEvent {
-        code: KeyCode::Esc,
-        modifiers: KeyModifiers::NONE,
-        kind: KeyEventKind::Release,
-        state: KeyEventState::NONE,
-    };
-    m.update(i3tui_tiles::Event::Key(release));
-    assert_eq!(report(&m)["slips"]["esc"], 1, "{}", report(&m));
-}

@@ -1,10 +1,5 @@
 # Treemap
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Tiles sized by a weight and coloured by a signed change: a whole market, a portfolio or a disk on one screen. Big tiles are the big things, green is up and red is down, the further the change the brighter the tile.
 
 ## Example
@@ -40,7 +35,7 @@ Tiles sized by a weight and coloured by a signed change: a whole market, a portf
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Treemap::new(stocks)                         // impl IntoIterator<Item = Stock>
     .weight(|s| s.market_cap)
     .change(|s| s.change_pct)

@@ -23,9 +23,7 @@
 //! screen, as do COMMAND's moves (`$mod+Shift+…`, `$mod+Shift+1…0` to a
 //! workspace); `u` undoes a kill.
 
-use super::Canvas;
-use crate::manager::Spot;
-use i3tui_core::selection::Selection;
+use ratatui::buffer::Buffer;
 use ratatui::layout::Position;
 
 use ratatui::layout::Rect;
@@ -148,10 +146,8 @@ fn walk<A: App>(
 
 /// The map overlay.
 pub(crate) struct Map {
-    /// The node on: the tree changes under it as panes come and go.
-    on: Selection<MapNode>,
-    /// The node of each row drawn, in order: what a click goes to.
-    drawn: Vec<MapNode>,
+    /// The row on.
+    on: usize,
     /// The nodes marked, in the order they were.
     marked: Vec<MapNode>,
     /// `g` pressed, waiting for the second of `gg`.
@@ -205,8 +201,7 @@ impl Map {
         let current = manager.tree().current();
         manager.tree_mut().pin(Some(current));
         let mut map = Self {
-            on: Selection::new(),
-            drawn: Vec::new(),
+            on: 0,
             marked: Vec::new(),
             g: false,
             origin,
@@ -214,27 +209,8 @@ impl Map {
             listed: None,
             kept: false,
         };
-        let rows = rows(manager);
-        map.set(Self::row_of_focus(manager, &rows), &rows);
+        map.on = Self::row_of_focus(manager, &rows(manager));
         map
-    }
-
-    /// On the row at `at` of `rows`.
-    fn set(&mut self, at: usize, rows: &[MapRow]) {
-        self.on
-            .select(at, rows.len(), |at| rows.get(at).map(|row| &row.node));
-    }
-
-    /// The row on among `rows`: its node's, or where it was when the
-    /// node is gone.
-    fn place(&self, rows: &[MapRow]) -> Option<usize> {
-        let last = rows.len().checked_sub(1)?;
-        Some(
-            self.on
-                .key()
-                .and_then(|node| rows.iter().position(|row| row.node == *node))
-                .unwrap_or_else(|| self.on.index().min(last)),
-        )
     }
 
     /// The row of the focused node.
@@ -262,7 +238,8 @@ impl Map {
     /// The node on, as the rows are now.
     fn node_on<A: App>(&self, manager: &Manager<A>) -> Option<MapNode> {
         let rows = rows(manager);
-        rows.get(self.place(&rows)?).map(|row| row.node)
+        rows.get(self.on.min(rows.len().saturating_sub(1)))
+            .map(|row| row.node)
     }
 
     /// Makes the row on the focused node.
@@ -276,7 +253,7 @@ impl Map {
     /// Puts the row on at `node`, wherever it is now.
     fn follow<A: App>(&mut self, manager: &Manager<A>, node: MapNode) {
         if let Some(at) = rows(manager).iter().position(|row| row.node == node) {
-            self.on.select_key(node, at);
+            self.on = at;
         }
     }
 
@@ -318,8 +295,7 @@ impl Map {
         manager.act(action);
         change(manager);
         manager.after();
-        let rows = rows(manager);
-        self.set(Self::row_of_focus(manager, &rows), &rows);
+        self.on = Self::row_of_focus(manager, &rows(manager));
         self.origin = manager.tree().focus_state();
         self.note = manager.message().map(str::to_owned);
     }
@@ -361,7 +337,7 @@ impl Map {
     /// Ctrl+u, a page with Ctrl+f Ctrl+b and Page Down Page Up.
     fn motion(&mut self, key: Key, ctrl: bool, rows: &[MapRow], page: usize) -> Option<usize> {
         let last = rows.len().checked_sub(1)?;
-        let on = self.place(rows)?;
+        let on = self.on.min(last);
         let depth = rows.get(on)?.depth;
         let g = std::mem::take(&mut self.g);
         Some(match (key, ctrl) {
@@ -396,9 +372,7 @@ impl Map {
     fn extend<A: App>(&mut self, manager: &Manager<A>, to: usize) {
         let rows = rows(manager);
         let (Some(from), Some(next)) = (
-            self.place(&rows)
-                .and_then(|at| rows.get(at))
-                .map(|row| row.node),
+            rows.get(self.on).map(|row| row.node),
             rows.get(to).map(|row| row.node),
         ) else {
             return;
@@ -446,14 +420,14 @@ impl Map {
             self.g = false;
             if let Some(to) = self.motion(motion, false, &rows, page) {
                 self.extend(manager, to);
-                self.set(to, &rows);
+                self.on = to;
                 self.note = None;
                 self.select(manager);
             }
             return Flow::Stay;
         }
         if let Some(to) = self.motion(key, chord.ctrl, &rows, page) {
-            self.set(to, &rows);
+            self.on = to;
             self.note = None;
             self.select(manager);
             return Flow::Stay;
@@ -503,14 +477,7 @@ impl Map {
     /// The panel's rows, drawn in `area` from its second line (the first
     /// is its rule): the row on kept in view, `>` before it, `+` before
     /// each marked.
-    fn draw_rows(
-        &mut self,
-        rows: &[MapRow],
-        at: usize,
-        area: Rect,
-        theme: &Theme,
-        buf: &mut Canvas<'_>,
-    ) {
+    fn draw_rows(&mut self, rows: &[MapRow], area: Rect, theme: &Theme, buf: &mut Buffer) {
         // Between the divider and the status line (none on a panel too
         // short for it).
         let foot = u16::from(area.height >= 3);
@@ -526,10 +493,10 @@ impl Map {
         }
         let height = usize::from(inner.height);
         let kept = self.listed.map_or(0, |listed| listed.start());
-        let start = super::list::in_sight(kept, at, rows.len(), height);
+        let start = super::list::in_sight(kept, self.on, rows.len(), height);
         for (index, row) in rows.iter().enumerate().skip(start).take(height) {
             let y = inner.y + crate::text::cells(index - start);
-            let on = index == at;
+            let on = index == self.on;
             let marked = self.marked.contains(&row.node);
             let lead = match (on, marked) {
                 (true, true) => ">+",
@@ -542,26 +509,26 @@ impl Map {
             let back = if on {
                 theme.tabs
             } else if marked {
-                theme.column
+                theme.unfocused
             } else {
                 theme.bar
             };
             let line = Line::from(vec![
-                Span::styled(lead, Theme::coloured(theme.focused).patch(back)),
+                Span::styled(lead, Theme::coloured(theme.focused).bg(back)),
                 Span::styled(
                     format!("{}{branch}{}  ", "  ".repeat(row.depth), row.name),
-                    theme.plain().patch(back),
+                    theme.plain().bg(back),
                 ),
-                Span::styled(format!("{}{focused}", row.what), theme.dim().patch(back)),
+                Span::styled(format!("{}{focused}", row.what), theme.dim().bg(back)),
             ]);
             buf.set_style(
                 Rect::new(inner.x, y, inner.width, 1),
-                theme.plain().patch(back),
+                theme.plain().bg(back),
             );
             crate::text::put_line(buf, inner.x, y, &line, inner.width);
         }
-        buf.rows(inner, start, rows.len(), Some(at));
-        self.listed = Some(Listed::new(inner, start, Order::Down));
+        let drawn = rows.len().saturating_sub(start).min(height);
+        self.listed = Some(Listed::new(area, inner, start, drawn, Order::Down));
     }
 }
 
@@ -615,22 +582,6 @@ impl<A: App> Overlay<A> for Map {
         "map"
     }
 
-    /// Its keys move and change the tree: a paste would be read as
-    /// them.
-    fn takes_paste(&self) -> bool {
-        false
-    }
-
-    fn pane(&self) -> Option<PaneId> {
-        None
-    }
-
-    /// It shows the whole tree, a pane gone included: it acts on what
-    /// is there as each key comes.
-    fn closes_with(&self) -> Option<PaneId> {
-        None
-    }
-
     fn rises(&self) -> bool {
         true
     }
@@ -643,7 +594,7 @@ impl<A: App> Overlay<A> for Map {
     /// area given to it while the map is open.
     fn preview_tree(&self, manager: &Manager<A>, screen: &Screen) -> Option<(MapNode, Rect)> {
         let rows = rows(manager);
-        let node = rows.get(self.place(&rows)?)?.node;
+        let node = rows.get(self.on.min(rows.len().saturating_sub(1)))?.node;
         let panel = panel_area(manager, screen.tiling, rows.len());
         let tiling = screen.tiling;
         let area = Rect::new(
@@ -656,12 +607,10 @@ impl<A: App> Overlay<A> for Map {
     }
 
     /// A click on a row goes there, as Enter on it; one outside is Esc.
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
-        match telescope::Click::of(spot) {
+    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
+        match telescope::Click::of(self.listed, at) {
             telescope::Click::Row(row) => {
-                if let Some(node) = self.drawn.get(row) {
-                    self.on.select_key(*node, row);
-                }
+                self.on = row;
                 self.key(Chord::plain(Key::Enter), manager)
             }
             telescope::Click::Inside => Flow::Stay,
@@ -674,17 +623,13 @@ impl<A: App> Overlay<A> for Map {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Canvas<'_>,
+        buf: &mut Buffer,
     ) -> Option<Position> {
         let rows = rows(manager);
-        let at = self
-            .on
-            .resolve(rows.len(), |at| rows.get(at).map(|row| &row.node))
-            .unwrap_or(0);
-        self.drawn = rows.iter().map(|row| row.node).collect();
+        self.on = self.on.min(rows.len().saturating_sub(1));
         self.marked
             .retain(|node| rows.iter().any(|row| row.node == *node));
-        let panel = buf.place(panel_area(manager, screen.tiling, rows.len()));
+        let panel = panel_area(manager, screen.tiling, rows.len());
         if panel.is_empty() {
             return None;
         }
@@ -716,7 +661,7 @@ impl<A: App> Overlay<A> for Map {
             panel.y,
             &Line::from(Span::styled(
                 rule,
-                Theme::coloured(theme.focused).patch(theme.bar),
+                Theme::coloured(theme.focused).bg(theme.bar),
             )),
             panel.width,
         );
@@ -743,22 +688,22 @@ impl<A: App> Overlay<A> for Map {
             for (key, does) in fit_hints(&hints, usize::from(panel.width)) {
                 spans.push(Span::styled(
                     key.to_owned(),
-                    Theme::coloured(theme.focused).patch(theme.bar),
+                    Theme::coloured(theme.focused).bg(theme.bar),
                 ));
                 spans.push(Span::styled(
                     format!(" {does}  "),
-                    theme.dim().patch(theme.bar),
+                    theme.dim().bg(theme.bar),
                 ));
             }
             // On the terminal's own background, as the bar is.
             let foot = panel.y + panel.height - 1;
             buf.set_style(
                 Rect::new(panel.x, foot, panel.width, 1),
-                theme.plain().patch(theme.bar),
+                theme.plain().bg(theme.bar),
             );
             crate::text::put_line(buf, panel.x, foot, &Line::from(spans), panel.width);
         }
-        self.draw_rows(&rows, at, panel, theme, buf);
+        self.draw_rows(&rows, panel, theme, buf);
         // The node on is previewed over the workspace's area above the
         // panel, drawn before it (`preview_tree`).
         None

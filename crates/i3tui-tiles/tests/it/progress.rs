@@ -94,26 +94,22 @@ fn a_pane_s_progress_fills_the_line_above_it_in_its_state_s_colour() {
     let mut m = Manager::new(config, Box::new(Parts(Rc::clone(&going))));
     press(&mut m, "Return");
     let theme = *m.theme();
-    assert_eq!(
-        on_the_bar(&mut m, theme.ok.colour()),
-        Vec::<u16>::new(),
-        "none yet"
-    );
+    assert_eq!(on_the_bar(&mut m, theme.ok), Vec::<u16>::new(), "none yet");
     // Half way, at the tiling's top: the bar's row over its first half.
     going.set(Some(Progress::Percent(50)));
-    let half = on_the_bar(&mut m, theme.ok.colour());
+    let half = on_the_bar(&mut m, theme.ok);
     assert_eq!(half, (0..40).collect::<Vec<u16>>());
     // Stopped by an error at 80%: the danger's colour, further along.
     going.set(Some(Progress::Error(80)));
-    let failed = on_the_bar(&mut m, theme.danger.colour());
+    let failed = on_the_bar(&mut m, theme.danger);
     assert!(failed.contains(&63) && !failed.contains(&64), "{failed:?}");
     // A pane below it has a top line: its progress is on that.
     press(&mut m, "$mod+v Return");
-    assert_eq!(on_a_top_line(&mut m, theme.danger.colour()), 1);
+    assert_eq!(on_a_top_line(&mut m, theme.danger), 1);
     // Done: the lines as they were.
     going.set(None);
-    assert_eq!(on_the_bar(&mut m, theme.danger.colour()), Vec::<u16>::new());
-    assert_eq!(on_a_top_line(&mut m, theme.danger.colour()), 0);
+    assert_eq!(on_the_bar(&mut m, theme.danger), Vec::<u16>::new());
+    assert_eq!(on_a_top_line(&mut m, theme.danger), 0);
 }
 
 #[test]
@@ -206,9 +202,7 @@ fn a_compact_pane_s_strip_is_its_progress_bar() {
         .position(|row| row.starts_with(" Job ") && row.contains("50%"))
         .unwrap_or_else(|| panic!("a compact row says 50%: {rows:#?}"));
     let y = u16::try_from(y).unwrap_or(0);
-    let filled = (0..80)
-        .filter(|x| buf[(*x, y)].bg == theme.ok.colour())
-        .count();
+    let filled = (0..80).filter(|x| buf[(*x, y)].bg == theme.ok).count();
     // Its strip (the row less the chip) half filled.
     assert!(
         (30..=40).contains(&filled),

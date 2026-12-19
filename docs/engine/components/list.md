@@ -11,10 +11,6 @@ row a key and its cells); `List` is the widget.
 ## Usage
 
 ```rust
-# use i3tui::tiles::widget::Widget;
-# use i3tui::widgets::list::{List, ListModel};
-# use i3tui::tiles::Theme;
-# let theme = Theme::default();
 let mut model = ListModel::new(
     ["name", "nationality", "born", "title"].map(str::to_owned).to_vec(),
 );
@@ -22,9 +18,7 @@ model.set_rows(vec![(
     "ada".to_owned(),
     ["Ada Okafor", "Nigeria", "1952", "Minister of Energy"].map(str::to_owned).to_vec(),
 )]);
-# let _: Box<dyn Widget> = Box::new(
 List::new(model, theme)
-# );
 ```
 
 ## Keys
@@ -36,6 +30,6 @@ List::new(model, theme)
 
 A script pane's `render` draws one as a widget part (Rune: widgets):
 
-```rune
+```rust
 #{ table: [["Ada", "1952"]], headings: ["name", "born"] }
 ```

@@ -1,10 +1,5 @@
 # Tooltip and popover
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A tooltip is a small panel next to what the mouse points at or what has the focus, with a line or two about it. A popover is a bigger panel you open with a click or a key, it can hold any component, and it stays until you close it.
 
 ## Example
@@ -23,7 +18,7 @@ A tooltip is a small panel next to what the mouse points at or what has the focu
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Row::new()
     .child(Button::new("Save").variant(Variant::Primary).on_press(save))
     .child(Button::new("Cancel").on_press(cancel))
@@ -114,7 +109,7 @@ A popover opens from its trigger: a click on it, a key on it (`Enter` or `Space`
 ```
 A Filters button opened a popover under it. The row you're on glows, and the toggles light their whole row, green with `on` and red with `off`, so they read with no colour. The log stays visible beside it, and the popover is clear of the button.
 
-```rust,compile_fail
+```rust
 Popover::new("Filters")
     .trigger(Button::new("Filters ▾"))
     .content(filters_form())

@@ -1,10 +1,5 @@
 # Form
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Fields together, with their labels lined up, `Tab` between them, validation, and one submit.
 
 ## Example
@@ -28,7 +23,7 @@ Fields together, with their labels lined up, `Tab` between them, validation, and
 └──────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 let form = cx.use_form(Server::default());
 
 Form::new(&form)
@@ -256,7 +251,7 @@ Beside a Table at `Lg`. Pick a row and its form opens in a Card next to it. The 
 | `Esc` | cancel it |
 | `:` | the command line, this component's commands first |
 
-Inside a field, the field's own keys apply first, and the arrows belong to the field. Every key but the ones above goes to the field, Ctrl and Alt ones too: a line's readline keys (`Ctrl+w`, `Ctrl+u`, `Alt+b`, `Delete`), a password's `Ctrl+r`, `Up` and `Down` between a textarea's lines. Help and the leader's panel list the keys a field here takes, not every Ctrl and Alt letter passed on. `Up` and `Down` a field doesn't take move to the field before or the next. A date field leaves them to the form and steps a day with `PageUp` and `PageDown`. A choice, a radio row, checkboxes, a slider or a toggle takes no Ctrl or Alt chord, so those never change its value. `Esc` closes the innermost open thing, like a Select's list, before it cancels the form. See [Where a key goes](../kernel/events-and-focus.md#where-a-key-goes).
+Inside a field, the field's own keys apply first, and the arrows belong to the field. Every key but the ones above goes to the field, Ctrl and Alt ones too: a line's readline keys (`Ctrl+w`, `Ctrl+u`, `Alt+b`, `Delete`), a password's `Ctrl+r`, `Up` and `Down` between a textarea's lines. Help and the leader's panel list the keys a field here takes, not every Ctrl and Alt letter passed on. `Up` and `Down` a field doesn't take move to the field before or the next. `Esc` closes the innermost open thing, like a Select's list, before it cancels the form. See [Where a key goes](../kernel/events-and-focus.md#where-a-key-goes).
 
 ## Events
 

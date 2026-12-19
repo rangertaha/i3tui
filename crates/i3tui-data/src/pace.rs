@@ -129,13 +129,9 @@ impl Pace {
         if self.seen.load(Ordering::SeqCst) != Seen::Unseen.value() {
             return;
         }
-        // The wake looked at first: one that came along with a draw is
-        // used by this park. Left to chance, a draw heard first would
-        // leave the wake kept, and the next wait would end at once.
         tokio::select! {
-            biased;
-            () = self.wake.notified() => {}
             () = shown => {}
+            () = self.wake.notified() => {}
         }
     }
 

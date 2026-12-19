@@ -1,10 +1,5 @@
 # History
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 What was typed, run, pasted or done, found again. A History keeps entries, newest first, and opens as a finder: results above a search line, a preview of the one you're on beside them, and tabs for each kind. `Enter` hands the entry back to where it came from.
 
 ## Example
@@ -31,7 +26,7 @@ What was typed, run, pasted or done, found again. A History keeps entries, newes
                                                                                                     
 ```
 
-```rust,compile_fail
+```rust
 History::of(&cx.use_persisted("input-history", Vec::new))
     .kinds([Kind::Command, Kind::Line, Kind::Paste, Kind::Snippet])
     .on::<HistoryPicked>(move |e| { terminal.send(&e.entry.text); Handled::Yes })

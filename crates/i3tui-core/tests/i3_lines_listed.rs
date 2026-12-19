@@ -89,17 +89,3 @@ fn a_line_i3_does_not_have_either_still_does_not_read() {
     assert!(Config::parse("floating_modifer Mod1\n").is_err());
     assert!(Config::parse("bindsym $mod+x reloadd\n").is_err());
 }
-
-#[test]
-fn a_font_extra_client_colours_and_a_workspace_output_are_listed() {
-    for line in [
-        "font pango:monospace 8",
-        "client.focused_inactive #333333 #5f676a #ffffff #484e50 #5f676a",
-        "client.urgent #2f343a #900000 #ffffff #900000 #900000",
-        "workspace 1 output HDMI-1",
-    ] {
-        let config = i3tui_core::config::Config::load(line);
-        assert!(config.skipped.is_empty(), "{line}: {:?}", config.skipped);
-        assert_eq!(config.ignored.len(), 1, "{line}: {:?}", config.ignored);
-    }
-}

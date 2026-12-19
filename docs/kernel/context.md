@@ -20,7 +20,7 @@ Most containers need one thing from a big context, like one colour from the them
 let danger = cx.use_context_select(|t: &Theme| t.role("danger"));
 ```
 
-So switching from a dark theme to a light one renders every container that uses a colour, but changing the theme's spinner style renders only spinners. The part you pick must be `PartialEq`. With no provider of the type above it, `use_context_select` panics and the container shows the error, where `use_context` gives `None`.
+So switching from a dark theme to a light one renders every container that uses a colour, but changing the theme's spinner style renders only spinners. The part you pick must be `PartialEq`.
 
 ## Provided for you
 
@@ -30,5 +30,6 @@ So switching from a dark theme to a light one renders every container that uses 
 | `Breakpoint` | `i3tui-layout` | the breakpoint of the terminal's width |
 | `Breakpoints` | `i3tui-layout` | the widths each breakpoint starts at |
 | `Viewport` | the kernel | the terminal's size in cells |
+| `Instrument` | the kernel | the instrumentation level for this subtree |
 | `Toasts` | `i3tui` | the toast stack, to show a toast from anywhere |
 | `ThemeSwitch` | `i3tui-theme` | changes the theme at run time |

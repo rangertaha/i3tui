@@ -14,10 +14,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
 use super::list::{self, Row};
-use super::{Canvas, Input, Nav, typing_nav};
+use super::{Input, Nav, typing_nav};
 use crate::keys::Chord;
 use crate::layout::{self, Screen};
-use crate::manager::Spot;
 use crate::theme::Theme;
 
 /// How wide a finder is at least for the row on to be previewed beside
@@ -67,19 +66,30 @@ pub(crate) struct Look<'a> {
     pub(crate) foot: Option<&'a str>,
 }
 
-/// Where a finder's rows were drawn: what its paging reads.
+/// Where a finder's rows were drawn: what a click picks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Listed {
+    /// The whole finder: a click in it off the rows keeps it open.
+    whole: Rect,
     area: Rect,
     /// The first row shown.
     start: usize,
+    /// How many rows were drawn from it: a click past them picks none.
+    drawn: usize,
     order: Order,
 }
 
 impl Listed {
-    /// Rows drawn in `area`, running `order`, `start` the first.
-    pub(crate) fn new(area: Rect, start: usize, order: Order) -> Self {
-        Self { area, start, order }
+    /// `drawn` rows drawn in `area` of the finder drawn in `whole`,
+    /// running `order`, `start` the first.
+    pub(crate) fn new(whole: Rect, area: Rect, start: usize, drawn: usize, order: Order) -> Self {
+        Self {
+            whole,
+            area,
+            start,
+            drawn,
+            order,
+        }
     }
 
     /// The first row shown.
@@ -96,6 +106,27 @@ impl Listed {
     pub(crate) fn order(&self) -> Order {
         self.order
     }
+
+    /// What a click at `at` is on.
+    pub(crate) fn click(&self, at: Position) -> Click {
+        match self.row_at(at) {
+            Some(row) => Click::Row(row),
+            None if self.whole.contains(at) => Click::Inside,
+            None => Click::Outside,
+        }
+    }
+
+    /// The row at `at`, when one is drawn there.
+    pub(crate) fn row_at(&self, at: Position) -> Option<usize> {
+        if !self.area.contains(at) {
+            return None;
+        }
+        let shown = usize::from(match self.order {
+            Order::Up => self.area.y + self.area.height - 1 - at.y,
+            Order::Down => at.y - self.area.y,
+        });
+        (shown < self.drawn).then_some(self.start + shown)
+    }
 }
 
 /// What a click in a finder is on, as every finder takes it: a row picks
@@ -109,13 +140,9 @@ pub(crate) enum Click {
 }
 
 impl Click {
-    /// A click on `spot`, as the finder's draw recorded it.
-    pub(crate) const fn of(spot: Option<Spot>) -> Self {
-        match spot {
-            Some(Spot::Row(row)) => Self::Row(row),
-            Some(_) => Self::Inside,
-            None => Self::Outside,
-        }
+    /// A click at `at` on a finder drawn as `listed` (none: not drawn).
+    pub(crate) fn of(listed: Option<Listed>, at: Position) -> Self {
+        listed.map_or(Self::Outside, |listed| listed.click(at))
     }
 }
 
@@ -136,9 +163,9 @@ pub(crate) fn draw(
     look: &Look<'_>,
     screen: &Screen,
     theme: &Theme,
-    buf: &mut Canvas<'_>,
+    buf: &mut Buffer,
 ) -> (Position, Option<Listed>) {
-    let area = buf.place(layout::floating(screen.whole()));
+    let area = layout::floating(screen.whole());
     let below = u16::from(!look.tabs.is_empty()) * 2 + u16::from(look.foot.is_some());
     let boxes = Rect::new(
         area.x,
@@ -176,8 +203,8 @@ pub(crate) fn draw(
         ),
     };
     let inner = framed("Results", results, theme, buf);
-    let listed =
-        draw_rows(look, inner, theme, buf).map(|start| Listed::new(inner, start, look.order));
+    let listed = draw_rows(look, inner, theme, buf)
+        .map(|(start, drawn)| Listed::new(area, inner, start, drawn, look.order));
     let typed = framed(look.title, prompt, theme, buf);
     let count = format!(" {} / {} ", look.rows.len(), look.total);
     let room = Rect::new(
@@ -234,9 +261,14 @@ fn clear_row(area: Rect, y: u16, theme: &Theme, buf: &mut Buffer) {
     buf.set_style(row, theme.plain());
 }
 
-/// The rows in the results' `inner`, the one on marked, each recorded
-/// for a click: the first drawn, none when there is no room.
-fn draw_rows(look: &Look<'_>, inner: Rect, theme: &Theme, buf: &mut Canvas<'_>) -> Option<usize> {
+/// The rows in the results' `inner`, the one on marked: the first drawn
+/// and how many were, none when there is no room.
+fn draw_rows(
+    look: &Look<'_>,
+    inner: Rect,
+    theme: &Theme,
+    buf: &mut Buffer,
+) -> Option<(usize, usize)> {
     if inner.height == 0 || inner.width == 0 {
         return None;
     }
@@ -251,7 +283,7 @@ fn draw_rows(look: &Look<'_>, inner: Rect, theme: &Theme, buf: &mut Canvas<'_>) 
             Order::Down => inner,
         };
         list::line(" nothing matches", at, theme.dim(), buf);
-        return Some(0);
+        return Some((0, 0));
     }
     let height = usize::from(inner.height).max(1);
     let start = list::in_sight(look.top, look.on, look.rows.len(), height);
@@ -263,11 +295,7 @@ fn draw_rows(look: &Look<'_>, inner: Rect, theme: &Theme, buf: &mut Canvas<'_>) 
             Order::Down => inner.y + shown,
         };
         let line = Rect::new(inner.x, y, inner.width, 1);
-        buf.hit(line, Spot::Row(index));
         let selected = index == look.on;
-        if selected {
-            buf.row_on(index);
-        }
         list::draw_chipped(
             std::slice::from_ref(row),
             selected.then_some(0),
@@ -281,7 +309,7 @@ fn draw_rows(look: &Look<'_>, inner: Rect, theme: &Theme, buf: &mut Canvas<'_>) 
             crate::text::put(buf, inner.x, y, ">", 1, theme.selected_row());
         }
     }
-    Some(start)
+    Some((start, look.rows.len().saturating_sub(start).min(height)))
 }
 
 /// The tabs' line at row `y` of `area`, `Panes | Output | History |`,
@@ -296,8 +324,7 @@ fn tab_line(tabs: &[String], on: usize, area: Rect, y: u16, theme: &Theme, buf: 
             theme.plain()
         };
         let wide = crate::text::cells(crate::text::width(&label));
-        // A huge label must not overflow the sum.
-        if x.saturating_add(wide) >= area.x + area.width {
+        if x + wide >= area.x + area.width {
             break;
         }
         crate::text::put(buf, x, y, &label, usize::from(wide), style);
@@ -314,7 +341,7 @@ fn draw_preview(preview: &[String], title: &str, area: Rect, theme: &Theme, buf:
     for (row, line) in preview.iter().take(usize::from(inner.height)).enumerate() {
         // The row's own line, highlighted across.
         let (text, style) = match line.strip_prefix("▶ ") {
-            Some(text) => (text, theme.plain().patch(theme.tabs)),
+            Some(text) => (text, theme.plain().bg(theme.tabs)),
             None => (line.strip_prefix("  ").unwrap_or(line), theme.plain()),
         };
         let y = inner.y + crate::text::cells(row);
@@ -345,39 +372,13 @@ pub(crate) fn draw_shot(shot: &Buffer, inner: Rect, buf: &mut Buffer) {
     for dy in 0..rows.min(inner.height) {
         for dx in 0..area.width.min(inner.width) {
             if let (Some(cell), Some(into)) = (
-                shot_cell(
-                    shot,
-                    (area.x + dx, area.y + skip + dy),
-                    area.x,
-                    inner.width - dx,
-                ),
+                shot.cell((area.x + dx, area.y + skip + dy)),
                 buf.cell_mut((inner.x + dx, inner.y + dy)),
             ) {
-                *into = cell;
+                *into = cell.clone();
             }
         }
     }
-}
-
-/// `shot`'s cell at `(x, y)` as a box shows it from column `first`, with
-/// `room` columns left to its right edge (this one included). A wide
-/// glyph cut by either edge is a blank: its first half would spill over
-/// the border, its second half shows nothing of it.
-pub(crate) fn shot_cell(
-    shot: &Buffer,
-    (x, y): (u16, u16),
-    first: u16,
-    room: u16,
-) -> Option<ratatui::buffer::Cell> {
-    let wide = |cell: &ratatui::buffer::Cell| crate::text::width(cell.symbol()) > 1;
-    let cell = shot.cell((x, y))?;
-    let cut = crate::text::width(cell.symbol()) > usize::from(room)
-        || (x == first && x > shot.area.x && shot.cell((x - 1, y)).is_some_and(wide));
-    let mut cell = cell.clone();
-    if cut {
-        cell.set_symbol(" ");
-    }
-    Some(cell)
 }
 
 /// Clears `area` and draws a box with square corners (its lines the theme's) there, `title`
@@ -399,29 +400,4 @@ fn framed(title: &str, area: Rect, theme: &Theme, buf: &mut Buffer) -> Rect {
     let inner = block.inner(area);
     block.render(area, buf);
     inner
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn symbol(cell: Option<ratatui::buffer::Cell>) -> String {
-        cell.map(|cell| cell.symbol().to_owned())
-            .unwrap_or_default()
-    }
-
-    #[test]
-    fn a_wide_glyph_cut_by_the_box_s_edge_is_drawn_blank() {
-        let mut shot = Buffer::empty(Rect::new(0, 0, 6, 1));
-        shot.set_string(0, 0, "ab世界", ratatui::style::Style::default());
-        let mut buf = Buffer::empty(Rect::new(0, 0, 5, 1));
-        draw_shot(&shot, Rect::new(0, 0, 3, 1), &mut buf);
-        assert_eq!(buf[(2, 0)].symbol(), " ");
-        assert_eq!(buf[(3, 0)].symbol(), " ");
-        // Started on a glyph's second half (a component may leave
-        // something there): blank, the glyph after it whole.
-        shot[(3, 0)].set_symbol("x");
-        assert_eq!(symbol(shot_cell(&shot, (3, 0), 3, 3)), " ");
-        assert_eq!(symbol(shot_cell(&shot, (4, 0), 3, 2)), "界");
-    }
 }

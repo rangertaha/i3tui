@@ -41,8 +41,6 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
-use crate::selection::{Selection, Viewport};
-
 /// A node: its key among its siblings, its label, whether it may have
 /// children (they are read when it opens).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,9 +91,7 @@ pub struct Tree<S> {
     /// Each node's children as read, by its path.
     read: HashMap<Vec<String>, Vec<Node>>,
     open: HashSet<Vec<String>>,
-    /// The cursor's node, by its path: found again as nodes are read
-    /// again, opened and closed.
-    cursor: Selection<Vec<String>>,
+    cursor: usize,
 }
 
 impl<S: TreeSource> Tree<S> {
@@ -106,7 +102,7 @@ impl<S: TreeSource> Tree<S> {
             source,
             read: HashMap::new(),
             open: HashSet::new(),
-            cursor: Selection::new(),
+            cursor: 0,
         }
     }
 
@@ -131,15 +127,8 @@ impl<S: TreeSource> Tree<S> {
     pub fn shown(&mut self) -> Vec<Shown> {
         let mut lines = Vec::new();
         self.walk(&[], 0, &mut lines);
-        self.cursor
-            .resolve(lines.len(), |at| lines.get(at).map(|line| &line.path));
+        self.cursor = self.cursor.min(lines.len().saturating_sub(1));
         lines
-    }
-
-    /// The cursor on line `at` of `lines`, held to the last.
-    fn select(&mut self, at: usize, lines: &[Shown]) {
-        self.cursor
-            .select(at, lines.len(), |at| lines.get(at).map(|line| &line.path));
     }
 
     fn walk(&mut self, path: &[String], depth: usize, lines: &mut Vec<Shown>) {
@@ -162,36 +151,38 @@ impl<S: TreeSource> Tree<S> {
     /// The cursor's line.
     #[must_use]
     pub const fn cursor(&self) -> usize {
-        self.cursor.index()
+        self.cursor
     }
 
     /// The cursor's node's path.
     pub fn path(&mut self) -> Vec<String> {
-        let lines = self.shown();
-        lines
-            .get(self.cursor.index())
+        let at = self.cursor;
+        self.shown()
+            .get(at)
             .map(|line| line.path.clone())
             .unwrap_or_default()
     }
 
     /// Moves the cursor `by` lines, held at the ends.
     pub fn step(&mut self, by: isize) {
-        let lines = self.shown();
-        self.select(self.cursor.index().saturating_add_signed(by), &lines);
+        let count = self.shown().len();
+        self.cursor = self
+            .cursor
+            .saturating_add_signed(by)
+            .min(count.saturating_sub(1));
     }
 
     /// The cursor to the first line, or the last.
     pub fn to_end(&mut self, first: bool) {
-        let lines = self.shown();
-        self.select(if first { 0 } else { usize::MAX }, &lines);
+        let count = self.shown().len();
+        self.cursor = if first { 0 } else { count.saturating_sub(1) };
     }
 
     /// `l`: opens the cursor's node; open already, into its first child.
     /// Whether anything moved.
     pub fn open(&mut self) -> bool {
         let lines = self.shown();
-        let on = self.cursor.index();
-        let Some(line) = lines.get(on) else {
+        let Some(line) = lines.get(self.cursor) else {
             return false;
         };
         if !line.node.branch {
@@ -199,10 +190,10 @@ impl<S: TreeSource> Tree<S> {
         }
         if line.open {
             let has = lines
-                .get(on + 1)
+                .get(self.cursor + 1)
                 .is_some_and(|next| next.depth > line.depth);
             if has {
-                self.select(on + 1, &lines);
+                self.cursor += 1;
             }
             return has;
         }
@@ -214,7 +205,7 @@ impl<S: TreeSource> Tree<S> {
     /// parent. Whether anything moved.
     pub fn close(&mut self) -> bool {
         let lines = self.shown();
-        let Some(line) = lines.get(self.cursor.index()) else {
+        let Some(line) = lines.get(self.cursor) else {
             return false;
         };
         if line.open {
@@ -226,7 +217,7 @@ impl<S: TreeSource> Tree<S> {
             return false;
         }
         if let Some(at) = lines.iter().position(|other| other.path == parent) {
-            self.select(at, &lines);
+            self.cursor = at;
             return true;
         }
         false
@@ -238,11 +229,10 @@ impl<S: TreeSource> Tree<S> {
         self.open.clear();
         let top = path.first().cloned();
         let lines = self.shown();
-        let at = lines
+        self.cursor = lines
             .iter()
             .position(|line| line.depth == 0 && Some(&line.node.key) == top.as_ref())
             .unwrap_or(0);
-        self.select(at, &lines);
     }
 
     /// `r`: the cursor's node's children read again (the root's when it
@@ -298,7 +288,7 @@ impl<'a> TreeView<'a> {
     /// far as keeps the cursor in sight.
     #[must_use]
     pub fn top_of(&self, rows: usize) -> usize {
-        crate::selection::in_sight(self.top, self.cursor, self.lines.len(), rows)
+        crate::list::in_sight(self.top, self.cursor, self.lines.len(), rows)
     }
 }
 
@@ -323,7 +313,7 @@ impl Widget for TreeView<'_> {
             let style = if self.focused && at == self.cursor {
                 self.theme.plain().add_modifier(Modifier::REVERSED)
             } else if line.node.branch {
-                Theme::coloured(self.theme.title)
+                Theme::coloured(self.theme.heading)
             } else {
                 self.theme.plain()
             };
@@ -342,9 +332,8 @@ pub struct TreeWidget<S, A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
     /// The rows last drawn: what half a page and a page move.
     page: usize,
-    /// The line last drawn first, by its path: kept until the cursor
-    /// leaves the view.
-    top: Viewport<Vec<String>>,
+    /// The line last drawn first: kept until the cursor leaves the view.
+    top: usize,
 }
 
 impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
@@ -356,7 +345,7 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
             theme,
             actions: std::rc::Rc::new(Self::actions()),
             page: 1,
-            top: Viewport::new(),
+            top: 0,
         }
     }
 
@@ -425,21 +414,14 @@ impl<S: TreeSource + 'static, A: i3tui_tiles::App> TreeWidget<S, A> {
 impl<S: TreeSource + 'static, A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A>
     for TreeWidget<S, A>
 {
-    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
-        self.theme = *theme;
-    }
-
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
         let lines = self.tree.shown();
-        let cursor = self.tree.cursor();
-        let path = |at: usize| lines.get(at).map(|line| &line.path);
-        self.top.resolve(lines.len(), path);
-        let top = self.top.follow(Some(cursor), lines.len(), self.page, path);
-        TreeView::new(&lines, cursor, &self.theme)
+        let tree = TreeView::new(&lines, self.tree.cursor(), &self.theme)
             .focused(view.focused)
-            .top(top)
-            .render(area, buf);
+            .top(self.top);
+        self.top = tree.top_of(usize::from(area.height));
+        tree.top(self.top).render(area, buf);
     }
 
     fn keymaps(&self) -> i3tui_tiles::Keymaps {

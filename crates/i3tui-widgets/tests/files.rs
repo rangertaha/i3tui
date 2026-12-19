@@ -1,6 +1,5 @@
-//! The files browsed: a link to a folder is a folder, a link to nothing
-//! or round in a loop is never followed, a name that is not UTF-8 is
-//! found, and one that cannot be read says so.
+//! The files browsed: a link to a folder is a folder, and a name that
+//! is not UTF-8 is found, and one that cannot be read says so.
 #![cfg(unix)]
 
 use i3tui_widgets::preview::Files;
@@ -71,35 +70,4 @@ fn a_folder_that_cannot_be_read_says_so_in_its_preview() {
         .map(i3tui_widgets::textview::Line::text)
         .collect();
     assert_eq!(text, ["cannot be read"]);
-}
-
-#[test]
-fn a_link_to_nothing_or_in_a_loop_is_a_leaf_that_says_so() {
-    use std::os::unix::fs::symlink;
-    let Ok(dir) = tempfile::tempdir() else {
-        panic!("a folder to test in");
-    };
-    let root = dir.path();
-    symlink(root.join("gone"), root.join("dangling")).unwrap_or_else(|err| panic!("{err}"));
-    symlink(root.join("b"), root.join("a")).unwrap_or_else(|err| panic!("{err}"));
-    symlink(root.join("a"), root.join("b")).unwrap_or_else(|err| panic!("{err}"));
-    std::fs::write(root.join("file.txt"), "hello").unwrap_or_else(|err| panic!("{err}"));
-    symlink(root.join("file.txt"), root.join("to-file")).unwrap_or_else(|err| panic!("{err}"));
-    let nodes = Files::new(root).children(&[]);
-    assert!(nodes.iter().all(|node| !node.branch), "{nodes:?}");
-    let shown = |name: &str| -> Vec<String> {
-        i3tui_widgets::preview::of_file(&root.join(name))
-            .lines
-            .iter()
-            .map(i3tui_widgets::textview::Line::text)
-            .collect()
-    };
-    for broken in ["dangling", "a", "b"] {
-        assert_eq!(
-            shown(broken),
-            ["a broken link: nothing to show"],
-            "{broken}"
-        );
-    }
-    assert_eq!(shown("to-file"), ["hello"]);
 }

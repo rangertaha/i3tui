@@ -1,10 +1,5 @@
 # File viewer
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Shows one file, with the view that fits its kind. It's its own widget: a file browser tells it what to show through events, but you can put it anywhere and give it a path yourself.
 
 ## Example
@@ -25,7 +20,7 @@ Shows one file, with the view that fits its kind. It's its own widget: a file br
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 FileViewer::new().path("README.md")
 ```
 
@@ -166,7 +161,7 @@ A file it can't read shows the error where the text would be, and the border tak
 
 Give it `.follow_bus()` and it listens on the bus for `FileSelected` and `FileOpen`, and shows whatever file was picked last:
 
-```rust,compile_fail
+```rust
 Split::h()
     .child(FileBrowser::new("~/projects/i3tui"))
     .child(FileViewer::new().follow_bus())
@@ -178,13 +173,13 @@ Split::h()
 
 An opener says what opening a kind of file does. Register them in code, in a module, or in the config:
 
-```rust,compile_fail
+```rust
 reg.opener("md", Opener::view(Reader::new));
 reg.opener(["png", "jpg", "gif"], Opener::run("xdg-open %f"));
 reg.opener("rs", Opener::run("$EDITOR %f"));
 ```
 
-```text
+```
 open md        view reader
 open png jpg   run "xdg-open %f"
 open rs        run "$EDITOR %f"

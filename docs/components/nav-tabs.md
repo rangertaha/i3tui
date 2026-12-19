@@ -1,10 +1,5 @@
 # Nav and tabs
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A row of tabs that switches what's shown below it. `Tabs` is the tabbed layout with labels; `Nav` is the row alone.
 
 ## Example
@@ -20,7 +15,7 @@ A row of tabs that switches what's shown below it. `Tabs` is the tabbed layout w
 └──────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Tabs::new()
     .tab("Status", status_view())
     .tab("Branches", branches_view())

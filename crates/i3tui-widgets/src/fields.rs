@@ -123,17 +123,13 @@ impl FieldView {
         let mut spots = Vec::with_capacity(items.len());
         let (mut line, mut x) = (0, LEFT);
         for item in items {
-            // An empty value still has a cell to put the cursor on.
-            let mut value = i3tui_tiles::text::width(item.value).max(1);
-            // A long name gives way to its value, down to a third of the
-            // line, as in a list.
-            let line_room = width.saturating_sub(LEFT);
             let name = if names {
-                (i3tui_tiles::text::width(item.name) + 2)
-                    .min(line_room.saturating_sub(value + 2).max(line_room / 3))
+                i3tui_tiles::text::width(item.name) + 2
             } else {
                 0
             };
+            // An empty value still has a cell to put the cursor on.
+            let mut value = i3tui_tiles::text::width(item.value).max(1);
             let room = width.saturating_sub(LEFT + name + 2).max(1);
             value = value.min(room);
             let wide = name + value + 2;
@@ -153,25 +149,27 @@ impl FieldView {
     }
 
     /// Equal cells, as many a line as fit, each as wide as the widest
-    /// name and the widest value (within the width): names and values
-    /// line up.
+    /// field (within the width): names and values line up.
     fn grid(items: &[Item<'_>], width: usize) -> Self {
         let room = width.saturating_sub(LEFT);
+        let cell = items
+            .iter()
+            .map(|item| {
+                i3tui_tiles::text::width(item.name)
+                    + 2
+                    + i3tui_tiles::text::width(item.value).max(1)
+                    + 2
+            })
+            .max()
+            .unwrap_or(1)
+            .min(room.max(1));
+        let a_line = ((room + GAP) / (cell + GAP)).max(1);
         let name = items
             .iter()
             .map(|item| i3tui_tiles::text::width(item.name) + 2)
             .max()
-            .unwrap_or(2);
-        let value = items
-            .iter()
-            .map(|item| i3tui_tiles::text::width(item.value).max(1))
-            .max()
-            .unwrap_or(1);
-        let cell = (name + value + 2).min(room.max(1));
-        let a_line = ((room + GAP) / (cell + GAP)).max(1);
-        // Too wide for the line, the names give way first, down to half
-        // the cell.
-        let name = name.min(cell.saturating_sub(value + 2).max(cell / 2));
+            .unwrap_or(2)
+            .min(cell / 2);
         let spots = (0..items.len())
             .map(|at| Spot {
                 line: at / a_line,
@@ -255,7 +253,7 @@ mod tests {
         let row: String = (0..30).map(|x| buf[(x, 0)].symbol()).collect();
         // The name ends at its column; the value after it.
         let name_end = spot.x + spot.name;
-        let name: String = row.chars().take(name_end).collect(); // ascii: the row drawn is
+        let name: String = row.chars().take(name_end).collect();
         assert!(name.trim_end().ends_with(':'), "{row:?}");
         assert_eq!(row.chars().nth(name_end), Some('x'), "{row:?}");
     }
@@ -421,7 +419,7 @@ impl ratatui::widgets::Widget for FieldsView<'_> {
                 y,
                 item.value,
                 spot.value.min(room.saturating_sub(taken)),
-                reversed(Style::from(self.theme.text)),
+                reversed(Style::default().fg(self.theme.text)),
             );
         }
     }
@@ -528,10 +526,6 @@ impl<A: i3tui_tiles::App> FieldList<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FieldList<A> {
-    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
-        self.theme = *theme;
-    }
-
     fn render(
         &mut self,
         area: ratatui::layout::Rect,
@@ -548,8 +542,7 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FieldList<A> {
         // The cursor's line in sight, and no blank rows below while lines
         // above are hidden (a pane grown, a layout of fewer lines).
         let line = laid.spots.get(self.on).map_or(0, |spot| spot.line);
-        self.top =
-            crate::selection::in_sight(self.top, line, laid.height(), usize::from(area.height));
+        self.top = crate::list::in_sight(self.top, line, laid.height(), usize::from(area.height));
         ratatui::widgets::Widget::render(
             FieldsView::new(&items, &laid, &self.theme)
                 .cursor(view.focused.then_some(self.on))

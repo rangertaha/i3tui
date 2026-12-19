@@ -32,7 +32,7 @@ use i3tui_tiles::Theme;
 use i3tui_tiles::time::{DAY, HOUR, MINUTE, civil, days_from_civil};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Modifier;
+use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
 
 /// The months' names.
@@ -111,13 +111,11 @@ pub fn parse_day(text: &str) -> Result<i64, String> {
 }
 
 /// The first and last days a day is typed in: 0000-01-01 and 9999-12-31.
-const FIRST_DAY: i64 = days_from_civil(*crate::num::YEARS.start(), 1, 1);
-const LAST_DAY: i64 = days_from_civil(*crate::num::YEARS.end(), 12, 31);
+const FIRST_DAY: i64 = days_from_civil(0, 1, 1);
+const LAST_DAY: i64 = days_from_civil(9999, 12, 31);
 
-/// `day` held to the days that can be typed back in. Every day a picker
-/// or a date field takes comes through here: a day far outside overflows
-/// the calendar's sums.
-pub(crate) const fn in_years(day: i64) -> i64 {
+/// `day` held to the days that can be typed back in.
+const fn in_years(day: i64) -> i64 {
     if day < FIRST_DAY {
         FIRST_DAY
     } else if day > LAST_DAY {
@@ -128,28 +126,15 @@ pub(crate) const fn in_years(day: i64) -> i64 {
 }
 
 /// `day` moved `months` months, its day of the month kept as far as the
-/// month has it (January 31 and a month: February's last), held to the
-/// years 0 to 9999.
+/// month has it (January 31 and a month: February's last).
 #[must_use]
 pub fn add_months(day: i64, months: i64) -> i64 {
-    let (year, month, of_month) = civil(in_years(day));
-    // A month past either end goes no further than the year beside it:
-    // the day is held to the years after.
-    let (first, last) = (
-        (*crate::num::YEARS.start() - 1) * 12,
-        (*crate::num::YEARS.end() + 1) * 12 + 11,
-    );
-    let index = (year * 12 + i64::from(month) - 1)
-        .saturating_add(months)
-        .clamp(first, last);
+    let (year, month, of_month) = civil(day);
+    let index = year * 12 + i64::from(month) - 1 + months;
     let (year, month) = (index.div_euclid(12), index.rem_euclid(12) + 1);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let month = month as u32;
-    in_years(days_from_civil(
-        year,
-        month,
-        of_month.min(days_in(year, month)),
-    ))
+    days_from_civil(year, month, of_month.min(days_in(year, month)))
 }
 
 /// A day, and a time of day if asked.
@@ -165,7 +150,6 @@ impl DatePicker {
     /// Today chosen, today being day `today`.
     #[must_use]
     pub const fn new(today: i64) -> Self {
-        let today = in_years(today);
         Self {
             day: today,
             today,
@@ -235,7 +219,6 @@ impl DatePicker {
     /// nothing).
     pub const fn step_time(&mut self, steps: i64) {
         if let Some(minutes) = self.minutes {
-            let steps = steps.rem_euclid(DAY / MINUTE);
             self.minutes = Some((minutes + steps * 5).rem_euclid(DAY / MINUTE));
         }
     }
@@ -286,7 +269,6 @@ impl RangePicker {
     /// No range yet, the cursor on today, day `today`.
     #[must_use]
     pub const fn new(today: i64) -> Self {
-        let today = in_years(today);
         Self {
             cursor: today,
             today,
@@ -372,7 +354,7 @@ impl RangePicker {
 
     /// The last `days` days, today the last.
     pub fn preset(&mut self, days: i64) {
-        self.from = Some(in_years(self.today.saturating_sub(days.max(1) - 1)));
+        self.from = Some(self.today - days.max(1) + 1);
         self.until = Some(self.today);
         self.cursor = self.today;
     }
@@ -443,13 +425,13 @@ impl Widget for MonthView<'_> {
         }
         let theme = self.theme;
         let name = format!("{} {}", MONTHS[(self.month - 1) as usize], self.year);
-        let pad = (usize::from(MONTH_WIDTH) - i3tui_tiles::text::width(&name).min(20)) / 2;
+        let pad = (usize::from(MONTH_WIDTH) - name.len().min(20)) / 2;
         buf.set_stringn(
             area.x + u16::try_from(pad).unwrap_or(0),
             area.y,
             &name,
             usize::from(MONTH_WIDTH),
-            Theme::coloured(theme.title).add_modifier(Modifier::BOLD),
+            Theme::coloured(theme.heading).add_modifier(Modifier::BOLD),
         );
         buf.set_stringn(area.x, area.y + 1, "Mo Tu We Th Fr Sa Su", 20, theme.dim());
         let first = days_from_civil(self.year, self.month, 1);
@@ -470,17 +452,17 @@ impl Widget for MonthView<'_> {
                 theme.plain()
             };
             if (self.shaded)(day) {
-                style = theme.plain().patch(theme.column);
+                style = Style::default().fg(theme.text).bg(theme.scope);
             }
             if day == self.today {
                 style = style
-                    .patch(theme.focused)
+                    .fg(theme.focused)
                     .add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
             }
             if self.cursor == Some(day) {
                 style = style.add_modifier(Modifier::REVERSED);
             }
-            buf.set_stringn(x, y, format!("{:>2}", n + 1), 2, style); // ascii: a number
+            buf.set_stringn(x, y, format!("{:>2}", n + 1), 2, style);
         }
     }
 }
@@ -625,26 +607,26 @@ fn days_of(action: &str) -> Option<(i64, bool)> {
 pub struct DatePickerWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     picker: DatePicker,
     theme: Theme,
-    typing: Option<crate::editor::Editor>,
+    typing: Option<String>,
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
 }
 
 /// What a widget does with a typed line: the text, or why not.
 fn typed_line(
-    typing: &mut Option<crate::editor::Editor>,
+    typing: &mut Option<String>,
     act: &i3tui_tiles::Act,
     pane: &mut i3tui_tiles::PaneCtx<'_>,
 ) -> Option<String> {
     match act.action.as_str() {
-        "type-date" => *typing = Some(crate::editor::Editor::default()),
+        "type-date" => *typing = Some(String::new()),
         "type" => {
             if let (Some(line), Some(c)) = (typing.as_mut(), act.text) {
-                line.type_char(c);
+                line.push(c);
             }
         }
         "typed-back" => {
             if let Some(line) = typing.as_mut() {
-                line.backspace();
+                line.pop();
             }
         }
         "typed-cancel" => {
@@ -653,7 +635,7 @@ fn typed_line(
         }
         "typed-end" => {
             pane.set_mode("normal");
-            return typing.take().map(|line| line.text());
+            return typing.take();
         }
         _ => {}
     }
@@ -728,10 +710,6 @@ impl<A: i3tui_tiles::App> DatePickerWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for DatePickerWidget<A> {
-    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
-        self.theme = *theme;
-    }
-
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         DatePickerView::new(&self.picker, &self.theme).render(area, buf);
         if let Some(line) = &self.typing {
@@ -785,7 +763,7 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for DatePickerWidget<A>
 pub struct RangePickerWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     picker: RangePicker,
     theme: Theme,
-    typing: Option<crate::editor::Editor>,
+    typing: Option<String>,
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
 }
 
@@ -878,10 +856,6 @@ impl<A: i3tui_tiles::App> RangePickerWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for RangePickerWidget<A> {
-    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
-        self.theme = *theme;
-    }
-
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         RangePickerView::new(&self.picker, &self.theme).render(area, buf);
         if let Some(line) = &self.typing {

@@ -19,7 +19,6 @@ use crate::hooks::{self, HookKind, Slot, StoreId};
 use crate::instrument::{Level, Link, SpanKind, Why};
 use crate::module::Modules;
 use crate::persist::{ModuleSnap, ViewSnap};
-use crate::scroll::{RowPlan, RowState};
 use crate::sender::Inbox;
 use crate::tree::{DrawPass, NodeId, NodeKind, Tree};
 pub(crate) use crate::view::{View, ViewId, Viewport};
@@ -75,11 +74,7 @@ impl Default for Kernel {
         let inbox = Arc::new(Inbox::default());
         let tree = Tree::default();
         Self {
-            store: hooks::new_store(
-                Arc::clone(&inbox),
-                Rc::clone(&tree.instr),
-                Rc::clone(&tree.heard),
-            ),
+            store: hooks::new_store(Arc::clone(&inbox), Rc::clone(&tree.instr)),
             tree,
             views: SlotMap::with_key(),
             now: Duration::ZERO,
@@ -157,7 +152,6 @@ impl Kernel {
             #[cfg(test)]
             crate::wrappers::fault();
             self.deliver();
-            self.take_latest();
             self.fire_ticks();
             self.render();
             self.draw(view, buf);
@@ -241,19 +235,13 @@ impl Kernel {
             // Drawing lays each shared container out at each placement,
             // the last one drawn wins; focus goes by the one it counts at.
             // Where each counts is as the layout before the draw found it.
-            self.tree.put_holders_back(root, viewport);
+            self.tree.put_holders_back(viewport);
             if !self.charge_tree_failures() {
                 break;
             }
-            // A boundary that caught one mounts its fallback. A failure
-            // shown in place of its leaves may change the height of its
-            // row, so focus scrolled to before is shown again.
+            // A boundary that caught one mounts its fallback.
             self.render();
             self.tree.layout_view(root, area, viewport);
-            self.settle_layout(id, root, area, viewport);
-        }
-        if let Some(view) = self.views.get_mut(id) {
-            view.focus.unrevealed = None;
         }
         // After layout and draw, as settling a layout mounts rows and
         // changes the tree. Before, every scroll asked for a spare frame.
@@ -271,13 +259,11 @@ impl Kernel {
     /// What a layout of `view` leads to, until it settles: rows a scroll
     /// wants that aren't mounted yet are mounted and rendered, so this
     /// frame shows them; focus on what the layout gave no room moves on;
-    /// focus that moved since the last frame is scrolled into view.
+    /// focus that moved before its first layout is scrolled into view.
     /// Each time round the view is laid out again.
     fn settle_layout(&mut self, view: ViewId, root: NodeId, area: Rect, viewport: Viewport) {
         for _ in 0..crate::scroll::MAX_REWINDOWS {
             let version = self.tree.node(root).version;
-            // What the layout gave room renders before it's drawn.
-            self.tree.wake();
             self.settle_focus();
             self.reveal_late(view);
             if self.tree.stale.is_empty()
@@ -345,7 +331,6 @@ impl Kernel {
                 !store.dirty.is_empty()
                     || !store.focus_requests.is_empty()
                     || !store.emitted.is_empty()
-                    || !store.latest.is_empty()
                     || !store.unhandled.is_empty()
                     || !store.bus.is_empty()
                     || !store.failures.is_empty()
@@ -354,9 +339,8 @@ impl Kernel {
             || self.ticks().any(|(_, due)| due <= now)
     }
 
-    /// Each tick of a container that isn't paused or waiting to show, by
-    /// node and when it's due. Those wake nothing: a paused one fires once
-    /// it runs again, a hidden one renders once it shows.
+    /// Each tick of a container that isn't paused, by node and when it's
+    /// due. A paused one waits, so it neither fires nor wakes the host.
     fn ticks(&self) -> impl Iterator<Item = (NodeId, Duration)> + '_ {
         hooks::with_store(self.store, |store| {
             store
@@ -367,7 +351,7 @@ impl Kernel {
         })
         .unwrap_or_default()
         .into_iter()
-        .filter(|(id, _)| !self.tree.paused(*id) && !self.tree.asleep(*id))
+        .filter(|(id, _)| !self.tree.paused(*id))
     }
 
     /// When the earliest tick is due, for the host to sleep until. `None`
@@ -456,15 +440,12 @@ impl Kernel {
         // row's any more.
         let unclaimed = std::mem::take(&mut self.tree.restoring);
         drop(unclaimed);
-        let unclaimed = std::mem::take(&mut self.tree.restoring_stashes);
-        drop(unclaimed);
     }
 
     fn render_dirty(&mut self, passes: &mut HashMap<NodeId, u32>) {
         loop {
             self.take_writes();
             self.restore_rows();
-            self.tree.wake();
             let Some(id) = self.tree.take_dirty() else {
                 break;
             };
@@ -472,13 +453,9 @@ impl Kernel {
             let NodeKind::Component { component, props } = &node.kind else {
                 continue;
             };
-            // Hidden, it renders once it shows.
-            if self.tree.asleep(id) {
-                self.tree.defer(id);
-                continue;
-            }
             let (component, props) = (Rc::clone(component), Rc::clone(props));
             let path = Rc::clone(&node.path);
+            let node_renders = node.renders;
             let level = node.level;
             let why = self.tree.node_mut(id).why.take();
             // Restored values are read by view and path on a first render.
@@ -507,15 +484,13 @@ impl Kernel {
                 };
                 instr.rendered(id, span.as_ref());
                 let mut cx = Cx::new(path, self.store, id, self.now, provided, instr, level);
-                // Not only on the first render: one that failed before
-                // its `use_persisted` leaves the value waiting for the next.
-                if waiting {
+                if node_renders == 0 && waiting {
                     cx.place = self.place_of(id);
                 }
                 let rendered = guard(|| component.render(&mut cx, props.as_any()));
                 // Kept on a failed render too, so a change to what it read
                 // tries it again.
-                let (reads, selects) = cx.take_reads();
+                let reads = cx.take_reads();
                 let watches_focus = cx.watches_focus();
                 // Not finished after a panic: the hooks it didn't reach
                 // keep their state.
@@ -527,7 +502,7 @@ impl Kernel {
                 });
                 // Closed before reconciling, children render on spans of their own.
                 drop(span);
-                self.tree.set_reads(id, reads, selects);
+                self.tree.set_reads(id, reads);
                 let node = self.tree.node_mut(id);
                 node.renders += 1;
                 node.watches_focus = watches_focus;
@@ -599,6 +574,7 @@ impl Kernel {
         if removed.is_empty() {
             return;
         }
+        self.stash_rows();
         // Removed nodes come parent first, siblings in order, so this is
         // tree order.
         let cleanups = hooks::with_store(self.store, |store| {
@@ -622,9 +598,6 @@ impl Kernel {
         for cleanup in cleanups {
             drop(guard(cleanup));
         }
-        // After the cleanups: stashing a row that left a window takes its
-        // state out of the slots its cleanups read.
-        self.stash_rows();
         let gone = hooks::with_store(self.store, |store| {
             store.ticks.retain(|(id, _), _| !removed.contains(id));
             let (effects, kept) = std::mem::take(&mut store.effects)
@@ -640,8 +613,9 @@ impl Kernel {
                 .filter_map(|id| store.posted.remove(*id))
                 .collect::<Vec<_>>();
             store.kept.forget(&removed);
-            let subscriptions =
-                crate::bus::take_subscriptions(store, |s| removed.contains(&s.node));
+            let subscriptions = crate::bus::take_subscriptions(&mut store.subscriptions, |s| {
+                removed.contains(&s.node)
+            });
             (slots, effects, posted, subscriptions)
         });
         // Dropped after the store's borrow, as a value's Drop may use a
@@ -656,56 +630,35 @@ impl Kernel {
     /// node, effects cleaned up and subscriptions dropped, and are made
     /// anew when the row mounts again.
     fn stash_rows(&mut self) {
-        for (scroller, segment, plan) in std::mem::take(&mut self.tree.stashing) {
-            let state = self.row_state(plan);
-            if !state.slots.is_empty() || !state.inner.is_empty() {
+        for (scroller, segment, components) in std::mem::take(&mut self.tree.stashing) {
+            let state = hooks::with_store(self.store, |store| {
+                components
+                    .into_iter()
+                    .filter_map(|(id, path)| {
+                        let hooks = store.hooks.get_mut(id)?;
+                        let mut slots: Vec<Slot> = hooks
+                            .slots
+                            .iter_mut()
+                            .map(|slot| {
+                                if slot.kind.plain() {
+                                    std::mem::replace(slot, Slot::hole())
+                                } else {
+                                    Slot::hole()
+                                }
+                            })
+                            .collect();
+                        while slots.last().is_some_and(|slot| slot.kind == HookKind::Hole) {
+                            slots.pop();
+                        }
+                        (!slots.is_empty()).then_some((path, slots))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+            if !state.is_empty() {
                 self.tree.stash(scroller, segment, state);
             }
         }
-    }
-
-    /// The state `plan` says to keep, taken out of the store. A scroll
-    /// inside the row keeps its rows' state in its own stash, so they get
-    /// it back when they mount in its window again.
-    fn row_state(&self, plan: RowPlan) -> RowState {
-        let slots = hooks::with_store(self.store, |store| {
-            plan.components
-                .into_iter()
-                .filter_map(|(id, path)| {
-                    let hooks = store.hooks.get_mut(id)?;
-                    let mut slots: Vec<Slot> = hooks
-                        .slots
-                        .iter_mut()
-                        .map(|slot| {
-                            if slot.kind.plain() {
-                                std::mem::replace(slot, Slot::hole())
-                            } else {
-                                Slot::hole()
-                            }
-                        })
-                        .collect();
-                    while slots.last().is_some_and(|slot| slot.kind == HookKind::Hole) {
-                        slots.pop();
-                    }
-                    (!slots.is_empty()).then_some((path, slots))
-                })
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-        let mut inner = Vec::new();
-        for (path, mut stash, rows) in plan.inner {
-            for (segment, plan) in rows {
-                let state = self.row_state(plan);
-                if !state.slots.is_empty() || !state.inner.is_empty() {
-                    stash.retain(|(at, _)| *at != segment);
-                    stash.push_back((segment, state));
-                }
-            }
-            if !stash.is_empty() {
-                inner.push((path, stash));
-            }
-        }
-        RowState { slots, inner }
     }
 
     /// Puts stashed state back on the rows that mounted again, before

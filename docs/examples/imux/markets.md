@@ -1,10 +1,5 @@
 # markets
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A trading desk: quotes, an order book, positions, a candlestick chart, a depth ladder and the FDC3 channels that tie them together. In imux, a script (`examples/market/market.py`) fills these panes. Here the example's own data module does, from a seeded price model, and the screenshots fix the values.
 
 ## Quotes, book and positions
@@ -51,7 +46,7 @@ The book's nine levels (`3400 189.22 189.23 1400 1` down to `12600 189.06 189.39
 
 ### Sketch
 
-```rust,compile_fail
+```rust
 pub fn desk() -> Element {
     App::root()
         .child(StatusBar::new().menu("M").workspaces([1, 9]).current(1).clock().mode_chip("C"))

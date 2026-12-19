@@ -1,10 +1,5 @@
 # Sparks
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A one-row chart of recent values, for a trend at a glance.
 
 ## Example
@@ -15,7 +10,7 @@ A one-row chart of recent values, for a trend at a glance.
 cpu ▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇  42 %
 ```
 
-```rust,compile_fail
+```rust
 Sparks::new(history.get()).label("cpu").last_value(true)
 ```
 

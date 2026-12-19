@@ -50,13 +50,13 @@ impl<A: App> Manager<A> {
         let progress = self.pane_progress(id);
         let danger = self.pane_danger(id);
         let colour = match progress {
-            Some(Progress::Percent(_)) => theme.ok.colour(),
-            Some(Progress::Error(_)) => theme.danger.colour(),
-            Some(Progress::Paused(_)) => theme.warning.colour(),
-            Some(Progress::Busy) => theme.info.colour(),
-            None if danger > 0 => theme.weighed(danger, crate::manager::FULL).colour(),
-            None if self.pane_running(id).is_some() => theme.ok.colour(),
-            None => theme.unfocused.colour(),
+            Some(Progress::Percent(_)) => theme.ok,
+            Some(Progress::Error(_)) => theme.danger,
+            Some(Progress::Paused(_)) => theme.warning,
+            Some(Progress::Busy) => theme.info,
+            None if danger > 0 => theme.weighed(danger, crate::manager::FULL),
+            None if self.pane_running(id).is_some() => theme.ok,
+            None => theme.unfocused,
         };
         State { colour, progress }
     }
@@ -154,11 +154,7 @@ impl<A: App> Manager<A> {
         crate::text::clear(buf, area);
         buf.set_style(area, theme.plain());
         // The box over the panes, then its rows over it.
-        self.hits.put(
-            crate::manager::Layer::Monitor,
-            area,
-            crate::manager::Target::Monitor,
-        );
+        self.hits.put(area, crate::manager::Target::Monitor);
         let title = format!(" Monitor · {count} in progress");
         crate::text::put(buf, area.x, area.y, &title, usize::from(width), theme.dim());
         if count == 0 {
@@ -183,20 +179,16 @@ impl<A: App> Manager<A> {
             };
             let state = self.compact_state(id, theme);
             draw_row(&name, &self.compact_text(id), state, row, theme, buf);
-            self.hits.put(
-                crate::manager::Layer::Monitor,
-                row,
-                crate::manager::Target::Reach(id),
-            );
+            self.hits.put(row, crate::manager::Target::Reach(id));
         }
         // Read where they are, never copied: as many as rows are left.
         for (y, task) in ys.zip(&self.tasks) {
             let row = Rect::new(area.x, y, width, 1);
             let colour = match task.progress {
-                Progress::Busy => theme.info.colour(),
-                Progress::Error(_) => theme.danger.colour(),
-                Progress::Paused(_) => theme.warning.colour(),
-                Progress::Percent(_) => theme.ok.colour(),
+                Progress::Busy => theme.info,
+                Progress::Error(_) => theme.danger,
+                Progress::Paused(_) => theme.warning,
+                Progress::Percent(_) => theme.ok,
             };
             let state = State {
                 colour,
@@ -270,7 +262,7 @@ pub(crate) fn draw_row(
         said.push_str(&" ".repeat(pad + 1));
         said.push_str(percent);
     }
-    let plain = Style::from(theme.text);
+    let plain = Style::default().fg(theme.text);
     crate::text::put(
         buf,
         strip.x,

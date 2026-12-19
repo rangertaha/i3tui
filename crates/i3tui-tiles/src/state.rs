@@ -283,16 +283,6 @@ impl State {
         }) {
             return Err(StateError::Panes);
         }
-        // And deleted once: put would put a pane held twice in the tree twice.
-        let mut held = BTreeSet::new();
-        if !self
-            .deleted
-            .iter()
-            .flat_map(crate::ops::Shape::panes)
-            .all(|pane| held.insert(pane))
-        {
-            return Err(StateError::Panes);
-        }
         // A place is somewhere: a view shows it, or it was deleted, to be
         // put. One nowhere is a place nothing can reach.
         if !self

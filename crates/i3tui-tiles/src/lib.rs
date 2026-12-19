@@ -43,14 +43,11 @@ mod layout;
 pub mod manager;
 pub mod memo;
 pub mod metrics;
-pub mod paths;
 pub mod persist;
 mod render;
 pub use crate::git::branch_of;
 pub use crate::render::EDGE_FLASH;
 pub mod state;
-#[cfg(feature = "testing")]
-pub mod testing;
 pub mod text;
 pub mod theme;
 pub mod time;
@@ -62,8 +59,6 @@ pub use crate::chrome::frame::{Bars, Outline};
 pub use crate::chrome::fuzzy;
 pub use crate::chrome::help::{HelpRow, HelpTab};
 pub use crate::chrome::map::{MapNode, MapRow};
-#[doc(hidden)]
-pub use crate::chrome::typed::LineState;
 pub use crate::compact::Task;
 pub use crate::component::{
     Choice, ChooserSource, Component, Components, Group, METRICS, MenuEntry, Outcome, PaneCtx,
@@ -71,10 +66,7 @@ pub use crate::component::{
 };
 pub use crate::manager::{ChannelLook, Effect, Event, Manager, Notice, Signal, View};
 pub use crate::state::{PaneState, State, StateError, keeping_shapes};
-pub use crate::theme::{
-    Bg, Fg, Glyphs, HostLook, Hue, Ink, Paint, Picks, Stroke, THEMES, Theme, ThemeInputs, contrast,
-    shown_theme,
-};
+pub use crate::theme::{Glyphs, THEMES, Theme, contrast};
 pub use i3tui_core::command::{
     Command, CommandError, ErrorsArg, FocusArg, Level, NoticesArg, PickerTab, ScrollBy, Sibling,
     TimerArg, TimerSpan, WorkspaceArg, unquoted,
@@ -91,7 +83,6 @@ pub use i3tui_core::model::{LevelStats, Model, Table};
 pub use i3tui_core::note::{Note, Resized, What};
 pub use i3tui_core::ops::{Dimension, LayoutArg};
 pub use i3tui_core::scope::{Focus, ScopePart, ScopeStep};
-pub use i3tui_core::selection;
 pub use i3tui_core::trace;
 pub use i3tui_core::tree::FocusState;
 pub use i3tui_core::tree::{

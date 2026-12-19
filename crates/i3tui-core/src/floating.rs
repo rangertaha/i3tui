@@ -203,17 +203,9 @@ impl Tree {
             };
             next.clamp(floor.min(max), max)
         };
-        // One that meets the right or bottom edge takes the room from its
-        // left or top instead, as i3 moves it, so it still grows.
         match dimension {
-            Dimension::Width => {
-                float.w = change(float.w, Self::FLOAT_MIN_W, 100);
-                float.x = float.x.min(100 - float.w);
-            }
-            Dimension::Height => {
-                float.h = change(float.h, Self::FLOAT_MIN_H, 100);
-                float.y = float.y.min(100 - float.h);
-            }
+            Dimension::Width => float.w = change(float.w, Self::FLOAT_MIN_W, 100 - float.x),
+            Dimension::Height => float.h = change(float.h, Self::FLOAT_MIN_H, 100 - float.y),
         }
         Some(Note::FloatSize(float.w, float.h))
     }

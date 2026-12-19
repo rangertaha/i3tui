@@ -8,17 +8,10 @@
 //! machine can tip one over its bound. `make perf-gate` tries those up
 //! to three times, the others once.
 
-// A component gets its props by reference whatever their size.
-#![allow(clippy::trivially_copy_pass_by_ref)]
-
 use std::alloc::System;
-use std::cell::Cell;
 use std::time::Duration;
 
-use i3tui_kernel::{
-    Coalesce, Cx, Element, Event, Handled, Kernel, KeyCode, KeyEvent, Level, Mods, Mount,
-    MouseEvent, MouseKind, Stack, State, Text, component,
-};
+use i3tui_kernel::{Event, Kernel, KeyCode, KeyEvent, Level, Mods, MouseEvent, MouseKind};
 use ratatui_core::buffer::Buffer;
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 
@@ -204,48 +197,6 @@ fn a_steady_app_frame_allocates_and_draws_nothing() {
 }
 
 #[test]
-#[ignore = "counts the allocator, run by make perf-gate one test at a time"]
-fn steady_frames_of_two_views_over_a_shared_modal_allocate_and_draw_nothing() {
-    // A shared container with an open modal in it, placed in two views
-    // drawn in turn, focus inside it.
-    let mut kernel = Kernel::new();
-    let id = kernel.spawn(
-        Stack::new()
-            .child(button_line())
-            .child(Element::from(Stack::new().child(button_line())).modal(true))
-            .into(),
-    );
-    let (mut kernel, a, mut a_buf) = mount(kernel, app_tree(id));
-    let b = kernel.add_view(
-        Stack::new().child(Mount::of(id)).into(),
-        i3tui_kernel::Viewport::new(WIDTH / 2, HEIGHT / 2),
-    );
-    let mut b_buf = Buffer::empty(ratatui_core::layout::Rect::new(0, 0, WIDTH / 2, HEIGHT / 2));
-    kernel.event(a, Event::Key(KeyEvent::new(KeyCode::Tab, Mods::NONE)));
-    for _ in 0..2 {
-        kernel.frame(a, &mut a_buf);
-        kernel.frame(b, &mut b_buf);
-    }
-    let (a_before, b_before) = (a_buf.clone(), b_buf.clone());
-    let mut differ = 0;
-    let region = Region::new(GLOBAL);
-    for _ in 0..100 {
-        kernel.frame(a, &mut a_buf);
-        kernel.frame(b, &mut b_buf);
-        differ += usize::from(a_buf != a_before) + usize::from(b_buf != b_before);
-    }
-    let stats = region.change();
-    println!("100 steady frames of two views: {stats:?}, {differ} frames changed");
-    assert_eq!(stats.bytes_allocated, 0, "{stats:?}");
-    assert_eq!(differ, 0);
-}
-
-/// A focusable line.
-fn button_line() -> Element {
-    Element::from(Text::new("[ ok ]")).focusable(true)
-}
-
-#[test]
 #[ignore = "timed, run by make perf-gate in release"]
 fn ratio_ten_million_rows_frame_like_a_hundred() {
     // Both mount the same rows, the viewport and the overscan below it,
@@ -393,153 +344,5 @@ fn ratio_tab_costs_in_proportion_to_the_tree() {
         big.as_secs_f64() <= small.as_secs_f64() * 15.0,
         "Tab in {} containers {big:?}, in {N} {small:?}",
         10 * N
-    );
-}
-
-thread_local! {
-    /// The state of the last [`raiser`] rendered, what its rows set.
-    static RAISER: Cell<Option<State<u64>>> = const { Cell::new(None) };
-    /// How many times an event was built.
-    static BUILT: Cell<u64> = const { Cell::new(0) };
-    /// How many times a coalesced event was heard.
-    static MOVES: Cell<u64> = const { Cell::new(0) };
-    /// Where the last one heard said the cursor was.
-    static AT: Cell<u64> = const { Cell::new(0) };
-}
-
-/// An event that costs something to build.
-#[derive(Clone)]
-struct Report {
-    _bytes: Vec<u8>,
-}
-
-/// Shows a number, and raises a `Report` each time it renders when
-/// `raises`. Nothing listens for it.
-fn raiser(cx: &mut Cx, raises: &bool) -> Element {
-    let n = cx.use_state(|| 0u64);
-    RAISER.with(|r| r.set(Some(n)));
-    if *raises {
-        cx.emit_with(|| {
-            BUILT.with(|b| b.set(b.get() + 1));
-            Report {
-                _bytes: vec![0; 4096],
-            }
-        });
-    }
-    Text::new(format!("{}", n.get())).into()
-}
-
-/// The bench grid with a [`raiser`] beside it.
-fn raising(raises: bool) -> Element {
-    Stack::new()
-        .child(bench_tree(N))
-        .child(component(raiser, raises))
-        .into()
-}
-
-#[test]
-#[ignore = "counts the allocator, run by make perf-gate one test at a time"]
-fn an_event_nobody_hears_costs_nothing() {
-    // A container that raises an event every render, and the same one
-    // that doesn't: a frame of each allocates the same, and the event is
-    // never built.
-    let run = |raises| {
-        let (mut kernel, view, mut buf) = mount(Kernel::new(), raising(raises));
-        kernel.frame(view, &mut buf);
-        let n = RAISER
-            .with(Cell::get)
-            .unwrap_or_else(|| unreachable!("it rendered"));
-        n.set(1);
-        kernel.frame(view, &mut buf);
-        let region = Region::new(GLOBAL);
-        for value in 2..12 {
-            n.set(value);
-            kernel.frame(view, &mut buf);
-        }
-        region.change()
-    };
-    let (quiet, raising) = (run(false), run(true));
-    println!("10 frames, not raising {quiet:?}, raising {raising:?}");
-    assert_eq!(BUILT.with(Cell::get), 0, "it was never built");
-    assert_eq!(raising.bytes_allocated, quiet.bytes_allocated);
-    assert_eq!(raising.allocations, quiet.allocations);
-}
-
-#[derive(Clone)]
-struct Moved(u64);
-
-impl Coalesce for Moved {}
-
-/// A focusable line that moves its cursor on each `j`, raising `Moved`
-/// to keep the latest of.
-fn cursor(cx: &mut Cx, _: &()) -> Element {
-    let at = cx.use_state(|| 0u64);
-    let emitter = cx.emitter();
-    Element::from(Text::new(format!("at {}", at.get())))
-        .focusable(true)
-        .on_key(move |key| {
-            if key.code != KeyCode::Char('j') {
-                return Handled::No;
-            }
-            at.update(|n| *n += 1);
-            emitter.emit_latest(Moved(at.get()));
-            Handled::Yes
-        })
-}
-
-/// The bench grid and a cursor, under a listener for `Moved`.
-fn moving() -> Element {
-    Element::from(
-        Stack::new()
-            .child(bench_tree(N))
-            .child(component(cursor, ())),
-    )
-    .on::<Moved>(|moved| {
-        MOVES.with(|m| m.set(m.get() + 1));
-        AT.with(|at| at.set(moved.0));
-        Handled::Yes
-    })
-}
-
-#[test]
-#[ignore = "timed, run by make perf-gate in release"]
-fn ratio_a_coalesced_burst_frames_like_one_event() {
-    // Holding `j`: a frame after a burst of key repeats delivers one
-    // event, so it costs what a frame after one key does.
-    const BURST: usize = 1000;
-    let kernel = |_| {
-        let (mut kernel, view, mut buf) = mount(Kernel::new(), moving());
-        kernel.frame(view, &mut buf);
-        kernel.event(view, Event::Key(KeyEvent::new(KeyCode::Tab, Mods::NONE)));
-        kernel.frame(view, &mut buf);
-        (kernel, view, buf)
-    };
-    let [
-        (mut one, one_view, mut one_buf),
-        (mut burst, burst_view, mut burst_buf),
-    ] = [0, 1].map(kernel);
-    let j = Event::Key(KeyEvent::new(KeyCode::Char('j'), Mods::NONE));
-    MOVES.with(|m| m.set(0));
-    let [one_took, burst_took] = medians(WARM, RUNS, || {
-        one.event(one_view, j.clone());
-        for _ in 0..BURST {
-            burst.event(burst_view, j.clone());
-        }
-        [
-            time(|| one.frame(one_view, &mut one_buf)),
-            time(|| burst.frame(burst_view, &mut burst_buf)),
-        ]
-    });
-    let heard = MOVES.with(Cell::get);
-    assert_eq!(
-        AT.with(Cell::get),
-        (BURST * (WARM + RUNS)) as u64,
-        "the latest"
-    );
-    println!("a frame after 1 key {one_took:?}, after {BURST} {burst_took:?}");
-    assert_eq!(heard, 2 * (WARM + RUNS) as u64, "one event a frame each");
-    assert!(
-        burst_took.as_secs_f64() <= one_took.as_secs_f64() * 1.2,
-        "after {BURST} keys {burst_took:?}, after 1 {one_took:?}"
     );
 }

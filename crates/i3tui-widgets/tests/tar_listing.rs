@@ -120,25 +120,3 @@ fn a_size_in_base_256_or_from_pax_is_read_and_the_next_member_found() {
         "{lines:?}"
     );
 }
-
-#[test]
-fn a_member_too_big_to_skip_is_listed_and_the_listing_ends() {
-    let mut tar = Vec::new();
-    member(&mut tar, "", "huge.iso", b'0', b"");
-    // Base 256, every bit of the size set: past what a u64 offset holds.
-    tar[124] = 0x80;
-    tar[125..136].fill(0xff);
-    tar.extend_from_slice(&[0; 1024]);
-    let lines = listed(&tar);
-    assert!(
-        lines.iter().any(|line| line.ends_with("huge.iso")),
-        "{lines:?}"
-    );
-    // A global pax header that big is not a member, and is not read again.
-    tar[156] = b'g';
-    let lines = listed(&tar);
-    assert!(
-        !lines.iter().any(|line| line.ends_with("huge.iso")),
-        "{lines:?}"
-    );
-}

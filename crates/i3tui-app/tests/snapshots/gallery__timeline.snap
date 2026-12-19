@@ -4,17 +4,17 @@ expression: drawn(name)
 ---
 MENU  1
           ▲
-2026-12-01│ ┏ stories · 2 ━━━━━━━━━┓   ┌ trades · 2 ───────┐
-          │ ┃Dockers walk out      ┃   │SYMBOL │ SIDE │ QTY│
-          │ ┃Ships queue off Santos┃   │PBR    │ buy  │ 200│
-          │ ┗━━━━━━━━━━━━━━━━━━━━━━┛   │VALE   │ sell │ 150│
-          │                            └───────────────────┘
+2026-12-01│ ┏━━━━━━━━━━━━━━━━━━━━━━━━┓
+          │ ┃Minister backs port deal┃
+          │ ┗━━━━━━━━━━━━━━━━━━━━━━━━┛
           │
-2026-12-02│ ┌───────────────────┐
-          │ │Strike talks resume│
-          │ └───────────────────┘
-          │
+2026-12-02│
 2026-12-03│
+2026-12-04│
+2026-12-05│
+2026-12-06│
+2026-12-07│
+2026-12-08│
           ▼
  I  1>1                                                        timeline
 New pane: timeline

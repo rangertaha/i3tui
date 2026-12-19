@@ -8,7 +8,6 @@ use crate::context::type_of;
 use crate::element::{AnyProps, Attrs, Element, ElementKind, Key};
 use crate::instrument::{Level, Why};
 use crate::layout::LayoutRef;
-use crate::scroll::RowPlan;
 #[cfg(test)]
 use crate::testing::plant::{Fault, planted};
 use crate::tree::{Node, NodeId, NodeKind, Tree};
@@ -109,17 +108,10 @@ impl Tree {
     ) {
         let old = std::mem::take(&mut self.node_mut(parent).children);
         let shown: HashSet<Rc<str>> = rows.iter().map(|(_, _, s)| Rc::clone(s)).collect();
-        // Rows that share a segment (transparent ones all have `""`)
-        // match in row order, each its own: one node a segment would
-        // give the first row the second's node, and mount the second
-        // anew on every pass.
-        let mut by_segment: HashMap<Rc<str>, VecDeque<NodeId>> = HashMap::new();
-        for id in &old {
-            by_segment
-                .entry(Rc::clone(&self.node(*id).segment))
-                .or_default()
-                .push_back(*id);
-        }
+        let mut by_segment: HashMap<Rc<str>, NodeId> = old
+            .iter()
+            .map(|id| (Rc::clone(&self.node(*id).segment), *id))
+            .collect();
         let parent_path = Rc::clone(&self.node(parent).path);
         let mut kept = HashSet::with_capacity(rows.len());
         let mut children = Vec::with_capacity(rows.len());
@@ -129,7 +121,7 @@ impl Tree {
             } else {
                 format!("{parent_path}/{segment}").into()
             };
-            let id = match by_segment.get_mut(&segment).and_then(VecDeque::pop_front) {
+            let id = match by_segment.remove(&segment) {
                 Some(id) if self.same_type(id, &element) => {
                     kept.insert(id);
                     self.update(id, element, segment, path);
@@ -147,8 +139,8 @@ impl Tree {
             } else {
                 let segment = Rc::clone(&self.node(*id).segment);
                 if !shown.contains(&segment) && in_data(&segment) {
-                    let plan = self.plan_row(*id);
-                    self.stashing.push((parent, segment, plan));
+                    let components = self.components_under(*id);
+                    self.stashing.push((parent, segment, components));
                 }
                 self.mark_gone(*id, before);
                 self.remove(*id);
@@ -162,39 +154,19 @@ impl Tree {
         }
     }
 
-    /// What to keep of row `id` as it leaves its scroller's window: the
-    /// components in it, and for each scrolling container in it, the
-    /// stash it had and a plan for each of its own rows, so those keep
-    /// their state too. Stashes are taken off their scrollers, which go
-    /// with the row. Placements aren't followed.
-    fn plan_row(&mut self, id: NodeId) -> RowPlan {
-        let mut plan = RowPlan::default();
+    /// The components at and under `id`, not into placements, each with
+    /// its path.
+    fn components_under(&self, id: NodeId) -> Vec<(NodeId, Rc<str>)> {
+        let mut found = Vec::new();
         let mut stack = vec![id];
         while let Some(at) = stack.pop() {
             let node = self.node(at);
             if matches!(node.kind, NodeKind::Component { .. }) {
-                plan.components.push((at, Rc::clone(&node.path)));
+                found.push((at, Rc::clone(&node.path)));
             }
-            let children = node.children.clone();
-            // A scroll's rows are planned as rows of its own, under it.
-            if node.scroll.is_some() && at != id {
-                let path = Rc::clone(&node.path);
-                let stash = self
-                    .node_mut(at)
-                    .scroll
-                    .as_mut()
-                    .and_then(|scroller| scroller.take_stash())
-                    .unwrap_or_default();
-                let rows = children
-                    .into_iter()
-                    .map(|row| (Rc::clone(&self.node(row).segment), self.plan_row(row)))
-                    .collect();
-                plan.inner.push((path, stash, rows));
-                continue;
-            }
-            stack.extend(children);
+            stack.extend(node.children.iter().copied());
         }
-        plan
+        found
     }
 
     /// Whether node `id` is the same component, leaf type or builder as
@@ -204,7 +176,7 @@ impl Tree {
             (
                 NodeKind::Component { component: a, .. },
                 ElementKind::Component { component: b, .. },
-            ) => a.identity() == b.identity() && a.name() == b.name() && a.same_function(&**b),
+            ) => a.identity() == b.identity() && a.name() == b.name(),
             (NodeKind::Leaf(a), ElementKind::Leaf(b)) => a.identity() == b.identity(),
             (
                 NodeKind::Container { name: a },
@@ -238,10 +210,9 @@ impl Tree {
                     props: old,
                 } = &mut self.node_mut(id).kind
                 {
-                    // A component value that changed (a type with other
-                    // fields, a closure) renders again like new props
-                    // would. A fn pointer to another function was mounted
-                    // fresh instead, in `same_type`.
+                    // A component value that changed (a fn pointer to
+                    // another function, a type with other fields) renders
+                    // again like new props would.
                     let kept = was.same(&*component);
                     *was = component;
                     // A props `==` that panics counts as changed. The node
@@ -334,7 +305,6 @@ impl Tree {
             self.touch(id);
         }
         if shows {
-            self.showed = true;
             // Hidden, it was laid out with no room. That's not where it
             // shows now, and focus mustn't think so until it's laid out.
             self.forget_layout(id);
@@ -385,9 +355,6 @@ impl Tree {
         let mut node = Node::new(kind, element.key, layout, segment, path, depth);
         node.parent = Some(parent);
         node.set_input(&mut attrs);
-        for (ty, _) in node.on() {
-            self.heard.on(*ty, true);
-        }
         if children.is_some() {
             node.boundary = attrs.boundary.map(|fallback| {
                 Box::new(Boundary {
@@ -410,15 +377,6 @@ impl Tree {
         let id = self.insert(node);
         if scrolls {
             self.set_scroll(id, &attrs);
-            // A scroll in a row mounting again gets its rows' state back.
-            if !self.restoring_stashes.is_empty() {
-                let path = Rc::clone(&self.node(id).path);
-                if let Some(stash) = self.restoring_stashes.remove(&path)
-                    && let Some(scroller) = self.node_mut(id).scroll.as_mut()
-                {
-                    scroller.give_stash(stash);
-                }
-            }
         }
         if let Some(shared) = placed {
             self.place(shared, id);
@@ -467,21 +425,7 @@ impl Tree {
     fn set_input(&mut self, id: NodeId, attrs: &mut Attrs) {
         let node = self.node_mut(id);
         let was = node.modal;
-        // Most nodes have no `.on` before or after, and count nothing.
-        if node.on().is_empty() && attrs.on.is_empty() {
-            node.set_input(attrs);
-        } else {
-            let heard = Rc::clone(&self.heard);
-            let node = self.node_mut(id);
-            for (ty, _) in node.on() {
-                heard.on(*ty, false);
-            }
-            node.set_input(attrs);
-            for (ty, _) in node.on() {
-                heard.on(*ty, true);
-            }
-        }
-        let node = self.node_mut(id);
+        node.set_input(attrs);
         match (was, node.modal) {
             (false, true) => self.modal_nodes.push(id),
             (true, false) => self.modal_nodes.retain(|modal| *modal != id),
@@ -555,17 +499,13 @@ fn same_hints(a: &[Rc<dyn AnyProps>], b: &[Rc<dyn AnyProps>]) -> bool {
 /// Each element's path segment: `Name#key` when keyed, `Name` when it's
 /// the only unkeyed sibling of its name, else `Name[i]` with `i` its
 /// place among the unkeyed siblings of that name. A key repeated among
-/// siblings gives `Name#key[1]`, `Name#key[2]` after the first, skipping
-/// any a sibling keyed `key[1]` already has, so every path names one
-/// container. A transparent element has no segment.
+/// siblings gives `Name#key[1]`, `Name#key[2]` after the first, so every
+/// path names one container. A transparent element has no segment.
 pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
     // Name to (unkeyed siblings of that name, how many of them came so far).
     let mut unkeyed: HashMap<&str, (usize, usize)> = HashMap::new();
-    // Each keyed segment to the next suffix to try for a repeat of it.
+    // How many came so far of each keyed segment.
     let mut keyed: HashMap<String, usize> = HashMap::new();
-    // Every keyed segment given out or held by a sibling. Only made once a
-    // key repeats, which is rare.
-    let mut taken: Option<HashSet<String>> = None;
     let named = |element: &&Element| !element.attrs.transparent;
     for element in elements
         .iter()
@@ -583,19 +523,13 @@ pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
             let name = name(element);
             if let Some(key) = &element.key {
                 let segment = format!("{name}#{key}");
-                let next = keyed.entry(segment.clone()).or_default();
-                if *next == 0 {
-                    *next = 1;
-                    return segment;
-                }
-                let taken = taken.get_or_insert_with(|| keyed_segments(elements));
-                loop {
-                    let repeat = format!("{segment}[{next}]");
-                    *next += 1;
-                    if taken.insert(repeat.clone()) {
-                        return repeat;
-                    }
-                }
+                let seen = keyed.entry(segment.clone()).or_default();
+                *seen += 1;
+                return if *seen == 1 {
+                    segment
+                } else {
+                    format!("{segment}[{}]", *seen - 1)
+                };
             }
             let (total, seen) = unkeyed.entry(name).or_default();
             *seen += 1;
@@ -605,15 +539,6 @@ pub(crate) fn segments(elements: &[Element]) -> Vec<String> {
                 format!("{name}[{}]", *seen - 1)
             }
         })
-        .collect()
-}
-
-/// The `Name#key` segment of each keyed sibling that isn't transparent.
-fn keyed_segments(elements: &[Element]) -> HashSet<String> {
-    elements
-        .iter()
-        .filter(|element| !element.attrs.transparent)
-        .filter_map(|element| Some(format!("{}#{}", name(element), element.key.as_ref()?)))
         .collect()
 }
 

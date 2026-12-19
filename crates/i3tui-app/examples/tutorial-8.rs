@@ -37,7 +37,7 @@ type Shared = Rc<Cell<Theme>>;
 
 /// Text in the theme: its colour, on no ground of its own.
 fn text(theme: &Shared) -> Style {
-    Style::from(theme.get().text)
+    Style::default().fg(theme.get().text)
 }
 // [/tutorial:theme]
 
@@ -66,7 +66,7 @@ impl Component for Text {
                 area.bottom() - 1,
                 "(focused)",
                 room,
-                Style::from(self.theme.get().muted),
+                Style::default().fg(self.theme.get().muted),
             );
         }
     }
@@ -91,9 +91,11 @@ impl Component for Counter {
         // The theme's colours, never fixed ones: a palette switched
         // shows at the next frame.
         let theme = self.theme.get();
-        let heading = Style::from(theme.title).add_modifier(Modifier::BOLD);
+        let heading = Style::default()
+            .fg(theme.heading)
+            .add_modifier(Modifier::BOLD);
         buf.set_stringn(area.x + 1, area.y, "count", room, heading);
-        let value = Style::from(if self.count < 0 {
+        let value = Style::default().fg(if self.count < 0 {
             theme.danger
         } else {
             theme.ok
@@ -251,7 +253,7 @@ impl Component for Live {
         let said = format!("{} samples", self.drawn);
         let theme = self.theme.get();
         buf.set_stringn(area.x + 1, area.y, said, room, text(&self.theme));
-        let bars_style = Style::from(theme.series[0]);
+        let bars_style = Style::default().fg(theme.series[0]);
         buf.set_stringn(area.x + 1, area.y + 1, bars, room, bars_style);
     }
 

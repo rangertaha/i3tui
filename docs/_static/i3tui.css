@@ -2,15 +2,3 @@
 pre {
   line-height: 1.2;
 }
-
-/* The "Not built yet" box on a page or section that shows the API as
-   designed, before the code has it. */
-.admonition.planned {
-  border-color: #b8860b;
-}
-.admonition.planned > .admonition-title {
-  background-color: rgba(184, 134, 11, 0.15);
-}
-.admonition.planned > .admonition-title::after {
-  color: #b8860b;
-}

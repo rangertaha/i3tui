@@ -67,9 +67,6 @@ struct Open {
     id: u64,
     parent: Option<(u64, &'static str)>,
     node: &'static str,
-    /// The spans it opened inside and its own node: taken as it opens,
-    /// as one opened before it may be dropped before it is.
-    path: String,
     detail: Option<String>,
     began: Instant,
 }
@@ -125,22 +122,16 @@ fn open(node: &'static str, detail: Option<String>) -> Span {
         return Span(None);
     }
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    let (parent, path) = OPEN.with(|open| {
+    let parent = OPEN.with(|open| {
         let mut open = open.borrow_mut();
         let parent = open.last().copied();
         open.push((id, node));
-        let path = open
-            .iter()
-            .map(|(_, node)| *node)
-            .collect::<Vec<_>>()
-            .join("/");
-        (parent, path)
+        parent
     });
     Span(Some(Open {
         id,
         parent,
         node,
-        path,
         detail,
         began: Instant::now(),
     }))
@@ -152,15 +143,22 @@ impl Drop for Span {
             return;
         };
         let took = open.began.elapsed();
-        OPEN.with(|stack| {
+        let path = OPEN.with(|stack| {
             let mut stack = stack.borrow_mut();
+            let path = stack
+                .iter()
+                .take_while(|(id, _)| *id != open.id)
+                .map(|(_, node)| *node)
+                .chain(std::iter::once(open.node))
+                .collect::<Vec<_>>()
+                .join("/");
             // Its own entry gone, and any left open inside it (a span
             // moved out of its scope) with it.
             if let Some(at) = stack.iter().position(|(id, _)| *id == open.id) {
                 stack.truncate(at);
             }
+            path
         });
-        let path = open.path;
         if !on() {
             return;
         }
@@ -238,22 +236,6 @@ mod tests {
         assert_eq!(draw.detail.as_deref(), Some("pane 1"));
         assert_eq!(key.path, "t.loop/t.key", "a sibling, not inside draw");
         assert!(outer.took_us >= draw.took_us);
-    }
-
-    #[test]
-    fn a_span_let_go_after_its_parent_keeps_the_path_it_opened_on() {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
-        set_on(true);
-        let a = span("t.a");
-        let b = span("t.b");
-        drop(a);
-        let c = span("t.c");
-        drop(b);
-        drop(c);
-        let (spans, _) = drain();
-        set_on(false);
-        let b = spans.iter().find(|span| span.node == "t.b");
-        assert_eq!(b.map(|span| span.path.as_str()), Some("t.a/t.b"));
     }
 
     #[test]

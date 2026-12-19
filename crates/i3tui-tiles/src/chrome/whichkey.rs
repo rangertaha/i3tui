@@ -5,9 +5,9 @@
 //! The keys most likely to follow the last one, by the model's chain of
 //! keys, come first.
 
-use super::Canvas;
 use std::collections::BTreeMap;
 
+use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
 
@@ -58,7 +58,7 @@ pub(crate) fn panel(
     rise: f32,
     screen: &Screen,
     theme: &Theme,
-    buf: &mut Canvas<'_>,
+    buf: &mut Buffer,
 ) {
     // Above the command line, which shows the keys pending: over the
     // tiling's last row when the screen has no status line of its own.
@@ -93,12 +93,12 @@ pub(crate) fn panel(
     if full == 0 {
         return;
     }
-    let area = buf.place(Rect::new(
+    let area = Rect::new(
         tiling.x,
         tiling.y + tiling.height - height,
         tiling.width,
         height,
-    ));
+    );
     if area.is_empty() {
         return;
     }
@@ -112,7 +112,7 @@ pub(crate) fn panel(
     );
     let header = Line::from(Span::styled(
         rule,
-        Theme::coloured(theme.focused).patch(theme.bar),
+        Theme::coloured(theme.focused).bg(theme.bar),
     ));
     crate::text::put_line(buf, area.x, area.y, &header, area.width);
     for (index, (key, label)) in rows.iter().enumerate() {
@@ -124,14 +124,14 @@ pub(crate) fn panel(
         let line = Line::from(vec![
             Span::styled(
                 format!(" {key} "),
-                Theme::coloured(theme.focused).patch(theme.bar),
+                Theme::coloured(theme.focused).bg(theme.bar),
             ),
             Span::styled(
                 fit(
                     label,
                     usize::from(cell).saturating_sub(crate::text::width(key) + 3),
                 ),
-                theme.plain().patch(theme.bar),
+                theme.plain().bg(theme.bar),
             ),
         ]);
         crate::text::put_line(buf, area.x + column * cell, area.y + 1 + row, &line, cell);
@@ -254,19 +254,6 @@ impl<A: App> Overlay<A> for WhichKey {
         "leader"
     }
 
-    /// Its keys run bindings: a paste would be read as them.
-    fn takes_paste(&self) -> bool {
-        false
-    }
-
-    fn pane(&self) -> Option<crate::tree::PaneId> {
-        None
-    }
-
-    fn closes_with(&self) -> Option<crate::tree::PaneId> {
-        None
-    }
-
     fn wheel(&mut self, _down: bool, _manager: &mut Manager<A>) -> Flow {
         Flow::Stay
     }
@@ -292,19 +279,24 @@ impl<A: App> Overlay<A> for WhichKey {
             };
             return Flow::Stay;
         }
-        // Read as a leader line's key is ([`Chord::leader_key`]): Shift
-        // with a letter is the upper-case letter (`leader F …` beside
-        // `leader f …`). Ctrl+x and `$mod`+x are not `x`, as in the menu,
-        // and Shift with a key that is no character is no leader key
-        // either (Shift+Up is not Up), as the config refuses it.
-        let (key, modified) = match chord.leader_key() {
-            Some(key) => (key, false),
-            None => (chord.key, true),
+        // Shift with a letter is the upper-case letter, as a leader key
+        // is written (`leader F …` beside `leader f …`).
+        let key = match chord.key {
+            Key::Char(c) if chord.shift => Key::Char(c.to_uppercase().next().unwrap_or(c)),
+            key => key,
         };
         let chord = Chord { key, ..chord };
         // A pane's tab: the leader's own keys first (Space l, Space q);
         // any other key of the pane goes on to it, as if Space had not
         // been pressed.
+        // A leader key is a plain one: Ctrl+x and `$mod`+x are not `x`,
+        // as in the menu.
+        // Shift with a key that is no character is no leader key either
+        // (Shift+Up is not Up), as the config refuses it.
+        let modified = chord.ctrl
+            || chord.alt
+            || chord.modifier
+            || (chord.shift && !matches!(chord.key, Key::Char(_)));
         if !self.on_app() && !matches!(chord.key, Key::Esc | Key::Backspace) {
             let leader = !modified && manager.config().leader.contains_key(&chord.key);
             if !leader && (modified || self.firsts.contains(&chord.key)) {
@@ -364,7 +356,7 @@ impl<A: App> Overlay<A> for WhichKey {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Canvas<'_>,
+        buf: &mut Buffer,
     ) -> Option<Position> {
         let likely = manager.model().keys.next();
         let chance = |key: Key| {

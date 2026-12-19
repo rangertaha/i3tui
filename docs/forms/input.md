@@ -1,10 +1,5 @@
 # Input
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A one-line text field.
 
 ## Example
@@ -19,7 +14,7 @@ Email
 We'll never show it to anyone.
 ```
 
-```rust,compile_fail
+```rust
 let email = cx.use_state(String::new);
 
 Input::new(email.get())

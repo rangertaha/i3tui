@@ -121,8 +121,5 @@ fn a_dropped_down_chooser_says_nothing_matches_once_and_offers_no_row() {
         u16::try_from(y).unwrap_or(0),
     );
     assert_eq!(buffer[(x, y)].bg, buffer[(x + 15, y)].bg, "the box's own");
-    assert_ne!(
-        buffer[(x, y)].bg,
-        i3tui_tiles::Theme::default().selected.colour()
-    );
+    assert_ne!(buffer[(x, y)].bg, i3tui_tiles::Theme::default().selected);
 }

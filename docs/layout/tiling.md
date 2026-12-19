@@ -1,13 +1,8 @@
 # Tiling
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 The tiling module gives you i3's layouts as containers. Add it to the app, then put a `Tiling` container wherever you want tiles: the whole screen, or inside a Card.
 
-```rust,compile_fail
+```rust
 App::builder()
     .module(Tiling::default())
     .root(Tiling::new().workspace(1, editor()).workspace(2, logs()))
@@ -138,7 +133,7 @@ A split can hold another split. Here the right half of a `split h` is a `split v
 └─────────────────────┘ └────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Split::h().child(files()).child(Stacked::new().child(logs()).child(stats()))
 ```
 
@@ -150,7 +145,7 @@ Every leaf of the tiling tree is a pane, and a pane holds any element. Panes get
 
 The tiling module takes i3's commands as bus messages, from keys, the command line or your code:
 
-```rust,compile_fail
+```rust
 cx.use_bus().send(TileCommand::parse("split h; layout tabbed")?);
 ```
 

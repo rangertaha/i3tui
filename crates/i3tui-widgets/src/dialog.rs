@@ -24,11 +24,11 @@
 //! ```
 
 use i3tui_tiles::Theme;
-use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Widget};
+use unicode_width::UnicodeWidthStr;
 
 /// The widest a dialog is drawn, its box included.
 pub const WIDEST: u16 = 60;
@@ -65,7 +65,7 @@ pub struct Dialog {
     kind: Kind,
     title: String,
     message: String,
-    text: crate::editor::Editor,
+    text: i3tui_tiles::LineEdit,
     button: usize,
     danger: bool,
 }
@@ -76,7 +76,7 @@ impl Dialog {
             kind,
             title: title.to_owned(),
             message: message.to_owned(),
-            text: crate::editor::Editor::default(),
+            text: i3tui_tiles::LineEdit::default(),
             button: 0,
             danger: false,
         }
@@ -98,7 +98,7 @@ impl Dialog {
     #[must_use]
     pub fn prompt(title: &str, message: &str, text: &str) -> Self {
         let mut dialog = Self::new(Kind::Prompt, title, message);
-        dialog.text = crate::editor::Editor::line(text);
+        dialog.text = i3tui_tiles::LineEdit::of(text);
         dialog
     }
 
@@ -137,7 +137,7 @@ impl Dialog {
     /// A prompt's text.
     #[must_use]
     pub fn text(&self) -> String {
-        self.text.text()
+        self.text.text().to_owned()
     }
 
     /// Tab: the next button, round to the first.
@@ -148,12 +148,12 @@ impl Dialog {
     /// Types `c` into a prompt.
     pub fn type_char(&mut self, c: char) {
         if self.kind == Kind::Prompt {
-            self.text.type_char(c);
+            self.text.insert(c.encode_utf8(&mut [0; 4]));
         }
     }
 
     /// A key into a prompt's line, edited as every line in i3tui is
-    /// ([`crate::editor::Editor`]): whether it took it.
+    /// ([`i3tui_tiles::LineEdit`]): whether it took it.
     pub fn key(&mut self, chord: i3tui_tiles::Chord) -> bool {
         self.kind == Kind::Prompt && self.text.key(chord)
     }
@@ -171,6 +171,11 @@ impl Dialog {
             i3tui_tiles::Key::Left
         };
         self.key(i3tui_tiles::Chord::plain(key));
+    }
+
+    /// Where a prompt's cursor is, in characters.
+    fn cursor_chars(&self) -> usize {
+        self.text.text()[..self.text.cursor()].chars().count()
     }
 
     /// A click at `at` (on the screen, as `hits` were placed, by
@@ -207,7 +212,35 @@ impl Dialog {
 /// word wider than a line, cut).
 #[must_use]
 pub fn wrapped(text: &str, width: usize) -> Vec<String> {
-    text::wrap(text, width.max(1))
+    let width = width.max(1);
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            let room = if line.is_empty() {
+                width
+            } else {
+                width.saturating_sub(line.width() + 1)
+            };
+            if word.width() > room && !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            // A wide glyph two cells: a line never wider than `width`
+            // (a glyph alone on its line, wider than it, the one way).
+            for c in word.chars() {
+                let cells = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+                if !line.is_empty() && line.width() + cells > width {
+                    lines.push(std::mem::take(&mut line));
+                }
+                line.push(c);
+            }
+        }
+        lines.push(line);
+    }
+    lines
 }
 
 /// Draws a [`Dialog`] centred in an area; where its cursor is, for a
@@ -230,10 +263,10 @@ impl<'a> DialogView<'a> {
         let widest_line = dialog
             .message
             .split('\n')
-            .map(text::width)
+            .map(UnicodeWidthStr::width)
             .max()
             .unwrap_or(0)
-            .max(text::width(&dialog.title) + 2)
+            .max(dialog.title.width() + 2)
             .max(24);
         let width = u16::try_from(widest_line + 4)
             .unwrap_or(u16::MAX)
@@ -302,8 +335,7 @@ impl<'a> DialogView<'a> {
         }
         let (at, lines) = self.placed(area);
         let room = usize::from(at.width.saturating_sub(4));
-        let (_, x) =
-            i3tui_tiles::text::scrolled(&self.dialog.text(), self.dialog.text.cursor().1, room);
+        let (_, x) = crate::in_sight(&self.dialog.text(), self.dialog.cursor_chars(), room);
         let (_, input, _) = self.rows(at, lines.len());
         input.map(|y| Position::new(at.x + 2 + u16::try_from(x).unwrap_or(0), y))
     }
@@ -342,8 +374,7 @@ impl Widget for DialogView<'_> {
         }
         if let Some(y) = input {
             // The text, its end in sight.
-            let (shown, _) =
-                i3tui_tiles::text::scrolled(&self.dialog.text(), self.dialog.text.cursor().1, room);
+            let (shown, _) = crate::in_sight(&self.dialog.text(), self.dialog.cursor_chars(), room);
             let field = Theme::coloured(theme.text).add_modifier(Modifier::UNDERLINED);
             buf.set_stringn(at.x + 2, y, " ".repeat(room), room, field);
             buf.set_stringn(at.x + 2, y, shown, room, field);
@@ -424,7 +455,7 @@ mod tests {
             panic!("{all:#?}");
         };
         let x = all[y].find("[ Yes ]").unwrap_or(0);
-        let x = u16::try_from(all[y][..x].chars().count()).unwrap_or(0); // ascii: the row drawn is
+        let x = u16::try_from(all[y][..x].chars().count()).unwrap_or(0);
         let y = u16::try_from(y).unwrap_or(0);
         assert!(
             buf[(x, y)].modifier.contains(Modifier::REVERSED),

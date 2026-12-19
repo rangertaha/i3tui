@@ -1,10 +1,5 @@
 # Ticker tape
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 One line that scrolls: prices with their change, or headlines. It pauses while you point at it or have the focus, runs at the speed you choose, and a click on a symbol picks it.
 
 ## Example
@@ -19,7 +14,7 @@ A ▲  Nvidia lifts its outlook on data centre demand   ·   09:37 MACRO  F
 
 ```
 
-```rust,compile_fail
+```rust
 TickerTape::quotes(prices)                   // symbol, last and change, live
     .speed(Speed::Cells(8))                  // cells a second
     .pause_on(Pause::HoverOrFocus)

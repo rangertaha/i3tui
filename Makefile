@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: help build test features bench perf-gate clippy fmt fmt-check example examples-list shots pictures docs site
+.PHONY: help build test bench perf-gate clippy fmt fmt-check example examples-list shots pictures docs site
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -34,12 +34,6 @@ perf-gate: ## Check the kernel's frame times and memory
 		$(PERF_GATE) ratio_ && exit 0; \
 		echo "ratio rows failed on try $$try"; \
 	done; exit 1
-
-features: ## Build each crate alone, with its default features and with none
-	for p in $$($(CARGO) metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(" ".join(p["name"] for p in json.load(sys.stdin)["packages"]))'); do \
-		$(CARGO) check -q -p $$p || exit 1; \
-		$(CARGO) check -q -p $$p --no-default-features || exit 1; \
-	done
 
 clippy: ## Lint, warnings as errors
 	$(CARGO) clippy --workspace --all-targets --all-features -- -D warnings

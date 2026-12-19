@@ -10,14 +10,7 @@ dates.
 ## Usage
 
 ```rust
-# use i3tui::tiles::widget::Widget;
-# use i3tui::widgets::datepick::{DatePicker, DatePickerWidget};
-# use i3tui::tiles::Theme;
-# let theme = Theme::default();
-# let today = 20_000;
-# let _: Box<dyn Widget> = Box::new(
 DatePickerWidget::new(DatePicker::new(today), theme)
-# );
 ```
 
 `today` is a day number: seconds since the epoch divided by

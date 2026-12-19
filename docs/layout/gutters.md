@@ -1,13 +1,8 @@
 # Gutters
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Gutters are the gaps between columns and between lines, in cells.
 
-```rust,compile_fail
+```rust
 Row::new().gutter(1, 0)   // the default: 1 cell between columns, none between lines
 Row::new().gutter(2, 1)
 Row::new().gutter_md(3, 1)

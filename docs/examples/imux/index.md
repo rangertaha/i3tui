@@ -1,10 +1,5 @@
 # Looks like imux
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 These examples are i3tui apps that draw what imux's screens draw, cell for cell, in the `i3tui` theme. Each one takes a screenshot from imux's docs as its target. A test reads the screenshot, draws the example at the same size, and fails if a single cell is different, apart from the few each page lists.
 
 They show that everything in imux's look is built from i3tui's containers: tiling, chips, menus, tables, charts, overlays. Where imux has a real terminal, the example has a `TextView` with the same lines, already coloured. A host like imux puts a live terminal in the same spot.
@@ -63,7 +58,7 @@ apps
 
 The example is drawn headless, at 120 by 34, the way any test draws:
 
-```rust,compile_fail
+```rust
 let reference = svg_grid::read("docs/img/look/hero.svg")?;
 let mut t = TestApp::new(examples::desk::hero())
     .size(reference.width(), reference.height())

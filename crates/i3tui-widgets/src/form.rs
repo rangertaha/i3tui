@@ -39,11 +39,11 @@
 //! assert_eq!(values[1], ("age".to_owned(), Value::Number(41.0)));
 //! ```
 
-use i3tui_tiles::text;
 use i3tui_tiles::{Chord, Key, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
+use unicode_width::UnicodeWidthStr;
 
 pub use crate::input::{Check, LINES, Value};
 use crate::input::{
@@ -261,19 +261,8 @@ impl Field {
 
     /// Takes `chord` into its input; an error said goes once it changes.
     fn key(&mut self, chord: Chord) -> bool {
-        // A day steps with PageUp and PageDown in a form, Up and Down
-        // move between the fields.
-        if matches!(self.input, Input::Date(_))
-            && matches!(chord.key, Key::Up | Key::Down)
-            && chord == Chord::plain(chord.key)
-        {
-            return false;
-        }
-        // A line takes the keys that only move its cursor too, which
-        // change nothing the error was about.
-        let before = self.error.is_some().then(|| self.value());
         let took = self.input.key(chord);
-        if took && before.is_some_and(|before| before != self.value()) {
+        if took {
             self.error = None;
         }
         took
@@ -587,7 +576,7 @@ impl<'a> FormView<'a> {
             .form
             .fields
             .iter()
-            .map(|field| text::width(&field.label) + 2)
+            .map(|field| field.label.width() + 2)
             .max()
             .unwrap_or(0);
         let value_x = area.x + u16::try_from(labels + 1).unwrap_or(0);
@@ -780,10 +769,6 @@ impl<A: i3tui_tiles::App> FormWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for FormWidget<A> {
-    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
-        self.theme = *theme;
-    }
-
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         let drawn = FormView::new(&self.form, &self.theme)
             .focused(view.focused)

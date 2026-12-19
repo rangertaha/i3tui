@@ -1,10 +1,5 @@
 # Kanban
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A board of columns with cards in them. A card is a piece of work, a ticket or a task, and it moves from column to column as it gets done: TODO, DOING, DONE, or whatever steps you work through.
 
 ## Example
@@ -29,7 +24,7 @@ A board of columns with cards in them. A card is a piece of work, a ticket or a 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Kanban::new()
     .title("sprint 14")
     .column(Column::new("todo", "TODO"))
@@ -39,7 +34,7 @@ Kanban::new()
     .on::<CardMoved>(move |m| { store.set_column(m.card, m.to); Handled::No })
 ```
 
-```rust,compile_fail
+```rust
 Card::new("T-14", "Fix login loop")
     .column("todo")
     .label(Label::new("bug").variant(Variant::Danger))
@@ -63,7 +58,7 @@ Card::new("T-14", "Fix login loop")
 
 Dragging is on by default here, as it is for things that float ([Dragging](../kernel/containers.md#dragging)). Moving cards is what a board is for, so `.draggable(true)` is already set. Turn it off for a board people only read:
 
-```rust,compile_fail
+```rust
 Kanban::new().draggable(false)
 ```
 
@@ -160,7 +155,7 @@ The panel is a Tron panel over the board, and the board behind it is dimmed. Lik
 
 Picking a card, with `Enter` or a click, sends its context out on the board's FDC3 channel, so a table, a chart or another app on the same channel can show the thing the card is about ([FDC3](../fdc3/index.md)). A card carries the context you give it: a ticket, an instrument, a contact.
 
-```rust,compile_fail
+```rust
 Card::new("T-14", "Fix login loop")
     .context(json!({"type": "acme.ticket", "id": {"key": "T-14"}}))
 ```
@@ -171,7 +166,7 @@ A card with no context sends nothing. `.broadcast(Broadcast::OnSelect)` sends it
 
 A board can be fed and watched by programs, the way a [table](table.md#streaming-in-and-out) is. Cards come in from a source, any [data source](../kernel/large-data.md#data-sources), an async stream, or JSON lines from a reader, and everything people do on the board goes back out.
 
-```rust,compile_fail
+```rust
 Kanban::new().json_lines(child.stdout.take().unwrap())     // a process, a socket, stdin
 Kanban::new().events_to(tracker_stdin)                      // what you do, as JSON lines
 Kanban::new().expose("sprint")                              // for scripts outside the app

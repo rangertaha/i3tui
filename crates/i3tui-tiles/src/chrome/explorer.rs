@@ -14,8 +14,6 @@
 //! the files a filter searches when it is first typed; a filter that
 //! only grows searches what the last one found.
 
-use super::Canvas;
-use crate::manager::Spot;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -32,11 +30,9 @@ use crate::app::App;
 use crate::keys::{Chord, Key};
 use crate::layout::{self, Screen};
 use crate::manager::Manager;
-use crate::paths;
 use crate::text::cells;
 use crate::theme::Theme;
 use crate::tree::PaneId;
-use i3tui_core::selection::Selection;
 
 /// The most entries a folder shows, and a filter searches.
 const MOST: usize = 5000;
@@ -71,8 +67,8 @@ const FORMS: [&str; 7] = [
     "URI",
 ];
 
-/// A folder's entries as read.
-type Listing = Rc<[paths::Entry]>;
+/// A folder's entries as read: each path, and whether a folder.
+type Listing = Rc<[(PathBuf, bool)]>;
 
 /// The explorer.
 pub(crate) struct Explorer {
@@ -85,9 +81,7 @@ pub(crate) struct Explorer {
     query: Query,
     /// Typing the filter, rather than moving in the list.
     filtering: bool,
-    /// The row on, by its path: a reload or a folder opened above it
-    /// leaves it on the same file.
-    on: Selection<PathBuf>,
+    on: usize,
     rows: Vec<Node>,
     /// The file whose list of forms is open, and the form on.
     choosing: Option<(PathBuf, usize)>,
@@ -120,7 +114,7 @@ impl Explorer {
             target,
             query: Query::new("explorer"),
             filtering: false,
-            on: Selection::new(),
+            on: 0,
             rows: Vec::new(),
             choosing: None,
             searched: 0,
@@ -161,12 +155,29 @@ impl Explorer {
     }
 
     /// The folder's entries, folders first, each by name.
-    fn entries(dir: &Path) -> Vec<paths::Entry> {
-        let mut entries = paths::listing(dir, MOST).unwrap_or_default();
+    fn entries(dir: &Path) -> Vec<(PathBuf, bool)> {
+        let Ok(read) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut entries: Vec<(PathBuf, bool)> = read
+            .filter_map(Result::ok)
+            .take(MOST)
+            .map(|entry| {
+                // A link to a folder opens as one (a broken link is a file).
+                let dir = entry
+                    .file_type()
+                    .is_ok_and(|kind| kind.is_dir() || kind.is_symlink() && entry.path().is_dir());
+                (entry.path(), dir)
+            })
+            .collect();
         entries.sort_by(|a, b| {
-            b.folder()
-                .cmp(&a.folder())
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            b.1.cmp(&a.1).then_with(|| {
+                let name = |path: &Path| {
+                    path.file_name()
+                        .map(|name| name.to_string_lossy().to_lowercase())
+                };
+                name(&a.0).cmp(&name(&b.0))
+            })
         });
         entries
     }
@@ -189,23 +200,14 @@ impl Explorer {
         } else {
             self.found(&query)
         };
-        let rows = &self.rows;
-        self.on
-            .resolve(rows.len(), |at| rows.get(at).map(|node| &node.path));
-    }
-
-    /// On the row at `at`.
-    fn go(&mut self, at: usize) {
-        let rows = &self.rows;
-        self.on
-            .select(at, rows.len(), |at| rows.get(at).map(|node| &node.path));
+        self.on = self.on.min(self.rows.len().saturating_sub(1));
     }
 
     fn walk(&self, dir: &Path, depth: usize, above: &[bool], rows: &mut Vec<Node>) {
         let entries = self.listing(dir);
         let count = entries.len();
-        for (at, entry) in entries.iter().enumerate() {
-            let (path, is_dir) = (entry.path.clone(), entry.folder());
+        for (at, (path, is_dir)) in entries.iter().enumerate() {
+            let (path, is_dir) = (path.clone(), *is_dir);
             let last = at + 1 == count;
             let open = is_dir && self.open.contains(&path);
             rows.push(Node {
@@ -271,32 +273,29 @@ impl Explorer {
         let mut all = Vec::new();
         let mut queue = VecDeque::from([(self.root.clone(), 0)]);
         'reading: while let Some((dir, depth)) = queue.pop_front() {
-            for entry in self.listing(&dir).iter() {
+            for (path, is_dir) in self.listing(&dir).iter() {
                 if all.len() >= MOST {
                     break 'reading;
                 }
-                let skipped = SKIPPED.contains(&entry.name.as_str());
-                if entry.walked() && depth < DEEP && !skipped {
-                    queue.push_back((entry.path.clone(), depth + 1));
+                let skipped = path
+                    .file_name()
+                    .is_some_and(|name| SKIPPED.contains(&name.to_string_lossy().as_ref()));
+                // A link is not gone into: one back up would go round.
+                if *is_dir && depth < DEEP && !skipped && !path.is_symlink() {
+                    queue.push_back((path.clone(), depth + 1));
                 }
-                all.push((
-                    self.relative(&entry.path),
-                    entry.path.clone(),
-                    entry.folder(),
-                ));
+                all.push((self.relative(path), path.clone(), *is_dir));
             }
         }
         all
     }
 
-    /// `path` from the root, as drawn: a control character in a name is
-    /// taken out, as [`paths::shown`] takes it out of one.
+    /// `path` from the root.
     fn relative(&self, path: &Path) -> String {
-        let text = path.strip_prefix(&self.root).map_or_else(
+        path.strip_prefix(&self.root).map_or_else(
             |_| path.display().to_string(),
             |rel| rel.display().to_string(),
-        );
-        crate::text::printable(&text).into_owned()
+        )
     }
 
     /// Form `form` (of [`FORMS`]) of `path`, as typed for a shell.
@@ -332,7 +331,7 @@ impl Explorer {
 
     /// The row on, for a key that acts on it.
     fn row(&self) -> Option<Node> {
-        self.rows.get(self.on.index()).cloned()
+        self.rows.get(self.on).cloned()
     }
 
     /// The forms' list's keys.
@@ -373,15 +372,15 @@ impl Explorer {
         theme: &Theme,
         buf: &mut Buffer,
     ) {
-        let on = index == self.on.index();
+        let on = index == self.on;
         let base = if on {
-            theme.plain().patch(theme.tabs)
+            theme.plain().bg(theme.tabs)
         } else {
             theme.plain()
         };
         buf.set_style(Rect::new(list.x, y, list.width, 1), base);
         // The line's number, from the row on (vim's relativenumber).
-        let number = format!("{:>3} ", index.abs_diff(self.on.index())); // ascii: a number
+        let number = format!("{:>3} ", index.abs_diff(self.on));
         let number_style = if on {
             base.add_modifier(Modifier::BOLD)
         } else {
@@ -396,8 +395,17 @@ impl Explorer {
             guides.push_str(if node.last { "└─" } else { "├─" });
         }
         let name = if self.query.text().trim().is_empty() {
-            // The root's own name, as snacks shows it.
-            paths::name_of(&node.path)
+            if node.depth == 0 {
+                // The folder's own name, as snacks shows it.
+                node.path.file_name().map_or_else(
+                    || node.path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                )
+            } else {
+                node.path
+                    .file_name()
+                    .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+            }
         } else {
             self.relative(&node.path)
         };
@@ -411,7 +419,7 @@ impl Explorer {
         crate::text::put(buf, x, y, &guides, usize::from(room), theme.dim());
         let x = x + cells(crate::text::width(&guides));
         let name_style = if node.dir {
-            base.patch(theme.focused).add_modifier(Modifier::BOLD)
+            base.fg(theme.focused).add_modifier(Modifier::BOLD)
         } else {
             base
         };
@@ -419,12 +427,18 @@ impl Explorer {
         // at its edge, never drawn on the border.
         let left = usize::from(list.right().saturating_sub(x));
         crate::text::put(buf, x, y, mark, left.min(2), name_style);
-        let spans = crate::text::marked(
-            &name,
-            |at| node.hits.contains(&at),
-            name_style.patch(theme.indicator),
-            name_style,
-        );
+        let spans: Vec<Span<'_>> = name
+            .chars()
+            .enumerate()
+            .map(|(at, c)| {
+                let style = if node.hits.contains(&at) {
+                    name_style.fg(theme.indicator)
+                } else {
+                    name_style
+                };
+                Span::styled(c.to_string(), style)
+            })
+            .collect();
         crate::text::put_line(
             buf,
             x + 2,
@@ -524,26 +538,8 @@ fn framed(title: &str, area: Rect, theme: &Theme, buf: &mut Buffer) -> Rect {
 }
 
 impl<A: App> Overlay<A> for Explorer {
-    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
-        Some(self.query.state(manager))
-    }
-
     fn kind(&self) -> &'static str {
         "explorer"
-    }
-
-    fn pane(&self) -> Option<PaneId> {
-        None
-    }
-
-    /// Only while the filter is typed: in the list, a character is a key
-    /// that does something.
-    fn takes_paste(&self) -> bool {
-        self.filtering && self.choosing.is_none()
-    }
-
-    fn closes_with(&self) -> Option<PaneId> {
-        self.target
     }
 
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
@@ -562,11 +558,11 @@ impl<A: App> Overlay<A> for Explorer {
                 Key::Backspace if self.query.is_empty() => {}
                 _ => {
                     if let Some(on) = super::typing_nav(chord)
-                        .and_then(|nav| nav.moved(self.on.index(), self.rows.len(), self.page()))
+                        .and_then(|nav| nav.moved(self.on, self.rows.len(), self.page()))
                     {
-                        self.go(on);
+                        self.on = on;
                     } else if self.query.edit(chord, manager) {
-                        self.on.clear();
+                        self.on = 0;
                         self.refresh();
                     }
                 }
@@ -576,9 +572,9 @@ impl<A: App> Overlay<A> for Explorer {
         if let Some(on) = self
             .nav
             .read(chord, false)
-            .and_then(|nav| nav.moved(self.on.index(), self.rows.len(), self.page()))
+            .and_then(|nav| nav.moved(self.on, self.rows.len(), self.page()))
         {
-            self.go(on);
+            self.on = on;
             return Flow::Stay;
         }
         match (chord.key, chord.ctrl) {
@@ -599,7 +595,7 @@ impl<A: App> Overlay<A> for Explorer {
                 if let Some(up) = self.root.parent().map(Path::to_path_buf) {
                     self.open.insert(up.clone());
                     self.root = up;
-                    self.on.clear();
+                    self.on = 0;
                     self.index = None;
                     self.last = None;
                     self.refresh();
@@ -616,7 +612,7 @@ impl<A: App> Overlay<A> for Explorer {
                         self.open.insert(row.path.clone());
                         self.root = row.path;
                         self.query.clear();
-                        self.on.clear();
+                        self.on = 0;
                         self.index = None;
                         self.last = None;
                         self.refresh();
@@ -636,7 +632,7 @@ impl<A: App> Overlay<A> for Explorer {
                     } else if let Some(parent) = row.path.parent() {
                         // To its folder's row.
                         if let Some(at) = self.rows.iter().position(|node| node.path == parent) {
-                            self.go(at);
+                            self.on = at;
                         }
                     }
                 }
@@ -651,9 +647,9 @@ impl<A: App> Overlay<A> for Explorer {
         _: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Canvas<'_>,
+        buf: &mut Buffer,
     ) -> Option<Position> {
-        let area = buf.place(layout::floating(screen.whole()));
+        let area = layout::floating(screen.whole());
         let inner = framed("Explorer", area, theme, buf);
         if inner.height < 3 {
             return None;
@@ -697,7 +693,7 @@ impl<A: App> Overlay<A> for Explorer {
         );
         let list = Rect::new(inner.x, inner.y + 2, inner.width, inner.height - 2);
         let height = usize::from(list.height).max(1);
-        let top = super::list::in_sight(self.top, self.on.index(), self.rows.len(), height);
+        let top = super::list::in_sight(self.top, self.on, self.rows.len(), height);
         self.top = top;
         self.drawn = Some((area, list, top));
         for (line, (index, node)) in self
@@ -710,25 +706,8 @@ impl<A: App> Overlay<A> for Explorer {
         {
             self.draw_row(node, index, list.y + cells(line), list, theme, buf);
         }
-        if self.choosing.is_some() {
-            // A form clicked is picked as its number would be; the list
-            // under them takes no click.
-            let forms = Self::forms_area(area);
-            let inner = Rect::new(
-                forms.x + 1,
-                forms.y + 1,
-                forms.width.saturating_sub(2),
-                forms.height.saturating_sub(2),
-            );
-            for (line, form) in inner.rows().zip(0..FORMS.len()) {
-                buf.hit(line, Spot::Choice(form));
-            }
-        } else {
-            buf.rows(list, top, self.rows.len(), Some(self.on.index()));
-        }
         self.draw_choosing(area, theme, buf);
         if self.filtering {
-            buf.typing(Rect::new(inner.x, inner.y, inner.width, 1));
             let typed = crate::text::width("> ") + crate::text::width(self.query.split().0);
             let at = inner.x + cells(typed).min(inner.width.saturating_sub(1));
             return Some(Position::new(at, inner.y));
@@ -742,27 +721,52 @@ impl<A: App> Overlay<A> for Explorer {
 
     /// A click on a row opens it, as Enter on it; one elsewhere in it is
     /// nothing; one outside it is Esc, as in every finder.
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
-        let choosing = self.choosing.is_some();
-        match spot {
-            // A form picked as its number picks it, as in every list.
-            Some(Spot::Choice(form)) if choosing => match u8::try_from(form) {
-                Ok(form) => self.choose_key(Chord::plain(Key::Char(char::from(b'1' + form)))),
-                Err(_) => Flow::Stay,
-            },
-            None if choosing => self.choose_key(Chord::plain(Key::Esc)),
-            Some(Spot::Row(row)) if !choosing => {
-                self.go(row);
+    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
+        let Some((area, list, top)) = self.drawn else {
+            return Flow::Close;
+        };
+        if self.choosing.is_some() {
+            // A row picked as Enter on it picks it, as in every list.
+            let forms = Self::forms_area(area);
+            let inner = Rect::new(
+                forms.x + 1,
+                forms.y + 1,
+                forms.width.saturating_sub(2),
+                forms.height.saturating_sub(2),
+            );
+            if inner.contains(at) {
+                let row = usize::from(at.y - inner.y);
+                return match u8::try_from(row)
+                    .ok()
+                    .filter(|row| usize::from(*row) < FORMS.len())
+                {
+                    Some(row) => self.choose_key(Chord::plain(Key::Char(char::from(b'1' + row)))),
+                    None => Flow::Stay,
+                };
+            }
+            return if area.contains(at) {
+                Flow::Stay
+            } else {
+                self.choose_key(Chord::plain(Key::Esc))
+            };
+        }
+        if list.contains(at) {
+            let row = top + usize::from(at.y - list.y);
+            if row < self.rows.len() {
+                self.on = row;
                 // Opened as Enter in the list opens it, the filter kept.
                 if self.filtering {
                     self.query.remember(manager);
                     self.filtering = false;
                 }
-                self.key(Chord::plain(Key::Enter), manager)
+                return self.key(Chord::plain(Key::Enter), manager);
             }
-            Some(_) => Flow::Stay,
-            None => self.key(Chord::plain(Key::Esc), manager),
+            return Flow::Stay;
         }
+        if area.contains(at) {
+            return Flow::Stay;
+        }
+        self.key(Chord::plain(Key::Esc), manager)
     }
 }
 

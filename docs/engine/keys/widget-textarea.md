@@ -30,7 +30,6 @@ In NORMAL:
 | `p` | put what was yanked after |
 | `Shift+p` | put what was yanked before |
 | `u` | undo the last edit |
-| `Ctrl+r` | redo what was undone |
 
 In INSERT:
 
@@ -39,7 +38,6 @@ In INSERT:
 | `Escape` | back to NORMAL |
 | `Return` | a new line |
 | `BackSpace` | delete before the cursor |
-| `Delete` | delete after the cursor |
 
 In SEARCH:
 

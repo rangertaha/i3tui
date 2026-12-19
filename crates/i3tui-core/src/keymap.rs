@@ -299,20 +299,17 @@ impl std::error::Error for KeysError {}
 /// The chords `text` writes: words split at spaces, each a chord
 /// (`g g`, `Ctrl+d Enter`); one word that is a chord is that chord
 /// (`Ctrl+d`, `Enter`, `Esc`); else each character is one (`zg`, `G`).
-/// Each in its normal form ([`Chord::normal`]), as a key pressed is read:
-/// `Shift+semicolon` is `:`.
+/// Shift with a digit or a sign is the character it makes, as a terminal
+/// sends it (`Shift+semicolon` is `:`).
 ///
 /// # Errors
 ///
 /// A word is no chord, or the text is empty.
 pub fn keys_of(text: &str) -> Result<Vec<Chord>, KeysError> {
-    keys_as_written(text).map(|keys| keys.into_iter().map(Chord::normal).collect())
+    keys_as_written(text).map(|keys| keys.into_iter().map(Chord::as_sent).collect())
 }
 
-/// The chords `text` writes, as [`keys_of`] reads them but as written,
-/// before [`Chord::normal`]: for a binder that refuses a key no terminal
-/// sends.
-pub(crate) fn keys_as_written(text: &str) -> Result<Vec<Chord>, KeysError> {
+fn keys_as_written(text: &str) -> Result<Vec<Chord>, KeysError> {
     let text = text.trim();
     let refuse = || KeysError(text.to_owned());
     if text.is_empty() {
@@ -412,8 +409,6 @@ impl ModeMap {
     /// The person's own key for `action` in this mode (`map`): `keys`
     /// takes it, the action's own keys and anything else on `keys` go.
     pub fn remap(&mut self, keys: &[Chord], action: &str) {
-        let keys: Vec<Chord> = keys.iter().copied().map(Chord::normal).collect();
-        let keys = keys.as_slice();
         let role = self
             .binds
             .iter()
@@ -556,19 +551,12 @@ fn digit(chord: &Chord) -> Option<usize> {
 impl Reader {
     /// In a mode taking text, the keys pending (more than one, each
     /// printable) that go no further typed: the first, then the rest read
-    /// again. None where that is not so.
+    /// again, each typed unless it begins a sequence (pending again then,
+    /// with what follows it). None where that is not so.
     fn broken_typed(&mut self, mode: &ModeMap) -> Option<Step> {
         if !mode.text || self.pending.len() < 2 || self.count.is_some() || self.operator.is_some() {
             return None;
         }
-        self.retyped(mode)
-    }
-
-    /// The printable keys pending typed, the first as it is, then each
-    /// after it unless it begins a sequence (pending again then, with
-    /// what follows it) or the rest are one (run then), as vim reads a
-    /// broken mapping's keys again.
-    fn retyped(&mut self, mode: &ModeMap) -> Option<Step> {
         let chars: Vec<char> = self.pending.iter().map(typed).collect::<Option<_>>()?;
         let keys = std::mem::take(&mut self.pending);
         let mut text = String::new();
@@ -582,10 +570,6 @@ impl Reader {
             {
                 self.pending = rest.to_vec();
                 break;
-            }
-            if let Some(bind) = mode.binds.iter().find(|bind| bind.keys == rest) {
-                let bind = bind.clone();
-                return Some(Step::TypedThen(text, Box::new(self.resolve(&bind))));
             }
             text.push(chars[at]);
         }
@@ -682,20 +666,18 @@ impl Reader {
         {
             return None;
         }
-        if self.pending.iter().any(|chord| typed(chord).is_none()) {
-            return None;
-        }
+        let text: String = self.pending.iter().map(typed).collect::<Option<_>>()?;
         if let Some(bind) = mode.binds.iter().find(|bind| bind.keys == self.pending) {
             let bind = bind.clone();
             self.pending.clear();
             return Some(self.resolve(&bind));
         }
-        self.retyped(mode)
+        self.pending.clear();
+        Some(Step::Typed(text))
     }
 
-    /// Reads `chord` in `mode`, by its normal form as the keys are kept.
+    /// Reads `chord` in `mode`.
     pub fn feed(&mut self, mode: &ModeMap, chord: Chord) -> Step {
-        let chord = chord.normal();
         if let Some(text) = self.typed_before(mode, chord) {
             let then = self.feed(mode, chord);
             return Step::TypedThen(text, Box::new(then));

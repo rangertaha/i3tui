@@ -7,7 +7,7 @@ i3tui is a small kernel for terminal UIs. Everything on screen is a container, t
 [Get started](getting-started/index.md){.btn .btn-primary} [Components](components/index.md){.btn .btn-outline-secondary} [Examples](examples/index.md){.btn .btn-outline-secondary}
 
 :::{admonition} Status
-The docs came first and describe i3tui as designed, and the code is written to match them. The [kernel](kernel/index.md) and the [engine](engine/index.md) are in the code today. A page or a part of one that shows what isn't built yet starts with a box that says **Not built yet**.
+The docs come first. Every page here describes i3tui as designed, and the code is written to match them. Until 0.1 ships, nothing on these pages runs yet.
 :::
 
 ## What's in it
@@ -25,12 +25,7 @@ The docs came first and describe i3tui as designed, and the code is written to m
 
 ## A first look
 
-:::{admonition} Not built yet
-:class: planned
-This shows the API as designed. The code doesn't have it yet.
-:::
-
-```rust,compile_fail
+```rust
 use i3tui::prelude::*;
 
 fn counter(cx: &mut Cx, _: &()) -> Element {

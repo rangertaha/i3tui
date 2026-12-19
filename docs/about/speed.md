@@ -42,7 +42,7 @@ Measured in a release build on CI hardware, a 220×60 screen with 300 containers
 
 ## Checking it yourself
 
-```text
+```
 $ make bench        # criterion benches for reconcile, layout, draw, and each component
 $ make perf-gate    # the CI gates through a real pty
 ```

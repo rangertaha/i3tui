@@ -36,17 +36,3 @@ fn a_wide_character_in_a_field_one_cell_wide_never_panics() {
     let mut buf = Buffer::empty(area);
     assert!(field.draw(area, &theme, true, &mut buf).is_some());
 }
-
-#[test]
-fn the_cursor_after_an_emoji_with_its_selector_is_after_it() {
-    // A heart and its variation selector draws two cells, as one.
-    let mut field = TextInput::default();
-    for c in "❤\u{fe0f}x".chars() {
-        field.key(Chord::plain(Key::Char(c)));
-    }
-    let theme = Theme::default();
-    let area = Rect::new(0, 0, 10, 1);
-    let mut buf = Buffer::empty(area);
-    let at = field.draw(area, &theme, true, &mut buf).map(|at| at.x);
-    assert_eq!(at, Some(3));
-}

@@ -48,14 +48,3 @@ fn a_total_too_long_for_its_column_is_shortened_not_cut() {
     assert!(row(1).ends_with(" 42"), "{}", row(1));
     assert!(row(2).ends_with(" -12.3M"), "{}", row(2));
 }
-
-#[test]
-fn an_infinite_value_is_a_full_bar_and_the_rest_scale_to_the_finite_highest() {
-    use i3tui_widgets::sparks::sparkline;
-
-    assert_eq!(sparkline(&[1.0, f64::INFINITY], 2), "██");
-    assert_eq!(sparkline(&[2.0, 4.0, f64::INFINITY], 3), "▅██");
-    assert_eq!(sparkline(&[f64::INFINITY], 1), "█");
-    // A NaN or a minus infinity is drawn like a nought: blank.
-    assert_eq!(sparkline(&[f64::NAN, 1.0, f64::NEG_INFINITY], 3), " █ ");
-}

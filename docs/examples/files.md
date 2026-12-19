@@ -1,10 +1,5 @@
 # File manager
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A ranger-style file manager. Miller columns are split containers, the preview pane highlights text, a Breadcrumb shows where you are, a Modal confirms a delete, and Toasts say what happened. It shows off responsive tiling: columns drop away as the screen narrows, and you never lose your place.
 
 ## The screen
@@ -91,7 +86,7 @@ App
 
 ## Code sketch
 
-```rust,compile_fail
+```rust
 fn files(cx: &mut Cx, start: &PathBuf) -> Element {
     let cwd = cx.use_state(|| start.clone());
     let cursor = cx.use_state(|| 0usize);

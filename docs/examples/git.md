@@ -1,10 +1,5 @@
 # Git client
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A git client in the spirit of lazygit, built on the tiling module. Status, branches, log and diff are panes in an i3 tree, with i3 keys, a leader key and the command line. It shows off tiling as containers: the same tree is a split at md and up, and tabs below.
 
 ## The screen
@@ -99,7 +94,7 @@ App
 
 ## Code sketch
 
-```rust,compile_fail
+```rust
 fn main() -> i3tui::Result<()> {
     App::builder()
         .module(Tiling::from_config("git.conf"))   // i3 grammar, see below

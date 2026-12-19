@@ -623,13 +623,6 @@ pub trait Component<A: App = NoApp> {
         None
     }
 
-    /// Whether the part with the focus changed since last asked, as a
-    /// pane of widget parts' does: its keys are made again and the pane
-    /// goes to its first mode, the new part's. False by default.
-    fn take_refocus(&mut self) -> bool {
-        false
-    }
-
     /// The item under its cursor, named for the scope line (`NATIONALITY`).
     fn item_name(&self) -> Option<String> {
         None
@@ -683,13 +676,6 @@ pub trait Component<A: App = NoApp> {
     /// The pane lost the focus: i3tui has put it back in its default mode.
     /// A component keeps what it needs to resume (an edit's draft).
     fn focus_lost(&mut self) {}
-
-    /// The theme its pane is drawn in, handed before each draw: a
-    /// component that keeps colours takes them from it, never from the
-    /// theme it was made with or last saw.
-    fn set_theme(&mut self, theme: &crate::theme::Theme) {
-        let _ = theme;
-    }
 
     /// Takes a left click at `at`, inside its pane (its top-left is
     /// 0, 0), the pane focused already; `double`, a second on the same

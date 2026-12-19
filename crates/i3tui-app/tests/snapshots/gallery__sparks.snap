@@ -3,11 +3,11 @@ source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
 MENU  1
- energy   ▄▅▆▇█▇▇███▆▅▅▅▄▂▂▂▂▂ ▂▂▄                                  239
- shipping ▆▇▇▆▆▃▃▃▃▃ ▁▂▃▄▂▃▅▆▇▆▇██                                  184
- ports    ▂▂▂▃▃▂▂▃▅▆▄▅▆▇█▆▆▇▇▇▅▅▅▅                                  146
- coffee   ▅▅▆▇█▅▅▅▅▆▂▃▃▄▅ ▂▃▅▅▂▄▅▆                                   92
- cocoa    ▂▃▅▅▆ ▂▃▅▆ ▂▅▆▇▂▅▆▇█▃▅▆▇                                   69
+ energy   ▂▄▃▅█▆                                                     25
+ shipping █▅▅▃▆▅                                                     14
+
+
+
 
 
 

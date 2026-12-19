@@ -1,13 +1,8 @@
 # Contexts and channels
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 ## Contexts
 
-```rust,compile_fail
+```rust
 use i3tui::fdc3::{Context, Instrument};
 
 let aapl = Context::instrument().ticker("AAPL").name("Apple");
@@ -18,7 +13,7 @@ The standard's types have builders (`Instrument`, `InstrumentList`, `Contact`, `
 
 ## Broadcast
 
-```rust,compile_fail
+```rust
 let fdc3 = cx.use_fdc3();
 Button::new("Pick").on_press(move || fdc3.broadcast(aapl.clone()))
 ```
@@ -27,7 +22,7 @@ The context goes to every other container on this container's current channel. A
 
 ## Listen
 
-```rust,compile_fail
+```rust
 let picked = cx.use_context_listener("fdc3.instrument");
 match picked.get() {
     Some(ctx) => Text::new(format!("Showing {}", ctx.name().unwrap_or("?"))).into(),
@@ -41,7 +36,7 @@ match picked.get() {
 
 The standard's eight user channels have colours from the theme (`fdc3.red` … `fdc3.purple`). Join one in code:
 
-```rust,compile_fail
+```rust
 Card::new().title("Chart").channel(Channel::Red).child(chart())
 ```
 
@@ -51,7 +46,7 @@ A container's channel is inherited by its children unless one joins another, so 
 
 ## App and private channels
 
-```rust,compile_fail
+```rust
 let prices = fdc3.app_channel("prices");      // shared by name
 prices.broadcast(quote);
 let quotes = cx.use_channel_listener(&prices, "fdc3.valuation");

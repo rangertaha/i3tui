@@ -948,9 +948,9 @@ impl Tree {
         if !con.layout.is_split() {
             return Some(Note::AlreadyFolded);
         }
-        let folded = con.children.len();
-        self.lay_out(parent, Layout::TabbedH);
-        Some(Note::Folded(folded))
+        con.last_split = Some(con.layout);
+        con.layout = Layout::TabbedH;
+        Some(Note::Folded(con.children.len()))
     }
 
     /// `fold toggle` (vim's `za`): the focused pane's container folded

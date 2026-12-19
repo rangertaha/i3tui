@@ -1,10 +1,5 @@
 # Tag input
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 An input that turns each thing you type into a chip, as you press a separator or `Enter`. It completes from a list, takes the last chip back into the field with `Backspace`, and keeps to the limits and rules you set.
 
 ## Example
@@ -23,7 +18,7 @@ Labels
                                                                         
 ```
 
-```rust,compile_fail
+```rust
 let labels = cx.use_state(Vec::<String>::new);
 
 TagInput::new(labels.get())

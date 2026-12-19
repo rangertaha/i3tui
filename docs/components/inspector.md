@@ -1,10 +1,5 @@
 # Inspector
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Any JSON or serde value as a tree you can open, read and copy from.
 
 ## Example
@@ -21,7 +16,7 @@ Any JSON or serde value as a tree you can open, read and copy from.
 │   took_ms: 41
 ```
 
-```rust,compile_fail
+```rust
 Inspector::new(serde_json::to_value(&response)?)
     .title("response")
 ```
@@ -247,8 +242,6 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | `Shift+y` | copy its path (the root has none, so nothing is copied) |
 | `/`, `n`, `N` | search keys and values; the next and last match |
 | `:` | the command line, this component's commands first |
-
-The cursor is held by its line's path, so it stays on its key as containers above it open and close.
 
 ## Events
 

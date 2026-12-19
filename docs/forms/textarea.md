@@ -1,10 +1,5 @@
 # Textarea
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Several lines of text, with vim keys when you want them.
 
 ## Example
@@ -19,7 +14,7 @@ Message
 └──────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Textarea::new(draft.get())
     .label("Message")
     .rows(4)
@@ -168,7 +163,7 @@ A Textarea under a row of tabs in a Card, at `Md`. The tabs switch between writi
 | `Esc` | normal mode, when vim is on |
 | `:` | the command line, in vim's normal mode; typed as a character otherwise |
 
-With `.vim(true)`: `h j k l`, `w b e`, `0 ^ $`, `g g`, `Shift+g`, `i a o`, `x`, `d d`, `y y`, `p`, `u`, `/` and `n`, as in ctm's textarea. A count goes before a motion or an edit: `5gg` and `5G` go to the fifth line, `3dd` deletes three lines, `3p` puts what was yanked three times. `w` and `b` stop on an empty line. `u` undoes the last change, and going into insert and out again with nothing typed isn't one.
+With `.vim(true)`: `h j k l`, `w b e`, `0 ^ $`, `g g`, `Shift+g`, `i a o`, `x`, `d d`, `y y`, `p`, `/` and `n`, as in ctm's textarea.
 
 ## Events
 

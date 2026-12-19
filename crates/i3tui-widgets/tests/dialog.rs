@@ -63,20 +63,3 @@ fn a_short_prompt_keeps_its_buttons_off_its_input() {
         );
     }
 }
-
-#[test]
-fn a_prompt_s_cursor_is_after_an_emoji_with_its_selector() {
-    let theme = Theme::default();
-    let dialog = Dialog::prompt("Rename", "Name?", "❤\u{fe0f}x");
-    let area = Rect::new(0, 0, 40, 10);
-    let cursor = DialogView::new(&dialog, &theme).cursor(area);
-    assert_eq!(cursor.map(|at| at.x), Some(11));
-}
-
-#[test]
-fn emoji_and_flags_wrap_as_they_are_drawn() {
-    use i3tui_widgets::dialog::wrapped;
-    let hearts = "❤\u{fe0f}".repeat(3);
-    assert_eq!(wrapped(&hearts, 5), ["❤\u{fe0f}❤\u{fe0f}", "❤\u{fe0f}"]);
-    assert_eq!(wrapped("🇯🇵🇯🇵", 3), ["🇯🇵", "🇯🇵"]);
-}

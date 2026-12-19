@@ -5,12 +5,12 @@
 //! colour. The focused pane and what is said of it are each
 //! pane's own status line's (`statusline.rs`).
 
+use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
 use crate::app::App;
-use crate::chrome::Canvas;
 use crate::manager::{Manager, Target};
 use crate::text::{cells, width};
 use crate::theme::Theme;
@@ -24,7 +24,8 @@ fn notices_chip<A: App>(
     right: u16,
     room: u16,
     theme: &Theme,
-    buf: &mut Canvas<'_>,
+    buf: &mut Buffer,
+    chips: &mut Vec<(Rect, Target)>,
 ) -> u16 {
     let (unseen, level) = manager.unseen_notices();
     if unseen == 0 {
@@ -49,10 +50,10 @@ fn notices_chip<A: App>(
         usize::from(wide),
         Theme::chip(colour),
     );
-    buf.target(
+    chips.push((
         Rect::new(x, area.y, wide, 1).intersection(area),
         Target::Notices,
-    );
+    ));
     wide
 }
 
@@ -66,16 +67,17 @@ fn first_letter(word: &str) -> String {
         .collect()
 }
 
-/// Draws the bar in `area`, each chip recorded for a click to land on.
+/// Draws the bar in `area`; gives where each workspace's chip is, for a
+/// click to land on.
 pub(crate) fn draw<A: App>(
     manager: &Manager<A>,
     area: Rect,
     status_says_mode: bool,
     theme: &Theme,
-    buf: &mut Canvas<'_>,
-) {
+    buf: &mut Buffer,
+) -> Vec<(Rect, Target)> {
     if area.is_empty() {
-        return;
+        return Vec::new();
     }
     buf.set_style(area, theme.on_bar());
     // The workspace menu's name (`MENU`, the host's own), at the left
@@ -90,10 +92,10 @@ pub(crate) fn draw<A: App>(
         usize::from(mark_wide),
         theme.on_bar().add_modifier(Modifier::BOLD),
     );
-    buf.target(
+    let mut chips = vec![(
         Rect::new(area.x, area.y, mark_wide, 1).intersection(area),
         Target::Menu,
-    );
+    )];
     // The mode, at the right end, in its colour. None while the
     // screen's status line says it.
     let word = manager.chip();
@@ -129,6 +131,7 @@ pub(crate) fn draw<A: App>(
             .saturating_sub(mark_wide + clock_wide + mode_wide),
         theme,
         buf,
+        &mut chips,
     );
     if clock_wide > 0 {
         crate::text::put(
@@ -171,16 +174,17 @@ pub(crate) fn draw<A: App>(
             (false, false) => theme.on_bar(),
             (false, true) => theme
                 .on_bar()
-                .patch(weighed)
+                .fg(weighed)
                 .add_modifier(ratatui::style::Modifier::BOLD),
         };
         let wide = cells(width(&name));
         let chip = Rect::new(x, area.y, wide, 1).intersection(room);
-        buf.target(chip, Target::Workspace(n));
+        chips.push((chip, Target::Workspace(n)));
         x = x.saturating_add(wide);
         spans.push(Span::styled(name, style));
     }
     crate::text::put_line(buf, room.x, room.y, &Line::from(spans), room.width);
+    chips
 }
 
 /// How many of the workspaces' chips `names` give way at the left so
@@ -230,7 +234,7 @@ pub(crate) fn mode_style<A: App>(
     match word {
         "COMMAND" => Theme::chip(theme.focused),
         "INPUT" | "PREFIX" => Theme::chip(theme.indicator),
-        _ => Theme::chip(manager.mode_colour().unwrap_or(theme.mode.colour())),
+        _ => Theme::chip(manager.mode_colour().unwrap_or(theme.mode)),
     }
 }
 

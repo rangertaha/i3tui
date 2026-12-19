@@ -1,10 +1,5 @@
 # Graph
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Nodes and edges drawn with box lines: the tasks of a pipeline, the services of a system, the steps of a plan. It lays them out left to right, or where you put them, shows each node's state in a word, and follows the graph as it changes while it runs.
 
 ## Example
@@ -27,7 +22,7 @@ Nodes and edges drawn with box lines: the tasks of a pipeline, the services of a
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Graph::new()
     .node("fetch", "fetch", State::Done)
     .node("build", "build", State::Done)
@@ -131,7 +126,7 @@ The size follows the pane unless you've changed it: map below `Sm`, words at `Sm
 
 A graph follows its source. Nodes and edges come in, change and go while it runs, and nothing jumps: a new node slots into a layer without moving the others, the cursor stays on its node by key, and a node that's new is in the `new` colour until you move onto it, with the count in the bar, `1 new`.
 
-```rust,compile_fail
+```rust
 Graph::new().source(runs)                                      // a Source
 Graph::new().stream(rx)                                        // any Stream<Item = Change>
 Graph::new().json_lines(child.stdout.take().unwrap())           // a process, a socket, stdin
@@ -201,7 +196,7 @@ A source starts with a snapshot and then sends changes. A line that doesn't read
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 .action('r', Action::new("Retry").when(|n| n.state == State::Error))
 .action('h', Action::toggle("Hold").state(|n| n.held))
 ```

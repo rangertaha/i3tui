@@ -1,10 +1,5 @@
 # desk
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Four panes tiled and named: an editor, a git history, a file tree and a list of panes. It's imux's front page. The same example also draws one pane shown in two places, and a scrollback being searched.
 
 ## Four panes tiled
@@ -52,7 +47,7 @@ The recorded lines live in `examples/imux/desk/data.rs`. They're the screenshot'
 
 ### Sketch
 
-```rust,compile_fail
+```rust
 pub fn hero() -> Element {
     App::root()
         .child(StatusBar::new().menu("M").workspaces([1]).current(1).clock().mode_chip("C"))
@@ -104,7 +99,7 @@ Split::h
     └── Pane "demo.toml" Mount::of(nvim)
 ```
 
-```rust,compile_fail
+```rust
 let nvim = kernel.spawn(component(text_pane, data::DEMO_TOML));
 Split::h()
     .child(Mount::of(nvim))
@@ -119,7 +114,7 @@ Fixed data: clock `16:16`, the `examples/dag/demo.toml` lines (`[settings]`, `pa
 
 A full-screen `LogView` over a `git log --oneline` of 33 lines, in VISUAL mode: the mode chip says `V`, the search counter at the right says `[0/8]`, matches are marked in `new`, and three lines are selected in `column`.
 
-```rust,compile_fail
+```rust
 LogView::new(data::GIT_LOG_LONG)
     .mode(Mode::Visual)
     .search("macOS")

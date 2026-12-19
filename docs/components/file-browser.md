@@ -1,10 +1,5 @@
 # File browser
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Browse folders five ways: a navigator of Miller columns, columns of names, a detailed list, a tree, or a grid of folder tiles. Switch with `v`, or keys `1` to `5`.
 
 ## Example
@@ -13,7 +8,7 @@ Browse folders five ways: a navigator of Miller columns, columns of names, a det
 
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
-│ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KiB                 │
+│ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KB                  │
 │▌▮ i3tui/     │   ▮ crates/    │ # i3tui                            │
 │ ▮ imux/      │ ▌ ▮ docs/      │                                    │
 │ ▮ exfil/     │   ▮ Cargo.toml │ A microkernel for                  │
@@ -22,7 +17,7 @@ Browse folders five ways: a navigator of Miller columns, columns of names, a det
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 FileBrowser::new(start_dir)
     .view(View::Navigator)
     .preview(true)
@@ -49,7 +44,7 @@ Typing `/` hides the status. A path that starts with `~`, `/` or `./` is somewhe
 <!-- svg: file-browser-input -->
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
-│ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KiB                 │
+│ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KB                  │
 │▌▮ i3tui/     │   ▮ crates/    │ # i3tui                            │
 │ ▮ imux/      │ ▌ ▮ docs/      │                                    │
 │ ▮ exfil/     │   ▮ Cargo.toml │ A microkernel for                  │
@@ -168,7 +163,7 @@ As you type, a small dark panel with a glowing edge just above the bar lists the
 <!-- svg: file-browser-command -->
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
-│ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KiB                 │
+│ ▮ projects/  │ ▮ i3tui/       │ README.md  2.1 KB                  │
 │ ▮ i3tui/     │   ▮ crates/    │ # i3tui                            │
 │ rename       │   ▮ docs/      │                                    │
 │ rename-all   │   ▮ Cargo.toml │ A microkernel for                  │
@@ -179,7 +174,7 @@ As you type, a small dark panel with a glowing edge just above the bar lists the
 
 Your own commands, in the config:
 
-```text
+```
 command touch-today  "touch %d/$(date +%F).md"
 command mkpy         "mkdir -p %d/%1 && touch %d/%1/__init__.py"   # %1: the first argument
 command open-in-tab  :open-tab %f
@@ -189,7 +184,7 @@ command open-in-tab  :open-tab %f
 
 From a module, or a Rune plugin:
 
-```rust,compile_fail
+```rust
 reg.command("render-docs", "run docs/build.rn on %d")
     .args([Arg::path("FOLDER").default("%d")])
     .run(|cx, args| cx.spawn_script("docs/build.rn", args));
@@ -218,18 +213,6 @@ Every view scrolls. When there are more entries than fit, a thin scrollbar shows
 ### Navigator
 
 The example above.
-
-The preview column shows what the cursor is on, by what it holds:
-
-- a folder: its names, folders first with a trailing `/`, hidden ones left out
-- a `.json` file: laid out, one key a line
-- a `.zip` or `.tar`: its members and their sizes, read from the archive's own headers, with a top line that says how many there are
-- a `.gz`, `.tgz` or `.tar.gz`: that it's compressed, and its size
-- other text: highlighted by its kind
-- a binary file: `binary` and its size
-- a broken link, a pipe, a socket or a device: a line that says there's nothing to show
-
-A preview never reads a whole file. Text and JSON come from the file's first 64 KiB, at most 10,000 lines of up to 1,024 cells each, and a last line says when some was cut. JSON that's bigger than that or nested more than 64 deep shows as plain text. An archive lists at most 10,000 members and reads at most 32 MiB to find them; when it stops early, the top line says why. A byte-order mark at the start of a file isn't shown. Sizes read `812 B`, `3.4 KiB`, `1.2 MiB`, in the unit they round to, so 1,023.95 KiB reads `1.0 MiB`.
 
 ### Columns
 
@@ -262,9 +245,9 @@ Names run down the first column, then on into the next. They aren't rows: only t
 │ ▮ ../                  -   2026-12-17 21:40  drwxr-xr-x            │
 │ ▮ crates/              -   2026-12-17 20:14  drwxr-xr-x            │
 │▌▮ docs/                -   2026-12-17 21:02  drwxr-xr-x            │
-│ ▮ build.sh        1.2 KiB  2026-12-17 09:31  -rwxr-xr-x            │
-│ ▮ Cargo.toml      1.9 KiB  2026-12-17 11:40  -rw-r--r--            │
-│ ▮ README.md       2.1 KiB  2026-12-17 12:05  -rw-------            │
+│ ▮ build.sh        1.2 KB   2026-12-17 09:31  -rwxr-xr-x            │
+│ ▮ Cargo.toml      1.9 KB   2026-12-17 11:40  -rw-r--r--            │
+│ ▮ README.md       2.1 KB   2026-12-17 12:05  -rw-------            │
 │ ~/projects/i3tui                                      hjkl ⏎ / v s │
 └────────────────────────────────────────────────────────────────────┘
 ```
@@ -305,17 +288,17 @@ A name too long for one line wraps onto a second, after a `_` or `-`, or before 
 │                                                                    │
 │  component_      event_bubb      snapshots/      reconcile_        │
 │  registry/       …oalescing/                     …hildren.rs       │
-│           12               8              31         14.2 KiB      │
+│           12               8              31         14.2 KB       │
 │                                                                    │
 │                                                                    │
 │  virtual_li      testing_co      2026-12-17      build_rele        │
 │  …t_index.rs     …tations.rs     …n-notes.md     …tifacts.sh       │
-│       9.8 KiB        22.1 KiB        48.0 KiB         3.3 KiB      │
+│       9.8 KB         22.1 KB         48.0 KB          3.3 KB       │
 │                                                                    │
 │                                                                    │
 │  lib.rs                                                            │
 │                                                                    │
-│       1.1 KiB                                                      │
+│       1.1 KB                                                       │
 │ ~/projects/i3tui/crates/i3tui-kernel  virtual_list_height_index.rs │
 └────────────────────────────────────────────────────────────────────┘
 ```
@@ -328,7 +311,7 @@ A name too long for one line wraps onto a second, after a `_` or `-`, or before 
 │                                                                   ┃│
 │  crates/         docs/           examples/       build.sh         ┃│
 │                                                                   ││
-│            7               6               3          1.2 KiB     ││
+│            7               6               3          1.2 KB      ││
 │                                                                   ││
 │ ~/projects/i3tui  2/9                                   hjkl ⏎ / v │
 └────────────────────────────────────────────────────────────────────┘
@@ -399,7 +382,7 @@ Below `Md`, two things shrink so the names keep the room:
 <!-- svg: file-browser-sm -->
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│▌▮ button_gro….rs│ button_group.rs  2.4 KiB               │
+│▌▮ button_gro….rs│ button_group.rs  2.4 KB                │
 │ ▮ component_….rs│                                        │
 │ ▮ event_bubb….rs│ pub struct ButtonGroup {               │
 │ ▮ lib.rs        │     buttons: Vec<Button>,              │
@@ -431,7 +414,7 @@ Below `Md`, two things shrink so the names keep the room:
 <!-- svg: file-browser-lg -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ▮ GH/              │ ▮ projects/       │ ▮ crates/         │ README.md  2.1 KiB 2026-12-17 12:05                                         │
+│ ▮ GH/              │ ▮ projects/       │ ▮ crates/         │ README.md  2.1 KB  2026-12-17 12:05                                         │
 │ ▮ Documents/       │▌▮ i3tui/          │ ▮ docs/           │                                                                             │
 │ ▮ Downloads/       │ ▮ imux/           │ ▮ Cargo.toml      │ # i3tui                                                                     │
 │▌▮ Projects/        │ ▮ exfil/          │▌▮ README.md       │                                                                             │
@@ -531,7 +514,7 @@ The navigator's sizes are above. The other four views at the same widths:
 │ ▮ crates/                     - ┃│
 │▌▮ docs/                       - ┃│
 │ ▮ examples/                   - ││
-│ ▮ build.sh               1.2 KiB││
+│ ▮ build.sh               1.2 KB ││
 │ ~/projects/i3tui  3/10           │
 └──────────────────────────────────┘
 ```
@@ -548,7 +531,7 @@ The navigator's sizes are above. The other four views at the same widths:
 │ ▮ crates/                         -  drwxr-xr-x         ┃│
 │▌▮ docs/                           -  drwxr-xr-x         ┃│
 │ ▮ examples/                       -  drwxr-xr-x         ││
-│ ▮ build.sh                   1.2 KiB -rwxr-xr-x         ││
+│ ▮ build.sh                   1.2 KB  -rwxr-xr-x         ││
 │ ~/projects/i3tui  3/10                                   │
 └──────────────────────────────────────────────────────────┘
 ```
@@ -565,7 +548,7 @@ The navigator's sizes are above. The other four views at the same widths:
 │ ▮ crates/                         -  2026-12-17 20:14    drwxr-xr-x                             ┃│
 │▌▮ docs/                           -  2026-12-17 21:02    drwxr-xr-x                             ┃│
 │ ▮ examples/                       -  2026-12-16 18:22    drwxr-xr-x                             ││
-│ ▮ build.sh                   1.2 KiB 2026-12-17 09:31    -rwxr-xr-x                             ││
+│ ▮ build.sh                   1.2 KB  2026-12-17 09:31    -rwxr-xr-x                             ││
 │ ~/projects/i3tui  3/10                                                              hjkl ⏎ / v s │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -582,7 +565,7 @@ The navigator's sizes are above. The other four views at the same widths:
 │ ▮ crates/                  dir              -  2026-12-17 20:14    drwxr-xr-x                                                           ┃│
 │▌▮ docs/                    dir              -  2026-12-17 21:02    drwxr-xr-x                                                           ┃│
 │ ▮ examples/                dir              -  2026-12-16 18:22    drwxr-xr-x                                                           ││
-│ ▮ build.sh                 shell       1.2 KiB 2026-12-17 09:31    -rwxr-xr-x                                                           ││
+│ ▮ build.sh                 shell       1.2 KB  2026-12-17 09:31    -rwxr-xr-x                                                           ││
 │ ~/projects/i3tui  3/10                                                                                                      hjkl ⏎ / v s │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -703,7 +686,7 @@ The navigator's sizes are above. The other four views at the same widths:
 │                                                                                                 ┃│
 │  crates/         docs/           examples/       build.sh        Cargo.lock      Cargo.toml     ┃│
 │                                                                                                 ┃│
-│            7               6               3          1.2 KiB        41.2 KiB         1.9 KiB   ┃│
+│            7               6               3          1.2 KB         41.2 KB          1.9 KB    ┃│
 │                                                                                                 ││
 │                                                                                                 ││
 │ ~/projects/i3tui  2/9                                                                 hjkl ⏎ / v │
@@ -720,7 +703,7 @@ The navigator's sizes are above. The other four views at the same widths:
 │                                                                                                                                         ┃│
 │  crates/         docs/           examples/       build.sh        Cargo.lock      Cargo.toml      CHANGELOG       README.md              ┃│
 │                                                                                                  .md                                    ┃│
-│            7               6               3          1.2 KiB        41.2 KiB         1.9 KiB         3.4 KiB         2.1 KiB           ┃│
+│            7               6               3          1.2 KB         41.2 KB          1.9 KB          3.4 KB          2.1 KB            ┃│
 │                                                                                                                                         ┃│
 │                                                                                                                                         ││
 │ ~/projects/i3tui  2/9                                                                                                         hjkl ⏎ / v │
@@ -904,17 +887,17 @@ Folder lays its tiles two wide, running down.
 │                                  │
 │  examples/       build.sh        │
 │                                  │
-│            3          1.2 KiB    │
+│            3          1.2 KB     │
 │                                  │
 │                                  │
 │  Cargo.lock      Cargo.toml      │
 │                                  │
-│      41.2 KiB         1.9 KiB    │
+│      41.2 KB          1.9 KB     │
 │                                  │
 │                                  │
 │  CHANGELOG       README.md       │
 │  .md                             │
-│       3.4 KiB         2.1 KiB    │
+│       3.4 KB          2.1 KB     │
 │                                  │
 │                                  │
 │  rust-toolc                      │
@@ -959,7 +942,7 @@ The browser doesn't show files. It says which file you picked and leaves the sho
 
 Both go up through the browser's ancestors first, so your app catches them with `.on::<FileSelected>()` and `.on::<FileOpen>()`. What nothing handles goes on to the bus, where a File viewer or an opener picks it up. Folders never emit these, they open in place.
 
-```rust,compile_fail
+```rust
 FileBrowser::new("~/projects/i3tui")
     .on::<FileOpen>(|e| { log::info!("opened {}", e.path.display()); Handled::No })
 ```
@@ -1029,16 +1012,16 @@ The bar says it in one line, with one word in the `danger` colour. It goes back 
 │ ▮ ../                  -   2026-12-17 21:40  drwxr-xr-x            │
 │ ▮ crates/              -   2026-12-17 20:14  drwxr-xr-x            │
 │▌▮ secrets/             -   2026-12-17 08:02  d---------            │
-│ ▮ build.sh        1.2 KiB  2026-12-17 09:31  -rwxr-xr-x            │
-│ ▮ Cargo.toml      1.9 KiB  2026-12-17 11:40  -rw-r--r--            │
-│ ▮ README.md       2.1 KiB  2026-12-17 12:05  -rw-------            │
+│ ▮ build.sh        1.2 KB   2026-12-17 09:31  -rwxr-xr-x            │
+│ ▮ Cargo.toml      1.9 KB   2026-12-17 11:40  -rw-r--r--            │
+│ ▮ README.md       2.1 KB   2026-12-17 12:05  -rw-------            │
 │ DENIED  can't open secrets/, no read permission                    │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
 Your app decides what's allowed with `.allow(...)`. A denied action still emits `ActionDenied`, with `reason: Policy`, so you can log it or explain it:
 
-```rust,compile_fail
+```rust
 FileBrowser::new("~/projects/i3tui")
     .allow(Action::Delete, false)                 // no deleting here
     .allow(Action::Rename, |p: &Path| !p.starts_with("crates"))

@@ -9,26 +9,24 @@
 //! assert_eq!(sparkline(&[0.0, 1.0, 2.0, 4.0], 4), " ▃▅█");
 //! ```
 
-use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
+use unicode_width::UnicodeWidthStr;
 
 /// The bars, the lowest first; a nought is blank.
 const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
 /// `values` as a sparkline `width` cells wide: each cell the highest of
 /// the values it covers (all of them when there are more than cells,
-/// the last cells blank when fewer), scaled to the highest finite one.
-/// An infinite value is a full bar; a NaN or minus infinity is a gap,
-/// blank like a nought.
+/// the last cells blank when fewer), scaled to the highest of all.
 #[must_use]
 pub fn sparkline(values: &[f64], width: usize) -> String {
     if values.is_empty() || width == 0 {
         return " ".repeat(width);
     }
-    let most = crate::num::range(values).map_or(0.0, |(_, high)| high);
+    let most = values.iter().copied().fold(0.0_f64, f64::max);
     let cells = width.min(values.len());
     // Spread over every cell, never fewer chunks than cells (41 values
     // in 40 cells as 21 chunks of two, the rest blank).
@@ -36,17 +34,20 @@ pub fn sparkline(values: &[f64], width: usize) -> String {
     let mut line: String = (0..cells)
         .map(|cell| &values[cell * len / cells..(cell + 1) * len / cells])
         .map(|chunk| {
-            if chunk.contains(&f64::INFINITY) {
-                return BARS[BARS.len() - 1];
-            }
-            let value = crate::num::range(chunk).map_or(0.0, |(_, high)| high);
+            let value = chunk.iter().copied().fold(0.0_f64, f64::max);
             if value <= 0.0 || most <= 0.0 {
                 return " ";
             }
-            BARS[crate::num::cells(value / most, BARS.len() - 1)]
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                clippy::cast_precision_loss
+            )]
+            let at = ((value / most) * (BARS.len() - 1) as f64).round() as usize;
+            BARS[at.min(BARS.len() - 1)]
         })
         .collect();
-    let drawn = text::width(&line);
+    let drawn = line.width();
     line.push_str(&" ".repeat(width.saturating_sub(drawn)));
     line
 }
@@ -59,10 +60,15 @@ pub struct Sparks {
 }
 
 impl Sparks {
-    /// `series`, put biggest total first (of their finite values).
+    /// `series`, put biggest total first, a NaN total last.
     #[must_use]
     pub fn new(mut series: Vec<(String, Vec<f64>)>) -> Self {
-        series.sort_by(|a, b| crate::num::sum(&b.1).total_cmp(&crate::num::sum(&a.1)));
+        // A total order, NaN included: the standard sort panics without one.
+        series.sort_by(|a, b| {
+            let total = |values: &[f64]| values.iter().sum::<f64>();
+            let (a, b) = (total(&a.1), total(&b.1));
+            a.is_nan().cmp(&b.is_nan()).then_with(|| b.total_cmp(&a))
+        });
         Self { series }
     }
 }
@@ -109,7 +115,7 @@ impl Widget for SparksView<'_> {
             .sparks
             .series
             .iter()
-            .map(|(name, _)| text::width(name))
+            .map(|(name, _)| name.width())
             .max()
             .unwrap_or(0)
             .min(usize::from(area.width) / 3);
@@ -117,7 +123,7 @@ impl Widget for SparksView<'_> {
         let spark_width = usize::from(area.width).saturating_sub(name_width + total_width + 3);
         let lines = self.sparks.series.iter().enumerate().skip(self.top);
         for ((at, (name, values)), y) in lines.zip(area.y..area.bottom()) {
-            let mut style = Style::from(self.theme.text);
+            let mut style = Style::default().fg(self.theme.text);
             if self.on == Some(at) {
                 style = style.add_modifier(Modifier::REVERSED);
             }
@@ -132,13 +138,30 @@ impl Widget for SparksView<'_> {
             );
             let x = area.x + 2 + u16::try_from(name_width).unwrap_or(0);
             let line = sparkline(values, spark_width);
-            buf.set_stringn(x, y, &line, spark_width, style.patch(self.theme.series[0]));
-            let total = crate::num::compact(crate::num::sum(values), total_width);
-            let total = i3tui_tiles::text::pad_left(&total, total_width);
+            buf.set_stringn(x, y, &line, spark_width, style.fg(self.theme.series[0]));
+            let total: f64 = values.iter().sum();
+            let total = format!("{:>total_width$}", total_text(total, total_width));
             let x = x + u16::try_from(spark_width).unwrap_or(0);
             crate::put_in(buf, area, (x, y), &total, total_width, style);
         }
     }
+}
+
+/// `total` in at most `room` characters: whole when it fits, else in
+/// thousands, millions and on (`123.5M`), never cut to a wrong number.
+fn total_text(total: f64, room: usize) -> String {
+    let whole = format!("{total:.0}");
+    if whole.len() <= room || !total.is_finite() {
+        return whole;
+    }
+    let mut scaled = total;
+    for unit in ["k", "M", "G", "T", "P", "E"] {
+        scaled /= 1000.0;
+        if scaled.abs() < 999.95 {
+            return format!("{scaled:.1}{unit}");
+        }
+    }
+    format!("{total:.1e}")
 }
 
 #[cfg(test)]
@@ -158,12 +181,6 @@ mod tests {
         let line = sparkline(&[1.0; 41], 40);
         assert_eq!(line, "█".repeat(40));
         assert_eq!(sparkline(&[1.0; 9], 8), "█".repeat(8));
-    }
-
-    #[test]
-    fn a_total_near_zero_has_no_sign() {
-        assert_eq!(crate::num::compact(-0.3, 6), "0");
-        assert_eq!(crate::num::compact(-0.7, 6), "-1");
     }
 
     #[test]

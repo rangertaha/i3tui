@@ -2,20 +2,15 @@
 
 ## Variants
 
-:::{admonition} Not built yet
-:class: planned
-Variants are designed. The code doesn't have them yet.
-:::
-
 Most components take a variant, as in Bootstrap:
 
-```rust,compile_fail
+```rust
 Alert::new("Saved").variant(Variant::Success)
 Badge::new("3").variant(Variant::Danger)
 Button::new("Delete").variant(Variant::Danger).outline(true)
 ```
 
-| variant | `tron` theme | used for | without colour |
+| variant | `i3tui` theme | used for | without colour |
 |---|---|---|---|
 | `Primary` | `#39ff14` | the main action, focus | bold |
 | `Secondary` | `#2f8a99` | other actions | plain |
@@ -42,17 +37,13 @@ Components don't use palette colours directly. They use roles, which the theme m
 | `ok`, `danger`, `warning`, `info` | the variants | states |
 | `series.1` … `series.5` | primary, info, success, warning, danger | chart series |
 
-The config's `client.<role>` lines set any role's colour (`client.focused #ff9a1f`). A [theme file](theme.md#from-a-file) will too.
+You can map any role to any colour in a theme file.
 
 ## Colour blindness
 
 About one in twelve men and one in two hundred women see red and green as one colour, and a few people mix up blue and yellow. Two things look after them.
 
 First, nothing means something by colour alone, as above. Every page's pictures are drawn to that rule, so the docs check it.
-
-:::{admonition} Not built yet
-:class: planned
-The `i3tui-cb` theme is designed. The code doesn't have it yet.
 
 Second, the `i3tui-cb` theme keeps the Tron look and swaps the colours that clash for ones that stay apart for every common kind of colour blindness. It's built on the Okabe-Ito colours, the set made for this, lightened to read on the dark ground:
 
@@ -66,13 +57,12 @@ Second, the `i3tui-cb` theme keeps the Tron look and swaps the colours that clas
 | `mode`, matches | `#ff9a1f` orange | `#e69f00` orange | the mode chip, matched letters |
 | `scope`, glow, the Tron cyan | `#7df9ff` | `#7df9ff` | unchanged, it stays apart from all of these |
 
-```text
+```
 theme i3tui-cb
 ```
 
-```rust,compile_fail
+```rust
 App::builder().theme("i3tui-cb")
 ```
-:::
 
 Tables keep their own switch too, `.colours(Colours::BlueOrange)`, for a desk that wants only its up and down changed. The [Table](../components/table.md#colour-blind-traders) page shows it.

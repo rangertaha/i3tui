@@ -28,8 +28,6 @@ pub struct View<A: App = crate::NoApp> {
     pub(super) last_click: Option<(std::time::Instant, PaneId, ratatui::layout::Position)>,
     pub(super) jumps: Jumps,
     pub(super) hits: Hits,
-    // Kept by pane or place: swept with the pool (`panes.rs`), never
-    // cleaned up where a pane ends.
     pub(super) kept: HashMap<PaneId, crate::render::Kept>,
     pub(super) reader: Reader,
     pub(super) last_focused: Option<PaneId>,
@@ -55,11 +53,6 @@ pub struct View<A: App = crate::NoApp> {
     pub(super) pans: HashMap<PaneId, u16>,
     pub(super) sized: HashMap<PaneId, (u16, u16)>,
     pub(super) cursors: HashMap<PaneId, Option<ratatui::layout::Position>>,
-    // What a click, a drag or a focus key just did to one of its panes:
-    // a restore gives the ids to other panes, so none outlives the view.
-    pub(super) last_grip: Option<(std::time::Instant, PaneId)>,
-    pub(super) lifted: Option<PaneId>,
-    pub(super) edge_flash: Option<(PaneId, crate::tree::Direction, std::time::Instant)>,
 }
 
 impl<A: App> View<A> {
@@ -89,13 +82,10 @@ impl<A: App> Manager<A> {
     pub fn view_of(&self, tree: Tree) -> View<A> {
         let mut view = self.new_view();
         view.tree = tree;
-        // The config's workspace names and how a new workspace opens, as
-        // a fresh tree has them: a tree read back from a file holds none,
-        // so a workspace made after a restore would be nameless. Its
-        // empty workspaces keep the layout they were saved with.
-        view.tree.set_names(&self.config.workspaces);
-        view.tree
-            .keep_new_workspace_layout(self.config.vertical, self.config.workspace_layout);
+        // The config's workspace names, as a fresh tree has them: a tree
+        // read back from a file holds none, so a workspace made after a
+        // restore would be nameless.
+        super::configure_tree(&mut view.tree, &self.config);
         // Its new panes numbered past every pane there is: an id a stored
         // pane holds (one kept unshown) is never given again.
         if let Some(last) = self.panes.last_id() {
@@ -142,9 +132,6 @@ impl<A: App> Manager<A> {
             pans: HashMap::new(),
             sized: HashMap::new(),
             cursors: HashMap::new(),
-            last_grip: None,
-            lifted: None,
-            edge_flash: None,
         }
     }
 
@@ -163,19 +150,10 @@ impl<A: App> Manager<A> {
         }
         for pane in gone {
             self.tree.forget_pane(pane);
+            self.kept.remove(&pane);
+            self.beside.remove(&pane);
         }
-        // What it kept for them goes, and an overlay of one closes.
-        self.pool_swept();
         self.number_past_all(&view.tree);
-        self.draft_of_overlay();
-    }
-
-    /// The Colours tab's draft is the open overlay's, and the overlay is
-    /// the view's: a view swapped in shows its own draft or none, and one
-    /// dropped with the tab open takes its draft with it.
-    fn draft_of_overlay(&mut self) {
-        let draft = self.overlay.as_ref().and_then(|open| open.draft());
-        self.show_draft(draft);
     }
 
     /// Every field a view holds swapped with `view`'s, nothing else done:
@@ -212,9 +190,6 @@ impl<A: App> Manager<A> {
         std::mem::swap(&mut self.pans, &mut view.pans);
         std::mem::swap(&mut self.sized, &mut view.sized);
         std::mem::swap(&mut self.cursors, &mut view.cursors);
-        std::mem::swap(&mut self.last_grip, &mut view.last_grip);
-        std::mem::swap(&mut self.lifted, &mut view.lifted);
-        std::mem::swap(&mut self.edge_flash, &mut view.edge_flash);
     }
 
     /// New panes numbered past every pane there is, in any view, and past
@@ -237,7 +212,6 @@ impl<A: App> Manager<A> {
             self.overlay = fresh.overlay.take();
         }
         self.number_past_all(&fresh.tree);
-        self.draft_of_overlay();
     }
 
     /// The panes `tree` holds, tiled or floating, that are open no more.
@@ -254,8 +228,9 @@ impl<A: App> Manager<A> {
         let gone = self.gone_from(&view.tree);
         for pane in &gone {
             view.tree.forget_pane(*pane);
+            view.kept.remove(pane);
+            view.beside.remove(pane);
         }
-        self.sweep_view(view);
         !gone.is_empty()
     }
 
@@ -264,7 +239,8 @@ impl<A: App> Manager<A> {
     pub fn hide_pane(&mut self, id: PaneId) -> bool {
         let hidden = self.tree.forget_pane(id);
         if hidden {
-            self.left_view(&[id]);
+            self.kept.remove(&id);
+            self.beside.remove(&id);
         }
         hidden
     }
@@ -283,7 +259,7 @@ impl<A: App> Manager<A> {
         }
         // Shown by its own id again: never placeless, so its last place
         // closing leaves it running here.
-        self.set_placed(id);
+        self.panes.set_placed(id);
         if floating {
             self.tree.set_focus(id);
             self.run(&crate::command::Command::FloatingToggle);
@@ -325,16 +301,8 @@ impl<A: App> Manager<A> {
         if let Some(last) = self.panes.last_id() {
             self.tree.number_past(last.get());
         }
-        // Drawn at other sizes: every pane draws again.
         self.kept.clear();
         self.hits = Hits::default();
-        let shown = self.tree.panes();
-        let left: Vec<PaneId> = numbered
-            .panes()
-            .into_iter()
-            .filter(|id| !shown.contains(id))
-            .collect();
-        self.left_view(&left);
     }
 
     /// Every pane open, whichever views show it: the pool.
@@ -404,8 +372,10 @@ impl<A: App> Manager<A> {
         places.push(id);
         for place in places {
             self.tree.forget_pane(place);
+            self.kept.remove(&place);
+            self.beside.remove(&place);
         }
-        self.end_pane(id)
+        self.panes.end(id).is_some()
     }
 
     /// The host's word of what the other views show (`views`, every one

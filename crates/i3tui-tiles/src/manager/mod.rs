@@ -31,10 +31,8 @@
 //! After every key the model counts the step, and the tree is tidied.
 
 mod channels;
-mod hits;
 mod layouts;
 mod messages;
-mod mouse;
 mod notices;
 mod operator;
 mod panes;
@@ -46,9 +44,6 @@ mod view;
 mod weights;
 
 pub use channels::{ChannelLook, MOST_CHANNELS};
-pub use hits::HitArea;
-pub(crate) use hits::{Edges, Hits, Layer, Spot, Target};
-use mouse::Gesture;
 pub use notices::Notice;
 pub(crate) use usage::LITTLE;
 pub use view::View;
@@ -57,13 +52,13 @@ pub use weights::Signal;
 
 use std::collections::{BTreeMap, HashMap};
 
-use ratatui::crossterm::event::{KeyEvent, KeyModifiers, MouseEvent};
+use ratatui::crossterm::event::{KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use crate::app::{App, NoApp};
 use crate::chrome::{Flow, Overlay, bar};
 use crate::command::{Command, FocusArg};
-use crate::component::{Component, Components, Group, Outcome, PaneCtx, Panes, STATS};
+use crate::component::{Component, Components, Group, Outcome, PaneCtx, Panes, Pick, STATS};
 use crate::components::stats::Stats;
 use crate::config::{Config, DEFAULT_MODE, INPUT_MODE, VISUAL_MODE};
 use crate::input;
@@ -89,6 +84,146 @@ pub enum Event {
     /// Text pasted (bracketed paste): handed to the focused pane while it
     /// takes raw keys ([`crate::Component::paste`]).
     Paste(String),
+}
+
+/// What the last draw put where, for a click to land on.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Hits {
+    /// Every target, in the order drawn: the last under a point is the
+    /// one on top, and the one hit.
+    targets: Vec<(Rect, Target)>,
+    /// Each pane's inside, as drawn: where a click in it lands, the part
+    /// of it its program shows (past its margin), and the cell of what
+    /// its component drew that shows at its corner (a place cropped and
+    /// panned: not its first).
+    insides: Vec<(PaneId, Rect, Rect, Position)>,
+    /// Each pane's grip: its mode's letter, in its top left corner (else
+    /// on the line beside it). A drag from it moves the pane; from the
+    /// rest of its lines (its name too), it sizes it.
+    grips: Vec<(PaneId, Rect)>,
+}
+
+impl Hits {
+    /// Records pane `pane`'s grip, drawn in `area`.
+    pub(crate) fn grip(&mut self, pane: PaneId, area: Rect) {
+        if !area.is_empty() {
+            self.grips.push((pane, area));
+        }
+    }
+
+    /// The pane whose grip is at `at`: the last drawn, on top.
+    pub(crate) fn grip_at(&self, at: Position) -> Option<PaneId> {
+        self.grips
+            .iter()
+            .rev()
+            .find(|(_, area)| area.contains(at))
+            .map(|(pane, _)| *pane)
+    }
+
+    /// Pane `pane`'s whole place, lines and all, as drawn last.
+    pub(crate) fn area_of(&self, pane: PaneId) -> Option<Rect> {
+        self.targets
+            .iter()
+            .rev()
+            .find(|(_, target)| *target == Target::Pane(pane))
+            .map(|(area, _)| *area)
+    }
+
+    /// Records that `target` was drawn in `area`, over what came before.
+    pub(crate) fn put(&mut self, area: Rect, target: Target) {
+        self.targets.push((area, target));
+    }
+
+    /// Records that pane `pane`'s inside was drawn in `area`, its first
+    /// `margin` columns its own ([`crate::Component::margin`]).
+    pub(crate) fn inside(&mut self, pane: PaneId, area: Rect, margin: u16) {
+        let margin = margin.min(area.width);
+        let program = Rect::new(area.x + margin, area.y, area.width - margin, area.height);
+        self.insides.push((pane, area, program, Position::ORIGIN));
+    }
+
+    /// Records that pane `pane`'s inside, last recorded, shows what its
+    /// component drew from cell `from` (rows skipped, columns panned).
+    pub(crate) fn cropped(&mut self, pane: PaneId, from: Position) {
+        if let Some(inside) = self.insides.iter_mut().rev().find(|(id, ..)| *id == pane) {
+            inside.3 = from;
+        }
+    }
+
+    /// Screen point `at` as a cell of what pane `pane`'s component drew:
+    /// the one way a click, a pick or the mouse reaches it, a cropped
+    /// place's offset added. None outside its inside.
+    pub(crate) fn cell_of(&self, pane: PaneId, at: Position) -> Option<Position> {
+        let (_, inside, _, from) = self.insides.iter().rev().find(|(id, ..)| *id == pane)?;
+        inside
+            .contains(at)
+            .then(|| Position::new(at.x - inside.x + from.x, at.y - inside.y + from.y))
+    }
+
+    /// Where pane `pane`'s cropped place starts in what its component
+    /// drew: the origin for a place showing it whole.
+    pub(crate) fn crop_of(&self, pane: PaneId) -> Position {
+        self.insides
+            .iter()
+            .rev()
+            .find(|(id, ..)| *id == pane)
+            .map_or(Position::ORIGIN, |inside| inside.3)
+    }
+
+    /// Pane `pane`'s inside, as drawn.
+    pub(crate) fn inside_of(&self, pane: PaneId) -> Option<Rect> {
+        self.insides
+            .iter()
+            .rev()
+            .find(|(id, ..)| *id == pane)
+            .map(|(_, area, ..)| *area)
+    }
+
+    /// The part of pane `pane`'s inside its program shows, as drawn in
+    /// this view: where a mouse reaches it.
+    pub(crate) fn program_of(&self, pane: PaneId) -> Option<Rect> {
+        self.insides
+            .iter()
+            .rev()
+            .find(|(id, ..)| *id == pane)
+            .map(|(_, _, program, _)| *program)
+    }
+
+    /// What is on top at `at`.
+    pub(crate) fn at(&self, at: Position) -> Option<Target> {
+        self.targets
+            .iter()
+            .rev()
+            .find(|(area, _)| area.contains(at))
+            .map(|(_, target)| *target)
+    }
+}
+
+/// What a click or a turn of the wheel lands on: what the last draw put
+/// there, on top of whatever else is under it. Every target goes
+/// through [`Hits::put`] in the order drawn, the bar's right end and
+/// the floating panes last, so a thing drawn over another is the one
+/// hit: kept as a list per kind, a floating pane over a tabs' line and
+/// the clock over a workspace's chip were each hit by what lay beneath.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    /// A workspace's chip on the bar.
+    Workspace(u16),
+    /// A tab or a stacked title: the node it shows.
+    Tab(NodeId),
+    /// A pane, tiled or floating.
+    Pane(PaneId),
+    /// The menu's name at the bar's left end: the menu.
+    Menu,
+    /// The notices' count on the bar: their list.
+    Notices,
+    /// An exploded container's outline: the container, selected.
+    Group(NodeId),
+    /// A row of the monitor: its pane, brought into view.
+    Reach(PaneId),
+    /// The monitor's box (its title, what no row covers): over the
+    /// panes, so a press there is on neither their grips nor their lines.
+    Monitor,
 }
 
 /// One tab of the picker after Open, as the host orders them: a group
@@ -202,10 +337,6 @@ pub(crate) struct Pane<A: App = NoApp> {
     /// The context channel it is on (FDC3's user channel), by id; none:
     /// on none.
     pub(crate) channel: Option<String>,
-    /// Which making of a pane this is, never given twice: one ended and
-    /// made again under its id (undo, restore) is a new member of its
-    /// channel.
-    pub(crate) serial: u64,
     /// Its own keys, bound while it runs (`bind`): before its kind's.
     pub(crate) own_keys: Vec<(Chord, Command)>,
     /// Its own commands, defined while it runs (`define`).
@@ -224,13 +355,9 @@ pub(crate) struct Pane<A: App = NoApp> {
     pub(crate) usage: i3tui_core::usage::Usage,
     /// Its keymaps, made whole the first time asked and kept: a
     /// component's keys are fixed once it is made, and the config with
-    /// the manager. A pane of widget parts' change with the part that has
-    /// the focus ([`Component::take_refocus`]).
+    /// the manager.
     made: std::cell::OnceCell<std::rc::Rc<Keymaps>>,
 }
-
-/// How many panes were made, in any manager: each pane's `serial`.
-static PANES_MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl<A: App> Pane<A> {
     /// A pane of `instance` as `stored` keeps it: its component, label,
@@ -286,7 +413,6 @@ impl<A: App> Pane<A> {
             bar: None,
             numbers: None,
             channel: None,
-            serial: PANES_MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             own_keys: Vec::new(),
             own_commands: Vec::new(),
             cleared: 0,
@@ -507,15 +633,19 @@ pub struct Manager<A: App = NoApp> {
     /// nesting gate puts the session back ([`Manager::run`]), never lost
     /// with the change it refused.
     undoing: Option<Undo>,
+    /// The colours kept in Settings › Colours (Ctrl+s): a theme, and each
+    /// role's colour or the terminal's own (none: the theme's), read over
+    /// the config each time it is put in place, until the session ends.
+    kept_colours: (
+        Option<String>,
+        std::collections::BTreeMap<crate::config::Role, Option<crate::chrome::colours::Paint>>,
+    ),
     /// The last session, offered to be restored.
     offered: Option<State>,
     /// The session was replaced by a stored one (`restore`) in the
     /// command being run: what it holds passed its own checks, and the
     /// nesting gate has nothing of the session before to put back.
     replaced: bool,
-    /// The command being run came to nothing (no pane that way, at the
-    /// edge already): said, but no failure, so the tour does not step.
-    came_to_nothing: bool,
     /// The action the model is to count for the step being taken: the
     /// first one named wins.
     action: Option<&'static str>,
@@ -525,10 +655,9 @@ pub struct Manager<A: App = NoApp> {
     pub(crate) channels: Vec<channels::ChannelLook>,
     /// Whether the host set the channels: the config's no longer.
     pub(crate) channels_from_host: bool,
-    /// The channel each pane was on as the host was last told, and which
-    /// making of the pane it was: what changed since is worked out from
-    /// it ([`Self::take_channel_changes`]).
-    pub(crate) told: BTreeMap<PaneId, (u64, String)>,
+    /// Panes whose channel changed, for the host to take
+    /// ([`Self::take_channel_changes`]).
+    pub(crate) channel_changes: Vec<(PaneId, Option<String>)>,
     /// The overlay that is open, which takes every key.
     pub(crate) overlay: Option<Box<dyn Overlay<A>>>,
     /// Set by the yes/no question as `y` runs the command it asked
@@ -691,9 +820,9 @@ pub struct Manager<A: App = NoApp> {
     /// What the keymap lint found in the person's `map` lines, said at
     /// the end of the step, over what the step said.
     lint_said: Option<String>,
-    /// The colours and glyphs i3tui draws with, and every input they are
-    /// made from but the config ([`crate::theme::shown_theme`]).
-    shown: crate::theme::Shown,
+    /// The colours and glyphs i3tui draws with: the config's, unless the
+    /// host sets others (`NO_COLOR`, an ASCII glyph set).
+    theme: Theme,
     /// The tiling as last drawn: what a resize or a new pane is checked
     /// against, so none leaves a pane below its minimum.
     pub(crate) tiling: Option<Rect>,
@@ -725,7 +854,7 @@ impl<A: App> Manager<A> {
     /// A manager with nothing open: one empty workspace.
     #[must_use]
     pub fn new(config: Config, components: Box<dyn Components<A>>) -> Self {
-        let shown = crate::theme::Shown::new(&config);
+        let theme = Theme::of(&config);
         let statusbars = config.statusbars;
         let mut tree = Tree::new();
         configure_tree(&mut tree, &config);
@@ -744,12 +873,13 @@ impl<A: App> Manager<A> {
             mouse_held: None,
             undo: Vec::new(),
             undoing: None,
+            kept_colours: (None, std::collections::BTreeMap::new()),
             offered: None,
             action: None,
             effects: Vec::new(),
             channels,
             channels_from_host: false,
-            told: BTreeMap::new(),
+            channel_changes: Vec::new(),
             overlay: None,
             kill_confirmed: false,
             running: 0,
@@ -758,7 +888,6 @@ impl<A: App> Manager<A> {
             lifted: None,
             jumps: Jumps::default(),
             replaced: false,
-            came_to_nothing: false,
             shows: Shows::default(),
             statusbars,
             focus_bar: None,
@@ -808,7 +937,7 @@ impl<A: App> Manager<A> {
             tasks: Vec::new(),
             smooth: false,
             lint_said: None,
-            shown,
+            theme,
             tiling: None,
             cards: Vec::new(),
             sizing: None,
@@ -1066,8 +1195,6 @@ impl<A: App> Manager<A> {
     pub fn animating(&self) -> bool {
         self.panes.values().any(|pane| pane.instance.animating())
             || self.panel_rise() < 1.0
-            // Set until a frame clears it, one past its time too, so the
-            // frame that takes it off the screen is drawn.
             || self.edge_flash.is_some()
     }
 
@@ -1304,41 +1431,78 @@ impl<A: App> Manager<A> {
     /// The colours and glyphs i3tui draws with.
     #[must_use]
     pub const fn theme(&self) -> &Theme {
-        self.shown.theme()
+        &self.theme
     }
 
-    /// Draws with `theme`'s palette, the config's `glyphs` and `lines`
-    /// under it and the host's look over it, until the config's colours
-    /// change, colours are kept or `:set theme` picks one. Where it has
-    /// no colour, or the ASCII glyphs where the config has not, the
-    /// host's look takes that on from then on
-    /// ([`HostLook::narrowed_by`](crate::HostLook::narrowed_by)). The
-    /// theme drawn handed back changes nothing.
+    /// Draws with `theme` from now on: the host's, when it is not the
+    /// config's alone (`NO_COLOR`, the glyph set).
     pub fn set_theme(&mut self, theme: Theme) {
-        self.shown.hand_in(theme, &self.config);
+        self.theme = theme;
     }
 
-    /// Puts `look` in place of what the host says of the terminal.
-    pub fn set_host_look(&mut self, look: crate::theme::HostLook) {
-        self.shown.set_look(look, &self.config);
+    /// Keeps a theme and colours chosen (Settings › Colours) for the
+    /// session, over the config as it is now and as it is read again.
+    pub(crate) fn keep_colours(
+        &mut self,
+        theme: Option<&str>,
+        changed: &std::collections::BTreeMap<
+            crate::config::Role,
+            Option<crate::chrome::colours::Paint>,
+        >,
+    ) {
+        if let Some(theme) = theme {
+            self.kept_colours.0 = Some(theme.to_owned());
+            // A theme chosen afresh: the roles changed before it go.
+            self.kept_colours.1.clear();
+        }
+        self.kept_colours
+            .1
+            .extend(changed.iter().map(|(role, rgb)| (*role, *rgb)));
+        self.theme = self.kept_theme(&self.config);
     }
 
-    /// What the host says of the terminal, laid over every theme.
-    #[must_use]
-    pub const fn host_look(&self) -> crate::theme::HostLook {
-        self.shown.look()
+    /// The theme `config` gives with the colours kept drawn over it. They
+    /// are a layer, never written into the config: the config stays the
+    /// host's (the file's), so a role reset (kept as none) is the file's
+    /// colour again, and a config taken from [`Self::config`] (a key bound
+    /// by a call) carries none of them.
+    fn kept_theme(&self, config: &Config) -> Theme {
+        let mut config = config.clone();
+        let (theme, roles) = &self.kept_colours;
+        if theme.is_some() {
+            // The theme whole, as the tab showed it: the config's roles,
+            // coloured or transparent, go with the old one.
+            config.theme.clone_from(theme);
+            config.colours.clear();
+            config.clear.clear();
+        }
+        for (role, paint) in roles {
+            match paint {
+                Some(crate::chrome::colours::Paint::Rgb(rgb)) => {
+                    // Over the config's `transparent`, which would win.
+                    config.colours.insert(*role, *rgb);
+                    config.clear.remove(role);
+                }
+                Some(crate::chrome::colours::Paint::Clear) => {
+                    config.colours.remove(role);
+                    config.clear.insert(*role);
+                }
+                None => {}
+            }
+        }
+        Theme::of(&config)
     }
 
-    /// Shows the Colours tab's `draft` over the colours kept, or none
-    /// once the tab closes.
-    pub(crate) fn show_draft(&mut self, draft: Option<crate::theme::Picks>) {
-        self.shown.set_draft(draft, &self.config);
-    }
-
-    /// Keeps colours picked in Settings › Colours for the session, over
-    /// the config as it is now and as it is read again.
-    pub(crate) fn keep_colours(&mut self, picks: &crate::theme::Picks) {
-        self.shown.keep(picks, &self.config);
+    /// The colours a role reset shows and keeps: the theme kept this
+    /// session, else the config's own (its theme and `client.*` lines).
+    pub(crate) fn reset_theme(&self) -> Theme {
+        let mut config = self.config.clone();
+        if let Some(theme) = &self.kept_colours.0 {
+            config.theme = Some(theme.clone());
+            config.colours.clear();
+            config.clear.clear();
+        }
+        Theme::of(&config)
     }
 
     /// The first words of the host's own commands, for completions.
@@ -1539,47 +1703,32 @@ impl<A: App> Manager<A> {
         // as vim's g, z and Ctrl+w are) take this one with them, as vim
         // drops the rest of a command it does not know: `gd` never runs
         // d.
-        if had.is_empty() {
-            return false;
-        }
-        if !self.run_waited(&had) {
+        let ran = self.run_waited(&had);
+        if !had.is_empty() && !ran {
             self.reader.reset();
             self.path = None;
             let typed: Vec<String> = keys.iter().map(ToString::to_string).collect();
             self.fail(format!("{}: no such keys", typed.join(" ")));
             return true;
         }
-        // This key may begin a sequence of its own (`] ] e`), or go on
-        // with one the keys read again began.
-        self.sequence_key(chord)
+        false
     }
 
-    /// Keys a sequence waited on and that went no further: the longest
-    /// sequence they begin with runs (`$mod+z q` beside `$mod+z q q q`),
-    /// as Neovim runs a mapping a longer one begins with; else the first
-    /// key's own binding. The keys after it are read again.
+    /// Keys a sequence waited on and that went no further: what they run
+    /// whole when they are a sequence of their own (`$mod+z q` beside
+    /// `$mod+z q q`), as Neovim runs a mapping a longer one begins with;
+    /// else the first key's own binding.
     /// Whether they ran anything.
     fn run_waited(&mut self, keys: &[Chord]) -> bool {
-        let whole = (2..=keys.len())
-            .rev()
-            .find_map(|n| match self.sequence_of(&keys[..n]) {
-                (_, Some(command)) => Some((n, command)),
-                (_, None) => None,
-            });
-        let ran = match whole {
-            Some((n, command)) => {
-                self.reader.reset();
-                self.path = None;
-                self.run(&command);
-                n
-            }
-            None if keys.first().is_some_and(|first| self.run_first_of(*first)) => 1,
-            None => return false,
-        };
-        for key in &keys[ran..] {
-            self.read_key(*key);
+        if keys.len() > 1
+            && let (_, Some(command)) = self.sequence_of(keys)
+        {
+            self.reader.reset();
+            self.path = None;
+            self.run(&command);
+            return true;
         }
-        true
+        keys.first().is_some_and(|first| self.run_first_of(*first))
     }
 
     /// Whether a sequence goes on from `keys`, and what `keys` run whole:
@@ -1918,7 +2067,7 @@ impl<A: App> Manager<A> {
     /// Puts `config` in place of the config, as a session reads it again:
     /// keys, theme and workspace names change; panes and layout stay.
     pub fn set_config(&mut self, config: Config) {
-        self.shown.config_changed(&self.config, &config);
+        self.theme = self.kept_theme(&config);
         for pane in self.panes.values_mut() {
             pane.made = std::cell::OnceCell::new();
         }
@@ -2108,10 +2257,7 @@ impl<A: App> Manager<A> {
                 // types, a password too ([`crate::trace::span_with`]).
                 let _span = crate::trace::span("i3tui.key");
                 self.via = Some(self.via_of(false));
-                // A release (Windows sends one per press) is no second Esc.
-                if key.code == ratatui::crossterm::event::KeyCode::Esc
-                    && key.kind != ratatui::crossterm::event::KeyEventKind::Release
-                {
+                if key.code == ratatui::crossterm::event::KeyCode::Esc {
                     self.operator_escaped();
                 }
                 self.key(key);
@@ -2134,6 +2280,265 @@ impl<A: App> Manager<A> {
         std::mem::take(&mut self.effects)
     }
 
+    /// A left click goes to what is under it, as the last draw placed it;
+    /// the wheel scrolls the pane under it, without focusing it.
+    /// Offers `mouse`, at `at` on the screen, to the focused pane's
+    /// component when it falls on what its program shows, on top there:
+    /// whether it took it. Shift keeps the mouse i3tui's.
+    fn offer_to_pane(&mut self, mouse: MouseEvent, at: Position) -> Option<PaneId> {
+        let id = self.tree.focused()?;
+        let area = self.hits.program_of(id)?;
+        (!mouse.modifiers.contains(KeyModifiers::SHIFT)
+            && area.contains(at)
+            // On top there: not under a float drawn over it.
+            && self.hits.at(at) == Some(Target::Pane(id))
+            && self.send_mouse(id, mouse, at, area))
+        .then_some(id)
+    }
+
+    /// Hands `mouse`, at `at` on the screen, to pane `id`'s component, as
+    /// a cell of what its program shows (held to it): as drawn in this
+    /// view, else as it was at the press (`was`: it left the view since).
+    /// Whether it took it.
+    fn send_mouse(&mut self, id: PaneId, mouse: MouseEvent, at: Position, was: Rect) -> bool {
+        let inside = self.hits.program_of(id).unwrap_or(was);
+        let from = self.hits.crop_of(id);
+        let Some(pane) = self.panes.get_mut(&id) else {
+            return false;
+        };
+        let mut within = mouse;
+        within.column =
+            at.x.saturating_sub(inside.x)
+                .min(inside.width.saturating_sub(1))
+                .saturating_add(from.x);
+        within.row =
+            at.y.saturating_sub(inside.y)
+                .min(inside.height.saturating_sub(1))
+                .saturating_add(from.y);
+        pane.instance.mouse(within)
+    }
+
+    /// A right-click on a pane its program does not take: the pane
+    /// focused, the menu open on its PANE items.
+    fn right_click(&mut self, at: Position) {
+        if let Some(Target::Pane(pane)) = self.hits.at(at) {
+            self.tree.set_focus(pane);
+            self.after();
+            self.run(&Command::Menu);
+        }
+    }
+
+    /// A press starts a gesture ([`Gesture`]) that whoever took it keeps
+    /// until the release, the one record of a press: its drag and
+    /// release are its taker's alone, wherever they fall and whatever
+    /// opened or moved since (a program is told of its release over an
+    /// overlay, its pane gone from view; nothing of a press i3tui or an
+    /// overlay took).
+    fn mouse(&mut self, mouse: MouseEvent) {
+        // A press or a scroll is another key: a sequence's first key
+        // waiting runs its own binding first, where the focus is now,
+        // never later from wherever the click put it (or under a menu).
+        if matches!(
+            mouse.kind,
+            MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+        ) && let Some((keys, _)) = self.sequence.take()
+        {
+            let _ = self.run_waited(&keys);
+            self.settle_mode(true);
+        }
+        let at = Position::new(mouse.column, mouse.row);
+        let gesture = match mouse.kind {
+            MouseEventKind::Drag(_) | MouseEventKind::Up(_) => self.mouse_held,
+            _ => None,
+        };
+        if matches!(mouse.kind, MouseEventKind::Up(_)) {
+            self.mouse_held = None;
+        }
+        if let Some(Gesture::Pane(id, was)) = gesture {
+            self.send_mouse(id, mouse, at, was);
+            return;
+        }
+        // A pick's release, over an overlay opened since the press: told
+        // to its pane all the same, which would wait for it till the next.
+        if let (MouseEventKind::Up(MouseButton::Left), Some(Gesture::Pick(pane))) =
+            (mouse.kind, gesture)
+        {
+            self.released(pane);
+            return;
+        }
+        // An overlay takes the click: a row of a list, or outside it.
+        // The wheel moves its rows as the arrows do.
+        if let Some(mut overlay) = self.overlay.take() {
+            if let MouseEventKind::Down(_) = mouse.kind {
+                self.mouse_held = Some(Gesture::Own);
+            }
+            let flow = match mouse.kind {
+                MouseEventKind::Down(MouseButton::Left) => Some(overlay.click(at, self)),
+                MouseEventKind::ScrollDown => Some(overlay.wheel(true, self)),
+                MouseEventKind::ScrollUp => Some(overlay.wheel(false, self)),
+                _ => None,
+            };
+            match flow {
+                Some(flow) => self.flow(flow, overlay),
+                None => self.overlay = Some(overlay),
+            }
+            return;
+        }
+        if self.held_drag(mouse.kind, gesture, at) {
+            return;
+        }
+        if let Some(id) = self.offer_to_pane(mouse, at) {
+            if let MouseEventKind::Down(_) = mouse.kind {
+                let was = self.hits.program_of(id).unwrap_or_default();
+                self.mouse_held = Some(Gesture::Pane(id, was));
+            }
+            // A program that reads the mouse has the click; the pane is
+            // typed in from then on all the same.
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                self.clicked_into(id, false);
+                self.after();
+            }
+            return;
+        }
+        if let MouseEventKind::Down(_) = mouse.kind {
+            self.mouse_held = Some(Gesture::Own);
+        }
+        let target = self.hits.at(at);
+        // The right button on a line between panes holds it, to resize
+        // them by a drag; anywhere else, the pane's menu.
+        if mouse.kind == MouseEventKind::Down(MouseButton::Right) {
+            if !(self.grab_float_edge(target, at) || self.grab_border(target, at)) {
+                self.right_click(at);
+            }
+            return;
+        }
+        if self.wheel_pans(target, mouse) {
+            return;
+        }
+        let down = match mouse.kind {
+            MouseEventKind::Down(MouseButton::Left) => None,
+            MouseEventKind::ScrollDown => Some(true),
+            MouseEventKind::ScrollUp => Some(false),
+            _ => return,
+        };
+        if down.is_none()
+            && (self.grab_grip(target, at)
+                || self.grab_float_edge(target, at)
+                || self.grab_border(target, at))
+        {
+            return;
+        }
+        if down.is_none()
+            && let Some(Target::Pane(pane)) = target
+            && self.pressed_in(pane, at, mouse.modifiers)
+        {
+            return;
+        }
+        if let Some(down) = down {
+            match target {
+                Some(Target::Pane(pane)) => self.scroll(pane, down),
+                // Over a tabs' line (or a stack's titles): tab to tab.
+                Some(Target::Tab(node)) => self.wheel_tabs(node, down),
+                _ => {}
+            }
+            return;
+        }
+        self.left_click(target, at);
+    }
+
+    /// The rest of a press i3tui holds (a floating pane by its top, a
+    /// pick, a line between panes): a drag moves it. Whether it was one.
+    fn held_drag(&mut self, kind: MouseEventKind, gesture: Option<Gesture>, at: Position) -> bool {
+        match (kind, gesture) {
+            (MouseEventKind::Drag(MouseButton::Left), Some(Gesture::Float(pane, from, float))) => {
+                // Moved: not a click, so no half of a double one.
+                if at != from {
+                    self.last_grip = None;
+                }
+                self.drag_float((pane, from, float), at);
+                true
+            }
+            (
+                MouseEventKind::Drag(MouseButton::Left | MouseButton::Right),
+                Some(Gesture::FloatSize(pane, edges, from, float)),
+            ) => {
+                self.size_float((pane, edges, from, float), at);
+                true
+            }
+            (MouseEventKind::Drag(MouseButton::Left), Some(Gesture::Pick(pane))) => {
+                self.drag(pane, at);
+                true
+            }
+            (MouseEventKind::Drag(MouseButton::Left), Some(Gesture::Lift(pane, from))) => {
+                if at != from {
+                    self.lift(pane, at);
+                }
+                true
+            }
+            // A floating pane's grip let go where it went down: a click;
+            // a second soon after, the pane tiled again where it was.
+            (MouseEventKind::Up(MouseButton::Left), Some(Gesture::Float(pane, _, _)))
+                if self.lifted.take() == Some(pane) =>
+            {
+                true
+            }
+            (MouseEventKind::Up(MouseButton::Left), Some(Gesture::Float(pane, from, _)))
+                if at == from =>
+            {
+                let now = std::time::Instant::now();
+                let double = self.last_grip.is_some_and(|(when, on)| {
+                    on == pane && now.duration_since(when) < Self::DOUBLE
+                });
+                self.last_grip = if double { None } else { Some((now, pane)) };
+                if double {
+                    self.tree.tile_back(pane);
+                    self.after();
+                }
+                true
+            }
+            // Let go where it went down: a click on the pane.
+            (MouseEventKind::Up(MouseButton::Left), Some(Gesture::Lift(pane, from))) => {
+                self.left_click(Some(Target::Pane(pane)), from);
+                true
+            }
+            (
+                MouseEventKind::Drag(MouseButton::Left | MouseButton::Right),
+                Some(Gesture::Border {
+                    before,
+                    after,
+                    across,
+                }),
+            ) => {
+                self.drag_border(before, after, across, at);
+                true
+            }
+            // The rest of a press i3tui took: its own.
+            (MouseEventKind::Drag(_) | MouseEventKind::Up(_), Some(_)) => true,
+            _ => false,
+        }
+    }
+
+    /// Over a place too small for its pane, the wheel sideways (or with
+    /// Shift) pans along it: whether it did.
+    fn wheel_pans(&mut self, target: Option<Target>, mouse: MouseEvent) -> bool {
+        let Some(Target::Pane(pane)) = target else {
+            return false;
+        };
+        if !self.pans.contains_key(&pane) {
+            return false;
+        }
+        let shift = mouse.modifiers.contains(KeyModifiers::SHIFT);
+        let right = match mouse.kind {
+            MouseEventKind::ScrollRight => true,
+            MouseEventKind::ScrollLeft => false,
+            MouseEventKind::ScrollDown if shift => true,
+            MouseEventKind::ScrollUp if shift => false,
+            _ => return false,
+        };
+        self.pan(pane, right);
+        true
+    }
+
     /// Place `pane`, too small for the pane it shows, panned four columns
     /// right (else left), as far as the pane goes (the draw stops it).
     pub(crate) fn pan(&mut self, pane: PaneId, right: bool) {
@@ -2143,6 +2548,71 @@ impl<A: App> Manager<A> {
         } else {
             at.saturating_sub(PAN_STEP)
         };
+    }
+
+    /// A pane clicked, `other` than the one focused before: focused and in
+    /// INPUT, to type in at once (INPUT's pane the one clicked, so the
+    /// focus moving does not end it). VISUAL stays when the click is in
+    /// its own pane: there a click moves the selection.
+    fn clicked_into(&mut self, pane: PaneId, other: bool) {
+        if self.mode == INPUT_MODE {
+            if other {
+                self.mode_pane = Some(pane);
+            }
+        } else if other || self.mode != VISUAL_MODE {
+            self.run(&Command::Mode(INPUT_MODE.to_owned()));
+        }
+    }
+
+    /// A left click on `target` (none: nothing there), outside any pane's
+    /// own handling.
+    fn left_click(&mut self, target: Option<Target>, at: Position) {
+        self.message = None;
+        // A double click is two on one pane: anything else between ends it.
+        if !matches!(target, Some(Target::Pane(_))) {
+            self.last_click = None;
+        }
+        match target {
+            Some(Target::Workspace(n)) => {
+                self.run(&Command::Workspace(crate::command::WorkspaceArg::Number(n)));
+            }
+            Some(Target::Tab(node)) => {
+                self.act("click");
+                if let Some(pane) = self
+                    .tree
+                    .focused_leaf_under(node)
+                    .and_then(|leaf| self.tree.pane_at(leaf))
+                {
+                    self.tree.set_focus(pane);
+                }
+            }
+            Some(Target::Pane(pane)) => {
+                self.act("click");
+                let other = self.tree.focused() != Some(pane);
+                self.tree.set_focus(pane);
+                self.clicked_into(pane, other);
+                self.click_in(pane, at);
+            }
+            Some(Target::Menu) => {
+                self.act("click");
+                self.run(&Command::Menu);
+            }
+            Some(Target::Notices) => {
+                self.run(&Command::Notices(crate::command::NoticesArg::List));
+            }
+            Some(Target::Group(node)) => {
+                self.act("click");
+                let _ = self.tree.focus_node(node);
+            }
+            Some(Target::Reach(pane)) => {
+                self.act("click");
+                if let Err(why) = self.bring_into_view(pane) {
+                    self.fail(why);
+                }
+            }
+            Some(Target::Monitor) | None => return,
+        }
+        self.after();
     }
 
     /// How many panes the jump list keeps.
@@ -2240,9 +2710,6 @@ impl<A: App> Manager<A> {
             return None;
         }
         let found = self.panes.get(&self.tree.focused()?)?;
-        // By the normal form, as Config::binding looks up and as `bind`
-        // kept the key ([`Chord::normal`]).
-        let chord = chord.normal();
         match found.own_keys.iter().find(|(bound, _)| *bound == chord) {
             // Let go here (`unbind`): COMMAND's, as if never bound.
             Some((_, Command::Nop)) => None,
@@ -2479,6 +2946,37 @@ impl<A: App> Manager<A> {
         hints
     }
 
+    /// How soon a second click on the same cell is a double click.
+    const DOUBLE: std::time::Duration = std::time::Duration::from_millis(400);
+
+    /// Hands a click at `at` to pane `pane`'s component, where it falls
+    /// inside it (a second on the same cell soon after: a double click),
+    /// and does what it asks.
+    fn click_in(&mut self, pane: PaneId, at: Position) {
+        let Some(within) = self.hits.cell_of(pane, at) else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        let double = self.last_click.is_some_and(|(when, on, was)| {
+            on == pane && was == at && now.duration_since(when) < Self::DOUBLE
+        });
+        self.last_click = if double { None } else { Some((now, pane, at)) };
+        let name = self.pane_name(pane);
+        let Some(found) = self.panes.get_mut(&pane) else {
+            return;
+        };
+        let mut ctx = PaneCtx {
+            id: pane,
+            name: &name,
+            model: &mut found.model,
+            message: &mut self.message,
+            mode: &mut found.mode,
+            failed: None,
+        };
+        let outcome = found.instance.click(within, double, &mut ctx);
+        self.follow(pane, outcome);
+    }
+
     /// Runs a command by its text, as the command line does.
     ///
     /// # Errors
@@ -2620,12 +3118,7 @@ impl<A: App> Manager<A> {
         }
         self.message = None;
         // The focus may have moved since the last key (a click, the host):
-        // the mode is the pane's it is on now, and keys pending in the
-        // pane it left are dropped, a sequence of the mode's too.
-        if self.tree.focused() != self.last_focused {
-            self.sequence = None;
-        }
-        self.settle_focus();
+        // the mode is the pane's it is on now.
         self.settle_mode(false);
         if let Some(mut overlay) = self.overlay.take() {
             // The way out works from anywhere: an overlay takes every key
@@ -3158,17 +3651,10 @@ impl<A: App> Manager<A> {
             .unwrap_or_else(|| ":mode input".to_owned())
     }
 
-    /// Hands pasted `text` to the open overlay when it has a line to type
-    /// in, else to the focused pane, when it takes raw keys and is in
-    /// INPUT: pasting is typing.
+    /// Hands pasted `text` to the focused pane, when it takes raw keys
+    /// and is in INPUT: pasting is typing.
     fn paste(&mut self, text: &str) {
-        if let Some(overlay) = &self.overlay {
-            if overlay.takes_paste() {
-                self.paste_typed(text);
-            }
-            return;
-        }
-        if !self.focused_takes_raw() {
+        if self.overlay.is_some() || !self.focused_takes_raw() {
             return;
         }
         if self.mode != INPUT_MODE {
@@ -3180,32 +3666,6 @@ impl<A: App> Manager<A> {
         }
         if let Some(id) = self.tree.focused() {
             self.paste_in(id, text, true);
-        }
-    }
-
-    /// Types pasted `text` into the open overlay, a key a character. Its
-    /// first line only: a line break would be Enter, and the command line
-    /// would run what was pasted before the person saw it. A tab is a
-    /// space, as Tab completes or ticks there.
-    fn paste_typed(&mut self, text: &str) {
-        let line = text.split(['\n', '\r']).next().unwrap_or_default();
-        for c in line.chars() {
-            let c = if c == '\t' { ' ' } else { c };
-            if c.is_control() {
-                continue;
-            }
-            let event = KeyEvent::new(
-                ratatui::crossterm::event::KeyCode::Char(c),
-                KeyModifiers::NONE,
-            );
-            let Some(chord) = input::chord(&event) else {
-                continue;
-            };
-            let Some(mut overlay) = self.overlay.take() else {
-                return;
-            };
-            let flow = overlay.key(chord, self);
-            self.flow(flow, overlay);
         }
     }
 
@@ -3266,7 +3726,7 @@ impl<A: App> Manager<A> {
     /// this view does not show gone from the pool.
     fn close_one(&mut self, id: PaneId) {
         if self.kill_of(id).is_none() {
-            self.remove_pane(id);
+            self.panes.remove(&id);
         }
     }
 
@@ -3305,6 +3765,385 @@ impl<A: App> Manager<A> {
                     .mode(&pane.mode)
                     .is_some_and(|mode| mode.text)
             })
+    }
+
+    /// A left press on a pane's grip (its mode's letter, top left):
+    /// a floating pane held to move, a tiled one held for a drag to lift
+    /// it out floating ([`Self::lift`]). Whether it was one.
+    fn grab_grip(&mut self, target: Option<Target>, at: Position) -> bool {
+        let Some(pane) = self.hits.grip_at(at) else {
+            return false;
+        };
+        // What is drawn on top there is the grip's: its own pane, or a
+        // tiled neighbour whose line it sits on. Anything else drawn over
+        // it (a floating pane, the monitor, the bar) takes the press.
+        let under = match target {
+            None => true,
+            Some(Target::Pane(over)) => over == pane || self.tree.float_of(over).is_none(),
+            Some(_) => false,
+        };
+        if !under {
+            return false;
+        }
+        if let Some(float) = self.tree.float_of(pane) {
+            self.mouse_held = Some(Gesture::Float(pane, at, float));
+            self.tree.set_focus(pane);
+            self.after();
+        } else {
+            self.mouse_held = Some(Gesture::Lift(pane, at));
+        }
+        true
+    }
+
+    /// A press on a floating pane's lines (not its grip): the edges under
+    /// it held, to size it as they move. Whether it was one.
+    fn grab_float_edge(&mut self, target: Option<Target>, at: Position) -> bool {
+        let Some(Target::Pane(pane)) = target else {
+            return false;
+        };
+        let Some(float) = self.tree.float_of(pane) else {
+            return false;
+        };
+        let (Some(area), Some(inside)) = (self.hits.area_of(pane), self.hits.inside_of(pane))
+        else {
+            return false;
+        };
+        if inside.contains(at) {
+            return false;
+        }
+        let edges = Edges {
+            left: at.x == area.x,
+            right: at.x + 1 == area.right(),
+            top: at.y == area.y,
+            bottom: at.y + 1 == area.bottom(),
+        };
+        if !(edges.left || edges.right || edges.top || edges.bottom) {
+            return false;
+        }
+        self.mouse_held = Some(Gesture::FloatSize(pane, edges, at, float));
+        self.tree.set_focus(pane);
+        self.after();
+        true
+    }
+
+    /// A floating pane held by `edges` when it was `float`, the mouse gone
+    /// from `from` to `at`: those edges moved with it, the others kept.
+    fn size_float(&mut self, grab: (PaneId, Edges, Position, crate::tree::Float), at: Position) {
+        let (pane, edges, from, float) = grab;
+        let Some(tiling) = self.tiling.filter(|tiling| !tiling.is_empty()) else {
+            return;
+        };
+        let by = |to: u16, was: u16, cells: u16| {
+            (i32::from(to) - i32::from(was)) * 100 / i32::from(cells.max(1))
+        };
+        let (dx, dy) = (
+            by(at.x, from.x, tiling.width),
+            by(at.y, from.y, tiling.height),
+        );
+        let (mut x, mut y) = (i32::from(float.x), i32::from(float.y));
+        let (mut right, mut bottom) = (x + i32::from(float.w), y + i32::from(float.h));
+        if edges.left {
+            x = (x + dx).clamp(0, right - 1);
+        }
+        if edges.right {
+            right = (right + dx).clamp(x + 1, 100);
+        }
+        if edges.top {
+            y = (y + dy).clamp(0, bottom - 1);
+        }
+        if edges.bottom {
+            bottom = (bottom + dy).clamp(y + 1, 100);
+        }
+        let cut = |value: i32| u16::try_from(value.clamp(0, 100)).unwrap_or(0);
+        let (w, h) = (cut(right - x), cut(bottom - y));
+        // Narrower than it may be: the edge held stops, the other stays.
+        let x = if edges.left {
+            cut(right).saturating_sub(w.max(Tree::FLOAT_MIN_W))
+        } else {
+            cut(x)
+        };
+        let y = if edges.top {
+            cut(bottom).saturating_sub(h.max(Tree::FLOAT_MIN_H))
+        } else {
+            cut(y)
+        };
+        if self.tree.float_set(pane, x, y, w, h) {
+            self.after();
+        }
+    }
+
+    /// Tiled pane `pane`, held by its top line, dragged to `at`: made
+    /// floating, its top left corner where the mouse is, then held as a
+    /// floating pane by its top border, so the drag goes on moving it.
+    fn lift(&mut self, pane: PaneId, at: Position) {
+        let Some(tiling) = self.tiling.filter(|tiling| !tiling.is_empty()) else {
+            return;
+        };
+        self.tree.set_focus(pane);
+        self.run(&Command::FloatingToggle);
+        let percent = |cell: u16, from: u16, cells: u16| {
+            u16::try_from((u32::from(cell.saturating_sub(from)) * 100 / u32::from(cells)).min(100))
+                .unwrap_or(0)
+        };
+        let (x, y) = (
+            percent(at.x, tiling.x, tiling.width),
+            percent(at.y, tiling.y, tiling.height),
+        );
+        self.tree.float_to(pane, x, y);
+        self.after();
+        self.lifted = Some(pane);
+        self.last_grip = None;
+        self.mouse_held = self
+            .tree
+            .float_of(pane)
+            .map(|float| Gesture::Float(pane, at, float))
+            .or(Some(Gesture::Own));
+    }
+
+    /// A press on the line between two tiled panes (a pane's right line,
+    /// or the top line of one below another): held, for a drag to move
+    /// it ([`Self::drag_border`]). Whether it was one.
+    fn grab_border(&mut self, target: Option<Target>, at: Position) -> bool {
+        let Some(Target::Pane(pane)) = target else {
+            return false;
+        };
+        if self.tree.float_of(pane).is_some() {
+            return false;
+        }
+        let Some(tiling) = self.tiling else {
+            return false;
+        };
+        let placement = crate::layout::place(&self.tree, self.tree.current(), tiling, self);
+        let Some(area) = placement
+            .panes
+            .iter()
+            .find(|placed| placed.pane == pane && !placed.floating)
+            .map(|placed| placed.area)
+        else {
+            return false;
+        };
+        // Its right line, with a pane right of it; else its top line,
+        // with one above it.
+        let across = if at.x + 1 == area.right() && area.right() < tiling.right() {
+            true
+        } else if at.y == area.y && area.y > tiling.y {
+            false
+        } else {
+            return false;
+        };
+        let Some(leaf) = self.tree.leaf(pane) else {
+            return false;
+        };
+        let split = if across {
+            crate::tree::Layout::SplitH
+        } else {
+            crate::tree::Layout::SplitV
+        };
+        // The nearest container split that way where the pane's side has
+        // a sibling past the line: the two that share it.
+        let mut branch = leaf;
+        while let Some((parent, at_place)) = self.tree.place(branch) {
+            let Some(con) = self.tree.container(parent) else {
+                return false;
+            };
+            if con.layout == split {
+                let pair = if across {
+                    con.children.get(at_place + 1).map(|after| (branch, *after))
+                } else {
+                    at_place
+                        .checked_sub(1)
+                        .and_then(|before| con.children.get(before))
+                        .map(|before| (*before, branch))
+                };
+                if let Some((before, after)) = pair {
+                    self.mouse_held = Some(Gesture::Border {
+                        before,
+                        after,
+                        across,
+                    });
+                    return true;
+                }
+            }
+            branch = parent;
+        }
+        false
+    }
+
+    /// The line held between `before` and `after` dragged to `at`: the
+    /// two share their cells so the line is where the mouse is, the rest
+    /// of their container as it was. The person's size: under a pane's
+    /// minimum too, kept as its minimum ([`Self::sized_by_person`]).
+    fn drag_border(
+        &mut self,
+        before: crate::tree::NodeId,
+        after: crate::tree::NodeId,
+        across: bool,
+        at: Position,
+    ) {
+        let Some(tiling) = self.tiling else {
+            return;
+        };
+        let placement = crate::layout::place(&self.tree, self.tree.current(), tiling, self);
+        // Each side's cells along the axis: its panes' span.
+        let span = |node: crate::tree::NodeId| -> Option<(u16, u16)> {
+            let panes = self.tree.panes_under(node);
+            let areas: Vec<Rect> = placement
+                .panes
+                .iter()
+                .filter(|placed| !placed.floating && panes.contains(&placed.pane))
+                .map(|placed| placed.area)
+                .collect();
+            let (start, end) = if across {
+                (
+                    areas.iter().map(|a| a.x).min()?,
+                    areas.iter().map(|a| a.right()).max()?,
+                )
+            } else {
+                (
+                    areas.iter().map(|a| a.y).min()?,
+                    areas.iter().map(|a| a.bottom()).max()?,
+                )
+            };
+            Some((start, end))
+        };
+        let (Some((start, _)), Some((_, end))) = (span(before), span(after)) else {
+            return;
+        };
+        let weight = |node| self.tree.node(node).map_or(1.0, |node| node.weight);
+        let (was_before, was_after) = (weight(before), weight(after));
+        let length = f32::from(end.saturating_sub(start).max(1));
+        // The line is the last cell of `before` (a right line), or the
+        // first of `after` (a top line).
+        let line = if across { at.x + 1 } else { at.y };
+        let cells = line.clamp(
+            start.saturating_add(2),
+            end.saturating_sub(2).max(start + 2),
+        );
+        let share = f32::from(cells - start) / length;
+        let total = was_before + was_after;
+        let (now_before, now_after) = (share * total, (1.0 - share) * total);
+        if (now_before - was_before).abs() < f32::EPSILON {
+            return;
+        }
+        let done = self.sized_by_person(|tree| {
+            tree.resize_node(before, now_before - was_before);
+            tree.resize_node(after, now_after - was_after);
+        });
+        if done.is_ok() {
+            self.after();
+        }
+    }
+
+    /// A drag of a floating pane held by its top border to `at`: it
+    /// moves as far as the mouse did since the button went down, in
+    /// hundredths of the tiling.
+    fn drag_float(&mut self, grab: (PaneId, Position, crate::tree::Float), at: Position) {
+        let (pane, from, float) = grab;
+        let Some(tiling) = self.tiling.filter(|tiling| !tiling.is_empty()) else {
+            return;
+        };
+        let shift = |start: u16, by: i32, cells: u16| {
+            let moved = i32::from(start) + by * 100 / i32::from(cells);
+            u16::try_from(moved.clamp(0, 100)).unwrap_or(0)
+        };
+        let x = shift(float.x, i32::from(at.x) - i32::from(from.x), tiling.width);
+        let y = shift(float.y, i32::from(at.y) - i32::from(from.y), tiling.height);
+        if self.tree.float_to(pane, x, y) {
+            self.after();
+        }
+    }
+
+    /// A drag in pane `id` to `at`: past its top or its foot, it scrolls
+    /// a line that way first, the pick kept to its edge.
+    /// The left button down over pane `pane`: with Shift or Ctrl a pick
+    /// (true: done), not a click; else, inside it (not on its border,
+    /// title or status line, where its component has no place to pick
+    /// from), the press held for a drag to pick from.
+    fn pressed_in(&mut self, pane: PaneId, at: Position, keys: KeyModifiers) -> bool {
+        let how = if keys.contains(KeyModifiers::SHIFT) {
+            Some(Pick::Extend)
+        } else if keys.contains(KeyModifiers::CONTROL) {
+            Some(Pick::Toggle)
+        } else {
+            None
+        };
+        if let Some(how) = how {
+            self.tree.set_focus(pane);
+            self.pick(pane, at, how);
+            self.after();
+            return true;
+        }
+        if self.hits.cell_of(pane, at).is_some() {
+            self.mouse_held = Some(Gesture::Pick(pane));
+        }
+        false
+    }
+
+    fn drag(&mut self, id: PaneId, at: Position) {
+        // No room inside (a terminal two rows high): nothing to pick.
+        let Some(inside) = self.hits.inside_of(id).filter(|inside| !inside.is_empty()) else {
+            return;
+        };
+        let kept = Position::new(
+            at.x.clamp(inside.x, inside.right().saturating_sub(1)),
+            at.y.clamp(inside.y, inside.bottom().saturating_sub(1)),
+        );
+        // Past its top or foot: picked to the edge first, where the view
+        // is now (a first pick anchoring where the press was, before the
+        // view moves), then scrolled and picked again.
+        let past = if at.y < inside.y {
+            Some(false)
+        } else if at.y >= inside.bottom() {
+            Some(true)
+        } else {
+            None
+        };
+        if let Some(down) = past {
+            self.pick(id, kept, Pick::Drag);
+            self.scroll(id, down);
+        }
+        self.pick(id, kept, Pick::Drag);
+        self.after();
+    }
+
+    /// Tells pane `id` the button that pressed in it for picking is up.
+    fn released(&mut self, id: PaneId) {
+        let name = self.pane_name(id);
+        let Some(pane) = self.panes.get_mut(&id) else {
+            return;
+        };
+        let mut ctx = PaneCtx {
+            id,
+            name: &name,
+            model: &mut pane.model,
+            message: &mut self.message,
+            mode: &mut pane.mode,
+            failed: None,
+        };
+        let outcome = pane.instance.released(&mut ctx);
+        self.follow(id, outcome);
+        self.after();
+    }
+
+    /// Hands pane `id` a pick at `at` (on the screen).
+    fn pick(&mut self, id: PaneId, at: Position, how: Pick) {
+        let Some(within) = self.hits.cell_of(id, at) else {
+            return;
+        };
+        let name = self.pane_name(id);
+        let Some(pane) = self.panes.get_mut(&id) else {
+            return;
+        };
+        let mut ctx = PaneCtx {
+            id,
+            name: &name,
+            model: &mut pane.model,
+            message: &mut self.message,
+            mode: &mut pane.mode,
+            failed: None,
+        };
+        let outcome = pane.instance.select(within, how, &mut ctx);
+        self.follow(id, outcome);
     }
 
     fn scroll(&mut self, id: PaneId, down: bool) {
@@ -3448,8 +4287,7 @@ impl<A: App> Manager<A> {
             return false;
         };
         let word = mode.word.clone();
-        // A key read again may be pending once more, with a wait of its own.
-        self.pending_since = (!self.reader.is_idle()).then(std::time::Instant::now);
+        self.pending_since = None;
         self.pane_step(id, step, &word, false);
         self.settle_mode(true);
         self.after();
@@ -3507,35 +4345,7 @@ impl<A: App> Manager<A> {
         if pane.mode != before {
             self.reader.reset();
         }
-        self.refocused(id, Some(&before));
         self.follow(id, outcome);
-    }
-
-    /// Pane `id` in its first mode, its keys made again, when its
-    /// component says the part with the focus changed: a pane of widget
-    /// parts takes the focused part's keys and first mode, and a part
-    /// driven in the mode another left it in would get none of its own.
-    /// A mode the part chose itself since `before` stays.
-    pub(crate) fn refocused(&mut self, id: PaneId, before: Option<&str>) {
-        let Some(pane) = self.panes.get_mut(&id) else {
-            return;
-        };
-        if !pane.instance.take_refocus() {
-            return;
-        }
-        pane.made = std::cell::OnceCell::new();
-        let keymaps = pane.keymaps(&self.config);
-        // A mode the part put the pane in itself (a click that starts an
-        // edit) stays, when the part has it.
-        let chose =
-            before.is_some_and(|before| pane.mode != before) && keymaps.mode(&pane.mode).is_some();
-        if !chose {
-            keymaps
-                .default_mode()
-                .unwrap_or_default()
-                .clone_into(&mut pane.mode);
-        }
-        self.reader.reset();
     }
 
     /// Does what pane `id`'s component's outcome asks: a command run, a
@@ -3576,10 +4386,22 @@ impl<A: App> Manager<A> {
         }
     }
 
-    /// The groups beside pane `from` still open: a group whose head
-    /// ended went with it ([`Self::pool_swept`]).
-    fn groups_beside(&self, from: PaneId) -> Vec<Shown> {
-        self.beside.get(&from).cloned().unwrap_or_default()
+    /// The groups beside pane `from` still open.
+    fn groups_beside(&mut self, from: PaneId) -> Vec<Shown> {
+        let open: Vec<Shown> = self
+            .beside
+            .get(&from)
+            .into_iter()
+            .flatten()
+            .filter(|shown| self.panes.contains_key(&shown.head))
+            .cloned()
+            .collect();
+        if open.is_empty() {
+            self.beside.remove(&from);
+        } else {
+            self.beside.insert(from, open.clone());
+        }
+        open
     }
 
     /// Shows `group`, of `key` (a row), beside pane `from`: the one of
@@ -3595,7 +4417,7 @@ impl<A: App> Manager<A> {
         let mut made = Vec::new();
         let Some(shape) = self.make_shape(group, &mut made) else {
             for pane in made {
-                self.remove_pane(pane);
+                self.panes.remove(&pane);
             }
             self.fail("that could not be opened");
             return;
@@ -3619,7 +4441,7 @@ impl<A: App> Manager<A> {
         if !self.fits() {
             self.tree = before;
             for pane in made {
-                self.remove_pane(pane);
+                self.panes.remove(&pane);
             }
             self.fail(Self::NO_ROOM);
             return;
@@ -3754,7 +4576,7 @@ impl<A: App> Manager<A> {
                 }
                 // Closed here as kill closes: what another view shows
                 // lives on there.
-                if self.close_pane_here(*member) {
+                if self.panes.close(member).is_some() {
                     closed.push(*member);
                 }
             }
@@ -3934,8 +4756,11 @@ impl<A: App> Manager<A> {
         }
     }
 
+    /// How many lines a kind of pane's command history keeps.
+    const HISTORY: usize = 50;
+
     /// The kind of pane `id`: its keymaps' component, the history's key.
-    pub(crate) fn pane_kind(&self, id: PaneId) -> String {
+    fn pane_kind(&self, id: PaneId) -> String {
         self.panes
             .get(&id)
             .map(|pane| pane.keymaps(&self.config).component.clone())
@@ -3963,11 +4788,24 @@ impl<A: App> Manager<A> {
         self.panes.get(&id)?.instance.cursor_value()
     }
 
-    /// Pane `id`'s inside within its lines, its status line too, as the
-    /// tiling was drawn this frame: where an overlay drawn in the pane
-    /// goes. None when it was not drawn.
-    pub(crate) fn pane_inside(&self, id: PaneId) -> Option<ratatui::layout::Rect> {
-        self.hits.framed_of(id)
+    /// Pane `id`'s inside on a tiling of `tiling`: below its top line, left
+    /// of its right line.
+    pub(crate) fn pane_inside(
+        &self,
+        id: PaneId,
+        tiling: ratatui::layout::Rect,
+    ) -> Option<ratatui::layout::Rect> {
+        let placed = crate::layout::place(&self.tree, self.tree.current(), tiling, self)
+            .panes
+            .into_iter()
+            .find(|placed| placed.pane == id)?;
+        let area = placed.area;
+        Some(ratatui::layout::Rect::new(
+            area.x,
+            area.y + 1,
+            area.width.saturating_sub(1),
+            area.height.saturating_sub(1),
+        ))
     }
 
     /// What pane `id` shows, as text ([`Component::text`]).
@@ -4281,21 +5119,6 @@ impl<A: App> Manager<A> {
         self.histories.get(what).map_or(&[], Vec::as_slice)
     }
 
-    /// The open overlay's typed line, as a test reads it.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn line_state(&self) -> Option<crate::chrome::typed::LineState> {
-        self.overlay.as_ref()?.line_state(self)
-    }
-
-    /// The lines typed into `what` (`:`, a pane kind, `find:help`), the
-    /// oldest first, as a test reads them.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn typed_history(&self, what: &str) -> Vec<String> {
-        self.history(what).to_vec()
-    }
-
     /// `name` picked in finder `what`: counted, as frecency.
     pub(crate) fn picked(&mut self, what: &str, name: &str) {
         self.model
@@ -4307,10 +5130,16 @@ impl<A: App> Manager<A> {
 
     /// `line`, typed into `what`: last in its history, once.
     pub(crate) fn remember(&mut self, what: &str, line: &str) {
-        if line.trim().is_empty() {
+        let line = line.trim();
+        if line.is_empty() {
             return;
         }
-        crate::chrome::typed::record(self.histories.entry(what.to_owned()).or_default(), line);
+        let past = self.histories.entry(what.to_owned()).or_default();
+        past.retain(|old| old != line);
+        past.push(line.to_owned());
+        if past.len() > Self::HISTORY {
+            past.remove(0);
+        }
     }
 
     /// Runs `line` typed in pane `id`'s box, kept in its kind's history:
@@ -4402,10 +5231,15 @@ impl<A: App> Manager<A> {
     /// counts the step, and the host is asked to save.
     pub(crate) fn after(&mut self) {
         self.tree.tidy();
-        // The step may have taken a pane out of view without ending it (a
-        // delete): what this view kept for it goes, and an overlay drawn
-        // in it closes, as when a pane ends.
-        self.pool_swept();
+        // An overlay of a pane (its command box) goes with the pane, however
+        // it went (its program ended, a kill, the host's close): never left
+        // open, drawn nowhere, taking keys for a pane that is not there.
+        if let Some(pane) = self.overlay.as_ref().and_then(|open| open.pane())
+            && (!self.panes.contains_key(&pane) || !self.shows(pane))
+            && let Some(mut open) = self.overlay.take()
+        {
+            open.closed(self);
+        }
         // Recording is the metrics pane's: it stops when the pane goes,
         // however it went (kill, q), not only by `:metrics`.
         if self.metrics.on()
@@ -4501,15 +5335,7 @@ impl<A: App> Manager<A> {
             view: None,
             home: None,
             views: BTreeMap::new(),
-            // Only the places somewhere: one nothing reaches would be
-            // refused when read back.
-            places: self
-                .panes
-                .places()
-                .iter()
-                .filter(|(place, _)| self.reaches(**place))
-                .map(|(place, pane)| (*place, *pane))
-                .collect(),
+            places: self.panes.places().clone(),
             // A host keeping other views takes theirs out of this. A pane
             // its places alone show is shown.
             unshown: self
@@ -4523,13 +5349,12 @@ impl<A: App> Manager<A> {
                 })
                 .collect(),
             deleted: match &self.register {
-                // Kept to the panes still running (one closed since goes),
-                // and in no view: one another view shows is that view's.
+                // Kept to the panes still running (one closed since goes).
                 Some(register::Register::Deleted(shapes)) => {
                     crate::state::keeping_shapes(shapes.clone(), &mut |pane| {
                         self.panes.contains_key(&pane)
-                            && !self.shows(pane)
-                            && !self.panes.shown_elsewhere(pane)
+                            && self.tree.leaf(pane).is_none()
+                            && self.tree.float(pane).is_none()
                     })
                 }
                 _ => Vec::new(),
@@ -4566,18 +5391,7 @@ impl<A: App> Manager<A> {
             // Loaded: its startup script runs.
             pane.start();
         }
-        // A pane the host never heard of that comes back is on its stored
-        // channel already, as the host stored it: nothing to tell. One it
-        // was told of (still running, or ended since) is told what changed.
-        let running: std::collections::BTreeSet<PaneId> = self.panes.keys().copied().collect();
-        for (id, pane) in &panes {
-            if !running.contains(id)
-                && !self.told.contains_key(id)
-                && let Some(channel) = &pane.channel
-            {
-                self.told.insert(*id, (pane.serial, channel.clone()));
-            }
-        }
+        self.panes = panes::Panes::from_map(panes);
         // The places that showed a pane again, again: those whose pane
         // came back.
         let trees: Vec<&Tree> = std::iter::once(&state.tree)
@@ -4589,7 +5403,7 @@ impl<A: App> Manager<A> {
             .iter()
             .flat_map(crate::ops::Shape::panes)
             .collect();
-        self.replace_pool(panes, &state.places, &|pane| {
+        self.panes.restore_places(&state.places, &|pane| {
             deleted.contains(&pane)
                 || trees
                     .iter()
@@ -4622,14 +5436,7 @@ impl<A: App> Manager<A> {
             self.tree.forget_pane(pane);
         }
         self.model = state.model;
-        // Held to the rules a line typed now is kept by: a file from an
-        // older build, or edited, may hold a line twice or too many.
-        self.histories = state
-            .histories
-            .iter()
-            .map(|(what, past)| (what.clone(), crate::chrome::typed::tidy(past)))
-            .filter(|(_, past)| !past.is_empty())
-            .collect();
+        self.histories = state.histories;
         self.model.begin_session();
         // The session restored is no longer offered: `restore` would bring
         // the file back over the live one.
@@ -4702,13 +5509,12 @@ impl<A: App> Manager<A> {
         saved: Option<&serde_json::Value>,
     ) -> Option<Box<dyn Component<A>>> {
         if name == STATS {
-            return Some(Box::new(Stats::new(saved, *self.theme())));
+            return Some(Box::new(Stats::new(saved, self.theme)));
         }
         if name == crate::METRICS {
             self.metrics.set_on(true);
             return Some(Box::new(crate::components::metrics::Metrics::new(
-                saved,
-                *self.theme(),
+                saved, self.theme,
             )));
         }
         let mut made = self.components.create(name, saved)?;
@@ -4763,6 +5569,48 @@ fn overlay_chord(chord: Chord, passes: bool) -> Chord {
     } else {
         chord
     }
+}
+
+/// Who took a mouse button's press, until its release: the one record
+/// of a press.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Gesture {
+    /// A pane's program, with what it showed at the press: its drag and
+    /// release are its own.
+    Pane(PaneId, Rect),
+    /// i3tui's drag in a pane: picking its text.
+    Pick(PaneId),
+    /// A floating pane held by its grip (its mode's letter): it, where the
+    /// button went down,
+    /// and where it was then.
+    Float(PaneId, Position, crate::tree::Float),
+    /// A floating pane held by its edges (`Edges`): sized as they move.
+    FloatSize(PaneId, Edges, Position, crate::tree::Float),
+    /// A tiled pane held by its grip (its mode's letter),
+    /// where the button went down: a drag lifts it out floating and moves
+    /// it ([`Manager::lift`]); let go where it was, a click.
+    Lift(PaneId, Position),
+    /// The line between two tiled siblings, held: `before` (the node left
+    /// of it or above it) and `after` share their place as it moves, the
+    /// cells along `across` (true: a line down, moved left and right).
+    Border {
+        before: crate::tree::NodeId,
+        after: crate::tree::NodeId,
+        across: bool,
+    },
+    /// i3tui otherwise (a click, a pick, an overlay): no program hears the
+    /// rest.
+    Own,
+}
+
+/// The edges of a floating pane held: a corner holds two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "four edges")]
+struct Edges {
+    left: bool,
+    right: bool,
+    top: bool,
+    bottom: bool,
 }
 
 /// `tree` as `config` has a tree: its workspaces named, and how a new

@@ -108,19 +108,3 @@ fn five_g_in_a_text_area_goes_to_its_fifth_line() {
     let at = |w: &mut TextAreaWidget<NoApp>| w.text().cursor().0;
     assert_eq!(after(widget, "5 G", at), 4);
 }
-
-#[test]
-fn five_gg_in_a_text_area_goes_to_its_fifth_line() {
-    let text: Vec<String> = (0..30).map(|n| format!("line {n}")).collect();
-    let widget: TextAreaWidget<NoApp> =
-        TextAreaWidget::new(TextArea::new(&text.join("\n")), Theme::default());
-    let at = |w: &mut TextAreaWidget<NoApp>| w.text().cursor().0;
-    assert_eq!(after(widget, "G 5 g g", at), 4);
-}
-
-#[test]
-fn a_count_before_p_in_a_text_area_puts_that_many() {
-    let widget: TextAreaWidget<NoApp> = TextAreaWidget::new(TextArea::new("a"), Theme::default());
-    let at = |w: &mut TextAreaWidget<NoApp>| w.text().line_count();
-    assert_eq!(after(widget, "y y 3 p", at), 4);
-}

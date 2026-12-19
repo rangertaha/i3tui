@@ -19,7 +19,7 @@ For state with several ways to change:
 
 ```rust
 let (todos, send) = cx.use_reducer(Todos::default, Todos::apply);
-send.send(Action::Add(text));
+send(Action::Add(text));
 ```
 
 ## use_effect

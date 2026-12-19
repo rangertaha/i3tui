@@ -1,10 +1,5 @@
 # Buttons
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 `Button` does something when pressed. `ButtonGroup` puts related buttons in one row.
 
 ## Example
@@ -17,7 +12,7 @@ This page shows the API as designed. The code doesn't have it yet.
  Day   Week   Month
 ```
 
-```rust,compile_fail
+```rust
 Row::new()
     .child(Button::new("Save").variant(Variant::Primary).on_press(save))
     .child(Button::new("Cancel").on_press(cancel))

@@ -1,10 +1,5 @@
 # Checks and radios
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 `Check` is a yes or no box. `Radio` picks one of a few. `Switch` is a check drawn as a toggle.
 
 ## Example
@@ -18,7 +13,7 @@ This page shows the API as designed. The code doesn't have it yet.
 Reduced motion  ━━○  off
 ```
 
-```rust,compile_fail
+```rust
 Check::new("Mouse on", mouse.get()).on_change(move |b| mouse.set(b))
 Radio::new(["Tabs", "Stacked", "Split"]).selected(1).inline(true).on_change(set_layout)
 Switch::new("Reduced motion", reduced.get()).on_change(move |b| reduced.set(b))

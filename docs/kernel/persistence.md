@@ -8,7 +8,7 @@ A session can be saved and brought back later: the layout, each view's focus, an
 let scroll = cx.use_persisted("scroll", || 0usize);
 ```
 
-`use_persisted` is `use_state` that's also written to the snapshot under its container's path and the name you give it, and read back on the container's first render after a restore. If that render fails before it gets there, the value waits for the next one. The value must be `Serialize + DeserializeOwned`. Plain `use_state` isn't saved. Use each name once per container.
+`use_persisted` is `use_state` that's also written to the snapshot under its container's path and the name you give it, and read back on the container's first render after a restore. The value must be `Serialize + DeserializeOwned`. Plain `use_state` isn't saved. Use each name once per container.
 
 A saved value that doesn't read back as the type asked for is dropped, and `init` makes a fresh one. Nothing fails.
 
@@ -36,7 +36,7 @@ Shared containers come back with the same ids, so a `SharedId` a container kept 
 
 Kept values whose path isn't there after a restore aren't lost. They're written into the next snapshot as they were, for a later restore.
 
-`restore` refuses a snapshot after the first frame (`RestoreError::AfterFirstFrame`), one from a newer kernel (`Version`), a shared container whose id was given to one spawned before the restore, still open or not (`SharedTaken`), an id past `MAX_SHARED_ID` (`SharedIdOutOfRange`), and the same id twice (`DuplicateShared`). When it refuses, nothing changed.
+`restore` refuses a snapshot after the first frame (`RestoreError::AfterFirstFrame`), one from a newer kernel (`Version`), a shared container whose id is taken by one spawned before the restore (`SharedTaken`), an id past `MAX_SHARED_ID` (`SharedIdOutOfRange`), and the same id twice (`DuplicateShared`). When it refuses, nothing changed.
 
 ## Module data and versions
 

@@ -1,10 +1,5 @@
 # Timer
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A timer in large seven-segment digits, counting down to zero or up like a stopwatch. It starts, pauses, resumes and restarts, takes time added or taken off, and says when it passes a mark or reaches zero.
 
 ## Example
@@ -23,7 +18,7 @@ A timer in large seven-segment digits, counting down to zero or up like a stopwa
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Timer::down(Duration::from_secs(10 * 60))
     .caption("tea")
     .marks([Duration::from_secs(60), Duration::from_secs(10)])
@@ -80,7 +75,7 @@ At zero, and as it passes each mark, a timer can do any of three things, as many
 - **Run a shell command**: a line run the way `:` commands run, with `%c` for the caption and `%m` for the mark.
 - **Call Rune**: a function in a Rune script, given the timer's caption, mark and time.
 
-```rust,compile_fail
+```rust
 Timer::down(Duration::from_secs(10 * 60))
     .caption("tea")
     .at_zero(Fire::run("notify-send 'Tea is ready'"))
@@ -98,12 +93,12 @@ pub fn tea_is_ready(timer) {
 
 From the config or the command line, the same:
 
-```text
+```
 timer tea   -10m  run  "notify-send 'Tea is ready'"
 timer build +30m  rune "ci.rn:too_long"
 ```
 
-```text
+```
 :timer -10m ./deploy.sh
 :timer -25m rune focus.rn:break_time
 ```
@@ -114,7 +109,7 @@ A command or a Rune function that fails shows its error in a Toast; the timer st
 
 While it runs, a timer can say where it is, as often as you ask: every second by default, or `.every(d)` down to every frame. Each update is a `TimerTick` with the time shown, the time left, how far along it is, and whether it's running or paused.
 
-```rust,compile_fail
+```rust
 Timer::down(Duration::from_secs(25 * 60))
     .caption("focus")
     .every(Duration::from_secs(1))
@@ -148,7 +143,7 @@ Ticks are kept to the latest one a frame, so a timer ticking faster than the scr
                                                                         
 ```
 
-```text
+```
 timer {
     unlock $mod+Ctrl+u
     bell   on           # at each mark and at zero

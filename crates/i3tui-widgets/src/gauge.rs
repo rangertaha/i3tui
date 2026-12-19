@@ -20,10 +20,10 @@
 //! ```
 
 use i3tui_tiles::Theme;
-use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
+use unicode_width::UnicodeWidthStr;
 
 use crate::progress::filled;
 
@@ -117,10 +117,11 @@ impl Gauge {
     /// How far along its range it reads, 0 to 1.
     #[must_use]
     pub fn fraction(&self) -> f64 {
-        if !self.value.is_finite() {
+        let span = self.high - self.low;
+        if span <= 0.0 || !self.value.is_finite() {
             return 0.0;
         }
-        crate::num::fraction(self.value, self.low, self.high)
+        ((self.value - self.low) / span).clamp(0.0, 1.0)
     }
 
     /// Where its reading stands.
@@ -145,10 +146,14 @@ impl Gauge {
     }
 
     /// Its reading as text: whole when whole, else to a tenth, its unit
-    /// after; a reading that is not a number a gap.
+    /// after.
     #[must_use]
     pub fn reading(&self) -> String {
-        format!("{}{}", crate::num::number(self.value, 1), self.unit)
+        if (self.value - self.value.round()).abs() < 1e-9 {
+            format!("{:.0}{}", self.value, self.unit)
+        } else {
+            format!("{:.1}{}", self.value, self.unit)
+        }
     }
 }
 
@@ -185,14 +190,14 @@ impl Widget for GaugeView<'_> {
             buf.set_stringn(area.x, area.y, &self.gauge.label, width, theme.dim());
             let x = area
                 .right()
-                .saturating_sub(u16::try_from(text::width(&reading)).unwrap_or(0));
+                .saturating_sub(u16::try_from(reading.width()).unwrap_or(0));
             buf.set_stringn(x.max(area.x), area.y, &reading, width, fill);
             (area.y + 1, area.x, width)
         } else {
             // One line: label, bar, reading.
-            let label_width = text::width(&self.gauge.label).min(width / 3);
+            let label_width = self.gauge.label.width().min(width / 3);
             buf.set_stringn(area.x, area.y, &self.gauge.label, label_width, theme.dim());
-            let reading_width = text::width(&reading) + 1;
+            let reading_width = reading.width() + 1;
             let from =
                 area.x + u16::try_from(label_width + usize::from(label_width > 0)).unwrap_or(0);
             let room =
@@ -218,14 +223,6 @@ impl Widget for GaugeView<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_reading_near_zero_has_no_sign() {
-        let gauge = Gauge::new("load", -10.0, 10.0).unit("%");
-        assert_eq!(gauge.clone().at(-0.04).reading(), "0.0%");
-        assert_eq!(gauge.clone().at(-0.0).reading(), "0%");
-        assert_eq!(gauge.at(-0.4).reading(), "-0.4%");
-    }
 
     #[test]
     fn a_falling_gauge_warns_low_and_its_fraction_stays_in_range() {

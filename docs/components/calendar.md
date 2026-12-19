@@ -1,10 +1,5 @@
 # Calendar
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A month or a week with events in it. Each event has a title, a time and a kind, and the kind shows as a colour and a word. Today is marked in orange, like the heatmap. You move through months and weeks with `hjkl` or the wheel, pick a day or an event, and at small sizes it turns into an agenda list.
 
 ## Example
@@ -34,7 +29,7 @@ A month or a week with events in it. Each event has a title, a time and a kind, 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Calendar::month()
     .title("calendar")
     .events(events)                        // impl IntoIterator<Item = Event>
@@ -153,13 +148,13 @@ An agenda is the events as a list, a day at a time, each row with its time, the 
 
 Events can be a list you hold, or a source that fills them in as it goes. A calendar asks its source for the days it's showing and a week either side, so scrolling is smooth, and the source can push changes at any time, which appear at once.
 
-```rust,compile_fail
+```rust
 Calendar::month().source(events_source)       // a source of Event, by id
 ```
 
 A source streams in the same JSON lines a table's does, and what the person does streams back out:
 
-```text
+```
 {"upsert":[{"id":"e41","title":"Retro","kind":"meeting","start":"2026-12-18T16:00","end":"2026-12-18T17:00"}]}
 {"remove":["e17"]}
 ```

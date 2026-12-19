@@ -10,8 +10,8 @@
 //! Its source sends JSON objects ([`CandleChart::apply`]):
 //!
 //! * `candles`: every candle, in place of those there, oldest first;
-//! * `candle`: one: in place of the one of its `time` (the newest still
-//!   forming, or one before it put right), else the next;
+//! * `candle`: one: the newest again (the same `time`, a period still
+//!   forming) or the next;
 //! * `last`: the last price (else the newest close);
 //! * `title`, `decimals` (the prices' places), `colours`, `clear`.
 //!
@@ -31,7 +31,6 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use serde_json::Value;
 
-use crate::selection::Selection;
 use crate::table::colours;
 use crate::table::model::Tone;
 
@@ -80,9 +79,8 @@ pub struct CandleChart {
     last: Option<f64>,
     decimals: Option<usize>,
     red_up: bool,
-    /// The candle under the crosshair, by its time; none: following the
-    /// newest.
-    cursor: Option<Selection<String>>,
+    /// The candle under the crosshair; none: following the newest.
+    cursor: Option<usize>,
     /// Cells from one candle to the next: 1 to 3.
     step: u16,
     events: Vec<Event>,
@@ -114,10 +112,7 @@ fn candle_of(value: &Value) -> Result<Candle, String> {
     };
     let time = match field("time", "t", 0) {
         Some(Value::String(text)) => text.clone(),
-        // By its value: `60` and `60.0` are one time, as a feed may
-        // write the same second either way.
-        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => n.to_string(),
-        Some(Value::Number(n)) => n.as_f64().map_or_else(|| n.to_string(), |f| f.to_string()),
+        Some(Value::Number(n)) => n.to_string(),
         _ => return Err("a candle has a time".to_owned()),
     };
     let candle = Candle {
@@ -137,31 +132,19 @@ fn candle_of(value: &Value) -> Result<Candle, String> {
     Ok(candle)
 }
 
-/// `candles` with one a time: a time given twice is the later candle, in
-/// the first one's place, as [`CandleChart::put`] would leave them.
-fn one_a_time(candles: Vec<Candle>) -> VecDeque<Candle> {
-    let mut places: std::collections::HashMap<String, usize> =
-        std::collections::HashMap::with_capacity(candles.len());
-    let mut kept: VecDeque<Candle> = VecDeque::with_capacity(candles.len());
-    for candle in candles {
-        if let Some(&at) = places.get(&candle.time) {
-            kept[at] = candle;
-        } else {
-            places.insert(candle.time.clone(), kept.len());
-            kept.push_back(candle);
-        }
-    }
-    kept
-}
-
 /// `price` with `decimals` places.
 fn said(price: f64, decimals: usize) -> String {
-    crate::num::fixed(price, decimals)
+    format!("{price:.decimals$}")
 }
 
 /// A volume, short: 12.3k, 4.5M.
 fn volume_said(volume: f64) -> String {
-    crate::num::short(volume, 0)
+    match volume.abs() {
+        v if v >= 1e9 => format!("{:.1}B", volume / 1e9),
+        v if v >= 1e6 => format!("{:.1}M", volume / 1e6),
+        v if v >= 1e3 => format!("{:.1}k", volume / 1e3),
+        _ => format!("{volume:.0}"),
+    }
 }
 
 impl CandleChart {
@@ -181,12 +164,6 @@ impl CandleChart {
         }
     }
 
-    /// Draws in `theme` from now on: its host hands it the theme in force
-    /// before each draw, as [`i3tui_tiles::Component::set_theme`] does.
-    pub fn set_theme(&mut self, theme: Theme) {
-        self.theme = theme;
-    }
-
     /// Its candles, oldest first.
     #[must_use]
     pub const fn candles(&self) -> &VecDeque<Candle> {
@@ -202,39 +179,9 @@ impl CandleChart {
     /// The candle under the crosshair, else the newest.
     #[must_use]
     pub fn shown(&self) -> Option<&Candle> {
-        self.at()
+        self.cursor
             .and_then(|at| self.candles.get(at))
             .or_else(|| self.candles.back())
-    }
-
-    /// The crosshair's candle's place; none: following the newest.
-    fn at(&self) -> Option<usize> {
-        self.cursor.as_ref().map(Selection::index)
-    }
-
-    /// The crosshair on candle `at`; none: following the newest.
-    fn set_at(&mut self, at: Option<usize>) {
-        let Some(at) = at else {
-            self.cursor = None;
-            return;
-        };
-        let candles = &self.candles;
-        self.cursor
-            .get_or_insert_with(Selection::new)
-            .select(at, candles.len(), |at| candles.get(at).map(|c| &c.time));
-    }
-
-    /// The crosshair found again on its candle by its time after candles
-    /// came or went; its candle gone, it follows the newest.
-    fn refind(&mut self) {
-        let candles = &self.candles;
-        if let Some(on) = &mut self.cursor
-            && on
-                .refind(|time| candles.iter().position(|c| c.time == *time))
-                .is_none()
-        {
-            self.cursor = None;
-        }
     }
 
     /// Takes one message from its source.
@@ -265,14 +212,26 @@ impl CandleChart {
             self.cursor = None;
         }
         if let Some(all) = all {
-            self.candles = one_a_time(all);
+            // The crosshair stays on its candle, found again by its time;
+            // gone, it follows the newest.
+            let on = self
+                .cursor
+                .and_then(|at| self.candles.get(at))
+                .map(|candle| candle.time.clone());
+            self.candles = all.into_iter().collect();
+            self.cursor =
+                on.and_then(|time| self.candles.iter().position(|candle| candle.time == time));
             self.trim();
         }
         if let Some(one) = one {
-            self.put(one);
-            self.trim();
+            match self.candles.back_mut() {
+                Some(newest) if newest.time == one.time => *newest = one,
+                _ => {
+                    self.candles.push_back(one);
+                    self.trim();
+                }
+            }
         }
-        self.refind();
         if let Some(last) = object.get("last") {
             self.last = number(last);
         }
@@ -285,27 +244,12 @@ impl CandleChart {
         Ok(())
     }
 
-    /// Puts `candle` in place of the one of its time, wherever it is (the
-    /// newest still forming, or a late word on one before), else after
-    /// the rest. One candle a time: the crosshair is held by its time, so
-    /// a time twice would put it on the other. Looked for from the newest,
-    /// where a feed's candles nearly always are.
-    fn put(&mut self, candle: Candle) {
-        match self
-            .candles
-            .iter_mut()
-            .rev()
-            .find(|c| c.time == candle.time)
-        {
-            Some(held) => *held = candle,
-            None => self.candles.push_back(candle),
-        }
-    }
-
-    /// The oldest dropped past [`MOST_CANDLES`].
+    /// The oldest dropped past [`MOST_CANDLES`], the crosshair kept on
+    /// its candle.
     fn trim(&mut self) {
         while self.candles.len() > MOST_CANDLES {
             self.candles.pop_front();
+            self.cursor = self.cursor.and_then(|at| at.checked_sub(1));
         }
     }
 
@@ -332,12 +276,12 @@ impl CandleChart {
         }
         let len = self.candles.len();
         let newest = len.saturating_sub(1);
-        let at = self.at().unwrap_or(newest);
+        let at = self.cursor.unwrap_or(newest);
         match chord.key {
-            Key::Char('h') | Key::Left => self.set_at((len > 0).then(|| at.saturating_sub(1))),
+            Key::Char('h') | Key::Left => self.cursor = (len > 0).then(|| at.saturating_sub(1)),
             // Onto the newest: following it again.
-            Key::Char('l') | Key::Right => self.set_at((at + 1 < newest).then_some(at + 1)),
-            Key::Char('g') | Key::Home => self.set_at((len > 0).then_some(0)),
+            Key::Char('l') | Key::Right => self.cursor = (at + 1 < newest).then_some(at + 1),
+            Key::Char('g') | Key::Home => self.cursor = (len > 0).then_some(0),
             Key::Char('G') | Key::End | Key::Esc => self.cursor = None,
             Key::Char('+' | '=') => self.step = self.step.saturating_sub(1).max(1),
             Key::Char('-') => self.step = (self.step + 1).min(3),
@@ -392,13 +336,12 @@ impl CandleChart {
                     (c.close / c.open - 1.0) * 100.0
                 };
                 format!(
-                    "{title}  {}  O {}  H {}  L {}  C {}  {}%  V {}",
+                    "{title}  {}  O {}  H {}  L {}  C {}  {change:+.2}%  V {}",
                     c.time,
                     said(c.open, d),
                     said(c.high, d),
                     said(c.low, d),
                     said(c.close, d),
-                    crate::num::signed(change, 2),
                     volume_said(c.volume)
                 )
                 .trim_start()
@@ -419,12 +362,10 @@ impl CandleChart {
         if area.width < 16 || area.height < 6 {
             return;
         }
-        let plain = Style::from(self.theme.text);
+        let plain = Style::default().fg(self.theme.text);
         // The top line: the readout, the shown candle's change coloured.
         let readout = self.readout();
-        let tone = self
-            .shown()
-            .map_or(self.theme.text.colour(), |c| self.tone(c.up()));
+        let tone = self.shown().map_or(self.theme.text, |c| self.tone(c.up()));
         crate::put_in(
             buf,
             area,
@@ -443,9 +384,8 @@ impl CandleChart {
             let up = sight.last().is_none_or(|c| last >= c.open);
             self.draw_last(&frame, last, up, buf);
         }
-        let volumes: Vec<f64> = sight.iter().map(|c| c.volume).collect();
-        let most_volume = crate::num::range(&volumes).map_or(0.0, |(_, most)| most);
-        let crosshair = self.at().map(|at| at - start);
+        let most_volume = sight.iter().map(|c| c.volume).fold(0.0, f64::max);
+        let crosshair = self.cursor.map(|at| at - start);
         for (n, candle) in sight.iter().enumerate() {
             let x = frame.plot.x + u16::try_from(n).unwrap_or(0) * self.step;
             if x >= frame.plot.right() {
@@ -485,25 +425,26 @@ impl CandleChart {
         };
         let fits = usize::from(plot.width / self.step).max(1);
         let len = self.candles.len();
-        let end = self.at().map_or(len, |at| (at + 1).max(fits.min(len)));
+        let end = self.cursor.map_or(len, |at| (at + 1).max(fits.min(len)));
         let start = end.saturating_sub(fits);
-        let sight = self.candles.range(start..end);
-        let prices: Vec<f64> = sight
-            .flat_map(|c| [c.low, c.high])
-            .chain(self.last())
-            .collect();
-        let (low, high) = crate::num::range(&prices).unwrap_or((0.0, 1.0));
-        let pad = (crate::num::span(low, high) * 0.05)
-            .max(high.abs() * 1e-6)
-            .max(1e-9);
+        let (mut low, mut high) = self
+            .candles
+            .range(start..end)
+            .fold((f64::MAX, f64::MIN), |(lo, hi), c| {
+                (lo.min(c.low), hi.max(c.high))
+            });
+        if let Some(last) = self.last() {
+            (low, high) = (low.min(last), high.max(last));
+        }
+        let pad = ((high - low) * 0.05).max(high.abs() * 1e-6).max(1e-9);
         let frame = Frame {
             area,
             plot,
             axis,
             price_rows: plot.height - volume_rows,
             volume_rows,
-            low: crate::num::saturate(low - pad).unwrap_or(low),
-            high: crate::num::saturate(high + pad).unwrap_or(high),
+            low: low - pad,
+            high: high + pad,
             decimals: d,
         };
         (frame, start, end)
@@ -513,10 +454,7 @@ impl CandleChart {
     fn draw_axis(&self, frame: &Frame, buf: &mut Buffer) {
         let (low, high, rows) = (frame.low, frame.high, frame.price_rows);
         for row in (0..rows).step_by(3) {
-            // Between the two, never past either: `high - low` overflows
-            // when the prices span most of an f64.
-            let share = (f64::from(row) + 0.5) / f64::from(rows);
-            let price = high * (1.0 - share) + low * share;
+            let price = high - (f64::from(row) + 0.5) / f64::from(rows) * (high - low);
             crate::put_in(
                 buf,
                 frame.area,
@@ -578,8 +516,9 @@ impl CandleChart {
     /// A candle's volume at `x`, `share` of the most in sight, in
     /// eighths of a row.
     fn draw_volume(&self, frame: &Frame, x: u16, share: f64, up: bool, buf: &mut Buffer) {
-        let eighths = crate::num::cells(share, usize::from(frame.volume_rows) * 8);
-        let mut left = i64::try_from(eighths).unwrap_or(0);
+        let eighths = (share * f64::from(frame.volume_rows) * 8.0).round();
+        #[expect(clippy::cast_possible_truncation, reason = "a few rows' eighths")]
+        let mut left = eighths as i64;
         let colour = if up == self.red_up {
             colours::VOLUME_DOWN
         } else {
@@ -610,27 +549,20 @@ impl CandleChart {
         let (area, plot) = (frame.area, frame.plot);
         let bottom = area.y + area.height - 1;
         let mut shown_at = None;
-        // A time's room in cells, as drawn: its bytes put a wide one too
-        // far left, and a long one past what a u16 holds.
-        let cells_of = |time: &str| {
-            u16::try_from(i3tui_tiles::text::width(time))
-                .unwrap_or(u16::MAX)
-                .min(plot.width)
-        };
         if let Some(c) = self.shown() {
-            let room = cells_of(&c.time);
+            let room = u16::try_from(c.time.len()).unwrap_or(0);
             let x = match crosshair {
                 Some(n) => plot.x + u16::try_from(n).unwrap_or(0) * self.step,
                 None => plot.right().saturating_sub(room),
             };
             let x = x.min(plot.right().saturating_sub(room));
             shown_at = Some(x);
-            let plain = Style::from(self.theme.text);
+            let plain = Style::default().fg(self.theme.text);
             crate::put_in(buf, area, (x, bottom), &c.time, usize::from(room), plain);
         }
         if let Some(first) = first {
-            let room = cells_of(&first.time).saturating_add(1);
-            if shown_at.is_none_or(|x| x >= plot.x.saturating_add(room)) && crosshair != Some(0) {
+            let room = u16::try_from(first.time.len()).unwrap_or(0) + 1;
+            if shown_at.is_none_or(|x| x >= plot.x + room) && crosshair != Some(0) {
                 crate::put_in(
                     buf,
                     area,
@@ -661,10 +593,12 @@ struct Frame {
 impl Frame {
     /// A price's place down the plot, in half rows from its top.
     fn half_of(&self, price: f64) -> i64 {
-        let halves = usize::from(self.price_rows) * 2;
-        let down = 1.0 - crate::num::fraction(price, self.low, self.high);
-        let at = crate::num::cells(down, halves).min(halves.saturating_sub(1));
-        i64::try_from(at).unwrap_or(0)
+        let halves = f64::from(self.price_rows) * 2.0;
+        let at = (self.high - price) / (self.high - self.low) * halves;
+        #[expect(clippy::cast_possible_truncation, reason = "within the plot's rows")]
+        {
+            at.floor().clamp(0.0, halves - 1.0) as i64
+        }
     }
 }
 

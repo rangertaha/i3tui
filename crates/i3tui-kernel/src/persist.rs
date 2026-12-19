@@ -103,7 +103,7 @@ pub enum RestoreError {
     /// The snapshot was written by a newer kernel, in this format version.
     Version(u32),
     /// A shared container in the snapshot has the id of one spawned
-    /// before the restore, still open or not.
+    /// before the restore.
     SharedTaken(SharedId),
     /// A shared container's id is past [`MAX_SHARED_ID`], so the file is
     /// broken.
@@ -128,7 +128,7 @@ impl fmt::Display for RestoreError {
                 )
             }
             Self::SharedTaken(id) => {
-                write!(f, "shared container {} was spawned already", id.number())
+                write!(f, "shared container {} exists already", id.number())
             }
             Self::SharedIdOutOfRange(id) => {
                 write!(f, "shared container id {} is out of range", id.number())
@@ -373,9 +373,7 @@ impl Kernel {
         if let Some(taken) = s
             .shared
             .iter()
-            // Spawned before, live or not: numbers are never used twice,
-            // so an id kept after its container went names nothing.
-            .find(|shared| shared.id.number() < self.tree.next_shared)
+            .find(|shared| self.tree.shared.contains_key(&shared.id))
         {
             return Err(RestoreError::SharedTaken(taken.id));
         }

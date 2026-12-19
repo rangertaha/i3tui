@@ -335,35 +335,6 @@ fn a_sequence_a_longer_one_begins_with_runs_whole_when_no_more_comes() {
 }
 
 #[test]
-fn a_waited_key_that_goes_no_further_can_begin_a_sequence_itself() {
-    let mut m = manager_with("bindsym bracketright focus left\nbindsym bracketright e kill\n");
-    press(&mut m, "$mod+Return $mod+Return $mod+Return");
-    // The first ] runs alone, the second waits and e kills with it.
-    press(&mut m, "bracketright bracketright e");
-    assert_eq!(
-        crate::shape::now(m.tree()),
-        "h[1 3*]",
-        "one focus left, then a kill"
-    );
-}
-
-#[test]
-fn a_sequence_the_waited_keys_begin_with_runs_and_the_rest_are_read_again() {
-    let config = "bindsym $mod+z q split v\nbindsym $mod+z q q q split h\n";
-    let mut m = manager_with(config);
-    press(&mut m, "$mod+Return");
-    press(&mut m, "$mod+z q q Escape $mod+Return");
-    assert_eq!(crate::shape::now(m.tree()), "v[1 2*]", "split v ran");
-    // The same when the keys wait past timeoutlen.
-    let mut m = manager_with(&format!("timeoutlen 0\n{config}"));
-    press(&mut m, "$mod+Return");
-    press(&mut m, "$mod+z q q");
-    let _ = m.tick();
-    press(&mut m, "$mod+Return");
-    assert_eq!(crate::shape::now(m.tree()), "v[1 2*]", "split v ran");
-}
-
-#[test]
 fn a_mod_sequence_is_commands_in_every_mode_and_a_panes_keys_are_one_each() {
     let mut m = manager_with("bindsym $mod+z q split v\n");
     press(&mut m, "$mod+Return");

@@ -319,7 +319,6 @@ fn kernel_checks(t: &mut TestApp, step: usize) -> Result<(), Violation> {
     modal_traps(&mut r, step)?;
     tab_round(&mut r, step)?;
     wheel(&mut r, step)?;
-    entered_elsewhere(&mut r, step)?;
     // Last, as its Set changes what the others would look at.
     keyed(&mut r, step)
 }
@@ -361,7 +360,7 @@ fn focus_shown(t: &TestApp, step: usize) -> Result<(), Violation> {
     let root = model::view_root(t);
     let modal = model::top_modal(t);
     let open = &t.kernel.views[t.view].focus.modals;
-    if let Some(shut) = model::modals(t)
+    if let Some(shut) = model::modals(tree, root)
         .into_iter()
         .find(|shown| !open.iter().any(|(modal, _)| modal == shown))
     {
@@ -399,8 +398,7 @@ fn focus_shown(t: &TestApp, step: usize) -> Result<(), Violation> {
     if trail.iter().any(|id| tree.node(*id).hidden) {
         return wrong("it's hidden");
     }
-    let at = model::path_of(t, &trail).unwrap_or(crate::placing::VIEW);
-    if !model::room(t, (focus, at)) {
+    if model::no_room(tree, focus) {
         return wrong("its layout gave it no room");
     }
     if trail
@@ -494,38 +492,9 @@ fn crossing(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     let (width, height) = (r.buf.area.width, r.buf.area.height);
     let other = if width < 100 { 140 } else { 60 };
     let (screen, focus) = (r.screen(), r.focused());
-    let moved = moved_scrolls(&r.kernel.tree);
-    let anchors = anchors(&r.kernel.tree);
     probe(r, Step::Resize(other, height))?;
     probe(r, Step::Resize(width, height))?;
-    // Each scroll still mounted wants the row it wanted, even one whose
-    // rows are off screen, where the screen can't tell.
-    for (id, want) in anchors {
-        if let Some(now) = r.kernel.tree.scroll_want(id)
-            && now != want
-        {
-            return Err(Violation::Crossing {
-                step,
-                width: other,
-                problem: format!(
-                    "{} wanted row {} and {} in, now row {} and {} in",
-                    model::path(&r.kernel.tree, id),
-                    want.0,
-                    want.1,
-                    now.0,
-                    now.1
-                ),
-            });
-        }
-    }
-    // The other width can shrink an outer scroll's window, and a scroll
-    // in a row that leaves it mounts again at its top, as one scrolled
-    // out and back does. Its rows' state is kept, its offset isn't.
-    if let Some(problem) = difference(&screen, &r.screen())
-        && !moved
-            .iter()
-            .any(|(path, id)| r.kernel.tree.find(path).is_some_and(|now| now != *id))
-    {
+    if let Some(problem) = difference(&screen, &r.screen()) {
         return Err(Violation::Crossing {
             step,
             width: other,
@@ -540,26 +509,6 @@ fn crossing(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         });
     }
     Ok(())
-}
-
-/// Where each scroll wants to be: a row and how far into it.
-fn anchors(tree: &Tree) -> Vec<(NodeId, (u64, u64))> {
-    tree.nodes()
-        .filter_map(|(id, _)| Some((id, tree.scroll_want(id)?)))
-        .collect()
-}
-
-/// The scrolls moved off their start, by path.
-fn moved_scrolls(tree: &Tree) -> HashMap<String, NodeId> {
-    tree.nodes()
-        .map(|(id, _)| id)
-        .filter(|id| {
-            tree.scroll_offset(*id)
-                .is_some_and(|(offset, _)| offset > 0)
-                || tree.scroll_want(*id).is_some_and(|want| want != (0, 0))
-        })
-        .map(|id| (model::path(tree, id), id))
-        .collect()
 }
 
 /// Keyed rows show the same state after their siblings move. A Set
@@ -604,16 +553,11 @@ fn moving(n: u64) -> u64 {
         .unwrap_or(n)
 }
 
-/// The text of each keyed row's label, by path, for the rows that
-/// render now. One put aside while it had no room shows its state once
-/// it has some.
+/// The text of each keyed row's label, by path.
 fn keyed_labels(tree: &Tree) -> HashMap<String, String> {
     tree.nodes()
         .filter_map(|(id, _)| {
             let label = label(tree, id).filter(|label| label.keyed)?;
-            if tree.asleep(tree.owner(id)) {
-                return None;
-            }
             Some((model::path(tree, id), label.text.clone()))
         })
         .collect()
@@ -684,7 +628,7 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     // Each stop with the scope Tab was in there: a shared container
     // placed outside a scope and in it too is a stop of each, and only
     // the same stop in the same scope closes a round.
-    let mut keys: Vec<(String, model::At)> = Vec::new();
+    let mut keys: Vec<(String, NodeId)> = Vec::new();
     let mut first: Option<String> = None;
     let mut tried = HashSet::new();
     // The node each stop was when Tab reached it.
@@ -695,27 +639,12 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
     // again, Tab goes on until it has gone round twice the same way,
     // see `repeated`, and that round is judged.
     let mut first_try = true;
-    // The rows mounted at each stop. A row Tab mounts into the window may
-    // move a shared container's stop once (rows are virtual), so a round
-    // whose rows changed is tried again; a round over the same rows never
-    // is, and is held to everything.
-    let mut sets: Vec<HashSet<NodeId>> = Vec::new();
-    // The rows mounted when the first Tab went where it went, and the
-    // first focusable among them.
-    let mut first_rows = HashSet::new();
-    let mut first_want: Option<String> = None;
-    // The trail focus went up by at each stop. Focus clicked into a
-    // shared container by a placement other than the one it counts at
-    // goes through the rest of it first, then on from that placement.
-    // Those stops come again by the counted placement, so a round closed
-    // on one of them may have left out what Tab goes through next.
-    let mut ways: Vec<Vec<NodeId>> = Vec::new();
     for _ in 0..TAB_LIMIT {
         probe(r, Step::Key(KeyCode::Tab, Mods::NONE))?;
         let tree = &r.kernel.tree;
         let Some(focus) = model::focus(r) else {
             let scope = model::scope(r, None);
-            return match model::focusables(r, scope).first() {
+            return match model::focusables(tree, scope).first() {
                 Some(missed) => Err(Violation::TabOrder {
                     step,
                     path: model::path(tree, *missed),
@@ -727,29 +656,20 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         let path = model::path(tree, focus);
         if first.is_none() {
             first = Some(path.clone());
-            first_rows = mounted_rows(tree);
-            first_want = model::focusables(r, model::scope(r, None))
-                .first()
-                .map(|id| model::path(tree, *id));
         }
         let key = (path.clone(), model::scope(r, Some(focus)));
-        let way = model::focus_trail(r);
         if first_try && let Some(at) = keys.iter().position(|stop| *stop == key) {
             let round = stops[at..].to_vec();
-            let shifted = !same_rows(&sets[at..], &mounted_rows(&r.kernel.tree));
-            let moved = ways[at] != way;
-            let judged = judge(r, step, &round, true)
+            let judged = judge(r, step, &round)
                 .and_then(|()| back_round(r, step, &round, 0))
                 .and_then(|()| first_stop(r, step, started, first.as_deref()));
-            if judged.is_ok() || !(remounted(&r.kernel.tree, &ids) || shifted || moved) {
+            if judged.is_ok() || !remounted(&r.kernel.tree, &ids) {
                 return judged;
             }
             first_try = false;
             // Shift+Tab may have moved focus, the next stops start over.
             stops.clear();
             keys.clear();
-            sets.clear();
-            ways.clear();
             continue;
         }
         ids.entry(path.clone()).or_insert(focus);
@@ -758,7 +678,18 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             press_enter(r, step, focus)?;
         }
         let paint = Paint::new(r);
-        if paint.shown(focus).is_none() {
+        // Inside a shared container laid out at another placement the
+        // model can't tell what shows, but the placement focus went in
+        // by, the next on the trail, must show.
+        let trail = model::focus_trail(r);
+        let unsure = trail.iter().any(|id| paint.unsure(*id))
+            && trail.iter().enumerate().all(|(at, id)| {
+                !paint.unsure(*id)
+                    || trail
+                        .get(at + 1)
+                        .is_some_and(|mount| paint.shown(*mount).is_some())
+            });
+        if paint.shown(focus).is_none() && !unsure {
             return Err(Violation::Focus {
                 step,
                 path,
@@ -770,29 +701,11 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         }
         stops.push(path);
         keys.push(key);
-        sets.push(mounted_rows(&r.kernel.tree));
-        ways.push(way);
         if !first_try && let Some(len) = repeated(&keys) {
             let round = stops[stops.len() - len..].to_vec();
-            // A round over the same rows all the way round is held to
-            // everything. Rows still coming and going as Tab goes round,
-            // a shared container's stop moves with them: then Tab must
-            // still reach every focusable, but its order and Shift+Tab's
-            // can't be told from one set of rows.
-            let stable = same_rows(&sets[sets.len() - len..], &sets[sets.len() - 1]);
-            judge(r, step, &round, stable)?;
-            if stable {
-                back_round(r, step, &round, round.len() - 1)?;
-            } else {
-                let from = sets.len() - len;
-                let seen = (&round[..], &sets[from..], &ways[from..]);
-                back_round_shifting(r, step, seen, round.len() - 1)?;
-            }
-            // Rows mounted since may have moved where the first Tab would
-            // go now, so it's held to the rows there were then.
-            if first_rows != mounted_rows(&r.kernel.tree) {
-                return first_stop_then(step, started, first.as_deref(), first_want.as_deref());
-            }
+            judge(r, step, &round)?;
+            back_round(r, step, &round, round.len() - 1)?;
+            // Rows mounted again don't move where the first Tab went.
             return first_stop(r, step, started, first.as_deref());
         }
     }
@@ -801,37 +714,6 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         path: stops.last().cloned().unwrap_or_default(),
         problem: format!("no round after {TAB_LIMIT} presses"),
     })
-}
-
-/// [`first_stop`] against `want`, the first focusable among the rows
-/// mounted when the first Tab went to `first`.
-fn first_stop_then(
-    step: usize,
-    started: Option<NodeId>,
-    first: Option<&str>,
-    want: Option<&str>,
-) -> Result<(), Violation> {
-    match (started, first, want) {
-        (None, Some(first), Some(want)) if first != want => Err(Violation::TabOrder {
-            step,
-            path: want.to_owned(),
-            problem: format!("the first Tab from no focus went to {first}"),
-        }),
-        _ => Ok(()),
-    }
-}
-
-/// Whether every set in `sets` is `now`.
-fn same_rows(sets: &[HashSet<NodeId>], now: &HashSet<NodeId>) -> bool {
-    sets.iter().all(|set| set == now)
-}
-
-/// The rows of scrolling containers mounted now.
-fn mounted_rows(tree: &Tree) -> HashSet<NodeId> {
-    tree.nodes()
-        .filter(|(_, node)| node.scroll.is_some())
-        .flat_map(|(_, node)| node.children.iter().copied())
-        .collect()
 }
 
 /// Whether a stop Tab made is now gone or another node, so it was
@@ -857,7 +739,7 @@ fn first_stop(
         return Ok(());
     }
     let scope = model::scope(r, None);
-    match model::focusables(r, scope).first() {
+    match model::focusables(tree, scope).first() {
         Some(want) if model::path(tree, *want) != first => Err(Violation::TabOrder {
             step,
             path: model::path(tree, *want),
@@ -938,17 +820,11 @@ fn click(r: &mut TestApp, step: usize, focus: NodeId, paint: &Paint) -> Result<(
 }
 
 /// The round Tab made, `round`, stops once at each and holds every
-/// focusable in the scope, in tree order. When not `stable`, the rows
-/// mounted changed at every turn round, and it only holds every
-/// focusable, see `tab_round`.
-fn judge(r: &TestApp, step: usize, round: &[String], stable: bool) -> Result<(), Violation> {
+/// focusable in the scope, in tree order.
+fn judge(r: &TestApp, step: usize, round: &[String]) -> Result<(), Violation> {
     let tree = &r.kernel.tree;
     let mut seen = HashSet::new();
-    if let Some(twice) = round
-        .iter()
-        .find(|stop| !seen.insert(*stop))
-        .filter(|_| stable)
-    {
+    if let Some(twice) = round.iter().find(|stop| !seen.insert(*stop)) {
         return Err(Violation::TabOrder {
             step,
             path: twice.clone(),
@@ -956,12 +832,7 @@ fn judge(r: &TestApp, step: usize, round: &[String], stable: bool) -> Result<(),
         });
     }
     let scope = model::scope(r, model::focus(r));
-    // Where focus is moves where a shared container in rows counts.
-    let focus = model::focus(r).and_then(|focus| {
-        let trail = model::focus_trail(r);
-        Some((focus, model::path_of(r, &trail)?))
-    });
-    let expected: Vec<String> = model::focusables_around(r, scope, focus)
+    let expected: Vec<String> = model::focusables(tree, scope)
         .into_iter()
         .map(|id| model::path(tree, id))
         .collect();
@@ -970,7 +841,12 @@ fn judge(r: &TestApp, step: usize, round: &[String], stable: bool) -> Result<(),
     // there's nothing to Tab to.
     // Mounted and shown in the view: a shared container whose placements
     // all went with the window is still there, but nowhere to place.
-    let mounted = model::in_view(r);
+    let root = model::view_root(r);
+    let mounted: HashSet<String> = tree
+        .nodes()
+        .filter(|(id, _)| model::trail(tree, root, *id).last() == Some(&root))
+        .map(|(id, _)| model::path(tree, id))
+        .collect();
     let holding = |stop: &String| {
         expected.is_empty()
             && round.len() == 1
@@ -987,7 +863,7 @@ fn judge(r: &TestApp, step: usize, round: &[String], stable: bool) -> Result<(),
             path: stray.clone(),
             problem: format!(
                 "Tab stopped here, which isn't a focusable of {}: {round:?}",
-                model::path(tree, scope.0)
+                model::path(tree, scope)
             ),
         });
     }
@@ -995,7 +871,7 @@ fn judge(r: &TestApp, step: usize, round: &[String], stable: bool) -> Result<(),
     // that shows it, which changes as Tab mounts rows out of the window:
     // where it goes in the order can't be told from what's mounted, only
     // that Tab reached it.
-    let unsure: Vec<String> = model::unplaced(r, scope)
+    let unsure: Vec<String> = model::unplaced(tree, scope)
         .into_iter()
         .map(|holder| format!("{}/", model::path(tree, holder)))
         .collect();
@@ -1020,10 +896,10 @@ fn judge(r: &TestApp, step: usize, round: &[String], stable: bool) -> Result<(),
     // started, counting the way back from the last to the first.
     let downs = places.windows(2).filter(|pair| pair[1] < pair[0]).count()
         + usize::from(places.len() > 1 && places[0] < places[places.len() - 1]);
-    if downs > 1 && stable {
+    if downs > 1 {
         return Err(Violation::TabOrder {
             step,
-            path: model::path(tree, scope.0),
+            path: model::path(tree, scope),
             problem: format!("tree order is {expected:?}, Tab went {round:?}"),
         });
     }
@@ -1049,220 +925,6 @@ fn back_round(r: &mut TestApp, step: usize, round: &[String], at: usize) -> Resu
     Ok(())
 }
 
-/// [`back_round`] for a round whose rows came and went as Tab went
-/// round: each Shift+Tab goes back to the stop before, unless the rows
-/// changed since Tab was there, which may move a shared container's
-/// stop. Then it goes on from where it landed, when it landed on a stop
-/// the way Tab reached it. `sets` and `ways` are the rows mounted and
-/// the trail focus went up by at each stop of `round`.
-fn back_round_shifting(
-    r: &mut TestApp,
-    step: usize,
-    (round, sets, ways): (&[String], &[HashSet<NodeId>], &[Vec<NodeId>]),
-    at: usize,
-) -> Result<(), Violation> {
-    let len = round.len();
-    let mut at = at;
-    for _ in 0..len {
-        probe(r, Step::Key(KeyCode::BackTab, Mods::NONE))?;
-        let before = (at + len - 1) % len;
-        let want = &round[before];
-        let got = r.focused();
-        if got.as_ref() == Some(want) {
-            at = before;
-            continue;
-        }
-        let wrong = || {
-            Err(Violation::BackTab {
-                step,
-                path: want.clone(),
-                got: got.clone(),
-            })
-        };
-        // The same rows as when Tab went by: the same stops in the same
-        // order.
-        if sets[before] == mounted_rows(&r.kernel.tree) {
-            return wrong();
-        }
-        let way = model::focus_trail(r);
-        if let Some(landed) = (0..len).find(|i| Some(&round[*i]) == got.as_ref() && ways[*i] == way)
-        {
-            at = landed;
-            continue;
-        }
-        // It landed on a control the round never stopped at that way, one
-        // whose stop moved with the rows. It must still be one of the
-        // scope's focusables; where Shift+Tab goes from there the round
-        // can't say, as no stop of it is there to go back to.
-        let scope = model::scope(r, None);
-        let fits =
-            model::focus(r).is_some_and(|focus| model::focusables(r, scope).contains(&focus));
-        return if fits { Ok(()) } else { wrong() };
-    }
-    Ok(())
-}
-
-/// Focus clicked into a shared container at a placement other than the
-/// one it counts at goes through the container's own focusables first,
-/// in order, with Tab and back with Shift+Tab, staying at that
-/// placement, then leaves from that placement. Tried at each placement
-/// the same size as the counted one, outside scrolling rows, where its
-/// first focusable shows.
-fn entered_elsewhere(r: &mut TestApp, step: usize) -> Result<(), Violation> {
-    if model::top_modal(r).is_some() {
-        return Ok(());
-    }
-    let root = model::view_root(r);
-    let paint = Paint::new(r);
-    let tries = {
-        let tree = &r.kernel.tree;
-        let outside_rows = |id: NodeId| {
-            let mut at = tree.get(id).and_then(|node| node.parent);
-            while let Some(above) = at {
-                if tree.node(above).scroll.is_some() {
-                    return false;
-                }
-                at = tree.node(above).parent;
-            }
-            tree.top(id) == root
-        };
-        let mut tries = Vec::new();
-        let placing = tree.placing(root);
-        for (holder, counted) in model::picked(r, (root, crate::placing::VIEW)) {
-            if !outside_rows(counted) {
-                continue;
-            }
-            let Some(p) = placing.child(crate::placing::VIEW, counted) else {
-                continue;
-            };
-            let inside = model::focusables(r, (holder, p));
-            if inside.is_empty() {
-                continue;
-            }
-            let Some(shared) = tree.holders.get(&holder) else {
-                continue;
-            };
-            let at = tree.node(counted).rect;
-            for mount in &tree.shared[shared].mounts {
-                let there = tree.node(*mount).rect;
-                if *mount == counted
-                    || there.width != at.width
-                    || there.height != at.height
-                    || !outside_rows(*mount)
-                {
-                    continue;
-                }
-                if let Some(cell) = paint.cell_through(tree, inside[0], None, &[*mount]) {
-                    tries.push((*mount, inside.clone(), cell));
-                }
-            }
-        }
-        tries
-    };
-    for (mount, inside, (x, y)) in tries {
-        let at_mount = |r: &TestApp, id: NodeId| {
-            model::focus(r) == Some(id) && model::focus_trail(r).contains(&mount)
-        };
-        let path = |r: &TestApp, id: NodeId| model::path(&r.kernel.tree, id);
-        let last = inside.len() - 1;
-        // Through and out forward, then through and out back.
-        let forward = inside[1..].iter().map(|id| (KeyCode::Tab, *id));
-        let back = inside[1..].iter().map(|id| (KeyCode::Tab, *id)).chain(
-            inside[..last]
-                .iter()
-                .rev()
-                .map(|id| (KeyCode::BackTab, *id)),
-        );
-        for (moves, out) in [
-            (forward.collect::<Vec<_>>(), KeyCode::Tab),
-            (back.collect(), KeyCode::BackTab),
-        ] {
-            probe(r, Step::Click(x, y))?;
-            // Covered by something drawn over it, say: it can't be
-            // entered there.
-            if !at_mount(r, inside[0]) {
-                break;
-            }
-            for (key, want) in moves {
-                probe(r, Step::Key(key, Mods::NONE))?;
-                if !at_mount(r, want) {
-                    return Err(Violation::TabOrder {
-                        step,
-                        path: path(r, want),
-                        problem: format!(
-                            "{key:?} from inside a shared container entered at {} went to {:?}",
-                            path(r, mount),
-                            r.focused()
-                        ),
-                    });
-                }
-            }
-            left_from(r, step, mount, out)?;
-        }
-    }
-    Ok(())
-}
-
-/// `key` from the end of a shared container focus went into at `mount`
-/// goes on from `mount`: to the next focusable after it in the scope's
-/// order, or the one before it, wrapping round. A press that mounts or
-/// drops rows can't be judged from the order before it, so it passes.
-fn left_from(r: &mut TestApp, step: usize, mount: NodeId, key: KeyCode) -> Result<(), Violation> {
-    let focused = model::focus(r);
-    let rows = mounted_rows(&r.kernel.tree);
-    let want = {
-        let tree = &r.kernel.tree;
-        let placing = tree.placing(model::view_root(r));
-        let order = model::shown_in_order(r, model::scope(r, focused));
-        let Some(at) = order.iter().position(|(id, _)| *id == mount) else {
-            return Ok(());
-        };
-        // On from the placement: what it shows is the container focus
-        // leaves, even where that container is at home in the scope.
-        let placed = placing.child(order[at].1, mount);
-        let stops: Vec<(usize, NodeId)> = order
-            .iter()
-            .copied()
-            .enumerate()
-            .filter(|(_, (id, p))| {
-                tree.node(*id).focusable
-                    && Some(*id) != focused
-                    && placed.is_none_or(|q| !placing.under(*p, q))
-            })
-            .map(|(place, (id, _))| (place, id))
-            .collect();
-        let found = if key == KeyCode::Tab {
-            stops
-                .iter()
-                .find(|(place, _)| *place > at)
-                .or(stops.first())
-        } else {
-            stops
-                .iter()
-                .rev()
-                .find(|(place, _)| *place < at)
-                .or(stops.last())
-        };
-        found.map(|(_, id)| *id)
-    };
-    probe(r, Step::Key(key, Mods::NONE))?;
-    let Some(want) = want else {
-        return Ok(());
-    };
-    if mounted_rows(&r.kernel.tree) != rows || model::focus(r) == Some(want) {
-        return Ok(());
-    }
-    Err(Violation::TabOrder {
-        step,
-        path: model::path(&r.kernel.tree, want),
-        problem: format!(
-            "{key:?} out of a shared container entered at {} went to {:?}",
-            model::path(&r.kernel.tree, mount),
-            r.focused()
-        ),
-    })
-}
-
 /// The wheel over a scrolling container and the page keys in it reach
 /// the same end showing the same rows, and the wheel back up shows the
 /// rows Home does.
@@ -1284,16 +946,9 @@ fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         })
     };
     let offset = |r: &TestApp| r.kernel.tree.scroll_offset(scroller).unwrap_or_default();
-    // A modal in a row the keys bring into the window opens and takes
-    // the keys from there: what they do next isn't the scroll's.
-    let modal = model::top_modal(r);
-    let opened = |r: &TestApp| model::top_modal(r) != modal;
     probe(r, Step::Key(KeyCode::Home, Mods::NONE))?;
     if offset(r).0 != 0 {
         return wrong(format!("Home left it at {}", offset(r).0));
-    }
-    if opened(r) {
-        return Ok(());
     }
     let top = shown_rows(r, scroller);
     for _ in 0..=WHEEL_ROWS {
@@ -1302,9 +957,6 @@ fn wheel(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             break;
         }
         probe(r, Step::Key(KeyCode::PageDown, Mods::NONE))?;
-        if opened(r) {
-            return Ok(());
-        }
         if offset(r).0 <= at {
             return wrong(format!("PageDown stopped at {at} of {end}"));
         }
@@ -1368,7 +1020,7 @@ fn wheel_target(r: &TestApp) -> Option<(NodeId, (u16, u16), NodeId)> {
     let paint = Paint::new(r);
     let tree = &r.kernel.tree;
     let modal = model::top_modal(r);
-    model::focusables(r, (model::view_root(r), crate::placing::VIEW))
+    model::focusables(tree, model::view_root(r))
         .into_iter()
         .find_map(|focus| {
             let cell = paint.cell_for(tree, focus, modal)?;

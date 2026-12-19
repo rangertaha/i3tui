@@ -18,6 +18,5 @@
 
 mod run;
 pub mod testing;
-mod turn;
 
 pub use run::{Application, Flow, RunError, browsable, clipboard_sequence, run};

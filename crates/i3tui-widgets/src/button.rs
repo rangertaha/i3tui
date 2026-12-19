@@ -4,10 +4,10 @@
 //! [`Buttons::draw`] answers where each landed ([`Hits`]), which a widget
 //! keeps to read a click with ([`Hits::at`]).
 
-use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
+use unicode_width::UnicodeWidthStr;
 
 /// Where a row of buttons sits on its line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -76,7 +76,7 @@ impl<'a> Buttons<'a> {
         let cells: usize = self
             .labels
             .iter()
-            .map(|label| text::width(&Self::text(label)) + 1)
+            .map(|label| Self::text(label).width() + 1)
             .sum();
         u16::try_from(cells.saturating_sub(1)).unwrap_or(u16::MAX)
     }
@@ -96,7 +96,7 @@ impl<'a> Buttons<'a> {
             Align::Right => room.right().saturating_sub(self.width()).max(room.x),
         };
         for label in self.labels {
-            let width = u16::try_from(text::width(&Self::text(label))).unwrap_or(u16::MAX);
+            let width = u16::try_from(Self::text(label).width()).unwrap_or(u16::MAX);
             let shown = width.min(room.right().saturating_sub(x));
             if shown == 0 {
                 break;

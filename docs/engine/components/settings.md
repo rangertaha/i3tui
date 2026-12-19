@@ -16,6 +16,3 @@ terminal's own colour, as the config's `client.ROLE transparent` does.
 `t` goes through the named
 themes and `r` puts a role back to its theme's colour. Nothing is kept
 until `Ctrl+s`, which keeps the colours for the session.
-
-A paste goes in only while you name a label or type a hex, its first
-line only. The settings of a pane close if that pane ends.

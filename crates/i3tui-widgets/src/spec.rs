@@ -317,7 +317,12 @@ impl Drawing<'_, '_> {
         };
         let mut progress = crate::progress::Progress::new(label, done.map(|_| 100), began);
         if let Some(done) = done {
-            progress.set(crate::num::to_u64(done.clamp(0.0, 100.0).round()), self.now);
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "held to 0 to 100 first"
+            )]
+            progress.set(done.clamp(0.0, 100.0).round() as u64, self.now);
         }
         crate::progress::ProgressBar::new(&progress, self.theme, self.now).render(area, self.buf);
     }
@@ -350,12 +355,9 @@ impl Drawing<'_, '_> {
                 Value::String(text) => text.clone(),
                 other => other.to_string(),
             };
-            // The whole row blanked first: text padded by chars comes up
-            // short where marks combine.
             let width = usize::from(area.width);
             self.buf
-                .set_stringn(area.x, y, " ".repeat(width), width, style);
-            self.buf.set_stringn(area.x, y, &text, width, style);
+                .set_stringn(area.x, y, format!("{text:width$}"), width, style);
             self.drawn.hits.push(Hit {
                 area: Rect::new(area.x, y, area.width, 1),
                 id: id.clone(),

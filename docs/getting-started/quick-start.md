@@ -1,17 +1,12 @@
 # Quick start
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Build a small app in three steps.
 
 ## 1. A component
 
 A component is a function that takes a context and props, and returns an element.
 
-```rust,compile_fail
+```rust
 use i3tui::prelude::*;
 
 fn hello(_cx: &mut Cx, name: &String) -> Element {
@@ -21,7 +16,7 @@ fn hello(_cx: &mut Cx, name: &String) -> Element {
 
 ## 2. Run it
 
-```rust,compile_fail
+```rust
 fn main() -> i3tui::Result<()> {
     App::builder()
         .root(component(hello, "you".to_owned()))
@@ -33,7 +28,7 @@ fn main() -> i3tui::Result<()> {
 
 ## 3. Add state and a layout
 
-```rust,compile_fail
+```rust
 fn todo(cx: &mut Cx, _: &()) -> Element {
     let items = cx.use_state(Vec::<String>::new);
     let draft = cx.use_state(String::new);

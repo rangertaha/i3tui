@@ -25,12 +25,6 @@ pub(crate) trait AnyComponent: 'static {
     fn name(&self) -> &str;
     /// Whether it renders as `other` does, so a kept node can skip a render.
     fn same(&self, other: &dyn AnyComponent) -> bool;
-    /// With the same identity, whether `other` still runs the same code. Two
-    /// fn pointers share a type but not a function, and one's hooks mean
-    /// nothing to the other.
-    fn same_function(&self, _other: &dyn AnyComponent) -> bool {
-        true
-    }
     fn as_any(&self) -> &dyn Any;
     fn render(&self, cx: &mut Cx, props: &dyn Any) -> Element;
 }
@@ -40,15 +34,6 @@ pub(crate) trait AnyComponent: 'static {
 struct FnComponent<F, P> {
     f: F,
     props: PhantomData<fn(&P)>,
-}
-
-impl<F: 'static, P: 'static> FnComponent<F, P> {
-    /// Where `f` points, when it's a fn pointer.
-    fn pointer(&self) -> Option<usize> {
-        (&self.f as &dyn Any)
-            .downcast_ref::<fn(&mut Cx, &P) -> Element>()
-            .map(|f| *f as usize)
-    }
 }
 
 impl<F, P> AnyComponent for FnComponent<F, P>
@@ -75,14 +60,12 @@ where
         if size_of::<F>() == 0 {
             return true;
         }
-        self.pointer().is_some_and(|a| Some(a) == other.pointer())
-    }
-
-    fn same_function(&self, other: &dyn AnyComponent) -> bool {
-        let Some(other) = other.as_any().downcast_ref::<Self>() else {
-            return false;
+        let pointer = |f: &F| {
+            (f as &dyn Any)
+                .downcast_ref::<fn(&mut Cx, &P) -> Element>()
+                .map(|f| *f as usize)
         };
-        self.pointer() == other.pointer()
+        pointer(&self.f).is_some_and(|a| Some(a) == pointer(&other.f))
     }
 
     fn as_any(&self) -> &dyn Any {

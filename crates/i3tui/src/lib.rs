@@ -22,6 +22,3 @@ pub use i3tui_data as data;
 pub use i3tui_tiles as tiles;
 #[cfg(feature = "widgets")]
 pub use i3tui_widgets as widgets;
-
-#[cfg(doctest)]
-mod docs;

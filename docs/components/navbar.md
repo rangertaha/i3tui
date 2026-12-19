@@ -1,10 +1,5 @@
 # Navbar
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 The bar across the top of an app: its name, links to its main views, and a place for actions on the right.
 
 ## Example
@@ -20,7 +15,7 @@ The bar across the top of an app: its name, links to its main views, and a place
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 let view = cx.use_state(|| View::Overview);
 
 Navbar::new()
@@ -78,7 +73,7 @@ A Navbar can carry the app's menu in one of two styles, the app menu or the desk
                                                                         
 ```
 
-```rust,compile_fail
+```rust
 Navbar::new().brand("sysmon").app_menu(true).link("Overview", ...)
 ```
 
@@ -107,7 +102,7 @@ Your menus across the top, `FILE EDIT VIEW WINDOW HELP`, each opening its own pa
                                                                         
 ```
 
-```rust,compile_fail
+```rust
 Navbar::desktop_menu([
     Menu::new("File").commands(["open", "save", "quit"]),
     Menu::new("View").group("view").toggle("hidden").toggle("follow"),

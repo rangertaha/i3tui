@@ -673,15 +673,6 @@ impl Tree {
         }
     }
 
-    /// How a workspace made from now on opens its panes, as
-    /// [`Self::set_new_workspace_layout`] says, the workspaces there now
-    /// left as they are: a tree read back from a file holds none of
-    /// this, and its empty workspaces keep the layout they were given.
-    pub fn keep_new_workspace_layout(&mut self, vertical: bool, layout: Option<Layout>) {
-        self.vertical = vertical;
-        self.workspace_layout = layout;
-    }
-
     /// The names the config gives workspaces, each named so when it is
     /// made: one there now named as the config named it before (or not
     /// at all) takes its new name, one renamed since keeps its own.
@@ -931,14 +922,7 @@ impl Tree {
     /// settings cycle through. A root stays a split: tabs or a stack go
     /// in a container under it.
     pub fn set_container_layout(&mut self, id: NodeId, layout: Layout) {
-        self.lay_out(self.laid_out_by(id), layout);
-    }
-
-    /// Lays out container `id` as `layout`, the split it had kept to go
-    /// back to. A root stays a split: tabs or a stack go in a container
-    /// under it ([`Self::split_root`]), so no command leaves a root that
-    /// [`Self::check`] refuses for a later `tidy` to mend.
-    pub(crate) fn lay_out(&mut self, id: NodeId, layout: Layout) {
+        let id = self.laid_out_by(id);
         if let Some(con) = self.con_mut(id) {
             if con.layout.is_split() {
                 con.last_split = Some(con.layout);
@@ -1334,14 +1318,6 @@ impl Tree {
                 ws.float_focus = Some(top.pane);
             }
         }
-        // The focus history: panes here, each once, the latest kept.
-        let here: BTreeSet<PaneId> = self.panes().into_iter().collect();
-        let mut seen = BTreeSet::new();
-        let mut history = std::mem::take(&mut self.history);
-        history.reverse();
-        history.retain(|pane| here.contains(pane) && seen.insert(*pane));
-        history.reverse();
-        self.history = history;
     }
 
     /// This tree's arrangement, for another view to take: what is the
@@ -1437,12 +1413,6 @@ impl Tree {
         }
     }
 
-    /// The panes that had the focus, the most recent last, each once.
-    #[must_use]
-    pub fn focus_history(&self) -> &[PaneId] {
-        &self.history
-    }
-
     /// Puts the pane that has the focus last in the focus history, the
     /// one i3 keeps as a focus stack in every container.
     pub(crate) fn note_focus(&mut self) {
@@ -1534,13 +1504,10 @@ impl Tree {
 
     /// Takes node `id` out of the tree and frees it, with everything
     /// under it: its container is left as it is, for the caller to tidy
-    /// (a group of panes closed together). Its panes leave the focus
-    /// history at once, so the tree passes [`Self::check`] untidied.
+    /// (a group of panes closed together).
     pub fn remove_node(&mut self, id: NodeId) {
-        let gone = self.panes_under(id);
         self.detach(id);
         self.free(id);
-        self.history.retain(|pane| !gone.contains(pane));
     }
 
     /// Puts container `id`'s focus on its child `at`, its children as they
@@ -1874,8 +1841,7 @@ impl Tree {
     /// * a floating pane lies within its workspace;
     /// * a workspace's floating focus floats over it, its fullscreen pane
     ///   is on it, and its scope is a container above its focused tiled
-    ///   pane;
-    /// * the focus history names panes in the tree, each once.
+    ///   pane.
     ///
     /// # Errors
     ///
@@ -1926,18 +1892,6 @@ impl Tree {
             && (n == self.current || !(1..=Self::WORKSPACES).contains(&n))
         {
             return bad(format!("the previous workspace {n} is not another one"));
-        }
-        // The focus history is what a closed pane's focus goes back by:
-        // a pane named twice, or one not here, would send it nowhere.
-        let mut named = BTreeSet::new();
-        if let Some(pane) = self
-            .history
-            .iter()
-            .find(|pane| !named.insert(**pane) || !panes.contains(*pane))
-        {
-            return bad(format!(
-                "pane {pane} is in the focus history twice, or not in the tree"
-            ));
         }
         Ok(())
     }

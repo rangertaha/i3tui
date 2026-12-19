@@ -16,7 +16,6 @@ use crate::height_index::HeightIndex;
 use crate::hooks::Slot;
 use crate::kernel::{Kernel, Viewport};
 use crate::layout::{Limits, Size};
-use crate::placing::Order;
 use crate::reconcile::{flatten, name, segments};
 use crate::tree::{NodeId, Shown, Tree};
 use crate::virtual_list::{Edge, ListSpec};
@@ -113,33 +112,11 @@ pub(crate) struct Scroller {
     /// The state of rows that left the window and are still in the data,
     /// oldest first, by segment: each component under the row by path,
     /// with the slots it had. A row mounting again gets them back.
-    stash: Stash,
+    stash: VecDeque<(Rc<str>, RowState)>,
 }
 
-/// What to stash of a row that left a window, see `Tree::plan_row`:
-/// its components by path, and for each scroll in it, by path, the
-/// stash it had and a plan for each of its rows by segment.
-#[derive(Default)]
-pub(crate) struct RowPlan {
-    pub(crate) components: Vec<(NodeId, Rc<str>)>,
-    pub(crate) inner: Vec<InnerPlan>,
-}
-
-/// A scroll inside a row: its path, the stash it had, and a plan for
-/// each of its rows by segment.
-pub(crate) type InnerPlan = (Rc<str>, Stash, Vec<(Rc<str>, RowPlan)>);
-
-/// Rows' state kept by a scroller, oldest first, by segment.
-pub(crate) type Stash = VecDeque<(Rc<str>, RowState)>;
-
-/// The state of a row: each of its components' slots by path, and the
-/// stash of each scrolling container in it by path, so rows of a scroll
-/// inside a row keep their state when the outer row goes and comes back.
-#[derive(Default)]
-pub(crate) struct RowState {
-    pub(crate) slots: Vec<(Rc<str>, Vec<Slot>)>,
-    pub(crate) inner: Vec<(Rc<str>, Stash)>,
-}
+/// The state of a row's components: each one's path, with its slots.
+pub(crate) type RowState = Vec<(Rc<str>, Vec<Slot>)>;
 
 /// Where a scroller wants to be once End, or a start at the bottom, put
 /// it at the end: still the end as rows measure taller or shorter than
@@ -155,16 +132,6 @@ fn row_of(segment: &str) -> Option<u64> {
 }
 
 impl Scroller {
-    /// Its stash, taken off it, `None` when it holds nothing.
-    pub(crate) fn take_stash(&mut self) -> Option<Stash> {
-        (!self.stash.is_empty()).then(|| std::mem::take(&mut self.stash))
-    }
-
-    /// Takes back a stash it had before it was mounted again.
-    pub(crate) fn give_stash(&mut self, stash: Stash) {
-        self.stash = stash;
-    }
-
     fn new(attrs: &Attrs) -> Self {
         let (rows, heights) = match &attrs.list {
             Some(list) => (
@@ -270,17 +237,7 @@ impl Scroller {
         if bottom <= top {
             return 0..0;
         }
-        // `row_at` gives the last row starting at `top`: rows measured 0
-        // tall before it start there too, and are taken in, else they
-        // are never mounted to be measured again.
-        let mut first = self.heights.row_at(top);
-        while first > 0
-            && self.heights.get(first - 1) == 0
-            && self.heights.offset_of(first - 1) >= top
-        {
-            first -= 1;
-        }
-        first..self.heights.row_at(bottom - 1) + 1
+        self.heights.row_at(top)..self.heights.row_at(bottom - 1) + 1
     }
 
     /// Moves the offset by `by` rows. Going up stops following.
@@ -317,13 +274,6 @@ impl Scroller {
             return 0;
         };
         let added = new.prepended.saturating_sub(old.prepended);
-        // End holds the end only for a list that follows: one that
-        // doesn't stays on the rows it shows as rows come. Not when it
-        // showed none, so a list that starts at the bottom still opens
-        // at its end once its first rows load.
-        if !new.follow && self.want == AT_END && old.len > 0 && (new.len != old.len || added > 0) {
-            self.go(self.offset);
-        }
         let bottom = self.at_bottom();
         // At the very top the new rows show, as there's nowhere above to
         // keep them. A capped list drops as many off the bottom, so its
@@ -550,7 +500,6 @@ impl Tree {
             let mut flat = Vec::with_capacity(elements.len());
             flatten(elements, &mut flat);
             let named = segments(&flat);
-            let before: Vec<Rc<str>> = rows.iter().map(|(_, segment)| Rc::clone(segment)).collect();
             *rows = flat
                 .into_iter()
                 .zip(named)
@@ -562,31 +511,10 @@ impl Tree {
             scroller
                 .stash
                 .retain(|(segment, _)| segments.contains(segment));
-            let same = before.len() <= rows.len()
-                && before
-                    .iter()
-                    .zip(rows.iter())
-                    .all(|(was, (_, now))| was == now);
-            if same {
+            if len >= had {
                 scroller.heights.push_back(len - had, 1);
             } else {
-                // Rows went or moved: each keeps the height it measured,
-                // by its segment. Else the offset is read over the
-                // wrong heights and every row on screen is let go.
-                let mut was: HashMap<&str, VecDeque<u64>> = HashMap::new();
-                for (at, segment) in (0u64..).zip(&before) {
-                    was.entry(segment).or_default().push_back(at);
-                }
-                let mut heights = HeightIndex::new(len, 1);
-                for (at, (_, segment)) in (0u64..).zip(rows.iter()) {
-                    if let Some(from) = was.get_mut(&**segment).and_then(VecDeque::pop_front) {
-                        let height = scroller.heights.get(from);
-                        if height != 1 {
-                            heights.set(at, height);
-                        }
-                    }
-                }
-                scroller.heights = heights;
+                scroller.heights = HeightIndex::new(len, 1);
             }
         }
         self.window(id);
@@ -651,18 +579,15 @@ impl Tree {
             return;
         }
         let mut back = Vec::new();
-        let mut inner = Vec::new();
         scroller.stash.retain_mut(|(segment, state)| {
             if coming.contains(segment) {
-                back.append(&mut state.slots);
-                inner.append(&mut state.inner);
+                back.append(state);
                 false
             } else {
                 true
             }
         });
         self.restoring.extend(back);
-        self.restoring_stashes.extend(inner);
     }
 
     /// Keeps the state of a row of scroller `id` that left its window,
@@ -746,33 +671,6 @@ impl Tree {
     /// into it.
     pub(crate) fn scroll_want(&self, id: NodeId) -> Option<(u64, u64)> {
         self.get(id)?.scroll.as_ref().map(|scroller| scroller.want)
-    }
-
-    /// Where scrolling container `id` wants to be and whether it follows
-    /// its end, to put it back with [`Tree::scroll_reset`].
-    pub(crate) fn scroll_mark(&self, id: NodeId) -> Option<ScrollMark> {
-        self.get(id)?
-            .scroll
-            .as_ref()
-            .map(|scroller| (scroller.want, scroller.following))
-    }
-
-    /// Puts scrolling container `id` back to `mark`, as it was before a
-    /// search through its rows moved it. Its window is left to mount.
-    pub(crate) fn scroll_reset(&mut self, id: NodeId, mark: ScrollMark) {
-        let Some(scroller) = self.get_mut(id).and_then(|node| node.scroll.as_mut()) else {
-            return;
-        };
-        let (want, following) = mark;
-        scroller.want = want;
-        scroller.following = following;
-        scroller.restore();
-        // Following, the end is where it is. The window goes by the
-        // offset, so it's put there now, not at the next layout.
-        if following {
-            scroller.offset = scroller.max_offset();
-        }
-        self.touch(id);
     }
 
     /// Whether the rows on `trail`, a node and what's above it nearest
@@ -923,27 +821,24 @@ impl Tree {
     /// or its start when it's longer than the viewport. Rects are from
     /// the last layout, which is where it is until the next one.
     pub(crate) fn reveal(&mut self, trail: &[NodeId]) {
-        // In a shared container, where each is at the placement the trail
-        // goes through.
-        let rects = self.rects_along(trail);
-        let Some(first) = rects.first() else {
+        let Some(node) = trail.first().and_then(|id| self.get(*id)) else {
             return;
         };
         // Where it is from the top left of `child`, and its size.
         let (mut x, mut y) = (0u64, 0u64);
-        let mut width = u64::from(first.width.max(1));
-        let mut height = u64::from(first.height.max(1));
-        for (at, pair) in trail.windows(2).enumerate() {
+        let mut width = u64::from(node.rect.width.max(1));
+        let mut height = u64::from(node.rect.height.max(1));
+        for pair in trail.windows(2) {
             let (child, parent) = (pair[0], pair[1]);
-            let Some(node) = self.get(child) else {
+            let (Some(at), Some(above)) = (self.get(child), self.get(parent)) else {
                 return;
             };
             // A shared container fills the placement it shows in.
-            if node.parent != Some(parent) {
+            if at.parent != Some(parent) {
                 continue;
             }
-            let row = node.row;
-            let (rect, parent_rect) = (rects[at], rects[at + 1]);
+            let row = at.row;
+            let (rect, parent_rect) = (at.rect, above.rect);
             let Some(scroller) = self.node_mut(parent).scroll.as_mut() else {
                 x += u64::from(rect.x.saturating_sub(parent_rect.x));
                 y += u64::from(rect.y.saturating_sub(parent_rect.y));
@@ -1163,13 +1058,7 @@ pub(crate) struct Tried {
     pub(crate) ranges: Vec<Range<u64>>,
     /// Windows mounted.
     pub(crate) mounts: u32,
-    /// Where it was before Tab first scrolled it to look, see
-    /// [`Tree::scroll_mark`].
-    pub(crate) was: Option<ScrollMark>,
 }
-
-/// Where a scrolling container wants to be, and whether it follows its end.
-pub(crate) type ScrollMark = ((u64, u64), bool);
 
 /// The first row of `rows` not in any of `tried` that `focusable` takes,
 /// or the last when not `forward`. With no `focusable` any row will do.
@@ -1198,27 +1087,79 @@ fn untried(
 /// the same place can be told apart by depth.
 const GAP_STEP: i64 = 1 << 18;
 
-impl Order {
+/// The nodes under a Tab scope in walk order, hidden subtrees not
+/// entered, shared containers at the placement they count at.
+#[derive(Default)]
+struct Walk {
+    /// Each node's place in the walk.
+    pre: HashMap<NodeId, i64>,
+    /// The place of the last node under each scrolling container.
+    last: HashMap<NodeId, i64>,
+    /// The scrolling containers, with their depth.
+    scrollers: Vec<(NodeId, i64)>,
+    /// Where each shared container counts, see [`Tree::placements`].
+    picked: HashMap<NodeId, NodeId>,
+}
+
+impl Walk {
+    fn visit(&mut self, tree: &Tree, id: NodeId, depth: i64) {
+        let Some(node) = tree.get(id) else {
+            return;
+        };
+        let at = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4);
+        // A focusable with no room where its shared container counts is
+        // placed at the placement that gives it room.
+        if !tree.room_at.contains_key(&id) {
+            self.pre.insert(id, at);
+        }
+        if node.hidden {
+            return;
+        }
+        // Into a shared container at the placement it counts at, as Tab
+        // order goes.
+        if let crate::tree::NodeKind::Mount(shared) = node.kind {
+            for there in tree.room_by_mount.get(&id).into_iter().flatten() {
+                let at = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4);
+                self.pre.insert(*there, at);
+            }
+            if let Some(holder) = tree.holder(shared)
+                && self.picked.get(&holder).is_none_or(|at| *at == id)
+                && !self.pre.contains_key(&holder)
+            {
+                self.visit(tree, holder, depth + 1);
+            }
+            return;
+        }
+        for child in &node.children {
+            self.visit(tree, *child, depth + 1);
+        }
+        if node.scroll.is_some() {
+            let last = i64::try_from(self.pre.len()).unwrap_or(i64::MAX / 4) - 1;
+            self.last.insert(id, last);
+            self.scrollers.push((id, depth));
+        }
+    }
+
     /// The runs of rows that aren't mounted, each with its place in Tab
     /// order: just before the mounted row after it, or after the last
     /// node under its container. Runs at one place go deepest first.
     fn gaps(&self, tree: &Tree) -> Vec<(i64, NodeId, Range<u64>)> {
         let mut gaps = Vec::new();
-        for ((scroller, p), depth) in &self.scrollers {
+        for (scroller, depth) in &self.scrollers {
             let node = tree.node(*scroller);
             let len = node.scroll.as_ref().map_or(0, |s| s.heights.len());
             let mut next = 0;
             for child in &node.children {
                 let row = tree.node(*child).row;
                 if row > next
-                    && let Some(at) = self.pre.get(&(*child, *p))
+                    && let Some(at) = self.pre.get(child)
                 {
                     gaps.push((at * 2 * GAP_STEP, *scroller, next..row));
                 }
                 next = next.max(row + 1);
             }
             if next < len {
-                let last = self.last[&(*scroller, *p)];
+                let last = self.last[scroller];
                 // After everything under it, deeper ones first.
                 let key = (last * 2 + 1) * GAP_STEP + GAP_STEP / 4 - (*depth).min(GAP_STEP / 8);
                 gaps.push((key, *scroller, next..len));
@@ -1280,7 +1221,6 @@ impl Kernel {
                 return Handled::Yes;
             }
             if self.tree.scroll_key(*id, key) == Handled::Yes {
-                self.scrolled_by_user(*id);
                 return Handled::Yes;
             }
             if Some(*id) == last {
@@ -1308,7 +1248,6 @@ impl Kernel {
                 return Handled::Yes;
             }
             if self.tree.scroll_wheel(*id, mouse) == Handled::Yes {
-                self.scrolled_by_user(*id);
                 return Handled::Yes;
             }
             if Some(*id) == last {
@@ -1316,19 +1255,6 @@ impl Kernel {
             }
         }
         Handled::No
-    }
-
-    /// Leaves where the user scrolled `scroller` to: focus moved since
-    /// the last frame isn't scrolled back into view after its layout. In
-    /// every view whose focus is inside it, as a shared one shows in
-    /// several and any of them would scroll it back.
-    fn scrolled_by_user(&mut self, scroller: NodeId) {
-        let input = self.input_view;
-        for (id, view) in &mut self.views {
-            if Some(id) == input || view.focus.trail.contains(&scroller) {
-                view.focus.unrevealed = None;
-            }
-        }
     }
 
     /// Tells the tree which nodes a window must not unmount: those with
@@ -1382,26 +1308,32 @@ impl Kernel {
         self.drop_removed();
     }
 
-    /// The first row of a scrolling container in a Tab scope's `order`
-    /// that isn't mounted and comes between a Tab's `from` and `to`,
-    /// places in that walk, going `forward` or back and wrapping round
-    /// the scope. With no
+    /// The first row of a scrolling container in `scope` that isn't
+    /// mounted and comes between a Tab's `from` and `to` in Tab order,
+    /// going `forward` or back and wrapping round the scope. With no
     /// `to` (nothing mounted to focus) the whole way round counts. Rows
     /// in `past`, those this Tab mounted already, don't count.
     pub(crate) fn unmounted_between(
         &self,
-        order: &Order,
-        from: Option<i64>,
-        to: Option<i64>,
+        from: Option<NodeId>,
+        to: Option<NodeId>,
+        scope: NodeId,
         forward: bool,
         past: &HashMap<NodeId, Tried>,
     ) -> Option<(NodeId, u64)> {
+        let mut walk = Walk {
+            picked: self.tree.placements(scope),
+            ..Walk::default()
+        };
+        walk.visit(&self.tree, scope, 0);
         // Each place in Tab order as a number: a node at twice its walk
-        // index, rows that aren't mounted between, see `Order::gaps`.
-        let span = i64::try_from(order.pre.len()).unwrap_or(i64::MAX / 4) * 2 + 2;
+        // index, rows that aren't mounted between, see `Walk::gaps`.
+        let span = i64::try_from(walk.pre.len()).unwrap_or(i64::MAX / 4) * 2 + 2;
         let whole = span * GAP_STEP;
-        let place = |at: i64| at * 2 * GAP_STEP + GAP_STEP / 2;
-        let start = from.map_or(if forward { -1 } else { whole }, place);
+        let place = |id: NodeId| walk.pre.get(&id).map(|at| at * 2 * GAP_STEP + GAP_STEP / 2);
+        let start = from
+            .and_then(place)
+            .unwrap_or(if forward { -1 } else { whole });
         let far = |key: i64| {
             if forward {
                 (key - start).rem_euclid(whole)
@@ -1409,12 +1341,12 @@ impl Kernel {
                 (start - key).rem_euclid(whole)
             }
         };
-        let end = match to.map(place).map(far) {
+        let end = match to.and_then(place).map(far) {
             Some(0) | None => whole,
             Some(end) => end,
         };
         let mut best: Option<(i64, NodeId, u64)> = None;
-        for (key, scroller, rows) in order.gaps(&self.tree) {
+        for (key, scroller, rows) in walk.gaps(&self.tree) {
             let distance = far(key);
             if distance == 0
                 || distance >= end

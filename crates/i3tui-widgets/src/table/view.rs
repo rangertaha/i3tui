@@ -8,11 +8,11 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use i3tui_tiles::Theme;
-use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, Borders, Clear, Widget};
+use unicode_width::UnicodeWidthStr;
 
 use super::colours;
 use super::model::{self, ColumnKind, Stats, Tone};
@@ -25,11 +25,12 @@ const WIDEST: usize = 32;
 
 /// `text` cut to `width` cells, padded to it: from the right for numbers.
 fn fit(text: &str, width: usize, right: bool) -> String {
-    let cut = text::fit(text, width);
+    let cut = i3tui_tiles::text::fit(text, width);
+    let pad = width.saturating_sub(cut.width());
     if right {
-        text::pad_left(&cut, width)
+        format!("{}{cut}", " ".repeat(pad))
     } else {
-        text::pad(&cut, width)
+        format!("{cut}{}", " ".repeat(pad))
     }
 }
 
@@ -85,8 +86,7 @@ impl Table {
         let rows = usize::from(area.height - 1 - bar);
         self.drawn.rows = rows;
         // The model may have changed through `model_mut` since the last
-        // key: its cursor found again, on a column it has.
-        self.refind();
+        // key: its cursor back on a row and a column it has.
         self.clamp();
         self.keep_in_sight(rows);
         // The headings' band, to the marks column.
@@ -112,17 +112,19 @@ impl Table {
 
     /// The first row in sight moved so the cursor's row is.
     fn keep_in_sight(&mut self, rows: usize) {
-        let cursor = self.cursor_row();
-        self.model.resort();
-        let model = &self.model;
-        self.top
-            .follow(cursor, model.len(), rows, |n| model.sorted_key(n));
+        if let Some(row) = self.cursor.row {
+            if row < self.top {
+                self.top = row;
+            } else if row >= self.top + rows {
+                self.top = row + 1 - rows;
+            }
+        }
+        self.top = self.top.min(self.model.len().saturating_sub(rows));
     }
 
     /// The headings and the rows in sight.
     fn draw_rows(&mut self, area: Rect, rows: usize, buf: &mut Buffer) {
-        let top = self.top.top();
-        let cursor_row = self.cursor_row();
+        let top = self.top;
         let shown: Vec<Shown> = self.model.shown().into_iter().map(Shown::of).collect();
         let red_up = self.model.red_up;
         // The trend cells' last moves, and those flashing, for the rows
@@ -142,7 +144,7 @@ impl Table {
         let room = usize::from(area.width - 2);
         let widths = widths(&shown, &in_sight, room);
         // The columns from the first that leaves the cursor's in sight.
-        let col = self.col;
+        let col = self.cursor.col;
         let first = first_in_sight(&widths, col, room);
         self.drawn.marks = marks;
         self.drawn.heading = 0;
@@ -150,7 +152,7 @@ impl Table {
         self.drawn.top = top;
         let heading_style = heading_style();
         // Text on the terminal's own ground: the table is see-through.
-        let plain = Style::from(theme.text);
+        let plain = Style::default().fg(theme.text);
         let selected = theme.selected_row();
         let mut x = area.x;
         for (at, column) in shown.iter().enumerate().skip(first) {
@@ -170,7 +172,7 @@ impl Table {
                 width,
                 *kind == ColumnKind::Number,
             );
-            let style = if cursor_row.is_none() && at == col {
+            let style = if self.cursor.row.is_none() && at == col {
                 heading_style.add_modifier(Modifier::REVERSED)
             } else {
                 heading_style
@@ -180,7 +182,7 @@ impl Table {
             self.drawn.columns.push((at, x - area.x, width_u16));
             for (line, row) in in_sight.iter().enumerate() {
                 let y = area.y + 1 + u16::try_from(line).unwrap_or(0);
-                let here = cursor_row == Some(top + line);
+                let here = self.cursor.row == Some(top + line);
                 let value = row.cells.get(key);
                 let tick = ticks.get(&(row.key.clone(), key.clone())).copied();
                 let mut style = cell_style(plain, column, row.highlight, value, tick, red_up);
@@ -204,7 +206,7 @@ impl Table {
             }
             x += width_u16 + 1;
         }
-        let cursor_line = cursor_row.and_then(|row| row.checked_sub(top));
+        let cursor_line = self.cursor.row.and_then(|row| row.checked_sub(top));
         tint_rest(
             buf,
             (x, area.x + marks, area.y + 1),
@@ -220,13 +222,12 @@ impl Table {
     /// the last column), the marks, and what an empty table says.
     fn draw_marks(&self, area: Rect, x: u16, count: usize, waiting: bool, buf: &mut Buffer) {
         let theme = &self.theme;
-        let (top, marks) = (self.top.top(), self.drawn.marks);
-        let cursor_row = self.cursor_row();
+        let (top, marks) = (self.top, self.drawn.marks);
         let marked = self.offers_actions();
         // The row under the cursor highlighted to its end; the marks.
         for line in 0..count {
             let y = area.y + 1 + u16::try_from(line).unwrap_or(0);
-            if cursor_row == Some(top + line) {
+            if self.cursor.row == Some(top + line) {
                 let from = x.min(area.x + marks);
                 let width = usize::from(area.x + marks - from);
                 buf.set_stringn(from, y, " ".repeat(width), width, theme.selected_row());
@@ -293,7 +294,7 @@ impl Table {
             width,
             theme.on_bar().add_modifier(Modifier::BOLD),
         );
-        let keys = match (&self.popup, self.cursor_row()) {
+        let keys = match (&self.popup, self.cursor.row) {
             (Popup::None, None) if !self.has_menu() => "hjkl move · s sort",
             (Popup::None, None) => "hjkl move · s sort · m menu",
             (Popup::None, Some(_)) => match (self.offers_actions(), self.has_menu()) {
@@ -306,8 +307,8 @@ impl Table {
             (Popup::Menu { .. }, _) => "tab · jk · esc",
             (Popup::Form { .. }, _) => "tab · ^s submit · esc",
         };
-        let keys_width = text::width(keys) + 1;
-        if text::width(&left) + keys_width + 2 <= width {
+        let keys_width = keys.width() + 1;
+        if left.width() + keys_width + 2 <= width {
             let x = area.right() - u16::try_from(keys_width).unwrap_or(0);
             buf.set_stringn(x, y, keys, keys_width, theme.on_bar());
         }
@@ -322,9 +323,8 @@ impl Table {
                 self.draw_actions(area, on, buf);
                 None
             }
-            Popup::Menu { tab } => {
-                let tab = *tab;
-                let on = self.menu_line(tab);
+            Popup::Menu { tab, on } => {
+                let (tab, on) = (*tab, *on);
                 self.draw_menu(area, tab, on, buf);
                 None
             }
@@ -335,9 +335,7 @@ impl Table {
                     .iter()
                     .find(|seen| seen.key == *action)
                     .map_or_else(String::new, |action| format!("{} parameters", action.name));
-                let width = u16::try_from(text::width(&name) + 6)
-                    .unwrap_or(u16::MAX)
-                    .max(44);
+                let width = u16::try_from(name.width() + 6).unwrap_or(u16::MAX).max(44);
                 let height = FormView::height(form) + 2;
                 let (outer, inside) = float(area, width, height, &name, &self.theme, buf);
                 self.drawn.popup = Some(outer);
@@ -359,12 +357,7 @@ impl Table {
             .iter()
             .map(|action| format!("{} - {}", action.key, action.name))
             .collect();
-        let width = lines
-            .iter()
-            .map(|line| text::width(line))
-            .max()
-            .unwrap_or(0)
-            + 4;
+        let width = lines.iter().map(|line| line.width()).max().unwrap_or(0) + 4;
         let width = u16::try_from(width).unwrap_or(u16::MAX).max(16);
         let height = u16::try_from(lines.len())
             .unwrap_or(u16::MAX)
@@ -406,13 +399,13 @@ impl Table {
         for each in Tab::ALL {
             let name = format!(" {} ", each.name());
             let style = if each == tab {
-                Theme::chip(self.theme.tabs)
+                Theme::coloured(self.theme.tabs).add_modifier(Modifier::REVERSED | Modifier::BOLD)
             } else {
                 self.theme.dim()
             };
             let room = usize::from(inside.right().saturating_sub(x));
             crate::put_in(buf, inside, (x, inside.y), &name, room, style);
-            let name_width = u16::try_from(text::width(&name)).unwrap_or(0);
+            let name_width = u16::try_from(name.width()).unwrap_or(0);
             self.drawn.tabs.push((each, x, name_width));
             x += name_width + 1;
         }
@@ -471,7 +464,7 @@ impl Table {
         let names = self
             .sources
             .iter()
-            .map(|source| text::width(&source.name))
+            .map(|source| source.name.width())
             .max()
             .unwrap_or(0)
             .min(width / 3);
@@ -544,7 +537,7 @@ impl Table {
             body.y,
             &heading,
             width,
-            Theme::coloured(self.theme.title).add_modifier(Modifier::BOLD),
+            Theme::coloured(self.theme.heading).add_modifier(Modifier::BOLD),
         );
         let rows = Rect::new(body.x, body.y + 1, body.width, body.height - 1);
         self.drawn.popup_rows = Some(rows);
@@ -642,8 +635,7 @@ impl Table {
                 .row
                 .as_deref()
                 .map_or_else(String::new, |row| format!(" [{row}]"));
-            let level = text::pad(&alert.level, 7);
-            let text = format!("{} {level} {}{row}", alert.at, alert.text);
+            let text = format!("{} {:<7} {}{row}", alert.at, alert.level, alert.text);
             buf.set_stringn(body.x, y, fit(&text, width, false), width, style);
         }
     }
@@ -796,8 +788,8 @@ fn widths(shown: &[Shown], in_sight: &[&model::Row], room: usize) -> Vec<usize> 
             let arrow = usize::from(column.trend);
             in_sight
                 .iter()
-                .map(|row| text::width(&model::shown(row.cells.get(&column.key))) + arrow)
-                .chain([text::width(&column.name) + 1])
+                .map(|row| model::shown(row.cells.get(&column.key)).width() + arrow)
+                .chain([column.name.width() + 1])
                 .max()
                 .unwrap_or(0)
         })

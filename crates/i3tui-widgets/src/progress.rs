@@ -34,11 +34,11 @@
 use std::time::{Duration, Instant};
 
 use i3tui_tiles::Theme;
-use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
+use unicode_width::UnicodeWidthStr;
 
 /// The narrowest a bar is drawn: below it the text gives way.
 pub const BAR_MIN: usize = 10;
@@ -99,7 +99,8 @@ impl Progress {
         } else {
             let gap = now.saturating_duration_since(at);
             if gap >= SAMPLE {
-                let new = crate::num::of_count(done - then) / gap.as_secs_f64();
+                #[allow(clippy::cast_precision_loss)]
+                let new = (done - then) as f64 / gap.as_secs_f64();
                 self.rate = Some(
                     self.rate
                         .map_or(new, |rate| rate + SMOOTHING * (new - rate)),
@@ -145,7 +146,8 @@ impl Progress {
         if total == 0 {
             return Some(1.0);
         }
-        Some((crate::num::of_count(self.done) / crate::num::of_count(total)).min(1.0))
+        #[allow(clippy::cast_precision_loss)]
+        Some((self.done as f64 / total as f64).min(1.0))
     }
 
     /// Whether all of it is done (never, with no total).
@@ -165,8 +167,9 @@ impl Progress {
     pub fn remaining(&self) -> Option<Duration> {
         let left = self.total?.saturating_sub(self.done);
         let rate = self.rate.filter(|rate| *rate > 0.0)?;
+        #[allow(clippy::cast_precision_loss)]
         // A rate near nothing leaves more than a Duration holds: none.
-        Duration::try_from_secs_f64(crate::num::of_count(left) / rate).ok()
+        Duration::try_from_secs_f64(left as f64 / rate).ok()
     }
 
     /// The text after the bar, most needed first: the percent (or the
@@ -176,17 +179,24 @@ impl Progress {
         let mut parts = Vec::new();
         match self.total {
             Some(total) => {
-                parts.push(crate::num::percent_of(self.done, total));
+                // Floored, in whole numbers: 100% only once all is done,
+                // and 29 of 100 never 28% (0.29 * 100 is under 29).
+                let percent = if total == 0 {
+                    100
+                } else {
+                    u128::from(self.done.min(total)) * 100 / u128::from(total)
+                };
+                parts.push(format!("{percent}%"));
                 parts.push(format!("{} of {total}", self.done));
             }
             None => parts.push(format!("{} done", self.done)),
         }
         if !self.is_done() {
             if let Some(rate) = self.rate {
-                parts.push(crate::num::rate(rate));
+                parts.push(rate_text(rate));
             }
             if let Some(left) = self.remaining() {
-                parts.push(format!("{} left", crate::num::duration(left)));
+                parts.push(format!("{} left", duration_text(left)));
             }
         }
         parts
@@ -200,15 +210,14 @@ impl Progress {
         let label = if label_width > 0 {
             label_width
         } else {
-            i3tui_tiles::text::width(&self.label)
+            UnicodeWidthStr::width(self.label.as_str())
         };
         let tail = |parts: &[String]| -> usize {
             if parts.is_empty() {
                 0
             } else {
                 // " " before, " · " between.
-                1 + parts.iter().map(|part| text::width(part)).sum::<usize>()
-                    + 3 * (parts.len() - 1)
+                1 + parts.iter().map(|part| part.width()).sum::<usize>() + 3 * (parts.len() - 1)
             }
         };
         // Leave out from the least needed, keeping the first.
@@ -238,9 +247,30 @@ struct Layout {
     tail: String,
 }
 
+/// `rate` items a second, as shown.
+fn rate_text(rate: f64) -> String {
+    if rate < 10.0 {
+        format!("{rate:.1}/s")
+    } else {
+        format!("{rate:.0}/s")
+    }
+}
+
+/// `duration` as shown: `12s`, `4m 05s`, `2h 03m`.
+fn duration_text(duration: Duration) -> String {
+    let secs = duration.as_secs();
+    match secs {
+        0..60 => format!("{secs}s"),
+        60..3600 => format!("{}m {:02}s", secs / 60, secs % 60),
+        _ => format!("{}h {:02}m", secs / 3600, secs % 3600 / 60),
+    }
+}
+
 /// `text` cut to `cells` cells, padded to them.
 fn fit(text: &str, cells: usize) -> String {
-    i3tui_tiles::text::pad(&i3tui_tiles::text::fit(text, cells), cells)
+    let cut = i3tui_tiles::text::fit(text, cells);
+    let pad = cells.saturating_sub(cut.width());
+    format!("{cut}{}", " ".repeat(pad))
 }
 
 /// A cell count as a buffer offset.
@@ -259,7 +289,12 @@ pub fn filled(
     track: Style,
 ) -> Vec<(&'static str, Style)> {
     let mut cells = vec![(TRACK, track); width];
-    let eighths = crate::num::cells(fraction, width.saturating_mul(8));
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    let eighths = (fraction.clamp(0.0, 1.0) * width as f64 * 8.0).round() as usize;
     for cell in cells.iter_mut().take(eighths / 8) {
         *cell = (FULL, fill);
     }
@@ -344,7 +379,12 @@ impl<'a> ProgressBar<'a> {
             .now
             .saturating_duration_since(self.progress.started)
             .as_secs_f64();
-        let step = crate::num::to_usize(elapsed * SWEEP) % (2 * travel);
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            clippy::cast_precision_loss
+        )]
+        let step = (elapsed * SWEEP) as usize % (2 * travel);
         let at = if step < travel {
             step
         } else {
@@ -366,7 +406,7 @@ impl Widget for ProgressBar<'_> {
         let mut x = area.x;
         if !layout.label.is_empty() {
             buf.set_stringn(x, area.y, &layout.label, width, self.theme.plain());
-            x = x.saturating_add(cells(text::width(&layout.label) + 1));
+            x = x.saturating_add(cells(layout.label.width() + 1));
         }
         for (symbol, style) in self.bar(layout.bar) {
             if x >= area.right() {
@@ -408,7 +448,7 @@ impl Widget for ProgressGroup<'_> {
         let widest = self
             .bars
             .iter()
-            .map(|bar| text::width(bar.label()))
+            .map(|bar| bar.label().width())
             .max()
             .unwrap_or(0)
             .min(usize::from(area.width) / 3);
@@ -449,10 +489,6 @@ impl Bars {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for Bars {
-    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
-        self.theme = *theme;
-    }
-
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &i3tui_tiles::PaneView<'_>) {
         ProgressGroup::new(&self.bars, &self.theme, Instant::now()).render(area, buf);
     }
@@ -611,7 +647,7 @@ mod tests {
             first.contains("100% · 4 of 4") && !first.contains("left"),
             "{first}"
         );
-        assert_eq!(buf[(18, 0)].fg, theme.ok.colour(), "done: in the ok colour");
+        assert_eq!(buf[(18, 0)].fg, theme.ok, "done: in the ok colour");
     }
 
     /// A group's bars are lined up: a label wider than a third of the width

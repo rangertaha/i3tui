@@ -1,10 +1,5 @@
 # Modal
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A dialog over the screen that asks something and waits for an answer. It's a Tron panel: a dark fill with a thin glowing edge and no box lines, its title on the first row.
 
 ## Example
@@ -21,7 +16,7 @@ A dialog over the screen that asks something and waits for an answer. It's a Tro
                                                    
 ```
 
-```rust,compile_fail
+```rust
 Modal::new("They'll go to the trash. You can get them back from there.")
     .title("Delete 3 files?")
     .variant(Variant::Danger)

@@ -3,14 +3,14 @@ source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
 MENU  1
- i3tui/        src/                         i3tui-widgets
- i3tui-kernel/ tests/
- i3tui-widgets Cargo.toml                   Lists, tables, forms,
-               README.md                    trees, logs and charts, a
-                                            pane each.
+               crates/                       i3tui/
+               docs/                         i3tui-widgets/
+               README.md
 
-                                            • l opens
-                                            • h goes up
+
+
+
+
 
 
 

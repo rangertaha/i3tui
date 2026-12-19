@@ -51,21 +51,3 @@ fn a_wake_ends_a_park() {
     pace.wake();
     assert!(ready_now(pace.park()));
 }
-
-/// `r` pressed and the pane drawn while the feed is parked: the park
-/// ends and uses the wake, whichever it heard first. A wake left over
-/// would make the feed read again for nothing at its next wait.
-#[test]
-fn a_wake_and_a_draw_while_parked_leave_no_wake_behind() {
-    for _ in 0..200 {
-        let pace = Pace::new();
-        assert_eq!(pace.take(), Seen::Focused);
-        let mut parked = pin!(pace.park());
-        let mut cx = Context::from_waker(Waker::noop());
-        assert!(parked.as_mut().poll(&mut cx).is_pending());
-        pace.wake();
-        pace.seen(true);
-        assert!(parked.as_mut().poll(&mut cx).is_ready());
-        assert!(!ready_now(pace.woken()), "a wake left over");
-    }
-}

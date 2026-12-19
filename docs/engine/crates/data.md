@@ -101,16 +101,10 @@ assert_eq!(rows.len(), 1);
 `merge(records)` takes a whole fresh read as the changes it comes to:
 rows no longer there deleted, rows changed by value or new upserted,
 the rest left as they are (the same `Arc`s). A read into no rows is a
-`Reset`. An id read twice is one row, the later record in the first
-one's place, so the same read again changes nothing. A number is compared by its bits, so a NaN read again is no
+`Reset`. A number is compared by its bits, so a NaN read again is no
 change. From the crate's tests:
 
 ```rust
-# use i3tui_data::cell::{Cell, Record};
-# use i3tui_data::store::{Applied, Rows};
-# fn row(key: &str, text: &str) -> Record {
-#     Record::new(key, vec![Cell::text(text)])
-# }
 let mut rows = Rows::default();
 assert_eq!(
     rows.merge(vec![row("a", "A"), row("b", "B"), row("c", "C")]),
@@ -161,9 +155,6 @@ A `Source` is where rows come from. It reads every row there is now,
 and, where it can, follows what changes from then on:
 
 ```rust
-# use async_trait::async_trait;
-# use i3tui_data::cell::{Change, Record};
-# use i3tui_data::source::Failure;
 #[async_trait]
 pub trait Source: Send + Sync + 'static {
     async fn read(&self) -> Result<Vec<Record>, Failure>;
@@ -211,10 +202,8 @@ impl Source for Broadcasting {
     }
 }
 
-# let runtime = tokio::runtime::Runtime::new().unwrap();
 let (sender, _) = tokio::sync::broadcast::channel(16);
 let feed = Feed::start(Arc::new(Broadcasting(sender)), runtime.handle(), Every::default());
-# drop(feed);
 ```
 
 `runtime` is a tokio runtime; `Feed::start` takes its `Handle`.
@@ -235,7 +224,6 @@ again. Dropping the feed stops its task.
 | `rows()` | the rows as held now: a `RowsGuard` that derefs to `Rows`, holding the lock while it lives |
 | `status()` | where it stands, a `Status` |
 | `take_applied()` | what changed since this was last asked, oldest first: `Vec<Applied>` |
-| `wakes(&waker)` | wakes `waker` each time its rows or its status change; a read that changes nothing wakes nothing |
 
 | `Status` | means |
 |---|---|
@@ -265,14 +253,6 @@ feed is used in `render`, as below; keep the `RowsGuard` only while
 drawing, since the feed's task waits on the same lock.
 
 ```rust
-# use std::borrow::Cow;
-# use i3tui_data::source::Feed;
-# use i3tui_tiles::{Component, PaneView};
-# use ratatui::buffer::Buffer;
-# use ratatui::layout::Rect;
-# struct People { feed: Feed }
-# impl Component for People {
-#     fn title(&self) -> Cow<'_, str> { Cow::Borrowed("people") }
 fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
     self.feed.seen(pane.focused);
     for applied in self.feed.take_applied() {
@@ -283,7 +263,6 @@ fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
         // Draw `record`.
     }
 }
-# }
 ```
 
 [Step 5 of the UI tutorial](../tutorial.rst) shows the same shape
@@ -304,7 +283,7 @@ when no one looks.
 | `focus()` | counts the pane as drawn with the focus (work starting over) |
 | `wake()` | wakes the work; a wake with no one waiting is kept for the next wait |
 | `woken().await` | waits for a wake |
-| `park().await` | waits until the pane is drawn again, or a wake; a wake that comes along with a draw is used by the park, not kept |
+| `park().await` | waits until the pane is drawn again, or a wake |
 | `wait(duration).await` | waits `duration`, or less if woken: true when woken |
 
 `Seen` is `Unseen`, `Shown` or `Focused`, ordered in that order.
@@ -351,47 +330,11 @@ run a second time), it wakes the loop set last. With
 `Application::waker`, and `i3tui_app::run` sets it:
 
 ```rust
-# use std::time::Instant;
-# use i3tui_app::{Application, Flow};
-# use i3tui_data::waker::Waker;
-# use i3tui_tiles::Manager;
-# struct App { manager: Manager, waker: Waker }
-# impl Application for App {
-#     type App = i3tui_tiles::NoApp;
-#     fn manager(&mut self) -> &mut Manager { &mut self.manager }
-#     fn event(&mut self, _: i3tui_tiles::Event, _: Instant) -> Flow { Flow::Continue }
-#     fn exiting(&self) -> bool { false }
-#     fn exit(&mut self) {}
 /// The runner tells the waker what waking does: wake its loop.
 fn waker(&self) -> Option<Waker> {
     Some(self.waker.clone())
 }
-# }
 ```
-
-A feed wakes the loop by the same waker once given it, so its rows
-are drawn as they land:
-
-```rust
-# use std::sync::Arc;
-# use async_trait::async_trait;
-# use i3tui_data::cell::Record;
-# use i3tui_data::source::{Every, Failure, Feed, Source};
-# use i3tui_data::waker::Waker;
-# struct Nothing;
-# #[async_trait]
-# impl Source for Nothing {
-#     async fn read(&self) -> Result<Vec<Record>, Failure> { Ok(Vec::new()) }
-# }
-# let runtime = tokio::runtime::Runtime::new().unwrap();
-# let source = Arc::new(Nothing);
-# let waker = Waker::default();
-let feed = Feed::start(source, runtime.handle(), Every::default());
-feed.wakes(&waker);
-```
-
-The runner draws for every wake, at most once a frame, so a component
-need not say it is `stale` for rows a feed brought.
 
 `make example NAME=tutorial-5` runs it: a thread takes a sample twice
 a second and calls `waker.wake()`, and the pane draws it as it comes.

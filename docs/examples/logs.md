@@ -1,10 +1,5 @@
 # Log explorer
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A live log viewer: a filter Form, Badges with counts per level, a LogView that follows the file, Toasts for new errors, and the instrumentation inspector open beside it. It shows off the data hooks, a view that takes thousands of lines a second without slowing down, and how you see what each container costs while it runs.
 
 ## The screen
@@ -89,7 +84,7 @@ App
 
 ## Code sketch
 
-```rust,compile_fail
+```rust
 fn logs(cx: &mut Cx, path: &PathBuf) -> Element {
     let query = cx.use_state(Query::default);
     let paused = cx.use_state(|| false);

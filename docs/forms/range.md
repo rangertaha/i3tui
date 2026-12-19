@@ -1,10 +1,5 @@
 # Range
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A slider for a number between a least and a most.
 
 ## Example
@@ -15,7 +10,7 @@ A slider for a number between a least and a most.
 Refresh every   ├─────────●──────────┤  2.0 s
 ```
 
-```rust,compile_fail
+```rust
 Range::new(0.5..=10.0)
     .value(every.get())
     .step(0.5)

@@ -68,7 +68,7 @@ fn branch(git_dir: &Path) -> Option<String> {
     let head = head.trim();
     Some(match head.strip_prefix("ref: ") {
         Some(name) => name.strip_prefix("refs/heads/").unwrap_or(name).to_owned(),
-        None => head.chars().take(7).collect(), // ascii: a hex hash
+        None => head.chars().take(7).collect(),
     })
 }
 

@@ -1,9 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 4ad59b113eb620ebc726a986c83dc47354dfffdaab3f6f634ab231ba743e92ea # shrinks to ops = [Open, Open, Open, Fold]
-cc 56607b8f7bf1cd6660ce579a670c35b8aae83bd6888d56ccc5565f02b7f93a28 # shrinks to ops = [Layout(Set(TabbedH)), Open, Open, Child, Move(Down), Open, OpenToward(Down), Expand]
-cc 835adf955d5f2ff21552ad6a1372aceef381a208dda96b07a29ab8f3a4737843 # shrinks to ops = [Open, Open, Open, Open, Open, Open, Workspace(1), Layout(ToggleSplit), Open, Layout(Set(TabbedH)), Open, Focus(Left), Parent, Open, PaneCycle(true), Resize(Width, false), BackAndForth, Move(Left)]

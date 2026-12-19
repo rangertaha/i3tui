@@ -1,10 +1,5 @@
 # Heatmap
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A value for every day, laid out as a calendar: a week to a column, a day to a square, each square as bright as its day was busy. Commits, trades, errors, sales, hours worked: anything you count by day.
 
 ## Example
@@ -26,7 +21,7 @@ A value for every day, laid out as a calendar: a week to a column, a day to a sq
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Heatmap::days(commits_by_day)            // impl IntoIterator<Item = (Date, u64)>
     .title("activity")
     .unit("commits")

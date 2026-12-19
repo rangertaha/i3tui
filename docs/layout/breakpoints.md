@@ -1,10 +1,5 @@
 # Breakpoints
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Breakpoints are terminal widths, in cells, where a layout can change. They play the part of Bootstrap's viewport widths.
 
 | breakpoint | name | from |
@@ -37,7 +32,7 @@ Six steps, each starting where the last one ends. `Xs` is everything under 60 co
 
 The same app is drawn at each width. A bar on top, a `files` list that shows from `Md` up, a `details` panel that shows from `Xl` up, and six cards in a grid.
 
-```rust,compile_fail
+```rust
 sidebar.hidden_below(Breakpoint::Md)
 details.hidden_below(Breakpoint::Xl)
 Col::new(12).sm(6).lg(4).xxl(3)       // each card
@@ -160,14 +155,14 @@ Like Bootstrap, a setting for a breakpoint applies from that width up. `Col::new
 
 ## Read the breakpoint
 
-```rust,compile_fail
+```rust
 let bp = cx.use_context::<Breakpoint>().unwrap_or_default();
 if bp >= Breakpoint::Md { /* wide */ }
 ```
 
 For a container's own width rather than the terminal's (a container query):
 
-```rust,compile_fail
+```rust
 let bp = Breakpoint::of(cx.area().width, &cx.breakpoints());
 ```
 
@@ -175,7 +170,7 @@ let bp = Breakpoint::of(cx.area().width, &cx.breakpoints());
 
 In code:
 
-```rust,compile_fail
+```rust
 App::builder().breakpoints(Breakpoints { sm: 50, md: 90, lg: 130, xl: 170, xxl: 210 })
 ```
 

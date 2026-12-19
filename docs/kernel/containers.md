@@ -34,7 +34,7 @@ impl Component for Clock {
 }
 ```
 
-Props must be `Clone + PartialEq + 'static`. When a parent renders again and a child's props are equal, the child is skipped. A different function in the same spot mounts fresh with its own state, even when both come through one `fn` pointer type.
+Props must be `Clone + PartialEq + 'static`. When a parent renders again and a child's props are equal, the child is skipped.
 
 ## Elements
 

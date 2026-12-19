@@ -1,10 +1,5 @@
 # Chrome
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 The parts around your containers that come with the tiling module: the status bar, the command line, the menu, the picker, help, the leader keys, settings and the map. Each is a container, so you can leave any of them out or put your own in its place.
 
 The pictures on this page show the chrome in [COMMAND mode](../customize/keys.md#command-mode), so their keys are bare letters.
@@ -25,7 +20,7 @@ The pictures on this page show the chrome in [COMMAND mode](../customize/keys.md
 :layout tabbed▏
 ```
 
-```rust,compile_fail
+```rust
 App::builder()
     .root(dashboard())
     .module(Tiling::default())

@@ -118,8 +118,7 @@ impl Registry {
 
     /// Wraps every view's root in what `f` makes of it, for chrome like a
     /// status bar. If `f` gives a `Stack`, `Provider` or `Fragment` it adds
-    /// nothing to paths. A component it gives shows in them. A later
-    /// module's wrap goes around an earlier one's.
+    /// nothing to paths. A component it gives shows in them.
     pub fn wrap_root(&mut self, f: fn(Element) -> Element) {
         self.wraps.push(f);
     }
@@ -176,9 +175,6 @@ impl Kernel {
         }
         let mut reg = Registry::default();
         m.register(&mut reg);
-        for (ty, _) in &reg.subscribers {
-            self.tree.heard.bus(*ty, true);
-        }
         let modules = &mut self.modules;
         modules.names.push(name);
         modules.layouts.extend(reg.layouts);
@@ -209,9 +205,7 @@ impl Kernel {
     }
 
     /// `root` inside what modules wrap it in: their `wrap_root`s in module
-    /// order, each around the one before, so the last module's is
-    /// outermost. Then their providers around that, the first module's
-    /// outermost.
+    /// order, then their providers, the first module's outermost.
     pub(crate) fn wrap_root(&self, mut root: Element) -> Element {
         root.attrs.user_root = true;
         for wrap in &self.modules.wraps {

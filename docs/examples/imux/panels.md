@@ -1,10 +1,5 @@
 # panels
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Full-pane views that report on the app itself: settings, usage stats, work in progress, compact panes and a failure. One example, `panels`, a screen each.
 
 ## Settings
@@ -53,7 +48,7 @@ App
 
 ## Sketch
 
-```rust,compile_fail
+```rust
 pub fn monitor() -> Element {
     let steps = data::STEPS; // ("fetch", 20), ("unpack", 57), ("lint", 94), ("test", 31), ("build", ...)
     App::root()

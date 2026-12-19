@@ -1,10 +1,5 @@
 # Kanban board
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A board of columns holding Cards. You move a Card with keys or by dragging it with the mouse. It shows off keyed children (a Card keeps its state when it moves), mouse drag, and the Carousel layout taking over on narrow screens.
 
 ## The screen
@@ -92,7 +87,7 @@ App
 
 ## Code sketch
 
-```rust,compile_fail
+```rust
 fn board(cx: &mut Cx, store: &BoardStore) -> Element {
     let board = cx.use_feed(store.watch());           // saved to disk on tokio
     let dragging = cx.use_state(|| None::<TaskId>);

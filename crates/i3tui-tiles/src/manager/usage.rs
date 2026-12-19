@@ -143,12 +143,10 @@ impl<A: App> Manager<A> {
                 if *was_session == session
                     && at.elapsed() < WALK
                     // A pane closed since: the ranking is stale, never a
-                    // step to a pane that is gone. Shown is tiled or
-                    // floating, a floating pane has no leaf.
-                    && ranking.iter().all(|id| {
-                        self.panes.contains_key(id)
-                            && (self.tree.leaf(*id).is_some() || self.tree.float(*id).is_some())
-                    })
+                    // step to a pane that is gone.
+                    && ranking
+                        .iter()
+                        .all(|id| self.panes.contains_key(id) && self.tree.leaf(*id).is_some())
                     && self
                         .tree
                         .focused()

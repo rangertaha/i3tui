@@ -34,7 +34,6 @@ use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
 use crate::progress::{Progress, ProgressBar};
-use crate::selection::{Selection, Viewport};
 
 /// Where a task is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,7 +230,7 @@ impl<'a> TasksView<'a> {
     /// far as keeps the cursor in sight.
     #[must_use]
     pub fn top_of(&self, rows: usize) -> usize {
-        crate::selection::in_sight(self.top, self.cursor, self.tasks.len(), rows)
+        crate::list::in_sight(self.top, self.cursor, self.tasks.len(), rows)
     }
 }
 
@@ -290,14 +289,13 @@ impl Widget for TasksView<'_> {
 /// A task panel as a part of a pane, with its keys.
 pub struct TasksWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     tasks: Tasks,
-    /// The cursor's task, by id.
-    cursor: Selection<u64>,
+    cursor: usize,
     theme: Theme,
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
     /// The rows last drawn: what half a page and a page move.
     page: usize,
-    /// The task drawn first, by id.
-    top: Viewport<u64>,
+    /// The task drawn first.
+    top: usize,
 }
 
 impl<A: i3tui_tiles::App> TasksWidget<A> {
@@ -306,11 +304,11 @@ impl<A: i3tui_tiles::App> TasksWidget<A> {
     pub fn new(tasks: Tasks, theme: Theme) -> Self {
         Self {
             tasks,
-            cursor: Selection::new(),
+            cursor: 0,
             theme,
             actions: std::rc::Rc::new(Self::actions()),
             page: 1,
-            top: Viewport::new(),
+            top: 0,
         }
     }
 
@@ -334,20 +332,18 @@ impl<A: i3tui_tiles::App> TasksWidget<A> {
         pane: &mut i3tui_tiles::PaneCtx<'_>,
     ) -> i3tui_tiles::Outcome<A> {
         let tasks = self.tasks.list();
-        let on = self.refind(&tasks);
+        let end = tasks.len().saturating_sub(1);
         if let Some(moved) = i3tui_tiles::keymap::Move::of(&act.action, act.count, self.page) {
-            let to = match moved {
-                i3tui_tiles::keymap::Move::By(by) => on.saturating_add_signed(by),
+            self.cursor = match moved {
+                i3tui_tiles::keymap::Move::By(by) => self.cursor.saturating_add_signed(by).min(end),
                 i3tui_tiles::keymap::Move::First => 0,
-                i3tui_tiles::keymap::Move::Last => usize::MAX,
-                i3tui_tiles::keymap::Move::Row(row) => row,
+                i3tui_tiles::keymap::Move::Last => end,
+                i3tui_tiles::keymap::Move::Row(row) => row.min(end),
             };
-            self.cursor
-                .select(to, tasks.len(), |at| tasks.get(at).map(|task| &task.id));
             return i3tui_tiles::Outcome::Handled;
         }
         if act.action == "cancel" {
-            match tasks.get(on) {
+            match tasks.get(self.cursor) {
                 Some(task) if task.state == State::Running => {
                     self.tasks.cancel(task.id);
                     pane.say(format!("cancelling {}", task.progress.label()));
@@ -355,41 +351,35 @@ impl<A: i3tui_tiles::App> TasksWidget<A> {
                 _ => pane.say("no task running here"),
             }
         } else {
+            // The cursor stays on its task, or on the next one left.
+            let on = tasks.get(self.cursor).map(|task| task.id);
             self.tasks.clear_finished();
+            let left = self.tasks.list();
+            self.cursor = on
+                .and_then(|id| left.iter().position(|task| task.id == id))
+                .unwrap_or_else(|| {
+                    tasks
+                        .iter()
+                        .take(self.cursor)
+                        .filter(|task| task.state == State::Running)
+                        .count()
+                })
+                .min(left.len().saturating_sub(1));
         }
         i3tui_tiles::Outcome::Handled
-    }
-
-    /// The cursor and the top found again in `tasks`, which other
-    /// threads change: the cursor's place. A task gone leaves them on
-    /// the next one left (ids count up in the list's order).
-    fn refind(&mut self, tasks: &[Task]) -> usize {
-        let key_at = |at: usize| tasks.get(at).map(|task| &task.id);
-        let find = |id: &u64| tasks.binary_search_by_key(id, |task| task.id);
-        self.top.resolve_by(tasks.len(), find, key_at);
-        self.cursor
-            .resolve_by(tasks.len(), find, key_at)
-            .unwrap_or(0)
     }
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for TasksWidget<A> {
-    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
-        self.theme = *theme;
-    }
-
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
         let list = self.tasks.list();
-        let cursor = self.refind(&list);
-        let rows = usize::from(area.height);
-        let top = self.top.follow(Some(cursor), list.len(), rows, |at| {
-            list.get(at).map(|task| &task.id)
-        });
-        TasksView::new(&list, cursor, &self.theme, Instant::now())
+        self.cursor = self.cursor.min(list.len().saturating_sub(1));
+        let shown = TasksView::new(&list, self.cursor, &self.theme, Instant::now())
             .focused(view.focused)
-            .top(top)
-            .render(area, buf);
+            .top(self.top);
+        self.top = shown.top_of(usize::from(area.height));
+        shown.top(self.top).render(area, buf);
     }
 
     fn keymaps(&self) -> i3tui_tiles::Keymaps {
@@ -423,57 +413,6 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for TasksWidget<A> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Tasks started, ended and cleared around the cursor's: it stays on
-    /// its task, or on the next one left once its task is cleared (the
-    /// last, with none after it).
-    #[test]
-    fn the_cursor_stays_on_its_task_through_random_starts_and_clears() {
-        let now = Instant::now();
-        for seed in 1..60 {
-            let mut rng = crate::selection::Rng::new(seed);
-            let tasks = Tasks::default();
-            let mut handles: Vec<TaskHandle> = (0..12)
-                .map(|n| tasks.start(&format!("t{n}"), None, now))
-                .collect();
-            let mut panel: TasksWidget = TasksWidget::new(tasks.clone(), Theme::default());
-            let list = tasks.list();
-            panel.refind(&list);
-            panel.cursor.select(rng.below(12), list.len(), |at| {
-                list.get(at).map(|task| &task.id)
-            });
-            for step in 0..40 {
-                let before = tasks.list();
-                let on = before.get(panel.refind(&before)).map(|task| task.id);
-                match rng.below(4) {
-                    0 => handles.push(tasks.start("more", None, now)),
-                    1 if !handles.is_empty() => {
-                        let gone = handles.remove(rng.below(handles.len()));
-                        gone.done();
-                    }
-                    2 => tasks.clear_finished(),
-                    _ => {
-                        let at = rng.below(before.len());
-                        panel
-                            .cursor
-                            .select(at, before.len(), |at| before.get(at).map(|task| &task.id));
-                        continue;
-                    }
-                }
-                let after = tasks.list();
-                let Some(on) = on else {
-                    continue;
-                };
-                let now = after.get(panel.refind(&after)).map(|task| task.id);
-                let want = after
-                    .iter()
-                    .find(|task| task.id >= on)
-                    .or(after.last())
-                    .map(|task| task.id);
-                assert_eq!(now, want, "seed {seed}, change {step}");
-            }
-        }
-    }
 
     #[test]
     fn a_task_runs_ends_and_is_cleared_from_another_thread() {

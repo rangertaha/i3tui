@@ -18,28 +18,35 @@
 //! row instead ([`CmdLine::in_pane`]): the same line, drawn where the
 //! typing is.
 
-use super::Canvas;
+use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
 use super::list::{self, Row};
 use super::picker::{Does, Item, items};
-use super::typed::Typed;
-use super::{Flow, Overlay, fuzzy, typing_nav};
+use super::{Flow, Input, Overlay, fuzzy, typing_nav};
 use crate::app::App;
 use crate::command::PickerTab;
 use crate::keys::{Chord, Key};
 use crate::layout::Screen;
-use crate::manager::{Manager, Spot};
+use crate::manager::Manager;
 use crate::text::cells;
 use crate::theme::Theme;
 
 /// The command line while a command is typed.
 #[derive(Default)]
 pub(crate) struct CmdLine {
-    /// The line, its step through the history and its completion.
-    text: Typed,
-    /// The menu's first row in view, kept while the row lit is in sight.
+    text: Input,
+    on: usize,
+    /// The menu's first row in view, kept while `on` is in sight.
     top: usize,
+    /// Tab's completions, as they were when it was first pressed, and the
+    /// one in the line: Tab and Shift+Tab step through them.
+    wild: Option<(Vec<String>, usize)>,
+    /// Up and Down through the history.
+    recall: i3tui_core::line::Recall,
+    /// Whether a row was moved onto since the line last changed: on an
+    /// empty line Enter runs a row only then.
+    moved: bool,
     /// The pane whose last row it is on, when a pane asked for it there
     /// ([`crate::Outcome::CommandLine`]); else the status line.
     pane: Option<crate::tree::PaneId>,
@@ -58,7 +65,7 @@ impl CmdLine {
         }
         // One space after it, to go on typing: never a second.
         Self {
-            text: Typed::of(&format!("{} ", typed.trim_end())),
+            text: super::Input::of(&format!("{} ", typed.trim_end())),
             ..Self::default()
         }
     }
@@ -67,23 +74,17 @@ impl CmdLine {
     /// is (no space added): a pane's input box handing its `:` over.
     pub(crate) fn in_pane(pane: crate::tree::PaneId, typed: &str) -> Self {
         Self {
-            text: Typed::of(typed),
+            text: super::Input::of(typed),
             pane: Some(pane),
             ..Self::default()
         }
-    }
-
-    /// The menu's row lit: the completion in the line, else the first.
-    fn lit(&self) -> usize {
-        self.text.completed_row().unwrap_or(0)
     }
 
     /// The completions for what is typed: the entry, the characters of
     /// its name that matched, and how likely it is to follow the last
     /// command.
     fn matches<A: App>(&self, manager: &Manager<A>) -> Vec<(Item, Vec<usize>, f64)> {
-        let typed = self.text.base().text();
-        let query = typed.trim();
+        let query = self.text.text().trim();
         let next = manager.model().commands.next();
         // By the command an entry runs, which is how the chain names it.
         let likely = |item: &Item| match &item.does {
@@ -100,7 +101,7 @@ impl CmdLine {
             .filter(|item| item.tab != PickerTab::Open || !query.is_empty())
             .collect();
         if !query.is_empty() {
-            offered.extend(settings(manager, typed.trim_start()));
+            offered.extend(settings(manager, self.text.text().trim_start()));
         }
         let mut found: Vec<(Item, Vec<usize>, f64)> =
             fuzzy::filter(query, offered, |item| &item.label)
@@ -115,14 +116,14 @@ impl CmdLine {
         } else {
             // What begins with what is typed first, then what has a word
             // beginning so, then the rest as they matched.
-            let lower = query.to_lowercase();
+            let typed = query.to_lowercase();
             let rank = |item: &Item| {
                 let label = item.label.to_lowercase();
-                if label.starts_with(&lower) {
+                if label.starts_with(&typed) {
                     0
                 } else if label
                     .split_whitespace()
-                    .any(|word| word.starts_with(&lower))
+                    .any(|word| word.starts_with(&typed))
                 {
                     1
                 } else {
@@ -135,7 +136,7 @@ impl CmdLine {
             let own = manager
                 .tree()
                 .focused()
-                .map(|pane| manager.pane_complete(pane, typed))
+                .map(|pane| manager.pane_complete(pane, self.text.text()))
                 .unwrap_or_default();
             for line in own.into_iter().rev() {
                 // One the entries offer already (a command's name, as its
@@ -176,7 +177,10 @@ impl CmdLine {
         // The host's completions of its commands' arguments (`trigger
         // deploy env=`), first of all, before the line as it is.
         if !query.is_empty() {
-            for item in host_completions(manager, typed).into_iter().rev() {
+            for item in host_completions(manager, self.text.text())
+                .into_iter()
+                .rev()
+            {
                 found.insert(0, (item, Vec::new(), 0.0));
             }
         }
@@ -280,79 +284,40 @@ fn completion(item: &Item) -> String {
     }
 }
 
-/// What Enter does, and the line it runs: the one the history keeps.
-enum Enter {
-    /// Nothing typed and no row lit: it closes.
-    Close,
-    /// The line read whole.
-    Run(String, crate::command::Command),
-    /// The row of the menu lit, or the first.
-    Row(String, usize),
-    /// A line nothing reads, no row to run in its place.
-    Unknown(String),
-}
-
 impl CmdLine {
-    /// What Enter would do now. The line as shown, read as every way of
-    /// running a line reads it (the pane's, the host's, i3tui's:
-    /// `Manager::resolve`); a row moved to, or a line none reads, is the
-    /// row lit. A row's own line is what runs then (a pane's row, what
-    /// was typed for it), so Up and Enter run it again.
-    fn entering<A: App>(&self, matches: &[(Item, Vec<usize>, f64)], manager: &Manager<A>) -> Enter {
-        let typed = self.text.entered().unwrap_or_default().to_owned();
-        let picked = self.text.picked();
-        // Nothing typed and no row moved onto: the likeliest rows are a
-        // guess, never run on a bare Enter (it may be `kill`).
-        if typed.is_empty() && picked.is_none() {
-            return Enter::Close;
-        }
-        if picked.is_none_or(|row| row == 0)
-            && let Ok(command) = manager.resolve(&typed)
-        {
-            return Enter::Run(typed, command);
-        }
-        let row = self.lit();
-        match matches.get(row) {
-            Some((item, _, _)) => {
-                let line = match item.does {
-                    Does::Run(_) => completion(item).trim().to_owned(),
-                    Does::Focus(_) => typed,
+    /// Tab (`back`: Shift+Tab): the next completion in the line, from the
+    /// list as it was at the first Tab.
+    fn wild(&mut self, back: bool, matches: &[(Item, Vec<usize>, f64)]) {
+        let (list, at) = match self.wild.take() {
+            Some((list, at)) if !list.is_empty() => {
+                let len = list.len();
+                let at = if back {
+                    (at + len - 1) % len
+                } else {
+                    (at + 1) % len
                 };
-                Enter::Row(line, row)
+                (list, at)
             }
-            None if typed.is_empty() => Enter::Close,
-            None => Enter::Unknown(typed),
-        }
-    }
-
-    /// `line` ran: shown in the line as it runs, and kept in the history
-    /// as shown.
-    fn ran<A: App>(&mut self, line: &str, manager: &mut Manager<A>) {
-        if line != self.text.text() {
-            self.text.set(line);
-        }
-        if let Some(line) = self.text.entered() {
-            manager.remember_command(line);
-        }
-    }
-
-    /// The line Enter would keep in the history now.
-    fn would_keep<A: App>(&self, manager: &Manager<A>) -> Option<String> {
-        match self.entering(&self.matches(manager), manager) {
-            Enter::Close => None,
-            Enter::Run(line, _) | Enter::Row(line, _) | Enter::Unknown(line) => {
-                Some(line).filter(|line| !line.trim().is_empty())
+            _ => {
+                let list: Vec<String> = matches
+                    .iter()
+                    .map(|(item, _, _)| completion(item))
+                    .collect();
+                if list.is_empty() {
+                    return;
+                }
+                let at = if back {
+                    list.len() - 1
+                } else {
+                    self.on.min(list.len() - 1)
+                };
+                (list, at)
             }
-        }
+        };
+        self.text.set(&list[at]);
+        self.on = at;
+        self.wild = Some((list, at));
     }
-}
-
-/// The line each row of `matches` puts in, as Tab steps them.
-fn completions(matches: &[(Item, Vec<usize>, f64)]) -> Vec<String> {
-    matches
-        .iter()
-        .map(|(item, _, _)| completion(item))
-        .collect()
 }
 
 impl<A: App> Overlay<A> for CmdLine {
@@ -360,50 +325,20 @@ impl<A: App> Overlay<A> for CmdLine {
         "command line"
     }
 
-    /// The `:` line acts on the focus as it runs, whatever pane that is.
-    fn closes_with(&self) -> Option<crate::tree::PaneId> {
-        None
-    }
-
     fn via(&self) -> i3tui_core::operator::Via {
         i3tui_core::operator::Via::Line
-    }
-
-    fn takes_paste(&self) -> bool {
-        true
     }
 
     fn wheel(&mut self, _down: bool, _manager: &mut Manager<A>) -> Flow {
         Flow::Stay
     }
 
-    /// A row clicked runs, as Enter on it; a click on the line or the
-    /// menu keeps it open; one off it closes it.
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
-        match spot {
-            Some(Spot::Row(row)) => {
-                self.text.pick(row);
-                self.key(Chord::plain(Key::Enter), manager)
-            }
-            Some(_) => Flow::Stay,
-            None => Flow::Close,
-        }
-    }
-
     fn pane(&self) -> Option<crate::tree::PaneId> {
         self.pane
     }
 
-    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
-        let rows = completions(&self.matches(manager));
-        let mut state = self.text.state(":", manager.command_history(), rows);
-        state.keeps = self.would_keep(manager);
-        Some(state)
-    }
-
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
         let matches = self.matches(manager);
-        let rows = completions(&matches);
         let cancel = chord.key == Key::Esc
             || (chord.ctrl && chord.key == Key::Char('c'))
             || (chord.erases() && self.text.text().is_empty());
@@ -415,50 +350,84 @@ impl<A: App> Overlay<A> for CmdLine {
             (Key::Tab, _, shift) => {
                 // The line recalled is now one to complete: Up and Down
                 // step the completions from here.
-                self.text.settle();
-                self.text.complete(shift, 0, &rows);
+                self.recall.reset();
+                self.wild(shift, &matches);
                 return Flow::Stay;
             }
             // On an empty line, or one stepped to: the lines run before.
-            (Key::Up | Key::Down, false, _) if self.text.is_empty() || self.text.browsing() => {
+            (Key::Up | Key::Down, false, _)
+                if self.text.text().is_empty() || self.recall.recalling() =>
+            {
                 let history = manager.command_history().to_vec();
-                self.text.step(chord.key == Key::Up, &history);
+                self.recall
+                    .step(&mut self.text, chord.key == Key::Up, &history);
+                // The line recalled is what Enter runs, not a row moved to
+                // before it.
+                self.on = 0;
+                self.moved = false;
+                self.wild = None;
                 return Flow::Stay;
             }
             // Something typed: the completions, as Tab steps them.
             (Key::Up | Key::Down, false, _) => {
-                self.text.complete(chord.key == Key::Up, 0, &rows);
+                self.wild(chord.key == Key::Up, &matches);
                 return Flow::Stay;
             }
             _ => {}
         }
         if chord.key == Key::Enter {
-            return match self.entering(&matches, manager) {
-                Enter::Close => Flow::Close,
-                Enter::Run(line, command) => {
-                    self.ran(&line, manager);
-                    Flow::Run(command)
-                }
-                Enter::Row(line, row) => {
-                    self.ran(&line, manager);
-                    matches
-                        .get(row)
-                        .map_or(Flow::Close, |(item, _, _)| item.flow())
-                }
-                Enter::Unknown(line) => {
-                    self.ran(&line, manager);
+            let typed = self.text.text().trim().to_owned();
+            let typed = typed.as_str();
+            // Nothing typed and no row moved onto: the likeliest rows are
+            // a guess, never run on a bare Enter (it may be `kill`).
+            if typed.is_empty() && !self.moved && self.wild.is_none() {
+                return Flow::Close;
+            }
+            // Read as every way of running a line reads it (the pane's,
+            // the host's, i3tui's: `Manager::resolve`); a line none takes,
+            // or one whose rows the person moved down, is the row picked.
+            // A row moved to; after Tab the line is the completion, and
+            // `on` the place in Tab's list, not in these rows.
+            let picked = self.wild.is_none() && self.on > 0 && self.on < matches.len();
+            // A whole line read: run as read, as every way runs it
+            // (counted, the host's too), never a fuzzy row in its place
+            // (the pane's `search foo`, i3tui's `split v`).
+            if let Some(command) = (!picked)
+                .then(|| manager.resolve(typed))
+                .and_then(Result::ok)
+            {
+                manager.remember_command(typed);
+                return Flow::Run(command);
+            }
+            let row = if picked { self.on } else { 0 };
+            // The history keeps what ran: the row's line, so Up and Enter
+            // run it again (a pane's row, what was typed for it).
+            let ran = match matches.get(row) {
+                Some((item, _, _)) if matches!(item.does, Does::Run(_)) => completion(item),
+                _ => typed.to_owned(),
+            };
+            manager.remember_command(&ran);
+            return match matches.get(row) {
+                Some((item, _, _)) => item.flow(),
+                None if typed.is_empty() => Flow::Close,
+                None => {
                     // Said as every other way of running one says it.
-                    manager.say(crate::command::CommandError(line).to_string());
+                    manager.say(crate::command::CommandError(typed.to_owned()).to_string());
                     Flow::Close
                 }
             };
         }
-        if let Some(row) =
-            typing_nav(chord).and_then(|nav| nav.moved(self.lit(), matches.len(), Self::ROWS))
+        if let Some(on) =
+            typing_nav(chord).and_then(|nav| nav.moved(self.on, matches.len(), Self::ROWS))
         {
-            self.text.pick(row);
-        } else {
-            self.text.key(chord);
+            self.on = on;
+            self.moved = true;
+            self.wild = None;
+        } else if self.text.key(chord) {
+            self.on = 0;
+            self.moved = false;
+            self.wild = None;
+            self.recall.reset();
         }
         Flow::Stay
     }
@@ -468,10 +437,10 @@ impl<A: App> Overlay<A> for CmdLine {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Canvas<'_>,
+        buf: &mut Buffer,
     ) -> Option<Position> {
         let matches = self.matches(manager);
-        let lit = self.lit().min(matches.len().saturating_sub(1));
+        self.on = self.on.min(matches.len().saturating_sub(1));
         let rows: Vec<Row> = matches
             .iter()
             .map(|(item, hits, p)| {
@@ -493,7 +462,7 @@ impl<A: App> Overlay<A> for CmdLine {
         // is shown), else the focused pane's status line.
         let line = self
             .pane
-            .and_then(|pane| manager.pane_inside(pane))
+            .and_then(|pane| manager.pane_inside(pane, screen.tiling))
             .filter(|area| !area.is_empty())
             .map_or(screen.line, |area| {
                 Rect::new(area.x, area.y + area.height - 1, area.width, 1)
@@ -516,12 +485,10 @@ impl<A: App> Overlay<A> for CmdLine {
         let x = (line.x + 1)
             .min((tiling.x + tiling.width).saturating_sub(wide))
             .max(tiling.x);
-        let menu = buf.place(Rect::new(x, y, wide, height));
-        let line = buf.place(line);
+        let menu = Rect::new(x, y, wide, height);
         crate::text::clear(buf, menu);
         buf.set_style(menu, theme.on_bar());
-        self.top = list::draw_columns(&rows, Some(lit), self.top, menu, theme, buf);
-        buf.rows(menu, self.top, rows.len(), Some(lit));
+        self.top = list::draw_columns(&rows, Some(self.on), self.top, menu, theme, buf);
         crate::text::clear(buf, line);
         buf.set_style(line, theme.plain());
         Some(list::input(":", &self.text, "", line, theme, buf))

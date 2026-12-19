@@ -1,10 +1,5 @@
 # Markdown reader
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 CommonMark text, laid out for the terminal, with search.
 
 ## Example
@@ -22,7 +17,7 @@ Add it to your project:
 • A terminal with 256 colours
 ```
 
-```rust,compile_fail
+```rust
 Markdown::new(include_str!("../README.md"))
 ```
 

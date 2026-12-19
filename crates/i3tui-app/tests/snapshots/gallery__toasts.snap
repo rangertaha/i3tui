@@ -3,15 +3,15 @@ source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
 MENU  1
-                                        ┌──────────────────────────────┐
-                                        │ ✗ the Reuters feed went away │
-                                        └──────────────────────────────┘
                                       ┌────────────────────────────────┐
                                       │ ⚠ the server is slow to answer │
                                       └────────────────────────────────┘
                                                              ┌─────────┐
                                                              │ ✓ saved │
                                                              └─────────┘
+
+
+
 
 
 

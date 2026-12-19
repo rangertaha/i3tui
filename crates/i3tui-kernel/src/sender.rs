@@ -37,7 +37,7 @@ impl Inbox {
         std::mem::take(&mut *lock(&self.posts))
     }
 
-    pub(crate) fn post(&self, node: NodeId, value: Box<dyn Any + Send>) {
+    fn post(&self, node: NodeId, value: Box<dyn Any + Send>) {
         lock(&self.posts).push((node, value));
         // Called outside the lock, so a waker that posts again can't
         // deadlock.

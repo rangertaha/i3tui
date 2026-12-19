@@ -63,11 +63,6 @@ impl ChecksInput {
 
 impl FieldInput for ChecksInput {
     fn key(&mut self, chord: Chord) -> bool {
-        // A Ctrl or Alt chord is a line's editing key (Ctrl+h deletes),
-        // not this input's.
-        if chord.ctrl || chord.alt || chord.modifier {
-            return false;
-        }
         let count = self.options.len().max(1);
         match chord.key {
             Key::Right | Key::Char('l') => self.on = (self.on + 1) % count,

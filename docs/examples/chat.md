@@ -1,10 +1,5 @@
 # Chat client
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A chat client: a ListGroup of conversations, messages streamed in through a data hook, a Textarea to write in, and an Offcanvas sidebar on narrow screens. It shows off streaming data that arrives faster than frames, a list that grows forever without slowing down, and focus that goes where you expect.
 
 ## The screen
@@ -98,7 +93,7 @@ App
 
 ## Code sketch
 
-```rust,compile_fail
+```rust
 fn chat(cx: &mut Cx, client: &Client) -> Element {
     let current = cx.use_state(|| client.default_room());
     let sidebar = cx.use_state(|| false);

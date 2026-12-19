@@ -74,7 +74,6 @@ says only what it has:
 | `min_size`, `wanted_height`, `fits`, `margin` | the room it needs |
 | `text`, `text_rows`, `text_key`, `cursor_value` | its text, for search, copy and the finders |
 | `animating`, `stale`, `drawn_key`, `settling` | when it must be drawn again |
-| `set_theme` | the theme its pane is drawn in, handed before each draw, for a component that keeps colours of its own |
 | `report`, `metrics` | what it saves with the session, and counters for `metrics` |
 | `foreground`, `cwd`, `host`, `remote` | the program it runs, its directory, where it runs |
 | `ended`, `hidden`, `focus_lost`, `take_selection`, `watch` | its life: ended, hidden behind another, the focus gone, a selection popped out, a pattern watched |
@@ -105,7 +104,7 @@ A key or a click gives back an `Outcome`:
 | `Handled`, `Ignored` | nothing: the key was taken, or means nothing to it |
 | `Run(Command)` | one of i3tui's commands to run |
 | `Copy(text)` | the text on the clipboard |
-| `Browse(url)` | the url opened in the browser ([i3tui-app](../app.md) opens only http, https and mailto links) |
+| `Browse(url)` | the url opened in the browser |
 | `Open { .. }` | a pane of another component, made from what it gives |
 | `Host(line)` | one of the program's commands |
 | `Send(msg)` | the program's own message, typed |
@@ -145,27 +144,6 @@ assert!(actions.unhandled().is_empty());
 Help, the leader's panel, the menu and the config's `map` lines all
 read the keymaps that come from it; `unhandled` finds a key bound to an
 action nothing does.
-
-### Channels, views and the session
-
-A pane can be on a context channel (its settings, or
-`Manager::set_pane_channel`). `Manager::take_channel_changes` gives the
-host each pane whose channel changed since it last asked, with the
-channel it's on now, worked out from what the host was told last. A
-pane that closed shows up with no channel: it left. Undo brings it back
-on its channel, and it shows up again as a new member, for the host to
-send it what was broadcast there last.
-
-A host with several clients keeps a `View` for each, an arrangement of
-the same panes, and swaps it in (`Manager::swap_view`) before it hands
-over that client's input or draws for it. It tells the manager what the
-other views show with `Manager::shown_elsewhere`, every time one of them
-may have changed (one swapped in, one gone). A `kill` then never ends a
-pane, or drops a place, that another view still shows.
-
-`Manager::state` saves only the places something reaches. A place (a
-pane shown again by the map's put) that no view shows and no delete
-holds for a put is left out, so the session always reads back.
 
 ## Panes i3tui brings
 

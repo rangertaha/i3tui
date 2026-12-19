@@ -8,12 +8,6 @@
 //! central directory, a tar's 512-byte headers): no dependency is
 //! needed, and a compressed tar (`.tar.gz`) says what it is instead.
 //!
-//! A file previewed is anyone's, so everything read of it is in a
-//! [`Budget`]: bytes read, members listed, headers gone through, a name's
-//! length, JSON's depth, lines and their width. An archive's [`Listing`]
-//! says where and why it was cut. Folders and links are read through
-//! [`i3tui_tiles::paths`], as the explorer reads them.
-//!
 //! ```
 //! use i3tui_widgets::preview::{listing_of_zip, of_text};
 //!
@@ -22,17 +16,8 @@
 //! assert!(listing_of_zip(b"not a zip").is_none());
 //! ```
 
-mod archive;
-mod read;
-
 use std::fs;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
-
-use i3tui_tiles::paths::{self, Kind};
-
-pub use archive::{Format, Listing, Member, NotArchive, list_tar, list_zip};
-pub use read::{Budget, Cut};
 
 use crate::miller::Previewer;
 use crate::textview::{Document, Line, Role};
@@ -56,29 +41,46 @@ impl Files {
     }
 
     /// Where `path` (keys from the root) is on disk. A key is its file's
-    /// name as shown: one not UTF-8 (`caf\xe9`) is found by the name it
+    /// name as text: one not UTF-8 (`caf\xe9`) is found by the name it
     /// shows as.
     #[must_use]
     pub fn at(&self, path: &[String]) -> PathBuf {
-        path.iter()
-            .fold(self.root.clone(), |at, part| paths::child(&at, part))
+        path.iter().fold(self.root.clone(), |at, part| {
+            let joined = at.join(part);
+            if fs::symlink_metadata(&joined).is_ok() {
+                return joined;
+            }
+            fs::read_dir(&at)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .find(|entry| entry.file_name().to_string_lossy() == part.as_str())
+                .map_or(joined, |entry| entry.path())
+        })
     }
-}
-
-/// The nodes of folder `dir`, folders (a link to one included) first.
-fn nodes(dir: &Path) -> std::io::Result<Vec<Node>> {
-    let mut nodes: Vec<Node> = paths::listing(dir, usize::MAX)?
-        .into_iter()
-        .filter(|entry| !entry.name.starts_with('.'))
-        .map(|entry| Node::new(&entry.name, &entry.name, entry.folder()))
-        .collect();
-    nodes.sort_by(|a, b| b.branch.cmp(&a.branch).then_with(|| a.key.cmp(&b.key)));
-    Ok(nodes)
 }
 
 impl TreeSource for Files {
     fn children(&self, path: &[String]) -> Vec<Node> {
-        nodes(&self.at(path)).unwrap_or_default()
+        let Ok(read) = fs::read_dir(self.at(path)) else {
+            return Vec::new();
+        };
+        let mut nodes: Vec<Node> = read
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                // A link is what it points at: a link to a folder opens.
+                let kind = entry.file_type().ok()?;
+                let folder = if kind.is_symlink() {
+                    fs::metadata(entry.path()).is_ok_and(|meta| meta.is_dir())
+                } else {
+                    kind.is_dir()
+                };
+                (!name.starts_with('.')).then(|| Node::new(&name, &name, folder))
+            })
+            .collect();
+        nodes.sort_by(|a, b| b.branch.cmp(&a.branch).then_with(|| a.key.cmp(&b.key)));
+        nodes
     }
 }
 
@@ -160,150 +162,83 @@ fn line(text: &str, role: Role) -> Line {
 /// A preview of the file at `path`, by what it holds.
 #[must_use]
 pub fn of_file(path: &Path) -> Document {
-    of_file_in(path, &Budget::PREVIEW)
-}
-
-/// A preview of the file at `path` within `budget`.
-#[must_use]
-pub fn of_file_in(path: &Path, budget: &Budget) -> Document {
-    let entry = paths::resolve(path);
-    match entry.kind {
-        Kind::Folder => {
-            return nodes(path).map_or_else(
-                |_| Document::plain("cannot be read"),
-                |names| Document {
-                    lines: names
-                        .iter()
-                        .map(|node| {
-                            if node.branch {
-                                line(&format!("{}/", node.key), Role::Heading(3))
-                            } else {
-                                line(&node.key, Role::Plain)
-                            }
-                        })
-                        .collect(),
-                },
-            );
+    let Ok(meta) = fs::metadata(path) else {
+        return Document::plain("cannot be read");
+    };
+    if meta.is_dir() {
+        // Told apart from an empty one.
+        if fs::read_dir(path).is_err() {
+            return Document::plain("cannot be read");
         }
-        Kind::Broken if entry.link => return Document::plain("a broken link: nothing to show"),
-        Kind::Broken => return Document::plain("cannot be read"),
-        // A pipe, a socket, a device: nothing to show, and never opened
-        // (a named pipe's open waits for a writer, the browser with it).
-        Kind::Other => return Document::plain("not a file: nothing to show"),
-        Kind::File => {}
+        let names: Vec<Node> = Files::new(path).children(&[]);
+        return Document {
+            lines: names
+                .iter()
+                .map(|node| {
+                    line(
+                        &if node.branch {
+                            format!("{}/", node.key)
+                        } else {
+                            node.key.clone()
+                        },
+                        if node.branch {
+                            Role::Heading(3)
+                        } else {
+                            Role::Plain
+                        },
+                    )
+                })
+                .collect(),
+        };
+    }
+    // A pipe, a socket, a device: nothing to show, and never opened (a
+    // named pipe's open waits for a writer, the browser with it).
+    if !meta.is_file() {
+        return Document::plain("not a file: nothing to show");
     }
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().to_lowercase())
         .unwrap_or_default();
+    let Ok(bytes) = read_head(path) else {
+        return Document::plain("cannot be read");
+    };
     if named(&name, ".tar.gz") || named(&name, ".tgz") || named(&name, ".gz") {
         return Document::plain(&format!(
             "compressed, {}: listed once unpacked",
-            size_text(entry.size)
+            size_text(meta.len())
         ));
     }
     // Archives listed from their headers read where they are: never the
     // whole file, which may be gigabytes, read a frame.
-    let listed = |list: fn(&mut fs::File, &Budget) -> Result<Listing, NotArchive>| {
-        fs::File::open(path)
-            .ok()
-            .and_then(|mut file| list(&mut file, budget).ok())
-            .map(|listing| listing.document())
-    };
     if named(&name, ".zip")
-        && let Some(listing) = listed(list_zip)
+        && let Some(listing) = fs::File::open(path)
+            .ok()
+            .and_then(|mut file| zip_listing_of(&mut file, meta.len()))
     {
         return listing;
     }
     if named(&name, ".tar")
-        && let Some(listing) = listed(list_tar)
+        && let Some(listing) = fs::File::open(path)
+            .ok()
+            .and_then(|mut file| tar_listing_of(&mut file))
     {
         return listing;
     }
-    let Ok(bytes) = read_head(path) else {
-        return Document::plain("cannot be read");
-    };
-    of_bytes(&bytes, &name, entry.size, budget)
-}
-
-/// A preview of `bytes`, the head of a file called `name` of `len`
-/// bytes in all: a binary file's size, JSON laid out, or text, within
-/// `budget`'s lines and their width.
-#[must_use]
-pub fn of_bytes(bytes: &[u8], name: &str, len: u64, budget: &Budget) -> Document {
     if bytes.contains(&0) {
-        return Document::plain(&format!("binary, {}", size_text(len)));
+        return Document::plain(&format!("binary, {}", size_text(meta.len())));
     }
-    // serde_json refuses a leading byte order mark, and drawn it's a
-    // stray cell.
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    // A head read cut inside a character: the character left out, not
-    // shown as one that isn't.
-    let whole = match std::str::from_utf8(bytes) {
-        Err(error) if error.error_len().is_none() => &bytes[..error.valid_up_to()],
-        _ => bytes,
-    };
-    let text = String::from_utf8_lossy(whole);
-    let extension = Path::new(name)
-        .extension()
-        .and_then(|extension| extension.to_str());
-    if named(name, ".json")
-        && let Some(laid_out) = json_layout(&text, budget)
+    let text = String::from_utf8_lossy(&bytes);
+    if named(&name, ".json")
+        && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
     {
-        return bounded(&laid_out, Some("json"), budget);
+        return of_text(
+            &serde_json::to_string_pretty(&value).unwrap_or_default(),
+            Some("json"),
+        );
     }
-    bounded(&text, extension, budget)
-}
-
-/// JSON `text` laid out, if it is JSON no deeper than `budget.depth`.
-fn json_layout(text: &str, budget: &Budget) -> Option<String> {
-    let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
-    // Laid out, each level is indented: deep JSON would come out many
-    // times the size it went in.
-    let mut stack = vec![(&value, 1usize)];
-    while let Some((value, depth)) = stack.pop() {
-        if depth > budget.depth {
-            return None;
-        }
-        match value {
-            serde_json::Value::Array(items) => {
-                stack.extend(items.iter().map(|item| (item, depth + 1)));
-            }
-            serde_json::Value::Object(fields) => {
-                stack.extend(fields.values().map(|item| (item, depth + 1)));
-            }
-            _ => {}
-        }
-    }
-    serde_json::to_string_pretty(&value).ok()
-}
-
-/// `text` as [`of_text`] shows it, its first `budget.lines` lines, each
-/// cut to `budget.line` cells; a last line says if any was cut.
-fn bounded(text: &str, extension: Option<&str>, budget: &Budget) -> Document {
-    let mut kept = String::with_capacity(text.len().min(READ));
-    let mut cut = false;
-    for (at, line) in text.lines().enumerate() {
-        if at == budget.lines {
-            cut = true;
-            break;
-        }
-        let short = i3tui_tiles::text::cut(line, budget.line);
-        cut |= short.len() < line.len();
-        kept.push_str(short);
-        kept.push('\n');
-    }
-    let mut document = of_text(&kept, extension);
-    if cut {
-        document.lines.push(line(
-            &format!(
-                "cut: lines past {} or wider than {} cells",
-                budget.lines, budget.line
-            ),
-            Role::Muted,
-        ));
-    }
-    document
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    of_text(&text, extension)
 }
 
 /// Whether file `name` ends in `suffix` (`.tar.gz`), case ignored.
@@ -327,7 +262,14 @@ fn read_head(path: &Path) -> std::io::Result<Vec<u8>> {
 /// `bytes` as people read a size: `812 B`, `3.4 KiB`, `1.2 MiB`.
 #[must_use]
 pub fn size_text(bytes: u64) -> String {
-    crate::num::size(bytes)
+    #[allow(clippy::cast_precision_loss)]
+    let size = bytes as f64;
+    match bytes {
+        0..1024 => format!("{bytes} B"),
+        1024..1_048_576 => format!("{:.1} KiB", size / 1024.0),
+        1_048_576..1_073_741_824 => format!("{:.1} MiB", size / 1_048_576.0),
+        _ => format!("{:.1} GiB", size / 1_073_741_824.0),
+    }
 }
 
 /// `text`, highlighted as its `extension`'s language says (with the
@@ -344,21 +286,201 @@ pub fn of_text(text: &str, extension: Option<&str>) -> Document {
     Document::plain(text)
 }
 
+/// A little-endian number of `N` bytes at `at` in `bytes`.
+fn number<const N: usize>(bytes: &[u8], at: usize) -> Option<u64> {
+    let part = bytes.get(at..at + N)?;
+    Some(
+        part.iter()
+            .rev()
+            .fold(0, |sum, byte| (sum << 8) | u64::from(*byte)),
+    )
+}
+
 /// A zip's members, from its central directory: each its size and name.
 #[must_use]
 pub fn listing_of_zip(bytes: &[u8]) -> Option<Document> {
-    list_zip(&mut Cursor::new(bytes), &Budget::PREVIEW)
-        .ok()
-        .map(|listing| listing.document())
+    zip_listing_of(&mut std::io::Cursor::new(bytes), bytes.len() as u64)
+}
+
+/// The most of a zip's end read for its end record: the record and the
+/// longest comment.
+const ZIP_TAIL: u64 = 22 + 65_535;
+
+/// A zip of `len` bytes in `file`, listed from its end record and its
+/// central directory, read as it goes (the members never read), the
+/// first [`MEMBERS`] of them.
+fn zip_listing_of(file: &mut (impl std::io::Read + std::io::Seek), len: u64) -> Option<Document> {
+    use std::io::{Read as _, SeekFrom};
+    let tail_from = len.saturating_sub(ZIP_TAIL);
+    file.seek(SeekFrom::Start(tail_from)).ok()?;
+    let mut tail = Vec::new();
+    file.take(ZIP_TAIL).read_to_end(&mut tail).ok()?;
+    // The end of central directory record: its signature, from the end.
+    let end = (0..tail.len().saturating_sub(21))
+        .rev()
+        .find(|at| tail[*at..].starts_with(&[0x50, 0x4b, 0x05, 0x06]))?;
+    let count = usize::try_from(number::<2>(&tail, end + 10)?).ok()?;
+    let size = number::<4>(&tail, end + 12)?;
+    let from = number::<4>(&tail, end + 16)?;
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut directory = std::io::BufReader::new(file.take(size));
+    let said = if count > MEMBERS {
+        format!("zip, {count} members, the first {MEMBERS} listed")
+    } else {
+        format!("zip, {count} members")
+    };
+    let mut lines = vec![line(&said, Role::Muted)];
+    let mut header = [0; 46];
+    for _ in 0..count.min(MEMBERS) {
+        directory.read_exact(&mut header).ok()?;
+        if !header.starts_with(&[0x50, 0x4b, 0x01, 0x02]) {
+            return None;
+        }
+        let size = number::<4>(&header, 24)?;
+        let name_len = number::<2>(&header, 28)?;
+        let extra = number::<2>(&header, 30)?;
+        let comment = number::<2>(&header, 32)?;
+        let mut name = Vec::new();
+        (&mut directory)
+            .take(name_len)
+            .read_to_end(&mut name)
+            .ok()?;
+        if name.len() as u64 != name_len {
+            return None;
+        }
+        let skip = extra + comment;
+        if std::io::copy(&mut (&mut directory).take(skip), &mut std::io::sink()).ok()? != skip {
+            return None;
+        }
+        lines.push(Line {
+            spans: vec![
+                (format!("{:>10}  ", size_text(size)), Role::Muted),
+                (String::from_utf8_lossy(&name).into_owned(), Role::Plain),
+            ],
+        });
+    }
+    Some(Document { lines })
 }
 
 /// A tar's members, from its 512-byte headers (as far as `bytes` go):
 /// each its size and name.
 #[must_use]
 pub fn listing_of_tar(bytes: &[u8]) -> Option<Document> {
-    list_tar(&mut Cursor::new(bytes), &Budget::PREVIEW)
-        .ok()
-        .map(|listing| listing.document())
+    tar_listing_of(&mut std::io::Cursor::new(bytes))
+}
+
+/// The most members of an archive listed.
+const MEMBERS: usize = 10_000;
+
+/// A tar in `file`, listed from its headers, each read where it is (the
+/// members between never read), the first [`MEMBERS`] of them.
+fn tar_listing_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<Document> {
+    use std::io::SeekFrom;
+    let mut read_at = |at: u64, len: usize| -> Option<Vec<u8>> {
+        let mut bytes = vec![0; len];
+        file.seek(SeekFrom::Start(at)).ok()?;
+        file.read_exact(&mut bytes).ok()?;
+        Some(bytes)
+    };
+    let first = read_at(0, 512)?;
+    // The `ustar` mark of the first header.
+    if first.get(257..262) != Some(b"ustar") {
+        return None;
+    }
+    let text = |raw: &[u8]| -> String {
+        let end = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
+        String::from_utf8_lossy(&raw[..end]).trim().to_owned()
+    };
+    let mut lines = Vec::new();
+    let mut at = 0u64;
+    let mut more = false;
+    // The next member's name, as an entry before it gave it (a GNU long
+    // name, a pax `path`).
+    let mut named: Option<String> = None;
+    // The next member's size, as a pax entry before it gave it.
+    let mut sized: Option<u64> = None;
+    while let Some(header) = read_at(at, 512) {
+        let short = text(&header[0..100]);
+        if short.is_empty() {
+            break;
+        }
+        let size = sized.take().unwrap_or_else(|| tar_size(&header[124..136]));
+        let data = at.saturating_add(512);
+        at = at.saturating_add(512 * (1 + size.div_ceil(512)));
+        // Entries that describe the next member, never members.
+        match header[156] {
+            b'L' | b'x' => {
+                let len = usize::try_from(size.min(LONGEST_NAME)).unwrap_or(0);
+                let said = read_at(data, len).unwrap_or_default();
+                if header[156] == b'L' {
+                    named = Some(text(&said));
+                } else {
+                    named = pax_record(&said, "path").or(named);
+                    sized = pax_record(&said, "size")
+                        .and_then(|size| size.parse().ok())
+                        .or(sized);
+                }
+                continue;
+            }
+            b'g' | b'K' => continue,
+            _ => {}
+        }
+        if lines.len() == MEMBERS {
+            more = true;
+            break;
+        }
+        // A ustar path past 100 bytes: its folders in the prefix field.
+        let prefix = text(&header[345..500]);
+        let name = named.take().unwrap_or_else(|| {
+            if prefix.is_empty() {
+                short
+            } else {
+                format!("{prefix}/{short}")
+            }
+        });
+        lines.push(Line {
+            spans: vec![
+                (format!("{:>10}  ", size_text(size)), Role::Muted),
+                (name, Role::Plain),
+            ],
+        });
+    }
+    let said = if more {
+        format!("tar, its first {MEMBERS} members")
+    } else {
+        format!("tar, {} members", lines.len())
+    };
+    lines.insert(0, line(&said, Role::Muted));
+    Some(Document { lines })
+}
+
+/// The longest name read from a long name or pax entry, in bytes.
+const LONGEST_NAME: u64 = 64 * 1024;
+
+/// The record `key` of a pax entry (`<length> path=<name>\n`).
+fn pax_record(records: &[u8], key: &str) -> Option<String> {
+    let text = String::from_utf8_lossy(records);
+    text.lines()
+        .filter_map(|record| record.split_once(' ').map(|(_, rest)| rest))
+        .find_map(|rest| rest.strip_prefix(key)?.strip_prefix('='))
+        .map(str::to_owned)
+}
+
+/// A tar header's size field: octal digits, or (GNU, for 8 GiB and up)
+/// the first byte's high bit set and the size big-endian in the rest.
+fn tar_size(field: &[u8]) -> u64 {
+    if field.first().is_some_and(|byte| byte & 0x80 != 0) {
+        return field.iter().enumerate().fold(0u64, |size, (at, byte)| {
+            let byte = if at == 0 { byte & 0x7f } else { *byte };
+            size.saturating_mul(256).saturating_add(u64::from(byte))
+        });
+    }
+    let end = field
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(field.len());
+    let digits = String::from_utf8_lossy(&field[..end]);
+    u64::from_str_radix(digits.trim(), 8).unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -503,29 +625,6 @@ mod tests {
             ],
             "folders first"
         );
-    }
-
-    #[test]
-    fn a_json_file_with_a_bom_is_read_as_json() {
-        let Ok(folder) = tempfile::tempdir() else {
-            panic!("a folder");
-        };
-        let path = folder.path().join("story.json");
-        let _ = fs::write(&path, b"\xEF\xBB\xBF{\"title\":\"Port deal\"}");
-        let shown = texts(&of_file(&path));
-        assert_eq!(shown[0], "{", "{shown:?}");
-        assert_eq!(shown[1].trim(), "\"title\": \"Port deal\"");
-        let path = folder.path().join("notes.txt");
-        let _ = fs::write(&path, b"\xEF\xBB\xBFone");
-        assert_eq!(texts(&of_file(&path)), ["one"]);
-    }
-
-    #[test]
-    fn a_size_that_rounds_up_takes_the_next_unit() {
-        assert_eq!(size_text(1_048_575), "1.0 MiB");
-        assert_eq!(size_text(1_073_741_823), "1.0 GiB");
-        assert_eq!(size_text(1_048_524), "1023.9 KiB");
-        assert_eq!(size_text(1023), "1023 B");
     }
 
     #[test]

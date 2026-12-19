@@ -3,10 +3,10 @@ source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
 MENU  1
-✓ Exporting trades.csv: done
 ⟳ Indexing stories █████████░░░░░░░░░░░░░░░░░░░░░░░░░░░ 25% · 100 of 400
-✗ Reading the Reuters feed: failed: the service went away
-⟳ Fetching quotes ███████████████████████████▎░░░░░░░░░░░ 70% · 42 of 60
+✗ Reading the feed: failed: the service went away
+
+
 
 
 

@@ -9,12 +9,12 @@ MENU  1
   ▾ topics:
       [0]: "energy"
       [1]: "shipping"
-  ▾ author:
-      name: "Bo Lindqvist"
-      desk: "Stockholm"
-  ▾ market:
-      symbol: "PBR"
-      change: -1.8
+
+
+
+
+
+
 
  I  1>1                                                       inspector
 New pane: inspector

@@ -1,13 +1,8 @@
 # The agent
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Every app has a desktop agent, the `Fdc3` module, added by default.
 
-```rust,compile_fail
+```rust
 App::builder().module(Fdc3::default().directory("apps.toml"))
 ```
 
@@ -40,7 +35,7 @@ Every broadcast, delivery, raise and result is a span with the context type, cha
 
 ## Testing
 
-```rust,compile_fail
+```rust
 let mut t = TestApp::new(desk()).size(140, 40);
 t.fdc3().broadcast(Channel::Red, Context::instrument().ticker("MSFT"));
 t.settle();

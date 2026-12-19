@@ -8,10 +8,10 @@
 //! ([`crate::form`]), and anything else that wants one field (a prompt,
 //! a cell edited in place, a search box) takes it alone.
 //!
-//! The text inputs all edit through one [`crate::editor::Editor`]
-//! (readline's keys: words with Ctrl+Left/Right or Alt+b/f, Ctrl+w,
-//! Ctrl+u, Ctrl+k, Home/End, Ctrl+z to undo and Alt+z to redo): a line
-//! is one, lines are a [`crate::textarea::TextArea`] kept typing.
+//! The text inputs edit as every line in i3tui does: a line is
+//! [`i3tui_tiles::LineEdit`] (readline's keys: words with Ctrl+Left/Right or
+//! Alt+b/f, Ctrl+w, Ctrl+u, Home/End), lines are a
+//! [`crate::textarea::TextArea`] kept typing.
 //!
 //! ```
 //! use i3tui_tiles::{Chord, Key};
@@ -27,15 +27,14 @@
 
 use std::cell::Cell;
 
-use i3tui_tiles::text;
-use i3tui_tiles::{Chord, Key, Theme};
+use i3tui_tiles::{Chord, Key, LineEdit, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
+use unicode_width::UnicodeWidthStr;
 
 use crate::choice::Look;
-use crate::editor::Editor;
-use crate::textarea::{TextArea, TextAreaView};
+use crate::textarea::{Motion, TextArea, TextAreaView};
 
 mod checks;
 mod date;
@@ -140,17 +139,18 @@ fn typed_style(theme: &Theme) -> Style {
 
 /// Draws a line being typed in `area`'s first row, its cursor in sight.
 fn draw_line(
-    line: &Editor,
+    line: &LineEdit,
     area: Rect,
     theme: &Theme,
     focused: bool,
     buf: &mut Buffer,
 ) -> Option<Position> {
-    draw_typed(line.row(0), line.cursor().1, area, theme, focused, buf)
+    let cursor = line.text()[..line.cursor()].chars().count();
+    draw_typed(line.text(), cursor, area, theme, focused, buf)
 }
 
-/// Draws `text` as typed in `area`'s first row, the cursor at byte
-/// `cursor` and in sight.
+/// Draws `text` as typed in `area`'s first row, the cursor `cursor`
+/// characters in and in sight.
 fn draw_typed(
     text: &str,
     cursor: usize,
@@ -165,7 +165,7 @@ fn draw_typed(
     let room = usize::from(area.width);
     let style = typed_style(theme);
     buf.set_stringn(area.x, area.y, " ".repeat(room), room, style);
-    let (visible, x) = i3tui_tiles::text::scrolled(text, cursor, room);
+    let (visible, x) = crate::in_sight(text, cursor, room);
     crate::put_in(buf, area, (area.x, area.y), &visible, room, style);
     focused.then(|| Position::new(area.x + u16::try_from(x).unwrap_or(0), area.y))
 }
@@ -173,7 +173,7 @@ fn draw_typed(
 /// A line of text, checked by a function if given.
 #[derive(Debug, Clone, Default)]
 pub struct TextInput {
-    line: Editor,
+    line: LineEdit,
     check: Option<Check>,
 }
 
@@ -187,7 +187,7 @@ impl TextInput {
     /// `text` in it, the cursor at its end.
     #[must_use]
     pub fn with_text(mut self, text: &str) -> Self {
-        self.line = Editor::line(text);
+        self.line = LineEdit::of(text);
         self
     }
 
@@ -201,11 +201,11 @@ impl TextInput {
     /// Its text.
     #[must_use]
     pub fn text(&self) -> &str {
-        self.line.row(0)
+        self.line.text()
     }
 
     /// Its line, to edit as a caller likes.
-    pub const fn line(&mut self) -> &mut Editor {
+    pub const fn line(&mut self) -> &mut LineEdit {
         &mut self.line
     }
 }
@@ -216,7 +216,7 @@ impl FieldInput for TextInput {
     }
 
     fn value(&self, _label: &str) -> Result<Value, String> {
-        let text = self.line.row(0).trim();
+        let text = self.line.text().trim();
         if let Some(check) = self.check {
             check(text)?;
         }
@@ -224,7 +224,7 @@ impl FieldInput for TextInput {
     }
 
     fn is_empty(&self) -> bool {
-        self.line.row(0).trim().is_empty()
+        self.line.text().trim().is_empty()
     }
 
     fn draw(&self, area: Rect, theme: &Theme, focused: bool, buf: &mut Buffer) -> Option<Position> {
@@ -236,7 +236,7 @@ impl FieldInput for TextInput {
 /// not at all).
 #[derive(Debug, Clone)]
 pub struct NumberInput {
-    line: Editor,
+    line: LineEdit,
     min: f64,
     max: f64,
 }
@@ -246,7 +246,7 @@ impl NumberInput {
     #[must_use]
     pub fn new(min: f64, max: f64) -> Self {
         Self {
-            line: Editor::default(),
+            line: LineEdit::default(),
             min,
             max,
         }
@@ -255,7 +255,7 @@ impl NumberInput {
     /// `text` in it.
     #[must_use]
     pub fn with_text(mut self, text: &str) -> Self {
-        self.line = Editor::line(text);
+        self.line = LineEdit::of(text);
         self
     }
 }
@@ -267,25 +267,22 @@ impl FieldInput for NumberInput {
 
     fn value(&self, label: &str) -> Result<Value, String> {
         let (min, max) = (self.min, self.max);
-        match self.line.row(0).trim().parse::<f64>() {
+        match self.line.text().trim().parse::<f64>() {
             Ok(number) if number.is_finite() && (min..=max).contains(&number) => {
                 Ok(Value::Number(number))
             }
-            Ok(_) => Err({
-                let (low, high) = (crate::num::plain(min), crate::num::plain(max));
-                match (min.is_finite(), max.is_finite()) {
-                    (true, true) => format!("{label} is from {low} to {high}"),
-                    (true, false) => format!("{label} is at least {low}"),
-                    (false, true) => format!("{label} is at most {high}"),
-                    (false, false) => format!("{label} is a number"),
-                }
+            Ok(_) => Err(match (min.is_finite(), max.is_finite()) {
+                (true, true) => format!("{label} is from {min} to {max}"),
+                (true, false) => format!("{label} is at least {min}"),
+                (false, true) => format!("{label} is at most {max}"),
+                (false, false) => format!("{label} is a number"),
             }),
             Err(_) => Err(format!("{label} is a number")),
         }
     }
 
     fn is_empty(&self) -> bool {
-        self.line.row(0).trim().is_empty()
+        self.line.text().trim().is_empty()
     }
 
     fn draw(&self, area: Rect, theme: &Theme, focused: bool, buf: &mut Buffer) -> Option<Position> {
@@ -311,8 +308,11 @@ impl LinesInput {
     /// `text` in it, the cursor at its end.
     #[must_use]
     pub fn new(text: &str) -> Self {
+        let mut area = TextArea::new(text);
+        area.motion(Motion::Bottom, 1);
+        area.insert_at(true);
         Self {
-            area: TextArea::typing(text),
+            area,
             top: Cell::new(0),
         }
     }
@@ -322,17 +322,47 @@ impl LinesInput {
     pub fn text(&self) -> String {
         self.area.text()
     }
+
+    /// Delete: the character after the cursor, or at a line's end the
+    /// next line joined to it.
+    fn delete(&mut self) {
+        let (row, col) = self.area.cursor();
+        self.area.motion(Motion::Right, 1);
+        if self.area.cursor() != (row, col) {
+            self.area.backspace();
+        } else if row + 1 < self.area.line_count() {
+            self.area.motion(Motion::Down, 1);
+            self.area.motion(Motion::LineStart, 1);
+            self.area.backspace();
+        }
+    }
 }
 
 impl FieldInput for LinesInput {
     fn key(&mut self, chord: Chord) -> bool {
-        if chord == Chord::plain(Key::Enter) {
-            self.area.type_char('\n');
-            return true;
+        if chord.modifier || chord.alt {
+            return false;
         }
-        // On its first (or last) line Up (or Down) is not its: a form
-        // moves to the field before (or the next).
-        self.area.editor_mut().key(chord)
+        match (chord.key, chord.ctrl) {
+            (Key::Enter, false) => self.area.type_char('\n'),
+            (Key::Backspace, false) | (Key::Char('h'), true) => self.area.backspace(),
+            (Key::Delete, false) => self.delete(),
+            (Key::Left, false) => self.area.motion(Motion::Left, 1),
+            (Key::Right, false) => self.area.motion(Motion::Right, 1),
+            // On its first (or last) line the key is not its: a form
+            // moves to the field before (or the next).
+            (Key::Up, false) if self.area.cursor().0 > 0 => self.area.motion(Motion::Up, 1),
+            (Key::Down, false) if self.area.cursor().0 + 1 < self.area.line_count() => {
+                self.area.motion(Motion::Down, 1);
+            }
+            (Key::Home, false) => self.area.motion(Motion::LineStart, 1),
+            (Key::End, false) => self.area.motion(Motion::LineEnd, 1),
+            _ => match chord.typed() {
+                Some(c) => self.area.type_char(c),
+                None => return false,
+            },
+        }
+        true
     }
 
     fn value(&self, _label: &str) -> Result<Value, String> {
@@ -412,11 +442,6 @@ impl SelectInput {
 
 impl FieldInput for SelectInput {
     fn key(&mut self, chord: Chord) -> bool {
-        // A Ctrl or Alt chord is a line's editing key (Ctrl+h deletes),
-        // not this input's.
-        if chord.ctrl || chord.alt || chord.modifier {
-            return false;
-        }
         match chord.key {
             Key::Right | Key::Space | Key::Char(' ' | 'l') => self.step(true),
             Key::Left | Key::Char('h') => self.step(false),
@@ -432,7 +457,7 @@ impl FieldInput for SelectInput {
     /// `‹` (or anywhere left of the option's middle) the one before, the
     /// rest the next.
     fn click(&mut self, at: Position, area: Rect) -> bool {
-        let wide = 4 + text::width(self.chosen());
+        let wide = 4 + self.chosen().width();
         let middle = area.x + u16::try_from(wide / 2).unwrap_or(0);
         let shown = area.x + u16::try_from(wide).unwrap_or(u16::MAX);
         if at.x >= shown {
@@ -466,11 +491,6 @@ pub struct ToggleInput {
 
 impl FieldInput for ToggleInput {
     fn key(&mut self, chord: Chord) -> bool {
-        // A Ctrl or Alt chord is a line's editing key (Ctrl+h deletes),
-        // not this input's.
-        if chord.ctrl || chord.alt || chord.modifier {
-            return false;
-        }
         match chord.key {
             Key::Space | Key::Char(' ') => self.on = !self.on,
             Key::Left => self.on = false,

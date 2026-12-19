@@ -5,9 +5,10 @@
 //! parent. Its path is `shared/Name#id`. A placement is a `Mount` node
 //! with no children: drawing it lays the holder out in the placement's
 //! rect and draws it there. Focus, hit tests and Tab order cross from a
-//! placement into the holder, and from the holder back out through the
-//! placement they went in by. Where each node shows at each placement is
-//! noted as each view is laid out, see [`crate::placing`].
+//! placement into the holder, and from the holder back out through its
+//! placement it counts at in the view, see `Tree::placements`.
+
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -210,5 +211,95 @@ impl Tree {
                 self.orphans.push(id);
             }
         }
+    }
+
+    /// Visits `id` and what's under it, parents first, children in order.
+    /// A placement is followed into its shared container only at the
+    /// placement [`Tree::placements`] picks, so each node is visited once.
+    /// `visit` says whether to go under a node.
+    pub(crate) fn walk(&self, id: NodeId, mut visit: impl FnMut(NodeId, &Node) -> bool) {
+        let picked = self.placements(id);
+        let mut seen = HashSet::new();
+        let mut stack = vec![id];
+        while let Some(id) = stack.pop() {
+            let Some(node) = self.get(id) else {
+                continue;
+            };
+            if !visit(id, node) {
+                continue;
+            }
+            if let NodeKind::Mount(shared) = node.kind {
+                if let Some(holder) = self.holder(shared)
+                    && picked.get(&holder).is_none_or(|at| *at == id)
+                    && seen.insert(holder)
+                {
+                    stack.push(holder);
+                }
+                continue;
+            }
+            stack.extend(node.children.iter().rev());
+        }
+    }
+
+    /// Where each shared container under `id` counts, for Tab order and
+    /// for going up from it: its first placement in tree order that shows
+    /// it and isn't in a scrolling container's rows, as rows come and go
+    /// with the window; else its first that shows it in rows. One that's
+    /// hidden, given no room, inside a failed container or in a row out
+    /// of the window doesn't show it.
+    pub(crate) fn placements(&self, id: NodeId) -> HashMap<NodeId, NodeId> {
+        self.placements_and_shown(id).0
+    }
+
+    /// [`Tree::placements`], and every placement under `id` that shows
+    /// its shared container, with the container, in tree order.
+    pub(crate) fn placements_and_shown(
+        &self,
+        id: NodeId,
+    ) -> (HashMap<NodeId, NodeId>, Vec<(NodeId, NodeId)>) {
+        let mut shown = Vec::new();
+        if self.shared.is_empty() {
+            return (HashMap::new(), shown);
+        }
+        // Each holder's first placement anywhere, and first out of rows.
+        let mut found: HashMap<NodeId, (NodeId, Option<NodeId>)> = HashMap::new();
+        let mut entered = HashSet::new();
+        let mut stack = vec![(id, false)];
+        while let Some((at, in_rows)) = stack.pop() {
+            let Some(node) = self.get(at) else {
+                continue;
+            };
+            if node.hidden || self.laid_out_empty(at) {
+                continue;
+            }
+            if let NodeKind::Mount(shared) = node.kind {
+                if let Some(holder) = self.holder(shared) {
+                    shown.push((holder, at));
+                    let first = found.entry(holder).or_insert((at, None));
+                    if !in_rows && first.1.is_none() {
+                        first.1 = Some(at);
+                    }
+                    if entered.insert(holder) {
+                        stack.push((holder, in_rows));
+                    }
+                }
+                continue;
+            }
+            if node.failed.is_some() {
+                continue;
+            }
+            let in_rows = in_rows || node.scroll.is_some();
+            stack.extend(node.children.iter().rev().map(|child| (*child, in_rows)));
+        }
+        let picked = found
+            .into_iter()
+            .map(|(holder, (first, outside))| {
+                // A placement in a row out of the window shows nothing,
+                // so it counts where one shows it.
+                let at = outside.unwrap_or(first);
+                (holder, at)
+            })
+            .collect();
+        (picked, shown)
     }
 }

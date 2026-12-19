@@ -16,11 +16,11 @@ categories = ["command-line-interface"]
 i3tui-tiles.workspace = true
 # Drawing: each widget is a ratatui widget over a buffer.
 ratatui.workspace = true
+# The width of text in cells, to fit a label to its room.
+unicode-width.workspace = true
 # The inspector's values: any JSON, or any serde value made one.
 serde.workspace = true
 serde_json.workspace = true
-# Grapheme boundaries, which the editor keeps its cursor on.
-unicode-segmentation.workspace = true
 # Markdown read into the text viewer's lines (the `markdown` feature).
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
 # Images drawn in the terminal (the `images` feature): kitty, iTerm2 and
@@ -47,10 +47,6 @@ passphrase = ["dep:argon2"]
 [dev-dependencies]
 # Files made for the previews' tests.
 tempfile.workspace = true
-# Random edits and numbers thrown at the editor and the numeric widgets.
-proptest.workspace = true
-# The draw checks every layer's tests share.
-i3tui-tiles = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

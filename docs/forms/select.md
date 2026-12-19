@@ -1,10 +1,5 @@
 # Select
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Pick one option, or several, from a list that opens under the field. The field is also a search box, so you can type to find the option you want.
 
 ## Example
@@ -20,7 +15,7 @@ Theme
 └──────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Select::new(["i3tui", "bootstrap-dark", "bootstrap-light", "amber", "mono"])
     .label("Theme")
     .selected(theme.get())

@@ -1,10 +1,5 @@
 # Alert
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A one-line message that you can dismiss. One word at the start is in the variant's colour, and the rest of the line is plain text.
 
 ## Example
@@ -16,7 +11,7 @@ A one-line message that you can dismiss. One word at the start is in the variant
 ┃ ERROR  db.local:5432 didn't answer in 5 s.                Retry    ✕
 ```
 
-```rust,compile_fail
+```rust
 let shown = cx.use_state(|| true);
 
 Alert::new("Your settings were written to ~/.config/app/app.toml.")
@@ -75,7 +70,7 @@ Plus the [common options](../kernel/composition.md#common-options).
 
 The action is an ordinary element, usually a button, so it calls back to the code that raised the alert. The source owns the alert: it decides when to show it and when it goes.
 
-```rust,compile_fail
+```rust
 fn db_status(cx: &mut Cx, _: &()) -> Element {
     let attempt = cx.use_state(|| 0u32);
     let status = cx.use_task(attempt.get(), |_| async { connect("db.local:5432").await });

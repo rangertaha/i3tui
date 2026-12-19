@@ -29,7 +29,7 @@ A `Picker` over notes by title (`ideas for the bar` picked), the note shown in t
 
 A pane drawn from widgets by a script: `Tasks: 0 running, 2 run`, a `List` of tasks (`build`, `test`, `disk`), a `Table` of runs (`TASK  RESULT  EXIT  SAID`, `test  failed  1  1 faile...`, `build  ok  0  built`), and a `Progress` bar. The bar shows `⚑2`: two notices. In i3tui this is the Rune example: the pane is a [Rune component](../../rune/apps.md), so the same file draws it in both.
 
-```rune
+```rust
 // examples/imux/tasks.rn
 fn tasks(cx, _) {
     let runs = cx.use_feed(feeds::task_runs());

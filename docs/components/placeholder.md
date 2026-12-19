@@ -1,10 +1,5 @@
 # Placeholder
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Grey bars that hold a component's shape while its data loads, so the screen never jumps or freezes.
 
 ## Example
@@ -19,7 +14,7 @@ Grey bars that hold a component's shape while its data loads, so the screen neve
 └──────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 let procs = use_feed(cx, processes());
 
 match procs.get() {

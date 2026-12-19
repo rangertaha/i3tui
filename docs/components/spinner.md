@@ -1,10 +1,5 @@
 # Spinner
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A small animated glyph that says work is going on.
 
 ## Example
@@ -15,7 +10,7 @@ A small animated glyph that says work is going on.
 ⠋ Fetching branches…
 ```
 
-```rust,compile_fail
+```rust
 Spinner::new().label("Fetching branches…").variant(Variant::Primary)
 ```
 

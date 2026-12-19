@@ -1,10 +1,5 @@
 # Progress
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 How far a task has got, as a bar with a percentage.
 
 ## Example
@@ -19,7 +14,7 @@ How far a task has got, as a bar with a percentage.
 
 The bar is one block. The done part is filled with the colour and the rest is a dark shade, and the label, the percentage and the detail are written inside it, dark on the fill and light on the shade. A task with no total yet slides dim stripes of the colour along the bar, with its text light all the way.
 
-```rust,compile_fail
+```rust
 Progress::new(done as f64 / total as f64)
     .label("Downloading")
     .detail(format!("{:.1} / {:.1} MB", done_mb, total_mb))

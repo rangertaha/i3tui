@@ -1,10 +1,5 @@
 # menus
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 The menubar, the command line, help and the finders: everything in imux that opens over your panes to let you pick something. One example, `menus`, with a screen per overlay. Under each overlay is the same tiling: the dag file in nvim on the left, the pane list and the history on the right (see [desk](desk.md)).
 
 ## The menubar
@@ -20,7 +15,7 @@ Navbar (menubar, PANE open, clock 16:15, mode chip M)
 CommandLine hint ":split v   key: s"
 ```
 
-```rust,compile_fail
+```rust
 pub fn menubar() -> Element {
     App::root()
         .child(

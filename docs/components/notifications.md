@@ -1,10 +1,5 @@
 # Notifications
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 The notification centre. Every toast and alert that went by is kept here, grouped by where it came from, newest first, so a message you missed isn't gone. It opens from the bar, where the unread count sits as a badge, or with `$mod+n`.
 
 ## Example
@@ -31,14 +26,14 @@ The notification centre. Every toast and alert that went by is kept here, groupe
   1760  agetty          0.0%   1M     sleeping                          
 ```
 
-```rust,compile_fail
+```rust
 app.module(Notifications::new().keep(500))
 
 let unread = cx.use_context::<Notifications>().unread();
 Navbar::new().end(Badge::count(unread).letter('U'))
 ```
 
-```rust,compile_fail
+```rust
 toasts.push(Toast::new("Build failed on main").variant(Variant::Danger).source("build"));
 ```
 
@@ -163,7 +158,7 @@ A muted source is still kept, so nothing is lost, but it stops popping toasts an
 
 A notification can carry an FDC3 context, and picking it with `Enter` or a double click sends it out on the centre's channel ([FDC3](../fdc3/index.md)). `TSLA down 3%` carries the instrument, so a table on the channel jumps to TSLA. `Build failed on main` carries the build, so a pipeline view opens it. A notification with no context sends nothing and `Enter` only opens it. A context arriving on the channel moves the cursor to the newest notification that has the same context, and opens its group if it was folded.
 
-```rust,compile_fail
+```rust
 Toast::new("TSLA down 3%")
     .variant(Variant::Warning)
     .source("prices")
@@ -174,7 +169,7 @@ Toast::new("TSLA down 3%")
 
 Notifications are made for a stream. They come in from a source, one JSON line each, and what you do with them goes back out.
 
-```rust,compile_fail
+```rust
 Notifications::new().json_lines(child.stdout.take().unwrap())     // a process, a socket, stdin
 Notifications::new().events_to(logger_stdin)                       // what you do, as JSON lines
 Notifications::new().expose("alerts")                              // for scripts outside the app

@@ -15,7 +15,6 @@ use std::time::Duration;
 use slotmap::{SecondaryMap, SlotMap};
 
 use crate::effect::PendingEffect;
-use crate::emit::Heard;
 use crate::instrument::Instr;
 use crate::sender::Inbox;
 use crate::tree::NodeId;
@@ -37,11 +36,9 @@ pub(crate) enum HookKind {
     Persisted,
     Reducer,
     Memo,
-    Select,
     Ref,
     Callback,
     Subscribe,
-    Stream,
     Effect,
     Tick,
     /// Where a row's stash had a hook tied to its old node (an effect, a
@@ -136,11 +133,6 @@ pub(crate) struct Store {
     pub(crate) focus_requests: Vec<NodeId>,
     /// Events raised with `emit`, waiting for the end of the pass.
     pub(crate) emitted: Vec<crate::emit::Emitted>,
-    /// Events raised with `emit_latest` this frame, the latest of each
-    /// type per container.
-    pub(crate) latest: Vec<crate::emit::Emitted>,
-    /// Who listens for each event type, shared with the tree.
-    pub(crate) heard: Rc<Heard>,
     /// Emitted events no `.on` handled, waiting for the bus.
     pub(crate) unhandled: Vec<crate::emit::Emitted>,
     /// Messages sent on the bus and not yet delivered, in send order.
@@ -194,10 +186,9 @@ impl Store {
 }
 
 /// A new, empty store whose senders post to `inbox`, recording to `instr`.
-pub(crate) fn new_store(inbox: Arc<Inbox>, instr: Rc<Instr>, heard: Rc<Heard>) -> StoreId {
+pub(crate) fn new_store(inbox: Arc<Inbox>, instr: Rc<Instr>) -> StoreId {
     let store = Store {
         inbox,
-        heard,
         instr,
         ..Store::default()
     };

@@ -1,13 +1,8 @@
 # Responsive tiling
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Any tiling container can change its layout at a breakpoint, and any pane can hide.
 
-```rust,compile_fail
+```rust
 Split::h()
     .below(Breakpoint::Lg, Layout::Tabbed)
     .child(files())
@@ -98,7 +93,7 @@ The same workspace at four widths. Focus starts on `logs`.
 
 ## In the config file
 
-```text
+```
 for_window [title="files"] layout tabbed below md
 for_window [title="logs"] hide below sm
 ```

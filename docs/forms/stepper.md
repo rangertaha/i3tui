@@ -1,10 +1,5 @@
 # Stepper
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A form in steps. The steps run along the top, the ones you've finished say `DONE`, the one you're on is a chip and the rest are muted. Each step is checked before you go on, and you can go back to the ones you've done.
 
 ## Example
@@ -26,7 +21,7 @@ A form in steps. The steps run along the top, the ones you've finished say `DONE
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
 Stepper::new()
     .title("new server")
     .step(Step::new("Account").content(account_fields()))

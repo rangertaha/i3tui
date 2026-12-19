@@ -21,9 +21,5 @@ serde_json.workspace = true
 # The runtime the feeds run on: its notify and timers.
 tokio.workspace = true
 
-[dev-dependencies]
-# Rows and feeds held to their rules against random changes and reads.
-proptest.workspace = true
-
 [lints]
 workspace = true

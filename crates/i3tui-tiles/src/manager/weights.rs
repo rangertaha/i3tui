@@ -46,13 +46,9 @@ impl<A: App> Manager<A> {
     /// Node `id`'s weight of `signal`: the sum of its panes'.
     #[must_use]
     pub fn node_weight(&self, id: NodeId, signal: Signal) -> u64 {
-        // Each pane once, as [`Self::shown_on`] counts it: a pane and a
-        // place showing it under the node are the one pane.
-        let mut seen = std::collections::HashSet::new();
         self.tree
             .panes_under(id)
             .into_iter()
-            .filter(|pane| seen.insert(self.panes.pane_of(*pane)))
             .map(|pane| self.pane_weight(pane, signal))
             .sum()
     }

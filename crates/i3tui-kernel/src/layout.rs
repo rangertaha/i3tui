@@ -245,11 +245,61 @@ impl Tree {
         })
     }
 
-    /// Lays out the view rooted at `root` in `area`, then notes where
-    /// each shared container in it shows, see [`Tree::place_holders`].
+    /// Lays out the view rooted at `root` in `area`, each shared
+    /// container last at the placement it counts at, so what's inside has
+    /// the rects that placement gives.
     pub(crate) fn layout_view(&mut self, root: NodeId, area: Rect, viewport: Viewport) {
         self.layout(root, area, viewport);
         self.place_holders(root, viewport);
+    }
+
+    /// Lays each shared container in the view rooted at `root` out at the
+    /// placement it counts at, see [`Tree::placements`], after noting at
+    /// each placement that shows it which of its focusables get room.
+    pub(crate) fn place_holders(&mut self, root: NodeId, viewport: Viewport) {
+        // With the view laid out as last time and nothing changed since,
+        // what this found is what it would find. Each holder only goes
+        // back where it counts, a click may have moved it.
+        let key = (root, self.node(root).arranged, self.changes());
+        if self.placed == Some(key) {
+            self.put_holders_back(viewport);
+            return;
+        }
+        let (picked, shown) = self.placements_and_shown(root);
+        // Where each focusable inside gets room, for Tab to stop at it
+        // where it shows: every placement that shows its container,
+        // drawn or in a row out of view.
+        let mut seen = Vec::new();
+        for (holder, mount) in shown {
+            let Some(rect) = self.get(mount).map(|node| node.rect) else {
+                continue;
+            };
+            if holder != mount && !rect.is_empty() {
+                self.layout(holder, rect, viewport);
+                seen.extend(self.room_in(holder, mount));
+            }
+        }
+        self.counted_at.clear();
+        self.counted_at
+            .extend(picked.iter().map(|(holder, mount)| (*holder, *mount)));
+        self.put_holders_back(viewport);
+        self.settle_room(root, &picked, seen);
+        self.placed = Some((root, self.node(root).arranged, self.changes()));
+    }
+
+    /// Lays each shared container out again at the placement it counts
+    /// at, as the last [`Tree::place_holders`] found it. Drawing lays one
+    /// out at each placement, and focus goes by where it counts.
+    pub(crate) fn put_holders_back(&mut self, viewport: Viewport) {
+        for at in 0..self.counted_at.len() {
+            let (holder, mount) = self.counted_at[at];
+            let Some(rect) = self.get(mount).map(|node| node.rect) else {
+                continue;
+            };
+            if holder != mount && !rect.is_empty() {
+                self.layout(holder, rect, viewport);
+            }
+        }
     }
 
     /// Places node `id` in `area` and its children by its layout. A node
@@ -261,10 +311,6 @@ impl Tree {
         if node.arranged == Some(key) {
             return;
         }
-        if node.rect.is_empty() && !area.is_empty() {
-            self.showed = true;
-        }
-        let node = self.node_mut(id);
         node.rect = area;
         node.arranged = Some(key);
         let node = self.node(id);
@@ -293,7 +339,7 @@ impl Tree {
             let nesting = self.nesting.get();
             if let Some(holder) = self
                 .holder(shared)
-                .filter(|_| nesting < MAX_NESTING && !area.is_empty() && !self.shallow)
+                .filter(|_| nesting < MAX_NESTING && !area.is_empty())
             {
                 self.nesting.set(nesting + 1);
                 self.layout(holder, area, viewport);
@@ -302,16 +348,6 @@ impl Tree {
             return;
         }
         if node.children.is_empty() {
-            return;
-        }
-        // No room, so no child gets any: the layout isn't asked.
-        if area.is_empty() {
-            let ids = std::mem::take(&mut node.children);
-            for child in &ids {
-                self.node_mut(*child).denied = false;
-                self.layout(*child, Rect::ZERO, viewport);
-            }
-            self.node_mut(id).children = ids;
             return;
         }
         // Taken out while the layout reads the tree, put back after.
@@ -337,14 +373,10 @@ impl Tree {
             self.failures.get_mut().push((owner, message));
         }
         for (i, child) in ids.iter().enumerate() {
-            let hidden = self.node(*child).hidden;
             let rect = match rects.get(i) {
-                Some(rect) if !hidden => clamp(*rect, area),
+                Some(rect) if !self.node(*child).hidden => clamp(*rect, area),
                 _ => Rect::ZERO,
             };
-            // Only a child left with no room is measured for it.
-            let denied = rect.is_empty() && !hidden && self.wants_room(*child, area);
-            self.node_mut(*child).denied = denied;
             self.layout(*child, rect, viewport);
         }
         self.scratch.push(rects);
