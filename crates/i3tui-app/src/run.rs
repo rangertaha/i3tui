@@ -8,12 +8,17 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::cursor::SetCursorStyle;
 use ratatui::crossterm::event::{
     self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
 use ratatui::crossterm::execute;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use crate::turn::{Outside, Panics, Queue, Turned};
+
+/// Whether the run asked the terminal for keys it can tell apart, so
+/// putting the terminal back takes that back. Read from the panic hook.
+static ENHANCED: AtomicBool = AtomicBool::new(false);
 
 /// How often the terminal's reader looks whether the loop has ended.
 const READER: Duration = Duration::from_millis(50);
@@ -273,7 +278,8 @@ impl<T: Turned> Outside<T> for Real {
     /// Raw mode and the alternate screen, without the panic hook ratatui
     /// would set; mouse reports, bracketed paste, and a blinking bar for
     /// a cursor (a terminal that cannot report the mouse still takes the
-    /// keys); the signals to end watched.
+    /// keys); keys sent so they can be told apart, where the terminal
+    /// can; the signals to end watched.
     fn set_up(&mut self) -> io::Result<()> {
         ratatui::crossterm::terminal::enable_raw_mode()?;
         execute!(
@@ -289,6 +295,18 @@ impl<T: Turned> Outside<T> for Real {
             EnableBracketedPaste,
             SetCursorStyle::BlinkingBar
         );
+        // Without it Alt+Esc comes as ESC ESC, which reads as a plain
+        // Esc. Asked before the reader starts, as the answer is read
+        // from the keys.
+        if ratatui::crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false)
+            && execute!(
+                io::stdout(),
+                PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+            )
+            .is_ok()
+        {
+            ENHANCED.store(true, Ordering::Relaxed);
+        }
         self.ending = Some(ending_signals());
         Ok(())
     }
@@ -375,11 +393,15 @@ const fn cursor_style(shape: i3tui_kernel::CursorShape) -> SetCursorStyle {
     }
 }
 
-/// Puts the terminal back as it was before the run: mouse reports and
-/// bracketed paste off, the cursor's own shape, raw mode off, the main
-/// screen. Done twice (a panic's hook, then the run's end) it does no
-/// harm.
+/// Puts the terminal back as it was before the run: keys sent as before,
+/// mouse reports and bracketed paste off, the cursor's own shape, raw
+/// mode off, the main screen. Done twice (a panic's hook, then the run's
+/// end) it does no harm.
 fn put_back_terminal() {
+    // Popped once: a second pop would take off what the shell pushed.
+    if ENHANCED.swap(false, Ordering::Relaxed) {
+        let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
+    }
     let _ = execute!(
         io::stdout(),
         DisableMouseCapture,
