@@ -146,7 +146,7 @@ A container is focusable if it says so (`.focusable(true)`); buttons, inputs, li
 
 Tab and Shift+Tab go by one list of stops, so Shift+Tab right after Tab goes back where it was, and a round of Shift+Tab is a round of Tab the other way. The exceptions are Tab into a focus scope, which keeps it there, and a long list Tab gave up looking through ([Large data](large-data.md)). Hidden containers, those a layout gives no room and what's inside a failed container aren't stops. Rows of a scrolling container that aren't mounted count too: Tab mounts the next one with a stop and scrolls to it. A row Tab brings in is drawn before Tab picks a stop in it, so a row that fails as it draws is passed over, not stopped in. An open modal in a row Tab only looks through opens when a frame shows it, not while Tab looks.
 
-`.focus_scope()` keeps Tab inside a subtree, for modals and panes. `cx.use_focus()` tells a component whether it has focus, and lets it ask for focus.
+`.focus_scope()` keeps Tab inside a subtree, for modals and panes. `cx.use_focus()` tells a component whether it has focus, and lets it ask for focus. Draw it focused by `shown()`, not `has()`: `has()` stays true while the view has lost the window's focus (a pane you've left, a terminal in the background), `shown()` doesn't.
 
 `Focus::has()` is true when focus is there in any view, so use it for structure, like opening an editor row. To draw focus, a leaf reads `DrawCx::focused()`, which is per view: true when the view being drawn has focus on the leaf or on the nearest focusable above it.
 
