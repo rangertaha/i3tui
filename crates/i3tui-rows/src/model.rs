@@ -25,6 +25,8 @@
 //! - `"when": {"field": "state", "is": "ERROR"}`: offered only on rows
 //!   whose `state` is `ERROR`. `is` and `not` take a value or a list of
 //!   them, and `field` may name a field inside one, `"author.desk"`.
+//!   Two values that both read as numbers are compared by value, so
+//!   `"1"` is `1`.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -242,10 +244,12 @@ impl When {
     }
 }
 
-/// Whether two values are the same, numbers by value, so `1` is `1.0`.
+/// Whether two values are the same: by value when both read as numbers,
+/// so `1`, `1.0` and `"1"` are one, else exactly. A source may send a
+/// number as text, and a `when` written by hand may quote it.
 fn same(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(_), Value::Number(_)) => number_of(a) == number_of(b),
+    match (number_of(a), number_of(b)) {
+        (Some(x), Some(y)) => x.total_cmp(&y).is_eq(),
         _ => a == b,
     }
 }
@@ -1831,6 +1835,44 @@ mod tests {
             assert_eq!(model.apply(line, "12:00:00"), Ok(()), "{line}");
         }
         model
+    }
+
+    #[test]
+    fn a_when_matches_a_number_whether_it_comes_as_text_or_not() {
+        let row = |value: Value| Row {
+            key: "a".into(),
+            cells: [("level".to_owned(), value)].into_iter().collect(),
+            context: None,
+            highlight: None,
+        };
+        let when = |is: Value| When {
+            field: vec!["level".into()],
+            is: vec![is],
+            not: Vec::new(),
+        };
+        for (is, cell) in [
+            (json!("1"), json!(1)),
+            (json!(1), json!("1")),
+            (json!(1), json!(1.0)),
+            (json!("1.0"), json!(" 1 ")),
+            (json!("-0"), json!(0)),
+        ] {
+            assert!(
+                when(is.clone()).holds(&row(cell.clone())),
+                "{is} and {cell}"
+            );
+        }
+        for (is, cell) in [
+            (json!("1"), json!(2)),
+            (json!("one"), json!(1)),
+            (json!("ERROR"), json!("error")),
+            (json!(true), json!(1)),
+        ] {
+            assert!(
+                !when(is.clone()).holds(&row(cell.clone())),
+                "{is} and {cell}"
+            );
+        }
     }
 
     fn keys(model: &mut Model) -> Vec<String> {

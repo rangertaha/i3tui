@@ -168,6 +168,21 @@ fn one_a_price(levels: Vec<Level>) -> Vec<Level> {
     merged
 }
 
+/// A side's levels as the book keeps them, however they came: those
+/// with nothing at their price left out (a size of 0 takes a level
+/// away), the best first, one a price, and the best [`MOST_LEVELS`]
+/// kept. Every way a side is taken goes through here.
+fn side_of(mut levels: Vec<Level>, side: Side) -> Vec<Level> {
+    levels.retain(|level| level.1 > 0.0);
+    match side {
+        Side::Buy => levels.sort_by(|a, b| b.0.total_cmp(&a.0)),
+        Side::Sell => levels.sort_by(|a, b| a.0.total_cmp(&b.0)),
+    }
+    let mut levels = one_a_price(levels);
+    levels.truncate(MOST_LEVELS);
+    levels
+}
+
 /// A size, short: whole or to two places, then thousands whole (`12k`),
 /// then millions to a tenth (`1.2M`). A size that would round to `1000k`
 /// is already `1.0M`.
@@ -220,15 +235,8 @@ impl Book {
                 }
             }
         }
-        bids.retain(|level| level.1 > 0.0);
-        asks.retain(|level| level.1 > 0.0);
-        // Sorted before they're cut, so the levels kept are the best.
-        bids.sort_by(|a, b| b.0.total_cmp(&a.0));
-        asks.sort_by(|a, b| a.0.total_cmp(&b.0));
-        book.bids = one_a_price(bids);
-        book.asks = one_a_price(asks);
-        book.bids.truncate(MOST_LEVELS);
-        book.asks.truncate(MOST_LEVELS);
+        book.bids = side_of(bids, Side::Buy);
+        book.asks = side_of(asks, Side::Sell);
         book
     }
 
@@ -273,13 +281,11 @@ impl Book {
             self.last_size = None;
         }
         self.tick = tick;
-        if let Some(mut bids) = bids {
-            bids.sort_by(|a, b| b.0.total_cmp(&a.0));
-            self.bids = one_a_price(bids);
+        if let Some(bids) = bids {
+            self.bids = side_of(bids, Side::Buy);
         }
-        if let Some(mut asks) = asks {
-            asks.sort_by(|a, b| a.0.total_cmp(&b.0));
-            self.asks = one_a_price(asks);
+        if let Some(asks) = asks {
+            self.asks = side_of(asks, Side::Sell);
         }
         if let Some(orders) = orders {
             self.orders = orders;
@@ -482,6 +488,21 @@ mod tests {
             context: None,
             highlight: None,
         }
+    }
+
+    #[test]
+    fn a_level_of_no_size_is_left_out_however_the_side_comes() {
+        let mut book = Book::default();
+        let sent =
+            json!({"bids": [[100, 0], [99, 5], [98, -1]], "asks": [{"price": 101, "size": 0}]});
+        assert_eq!(book.apply(&sent), Ok(()));
+        assert_eq!(book.bids(), &[(99.0, 5.0)]);
+        assert_eq!(book.asks(), &[]);
+        let rows = [row(1, "bid", 100.0), row(2, "bid", 99.0)];
+        let mut gone = rows[0].clone();
+        gone.cells.insert("size".to_owned(), json!(0));
+        let from_rows = Book::from_rows(&[gone, rows[1].clone()]);
+        assert_eq!(from_rows.bids(), &[(99.0, 1.0)]);
     }
 
     #[test]
