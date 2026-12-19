@@ -14,6 +14,7 @@ use std::rc::Rc;
 use futures_core::Stream;
 use i3tui_fdc3::Channel;
 use i3tui_kernel::{Coalesce, Element, element};
+pub use i3tui_rows::tasks::{State as TaskState, Task, TaskHandle, Tasks};
 use i3tui_theme::Variant;
 use serde_json::{Value, json};
 
@@ -288,6 +289,8 @@ pub struct Kanban {
     cards: Vec<Card>,
     props: Props,
     channel: Option<Channel>,
+    /// Background work shown as cards, for [`Kanban::tasks`].
+    tasks: Option<Tasks>,
     common: Common,
 }
 
@@ -300,6 +303,8 @@ struct Props {
     limits: LimitMode,
     broadcast: Broadcast,
     border: Border,
+    /// The tasks a tasks board acts on with `x` and `Shift+x`.
+    tasks: Option<Tasks>,
 }
 
 impl Default for Kanban {
@@ -322,10 +327,30 @@ impl Kanban {
                 limits: LimitMode::Warn,
                 broadcast: Broadcast::OnPick,
                 border: Border::Auto,
+                tasks: None,
             },
             channel: None,
+            tasks: None,
             common: Common::default(),
         }
+    }
+
+    /// `tasks` as a board: a card a task in Running, Done, Failed or
+    /// Cancelled, with its progress, and why it failed. It follows the
+    /// list as work reports in. `x` asks the task under the cursor to
+    /// stop, and `Shift+x` takes the finished ones off. Cards don't move
+    /// by hand.
+    #[must_use]
+    pub fn tasks(tasks: Tasks) -> Self {
+        let mut board = Self::new()
+            .column(Column::new("running", "Running"))
+            .column(Column::new("done", "Done"))
+            .column(Column::new("failed", "Failed"))
+            .column(Column::new("cancelled", "Cancelled"))
+            .draggable(false)
+            .stream(TaskCards::new(tasks.clone()));
+        board.tasks = Some(tasks);
+        board
     }
 
     /// The name on the border.
@@ -415,12 +440,73 @@ impl From<Kanban> for Element {
             cards,
             mut props,
             channel,
+            tasks,
             common,
         } = board;
         if !cards.is_empty() {
             props.feed = Feed::rows(cards.iter().map(Card::row));
         }
+        props.tasks = tasks;
         common.apply(on_channel(element(imp::Kanban, props), channel))
+    }
+}
+
+/// A task as a card: its column by how it stands, its progress, and how
+/// it stands in words, why when it failed.
+fn task_card(task: &Task) -> Value {
+    // Where a person would go on a card, a task says how it stands.
+    let (column, said) = match &task.state {
+        TaskState::Running => ("running", "working"),
+        TaskState::Done => ("done", "finished"),
+        TaskState::Failed(why) => ("failed", why.as_str()),
+        TaskState::Cancelled => ("cancelled", "stopped"),
+    };
+    let progress = &task.progress;
+    let count = match progress.total() {
+        Some(_) => String::new(),
+        None => format!("{} done", progress.done()),
+    };
+    json!({
+        "key": task.id.to_string(),
+        "title": progress.label(),
+        "column": column,
+        "done": progress.total().map(|_| progress.done()),
+        "total": progress.total(),
+        "count": count,
+        "who": said,
+        "context": {"type": "i3tui.task", "id": task.id},
+    })
+}
+
+/// The tasks as a stream of the board's rows: the whole list each time
+/// it changes. It waits on the list, never polls it.
+struct TaskCards {
+    tasks: Tasks,
+    seen: Option<u64>,
+}
+
+impl TaskCards {
+    const fn new(tasks: Tasks) -> Self {
+        Self { tasks, seen: None }
+    }
+}
+
+impl Stream for TaskCards {
+    type Item = Value;
+
+    fn poll_next(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Value>> {
+        let version = self.tasks.version();
+        if self.seen == Some(version) {
+            // Woken at once if it changed since it was read.
+            self.tasks.wake_on_change(version, cx.waker());
+            return std::task::Poll::Pending;
+        }
+        self.seen = Some(version);
+        let rows: Vec<Value> = self.tasks.list().iter().map(task_card).collect();
+        std::task::Poll::Ready(Some(json!({ "rows": rows })))
     }
 }
 
@@ -1409,6 +1495,7 @@ mod imp {
                 }
             };
             let draggable = p.draggable;
+            let tasks = p.tasks.clone();
             let (lists_k, col_keys_k) = (lists.clone(), col_keys.clone());
             let (select_k, open_k) = (select.clone(), open.clone());
             let on_key = move |key: &KeyEvent| {
@@ -1515,6 +1602,20 @@ mod imp {
                                 column: col.clone(),
                                 state,
                             });
+                        }
+                    }
+                    // A tasks board: stop the task under the cursor, or
+                    // take the finished ones off.
+                    KeyCode::Char('x') if key.mods.is_empty() && tasks.is_some() => {
+                        if let (Some(tasks), Some(id)) =
+                            (&tasks, look.card.as_deref().and_then(|k| k.parse().ok()))
+                        {
+                            tasks.cancel(id);
+                        }
+                    }
+                    KeyCode::Char('X') if tasks.is_some() => {
+                        if let Some(tasks) = &tasks {
+                            tasks.clear_finished();
                         }
                     }
                     KeyCode::Char('/') => look.typing = Some(String::new()),

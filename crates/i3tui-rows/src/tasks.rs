@@ -69,6 +69,13 @@ pub struct Tasks {
     list: Arc<Mutex<List>>,
 }
 
+impl PartialEq for Tasks {
+    /// The same list, not an equal one.
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.list, &other.list)
+    }
+}
+
 impl Tasks {
     fn with<T>(&self, f: impl FnOnce(&mut List) -> T) -> T {
         f(&mut self.list.lock().unwrap_or_else(PoisonError::into_inner))
