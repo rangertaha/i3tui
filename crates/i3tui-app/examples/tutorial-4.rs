@@ -1,8 +1,8 @@
 //! Tutorial, step 4: ready-made components in a pane: a table.
 //!
 //! In the table, `j` / `k` move along the rows, `h` / `l` the columns,
-//! `s` sorts by the column; the counter keeps `k` / `j` / `r`. `$mod+h j k
-//! l` moves the focus; `$mod+o s q` quits.
+//! `s` sorts by the column; the counter keeps `k` / `j` / `r`.
+//! `$mod+arrows` move the focus; `$mod+o s q` quits.
 //!
 //! `docs/getting-started/tutorial.rst` walks through it, a step a file.
 #![allow(

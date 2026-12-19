@@ -3,7 +3,7 @@
 //! `:` opens the command line: i3tui's commands (`q`, `split v`, `open
 //! people`), the application's `greet NAME`, and, in the counter, its own
 //! (`set 5`, `reset`; `:pane-cmdline` opens its box of them alone).
-//! `$mod+h j k l` moves the focus; `$mod+o s q` quits.
+//! `$mod+arrows` move the focus; `$mod+o s q` quits.
 //!
 //! `docs/getting-started/tutorial.rst` walks through it, a step a file.
 #![allow(

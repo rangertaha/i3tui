@@ -2,7 +2,7 @@
 //!
 //! A thread takes a sample twice a second and wakes the loop; the `live`
 //! pane draws them as they come. The table and the counter keep their
-//! keys. `$mod+h j k l` moves the focus; `$mod+o s q` quits.
+//! keys. `$mod+arrows` move the focus; `$mod+o s q` quits.
 //!
 //! `docs/getting-started/tutorial.rst` walks through it, a step a file.
 #![allow(
