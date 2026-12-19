@@ -26,7 +26,6 @@
 //!   whose `state` is `ERROR`. `is` and `not` take a value or a list of
 //!   them, and `field` may name a field inside one, `"author.desk"`.
 
-use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -238,7 +237,16 @@ impl When {
     #[must_use]
     pub fn holds(&self, row: &Row) -> bool {
         let value = value_at(row, &self.field).unwrap_or(&Value::Null);
-        (self.is.is_empty() || self.is.contains(value)) && !self.not.contains(value)
+        let one_of = |all: &[Value]| all.iter().any(|v| same(v, value));
+        (self.is.is_empty() || one_of(&self.is)) && !one_of(&self.not)
+    }
+}
+
+/// Whether two values are the same, numbers by value, so `1` is `1.0`.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(_), Value::Number(_)) => number_of(a) == number_of(b),
+        _ => a == b,
     }
 }
 
@@ -359,6 +367,48 @@ pub struct LeftOut {
     pub status: bool,
 }
 
+/// The rows that changed since a holder last asked
+/// ([`Model::take_touched`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Touched {
+    /// Any row may have changed, come or gone: read them all again.
+    All,
+    /// Only these rows changed, by key. They're all still there.
+    Rows(Vec<String>),
+}
+
+impl Default for Touched {
+    fn default() -> Self {
+        Self::Rows(Vec::new())
+    }
+}
+
+/// What a row sorts by, read once a change so a compare parses nothing.
+#[derive(Debug, Clone, PartialEq)]
+enum SortKey {
+    /// A time column's instant, in epoch milliseconds.
+    Instant(i64),
+    Number(f64),
+    /// Text in lower case.
+    Text(String),
+    Empty,
+}
+
+impl SortKey {
+    fn rank(&self) -> u8 {
+        match self {
+            Self::Instant(_) => 0,
+            Self::Number(_) => 1,
+            Self::Text(_) => 2,
+            Self::Empty => 3,
+        }
+    }
+}
+
+/// More rows moved by one change than this, and the whole order is made
+/// again in place of moving each.
+const MOST_MOVED: usize = 256;
+
 /// A table's model.
 #[derive(Debug, Default)]
 pub struct Model {
@@ -387,10 +437,18 @@ pub struct Model {
     /// The field inside the sorted column's cells sorted by, outermost
     /// first. Empty for the cell itself.
     sort_inside: Vec<String>,
-    /// The rows' places in the order shown, made again only when the
-    /// rows or the sort changed.
+    /// The rows' places in `rows`, in the order shown. A row whose sort
+    /// field changed moves on its own; the whole order is made again
+    /// only when it's stale.
     sorted: Vec<usize>,
+    /// Each row's place in `sorted`, by its place in `rows`.
+    places: Vec<usize>,
+    /// Each row's sort key, by its place in `rows`, read once a change.
+    /// Empty with no sort.
+    keys: Vec<SortKey>,
     stale_sort: bool,
+    /// The rows changed since [`Model::take_touched`].
+    touched: Touched,
     /// Counts changes, for what is worked out from the rows (stats).
     pub generation: u64,
     /// Counts what can move rows ([`Model::moves`]).
@@ -550,6 +608,27 @@ impl Model {
         std::mem::take(&mut self.new_keys)
     }
 
+    /// The rows that changed since the last call, so a holder can work
+    /// out again only what they touch.
+    pub fn take_touched(&mut self) -> Touched {
+        std::mem::take(&mut self.touched)
+    }
+
+    /// Row `key` changed.
+    fn touch(&mut self, key: &str) {
+        match &mut self.touched {
+            Touched::All => {}
+            // A holder that never asks keeps nothing growing.
+            Touched::Rows(keys) if keys.len() >= MOST_NEW_KEYS => self.touch_all(),
+            Touched::Rows(keys) => keys.push(key.to_owned()),
+        }
+    }
+
+    /// Any row may have changed.
+    fn touch_all(&mut self) {
+        self.touched = Touched::All;
+    }
+
     /// The field a list shows: the one marked `display`, else the first
     /// that is not the key.
     #[must_use]
@@ -667,7 +746,10 @@ impl Model {
         }
         self.order = order;
         self.columns = made;
+        // A column's type can change how its rows sort.
         self.changed();
+        self.stale();
+        self.touch_all();
         Ok(())
     }
 
@@ -706,6 +788,8 @@ impl Model {
             self.ticks.retain(|key, _| index.contains_key(key));
         }
         self.changed();
+        self.stale();
+        self.touch_all();
         Ok(())
     }
 
@@ -763,10 +847,15 @@ impl Model {
 
     fn upsert(&mut self, rows: &[Value]) -> Result<(), String> {
         let trend = self.trend_keys();
+        // Whether `sorted` and `keys` hold every row, so the rows that
+        // move can be put in place one by one.
+        let in_order = self.in_order();
+        let by = self.sort_spec();
         // A row without a key is a new row: its key one no row has, nor
         // any row of this list names.
         let named = named_keys(rows);
         let mut refused = Ok(());
+        let mut moved = Vec::new();
         for row in rows {
             // A highlight said (a tone, or null: none) replaces the row's.
             let highlight_said = row.get("highlight").is_some();
@@ -780,6 +869,7 @@ impl Model {
                     break;
                 }
             };
+            self.touch(&row.key);
             if let Some(&at) = self.index.get(&row.key) {
                 if !trend.is_empty() {
                     let before = std::mem::take(&mut self.rows[at].cells);
@@ -795,39 +885,161 @@ impl Model {
                 if highlight_said {
                     kept.highlight = row.highlight;
                 }
+                // Only a row whose sort field changed can move.
+                if in_order && let Some((field, time)) = &by {
+                    let key = sort_key(&self.rows[at], field, &self.sort_inside, *time);
+                    if key != self.keys[at] {
+                        self.keys[at] = key;
+                        moved.push(at);
+                    }
+                }
             } else {
                 if self.rows.len() >= MOST_ROWS {
                     refused = Err(format!("more than {MOST_ROWS} rows"));
                     break;
                 }
-                self.index.insert(row.key.clone(), self.rows.len());
+                let at = self.rows.len();
+                self.index.insert(row.key.clone(), at);
                 if self.new_keys.len() >= MOST_NEW_KEYS {
                     self.new_keys.remove(0);
                 }
                 self.new_keys.push(row.key.clone());
+                if in_order && let Some((field, time)) = &by {
+                    self.keys
+                        .push(sort_key(&row, field, &self.sort_inside, *time));
+                }
                 self.rows.push(row);
+                moved.push(at);
             }
         }
         // The rows taken before one refused are kept: sorted and counted
         // as any change is.
         self.changed();
+        if !in_order || moved.len() > MOST_MOVED {
+            self.stale();
+        } else if !moved.is_empty() {
+            for at in moved {
+                self.place(at);
+            }
+            self.moves = self.moves.wrapping_add(1);
+        }
         refused
     }
 
+    /// Whether `sorted`, `places` and `keys` hold every row as sorted
+    /// now.
+    fn in_order(&self) -> bool {
+        let n = self.rows.len();
+        !self.stale_sort
+            && self.sorted.len() == n
+            && self.places.len() == n
+            && (self.sort.is_none() || self.keys.len() == n)
+    }
+
+    /// The field sorted by and whether it's sorted as a time, if the
+    /// rows are sorted.
+    fn sort_spec(&self) -> Option<(String, bool)> {
+        let (field, _) = self.sort.as_ref()?;
+        let time = self.sort_inside.is_empty()
+            && self
+                .column(field)
+                .is_some_and(|c| c.kind == ColumnKind::Time);
+        Some((field.clone(), time))
+    }
+
+    /// Whether row `a` goes before row `b`, both by their place in
+    /// `rows`. Rows that sort the same keep the order they came in.
+    fn before(&self, a: usize, b: usize) -> bool {
+        let by_key = match &self.sort {
+            Some((_, up)) => compare(&self.keys[a], &self.keys[b], *up),
+            None => Ordering::Equal,
+        };
+        by_key.then(a.cmp(&b)) == Ordering::Less
+    }
+
+    /// Puts row `at` in its place in `sorted`, by binary search: a new
+    /// row (the next one `places` hasn't got), or one whose key changed.
+    fn place(&mut self, at: usize) {
+        if at >= self.places.len() {
+            let to = self.sorted.partition_point(|&o| self.before(o, at));
+            self.sorted.insert(to, at);
+            self.places.push(to);
+            self.renumber(to, self.sorted.len() - 1);
+            return;
+        }
+        let from = self.places[at];
+        let n = self.sorted.len();
+        let after_last = from == 0 || self.before(self.sorted[from - 1], at);
+        let before_next = from + 1 >= n || self.before(at, self.sorted[from + 1]);
+        if after_last && before_next {
+            return;
+        }
+        self.sorted.remove(from);
+        let to = self.sorted.partition_point(|&o| self.before(o, at));
+        self.sorted.insert(to, at);
+        self.renumber(from.min(to), from.max(to));
+    }
+
+    /// `places` made right again for `sorted[from..=to]`, as much of it
+    /// as there is.
+    fn renumber(&mut self, from: usize, to: usize) {
+        for place in from..to.saturating_add(1).min(self.sorted.len()) {
+            self.places[self.sorted[place]] = place;
+        }
+    }
+
     fn remove(&mut self, keys: &[Value]) {
-        let gone: BTreeSet<String> = keys.iter().filter_map(key_of).collect();
+        let gone: HashSet<String> = keys.iter().filter_map(key_of).collect();
         if gone.is_empty() {
             return;
         }
+        let in_order = self.in_order();
+        // Each row's place once the gone ones are out, none for those.
+        let mut now_at = Vec::with_capacity(self.rows.len());
+        let mut kept = 0;
+        let mut first = None;
+        for (at, row) in self.rows.iter().enumerate() {
+            if gone.contains(&row.key) {
+                now_at.push(None);
+                first.get_or_insert(at);
+            } else {
+                now_at.push(Some(kept));
+                kept += 1;
+            }
+        }
+        let Some(first) = first else {
+            return;
+        };
         self.rows.retain(|row| !gone.contains(&row.key));
         self.ticks.retain(|key, _| !gone.contains(key));
-        self.index = self
-            .rows
-            .iter()
-            .enumerate()
-            .map(|(at, row)| (row.key.clone(), at))
-            .collect();
+        for key in &gone {
+            self.index.remove(key);
+        }
+        // Only the rows after the first gone one moved in `rows`.
+        for (at, row) in self.rows.iter().enumerate().skip(first) {
+            if let Some(place) = self.index.get_mut(&row.key) {
+                *place = at;
+            }
+        }
+        if in_order {
+            // The order kept, without the gone rows: nothing compared.
+            if !self.keys.is_empty() {
+                let mut at = 0;
+                self.keys.retain(|_| {
+                    let keep = now_at[at].is_some();
+                    at += 1;
+                    keep
+                });
+            }
+            self.sorted = self.sorted.iter().filter_map(|&at| now_at[at]).collect();
+            self.places = vec![0; self.sorted.len()];
+            self.renumber(0, usize::MAX);
+            self.moves = self.moves.wrapping_add(1);
+        } else {
+            self.stale();
+        }
         self.changed();
+        self.touch_all();
     }
 
     fn set_actions(&mut self, actions: &Value) -> Result<(), String> {
@@ -870,8 +1082,13 @@ impl Model {
     }
 
     fn changed(&mut self) {
-        self.stale_sort = true;
         self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// The whole order is to be made again: the sort or the rows changed
+    /// past moving a few.
+    fn stale(&mut self) {
+        self.stale_sort = true;
         self.moves = self.moves.wrapping_add(1);
     }
 
@@ -945,8 +1162,7 @@ impl Model {
             Some((on, false)) if on == key => None,
             _ => Some((key.to_owned(), true)),
         };
-        self.stale_sort = true;
-        self.moves = self.moves.wrapping_add(1);
+        self.stale();
     }
 
     /// Sorts by column `key`, up (least first) or down, or as the source
@@ -956,8 +1172,7 @@ impl Model {
             return;
         }
         self.sort = sort.map(|(key, up)| (key.to_owned(), up));
-        self.stale_sort = true;
-        self.moves = self.moves.wrapping_add(1);
+        self.stale();
     }
 
     /// Sorts by the field `inside` the sorted column's cells, outermost
@@ -968,8 +1183,7 @@ impl Model {
             return;
         }
         self.sort_inside = inside.to_vec();
-        self.stale_sort = true;
-        self.moves = self.moves.wrapping_add(1);
+        self.stale();
     }
 
     /// Whether a row of key `key` is there.
@@ -1008,7 +1222,7 @@ impl Model {
     #[must_use]
     pub fn sorted_place(&self, key: &str) -> Option<usize> {
         let at = *self.index.get(key)?;
-        self.sorted.iter().position(|seen| *seen == at)
+        self.places.get(at).copied()
     }
 
     /// The key of the row shown `n`th, as last sorted ([`Model::resort`]).
@@ -1042,28 +1256,29 @@ impl Model {
             .collect()
     }
 
-    /// The rows put in the sort's order, if they or the sort changed.
+    /// The rows put in the sort's order, if it's stale. Each row's key
+    /// is read once, so no compare parses a time or lowers a letter.
     pub fn resort(&mut self) {
-        if !self.stale_sort && self.sorted.len() == self.rows.len() {
+        if self.in_order() {
             return;
         }
         self.stale_sort = false;
         self.sorted = (0..self.rows.len()).collect();
-        let Some((key, up)) = self.sort.clone() else {
-            return;
-        };
-        let inside = &self.sort_inside;
-        let time = inside.is_empty()
-            && self
-                .column(&key)
-                .is_some_and(|c| c.kind == ColumnKind::Time);
-        let by: Vec<Option<Cow<'_, Value>>> = self
-            .rows
-            .iter()
-            .map(|row| sort_value(row.cells.get(&key), inside))
-            .collect();
-        self.sorted
-            .sort_by(|a, b| compare(by[*a].as_deref(), by[*b].as_deref(), up, time));
+        self.keys.clear();
+        if let Some((field, time)) = self.sort_spec() {
+            let inside = &self.sort_inside;
+            self.keys = self
+                .rows
+                .iter()
+                .map(|row| sort_key(row, &field, inside, time))
+                .collect();
+            let up = self.sort.as_ref().is_none_or(|(_, up)| *up);
+            let keys = &self.keys;
+            self.sorted
+                .sort_unstable_by(|&a, &b| compare(&keys[a], &keys[b], up).then(a.cmp(&b)));
+        }
+        self.places = vec![0; self.sorted.len()];
+        self.renumber(0, usize::MAX);
     }
 
     /// Column `key`'s numbers, over the rows holding one there: none
@@ -1122,8 +1337,7 @@ impl Model {
         self.sort = view["sort"]["column"]
             .as_str()
             .map(|key| (key.to_owned(), view["sort"]["up"].as_bool().unwrap_or(true)));
-        self.stale_sort = true;
-        self.moves = self.moves.wrapping_add(1);
+        self.stale();
     }
 }
 
@@ -1150,41 +1364,41 @@ pub fn short(number: f64) -> String {
     crate::num::number(number, 2)
 }
 
-/// What a row is sorted by: its cell, or the field `inside` it, with
-/// an object or an array as its count.
-fn sort_value<'a>(cell: Option<&'a Value>, path: &[String]) -> Option<Cow<'a, Value>> {
-    Some(match inside(cell?, path)? {
-        Value::Object(o) => Cow::Owned(Value::from(o.len())),
-        Value::Array(a) => Cow::Owned(Value::from(a.len())),
-        other => Cow::Borrowed(other),
-    })
+/// What `row` sorts by: its cell in `field`, or the field `inside` it,
+/// an object or an array as its count. In a time column, an instant.
+fn sort_key(row: &Row, field: &str, path: &[String], time: bool) -> SortKey {
+    let Some(value) = row.cells.get(field).and_then(|cell| inside(cell, path)) else {
+        return SortKey::Empty;
+    };
+    let count = |n: usize| SortKey::Number(f64::from(u32::try_from(n).unwrap_or(u32::MAX)));
+    match value {
+        Value::Null => SortKey::Empty,
+        Value::Object(o) => count(o.len()),
+        Value::Array(a) => count(a.len()),
+        other => {
+            if time && let Some(at) = instant_of(other) {
+                return SortKey::Instant(at);
+            }
+            match number_of(other) {
+                Some(n) => SortKey::Number(n),
+                None => SortKey::Text(shown(Some(other)).to_lowercase()),
+            }
+        }
+    }
 }
 
-/// Two cells in order: numbers by value, before text; text by its
-/// letters, case aside; reversed when not `up`, but empty cells last
+/// Two sort keys in order: instants, then numbers by value, then text by
+/// its letters, case aside; reversed when not `up`, but empty cells last
 /// either way.
-fn compare(a: Option<&Value>, b: Option<&Value>, up: bool, time: bool) -> Ordering {
-    let empty = |value: Option<&Value>| matches!(value, None | Some(Value::Null));
-    match (empty(a), empty(b)) {
-        (true, true) => return Ordering::Equal,
-        (true, false) => return Ordering::Greater,
-        (false, true) => return Ordering::Less,
-        (false, false) => {}
-    }
-    let instants = if time {
-        a.and_then(instant_of).zip(b.and_then(instant_of))
-    } else {
-        None
-    };
-    if let Some((x, y)) = instants {
-        let order = x.cmp(&y);
-        return if up { order } else { order.reverse() };
-    }
-    let order = match (a.and_then(number_of), b.and_then(number_of)) {
-        (Some(x), Some(y)) => x.total_cmp(&y),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => shown(a).to_lowercase().cmp(&shown(b).to_lowercase()),
+fn compare(a: &SortKey, b: &SortKey, up: bool) -> Ordering {
+    let order = match (a, b) {
+        (SortKey::Empty, SortKey::Empty) => return Ordering::Equal,
+        (SortKey::Empty, _) => return Ordering::Greater,
+        (_, SortKey::Empty) => return Ordering::Less,
+        (SortKey::Instant(x), SortKey::Instant(y)) => x.cmp(y),
+        (SortKey::Number(x), SortKey::Number(y)) => x.total_cmp(y),
+        (SortKey::Text(x), SortKey::Text(y)) => x.cmp(y),
+        _ => a.rank().cmp(&b.rank()),
     };
     if up { order } else { order.reverse() }
 }
@@ -1253,7 +1467,9 @@ fn unused_key(next: &mut u64, taken: impl Fn(&str) -> bool) -> String {
     }
 }
 
-fn key_of(value: &Value) -> Option<String> {
+/// A row's key as the model reads it: text, or a number as its text.
+#[must_use]
+pub fn key_of(value: &Value) -> Option<String> {
     match value {
         Value::String(key) => Some(key.clone()),
         Value::Number(number) => Some(number.to_string()),
@@ -1352,8 +1568,8 @@ fn action_of(action: &Value) -> Result<Action, String> {
             let mut chars = key.chars();
             chars.next().filter(|_| chars.next().is_none())
         })
-        .filter(|key| key.is_alphanumeric() && *key != 'j' && *key != 'k')
-        .ok_or_else(|| format!("action {name} has a key: one letter or digit, not j or k"))?;
+        .filter(|key| key.is_alphanumeric())
+        .ok_or_else(|| format!("action {name} has a key: one letter or digit"))?;
     let intent = object
         .get("intent")
         .and_then(Value::as_str)
@@ -1761,11 +1977,11 @@ mod tests {
         assert_eq!(m.alerts.len(), MOST_ALERTS, "the oldest go");
         assert!(
             m.apply(
-                &json!({"schema": {"columns": [], "actions": [{"key": "j", "name": "x"}]}}),
+                &json!({"schema": {"columns": [], "actions": [{"key": "jj", "name": "x"}]}}),
                 "12:00:00"
             )
             .is_err(),
-            "j moves"
+            "one letter"
         );
         assert!(
             m.apply(

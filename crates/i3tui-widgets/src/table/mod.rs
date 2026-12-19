@@ -739,8 +739,11 @@ impl Table {
         let count = self.model.actions.len().max(1);
         let row = row.clone();
         match typed(chord) {
-            // An action's own key first: one may be `q`.
-            Key::Char(c) if self.model.actions.iter().any(|action| action.key == c) => {
+            // An action's own key first: one may be `q`. Not `j` or `k`,
+            // which move.
+            Key::Char(c)
+                if c != 'j' && c != 'k' && self.model.actions.iter().any(|a| a.key == c) =>
+            {
                 self.run_action(c, &row);
             }
             Key::Esc | Key::Char('q') => self.popup = Popup::None,
