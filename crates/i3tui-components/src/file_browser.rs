@@ -1607,13 +1607,7 @@ mod imp {
                     }
                     overflow = total_cols > cols_fit;
                     if overflow {
-                        scrollbar(
-                            buf,
-                            (body.right().saturating_sub(1), body.y),
-                            body.height,
-                            (total_cols, first),
-                            &skin,
-                        );
+                        scrollbar(buf, body, (total_cols, first), &skin);
                     }
                 }
                 View::List => {
@@ -1737,13 +1731,7 @@ mod imp {
                         }
                     }
                     if overflow {
-                        scrollbar(
-                            buf,
-                            (list.x + row_w, list.y),
-                            list.height,
-                            (n, k.top),
-                            &skin,
-                        );
+                        scrollbar(buf, list, (n, k.top), &skin);
                     }
                 }
                 View::Tree => {
@@ -1839,21 +1827,14 @@ mod imp {
                     // `h` and `l` go along a row, `j` and `k` a row down and up.
                     k.per_column = 1;
                     if overflow {
-                        scrollbar(
-                            buf,
-                            (body.right().saturating_sub(1), body.y),
-                            body.height,
-                            (total_rows, first),
-                            &skin,
-                        );
+                        scrollbar(buf, body, (total_rows, first), &skin);
                     }
                 }
             }
             if overflow && matches!(view, View::Navigator | View::Tree) {
                 scrollbar(
                     buf,
-                    (body.right().saturating_sub(1), body.y),
-                    body.height,
+                    body,
                     (slots.len().max(k.tree_lines.len()), k.top),
                     &skin,
                 );

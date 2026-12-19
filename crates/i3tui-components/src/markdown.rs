@@ -338,8 +338,7 @@ mod imp {
             if total > usize::from(rows_h) {
                 scrollbar(
                     buf,
-                    (inner.right().saturating_sub(1), inner.y),
-                    rows_h,
+                    ratatui_core::layout::Rect::new(inner.x, inner.y, inner.width, rows_h),
                     (total, top),
                     &skin,
                 );

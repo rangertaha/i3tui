@@ -374,3 +374,14 @@ fn a_table_leaving_its_headings_draws_at_once() {
     t.press_with(KeyCode::Up, Mods::SHIFT);
     assert_eq!(t.screen(), on_row);
 }
+
+/// A box with no room inside draws no scrollbar on its border.
+#[test]
+fn a_scrollbar_never_lands_on_the_border() {
+    use i3tui_components::Inspector;
+    use serde_json::json;
+    let value = json!({"a": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]});
+    let t = app(Inspector::new(value).open_depth(3), 2, 6);
+    let screen = t.screen();
+    assert!(!screen.contains('┃'), "{screen}");
+}

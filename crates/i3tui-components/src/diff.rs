@@ -1316,7 +1316,12 @@ mod imp {
                 }
             }
             if scroll_bar {
-                scrollbar(buf, (body.x + row_w, body.y), rows_h, (total, top), &skin);
+                scrollbar(
+                    buf,
+                    Rect::new(body.x, body.y, body.width, rows_h),
+                    (total, top),
+                    &skin,
+                );
             }
             // The bar: the layout's chip, the hunk, the totals, the keys.
             if inner.height > 0 {

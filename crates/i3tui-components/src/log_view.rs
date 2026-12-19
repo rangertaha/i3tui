@@ -607,7 +607,12 @@ mod imp {
                 }
             }
             if scroll {
-                scrollbar(buf, (inner.x + row_w, inner.y), rows_h, (n, top), &skin);
+                scrollbar(
+                    buf,
+                    Rect::new(inner.x, inner.y, inner.width, rows_h),
+                    (n, top),
+                    &skin,
+                );
             }
             if inner.height > 0 {
                 let y = inner.bottom() - 1;

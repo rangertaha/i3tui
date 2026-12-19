@@ -263,15 +263,19 @@ pub(crate) fn thumb_in(
     Some((at.min(cells - len), len))
 }
 
-/// Draws a scrollbar down column `x` from `y` for `rows` rows: a muted
-/// track and a cyan thumb.
+/// Draws a scrollbar down the last column of `inside`, the box the rows
+/// are in: a muted track and a cyan thumb. A box with no width gets none,
+/// so it's never drawn on the border beside it.
 pub(crate) fn scrollbar(
     buf: &mut Buffer,
-    (x, y): (u16, u16),
-    rows: u16,
+    inside: Rect,
     (total, first): (usize, usize),
     skin: &Skin,
 ) {
+    if inside.width == 0 {
+        return;
+    }
+    let (x, y, rows) = (inside.right() - 1, inside.y, inside.height);
     let Some((at, len)) = thumb(total, first, usize::from(rows)) else {
         return;
     };

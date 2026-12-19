@@ -840,13 +840,7 @@ mod imp {
                             }
                         }
                         if k.rows > usize::from(body.height) {
-                            scrollbar(
-                                buf,
-                                (body.right().saturating_sub(1), body.y),
-                                body.height,
-                                (k.rows, top),
-                                &skin,
-                            );
+                            scrollbar(buf, body, (k.rows, top), &skin);
                         }
                         ctl_lines = Some(Rc::new(plain));
                     }

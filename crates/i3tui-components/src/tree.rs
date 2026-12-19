@@ -885,7 +885,12 @@ mod imp {
                 draw_row(buf, row_rect, (inner.x + 1, y), &row, shift * 2, room);
             }
             if scroll {
-                scrollbar(buf, (inner.x + row_w, inner.y), rows_h, (total, top), &skin);
+                scrollbar(
+                    buf,
+                    Rect::new(inner.x, inner.y, inner.width, rows_h),
+                    (total, top),
+                    &skin,
+                );
             }
             if bar > 0 && inner.height > 0 {
                 let y = inner.bottom() - 1;
