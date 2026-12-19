@@ -1272,3 +1272,86 @@ fn a_ticket_steps_the_largest_quantity() {
     let sent = ticket_after("\x1b\t\t\x1b9223372036854775807\x1b+");
     assert!(sent.is_ok(), "{sent:?}");
 }
+
+/// Candles `around` a price, a little apart, for the axis tests.
+fn candles_near(around: f64, apart: f64) -> Vec<i3tui_components::Ohlc> {
+    (0..30)
+        .map(|i| {
+            let p = around + f64::from(i % 10) * apart;
+            i3tui_components::Ohlc::new(
+                noon() + chrono::TimeDelta::minutes(i64::from(i)),
+                p,
+                p + apart / 2.0,
+                p - apart / 2.0,
+                p + apart / 4.0,
+            )
+        })
+        .collect()
+}
+
+/// A tick finer than a cent still has room for its labels down the axis.
+#[test]
+fn an_axis_of_fine_ticks_has_room_for_its_labels() {
+    use i3tui_components::Candles;
+    let t = app(Candles::new(candles_near(1.085, 0.0002)), 80, 14);
+    let screen = t.screen();
+    let labels: Vec<&str> = screen
+        .lines()
+        .filter_map(|l| l.split('┤').next().filter(|_| l.contains('┤')))
+        .map(|l| l.trim_start_matches('│').trim())
+        .collect();
+    assert!(!labels.is_empty(), "{screen}");
+    assert!(
+        labels.iter().all(|l| l.parse::<f64>().is_ok()),
+        "{labels:?}\n{screen}"
+    );
+}
+
+/// The readout under candles says its prices to as many places as the
+/// axis beside it, or more.
+#[test]
+fn the_candles_readout_has_the_axis_places() {
+    use i3tui_components::Candles;
+    let t = app(Candles::new(candles_near(120.0, 0.1)), 100, 16);
+    let screen = t.screen();
+    let axis = screen
+        .lines()
+        .filter_map(|l| l.split('┤').next().filter(|_| l.contains('┤')))
+        .map(|l| {
+            let l = l.trim_start_matches('│').trim();
+            l.split_once('.').map_or(0, |(_, d)| d.len())
+        })
+        .max()
+        .unwrap_or(0);
+    let readout = screen
+        .lines()
+        .find_map(|l| l.split("C ").nth(1).filter(|_| l.contains("O ")))
+        .unwrap_or_default();
+    let said = readout.split_whitespace().next().unwrap_or_default();
+    let places = said.split_once('.').map_or(0, |(_, d)| d.len());
+    assert!(places >= axis, "{said} beside {axis} places\n{screen}");
+}
+
+/// A chart's legend says its values to the axis's places, so a value of
+/// 0.0012 isn't said as 0.0.
+#[test]
+fn a_chart_legend_says_small_values() {
+    use i3tui_components::{Chart, Series};
+    let points: Vec<_> = (0..20)
+        .map(|i| {
+            (
+                noon() + chrono::TimeDelta::minutes(i),
+                0.0012 + f64::from(i32::try_from(i).unwrap_or(0)) * 0.00003,
+            )
+        })
+        .collect();
+    let t = app(Chart::new().series(Series::new("rate", points)), 80, 20);
+    let screen = t.screen();
+    let said = screen
+        .lines()
+        .find_map(|l| l.split(" rate ").nth(1))
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or_default();
+    let value: f64 = said.parse().unwrap_or(0.0);
+    assert!(value > 0.0015, "{said:?}\n{screen}");
+}

@@ -186,22 +186,32 @@ pub(crate) fn value_ticks(lo: f64, hi: f64, tick: f64, most: usize) -> Vec<f64> 
     out
 }
 
-/// A value down an axis `tick` apart from the next, short enough for it.
-/// Every label on an axis has the same places, so `121` never sits over
-/// `120.50`: none for whole ticks, else 2, or more when the tick needs
-/// them.
-pub(crate) fn axis_number(value: f64, tick: f64) -> String {
+/// The places for values `tick` apart: none for whole ticks, else 2, or
+/// more when the tick needs them. One rule for an axis's labels and the
+/// prices said beside it, so they agree.
+pub(crate) fn tick_places(tick: f64) -> usize {
     let fits = |places: i32| {
         let scaled = tick * 10f64.powi(places);
         (scaled - scaled.round()).abs() < 1e-6 * scaled.abs().max(1.0)
     };
-    let places = if fits(0) {
+    if fits(0) {
         0
     } else {
-        (2..=6).find(|p| fits(*p)).unwrap_or(6)
-    };
-    num::fit(value, usize::try_from(places).unwrap_or(2), 6)
+        (2..=6)
+            .find(|p| fits(*p))
+            .map_or(6, |p| usize::try_from(p).unwrap_or(6))
+    }
 }
+
+/// A value down an axis `tick` apart from the next, short enough for it.
+/// Every label on an axis has the same places, so `121` never sits over
+/// `120.50`.
+pub(crate) fn axis_number(value: f64, tick: f64) -> String {
+    num::fit(value, tick_places(tick), AXIS_ROOM)
+}
+
+/// The most cells a label down an axis takes.
+pub(crate) const AXIS_ROOM: usize = 6;
 
 /// The value axis down the left of `plot`: a label and `┤` on the rows
 /// `labels` gives, `│` between, right-aligned in `room` cells before the

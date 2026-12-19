@@ -228,8 +228,8 @@ mod imp {
     use super::{ChartKind, Looking, MARKERS, Props, Series, window};
     use crate::base::{Skin, bold, fire, put, width};
     use crate::plot::{
-        Boxed, Painted, axis_number, keys_line, moved, time_text, time_ticks, value_ticks, x_axis,
-        y_axis,
+        Boxed, Painted, axis_number, keys_line, moved, tick_places, time_text, time_ticks,
+        value_ticks, x_axis, y_axis,
     };
 
     pub(super) struct Chart;
@@ -424,9 +424,10 @@ mod imp {
                         let marker = MARKERS[at % MARKERS.len()];
                         let name = format!(" {} ", series.name);
                         // The value on its own, so a cut never makes it
-                        // another number.
+                        // another number, to the axis's places or one.
+                        let places = tick_places(step).max(1);
                         let value =
-                            value.map_or_else(|| num::GAP.to_owned(), |v| num::number(v, 1));
+                            value.map_or_else(|| num::GAP.to_owned(), |v| num::number(v, places));
                         x += put(buf, inner, x, y, marker, 1, colour(&skin, series, at));
                         x += put(buf, inner, x, y, &name, width(&name), skin.text());
                         x += put(buf, inner, x, y, &value, width(&value), skin.text()) + 3;

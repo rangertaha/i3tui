@@ -136,11 +136,12 @@ struct Looking {
     step: u16,
 }
 
-/// The places a price is said with, by its size.
+/// The fewest places a price is said with, by its size. The axis's
+/// places when it has more.
 fn places(price: f64) -> usize {
     match price.abs() {
         p if p >= 1000.0 => 0,
-        p if p >= 10.0 => 1,
+        p if p >= 1.0 => 2,
         _ => 4,
     }
 }
@@ -154,7 +155,7 @@ mod imp {
 
     use super::{Looking, Props, places};
     use crate::base::{Skin, fire, put, width};
-    use crate::plot::{Boxed, Painted, axis_number, keys_line, value_ticks, y_axis};
+    use crate::plot::{Boxed, Painted, axis_number, keys_line, tick_places, value_ticks, y_axis};
 
     pub(super) struct Candles;
 
@@ -195,37 +196,41 @@ mod imp {
             let rows = inner.height.saturating_sub(below);
             if rows > 0 && !bars.is_empty() {
                 let step = look.step.max(1);
-                // The axis's room, from the widest price it may say.
-                let widest = bars
-                    .iter()
-                    .rev()
-                    .take(usize::from(inner.width))
-                    .map(|b| width(&axis_number(b.high, 0.01)))
-                    .max()
-                    .unwrap_or(3);
-                let room = widest + 2;
-                let plot = Rect::new(
-                    inner.x + room + 1,
-                    inner.y,
-                    inner.width.saturating_sub(room + 1),
-                    rows,
-                );
-                let fit = usize::from(plot.width.saturating_sub(2) / step + 1).max(1);
-                let end = at.map_or(bars.len(), |i| (i + 1).max(fit.min(bars.len())));
-                let start = end.saturating_sub(fit);
-                let sight = &bars[start..end];
-                let prices: Vec<f64> = sight.iter().flat_map(|b| [b.low, b.high]).collect();
-                let (low, high) = num::range(&prices).unwrap_or((0.0, 1.0));
+                // The axis's room is its widest label, and the labels
+                // follow the candles the room leaves in sight, so it's
+                // found again until it holds. A label is at most
+                // `AXIS_ROOM` wide, so it settles in a pass or two.
+                let mut room = 3;
+                let (plot, start, sight, lo, hi, tick, labels) = loop {
+                    let plot = Rect::new(
+                        inner.x + room + 1,
+                        inner.y,
+                        inner.width.saturating_sub(room + 1),
+                        rows,
+                    );
+                    let fit = usize::from(plot.width.saturating_sub(2) / step + 1).max(1);
+                    let end = at.map_or(bars.len(), |i| (i + 1).max(fit.min(bars.len())));
+                    let start = end.saturating_sub(fit);
+                    let sight = &bars[start..end];
+                    let prices: Vec<f64> = sight.iter().flat_map(|b| [b.low, b.high]).collect();
+                    let (low, high) = num::range(&prices).unwrap_or((0.0, 1.0));
+                    let steps = usize::from(rows);
+                    let most = if steps <= 6 { steps } else { steps.div_ceil(2) };
+                    let (lo, hi, tick) = plot::ticks(low, high, most.max(2));
+                    let labels: Vec<(u16, String)> = value_ticks(lo, hi, tick, steps)
+                        .into_iter()
+                        .map(|price| {
+                            let row = plot::on_grid(price, lo, hi, steps);
+                            (u16::try_from(row).unwrap_or(0), axis_number(price, tick))
+                        })
+                        .collect();
+                    let widest = labels.iter().map(|(_, l)| width(l)).max().unwrap_or(1) + 2;
+                    if widest <= room {
+                        break (plot, start, sight, lo, hi, tick, labels);
+                    }
+                    room = widest;
+                };
                 let steps = usize::from(rows);
-                let most = if steps <= 6 { steps } else { steps.div_ceil(2) };
-                let (lo, hi, tick) = plot::ticks(low, high, most.max(2));
-                let labels: Vec<(u16, String)> = value_ticks(lo, hi, tick, steps)
-                    .into_iter()
-                    .map(|price| {
-                        let row = plot::on_grid(price, lo, hi, steps);
-                        (u16::try_from(row).unwrap_or(0), axis_number(price, tick))
-                    })
-                    .collect();
                 y_axis(buf, plot, room, &labels, (muted, line));
                 let volumes: Vec<f64> = sight.iter().map(|b| b.volume).collect();
                 let loudest = num::range(&volumes).map_or(0.0, |(_, most)| most);
@@ -270,7 +275,7 @@ mod imp {
                     put(buf, whole, plot.x - 1, plot.bottom(), "│", 1, line);
                 }
                 if wide && let Some(bar) = shown {
-                    let d = places(bar.close);
+                    let d = places(bar.close).max(tick_places(tick));
                     let said = format!(
                         "O {}  H {}  L {}  C {}",
                         num::fixed(bar.open, d),
