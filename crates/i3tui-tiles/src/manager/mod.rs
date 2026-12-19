@@ -478,6 +478,60 @@ pub(crate) struct Once {
 /// How many columns a step of the wheel pans a place along.
 const PAN_STEP: u16 = 4;
 
+/// The colours kept in Settings › Colours: a theme chosen, and each
+/// role's colour or the terminal's own (none: the theme's).
+pub(crate) type KeptColours = (
+    Option<String>,
+    BTreeMap<crate::config::Role, Option<crate::chrome::colours::Paint>>,
+);
+
+/// Lays the Colours tab's `theme` and `changed` roles over `kept`, as
+/// `Ctrl+s` keeps them.
+pub(crate) fn lay_over(
+    kept: &mut KeptColours,
+    theme: Option<&str>,
+    changed: &BTreeMap<crate::config::Role, Option<crate::chrome::colours::Paint>>,
+) {
+    if let Some(theme) = theme {
+        kept.0 = Some(theme.to_owned());
+        // A theme chosen afresh: the roles changed before it go.
+        kept.1.clear();
+    }
+    kept.1
+        .extend(changed.iter().map(|(role, rgb)| (*role, *rgb)));
+}
+
+/// The theme `config` gives with `kept` drawn over it. The one way kept
+/// colours become a theme, for the screen and the tab's preview alike:
+/// a role others follow (`client.focused` the selected rows, `client.text`
+/// the headings) is judged with every role the config and `kept` set.
+pub(crate) fn kept_theme(config: &Config, kept: &KeptColours) -> Theme {
+    let mut config = config.clone();
+    let (theme, roles) = kept;
+    if theme.is_some() {
+        // The theme whole, as the tab showed it: the config's roles,
+        // coloured or transparent, go with the old one.
+        config.theme.clone_from(theme);
+        config.colours.clear();
+        config.clear.clear();
+    }
+    for (role, paint) in roles {
+        match paint {
+            Some(crate::chrome::colours::Paint::Rgb(rgb)) => {
+                // Over the config's `transparent`, which would win.
+                config.colours.insert(*role, *rgb);
+                config.clear.remove(role);
+            }
+            Some(crate::chrome::colours::Paint::Clear) => {
+                config.colours.remove(role);
+                config.clear.insert(*role);
+            }
+            None => {}
+        }
+    }
+    Theme::of(&config)
+}
+
 /// The tile manager.
 #[expect(
     clippy::struct_excessive_bools,
@@ -510,10 +564,7 @@ pub struct Manager<A: App = NoApp> {
     /// The colours kept in Settings › Colours (Ctrl+s): a theme, and each
     /// role's colour or the terminal's own (none: the theme's), read over
     /// the config each time it is put in place, until the session ends.
-    kept_colours: (
-        Option<String>,
-        std::collections::BTreeMap<crate::config::Role, Option<crate::chrome::colours::Paint>>,
-    ),
+    kept_colours: KeptColours,
     /// The last session, offered to be restored.
     offered: Option<State>,
     /// The session was replaced by a stored one (`restore`) in the
@@ -1331,15 +1382,14 @@ impl<A: App> Manager<A> {
             Option<crate::chrome::colours::Paint>,
         >,
     ) {
-        if let Some(theme) = theme {
-            self.kept_colours.0 = Some(theme.to_owned());
-            // A theme chosen afresh: the roles changed before it go.
-            self.kept_colours.1.clear();
-        }
-        self.kept_colours
-            .1
-            .extend(changed.iter().map(|(role, rgb)| (*role, *rgb)));
+        lay_over(&mut self.kept_colours, theme, changed);
         self.theme = self.kept_theme(&self.config);
+    }
+
+    /// The colours kept so far, for the Colours tab to lay its changes
+    /// over as keeping them would.
+    pub(crate) fn kept_colours(&self) -> &KeptColours {
+        &self.kept_colours
     }
 
     /// The theme `config` gives with the colours kept drawn over it. They
@@ -1348,42 +1398,7 @@ impl<A: App> Manager<A> {
     /// colour again, and a config taken from [`Self::config`] (a key bound
     /// by a call) carries none of them.
     fn kept_theme(&self, config: &Config) -> Theme {
-        let mut config = config.clone();
-        let (theme, roles) = &self.kept_colours;
-        if theme.is_some() {
-            // The theme whole, as the tab showed it: the config's roles,
-            // coloured or transparent, go with the old one.
-            config.theme.clone_from(theme);
-            config.colours.clear();
-            config.clear.clear();
-        }
-        for (role, paint) in roles {
-            match paint {
-                Some(crate::chrome::colours::Paint::Rgb(rgb)) => {
-                    // Over the config's `transparent`, which would win.
-                    config.colours.insert(*role, *rgb);
-                    config.clear.remove(role);
-                }
-                Some(crate::chrome::colours::Paint::Clear) => {
-                    config.colours.remove(role);
-                    config.clear.insert(*role);
-                }
-                None => {}
-            }
-        }
-        Theme::of(&config)
-    }
-
-    /// The colours a role reset shows and keeps: the theme kept this
-    /// session, else the config's own (its theme and `client.*` lines).
-    pub(crate) fn reset_theme(&self) -> Theme {
-        let mut config = self.config.clone();
-        if let Some(theme) = &self.kept_colours.0 {
-            config.theme = Some(theme.clone());
-            config.colours.clear();
-            config.clear.clear();
-        }
-        Theme::of(&config)
+        kept_theme(config, &self.kept_colours)
     }
 
     /// The first words of the host's own commands, for completions.

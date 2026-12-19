@@ -206,6 +206,9 @@ struct Sim {
     told: Vec<String>,
     most_held: usize,
     spins: u32,
+    /// Times it was put back while a panic unwound: the real one would
+    /// panic again setting the hook, and the process abort.
+    restored_unwinding: u32,
 }
 
 impl Sim {
@@ -367,6 +370,7 @@ impl Outside<Model> for Sim {
     }
 
     fn restore(&mut self) {
+        self.restored_unwinding += u32::from(std::thread::panicking());
         self.set_up = false;
         self.hooked = false;
         self.told = self.panics.tell();
@@ -416,6 +420,7 @@ fn simulate(script: &[(u16, Act)], second: u64, cost: Duration, save_panics: boo
         told: Vec::new(),
         most_held: 0,
         spins: 0,
+        restored_unwinding: 0,
     };
     let mut app = Model {
         manager: i3tui_tiles::Manager::new(i3tui_tiles::Config::default(), Box::new(Nothing)),
@@ -452,6 +457,7 @@ fn check(ran: &Ran) -> Result<(), TestCaseError> {
     prop_assert_eq!(*panicked, world.panicked, "{:?}", outcome);
     prop_assert!(!sim.set_up, "the terminal left set up");
     prop_assert!(!sim.hooked, "the panic hook left in place");
+    prop_assert_eq!(sim.restored_unwinding, 0, "put back while a panic unwound");
     prop_assert!(
         sim.queue.as_ref().is_some_and(|queue| queue.closed()),
         "the reader not told to stop"
@@ -622,6 +628,23 @@ fn a_panic_in_save_still_puts_the_terminal_and_the_hook_back() {
     let ran = simulate(&[(10, Act::Quit)], 0, Duration::ZERO, true);
     assert!(ran.panicked);
     assert!(!ran.sim.set_up && !ran.sim.hooked);
+}
+
+/// Setting the panic hook while a panic unwinds panics again, and the
+/// process aborts: the terminal is put back with every panic caught.
+#[test]
+fn the_terminal_is_never_put_back_while_a_panic_unwinds() {
+    for (script, save_panics) in [
+        (vec![(10, Act::Quit)], true),
+        (vec![(10, Act::PanicKey)], false),
+        (vec![(10, Act::PanicKey)], true),
+        (vec![(10, Act::DrawPanic)], true),
+    ] {
+        let ran = simulate(&script, 0, Duration::ZERO, save_panics);
+        assert!(ran.panicked, "{script:?}");
+        assert_eq!(ran.sim.restored_unwinding, 0, "{script:?} {save_panics}");
+        assert_eq!(ran.world.saved, 1, "{script:?}");
+    }
 }
 
 #[test]

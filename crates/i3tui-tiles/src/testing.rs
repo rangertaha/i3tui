@@ -2,7 +2,8 @@
 //!
 //! Each holds after any run of events: the pool in step, the hit map
 //! where it was drawn, nothing drawn past its owner's rect, no colour of
-//! a theme gone, the cursor in the line typed in, and text that reads.
+//! a theme gone, no ground drawn as text, the cursor in the line typed
+//! in, and text that reads.
 //! A layer's own test runs its check alone; a driver over the whole
 //! stack runs them all after every step with [`check_frame`].
 
@@ -364,6 +365,65 @@ pub fn faint_text(buf: &Buffer, theme: &Theme) -> Vec<String> {
     short
 }
 
+/// Each cell of text in `buf` drawn in one of `theme`'s grounds, a colour
+/// no text or line role of it has: a [`Bg`] turned into a raw colour and
+/// drawn as text. Lines and blocks may take a ground's colour (a fill, a
+/// swatch), so only text is looked at.
+#[must_use]
+pub fn grounds_as_text(buf: &Buffer, theme: &Theme) -> Vec<String> {
+    let inks: HashSet<Color> = [
+        theme.focused,
+        theme.title,
+        theme.text,
+        theme.muted,
+        theme.danger,
+        theme.warning,
+        theme.ok,
+        theme.info,
+        theme.new,
+        theme.target,
+    ]
+    .into_iter()
+    .chain(theme.rule)
+    .chain(theme.series)
+    .map(Fg::colour)
+    .chain([theme.unfocused, theme.indicator, theme.scope].map(Stroke::colour))
+    .collect();
+    let grounds: HashSet<Color> = [
+        theme.selected,
+        theme.bar,
+        theme.ground,
+        theme.tabs,
+        theme.heading,
+        theme.column,
+        theme.mode,
+    ]
+    .map(Bg::colour)
+    .into_iter()
+    .filter(|colour| *colour != Color::Reset && !inks.contains(colour))
+    .collect();
+    let mut wrong = Vec::new();
+    for (at, cell) in buf.content().iter().enumerate() {
+        let symbol = cell.symbol();
+        if symbol.trim().is_empty() || drawing(symbol) || symbol == MARK {
+            continue;
+        }
+        // Reversed, the text takes the cell's ground on purpose: a tab
+        // or a row inverted.
+        if cell.modifier.contains(Modifier::REVERSED) {
+            continue;
+        }
+        if grounds.contains(&cell.fg) {
+            let (x, y) = buf.pos_of(at);
+            wrong.push(format!(
+                "({x}, {y}) {symbol:?}: text in the ground {:?}",
+                cell.fg
+            ));
+        }
+    }
+    wrong
+}
+
 /// The themes a run put in force: the colours of each, so a cell left
 /// in one no longer in force is found.
 #[derive(Debug, Default, Clone)]
@@ -432,6 +492,13 @@ pub fn check_frame<A: App>(
         return Err(format!(
             "theme: cells in a colour of a theme gone:\n{}",
             stale.join("\n")
+        ));
+    }
+    let wrong = grounds_as_text(buf, theme);
+    if !wrong.is_empty() {
+        return Err(format!(
+            "theme: a ground drawn as text:\n{}",
+            wrong.join("\n")
         ));
     }
     if crate::THEMES

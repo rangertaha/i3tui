@@ -17,9 +17,10 @@ use ratatui::text::{Line, Span};
 
 use super::{Input, NavKeys, list};
 use crate::app::App;
+use crate::config::Config;
 use crate::config::{Rgb, Role, THEMES};
 use crate::keys::{Chord, Key};
-use crate::manager::Manager;
+use crate::manager::{KeptColours, Manager, kept_theme, lay_over};
 use crate::text::{cells, fit, width};
 use crate::theme::{Theme, contrast};
 
@@ -70,9 +71,10 @@ pub(crate) struct Colours {
     shown: Theme,
     /// The theme `t` chose, when it did.
     theme: Option<&'static str>,
-    /// The colours the config gives (its theme and `client.*` lines): a
-    /// role reset (`r`) shows this, as `Ctrl+s` then keeps it.
-    configured: Theme,
+    /// The config, and the colours kept before the tab opened: what the
+    /// tab's changes are laid over, as `Ctrl+s` lays them.
+    config: Config,
+    kept_before: KeptColours,
     /// Each role changed: what it is set to, or none to reset it.
     changed: BTreeMap<Role, Option<Paint>>,
     /// The role under the cursor.
@@ -103,7 +105,8 @@ impl Colours {
             before: *manager.theme(),
             shown: *manager.theme(),
             theme: None,
-            configured: manager.reset_theme(),
+            config: manager.config().clone(),
+            kept_before: manager.kept_colours().clone(),
             changed: BTreeMap::new(),
             on: 0,
             top: 0,
@@ -118,33 +121,18 @@ impl Colours {
         Role::all().collect()
     }
 
-    /// The theme the tab shows: the one `t` chose (else the one open),
-    /// with the roles changed over it, the glyphs and lines kept.
+    /// The theme the tab shows: what `Ctrl+s` would keep, the theme `t`
+    /// chose and the roles changed laid over the config by the one rule
+    /// the screen's colours are made by, the glyphs kept. A role reset is
+    /// the config's, or the theme `t` chose. Nothing changed, the one
+    /// open.
     fn draft(&self) -> Theme {
-        let base = self
-            .theme
-            .and_then(Theme::named)
-            .map_or(self.before, |named| {
-                named
-                    .with_glyphs(self.before.glyphs)
-                    .with_lines(self.before.line_style)
-            });
-        // A role reset is the theme `t` chose, else the config's.
-        let reset = self.theme.and_then(Theme::named).unwrap_or(self.configured);
-        let mut theme = base;
-        for (role, paint) in &self.changed {
-            let colour = match paint {
-                Some(Paint::Rgb(Rgb(r, g, b))) => Color::Rgb(*r, *g, *b),
-                Some(Paint::Clear) => Color::Reset,
-                None => reset.colour(*role),
-            };
-            theme = match colour {
-                Color::Rgb(r, g, b) => theme.with_colours([(role, &Rgb(r, g, b))]),
-                Color::Reset => theme.with_clear([role]),
-                _ => theme,
-            };
+        if self.theme.is_none() && self.changed.is_empty() {
+            return self.before;
         }
-        theme
+        let mut kept = self.kept_before.clone();
+        lay_over(&mut kept, self.theme, &self.changed);
+        kept_theme(&self.config, &kept).with_glyphs(self.before.glyphs)
     }
 
     /// Shows the draft on the screen at once.
@@ -160,7 +148,8 @@ impl Colours {
         if *manager.theme() != self.shown {
             self.before = *manager.theme();
             self.shown = self.before;
-            self.configured = manager.reset_theme();
+            self.config = manager.config().clone();
+            self.kept_before = manager.kept_colours().clone();
         }
     }
 

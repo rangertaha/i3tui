@@ -1409,3 +1409,28 @@ fn a_pane_s_settings_close_when_the_pane_closes() {
     m.close_pane(focused(&m));
     assert!(!m.overlay_open(), "nothing left to set");
 }
+
+/// The Colours tab shows each change as keeping it would: a role the
+/// config's other roles follow (the selected rows the focused colour,
+/// the headings the text's) is drawn the same in the tab and once kept.
+#[test]
+fn the_colours_tab_shows_what_keeping_it_gives_for_every_role() {
+    let roles: Vec<i3tui_tiles::Role> = i3tui_tiles::Role::all().collect();
+    for (at, role) in roles.iter().enumerate() {
+        for paint in ["r", "i Ctrl+u"] {
+            let mut m = crate::support::manager_with("theme amber\nclient.selected #123456\n");
+            press(&mut m, "$mod+Return Space s comma Tab");
+            for _ in 0..at {
+                press(&mut m, "Down");
+            }
+            press(&mut m, paint);
+            if paint != "r" {
+                type_in(&mut m, "#ff00ff");
+                press(&mut m, "Return");
+            }
+            let shown = *m.theme();
+            press(&mut m, "Ctrl+s");
+            assert_eq!(*m.theme(), shown, "{role:?} {paint}: kept as shown");
+        }
+    }
+}

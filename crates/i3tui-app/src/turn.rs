@@ -349,8 +349,8 @@ pub(crate) trait Outside<T: Application> {
     /// Sleeps up to `timeout`, or until `queue` has something.
     fn wait(&mut self, queue: &Queue, timeout: Duration, heed_wake: bool);
     /// Puts the terminal and the panic hook back, and tells what
-    /// panicked on other threads. Never panics: it runs while one
-    /// unwinds.
+    /// panicked on other threads. Called once, never while a panic
+    /// unwinds ([`run_with`]).
     fn restore(&mut self);
 }
 
@@ -393,15 +393,6 @@ impl Panics {
     }
 }
 
-/// Puts things back when dropped: the one way out of a run.
-struct Ending<'a, T: Application, O: Outside<T>>(&'a mut O, std::marker::PhantomData<fn(&mut T)>);
-
-impl<T: Application, O: Outside<T>> Drop for Ending<'_, T, O> {
-    fn drop(&mut self) {
-        self.0.restore();
-    }
-}
-
 /// Closes the queue when dropped: on any way out of the loop the
 /// reader stops.
 struct Closing<'a>(&'a Queue);
@@ -414,25 +405,33 @@ impl Drop for Closing<'_> {
 
 /// Runs `app` until it ends. However it ends, the application saves,
 /// then `outside` is put back; a panic goes on once both are done.
+///
+/// Every panic is caught before `outside` is put back, so it is never
+/// put back while one unwinds: setting the panic hook then would panic
+/// again, and a second panic while unwinding aborts the process.
 pub(crate) fn run_with<T: Application, O: Outside<T>>(
     app: &mut T,
     outside: &mut O,
 ) -> Result<(), RunError> {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
     outside.hook();
-    let ending = Ending(outside, std::marker::PhantomData);
-    if ending.0.set_up().is_err() {
-        return Err(RunError::Terminal);
-    }
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let queue = Arc::new(Queue::default());
-        let _closing = Closing(&queue);
-        turns(app, &mut *ending.0, &queue)
-    }));
-    // A panic in `save` unwinds through `ending` too.
-    app.save();
-    drop(ending);
+    let outcome = match catch_unwind(AssertUnwindSafe(|| outside.set_up())) {
+        Ok(Ok(())) => {
+            let turned = catch_unwind(AssertUnwindSafe(|| {
+                let queue = Arc::new(Queue::default());
+                let _closing = Closing(&queue);
+                turns(app, &mut *outside, &queue).map_err(|_| RunError::Terminal)
+            }));
+            let saved = catch_unwind(AssertUnwindSafe(|| app.save()));
+            // The loop's panic first, else the save's.
+            turned.and_then(|turned| saved.map(|()| turned))
+        }
+        Ok(Err(_)) => Ok(Err(RunError::Terminal)),
+        Err(panic) => Err(panic),
+    };
+    outside.restore();
     match outcome {
-        Ok(turned) => turned.map_err(|_| RunError::Terminal),
+        Ok(turned) => turned,
         Err(panic) => std::panic::resume_unwind(panic),
     }
 }

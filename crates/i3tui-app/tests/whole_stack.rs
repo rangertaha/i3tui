@@ -217,6 +217,12 @@ const LINES: &[&str] = &[
     "bar {\n  position bottom\n}",
     "workspace_layout tabbed",
     "bindsym $mod+t split v",
+    "client.text #f0f0f0",
+    "client.focused #ff8800",
+    "client.selected #224466",
+    "client.heading #303030",
+    "client.mode #aa2244",
+    "client.text transparent",
 ];
 
 /// Text pasted.
