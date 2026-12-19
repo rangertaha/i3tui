@@ -996,6 +996,7 @@ dependencies = [
  "async-trait",
  "i3tui-app",
  "i3tui-components",
+ "i3tui-config",
  "i3tui-core",
  "i3tui-data",
  "i3tui-fdc3",
@@ -1006,6 +1007,7 @@ dependencies = [
  "i3tui-tiles",
  "i3tui-widgets",
  "ratatui",
+ "serde",
  "serde_json",
  "tokio",
 ]

@@ -9,5 +9,6 @@ look
 theme
 colors
 config
+app-config
 keys
 ```

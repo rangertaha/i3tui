@@ -63,6 +63,7 @@ pages! {
     components_tooltip => "components/tooltip.md",
     components_tree => "components/tree.md",
     components_treemap => "components/treemap.md",
+    customize_app_config => "customize/app-config.md",
     customize_colors => "customize/colors.md",
     customize_config => "customize/config.md",
     customize_keys => "customize/keys.md",

@@ -13,6 +13,7 @@
 
 pub use i3tui_app as app;
 pub use i3tui_app::{App, Error};
+pub use i3tui_config as config;
 pub use i3tui_kernel as kernel;
 pub use i3tui_theme as theme;
 
@@ -37,6 +38,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 /// What most apps use, in one import: `use i3tui::prelude::*;`.
 pub mod prelude {
     pub use crate::App;
+    pub use i3tui_config::{ConfigProvider, UseConfig};
     pub use i3tui_kernel::{
         Callback, Cx, Element, Fragment, Handled, KeyCode, KeyEvent, Mods, Provider, Stack, Text,
         component,

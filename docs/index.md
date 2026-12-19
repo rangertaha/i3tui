@@ -17,6 +17,7 @@ The docs came first and describe i3tui as designed, and the code is written to m
 - i3-style tiling: split, tabbed, stacked, floating, where a pane is just another container. [Tiling](layout/tiling.md)
 - Components with Bootstrap's names: Card, Alert, Badge, Navbar, Modal, Table, forms and more. [Components](components/index.md)
 - Themes with the eight Bootstrap variants, light and dark, from TOML. [Customize](customize/index.md)
+- One TOML file per app: each component's settings by id, paths, issues that never stop the app, live reload and saved state. [App config](customize/app-config.md)
 - Large and streaming data in any container: infinite scroll both ways, sources that load pages off the UI thread, bounded in-memory caches. [Large data](kernel/large-data.md)
 - FDC3 built in: channels, contexts and intents between containers, with Tables, lists and charts joining in with no code. [FDC3](fdc3/index.md)
 - Apps and plugins in Rune: write a TUI with no compiler, or add components to any app from a script. [Rune](rune/index.md)

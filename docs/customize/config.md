@@ -1,6 +1,6 @@
 # Config file
 
-Apps that use the tiling module read an i3-style config file. Apps that don't can still read one for keys and themes.
+Apps that use the tiling module read an i3-style config file. Apps that don't can still read one for keys and themes. A kernel app's own TOML file, with each component's settings, is on [App config](app-config.md).
 
 ```rust,no_run
 # use std::path::Path;
