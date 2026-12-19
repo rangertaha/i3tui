@@ -346,8 +346,9 @@ fn starts_section(line: &str) -> bool {
 /// A section line as a hunk names it: up to its first `(` or `{`.
 fn section_name(line: &str) -> String {
     let end = line.find(['(', '{']).unwrap_or(line.len());
-    let name = line[..end].trim_end();
-    crate::text::cut(name, 60).to_owned()
+    // Printable, as a patch read back makes it.
+    let name = crate::text::printable(line[..end].trim_end());
+    crate::text::cut(&name, 60).to_owned()
 }
 
 /// The name of the hunk starting at old line `start` (from 0): the last
@@ -399,13 +400,18 @@ fn hunks(old: &str, new: &str, context: usize, ignore_space: bool) -> Vec<Hunk> 
     while i < changed.len() {
         let first = changed[i];
         let mut last = first;
-        while i + 1 < changed.len() && changed[i + 1] <= last + 2 * context + 1 {
+        // Any context is taken: one past the text is all of it.
+        let joined = context.saturating_mul(2).saturating_add(1);
+        while i + 1 < changed.len() && changed[i + 1] <= last.saturating_add(joined) {
             i += 1;
             last = changed[i];
         }
         i += 1;
         let from = first.saturating_sub(context);
-        let to = (last + context + 1).min(placed.len());
+        let to = last
+            .saturating_add(context)
+            .saturating_add(1)
+            .min(placed.len());
         let (_, ox, oy) = placed[from];
         let mut hunk = Hunk {
             old_start: ox + 1,
@@ -549,7 +555,9 @@ fn side_name(name: &str) -> Option<String> {
 
 /// `-41,8` or `+41`: where a side starts and how many lines.
 fn range_of(part: &str) -> (usize, usize) {
-    let part = &part[1..];
+    // Past its sign, whatever character a broken header has there.
+    let sign = part.chars().next().map_or(0, char::len_utf8);
+    let part = &part[sign..];
     let mut it = part.splitn(2, ',');
     let start = it.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     let len = it.next().map_or(1, |s| s.parse().unwrap_or(0));
@@ -561,7 +569,7 @@ fn read_unified(text: &str) -> Compared {
     let mut files: Vec<FileDiff> = Vec::new();
     // The hunk being read: its next old and new numbers, and how many
     // lines of each side it still has.
-    let (mut old_no, mut new_no) = (0, 0);
+    let (mut old_no, mut new_no) = (0usize, 0usize);
     let (mut old_left, mut new_left) = (0usize, 0usize);
     // Whether the file last started has had its `---` line.
     let mut named = false;
@@ -587,11 +595,11 @@ fn read_unified(text: &str) -> Compared {
                     Op::Add => (None, Some(new_no)),
                 };
                 if old.is_some() {
-                    old_no += 1;
+                    old_no = old_no.saturating_add(1);
                     old_left = old_left.saturating_sub(1);
                 }
                 if new.is_some() {
-                    new_no += 1;
+                    new_no = new_no.saturating_add(1);
                     new_left = new_left.saturating_sub(1);
                 }
                 if let Some(hunk) = files.last_mut().and_then(|f| f.hunks.last_mut()) {
@@ -601,7 +609,6 @@ fn read_unified(text: &str) -> Compared {
                         new,
                         text: rest.to_owned(),
                     });
-                    hunk.count();
                 }
                 continue;
             }
@@ -670,8 +677,8 @@ fn read_unified(text: &str) -> Compared {
                 ..Hunk::default()
             });
             // An empty side starts at the line before, as diff writes it.
-            old_no = if ol == 0 { os + 1 } else { os };
-            new_no = if nl == 0 { ns + 1 } else { ns };
+            old_no = if ol == 0 { os.saturating_add(1) } else { os };
+            new_no = if nl == 0 { ns.saturating_add(1) } else { ns };
             old_left = ol;
             new_left = nl;
         }
@@ -680,6 +687,71 @@ fn read_unified(text: &str) -> Compared {
         if file.new_name.is_empty() && file.status != Status::Deleted {
             file.new_name.clone_from(&file.old_name);
         }
+        // Counted once its lines are all in: a count each line would go
+        // over a long hunk once a line.
+        file.hunks.iter_mut().for_each(Hunk::count);
     }
     Compared { files }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_header_of_any_text_or_number_reads_without_a_panic() {
+        for text in [
+            "@@ é1,2 +ü1 @@\n a\n",
+            "@@ -18446744073709551615,2 +18446744073709551615,2 @@\n a\n-b\n+c\n",
+            "@@ -18446744073709551615,0 +18446744073709551615,0 @@\n+c\n",
+            "@@ - + @@\n",
+        ] {
+            let _ = Compared::unified(&format!("--- a/x\n+++ b/x\n{text}"));
+        }
+    }
+
+    #[test]
+    fn any_context_is_taken() {
+        let diff = Compared::strings("a\nb\n", "a\nc\n", usize::MAX, false);
+        assert_eq!(diff.files[0].hunks.len(), 1);
+        assert_eq!(diff.files[0].hunks[0].rows.len(), 3);
+    }
+
+    #[test]
+    fn a_long_hunk_is_counted_once() {
+        let mut text = String::from("--- a/x\n+++ b/x\n@@ -1,200000 +1,0 @@\n");
+        for _ in 0..200_000 {
+            text.push_str("-x\n");
+        }
+        let started = std::time::Instant::now();
+        let diff = Compared::unified(&text);
+        assert_eq!(diff.totals(), (0, 200_000));
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+    }
+
+    proptest::proptest! {
+        /// A diff's hunks printed as a patch read back as the same hunks.
+        #[test]
+        fn a_patch_reads_back_as_its_hunks(
+            old in proptest::collection::vec("[ab ]{0,3}|f\u{1b}?n [a-z]{1,3}\\(|\u{1b}x", 0..12),
+            new in proptest::collection::vec("[ab ]{0,3}|f\u{1b}?n [a-z]{1,3}\\(|\u{1b}x", 0..12),
+            context in 0usize..4,
+        ) {
+            let (old, new) = (old.join("\n"), new.join("\n"));
+            let diff = Compared::strings(&old, &new, context, false);
+            let mut patch = String::from("--- a/x\n+++ b/x\n");
+            for hunk in &diff.files[0].hunks {
+                patch.push_str(&hunk.patch());
+            }
+            let read = Compared::unified(&patch);
+            let hunks = read.files.first().map(|file| file.hunks.clone()).unwrap_or_default();
+            proptest::prop_assert_eq!(&hunks, &diff.files[0].hunks);
+        }
+
+        /// Any text read as a unified diff never panics.
+        #[test]
+        fn any_text_reads_as_a_diff(text in "(@@ |[-+ ]|diff --git |--- |\\+\\+\\+ |[0-9,é \\n])*") {
+            let _ = Compared::unified(&format!("--- a/x\n+++ b/x\n{text}"));
+        }
+    }
 }
