@@ -29,8 +29,9 @@ proptest! {
         if side {
             d = d.layout(i3tui_components::Layout::Split);
         }
-        // It compares on a thread of its own.
-        run_with(d.into(), s, &[Gap::Reading])?;
+        // Text this small is compared in the render, so a build again
+        // draws the same at once.
+        run(d.into(), s)?;
     }
 
     #[test]

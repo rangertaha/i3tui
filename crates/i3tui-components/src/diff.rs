@@ -99,6 +99,20 @@ pub(crate) enum Source {
     Unified(Arc<str>),
 }
 
+impl Source {
+    /// Text in memory this many bytes or fewer is compared in the render.
+    const INLINE: usize = 64 << 10;
+
+    /// Whether it's text in memory small enough to compare in the render.
+    fn inline(&self) -> bool {
+        match self {
+            Self::Strings(a, b) => a.len() + b.len() <= Self::INLINE,
+            Self::Unified(text) => text.len() <= Self::INLINE,
+            Self::Files(..) => false,
+        }
+    }
+}
+
 /// What changed between two texts, unified or side by side, with line
 /// numbers, hunks you can fold and keys from change to change.
 #[derive(Clone)]
@@ -1097,12 +1111,25 @@ mod imp {
                 .clone();
             let ignore = kept.borrow().ignore.unwrap_or(p.ignore_space);
             let deps = (p.source.clone(), p.context, ignore);
+            // Small text in memory is compared in the render, so it draws
+            // on its first frame. Files, and text too big to compare
+            // between frames, go to the task's thread.
+            let inline = p.source.inline();
+            let now = cx.use_memo(deps.clone(), || {
+                inline.then(|| Arc::new(compared_of(p.source.clone(), p.context, ignore)))
+            });
             let task = cx.use_task(deps, |(source, context, ignore)| {
-                compare(source.clone(), *context, *ignore)
+                let off = (!inline).then(|| compare(source.clone(), *context, *ignore));
+                async move {
+                    match off {
+                        Some(off) => Some(off.await),
+                        None => None,
+                    }
+                }
             });
             let compared = match task {
-                Task::Done(c) => Some(c),
-                Task::Pending => None,
+                Task::Done(c) => now.or(c),
+                Task::Pending => now,
             };
             let name = p.title.clone().unwrap_or_else(|| {
                 compared
