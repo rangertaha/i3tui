@@ -129,7 +129,7 @@ pub use order_ticket::OrderTicket;
 pub use pagination::Pagination;
 pub use placeholder::Placeholder;
 pub use plot::Broadcast;
-pub use progress::Progress;
+pub use progress::{Gauge, Progress, State as GaugeState};
 pub use qr::Qr;
 pub use range::Range;
 pub use rows::{Changes, Feed, FeedSource, Format, ListEvent, SourceFeed, TableEvent, export};

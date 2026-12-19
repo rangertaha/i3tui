@@ -45,7 +45,7 @@ markdown = ["i3tui-content/markdown"]
 # Previews highlight text by its language.
 highlight = ["i3tui-content/highlight"]
 # Previews draw images.
-images = ["dep:ratatui-image", "dep:image"]
+images = ["dep:ratatui-image", "dep:image", "i3tui-content/images"]
 # The login screens' passphrases, kept hashed.
 passphrase = ["dep:argon2"]
 

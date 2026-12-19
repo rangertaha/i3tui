@@ -54,12 +54,7 @@ const SAMPLE: Duration = Duration::from_millis(250);
 /// How many cells a second an indeterminate bar's segment moves.
 const SWEEP: f64 = 12.0;
 
-/// A cell filled from the left by an eighth at a time.
-const EIGHTHS: [&str; 8] = [" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
-
-/// A full cell, and the track of an empty one.
-const FULL: &str = "█";
-const TRACK: &str = "░";
+use i3tui_rows::gauge::{FULL, TRACK};
 
 /// How far a piece of work has come.
 #[derive(Debug, Clone, PartialEq)]
@@ -258,17 +253,10 @@ pub fn filled(
     fill: Style,
     track: Style,
 ) -> Vec<(&'static str, Style)> {
-    let mut cells = vec![(TRACK, track); width];
-    let eighths = crate::num::cells(fraction, width.saturating_mul(8));
-    for cell in cells.iter_mut().take(eighths / 8) {
-        *cell = (FULL, fill);
-    }
-    if !eighths.is_multiple_of(8)
-        && let Some(cell) = cells.get_mut(eighths / 8)
-    {
-        *cell = (EIGHTHS[eighths % 8], fill);
-    }
-    cells
+    i3tui_rows::gauge::glyphs(fraction, width)
+        .into_iter()
+        .map(|(glyph, filled)| (glyph, if filled { fill } else { track }))
+        .collect()
 }
 
 /// A bar of `width` cells filled to `fraction` (0 to 1) from the left, to

@@ -377,6 +377,12 @@ impl TestApp {
         self.kernel.mounted(path)
     }
 
+    /// The last frame's cells, to read their colours.
+    #[must_use]
+    pub fn buffer(&self) -> &Buffer {
+        &self.buf
+    }
+
     /// The screen as text: rows joined by `\n`, each without its trailing
     /// spaces.
     #[must_use]

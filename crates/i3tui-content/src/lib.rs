@@ -10,6 +10,8 @@
 //!   and searched.
 //! - [`preview`]: a file's head read within a budget: text, JSON laid
 //!   out, a zip's or a tar's members, or a binary file's size.
+//! - `image`: images read and fitted to half blocks (the `images`
+//!   feature).
 //! - [`tree`]: nodes read as they open, and the lines the open ones show.
 //! - [`inspect`]: a JSON value as lines, by path.
 //! - [`log`]: a log line's level and time.
@@ -28,6 +30,8 @@ pub mod diff;
 pub mod doc;
 #[cfg(feature = "highlight")]
 pub mod highlight;
+#[cfg(feature = "images")]
+pub mod image;
 pub mod inspect;
 pub mod log;
 pub mod paths;

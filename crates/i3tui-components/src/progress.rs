@@ -1,5 +1,5 @@
-//! Progress: how far a task has got, as a bar with a percentage. See
-//! docs/components/progress.md.
+//! Progress: how far a task has got, as a bar with a percentage, or a
+//! gauge's reading against its range. See docs/components/progress.md.
 
 use std::time::Duration;
 
@@ -11,6 +11,8 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::{Color, Modifier, Style};
 
 use crate::base::{Common, Skin, common_options, put, use_frame, width};
+
+pub use i3tui_rows::gauge::{Gauge, State};
 
 /// A bar with the label, percentage and detail written inside it.
 #[derive(Clone)]
@@ -28,6 +30,10 @@ struct Props {
     show_percent: bool,
     parts: Vec<(f64, Variant)>,
     variant: Variant,
+    /// A gauge's reading, drawn in place of the bar.
+    gauge: Option<Gauge>,
+    /// A gauge on two lines: the label and reading over the bar.
+    tall: bool,
 }
 
 impl Progress {
@@ -35,6 +41,22 @@ impl Progress {
     #[must_use]
     pub fn new(done: f64) -> Self {
         Self::of(Some(done))
+    }
+
+    /// A gauge: `gauge`'s label, a thin bar to the eighth of a cell and
+    /// its reading, coloured by where it stands, ok, warning or danger.
+    #[must_use]
+    pub fn gauge(gauge: Gauge) -> Self {
+        let mut progress = Self::of(Some(gauge.fraction()));
+        progress.props.gauge = Some(gauge);
+        progress
+    }
+
+    /// A gauge on two lines: its label and reading over the bar.
+    #[must_use]
+    pub fn tall(mut self, tall: bool) -> Self {
+        self.props.tall = tall;
+        self
     }
 
     /// Moving stripes, for work with no total.
@@ -52,6 +74,8 @@ impl Progress {
                 show_percent: true,
                 parts: Vec::new(),
                 variant: Variant::Primary,
+                gauge: None,
+                tall: false,
             },
             common: Common::default(),
         }
@@ -98,7 +122,9 @@ impl Progress {
 
 impl From<Progress> for Element {
     fn from(progress: Progress) -> Self {
-        let el = if progress.props.done.is_some() {
+        let el = if progress.props.gauge.is_some() {
+            element(imp::Gauged, progress.props)
+        } else if progress.props.done.is_some() {
             element(imp::Progress, progress.props)
         } else {
             // Only the bar with no total moves, so only it ticks.
@@ -258,8 +284,118 @@ fn bar(skin: &Skin, props: &Props, stripes: Option<u16>) -> Bar {
     }
 }
 
+/// A gauge as drawn: its label, its bar's cells and its reading.
+#[derive(Clone, Debug, PartialEq)]
+struct GaugeBar {
+    label: String,
+    reading: String,
+    fraction: f64,
+    tall: bool,
+    label_style: Style,
+    fill: Style,
+    track: Style,
+}
+
+impl Draw for GaugeBar {
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        let area = area.intersection(buf.area);
+        if area.is_empty() {
+            return;
+        }
+        let reading = width(&self.reading);
+        let (row, from, room) = if self.tall && area.height >= 2 {
+            put(
+                buf,
+                area,
+                area.x,
+                area.y,
+                &self.label,
+                area.width,
+                self.label_style,
+            );
+            let at = area.right().saturating_sub(reading).max(area.x);
+            put(buf, area, at, area.y, &self.reading, reading, self.fill);
+            (area.y + 1, area.x, area.width)
+        } else {
+            // One line: the label in at most a third, the bar, the reading.
+            let label = width(&self.label).min(area.width / 3);
+            let shown = put(
+                buf,
+                area,
+                area.x,
+                area.y,
+                &self.label,
+                label,
+                self.label_style,
+            );
+            let from = area.x + shown + u16::from(shown > 0);
+            let tail = reading + 1;
+            let room = area.right().saturating_sub(from).saturating_sub(tail);
+            let at = from + room + 1;
+            if at < area.right() {
+                put(buf, area, at, area.y, &self.reading, reading, self.fill);
+            }
+            (area.y, from, room)
+        };
+        let cells = i3tui_rows::gauge::glyphs(self.fraction, usize::from(room));
+        for (x, (glyph, filled)) in (from..).zip(cells) {
+            let style = if filled { self.fill } else { self.track };
+            put(buf, area, x, row, glyph, 1, style);
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.clamp(Size {
+            width: limits.max.width,
+            height: if self.tall { 2 } else { 1 },
+        })
+    }
+}
+
+/// A gauge's look from its props. Without colour a warning or a danger
+/// says so after the reading.
+fn gauge_bar(skin: &Skin, props: &Props, gauge: &Gauge) -> GaugeBar {
+    let (role, word) = match gauge.state() {
+        State::Ok => (Role::Ok, ""),
+        State::Warning => (Role::Warning, " WARNING"),
+        State::Danger => (Role::Danger, " ERROR"),
+    };
+    let mut reading = gauge.reading();
+    if skin.look.plain {
+        reading.push_str(word);
+    }
+    let label = props
+        .label
+        .clone()
+        .unwrap_or_else(|| gauge.label().to_owned());
+    GaugeBar {
+        label,
+        reading,
+        fraction: gauge.fraction(),
+        tall: props.tall,
+        label_style: skin.muted(),
+        fill: skin.ink(skin.role(role)),
+        track: skin.muted(),
+    }
+}
+
 mod imp {
-    use super::{Component, Cx, Duration, Element, Props, Skin, bar, leaf, use_frame};
+    use super::{Component, Cx, Duration, Element, Props, Skin, bar, gauge_bar, leaf, use_frame};
+
+    /// A gauge's reading against its range.
+    pub(super) struct Gauged;
+
+    impl Component for Gauged {
+        type Props = Props;
+
+        fn render(&self, cx: &mut Cx, props: &Props) -> Element {
+            let skin = Skin::of(cx);
+            match &props.gauge {
+                Some(gauge) => leaf(gauge_bar(&skin, props, gauge)),
+                None => leaf(bar(&skin, props, None)),
+            }
+        }
+    }
 
     pub(super) struct Progress;
 

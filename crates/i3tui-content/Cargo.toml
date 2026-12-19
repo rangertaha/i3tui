@@ -26,11 +26,15 @@ i3tui-text.workspace = true
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
 # Text coloured by its language.
 syntect = { version = "5.3.0", default-features = false, features = ["parsing", "default-syntaxes", "default-themes", "regex-fancy", "dump-load"], optional = true }
+# Images decoded for the Image component and the previews (the `images`
+# feature).
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"], optional = true }
 
 [features]
 default = ["markdown"]
 markdown = ["dep:pulldown-cmark"]
 highlight = ["dep:syntect"]
+images = ["dep:image"]
 
 [dev-dependencies]
 tempfile.workspace = true
