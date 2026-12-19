@@ -29,6 +29,11 @@ impl<T> FeedSource<T> {
         Self(Arc::new(Mutex::new(Some(source))))
     }
 
+    /// The source, the first time, for a component that reads it itself.
+    pub(crate) fn take_source(&self) -> Option<T> {
+        self.take()
+    }
+
     /// The source, the first time. A poisoned lock only means a reader
     /// panicked while taking it.
     fn take(&self) -> Option<T> {

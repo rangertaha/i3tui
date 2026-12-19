@@ -32,12 +32,19 @@ mod card;
 mod chart;
 mod check;
 mod date_picker;
+mod diff;
 mod field;
+mod file_browser;
+mod file_viewer;
 mod form;
 mod heatmap;
+mod history;
 mod input;
+mod inspector;
 mod layer;
 mod list;
+mod log_view;
+mod markdown;
 mod modal;
 mod navbar;
 mod offcanvas;
@@ -46,6 +53,7 @@ mod placeholder;
 mod plot;
 mod progress;
 mod range;
+mod reading;
 mod rows;
 mod select;
 mod sparks;
@@ -59,6 +67,7 @@ mod ticker_tape;
 mod timeline;
 mod toast;
 mod tooltip;
+mod tree;
 mod treemap;
 
 pub use accordion::Accordion;
@@ -72,12 +81,24 @@ pub use card::{Border, Card};
 pub use chart::{Chart, ChartKind, Series};
 pub use check::{Check, Radio, Switch};
 pub use date_picker::{Date, DatePicker, DateTime, Day, Days, today};
+pub use diff::{Diff, FoldChanged, HunkSelected, Layout, LayoutChanged, LinePicked, Side};
 pub use field::FieldError;
+pub use file_browser::{
+    Action as FileAction, ActionDenied, FileBrowser, FileOpen, FileSelected, FindChanged,
+    FolderEntered, FolderLeft, FolderReloaded, HiddenToggled, KindMark, OpenHow, PathJumped,
+    Reason, SortBy, SortChanged, View, ViewChanged,
+};
+pub use file_viewer::{FileViewer, Followed};
 pub use form::{Field, FieldValue, Form, FormLayout, FormState, UseForm, validate};
 pub use heatmap::{DayPicked, DaySelected, Heatmap, Steps};
+pub use history::{Entry, History, HistoryForgot, HistoryPicked, How, Kind};
+pub use i3tui_content::log::Level;
 pub use input::{Input, InputKind};
+pub use inspector::Inspector;
 pub use layer::{Edge, Layers, Overlays, Placement};
 pub use list::{Dir, List, ListItem, Numbers};
+pub use log_view::{Levels, LogLine, LogView};
+pub use markdown::Markdown;
 pub use modal::{Answer, Modal, ModalSize};
 pub use navbar::Navbar;
 pub use offcanvas::Offcanvas;
@@ -103,4 +124,5 @@ pub use ticker_tape::{
 pub use timeline::{Span, Timeline};
 pub use toast::{Corner, Toast, ToastQueue, Toasts, use_toasts};
 pub use tooltip::{CloseReason, Opens, Popover, Tooltip, WithTooltip};
+pub use tree::Tree;
 pub use treemap::{GroupClosed, GroupOpened, Scale, TilePicked, TileSelected, Treemap};

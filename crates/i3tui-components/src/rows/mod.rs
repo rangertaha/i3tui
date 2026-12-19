@@ -26,4 +26,4 @@ pub(crate) use marks::{
 pub(crate) use menu::{Tab, fields, name_of, next_new_for, next_numbers, numbers_word};
 pub use out::{Changes, Format, ListEvent, TableEvent, export};
 pub(crate) use out::{Taps, Writer};
-pub(crate) use window::Order;
+pub(crate) use window::{Order, Window};

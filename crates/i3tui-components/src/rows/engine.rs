@@ -182,15 +182,20 @@ impl Widths {
 }
 
 /// Rows kept by `f` on a field: those whose field is `value`, or with
-/// none, those that have the field.
+/// none, those that have the field. With `any_of`, those whose field is
+/// one of them, as a Log view's levels keep lines.
 pub(crate) struct Filter {
     pub(crate) path: Vec<String>,
     pub(crate) value: Option<Value>,
+    pub(crate) any_of: Vec<Value>,
 }
 
 impl Filter {
     fn keeps(&self, row: &Row) -> bool {
         let here = value_at(row, &self.path).filter(|v| !v.is_null());
+        if !self.any_of.is_empty() {
+            return here.is_some_and(|v| self.any_of.contains(v));
+        }
         match &self.value {
             Some(value) => here == Some(value),
             None => here.is_some(),
@@ -1045,7 +1050,7 @@ pub(crate) fn find<H>(model: &Model, st: &mut Kept<H>, touched: &Touched) {
     let filter = st
         .filter
         .as_ref()
-        .map(|f| json!([f.path, f.value]).to_string())
+        .map(|f| json!([f.path, f.value, f.any_of]).to_string())
         .unwrap_or_default();
     let asked = format!("{}\u{0}{filter}", st.query);
     let query = st.query.to_lowercase();

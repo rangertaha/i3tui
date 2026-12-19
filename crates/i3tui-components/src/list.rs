@@ -670,6 +670,7 @@ mod imp {
                     kept.filter = Some(Filter {
                         path: path.to_vec(),
                         value: (!nested).then(|| value.clone()),
+                        any_of: Vec::new(),
                     });
                     kept.win.fall_back(0);
                 }

@@ -1,6 +1,6 @@
 [package]
 name = "i3tui-components"
-description = "The Bootstrap components for i3tui: alerts, badges, buttons, cards, breadcrumbs, pagination, placeholders, spinners, progress bars, tabs, navbars, lists, tables, accordions, modals, offcanvas panels, toasts, tooltips, popovers, forms, and charts and data views"
+description = "The Bootstrap components for i3tui: alerts, badges, buttons, cards, breadcrumbs, pagination, placeholders, spinners, progress bars, tabs, navbars, lists, tables, accordions, modals, offcanvas panels, toasts, tooltips, popovers, forms, charts and data views, and files and text"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -34,6 +34,14 @@ futures-core.workspace = true
 # Rows and tiles picked go out on an FDC3 channel, and a context on it
 # moves the cursor.
 i3tui-fdc3 = { workspace = true, features = ["kernel"] }
+# What the file and text components read: paths, bounded previews,
+# Markdown, trees, JSON lines, log levels and diffs, shared with the
+# widgets.
+i3tui-content = { workspace = true, features = ["markdown"] }
+
+[features]
+# Text in the file viewer coloured by its language.
+highlight = ["i3tui-content/highlight"]
 
 [lints]
 workspace = true
