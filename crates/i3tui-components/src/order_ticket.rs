@@ -374,8 +374,9 @@ mod imp {
         at: usize,
         /// Typing in a text field: keys are characters, not hotkeys.
         editing: bool,
-        /// The last price seen, and whether it last went up.
-        last: Option<(f64, bool)>,
+        /// The last price seen, and whether it last went up, once it has
+        /// moved.
+        last: Option<(f64, Option<bool>)>,
         symbol_seen: String,
     }
 
@@ -536,11 +537,11 @@ mod imp {
                 if t.last.is_none() && t.price.text().trim().is_empty() {
                     t.price.set_text(&num::fixed(last, 2));
                 }
-                let up = t.last.is_none_or(|(was, up)| {
+                let up = t.last.and_then(|(was, up)| {
                     if (last - was).abs() < f64::EPSILON {
                         up
                     } else {
-                        last > was
+                        Some(last > was)
                     }
                 });
                 t.last = Some((last, up));
@@ -584,7 +585,7 @@ mod imp {
                     said.push_str("no quote yet");
                 }
                 let w = put(buf, r, x, y, &said, room, band.patch(skin.text()));
-                if let Some((_, up)) = t.last {
+                if let Some((_, Some(up))) = t.last {
                     let tone = skin
                         .theme()
                         .tone(if up { Tone::Up } else { Tone::Down }, false)

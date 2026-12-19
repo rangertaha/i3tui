@@ -593,6 +593,12 @@ mod imp {
                     },
                 );
                 floating.modal = true;
+                // What's behind is dimmed, and a click on it closes the centre.
+                floating.backdrop = true;
+                let close = toggle.clone();
+                floating.on_backdrop = Some(i3tui_kernel::Callback::new(move |()| {
+                    close.call(Some(false));
+                }));
                 stack = stack.child(layer.show(Z::Panel, floating));
             } else {
                 stack = stack.child(layer.hide());
