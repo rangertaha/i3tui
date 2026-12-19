@@ -1,18 +1,31 @@
 //! A passphrase typed hidden: each character a `•` (`*` in ASCII),
 //! Ctrl+r shows it as typed and hides it again.
 
-use i3tui_tiles::{Chord, Key, LineEdit, Theme};
+use i3tui_tiles::{Chord, Key, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
 use super::{FieldInput, Value, draw_line, draw_typed};
+use crate::editor::Editor;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// A passphrase, typed hidden, at least `least` characters when asked.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PasswordInput {
-    line: LineEdit,
+    line: Editor,
     shown: bool,
     least: usize,
+}
+
+impl Default for PasswordInput {
+    /// Empty, hidden; its editor keeps no copies of what is typed.
+    fn default() -> Self {
+        Self {
+            line: Editor::line("").secret(),
+            shown: false,
+            least: 0,
+        }
+    }
 }
 
 impl PasswordInput {
@@ -48,7 +61,8 @@ impl FieldInput for PasswordInput {
     /// Its text as typed (never trimmed: a space may be in a
     /// passphrase).
     fn value(&self, label: &str) -> Result<Value, String> {
-        let text = self.line.text();
+        let text = self.line.row(0);
+        // not drawn: a length rule
         if text.chars().count() < self.least {
             return Err(format!("{label} is at least {} characters", self.least));
         }
@@ -56,7 +70,7 @@ impl FieldInput for PasswordInput {
     }
 
     fn is_empty(&self) -> bool {
-        self.line.text().is_empty()
+        self.line.row(0).is_empty()
     }
 
     fn draw(&self, area: Rect, theme: &Theme, focused: bool, buf: &mut Buffer) -> Option<Position> {
@@ -68,9 +82,13 @@ impl FieldInput for PasswordInput {
         } else {
             "•"
         };
-        let text = self.line.text();
-        let cursor = text[..self.line.cursor()].chars().count();
-        let masked = mark.repeat(text.chars().count());
+        let text = self.line.row(0);
+        // A mark of one cell a grapheme, so the cursor's byte in the
+        // marks is its graphemes before times a mark's bytes: the cursor
+        // is always on a grapheme's boundary.
+        let graphemes = |text: &str| text.graphemes(true).count();
+        let cursor = graphemes(&text[..self.line.cursor().1]) * mark.len();
+        let masked = mark.repeat(graphemes(text));
         draw_typed(&masked, cursor, area, theme, focused, buf)
     }
 }

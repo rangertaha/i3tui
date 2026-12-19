@@ -1587,3 +1587,59 @@ fn exploded_a_click_on_a_pane_inside_a_group_focuses_the_pane() {
     );
     assert_eq!(now(m.tree()), "h[1 v[2* 3]]", "{shown}");
 }
+
+/// A drag of the line at `from` to `to`, along a row (`across`) or a
+/// column, the button let go there.
+fn drag_line(m: &mut i3tui_tiles::Manager, from: (u16, u16), to: (u16, u16)) {
+    click(m, from.0, from.1);
+    for kind in [
+        MouseEventKind::Drag(MouseButton::Left),
+        MouseEventKind::Up(MouseButton::Left),
+    ] {
+        m.update(Event::Mouse(MouseEvent {
+            kind,
+            column: to.0,
+            row: to.1,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+    let _ = terminal(m, 80, 24);
+}
+
+#[test]
+fn a_line_beside_a_tabbed_container_goes_where_the_mouse_lets_go() {
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let at = |m: &i3tui_tiles::Manager, n: u64| {
+        let id = pane(m, n);
+        m.shown(area)
+            .into_iter()
+            .find(|(shown, _)| *shown == id)
+            .map(|(_, area)| area)
+            .unwrap_or_default()
+    };
+    // Tabs in a column at the left: pane 3 shown right of them.
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return");
+    let _ = terminal(&mut m, 80, 24);
+    click(&mut m, 5, 5);
+    ok(m.command("split h"), "split");
+    ok(m.command("layout tabbed left"), "tabbed left");
+    press(&mut m, "$mod+Return");
+    let _ = terminal(&mut m, 80, 24);
+    let line = at(&m, 3).right() - 1;
+    drag_line(&mut m, (line, 12), (59, 12));
+    assert_eq!(at(&m, 2).x, 60, "{:?}", at(&m, 2));
+    // Held still on the line: nothing moves.
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return");
+    let _ = terminal(&mut m, 80, 24);
+    click(&mut m, 5, 5);
+    ok(m.command("split h"), "split");
+    ok(m.command("layout tabbed right"), "tabbed right");
+    press(&mut m, "$mod+Return");
+    let _ = terminal(&mut m, 80, 24);
+    let was = at(&m, 2).x;
+    let line = at(&m, 3).right() - 1;
+    drag_line(&mut m, (line, 12), (line, 12));
+    assert_eq!(at(&m, 2).x, was);
+}

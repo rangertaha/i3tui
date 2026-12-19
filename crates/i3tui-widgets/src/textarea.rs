@@ -1,15 +1,16 @@
 //! A text area: lines of text edited with vim's keys, soft-wrapped, a
 //! gutter of line numbers, a search.
 //!
-//! [`TextArea`] is the model: its lines, the cursor (a line and a
-//! character in it), a register of what was yanked or deleted, an undo
-//! history, and the search. Its edits are calls, as vim names them
-//! ([`TextArea::motion`], [`TextArea::insert`], [`TextArea::delete_line`]
-//! …), so it is tested without keys. [`TextAreaView`] draws it, long
-//! lines wrapped at the width, the search's matches marked, and gives
-//! where the cursor is. [`TextAreaWidget`] is a pane part with its keys:
-//! NORMAL's motions (`h j k l w b e 0 ^ $ gg G`), edits (`i a I A o O x
-//! dd D yy p P u`), `/` a search and `n` / `N` its matches; INSERT types.
+//! [`TextArea`] is the model: its text in an [`Editor`] (the cursor, its
+//! motions and undo, shared with every other typed field), a register of
+//! what was yanked or deleted, and the search. Its edits are calls, as
+//! vim names them ([`TextArea::motion`], [`TextArea::insert`],
+//! [`TextArea::delete_line`] …), so it is tested without keys.
+//! [`TextAreaView`] draws it, long lines wrapped at the width, the
+//! search's matches marked, and gives where the cursor is.
+//! [`TextAreaWidget`] is a pane part with its keys: NORMAL's motions
+//! (`h j k l w b e 0 ^ $ gg G`), edits (`i a I A o O x dd D yy p P u
+//! Ctrl+r`), `/` a search and `n` / `N` its matches; INSERT types.
 //!
 //! ```
 //! use i3tui_widgets::textarea::{Motion, TextArea};
@@ -19,6 +20,7 @@
 //! text.motion(Motion::LineEnd, 1);
 //! text.insert_after();
 //! text.type_str(" line");
+//! text.normal();
 //! assert_eq!(text.text(), "first line\nsecond line");
 //! text.undo();
 //! assert_eq!(text.text(), "first line\nsecond");
@@ -28,72 +30,30 @@ use i3tui_tiles::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
-use unicode_width::UnicodeWidthChar;
 
-/// How many edits undo goes back at most.
-const HISTORY: usize = 200;
+use unicode_segmentation::UnicodeSegmentation;
 
-/// A cursor motion.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Motion {
-    /// `h`.
-    Left,
-    /// `l`.
-    Right,
-    /// `j`: the line below.
-    Down,
-    /// `k`: the line above.
-    Up,
-    /// `w`: the next word's start.
-    WordNext,
-    /// `b`: the word's start, or the one before's.
-    WordBack,
-    /// `e`: the word's end, or the next one's.
-    WordEnd,
-    /// `0`.
-    LineStart,
-    /// `^`: the first character not a space.
-    FirstChar,
-    /// `$`.
-    LineEnd,
-    /// `gg`.
-    Top,
-    /// `G`.
-    Bottom,
-}
+use crate::editor::Editor;
+pub use crate::editor::Motion;
 
-/// What a character is, for word motions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Class {
-    Space,
-    Word,
-    Mark,
-}
-
-fn class(c: char) -> Class {
-    if c.is_whitespace() {
-        Class::Space
-    } else if c.is_alphanumeric() || c == '_' {
-        Class::Word
-    } else {
-        Class::Mark
-    }
+/// The byte `col` characters into `line`, or its end.
+fn byte_of_char(line: &str, col: usize) -> usize {
+    line.char_indices()
+        .nth(col)
+        .map_or(line.len(), |(at, _)| at) // not drawn: a column to a byte
 }
 
 /// Lines of text, a cursor, a register, undo and a search.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextArea {
-    lines: Vec<Vec<char>>,
-    row: usize,
-    col: usize,
+    ed: Editor,
     /// Whether typing (INSERT): the cursor may sit past the last
-    /// character.
+    /// grapheme.
     inserting: bool,
     register: Vec<String>,
     /// Whether the register holds whole lines (`dd`, `yy`), else text
     /// from inside one (`x`, `D`).
     linewise: bool,
-    undo: Vec<(Vec<Vec<char>>, usize, usize)>,
     search: Option<String>,
 }
 
@@ -101,41 +61,64 @@ impl TextArea {
     /// `text`, its lines split at `\n`, the cursor at its start.
     #[must_use]
     pub fn new(text: &str) -> Self {
+        let mut ed = Editor::lines(text);
+        ed.set_past_end(false);
         Self {
-            lines: text
-                .split('\n')
-                .map(|line| line.chars().collect())
-                .collect(),
-            row: 0,
-            col: 0,
+            ed,
             inserting: false,
             register: Vec::new(),
             linewise: false,
-            undo: Vec::new(),
             search: None,
         }
+    }
+
+    /// `text` always typing, the cursor at its end, no undo step open:
+    /// each edit is a step of its own (a form's lines field).
+    pub(crate) fn typing(text: &str) -> Self {
+        let mut area = Self::new(text);
+        area.inserting = true;
+        area.ed.set_past_end(true);
+        area.ed.motion(Motion::Bottom);
+        area.ed.motion(Motion::LineEnd);
+        area
+    }
+
+    /// Its editor: the text, the cursor and undo.
+    #[must_use]
+    pub const fn editor(&self) -> &Editor {
+        &self.ed
+    }
+
+    /// Its editor, to edit as a caller likes.
+    pub const fn editor_mut(&mut self) -> &mut Editor {
+        &mut self.ed
     }
 
     /// Its text, lines joined by `\n`.
     #[must_use]
     pub fn text(&self) -> String {
-        self.lines
-            .iter()
-            .map(|line| line.iter().collect::<String>())
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.ed.text()
     }
 
     /// Its lines.
     #[must_use]
     pub fn line_count(&self) -> usize {
-        self.lines.len()
+        self.ed.line_count()
     }
 
     /// The cursor: its line and its character in it.
     #[must_use]
-    pub const fn cursor(&self) -> (usize, usize) {
-        (self.row, self.col)
+    pub fn cursor(&self) -> (usize, usize) {
+        let (row, at) = self.ed.cursor();
+        (row, self.ed.row(row)[..at].chars().count()) // not drawn: a column in characters
+    }
+
+    /// The cursor put on line `row`, `col` characters in (moved onto a
+    /// grapheme's start).
+    fn place(&mut self, row: usize, col: usize) {
+        let row = row.min(self.ed.line_count() - 1);
+        let at = byte_of_char(self.ed.row(row), col);
+        self.ed.place(row, at);
     }
 
     /// Whether it is typing (INSERT).
@@ -150,317 +133,199 @@ impl TextArea {
         self.search.as_deref()
     }
 
-    fn line(&self) -> &[char] {
-        &self.lines[self.row]
-    }
-
-    /// The last column the cursor may be on: past the end when typing.
-    fn last_col(&self) -> usize {
-        let len = self.line().len();
-        if self.inserting {
-            len
-        } else {
-            len.saturating_sub(1)
-        }
-    }
-
-    fn clamp(&mut self) {
-        self.row = self.row.min(self.lines.len().saturating_sub(1));
-        self.col = self.col.min(self.last_col());
-    }
-
-    /// Kept, for undo, before an edit.
-    fn keep(&mut self) {
-        self.undo.push((self.lines.clone(), self.row, self.col));
-        if self.undo.len() > HISTORY {
-            self.undo.remove(0);
-        }
-    }
-
     /// `u`: the last edit undone; whether there was one.
     pub fn undo(&mut self) -> bool {
-        let Some((lines, row, col)) = self.undo.pop() else {
-            return false;
-        };
-        self.lines = lines;
-        self.row = row;
-        self.col = col;
-        self.clamp();
-        true
+        self.ed.undo()
+    }
+
+    /// Ctrl+r: the last edit undone done again; whether there was one.
+    pub fn redo(&mut self) -> bool {
+        self.ed.redo()
     }
 
     /// Moves the cursor by `motion`, `times` times.
     pub fn motion(&mut self, motion: Motion, times: usize) {
-        for _ in 0..times.max(1) {
-            self.step(motion);
-        }
-        self.clamp();
-    }
-
-    fn step(&mut self, motion: Motion) {
-        match motion {
-            Motion::Left => self.col = self.col.saturating_sub(1),
-            Motion::Right => self.col = (self.col + 1).min(self.last_col()),
-            Motion::Down => self.row = (self.row + 1).min(self.lines.len() - 1),
-            Motion::Up => self.row = self.row.saturating_sub(1),
-            Motion::LineStart => self.col = 0,
-            Motion::FirstChar => {
-                self.col = self
-                    .line()
-                    .iter()
-                    .position(|c| !c.is_whitespace())
-                    .unwrap_or(0);
-            }
-            Motion::LineEnd => self.col = self.last_col(),
-            Motion::Top => self.row = 0,
-            Motion::Bottom => self.row = self.lines.len() - 1,
-            Motion::WordNext => self.word_next(),
-            Motion::WordBack => self.word_back(),
-            Motion::WordEnd => self.word_end(),
-        }
-    }
-
-    /// The character at (`row`, `col`); a line's end is a space.
-    fn at(&self, row: usize, col: usize) -> char {
-        self.lines[row].get(col).copied().unwrap_or(' ')
-    }
-
-    /// The place after (`row`, `col`), across lines; none at the end.
-    fn after(&self, row: usize, col: usize) -> Option<(usize, usize)> {
-        if col + 1 < self.lines[row].len() {
-            Some((row, col + 1))
-        } else if row + 1 < self.lines.len() {
-            Some((row + 1, 0))
-        } else {
-            None
-        }
-    }
-
-    /// The place before (`row`, `col`), across lines; none at the start.
-    fn before(&self, row: usize, col: usize) -> Option<(usize, usize)> {
-        if col > 0 {
-            Some((row, col - 1))
-        } else if row > 0 {
-            Some((row - 1, self.lines[row - 1].len().saturating_sub(1)))
-        } else {
-            None
-        }
-    }
-
-    fn word_next(&mut self) {
-        let (mut row, mut col) = (self.row, self.col);
-        let start = class(self.at(row, col));
-        // Past this word and the spaces after it (a line's end is one):
-        // the next character that is no space, and of another class or
-        // after a space.
-        let mut spaced = false;
-        while let Some(next) = self.after(row, col) {
-            spaced |= next.0 != row;
-            (row, col) = next;
-            if spaced && self.lines[row].is_empty() {
-                break;
-            }
-            let now = class(self.at(row, col));
-            if now == Class::Space {
-                spaced = true;
-            } else if spaced || now != start {
-                break;
-            }
-        }
-        (self.row, self.col) = (row, col);
-    }
-
-    fn word_back(&mut self) {
-        let (mut row, mut col) = (self.row, self.col);
-        // Back over spaces, then to the start of the word before.
-        while let Some(back) = self.before(row, col) {
-            (row, col) = back;
-            if class(self.at(row, col)) != Class::Space {
-                break;
-            }
-        }
-        let word = class(self.at(row, col));
-        while col > 0 && class(self.at(row, col - 1)) == word {
-            col -= 1;
-        }
-        (self.row, self.col) = (row, col);
-    }
-
-    fn word_end(&mut self) {
-        let (mut row, mut col) = (self.row, self.col);
-        if let Some(next) = self.after(row, col) {
-            (row, col) = next;
-        }
-        while class(self.at(row, col)) == Class::Space {
-            let Some(next) = self.after(row, col) else {
-                break;
-            };
-            (row, col) = next;
-        }
-        let word = class(self.at(row, col));
-        while col + 1 < self.lines[row].len() && class(self.at(row, col + 1)) == word {
-            col += 1;
-        }
-        (self.row, self.col) = (row, col);
+        self.ed.motions(motion, times);
     }
 
     /// `i`: typing before the cursor.
     pub fn insert(&mut self) {
-        self.keep();
+        self.ed.begin();
         self.inserting = true;
+        self.ed.set_past_end(true);
     }
 
     /// `a`: typing after the cursor.
     pub fn insert_after(&mut self) {
         self.insert();
-        if !self.line().is_empty() {
-            self.col += 1;
-        }
-        self.clamp();
+        self.ed.motion(Motion::Right);
     }
 
     /// `I` / `A`: typing at the line's first character or its end.
     pub fn insert_at(&mut self, end: bool) {
         self.insert();
-        self.col = if end {
-            self.line().len()
+        self.ed.motion(if end {
+            Motion::LineEnd
         } else {
-            self.line()
-                .iter()
-                .position(|c| !c.is_whitespace())
-                .unwrap_or(0)
-        };
+            Motion::FirstChar
+        });
     }
 
     /// `o` / `O`: a new line below (or above), typing in it.
     pub fn open_line(&mut self, below: bool) {
         self.insert();
-        let at = if below { self.row + 1 } else { self.row };
-        self.lines.insert(at, Vec::new());
-        self.row = at;
-        self.col = 0;
+        if below {
+            self.ed.motion(Motion::LineEnd);
+            self.ed.type_char('\n');
+        } else {
+            self.ed.motion(Motion::LineStart);
+            self.ed.type_char('\n');
+            self.ed.motion(Motion::Up);
+        }
     }
 
-    /// Esc: typing ends, the cursor a character back, as vim's.
+    /// Esc: typing ends, the cursor a grapheme back, as vim's.
     pub fn normal(&mut self) {
         if self.inserting {
             self.inserting = false;
-            self.col = self.col.saturating_sub(1);
-            self.clamp();
+            // Nothing typed is no edit: `u` undoes the one before, as vim's.
+            self.ed.commit();
+            self.ed.motion(Motion::Left);
+            self.ed.set_past_end(false);
         }
     }
 
     /// Types `c` at the cursor (a new line at `\n`).
     pub fn type_char(&mut self, c: char) {
-        if c == '\n' {
-            let rest = self.lines[self.row].split_off(self.col);
-            self.lines.insert(self.row + 1, rest);
-            self.row += 1;
-            self.col = 0;
-        } else {
-            self.lines[self.row].insert(self.col, c);
-            self.col += 1;
-        }
+        self.ed.type_char(c);
     }
 
     /// Types `text` at the cursor.
     pub fn type_str(&mut self, text: &str) {
-        text.chars().for_each(|c| self.type_char(c));
+        self.ed.type_str(text);
     }
 
-    /// Backspace in INSERT: the character before, or the line joined to
+    /// Backspace in INSERT: the grapheme before, or the line joined to
     /// the one above.
     pub fn backspace(&mut self) {
-        if self.col > 0 {
-            self.col -= 1;
-            self.lines[self.row].remove(self.col);
-        } else if self.row > 0 {
-            let line = self.lines.remove(self.row);
-            self.row -= 1;
-            self.col = self.lines[self.row].len();
-            self.lines[self.row].extend(line);
-        }
+        self.ed.backspace();
     }
 
-    /// `x`: the cursor's character deleted, `times` of them.
-    pub fn delete_char(&mut self, times: usize) {
-        if self.line().is_empty() {
+    /// Delete in INSERT: the grapheme after, or the next line joined.
+    pub fn delete(&mut self) {
+        self.ed.delete();
+    }
+
+    /// The byte `times` graphemes on from the cursor in its line.
+    fn graphemes_on(&self, times: usize) -> usize {
+        let (row, at) = self.ed.cursor();
+        let line = self.ed.row(row);
+        line[at..]
+            .grapheme_indices(true)
+            .nth(times.max(1))
+            .map_or(line.len(), |(n, _)| at + n)
+    }
+
+    /// The cursor's line from `from` to `to` deleted into the register.
+    fn cut(&mut self, from: usize, to: usize) {
+        let (row, _) = self.ed.cursor();
+        let line = self.ed.row(row).to_owned();
+        if from >= to {
             return;
         }
-        self.keep();
-        let end = (self.col + times.max(1)).min(self.line().len());
-        let gone: String = self.lines[self.row].drain(self.col..end).collect();
-        self.register = vec![gone];
+        let mut lines: Vec<String> = self.ed.rows().to_vec();
+        self.register = vec![line[from..to].to_owned()];
         self.linewise = false;
-        self.clamp();
+        lines[row].replace_range(from..to, "");
+        self.replace(&lines, row, from);
+    }
+
+    /// The lines made `lines`, the cursor at `row` and byte `at`: one
+    /// step to undo.
+    fn replace(&mut self, lines: &[String], row: usize, at: usize) {
+        let past_end = self.inserting;
+        self.ed.set_past_end(true);
+        self.ed.set_text(&lines.join("\n"));
+        self.ed.place(row, at);
+        self.ed.set_past_end(past_end);
+    }
+
+    /// `x`: the cursor's grapheme deleted, `times` of them.
+    pub fn delete_char(&mut self, times: usize) {
+        let at = self.ed.cursor().1;
+        let to = self.graphemes_on(times);
+        self.cut(at, to);
     }
 
     /// `D`: from the cursor to the line's end deleted.
     pub fn delete_to_end(&mut self) {
-        self.keep();
-        let gone: String = self.lines[self.row].drain(self.col..).collect();
-        self.register = vec![gone];
-        self.linewise = false;
-        self.clamp();
+        let (row, at) = self.ed.cursor();
+        let end = self.ed.row(row).len();
+        self.cut(at, end);
     }
 
     /// `dd`: `times` lines deleted into the register.
     pub fn delete_line(&mut self, times: usize) {
-        self.keep();
-        let end = (self.row + times.max(1)).min(self.lines.len());
-        self.register = self
-            .lines
-            .drain(self.row..end)
-            .map(|line| line.into_iter().collect())
-            .collect();
+        let row = self.ed.cursor().0;
+        let mut lines: Vec<String> = self.ed.rows().to_vec();
+        let end = (row + times.max(1)).min(lines.len());
+        self.register = lines.drain(row..end).collect();
         self.linewise = true;
-        if self.lines.is_empty() {
-            self.lines.push(Vec::new());
+        if lines.is_empty() {
+            lines.push(String::new());
         }
-        self.col = 0;
-        self.clamp();
+        let row = row.min(lines.len() - 1);
+        self.replace(&lines, row, 0);
     }
 
     /// `yy`: `times` lines yanked into the register.
     pub fn yank_line(&mut self, times: usize) {
-        let end = (self.row + times.max(1)).min(self.lines.len());
-        self.register = self.lines[self.row..end]
-            .iter()
-            .map(|line| line.iter().collect())
-            .collect();
+        let row = self.ed.cursor().0;
+        let lines = self.ed.rows();
+        let end = (row + times.max(1)).min(lines.len());
+        self.register = lines[row..end].to_vec();
         self.linewise = true;
     }
 
     /// `p` / `P`: the register's lines put below (or above) the cursor's;
-    /// text from inside a line put after (or before) the cursor.
-    pub fn put(&mut self, below: bool) {
+    /// text from inside a line put after (or before) the cursor. `times`
+    /// of it.
+    pub fn put(&mut self, below: bool, times: usize) {
         if self.register.is_empty() {
             return;
         }
+        let times = times.max(1);
+        let (row, at) = self.ed.cursor();
+        let mut lines: Vec<String> = self.ed.rows().to_vec();
         if !self.linewise {
-            let chars: Vec<char> = self.register.concat().chars().collect();
-            if chars.is_empty() {
+            let text = self.register.concat().repeat(times);
+            if text.is_empty() {
                 return;
             }
-            self.keep();
-            let at = if below && !self.line().is_empty() {
-                (self.col + 1).min(self.line().len())
+            let at = if below && !lines[row].is_empty() {
+                self.graphemes_on(1)
             } else {
-                self.col
+                at
             };
-            let count = chars.len();
-            self.lines[self.row].splice(at..at, chars);
-            // On the last character put, as vim leaves it.
-            self.col = at + count - 1;
+            lines[row].insert_str(at, &text);
+            // On the last grapheme put, as vim leaves it.
+            let last = text
+                .grapheme_indices(true)
+                .next_back()
+                .map_or(0, |(n, _)| n);
+            self.replace(&lines, row, at + last);
             return;
         }
-        self.keep();
-        let at = if below { self.row + 1 } else { self.row };
-        for (n, line) in self.register.iter().enumerate() {
-            self.lines.insert(at + n, line.chars().collect());
-        }
-        self.row = at;
-        self.col = 0;
+        let at_row = if below { row + 1 } else { row };
+        let put: Vec<String> = self
+            .register
+            .iter()
+            .cycle()
+            .take(self.register.len() * times)
+            .cloned()
+            .collect();
+        lines.splice(at_row..at_row, put);
+        self.replace(&lines, at_row, 0);
     }
 
     /// `/`: the search set (empty: none); the cursor to its next match.
@@ -477,7 +342,7 @@ impl TextArea {
             return false;
         };
         let matches = self.matches(&pattern);
-        let here = (self.row, self.col);
+        let here = self.cursor();
         let found = if forward {
             matches
                 .iter()
@@ -491,7 +356,7 @@ impl TextArea {
                 .or_else(|| matches.last())
         };
         found.is_some_and(|&(row, col)| {
-            (self.row, self.col) = (row, col);
+            self.place(row, col);
             true
         })
     }
@@ -510,7 +375,8 @@ impl TextArea {
             }
         };
         let mut found = Vec::new();
-        for (row, line) in self.lines.iter().enumerate() {
+        for (row, line) in self.ed.rows().iter().enumerate() {
+            let line: Vec<char> = line.chars().collect();
             if wanted.is_empty() || line.len() < wanted.len() {
                 continue;
             }
@@ -528,9 +394,35 @@ impl TextArea {
     }
 }
 
-/// The cells `c` takes: a tab one, another control character none.
-fn cells_of(c: char) -> usize {
-    if c == '\t' { 1 } else { c.width().unwrap_or(0) }
+/// A grapheme of a line, as the buffer draws it.
+struct Unit {
+    /// The character it starts at.
+    start: usize,
+    /// How many characters it holds.
+    chars: usize,
+    cells: usize,
+    text: String,
+}
+
+/// A line's graphemes: char by char an emoji's variation selector or a
+/// flag's second letter would take a cell of their own. A tab is a cell
+/// of its own; another control character takes none and has no unit.
+fn units(line: &[char]) -> Vec<Unit> {
+    let text: String = line
+        .iter()
+        .map(|c| if *c == '\t' { ' ' } else { *c })
+        .collect();
+    // Each character's byte, to give a grapheme's byte as a character.
+    let bytes: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+    let char_of = |byte: usize| bytes.binary_search(&byte).unwrap_or_else(|at| at);
+    i3tui_tiles::text::grapheme_indices(&text)
+        .map(|(at, grapheme, cells)| Unit {
+            start: char_of(at),
+            chars: char_of(at + grapheme.len()) - char_of(at),
+            cells,
+            text: grapheme.to_owned(),
+        })
+        .collect()
 }
 
 /// A line cut into the rows it takes at `width` cells, between words
@@ -538,29 +430,62 @@ fn cells_of(c: char) -> usize {
 /// row's first character.
 fn rows_of(line: &[char], width: usize) -> Vec<usize> {
     let width = width.max(1);
-    let cells = |chars: &[char]| -> usize { chars.iter().map(|c| cells_of(*c)).sum() };
+    let units = units(line);
     let mut starts = vec![0];
     let mut used = 0;
-    for (at, c) in line.iter().enumerate() {
-        let wide = cells_of(*c);
+    for (at, unit) in units.iter().enumerate() {
         let start = starts.last().copied().unwrap_or(0);
-        // A row's first character wider than a row (a wide one in a row
+        // A row's first grapheme wider than a row (a wide one in a row
         // of one cell): on that row alone, never a second start there.
-        if used + wide > width && at > start {
+        if used + unit.cells > width && unit.start > start {
             // After the row's last space, when the row has one past its
             // start: the word moves down whole.
-            let next = line[start..at]
+            let next = units[..at]
                 .iter()
-                .rposition(|c| *c == ' ')
-                .map(|space| start + space + 1)
-                .filter(|next| *next > start && !c.is_whitespace())
-                .unwrap_or(at);
+                .rev()
+                .take_while(|before| before.start >= start)
+                .find(|before| line[before.start] == ' ')
+                .map(|space| space.start + space.chars)
+                .filter(|_| !line[unit.start].is_whitespace())
+                .unwrap_or(unit.start);
             starts.push(next);
-            used = cells(&line[next..at]);
+            used = units[..at]
+                .iter()
+                .filter(|before| before.start >= next)
+                .map(|before| before.cells)
+                .sum();
         }
-        used += wide;
+        used += unit.cells;
     }
     starts
+}
+
+/// Every screen row of `text` at `width` cells: its line, and its first
+/// character.
+fn screen_rows(text: &TextArea, width: usize) -> Vec<(usize, usize)> {
+    let (cursor_row, cursor_col) = text.cursor();
+    text.ed
+        .rows()
+        .iter()
+        .enumerate()
+        .flat_map(|(row, line)| {
+            let line: Vec<char> = line.chars().collect();
+            let line = &line[..];
+            let mut starts = rows_of(line, width);
+            // Typing after a line whose last row is full: the cursor
+            // goes where the next character will, the next row.
+            let last = starts.last().copied().unwrap_or(0);
+            let used: usize = units(line)
+                .iter()
+                .filter(|unit| unit.start >= last)
+                .map(|unit| unit.cells)
+                .sum();
+            if row == cursor_row && cursor_col == line.len() && used >= width {
+                starts.push(line.len());
+            }
+            starts.into_iter().map(move |start| (row, start))
+        })
+        .collect()
 }
 
 /// Draws a [`TextArea`]: a gutter of line numbers, its lines wrapped,
@@ -605,30 +530,14 @@ impl<'a> TextAreaView<'a> {
     /// Draws it in `area`, and gives where the cursor is drawn.
     pub fn draw(self, area: Rect, buf: &mut Buffer) -> Option<Position> {
         let text = self.text;
-        let digits = text.lines.len().to_string().len();
+        let digits = text.line_count().to_string().len();
         let gutter = if self.gutter { digits + 1 } else { 0 };
         let width = usize::from(area.width).saturating_sub(gutter);
         if width == 0 || area.height == 0 {
             return None;
         }
         let (cursor_row, cursor_col) = text.cursor();
-        // Every screen row: its line, and its first character.
-        let rows: Vec<(usize, usize)> = text
-            .lines
-            .iter()
-            .enumerate()
-            .flat_map(|(row, line)| {
-                let mut starts = rows_of(line, width);
-                // Typing after a line whose last row is full: the cursor
-                // goes where the next character will, the next row.
-                let last = starts.last().copied().unwrap_or(0);
-                let used: usize = line[last..].iter().map(|c| cells_of(*c)).sum();
-                if row == cursor_row && cursor_col == line.len() && used >= width {
-                    starts.push(line.len());
-                }
-                starts.into_iter().map(move |start| (row, start))
-            })
-            .collect();
+        let rows = screen_rows(text, width);
         let at = rows
             .iter()
             .rposition(|(row, start)| *row == cursor_row && *start <= cursor_col)
@@ -642,7 +551,7 @@ impl<'a> TextAreaView<'a> {
         let matches = text
             .search
             .as_deref()
-            .map(|pattern| (text.matches(pattern), pattern.chars().count()))
+            .map(|pattern| (text.matches(pattern), pattern.chars().count())) // not drawn: a match's length in the line's chars
             .unwrap_or_default();
         let marked = |row: usize, col: usize| {
             matches
@@ -651,6 +560,7 @@ impl<'a> TextAreaView<'a> {
                 .any(|(r, c)| *r == row && (*c..*c + matches.1).contains(&col))
         };
         let mut cursor = None;
+        let mut line_units: Option<(usize, Vec<Unit>)> = None;
         for (y, (n, &(row, start))) in
             (area.y..area.bottom()).zip(rows.iter().enumerate().skip(*self.top))
         {
@@ -664,46 +574,65 @@ impl<'a> TextAreaView<'a> {
                 buf.set_stringn(
                     area.x,
                     y,
-                    format!("{:>digits$}", row + 1),
+                    format!("{:>digits$}", row + 1), // ascii: a number
                     digits,
                     number_style,
                 );
             }
-            let line = &text.lines[row];
+            let line: Vec<char> = text.ed.row(row).chars().collect();
+            let line = &line[..];
             let next = rows.get(n + 1).filter(|(r, _)| *r == row);
             let end = next.map_or(line.len(), |(_, s)| *s);
             let mut x = area.x + u16::try_from(gutter).unwrap_or(0);
             let mut before: Option<Position> = None;
-            for (col, &c) in line.iter().enumerate().take(end).skip(start) {
-                let style = if marked(row, col) {
+            // A long line wraps to many rows: its graphemes found once.
+            if line_units.as_ref().is_none_or(|(of, _)| *of != row) {
+                line_units = Some((row, units(line)));
+            }
+            let all = line_units
+                .as_ref()
+                .map_or(&[][..], |(_, all)| all.as_slice());
+            for unit in all {
+                if unit.start < start || unit.start >= end {
+                    continue;
+                }
+                let chars = unit.start..unit.start + unit.chars;
+                let style = if chars.clone().any(|col| marked(row, col)) {
                     Theme::coloured(self.theme.warning).add_modifier(Modifier::REVERSED)
                 } else {
                     self.theme.plain()
                 };
-                if row == cursor_row && col == cursor_col {
-                    cursor = Some(Position::new(x, y));
+                let here = Position::new(x, y);
+                // A control character (a carriage return) has no unit: in
+                // a cell it would move the terminal's own cursor. The
+                // cursor on one is on the grapheme before it.
+                if row == cursor_row && cursor_col < unit.start && cursor_col >= start {
+                    cursor.get_or_insert(on_screen(before.unwrap_or(here), area));
                 }
-                if c.is_control() && c != '\t' {
-                    // A carriage return or other control character: in a
-                    // cell it would move the terminal's own cursor.
+                if row == cursor_row && chars.contains(&cursor_col) {
+                    let at = if unit.cells == 0 {
+                        before.unwrap_or(here)
+                    } else {
+                        here
+                    };
+                    cursor = Some(on_screen(at, area));
+                }
+                if unit.cells == 0 {
+                    // A mark with nothing to join in its grapheme (a line
+                    // starting with one, or one after a control character)
+                    // is left out: glued to the cell before, it could make
+                    // that cell another glyph, wider than counted.
                     continue;
                 }
-                let wide = cells_of(c);
-                if wide == 0 {
-                    // A combining mark: joined to the character before,
-                    // as drawn alone it would vanish.
-                    if let Some(cell) = before.and_then(|at| buf.cell_mut(at)) {
-                        let joined = format!("{}{c}", cell.symbol());
-                        cell.set_symbol(&joined);
-                    }
-                    continue;
-                }
-                // Inside the area: a wide character with one cell left
-                // is not drawn half outside it.
-                let shown = if c == '\t' { ' ' } else { c };
-                crate::put_in(buf, area, (x, y), &shown.to_string(), 2, style);
-                before = (x < area.right()).then_some(Position::new(x, y));
-                x += u16::try_from(wide).unwrap_or(0);
+                // Inside the area: a wide grapheme with one cell left is
+                // not drawn half outside it.
+                crate::put_in(buf, area, (x, y), &unit.text, 2, style);
+                before = (x < area.right()).then_some(here);
+                x += u16::try_from(unit.cells).unwrap_or(0);
+            }
+            if row == cursor_row && cursor_col >= start && cursor_col < end && cursor.is_none() {
+                // On a control character after the row's last grapheme.
+                cursor = Some(on_screen(before.unwrap_or(Position::new(x, y)), area));
             }
             if row == cursor_row && cursor_col >= end && next.is_none() {
                 cursor.get_or_insert(Position::new(x.min(area.right().saturating_sub(1)), y));
@@ -711,6 +640,12 @@ impl<'a> TextAreaView<'a> {
         }
         cursor
     }
+}
+
+/// `at` kept inside `area`: a cursor past a full row's last cell would
+/// be off it.
+fn on_screen(at: Position, area: Rect) -> Position {
+    Position::new(at.x.min(area.right().saturating_sub(1)), at.y)
 }
 
 /// A text area as a part of a pane, with vim's keys.
@@ -721,7 +656,7 @@ pub struct TextAreaWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     /// Where the cursor was last drawn.
     at: Option<Position>,
     /// A search being typed.
-    typing: Option<String>,
+    typing: Option<Editor>,
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
 }
 
@@ -755,14 +690,11 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
         let search = self.text.search().map(str::to_owned);
         let inserting = self.text.inserting;
         self.text = TextArea::new(text);
-        self.text.inserting = inserting;
-        // A motion moves once at least: none asked for none.
-        if row > 0 {
-            self.text.motion(Motion::Down, row);
+        if inserting {
+            self.text.inserting = true;
+            self.text.ed.set_past_end(true);
         }
-        if col > 0 {
-            self.text.motion(Motion::Right, col);
-        }
+        self.text.place(row, col);
         if let Some(search) = search {
             self.text.search = Some(search);
         }
@@ -850,6 +782,8 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
                 Bind::act("p", "put-below", "put what was yanked after"),
                 Bind::act("P", "put-above", "put what was yanked before"),
                 Bind::act("u", "undo", "undo the last edit"),
+                // Unlisted until the book's key table is made again.
+                Bind::act("Ctrl+r", "redo", "redo what was undone"),
             ],
             Self::edited,
         )
@@ -859,6 +793,7 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
                 Bind::act("Esc", "insert-end", "back to NORMAL"),
                 Bind::act("Enter", "newline", "a new line"),
                 Bind::act("Backspace", "backspace", "delete before the cursor"),
+                Bind::act("Delete", "delete", "delete after the cursor"),
             ],
             Self::typed,
         )
@@ -880,9 +815,9 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
             "line-start" => Motion::LineStart,
             "first-char" => Motion::FirstChar,
             "line-end" => Motion::LineEnd,
-            "top" => Motion::Top,
+            "top" if act.count.is_none() => Motion::Top,
             _ => match act.count {
-                // `5G`: the fifth line.
+                // `5G` and `5gg`: the fifth line.
                 Some(line) => {
                     self.text.motion(Motion::Top, 1);
                     if line > 1 {
@@ -921,11 +856,16 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
                     if times == 1 { "" } else { "s" }
                 ));
             }
-            "put-below" => text.put(true),
-            "put-above" => text.put(false),
+            "put-below" => text.put(true, times),
+            "put-above" => text.put(false, times),
             "undo" => {
                 if !text.undo() {
                     pane.say("nothing to undo");
+                }
+            }
+            "redo" => {
+                if !text.redo() {
+                    pane.say("nothing to redo");
                 }
             }
             "match-next" | "match-back" => {
@@ -933,7 +873,7 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
                     pane.say("no match");
                 }
             }
-            _ => self.typing = Some(String::new()),
+            _ => self.typing = Some(Editor::default()),
         }
         i3tui_tiles::Outcome::Handled
     }
@@ -951,6 +891,7 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
             }
             "newline" => self.text.type_char('\n'),
             "backspace" => self.text.backspace(),
+            "delete" => self.text.delete(),
             _ => {
                 self.text.normal();
                 pane.set_mode("normal");
@@ -967,16 +908,20 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
         match act.action.as_str() {
             "type" => {
                 if let (Some(line), Some(c)) = (self.typing.as_mut(), act.text) {
-                    line.push(c);
+                    line.type_char(c);
                 }
             }
             "search-back" => {
                 if let Some(line) = self.typing.as_mut() {
-                    line.pop();
+                    line.backspace();
                 }
             }
             "search-end" => {
-                let pattern = self.typing.take().unwrap_or_default();
+                let pattern = self
+                    .typing
+                    .take()
+                    .map(|line| line.text())
+                    .unwrap_or_default();
                 if !self.text.set_search(&pattern) && !pattern.is_empty() {
                     pane.say(format!("not found: {pattern}"));
                 }
@@ -993,6 +938,10 @@ impl<A: i3tui_tiles::App> TextAreaWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for TextAreaWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         // A search being typed takes the last row.
         let (body, line) = match &self.typing {
@@ -1013,7 +962,7 @@ impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for TextAreaWidget<A> {
             // wide glyph two) and kept in the line as a form's is.
             let typed = format!("/{typed}");
             let room = usize::from(area.width).saturating_sub(1);
-            let (shown, x) = crate::in_sight(&typed, typed.chars().count(), room);
+            let (shown, x) = i3tui_tiles::text::scrolled(&typed, typed.len(), room);
             buf.set_stringn(
                 area.x,
                 y,
@@ -1096,7 +1045,7 @@ mod tests {
         let mut text = TextArea::new("a\nb\nc");
         text.delete_line(2);
         assert_eq!(text.text(), "c");
-        text.put(true);
+        text.put(true, 1);
         assert_eq!(text.text(), "c\na\nb");
         assert!(text.undo());
         assert!(text.undo());
@@ -1240,7 +1189,7 @@ mod tests {
     fn textarea_x_then_p_puts_the_character_back_in_the_line() {
         let mut text = TextArea::new("ab");
         text.delete_char(1);
-        text.put(true);
+        text.put(true, 1);
         assert_eq!(text.text(), "ba");
     }
 }

@@ -1,0 +1,324 @@
+# Lines of i3's user's guide (4.x), as its sections write them: config
+# lines first, then each command bound to a key of its own.
+
+# Fonts
+font -misc-fixed-medium-r-normal--13-120-75-75-C-70-iso10646-1
+font pango:DejaVu Sans Mono 10
+font pango:DejaVu Sans Mono, Terminus Bold Semi-Condensed 11
+font pango:Terminus 11px
+
+# Variables
+set $m Mod1
+set $term urxvt
+set_from_resource $black i3wm.color0 #000000
+set_from_resource $white i3wm.color7
+
+# Keyboard and mouse bindings
+bindsym Mod1+Shift+r restart
+bindsym Mod4+Return exec i3-sensible-terminal
+bindsym --release $mod+x exec --no-startup-id import /tmp/latest-screenshot.png
+bindsym --to-code $mod+Shift+n exec $term
+bindcode 214 exec --no-startup-id /home/michael/toggle_beamer.sh
+bindcode --release 107 exec --no-startup-id import /tmp/shot.png
+bindsym button3 floating toggle
+bindsym $mod+button3 floating toggle
+bindsym button9 move left
+bindsym --whole-window button4 nop
+bindsym --border button2 kill
+bindsym --exclude-titlebar button1 nop
+bindsym XF86AudioPlay exec --no-startup-id playerctl play-pause
+
+# Binding modes
+set $mode_launcher Launch: [f]irefox [t]hunderbird
+bindsym $mod+o mode "$mode_launcher"
+mode "$mode_launcher" {
+    bindsym f exec firefox
+    bindsym t exec thunderbird
+    bindcode 36 exec xterm
+    bindsym Escape mode "default"
+    bindsym Return mode "default"
+}
+mode --pango_markup "<b>move</b>" {
+    bindsym Left move left
+    bindsym Escape mode "default"
+}
+
+# The floating modifier, drag and sizes
+floating_modifier Mod1
+tiling_drag off
+tiling_drag modifier titlebar
+floating_minimum_size 75 x 50
+floating_maximum_size -1 x -1
+
+# Layout and orientation of new workspaces and windows
+default_orientation vertical
+default_orientation auto
+workspace_layout tabbed
+workspace_layout stacking
+workspace_layout default
+default_border pixel 2
+default_floating_border normal
+new_window pixel 1
+new_float normal
+hide_edge_borders vertical
+hide_edge_borders smart_no_gaps
+
+# Rules for windows
+for_window [class="XTerm"] floating enable
+for_window [title="x200: ~/work"] floating enable
+for_window [class="urxvt"] border pixel 1
+no_focus [window_role="pop-up"]
+assign [class="Firefox"] 2
+assign [class="^URxvt$"] → number 2
+assign [class="Gimp"] output left
+
+# Programs started
+exec chromium
+exec_always ~/my_script.sh
+exec --no-startup-id urxvt
+
+# Workspaces on outputs
+workspace 1 output LVDS1
+workspace 2 output primary
+workspace 5 output VGA1 LVDS1
+workspace "2: vim" output VGA1
+workspace 3 gaps inner 0
+
+# Colours
+client.focused #4c7899 #285577 #ffffff #2e9ef4 #285577
+client.focused_inactive #333333 #5f676a #ffffff #484e50 #5f676a
+client.focused_tab_title #333333 #5f676a #ffffff
+client.unfocused #333333 #222222 #888888 #292d2e #222222
+client.urgent #2f343a #900000 #ffffff #900000 #900000
+client.placeholder #000000 #0c0c0c #ffffff #000000 #0c0c0c
+client.background #ffffff
+
+# Interprocess communication, focus and the mouse
+ipc-socket ~/.i3/i3-ipc.sock
+focus_follows_mouse no
+mouse_warping none
+popup_during_fullscreen smart
+focus_wrapping no
+focus_wrapping force
+force_focus_wrapping yes
+force_xinerama yes
+workspace_auto_back_and_forth yes
+force_display_urgency_hint 500 ms
+focus_on_window_activation smart
+show_marks yes
+title_align center
+include ~/.config/i3/assignments.conf
+
+# Gaps and borders
+gaps inner 10
+gaps outer 5
+gaps horizontal 2
+smart_gaps on
+smart_gaps inverse_outer
+smart_borders on
+smart_borders no_gaps
+
+# The bar
+bar {
+    status_command i3status
+    i3bar_command i3bar --transparency
+    socket_path /tmp/i3-ipc.sock
+    mode hide
+    hidden_state hide
+    modifier Mod1
+    id bar-1
+    position top
+    output primary
+    tray_output primary
+    tray_padding 0
+    font pango:DejaVu Sans Mono 10
+    separator_symbol ":|:"
+    workspace_buttons yes
+    workspace_min_width 40
+    strip_workspace_numbers yes
+    strip_workspace_name no
+    binding_mode_indicator no
+    padding 2px
+    bindsym button4 nop
+    bindsym --release button1 nop
+    colors {
+        background #000000
+        statusline #ffffff
+        separator #666666
+        focused_workspace  #4c7899 #285577 #ffffff
+        active_workspace   #333333 #5f676a #ffffff
+        inactive_workspace #333333 #222222 #888888
+        urgent_workspace   #2f343a #900000 #ffffff
+        binding_mode       #2f343a #900000 #ffffff
+    }
+}
+
+# Commands: executing programs
+bindsym Ctrl+F1 exec --no-startup-id urxvt
+bindsym Ctrl+F2 exec "sh -c 'echo a; echo b'"
+
+# Splitting
+bindsym Ctrl+F3 split vertical
+bindsym Ctrl+F4 split horizontal
+bindsym Ctrl+F5 split toggle
+bindsym Ctrl+F6 split v
+bindsym Ctrl+F7 split h
+bindsym Ctrl+F8 split t
+
+# Layouts
+bindsym Ctrl+F9 layout stacking
+bindsym Ctrl+F10 layout tabbed
+bindsym Ctrl+F11 layout splitv
+bindsym Ctrl+F12 layout splith
+bindsym Ctrl+F13 layout default
+bindsym Ctrl+F14 layout toggle split
+bindsym Ctrl+F15 layout toggle all
+bindsym Ctrl+F16 layout toggle
+bindsym Ctrl+F17 layout toggle splith splitv tabbed
+bindsym Ctrl+F18 layout toggle stacking tabbed
+bindsym Ctrl+F19 layout stacked
+
+# Focus
+bindsym Ctrl+F20 focus left
+bindsym Ctrl+F21 focus right
+bindsym Ctrl+F22 focus up
+bindsym Ctrl+F23 focus down
+bindsym Ctrl+F24 focus parent
+bindsym Ctrl+F25 focus child
+bindsym Ctrl+F26 focus floating
+bindsym Ctrl+F27 focus tiling
+bindsym Ctrl+F28 focus mode_toggle
+bindsym Ctrl+F29 focus next
+bindsym Ctrl+F30 focus prev
+bindsym Ctrl+F31 focus next sibling
+bindsym Ctrl+F32 focus prev sibling
+bindsym Ctrl+F33 focus output left
+bindsym Ctrl+F34 focus output primary
+bindsym Ctrl+F35 [class="Firefox"] focus
+bindsym Ctrl+Shift+F1 [urgent=latest] focus
+bindsym Ctrl+Shift+F2 [con_mark="irssi"] focus
+
+# Moving
+bindsym Ctrl+Shift+F3 move left
+bindsym Ctrl+Shift+F4 move right 20 px
+bindsym Ctrl+Shift+F5 move down 30 ppt
+bindsym Ctrl+Shift+F6 move up
+bindsym Ctrl+Shift+F7 move position center
+bindsym Ctrl+Shift+F8 move position mouse
+bindsym Ctrl+Shift+F9 move position 10 px 20 px
+bindsym Ctrl+Shift+F10 move absolute position center
+bindsym Ctrl+Shift+F11 move absolute position 100 px 200 px
+bindsym Ctrl+Shift+F12 move container to workspace 3
+bindsym Ctrl+Shift+F13 move container to workspace number 3
+bindsym Ctrl+Shift+F14 move container to workspace back_and_forth
+bindsym Ctrl+Shift+F15 move container to workspace next
+bindsym Ctrl+Shift+F16 move container to workspace prev
+bindsym Ctrl+Shift+F17 move container to workspace next_on_output
+bindsym Ctrl+Shift+F18 move container to workspace prev_on_output
+bindsym Ctrl+Shift+F19 move window to workspace 4
+bindsym Ctrl+Shift+F20 move container to workspace mail
+bindsym Ctrl+Shift+F21 move container to output left
+bindsym Ctrl+Shift+F22 move workspace to output right
+bindsym Ctrl+Shift+F23 move workspace to output primary
+bindsym Ctrl+Shift+F24 move container to mark target
+bindsym Ctrl+Shift+F25 move window to workspace number "2: www"
+bindsym Alt+Shift+F29 move to workspace 5
+bindsym Alt+Shift+F30 move --no-auto-back-and-forth container to workspace 6
+bindsym Alt+Shift+F31 move window left
+bindsym Alt+Shift+F32 move to output right
+
+# Swapping, sticky
+bindsym Ctrl+Shift+F26 swap container with mark target
+bindsym Ctrl+Shift+F27 swap container with con_id 10
+bindsym Ctrl+Shift+F28 sticky toggle
+bindsym Ctrl+Shift+F29 sticky enable
+
+# Workspaces
+bindsym Ctrl+Shift+F30 workspace next
+bindsym Ctrl+Shift+F31 workspace prev
+bindsym Ctrl+Shift+F32 workspace next_on_output
+bindsym Ctrl+Shift+F33 workspace prev_on_output
+bindsym Ctrl+Shift+F34 workspace back_and_forth
+bindsym Ctrl+Shift+F35 workspace 1
+bindsym Ctrl+Alt+F1 workspace number 2
+bindsym Ctrl+Alt+F2 workspace "1: www"
+bindsym Ctrl+Alt+F3 workspace --no-auto-back-and-forth 3
+bindsym Ctrl+Alt+F4 workspace --no-auto-back-and-forth number 4
+bindsym Ctrl+Alt+F5 workspace number "2: www"
+bindsym Ctrl+Alt+F6 workspace mail
+
+# Renaming
+bindsym Ctrl+Alt+F7 rename workspace to "2: mail"
+bindsym Ctrl+Alt+F8 rename workspace 5 to 6
+bindsym Ctrl+Alt+F9 rename workspace "1: www" to "10: www"
+
+# Resizing
+bindsym Ctrl+Alt+F10 resize grow width 10 px or 10 ppt
+bindsym Ctrl+Alt+F11 resize shrink height 10 px
+bindsym Ctrl+Alt+F12 resize grow left 1 px or 1 ppt
+bindsym Ctrl+Alt+F13 resize set 640 480
+bindsym Ctrl+Alt+F14 resize set width 50 ppt
+bindsym Ctrl+Alt+F15 resize set 50 ppt 20 ppt
+
+# Floating, fullscreen
+bindsym Ctrl+Alt+F16 floating enable
+bindsym Ctrl+Alt+F17 floating disable
+bindsym Ctrl+Alt+F18 floating toggle
+bindsym Ctrl+Alt+F19 fullscreen
+bindsym Ctrl+Alt+F20 fullscreen toggle
+bindsym Ctrl+Alt+F21 fullscreen enable
+bindsym Ctrl+Alt+F22 fullscreen disable
+bindsym Ctrl+Alt+F23 fullscreen toggle global
+bindsym Ctrl+Alt+F24 fullscreen enable global
+bindsym Ctrl+Alt+F25 fullscreen global
+
+# Killing, modes, nop, reload, restart, exit
+bindsym Ctrl+Alt+F25 kill
+bindsym Ctrl+Alt+F26 kill window
+bindsym Ctrl+Alt+F27 kill client
+bindsym Ctrl+Alt+F28 mode "resize"
+bindsym Ctrl+Alt+F29 mode default
+bindsym Ctrl+Alt+F30 nop
+bindsym Ctrl+Alt+F31 nop unused key
+bindsym Ctrl+Alt+F32 reload
+bindsym Ctrl+Alt+F33 restart
+bindsym Ctrl+Alt+F34 exit
+
+# Scratchpad
+bindsym Ctrl+Alt+F35 scratchpad show
+bindsym Alt+Shift+F1 move scratchpad
+bindsym Alt+Shift+F2 [title="^Sup ::"] scratchpad show
+bindsym Alt+Shift+F3 move container to scratchpad
+
+# Marks
+bindsym Alt+Shift+F4 mark irssi
+bindsym Alt+Shift+F5 mark --add --toggle x
+bindsym Alt+Shift+F6 unmark irssi
+bindsym Alt+Shift+F7 unmark
+
+# Titles and borders
+bindsym Alt+Shift+F8 title_format "<b>%title</b>"
+bindsym Alt+Shift+F9 title_window_icon on
+bindsym Alt+Shift+F10 title_window_icon padding 3px
+bindsym Alt+Shift+F11 border normal
+bindsym Alt+Shift+F12 border pixel 3
+bindsym Alt+Shift+F13 border none
+bindsym Alt+Shift+F14 border toggle
+
+# Gaps, the bar, logs, layouts
+bindsym Alt+Shift+F15 gaps inner current plus 5
+bindsym Alt+Shift+F16 gaps outer all set 0
+bindsym Alt+Shift+F17 bar mode toggle
+bindsym Alt+Shift+F18 bar hidden_state toggle
+bindsym Alt+Shift+F19 bar mode dock bar-1
+bindsym Alt+Shift+F20 shmlog on
+bindsym Alt+Shift+F21 shmlog toggle
+bindsym Alt+Shift+F22 debuglog on
+bindsym Alt+Shift+F23 debuglog toggle
+bindsym Alt+Shift+F24 append_layout ~/.i3/workspace-1.json
+bindsym Alt+Shift+F25 open
+
+# Chains
+bindsym Alt+Shift+F26 move container to workspace 3; workspace 3
+bindsym Alt+Shift+F27 layout tabbed; mode "default"
+bindsym Alt+Shift+F28 floating enable; move position center

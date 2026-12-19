@@ -269,6 +269,20 @@ fn duplicate_keys_keep_their_state_in_order() {
 }
 
 #[test]
+fn a_repeated_key_never_takes_a_sibling_s_path() {
+    let mut t = TestApp::new(element(List, true)).size(20, 1);
+    set_order(&["a", "a", "a[1]"]);
+    t.frame();
+    state("root/List/item#a").set(1);
+    state("root/List/item#a[2]").set(2);
+    state("root/List/item#a[1]").set(3);
+    t.frame();
+    assert_eq!(shown("root/List/item#a"), "a n=1");
+    assert_eq!(shown("root/List/item#a[2]"), "a n=2");
+    assert_eq!(shown("root/List/item#a[1]"), "a[1] n=3");
+}
+
+#[test]
 fn update_on_an_unmounted_state_does_nothing() {
     let mut t = TestApp::new(element(List, true)).size(20, 1);
     let b = state("root/List/item#b");
@@ -438,6 +452,32 @@ fn a_fn_pointer_component_that_changes_is_shown() {
     flip();
     t.frame();
     assert_eq!(t.screen(), "B");
+}
+
+fn page_a(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 7u32);
+    Text::new(format!("a {}", n.get())).into()
+}
+
+fn page_b(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 0u32);
+    Text::new(format!("b {}", n.get())).into()
+}
+
+fn page_parent(cx: &mut Cx, _: &()) -> Element {
+    let which = cx.use_state(|| false);
+    WHICH.with(|w| w.set(Some(which)));
+    let page: fn(&mut Cx, &()) -> Element = if which.get() { page_b } else { page_a };
+    component(page, ())
+}
+
+#[test]
+fn a_fn_pointer_to_another_function_mounts_fresh() {
+    let mut t = TestApp::new(component(page_parent, ())).size(5, 1);
+    assert_eq!(t.screen(), "a 7");
+    flip();
+    t.frame();
+    assert_eq!(t.screen(), "b 0", "page_a's state isn't page_b's");
 }
 
 thread_local! {

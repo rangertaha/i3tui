@@ -30,6 +30,9 @@ signal-hook.workspace = true
 open.workspace = true
 
 [dev-dependencies]
+# The checks every layer's tests share, run together by the stack's
+# random driver.
+i3tui-tiles = { workspace = true, features = ["testing"] }
 # The examples' components save and read what they keep as JSON.
 serde_json.workspace = true
 # The examples show i3tui-widgets' widgets as panes, highlighted text and
@@ -39,6 +42,8 @@ i3tui-widgets = { workspace = true, features = ["highlight", "images", "passphra
 insta.workspace = true
 # A folder to save a session in, for the tests.
 tempfile.workspace = true
+# The loop's rules, run against random input and a made-up clock.
+proptest.workspace = true
 
 [lints]
 workspace = true

@@ -229,6 +229,11 @@ the sort, the alerts, the keys) is drawn only while the pane has the
 focus: a table not focused gives that row to its rows, so a desk of
 tables side by side shows data, not bars.
 
+The cursor is held by its row's key, so it stays on its row as rows
+are sent, removed or sorted, and the rows in view stay where they were
+as rows come and go above them. If the cursor's row is removed, the
+cursor stays at its place, on the row now there.
+
 ## Keys
 
 In INPUT (a click on the pane puts it there):
@@ -243,9 +248,17 @@ In INPUT (a click on the pane puts it there):
 | `m` | the menu: Input, Columns, Alerts (Tab, or `1` to `3`) |
 
 In the menu's Columns tab, `j` and `k` move, `h` and `l` move a column
-left and right, and Enter hides it or shows it again. In a form, Tab
-moves between fields, Enter adds a line in a text field, and Ctrl+s
-sends the form.
+left and right, Enter hides it or shows it again, and `s` sorts by it.
+The Alerts tab lists the newest first: Enter goes to the alert's row,
+and `c` clears them. The alert you're on stays lit as new ones come in.
+
+In a form, Tab moves between fields, and so do Up and Down where the
+field doesn't take them (a date field leaves them to the form, and
+steps with PageUp and PageDown). Enter adds a line in a text field, and
+Ctrl+s sends the form. A refused value's message stays under its field
+until you change the value; moving the cursor in it leaves the message
+there. A `choice`, `radio`, `checks`, `bool` or `slider` field takes
+no Ctrl or Alt chord: those are a text field's editing keys.
 
 The mouse works too: click a heading, a row, the `M` (the menu) or a
 row's `A` (its actions), and in a form a field (typing goes there) or a

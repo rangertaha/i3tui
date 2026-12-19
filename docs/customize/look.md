@@ -16,6 +16,7 @@ i3tui's default theme, `i3tui`, looks and feels like imux. Every component is dr
 | `scope` | `#7df9ff` | the lines of the focused container's siblings |
 | `indicator`, `mode` | `#ff9a1f` | a mode that's on, marks, things waiting on you |
 | `heading` | `#101c24` | a table's heading band |
+| `title` | `#7df9ff` | heading text: column names, folders, a month's name, a document's headings |
 | `column`, `tabs` | `#0d1f27`, `#0b2a33` | the cursor's row and column, menus and tab strips |
 | `ok` | `#3dff9a` | up, done, passed |
 | `danger` | `#ff4d5e` | down, failed, destructive |
@@ -85,7 +86,7 @@ A bar that belongs to a component, its status bar, a header or its input line, i
 
 ## Tables and lists
 
-- The heading is a `heading` band with bold `text`. The sorted column says so with `▲` or `▼`.
+- The heading is a `heading` band with bold `title` text. The sorted column says so with `▲` or `▼`.
 - The selected row glows: a dark cyan ground under a thin glowing edge, its plain text bright cyan and bold, its coloured text and blocks kept as they are.
 - Numbers that go up are `ok` with `▲`, down are `danger` with `▼`. A cell that just changed flashes: filled with its colour for a moment, then plain.
 - Identifiers that matter (hashes, symbols) can take `warning`'s amber, the rest stays `text` or `muted`.

@@ -26,9 +26,7 @@ use std::time::{Duration, Instant};
 use i3tui_tiles::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Color;
 use ratatui::widgets::{Block, BorderType, Borders, Widget};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// How many toasts show at most: older ones wait under them.
 pub const SHOWN: usize = 3;
@@ -74,7 +72,7 @@ impl Level {
 
     /// Its colour in `theme`.
     #[must_use]
-    pub const fn colour(self, theme: &Theme) -> Color {
+    pub const fn colour(self, theme: &Theme) -> i3tui_tiles::Fg {
         match self {
             Self::Info => theme.info,
             Self::Ok => theme.ok,
@@ -199,7 +197,7 @@ impl Widget for ToastsView<'_> {
             } else {
                 format!("{mark} {}", toast.text)
             };
-            let wanted = u16::try_from(text.width() + 4).unwrap_or(u16::MAX);
+            let wanted = u16::try_from(i3tui_tiles::text::width(&text) + 4).unwrap_or(u16::MAX);
             let width = wanted.min(WIDEST).min(area.width);
             if width < 5 {
                 break;
@@ -213,22 +211,7 @@ impl Widget for ToastsView<'_> {
                 .border_style(style)
                 .render(at, buf);
             let room = usize::from(width - 4);
-            let shown = if text.width() > room {
-                // Room kept for the ellipsis after a wide last character.
-                let mut cut: String = String::new();
-                let mut used = 0;
-                for c in text.chars() {
-                    let wide = c.width().unwrap_or(0);
-                    if used + wide + 1 > room {
-                        break;
-                    }
-                    used += wide;
-                    cut.push(c);
-                }
-                cut + "…"
-            } else {
-                text
-            };
+            let shown = i3tui_tiles::text::fit(&text, room);
             buf.set_stringn(at.x + 2, y + 1, shown, room, self.theme.plain());
             buf.set_stringn(at.x + 2, y + 1, mark, 1, style);
             y += 3;

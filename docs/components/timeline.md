@@ -242,6 +242,8 @@ From `Sm` up the labels sit in a column on the left and the spans fill the rest.
 | `/`, `n`, `N` | search span and event names; the next and last match |
 | `:` | the command line, this component's commands first |
 
+The cursor is held by its entry's key, so it stays on its entry, and on its row inside a card, as the sources send again. If its entry goes, it lands on the card now at its place.
+
 ## Events
 
 | callback | gets | when |

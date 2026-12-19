@@ -22,4 +22,8 @@ program its own, which the command line hands it as they are typed.
 A pane can also have its command line inside it, on its last row
 (`pane-cmdline`, or `Outcome::CommandLine` from a component): the same
 completions and history, its own commands first. `Tab` takes the
-completion shown, `Shift+Tab` the one before.
+completion shown, `Shift+Tab` the one before. It closes when its pane
+ends or leaves the view.
+
+A paste types into the line, its first line only and a tab as a space,
+so a pasted command never runs before you see it.

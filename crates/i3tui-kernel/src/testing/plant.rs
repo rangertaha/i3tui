@@ -19,6 +19,19 @@ pub(crate) enum Fault {
     WheelThroughModal,
     /// A keyed child that moved mounts fresh.
     KeysIgnored,
+    /// Tab from inside a shared container entered at a placement other
+    /// than the one it counts at leaves it before its last focusable.
+    SharedLeftEarly,
+    /// Tab out of a shared container entered at a placement other than
+    /// the one it counts at goes on from the one it counts at.
+    SharedLeftByCounted,
+    /// Tab in a shared container entered at a placement other than the
+    /// one it counts at goes through the innermost container only, not
+    /// on through the ones around it.
+    SharedOneLevel,
+    /// Tab from the last focusable goes to the second, not the first, so
+    /// the second is a stop twice before the first comes round.
+    TabRepeats,
 }
 
 thread_local! {
@@ -141,6 +154,125 @@ mod tests {
         );
     }
 
+    #[test]
+    fn shift_tab_that_goes_forward_is_caught_in_rows_that_all_show() {
+        // Every row mounted the whole time: a round over the same rows
+        // is held to the mirror however it's scrolled.
+        let rows: Element = VirtualList::new(5, |i| button(&format!("row {i}")))
+            .focusable_rows(|_| true)
+            .into();
+        let (planted, clean) = checked(&rows, &[], Fault::BackTabForward);
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(planted, Err(Violation::BackTab { .. })),
+            "{planted:?}"
+        );
+    }
+
+    #[test]
+    fn shift_tab_that_goes_forward_is_caught_while_rows_come_and_go() {
+        // Tab mounts rows as it goes round a long list, so no round is
+        // over one set of rows; a Shift+Tab that moves no rows still has
+        // to go back.
+        let rows: Element = VirtualList::new(100, |i| button(&format!("row {i}")))
+            .focusable_rows(|_| true)
+            .into();
+        let (planted, clean) = checked(&rows, &[], Fault::BackTabForward);
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(planted, Err(Violation::BackTab { .. })),
+            "{planted:?}"
+        );
+    }
+
+    /// A kernel with a shared container holding two buttons, one under
+    /// the other.
+    fn with_shared() -> crate::Kernel {
+        let mut kernel = crate::Kernel::new();
+        kernel.spawn(split(
+            Stack::new().child(button("f1")).child(button("f2")).into(),
+        ));
+        kernel
+    }
+
+    #[test]
+    fn tab_leaving_a_shared_container_entered_at_another_placement_is_caught() {
+        // Spawned the same way each time, so it gets the same id.
+        let id = with_shared().tree.holders.values().next().copied();
+        let Some(id) = id else {
+            panic!("the kernel holds the shared container");
+        };
+        let root = Element::from(
+            Stack::new()
+                .child(crate::Mount::of(id))
+                .child(crate::Mount::of(id))
+                .child(button("after")),
+        )
+        .layout(Pairs);
+        let run = || {
+            let mut t = crate::testing::TestApp::from_maker(with_shared, root.clone()).size(40, 12);
+            check(&mut t)
+        };
+        let (planted, clean) = (with(Fault::SharedLeftEarly, run), run());
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(&planted, Err(Violation::TabOrder { problem, .. }) if problem.contains("entered at")),
+            "{planted:?}"
+        );
+    }
+
+    /// What `check` says of the kit's shared sample made with `seed`,
+    /// under a button, at 40x12, with `fault` planted and with nothing.
+    fn shared_sample_checked(
+        seed: u64,
+        fault: Fault,
+    ) -> (Result<(), Violation>, Result<(), Violation>) {
+        let catalog = Catalog::kernel();
+        let Some(shared) = catalog.components().find(|s| s.name() == "Shared") else {
+            panic!("the kernel's catalog has a shared sample");
+        };
+        let root = split(
+            Stack::new()
+                .child(button("before"))
+                .child(shared.sample(seed))
+                .into(),
+        );
+        checked(&root, &[], fault)
+    }
+
+    #[test]
+    fn tab_out_of_a_shared_sample_from_where_it_counts_is_caught() {
+        // Seed 1 places the pair, seed 2 the pair inside another.
+        for seed in [1, 2] {
+            let (planted, clean) = shared_sample_checked(seed, Fault::SharedLeftByCounted);
+            assert_eq!(clean, Ok(()));
+            assert!(
+                matches!(&planted, Err(Violation::TabOrder { problem, .. }) if problem.contains("out of a shared container")),
+                "{planted:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn tab_through_one_level_of_nested_shared_samples_is_caught() {
+        let (planted, clean) = shared_sample_checked(2, Fault::SharedOneLevel);
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(&planted, Err(Violation::TabOrder { problem, .. }) if problem.contains("entered at")),
+            "{planted:?}"
+        );
+    }
+
+    #[test]
+    fn a_stop_twice_in_a_round_over_the_same_rows_is_caught() {
+        let (planted, clean) = checked(&split(three()), &[], Fault::TabRepeats);
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(&planted, Err(Violation::TabOrder { .. })),
+            "{planted:?}"
+        );
+    }
+
     /// A button over an open modal holding another.
     fn behind_a_modal(behind: Element) -> Element {
         split(
@@ -236,6 +368,32 @@ mod tests {
                     area.width,
                     height,
                 ));
+            }
+        }
+    }
+
+    /// Children one under another, two rows each.
+    struct Pairs;
+
+    impl crate::Layout for Pairs {
+        fn measure(
+            &self,
+            limits: crate::Limits,
+            _children: &mut crate::Children<'_>,
+        ) -> crate::Size {
+            limits.max
+        }
+
+        fn arrange(
+            &self,
+            area: ratatui_core::layout::Rect,
+            children: &mut crate::Children<'_>,
+            out: &mut Vec<ratatui_core::layout::Rect>,
+        ) {
+            let n = u16::try_from(children.len()).unwrap_or(u16::MAX);
+            for i in 0..n {
+                let rect = ratatui_core::layout::Rect::new(area.x, area.y + 2 * i, area.width, 2);
+                out.push(rect.intersection(area));
             }
         }
     }

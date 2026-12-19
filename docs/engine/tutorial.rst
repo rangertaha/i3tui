@@ -681,10 +681,12 @@ Step 8: the theme
          gives the palette; set_theme recolours the bar and borders, and
          the shared theme the panes, which read it as they draw.
 
-Panes draw in the **theme's** colours (``text``, ``heading``, ``ok``,
+Panes draw in the **theme's** colours (``text``, ``title``, ``ok``,
 ``danger``, ``series`` …), never fixed ones, so the palettes (``tron``,
-``amber``, ``mono``, ``light``) all read. The application and its
-panes share one theme:
+``amber``, ``mono``, ``light``) all read. Each role's type says which
+side of a cell it goes on: ``Fg`` for text, ``Stroke`` for lines, ``Bg``
+for grounds. ``Style::from`` puts it there, and a ground won't compile
+as text. The application and its panes share one theme:
 
 .. from: crates/i3tui-app/examples/tutorial-8.rs#theme
 
@@ -695,7 +697,7 @@ panes share one theme:
 
    /// Text in the theme: its colour, on no ground of its own.
    fn text(theme: &Shared) -> Style {
-       Style::default().fg(theme.get().text)
+       Style::from(theme.get().text)
    }
 
 .. from: crates/i3tui-app/examples/tutorial-8.rs#themed
@@ -705,11 +707,9 @@ panes share one theme:
    // The theme's colours, never fixed ones: a palette switched
    // shows at the next frame.
    let theme = self.theme.get();
-   let heading = Style::default()
-       .fg(theme.heading)
-       .add_modifier(Modifier::BOLD);
+   let heading = Style::from(theme.title).add_modifier(Modifier::BOLD);
    buf.set_stringn(area.x + 1, area.y, "count", room, heading);
-   let value = Style::default().fg(if self.count < 0 {
+   let value = Style::from(if self.count < 0 {
        theme.danger
    } else {
        theme.ok

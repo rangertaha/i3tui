@@ -208,6 +208,9 @@ pub struct Action {
 /// An alert the source sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alert {
+    /// Its number among every alert the table took, from 1: what keeps
+    /// the Alerts tab's highlight on it as others come and go.
+    pub id: u64,
     /// `info`, `warn` or `error`.
     pub level: String,
     /// What it says.
@@ -258,6 +261,9 @@ pub struct Model {
     pub actions: Vec<Action>,
     /// Newest last.
     pub alerts: VecDeque<Alert>,
+    /// How many alerts it has taken, the ones gone included: the last
+    /// one's id.
+    alerts_taken: u64,
     /// The columns' keys in the order shown: this pane's, kept as the
     /// source's columns change.
     order: Vec<String>,
@@ -271,6 +277,8 @@ pub struct Model {
     stale_sort: bool,
     /// Counts changes, for what is worked out from the rows (stats).
     pub generation: u64,
+    /// Counts what can move rows ([`Model::moves`]).
+    moves: u64,
     /// The way each trend cell last moved (up: true), by row and column.
     ticks: HashMap<String, HashMap<String, bool>>,
     /// The trend cells moved since the holder last took them
@@ -290,6 +298,14 @@ pub struct Model {
 }
 
 impl Model {
+    /// Counts the changes that can move a row to another place: rows
+    /// sent or gone, a new sort. A cursor held by key is found again
+    /// only when it moves on.
+    #[must_use]
+    pub(crate) const fn moves(&self) -> u64 {
+        self.moves
+    }
+
     /// Takes one message its source sent, at `now` (`HH:MM:SS`, an
     /// alert's time).
     ///
@@ -677,7 +693,9 @@ impl Model {
         if self.alerts.len() >= MOST_ALERTS {
             self.alerts.pop_front();
         }
+        self.alerts_taken += 1;
         self.alerts.push_back(Alert {
+            id: self.alerts_taken,
             level,
             text: cut(&text, LONGEST_CELL),
             row,
@@ -689,6 +707,7 @@ impl Model {
     fn changed(&mut self) {
         self.stale_sort = true;
         self.generation = self.generation.wrapping_add(1);
+        self.moves = self.moves.wrapping_add(1);
     }
 
     /// The columns as the source sent them.
@@ -762,6 +781,7 @@ impl Model {
             _ => Some((key.to_owned(), true)),
         };
         self.stale_sort = true;
+        self.moves = self.moves.wrapping_add(1);
     }
 
     /// Whether a row of key `key` is there.
@@ -791,9 +811,21 @@ impl Model {
 
     /// The place the row of key `key` is shown at, as sorted.
     pub fn place_of(&mut self, key: &str) -> Option<usize> {
-        let at = *self.index.get(key)?;
         self.resort();
+        self.sorted_place(key)
+    }
+
+    /// The place the row of key `key` is shown at, as last sorted
+    /// ([`Model::resort`]).
+    pub(crate) fn sorted_place(&self, key: &str) -> Option<usize> {
+        let at = *self.index.get(key)?;
         self.sorted.iter().position(|seen| *seen == at)
+    }
+
+    /// The key of the row shown `n`th, as last sorted ([`Model::resort`]).
+    pub(crate) fn sorted_key(&self, n: usize) -> Option<&String> {
+        let at = *self.sorted.get(n)?;
+        self.rows.get(at).map(|row| &row.key)
     }
 
     /// The rows shown `from` on, `count` of them, as sorted.
@@ -808,7 +840,8 @@ impl Model {
             .collect()
     }
 
-    fn resort(&mut self) {
+    /// The rows put in the sort's order, if they or the sort changed.
+    pub(crate) fn resort(&mut self) {
         if !self.stale_sort && self.sorted.len() == self.rows.len() {
             return;
         }
@@ -826,23 +859,14 @@ impl Model {
     /// when none does.
     #[must_use]
     pub fn stats(&self, key: &str) -> Option<Stats> {
-        let mut count = 0_u32;
-        let (mut min, mut max, mut sum) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
-        for value in self
+        let numbers: Vec<f64> = self
             .rows
             .iter()
             .filter_map(|row| number_of(row.cells.get(key)?))
-        {
-            count += 1;
-            min = min.min(value);
-            max = max.max(value);
-            sum += value;
-        }
-        (count > 0).then(|| Stats {
-            min,
-            max,
-            mean: sum / f64::from(count),
-        })
+            .collect();
+        let (min, max) = crate::num::range(&numbers)?;
+        let mean = crate::num::mean(&numbers)?;
+        Some(Stats { min, max, mean })
     }
 
     /// This pane's view, to keep with the session: the order, the hidden
@@ -888,6 +912,7 @@ impl Model {
             .as_str()
             .map(|key| (key.to_owned(), view["sort"]["up"].as_bool().unwrap_or(true)));
         self.stale_sort = true;
+        self.moves = self.moves.wrapping_add(1);
     }
 }
 
@@ -897,6 +922,11 @@ pub fn shown(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(text)) => text.clone(),
+        // A float written `-0.0` reads `0.0`: no number shown has a sign
+        // on nothing.
+        Some(Value::Number(number)) if number.as_f64().is_some_and(|n| n == 0.0) => {
+            number.to_string().trim_start_matches('-').to_owned()
+        }
         Some(Value::Number(number)) => number.to_string(),
         Some(Value::Bool(on)) => on.to_string(),
         Some(other) => other.to_string(),
@@ -906,11 +936,7 @@ pub fn shown(value: Option<&Value>) -> String {
 /// A number shown short: whole numbers whole, else two places.
 #[must_use]
 pub fn short(number: f64) -> String {
-    if number.fract() == 0.0 && number.abs() < 1e15 {
-        format!("{number:.0}")
-    } else {
-        format!("{number:.2}")
-    }
+    crate::num::number(number, 2)
 }
 
 /// Two cells in order: numbers by value, before text; text by its
@@ -992,6 +1018,7 @@ fn key_of(value: &Value) -> Option<String> {
 /// `text` cut to `most` characters.
 #[must_use]
 pub fn cut(text: &str, most: usize) -> String {
+    // not drawn: a cap on what is kept
     match text.char_indices().nth(most) {
         Some((at, _)) => text[..at].to_owned(),
         None => text.to_owned(),
@@ -1030,6 +1057,7 @@ fn row_of(row: &Value, keyless: impl FnOnce() -> String) -> Result<Row, String> 
         })
         .map(|(name, value)| {
             let value = match value {
+                // not drawn: a cap on what is kept
                 Value::String(text) if text.chars().count() > LONGEST_CELL => {
                     Value::String(cut(text, LONGEST_CELL))
                 }
@@ -1325,6 +1353,32 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn the_mean_of_huge_numbers_stays_finite() {
+        let m = model(&[
+            json!({"schema": {"columns": ["n"]}}),
+            json!({"rows": [{"n": 1.5e308}, {"n": 1.5e308}]}),
+        ]);
+        let mean = m.stats("n").map(|stats| stats.mean);
+        assert_eq!(mean, Some(1.5e308));
+    }
+
+    #[test]
+    fn the_mean_of_whole_numbers_is_whole() {
+        let m = model(&[
+            json!({"schema": {"columns": ["n"]}}),
+            json!({"rows": [{"n": 0}, {"n": 1}, {"n": 6}, {"n": 1}]}),
+        ]);
+        assert_eq!(m.stats("n").map(|stats| stats.mean), Some(2.0));
+    }
+
+    #[test]
+    fn a_short_number_near_zero_has_no_sign() {
+        assert_eq!(short(-0.004), "0.00");
+        assert_eq!(short(-0.0), "0");
+        assert_eq!(short(-0.5), "-0.50");
     }
 
     #[test]

@@ -34,9 +34,17 @@ shots`), and the key tables are read from each widget's keymaps, so
 neither can say other than the code does.
 
 The features: `markdown` (on by default) reads CommonMark in the
-reader; `highlight` colours text by its language (syntect);
-`passphrase` keeps the login
+reader; `highlight` colours text by its language (syntect); `images`
+draws images in a preview (ratatui-image); `passphrase` keeps the login
 screens' passphrases as Argon2 hashes.
+
+A widget's cursor and the top of its view are held by their item's key
+(`selection::Selection` and `Viewport`), not by place. Rows sent, gone
+or sorted leave the cursor on its item and the view where it was; when
+the item goes, the cursor lands near where it was. Text is
+measured, cut and padded in terminal cells by `i3tui_tiles::text`, so
+wide letters, emoji and combining marks line up, and a cut never splits
+one.
 
 ## The widgets
 

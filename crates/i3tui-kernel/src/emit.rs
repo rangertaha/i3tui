@@ -1,6 +1,8 @@
 //! Events a component raises for its ancestors.
 
 use std::any::{Any, TypeId};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::bus::Message;
@@ -21,13 +23,83 @@ pub(crate) struct Emitted {
     pub(crate) place: u64,
 }
 
+/// Marks an event type of which only the newest matters, like where a
+/// cursor is. Raised with [`Emitter::emit_latest`], listeners get one
+/// per emitter per frame, the latest.
+pub trait Coalesce {}
+
+/// How many listeners each event type has, kept as handlers come and
+/// go, so an event nobody hears is dropped with one lookup.
+#[derive(Default)]
+pub(crate) struct Heard {
+    /// `.on::<E>()` handlers in the tree.
+    on: RefCell<HashMap<TypeId, u32>>,
+    /// Bus subscriptions of containers and modules.
+    bus: RefCell<HashMap<TypeId, u32>>,
+}
+
+impl Heard {
+    fn count(map: &RefCell<HashMap<TypeId, u32>>, ty: TypeId, more: bool) {
+        let mut map = map.borrow_mut();
+        if more {
+            *map.entry(ty).or_default() += 1;
+        } else if let Some(n) = map.get_mut(&ty) {
+            *n -= 1;
+            if *n == 0 {
+                map.remove(&ty);
+            }
+        }
+    }
+
+    /// Counts an `.on` handler for `ty` in or out.
+    pub(crate) fn on(&self, ty: TypeId, more: bool) {
+        Self::count(&self.on, ty, more);
+    }
+
+    /// Counts a bus subscriber of `ty` in or out.
+    pub(crate) fn bus(&self, ty: TypeId, more: bool) {
+        Self::count(&self.bus, ty, more);
+    }
+
+    /// Whether anything subscribes to `ty` on the bus.
+    pub(crate) fn on_bus(&self, ty: TypeId) -> bool {
+        self.bus.borrow().contains_key(&ty)
+    }
+
+    /// Whether an event of type `ty` raised now could reach anyone: an
+    /// `.on` handler, or the bus, where events nobody handled go.
+    pub(crate) fn any(&self, ty: TypeId) -> bool {
+        self.on.borrow().contains_key(&ty) || self.on_bus(ty)
+    }
+}
+
 impl Cx {
     /// Raises `event` for this container's ancestors. It's delivered
     /// after the current render pass, in the order events were raised,
     /// starting at the parent. The nearest `.on::<E>()` that says
     /// `Handled::Yes` stops it. A modal doesn't stop it, that's for input.
+    /// Nobody listening, it's dropped on the spot.
     pub fn emit<E: Clone + 'static>(&self, event: E) {
         self.emitter().emit(event);
+    }
+
+    /// Like [`Cx::emit`], the event built by `f` only when someone would
+    /// get it.
+    pub fn emit_with<E: Clone + 'static>(&self, f: impl FnOnce() -> E) {
+        self.emitter().emit_with(f);
+    }
+
+    /// Like [`Cx::emit`] for a [`Coalesce`] type: listeners get one per
+    /// emitter per frame, the latest.
+    pub fn emit_latest<E: Coalesce + Clone + 'static>(&self, event: E) {
+        self.emitter().emit_latest(event);
+    }
+
+    /// Whether an `E` raised now would reach anyone: an `.on::<E>()`
+    /// anywhere in the tree, or a subscriber on the bus.
+    #[must_use]
+    pub fn is_heard<E: 'static>(&self) -> bool {
+        self.emitter().is_heard::<E>()
     }
 
     /// A handle that raises events for this container's ancestors, for
@@ -53,15 +125,61 @@ impl Emitter {
     /// once the event being handled has finished bubbling. Quiet when the
     /// container is gone.
     pub fn emit<E: Clone + 'static>(&self, event: E) {
+        self.emit_with(|| event);
+    }
+
+    /// Like [`Cx::emit_with`].
+    pub fn emit_with<E: Clone + 'static>(&self, f: impl FnOnce() -> E) {
+        if !self.is_heard::<E>() {
+            return;
+        }
+        let value: Rc<dyn Any> = Rc::new(f());
         with_store(self.store, |store| {
             let emitted = Emitted {
                 from: self.node,
                 ty: TypeId::of::<E>(),
-                value: Rc::new(event),
+                value,
                 place: store.next_place(),
             };
             store.emitted.push(emitted);
         });
+    }
+
+    /// Like [`Cx::emit_latest`]. It waits for the next frame, taking the
+    /// place of one this container raised before it in the same frame.
+    pub fn emit_latest<E: Coalesce + Clone + 'static>(&self, event: E) {
+        if !self.is_heard::<E>() {
+            return;
+        }
+        let value: Rc<dyn Any> = Rc::new(event);
+        let ty = TypeId::of::<E>();
+        let old = with_store(self.store, |store| {
+            let place = store.next_place();
+            let from = self.node;
+            let waiting = store
+                .latest
+                .iter_mut()
+                .find(|e| e.from == from && e.ty == ty);
+            if let Some(waiting) = waiting {
+                waiting.place = place;
+                return Some(std::mem::replace(&mut waiting.value, value));
+            }
+            store.latest.push(Emitted {
+                from,
+                ty,
+                value,
+                place,
+            });
+            None
+        });
+        // An event's Drop may use a hook handle, so it drops out here.
+        drop(old);
+    }
+
+    /// Like [`Cx::is_heard`].
+    #[must_use]
+    pub fn is_heard<E: 'static>(&self) -> bool {
+        with_store(self.store, |store| store.heard.any(TypeId::of::<E>())).unwrap_or(false)
     }
 }
 
@@ -95,6 +213,25 @@ impl Kernel {
     pub(crate) fn deliver_emitted(&mut self) {
         let raised =
             with_store(self.store, |store| std::mem::take(&mut store.emitted)).unwrap_or_default();
+        self.deliver_events(raised);
+    }
+
+    /// Queues what was raised with `emit_latest` since the last frame
+    /// with what was raised with `emit`, each at its place. Called once a
+    /// frame, so what's raised while it renders waits for the next one.
+    pub(crate) fn take_latest(&mut self) {
+        with_store(self.store, |store| {
+            if !store.latest.is_empty() {
+                let mut latest = std::mem::take(&mut store.latest);
+                store.emitted.append(&mut latest);
+                store.emitted.sort_by_key(|event| event.place);
+                // Its room is kept for the next burst.
+                store.latest = latest;
+            }
+        });
+    }
+
+    fn deliver_events(&mut self, raised: Vec<Emitted>) {
         for event in raised {
             let Some(parent) = self.tree.get(event.from).map(|node| node.parent) else {
                 continue;

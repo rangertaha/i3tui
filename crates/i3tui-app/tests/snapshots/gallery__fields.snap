@@ -3,10 +3,10 @@ source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
 MENU  1
- name:        Ada Okafor       title:       Minister of
- nationality: Nigeria          born:        1952-03-01
-
-
+ name:        Ada Okafor             title:       Minister of Energy
+ nationality: Nigeria                born:        1952-03-01
+ party:       Labour                 office:      Abuja
+ languages:   English, Yoruba        in office:   since 2023
 
 
 

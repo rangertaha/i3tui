@@ -117,3 +117,22 @@ fn a_notice_with_quotes_and_backslashes_reads_back_as_itself() {
         );
     }
 }
+
+#[test]
+fn a_mode_named_with_escaped_quotes_is_the_one_its_key_enters() {
+    let text = "mode \"a \\\"b\\\"\" {\n    bindsym Escape mode \"default\"\n}\n";
+    let Ok(config) = i3tui_core::config::Config::parse(text) else {
+        panic!("the lines read");
+    };
+    let Ok(i3tui_core::command::Command::Mode(name)) =
+        "mode \"a \\\"b\\\"\"".parse::<i3tui_core::command::Command>()
+    else {
+        panic!("the command reads");
+    };
+    assert_eq!(name, "a \"b\"");
+    assert!(
+        config.modes.contains_key(&name),
+        "{:?}",
+        config.modes.keys()
+    );
+}

@@ -249,6 +249,8 @@ Tall and narrow, with a Toast over the bottom of the list. The toast floats, so 
 | `/` | find a row by its text |
 | `:` | the command line, this component's commands first |
 
+The cursor is held by its row's key, so it stays on its row as rows come, go or are sorted, and the rows in view stay put. If its row goes, the cursor stays at its place, on the row now there.
+
 ## Events
 
 | callback | gets | when |

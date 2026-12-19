@@ -28,8 +28,10 @@ use std::collections::VecDeque;
 use i3tui_tiles::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier};
+use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
+
+use crate::selection::{Selection, Viewport};
 
 /// How many lines a log holds at most by default.
 pub const MILLION: usize = 1_000_000;
@@ -75,7 +77,7 @@ impl Level {
     /// `level=debug`); info when none.
     #[must_use]
     pub fn of_line(line: &str) -> Self {
-        let head: String = line.chars().take(40).collect::<String>().to_lowercase();
+        let head: String = line.chars().take(40).collect::<String>().to_lowercase(); // not drawn: words to read a level from
         let found = head
             .split(|c: char| !c.is_alphanumeric())
             .find_map(|word| match word {
@@ -95,7 +97,7 @@ impl Level {
 
     /// Its colour in `theme`.
     #[must_use]
-    pub const fn colour(self, theme: &Theme) -> Color {
+    pub const fn colour(self, theme: &Theme) -> i3tui_tiles::Fg {
         match self {
             Self::Error => theme.danger,
             Self::Warn => theme.warning,
@@ -126,10 +128,11 @@ pub struct Log {
     filter: String,
     /// The kept lines' numbers, in order.
     kept: VecDeque<u64>,
-    /// The cursor, among the kept.
-    cursor: usize,
-    /// The kept line drawn first: kept until the cursor leaves the view.
-    top: usize,
+    /// The cursor's line, by its number.
+    cursor: Selection<u64>,
+    /// The kept line drawn first, by its number: kept until the cursor
+    /// leaves the view.
+    top: Viewport<u64>,
     follow: bool,
     next: u64,
 }
@@ -144,8 +147,8 @@ impl Log {
             levels: u8::MAX,
             filter: String::new(),
             kept: VecDeque::new(),
-            cursor: 0,
-            top: 0,
+            cursor: Selection::new(),
+            top: Viewport::new(),
             follow: true,
             next: 1,
         }
@@ -176,12 +179,26 @@ impl Log {
             && self.kept.front() == Some(&gone.number)
         {
             self.kept.pop_front();
-            self.cursor = self.cursor.saturating_sub(1);
-            self.top = self.top.saturating_sub(1);
         }
+        self.refind();
+    }
+
+    /// The cursor and the top found again by line number after the kept
+    /// lines changed: a line gone leaves them on the nearest kept before
+    /// it. Following, the cursor is on the last.
+    fn refind(&mut self) {
+        let (kept, len) = (&self.kept, self.kept.len());
+        let key_at = |at: usize| kept.get(at);
+        let find = |number: &u64| {
+            kept.binary_search(number)
+                .map_err(|after| after.saturating_sub(1))
+        };
         if self.follow {
-            self.cursor = self.kept.len().saturating_sub(1);
+            self.cursor.select(usize::MAX, len, key_at);
+        } else {
+            self.cursor.resolve_by(len, find, key_at);
         }
+        self.top.resolve_by(len, find, key_at);
     }
 
     /// Adds `text`, its level read from its first words.
@@ -218,7 +235,7 @@ impl Log {
     /// The cursor, among the kept.
     #[must_use]
     pub const fn cursor(&self) -> usize {
-        self.cursor
+        self.cursor.index()
     }
 
     /// Whether it follows the end.
@@ -242,22 +259,13 @@ impl Log {
     /// The kept lines made again, the cursor kept on its line or the
     /// nearest before.
     fn refilter(&mut self) {
-        let on = self.kept.get(self.cursor).copied();
         self.kept = self
             .lines
             .iter()
             .filter(|line| self.keeps(line))
             .map(|line| line.number)
             .collect();
-        self.cursor = if self.follow {
-            self.kept.len().saturating_sub(1)
-        } else {
-            on.map_or(0, |on| {
-                self.kept
-                    .partition_point(|number| *number <= on)
-                    .saturating_sub(1)
-            })
-        };
+        self.refind();
     }
 
     /// Shows `level`, or hides it.
@@ -277,20 +285,20 @@ impl Log {
         if by < 0 {
             self.follow = false;
         }
-        self.cursor = self
-            .cursor
-            .saturating_add_signed(by)
-            .min(self.kept.len().saturating_sub(1));
+        let at = self.cursor.index().saturating_add_signed(by);
+        self.select(at);
+    }
+
+    /// The cursor on the `at`th kept line, held to the last.
+    fn select(&mut self, at: usize) {
+        let kept = &self.kept;
+        self.cursor.select(at, kept.len(), |at| kept.get(at));
     }
 
     /// The first line (not following), or the last (following).
     pub fn to_end(&mut self, last: bool) {
         self.follow = last;
-        self.cursor = if last {
-            self.kept.len().saturating_sub(1)
-        } else {
-            0
-        };
+        self.select(if last { usize::MAX } else { 0 });
     }
 
     /// The kept line drawn first in a view of `rows` rows, the cursor
@@ -298,15 +306,16 @@ impl Log {
     /// view, and a log following its tail keeps its last line at the
     /// bottom.
     pub fn keep_in_sight(&mut self, rows: usize) -> usize {
-        self.top = crate::list::in_sight(self.top, self.cursor, self.kept.len(), rows);
-        self.top
+        let kept = &self.kept;
+        let cursor = Some(self.cursor.index());
+        self.top.follow(cursor, kept.len(), rows, |at| kept.get(at))
     }
 
     /// Follows the end, or not.
     pub fn set_follow(&mut self, follow: bool) {
         self.follow = follow;
         if follow {
-            self.cursor = self.kept.len().saturating_sub(1);
+            self.select(usize::MAX);
         }
     }
 }
@@ -321,7 +330,7 @@ fn shown(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if c == '\t' {
-            let at = unicode_width::UnicodeWidthStr::width(out.as_str());
+            let at = i3tui_tiles::text::width(&out);
             out.extend(std::iter::repeat_n(' ', TAB - at % TAB));
         } else if !c.is_control() {
             out.push(c);
@@ -363,13 +372,14 @@ impl Widget for LogView<'_> {
         }
         let rows = usize::from(area.height);
         let log = self.log;
-        let top = crate::list::in_sight(log.top, log.cursor, log.kept(), rows);
+        let cursor = log.cursor();
+        let top = crate::selection::in_sight(log.top.top(), cursor, log.kept(), rows);
         let width = usize::from(area.width);
         for (y, at) in (area.y..area.bottom()).zip(top..log.kept()) {
             let Some(line) = log.kept_line(at) else {
                 break;
             };
-            let on = self.focused && at == log.cursor;
+            let on = self.focused && at == cursor;
             let base = if on {
                 self.theme.plain().add_modifier(Modifier::REVERSED)
             } else {
@@ -393,11 +403,10 @@ impl Widget for LogView<'_> {
             if !log.filter.is_empty()
                 && let Some(found) = find_ignoring_case(&line.text, &log.filter)
             {
-                let before =
-                    unicode_width::UnicodeWidthStr::width(shown(&line.text[..found]).as_str());
+                let before = i3tui_tiles::text::width(&shown(&line.text[..found]));
                 let x = 6 + before;
                 if x < width {
-                    let wide = unicode_width::UnicodeWidthStr::width(log.filter.as_str());
+                    let wide = i3tui_tiles::text::width(&log.filter);
                     let mark = Rect::new(
                         area.x + u16::try_from(x).unwrap_or(0),
                         y,
@@ -418,7 +427,7 @@ impl Widget for LogView<'_> {
 pub struct LogWidget<A: i3tui_tiles::App = i3tui_tiles::NoApp> {
     log: Log,
     theme: Theme,
-    typing: Option<String>,
+    typing: Option<crate::editor::Editor>,
     actions: std::rc::Rc<i3tui_tiles::actions::Actions<Self, A>>,
     /// The rows last drawn: what half a page and a page move.
     page: usize,
@@ -529,18 +538,18 @@ impl<A: i3tui_tiles::App> LogWidget<A> {
         }
         match act.action.as_str() {
             // From the filter in force: what shows is what is edited.
-            "filter" => self.typing = Some(self.log.filter().to_owned()),
+            "filter" => self.typing = Some(crate::editor::Editor::line(self.log.filter())),
             "type" => {
                 if let (Some(line), Some(c)) = (self.typing.as_mut(), act.text) {
-                    line.push(c);
-                    let line = line.clone();
+                    line.type_char(c);
+                    let line = line.text();
                     self.log.set_filter(&line);
                 }
             }
             "filter-back" => {
                 if let Some(line) = self.typing.as_mut() {
-                    line.pop();
-                    let line = line.clone();
+                    line.backspace();
+                    let line = line.text();
                     self.log.set_filter(&line);
                 }
             }
@@ -559,6 +568,10 @@ impl<A: i3tui_tiles::App> LogWidget<A> {
 }
 
 impl<A: i3tui_tiles::App> i3tui_tiles::widget::Widget<A> for LogWidget<A> {
+    fn set_theme(&mut self, theme: &i3tui_tiles::Theme) {
+        self.theme = *theme;
+    }
+
     fn render(&mut self, area: Rect, buf: &mut Buffer, view: &i3tui_tiles::PaneView<'_>) {
         self.page = usize::from(area.height);
         // A filter being typed: on the last line.
@@ -713,7 +726,7 @@ mod tests {
         LogView::new(&log, &theme).render(buf.area, &mut buf);
         let row: String = (0..30).map(|x| buf[(x, 0)].symbol()).collect();
         assert_eq!(row.trim_end(), "WARN  cache nearly full");
-        assert_eq!(buf[(0, 0)].fg, theme.warning);
+        assert_eq!(buf[(0, 0)].fg, theme.warning.colour());
         assert!(buf[(19, 0)].modifier.contains(Modifier::BOLD), "the match");
     }
 
@@ -738,10 +751,11 @@ mod tests {
         let Some(at) = row.find("needle") else {
             panic!("{row:?}: no needle drawn");
         };
+        // ascii: the row drawn is
         let Ok(x) = u16::try_from(row[..at].chars().count()) else {
             panic!("a narrow row");
         };
-        let marked = Theme::default().warning;
+        let marked = Theme::default().warning.colour();
         assert_eq!(
             buf[(x, 0)].fg,
             marked,

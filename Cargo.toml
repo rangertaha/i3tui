@@ -42,14 +42,17 @@ signal-hook = "0.4.6"
 # A URL opened in the system's browser, by the platform's own opener.
 open = "5.4.5"
 # `preserve_order`: a record's props are shown in the order the service
-# sent them.
-serde_json = { version = "1", features = ["preserve_order"] }
+# sent them. `float_roundtrip`: a number read back from a saved session
+# is the number written, so a session saved and restored never drifts.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # The node arena of the tiling tree.
 slotmap = "1.1"
 # The background runtime the panes' fetches run on.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 # The width of text in cells.
 unicode-width = "0.2"
+# Text cut between graphemes, as ratatui's buffer cuts it.
+unicode-segmentation = "1.12"
 # Tests: snapshots of the screen, property tests of the tree, a folder of
 # its own for each test's files.
 insta = "1.48"

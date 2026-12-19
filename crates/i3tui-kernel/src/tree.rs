@@ -17,6 +17,7 @@ use crate::element::{AnyProps, Attrs, Key};
 use crate::event::{Handler, KeyEvent, MouseEvent};
 use crate::instrument::{Instr, Level, Link, SpanKind, Why};
 use crate::layout::LayoutRef;
+use crate::placing::Placing;
 use crate::scroll::Scroller;
 use crate::shared::{Shared, SharedId};
 use crate::view::Viewport;
@@ -100,6 +101,12 @@ pub(crate) struct Node {
     pub(crate) failed: Option<String>,
     pub(crate) pause_when_hidden: bool,
     pub(crate) keep_alive: bool,
+    /// Dirty while hidden, waiting in [`Tree::deferred`] to show.
+    pub(crate) deferred: bool,
+    /// Its parent's layout gave it no room though it wants some, a
+    /// background tab say. Set as its parent arranges, it counts as
+    /// hidden for rendering and pausing.
+    pub(crate) denied: bool,
     /// Set on an [`crate::ErrorBoundary`].
     pub(crate) boundary: Option<Box<Boundary>>,
     /// The level it set on itself.
@@ -150,6 +157,8 @@ impl Node {
             failed: None,
             pause_when_hidden: false,
             keep_alive: false,
+            deferred: false,
+            denied: false,
             boundary: None,
             instrument: None,
             level: None,
@@ -242,6 +251,8 @@ pub(crate) struct Ctx {
     pub(crate) provides: Option<Rc<dyn AnyProps>>,
     /// Components that read what this node provides in their last render.
     pub(crate) readers: Vec<NodeId>,
+    /// Components that read only part of it, see [`crate::context::Select`].
+    pub(crate) selects: Vec<crate::context::Select>,
     /// The providers this component read in its last render.
     pub(crate) reads: Vec<NodeId>,
 }
@@ -264,13 +275,12 @@ pub(crate) struct DrawPass {
     pub(crate) focus: Option<NodeId>,
 }
 
-/// What [`Tree::placed`] keeps: a view's root, how it was last arranged,
-/// and the tree's change count.
+/// A view's root, how it was last arranged, and the tree's change count.
 pub(crate) type Placed = (NodeId, Option<(Rect, Viewport, u64)>, u64);
 
 /// A row that left a window: its scroller, its segment, and each
 /// component under it with its path.
-pub(crate) type Stashing = (NodeId, Rc<str>, Vec<(NodeId, Rc<str>)>);
+pub(crate) type Stashing = (NodeId, Rc<str>, crate::scroll::RowPlan);
 
 #[derive(Default)]
 pub(crate) struct Tree {
@@ -302,12 +312,16 @@ pub(crate) struct Tree {
     pub(crate) orphans: Vec<SharedId>,
     /// The nodes that are modals, so focus finds them without a walk.
     pub(crate) modal_nodes: Vec<NodeId>,
-    /// Each shared container and the placement it counts at, as the last
-    /// [`Tree::place_holders`] found them.
-    pub(crate) counted_at: Vec<(NodeId, NodeId)>,
-    /// The view, its layout and the tree's change count the last
-    /// [`Tree::place_holders`] ran for.
-    pub(crate) placed: Option<Placed>,
+    /// For each view, where its last layout found shared containers
+    /// show, see [`Tree::place_holders`].
+    pub(crate) placings: Vec<Placing>,
+    /// What a view not laid out yet has placed: nothing.
+    pub(crate) unplaced: Placing,
+    /// Laying out a placement doesn't lay out its shared container.
+    pub(crate) shallow: bool,
+    /// Each view's shown modals in tree order as last found, with the
+    /// view's layout and the tree's change count then.
+    pub(crate) modals_kept: RefCell<Vec<(Placed, Vec<NodeId>)>>,
     /// How many placements deep a measure is, see [`crate::shared::MAX_NESTING`].
     pub(crate) nesting: Cell<u8>,
     /// Scrolling containers whose last layout wants other rows mounted.
@@ -322,6 +336,9 @@ pub(crate) struct Tree {
     /// State stashed for rows mounting again, by path, taken as each
     /// component under them mounts.
     pub(crate) restoring: HashMap<Rc<str>, Vec<crate::hooks::Slot>>,
+    /// Stashes of scrolling containers inside rows mounting again, by
+    /// path, taken as each of them mounts.
+    pub(crate) restoring_stashes: HashMap<Rc<str>, crate::scroll::Stash>,
     /// Components that mounted with stashed state, for the kernel to put
     /// back before they first render.
     pub(crate) restored: Vec<(NodeId, Vec<crate::hooks::Slot>)>,
@@ -336,12 +353,14 @@ pub(crate) struct Tree {
     /// What the composition test kit watches while a frame draws.
     #[cfg(feature = "testing")]
     pub(crate) audit: Option<Audit>,
-    /// Focusables inside a shared container that get no room at the
-    /// placement it counts at, each with the first placement that gives
-    /// them room. Tab stops at them there.
-    pub(crate) room_at: HashMap<NodeId, NodeId>,
-    /// [`Tree::room_at`] by placement, in tree order.
-    pub(crate) room_by_mount: HashMap<NodeId, Vec<NodeId>>,
+    /// Who listens for each event type, shared with the store.
+    pub(crate) heard: Rc<crate::emit::Heard>,
+    /// Components that got dirty while hidden, each with why. They
+    /// render once they show, see [`Tree::wake`].
+    pub(crate) deferred: Vec<(NodeId, Option<Why>)>,
+    /// Something hidden showed, or a layout gave room to a node that had
+    /// none, since the last [`Tree::wake`].
+    pub(crate) showed: bool,
 }
 
 /// What leaves wrote during a draw, kept for the composition test kit.
@@ -509,73 +528,6 @@ impl Tree {
         id
     }
 
-    /// The focusables under shared container `holder` that its layout at
-    /// placement `mount` gave room, each with the two.
-    pub(crate) fn room_in(&self, holder: NodeId, mount: NodeId) -> Vec<(NodeId, NodeId, NodeId)> {
-        let mut stack = vec![holder];
-        let mut seen = Vec::new();
-        while let Some(at) = stack.pop() {
-            let Some(node) = self.get(at) else {
-                continue;
-            };
-            if node.hidden || node.rect.is_empty() {
-                continue;
-            }
-            if node.focusable {
-                seen.push((at, holder, mount));
-            }
-            // Its own placements note what's in a shared container inside.
-            if node.failed.is_some() || matches!(node.kind, NodeKind::Mount(_)) {
-                continue;
-            }
-            stack.extend(node.children.iter().rev());
-        }
-        seen
-    }
-
-    /// Settles where focusables inside shared containers in the view
-    /// rooted at `root` count, from where each got room, `seen`, in tree
-    /// order, and the placement each container counts at, `picked`.
-    pub(crate) fn settle_room(
-        &mut self,
-        root: NodeId,
-        picked: &HashMap<NodeId, NodeId>,
-        seen: Vec<(NodeId, NodeId, NodeId)>,
-    ) {
-        let others: Vec<NodeId> = self
-            .room_at
-            .iter()
-            .filter(|(_, mount)| self.get(**mount).is_some() && self.top(**mount) != root)
-            .map(|(id, _)| *id)
-            .collect();
-        self.room_at.retain(|id, _| others.contains(id));
-        // Each focusable's placements with room, in drawing order.
-        let mut order: Vec<NodeId> = Vec::new();
-        let mut places: HashMap<NodeId, (NodeId, Vec<NodeId>)> = HashMap::new();
-        for (id, holder, mount) in seen {
-            let entry = places.entry(id).or_insert_with(|| {
-                order.push(id);
-                (holder, Vec::new())
-            });
-            entry.1.push(mount);
-        }
-        for id in &order {
-            let (holder, mounts) = &places[id];
-            let counted = picked.get(holder);
-            if counted.is_some_and(|at| !mounts.contains(at))
-                && let Some(first) = mounts.first()
-            {
-                self.room_at.insert(*id, *first);
-            }
-        }
-        self.room_by_mount.clear();
-        for id in order.iter().chain(others.iter()) {
-            if let Some(mount) = self.room_at.get(id) {
-                self.room_by_mount.entry(*mount).or_default().push(*id);
-            }
-        }
-    }
-
     /// Nodes removed since the last call.
     pub(crate) fn take_removed(&mut self) -> Vec<NodeId> {
         std::mem::take(&mut self.removed)
@@ -700,6 +652,12 @@ impl Tree {
             self.removed.push(id);
             if node.modal {
                 self.modal_nodes.retain(|modal| *modal != id);
+            }
+            for (ty, _) in node.on() {
+                self.heard.on(*ty, false);
+            }
+            if node.deferred {
+                self.deferred.retain(|(deferred, _)| *deferred != id);
             }
             self.went.push(Rc::clone(&node.path));
             if let Some(level) = node.instrument {

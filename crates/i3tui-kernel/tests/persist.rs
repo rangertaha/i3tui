@@ -520,3 +520,64 @@ fn focus_in_a_scrolling_container_comes_back_after_restore() {
     assert!(saved.is_some());
     assert_eq!(back, saved);
 }
+
+#[test]
+fn a_shared_id_spawned_and_gone_before_the_restore_is_refused() {
+    let snap = with_a_note();
+    let mut kernel = Kernel::new();
+    kernel.module(Notes).unwrap_or_else(|e| panic!("{e}"));
+    let _view = kernel.add_view(component(app, ()), Viewport::new(10, 2));
+    let gone = kernel.spawn(Text::new("t").into());
+    kernel.despawn(gone);
+    let id = snap.shared[0].id;
+    assert_eq!(id, gone, "the snapshot's note has the number spawned");
+    assert_eq!(kernel.restore(&snap), Err(RestoreError::SharedTaken(id)));
+    assert_eq!(
+        kernel.snapshot().shared.len(),
+        0,
+        "its number names nothing"
+    );
+}
+
+thread_local! {
+    static FAIL: Cell<bool> = const { Cell::new(false) };
+    static TICK: Cell<Option<State<u32>>> = const { Cell::new(None) };
+}
+
+/// Fails before its hooks while `FAIL` is set; else shows the count it
+/// keeps.
+fn shaky(cx: &mut Cx, _tick: &u32) -> Element {
+    assert!(!FAIL.with(Cell::get), "failing on purpose");
+    let n = cx.use_persisted("n", || 0_u32);
+    Text::new(format!("n={}", n.get())).into()
+}
+
+fn ticking(cx: &mut Cx, _: &()) -> Element {
+    let tick = cx.use_state(|| 0_u32);
+    TICK.with(|t| t.set(Some(tick)));
+    component(shaky, tick.get())
+}
+
+#[test]
+fn a_value_restored_waits_past_a_first_render_that_failed() {
+    FAIL.with(|f| f.set(false));
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(component(ticking, ()), Viewport::new(10, 1));
+    frame(&mut kernel, view, 10, 1);
+    let snap = {
+        let mut json = serde_json::to_value(kernel.snapshot()).unwrap_or_else(|e| panic!("{e}"));
+        let text = json.to_string().replace("\"n\":0", "\"n\":7");
+        json = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+        serde_json::from_value::<Snapshot>(json).unwrap_or_else(|e| panic!("{e}"))
+    };
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(component(ticking, ()), Viewport::new(10, 1));
+    kernel.restore(&snap).unwrap_or_else(|e| panic!("{e}"));
+    FAIL.with(|f| f.set(true));
+    frame(&mut kernel, view, 10, 1);
+    FAIL.with(|f| f.set(false));
+    TICK.with(Cell::get)
+        .unwrap_or_else(|| panic!("the app rendered"))
+        .update(|t| *t += 1);
+    assert_eq!(frame(&mut kernel, view, 10, 1), "n=7");
+}

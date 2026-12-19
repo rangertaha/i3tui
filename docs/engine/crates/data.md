@@ -101,7 +101,8 @@ assert_eq!(rows.len(), 1);
 `merge(records)` takes a whole fresh read as the changes it comes to:
 rows no longer there deleted, rows changed by value or new upserted,
 the rest left as they are (the same `Arc`s). A read into no rows is a
-`Reset`. A number is compared by its bits, so a NaN read again is no
+`Reset`. An id read twice is one row, the later record in the first
+one's place, so the same read again changes nothing. A number is compared by its bits, so a NaN read again is no
 change. From the crate's tests:
 
 ```rust
@@ -224,6 +225,7 @@ again. Dropping the feed stops its task.
 | `rows()` | the rows as held now: a `RowsGuard` that derefs to `Rows`, holding the lock while it lives |
 | `status()` | where it stands, a `Status` |
 | `take_applied()` | what changed since this was last asked, oldest first: `Vec<Applied>` |
+| `wakes(&waker)` | wakes `waker` each time its rows or its status change; a read that changes nothing wakes nothing |
 
 | `Status` | means |
 |---|---|
@@ -283,7 +285,7 @@ when no one looks.
 | `focus()` | counts the pane as drawn with the focus (work starting over) |
 | `wake()` | wakes the work; a wake with no one waiting is kept for the next wait |
 | `woken().await` | waits for a wake |
-| `park().await` | waits until the pane is drawn again, or a wake |
+| `park().await` | waits until the pane is drawn again, or a wake; a wake that comes along with a draw is used by the park, not kept |
 | `wait(duration).await` | waits `duration`, or less if woken: true when woken |
 
 `Seen` is `Unseen`, `Shown` or `Focused`, ordered in that order.
@@ -335,6 +337,17 @@ fn waker(&self) -> Option<Waker> {
     Some(self.waker.clone())
 }
 ```
+
+A feed wakes the loop by the same waker once given it, so its rows
+are drawn as they land:
+
+```rust
+let feed = Feed::start(source, runtime.handle(), Every::default());
+feed.wakes(&waker);
+```
+
+The runner draws for every wake, at most once a frame, so a component
+need not say it is `stale` for rows a feed brought.
 
 `make example NAME=tutorial-5` runs it: a thread takes a sample twice
 a second and calls `waker.wake()`, and the pane draws it as it comes.

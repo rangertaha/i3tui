@@ -5,7 +5,8 @@
 //! them) and Commands. Typing finds in every tab, by name; the tab
 //! showing changes to the first that has a match.
 
-use ratatui::buffer::Buffer;
+use super::Canvas;
+use crate::manager::Spot;
 use ratatui::layout::Position;
 
 use super::list::Row;
@@ -18,6 +19,7 @@ use crate::layout::Screen;
 use crate::manager::{ComponentGroup, Manager};
 use crate::theme::Theme;
 use crate::tree::PaneId;
+use i3tui_core::selection::Selection;
 
 /// The commands the picker and the command line offer by name, besides
 /// those that take a direction or a number, which keys are for.
@@ -234,9 +236,13 @@ pub(crate) struct Picker {
     tabs: Vec<(PickerTab, String)>,
     query: Query,
     tab: PickerTab,
-    on: usize,
+    /// The entry on, by what it does: entries come and go as panes do.
+    on: Selection<Does>,
     /// Where its rows were drawn: what a click picks.
     listed: Option<Listed>,
+    /// What each row drawn does, in order: a click picks the entry it
+    /// was on, whatever came or went since.
+    drawn: Vec<Does>,
     /// The pane the row on goes to, by number: previewed as it draws.
     pane_on: Option<u32>,
 }
@@ -263,8 +269,9 @@ impl Picker {
             tabs,
             query: Query::new("picker"),
             tab,
-            on: 0,
+            on: Selection::new(),
             listed: None,
+            drawn: Vec::new(),
             pane_on: None,
         };
         picker.pane_on = picker.pane_now(manager);
@@ -330,14 +337,17 @@ struct View {
 }
 
 impl Picker {
+    /// The row on among `shown`, found again by what it does.
+    fn resolve(&mut self, shown: &[(Item, Vec<usize>)]) -> Option<usize> {
+        self.on
+            .resolve(shown.len(), |at| shown.get(at).map(|(item, _)| &item.does))
+    }
+
     /// The pane the row on goes to, by number, as the rows are now.
-    fn pane_now<A: App>(&self, manager: &Manager<A>) -> Option<u32> {
+    fn pane_now<A: App>(&mut self, manager: &Manager<A>) -> Option<u32> {
         let View { shown, .. } = self.view(manager);
-        match shown
-            .get(self.on.min(shown.len().saturating_sub(1)))?
-            .0
-            .does
-        {
+        let at = self.resolve(&shown)?;
+        match shown.get(at)?.0.does {
             Does::Focus(pane) => Some(pane.get()),
             Does::Run(_) => None,
         }
@@ -352,6 +362,7 @@ impl Picker {
             shown,
             ..
         } = self.view(manager);
+        let at = self.resolve(&shown);
         // Left and Right move in the query; at its ends, with nowhere to
         // go, they turn the tab, as Tab does.
         let arrow = matches!(chord.key, Key::Left | Key::Right);
@@ -366,7 +377,7 @@ impl Picker {
         if let Some(turn) = turn {
             if let Some(at) = live.iter().position(|tab| *tab == showing) {
                 self.tab = live[(at + turn) % live.len()].clone();
-                self.on = 0;
+                self.on.clear();
             }
             return Flow::Stay;
         }
@@ -374,7 +385,7 @@ impl Picker {
             return Flow::Close;
         }
         if chord.key == Key::Enter {
-            let chosen = shown.get(self.on.min(shown.len().saturating_sub(1)));
+            let chosen = at.and_then(|at| shown.get(at));
             self.query
                 .entered(manager, chosen.map(|(item, _)| item.label.as_str()));
             return chosen.map_or(Flow::Close, |(item, _)| item.flow());
@@ -385,20 +396,38 @@ impl Picker {
         let page = self
             .listed
             .map_or(usize::from(Self::ROWS), |listed| listed.page());
-        if let Some(on) =
-            telescope::nav(chord, Order::Up).and_then(|nav| nav.moved(self.on, shown.len(), page))
+        if let Some(on) = telescope::nav(chord, Order::Up)
+            .and_then(|nav| nav.moved(at.unwrap_or(0), shown.len(), page))
         {
-            self.on = on;
+            self.on.select(on, shown.len(), |at| {
+                shown.get(at).map(|(item, _)| &item.does)
+            });
         } else if self.query.edit(chord, manager) {
-            self.on = 0;
+            self.on.clear();
         }
         Flow::Stay
     }
 }
 
 impl<A: App> Overlay<A> for Picker {
+    fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
+        Some(self.query.state(manager))
+    }
+
     fn kind(&self) -> &'static str {
         "picker"
+    }
+
+    fn pane(&self) -> Option<PaneId> {
+        None
+    }
+
+    fn closes_with(&self) -> Option<PaneId> {
+        None
+    }
+
+    fn takes_paste(&self) -> bool {
+        true
     }
 
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
@@ -412,10 +441,12 @@ impl<A: App> Overlay<A> for Picker {
     }
 
     /// A click on a row picks it, as Enter on it; one outside closes.
-    fn click(&mut self, at: Position, manager: &mut Manager<A>) -> Flow {
-        match telescope::Click::of(self.listed, at) {
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        match telescope::Click::of(spot) {
             telescope::Click::Row(row) => {
-                self.on = row;
+                if let Some(does) = self.drawn.get(row) {
+                    self.on.select_key(does.clone(), row);
+                }
                 self.key(Chord::plain(Key::Enter), manager)
             }
             telescope::Click::Inside => Flow::Stay,
@@ -428,7 +459,7 @@ impl<A: App> Overlay<A> for Picker {
         manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
-        buf: &mut Buffer,
+        buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         self.refresh(manager);
         let View {
@@ -437,6 +468,8 @@ impl<A: App> Overlay<A> for Picker {
             counts,
             ..
         } = self.view(manager);
+        let on = self.resolve(&shown).unwrap_or(0);
+        self.drawn = shown.iter().map(|(item, _)| item.does.clone()).collect();
         let shown_items: Vec<Item> = shown.iter().map(|(item, _)| item.clone()).collect();
         let rows: Vec<Row> = shown
             .into_iter()
@@ -448,9 +481,11 @@ impl<A: App> Overlay<A> for Picker {
                 chip: String::new(),
             })
             .collect();
-        self.on = self.on.min(rows.len().saturating_sub(1));
-        let item_on = shown_items.get(self.on);
-        self.pane_on = self.pane_now(manager);
+        let item_on = shown_items.get(on);
+        self.pane_on = match item_on.map(|item| &item.does) {
+            Some(Does::Focus(pane)) => Some(pane.get()),
+            _ => None,
+        };
         let preview = match (item_on, &manager.shot) {
             (Some(item), Some(shot)) if self.pane_on.is_some() => {
                 Preview::Shot(item.label.clone(), shot)
@@ -485,7 +520,7 @@ impl<A: App> Overlay<A> for Picker {
             top: self.listed.map_or(0, |listed| listed.start()),
             title: &title,
             rows: &rows,
-            on: self.on,
+            on,
             query: &self.query,
             hint: "type to find in every tab · ← → or Tab switch tabs",
             total,

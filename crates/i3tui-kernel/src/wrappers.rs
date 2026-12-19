@@ -16,9 +16,9 @@ use ratatui_core::style::{Color, Style};
 use crate::draw::{Draw, DrawCx, Text};
 use crate::element::{Element, ElementKind, Stack};
 use crate::hooks::with_store;
-use crate::instrument::{Level, Origin};
+use crate::instrument::{Level, Origin, Why};
 use crate::kernel::Kernel;
-use crate::layout::LayoutRef;
+use crate::layout::{LayoutRef, Limits, Size};
 use crate::tree::{NodeId, NodeKind, Tree};
 
 /// Runs `f`, giving back the first line of its panic message if it panics.
@@ -220,24 +220,105 @@ impl Tree {
 
     /// Whether node `id`'s ticks, posts and effects wait: something above
     /// it failed, or it's in a hidden container that pauses when hidden
-    /// with no [`KeepAlive`] in between. A failed node's own ticks and
-    /// posts still come, they're how it retries.
+    /// with no [`KeepAlive`] in between. One a layout gave no room it
+    /// wants, a background tab say, is hidden here as for rendering.
+    /// A failed node's own ticks and posts still come, they're how it
+    /// retries.
     pub(crate) fn paused(&self, id: NodeId) -> bool {
         let mut kept = false;
         let mut own = true;
+        let mut denied = false;
+        let mut top = id;
         let mut at = Some(id);
         while let Some(node) = at.and_then(|id| self.get(id)) {
             if !own && node.failed.is_some() {
                 return true;
             }
             kept |= node.keep_alive;
-            if !kept && node.hidden && node.pause_when_hidden {
-                return true;
+            if !kept && node.pause_when_hidden {
+                if node.hidden {
+                    return true;
+                }
+                denied |= node.denied;
             }
             own = false;
+            top = at.unwrap_or(id);
             at = node.parent;
         }
-        false
+        denied && !self.holders.contains_key(&top)
+    }
+
+    /// Whether component `id` waits to render: it or a container above
+    /// it is hidden, or got no room from a layout though it wants some,
+    /// a background tab say, with no [`KeepAlive`] in between.
+    ///
+    /// No room counts only outside shared containers, where each
+    /// placement lays them out again. One that wants no room, nothing
+    /// to show yet, still renders, or it could never grow.
+    pub(crate) fn asleep(&self, id: NodeId) -> bool {
+        let mut kept = false;
+        let mut denied = false;
+        let mut top = id;
+        let mut at = Some(id);
+        while let Some(node) = at.and_then(|id| self.get(id)) {
+            kept |= node.keep_alive;
+            if !kept {
+                if node.hidden {
+                    return true;
+                }
+                denied |= node.denied;
+            }
+            top = at.unwrap_or(id);
+            at = node.parent;
+        }
+        denied && !self.holders.contains_key(&top)
+    }
+
+    /// Whether `id` would take room inside `area`, see [`crate::tree::Node::denied`].
+    pub(crate) fn wants_room(&self, id: NodeId, area: Rect) -> bool {
+        let limits = Limits {
+            min: Size::default(),
+            max: Size {
+                width: area.width,
+                height: area.height,
+            },
+        };
+        let size = self.measure(id, limits);
+        size.width > 0 && size.height > 0
+    }
+
+    /// Puts dirty component `id` aside until it shows.
+    pub(crate) fn defer(&mut self, id: NodeId) {
+        let node = self.node_mut(id);
+        if !node.deferred {
+            node.deferred = true;
+            let why = node.why;
+            self.deferred.push((id, why));
+        }
+    }
+
+    /// Queues the components put aside that show now. Quick when nothing
+    /// showed since the last call.
+    pub(crate) fn wake(&mut self) {
+        if !self.showed {
+            return;
+        }
+        self.showed = false;
+        if self.deferred.is_empty() {
+            return;
+        }
+        let deferred = std::mem::take(&mut self.deferred);
+        for (id, why) in deferred {
+            if self.get(id).is_none() {
+                continue;
+            }
+            if self.asleep(id) {
+                self.deferred.push((id, why));
+                continue;
+            }
+            self.node_mut(id).deferred = false;
+            self.mark_dirty(id, why.unwrap_or(Why::State));
+        }
     }
 
     /// The nearest [`ErrorBoundary`] above `id` that can still catch, `None`

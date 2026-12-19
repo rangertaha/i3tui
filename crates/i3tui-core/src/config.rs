@@ -44,7 +44,7 @@ use crate::keys::{Chord, Key, ModKey};
 /// none.
 #[must_use]
 pub fn uncommented(line: &str) -> &str {
-    use crate::command::{DoubleQuotes, Quoting};
+    use crate::lex::{DoubleQuotes, Quoting};
     // Double quotes and `\` as the chain's cut reads them, one scanner.
     let mut quotes = DoubleQuotes::default();
     let mut single = false;
@@ -255,7 +255,7 @@ impl ModeOptions {
                         time.push(' ');
                         time.push_str(part);
                     }
-                    options.timeout = Some(duration(&time)?);
+                    options.timeout = Some(crate::duration::parse(&time)?);
                 }
                 "--colour" | "--color" => {
                     options.colour = Some(value.parse::<Rgb>()?);
@@ -267,33 +267,23 @@ impl ModeOptions {
     }
 }
 
-/// A length of time, as every config line and the kernel read one
-/// ([`crate::duration`]): `3s`, `500ms`, `2m`, `1.5h`, or `3` (seconds).
-fn duration(text: &str) -> Result<std::time::Duration, String> {
-    crate::duration::parse(text)
-}
-
 /// A colour, as `#rrggbb`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
 
 /// The role an i3 `client.CLASS` line of `more` colours past its first
 /// sets: i3's window classes as the panes have them (`focused`,
-/// `unfocused`; `background`, the ground), and none for the ones a pane
-/// has no part for (`urgent`, `placeholder`, the tab title's), read and
-/// left. Only i3's classes take more than one colour, the first, its
-/// border, the one used.
-fn client_role(line: &str, more: usize) -> Result<Option<Role>, String> {
+/// `unfocused`; `background`, the ground). Only i3's classes take more
+/// than one colour, the first, its border, the one used. i3's classes a
+/// pane has no part for are [`crate::i3`]'s, read and left before this.
+fn client_role(line: &str, more: usize) -> Result<Role, String> {
     let name = line.strip_prefix("client.").unwrap_or(line);
     let (role, i3) = match name {
-        "focused_inactive" | "focused_tab_title" | "urgent" | "placeholder" => (None, true),
         "background" => (Some(Role::Ground), true),
         "focused" | "unfocused" => (Role::named(name), true),
-        _ => (
-            Some(Role::named(name).ok_or_else(|| format!("no colour is named {line}"))?),
-            false,
-        ),
+        _ => (Role::named(name), false),
     };
+    let role = role.ok_or_else(|| format!("no colour is named {line}"))?;
     if more > if i3 { 4 } else { 0 } {
         return Err(format!("{line} takes one colour"));
     }
@@ -445,47 +435,6 @@ impl fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
-/// Why i3's config line starting `word` is read and not used here, if it
-/// is one of i3's for what a terminal has no use for.
-fn i3_unused(word: &str) -> Option<&'static str> {
-    Some(match word {
-        "floating_modifier" | "tiling_drag" => {
-            "a pane is moved with the keys, or its top line dragged"
-        }
-        "focus_follows_mouse" => "a pane takes the focus on a click",
-        "mouse_warping" => "a terminal has no pointer to move",
-        "hide_edge_borders" | "default_border" | "default_floating_border" | "smart_borders" => {
-            "a pane's lines are set with lines, focus_border and focus_lines"
-        }
-        "gaps" | "smart_gaps" => "panes share their lines, with no gap between",
-        "focus_on_window_activation" | "popup_during_fullscreen" | "force_display_urgency_hint" => {
-            "no program's window asks for the focus here"
-        }
-        "include" => "include reads files only as a config file is read",
-        _ => return None,
-    })
-}
-
-/// Why a key bound to `command`, one of i3's with nothing like it here,
-/// is read and binds nothing.
-fn i3_command_unused(command: &[&str]) -> Option<String> {
-    let what = match command {
-        ["reload"] => "reload",
-        ["restart"] => "restart",
-        ["scratchpad", "show"] => "scratchpad show",
-        ["move", "scratchpad"] | ["move", "container" | "window", "to", "scratchpad"] => {
-            "move scratchpad"
-        }
-        _ => return None,
-    };
-    let why = match what {
-        "reload" => "the app reads its config again itself",
-        "restart" => "the app is started again by you",
-        _ => "there is no scratchpad",
-    };
-    Some(format!("{what} is i3's and not bound: {why}"))
-}
-
 /// `cells` read as a minimum (`min_width`, `min_height` named `which`):
 /// 1 to 500.
 fn min_cells(which: &str, cells: &str) -> Result<u16, String> {
@@ -494,10 +443,7 @@ fn min_cells(which: &str, cells: &str) -> Result<u16, String> {
     } else {
         "lines"
     };
-    cells
-        .parse::<u16>()
-        .ok()
-        .filter(|n| (1..=500).contains(n))
+    crate::number::whole_in(cells, 1, 500)
         .ok_or_else(|| format!("{which} is a number of {most}, 1 to 500, not {cells:?}"))
 }
 
@@ -528,7 +474,10 @@ pub fn layout_mode(layout: &str) -> String {
     format!("layout:{layout}")
 }
 
-/// What a config says.
+/// What a config says, and nothing else. Each change reads its texts
+/// again from the start, so a field set by hand is lost at the next one:
+/// say it as a line ([`Self::extend_lines`]), or keep it outside the
+/// config, as the manager keeps the host's glyphs and `NO_COLOR`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -712,7 +661,9 @@ pub struct Config {
     pub passthrough: Vec<(String, Vec<Chord>)>,
     /// What the last text read binds twice in one mode, the later line
     /// winning: `line 12: $mod+h in COMMAND, bound on line 4 too`. Said
-    /// when a config is read, and by `keys --conflicts`.
+    /// when a config is read, and by `keys --conflicts`. An os block's
+    /// keys are its own: one it binds over a line before it is what it
+    /// is for, and not said.
     pub doubled: Vec<String>,
     /// The lines of the last text read that read and do nothing, each
     /// its line's number and why: i3's `exec` and `exec_always` (a
@@ -727,32 +678,123 @@ pub struct Config {
     /// How many lines of the last text read were taken: a config of bad
     /// lines alone reads none, and is the defaults.
     pub lines_read: usize,
-    /// The `os NAME { ... }` blocks read: those of [`Self::os`] read
-    /// after all the rest, so their keys win over the others'.
-    pub os_blocks: Vec<OsBlock>,
-    /// The texts read with [`Self::extend_lines`] (keys bound by a call
-    /// or `:bind`, a script's lines), the host's own lines taken out:
-    /// read after the os blocks, so theirs win over a block's, and again
-    /// each time the blocks are. Each with what it is for when it is
-    /// read with [`Self::extend_lines_for`] (a key of a mode): a later
-    /// text for the same takes its place, so binding one key again and
-    /// again keeps one line, not every one.
-    pub added: Vec<(Option<String>, String)>,
-    /// This config as it was before its system's blocks and the lines
-    /// added were read over it: what another text, or another `os`, is
-    /// read over, so a block of a system no longer this one leaves
-    /// nothing behind.
+    /// The variables its texts set (`set $name value`), by name: a value
+    /// kept with `:set` that names one would read back as its value.
     #[doc(hidden)]
-    pub before_os: Option<Box<Config>>,
+    pub variables: std::collections::BTreeSet<String>,
+    /// The texts it was read from, in order: each change reads them all
+    /// again ([`Self::extend`]). Public for `..Config::default()`.
+    #[doc(hidden)]
+    pub sources: Sources,
     /// Where the text being read is: empty once it is read.
     #[doc(hidden)]
     pub reading: Reading,
 }
 
+/// How a text a config is read from was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum How {
+    /// Written by a person, a line that does not read refusing the text
+    /// ([`Config::extend`]).
+    Parse,
+    /// Written by a person, a line that does not read listed and left out
+    /// ([`Config::extend_skipping`]).
+    Load,
+    /// Lines made of commands, given at run time
+    /// ([`Config::extend_lines`]): read as they are, after every text.
+    Lines,
+}
+
+/// A text a config is read from, kept to read it again.
+#[derive(Debug, Clone)]
+struct Source {
+    text: std::sync::Arc<str>,
+    how: How,
+    /// What lines given at run time are for (`set hints`, `default
+    /// $mod+u`): a later text for the same takes their place.
+    what: Option<String>,
+    /// The lines the host took as its own when the text was given, by
+    /// index from 0: left out when it is read again, as they are taken
+    /// once.
+    host: Vec<usize>,
+    /// The config file it is, with what it includes: a line it does not
+    /// use is named by its own file and line.
+    file: Option<std::sync::Arc<(std::path::PathBuf, crate::include::Expanded)>>,
+}
+
+impl Source {
+    fn new(text: &str, how: How, what: Option<&str>) -> Self {
+        Self {
+            text: text.into(),
+            how,
+            what: what.map(str::to_owned),
+            host: Vec::new(),
+            file: None,
+        }
+    }
+}
+
+/// A config's texts, in the order given, and what they read to. Two
+/// configs that read the same compare equal however they came to, so
+/// these are no part of it.
+#[doc(hidden)]
+#[derive(Clone, Default)]
+pub struct Sources {
+    list: Vec<Source>,
+    /// Its texts read, for each system they were read for.
+    read: Vec<std::sync::Arc<TextsRead>>,
+}
+
+impl PartialEq for Sources {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Sources {}
+
+impl fmt::Debug for Sources {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(&self.list).finish()
+    }
+}
+
+/// The lines of the last text read not used: [`Config::skipped`],
+/// [`Config::ignored`], [`Config::doubled`] and [`Config::lines_read`].
+type Issues = (
+    Vec<(usize, String)>,
+    Vec<(usize, String)>,
+    Vec<String>,
+    usize,
+);
+
+/// A config read from its sources, where the host's lines of the last
+/// one are, and its texts read.
+type Built = (Config, Vec<usize>, Vec<std::sync::Arc<TextsRead>>);
+
+/// A config's texts read, for a system and with the host's words: a
+/// change after them (a line given at run time, another text) reads on
+/// from here instead of reading them again. It is what reading them
+/// again would give.
+struct TextsRead {
+    system: Os,
+    host_words: Vec<String>,
+    texts: Vec<std::sync::Arc<str>>,
+    /// Their `setting` lines not read again yet.
+    config: Config,
+    issues: Issues,
+}
+
 /// A text being read: the line it is on, and the keys bound so far in
 /// it, by mode, with the line each was bound on (what tells a key bound
-/// twice).
+/// twice). Each text starts afresh, as plain lines do; an os block of
+/// this system is part of its text.
+#[doc(hidden)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says how the text is read, and none depends on another"
+)]
 pub struct Reading {
     line: usize,
     /// A `keys` preset's lines are being read: a key they bind is never
@@ -762,12 +804,40 @@ pub struct Reading {
     /// The keys a line of the text bound, a `nop` too, as written: what
     /// the shell's keys read again on a `set $mod` leave as they are.
     written: Vec<(String, Chord)>,
+    /// The keys a keypad line bound (`$mod+KP_Subtract`), by mode: a
+    /// later keypad line binds them again, as a later line does.
+    keypad: Vec<(String, Chord)>,
     /// The shell's keys are read again for a `set $mod`.
     reshell: bool,
     /// A line that does not read is listed and left out
-    /// ([`Config::skipped`]): an `os` block's lines are not checked as
-    /// it closes, but as it is read over the rest.
+    /// ([`Config::skipped`]).
     skip: bool,
+    /// The system whose os blocks are read: the one the config ends up
+    /// on, for every text.
+    system: Os,
+    /// The text was just given: the host's lines in it are taken, and
+    /// where they are noted in `taken`.
+    take_host: bool,
+    taken: Vec<usize>,
+    /// The texts' `setting` lines are kept in `settings`, to be read
+    /// again after every text.
+    defer: bool,
+    settings: Vec<String>,
+}
+
+impl Reading {
+    /// Starts a text: what the texts before it bound is theirs.
+    fn start(&mut self, skip: bool, take_host: bool, defer: bool) {
+        *self = Self {
+            skip,
+            system: self.system,
+            take_host,
+            taken: std::mem::take(&mut self.taken),
+            defer,
+            settings: std::mem::take(&mut self.settings),
+            ..Self::default()
+        };
+    }
 }
 
 /// One part of a pane's status line, as lualine has its sections.
@@ -1257,10 +1327,11 @@ impl Config {
             "speculate" => on(self.speculate),
             "desktop-notices" => on(self.desktop_notices),
             "input-history" => on(self.input_history),
-            "default_pane" => self
-                .default_pane
-                .clone()
-                .unwrap_or_else(|| "terminal".to_owned()),
+            // A name, written as the line reads it back.
+            "default_pane" => self.default_pane.as_deref().map_or_else(
+                || "terminal".to_owned(),
+                |kind| crate::lex::word_arg(kind).into_owned(),
+            ),
             "iterm_editor" => self
                 .iterm_editor
                 .clone()
@@ -1280,7 +1351,9 @@ impl Config {
     ///
     /// No such setting, or a value it does not take: one with a control
     /// character (a newline) among them, which would be more lines, or
-    /// one ending in `\`, which would join the config file's next line.
+    /// one ending in `\`, which would join the config file's next line,
+    /// or one naming a variable the config sets (`$name`), which the
+    /// config file would read back as that variable's value.
     pub fn with_setting(&self, name: &str, value: &str) -> Result<Self, String> {
         let names: Vec<&str> = self.settings().iter().map(|setting| setting.name).collect();
         if !names.contains(&name) {
@@ -1298,19 +1371,29 @@ impl Config {
                 "{name}: a value does not end in \\, the config would read the next line onto it"
             ));
         }
+        // Nor a variable the config sets: the value is used as written,
+        // and read back from the config file the variable would be put
+        // in. Any other `$name` (a shell's `$HOME`) is kept as written.
+        let names = value.split('$').skip(1).map(|after| {
+            let end = after
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(after.len());
+            format!("${}", &after[..end])
+        });
+        if names.into_iter().any(|name| self.variables.contains(&name)) {
+            return Err(format!(
+                "{name}: a value does not name a variable the config sets, it would read back as its value"
+            ));
+        }
         let mut config = self.clone();
-        // Read after the `os` blocks, as a key bound at run time is: the
-        // value set is the one in use, whatever a block of this system
-        // sets. One kept a setting, the last set. `os` itself says which
-        // blocks are read: under them.
+        // Read after every text and its os blocks, as a key bound at run
+        // time is: the value set is the one in use, whatever a block of
+        // this system sets. One kept a setting, the last set. `os` says
+        // which blocks are read, and they are all read again for it.
         let line = format!("{name} {value}");
-        let read = if name == "os" {
-            config.extend(&line)
-        } else {
-            config.extend_lines_for(&format!("set {name}"), uncommented(&line))
-        };
-        read.map_err(|err| err.why)?;
-        config.keep_issues(self);
+        config
+            .extend_lines_for(&format!("set {name}"), uncommented(&line))
+            .map_err(|err| err.why)?;
         Ok(config)
     }
 }
@@ -1415,7 +1498,7 @@ impl TimerConfig {
             }
             ["colour" | "color", colour] => self.colour = Some(colour_of(colour)?),
             ["text" | "label", text @ ..] => {
-                self.text = crate::command::text_of(src, text);
+                self.text = crate::lex::text_of(src, text);
             }
             _ => {
                 return Err(
@@ -1446,67 +1529,51 @@ impl Default for Config {
     /// [`BUILT_IN_CONFIG`] and [`DEFAULT_CONFIG`], read. A test holds
     /// that they read; were they not to, this is a config with no key.
     fn default() -> Self {
-        let mut config = Self::empty();
-        // Refused whole or taken whole: `extend` changes nothing on an error.
-        let _ = config.extend(BUILT_IN_CONFIG);
-        let _ = config.extend(DEFAULT_CONFIG);
-        config
-    }
-}
-
-/// An `os NAME { ... }` block read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OsBlock {
-    /// The system it is for.
-    pub os: Os,
-    /// The line it opened on.
-    pub opened: usize,
-    /// Its lines, each with its number in the text read (the comment
-    /// off, variables put in): what is read over the config, the host's
-    /// own lines left out.
-    pub lines: Vec<(usize, String)>,
-    /// The host's own lines among them ([`Config::host_lines`]), each
-    /// with its number: taken once, when the block is read with the
-    /// host's words, not each time the block is read over again.
-    pub host: Vec<(usize, Vec<String>)>,
-}
-
-impl OsBlock {
-    /// Its lines as a text, each on its own line counted from the one it
-    /// opened on: an error in it, plus [`Self::opened`], is the line in
-    /// the text read.
-    fn text(&self) -> String {
-        let mut rows: Vec<&str> = Vec::new();
-        for (at, line) in &self.lines {
-            while rows.len() + 1 < at.saturating_sub(self.opened) {
-                rows.push("");
-            }
-            rows.push(line);
-        }
-        rows.join("\n")
+        // Read once: every config starts from it.
+        static DEFAULT: std::sync::OnceLock<Config> = std::sync::OnceLock::new();
+        DEFAULT
+            .get_or_init(|| {
+                let mut config = Self::empty();
+                // Refused whole or taken whole: `extend` changes nothing
+                // on an error.
+                let _ = config.extend(BUILT_IN_CONFIG);
+                let _ = config.extend(DEFAULT_CONFIG);
+                // Read for each system too, for a config on another.
+                for system in [Os::Win, Os::Mac] {
+                    if let Ok((.., mut read)) = config.read_for(&config.sources.list, system) {
+                        config.sources.read.append(&mut read);
+                    }
+                }
+                config
+            })
+            .clone()
     }
 }
 
 /// Whether `words` open a block of the config's own (`mode "x" {`, `bar
-/// {`, `timer {`, `pane NAME {`, `channel ID {`, `intent NAME … {`): a
-/// `{` ending another line (`bindsym $mod+b exec echo {`) opens none.
+/// {`, `timer {`, `pane NAME {`, `channel ID {`, `intent NAME … {`, and
+/// i3bar's `colors {` in a bar block): a `{` ending another line
+/// (`bindsym $mod+b exec echo {`) opens none.
 /// Every block [`Config::line`] opens is here, or an `os` block and a
 /// `:set` would take the block's `}` for their own.
 fn opens_block(words: &[&str]) -> bool {
     matches!(
         words,
-        ["mode" | "intent", _, .., "{"] | ["bar" | "timer", "{"] | ["pane" | "channel", _, "{"]
+        ["mode" | "intent", _, .., "{"]
+            | ["bar" | "timer" | "colors", "{"]
+            | ["pane" | "channel", _, "{"]
     )
 }
 
 /// Whether config line `line` opens a block, as the reading tells one:
 /// `os NAME {`, `mode NAME {`, `bar {`, `timer {`, `pane KIND {`,
-/// `channel ID {`, `intent NAME … {`, a comment after it or not; not a line that only ends in `{`
+/// `channel ID {`, `intent NAME … {`, a bar's `colors {`, a comment
+/// after it or not; not a line that only ends in `{`
 /// (`bindsym $mod+b exec echo {`). For a writer of the config's text to
 /// tell its top level ([`closes_block`] the other end).
 #[must_use]
 pub fn opens_a_block(line: &str) -> bool {
-    let words = crate::command::words(uncommented(line.trim()));
+    let words = crate::lex::words(uncommented(line.trim()));
     matches!(words.as_slice(), ["os", _, "{"]) || opens_block(&words)
 }
 
@@ -1514,26 +1581,6 @@ pub fn opens_a_block(line: &str) -> bool {
 #[must_use]
 pub fn closes_block(line: &str) -> bool {
     uncommented(line.trim()) == "}"
-}
-
-/// `text` without the host's own lines (those starting with one of
-/// `host_words`), each left a blank line: what is read again of it,
-/// the host's taken once already.
-fn without_host(text: &str, host_words: &[String], comment_off: fn(&str) -> &str) -> String {
-    text.lines()
-        .map(|raw| {
-            let words = crate::command::words(comment_off(raw.trim()));
-            if words
-                .first()
-                .is_some_and(|first| host_words.iter().any(|word| word == first))
-            {
-                ""
-            } else {
-                raw
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// `text`'s lines, each with the index of the line it starts on. With
@@ -1578,7 +1625,62 @@ enum Block {
     /// [`Config::intents`] (`intent ViewChart fdc3.instrument { … }`).
     Intent(usize),
     Bar,
+    /// i3bar's `colors { … }` in a bar block: read, and not used.
+    BarColours,
     Timer,
+}
+
+impl Block {
+    /// Where in i3's grammar a line of this block is, for one of i3's
+    /// lines to be looked up ([`crate::i3::directive`]): none for a block
+    /// of i3tui's own.
+    const fn i3_place(&self) -> Option<crate::i3::Place> {
+        match self {
+            Self::Top => Some(crate::i3::Place::Top),
+            Self::Mode(_) => Some(crate::i3::Place::Mode),
+            Self::Bar => Some(crate::i3::Place::Bar),
+            Self::BarColours => Some(crate::i3::Place::BarColours),
+            Self::Pane(_) | Self::Channel(_) | Self::Intent(_) | Self::Timer => None,
+        }
+    }
+}
+
+/// Where the reading of a text is, from one line to the next.
+struct Place {
+    block: Block,
+    /// The line the block it is in opened on.
+    opened: usize,
+    /// The variables the text has set so far.
+    vars: BTreeMap<String, String>,
+    /// How deep in a block whose opening line was skipped.
+    dropped: Option<usize>,
+    /// The `os NAME {` block it is in.
+    os: Option<OsPlace>,
+}
+
+impl Place {
+    fn new(vars: BTreeMap<String, String>) -> Self {
+        Self {
+            block: Block::Top,
+            opened: 0,
+            vars,
+            dropped: None,
+            os: None,
+        }
+    }
+}
+
+/// An `os NAME {` block being read.
+struct OsPlace {
+    os: Os,
+    /// The line it opened on.
+    opened: usize,
+    /// The keys the text bound before it, kept aside while it is read.
+    bound: Vec<(String, Vec<Chord>, usize)>,
+    /// For another system than the config's: a copy of the config its
+    /// lines are read on, to say one that does not read, and where that
+    /// reading is. None for the system's own, read where it is.
+    elsewhere: Option<Box<(Config, Place)>>,
 }
 
 impl Config {
@@ -1639,9 +1741,8 @@ impl Config {
             ignored: Vec::new(),
             skipped: Vec::new(),
             lines_read: 0,
-            os_blocks: Vec::new(),
-            added: Vec::new(),
-            before_os: None,
+            variables: std::collections::BTreeSet::new(),
+            sources: Sources::default(),
             reading: Reading::default(),
         }
     }
@@ -1671,7 +1772,7 @@ impl Config {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            match self.line(inner, line, &crate::command::words(line), vars) {
+            match self.line(inner, line, &crate::lex::words(line), vars) {
                 Ok(block) => inner = block,
                 Err(err) => {
                     read = Err(err);
@@ -1731,12 +1832,7 @@ impl Config {
     ///
     /// The first line that does not read.
     pub fn extend(&mut self, text: &str) -> Result<(), ConfigError> {
-        // Read over the config without its system's blocks and the lines
-        // added, then they over it again: the system may be another now.
-        let base = self.base();
-        let fresh = base.os_blocks.len();
-        *self = base.read(text, true, false)?.with_os(fresh, false)?;
-        Ok(())
+        self.add(Source::new(text, How::Parse, None))
     }
 
     /// The default config with `text` read over it, as i3 reads its
@@ -1759,76 +1855,29 @@ impl Config {
     /// # Errors
     ///
     /// `path` does not read (it is not there, a folder, not to be read),
-    /// or it and its includes are too big
-    /// ([`crate::include::LARGEST`]).
+    /// nor a file one of its includes names outright, or it and its
+    /// includes are too big ([`crate::include::LARGEST`]).
     pub fn load_file(
         path: &std::path::Path,
         home: Option<&std::path::Path>,
     ) -> Result<Self, String> {
-        let expanded = crate::include::expand(path, home)?;
-        let mut config = Self::load(&expanded.text);
-        let folder = path.parent().unwrap_or_else(|| std::path::Path::new(""));
-        // A line of the file asked for by its number; an included one's
-        // by its file too, from the config's folder when it is in it.
-        let named = |file: &std::path::Path, at: usize, why: &str| {
-            if file == path {
-                (at, why.to_owned())
-            } else {
-                let shown = file.strip_prefix(folder).unwrap_or(file);
-                (at, format!("{}: {why}", shown.display()))
-            }
+        let mut expanded = crate::include::expand(path, home)?;
+        let text = std::mem::take(&mut expanded.text);
+        let mut config = Self::default();
+        let source = Source {
+            file: Some(std::sync::Arc::new((path.to_owned(), expanded))),
+            ..Source::new(&text, How::Load, None)
         };
-        let place = |line: usize, why: &str| match expanded.origin(line) {
-            Some((file, at)) => named(file, at, why),
-            None => (line, why.to_owned()),
-        };
-        let placed = |list: &[(usize, String)]| -> Vec<(usize, String)> {
-            list.iter().map(|(line, why)| place(*line, why)).collect()
-        };
-        config.skipped = placed(&config.skipped);
-        config.ignored = placed(&config.ignored);
-        for (file, at, why) in expanded.left_out() {
-            config.skipped.push(named(file, at, why));
-        }
-        config.skipped.sort_by_key(|(line, _)| *line);
-        config.ignored.sort_by_key(|(line, _)| *line);
-        // `line 12: … bound on line 4 too`: both lines placed.
-        let place_in = |said: &str| -> Option<String> {
-            let (line, rest) = said.strip_prefix("line ")?.split_once(": ")?;
-            let (at, why) = place(line.parse().ok()?, rest);
-            let (before, after) = why.split_once("bound on line ")?;
-            let (first, tail) = after.split_once(' ')?;
-            let (first_at, first_file) = match expanded.origin(first.parse().ok()?) {
-                Some((file, first_at)) if file != path => {
-                    let shown = file.strip_prefix(folder).unwrap_or(file);
-                    (first_at, format!("{} ", shown.display()))
-                }
-                Some((_, first_at)) => (first_at, String::new()),
-                None => (first.parse().ok()?, String::new()),
-            };
-            Some(format!(
-                "line {at}: {before}bound on {first_file}line {first_at} {tail}"
-            ))
-        };
-        config.doubled = config
-            .doubled
-            .iter()
-            .map(|said| place_in(said).unwrap_or_else(|| said.clone()))
-            .collect();
+        // Never refused: a line that does not read is listed.
+        let _ = config.add(source);
         Ok(config)
     }
 
     /// As [`Self::extend`], a line that does not read listed in
     /// [`Self::skipped`] and left out, the rest read.
     pub fn extend_skipping(&mut self, text: &str) {
-        let base = self.base();
-        let fresh = base.os_blocks.len();
-        // Neither fails while skipping: each line's error is listed.
-        if let Ok(read) = base.read(text, true, true)
-            && let Ok(read) = read.with_os(fresh, true)
-        {
-            *self = read;
-        }
+        // Never refused: a line that does not read is listed.
+        let _ = self.add(Source::new(text, How::Load, None));
     }
 
     /// Every line of the last text read that is not used as written, by
@@ -1855,14 +1904,14 @@ impl Config {
     /// As [`Self::extend`], each line read as it is: no comment after it
     /// taken off. For lines made of a command (a key bound by a call, a
     /// script's line), whose `#` is the command's (`notify build # 3`).
-    /// Read after the os blocks, and kept to be read after them again
-    /// ([`Self::added`]): a key bound at run time wins over a block's.
+    /// Read after every text, os blocks and all, however many are read
+    /// after it: a key bound at run time wins over a block's.
     ///
     /// # Errors
     ///
     /// The first line that does not read.
     pub fn extend_lines(&mut self, text: &str) -> Result<(), ConfigError> {
-        self.extend_added(None, text)
+        self.add(Source::new(text, How::Lines, None))
     }
 
     /// As [`Self::extend_lines`], `text` for `what` (a key of a mode, as
@@ -1874,312 +1923,417 @@ impl Config {
     ///
     /// The first line that does not read.
     pub fn extend_lines_for(&mut self, what: &str, text: &str) -> Result<(), ConfigError> {
-        self.extend_added(Some(what), text)
+        self.add(Source::new(text, How::Lines, Some(what)))
     }
 
-    /// [`Self::extend_lines`], `text` kept for `what` when given.
-    fn extend_added(&mut self, what: Option<&str>, text: &str) -> Result<(), ConfigError> {
-        let mut next = self.read(text, false, false)?;
-        let mut base = self.base();
-        if let Some(what) = what {
-            base.added
-                .retain(|(earlier, _)| earlier.as_deref() != Some(what));
+    /// This config read again whole with `source` given after the rest.
+    /// On an error in `source` nothing changes.
+    fn add(&mut self, source: Source) -> Result<(), ConfigError> {
+        let mut sources = self.sources.list.clone();
+        if let Some(what) = &source.what {
+            sources.retain(|kept| kept.what.as_ref() != Some(what));
         }
-        base.added.push((
-            what.map(str::to_owned),
-            without_host(text, &self.host_words, |line| line),
-        ));
-        // An os block among them is read here, not kept: the lines are
-        // read again, and would add it again.
-        next.os_blocks.clone_from(&base.os_blocks);
-        next.added.clone_from(&base.added);
-        next.before_os = Some(Box::new(base));
-        next.keep_issues(self);
-        *self = next;
-        Ok(())
-    }
-
-    /// `config`'s lists of the lines it does not use, and how many it
-    /// read, in place of this one's: a line changed at run time (`:set`,
-    /// `:bind`) leaves what the config file said as it was.
-    fn keep_issues(&mut self, config: &Self) {
-        self.skipped.clone_from(&config.skipped);
-        self.ignored.clone_from(&config.ignored);
-        self.doubled.clone_from(&config.doubled);
-        self.lines_read = config.lines_read;
-    }
-
-    /// This config as it is under its system's blocks and the lines
-    /// added, with what the host sets on it to read with: its own words,
-    /// the lines of them read so far.
-    fn base(&self) -> Self {
-        let mut base = self
-            .before_os
-            .as_deref()
-            .cloned()
-            .unwrap_or_else(|| self.clone());
-        base.host_words.clone_from(&self.host_words);
-        base.host_lines.clone_from(&self.host_lines);
-        base
-    }
-
-    /// This config with its system's `os` blocks read over it, each in
-    /// the order read, then the lines added ([`Self::added`]); it as it
-    /// was kept to read over again. The host's lines of a block from
-    /// `fresh` on (read with this text) are taken, once: those of one
-    /// read before were taken then.
-    /// With `skip`, a block's line that does not read is listed
-    /// ([`Self::skipped`]) and left out.
-    fn with_os(self, fresh: usize, skip: bool) -> Result<Self, ConfigError> {
-        if self.added.is_empty() && !self.os_blocks.iter().any(|block| block.os == self.os) {
-            return Ok(self);
-        }
-        let mut applied = self.clone();
-        // A block's lines are read without the host's words: its own are
-        // kept apart ([`OsBlock::host`]).
-        let host_words = std::mem::take(&mut applied.host_words);
-        // The text's own lines read and not used, its system's blocks' too.
-        let mut ignored = self.ignored.clone();
-        let mut skipped = self.skipped.clone();
-        for (at, block) in self.os_blocks.iter().enumerate() {
-            if block.os != self.os {
-                continue;
-            }
-            let named = |why: &str| format!("os {}: {why}", block.os.name());
-            applied = applied
-                .read(&block.text(), false, skip)
-                .map_err(|err| ConfigError {
-                    line: block.opened + err.line,
-                    why: named(&err.why),
-                })?;
-            let bad = std::mem::take(&mut applied.skipped).into_iter();
-            if at >= fresh {
-                applied.host_lines.extend(block.host.iter().cloned());
-                let read = std::mem::take(&mut applied.ignored).into_iter();
-                ignored.extend(read.map(|(line, why)| (block.opened + line, why)));
-                skipped.extend(bad.map(|(line, why)| (block.opened + line, named(&why))));
+        sources.push(source);
+        loop {
+            match self.read_all(&sources) {
+                Ok((mut config, taken, mut read)) => {
+                    if let Some(newest) = sources.last_mut() {
+                        newest.host = taken;
+                    }
+                    // Those of other systems kept, for `os` set again.
+                    let systems: Vec<Os> = read.iter().map(|read| read.system).collect();
+                    let others = self.sources.read.iter();
+                    read.extend(others.filter(|was| !systems.contains(&was.system)).cloned());
+                    config.sources = Sources {
+                        list: sources,
+                        read,
+                    };
+                    *self = config;
+                    return Ok(());
+                }
+                Err((at, err)) if at + 1 == sources.len() => return Err(err),
+                // One read before that no longer reads over what changed
+                // (another system's blocks) is left out, not the change
+                // refused.
+                Err((at, _)) => drop(sources.remove(at)),
             }
         }
-        for (_, text) in &self.added {
-            // One that no longer reads over what changed under it is
-            // left out, not the change refused.
-            if let Ok(next) = applied.read(text, false, false) {
-                applied = next;
-            }
-        }
-        applied.os_blocks.clone_from(&self.os_blocks);
-        applied.host_words = host_words;
-        applied.doubled.clone_from(&self.doubled);
-        ignored.sort_by_key(|(line, _)| *line);
-        applied.ignored = ignored;
-        skipped.sort_by_key(|(line, _)| *line);
-        applied.skipped = skipped;
-        applied.lines_read = self.lines_read;
-        applied.before_os = Some(Box::new(self));
-        Ok(applied)
     }
 
-    /// Reads line `at` (`line`, its `words`) of os block `os`, `depth`
-    /// blocks deep in it: kept in it, the host's own apart; whether it
-    /// closed the block, its lines read to say one that does not read.
-    fn os_line(
-        &self,
-        os: &mut OsBlock,
-        depth: &mut usize,
-        at: usize,
-        line: &str,
-        words: &[&str],
-    ) -> Result<bool, ConfigError> {
-        if words == ["}"] && *depth == 0 {
-            if self.reading.skip {
-                return Ok(true);
+    /// A config read from `sources` alone, with this one's host words and
+    /// the host's lines taken so far, the last source's added: where they
+    /// are in it, and its texts read. Each os block is read in its place
+    /// for the system the config ends up on. The error is the one of the
+    /// source whose line does not read, by its place.
+    fn read_all(&self, sources: &[Source]) -> Result<Built, (usize, ConfigError)> {
+        let mut system = self.os;
+        let mut read = Vec::new();
+        // A block sets no system, so a second reading settles it.
+        for _ in 0..3 {
+            let mut built = self.read_for(sources, system)?;
+            read.retain(|was: &std::sync::Arc<TextsRead>| was.system != system);
+            read.append(&mut built.2);
+            if built.0.os == system {
+                return Ok((built.0, built.1, read));
             }
-            self.read(&os.text(), false, false)
-                .map_err(|err| ConfigError {
-                    line: os.opened + err.line,
-                    why: format!("os {}: {}", os.os.name(), err.why),
-                })?;
-            return Ok(true);
+            system = built.0.os;
         }
-        if words.first() == Some(&"os") && words.last() == Some(&"{") {
-            return Err(ConfigError {
-                line: at,
-                why: "an os block is not read inside another".to_owned(),
-            });
+        self.read_for(sources, system)
+    }
+
+    /// [`Self::read_all`], the os blocks of `system` read.
+    fn read_for(&self, sources: &[Source], system: Os) -> Result<Built, (usize, ConfigError)> {
+        let newest = sources.len().saturating_sub(1);
+        let texts: Vec<(usize, &Source)> = sources
+            .iter()
+            .enumerate()
+            .filter(|(_, source)| source.how != How::Lines)
+            .collect();
+        // The texts read before, those that are still the first ones.
+        let before = self.sources.read.iter().find(|read| {
+            read.system == system
+                && read.host_words == self.host_words
+                && read.texts.len() <= texts.len()
+                && read
+                    .texts
+                    .iter()
+                    .zip(&texts)
+                    .all(|(was, (_, now))| std::sync::Arc::ptr_eq(was, &now.text))
+        });
+        let (mut config, mut issues, from) = if let Some(read) = before {
+            let mut config = read.config.clone();
+            config.host_lines.clone_from(&self.host_lines);
+            (config, read.issues.clone(), read.texts.len())
+        } else {
+            let mut config = Self::empty();
+            config.host_words.clone_from(&self.host_words);
+            config.host_lines.clone_from(&self.host_lines);
+            config.reading.system = system;
+            (config, (Vec::new(), Vec::new(), Vec::new(), 0), 0)
+        };
+        for (at, source) in texts.iter().skip(from) {
+            config
+                .read_source(source, *at == newest)
+                .map_err(|err| (*at, err))?;
+            issues = config.take_issues(source);
         }
-        // Only a block the config has opens one (`mode "x" {`, not
-        // `bindsym $mod+b exec echo {`); none opens inside one.
-        if *depth == 0 && opens_block(words) {
-            *depth += 1;
-        } else if *depth > 0 && words == ["}"] {
-            *depth -= 1;
-        }
-        // The host's own line, at its top level: kept apart, taken once
-        // (a variable of the host's both: a variable still).
-        let ours = |word: &str| self.host_words.iter().any(|own| own == word);
-        let host = *depth == 0 && words.first().is_some_and(|first| ours(first));
-        let host_var = *depth == 0 && matches!(words, ["set", name, _, ..] if ours(name));
-        if host || host_var {
-            let unquoted = words
+        let mut kept = config.clone();
+        kept.reading.taken.clear();
+        let read = std::sync::Arc::new(TextsRead {
+            system,
+            host_words: self.host_words.clone(),
+            texts: texts
                 .iter()
-                .map(|word| crate::command::unquoted(word).to_owned());
-            os.host.push((at, unquoted.collect()));
+                .map(|(_, source)| source.text.clone())
+                .collect(),
+            config: kept,
+            issues: issues.clone(),
+        });
+        // `setting` lines, kept from `:set`: read again after every text
+        // and its blocks, so the value set is the one in use.
+        for line in std::mem::take(&mut config.reading.settings) {
+            let words = crate::lex::words(&line);
+            let _ = config.line(Block::Top, &line, &words, &mut BTreeMap::new());
         }
-        if !host {
-            os.lines.push((at, line.to_owned()));
+        for (at, source) in sources
+            .iter()
+            .enumerate()
+            .filter(|(_, source)| source.how == How::Lines)
+        {
+            config
+                .read_source(source, at == newest)
+                .map_err(|err| (at, err))?;
         }
-        Ok(false)
+        // Alt keys fold into `$mod` once every line is read: a later line
+        // may set `$mod` to another key, and then they stay Alt.
+        config.mod_for_alt();
+        // The lists of the lines not used are the last text's: lines
+        // given at run time leave what the config file said as it was.
+        (
+            config.skipped,
+            config.ignored,
+            config.doubled,
+            config.lines_read,
+        ) = issues;
+        let taken = std::mem::take(&mut config.reading.taken);
+        config.reading = Reading::default();
+        Ok((config, taken, vec![read]))
     }
 
-    /// `text` read over this config: a new one, its system's blocks not
-    /// read yet ([`Self::with_os`]). A text a person `written` has its
-    /// comments taken off and its lines ending in `\` joined ([`joined`]);
-    /// one made of commands is read as it is. With `skip`, a line that
-    /// does not read is listed ([`Self::skipped`]) and left out.
-    fn read(&self, text: &str, written: bool, skip: bool) -> Result<Self, ConfigError> {
-        let mut next = self.clone();
-        next.before_os = None;
-        next.doubled.clear();
-        next.ignored.clear();
-        next.skipped.clear();
-        next.lines_read = 0;
-        next.reading = Reading::default();
-        next.reading.skip = skip;
-        let mut block = Block::Top;
-        let mut vars: BTreeMap<String, String> = BTreeMap::new();
-        let mut opened = 0;
-        // An `os NAME {` block being read, how deep in blocks of its own
-        // it is, and its variables: the top level's as it opened, and
-        // those it sets itself, which its own lines after them read.
-        let mut os_block: Option<(OsBlock, usize, BTreeMap<String, String>)> = None;
+    /// The lists of the lines of `source` not used, just read, taken out:
+    /// a config file's lines named by their own file and line.
+    fn take_issues(&mut self, source: &Source) -> Issues {
+        let mut skipped = std::mem::take(&mut self.skipped);
+        let mut ignored = std::mem::take(&mut self.ignored);
+        let mut doubled = std::mem::take(&mut self.doubled);
+        if let Some(file) = &source.file {
+            let (path, expanded) = &**file;
+            placed(path, expanded, &mut skipped, &mut ignored, &mut doubled);
+        }
+        skipped.sort_by_key(|(line, _)| *line);
+        ignored.sort_by_key(|(line, _)| *line);
+        (
+            skipped,
+            ignored,
+            doubled,
+            std::mem::take(&mut self.lines_read),
+        )
+    }
+
+    /// Reads `source` over this config, the os blocks of the system read
+    /// in their place as if their lines were written there. Given just
+    /// now (`newest`), the host's lines in it are taken. A text a person
+    /// wrote has its comments taken off and its lines ending in `\`
+    /// joined ([`joined`]); one made of commands is read as it is.
+    fn read_source(&mut self, source: &Source, newest: bool) -> Result<(), ConfigError> {
+        self.skipped.clear();
+        self.ignored.clear();
+        self.doubled.clear();
+        self.lines_read = 0;
+        let written = source.how != How::Lines;
+        self.reading.start(source.how == How::Load, newest, written);
         // A file saved by Notepad and its kin starts with a byte-order
         // mark: no part of its first line.
+        let text = &*source.text;
         let text = if written {
             text.strip_prefix('\u{feff}').unwrap_or(text)
         } else {
             text
         };
+        let mut place = Place::new(BTreeMap::new());
         for (index, raw) in joined(text, written) {
             let raw = raw.trim();
             let line = if written { uncommented(raw) } else { raw };
-            if line.is_empty() || line.starts_with('#') {
+            if line.is_empty() || line.starts_with('#') || source.host.contains(&index) {
                 continue;
             }
-            let was_top = matches!(block, Block::Top);
-            let read = next.read_line(index, line, &mut block, &mut vars, &mut os_block);
-            match read {
-                Ok(()) => {
-                    next.lines_read += 1;
-                    if was_top && !matches!(block, Block::Top) {
-                        opened = index + 1;
-                    }
+            self.feed(&mut place, index, line)?;
+        }
+        self.end(place)
+    }
+
+    /// Reads `line`, at `index` (from 0) of its text, at `place`. With
+    /// [`Reading::skip`], a line that does not read is listed
+    /// ([`Self::skipped`]) and left out; else it is the error.
+    fn feed(&mut self, place: &mut Place, index: usize, line: &str) -> Result<(), ConfigError> {
+        // In a block whose opening line was skipped: its lines go with
+        // it, else they would read as the top level's.
+        if let Some(depth) = place.dropped {
+            place.dropped = if opens_a_block(line) {
+                Some(depth + 1)
+            } else if closes_block(line) {
+                depth.checked_sub(1)
+            } else {
+                Some(depth)
+            };
+            return Ok(());
+        }
+        // Another system's block: read on a copy, only to say a line that
+        // does not read, as this system's would be.
+        if let Some(other) = place.os.as_mut().and_then(|os| os.elsewhere.as_mut()) {
+            let (copy, inner) = &mut **other;
+            if inner.dropped.is_some() || !matches!(inner.block, Block::Top) || !closes_block(line)
+            {
+                return copy.feed(inner, index, line);
+            }
+            if let Some(os) = place.os.take() {
+                self.leave(os);
+            }
+            self.lines_read += 1;
+            return Ok(());
+        }
+        let was_top = matches!(place.block, Block::Top);
+        match self.read_line(place, index, line) {
+            Ok(()) => {
+                self.lines_read += 1;
+                if was_top && !matches!(place.block, Block::Top) {
+                    place.opened = index + 1;
                 }
-                Err(err) if skip => next.skipped.push((err.line, err.why)),
-                Err(err) => return Err(err),
+                Ok(())
+            }
+            Err(err) => {
+                let err = match &place.os {
+                    Some(os) => ConfigError {
+                        why: format!("os {}: {}", os.os.name(), err.why),
+                        ..err
+                    },
+                    None => err,
+                };
+                if !self.reading.skip {
+                    return Err(err);
+                }
+                if opens_a_block(line) {
+                    place.dropped = Some(0);
+                }
+                self.skipped.push((err.line, err.why));
+                Ok(())
             }
         }
-        let open = os_block
-            .map(|(os, ..)| os.opened)
-            .or_else(|| (!matches!(block, Block::Top)).then_some(opened));
+    }
+
+    /// The end of a text: a block left open is said.
+    fn end(&mut self, mut place: Place) -> Result<(), ConfigError> {
+        // An intent block left open with no run line launches nothing,
+        // as one closed without it.
+        if let Block::Intent(at) = place.block
+            && self.intents[at].run.is_empty()
+        {
+            self.intents.remove(at);
+        }
+        let open = place
+            .os
+            .as_ref()
+            .map(|os| os.opened)
+            .or_else(|| (!matches!(place.block, Block::Top)).then_some(place.opened));
+        if let Some(os) = place.os.take() {
+            self.leave(os);
+        }
+        self.variables.extend(place.vars.into_keys());
         if let Some(line) = open {
             let err = ConfigError {
                 line,
                 why: "this block is not closed with }".to_owned(),
             };
-            if !skip {
+            if !self.reading.skip {
                 return Err(err);
             }
-            next.skipped.push((err.line, err.why));
+            self.skipped.push((err.line, err.why));
+            self.skipped.sort_by_key(|(line, _)| *line);
         }
-        next.mod_for_alt();
-        next.reading = Reading::default();
-        Ok(next)
+        Ok(())
     }
 
-    /// Reads `line`, at `index` (from 0) of the text, in `block`: the
-    /// block it leaves the next line in, the variables and the `os` block
-    /// being read changed as it says.
+    /// Opens an `os` block for `os` on line `opened`, at `place`.
+    fn open_os(&mut self, place: &mut Place, os: Os, opened: usize) {
+        let elsewhere = (os != self.reading.system).then(|| {
+            let mut copy = self.clone();
+            copy.skipped.clear();
+            copy.ignored.clear();
+            copy.doubled.clear();
+            copy.lines_read = 0;
+            copy.reading.taken.clear();
+            copy.reading.bound.clear();
+            let mut inner = Place::new(place.vars.clone());
+            inner.os = Some(OsPlace {
+                os,
+                opened,
+                bound: Vec::new(),
+                elsewhere: None,
+            });
+            Box::new((copy, inner))
+        });
+        // This system's block binds keys over the text's for it: a key
+        // bound twice is said within the block alone.
+        let bound = if elsewhere.is_none() {
+            std::mem::take(&mut self.reading.bound)
+        } else {
+            Vec::new()
+        };
+        place.os = Some(OsPlace {
+            os,
+            opened,
+            bound,
+            elsewhere,
+        });
+    }
+
+    /// Leaves os block `os`: the keys bound before it are the text's
+    /// again, or another system's lines that do not read are listed, and
+    /// the host's lines in it noted.
+    fn leave(&mut self, os: OsPlace) {
+        match os.elsewhere {
+            Some(other) => {
+                let (copy, _) = *other;
+                if self.reading.skip {
+                    self.skipped.extend(copy.skipped);
+                }
+                self.reading.taken.extend(copy.reading.taken);
+                self.lines_read += copy.lines_read;
+            }
+            None => self.reading.bound = os.bound,
+        }
+    }
+
+    /// Reads `line`, at `index` (from 0) of its text, at `place`: the
+    /// block the next line is in, its variables and the os block it is in
+    /// changed as it says.
     fn read_line(
         &mut self,
+        place: &mut Place,
         index: usize,
         line: &str,
-        block: &mut Block,
-        vars: &mut BTreeMap<String, String>,
-        os_block: &mut Option<(OsBlock, usize, BTreeMap<String, String>)>,
     ) -> Result<(), ConfigError> {
         let fail = |why: String| ConfigError {
             line: index + 1,
             why: brief(why),
         };
-        let scope = os_block.as_ref().map_or(&*vars, |(_, _, own)| own);
-        let line = substitute(line, scope).map_err(fail)?;
-        let words = crate::command::words(&line);
-        if let Some((os, depth, own)) = os_block {
-            if *depth == 0 {
-                set_var(own, &line, &words);
+        let line = substitute(line, &place.vars).map_err(fail)?;
+        let words = crate::lex::words(&line);
+        let top = matches!(place.block, Block::Top);
+        if place.os.is_some() && top {
+            if words == ["}"] {
+                if let Some(os) = place.os.take() {
+                    self.leave(os);
+                }
+                return Ok(());
             }
-            if self.os_line(os, depth, index + 1, &line, &words)?
-                && let Some((os, ..)) = os_block.take()
-            {
-                self.os_blocks.push(os);
+            // The system says which blocks are read.
+            if matches!(words.as_slice(), ["os", _] | ["setting", "os", ..]) {
+                return Err(fail("os is set outside the os blocks".to_owned()));
             }
-            return Ok(());
         }
         if let ["os", name, "{"] = words.as_slice() {
-            if !matches!(block, Block::Top) {
+            if place.os.is_some() {
+                return Err(fail("an os block is not read inside another".to_owned()));
+            }
+            if !top {
                 return Err(fail("an os block is at the top level".to_owned()));
             }
             let os = Os::named(name)
                 .ok_or_else(|| fail(format!("os is nix, win or mac, not {name}")))?;
-            *os_block = Some((
-                OsBlock {
-                    os,
-                    opened: index + 1,
-                    lines: Vec::new(),
-                    host: Vec::new(),
-                },
-                0,
-                vars.clone(),
-            ));
+            self.open_os(place, os, index + 1);
             return Ok(());
         }
-        // The host's own line: kept for it, at the top level only.
-        if let Some(first) = words
-            .first()
-            .filter(|first| self.host_words.iter().any(|word| word == *first))
-        {
-            if !matches!(block, Block::Top) {
+        // The host's own line: kept for it, at the top level only, and
+        // taken once, when the text is given.
+        let ours = |word: &str| self.host_words.iter().any(|own| own == word);
+        let unquoted = || {
+            words
+                .iter()
+                .map(|word| crate::lex::unquote(word).into_owned())
+                .collect::<Vec<_>>()
+        };
+        if let Some(first) = words.first().filter(|first| ours(first)) {
+            if !top {
                 return Err(fail(format!(
                     "{first} is a line of its own, outside any block"
                 )));
             }
-            let unquoted = words
-                .iter()
-                .map(|word| crate::command::unquoted(word).to_owned());
-            self.host_lines.push((index + 1, unquoted.collect()));
+            if self.reading.take_host {
+                self.host_lines.push((index + 1, unquoted()));
+                self.reading.taken.push(index);
+            }
             return Ok(());
         }
         // A variable of the host's (imux's `$scrollback`): kept for it
         // as read (variables put in, unquoted), and a variable still.
         if let ["set", name, _, ..] = words.as_slice()
-            && matches!(block, Block::Top)
-            && self.host_words.iter().any(|word| word == name)
+            && top
+            && ours(name)
+            && self.reading.take_host
         {
-            let unquoted = words
-                .iter()
-                .map(|word| crate::command::unquoted(word).to_owned());
-            self.host_lines.push((index + 1, unquoted.collect()));
+            self.host_lines.push((index + 1, unquoted()));
         }
         self.reading.line = index + 1;
-        let now = std::mem::replace(block, Block::Top);
-        match self.line(now.clone(), &line, &words, vars) {
+        let now = std::mem::replace(&mut place.block, Block::Top);
+        match self.line(now.clone(), &line, &words, &mut place.vars) {
             Ok(after) => {
-                *block = after;
+                place.block = after;
                 Ok(())
             }
             Err(why) => {
                 // A `}` that does not read closes its block all the same.
-                *block = if words == ["}"] { Block::Top } else { now };
+                place.block = if words == ["}"] { Block::Top } else { now };
                 Err(fail(why))
             }
         }
@@ -2194,6 +2348,33 @@ impl Config {
         words: &[&str],
         vars: &mut BTreeMap<String, String>,
     ) -> Result<Block, String> {
+        // One of i3's lines: used whole, or listed or refused with why,
+        // never read half by an arm below.
+        if let Some(place) = block.i3_place()
+            && let Some(entry) = crate::i3::directive(place, words)
+        {
+            let first = words.first().copied().unwrap_or_default();
+            match entry.support {
+                crate::i3::Support::Supported => {}
+                crate::i3::Support::Unused(why) => {
+                    return Ok(match block {
+                        // Its lines are the block's, listed with it.
+                        Block::BarColours => block,
+                        Block::Bar if first == "colors" => {
+                            self.ignore(format!("colors is read and not used: {why}"));
+                            Block::BarColours
+                        }
+                        block => {
+                            self.ignore(format!("{first} is read and not used: {why}"));
+                            block
+                        }
+                    });
+                }
+                crate::i3::Support::Refused(why) => {
+                    return Err(format!("{first} is i3's and not read here: {why}"));
+                }
+            }
+        }
         match (block, words) {
             // A preset: its lines read here, as if written in its place.
             (Block::Top, ["keys", preset @ ("simple" | "i3" | "tmux")]) => {
@@ -2238,8 +2419,26 @@ impl Config {
                 Err("$mod is one key: write set $mod Alt, or set $mod Ctrl+a".to_owned())
             }
             (Block::Top, ["set", ..]) if set_var(vars, src, words) => Ok(Block::Top),
-            (Block::Top, ["mode", name, options @ .., "{"]) => {
-                let name = mode_name(name.trim_matches('"')).to_owned();
+            // A terminal has no X resources: the fallback is the value.
+            (Block::Top, ["set_from_resource", name, _, fallback @ ..])
+                if name.starts_with('$') && *name != "$mod" && !fallback.is_empty() =>
+            {
+                vars.insert(
+                    (*name).to_owned(),
+                    crate::lex::span(src, fallback).into_owned(),
+                );
+                Ok(Block::Top)
+            }
+            // i3's Pango markup in a mode's name: the bar shows it as text.
+            (
+                Block::Top,
+                ["mode", "--pango_markup", name, options @ .., "{"]
+                | ["mode", name, options @ .., "{"],
+            ) => {
+                // Read as the command line reads `mode NAME`, escapes and
+                // all, or its key enters another mode than this.
+                let name = crate::lex::text_of(src, &[name]);
+                let name = mode_name(&name).to_owned();
                 if name == HOME_MODE {
                     return Err(
                         "\"home\" names the mode a session starts in: give yours another name"
@@ -2262,14 +2461,14 @@ impl Config {
                 }
                 Ok(Block::Mode(name))
             }
-            (Block::Top, ["bar", "{"]) => Ok(Block::Bar),
+            (Block::Top, ["bar", "{"]) | (Block::BarColours, ["}"]) => Ok(Block::Bar),
             (Block::Top, ["timer", "{"]) => Ok(Block::Timer),
             (Block::Top, ["pane", component, "{"]) => {
-                Ok(Block::Pane(component.trim_matches('"').to_owned()))
+                Ok(Block::Pane(crate::lex::text_of(src, &[component])))
             }
             (Block::Top, ["channel", id, "{"]) => {
-                let id = id.trim_matches('"').to_owned();
-                if id.is_empty() || id.len() > 64 || id.chars().any(char::is_control) {
+                let id = crate::lex::text_of(src, &[id]);
+                if id.is_empty() || id.chars().count() > 64 || id.chars().any(char::is_control) {
                     return Err(format!("{id:?} is not a channel's id: 1 to 64 characters"));
                 }
                 if !self.channels.iter().any(|def| def.id == id) {
@@ -2287,8 +2486,8 @@ impl Config {
                     rest @ ..,
                 ],
             ) if !rest.is_empty() => {
-                let text = rest.join(" ");
-                let text = text.trim_matches('"');
+                let text = crate::lex::text_of(src, rest);
+                let text = text.as_str();
                 let colour = if matches!(*which, "colour" | "color") {
                     Some(channel_colour(text)?)
                 } else {
@@ -2305,8 +2504,12 @@ impl Config {
                 Ok(Block::Channel(id))
             }
             (Block::Top, ["intent", name, rest @ .., "{"]) => {
-                let name = name.trim_matches('"');
-                if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
+                let name = crate::lex::text_of(src, &[name]);
+                let name = name.as_str();
+                if name.is_empty()
+                    || name.chars().count() > 128
+                    || name.chars().any(char::is_control)
+                {
                     return Err(format!(
                         "{name:?} is not an intent's name: 1 to 128 characters"
                     ));
@@ -2318,19 +2521,18 @@ impl Config {
                     intent: name.to_owned(),
                     contexts: rest
                         .iter()
-                        .map(|kind| kind.trim_matches('"').to_owned())
+                        .map(|kind| crate::lex::unquote(kind).into_owned())
                         .collect(),
                     run: String::new(),
                 });
                 Ok(Block::Intent(self.intents.len() - 1))
             }
             (Block::Intent(at), ["run", command @ ..]) if !command.is_empty() => {
-                let command = command.join(" ");
-                let command = command.trim_matches('"');
+                let command = crate::lex::text_of(src, command);
                 if command.is_empty() {
                     return Err("run needs a command".to_owned());
                 }
-                command.clone_into(&mut self.intents[at].run);
+                self.intents[at].run = command;
                 Ok(Block::Intent(at))
             }
             (Block::Intent(at), ["}"]) => {
@@ -2349,12 +2551,13 @@ impl Config {
                 Ok(Block::Pane(component))
             }
             (Block::Pane(component), ["command", name, command @ ..]) if !command.is_empty() => {
-                let command: Command = crate::command::span(src, command)
+                let command: Command = crate::lex::span(src, command)
                     .parse()
                     .map_err(|err| format!("{err}"))?;
+                let name = crate::lex::text_of(src, &[name]);
                 let commands = self.pane_commands.entry(component.clone()).or_default();
-                commands.retain(|(known, _)| known != name);
-                commands.push(((*name).to_owned(), command));
+                commands.retain(|(known, _)| *known != name);
+                commands.push((name, command));
                 Ok(Block::Pane(component))
             }
             (Block::Timer, line) => self.timer.line(src, line).map(|()| Block::Timer),
@@ -2384,39 +2587,31 @@ impl Config {
                 };
                 Ok(Block::Bar)
             }
-            // i3's monitor for a workspace: a terminal has one screen, so
-            // the line reads and does nothing (never the workspace's name).
-            (Block::Top, ["workspace", n, "output", _, ..])
-                if crate::command::number_of_workspace(n).is_some() =>
-            {
-                Ok(Block::Top)
-            }
             (Block::Top, ["workspace", n, name @ ..]) if !name.is_empty() => {
-                let n = crate::command::number_of_workspace(n).ok_or_else(|| {
-                    format!(
-                        "a workspace is numbered 1 to {}",
-                        crate::tree::Tree::WORKSPACES
-                    )
-                })?;
-                self.workspaces
-                    .insert(n, crate::command::text_of(src, name));
+                let n = crate::command::number_of_workspace(crate::lex::unquoted(n)).ok_or_else(
+                    || {
+                        format!(
+                            "a workspace is numbered 1 to {}",
+                            crate::tree::Tree::WORKSPACES
+                        )
+                    },
+                )?;
+                self.workspaces.insert(n, crate::lex::text_of(src, name));
                 Ok(Block::Top)
             }
             // A setting kept from `:set`, as the host writes it: read
-            // after the `os` blocks, so it wins on the next start as it
-            // did when set. `os` says which blocks are read: read now.
+            // again after every text and its `os` blocks, so it wins on the
+            // next start as it did when set. `os` says which blocks are
+            // read: read in place.
             (Block::Top, ["setting", name, value @ ..]) if !value.is_empty() => {
                 if !self.settings().iter().any(|setting| setting.name == *name) {
                     return Err(format!("no setting {name}"));
                 }
-                let line = format!("{name} {}", crate::command::span(src, value));
-                let words = crate::command::words(&line);
+                let line = format!("{name} {}", crate::lex::span(src, value));
+                let words = crate::lex::words(&line);
                 self.line(Block::Top, &line, &words, vars)?;
-                if *name != "os" {
-                    let what = format!("set {name}");
-                    self.added
-                        .retain(|(earlier, _)| earlier.as_deref() != Some(what.as_str()));
-                    self.added.push((Some(what), line));
+                if *name != "os" && self.reading.defer {
+                    self.reading.settings.push(line);
                 }
                 Ok(Block::Top)
             }
@@ -2441,7 +2636,7 @@ impl Config {
                 Ok(Block::Top)
             }
             (Block::Top, ["default_pane", kind]) => {
-                self.default_pane = Some((*kind).to_owned());
+                self.default_pane = Some(crate::lex::text_of(src, &[kind]));
                 Ok(Block::Top)
             }
             // `imux` is the name imux's own configs give the host's editor.
@@ -2457,7 +2652,7 @@ impl Config {
                 // flags are words (`editor code --wait`).
                 self.editor = match command {
                     ["none"] => None,
-                    words => Some(crate::command::span(src, words).into_owned()),
+                    words => Some(crate::lex::span(src, words).into_owned()),
                 };
                 Ok(Block::Top)
             }
@@ -2501,6 +2696,11 @@ impl Config {
                 ],
             ) => {
                 self.focus_wrapping = matches!(*on, "yes" | "on" | "workspace" | "force");
+                Ok(Block::Top)
+            }
+            // i3's older name for `focus_wrapping force`.
+            (Block::Top, ["force_focus_wrapping", on @ ("yes" | "no" | "on" | "off")]) => {
+                self.focus_wrapping = matches!(*on, "yes" | "on");
                 Ok(Block::Top)
             }
             (
@@ -2614,35 +2814,27 @@ impl Config {
             // time is written.
             (Block::Top, ["timeoutlen", parts @ ..]) if !parts.is_empty() => {
                 // A time may be written in parts (`1s 500ms`).
-                let ms = &parts.join(" ");
-                let bare = parts.len() == 1 && !ms.chars().any(char::is_alphabetic);
-                self.timeoutlen = if bare {
-                    ms.parse::<f64>()
-                        .ok()
-                        .filter(|ms| ms.is_finite() && *ms >= 0.0)
-                        .and_then(|ms| duration(&format!("{ms}ms")).ok())
-                        .ok_or_else(|| {
-                            format!("timeoutlen is milliseconds, or a time, not {ms:?}")
-                        })?
-                } else {
-                    duration(ms).map_err(|_| {
+                let ms = crate::lex::span(src, parts);
+                let time = crate::duration::parse_bare(&ms, crate::duration::Unit::Millis)
+                    .map_err(|_| {
                         format!("timeoutlen is milliseconds, or a time (400ms, 1s), not {ms:?}")
-                    })?
-                }
-                .as_millis()
-                .try_into()
-                .unwrap_or(u64::MAX);
+                    })?;
+                // Under [`crate::duration::LONGEST`], whose milliseconds a
+                // u64 holds.
+                self.timeoutlen = time.as_millis().try_into().unwrap_or(u64::MAX);
                 Ok(Block::Top)
             }
             // The keys are the words between the mode and the action, as
             // bindsym's sequence is (`map list.normal Ctrl+d Enter act`),
             // quoted or not.
             (Block::Top, ["map", target, keys @ .., action]) if !keys.is_empty() => {
-                let keys: Vec<&str> = keys
+                let keys: Vec<String> = keys
                     .iter()
-                    .map(|key| crate::command::unquoted(key))
+                    .map(|key| crate::lex::unquote(key).into_owned())
                     .collect();
-                self.map(target, &keys.join(" "), action)?;
+                let target = crate::lex::text_of(src, &[target]);
+                let action = crate::lex::text_of(src, &[action]);
+                self.map(&target, &keys.join(" "), &action)?;
                 Ok(Block::Top)
             }
             (Block::Top, ["map", ..]) => {
@@ -2663,7 +2855,7 @@ impl Config {
                         }
                     })
                     .collect::<Result<Vec<_>, String>>()?;
-                let program = crate::command::unquoted(program).to_owned();
+                let program = crate::lex::text_of(src, &[program]);
                 self.passthrough.retain(|(known, _)| *known != program);
                 self.passthrough.push((program, keys));
                 Ok(Block::Top)
@@ -2679,62 +2871,8 @@ impl Config {
                 self.theme = Some((*name).to_owned());
                 Ok(Block::Top)
             }
-            // i3's font: a terminal draws in its own one.
-            (Block::Top, ["font", _, ..]) => Ok(Block::Top),
-            // i3's lines with no use here: read, so an i3 config loads,
-            // and listed. A config handed to a library starts no program.
-            (Block::Top, [word @ ("exec" | "exec_always"), _, ..]) => {
-                self.ignore(format!("{word} runs nothing from a config"));
-                Ok(Block::Top)
-            }
-            (Block::Top, [word @ ("for_window" | "assign"), _, ..]) => {
-                self.ignore(format!("{word} is read and not used"));
-                Ok(Block::Top)
-            }
-            (Block::Top, [word, _, ..]) if i3_unused(word).is_some() => {
-                let why = i3_unused(word).unwrap_or_default();
-                self.ignore(format!("{word} is read and not used: {why}"));
-                Ok(Block::Top)
-            }
-            (
-                Block::Bar,
-                [
-                    word @ ("status_command"
-                    | "i3bar_command"
-                    | "tray_output"
-                    | "tray_padding"
-                    | "separator_symbol"
-                    | "workspace_buttons"
-                    | "workspace_min_width"
-                    | "strip_workspace_numbers"
-                    | "strip_workspace_name"
-                    | "binding_mode_indicator"
-                    | "hidden_state"
-                    | "modifier"
-                    | "mode"
-                    | "id"
-                    | "output"
-                    | "font"
-                    | "padding"),
-                    _,
-                    ..,
-                ],
-            ) => {
-                self.ignore(format!(
-                    "{word} is i3bar's and not used: the app sets the bar's text"
-                ));
-                Ok(Block::Bar)
-            }
-            (block @ (Block::Top | Block::Mode(_)), ["bindcode", _, ..]) => {
-                self.ignore(
-                    "bindcode is read and not used: a terminal sends no key codes".to_owned(),
-                );
-                Ok(block)
-            }
             (Block::Top, [role, colour, more @ ..]) if role.starts_with("client.") => {
-                let Some(role) = client_role(role, more.len())? else {
-                    return Ok(Block::Top);
-                };
+                let role = client_role(role, more.len())?;
                 for colour in more {
                     colour_of(colour)?;
                 }
@@ -2764,7 +2902,12 @@ impl Config {
             .split_once('.')
             .filter(|(component, mode)| !component.is_empty() && !mode.is_empty())
             .ok_or("map names a component's mode: map list.normal J row-down")?;
-        let keys = crate::keymap::keys_of(keys).map_err(|err| err.to_string())?;
+        // Refused as bindsym refuses a key no terminal sends.
+        let keys = crate::keymap::keys_as_written(keys)
+            .map_err(|err| err.to_string())?
+            .into_iter()
+            .map(sendable)
+            .collect::<Result<Vec<_>, String>>()?;
         self.maps.push(Map {
             component: component.to_owned(),
             mode: mode.to_owned(),
@@ -2775,42 +2918,50 @@ impl Config {
     }
 
     fn bind(&mut self, mode: &str, chord: &str, src: &str, command: &[&str]) -> Result<(), String> {
-        // i3's `--release`: a terminal sends no key's release, so it binds
-        // the press. `--whole-window`, `--border` and `--exclude-titlebar`
-        // say where a mouse button is pressed: a key has no where.
-        let (mut chord, mut command) = (chord, command);
-        while let (
-            "--release" | "--whole-window" | "--border" | "--exclude-titlebar",
-            [next, rest @ ..],
-        ) = (chord, command)
-        {
-            (chord, command) = (*next, rest);
-        }
-        // A key no terminal sends, or a command of i3's with nothing like
-        // it here: the line is read, listed, and binds nothing.
-        let key = chord.rsplit('+').next().unwrap_or(chord);
-        if key.starts_with("XF86") {
-            self.ignore(format!(
-                "{key} is read and not used: a terminal sends no media keys"
-            ));
-            return Ok(());
-        }
-        if key
-            .strip_prefix("button")
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        {
-            self.ignore(format!(
-                "{key} is read and not used: a mouse button is not bound here"
-            ));
-            return Ok(());
-        }
-        if let Some(why) = i3_command_unused(command) {
-            self.ignore(why);
-            return Ok(());
+        // i3's flags before the key ([`crate::i3::BINDSYM_FLAGS`]).
+        let mut words = vec![chord];
+        words.extend_from_slice(command);
+        let Some((chord, command)) = crate::i3::bindsym(&words) else {
+            return Err("bindsym takes a key and a command".to_owned());
+        };
+        // A key no terminal sends, or a command of i3's i3tui does not
+        // take: the line is read and listed, or refused, and binds nothing.
+        if let Some((what, entry)) = crate::i3::binding(chord, &crate::lex::span(src, command)) {
+            let is_key = crate::i3::KEYS.contains(entry);
+            return match entry.support {
+                crate::i3::Support::Unused(why) if is_key => {
+                    self.ignore(format!("{what} is read and not used: {why}"));
+                    Ok(())
+                }
+                crate::i3::Support::Unused(why) => {
+                    self.ignore(format!("{what} is i3's and not bound: {why}"));
+                    Ok(())
+                }
+                crate::i3::Support::Refused(why) => {
+                    Err(format!("{what} is i3's and not read here: {why}"))
+                }
+                crate::i3::Support::Supported => Ok(()),
+            };
         }
         let chord_word = chord;
+        let key = chord.rsplit('+').next().unwrap_or(chord);
         let chord: Chord = chord.parse().map_err(|err| format!("{err}"))?;
-        let reads = |part: &[&str]| crate::command::span(src, part).parse::<Command>();
+        // A keypad key reaches a terminal as the plain key it types: one
+        // another line bound keeps its binding, written before or after.
+        // A key a keypad line bound, a later keypad line binds again.
+        let keypad = key.to_ascii_lowercase().starts_with("kp_");
+        let by_keypad = self
+            .reading
+            .keypad
+            .iter()
+            .any(|(known, bound)| known == mode && sendable(chord).ok() == Some(*bound));
+        if keypad && !by_keypad && self.binding(mode, &chord).is_some() {
+            self.ignore(format!(
+                "{key} is read and not used: the keypad sends {chord}, which is bound already"
+            ));
+            return Ok(());
+        }
+        let reads = |part: &[&str]| crate::lex::span(src, part).parse::<Command>();
         // A sequence: the keys before the first word that begins a
         // command (`bindsym bracketright e errors next`).
         if reads(command).is_err()
@@ -2838,6 +2989,12 @@ impl Config {
         }
         if !self.reading.preset {
             self.reading.written.push((mode.to_owned(), chord));
+        }
+        self.reading
+            .keypad
+            .retain(|(known, bound)| !(known == mode && *bound == chord));
+        if keypad {
+            self.reading.keypad.push((mode.to_owned(), chord));
         }
         self.read_bound(mode, vec![chord], command == Command::Nop);
         let keys = self.modes.entry(mode.to_owned()).or_default();
@@ -2887,7 +3044,7 @@ impl Config {
                 sendable(chord)
             })
             .collect::<Result<Vec<_>, String>>()?;
-        let command: Command = crate::command::span(src, command)
+        let command: Command = crate::lex::span(src, command)
             .parse()
             .map_err(|err| format!("{err}"))?;
         self.read_bound(mode, keys.clone(), command == Command::Nop);
@@ -2922,6 +3079,8 @@ impl Config {
         let Some(bound) = self.sequences.get(mode) else {
             return (false, None);
         };
+        let keys: Vec<Chord> = keys.iter().copied().map(Chord::normal).collect();
+        let keys = keys.as_slice();
         let longer = bound
             .iter()
             .any(|(seq, _)| seq.len() > keys.len() && seq.starts_with(keys));
@@ -2942,7 +3101,7 @@ impl Config {
                 .is_some_and(|word| word.starts_with('+') && word.len() > 1)
                 || words
                     .get(*at..)
-                    .is_some_and(|rest| crate::command::span(src, rest).parse::<Command>().is_ok())
+                    .is_some_and(|rest| crate::lex::span(src, rest).parse::<Command>().is_ok())
         });
         let (keys, rest) = split
             .map(|at| words.split_at(at))
@@ -2957,7 +3116,7 @@ impl Config {
         let (last, path) = keys
             .split_last()
             .ok_or("leader takes keys, then a command")?;
-        let text = crate::command::span(src, rest).into_owned();
+        let text = crate::lex::span(src, rest).into_owned();
         if text.parse::<Command>() == Ok(Command::Nop) {
             // `nop` takes the key away, as bindsym's does, and a group
             // it leaves empty with it.
@@ -2977,20 +3136,16 @@ impl Config {
         Ok(())
     }
 
-    /// What `chord` does in `mode`. Shift with a digit or symbol is also
-    /// the character it makes, and the character over a digit the digit
-    /// with Shift, as a terminal may send either.
+    /// What `chord` does in `mode`, looked up by its normal form
+    /// ([`Chord::normal`]), the form every binding is kept in.
     #[must_use]
     pub fn binding(&self, mode: &str, chord: &Chord) -> Option<&Command> {
-        let keys = self.modes.get(mode)?;
-        let find = |wanted: &Chord| {
-            keys.iter()
-                .find(|(bound, _)| bound == wanted)
-                .map(|(_, command)| command)
-        };
-        find(chord)
-            .or_else(|| find(&chord.as_sent()))
-            .or_else(|| chord.shifted_digit().and_then(|digit| find(&digit)))
+        let chord = chord.normal();
+        self.modes
+            .get(mode)?
+            .iter()
+            .find(|(bound, _)| *bound == chord)
+            .map(|(_, command)| command)
     }
 
     /// What `chord` runs in mode `mode`: the mode's own binding; else,
@@ -3074,9 +3229,9 @@ impl Config {
     /// (`passthrough`): every one when it names none.
     #[must_use]
     pub fn passes(&self, program: &str, chord: &Chord) -> bool {
-        self.passthrough
-            .iter()
-            .any(|(known, keys)| known == program && (keys.is_empty() || keys.contains(chord)))
+        self.passthrough.iter().any(|(known, keys)| {
+            known == program && (keys.is_empty() || keys.contains(&chord.normal()))
+        })
     }
 
     /// With `$mod` as Alt, a binding written with `Alt+` or `Mod1+` (as
@@ -3174,6 +3329,65 @@ impl Config {
     }
 }
 
+/// The lines of config file `path` not used, by their number in its
+/// text with its includes put in (`expanded`), named by their own file
+/// and line instead: an included file's with its name. The lines its
+/// includes left out are added.
+fn placed(
+    path: &std::path::Path,
+    expanded: &crate::include::Expanded,
+    skipped: &mut Vec<(usize, String)>,
+    ignored: &mut Vec<(usize, String)>,
+    doubled: &mut [String],
+) {
+    let folder = path.parent().unwrap_or_else(|| std::path::Path::new(""));
+    // A line of the file asked for by its number; an included one's by
+    // its file too, from the config's folder when it is in it.
+    let named = |file: &std::path::Path, at: usize, why: &str| {
+        if file == path {
+            (at, why.to_owned())
+        } else {
+            let shown = file.strip_prefix(folder).unwrap_or(file);
+            (at, format!("{}: {why}", shown.display()))
+        }
+    };
+    let place = |line: usize, why: &str| match expanded.origin(line) {
+        Some((file, at)) => named(file, at, why),
+        None => (line, why.to_owned()),
+    };
+    for list in [&mut *skipped, &mut *ignored] {
+        for item in list.iter_mut() {
+            *item = place(item.0, &item.1);
+        }
+    }
+    for (file, at, why) in expanded.left_out() {
+        skipped.push(named(file, at, why));
+    }
+    // `line 12: … bound on line 4 too`: both lines placed.
+    let place_in = |said: &str| -> Option<String> {
+        let (line, rest) = said.strip_prefix("line ")?.split_once(": ")?;
+        let (at, why) = place(line.parse().ok()?, rest);
+        let (before, after) = why.split_once("bound on line ")?;
+        let (first, tail) = after.split_once(' ')?;
+        let (first_at, first_file) = match expanded.origin(first.parse().ok()?) {
+            Some((file, first_at)) if file != path => {
+                let shown = file.strip_prefix(folder).unwrap_or(file);
+                (first_at, format!("{} ", shown.display()))
+            }
+            Some((_, first_at)) => (first_at, String::new()),
+            None => (first.parse().ok()?, String::new()),
+        };
+        Some(format!(
+            "line {at}: {before}bound on {first_file}line {first_at} {tail}"
+        ))
+    };
+    for said in doubled.iter_mut() {
+        if let Some(placed) = place_in(said) {
+            *said = placed;
+        }
+    }
+}
+
 /// Line `src` (its `words`) a variable's `set $name value` (`$mod` is
 /// no variable: the modifier): `vars` given it, as the line has it.
 /// Whether it was one.
@@ -3184,7 +3398,7 @@ fn set_var(vars: &mut BTreeMap<String, String>, src: &str, words: &[&str]) -> bo
         {
             vars.insert(
                 (*name).to_owned(),
-                crate::command::span(src, value).into_owned(),
+                crate::lex::span(src, value).into_owned(),
             );
             true
         }
@@ -3212,13 +3426,15 @@ fn substitute(line: &str, vars: &BTreeMap<String, String>) -> Result<String, Str
     let longest = LONGEST_LINE.max(line.len());
     let mut out = String::new();
     let mut rest = line;
-    if let Some(after) = line
-        .strip_prefix("set")
-        .filter(|after| after.starts_with(char::is_whitespace))
+    let setter = ["set_from_resource", "set"]
+        .into_iter()
+        .find_map(|word| Some((word, line.strip_prefix(word)?)));
+    if let Some((word, after)) = setter.filter(|(_, after)| after.starts_with(char::is_whitespace))
     {
         let after = after.trim_start();
         let (name, tail) = after.split_at(after.find(char::is_whitespace).unwrap_or(after.len()));
-        out.push_str("set ");
+        out.push_str(word);
+        out.push(' ');
         out.push_str(name);
         rest = tail;
     }
@@ -3288,31 +3504,20 @@ fn in_group(
 }
 
 /// A leader key as written: a key, or a chord with at most Shift
-/// (`W` or `Shift+w`, the upper-case letter a leader key is matched as).
+/// (`W` or `Shift+w`, the upper-case letter a leader key is matched as),
+/// read as the panel reads a key pressed ([`Chord::leader_key`]).
 fn leader_key(word: &str) -> Result<Key, String> {
-    if let Ok(key) = word.parse::<Key>() {
-        return Ok(key);
-    }
     let chord: Chord = word.parse().map_err(|err| format!("{err}"))?;
     if chord.ctrl || chord.alt || chord.modifier {
         return Err(format!(
             "a leader key is a plain key, or one with Shift, not {word}"
         ));
     }
-    // Shift with a digit or a sign is the character it makes, as a
-    // terminal sends it ([`Chord::as_sent`]).
-    let chord = chord.as_sent();
-    // Shift with a letter is the upper-case letter; with anything else
-    // it is no leader key (Shift+Tab, Shift+Up are not Tab, Up).
-    match chord.key {
-        Key::Char(c) if chord.shift && c.is_alphabetic() => {
-            Ok(Key::Char(c.to_uppercase().next().unwrap_or(c)))
-        }
-        _ if chord.shift => Err(format!(
-            "a leader key with Shift is a letter, a digit or a sign, not {word}"
-        )),
-        key => Ok(key),
-    }
+    // Shift with anything but a letter, digit or sign is no leader key
+    // (Shift+Tab, Shift+Up are not Tab, Up).
+    chord.leader_key().ok_or_else(|| {
+        format!("a leader key with Shift is a letter, a digit or a sign, not {word}")
+    })
 }
 
 /// Why the leader's panel could never reach key path `keys`, if it could
@@ -3344,18 +3549,22 @@ fn as_mod(chord: Chord) -> Chord {
     }
 }
 
-/// `chord` as a terminal sends it ([`Chord::as_sent`]), when one can: the
-/// one check of every key a config or a runtime binding names
-/// (`bindsym`, `:bind`, the timer's `unlock`), so a key none can press
-/// is refused, never bound.
+/// `chord` in its normal form ([`Chord::normal`]), when a terminal can
+/// send it as written: the one check of every key a config or a runtime
+/// binding names (`bindsym`, `:bind`, the timer's `unlock`), so a key
+/// none can press is refused, never bound as some other key.
 ///
 /// # Errors
 ///
 /// No terminal sends it.
 fn sendable(chord: Chord) -> Result<Chord, String> {
-    let chord = chord.as_sent();
     if chord.can_arrive() {
-        Ok(chord)
+        Ok(chord.normal())
+    } else if let Some(key) = chord.control_byte() {
+        let key = Chord::plain(key);
+        Err(format!(
+            "no terminal sends {chord}: it arrives as {key}, bind {key}"
+        ))
     } else {
         Err(format!(
             "no terminal sends {chord}: write the character it makes, or Shift with the digit"
@@ -3466,7 +3675,7 @@ fn unlead(keys: &mut BTreeMap<Key, Leader>, path: &[Key]) {
 fn command_line(src: &str, words: &[&str]) -> Option<String> {
     match words {
         ["none"] => None,
-        _ => Some(crate::command::text_of(src, words)),
+        _ => Some(crate::lex::text_of(src, words)),
     }
 }
 
@@ -3876,7 +4085,7 @@ mod tests {
             Some("split v")
         );
         let win = read("win");
-        // Read after the rest: over the line before it and the one after.
+        // Read in its place: over the line before it, not the one after.
         assert_eq!(bound(&win, DEFAULT_MODE, "$mod+t").as_deref(), Some("open"));
         assert_eq!(bound(&win, DEFAULT_MODE, "x").as_deref(), Some("kill"));
         assert_eq!(
@@ -3915,9 +4124,15 @@ mod tests {
             bound(&again, DEFAULT_MODE, "$mod+t").as_deref(),
             Some("layout tabbed")
         );
-        // The test's two, after the default config's own.
-        let default = Config::parse("").map_or(0, |config| config.os_blocks.len());
-        assert_eq!(again.os_blocks.len(), default + 2);
+        // Back on the first system, as the text first read on it.
+        let Ok(back) = again.with_setting("os", "win") else {
+            panic!("os win sets")
+        };
+        assert_eq!(
+            bound(&back, DEFAULT_MODE, "$mod+t").as_deref(),
+            Some("open")
+        );
+        assert_eq!(bound(&back, DEFAULT_MODE, "x").as_deref(), Some("kill"));
         // A line in a block that does not read is said, at its line.
         let Err(err) = Config::parse("os win {\n    bindsym $mod+t nosuchthing\n}\n") else {
             panic!("a bad line is refused")
@@ -3993,7 +4208,12 @@ mod tests {
                 Ok(())
             );
         }
-        assert_eq!(config.added.len(), 2, "{:?}", config.added.first());
+        let given = config
+            .sources
+            .list
+            .iter()
+            .filter(|source| source.how == How::Lines);
+        assert_eq!(given.count(), 2);
         assert_eq!(
             config
                 .mode_binding(DEFAULT_MODE, &chord("$mod+t"))
@@ -4563,7 +4783,7 @@ mod tests {
         );
         for (text, timeout) in [("500ms", 500), ("2m", 120_000), ("4", 4000)] {
             assert_eq!(
-                duration(text),
+                crate::duration::parse(text),
                 Ok(std::time::Duration::from_millis(timeout))
             );
         }

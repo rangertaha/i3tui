@@ -994,3 +994,37 @@ fn tab_stops_at_a_control_in_a_shared_container_where_it_shows() {
     t.press(KeyCode::Char('x'));
     assert_eq!(take_log(), ["tall:x"]);
 }
+
+fn twenty_rows(_cx: &mut Cx, _: &()) -> Element {
+    let mut rows = Stack::new();
+    for i in 0..20u64 {
+        rows = rows.child(
+            Element::from(Text::new(format!("r{i}")))
+                .focusable(true)
+                .key(i),
+        );
+    }
+    Element::from(rows).scroll(i3tui_kernel::Scroll::Vertical)
+}
+
+fn mounting(_cx: &mut Cx, shared: &SharedId) -> Element {
+    Stack::new().child(Mount::of(*shared)).into()
+}
+
+#[test]
+fn a_wheel_in_one_view_stays_past_a_tab_in_another_not_drawn_yet() {
+    let mut kernel = Kernel::new();
+    let shared = kernel.spawn(component(twenty_rows, ()));
+    let a = kernel.add_view(component(mounting, shared), Viewport::new(6, 3));
+    let b = kernel.add_view(component(mounting, shared), Viewport::new(6, 3));
+    frame(&mut kernel, a, 6, 3);
+    frame(&mut kernel, b, 6, 3);
+    kernel.event(a, Event::Key(KeyEvent::from(KeyCode::Tab)));
+    kernel.event(
+        b,
+        Event::Mouse(MouseEvent::new(MouseKind::ScrollDown, 1, 1)),
+    );
+    frame(&mut kernel, a, 6, 3);
+    let shown = frame(&mut kernel, b, 6, 3);
+    assert!(!shown.contains("r0"), "{shown}");
+}

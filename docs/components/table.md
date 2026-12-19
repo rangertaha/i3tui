@@ -135,7 +135,7 @@ A toggle can also be a choice of more than two, like an alert level: `Action::cy
 `m`, or a right-click on the headings, opens the table's menu with three tabs:
 
 - **Columns**: each column is a toggle, its row lit green when it's shown and red when it's hidden. `j` and `k` move, `h` and `l` move a column left and right, `Enter` or `Space` hides it or shows it.
-- **Alerts**: what the source has raised, newest first, each with the row it's about.
+- **Alerts**: what the source has raised, newest first, each with the row it's about. `Enter` goes to the alert's row and `c` clears them. The alert you're on stays lit as new ones come in above it.
 - **Sources**: what's filling the table, how many updates came, and the last one that was refused and why.
 
 ![table menu](../img/components/table-menu.svg)
@@ -241,7 +241,7 @@ However fast it comes, a stream never slows the screen:
 
 - Changes are applied once a frame, in one batch. Several upserts of one key in a frame become one, the last, so a price that ticks a thousand times a second costs one cell a frame.
 - Only the rows on screen are drawn, and a sort is kept up as rows change instead of being made again.
-- The cursor stays on its row by key, wherever the row moves.
+- The cursor stays on its row by key, wherever the row moves, and the rows in view stay put as rows come and go above them. If the cursor's row goes, the cursor stays at its place, on the row now there.
 - When more than `.buffer(n)` changes are waiting, the overflow policy acts: `Block` makes the source wait, `DropOldest` and `Sample(n)` keep going ([Streams](../kernel/large-data.md#streams)).
 
 ### Out

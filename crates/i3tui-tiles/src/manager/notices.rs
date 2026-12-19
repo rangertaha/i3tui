@@ -116,6 +116,7 @@ impl<A: App> Manager<A> {
             title: title
                 .map(|title| {
                     let line = one_line(&title, TITLE_MOST * 4);
+                    // not drawn: a cap on what is kept, cut to cells when drawn
                     match line.char_indices().nth(TITLE_MOST) {
                         Some((end, _)) => format!("{}…", &line[..end]),
                         None => line,

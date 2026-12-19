@@ -11,4 +11,7 @@ from.
 
 A link to a folder opens as a folder. The filter searches the folders
 under the root but not through links, so a link back up can't make it
-go round.
+go round. A link to nothing, or round in a loop, is never followed.
+
+While you type in the filter, a paste goes there, its first line only.
+The explorer closes if the pane it types into ends.

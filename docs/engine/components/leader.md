@@ -25,3 +25,9 @@ own which-key panel shows, as Neovim's. In a mode taking text, a key
 that begins a sequence (`j` with `jk` mapped) is typed once that time
 passes, or when a key that types nothing (Enter, Tab, Esc) comes next,
 and that key then does what it does.
+
+A mode's own key sequences (`] e`) wait the same time. When it passes,
+or a key comes that goes on with none of them, the longest sequence the
+keys so far make runs (`$mod+z q` bound beside `$mod+z q q q`), and the
+keys after it are read again, so they can start a sequence of their own.
+Keys still waiting when the focus moves to another pane are dropped.

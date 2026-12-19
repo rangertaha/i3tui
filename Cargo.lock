@@ -996,6 +996,7 @@ dependencies = [
  "i3tui-widgets",
  "insta",
  "open",
+ "proptest",
  "ratatui",
  "serde_json",
  "signal-hook 0.4.6",
@@ -1006,6 +1007,7 @@ dependencies = [
 name = "i3tui-core"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "serde",
  "slotmap",
 ]
@@ -1016,6 +1018,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "proptest",
  "serde_json",
  "tokio",
 ]
@@ -1054,13 +1057,14 @@ name = "i3tui-tiles"
 version = "0.1.0"
 dependencies = [
  "i3tui-core",
+ "i3tui-tiles",
  "insta",
  "proptest",
  "ratatui",
  "serde",
  "serde_json",
  "tempfile",
- "unicode-width",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -1070,6 +1074,7 @@ dependencies = [
  "argon2",
  "i3tui-tiles",
  "image",
+ "proptest",
  "pulldown-cmark",
  "ratatui",
  "ratatui-image",
@@ -1077,7 +1082,7 @@ dependencies = [
  "serde_json",
  "syntect",
  "tempfile",
- "unicode-width",
+ "unicode-segmentation",
 ]
 
 [[package]]

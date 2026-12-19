@@ -221,7 +221,7 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 ││▌│ │ │ │ │   tab_strip_controller.rs     ││ │     pub fn new() -> Self {                        ││
 ││ │ │ │ │ │   table.rs                    ││ │         Self::default()                           ││
 ││ │ │ │ │ ▸ forms                         ││ │     }                                             ││
-││ 7 of 14                                  │ │ RUST  1.8 KB                             jk g G ⎋ ││
+││ 7 of 14                                  │ │ RUST  1.8 KiB                            jk g G ⎋ ││
 │└──────────────────────────────────────────┘ └───────────────────────────────────────────────────┘│
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -269,6 +269,8 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 | `r` | read its children again |
 | `/`, `n`, `N` | search nodes, opening folds to show a match; the next and last match |
 | `:` | the command line, this component's commands first |
+
+The cursor is held by its node's path, not its row, so it stays on its node as nodes above it open, close or are read again. If its node goes, the cursor stays at its place, on the row now there.
 
 ## Events
 

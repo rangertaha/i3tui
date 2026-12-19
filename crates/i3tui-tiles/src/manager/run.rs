@@ -130,6 +130,8 @@ impl<A: App> Manager<A> {
         }
         self.running = self.running.saturating_add(1);
         let outer = std::mem::take(&mut self.replaced);
+        let outer_nothing = std::mem::take(&mut self.came_to_nothing);
+        let failed_before = self.failure.take();
         let (before, nesting) = (Before::of(self), self.tree.nesting());
         self.run_command(command);
         self.running = self.running.saturating_sub(1);
@@ -154,6 +156,16 @@ impl<A: App> Manager<A> {
                 crate::tree::MAX_NESTING
             ));
         }
+        // The tour steps once the command has run, and only when it did
+        // something: a focus with no pane that way is not the step done.
+        let nothing = std::mem::replace(&mut self.came_to_nothing, outer_nothing);
+        let failed = self.failure.is_some();
+        if !failed {
+            self.failure = failed_before;
+        }
+        if !failed && !nothing {
+            self.tour_step(command);
+        }
     }
 
     /// `resize …` and `resize even`, both through the gate every resize
@@ -174,7 +186,6 @@ impl<A: App> Manager<A> {
         if self.action.is_none() {
             self.action = Some(command.action());
         }
-        self.tour_step(command);
         self.count(command);
         let note = match command {
             Command::Focus(arg) => self.focus(*arg),
@@ -269,6 +280,7 @@ impl<A: App> Manager<A> {
             if note.refused() {
                 self.fail(said);
             } else {
+                self.came_to_nothing |= did_nothing(&note);
                 self.message = Some(said);
             }
         }
@@ -606,7 +618,9 @@ impl<A: App> Manager<A> {
                 break;
             };
             self.tree.set_focus(pane);
-            self.run(&Command::Kill);
+            // Not through `run`: these kills are not the person's, so they
+            // are not counted as kills nor stepped in the tour.
+            let _ = self.as_group(Self::kill);
         }
         // What went, read from the tree and the pool, not from the kills'
         // entries, which the undo depth may have cut short: each place
@@ -648,8 +662,8 @@ impl<A: App> Manager<A> {
             .into_iter()
             .find(|pane| self.pane_component(*pane) == Some(crate::METRICS));
         if let Some(pane) = open {
-            self.tree.set_focus(pane);
-            self.kill();
+            // Closed where it is: the focus and the workspace showing stay.
+            self.kill_of(pane);
             self.metrics.set_on(false);
             self.message = Some("metrics: off".to_owned());
             return;
@@ -761,6 +775,9 @@ impl<A: App> Manager<A> {
                 .focused_instance()
                 .is_some_and(|instance| instance.focus_item(dir))
         {
+            if let Some(pane) = self.tree.focused() {
+                self.refocused(pane, None);
+            }
             return None;
         }
         let before = self.tree.focused();
@@ -774,6 +791,9 @@ impl<A: App> Manager<A> {
             let from = opposite(dir);
             if let Some(instance) = self.focused_instance() {
                 instance.enter_items(from);
+            }
+            if let Some(pane) = self.tree.focused() {
+                self.refocused(pane, None);
             }
         }
         note
@@ -840,12 +860,12 @@ impl<A: App> Manager<A> {
         }
         match self.config.with_setting(name, value) {
             Ok(config) => {
-                // A theme set is chosen afresh, as the Colours tab's `t`
-                // is: the colours kept this session go with the old one.
-                if name == "theme" {
-                    self.kept_colours = (None, std::collections::BTreeMap::new());
-                }
                 self.set_config(config);
+                // A theme set is chosen afresh, as the Colours tab's `t`
+                // is: the colours kept and the host's palette go.
+                if name == "theme" {
+                    self.shown.theme_set(&self.config);
+                }
                 self.message = Some(format!("{name} {value}"));
                 self.effects
                     .push(Effect::Host(format!("setting {name} {value}")));
@@ -855,7 +875,7 @@ impl<A: App> Manager<A> {
     }
 
     /// `focus back` / `focus forward`: the pane focused before (or after)
-    /// on the jump list, a closed one passed over.
+    /// on the jump list, a closed one and the one focused now passed over.
     fn jump(&mut self, forward: bool) {
         let mut at = self.jumps.at;
         loop {
@@ -878,7 +898,12 @@ impl<A: App> Manager<A> {
             };
             at = next;
             let pane = self.jumps.panes[at];
-            if self.panes.contains_key(&pane) && self.tree.set_focus(pane) {
+            // After a kill the focus is on a pane the list has next to
+            // the one closed: going there would go nowhere.
+            if Some(pane) != self.tree.focused()
+                && self.panes.contains_key(&pane)
+                && self.tree.set_focus(pane)
+            {
                 if let Some(n) = self.tree.workspace_of(pane)
                     && n != self.tree.current()
                 {
@@ -1013,7 +1038,7 @@ impl<A: App> Manager<A> {
         let into_container = self.tree.scoped_container().is_some();
         let id = self.made(&name, None)?;
         if !self.insert_or_refuse(id) {
-            self.panes.remove(&id);
+            self.remove_pane(id);
             return None;
         }
         self.say_opened(id, into_container);
@@ -1062,7 +1087,7 @@ impl<A: App> Manager<A> {
         let into_container = self.tree.scoped_container().is_some();
         let id = self.made(name, Some(saved))?;
         if !self.insert_or_refuse(id) {
-            self.panes.remove(&id);
+            self.remove_pane(id);
             return None;
         }
         // The person's own (`exec`, a note): said as `open` says it.
@@ -1120,7 +1145,7 @@ impl<A: App> Manager<A> {
             return Some(id);
         }
         self.tree = before;
-        self.panes.remove(&id);
+        self.remove_pane(id);
         self.fail(Self::NO_ROOM);
         None
     }
@@ -1157,7 +1182,7 @@ impl<A: App> Manager<A> {
             return Some(id);
         }
         self.tree = before;
-        self.panes.remove(&id);
+        self.remove_pane(id);
         self.fail(Self::NO_ROOM);
         None
     }
@@ -1245,7 +1270,7 @@ impl<A: App> Manager<A> {
         self.tree.insert_pane_toward(new, toward);
         if !self.fits() {
             self.tree = before;
-            self.panes.remove(&new);
+            self.remove_pane(new);
             self.fail(Self::NO_ROOM);
             return true;
         }
@@ -1277,7 +1302,7 @@ impl<A: App> Manager<A> {
         let into_container = self.tree.scoped_container().is_some();
         let id = self.made(component, Some(saved))?;
         if !self.insert_or_refuse(id) {
-            self.panes.remove(&id);
+            self.remove_pane(id);
             return None;
         }
         self.say_opened(id, into_container);
@@ -1312,7 +1337,7 @@ impl<A: App> Manager<A> {
         let instance = self.make(name, saved)?;
         let id = self.tree.new_pane();
         let pane = Pane::new(name.to_owned(), None, Table::default(), instance);
-        self.panes.insert(id, pane);
+        self.add_to_pool(id, pane);
         // Opened from the focused pane (not in the tree yet, it is still
         // the parent): its settings and context channel taken.
         if let Some(parent) = self.tree.focused() {
@@ -1417,7 +1442,7 @@ impl<A: App> Manager<A> {
             let mut closed = panes.clone();
             for pane in panes {
                 let of = self.panes.pane_of(*pane);
-                if self.panes.close(pane).is_some() && of != *pane && !closed.contains(&of) {
+                if self.close_pane_here(*pane) && of != *pane && !closed.contains(&of) {
                     closed.push(of);
                 }
             }
@@ -1492,10 +1517,10 @@ impl<A: App> Manager<A> {
                 continue;
             }
             let Some(instance) = self.make(&stored.component, Some(&stored.state)) else {
-                self.panes.put_back(kept);
+                self.put_pool_back(kept);
                 return Err(format!("Cannot undo: no component {}", stored.component));
             };
-            self.panes.insert(*id, Pane::restored(stored, instance));
+            self.add_to_pool(*id, Pane::restored(stored, instance));
             made.push(*id);
         }
         // A place the kill closed shows its pane again, while it runs; a
@@ -1503,14 +1528,14 @@ impl<A: App> Manager<A> {
         for (place, pane) in &state.places {
             if closed.contains(place)
                 && !self.panes.contains_key(place)
-                && self.panes.place(*place, *pane)
+                && self.add_place(*place, *pane)
             {
                 made.push(*place);
                 if state.tree.leaf(*pane).is_none()
                     && state.tree.float(*pane).is_none()
                     && !self.held_deleted(*pane)
                 {
-                    self.panes.set_placeless(*pane);
+                    self.set_placeless(*pane);
                 }
             }
         }
@@ -1550,7 +1575,7 @@ impl<A: App> Manager<A> {
         self.tree.tidy();
         if !self.fits() {
             self.tree = tree;
-            self.panes.put_back(kept);
+            self.put_pool_back(kept);
             return Err(Self::NO_ROOM.to_owned());
         }
         // Placed only when its own place came back: one still shown by
@@ -1558,7 +1583,7 @@ impl<A: App> Manager<A> {
         let shown_now = self.tree.panes();
         for id in revived {
             if shown_now.contains(&id) {
-                self.panes.set_placed(id);
+                self.set_placed(id);
             }
         }
         self.focus_as_it_was(&state.tree, closed, &spots, &now);
@@ -1677,12 +1702,8 @@ impl Before {
 
     fn put_back<A: App>(self, manager: &mut Manager<A>) {
         manager.tree = self.tree;
-        manager.panes.put_back(self.panes);
-        // What is kept of a pane that ended goes with it.
-        let panes = &manager.panes;
-        manager.kept.retain(|id, _| panes.contains_key(id));
-        manager.beside.retain(|id, _| panes.contains_key(id));
         manager.register = self.register;
+        manager.put_pool_back(self.panes);
         manager.jumps = self.jumps;
         manager.mode = self.mode;
         manager.mode_pane = self.mode_pane;
@@ -1698,5 +1719,52 @@ const fn opposite(dir: crate::tree::Direction) -> crate::tree::Direction {
         Direction::Right => Direction::Left,
         Direction::Up => Direction::Down,
         Direction::Down => Direction::Up,
+    }
+}
+
+/// Whether `note` says the command changed nothing (no pane that way,
+/// at the edge already, nothing to fold).
+const fn did_nothing(note: &Note) -> bool {
+    match note {
+        Note::FloatingHasFocus
+        | Note::FullscreenHasFocus
+        | Note::NoPane(_)
+        | Note::NoNode
+        | Note::TopOfTree
+        | Note::RootDoesNotMove
+        | Note::PaneLocked
+        | Note::InLockedGroup
+        | Note::AtEdge(_)
+        | Note::CannotSend
+        | Note::AlreadyOn(_)
+        | Note::FloatingNoLayout
+        | Note::NothingToResize
+        | Note::NoTiled
+        | Note::NoFloating
+        | Note::NothingToFold
+        | Note::AlreadyFolded
+        | Note::NotFolded => true,
+        Note::ScopeContainer(_)
+        | Note::ScopePane(_)
+        | Note::Swapped(..)
+        | Note::MovedInto(..)
+        | Note::MovedOut(..)
+        | Note::Wrapped(..)
+        | Note::Sent(..)
+        | Note::FloatAt(..)
+        | Note::FloatSize(..)
+        | Note::LayoutSet(..)
+        | Note::Resized(..)
+        | Note::Even
+        | Note::Split(..)
+        | Note::Tiled
+        | Note::Floated
+        | Note::FocusTiling
+        | Note::FocusFloating
+        | Note::Folded(_)
+        | Note::Unfolded(_)
+        | Note::FoldedAll(_)
+        | Note::UnfoldedAll(_)
+        | Note::Killed(..) => false,
     }
 }

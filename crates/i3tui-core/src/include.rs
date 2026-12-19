@@ -139,13 +139,13 @@ fn read_into(
     // no part of its first line.
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let folder = path.parent().unwrap_or_else(|| Path::new("."));
-    let file = u32::try_from(out.paths.len()).map_err(|_| "too many files".to_owned())?;
+    let file_at = u32::try_from(out.paths.len()).map_err(|_| "too many files".to_owned())?;
     out.paths.push(path.to_path_buf());
     // Under `LARGEST` bytes, so under `u32::MAX` lines.
     let line_number = |index: usize| u32::try_from(index + 1).unwrap_or(u32::MAX);
     for index in not_utf8 {
         out.left_out.push((
-            file,
+            file_at,
             line_number(index),
             "this line is not UTF-8: save the file as UTF-8".to_owned(),
         ));
@@ -155,7 +155,7 @@ fn read_into(
             out.text.push_str(line);
             out.text.push('\n');
             // Under `LARGEST` bytes, so under `u32::MAX` lines.
-            out.origins.push((file, line_number(index)));
+            out.origins.push((file_at, line_number(index)));
             continue;
         };
         let files = matching(&resolved(pattern, folder, home));
@@ -166,12 +166,33 @@ fn read_into(
                 index + 1
             ));
             out.left_out.push((
-                file,
+                file_at,
                 line_number(index),
                 format!("include {pattern}: nothing there"),
             ));
         }
+        let glob = Path::new(pattern)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.contains(['*', '?']));
         for file in files {
+            // A file a pattern matched that does not open is left out, as
+            // a pattern that matched nothing is: only one named outright
+            // is the config's to have.
+            if glob && let Err(err) = std::fs::File::open(&file) {
+                out.warnings.push(format!(
+                    "{} line {}: include {}: {err}",
+                    path.display(),
+                    index + 1,
+                    file.display()
+                ));
+                out.left_out.push((
+                    file_at,
+                    line_number(index),
+                    format!("include {}: {err}", file.display()),
+                ));
+                continue;
+            }
             read_into(&file, home, depth + 1, seen, out)?;
         }
     }
@@ -364,6 +385,31 @@ mod tests {
         assert_eq!(read.origin(3), Some((dir.join("parts/two").as_path(), 1)));
         assert_eq!(read.origin(4), Some((main.as_path(), 3)));
         assert_eq!(read.files().len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_a_pattern_matched_that_does_not_open_is_left_out() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = folder("glob-closed");
+        let main = dir.join("config");
+        write(&main, "include conf.d/*.conf\nlast\n");
+        write(&dir.join("conf.d/a.conf"), "from a\n");
+        let closed = dir.join("conf.d/b.conf");
+        write(&closed, "from b\n");
+        let shut = std::fs::Permissions::from_mode(0o000);
+        assert!(std::fs::set_permissions(&closed, shut).is_ok());
+        // Root opens it all the same: nothing to see then.
+        if std::fs::File::open(&closed).is_err() {
+            let Ok(read) = expand(&main, None) else {
+                panic!("it reads");
+            };
+            assert_eq!(read.text, "from a\nlast\n");
+            assert_eq!(read.left_out.len(), 1, "{:?}", read.left_out);
+        }
+        let open = std::fs::Permissions::from_mode(0o644);
+        let _ = std::fs::set_permissions(&closed, open);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

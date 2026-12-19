@@ -1,7 +1,8 @@
 //! Context: a value given to every container below a provider, without
 //! passing it through props. See docs/kernel/context.md.
 
-use std::any::TypeId;
+use std::any::{Any, TypeId};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::element::{AnyProps, Element, ElementKind};
@@ -68,6 +69,45 @@ pub(crate) fn find<T: Clone + 'static>(provided: &[Provided]) -> Option<(NodeId,
     Some((found.by, value.clone()))
 }
 
+/// What picks a part out of a provided `C`.
+pub(crate) type Selector<C, T> = Rc<dyn Fn(&C) -> T>;
+
+/// A provider and the part of its value a render picked.
+pub(crate) type Picked = (NodeId, Rc<dyn Picks>);
+
+/// What a [`Cx::use_context_select`] keeps: the newest selector and
+/// the part it picked last.
+///
+/// [`Cx::use_context_select`]: crate::Cx::use_context_select
+pub(crate) struct Selected<C, T> {
+    pub(crate) f: RefCell<Selector<C, T>>,
+    pub(crate) last: RefCell<Option<T>>,
+}
+
+/// A selected part, checked against a provider's new value.
+pub(crate) trait Picks {
+    /// Whether the part picked from `value` differs from the last one.
+    fn changed(&self, value: &dyn Any) -> bool;
+}
+
+impl<C: 'static, T: PartialEq + 'static> Picks for Selected<C, T> {
+    fn changed(&self, value: &dyn Any) -> bool {
+        let Some(value) = value.downcast_ref::<C>() else {
+            return true;
+        };
+        // Cloned out, so the selector runs with the cell free.
+        let f = Rc::clone(&self.f.borrow());
+        let part = f(value);
+        self.last.borrow().as_ref() != Some(&part)
+    }
+}
+
+/// A container that reads part of what a provider gives.
+pub(crate) struct Select {
+    pub(crate) reader: NodeId,
+    pub(crate) picks: Rc<dyn Picks>,
+}
+
 impl Tree {
     /// What's provided to node `id`: each provider from it up to the
     /// root, nearest first. A type given twice is found at the nearest.
@@ -103,19 +143,48 @@ impl Tree {
         }
         let node = self.node_mut(id);
         // They read it again as they render, and say so again then.
-        let readers = node
+        let (readers, selects) = node
             .ctx
             .as_mut()
-            .map(|ctx| std::mem::take(&mut ctx.readers))
+            .map(|ctx| {
+                (
+                    std::mem::take(&mut ctx.readers),
+                    std::mem::take(&mut ctx.selects),
+                )
+            })
             .unwrap_or_default();
         for reader in readers {
             self.mark_dirty(reader, crate::Why::Context);
+        }
+        let Some(value) = self
+            .node(id)
+            .provides()
+            .cloned()
+            .filter(|_| !selects.is_empty())
+        else {
+            return;
+        };
+        // Those that read only part render when their part changed. A
+        // selector that panics counts as changed, and its render shows it.
+        let mut kept = Vec::new();
+        for select in selects {
+            let changed = guard(|| select.picks.changed((*value).as_any())).unwrap_or(true);
+            if changed {
+                self.mark_dirty(select.reader, crate::Why::Context);
+            } else {
+                kept.push(select);
+            }
+        }
+        if let Some(ctx) = self.node_mut(id).ctx.as_mut() {
+            ctx.selects.extend(kept);
         }
     }
 
     /// Records the providers node `id` read in its last render, so it
     /// renders again when one of them changes, and not for the others.
-    pub(crate) fn set_reads(&mut self, id: NodeId, reads: Vec<NodeId>) {
+    /// Parts it picked with `use_context_select` are kept apart, so a
+    /// change elsewhere in the value doesn't render it.
+    pub(crate) fn set_reads(&mut self, id: NodeId, mut reads: Vec<NodeId>, selects: Vec<Picked>) {
         for provider in &reads {
             if let Some(node) = self.get_mut(*provider) {
                 let readers = &mut node.ctx_mut().readers;
@@ -126,9 +195,27 @@ impl Tree {
         }
         let node = self.node_mut(id);
         // Most components read nothing, and get no context for it.
-        if reads.is_empty() && node.ctx.is_none() {
+        if reads.is_empty() && selects.is_empty() && node.ctx.is_none() {
             return;
         }
+        // The parts it picked last time are picked again below.
+        let old_reads = node
+            .ctx
+            .as_ref()
+            .map(|ctx| ctx.reads.clone())
+            .unwrap_or_default();
+        for provider in old_reads {
+            self.forget_select(provider, id);
+        }
+        for (provider, picks) in selects {
+            if !reads.contains(&provider) {
+                reads.push(provider);
+            }
+            if let Some(node) = self.get_mut(provider) {
+                node.ctx_mut().selects.push(Select { reader: id, picks });
+            }
+        }
+        let node = self.node_mut(id);
         let old = std::mem::replace(&mut node.ctx_mut().reads, reads);
         for provider in old {
             let still = self
@@ -146,6 +233,14 @@ impl Tree {
     pub(crate) fn forget_reader(&mut self, provider: NodeId, reader: NodeId) {
         if let Some(ctx) = self.get_mut(provider).and_then(|node| node.ctx.as_mut()) {
             ctx.readers.retain(|id| *id != reader);
+            ctx.selects.retain(|select| select.reader != reader);
+        }
+    }
+
+    /// Takes the parts `reader` picked off `provider`.
+    fn forget_select(&mut self, provider: NodeId, reader: NodeId) {
+        if let Some(ctx) = self.get_mut(provider).and_then(|node| node.ctx.as_mut()) {
+            ctx.selects.retain(|select| select.reader != reader);
         }
     }
 }

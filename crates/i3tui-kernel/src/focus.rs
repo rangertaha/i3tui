@@ -1,7 +1,6 @@
 //! Focus: which container keys go to, Tab order, scopes, and handing
 //! focus on when the focused container hides or goes.
 
-use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use ratatui_core::layout::Position;
@@ -9,6 +8,7 @@ use ratatui_core::layout::Position;
 use crate::element::Element;
 use crate::hooks::{StoreId, with_store};
 use crate::kernel::{Kernel, View, ViewId, Viewport};
+use crate::placing::{Order, PathId, Stop, VIEW};
 use crate::shared::MAX_NESTING;
 #[cfg(test)]
 use crate::testing::plant::{Fault, planted};
@@ -90,6 +90,13 @@ pub(crate) struct ViewFocus {
     /// A container that lost focus by hiding. It gets focus back when it
     /// can take it again, unless the user moved focus since.
     pub(crate) lost: Option<NodeId>,
+    /// The trail `lost` lost focus by. Given back, it goes back by it
+    /// when that shows it, so a shared container comes back at the
+    /// placement it had, else by where it shows now.
+    pub(crate) lost_trail: Vec<NodeId>,
+    /// Whether `lost` was still shown at another placement, focus having
+    /// gone there. Then it waits for `lost_trail` to show it again.
+    pub(crate) lost_waits: bool,
     /// Whether `lost` was in view when it lost focus. Given back, it's
     /// scrolled to only then: out of view it was scrolled away on purpose.
     pub(crate) lost_in_view: bool,
@@ -101,166 +108,165 @@ pub(crate) struct ViewFocus {
     /// lost it, each with where it wanted to be before and after. When
     /// `lost` gets focus back they go back, unless they moved since.
     pub(crate) scrolled: Vec<Scrolled>,
-    /// Open modals, oldest first, each with the node that had focus
-    /// before it opened.
-    pub(crate) modals: Vec<(NodeId, Option<NodeId>)>,
+    /// Open modals, oldest first, each with where focus was before it
+    /// opened.
+    pub(crate) modals: Vec<(NodeId, Before)>,
+    /// Modals still open that hid with focus in them, a width with no
+    /// room for them say, each with the trail focus had in it. Shown
+    /// again, one gives focus back there.
+    pub(crate) hidden_modals: Vec<(NodeId, Vec<NodeId>)>,
     /// The open modal drawn on top, the last in tree order. Keys, clicks
     /// and Tab stay in it, whichever opened last.
     pub(crate) top: Option<NodeId>,
-    /// Focus that moved to a node not laid out yet, to scroll into view
-    /// once it is.
+    /// Focus that moved since the last frame, to scroll into view again
+    /// after each layout of the next one, as rows may change height.
     pub(crate) unrevealed: Option<NodeId>,
 }
 
-/// Where each shared container counts under the root and under
-/// `inside`, see [`Tree::placements`], each worked out when first asked.
-#[derive(Default)]
-pub(crate) struct Picks {
-    inside: Option<NodeId>,
-    under_inside: OnceCell<HashMap<NodeId, NodeId>>,
-    under_root: OnceCell<HashMap<NodeId, NodeId>>,
+/// Where focus was as a modal opened, to go back to as it closes.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Before {
+    /// The trail focus had, the focused node first. Empty with none.
+    pub(crate) trail: Vec<NodeId>,
+    /// Whether it was in view. Out of view, it's not scrolled to.
+    pub(crate) in_view: bool,
 }
 
-impl Picks {
-    /// Picks for trails through the placements under `inside`.
-    pub(crate) fn inside(inside: Option<NodeId>) -> Self {
-        Self {
-            inside,
-            ..Self::default()
+/// What Tab goes by: the scope's walk, its stops in order, and where
+/// focus is in the walk.
+struct Tabbing {
+    order: Order,
+    stops: Vec<Stop>,
+    /// Focus's place in the walk, `None` when Tab starts over.
+    from: Option<i64>,
+    /// Set when focus went into a shared container by a placement it
+    /// isn't at home at, see [`Inside`].
+    inside: Option<Inside>,
+}
+
+/// Where focus went into a shared container by a placement it isn't at
+/// home at. Tab goes through what's in that placement first, a level at
+/// a time from the innermost, then on from the outermost placement.
+struct Inside {
+    /// Each container focus is in, innermost first: its stops at the
+    /// placement focus went in by, those in the placement inside it
+    /// Tab comes out of left out, and where Tab goes on from in it.
+    levels: Vec<(Vec<Stop>, Option<i64>)>,
+    /// The outermost placement's place in the walk.
+    leave_from: Option<i64>,
+    /// The stops Tab goes on to from there: the scope's, but for the
+    /// focused node and what's in that placement.
+    leave: Vec<Stop>,
+    /// Where focus is at home, what a planted fault goes on from.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by a planted fault"))]
+    home: Option<i64>,
+}
+
+impl Tabbing {
+    /// Where the next Tab goes from, a place in the walk, and the stop
+    /// it goes to, `forward` or back.
+    fn next(&self, forward: bool) -> (Option<i64>, Option<Stop>) {
+        let Some(inside) = &self.inside else {
+            return (self.from, Self::next_from(&self.stops, self.from, forward));
+        };
+        for (stops, from) in &inside.levels {
+            let Some(at) = *from else {
+                continue;
+            };
+            let mut stops = stops.iter();
+            let found = if forward {
+                stops.find(|stop| stop.0 > at)
+            } else {
+                stops.rfind(|stop| stop.0 < at)
+            };
+            if let Some(found) = found {
+                return (*from, Some(*found));
+            }
         }
+        let leave_from = inside.leave_from;
+        #[cfg(test)]
+        let leave_from = if planted(Fault::SharedLeftByCounted) {
+            inside.home.or(leave_from)
+        } else {
+            leave_from
+        };
+        (
+            leave_from,
+            Self::next_from(&inside.leave, leave_from, forward),
+        )
     }
 
-    /// The placement `holder` counts at under `inside`, if there's one.
-    fn in_inside(&self, tree: &Tree, holder: NodeId) -> Option<NodeId> {
-        let inside = self.inside?;
-        let picked = self.under_inside.get_or_init(|| tree.placements(inside));
-        picked.get(&holder).copied()
-    }
-
-    /// The placement `holder` counts at under `root`, the view's root.
-    fn in_root(&self, tree: &Tree, root: NodeId, holder: NodeId) -> Option<NodeId> {
-        let picked = self.under_root.get_or_init(|| tree.placements(root));
-        picked.get(&holder).copied()
+    /// The stop in `stops` after place `from`, or before it when not
+    /// `forward`, wrapping round.
+    fn next_from(stops: &[Stop], from: Option<i64>, forward: bool) -> Option<Stop> {
+        if stops.is_empty() {
+            return None;
+        }
+        let last = stops.len() - 1;
+        let next = match (from, forward) {
+            (None, true) => 0,
+            (None, false) => last,
+            (Some(at), true) => stops.iter().position(|s| s.0 > at).unwrap_or(0),
+            (Some(at), false) => stops.iter().rposition(|s| s.0 < at).unwrap_or(last),
+        };
+        #[cfg(test)]
+        let next =
+            if from == Some(stops[last].0) && forward && last > 1 && planted(Fault::TabRepeats) {
+                1
+            } else {
+                next
+            };
+        #[cfg(test)]
+        let next = if from.is_none() && forward && planted(Fault::FirstTabSkips) {
+            last.min(1)
+        } else {
+            next
+        };
+        Some(stops[next])
     }
 }
 
 impl Tree {
-    /// The node above `id` in the view rooted at `root`: its parent, or
-    /// for a shared container's holder, the placement it counts at in
-    /// the view, see [`Tree::placements`].
-    /// With no `root`, only parents.
-    pub(crate) fn up(&self, root: Option<NodeId>, id: NodeId) -> Option<NodeId> {
-        self.up_in(root, id, &Picks::default(), None)
-    }
-
-    /// [`Tree::up`], a holder going up through the placement it counts at under
-    /// `inside` when there's one.
-    /// `prefer` is a placement to go up through when it places `id`: the
-    /// one a focusable inside it gets room at.
-    fn up_in(
-        &self,
-        root: Option<NodeId>,
-        id: NodeId,
-        picks: &Picks,
-        prefer: Option<NodeId>,
-    ) -> Option<NodeId> {
-        let node = self.get(id)?;
-        if node.parent.is_some() {
-            return node.parent;
-        }
-        match root {
-            Some(root) if root != id && self.is_holder(id) => picks
-                .in_inside(self, id)
-                .or_else(|| prefer.filter(|mount| self.places(*mount, id)))
-                .or_else(|| picks.in_root(self, root, id)),
-            _ => None,
-        }
-    }
-
-    /// Whether `id` is `ancestor` or under it, in the view rooted at
-    /// `root`.
-    pub(crate) fn within(&self, root: NodeId, id: NodeId, ancestor: NodeId) -> bool {
-        let mut found = false;
-        self.up_each(Some(root), id, &Picks::default(), |at| {
-            found = at == ancestor;
-            !found
-        });
-        found
-    }
-
-    /// [`Tree::within`], a shared container going up through a placement
-    /// under `ancestor` when it has one there, as focus in a modal does.
-    pub(crate) fn within_through(&self, root: NodeId, id: NodeId, ancestor: NodeId) -> bool {
-        let mut found = false;
-        self.up_each(Some(root), id, &Picks::inside(Some(ancestor)), |at| {
-            found = at == ancestor;
-            !found
-        });
-        found
-    }
-
-    /// Goes up [`Tree::trail_picked`] without keeping it, calling `f` on
-    /// each node from `id` until it says to stop. Focus checks this on
-    /// every frame, so it allocates nothing.
-    fn up_each(
-        &self,
-        root: Option<NodeId>,
-        id: NodeId,
-        picks: &Picks,
-        mut f: impl FnMut(NodeId) -> bool,
-    ) {
-        let prefer = self.room_at.get(&id).copied();
-        let mut at = self.get(id).map(|_| id);
-        // A shared container placed inside itself would loop: no trail
-        // is longer than the tree.
-        for _ in 0..=self.len() {
-            let Some(id) = at else {
-                return;
-            };
-            if !f(id) {
-                return;
-            }
-            at = self.up_in(root, id, picks, prefer);
-        }
-    }
-
     /// `id` and what's above it in the view rooted at `root`, nearest
-    /// first. It ends at `root` when `id` is shown in that view.
+    /// first, up through the placements it's at home at. It ends at
+    /// `root` when `id` is shown in that view. With no `root`, only
+    /// parents.
     pub(crate) fn trail(&self, root: Option<NodeId>, id: NodeId) -> Vec<NodeId> {
-        self.trail_in(root, id, None)
+        if let Some(root) = root
+            && let Some(p) = self.home(root, id)
+        {
+            return self.trail_at(root, id, p);
+        }
+        let mut trail = Vec::new();
+        let mut at = self.get(id).map(|_| id);
+        while let Some(id) = at {
+            trail.push(id);
+            at = self.node(id).parent;
+        }
+        trail
     }
 
-    /// [`Tree::trail`] through the placements under `inside` where a
-    /// shared container is placed there.
+    /// [`Tree::trail`] through a placement under `inside` where `id` is
+    /// in a shared container placed there.
     pub(crate) fn trail_in(
         &self,
         root: Option<NodeId>,
         id: NodeId,
         inside: Option<NodeId>,
     ) -> Vec<NodeId> {
-        self.trail_picked(root, id, &Picks::inside(inside))
+        if let (Some(root), Some(inside)) = (root, inside)
+            && let Some(p) = self.path_through(root, id, inside)
+        {
+            return self.trail_at(root, id, p);
+        }
+        self.trail(root, id)
     }
 
-    /// [`Tree::trail_in`] with where shared containers count worked out
-    /// once in `picks`, for many trails at a time.
-    pub(crate) fn trail_picked(
-        &self,
-        root: Option<NodeId>,
-        id: NodeId,
-        picks: &Picks,
-    ) -> Vec<NodeId> {
-        let mut trail = Vec::new();
-        let prefer = self.room_at.get(&id).copied();
-        let mut at = self.get(id).map(|_| id);
-        while let Some(id) = at {
-            // A shared container placed inside itself would loop here.
-            if trail.contains(&id) {
-                break;
-            }
-            trail.push(id);
-            at = self.up_in(root, id, picks, prefer);
-        }
-        trail
+    /// Whether `id` is `ancestor` or under it in the view rooted at
+    /// `root`, through any placement that shows `id`, as focus in a modal
+    /// goes up through one in it.
+    pub(crate) fn within_through(&self, root: NodeId, id: NodeId, ancestor: NodeId) -> bool {
+        self.path_through(root, id, ancestor).is_some()
     }
 
     /// Whether `id` can take focus in the view rooted at `root`: shown
@@ -277,19 +283,12 @@ impl Tree {
     }
 
     /// Whether `id`'s last layout gave it no room, which hides it. One
-    /// not laid out since it mounted or showed may yet get some.
+    /// not laid out since it mounted or showed may yet get some. A node
+    /// of a shared container has a rect for each placement, see
+    /// [`Tree::room`].
     pub(crate) fn laid_out_empty(&self, id: NodeId) -> bool {
         self.get(id)
             .is_some_and(|node| node.arranged.is_some() && node.rect.is_empty())
-            && !self.room_at.contains_key(&id)
-    }
-
-    /// Whether `mount` is a placement of the shared container `holder`.
-    fn places(&self, mount: NodeId, holder: NodeId) -> bool {
-        matches!(
-            self.get(mount).map(|node| &node.kind),
-            Some(NodeKind::Mount(shared)) if self.holder(*shared) == Some(holder)
-        )
     }
 
     /// Forgets where `id` and what's under it were laid out, so nothing
@@ -304,61 +303,46 @@ impl Tree {
         }
     }
 
-    /// Whether `id` is shown in the view rooted at `root`: neither it nor
-    /// anything above it hidden, nothing above it failed, and its layout
-    /// gave it room.
+    /// Whether `id` is shown in the view rooted at `root` where it's at
+    /// home: neither it nor anything above it hidden or given no room,
+    /// nothing above it failed.
     fn shown_in(&self, root: NodeId, id: NodeId) -> bool {
-        if self.laid_out_empty(id) {
-            return false;
-        }
-        let (mut last, mut shown) = (None, true);
-        self.up_each(Some(root), id, &Picks::default(), |at| {
-            last = Some(at);
-            let node = self.node(at);
-            shown = !node.hidden && (at == id || node.failed.is_none());
-            shown
-        });
-        shown && last == Some(root)
+        self.home(root, id)
+            .is_some_and(|p| self.shown_at(root, id, p))
     }
 
     /// Whether `trail`, kept from when focus moved, still leads up to
-    /// `root` the same way: each node there and under the next, nothing
-    /// on it hidden or given no room, nothing above its first failed.
-    /// A placement focus went in by can hide or go while another still
-    /// shows the node.
+    /// `root` the same way: each node there and under the next, through
+    /// placements that show, nothing on it hidden or given no room at
+    /// its placement, nothing above its first failed. A placement focus
+    /// went in by can hide or go while another still shows the node.
     fn trail_holds(&self, root: NodeId, trail: &[NodeId]) -> bool {
         if trail.last() != Some(&root) {
             return false;
         }
-        // Inside a shared container laid out where it counts, what's above
-        // a focusable that gets room only at another placement has none.
-        let laid_out_elsewhere = if trail
-            .first()
-            .is_some_and(|id| self.room_at.contains_key(id))
-        {
-            trail.iter().position(|id| self.is_holder(*id)).unwrap_or(0)
-        } else {
-            0
-        };
-        trail.iter().enumerate().all(|(at, id)| {
-            let Some(node) = self.get(*id) else {
+        let placing = self.placing(root);
+        let mut p = crate::placing::VIEW;
+        for at in (0..trail.len()).rev() {
+            let id = trail[at];
+            let Some(node) = self.get(id) else {
                 return false;
             };
-            let empty = at >= laid_out_elsewhere && self.laid_out_empty(*id);
-            if node.hidden || empty || (at > 0 && node.failed.is_some()) {
+            if let Some(above) = trail.get(at + 1) {
+                if node.parent == Some(*above) {
+                } else if node.parent.is_none() && self.places(*above, id) {
+                    match self.child_path(placing, p, *above) {
+                        Some(q) => p = q,
+                        None => return false,
+                    }
+                } else {
+                    return false;
+                }
+            }
+            if node.hidden || !self.room(placing, p, id) || (at > 0 && node.failed.is_some()) {
                 return false;
             }
-            let Some(next) = trail.get(at + 1) else {
-                return true;
-            };
-            match node.parent {
-                Some(parent) => parent == *next,
-                None => matches!(
-                    self.get(*next).map(|next| &next.kind),
-                    Some(NodeKind::Mount(shared)) if self.holder(*shared) == Some(*id)
-                ),
-            }
-        })
+        }
+        true
     }
 
     /// Where focus goes when something above `id` failed: the topmost
@@ -380,27 +364,16 @@ impl Tree {
         self.get(id).is_some_and(|node| node.failed.is_some()) && self.shown_in(root, id)
     }
 
-    /// The focusables under `id`, `id` too, in Tab order. Hidden
-    /// subtrees, and those a layout gave no room, are skipped, and a
-    /// shared container counts once, at the placement it counts at.
-    pub(crate) fn focusables(&self, id: NodeId) -> Vec<NodeId> {
-        let mut found = Vec::new();
-        self.walk(id, |id, node| {
-            if node.hidden || self.laid_out_empty(id) {
-                return false;
-            }
-            // One with no room where its shared container counts is a
-            // stop at the placement that gives it room.
-            if node.focusable && !self.room_at.contains_key(&id) {
-                found.push(id);
-            }
-            if let Some(there) = self.room_by_mount.get(&id) {
-                found.extend(there.iter().filter(|id| self.get(**id).is_some()));
-            }
-            // A failed container's children aren't shown.
-            node.failed.is_none()
-        });
-        found
+    /// The focusables under `id` in the view rooted at `root`, `id` too,
+    /// in Tab order, each with its path. `id` is taken where it's at
+    /// home. Hidden subtrees, and those a layout gave no room, are
+    /// skipped, and a control in a shared container is a stop once, at
+    /// its home.
+    pub(crate) fn focusables(&self, root: NodeId, id: NodeId) -> Vec<(NodeId, PathId)> {
+        match self.home(root, id) {
+            Some(p) => self.stops(root, id, p),
+            None => Vec::new(),
+        }
     }
 
     /// Puts the shown modals under `root` in `found`, in tree order. One
@@ -408,34 +381,32 @@ impl Tree {
     /// with one modal or none it allocates nothing.
     fn modals(&self, root: NodeId, found: &mut Vec<NodeId>) {
         found.clear();
-        let shown = |id: NodeId| {
-            // As a walk down from `root` would find it: nothing on the
-            // way hidden or given no room, nothing above it failed.
-            let (mut last, mut shown) = (None, true);
-            self.up_each(Some(root), id, &Picks::default(), |at| {
-                last = Some(at);
-                let node = self.node(at);
-                shown =
-                    !node.hidden && !self.laid_out_empty(at) && (at == id || node.failed.is_none());
-                shown
-            });
-            shown && last == Some(root)
-        };
-        found.extend(self.modal_nodes.iter().copied().filter(|id| shown(*id)));
+        found.extend(
+            self.modal_nodes
+                .iter()
+                .copied()
+                .filter(|id| self.shown_in(root, *id)),
+        );
         if found.len() < 2 {
             return;
         }
-        // Several: their order is the tree's.
+        // Several: their order is the tree's, kept while the view is
+        // laid out the same and nothing changed.
         found.clear();
-        self.walk(root, |id, node| {
-            if node.hidden || self.laid_out_empty(id) {
-                return false;
-            }
-            if node.modal {
+        let key = (root, self.node(root).arranged, self.changes());
+        let mut kept = self.modals_kept.borrow_mut();
+        if let Some((_, order)) = kept.iter().find(|(was, _)| *was == key) {
+            found.extend_from_slice(order);
+            return;
+        }
+        self.walk_shown(root, root, crate::placing::VIEW, |id, _, node| {
+            if node.modal && !found.contains(&id) {
                 found.push(id);
             }
-            node.failed.is_none()
+            true
         });
+        kept.retain(|((at, _, _), _)| *at != root && self.get(*at).is_some());
+        kept.push((key, found.clone()));
     }
 
     /// What's under `(x, y)`, deepest first up to `id`, later siblings
@@ -492,8 +463,8 @@ impl Tree {
     /// Where focus goes when the focused node, whose ancestors up to the
     /// root are `trail` (nearest first), can't keep it. The search starts
     /// from the topmost of them that's gone or hidden: the previous
-    /// focusable among its siblings' subtrees, else the next, else the
-    /// same a level up. `gone` holds, for a node reconciling removed,
+    /// focusable shown among its siblings' subtrees, else the next, else
+    /// the same a level up. `gone` holds, for a node reconciling removed,
     /// the sibling kept just before it.
     fn hand_off(
         &self,
@@ -523,14 +494,21 @@ impl Tree {
                     .map_or(0, |at| at + 1);
                 siblings.split_at(at)
             };
+            // Only one the view shows: inside a shared container that no
+            // placement shows, rects another placement gave are left.
+            let shown = |id: &NodeId| self.can_focus(root, *id);
             let found = before
                 .iter()
                 .rev()
-                .find_map(|id| self.focusables(*id).last().copied())
+                .find_map(|id| {
+                    let stops = self.focusables(root, *id).into_iter().rev();
+                    stops.map(|(id, _)| id).find(shown)
+                })
                 .or_else(|| {
-                    after
-                        .iter()
-                        .find_map(|id| self.focusables(*id).first().copied())
+                    after.iter().find_map(|id| {
+                        let stops = self.focusables(root, *id).into_iter();
+                        stops.map(|(id, _)| id).find(shown)
+                    })
                 });
             if found.is_some() {
                 return found;
@@ -544,7 +522,7 @@ impl Tree {
             at += 1;
             parent = match trail.get(at) {
                 Some(next) if self.get(*next).is_some() => *next,
-                _ => self.up(Some(root), parent)?,
+                _ => self.trail(Some(root), parent).get(1).copied()?,
             };
         }
     }
@@ -587,24 +565,36 @@ impl Kernel {
             .find(|modal| self.tree.get(*modal).is_some())
     }
 
-    /// Where Tab moves in `view`: the innermost focus scope around the
-    /// focus, else its root. A shown modal wins over any scope outside it,
-    /// so Tab goes into a modal even before focus is there.
-    pub(crate) fn scope(&self, view: ViewId) -> NodeId {
+    /// Where Tab moves in `view`, and the path it's at: the innermost
+    /// focus scope around the focus, else its root. A shown modal wins
+    /// over any scope outside it, so Tab goes into a modal even before
+    /// focus is there. On focus's trail it's at the path focus went up
+    /// through, else at home.
+    fn scope_at(&self, view: ViewId) -> (NodeId, PathId) {
         let view = &self.views[view];
         let root = view.root;
-        let scope = view
-            .focus
-            .trail
+        let trail = &view.focus.trail;
+        let on_trail = |at: usize| {
+            let id = trail[at];
+            let p = self
+                .tree
+                .path_of(root, &trail[at..])
+                .or_else(|| self.tree.home(root, id));
+            (id, p.unwrap_or(VIEW))
+        };
+        let scope = trail
             .iter()
-            .copied()
-            .find(|id| self.tree.get(*id).is_some_and(|node| node.focus_scope));
+            .position(|id| self.tree.get(*id).is_some_and(|node| node.focus_scope));
         match (self.top_modal_of(view), scope) {
-            (Some(modal), Some(scope)) if self.tree.within(root, scope, modal) => scope,
-            (Some(modal), _) => modal,
+            (Some(modal), Some(at)) if trail[at..].contains(&modal) => on_trail(at),
+            (Some(modal), _) => match trail.iter().position(|id| *id == modal) {
+                Some(at) => on_trail(at),
+                None => (modal, self.tree.home(root, modal).unwrap_or(VIEW)),
+            },
             #[cfg(test)]
-            (None, _) if planted(Fault::ScopeLeaks) => view.root,
-            (None, scope) => scope.unwrap_or(view.root),
+            (None, _) if planted(Fault::ScopeLeaks) => (root, VIEW),
+            (None, Some(at)) => on_trail(at),
+            (None, None) => (root, VIEW),
         }
     }
 
@@ -621,63 +611,56 @@ impl Kernel {
         // passed over and unmounted again aren't tried twice. Each round
         // mounts a row not tried before, so it ends.
         let mut past: HashMap<NodeId, crate::scroll::Tried> = HashMap::new();
-        // A shared container placed in the scope and outside it too is
-        // reached through its placement in the scope, so Tab stays in.
-        let within = Some(self.scope(view)).filter(|scope| *scope != self.views[view].root);
         // Tab goes by where things are now: what has no room is skipped,
         // and a list just mounted has rows to look in.
         self.lay_out(view);
+        let root = self.views[view].root;
         // Rows mounted before the press with nothing to focus are no gap
         // to fill when a later mount scrolls them out of the window. One
         // with something to focus still counts, it may be where Tab lands.
-        let scope = self.scope(view);
-        let root = self.views[view].root;
-        // What holds a stop of the Tab order, through the placements
-        // shared containers count at.
-        // Where shared containers count is worked out once for all the
-        // trails, not a walk of the tree for each.
-        let picks = Picks::inside(Some(scope));
-        let holding: HashSet<NodeId> = self
-            .tree
-            .focusables(scope)
-            .into_iter()
-            .flat_map(|id| self.tree.trail_picked(Some(root), id, &picks))
+        let mut tabbing = self.tabbing(view);
+        let holding: HashSet<NodeId> = tabbing
+            .stops
+            .iter()
+            .flat_map(|(_, id, p)| self.tree.trail_at(root, *id, *p))
             .collect();
         let mut empty = Vec::new();
-        self.tree.walk(scope, |id, node| {
-            if node.scroll.is_some() {
-                for child in &node.children {
-                    if !holding.contains(child) {
-                        let row = self.tree.node(*child).row;
-                        empty.push((id, row..row + 1));
-                    }
+        for ((scroller, _), _) in &tabbing.order.scrollers {
+            for child in &self.tree.node(*scroller).children {
+                if !holding.contains(child) {
+                    let row = self.tree.node(*child).row;
+                    empty.push((*scroller, row..row + 1));
                 }
             }
-            !node.hidden
-        });
+        }
         for (id, rows) in empty {
             past.entry(id).or_default().ranges.push(rows);
         }
         loop {
-            let next = self.next_focusable(view, forward);
-            let from = self.views[view].focus.node;
-            let scope = self.scope(view);
-            if let Some((scroller, row)) = self.unmounted_between(from, next, scope, forward, &past)
+            let (from, next) = tabbing.next(forward);
+            let to = next.map(|(at, _, _)| at);
+            if let Some((scroller, row)) =
+                self.unmounted_between(&tabbing.order, from, to, forward, &past)
             {
                 // A row the window leaves out, one with no height, is
                 // passed over like a row with nothing to focus.
+                let was = self.tree.scroll_mark(scroller);
                 self.mount_row(scroller, row);
                 self.lay_out(view);
                 let tried = past.entry(scroller).or_default();
+                tried.was = tried.was.or(was);
                 tried.mounts += 1;
                 // The row itself too, in case the window left it out.
                 tried.ranges.push(row..row + 1);
                 tried.ranges.extend(self.tree.window_of(scroller));
+                tabbing = self.tabbing(view);
                 continue;
             }
-            if let Some(next) = next {
-                self.set_focus_in(view, Some(next), true, within);
+            if let Some((_, id, p)) = next {
+                let trail = self.tree.trail_at(root, id, p);
+                self.set_focus_along(view, trail);
             }
+            self.unscroll_searched(view, past);
             // Tab may land where focus is, scrolled out of view since, or
             // have nowhere to go, as in a modal with nothing to focus.
             self.reveal_focus(view);
@@ -685,37 +668,133 @@ impl Kernel {
         }
     }
 
-    /// The next focusable in the mounted Tab order of `view`'s scope.
-    fn next_focusable(&self, view: ViewId, forward: bool) -> Option<NodeId> {
-        let scope = self.scope(view);
-        let order = self.tree.focusables(scope);
-        if order.is_empty() {
-            return None;
-        }
-        let at = self.views[view]
-            .focus
+    /// What Tab in `view` goes by now: its scope's walk and stops, and
+    /// where focus is in it.
+    fn tabbing(&self, view: ViewId) -> Tabbing {
+        let root = self.views[view].root;
+        let (scope, scope_path) = self.scope_at(view);
+        let order = self.tree.tab_order(root, scope, scope_path);
+        let placing = self.tree.placing(root);
+        let focus = &self.views[view].focus;
+        let at = focus
             .node
-            .and_then(|node| order.iter().position(|id| *id == node));
-        let last = order.len() - 1;
-        let next = match (at, forward) {
-            (None, true) => 0,
-            (None, false) => last,
-            (Some(at), true) => {
-                if at == last {
-                    0
-                } else {
-                    at + 1
-                }
+            .filter(|node| focus.trail.first() == Some(node))
+            .and_then(|node| Some((node, self.tree.path_of(root, &focus.trail)?)));
+        let stops = order.stops(placing, None, None);
+        let mut tabbing = Tabbing {
+            order,
+            stops,
+            from: None,
+            inside: None,
+        };
+        let Some((node, p)) = at else {
+            return tabbing;
+        };
+        let place = tabbing.order.pre.get(&(node, p)).copied();
+        let stop = |stops: &[Stop]| stops.iter().any(|(_, id, q)| *id == node && *q == p);
+        if stop(&tabbing.stops) {
+            tabbing.from = place;
+            return tabbing;
+        }
+        // In a row its container doesn't count at, as rows that came into
+        // the window since show it earlier: it counts at focus's row.
+        let stops = tabbing.order.stops(placing, None, Some(p));
+        if stop(&stops) {
+            tabbing.stops = stops;
+            tabbing.from = place;
+            return tabbing;
+        }
+        // On something no Tab stops at, a modal or a failed container:
+        // Tab starts over.
+        if p == scope_path || place.is_none() {
+            return tabbing;
+        }
+        // Focus went into a shared container by a placement it isn't at
+        // home at, a click say. Tab goes through each container focus is
+        // in at the placement it went in by, innermost first, then on
+        // from the outermost of those inside the scope.
+        let mut levels = Vec::new();
+        let (mut at, mut from, mut passed) = (p, place, None);
+        while let Some(path) = placing.path(at) {
+            let stops = tabbing
+                .order
+                .stops(placing, Some((at, at)), Some(p))
+                .into_iter()
+                .filter(|stop| passed.is_none_or(|passed| !placing.under(stop.2, passed)))
+                .collect();
+            levels.push((stops, from));
+            if path.parent == scope_path {
+                break;
             }
-            (Some(at), false) => at.checked_sub(1).unwrap_or(last),
-        };
+            from = tabbing.order.pre.get(&(path.mount, path.parent)).copied();
+            (passed, at) = (Some(at), path.parent);
+        }
         #[cfg(test)]
-        let next = if at.is_none() && forward && planted(Fault::FirstTabSkips) {
-            last.min(1)
-        } else {
-            next
-        };
-        Some(order[next])
+        if planted(Fault::SharedOneLevel) {
+            levels.truncate(1);
+        }
+        #[cfg(test)]
+        if planted(Fault::SharedLeftEarly) {
+            levels.clear();
+        }
+        let leave_from = placing
+            .path(at)
+            .and_then(|path| tabbing.order.pre.get(&(path.mount, path.parent)))
+            .copied();
+        let home = self
+            .tree
+            .home(root, node)
+            .and_then(|home| tabbing.order.pre.get(&(node, home)))
+            .copied();
+        let leave = tabbing
+            .stops
+            .iter()
+            .filter(|stop| stop.1 != node && !placing.under(stop.2, at))
+            .copied()
+            .collect();
+        tabbing.from = place;
+        tabbing.inside = Some(Inside {
+            levels,
+            leave_from,
+            leave,
+            home,
+        });
+        tabbing
+    }
+
+    /// Puts each list Tab scrolled to look through back where it was,
+    /// unless focus is in it now. Only what's around the new focus
+    /// scrolls, the rest stays where the user left it.
+    fn unscroll_searched(&mut self, view: ViewId, past: HashMap<NodeId, crate::scroll::Tried>) {
+        let trail = &self.views[view].focus.trail;
+        let searched: Vec<_> = past
+            .into_iter()
+            .filter(|(id, _)| !trail.contains(id))
+            .filter_map(|(id, tried)| Some((id, tried.was?)))
+            .collect();
+        if searched.is_empty() {
+            return;
+        }
+        for (id, mark) in searched {
+            // A list inside one put back already may be unmounted now.
+            if self.tree.get(id).is_none() {
+                continue;
+            }
+            self.tree.scroll_reset(id, mark);
+            self.note_kept();
+            self.tree.window(id);
+            self.drop_removed();
+        }
+        self.render();
+        self.lay_out(view);
+    }
+
+    /// Focuses `id` at path `p`, the stop it's at, in `view`. A move
+    /// `by_user` forgets the container waiting to get focus back.
+    fn focus_stop(&mut self, view: ViewId, (id, p): (NodeId, PathId), by_user: bool) {
+        let root = self.views[view].root;
+        let trail = self.tree.trail_at(root, id, p);
+        self.move_focus_along(view, Some(id), by_user, Some(trail), None, true);
     }
 
     /// Focuses `node` in `view`. Components that read focus with
@@ -778,6 +857,7 @@ impl Kernel {
         let focus = &mut self.views[view].focus;
         if by_user {
             focus.lost = None;
+            focus.lost_trail.clear();
             focus.scrolled.clear();
         }
         // The same node through another placement is a move too: a modal
@@ -800,12 +880,13 @@ impl Kernel {
                 self.views[view].focus.unrevealed = Some(node);
             } else {
                 self.reveal_focus(view);
-                // Moved by the kernel, not the user, it's in a render
-                // whose layout hasn't run: rows may change height before
-                // it, so it's shown again after.
-                if !by_user {
-                    self.views[view].focus.unrevealed = Some(node);
-                }
+                // Rows may change height before the frame is drawn, so
+                // it's shown again after each layout. Moved by the kernel,
+                // it's in a render whose layout hasn't run. Moved by the
+                // user, a row the scroll brought into view may draw a
+                // failure in place of its leaves, and an outer scroll went
+                // by where the inner one had it before.
+                self.views[view].focus.unrevealed = Some(node);
             }
         }
         let new = &self.views[view].focus.trail;
@@ -822,35 +903,45 @@ impl Kernel {
         self.share_focus();
     }
 
-    /// Scrolls focus that moved before its first layout into view, now
+    /// Scrolls focus that moved since the last frame into view again, now
     /// `view` is laid out.
     pub(crate) fn reveal_late(&mut self, view: ViewId) {
         let Some(focus) = self.views.get_mut(view).map(|view| &mut view.focus) else {
             return;
         };
-        if let Some(node) = focus.unrevealed.take()
+        if let Some(node) = focus.unrevealed
             && focus.node == Some(node)
         {
-            let handed = focus.lost.is_some();
-            let before: Vec<(NodeId, (u64, u64))> = focus
-                .trail
-                .iter()
-                .filter_map(|id| Some((*id, self.tree.scroll_want(*id)?)))
-                .collect();
+            // Focus handed on from what hid, or given back to it: what
+            // this scrolled goes back with the rest when focus goes back.
+            let handed = focus.lost.is_some() || focus.gave.is_some();
+            let before = self.scroll_wants(&self.views[view].focus.trail);
             self.reveal_focus(view);
-            // Focus handed on from what hid: what this scrolled goes back
-            // with the rest when it gets focus back.
             if handed {
-                for (id, was) in before {
-                    let Some(now) = self.tree.scroll_want(id).filter(|now| *now != was) else {
-                        continue;
-                    };
-                    let scrolled = &mut self.views[view].focus.scrolled;
-                    match scrolled.iter_mut().find(|(at, ..)| *at == id) {
-                        Some((_, _, after)) => *after = now,
-                        None => scrolled.push((id, was, now)),
-                    }
-                }
+                self.note_scrolled(view, before);
+            }
+        }
+    }
+
+    /// Where each scrolling container on `trail` wants to be.
+    fn scroll_wants(&self, trail: &[NodeId]) -> Vec<(NodeId, (u64, u64))> {
+        trail
+            .iter()
+            .filter_map(|id| Some((*id, self.tree.scroll_want(*id)?)))
+            .collect()
+    }
+
+    /// Adds the scrolls that moved since `before` to those that go back
+    /// when focus goes back.
+    fn note_scrolled(&mut self, view: ViewId, before: Vec<(NodeId, (u64, u64))>) {
+        for (id, was) in before {
+            let Some(now) = self.tree.scroll_want(id).filter(|now| *now != was) else {
+                continue;
+            };
+            let scrolled = &mut self.views[view].focus.scrolled;
+            match scrolled.iter_mut().find(|(at, ..)| *at == id) {
+                Some((_, _, after)) => *after = now,
+                None => scrolled.push((id, was, now)),
             }
         }
     }
@@ -896,22 +987,24 @@ impl Kernel {
                 {
                     continue;
                 }
-                // Nothing behind an open modal takes focus from it.
-                if self
-                    .top_modal(view)
-                    .is_some_and(|modal| !self.tree.within(root, node, modal))
-                {
+                // Nothing behind an open modal takes focus from it. In a
+                // shared container placed in it, it's reached there.
+                let p = match self.top_modal(view) {
+                    Some(modal) => self.tree.path_through(root, node, modal),
+                    None => self.tree.home(root, node),
+                };
+                let Some(p) = p else {
                     continue;
-                }
+                };
                 // Only what can take focus now. A request for a hidden
                 // container is dropped, not kept for when it shows.
                 let target = self
                     .tree
-                    .focusables(node)
+                    .stops(root, node, p)
                     .into_iter()
-                    .find(|target| self.tree.can_focus(root, *target));
+                    .find(|(target, q)| self.tree.shown_at(root, *target, *q));
                 if let Some(target) = target {
-                    self.set_focus(view, Some(target), true);
+                    self.focus_stop(view, target, true);
                 }
             }
         }
@@ -946,39 +1039,47 @@ impl Kernel {
         for view in views.iter().copied() {
             let root = self.views[view].root;
             let top = self.top_modal(view);
-            let focus = &self.views[view].focus;
-            if let Some(lost) = focus.lost {
-                if self.tree.get(lost).is_none() {
-                    self.views[view].focus.lost = None;
-                } else if self.tree.can_focus(root, lost)
-                    && top.is_none_or(|modal| self.tree.within_through(root, lost, modal))
-                {
-                    let from = self.views[view].focus.node;
-                    // The scrolls that showed where focus was handed go
-                    // back, and go the other way again if focus goes back
-                    // there.
-                    let scrolled = std::mem::take(&mut self.views[view].focus.scrolled);
-                    let scrolled = self.scroll_back(scrolled);
-                    // Back where it was, scrolled to if it was in view
-                    // and isn't now. Shown in part, it's left as it is.
-                    let trail = self.tree.trail_in(Some(root), lost, top);
-                    let reveal =
-                        self.views[view].focus.lost_in_view && !self.tree.trail_in_view(&trail);
-                    self.move_focus(view, Some(lost), false, None, reveal);
-                    self.views[view].focus.lost = None;
-                    self.views[view].focus.gave = from;
-                    self.views[view].focus.scrolled = scrolled;
-                }
-            }
+            self.give_back(view, root, top);
             let focus = &self.views[view].focus;
             let Some(node) = focus.node else {
                 continue;
             };
-            if self.tree.can_focus(root, node) || self.tree.holds_failed(root, node) {
-                // Still shown, but maybe not the way focus went in. Keys
-                // go up the trail, so it goes by where it's shown now.
-                if !self.tree.trail_holds(root, &focus.trail) {
-                    self.move_focus(view, Some(node), false, None, true);
+            // Still shown the way focus went in: it stays, whichever
+            // placement its container counts at now.
+            let takes = self
+                .tree
+                .get(node)
+                .is_some_and(|at| at.focusable || at.modal || at.failed.is_some());
+            if takes
+                && focus.trail.first() == Some(&node)
+                && self.tree.trail_holds(root, &focus.trail)
+            {
+                continue;
+            }
+            // Shown only outside the open modal is as good as hidden.
+            let shown = self.tree.can_focus(root, node)
+                && top.is_none_or(|modal| self.tree.within_through(root, node, modal));
+            if shown || self.tree.holds_failed(root, node) {
+                // Still shown, but not the way focus went in. Keys go up
+                // the trail, so it goes by where it's shown now. Like
+                // focus that hid, it goes back once that way shows again,
+                // and what showing it here scrolled goes back too.
+                let left = focus.trail.clone();
+                let kept = focus.lost.is_none_or(|lost| lost == node)
+                    && left.first() == Some(&node)
+                    && left.last() == Some(&root);
+                let in_view = self.tree.trail_in_view(&left);
+                let to = self.tree.trail_in(Some(root), node, top);
+                let before = self.scroll_wants(&to);
+                self.move_focus(view, Some(node), false, None, true);
+                if kept {
+                    let focus = &mut self.views[view].focus;
+                    focus.lost = Some(node);
+                    focus.lost_trail = left;
+                    focus.lost_waits = true;
+                    focus.lost_in_view = in_view;
+                    focus.scrolled.clear();
+                    self.note_scrolled(view, before);
                 }
                 continue;
             }
@@ -1004,6 +1105,7 @@ impl Kernel {
                 .filter_map(|id| Some((id, self.tree.scroll_want(id)?)))
                 .collect::<Vec<_>>();
             let in_view = self.tree.trail_in_view(&focus.trail);
+            let left = focus.trail.clone();
             let undone = std::mem::take(&mut self.views[view].focus.scrolled);
             self.move_focus(view, to, false, None, !returning);
             let scrolled = if returning {
@@ -1018,12 +1120,64 @@ impl Kernel {
                     .collect()
             };
             if self.tree.get(node).is_some() {
-                self.views[view].focus.lost = Some(node);
-                self.views[view].focus.lost_in_view = in_view;
+                let focus = &mut self.views[view].focus;
+                focus.lost = Some(node);
+                focus.lost_trail = left;
+                focus.lost_waits = false;
+                focus.lost_in_view = in_view;
                 self.views[view].focus.scrolled = scrolled;
             }
         }
         self.view_ids = views;
+    }
+
+    /// Gives focus back to the container in `view` that lost it by
+    /// hiding, or at the placement it lost it at, once it shows there
+    /// again. `top` is the open modal on top, which it must be inside.
+    fn give_back(&mut self, view: ViewId, root: NodeId, top: Option<NodeId>) {
+        let focus = &self.views[view].focus;
+        let Some(lost) = focus.lost else {
+            return;
+        };
+        if self.tree.get(lost).is_none() {
+            self.views[view].focus.lost = None;
+            self.views[view].focus.lost_trail.clear();
+            return;
+        }
+        let holds = self.tree.trail_holds(root, &focus.lost_trail)
+            && top.is_none_or(|modal| focus.lost_trail.contains(&modal));
+        // Lost while still shown elsewhere: back once that placement
+        // shows it. Lost by hiding: back once anything shows it.
+        let back = if focus.lost_waits {
+            holds
+        } else {
+            self.tree.can_focus(root, lost)
+                && top.is_none_or(|modal| self.tree.within_through(root, lost, modal))
+        };
+        if !back {
+            return;
+        }
+        let from = focus.node;
+        // The scrolls that showed where focus was handed go back, and go
+        // the other way again if focus goes back there.
+        let scrolled = std::mem::take(&mut self.views[view].focus.scrolled);
+        let scrolled = self.scroll_back(scrolled);
+        // Back where it was, scrolled to if it was in view and isn't now.
+        // Shown in part, it's left as it is.
+        let trail = std::mem::take(&mut self.views[view].focus.lost_trail);
+        let trail = if holds {
+            trail
+        } else {
+            self.tree.trail_in(Some(root), lost, top)
+        };
+        let reveal = self.views[view].focus.lost_in_view && !self.tree.trail_in_view(&trail);
+        let before = self.scroll_wants(&trail);
+        self.move_focus_along(view, Some(lost), false, Some(trail), None, reveal);
+        self.views[view].focus.lost = None;
+        self.views[view].focus.gave = from;
+        self.views[view].focus.scrolled = scrolled;
+        // What showing it scrolled goes back too.
+        self.note_scrolled(view, before);
     }
 
     /// Puts each scroll in `scrolled` back where it was, when it's still
@@ -1056,24 +1210,52 @@ impl Kernel {
     fn sync_shown_modals(&mut self, view: ViewId, shown: &[NodeId]) {
         let root = self.views[view].root;
         let top = shown.last().copied();
+        // Focus was in a modal that closed and couldn't give it back, most
+        // likely because it went back into an older modal closing too. That
+        // one gives focus back in its place.
+        let mut handed = false;
         loop {
             let modals = &self.views[view].focus.modals;
             let Some(at) = modals.iter().rposition(|(modal, _)| !shown.contains(modal)) else {
                 break;
             };
             let (modal, back) = self.views[view].focus.modals.remove(at);
-            let focus = &self.views[view].focus;
+            let focus = &mut self.views[view].focus;
+            if focus.trail.contains(&modal) && self.tree.get(modal).is_some_and(|node| node.modal) {
+                let trail = focus.trail.clone();
+                focus.hidden_modals.push((modal, trail));
+            }
             // Only when focus was in it. Where it can't go back, the
             // usual hand-off finds it a place.
-            if (focus.node.is_none() || focus.trail.contains(&modal))
-                && let Some(back) = back
-                    .filter(|back| self.tree.can_focus(root, *back))
-                    .filter(|back| top.is_none_or(|top| self.tree.within_through(root, *back, top)))
-            {
-                self.set_focus(view, Some(back), false);
+            if !(handed || focus.node.is_none() || focus.trail.contains(&modal)) {
+                continue;
+            }
+            let node = back
+                .trail
+                .first()
+                .copied()
+                .filter(|back| self.tree.can_focus(root, *back))
+                .filter(|back| top.is_none_or(|top| self.tree.within_through(root, *back, top)));
+            handed = node.is_none();
+            if node.is_some() {
+                // Back by the placement it was at when that still shows it.
+                let along = (self.tree.trail_holds(root, &back.trail)
+                    && top.is_none_or(|top| back.trail.contains(&top)))
+                .then_some(back.trail);
+                self.move_focus_along(view, node, false, along, None, back.in_view);
             }
         }
-        let before = self.views[view].focus.node;
+        // One closed or gone since it hid opens afresh.
+        let tree = &self.tree;
+        self.views[view]
+            .focus
+            .hidden_modals
+            .retain(|(modal, _)| tree.get(*modal).is_some_and(|node| node.modal));
+        let focus = &self.views[view].focus;
+        let before = Before {
+            trail: focus.trail.clone(),
+            in_view: self.tree.trail_in_view(&focus.trail),
+        };
         let mut opened = false;
         for modal in shown.iter().copied() {
             if self.views[view]
@@ -1084,20 +1266,41 @@ impl Kernel {
             {
                 continue;
             }
-            self.views[view].focus.modals.push((modal, before));
+            self.views[view].focus.modals.push((modal, before.clone()));
             opened |= Some(modal) == top;
         }
         self.views[view].focus.top = top;
         let Some(top) = top else {
             return;
         };
-        let inside = self.views[view]
-            .focus
+        let focus = &self.views[view].focus;
+        let inside = focus
             .node
             .is_some_and(|node| self.tree.within_through(root, node, top));
-        if opened || !inside {
-            let target = self.tree.focusables(top).first().copied().unwrap_or(top);
-            self.set_focus(view, Some(target), false);
+        // Focus in the modal on something that hid or lost its room is
+        // handed on after this, the way that gives it back once it shows.
+        let hid = focus.node.is_some_and(|node| {
+            self.tree.get(node).is_some()
+                && focus.trail.contains(&top)
+                && !self.tree.trail_holds(root, &focus.trail)
+        });
+        if opened || !(inside || hid) {
+            let focus = &mut self.views[view].focus;
+            let kept = focus
+                .hidden_modals
+                .iter()
+                .position(|(modal, _)| *modal == top)
+                .map(|at| focus.hidden_modals.remove(at).1)
+                .filter(|trail| opened && self.tree.trail_holds(root, trail));
+            if let Some(trail) = kept {
+                let node = trail.first().copied();
+                self.move_focus_along(view, node, false, Some(trail), None, true);
+                return;
+            }
+            match self.tree.focusables(root, top).first() {
+                Some(target) => self.focus_stop(view, *target, false),
+                None => self.set_focus(view, Some(top), false),
+            }
         }
     }
 }

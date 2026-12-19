@@ -108,10 +108,17 @@ impl Term {
             (false, false) => How::Fuzzy,
         };
         let case = word.chars().any(char::is_uppercase);
+        // Without capitals the text is read lowered, so the term is too:
+        // a titlecase letter (ǅ) is no capital and would match nothing.
+        let chars = if case {
+            word.chars().collect()
+        } else {
+            lower(word)
+        };
         Some(Self {
             how,
             not,
-            chars: word.chars().collect(),
+            chars,
             case,
         })
     }
@@ -418,7 +425,7 @@ pub fn filter_by<T>(
             let shown = text(&item);
             let mut matched = query.matches(shown)?;
             matched.score += boost(&item);
-            let length = shown.chars().count();
+            let length = shown.chars().count(); // not drawn: a tiebreak, shorter first
             Some((item, matched, length))
         })
         .collect();
@@ -454,6 +461,13 @@ mod tests {
             .into_iter()
             .map(|(item, _)| item)
             .collect()
+    }
+
+    #[test]
+    fn a_titlecase_letter_matches_itself() {
+        assert!(fuzzy("ǅ", "ǅungla").is_some());
+        assert!(fuzzy("ǈ", "Ǉ").is_some());
+        assert!(fuzzy("'ᾈ", "ᾈx").is_some());
     }
 
     #[test]

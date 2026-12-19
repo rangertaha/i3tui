@@ -55,6 +55,19 @@ Container::new().keymap(Keymap::new()
 
 Every binding has a name, so `?` and the menu can show it.
 
+## How a key is written
+
+A terminal sends characters, not keys, so one key can come several ways. One terminal sends `Shift+1` as `1` with Shift, another as `!`. i3tui reads every key in one form, as a US keyboard types it, both when you bind it and when you press it, so each of these binds the same key:
+
+- an upper-case letter is the letter with Shift: `H` is `Shift+h`
+- Shift with a digit or sign is the character it makes: `Shift+1` is `!`, `$mod+Shift+semicolon` is `$mod+:`
+- with `$mod`, the sign over a digit is the digit with Shift: `$mod+!` is `$mod+Shift+1`, as i3 writes a workspace key
+- X11 names work too: `exclam`, `bracketleft`, `Return`, `Page_Up`, `KP_Enter`, `F1` to `F35`
+
+That's true for `bindsym`, a key sequence, the leader, `map`, `passthrough`, the timer's `unlock`, `:bind` and a component's own keys. If two lines bind the same key, the later one wins and the earlier is listed in `:config issues` as bound twice.
+
+Some keys never arrive as written. `Ctrl+i`, `Ctrl+m` and `Ctrl+[` reach the app as `Tab`, `Enter` and `Esc`, so a line that binds one is listed in `:config issues` and binds nothing. A keypad key reaches the app as the plain key it types (`KP_1` is `1`), and a keypad line never takes the plain key's binding away.
+
 ## The `$mod` key
 
 Every i3tui app has a `$mod` key, with or without the tiling module. It's Alt by default, held with the key the way i3 uses its mod key, so `$mod+Esc` is `Alt+Esc`. On a terminal or desktop that keeps Alt for itself, make it a prefix instead, a chord you press first like tmux's: `Ctrl+a`, then the key.

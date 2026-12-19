@@ -127,13 +127,17 @@ impl Catalog {
     }
 }
 
-/// A kernel with what the samples need: the shared container the
+/// A kernel with what the samples need: the shared containers the
 /// shared sample places.
 #[must_use]
 pub fn kernel() -> Kernel {
     let mut kernel = Kernel::new();
     let id = kernel.spawn(component(shared_content, ()));
     debug_assert_eq!(id, shared_id());
+    let id = kernel.spawn(component(pair_content, ()));
+    debug_assert_eq!(id, nth_shared_id(PAIR));
+    let id = kernel.spawn(component(nested_content, ()));
+    debug_assert_eq!(id, nth_shared_id(NESTED));
     kernel
 }
 
@@ -401,13 +405,14 @@ fn kernel_samples() -> Vec<Fns> {
         leaf("BigList", |_| big_list()),
         leaf("Reader", |_| component(reader, ())),
         leaf("Panicky", |seed| component(panicky, seed)),
-        leaf("Shared", |_| {
-            Element::from(
-                Stack::new()
-                    .child(Mount::of(shared_id()))
-                    .child(Mount::of(shared_id())),
-            )
-            .layout(Halves)
+        leaf("Shared", |seed| {
+            // One button, two, or two around another shared container.
+            let id = match seed % 10 {
+                1 | 4 => nth_shared_id(PAIR),
+                2 | 7 => nth_shared_id(NESTED),
+                _ => shared_id(),
+            };
+            Element::from(Stack::new().child(Mount::of(id)).child(Mount::of(id))).layout(Halves)
         }),
         holder("Stack", |inner, seed| {
             let stack = Stack::new().child(inner);
@@ -469,9 +474,21 @@ fn kernel_samples() -> Vec<Fns> {
     ]
 }
 
-/// The id [`kernel`]'s shared container gets: the first a kernel gives.
+/// The id [`kernel`]'s first shared container gets: the first a kernel
+/// gives.
 fn shared_id() -> SharedId {
-    serde_json::from_value(serde_json::Value::from(0_u64))
+    nth_shared_id(0)
+}
+
+/// Which of [`kernel`]'s shared containers holds two buttons.
+const PAIR: u64 = 1;
+/// Which of [`kernel`]'s shared containers holds the pair between two
+/// buttons.
+const NESTED: u64 = 2;
+
+/// The id of the shared container [`kernel`] spawns `n`th, from 0.
+fn nth_shared_id(n: u64) -> SharedId {
+    serde_json::from_value(serde_json::Value::from(n))
         .unwrap_or_else(|_| unreachable!("a shared id reads from a number"))
 }
 
@@ -717,6 +734,27 @@ fn shared_content(_cx: &mut Cx, _: &()) -> Element {
         Stack::new()
             .child(Text::new("shared"))
             .child(component(button, 3)),
+    )
+    .layout(Split)
+}
+
+/// A shared container with two buttons, one over the other.
+fn pair_content(_cx: &mut Cx, _: &()) -> Element {
+    Element::from(
+        Stack::new()
+            .child(component(button, 4))
+            .child(component(button, 5)),
+    )
+    .layout(Split)
+}
+
+/// A shared container that places the pair between two buttons.
+fn nested_content(_cx: &mut Cx, _: &()) -> Element {
+    Element::from(
+        Stack::new()
+            .child(component(button, 6))
+            .child(Mount::of(nth_shared_id(PAIR)))
+            .child(component(button, 7)),
     )
     .layout(Split)
 }

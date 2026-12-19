@@ -21,7 +21,7 @@ What a module can register:
 | `reg.keymap(mode, keymap)` | keys for when nothing focused handled them |
 | `reg.provide(value)` | a context value at the root |
 | `reg.subscribe::<M>(handler)` | a bus handler |
-| `reg.wrap_root(f)` | a container around the app's root, for chrome like a status bar |
+| `reg.wrap_root(f)` | a container around the app's root, for chrome like a status bar; a later module's goes around an earlier one's |
 
 Modules load in the order you add them, and only what an app adds gets loaded:
 

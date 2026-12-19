@@ -60,6 +60,8 @@ With a filter. `/` opens the field, holding the filter in force, and only lines 
 
 Paused. `f` or moving up stops following. The cursor line is inverted and the bar says so.
 
+Paused, the cursor and the top of the view stay on their lines as new ones come and old ones drop off past `.max_lines`. If a level or the filter hides the cursor's line, the cursor goes to the nearest line shown before it. If its line drops off the top, it goes to the oldest line left.
+
 ![log view paused](../img/components/log-view-paused.svg)
 
 <!-- svg: log-view-paused -->

@@ -16,7 +16,7 @@ Floating::new()
 | `TopRight` and the other corners | in that corner |
 | `At(x, y)` | a fixed spot |
 
-A floating container takes focus when it opens and gives it back when it closes. `.modal(true)` keeps focus and clicks inside it until it closes.
+A floating container takes focus when it opens and gives it back when it closes. `.modal(true)` keeps focus and clicks inside it until it closes. Modals opened one after another and closed in the same frame give focus back to where it was before the first one opened. If what's focused in an open modal hides or loses its room, focus moves to something else in the modal, and comes back when it shows again.
 
 ## Over tiles
 
