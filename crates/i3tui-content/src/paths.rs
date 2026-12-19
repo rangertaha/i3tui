@@ -109,9 +109,9 @@ pub fn listing(dir: &Path, most: usize) -> io::Result<Vec<Entry>> {
 }
 
 /// Where `shown` (a name as [`shown`] gives it) is in `dir`: the path of
-/// that name if it's a plain file name, else the entry it was shown for
-/// (one not UTF-8, `caf\xe9`, or with a control character in it). None
-/// when no entry shows as it and it isn't a plain name.
+/// that name if it's a plain file name there, else the entry it was
+/// shown for (one not UTF-8, `caf\xe9`, or with a control character in
+/// it). None when nothing in `dir` is or shows as it.
 ///
 /// The path found is always in `dir`. A name with a control character
 /// in it can show as `..`, `.` or nothing, and joined as it shows it
@@ -130,7 +130,6 @@ pub fn child(dir: &Path, shown_as: &str) -> Option<PathBuf> {
         .flatten()
         .find(|found| shown(&found.file_name()) == shown_as)
         .map(|found| found.path())
-        .or_else(|| plain(shown_as).then(|| dir.join(shown_as)))
 }
 
 /// Whether `name` is one file name: not empty, not `.` or `..`, and no
@@ -189,10 +188,6 @@ mod tests {
         assert_eq!(child(&root, ".."), at(b".\x01."));
         assert_eq!(child(&root, "."), at(b"\x01."));
         assert_eq!(child(&root, "/etc"), None);
-        assert_eq!(
-            child(&root, "new"),
-            Some(root.join("new")),
-            "a plain name not there yet"
-        );
+        assert_eq!(child(&root, "new"), None, "a plain name not there yet");
     }
 }

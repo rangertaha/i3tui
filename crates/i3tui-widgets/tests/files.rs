@@ -107,3 +107,18 @@ fn a_link_to_nothing_or_in_a_loop_is_a_leaf_that_says_so() {
     }
     assert_eq!(shown("to-file"), ["hello"]);
 }
+
+#[test]
+fn a_name_nothing_is_at_is_found_nowhere() {
+    let Ok(dir) = tempfile::tempdir() else {
+        panic!("a folder to test in");
+    };
+    std::fs::write(dir.path().join("here.txt"), "").unwrap_or_else(|err| panic!("{err}"));
+    let files = Files::new(dir.path());
+    assert_eq!(
+        files.at(&["here.txt".to_owned()]),
+        Some(dir.path().join("here.txt"))
+    );
+    assert_eq!(files.at(&["gone.txt".to_owned()]), None);
+    assert_eq!(files.at(&["gone".to_owned(), "x".to_owned()]), None);
+}
