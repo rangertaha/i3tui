@@ -1152,6 +1152,7 @@ name = "i3tui-theme"
 version = "0.1.0"
 dependencies = [
  "i3tui-kernel",
+ "proptest",
  "ratatui-core",
  "toml",
 ]

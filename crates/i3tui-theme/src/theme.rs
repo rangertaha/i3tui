@@ -7,7 +7,7 @@ use ratatui_core::style::Color;
 
 use crate::colour::{Bg, Fg, Rgb, Stroke};
 use crate::palette::{Palette, Swatch};
-use crate::role::Role;
+use crate::role::{Kind, Role};
 use crate::variant::Variant;
 
 /// What a role is drawn with.
@@ -104,13 +104,19 @@ impl Default for Theme {
 
 impl Theme {
     /// A theme of `palette`, its roles drawn from it as the docs' role
-    /// table maps them, and the ones the palette has no colour for in
-    /// `ground`'s colour.
+    /// table maps them. A role the palette has no colour for is drawn as
+    /// its kind is: a ground in `body_bg`, a line in `border`, text in
+    /// `body`, so no text or line is drawn in its own ground's colour.
     #[must_use]
     pub fn new(name: impl Into<String>, palette: Palette) -> Self {
         let mut roles = [Source::Palette(Swatch::BodyBg); Role::COUNT];
         for role in Role::all() {
-            if let (Some(i), Some(source)) = (role.index(), standard(role)) {
+            let source = standard(role).unwrap_or(Source::Palette(match role.kind() {
+                Kind::Ground => Swatch::BodyBg,
+                Kind::Line => Swatch::Border,
+                Kind::Text => Swatch::Body,
+            }));
+            if let Some(i) = role.index() {
                 roles[i] = source;
             }
         }
@@ -491,4 +497,40 @@ fn bootstrap_light() -> Theme {
             (Role::Rule(4), 0x664d03),
         ])
         .with_role(Role::Scope, Source::Palette(Swatch::Info))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_theme_of_any_palette_draws_no_text_or_line_in_its_ground() {
+        let Some(base) = Theme::named("amber") else {
+            panic!("amber");
+        };
+        let theme = Theme::new("mine", *base.palette());
+        let ground = theme.colour(Role::Ground);
+        for role in Role::all().filter(|role| role.kind() != Kind::Ground) {
+            assert_ne!(theme.colour(role), ground, "{}", role.name());
+        }
+    }
+
+    #[test]
+    fn every_built_in_theme_sets_each_role_the_palette_has_none_for() {
+        // A built-in theme's look is its own, never the fallback's.
+        for name in THEMES {
+            let Some(theme) = Theme::named(name) else {
+                panic!("{name}");
+            };
+            let fallback = Theme::new(name, *theme.palette());
+            for role in Role::all().filter(|role| standard(*role).is_none()) {
+                assert_ne!(
+                    theme.source(role),
+                    fallback.source(role),
+                    "{name} {}",
+                    role.name()
+                );
+            }
+        }
+    }
 }
