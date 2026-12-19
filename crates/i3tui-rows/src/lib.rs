@@ -1,9 +1,11 @@
 //! The rows behind a table or a list: columns, rows, sorting, actions and
-//! alerts, read from the JSON a source sends. No terminal, no clock.
+//! alerts, read from the JSON a source sends, and the number and chart
+//! math the components and the widgets share. No terminal, no clock.
 
 pub mod calendar;
 pub mod model;
 pub mod num;
+pub mod plot;
 
 pub use model::{
     Action, ActionState, Alert, Column, Column as Field, ColumnKind, FieldKind, FieldSpec,

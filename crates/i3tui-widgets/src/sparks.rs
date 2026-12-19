@@ -15,41 +15,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
 
-/// The bars, the lowest first; a nought is blank.
-const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
-
-/// `values` as a sparkline `width` cells wide: each cell the highest of
-/// the values it covers (all of them when there are more than cells,
-/// the last cells blank when fewer), scaled to the highest finite one.
-/// An infinite value is a full bar; a NaN or minus infinity is a gap,
-/// blank like a nought.
-#[must_use]
-pub fn sparkline(values: &[f64], width: usize) -> String {
-    if values.is_empty() || width == 0 {
-        return " ".repeat(width);
-    }
-    let most = crate::num::range(values).map_or(0.0, |(_, high)| high);
-    let cells = width.min(values.len());
-    // Spread over every cell, never fewer chunks than cells (41 values
-    // in 40 cells as 21 chunks of two, the rest blank).
-    let len = values.len();
-    let mut line: String = (0..cells)
-        .map(|cell| &values[cell * len / cells..(cell + 1) * len / cells])
-        .map(|chunk| {
-            if chunk.contains(&f64::INFINITY) {
-                return BARS[BARS.len() - 1];
-            }
-            let value = crate::num::range(chunk).map_or(0.0, |(_, high)| high);
-            if value <= 0.0 || most <= 0.0 {
-                return " ";
-            }
-            BARS[crate::num::cells(value / most, BARS.len() - 1)]
-        })
-        .collect();
-    let drawn = text::width(&line);
-    line.push_str(&" ".repeat(width.saturating_sub(drawn)));
-    line
-}
+pub use i3tui_rows::plot::sparkline;
 
 /// A set of series: each its name and its values, in order.
 #[derive(Debug, Clone, Default, PartialEq)]

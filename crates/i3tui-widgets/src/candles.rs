@@ -578,7 +578,7 @@ impl CandleChart {
     /// A candle's volume at `x`, `share` of the most in sight, in
     /// eighths of a row.
     fn draw_volume(&self, frame: &Frame, x: u16, share: f64, up: bool, buf: &mut Buffer) {
-        let eighths = crate::num::cells(share, usize::from(frame.volume_rows) * 8);
+        let eighths = i3tui_rows::plot::eighths(share, usize::from(frame.volume_rows));
         let mut left = i64::try_from(eighths).unwrap_or(0);
         let colour = if up == self.red_up {
             colours::VOLUME_DOWN
@@ -588,8 +588,7 @@ impl CandleChart {
         let plot = frame.plot;
         let mut y = plot.y + plot.height - 1;
         while left > 0 && y >= plot.y + frame.price_rows {
-            let symbol = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
-                [usize::try_from(left.min(8) - 1).unwrap_or(0)];
+            let symbol = i3tui_rows::plot::bar(usize::try_from(left).unwrap_or(0));
             buf[(x, y)]
                 .set_symbol(symbol)
                 .set_style(Style::default().fg(colour));
@@ -662,8 +661,7 @@ impl Frame {
     /// A price's place down the plot, in half rows from its top.
     fn half_of(&self, price: f64) -> i64 {
         let halves = usize::from(self.price_rows) * 2;
-        let down = 1.0 - crate::num::fraction(price, self.low, self.high);
-        let at = crate::num::cells(down, halves).min(halves.saturating_sub(1));
+        let at = i3tui_rows::plot::from_top(price, self.low, self.high, halves);
         i64::try_from(at).unwrap_or(0)
     }
 }

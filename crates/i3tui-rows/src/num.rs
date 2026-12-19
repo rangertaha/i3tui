@@ -1,5 +1,6 @@
-//! Numbers as the row engine and the widgets show them: finite values
-//! only, never `-0`, `NaN` or `inf`.
+//! Numbers as the row engine, the components and the widgets take them
+//! in and show them: finite values only, never `-0`, `NaN` or `inf`.
+//! Sums, spans and scaling to cells saturate instead of overflowing.
 
 /// What a value that is not a number is shown as.
 pub const GAP: &str = "—";
@@ -87,4 +88,229 @@ pub fn number(number: f64, places: usize) -> String {
     } else {
         fixed(number, places)
     }
+}
+
+/// `value` when it is finite.
+#[must_use]
+pub fn finite(value: f64) -> Option<f64> {
+    value.is_finite().then_some(value)
+}
+
+/// `value` held to `f64::MIN..=f64::MAX`: an infinity the largest finite
+/// value of its sign, a NaN none.
+#[must_use]
+pub fn saturate(value: f64) -> Option<f64> {
+    if value.is_nan() {
+        None
+    } else {
+        Some(value.clamp(f64::MIN, f64::MAX))
+    }
+}
+
+/// The finite values of `values` summed, held to the finite range (a sum
+/// past `f64::MAX` is `f64::MAX`, never an infinity or a NaN).
+#[must_use]
+pub fn sum(values: &[f64]) -> f64 {
+    finite_values(values).fold(0.0, |total, value| {
+        // A sum that overflowed one way and then the other is a NaN: held
+        // at each step, it stays a number.
+        (total + value).clamp(f64::MIN, f64::MAX)
+    })
+}
+
+/// `high - low`, held to `f64::MAX` when it overflows (the two at either
+/// end of the finite range); 0 when either is not finite or `high` is
+/// below `low`.
+#[must_use]
+pub fn span(low: f64, high: f64) -> f64 {
+    if !low.is_finite() || !high.is_finite() || high <= low {
+        return 0.0;
+    }
+    (high - low).min(f64::MAX)
+}
+
+/// How far `value` is from `low` to `high`, 0 to 1: 0 for a value that is
+/// not a number or a range with no span, held at 0 and 1 outside it.
+#[must_use]
+pub fn fraction(value: f64, low: f64, high: f64) -> f64 {
+    if value.is_nan() || !low.is_finite() || !high.is_finite() || high <= low {
+        return 0.0;
+    }
+    // In halves: `high - low` and `value - low` overflow when the range
+    // spans most of an f64.
+    let whole = high / 2.0 - low / 2.0;
+    let part = value.clamp(low, high) / 2.0 - low / 2.0;
+    if whole <= 0.0 {
+        return 0.0;
+    }
+    (part / whole).clamp(0.0, 1.0)
+}
+
+/// `fraction` (0 to 1) of `cells`, rounded: a NaN none, held to
+/// `0..=cells`.
+#[must_use]
+pub fn cells(fraction: f64, cells: usize) -> usize {
+    if fraction.is_nan() {
+        return 0;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let scaled = fraction.clamp(0.0, 1.0) * cells as f64;
+    to_usize(scaled.round()).min(cells)
+}
+
+/// `value` as a whole count, held to `0..=usize::MAX`; a NaN 0.
+#[must_use]
+pub fn to_usize(value: f64) -> usize {
+    // `as` saturates and takes a NaN to 0: this is where it is said.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = value as usize;
+    count
+}
+
+/// `value` as a whole number, held to `0..=u64::MAX`; a NaN 0.
+#[must_use]
+pub fn to_u64(value: f64) -> u64 {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = value as u64;
+    count
+}
+
+/// `value` as a whole number, held to the `i64` range; a NaN 0.
+#[must_use]
+pub fn to_i64(value: f64) -> i64 {
+    #[allow(clippy::cast_possible_truncation)]
+    let whole = value as i64;
+    whole
+}
+
+/// `count` as an `f64` (exact up to 2^53, the nearest past it).
+#[must_use]
+pub fn of_count(count: u64) -> f64 {
+    #[allow(clippy::cast_precision_loss)]
+    let value = count as f64;
+    value
+}
+
+/// `number` as Rust writes it, shortest first (`0.1`, `2.5`, `-3`), but
+/// never `-0`, `NaN` or `inf`, and past 1e15 with an exponent.
+#[must_use]
+pub fn plain(number: f64) -> String {
+    if !number.is_finite() {
+        return GAP.to_owned();
+    }
+    if number.abs() >= LONG {
+        return exponent(number);
+    }
+    if number == 0.0 {
+        return "0".to_owned();
+    }
+    number.to_string() // number: the formatter itself
+}
+
+/// `number` to `places` decimals with its sign always written (`+1.25`,
+/// `-0.50`), and none on a number that rounds to zero (`0.00`).
+#[must_use]
+pub fn signed(number: f64, places: usize) -> String {
+    let text = fixed(number, places);
+    let zero = text.bytes().all(|byte| matches!(byte, b'0' | b'.'));
+    if number.is_finite() && (number > 0.0 || zero) {
+        format!("+{text}")
+    } else {
+        text
+    }
+}
+
+/// `number` in at most `room` characters where it can be: whole when it
+/// fits, else in thousands, millions and on to a tenth (`123.5M`), the
+/// unit rolled over when rounding reaches the next (`999.96k` reads
+/// `1.0M`), else with an exponent.
+#[must_use]
+pub fn compact(number: f64, room: usize) -> String {
+    let whole = fixed(number, 0);
+    // A finite number is ASCII: its bytes are its cells.
+    if !number.is_finite() || whole.len() <= room {
+        return whole;
+    }
+    let mut scaled = number;
+    for unit in ["k", "M", "G", "T", "P", "E"] {
+        scaled /= 1000.0;
+        if scaled.abs() < 999.95 {
+            return format!("{}{unit}", fixed(scaled, 1));
+        }
+    }
+    exponent(number)
+}
+
+/// `number` in at most `room` characters, never cut to a wrong number
+/// (`-0.52` cut to two reads `-0`): to `places` decimals, fewer when
+/// that is too long, then in thousands, millions and on (`12k`), then
+/// with an exponent, and when nothing fits an ellipsis.
+#[must_use]
+pub fn fit(number: f64, places: usize, room: usize) -> String {
+    // Every text tried is ASCII but the gap and the ellipsis: a byte a
+    // cell.
+    if !number.is_finite() {
+        return if room == 0 {
+            String::new()
+        } else {
+            GAP.to_owned()
+        };
+    }
+    for places in (0..=places).rev() {
+        let text = fixed(number, places);
+        if text.len() <= room {
+            return text;
+        }
+    }
+    let mut scaled = number;
+    for unit in ["k", "M", "G", "T", "P", "E"] {
+        scaled /= 1000.0;
+        for places in [1, 0] {
+            let shown = fixed(scaled, places);
+            let whole = shown
+                .trim_start_matches('-')
+                .split('.')
+                .next()
+                .unwrap_or("");
+            // Rounded to a thousand of this unit: the next unit's.
+            if whole.len() > 3 {
+                continue;
+            }
+            let text = format!("{shown}{unit}");
+            if text.len() <= room {
+                return text;
+            }
+        }
+    }
+    let text = exponent(number);
+    if text.len() <= room {
+        text
+    } else if room == 0 {
+        String::new()
+    } else {
+        "…".to_owned()
+    }
+}
+
+/// `number` short, as a market shows a size or volume: whole below a
+/// thousand (to `places` when not whole), else to a tenth of `k`, `M`,
+/// `B`, rolled over when rounding reaches the next.
+#[must_use]
+pub fn short(number: f64, places: usize) -> String {
+    if !number.is_finite() {
+        return GAP.to_owned();
+    }
+    let size = number.abs();
+    if size < 999.5 {
+        return self::number(number, places);
+    }
+    for (unit, scale) in [("k", 1e3), ("M", 1e6), ("B", 1e9)] {
+        if size / scale < 999.95 {
+            return format!("{}{unit}", fixed(number / scale, 1));
+        }
+    }
+    if size / 1e12 < 999.95 {
+        return format!("{}T", fixed(number / 1e12, 1));
+    }
+    exponent(number)
 }
