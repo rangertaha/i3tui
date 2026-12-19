@@ -3,9 +3,13 @@
 //! rates, and the busiest processes, read once a second from `/proc`
 //! (Linux) and `df`.
 //!
+//! A thread reads the machine and feeds each pane, as a service would:
+//! the charts and the processes as JSON lines, the gauges from the last
+//! reading.
+//!
 //! In the charts: `h` / `l` a point, `+` / `-` zoom, `b` bars. In the
-//! processes: `j` / `k`, `h` / `l` columns, `s` sorts. `$mod+h j k l` between
-//! panes; `:q` quits.
+//! processes: `j` / `k`, `h` / `l` columns, `s` sorts. `$mod+arrows`
+//! between panes; `$mod+o s q` quits.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -14,20 +18,15 @@
 #[path = "../support/mod.rs"]
 mod support;
 
-use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
+use std::io::{PipeWriter, Write as _};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use i3tui_tiles::widget::Widget as _;
-use i3tui_tiles::{Act, Component, Keymaps, Outcome, PaneCtx, PaneView, Theme};
-use i3tui_widgets::chart::{Plot, PlotWidget, Series};
-use i3tui_widgets::gauge::{Gauge, GaugeView};
-use i3tui_widgets::list::{List, ListModel};
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::widgets::Widget as _;
-use support::{Demo, Registry};
+use i3tui_components::{Border, Chart, Column, Feed, Gauge, Progress, Table};
+use i3tui_kernel::{Cx, Element, Text, component};
+use serde_json::{Value, json};
+use support::{Demo, Registry, pane, rows};
 
 /// How many seconds the charts keep.
 const KEPT: usize = 120;
@@ -57,12 +56,6 @@ struct Sampler {
     network: Option<(u64, u64, Instant)>,
     process_ticks: HashMap<u32, u64>,
     total_ticks: u64,
-    next: Option<Instant>,
-    history: VecDeque<(f64, Reading)>,
-}
-
-thread_local! {
-    static SAMPLER: RefCell<Sampler> = RefCell::new(Sampler::default());
 }
 
 fn read(path: &str) -> String {
@@ -132,13 +125,9 @@ fn network_bytes() -> (u64, u64) {
 }
 
 impl Sampler {
-    /// A reading, at most once a second (the last one else).
-    fn sample(&mut self) {
+    /// A reading, the rates since the one before.
+    fn sample(&mut self) -> Reading {
         let now = Instant::now();
-        if self.next.is_some_and(|next| now < next) {
-            return;
-        }
-        self.next = Some(now + Duration::from_secs(1));
         let mut reading = Reading::default();
         if let Some((busy, all)) = cpu_ticks() {
             if let Some((was_busy, was_all)) = self.cpu
@@ -171,13 +160,7 @@ impl Sampler {
         }
         self.network = Some((rx, tx, now));
         reading.processes = self.processes();
-        let time = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0.0, |since| since.as_secs_f64().floor());
-        self.history.push_back((time, reading));
-        while self.history.len() > KEPT {
-            self.history.pop_front();
-        }
+        reading
     }
 
     /// The processes, each its share of the CPU since the last reading.
@@ -229,206 +212,184 @@ impl Sampler {
     }
 }
 
-/// The last reading, and the history, sampled first.
-fn latest() -> (Reading, Vec<(f64, Reading)>) {
-    SAMPLER.with(|sampler| {
-        let mut sampler = sampler.borrow_mut();
-        sampler.sample();
-        let history: Vec<(f64, Reading)> = sampler.history.iter().cloned().collect();
-        (
-            history
-                .last()
-                .map(|(_, reading)| reading.clone())
-                .unwrap_or_default(),
-            history,
-        )
-    })
+/// What a pane's feed carries.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Cpu,
+    Network,
+    Processes,
 }
 
-/// A chart of the history: the series `pick` reads from each reading.
-struct History {
-    title: &'static str,
-    chart: PlotWidget,
-    pick: fn(&Reading) -> Vec<(&'static str, f64)>,
+/// The readings so far, and the panes' feeds, each fed as one comes in.
+#[derive(Default)]
+struct Hub {
+    history: VecDeque<(u64, Reading)>,
+    feeds: Vec<(Kind, PipeWriter)>,
 }
 
-impl Component for History {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed(self.title)
-    }
+static HUB: Mutex<Hub> = Mutex::new(Hub {
+    history: VecDeque::new(),
+    feeds: Vec::new(),
+});
 
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        let (_, history) = latest();
-        let names: Vec<&str> = history
-            .last()
-            .map(|(_, reading)| {
-                (self.pick)(reading)
-                    .into_iter()
-                    .map(|(name, _)| name)
-                    .collect()
-            })
-            .unwrap_or_default();
-        let series = names
+fn hub() -> std::sync::MutexGuard<'static, Hub> {
+    HUB.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A reading as `kind`'s rows: a point of a chart, or every process.
+fn rows_of(kind: Kind, time: u64, reading: &Reading) -> Vec<Value> {
+    match kind {
+        Kind::Cpu => vec![json!({
+            "key": time.to_string(),
+            "time": time,
+            "cpu": (reading.cpu * 10.0).round() / 10.0,
+        })],
+        Kind::Network => vec![json!({
+            "key": time.to_string(),
+            "time": time,
+            "received": reading.network.0,
+            "sent": reading.network.1,
+        })],
+        Kind::Processes => reading
+            .processes
             .iter()
-            .enumerate()
-            .map(|(at, name)| {
-                Series::new(
-                    name,
-                    history
-                        .iter()
-                        .map(|(time, reading)| (*time, (self.pick)(reading)[at].1))
-                        .collect(),
-                )
+            .map(|(pid, name, cpu, memory)| {
+                let (cpu, mib) = ((cpu * 10.0).round() / 10.0, memory.round());
+                json!({"key": pid.to_string(), "pid": pid, "name": name, "cpu": cpu, "mib": mib})
             })
-            .collect();
-        self.chart.plot_mut().set_series(series);
-        self.chart.render(area, buf, pane);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        self.chart.keymaps()
-    }
-
-    fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome {
-        self.chart.act(act, pane)
-    }
-
-    fn animating(&self) -> bool {
-        true
+            .collect(),
     }
 }
 
-/// Memory, swap and disks as gauges, two lines apart.
-struct Usage;
-
-impl Component for Usage {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed("memory and disks")
+/// A feed of `kind`, starting with what's been read so far.
+fn feed(kind: Kind) -> Feed {
+    let Ok((reader, mut writer)) = std::io::pipe() else {
+        return Feed::rows([]);
+    };
+    let mut hub = hub();
+    let rows: Vec<Value> = match kind {
+        Kind::Processes => hub
+            .history
+            .back()
+            .map(|(time, reading)| rows_of(kind, *time, reading))
+            .unwrap_or_default(),
+        _ => hub
+            .history
+            .iter()
+            .flat_map(|(time, reading)| rows_of(kind, *time, reading))
+            .collect(),
+    };
+    if writeln!(writer, "{}", json!({ "rows": rows })).is_ok() {
+        hub.feeds.push((kind, writer));
     }
+    Feed::json_lines(reader)
+}
 
-    fn render(&mut self, area: Rect, buf: &mut Buffer, _pane: &PaneView<'_>) {
-        let (reading, _) = latest();
-        let theme = Theme::default();
-        #[allow(clippy::cast_precision_loss)]
-        let gib = |bytes: u64| bytes as f64 / 1_073_741_824.0;
-        let mut gauges = vec![
-            ("memory".to_owned(), reading.memory),
-            ("swap".to_owned(), reading.swap),
-        ];
-        gauges.extend(
-            reading
-                .disks
-                .iter()
-                .map(|(mount, used, total)| (mount.clone(), (*used, *total))),
-        );
-        let mut y = area.y;
-        for (name, (used, total)) in gauges {
-            if y >= area.bottom() || total == 0 {
-                continue;
+/// Reads the machine once a second on a thread of its own, and hands
+/// each reading to the feeds. A feed whose pane is gone is dropped.
+fn sample() {
+    std::thread::spawn(|| {
+        let mut sampler = Sampler::default();
+        loop {
+            let reading = sampler.sample();
+            let time = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs());
+            let mut hub = hub();
+            hub.feeds.retain_mut(|(kind, writer)| {
+                let line = match kind {
+                    Kind::Processes => json!({ "rows": rows_of(*kind, time, &reading) }),
+                    _ => json!({ "upsert": rows_of(*kind, time, &reading) }),
+                };
+                writeln!(writer, "{line}").is_ok()
+            });
+            hub.history.push_back((time, reading));
+            while hub.history.len() > KEPT {
+                hub.history.pop_front();
             }
-            let gauge = Gauge::new(
-                &format!("{name} {:.1}/{:.1} GiB", gib(used), gib(total)),
-                0.0,
-                gib(total),
+            drop(hub);
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
+
+/// A chart of the last two minutes of `kind`.
+fn chart(kind: Kind) -> Chart {
+    Chart::new()
+        .feed(feed(kind))
+        .window(Duration::from_secs(KEPT as u64))
+        .border(Border::None)
+}
+
+/// Memory, swap and disks as gauges, and the load, from the last
+/// reading, looked at once a second.
+fn usage(cx: &mut Cx, (): &()) -> Element {
+    cx.use_tick(Duration::from_secs(1));
+    let reading = hub()
+        .history
+        .back()
+        .map(|(_, reading)| reading.clone())
+        .unwrap_or_default();
+    #[allow(clippy::cast_precision_loss)]
+    let gib = |bytes: u64| bytes as f64 / 1_073_741_824.0;
+    let mut gauges = vec![
+        ("memory".to_owned(), reading.memory),
+        ("swap".to_owned(), reading.swap),
+    ];
+    gauges.extend(
+        reading
+            .disks
+            .iter()
+            .map(|(mount, used, total)| (mount.clone(), (*used, *total))),
+    );
+    let mut shown: Vec<Element> = gauges
+        .into_iter()
+        .filter(|(_, (_, total))| *total > 0)
+        .map(|(name, (used, total))| {
+            Progress::gauge(
+                Gauge::new(&name, 0.0, gib(total))
+                    .unit(" GiB")
+                    .warn_at(gib(total) * 0.8)
+                    .danger_at(gib(total) * 0.95)
+                    .at(gib(used)),
             )
-            .unit(" GiB")
-            .warn_at(gib(total) * 0.8)
-            .danger_at(gib(total) * 0.95)
-            .at(gib(used));
-            GaugeView::new(&gauge, &theme).render(Rect::new(area.x, y, area.width, 1), buf);
-            y += 2;
-        }
-        if y < area.bottom() {
-            buf.set_stringn(
-                area.x,
-                y,
-                format!("load {:.2}", reading.load),
-                usize::from(area.width),
-                theme.dim(),
-            );
-        }
-    }
-
-    fn animating(&self) -> bool {
-        true
-    }
+            .into()
+        })
+        .collect();
+    shown.push(Text::new(format!("load {:.2}", reading.load)).into());
+    rows(shown)
 }
 
-/// The busiest processes, as a list.
-struct Processes {
-    list: List,
-}
-
-impl Component for Processes {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed("processes")
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        let (reading, _) = latest();
-        self.list.model_mut().set_rows(
-            reading
-                .processes
-                .iter()
-                .map(|(pid, name, cpu, memory)| {
-                    (
-                        pid.to_string(),
-                        vec![
-                            pid.to_string(),
-                            name.clone(),
-                            format!("{cpu:.1}"),
-                            format!("{memory:.0}"),
-                        ],
-                    )
-                })
-                .collect(),
-        );
-        self.list.render(area, buf, pane);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        self.list.keymaps()
-    }
-
-    fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome {
-        self.list.act(act, pane)
-    }
-
-    fn animating(&self) -> bool {
-        true
-    }
+fn processes() -> Table {
+    Table::new([
+        Column::number("PID").width(8),
+        Column::new("Name").fill(),
+        Column::number("CPU %").key("cpu"),
+        Column::number("MiB"),
+    ])
+    .with_feed(feed(Kind::Processes))
+    .title("processes")
+    .border(Border::None)
 }
 
 fn main() {
+    sample();
     let registry = Registry::new(vec![
-        ("cpu", "CPU", |_| {
-            Box::new(History {
-                title: "cpu %",
-                chart: PlotWidget::new(Plot::new(Vec::new()).time(0), Theme::default()),
-                pick: |reading| vec![("cpu", reading.cpu)],
-            })
-        }),
+        ("cpu", "CPU", |_| Box::new(pane("cpu %", chart(Kind::Cpu)))),
         ("network", "Network", |_| {
-            Box::new(History {
-                title: "network KiB/s",
-                chart: PlotWidget::new(Plot::new(Vec::new()).time(0), Theme::default()),
-                pick: |reading| vec![("received", reading.network.0), ("sent", reading.network.1)],
-            })
+            Box::new(pane("network KiB/s", chart(Kind::Network)))
         }),
-        ("usage", "Usage", |_| Box::new(Usage)),
+        ("usage", "Usage", |_| {
+            Box::new(pane("memory and disks", component(usage, ())))
+        }),
         ("processes", "Processes", |_| {
-            Box::new(Processes {
-                list: List::new(
-                    ListModel::new(["pid", "name", "cpu %", "MiB"].map(str::to_owned).to_vec()),
-                    Theme::default(),
-                ),
-            })
+            Box::new(pane("processes", processes()))
         }),
     ]);
     let mut demo = Demo::new(
         registry,
         "",
-        "dashboard: charts h/l + - b · processes j/k s · Alt+h j k l panes · :q",
+        "dashboard: charts h/l + - b · processes j/k s · Alt+arrows panes · Alt+o s q quits",
     );
     demo.command("open cpu");
     demo.command("open usage");
