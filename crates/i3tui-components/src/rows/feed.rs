@@ -6,9 +6,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
 use std::future::poll_fn;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read};
 use std::pin::Pin;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_core::Stream;
@@ -20,9 +21,9 @@ use super::out::{Changes, Outlets, snapshot};
 
 /// A source a feed reads once. Clones share it, and are equal only to
 /// each other, so a new source starts a new read.
-pub struct Once<T>(Arc<Mutex<Option<T>>>);
+pub struct FeedSource<T>(Arc<Mutex<Option<T>>>);
 
-impl<T> Once<T> {
+impl<T> FeedSource<T> {
     /// `source`, not read yet.
     pub fn new(source: T) -> Self {
         Self(Arc::new(Mutex::new(Some(source))))
@@ -35,21 +36,21 @@ impl<T> Once<T> {
     }
 }
 
-impl<T> Clone for Once<T> {
+impl<T> Clone for FeedSource<T> {
     fn clone(&self) -> Self {
         Self(Arc::clone(&self.0))
     }
 }
 
-impl<T> PartialEq for Once<T> {
+impl<T> PartialEq for FeedSource<T> {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
-impl<T> fmt::Debug for Once<T> {
+impl<T> fmt::Debug for FeedSource<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Once")
+        f.write_str("FeedSource")
     }
 }
 
@@ -59,9 +60,9 @@ pub enum Feed {
     /// Rows from code, as a `{"rows": [...]}` snapshot.
     Rows(Vec<Value>),
     /// One change a line, from a process, a socket or a file.
-    JsonLines(Once<Box<dyn BufRead + Send>>),
+    JsonLines(FeedSource<Box<dyn BufRead + Send>>),
     /// Changes from any stream.
-    Stream(Once<Pin<Box<dyn Stream<Item = Value> + Send>>>),
+    Stream(FeedSource<Pin<Box<dyn Stream<Item = Value> + Send>>>),
 }
 
 impl Feed {
@@ -72,18 +73,27 @@ impl Feed {
 
     /// One change a line from `reader`.
     pub fn json_lines(reader: impl Read + Send + 'static) -> Self {
-        Self::JsonLines(Once::new(Box::new(BufReader::new(reader))))
+        Self::JsonLines(FeedSource::new(Box::new(BufReader::new(reader))))
     }
 
     /// Changes from `stream`.
     pub fn stream(stream: impl Stream<Item = Value> + Send + 'static) -> Self {
-        Self::Stream(Once::new(Box::pin(stream)))
+        Self::Stream(FeedSource::new(Box::pin(stream)))
     }
 }
 
-/// What the task thread sends the List: a change, or why a line was
-/// skipped.
-enum In {
+/// The longest line read, in bytes. A snapshot of the most rows a model
+/// keeps fits, and a line past it is skipped, not held.
+const LONGEST_LINE: usize = 64 << 20;
+
+/// What a read sends the List, tagged with the read it came from.
+struct In {
+    read: u64,
+    what: What,
+}
+
+/// A change, or why a line was skipped.
+enum What {
     Change(Value),
     Skipped(String),
 }
@@ -99,6 +109,9 @@ pub(crate) struct Fed {
     pub(crate) changes: Outlets,
     /// The rows from code last applied, so the same ones aren't again.
     rows_from_code: Option<Vec<Value>>,
+    /// Counts the reads started. Only the newest one's items are taken,
+    /// and an older read stops at its next item.
+    reads: Arc<AtomicU64>,
 }
 
 impl Fed {
@@ -108,24 +121,41 @@ impl Fed {
         self.changes.subscribe(first)
     }
 
-    /// Applies one frame's batch, oldest first.
+    /// Applies one frame's batch, oldest first. What an old read sent
+    /// before the feed changed is dropped.
     fn take(&mut self, batch: Vec<In>) {
+        let newest = self.reads.load(Ordering::Acquire);
         let mut changes = Vec::with_capacity(batch.len());
-        for item in batch {
-            match item {
-                In::Change(change) => changes.push(change),
-                In::Skipped(reason) => self.skip(reason),
+        for item in batch.into_iter().filter(|item| item.read == newest) {
+            match item.what {
+                What::Change(change) => changes.push(change),
+                What::Skipped(reason) => self.skip(reason),
             }
         }
         let now = chrono::Local::now().format("%H:%M:%S").to_string();
-        for change in merged(changes) {
-            self.apply(&change, &now);
+        for step in merged(changes) {
+            match step {
+                Step::One(change) => self.apply(&change, &now),
+                Step::Run { merged, lines } => {
+                    if self.model.apply(&merged, &now).is_ok() {
+                        self.changes.send(&merged, &mut self.model);
+                    } else {
+                        // Each line counts on its own: a bad one is
+                        // skipped and the rest still apply and go out.
+                        // What the merged try applied is set again by the
+                        // lines, in their order.
+                        for line in &lines {
+                            self.apply(line, &now);
+                        }
+                    }
+                }
+            }
         }
     }
 
     fn apply(&mut self, change: &Value, now: &str) {
         match self.model.apply(change, now) {
-            Ok(()) => self.changes.send(change),
+            Ok(()) => self.changes.send(change, &mut self.model),
             Err(reason) => self.skip(reason),
         }
     }
@@ -145,15 +175,23 @@ pub(crate) fn use_feed(cx: &mut Cx, feed: &Feed, buffer: Buffer) -> Rc<RefCell<F
         .borrow()
         .clone();
     let (sender, batch) = cx.use_stream::<In>(buffer);
-    // A new feed starts a new read, and the old one is dropped at its
-    // next wait.
+    let reads = Arc::clone(&shared.borrow().reads);
+    // Runs only when the feed changed. A read blocked on a line can't be
+    // dropped by the kernel, so the count tells it, and the batch, that
+    // it's old.
     let _ = cx.use_task(feed.clone(), move |feed| {
+        let read = reads.fetch_add(1, Ordering::AcqRel) + 1;
         let source = match feed {
             Feed::Rows(_) => None,
             Feed::JsonLines(reader) => reader.take().map(Source::Lines),
             Feed::Stream(stream) => stream.take().map(Source::Stream),
         };
-        read(source, sender)
+        let out = Out {
+            sender,
+            reads,
+            read,
+        };
+        out.read(source)
     });
     let mut state = shared.borrow_mut();
     match feed {
@@ -173,62 +211,122 @@ pub(crate) fn use_feed(cx: &mut Cx, feed: &Feed, buffer: Buffer) -> Rc<RefCell<F
     shared
 }
 
-/// A live feed's source, taken out of its `Once`.
+/// A live feed's source, taken out of its `FeedSource`.
 enum Source {
     Lines(Box<dyn BufRead + Send>),
     Stream(Pin<Box<dyn Stream<Item = Value> + Send>>),
 }
 
-/// Reads `source` to its end, or until the List is gone. Lines block
-/// this task's own thread, which is all it's for.
-async fn read(source: Option<Source>, sender: StreamSender<In>) {
-    match source {
-        None => {}
-        Some(Source::Lines(mut reader)) => {
-            let mut line = Vec::new();
-            loop {
-                line.clear();
-                let item = match reader.read_until(b'\n', &mut line) {
-                    Ok(0) => break,
-                    Ok(_) if line.trim_ascii().is_empty() => continue,
-                    Ok(_) => match serde_json::from_slice(&line) {
-                        Ok(change) => In::Change(change),
-                        Err(e) => In::Skipped(format!("not JSON: {e}")),
-                    },
-                    Err(e) => {
-                        let _ = sender.send(In::Skipped(format!("the feed stopped: {e}")));
+/// One read's way to the List.
+struct Out {
+    sender: StreamSender<In>,
+    reads: Arc<AtomicU64>,
+    /// This read's number in `reads`.
+    read: u64,
+}
+
+impl Out {
+    /// Sends `what`, and says whether to go on: not once the List is
+    /// gone or a newer read started.
+    fn send(&self, what: What) -> bool {
+        if self.reads.load(Ordering::Acquire) != self.read {
+            return false;
+        }
+        self.sender
+            .send(In {
+                read: self.read,
+                what,
+            })
+            .is_ok()
+    }
+
+    /// Reads `source` to its end, or until it's no one's. Lines block
+    /// this task's own thread, which is all it's for.
+    async fn read(self, source: Option<Source>) {
+        match source {
+            None => {}
+            Some(Source::Lines(mut reader)) => self.lines(&mut *reader),
+            Some(Source::Stream(mut stream)) => {
+                while let Some(change) = poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
+                    if !self.send(What::Change(change)) {
                         break;
                     }
-                };
-                if sender.send(item).is_err() {
-                    break;
-                }
-            }
-        }
-        Some(Source::Stream(mut stream)) => {
-            while let Some(change) = poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
-                if sender.send(In::Change(change)).is_err() {
-                    break;
                 }
             }
         }
     }
+
+    fn lines(&self, reader: &mut dyn BufRead) {
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            let what = match Read::take(&mut *reader, LONGEST_LINE as u64 + 1)
+                .read_until(b'\n', &mut line)
+            {
+                Ok(0) => break,
+                Ok(_) if line.len() > LONGEST_LINE => match skip_line(reader) {
+                    Ok(()) => What::Skipped(format!("a line longer than {LONGEST_LINE} bytes")),
+                    Err(e) => {
+                        let _ = self.send(What::Skipped(format!("the feed stopped: {e}")));
+                        break;
+                    }
+                },
+                Ok(_) if line.trim_ascii().is_empty() => continue,
+                Ok(_) => match serde_json::from_slice(&line) {
+                    Ok(change) => What::Change(change),
+                    Err(e) => What::Skipped(format!("not JSON: {e}")),
+                },
+                Err(e) => {
+                    let _ = self.send(What::Skipped(format!("the feed stopped: {e}")));
+                    break;
+                }
+            };
+            if !self.send(what) {
+                break;
+            }
+        }
+    }
+}
+
+/// Reads past the rest of a line, holding none of it.
+fn skip_line(reader: &mut dyn BufRead) -> io::Result<()> {
+    loop {
+        let buf = reader.fill_buf()?;
+        if buf.is_empty() {
+            return Ok(());
+        }
+        if let Some(at) = buf.iter().position(|b| *b == b'\n') {
+            reader.consume(at + 1);
+            return Ok(());
+        }
+        let n = buf.len();
+        reader.consume(n);
+    }
+}
+
+/// A change to apply: one as it came, or a run of upserts merged, with
+/// the lines it was made of in case it doesn't apply.
+enum Step {
+    One(Value),
+    Run { merged: Value, lines: Vec<Value> },
 }
 
 /// `changes` with each run of upsert-only changes made one, a key's
 /// rows in it merged into one with the last value of each field. So a
 /// price that ticks many times in a frame is applied, and goes out,
 /// once. Anything else, a remove say, ends the run, so order holds.
-fn merged(changes: Vec<Value>) -> Vec<Value> {
+fn merged(changes: Vec<Value>) -> Vec<Step> {
     let mut out = Vec::with_capacity(changes.len());
     let mut run = Run::default();
     for change in changes {
-        match upserts(change) {
-            Ok(rows) => rows.into_iter().for_each(|row| run.add(row)),
-            Err(change) => {
-                run.flush(&mut out);
-                out.push(change);
+        if let Some(rows) = upserts(&change) {
+            for row in rows {
+                run.add(row.clone());
             }
+            run.lines.push(change);
+        } else {
+            run.flush(&mut out);
+            out.push(Step::One(change));
         }
     }
     run.flush(&mut out);
@@ -236,30 +334,15 @@ fn merged(changes: Vec<Value>) -> Vec<Value> {
 }
 
 /// The rows of `{"upsert": [...]}` with nothing else in it, every row
-/// an object, or the change as it was.
-fn upserts(change: Value) -> Result<Vec<Map<String, Value>>, Value> {
-    let only_upsert = change.as_object().is_some_and(|o| {
-        o.len() == 1
-            && o.get("upsert")
-                .and_then(Value::as_array)
-                .is_some_and(|rows| rows.iter().all(Value::is_object))
-    });
-    if !only_upsert {
-        return Err(change);
-    }
-    let Value::Object(mut object) = change else {
-        unreachable!("checked as an object")
-    };
-    let Some(Value::Array(rows)) = object.remove("upsert") else {
-        unreachable!("checked as an array")
-    };
-    Ok(rows
-        .into_iter()
-        .filter_map(|row| match row {
-            Value::Object(row) => Some(row),
-            _ => None,
-        })
-        .collect())
+/// an object.
+fn upserts(change: &Value) -> Option<Vec<&Map<String, Value>>> {
+    let object = change.as_object().filter(|o| o.len() == 1)?;
+    object
+        .get("upsert")?
+        .as_array()?
+        .iter()
+        .map(Value::as_object)
+        .collect()
 }
 
 /// Upserted rows waiting to go as one change.
@@ -268,6 +351,8 @@ struct Run {
     rows: Vec<Map<String, Value>>,
     /// Each key's newest row in `rows`.
     at: HashMap<String, usize>,
+    /// The changes the rows came in.
+    lines: Vec<Value>,
 }
 
 impl Run {
@@ -286,11 +371,18 @@ impl Run {
         self.rows.push(row);
     }
 
-    fn flush(&mut self, out: &mut Vec<Value>) {
-        if !self.rows.is_empty() {
-            out.push(json!({ "upsert": std::mem::take(&mut self.rows) }));
-        }
+    fn flush(&mut self, out: &mut Vec<Step>) {
+        let rows = std::mem::take(&mut self.rows);
+        let mut lines = std::mem::take(&mut self.lines);
         self.at.clear();
+        match lines.len() {
+            0 => {}
+            1 => out.extend(lines.pop().map(Step::One)),
+            _ => out.push(Step::Run {
+                merged: json!({ "upsert": rows }),
+                lines,
+            }),
+        }
     }
 }
 

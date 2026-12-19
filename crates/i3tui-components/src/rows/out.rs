@@ -26,7 +26,7 @@ pub struct ListEvent {
     /// The field it's about, outermost first (`["author", "desk"]`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<String>,
-    /// The field's value, or the toggle's state.
+    /// The field's value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<Value>,
     /// The action's key, or the key pressed.
@@ -38,6 +38,9 @@ pub struct ListEvent {
     /// The row's FDC3 context.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<Value>,
+    /// A toggle's new state, `on` or `off`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
 }
 
 /// Where a List's events go.
@@ -120,11 +123,34 @@ pub fn export(model: &mut Model, format: Format, w: &mut dyn Write) -> io::Resul
     w.flush()
 }
 
-/// The `{"rows": [...]}` snapshot of `model`, in view order, that a late
-/// subscriber to its changes gets first.
-pub(crate) fn snapshot(model: &mut Model) -> Value {
+/// What a late subscriber to `model`'s changes gets first: its schema,
+/// then its rows in view order with its title and status. With no
+/// schema yet there are no rows to send.
+pub(crate) fn snapshot(model: &mut Model) -> Vec<Value> {
+    let mut rest = Map::new();
+    if let Some(title) = &model.title {
+        rest.insert("title".to_owned(), json!(title));
+    }
+    if let Some(status) = &model.status {
+        rest.insert("status".to_owned(), json!(status));
+    }
+    let Some(schema) = model.schema_value().cloned() else {
+        return if rest.is_empty() {
+            Vec::new()
+        } else {
+            vec![Value::Object(rest)]
+        };
+    };
+    let mut rows = Map::new();
+    rows.insert("rows".to_owned(), Value::Array(snapshot_rows(model)));
+    rows.extend(rest);
+    vec![json!({ "schema": schema }), Value::Object(rows)]
+}
+
+/// Every row in view order, as a `rows` snapshot sends it.
+fn snapshot_rows(model: &mut Model) -> Vec<Value> {
     let names = fields(model);
-    let rows: Vec<Value> = model
+    model
         .rows(0, model.len())
         .into_iter()
         .map(|row| {
@@ -141,8 +167,7 @@ pub(crate) fn snapshot(model: &mut Model) -> Value {
             }
             value
         })
-        .collect();
-    json!({ "rows": rows })
+        .collect()
 }
 
 /// Every field the rows have: the schema's in its order, then the rest
@@ -205,6 +230,10 @@ fn csv_line<'a>(w: &mut dyn Write, fields: impl Iterator<Item = &'a str>) -> io:
     w.write_all(b"\r\n")
 }
 
+/// How many changes may wait for one subscriber before it's caught up
+/// with a snapshot instead.
+const MOST_WAITING: usize = 4096;
+
 /// One subscriber's changes waiting to be read.
 #[derive(Default)]
 struct Pipe {
@@ -246,22 +275,31 @@ pub(crate) struct Outlets(Vec<Arc<Mutex<Pipe>>>);
 
 impl Outlets {
     /// A new subscriber, given `first` before anything else.
-    pub(crate) fn subscribe(&mut self, first: Value) -> Changes {
+    pub(crate) fn subscribe(&mut self, first: Vec<Value>) -> Changes {
         let pipe = Arc::new(Mutex::new(Pipe {
-            waiting: VecDeque::from([first]),
+            waiting: VecDeque::from(first),
             ..Pipe::default()
         }));
         self.0.push(Arc::clone(&pipe));
         Changes(pipe)
     }
 
-    /// Sends `change` to every subscriber still there.
-    pub(crate) fn send(&mut self, change: &Value) {
+    /// Sends `change`, just applied to `model`, to every subscriber
+    /// still there. One that's [`MOST_WAITING`] behind has its backlog
+    /// dropped for a snapshot of `model`, which has the change in it.
+    pub(crate) fn send(&mut self, change: &Value, model: &mut Model) {
         // A dropped `Changes` leaves its pipe held only here.
         self.0.retain(|pipe| Arc::strong_count(pipe) > 1);
+        let mut fresh: Option<Vec<Value>> = None;
         for pipe in &self.0 {
             let mut pipe = lock(pipe);
-            pipe.waiting.push_back(change.clone());
+            if pipe.waiting.len() >= MOST_WAITING {
+                pipe.waiting.clear();
+                pipe.waiting
+                    .extend(fresh.get_or_insert_with(|| snapshot(model)).iter().cloned());
+            } else {
+                pipe.waiting.push_back(change.clone());
+            }
             if let Some(waker) = pipe.waker.take() {
                 waker.wake();
             }

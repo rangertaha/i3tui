@@ -288,6 +288,8 @@ pub struct Model {
     next_key: u64,
     /// Keys first seen in an upsert, until [`Model::new_keys`] takes them.
     new_keys: Vec<String>,
+    /// The last schema taken, as its source sent it.
+    schema_sent: Option<Value>,
 }
 
 impl Model {
@@ -407,7 +409,14 @@ impl Model {
             }
         };
         self.schema = true;
+        self.schema_sent = Some(schema.clone());
         Ok(())
+    }
+
+    /// The last schema taken, as sent, so another model can take it.
+    #[must_use]
+    pub fn schema_value(&self) -> Option<&Value> {
+        self.schema_sent.as_ref()
     }
 
     /// The keys first seen in an `upsert` since the last call. A `rows`
