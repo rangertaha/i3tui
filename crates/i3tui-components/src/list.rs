@@ -4,6 +4,7 @@
 use std::io::Write;
 use std::time::Duration;
 
+use i3tui_fdc3::Channel;
 use i3tui_kernel::{Callback, Draw, DrawCx, Element, Key, Limits, Size, element};
 use i3tui_theme::Variant;
 use ratatui_core::buffer::Buffer;
@@ -13,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::base::{Common, Outline, Shrink, common_options, put, put_fit, width};
 use crate::card::Border;
-use crate::rows::{Feed, ListEvent, Writer};
+use crate::rows::{Feed, ListEvent, Writer, on_channel};
 
 /// One row of a [`List`] built in code.
 #[derive(Clone, Debug, PartialEq)]
@@ -111,6 +112,7 @@ pub enum Numbers {
 #[derive(Clone)]
 pub struct List {
     props: Props,
+    channel: Option<Channel>,
     common: Common,
 }
 
@@ -165,6 +167,7 @@ impl List {
                 on_pick: None,
                 on_choose: None,
             },
+            channel: None,
             common: Common::default(),
         }
     }
@@ -280,12 +283,21 @@ impl List {
         self
     }
 
+    /// The FDC3 channel a picked row's context goes out on, and a context
+    /// on it moves the cursor to the row about the same thing.
+    #[must_use]
+    pub fn channel(mut self, channel: Channel) -> Self {
+        self.channel = Some(channel);
+        self
+    }
+
     common_options!();
 }
 
 impl From<List> for Element {
     fn from(list: List) -> Self {
-        list.common.apply(element(imp::List, list.props))
+        let el = on_channel(element(imp::List, list.props), list.channel);
+        list.common.apply(el)
     }
 }
 

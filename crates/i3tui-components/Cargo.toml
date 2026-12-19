@@ -31,6 +31,9 @@ serde.workspace = true
 serde_json.workspace = true
 # The Stream a List is fed by, and its changes go out as.
 futures-core.workspace = true
+# Rows and tiles picked go out on an FDC3 channel, and a context on it
+# moves the cursor.
+i3tui-fdc3 = { workspace = true, features = ["kernel"] }
 
 [lints]
 workspace = true

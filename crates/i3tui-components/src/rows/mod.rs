@@ -14,7 +14,7 @@ mod window;
 
 pub(crate) use actions::{Actions, Does};
 pub(crate) use engine::{
-    Ctl, Filter, Found, Host, Kept, Placed, Shown, Widths, Wiring, facts, find, settle,
+    Ctl, Filter, Found, Host, Kept, Placed, Shown, Widths, Wiring, facts, find, on_channel, settle,
     shown_order, use_rows,
 };
 pub use feed::{Feed, FeedSource};

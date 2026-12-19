@@ -113,10 +113,7 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 
 `a` on a row, or a right-click on it, shows its actions where you are, in a panel like the app's menus, and an action's key or a click runs it. Without a form it runs at once. With a form, the form opens first, as a [Modal](modal.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. What ran goes out as an `action` event with the row's key, its context and the form's values. An action can name an FDC3 intent, like `ViewChart`.
 
-:::{admonition} Not built yet
-:class: planned
-Raising an action's intent on an FDC3 channel with the row's context isn't built yet ([FDC3](../fdc3/index.md)).
-:::
+An action with an intent raises it with the row's context, through the [FDC3](../fdc3/intents.md) agent, as well as sending its event.
 
 ![table actions](../img/components/table-actions.svg)
 
@@ -319,6 +316,7 @@ Three things stream out, each only while something listens ([Events](../kernel/e
 - **Events**: what the person does. A row picked, an action run with its form's values, a toggle, a sort, columns moved or hidden, a copy. `.on_event(f)` is called with each, and `.events_to(writer)` writes them as JSON lines.
 - **Changes**: the table's rows as they change, after the source's changes are applied, as the same changes that came in. `table.changes()` is a stream of them, so one table can feed another, a file, or a socket, and one taken late gets a snapshot first.
 - **Exports**: every row as it is now, in sort order, from the menu's Sources tab, as csv, json or jsonl.
+- **Contexts**: a row picked with a `context` goes out on the table's FDC3 channel, and a context coming in on it moves the cursor to the row about the same thing, so tables in different apps follow each other ([FDC3](../fdc3/components.md)). A move that came in isn't sent back, so two tables on one channel never loop.
 
 ```rust
 # use i3tui::components::{Column, Table};
@@ -331,11 +329,18 @@ let book = Table::new(columns).stream(quotes.changes()); // one table feeding an
 # }
 ```
 
+```rust
+# use i3tui::components::{Column, Feed, Table};
+# use i3tui::fdc3::Channel;
+# fn linked(columns: Vec<Column>, feed: Feed) -> Table {
+Table::new(columns).with_feed(feed).channel(Channel::Red)
+# }
+```
+
 :::{admonition} Not built yet
 :class: planned
 These aren't built yet:
 
-- a row picked with an FDC3 context going out on the table's channel, and a context coming in on it moving the cursor, so tables in different apps can follow each other ([FDC3](../fdc3/index.md))
 - the events going up the tree and to the bus
 - exports from `:export prices.csv`, or with only the rows a search found and the columns shown
 :::
@@ -597,13 +602,11 @@ Every action, its confirmation or refusal, and the row as it was at that moment,
 ### With the rest of the desk
 
 - **Copy** a selection and paste it straight into a spreadsheet, as tab-separated text. `Ctrl+c` takes the rows chosen with `Space`, or the cursor's row, under a line of headings. No clipboard reaches a component, so it goes out as a `copy` event with the text in `values.text`, and your app copies it.
+- **Link** tables in colour groups: put each on one of FDC3's user channels, `.channel(Channel::Red)`, and picking a row in one moves the others in its group to it.
 
 :::{admonition} Not built yet
 :class: planned
-These aren't built yet:
-
-- typing a symbol anywhere in the table to jump to its row
-- linking tables in colour groups over FDC3, so picking a row in one moves the others in its group
+Typing a symbol anywhere in the table to jump to its row isn't built yet.
 :::
 
 ### Colour-blind traders
@@ -670,6 +673,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.pin_columns(n)` | `usize` | `0` | columns that stay put when it scrolls sideways |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
+| `.channel(c)` | `Channel` | the app's | the FDC3 channel picked rows go out and contexts come in on |
 | `Column::new(name)` / `Column::number(name)` / `Column::time(name)` | `impl Into<String>` |  | text from the left; numbers right-aligned and sorted as numbers; times sorted by when |
 | `Column::key(k)` | `impl Into<String>` | the name in lower case | the field of each row it shows |
 | `Column::width(n)` / `Column::fill()` | `u16` / | as wide as its widest cell | a fixed width, or the room the others leave |
@@ -694,7 +698,6 @@ These options aren't built yet:
 | `.views(v)` | `Vec<View>` | one | named views to switch between |
 | `.armed(a)` | `Arming` | off when it has order actions | arming before order actions work, and the limits that ask again |
 | `.audit(w)` | `impl AsyncWrite` | none | every action and its outcome, with the row, timestamped |
-| `.channel(c)` | `Channel` | the app's | the FDC3 channel rows go out and come in on |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the row on pick, on every select, or never |
 | `.context(f)` | `Fn(&T) -> Context` | none | the context a row goes out as; without one, rows aren't sent |
 | `.keep(n)` | `usize` | `100_000` | how many rows it keeps |
@@ -856,7 +859,7 @@ The row the cursor moved to goes to `.on_select(f)`.
 
 :::{admonition} Not built yet
 :class: planned
-`ActionDenied`, an action refused and why, isn't built yet, and nor is broadcasting a picked row's context on the table's FDC3 channel, or a context on the channel moving the cursor to the row with the same context.
+`ActionDenied`, an action refused and why, isn't built yet.
 :::
 
 ## Accessibility

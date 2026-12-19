@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
+use i3tui_fdc3::{Channel, Context, Desktop, OnChannel, UseFdc3, same_context};
 use i3tui_kernel::{
     Callback, Cx, Element, Focus, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind, State,
     Stream,
@@ -255,6 +256,10 @@ pub(crate) struct Kept<H> {
     pub(crate) menu: Option<Menu>,
     selected_given: Option<usize>,
     writer: Option<Writer>,
+    /// The newest context heard on the channel, and one still to move
+    /// the cursor to.
+    heard: Option<Context>,
+    follow: Option<Value>,
     pub(crate) own: H,
 }
 
@@ -282,6 +287,8 @@ impl<H> Kept<H> {
             // So the first frame goes to it.
             selected_given: None,
             writer: None,
+            heard: None,
+            follow: None,
             own,
         }
     }
@@ -380,6 +387,8 @@ pub(crate) struct Ctl<H> {
     pub(crate) multi: bool,
     /// The focus of the rows, asked for back when a panel lets go.
     pub(crate) focus: Focus,
+    /// Where picks go out and intents are raised.
+    pub(crate) desktop: Desktop,
 }
 
 impl<H> Clone for Ctl<H> {
@@ -393,6 +402,7 @@ impl<H> Clone for Ctl<H> {
             on_choose: self.on_choose.clone(),
             multi: self.multi,
             focus: self.focus,
+            desktop: self.desktop.clone(),
         }
     }
 }
@@ -446,6 +456,13 @@ impl<H: Host> Ctl<H> {
             }
         };
         let key = event.row.clone().unwrap_or_default();
+        if let Some(context) = event
+            .context
+            .clone()
+            .and_then(|c| Context::try_from(c).ok())
+        {
+            self.desktop.broadcast(context);
+        }
         self.emit(event);
         H::picked(self, &key);
         self.redraw();
@@ -653,14 +670,25 @@ impl<H: Host> Ctl<H> {
                     ..ListEvent::default()
                 }
             }
-            Target::Row(_) => ListEvent {
-                event: "action".to_owned(),
-                row: Some(row),
-                action,
-                values,
-                context,
-                ..ListEvent::default()
-            },
+            Target::Row(_) => {
+                let intent = match does {
+                    Does::Schema(action) => action.intent.as_deref(),
+                    _ => None,
+                };
+                let raised = context.clone().and_then(|c| Context::try_from(c).ok());
+                if let (Some(intent), Some(raised)) = (intent, raised) {
+                    // What it resolved to is the handler's to show.
+                    drop(self.desktop.raise_intent(intent, raised).into_inner());
+                }
+                ListEvent {
+                    event: "action".to_owned(),
+                    row: Some(row),
+                    action,
+                    values,
+                    context,
+                    ..ListEvent::default()
+                }
+            }
             Target::Field { path, value, .. } => {
                 if *does == Does::Sort {
                     // A sort goes out as its own `sort` event.
@@ -1074,6 +1102,17 @@ pub(crate) fn settle<H: Host>(
     lines: usize,
     cover: usize,
 ) -> (View, usize, Option<String>) {
+    // A context heard on the channel: the row about the same thing, once.
+    let follow = kept.follow.take().and_then(|heard| {
+        (0..model.len())
+            .filter_map(|n| model.sorted_row(n))
+            .find(|row| {
+                row.context
+                    .as_ref()
+                    .is_some_and(|c| same_context(c, &heard))
+            })
+            .map(|row| row.key.clone())
+    });
     let order = kept.own.order(kept.found.as_ref(), model);
     // Taken only once there are rows to put the cursor on.
     if kept.selected_given != selected && order.len() > 0 {
@@ -1083,6 +1122,9 @@ pub(crate) fn settle<H: Host>(
         }
     }
     let before = kept.win.cursor().map(ToOwned::to_owned);
+    if let Some(place) = follow.and_then(|key| order.place(&key)) {
+        kept.win.go(&*order, place);
+    }
     let view = kept.win.settle(&*order, lines, cover);
     let moved = kept
         .win
@@ -1114,6 +1156,7 @@ pub(crate) struct Frame<H> {
     pub(crate) area: Rect,
     pub(crate) focus: Focus,
     pub(crate) now: Duration,
+    desktop: Desktop,
 }
 
 impl<H: Host> Frame<H> {
@@ -1133,6 +1176,7 @@ impl<H: Host> Frame<H> {
             on_choose: on_choose.cloned(),
             multi,
             focus: self.focus,
+            desktop: self.desktop.clone(),
         }
     }
 }
@@ -1160,6 +1204,8 @@ pub(crate) fn use_rows<H: Host>(
     let area = cx.use_area();
     let focus = cx.use_focus();
     let now = cx.now();
+    let desktop = cx.use_fdc3();
+    let heard = cx.use_context_listener("*").get();
     {
         let mut sinks = sinks.borrow_mut();
         sinks.on_pick = wiring.on_pick.cloned();
@@ -1171,6 +1217,12 @@ pub(crate) fn use_rows<H: Host>(
                 *sinks.events_to.borrow_mut() = w.0.borrow_mut().take();
             }
         }
+        // A context from the channel moves the cursor and isn't sent back:
+        // only a pick broadcasts.
+        if st.heard != heard {
+            st.follow = heard.clone().map(Context::into_json);
+            st.heard = heard;
+        }
     }
     Frame {
         fed,
@@ -1181,6 +1233,15 @@ pub(crate) fn use_rows<H: Host>(
         area,
         focus,
         now,
+        desktop,
+    }
+}
+
+/// `el` on FDC3 channel `channel`, or as it is with none.
+pub(crate) fn on_channel(el: Element, channel: Option<Channel>) -> Element {
+    match channel {
+        Some(channel) => OnChannel::new(channel).child(el).into(),
+        None => el,
     }
 }
 

@@ -340,7 +340,15 @@ Make a `Feed` once and keep it, in state or a struct, and pass clones of it. Clo
 {"event":"field_action","row":"n4","path":["url"],"value":"https://reuters.com/p/8840","action":"b","values":{}}
 ```
 
-A row's `context`, an FDC3 context, goes out with its pick.
+A row's `context`, an FDC3 context, goes out with its pick. On an FDC3 channel it goes out on the channel too, and a context on the channel moves the cursor to the row about the same thing: one type and a shared id, like a `ticker` ([FDC3](../fdc3/components.md)). That move isn't sent back, so two Lists on one channel never loop. An action that names an `intent` raises it with the row's context.
+
+```rust
+# use i3tui::components::{Feed, List};
+# use i3tui::fdc3::Channel;
+# fn news(feed: Feed) -> List {
+List::feed(feed).show("headline").channel(Channel::Red)
+# }
+```
 
 :::{admonition} Not built yet
 :class: planned
@@ -350,7 +358,6 @@ None of these are built yet:
 - a `key` event for a key the List doesn't use
 - `.buffer(n)` and an overflow policy for a feed that comes faster than it's read
 - typed rows, `List::rows(&quotes)`, and the `Field` builder in place of a schema
-- the pick's context going out on an FDC3 channel, and a context on the channel moving the cursor ([FDC3](../fdc3/index.md))
 - `.expose(name)`, for programs outside the app to feed it through the control socket, as a Table's `.expose` does
 - `:`, the command line with the List's commands first
 
@@ -440,6 +447,7 @@ A variant colours the row's text, and its badge takes the same colour and a lett
 | `.schema(s)` | `serde_json::Value` | the feed's | the schema, in Table's format, for rows from code |
 | `.events_to(w)` | `impl Write + Send` | none | every event as a JSON line |
 | `.on_event(f)` | `impl Fn(&ListEvent)` | none | every event, in the program |
+| `.channel(c)` | `Channel` | the app's | the FDC3 channel picks go out and contexts come in on |
 | `ListItem::variant(v)` | `Variant` | none | the row's colour, and its badge's letter |
 | `ListItem::badge(n)` | `u64` | none | a count at the right |
 | `ListItem::key(k)` | `impl Into<Key>` | index | keeps its state across reorders |

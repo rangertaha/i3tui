@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use futures_core::Stream;
+use i3tui_fdc3::Channel;
 use i3tui_kernel::{Callback, Draw, DrawCx, Element, Limits, Policy, Size, element};
 use i3tui_theme::Tone;
 use ratatui_core::buffer::Buffer;
@@ -16,7 +17,7 @@ use serde_json::{Map, Value, json};
 use crate::base::{Common, Outline, Shrink, common_options, put, put_fit, width};
 use crate::card::Border;
 use crate::list::Dir;
-use crate::rows::{Changes, Feed, ListEvent, Taps, Writer};
+use crate::rows::{Changes, Feed, ListEvent, Taps, Writer, on_channel};
 
 /// One column of a [`Table`]: its heading, what it holds, its width and
 /// its colours.
@@ -308,6 +309,7 @@ pub enum Case {
 pub struct Table {
     props: Props,
     actions: Vec<(char, Action)>,
+    channel: Option<Channel>,
     common: Common,
 }
 
@@ -380,6 +382,7 @@ impl Table {
                 on_choose: None,
             },
             actions: Vec::new(),
+            channel: None,
             common: Common::default(),
         }
     }
@@ -573,6 +576,14 @@ impl Table {
         self
     }
 
+    /// The FDC3 channel a picked row's context goes out on, and a context
+    /// on it moves the cursor to the row about the same thing.
+    #[must_use]
+    pub fn channel(mut self, channel: Channel) -> Self {
+        self.channel = Some(channel);
+        self
+    }
+
     /// The rows as they change, after a snapshot of them, so one table
     /// can feed another, a file or a socket.
     #[must_use]
@@ -588,6 +599,7 @@ impl From<Table> for Element {
         let Table {
             mut props,
             actions,
+            channel,
             common,
         } = table;
         if props.schema.is_none() && (!props.columns.is_empty() || !actions.is_empty()) {
@@ -595,7 +607,7 @@ impl From<Table> for Element {
             let actions: Vec<Value> = actions.iter().map(|(k, a)| a.schema(*k)).collect();
             props.schema = Some(json!({ "columns": columns, "actions": actions }));
         }
-        common.apply(element(imp::Table, props))
+        common.apply(on_channel(element(imp::Table, props), channel))
     }
 }
 
