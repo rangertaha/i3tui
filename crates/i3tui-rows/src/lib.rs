@@ -9,6 +9,8 @@ pub mod gauge;
 pub mod model;
 pub mod num;
 pub mod plot;
+pub mod progress;
+pub mod tasks;
 pub mod timer;
 
 pub use model::{

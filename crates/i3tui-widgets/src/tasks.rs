@@ -1,7 +1,8 @@
 //! A task panel: work running in the background, its progress, a way to
 //! cancel it, and a count for the bar (as yazi's task manager shows).
 //!
-//! [`Tasks`] is the list, shared (`Clone`, `Send`): any thread starts a
+//! [`Tasks`] is the list, shared through `i3tui-rows` with the board's
+//! tasks mode (`Clone`, `Send`): any thread starts a
 //! task and gets a [`TaskHandle`], with which the work reports how far
 //! it has come, finishes or fails, and asks whether it was cancelled.
 //! [`TasksView`] draws each task a line: its mark (running, done, failed,
@@ -23,8 +24,6 @@
 //! assert_eq!(tasks.list()[0].state, State::Cancelled);
 //! ```
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use i3tui_tiles::Theme;
@@ -33,159 +32,10 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 
-use crate::progress::{Progress, ProgressBar};
+use crate::progress::ProgressBar;
 use crate::selection::{Selection, Viewport};
 
-/// Where a task is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum State {
-    /// Working.
-    Running,
-    /// Finished.
-    Done,
-    /// Failed: why.
-    Failed(String),
-    /// Cancelled, and stopped.
-    Cancelled,
-}
-
-/// A task as the panel shows it.
-#[derive(Debug, Clone)]
-pub struct Task {
-    /// Its id.
-    pub id: u64,
-    /// Its progress (its label the task's).
-    pub progress: Progress,
-    /// Where it is.
-    pub state: State,
-    cancel: Arc<AtomicBool>,
-}
-
-#[derive(Debug, Default)]
-struct List {
-    tasks: Vec<Task>,
-    next: u64,
-}
-
-/// The tasks, shared by whoever starts them and the panel.
-#[derive(Debug, Clone, Default)]
-pub struct Tasks {
-    list: Arc<Mutex<List>>,
-}
-
-impl Tasks {
-    fn with<T>(&self, f: impl FnOnce(&mut List) -> T) -> T {
-        f(&mut self.list.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-
-    /// Starts a task `label`, of `total` steps (none: not known), at
-    /// `now`: its handle, for the work.
-    #[must_use]
-    pub fn start(&self, label: &str, total: Option<u64>, now: Instant) -> TaskHandle {
-        let cancel = Arc::new(AtomicBool::new(false));
-        let id = self.with(|list| {
-            list.next += 1;
-            list.tasks.push(Task {
-                id: list.next,
-                progress: Progress::new(label, total, now),
-                state: State::Running,
-                cancel: Arc::clone(&cancel),
-            });
-            list.next
-        });
-        TaskHandle {
-            tasks: self.clone(),
-            id,
-            cancel,
-        }
-    }
-
-    /// The tasks, the oldest first.
-    #[must_use]
-    pub fn list(&self) -> Vec<Task> {
-        self.with(|list| list.tasks.clone())
-    }
-
-    /// How many are running.
-    #[must_use]
-    pub fn running(&self) -> usize {
-        self.with(|list| {
-            list.tasks
-                .iter()
-                .filter(|task| task.state == State::Running)
-                .count()
-        })
-    }
-
-    /// Asks task `id` to stop: its work sees it ([`TaskHandle::cancelled`])
-    /// and says when it has ([`TaskHandle::stopped`]).
-    pub fn cancel(&self, id: u64) {
-        self.with(|list| {
-            if let Some(task) = list.tasks.iter().find(|task| task.id == id) {
-                task.cancel.store(true, Ordering::Relaxed);
-            }
-        });
-    }
-
-    /// Takes off the tasks no longer running.
-    pub fn clear_finished(&self) {
-        self.with(|list| list.tasks.retain(|task| task.state == State::Running));
-    }
-
-    fn update(&self, id: u64, f: impl FnOnce(&mut Task)) {
-        self.with(|list| {
-            if let Some(task) = list.tasks.iter_mut().find(|task| task.id == id) {
-                f(task);
-            }
-        });
-    }
-}
-
-/// A task's handle, for its work: how far it has come, how it ended,
-/// whether it was cancelled.
-#[derive(Debug, Clone)]
-pub struct TaskHandle {
-    tasks: Tasks,
-    id: u64,
-    cancel: Arc<AtomicBool>,
-}
-
-impl TaskHandle {
-    /// Its id.
-    #[must_use]
-    pub const fn id(&self) -> u64 {
-        self.id
-    }
-
-    /// `done` steps done, at `now`.
-    pub fn set(&self, done: u64, now: Instant) {
-        self.tasks
-            .update(self.id, |task| task.progress.set(done, now));
-    }
-
-    /// Whether it was asked to stop.
-    #[must_use]
-    pub fn cancelled(&self) -> bool {
-        self.cancel.load(Ordering::Relaxed)
-    }
-
-    /// It finished.
-    pub fn done(&self) {
-        self.tasks.update(self.id, |task| task.state = State::Done);
-    }
-
-    /// It failed: `why`.
-    pub fn fail(&self, why: &str) {
-        self.tasks
-            .update(self.id, |task| task.state = State::Failed(why.to_owned()));
-    }
-
-    /// It stopped, as it was asked.
-    pub fn stopped(&self) {
-        self.tasks
-            .update(self.id, |task| task.state = State::Cancelled);
-    }
-}
+pub use i3tui_rows::tasks::{State, Task, TaskHandle, Tasks};
 
 /// Draws the tasks, a line each: its mark and its progress bar, or how
 /// it ended.

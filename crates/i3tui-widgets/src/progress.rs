@@ -1,6 +1,6 @@
 //! Progress bars: how far a piece of work has come.
 //!
-//! [`Progress`] is the model: what is done, of how many (or of an unknown
+//! [`Progress`] is the model, shared through `i3tui-rows`: what is done, of how many (or of an unknown
 //! total), and how fast it is going, smoothed. It is pure: the time is
 //! handed to it, so it is tested without a clock. [`ProgressBar`] draws
 //! one on a line in i3tui's theme; [`ProgressGroup`] draws several, one
@@ -31,7 +31,7 @@
 //! assert!(line.contains("25% · 10 of 40 · 5.0/s · 6s left"), "{line}");
 //! ```
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use i3tui_tiles::Theme;
 use i3tui_tiles::text;
@@ -40,189 +40,72 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
 
+use i3tui_rows::gauge::{FULL, TRACK};
+pub use i3tui_rows::progress::{Progress, SAMPLE};
+
 /// The narrowest a bar is drawn: below it the text gives way.
 pub const BAR_MIN: usize = 10;
-
-/// How much of each new rate the smoothed rate takes (an exponentially
-/// weighted moving average): low enough that the time left does not jump.
-const SMOOTHING: f64 = 0.3;
-
-/// The least time between two samples of the rate: updates closer than
-/// this are counted in the next.
-const SAMPLE: Duration = Duration::from_millis(250);
 
 /// How many cells a second an indeterminate bar's segment moves.
 const SWEEP: f64 = 12.0;
 
-use i3tui_rows::gauge::{FULL, TRACK};
-
-/// How far a piece of work has come.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Progress {
-    label: String,
-    done: u64,
-    total: Option<u64>,
-    started: Instant,
-    /// The last sample the rate was taken from: when, and how many done.
-    sampled: (Instant, u64),
-    /// Items a second, smoothed; none until a sample has been taken.
-    rate: Option<f64>,
+/// The text after the bar, most needed first: the percent (or the
+/// count, with no total), the count of the total, the rate, the time
+/// left.
+fn parts(progress: &Progress) -> Vec<String> {
+    let mut parts = Vec::new();
+    match progress.total() {
+        Some(total) => {
+            parts.push(crate::num::percent_of(progress.done(), total));
+            parts.push(format!("{} of {total}", progress.done()));
+        }
+        None => parts.push(format!("{} done", progress.done())),
+    }
+    if !progress.is_done() {
+        if let Some(rate) = progress.rate() {
+            parts.push(crate::num::rate(rate));
+        }
+        if let Some(left) = progress.remaining() {
+            parts.push(format!("{} left", crate::num::duration(left)));
+        }
+    }
+    parts
 }
 
-impl Progress {
-    /// Work called `label`, of `total` items (none: not known), begun at
-    /// `now`, nothing done.
-    #[must_use]
-    pub fn new(label: impl Into<String>, total: Option<u64>, now: Instant) -> Self {
-        Self {
-            label: label.into(),
-            done: 0,
-            total,
-            started: now,
-            sampled: (now, 0),
-            rate: None,
-        }
-    }
-
-    /// `done` items done at `now`: the rate is sampled again when the last
-    /// sample is old enough. Fewer done than before starts the rate over.
-    pub fn set(&mut self, done: u64, now: Instant) {
-        let (at, then) = self.sampled;
-        if done < then {
-            self.sampled = (now, done);
-            self.rate = None;
+/// How it fits in `width` cells, its label `label_width` wide (to line
+/// bars up; 0 for its own width): the label, the bar's width, the text
+/// after.
+fn layout(progress: &Progress, width: usize, label_width: usize) -> Layout {
+    let mut parts = parts(progress);
+    let label = if label_width > 0 {
+        label_width
+    } else {
+        i3tui_tiles::text::width(progress.label())
+    };
+    let tail = |parts: &[String]| -> usize {
+        if parts.is_empty() {
+            0
         } else {
-            let gap = now.saturating_duration_since(at);
-            if gap >= SAMPLE {
-                let new = crate::num::of_count(done - then) / gap.as_secs_f64();
-                self.rate = Some(
-                    self.rate
-                        .map_or(new, |rate| rate + SMOOTHING * (new - rate)),
-                );
-                self.sampled = (now, done);
-            }
+            // " " before, " · " between.
+            1 + parts.iter().map(|part| text::width(part)).sum::<usize>() + 3 * (parts.len() - 1)
         }
-        self.done = done;
+    };
+    // Leave out from the least needed, keeping the first.
+    while parts.len() > 1 && label + 1 + BAR_MIN + tail(&parts) > width {
+        parts.pop();
     }
-
-    /// `by` more items done at `now`.
-    pub fn advance(&mut self, by: u64, now: Instant) {
-        self.set(self.done.saturating_add(by), now);
-    }
-
-    /// The total, once known (or no longer).
-    pub fn set_total(&mut self, total: Option<u64>) {
-        self.total = total;
-    }
-
-    /// Its label.
-    #[must_use]
-    pub fn label(&self) -> &str {
-        &self.label
-    }
-
-    /// How many items are done.
-    #[must_use]
-    pub const fn done(&self) -> u64 {
-        self.done
-    }
-
-    /// Of how many, when known.
-    #[must_use]
-    pub const fn total(&self) -> Option<u64> {
-        self.total
-    }
-
-    /// How much is done, from 0 to 1; none with no total.
-    #[must_use]
-    pub fn fraction(&self) -> Option<f64> {
-        let total = self.total?;
-        if total == 0 {
-            return Some(1.0);
-        }
-        Some((crate::num::of_count(self.done) / crate::num::of_count(total)).min(1.0))
-    }
-
-    /// Whether all of it is done (never, with no total).
-    #[must_use]
-    pub fn is_done(&self) -> bool {
-        self.total.is_some_and(|total| self.done >= total)
-    }
-
-    /// Items a second, smoothed.
-    #[must_use]
-    pub const fn rate(&self) -> Option<f64> {
-        self.rate
-    }
-
-    /// The time left at the smoothed rate: none with no total or no rate.
-    #[must_use]
-    pub fn remaining(&self) -> Option<Duration> {
-        let left = self.total?.saturating_sub(self.done);
-        let rate = self.rate.filter(|rate| *rate > 0.0)?;
-        // A rate near nothing leaves more than a Duration holds: none.
-        Duration::try_from_secs_f64(crate::num::of_count(left) / rate).ok()
-    }
-
-    /// The text after the bar, most needed first: the percent (or the
-    /// count, with no total), the count of the total, the rate, the time
-    /// left.
-    fn parts(&self) -> Vec<String> {
-        let mut parts = Vec::new();
-        match self.total {
-            Some(total) => {
-                parts.push(crate::num::percent_of(self.done, total));
-                parts.push(format!("{} of {total}", self.done));
-            }
-            None => parts.push(format!("{} done", self.done)),
-        }
-        if !self.is_done() {
-            if let Some(rate) = self.rate {
-                parts.push(crate::num::rate(rate));
-            }
-            if let Some(left) = self.remaining() {
-                parts.push(format!("{} left", crate::num::duration(left)));
-            }
-        }
-        parts
-    }
-
-    /// How it fits in `width` cells, its label `label_width` wide (to line
-    /// bars up; 0 for its own width): the label, the bar's width, the text
-    /// after.
-    fn layout(&self, width: usize, label_width: usize) -> Layout {
-        let mut parts = self.parts();
-        let label = if label_width > 0 {
-            label_width
+    // Still too wide: the label gives way, then the bar.
+    let room = width.saturating_sub(tail(&parts));
+    let label = label.min(room.saturating_sub(BAR_MIN + 1));
+    let bar = room.saturating_sub(label + usize::from(label > 0));
+    Layout {
+        label: fit(progress.label(), label),
+        bar,
+        tail: if parts.is_empty() {
+            String::new()
         } else {
-            i3tui_tiles::text::width(&self.label)
-        };
-        let tail = |parts: &[String]| -> usize {
-            if parts.is_empty() {
-                0
-            } else {
-                // " " before, " · " between.
-                1 + parts.iter().map(|part| text::width(part)).sum::<usize>()
-                    + 3 * (parts.len() - 1)
-            }
-        };
-        // Leave out from the least needed, keeping the first.
-        while parts.len() > 1 && label + 1 + BAR_MIN + tail(&parts) > width {
-            parts.pop();
-        }
-        // Still too wide: the label gives way, then the bar.
-        let room = width.saturating_sub(tail(&parts));
-        let label = label.min(room.saturating_sub(BAR_MIN + 1));
-        let bar = room.saturating_sub(label + usize::from(label > 0));
-        Layout {
-            label: fit(&self.label, label),
-            bar,
-            tail: if parts.is_empty() {
-                String::new()
-            } else {
-                format!(" {}", parts.join(" · "))
-            },
-        }
+            format!(" {}", parts.join(" · "))
+        },
     }
 }
 
@@ -330,7 +213,7 @@ impl<'a> ProgressBar<'a> {
         }
         let elapsed = self
             .now
-            .saturating_duration_since(self.progress.started)
+            .saturating_duration_since(self.progress.started())
             .as_secs_f64();
         let step = crate::num::to_usize(elapsed * SWEEP) % (2 * travel);
         let at = if step < travel {
@@ -350,7 +233,7 @@ impl Widget for ProgressBar<'_> {
             return;
         }
         let width = usize::from(area.width);
-        let layout = self.progress.layout(width, self.label_width);
+        let layout = layout(self.progress, width, self.label_width);
         let mut x = area.x;
         if !layout.label.is_empty() {
             buf.set_stringn(x, area.y, &layout.label, width, self.theme.plain());
@@ -464,6 +347,8 @@ mod tests {
         assert_eq!(bar_text(0.5625, 2), "█▏");
     }
 
+    use std::time::Duration;
+
     use super::*;
 
     fn line(progress: &Progress, width: u16, now: Instant) -> String {
@@ -471,20 +356,6 @@ mod tests {
         let mut buf = Buffer::empty(Rect::new(0, 0, width, 1));
         ProgressBar::new(progress, &theme, now).render(buf.area, &mut buf);
         (0..width).map(|x| buf[(x, 0)].symbol()).collect::<String>()
-    }
-
-    #[test]
-    fn a_stalled_rate_leaves_no_time_left_and_no_panic() {
-        let now = Instant::now();
-        let mut work = Progress::new("a", Some(u64::MAX), now);
-        work.set(1, now + SAMPLE);
-        // Stalled: the smoothed rate falls toward nothing.
-        for step in 2..4000u32 {
-            work.set(1, now + SAMPLE * step);
-        }
-        let _ = work.remaining();
-        work.rate = Some(f64::MIN_POSITIVE);
-        assert_eq!(work.remaining(), None);
     }
 
     #[test]
@@ -513,25 +384,6 @@ mod tests {
         let progress = ProgressBar::new(&work, &theme, now);
         let bar: String = progress.bar(10).iter().map(|(symbol, _)| *symbol).collect();
         assert_eq!(bar, "█".repeat(10));
-    }
-
-    #[test]
-    fn the_rate_is_smoothed_and_gives_the_time_left() {
-        let start = Instant::now();
-        let mut work = Progress::new("Export", Some(100), start);
-        work.set(10, start + Duration::from_secs(1));
-        assert_eq!(work.rate(), Some(10.0));
-        assert_eq!(work.remaining(), Some(Duration::from_secs(9)));
-        // A burst moves the rate a part of the way, not all of it.
-        work.set(40, start + Duration::from_secs(2));
-        let rate = work.rate().unwrap_or_default();
-        assert!((rate - 16.0).abs() < 1e-9, "{rate}");
-        // Updates closer than a sample count in the next one.
-        work.set(41, start + Duration::from_millis(2_100));
-        assert!((work.rate().unwrap_or_default() - 16.0).abs() < 1e-9);
-        // Starting over starts the rate over.
-        work.set(0, start + Duration::from_secs(3));
-        assert_eq!(work.rate(), None);
     }
 
     #[test]
