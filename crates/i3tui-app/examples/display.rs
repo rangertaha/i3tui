@@ -1,11 +1,10 @@
-//! Display widgets in panes: a tree of the files here, a live log, the
+//! Display components in panes: a tree of the files here, a live log, the
 //! README read as Markdown, and a JSON inspector.
 //!
-//! The tree: `j` / `k`, `l` opens, `h` closes, `zM`, `r`. The log: `e` `w`
-//! `i` `d` `t` levels, `/` a filter, `f` follows, `G`. The reader: `j` /
-//! `k`, Ctrl+d / Ctrl+u, `/`, `n` / `N`. The inspector: `l` / `h`, `zR` /
-//! `zM`, `y` copies a value, `Y` its path. `$mod+h j k l` between panes;
-//! `:q` quits.
+//! The tree: `j` / `k`, `l` opens, `h` closes. The log: `e` `w` `i` `d`
+//! `t` levels, `/` a filter, `f` follows, `G`. The reader: `j` / `k`,
+//! Ctrl+d / Ctrl+u, `/`. The inspector: `l` / `h`, `y` copies a value.
+//! `$mod+arrows` between panes; `$mod+o s q` quits.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -14,109 +13,75 @@
 #[path = "support/mod.rs"]
 mod support;
 
-use std::borrow::Cow;
+use std::io::Write as _;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use i3tui_tiles::widget::{Widget as _, WidgetPane};
-use i3tui_tiles::{Act, Component, Keymaps, Outcome, PaneCtx, PaneView, Theme};
-use i3tui_widgets::inspector::{Inspector, InspectorWidget};
-use i3tui_widgets::logview::{Level, Log, LogWidget, MILLION};
-use i3tui_widgets::textview::{Document, ReaderWidget};
-use i3tui_widgets::tree::{Node, TreeSource, TreeWidget};
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use support::{Demo, Registry};
+use i3tui_components::{Border, Inspector, LogView, Markdown, Tree};
+use support::{Demo, Registry, pane};
 
-/// The files under a folder, folders first, by name.
-struct Files {
-    root: PathBuf,
+/// A folder's entries, folders first, by name, dot files and `target`
+/// left out.
+fn entries(dir: &PathBuf) -> Vec<PathBuf> {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = read
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            !name.starts_with('.') && name != "target"
+        })
+        .collect();
+    paths.sort_by_key(|path| (!path.is_dir(), path.file_name().map(ToOwned::to_owned)));
+    paths
 }
 
-impl TreeSource for Files {
-    fn children(&self, path: &[String]) -> Vec<Node> {
-        let folder = path
-            .iter()
-            .fold(self.root.clone(), |at, part| at.join(part));
-        let Ok(read) = std::fs::read_dir(folder) else {
-            return Vec::new();
-        };
-        let mut nodes: Vec<Node> = read
-            .flatten()
-            .filter_map(|entry| {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                let folder = entry.file_type().ok()?.is_dir();
-                (!name.starts_with('.') && name != "target").then(|| {
-                    let label = if folder {
-                        format!("{name}/")
-                    } else {
-                        name.clone()
-                    };
-                    Node::new(&name, &label, folder)
-                })
-            })
-            .collect();
-        nodes.sort_by(|a, b| b.branch.cmp(&a.branch).then(a.key.cmp(&b.key)));
-        nodes
-    }
+fn files() -> Tree<PathBuf> {
+    let root = std::env::current_dir().unwrap_or_default();
+    Tree::new(root)
+        .children(entries)
+        .branch(|path| path.is_dir())
+        .label(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if path.is_dir() {
+                format!("{name}/")
+            } else {
+                name.into_owned()
+            }
+        })
+        .border(Border::None)
 }
 
 /// What a service says, by level, for the log to show.
-const SAYS: [(Level, &str); 8] = [
-    (Level::Info, "order placed"),
-    (Level::Debug, "cache hit"),
-    (Level::Info, "user signed in"),
-    (Level::Warn, "slow query: 2.4 s"),
-    (Level::Info, "invoice sent"),
-    (Level::Error, "payment refused by the gateway"),
-    (Level::Trace, "token refreshed"),
-    (Level::Debug, "query planned"),
+const SAYS: [&str; 8] = [
+    "INFO order placed",
+    "DEBUG cache hit",
+    "INFO user signed in",
+    "WARN slow query: 2.4 s",
+    "INFO invoice sent",
+    "ERROR payment refused by the gateway",
+    "TRACE token refreshed",
+    "DEBUG query planned",
 ];
 
-/// The log, fed a line every few tenths of a second.
-struct Live {
-    log: LogWidget,
-    next: Instant,
-    said: usize,
-}
-
-impl Component for Live {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed("log")
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        while self.next <= Instant::now() {
-            let (level, text) = SAYS[self.said % SAYS.len()];
-            self.said += 1;
-            self.log
-                .log_mut()
-                .push(level, &format!("#{} {text}", self.said));
-            self.next += Duration::from_millis(250 + (self.said as u64 * 97) % 600);
+/// A log a line every few tenths of a second, written on a thread of
+/// its own, as a service would.
+fn log() -> LogView {
+    let Ok((reader, mut writer)) = std::io::pipe() else {
+        return LogView::new(["ERROR no pipe for the log"]);
+    };
+    std::thread::spawn(move || {
+        for said in 1_u64.. {
+            let line = SAYS[usize::try_from(said).unwrap_or(0) % SAYS.len()];
+            if writeln!(writer, "{line} #{said}").is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(250 + (said * 97) % 600));
         }
-        self.log.render(area, buf, pane);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        self.log.keymaps()
-    }
-
-    fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome {
-        self.log.act(act, pane)
-    }
-
-    fn status(&self) -> Option<String> {
-        self.log.status()
-    }
-
-    fn animating(&self) -> bool {
-        true
-    }
-}
-
-fn readme() -> Document {
-    let text = include_str!("../README.md");
-    Document::markdown(text)
+    });
+    LogView::reader(reader).follow(true).border(Border::None)
 }
 
 fn story() -> Inspector {
@@ -132,41 +97,23 @@ fn story() -> Inspector {
         ],
         "first_published": "2026-11-28T08:00:00Z",
     }))
+    .border(Border::None)
 }
 
 fn main() {
     let registry = Registry::new(vec![
-        ("files", "Files", |_| {
-            let root = std::env::current_dir().unwrap_or_default();
-            Box::new(WidgetPane::new(
-                "files",
-                TreeWidget::new(Files { root }, Theme::default()),
-            ))
-        }),
-        ("log", "Log", |_| {
-            Box::new(Live {
-                log: LogWidget::new(Log::new(MILLION), Theme::default()),
-                next: Instant::now(),
-                said: 0,
-            })
-        }),
+        ("files", "Files", |_| Box::new(pane("files", files()))),
+        ("log", "Log", |_| Box::new(pane("log", log()))),
         ("readme", "README", |_| {
-            Box::new(WidgetPane::new(
-                "README",
-                ReaderWidget::new(readme(), Theme::default()),
-            ))
+            let readme = Markdown::new(include_str!("../README.md")).border(Border::None);
+            Box::new(pane("README", readme))
         }),
-        ("story", "Story", |_| {
-            Box::new(WidgetPane::new(
-                "story",
-                InspectorWidget::new(story(), Theme::default()),
-            ))
-        }),
+        ("story", "Story", |_| Box::new(pane("story", story()))),
     ]);
     let mut demo = Demo::new(
         registry,
         "",
-        "display: files · log · README · story · Alt+h j k l panes · :q quits",
+        "display: files · log · README · story · Alt+arrows panes · Alt+o s q quits",
     );
     demo.command("open files");
     demo.command("open readme");
