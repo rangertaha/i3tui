@@ -481,3 +481,16 @@ fn a_reload_to_another_module_unloads_the_one_that_was_loaded() {
     assert_eq!((a.loads, a.unloads), (1, 1), "module a");
     assert_eq!((b.loads, b.unloads), (1, 0), "module b");
 }
+
+#[test]
+fn a_user_registered_twice_stays_until_both_go() {
+    // One container reading two topics of a source registers twice.
+    let rt = Runtime::new();
+    rt.add("feed", Spec::service(sh("exec sleep 30")));
+    rt.register_user("feed", "root/Ladder");
+    rt.register_user("feed", "root/Ladder");
+    rt.unregister_user("feed", "root/Ladder");
+    assert_eq!(rt.unit("feed").info().unwrap().users, ["root/Ladder"]);
+    rt.unregister_user("feed", "root/Ladder");
+    assert_eq!(rt.unit("feed").info().unwrap().users, Vec::<String>::new());
+}

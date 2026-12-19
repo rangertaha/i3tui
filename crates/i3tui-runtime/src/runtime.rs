@@ -1,7 +1,7 @@
 //! [`Runtime`]: every unit an app has, their processes, logs and health,
 //! and what quitting has to ask about.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -110,7 +110,9 @@ struct Core {
     /// The ids of the components using each unit, by unit name. Kept
     /// apart from the units, so a component that registers before its
     /// unit is set up still counts.
-    users: BTreeMap<String, BTreeSet<String>>,
+    /// Each id is counted, as one container can register more than once,
+    /// reading two topics of one source say, and stays until each goes.
+    users: BTreeMap<String, BTreeMap<String, usize>>,
 }
 
 /// What quitting has to ask about.
@@ -544,10 +546,12 @@ impl Runtime {
     /// The unit needn't be set up yet: it counts once it is.
     pub fn register_user(&self, name: &str, id: &str) {
         self.edit(|core| {
-            core.users
+            *core
+                .users
                 .entry(name.to_owned())
                 .or_default()
-                .insert(id.to_owned());
+                .entry(id.to_owned())
+                .or_default() += 1;
             if let Some(unit) = core.units.get_mut(name)
                 && let Some(staged) = unit.staged.as_mut()
                 && !staged.users.iter().any(|user| user == id)
@@ -557,16 +561,24 @@ impl Runtime {
         });
     }
 
-    /// Takes back [`Runtime::register_user`].
+    /// Takes back one [`Runtime::register_user`].
     pub fn unregister_user(&self, name: &str, id: &str) {
         self.edit(|core| {
+            let mut gone = false;
             if let Some(users) = core.users.get_mut(name) {
-                users.remove(id);
+                if let Some(count) = users.get_mut(id) {
+                    *count = count.saturating_sub(1);
+                    if *count == 0 {
+                        users.remove(id);
+                        gone = true;
+                    }
+                }
                 if users.is_empty() {
                     core.users.remove(name);
                 }
             }
-            if let Some(unit) = core.units.get_mut(name)
+            if gone
+                && let Some(unit) = core.units.get_mut(name)
                 && let Some(staged) = unit.staged.as_mut()
             {
                 staged.users.retain(|user| user != id);
@@ -940,7 +952,7 @@ impl UnitRef {
             info.users = core
                 .users
                 .get(&self.name)
-                .map(|users| users.iter().cloned().collect())
+                .map(|users| users.keys().cloned().collect())
                 .unwrap_or_default();
             info.busy = unit.is_active();
             info.progress = unit.progress;
