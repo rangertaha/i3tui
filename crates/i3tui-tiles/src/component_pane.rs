@@ -334,14 +334,34 @@ fn themed(cx: &mut Cx, props: &Themed) -> Element {
 /// The tiling theme as the kernel's: each role in the colour tiling draws
 /// it in. A role in a colour that's no RGB, a terminal's own say, keeps
 /// the built-in theme's.
+///
+/// Tiling's selected colour is a chip's, bright with dark text on it. The
+/// kernel's is a ground the theme's text sits on, so it's mixed towards
+/// the ground until the text reads on it.
 fn kernel_theme(theme: &Theme) -> i3tui_theme::Theme {
     i3tui_theme::Role::all().fold(i3tui_theme::Theme::default(), |kernel, role| {
-        match theme.colour(role) {
+        let colour = match role {
+            i3tui_theme::Role::Selected => readable_ground(theme),
+            _ => theme.colour(role),
+        };
+        match colour {
             Color::Rgb(r, g, b) => kernel.with_role(role, Source::Rgb(Rgb(r, g, b))),
             Color::Reset => kernel.with_role(role, Source::Clear),
             _ => kernel,
         }
     })
+}
+
+/// Tiling's selected colour, mixed towards its ground until the theme's
+/// text reads on it (4.5:1).
+fn readable_ground(theme: &Theme) -> Color {
+    use i3tui_theme::Role;
+    let (text, ground) = (theme.colour(Role::Text), theme.colour(Role::Ground));
+    let selected = theme.colour(Role::Selected);
+    (0..=10)
+        .map(|step| i3tui_theme::mix(selected, ground, step * 10))
+        .find(|colour| i3tui_theme::contrast(text, *colour) >= 4.5)
+        .unwrap_or(ground)
 }
 
 /// The tiling manager's key as the kernel's. Letters come lower case with

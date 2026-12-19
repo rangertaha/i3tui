@@ -16,7 +16,7 @@ use i3tui_theme::{Role, use_theme};
 use i3tui_tiles::{Component, ComponentPane, Components, Event, Manager, Theme};
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Color, Style};
 
 use crate::support::{press, screen, terminal, type_in};
 
@@ -197,6 +197,42 @@ fn a_theme_change_in_tiling_draws_the_hosted_tree_again() {
     assert_ne!(amber.danger.colour(), tiles, "a theme that differs");
     m.set_theme(amber);
     assert_eq!(colour(&mut m), amber.danger.colour());
+}
+
+/// Text in the theme's own colour on its selected ground.
+fn on_selected(cx: &mut Cx, _: &()) -> Element {
+    let theme = use_theme(cx);
+    Text::new("chosen")
+        .style(
+            Style::default()
+                .fg(theme.colour(Role::Text))
+                .bg(theme.colour(Role::Selected)),
+        )
+        .into()
+}
+
+#[test]
+fn every_theme_s_selected_ground_reads_under_its_text_in_a_hosted_tree() {
+    // Tiling's selected colour is a bright chip. Handed to the kernel as
+    // it was, a date range drew light text on neon green.
+    let mut short = Vec::new();
+    for name in i3tui_tiles::THEMES {
+        let Some(theme) = Theme::named(name) else {
+            continue;
+        };
+        let mut m = hosting(|| ComponentPane::new("chosen", component(on_selected, ())));
+        m.set_theme(theme);
+        let drawn = terminal(&mut m, 60, 12);
+        let area = inside(&m);
+        let cell = &drawn.backend().buffer()[(area.x, area.y)];
+        if let (Color::Rgb(..), Color::Rgb(..)) = (cell.fg, cell.bg) {
+            let ratio = i3tui_theme::contrast(cell.fg, cell.bg);
+            if ratio < 4.5 {
+                short.push(format!("{name}: {ratio:.2}:1"));
+            }
+        }
+    }
+    assert!(short.is_empty(), "{}", short.join("\n"));
 }
 
 #[test]
