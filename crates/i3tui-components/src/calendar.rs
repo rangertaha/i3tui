@@ -738,6 +738,8 @@ mod imp {
             let looking = cx.use_state(Looking::default);
             let mut look = looking.get();
             let boxed = Boxed::new(cx, &skin, p.border, p.title.as_deref());
+            // The latest first hour the week can scroll to, as drawn.
+            let last_first = std::cell::Cell::new(23u8);
             {
                 let mut fed = fed.borrow_mut();
                 let model: &mut Model = &mut fed.model;
@@ -971,9 +973,10 @@ mod imp {
                     let rows = body.height.saturating_sub(1);
                     let (from_h, to_h) = p.hours;
                     let span = u16::from(to_h - from_h);
+                    let last_top = 24u16.saturating_sub(rows.min(span).max(1));
+                    last_first.set(u8::try_from(last_top).unwrap_or(23));
                     let first_hour = look.hour.unwrap_or(from_h).min(23);
-                    let first_hour =
-                        u16::from(first_hour).min(24u16.saturating_sub(rows.min(span).max(1)));
+                    let first_hour = u16::from(first_hour).min(last_top);
                     for r in 0..rows {
                         let hour = first_hour + r;
                         if hour >= 24 {
@@ -1304,6 +1307,7 @@ mod imp {
                     .and_then(|ids| ids.get(i).cloned())
             };
             let hours_from = p.hours.0;
+            let last_first_k = last_first.get();
             let kept_a = Rc::clone(&kept);
             let (select_k, pick_k, event_k, count_k) = (
                 select.clone(),
@@ -1387,8 +1391,11 @@ mod imp {
                     (KeyCode::Char('l') | KeyCode::Right, _) => to = at.succ_opt(),
                     (KeyCode::Char('j') | KeyCode::Down, _) => match view {
                         View::Week => {
+                            // No further than the week can scroll, so the
+                            // first `k` after scrolls back.
+                            let most = last_first_k;
                             look.hour =
-                                Some(look.hour.unwrap_or(hours_from).saturating_add(1).min(23));
+                                Some(look.hour.unwrap_or(hours_from).saturating_add(1).min(most));
                         }
                         _ => to = at.checked_add_days(Days::new(7)),
                     },

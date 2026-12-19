@@ -327,6 +327,18 @@ fn table_change(line: Value) -> Value {
     Value::Object(object)
 }
 
+/// `at` moved `by` within `(least, most)`. Already outside after a resize,
+/// it only comes back in, so a pan never goes on into nothing and needs as
+/// many presses back.
+fn pan(at: i32, by: i32, (least, most): (i32, i32)) -> i32 {
+    let to = at.saturating_add(by);
+    if by > 0 {
+        to.min(most.max(at))
+    } else {
+        to.max(least.min(at))
+    }
+}
+
 mod imp {
     use std::cell::RefCell;
     use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -346,7 +358,7 @@ mod imp {
     use serde_json::{Value, json};
 
     use super::{
-        Direction, GraphChanged, NodePicked, NodeSelected, Props, State, Zoom, ZoomChanged,
+        Direction, GraphChanged, NodePicked, NodeSelected, Props, State, Zoom, ZoomChanged, pan,
     };
     use crate::base::{Shrink, Skin, bold, put, put_fit, width};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
@@ -943,6 +955,10 @@ mod imp {
             look.followed.clone_from(&look.cursor);
             // Centred when it all fits.
             let (gw, gh) = drawn.size;
+            // How far the pane may scroll each way, with the cell of room
+            // the cursor's node is kept in view with.
+            let span_x = (-1, (gw - i32::from(view.width) + 1).max(-1));
+            let span_y = (0, (gh - i32::from(view.height)).max(0));
             let off_x = if gw < i32::from(view.width) {
                 (i32::from(view.width) - gw) / 2
             } else {
@@ -1409,10 +1425,10 @@ mod imp {
                             .find(|k| contexts_k.get(*k).is_some_and(|(s, _, _)| *s == State::Run))
                             .cloned();
                     }
-                    KeyCode::Char('H') => look.scroll.0 -= 4,
-                    KeyCode::Char('L') => look.scroll.0 += 4,
-                    KeyCode::Char('K') => look.scroll.1 -= 2,
-                    KeyCode::Char('J') => look.scroll.1 += 2,
+                    KeyCode::Char('H') => look.scroll.0 = pan(look.scroll.0, -4, span_x),
+                    KeyCode::Char('L') => look.scroll.0 = pan(look.scroll.0, 4, span_x),
+                    KeyCode::Char('K') => look.scroll.1 = pan(look.scroll.1, -2, span_y),
+                    KeyCode::Char('J') => look.scroll.1 = pan(look.scroll.1, 2, span_y),
                     KeyCode::Char('/') => look.typing = Some(String::new()),
                     KeyCode::Char('n' | 'N') if look.query.is_some() => {
                         let q = look.query.clone().unwrap_or_default().to_lowercase();
@@ -1476,9 +1492,9 @@ mod imp {
                             2
                         };
                         if mouse.mods.contains(Mods::SHIFT) {
-                            look.scroll.0 += step * 2;
+                            look.scroll.0 = pan(look.scroll.0, step * 2, span_x);
                         } else {
-                            look.scroll.1 += step;
+                            look.scroll.1 = pan(look.scroll.1, step, span_y);
                         }
                     }
                     _ => return Handled::No,

@@ -1474,3 +1474,128 @@ fn a_grouped_table_copies_in_the_order_shown() {
         t.screen()
     );
 }
+
+/// A card moved down while a search hides some cards goes below the next
+/// card shown, not to a place among the hidden ones where it doesn't
+/// move at all.
+#[test]
+fn a_card_moves_among_the_cards_a_search_shows() {
+    use i3tui_components::Kanban;
+    use i3tui_components::kanban::{Card, Column};
+    use i3tui_kernel::{KeyCode, Mods};
+    let board = Kanban::new().column(Column::new("a", "TODO")).cards([
+        Card::new("A", "apple").column("a"),
+        Card::new("B", "berry x").column("a"),
+        Card::new("C", "cherry").column("a"),
+        Card::new("D", "date x").column("a"),
+    ]);
+    let mut t = app(board, 40, 20);
+    t.click(5, 3);
+    t.press(KeyCode::Esc);
+    t.press(KeyCode::Char('/'));
+    t.type_text("x");
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::Char('g'));
+    t.press(KeyCode::Char('g'));
+    t.press_with(KeyCode::Char('J'), Mods::ALT | Mods::SHIFT);
+    let screen = t.screen();
+    let (b, d) = (screen.find("berry"), screen.find("date"));
+    assert!(b.is_some() && d.is_some() && d < b, "{screen}");
+}
+
+/// `j` past the last hours a week can scroll to does nothing, so the
+/// first `k` after scrolls back at once.
+#[test]
+fn a_week_scrolls_back_at_the_first_k() {
+    use i3tui_components::Calendar;
+    use i3tui_kernel::KeyCode;
+    let week = Calendar::week().today(noon().date());
+    let mut t = app(week, 80, 14);
+    t.click(40, 6);
+    for _ in 0..30 {
+        t.press(KeyCode::Char('j'));
+    }
+    let bottom = t.screen();
+    t.press(KeyCode::Char('k'));
+    assert_ne!(t.screen(), bottom, "{bottom}");
+}
+
+/// `L` past the end of a wide graph stops there, so the first `H` after
+/// pans back at once.
+#[test]
+fn a_graph_pans_back_at_the_first_h() {
+    use i3tui_components::Graph;
+    use i3tui_components::graph::State;
+    use i3tui_kernel::KeyCode;
+    let mut graph = Graph::new();
+    for i in 0..12 {
+        graph = graph.node(&format!("n{i}"), &format!("step {i}"), State::Done);
+        if i > 0 {
+            graph = graph.edge(&format!("n{}", i - 1), &format!("n{i}"));
+        }
+    }
+    let mut t = app(graph, 60, 12);
+    t.click(30, 5);
+    for _ in 0..60 {
+        t.press(KeyCode::Char('L'));
+    }
+    let end = t.screen();
+    t.press(KeyCode::Char('H'));
+    assert_ne!(t.screen(), end, "{end}");
+}
+
+/// A search finds a muted source's notifications in the list by time too,
+/// as it does in groups.
+#[test]
+fn a_search_by_time_finds_a_muted_source() {
+    use i3tui_kernel::{KeyCode, Mods};
+    let lines = "{\"notify\": {\"level\": \"warn\", \"source\": \"disk\", \"text\": \"alpha\"}}\n\
+                 {\"notify\": {\"level\": \"info\", \"source\": \"backup\", \"text\": \"beta\"}}\n";
+    let centre = Notifications::new()
+        .json_lines(Cursor::new(lines.as_bytes().to_vec()))
+        .around(i3tui_components::Input::new(""));
+    let mut t = app(centre, 70, 14);
+    t.click(5, 1);
+    for _ in 0..50 {
+        t.frame();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    t.press_with(KeyCode::Char('n'), Mods::ALT);
+    assert!(t.screen().contains("beta"), "{}", t.screen());
+    t.frame();
+    t.press(KeyCode::Char('t'));
+    assert!(t.screen().contains("by time"), "{}", t.screen());
+    let row = t
+        .screen()
+        .lines()
+        .position(|l| l.contains("beta"))
+        .unwrap_or_default();
+    t.click(30, u16::try_from(row).unwrap_or(0));
+    t.press(KeyCode::Char('m'));
+    assert!(!t.screen().contains("beta"), "{}", t.screen());
+    t.press(KeyCode::Char('/'));
+    t.type_text("beta");
+    t.press(KeyCode::Enter);
+    assert!(t.screen().contains("beta"), "{}", t.screen());
+}
+
+/// A card moved down its column is drawn there at once.
+#[test]
+fn a_card_moved_down_is_drawn_there() {
+    use i3tui_components::Kanban;
+    use i3tui_components::kanban::{Card, Column};
+    use i3tui_kernel::{KeyCode, Mods};
+    let board = Kanban::new().column(Column::new("a", "TODO")).cards([
+        Card::new("A", "apple").column("a"),
+        Card::new("B", "berry").column("a"),
+    ]);
+    let mut t = app(board, 40, 20);
+    t.click(5, 3);
+    t.press(KeyCode::Esc);
+    t.press(KeyCode::Char('g'));
+    t.press(KeyCode::Char('g'));
+    t.press_with(KeyCode::Char('J'), Mods::ALT | Mods::SHIFT);
+    let screen = t.screen();
+    let (a, b) = (screen.find("apple"), screen.find("berry"));
+    assert!(a.is_some() && b.is_some() && b < a, "{screen}");
+}

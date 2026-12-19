@@ -659,6 +659,9 @@ mod imp {
         /// The first card shown in the focused column.
         top: crate::reading::Scroll,
         g: bool,
+        /// Moves made. The order is kept outside this state, so a move
+        /// within a column changes nothing here but this, which draws it.
+        moves: u64,
     }
 
     #[derive(Clone, Debug, PartialEq)]
@@ -1343,9 +1346,12 @@ mod imp {
             // A move, written to the rows as a source would write it.
             let (fed_m, kept_m) = (Rc::clone(&fed), Rc::clone(&kept));
             let limit_mode = p.limits;
+            // `index` is the place among the cards shown in the column, as
+            // a search may hide some, and it's made a place among them all.
             let mover = {
                 let col_keys = col_keys.clone();
                 let names = names.clone();
+                let lists = lists.clone();
                 move |key: &str, to_col: usize, index: usize| -> bool {
                     let Some(to) = col_keys.get(to_col) else {
                         return false;
@@ -1368,7 +1374,19 @@ mod imp {
                         list.retain(|k| k != key);
                     }
                     let list = st.order.entry(to.clone()).or_default();
-                    let index = index.min(list.len());
+                    let shown: Vec<&String> = lists
+                        .get(to_col)
+                        .into_iter()
+                        .flatten()
+                        .filter(|k| *k != key)
+                        .collect();
+                    let place = |k: &String| list.iter().position(|o| o == k);
+                    let index = match shown.get(index) {
+                        Some(before) => place(before),
+                        None => shown.last().and_then(|k| place(k)).map(|p| p + 1),
+                    }
+                    .unwrap_or(list.len())
+                    .min(list.len());
                     list.insert(index, key.to_owned());
                     if let Some(card) = st.cards.get_mut(key) {
                         card.column.clone_from(to);
@@ -1437,6 +1455,7 @@ mod imp {
                     };
                     if moved.is_some() {
                         look.card = Some(card);
+                        look.moves = look.moves.wrapping_add(1);
                     }
                     looking.set(look);
                     return Handled::Yes;

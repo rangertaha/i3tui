@@ -751,7 +751,11 @@ mod imp {
             if flat {
                 let mut list: Vec<&Note> = notes
                     .iter()
-                    .filter(|n| matches(n) && (look.show_muted || !is_muted(&n.source)))
+                    // A search finds muted sources too, so a message you
+                    // silenced is still found.
+                    .filter(|n| {
+                        matches(n) && (look.show_muted || query.is_some() || !is_muted(&n.source))
+                    })
                     .collect();
                 list.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.key.cmp(&a.key)));
                 items.extend(list.into_iter().cloned().map(Item::Note));
