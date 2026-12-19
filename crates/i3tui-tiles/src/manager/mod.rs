@@ -749,9 +749,13 @@ pub struct Manager<A: App = NoApp> {
     /// What the keymap lint found in the person's `map` lines, said at
     /// the end of the step, over what the step said.
     lint_said: Option<String>,
-    /// The colours and glyphs i3tui draws with: the config's, unless the
-    /// host sets others (`NO_COLOR`, an ASCII glyph set).
+    /// The colours and glyphs i3tui draws with: [`Self::made_theme`]
+    /// gives it, and nothing else but the Colours tab's preview sets it.
     theme: Theme,
+    /// What the host says of the terminal ([`Self::set_theme`]): laid
+    /// over every theme made, never written into the config, so a config
+    /// read again never drops it.
+    look: crate::theme::HostLook,
     /// The tiling as last drawn: what a resize or a new pane is checked
     /// against, so none leaves a pane below its minimum.
     pub(crate) tiling: Option<Rect>,
@@ -868,6 +872,7 @@ impl<A: App> Manager<A> {
             smooth: false,
             lint_said: None,
             theme,
+            look: crate::theme::HostLook::default(),
             tiling: None,
             cards: Vec::new(),
             sizing: None,
@@ -1366,9 +1371,24 @@ impl<A: App> Manager<A> {
         &self.theme
     }
 
-    /// Draws with `theme` from now on: the host's, when it is not the
-    /// config's alone (`NO_COLOR`, the glyph set).
+    /// Draws with `theme`. Its glyphs and whether it has colour are the
+    /// host's from then on ([`HostLook`](crate::HostLook)), kept over a
+    /// config read again, a setting and colours kept. Its palette lasts
+    /// until the config or the colours kept change.
     pub fn set_theme(&mut self, theme: Theme) {
+        self.look = crate::theme::HostLook::of(&theme);
+        self.theme = theme;
+    }
+
+    /// What the host says of the terminal, laid over every theme.
+    #[must_use]
+    pub const fn host_look(&self) -> crate::theme::HostLook {
+        self.look
+    }
+
+    /// Shows `theme` for now, the host's look left as it is: the Colours
+    /// tab's preview, which already has it laid on.
+    pub(crate) fn show_theme(&mut self, theme: Theme) {
         self.theme = theme;
     }
 
@@ -1383,7 +1403,7 @@ impl<A: App> Manager<A> {
         >,
     ) {
         lay_over(&mut self.kept_colours, theme, changed);
-        self.theme = self.kept_theme(&self.config);
+        self.theme = self.made_theme(&self.config);
     }
 
     /// The colours kept so far, for the Colours tab to lay its changes
@@ -1392,13 +1412,14 @@ impl<A: App> Manager<A> {
         &self.kept_colours
     }
 
-    /// The theme `config` gives with the colours kept drawn over it. They
-    /// are a layer, never written into the config: the config stays the
-    /// host's (the file's), so a role reset (kept as none) is the file's
-    /// colour again, and a config taken from [`Self::config`] (a key bound
-    /// by a call) carries none of them.
-    fn kept_theme(&self, config: &Config) -> Theme {
-        kept_theme(config, &self.kept_colours)
+    /// The theme `config` gives with the colours kept drawn over it, then
+    /// the host's look. Both are layers, never written into the config:
+    /// the config stays the file's, so a role reset (kept as none) is the
+    /// file's colour again, a config taken from [`Self::config`] (a key
+    /// bound by a call) carries none of them, and a config read again
+    /// loses none. The one way the theme in force is made.
+    fn made_theme(&self, config: &Config) -> Theme {
+        self.look.over(kept_theme(config, &self.kept_colours))
     }
 
     /// The first words of the host's own commands, for completions.
@@ -1978,7 +1999,7 @@ impl<A: App> Manager<A> {
     /// Puts `config` in place of the config, as a session reads it again:
     /// keys, theme and workspace names change; panes and layout stay.
     pub fn set_config(&mut self, config: Config) {
-        self.theme = self.kept_theme(&config);
+        self.theme = self.made_theme(&config);
         for pane in self.panes.values_mut() {
             pane.made = std::cell::OnceCell::new();
         }

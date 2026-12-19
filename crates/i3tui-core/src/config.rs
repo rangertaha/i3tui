@@ -474,7 +474,10 @@ pub fn layout_mode(layout: &str) -> String {
     format!("layout:{layout}")
 }
 
-/// What a config says.
+/// What a config says, and nothing else. Each change reads its texts
+/// again from the start, so a field set by hand is lost at the next one:
+/// say it as a line ([`Self::extend_lines`]), or keep it outside the
+/// config, as the manager keeps the host's glyphs and `NO_COLOR`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,

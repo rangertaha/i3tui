@@ -245,6 +245,55 @@ impl Glyphs {
         open: "v",
         folded: ">",
     };
+
+    /// The set the config's `glyphs` names. `basic` draws the Unicode
+    /// set, as it did before the setting: there is no set of its own yet.
+    #[must_use]
+    pub const fn of(glyphs: crate::config::Glyphs) -> &'static Self {
+        match glyphs {
+            crate::config::Glyphs::Ascii => Self::ASCII,
+            crate::config::Glyphs::Unicode | crate::config::Glyphs::Basic => Self::UNICODE,
+        }
+    }
+}
+
+/// What the host says of the terminal, over whatever the config says: a
+/// glyph set (`IMUX_GLYPHS`) and no colour (`NO_COLOR`). The manager lays
+/// it over every theme it makes, so a config read again, a setting
+/// changed or colours kept never undo it. A config is only what its texts
+/// say, and this is never written into one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HostLook {
+    /// The glyph set; none, the config's (`glyphs`).
+    pub glyphs: Option<&'static Glyphs>,
+    /// No colour at all (`NO_COLOR`).
+    pub no_colour: bool,
+}
+
+impl HostLook {
+    /// What `theme` says of the terminal: its glyphs and whether it has
+    /// colour.
+    #[must_use]
+    pub const fn of(theme: &Theme) -> Self {
+        Self {
+            glyphs: Some(theme.glyphs),
+            no_colour: theme.no_colour,
+        }
+    }
+
+    /// `theme` with this laid over it.
+    #[must_use]
+    pub const fn over(self, theme: Theme) -> Theme {
+        let theme = match self.glyphs {
+            Some(glyphs) => theme.with_glyphs(glyphs),
+            None => theme,
+        };
+        if self.no_colour {
+            theme.without_colour()
+        } else {
+            theme
+        }
+    }
 }
 
 impl Default for Theme {
@@ -489,7 +538,10 @@ impl Theme {
             *theme.slot(*role) = Color::Reset;
             set.push(*role);
         }
-        theme.selected_follows(&set).with_lines(config.lines)
+        theme
+            .selected_follows(&set)
+            .with_lines(config.lines)
+            .with_glyphs(Glyphs::of(config.glyphs()))
     }
 
     /// This theme with its single lines drawn as `line_style` says.
@@ -506,7 +558,7 @@ impl Theme {
     /// corners left blank. With the plain glyphs, square box drawing's.
     #[must_use]
     pub fn lines(&self) -> ratatui::symbols::border::Set<'static> {
-        if std::ptr::eq(self.glyphs, Glyphs::ASCII) {
+        if *self.glyphs == *Glyphs::ASCII {
             return ratatui::symbols::border::PLAIN;
         }
         match self.line_style {

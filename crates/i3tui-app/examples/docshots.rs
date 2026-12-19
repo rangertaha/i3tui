@@ -297,11 +297,8 @@ fn shots() -> Vec<Shot> {
 fn draw(shot: &Shot) -> Buffer {
     let config = if shot.alone {
         // No status line, so the crop below can trim to the component.
-        Config {
-            mode_chip: false,
-            statusbars: i3tui_tiles::config::Bars::Off,
-            ..Config::default()
-        }
+        // Said as lines, so a `set` among the shot's commands keeps them.
+        Config::parse("mode_chip off\nstatusbars off\n").unwrap_or_default()
     } else {
         Config::default()
     };

@@ -25,6 +25,7 @@ mod esc_in_pane;
 mod explorer;
 mod finders;
 mod hit_map;
+mod host_look;
 mod i3;
 mod i3_focus_audit;
 mod i3_tree_audit;

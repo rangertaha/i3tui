@@ -22,6 +22,7 @@ use crate::config::{Rgb, Role, THEMES};
 use crate::keys::{Chord, Key};
 use crate::manager::{KeptColours, Manager, kept_theme, lay_over};
 use crate::text::{cells, fit, width};
+use crate::theme::HostLook;
 use crate::theme::{Theme, contrast};
 
 /// What a key in the tab comes to.
@@ -75,6 +76,8 @@ pub(crate) struct Colours {
     /// tab's changes are laid over, as `Ctrl+s` lays them.
     config: Config,
     kept_before: KeptColours,
+    /// The host's look, laid over the draft as the manager lays it.
+    look: HostLook,
     /// Each role changed: what it is set to, or none to reset it.
     changed: BTreeMap<Role, Option<Paint>>,
     /// The role under the cursor.
@@ -107,6 +110,7 @@ impl Colours {
             theme: None,
             config: manager.config().clone(),
             kept_before: manager.kept_colours().clone(),
+            look: manager.host_look(),
             changed: BTreeMap::new(),
             on: 0,
             top: 0,
@@ -123,22 +127,22 @@ impl Colours {
 
     /// The theme the tab shows: what `Ctrl+s` would keep, the theme `t`
     /// chose and the roles changed laid over the config by the one rule
-    /// the screen's colours are made by, the glyphs kept. A role reset is
-    /// the config's, or the theme `t` chose. Nothing changed, the one
-    /// open.
+    /// the screen's colours are made by, the host's look over it. A role
+    /// reset is the config's, or the theme `t` chose. Nothing changed,
+    /// the one open.
     fn draft(&self) -> Theme {
         if self.theme.is_none() && self.changed.is_empty() {
             return self.before;
         }
         let mut kept = self.kept_before.clone();
         lay_over(&mut kept, self.theme, &self.changed);
-        kept_theme(&self.config, &kept).with_glyphs(self.before.glyphs)
+        self.look.over(kept_theme(&self.config, &kept))
     }
 
     /// Shows the draft on the screen at once.
     fn preview<A: App>(&mut self, manager: &mut Manager<A>) {
         self.shown = self.draft();
-        manager.set_theme(self.shown);
+        manager.show_theme(self.shown);
     }
 
     /// Over the colours of a config read again (or a theme the host set)
@@ -150,6 +154,7 @@ impl Colours {
             self.shown = self.before;
             self.config = manager.config().clone();
             self.kept_before = manager.kept_colours().clone();
+            self.look = manager.host_look();
         }
     }
 
@@ -257,7 +262,7 @@ impl Colours {
     pub(crate) fn closed<A: App>(&mut self, manager: &mut Manager<A>) {
         self.rebase(manager);
         if !self.kept {
-            manager.set_theme(self.before);
+            manager.show_theme(self.before);
         }
     }
 

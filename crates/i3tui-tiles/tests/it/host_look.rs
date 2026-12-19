@@ -1,0 +1,219 @@
+//! What the host says of the terminal (a glyph set, no colour) lives
+//! outside the config, in the manager's [`HostLook`], and is laid over
+//! every theme the manager makes. A config is only what its texts say:
+//! it is read again whole for a reload, a `:set` or a line added, so a
+//! field written into one by hand is lost the next time.
+
+use std::path::Path;
+
+use i3tui_tiles::testing::draw;
+use i3tui_tiles::{Glyphs, HostLook, Manager, Theme};
+use ratatui::style::Color;
+
+use crate::support::{i3_config, manager, press};
+
+/// The host's look with every field set away from its default. Built
+/// with every field named, so a field added to [`HostLook`] has to be
+/// set here, and is then checked by the test below.
+fn every_field_set() -> HostLook {
+    HostLook {
+        glyphs: Some(Glyphs::ASCII),
+        no_colour: true,
+    }
+}
+
+/// Whether `m` still draws with `look`: each of its fields, in the theme
+/// and on the screen.
+fn check(m: &mut Manager, look: HostLook, after: &str) {
+    let HostLook { glyphs, no_colour } = look;
+    let theme = *m.theme();
+    assert_eq!(m.host_look(), look, "after {after}: the host's look");
+    if let Some(glyphs) = glyphs {
+        assert_eq!(theme.glyphs, glyphs, "after {after}: the host's glyphs");
+    }
+    assert_eq!(theme.no_colour, no_colour, "after {after}: no colour");
+    if no_colour {
+        let (buf, _) = draw(m, 80, 20);
+        let coloured: Vec<_> = buf
+            .content()
+            .iter()
+            .filter(|cell| matches!(cell.fg, Color::Rgb(..)) || matches!(cell.bg, Color::Rgb(..)))
+            .map(|cell| cell.symbol().to_owned())
+            .collect();
+        assert!(
+            coloured.is_empty(),
+            "after {after}: cells drawn in colour under NO_COLOR: {coloured:?}"
+        );
+    }
+}
+
+/// The host's look survives every way the config is made again: a
+/// reload, colours kept in Settings › Colours, a setting changed, and
+/// the config's own `glyphs` and `theme` set.
+#[test]
+fn the_host_s_look_survives_every_rebuild_of_the_config() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    let look = every_field_set();
+    m.set_theme(look.over(Theme::of(m.config())));
+    check(&mut m, look, "the host set it");
+
+    m.set_config(i3_config());
+    check(&mut m, look, "a reload");
+
+    press(&mut m, "Space s comma Tab t Ctrl+s");
+    check(&mut m, look, "Ctrl+s in the Colours tab");
+    press(&mut m, "Escape Escape");
+    check(&mut m, look, "the Colours tab closed");
+
+    for set in [
+        "set statusbars all",
+        "set glyphs unicode",
+        "set theme light",
+        "set os win",
+    ] {
+        assert!(m.command(set).is_ok(), "{set}");
+        check(&mut m, look, set);
+    }
+
+    m.set_config(i3_config());
+    check(&mut m, look, "a second reload");
+}
+
+/// The config's own `glyphs` is drawn when the host says none.
+#[test]
+fn the_config_s_glyphs_draw_when_the_host_says_none() {
+    let mut m = manager();
+    assert_eq!(m.theme().glyphs, Glyphs::UNICODE);
+    assert!(m.command("set glyphs ascii").is_ok());
+    assert_eq!(m.theme().glyphs, Glyphs::ASCII);
+    m.set_config(i3_config());
+    assert_eq!(m.theme().glyphs, Glyphs::UNICODE, "the file's again");
+}
+
+/// Every `.rs` file under `dir`.
+fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            walk(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// The names of the config's fields, read from where it is declared.
+fn config_fields(config_rs: &str) -> Vec<String> {
+    let Some(start) = config_rs.find("pub struct Config {") else {
+        panic!("config.rs declares `pub struct Config {{`");
+    };
+    let body = &config_rs[start..];
+    let end = body.find("\n}").unwrap_or(body.len());
+    body[..end]
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("pub "))
+        .filter_map(|field| {
+            field
+                .split_once(':')
+                .map(|(name, _)| name.trim().to_owned())
+        })
+        .collect()
+}
+
+/// No code but the config's reader writes a config's field or builds one
+/// field by field: what is written by hand is lost when the config is
+/// read again. A host's say goes in [`HostLook`], or in a line it reads.
+/// The tests of a crate may build what they like.
+#[test]
+fn nothing_but_the_reader_writes_a_config_s_fields() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let config_rs = crates.join("i3tui-core/src/config.rs");
+    let Ok(text) = std::fs::read_to_string(&config_rs) else {
+        panic!("reads {}", config_rs.display());
+    };
+    let fields = config_fields(&text);
+    assert!(fields.len() > 40, "the fields read: {fields:?}");
+    let mut files = Vec::new();
+    for dir in std::fs::read_dir(&crates).into_iter().flatten().flatten() {
+        walk(&dir.path().join("src"), &mut files);
+        walk(&dir.path().join("examples"), &mut files);
+    }
+    let mut found = Vec::new();
+    for path in files {
+        if path.ends_with("i3tui-core/src/config.rs") {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        // A file's own tests, at its end, build what they like.
+        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        for (at, line) in code.lines().enumerate() {
+            let line = line.trim();
+            if line.starts_with("//") {
+                continue;
+            }
+            let literal =
+                line.contains("..Config::default()") || line.contains("..Config::empty()");
+            let written = fields.iter().any(|field| {
+                line.split(&format!(".{field}")).skip(1).any(|after| {
+                    let after = after.trim_start();
+                    let before_ok = line
+                        .split(&format!(".{field}"))
+                        .next()
+                        .is_some_and(|before| before.to_lowercase().ends_with("config"));
+                    before_ok
+                        && ((after.starts_with('=')
+                            && !after.starts_with("==")
+                            && !after.starts_with("=>"))
+                            || after.starts_with("+=")
+                            || after.starts_with("-="))
+                })
+            });
+            if literal || written {
+                found.push(format!("{}:{}: {line}", path.display(), at + 1));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a config's field written by hand, lost when it is read again (say it as a line, or put the host's say in HostLook):\n{}",
+        found.join("\n")
+    );
+}
+
+/// The manager's theme in force is made one way ([`HostLook`] over the
+/// config and the colours kept), or handed in whole (`set_theme`, the
+/// Colours tab's preview). A theme made another way would drop the
+/// host's look.
+#[test]
+fn the_theme_in_force_is_made_one_way() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/manager");
+    let mut files = Vec::new();
+    walk(&root, &mut files);
+    assert!(!files.is_empty(), "the manager's sources");
+    let mut found = Vec::new();
+    for path in files {
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        for (at, line) in text.lines().enumerate() {
+            let Some((_, rhs)) = line.split_once("self.theme = ") else {
+                continue;
+            };
+            let handed = rhs.trim() == "theme;";
+            if !handed && !rhs.trim_start().starts_with("self.made_theme(") {
+                found.push(format!("{}:{}: {}", path.display(), at + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "the theme in force set another way than made_theme:\n{}",
+        found.join("\n")
+    );
+}
