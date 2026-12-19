@@ -7,7 +7,7 @@
 //! The book is rows in Table's change format, fed the way a Table is, and
 //! read into `i3tui_rows::book`, the one the ladder widget uses.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 
 use futures_core::Stream;
@@ -234,11 +234,12 @@ impl From<Ladder> for Element {
 /// The ladder's own changes turned into Table changes, keyed so a level,
 /// the last trade and an order each keep one row. It remembers the keys
 /// it made, so a whole book or a list of orders takes the place of the
-/// ones before.
+/// ones before. The keys are kept by symbol, so one symbol's book or
+/// orders never take the place of another's.
 #[derive(Default)]
 struct Depth {
-    levels: HashSet<String>,
-    orders: HashSet<String>,
+    levels: HashMap<Option<String>, HashSet<String>>,
+    orders: HashMap<Option<String>, HashSet<String>>,
 }
 
 impl Depth {
@@ -290,8 +291,8 @@ impl Depth {
                     }
                 }
             }
-            remove.extend(self.levels.difference(&made).cloned());
-            self.levels = made;
+            let had = self.levels.insert(symbol.map(str::to_owned), made.clone());
+            remove.extend(had.unwrap_or_default().difference(&made).cloned());
         }
         if let Some(l) = object.get("level") {
             let side = l
@@ -306,9 +307,14 @@ impl Depth {
                         &what,
                         json!({"side": side, "price": price, "size": size}),
                     ));
-                    self.levels.insert(k);
+                    self.levels
+                        .entry(symbol.map(str::to_owned))
+                        .or_default()
+                        .insert(k);
                 } else {
-                    self.levels.remove(&k);
+                    if let Some(levels) = self.levels.get_mut(&symbol.map(str::to_owned)) {
+                        levels.remove(&k);
+                    }
                     remove.push(k);
                 }
             }
@@ -341,8 +347,8 @@ impl Depth {
                     json!({"side": side.name(), "price": o.get("price"), "qty": o.get("qty"), "id": id}),
                 ));
             }
-            remove.extend(self.orders.difference(&made).cloned());
-            self.orders = made;
+            let had = self.orders.insert(symbol.map(str::to_owned), made.clone());
+            remove.extend(had.unwrap_or_default().difference(&made).cloned());
         }
         let mut out = json!({});
         if !upsert.is_empty() {
@@ -1115,5 +1121,27 @@ mod imp {
             (self.redraw)();
             Handled::Yes
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::Depth;
+
+    #[test]
+    fn a_book_for_one_symbol_keeps_the_others_levels() {
+        let mut depth = Depth::default();
+        let book = |symbol: &str, price: f64| json!({"symbol": symbol, "book": {"bids": [[price, 5]], "asks": []}});
+        let _ = depth.change(book("AAPL", 1.0));
+        let out = depth.change(book("MSFT", 2.0));
+        assert!(out.get("remove").is_none(), "{out}");
+        let out = depth.change(book("MSFT", 3.0));
+        assert_eq!(out["remove"], json!(["MSFT bid 2"]));
+        let order = |symbol: &str| json!({"symbol": symbol, "orders": [{"id": "o1", "side": "buy", "price": 1.0, "qty": 1}]});
+        let _ = depth.change(order("AAPL"));
+        let out = depth.change(order("MSFT"));
+        assert!(out.get("remove").is_none(), "{out}");
     }
 }

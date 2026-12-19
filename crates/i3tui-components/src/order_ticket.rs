@@ -348,6 +348,9 @@ mod imp {
         /// moved.
         last: Option<(f64, Option<bool>)>,
         symbol_seen: String,
+        /// The symbol the price and `last` are for. Another symbol's
+        /// price is never kept.
+        priced_for: String,
     }
 
     impl Ticket {
@@ -363,6 +366,7 @@ mod imp {
                 editing: false,
                 last: None,
                 symbol_seen: symbol.to_owned(),
+                priced_for: symbol.trim().to_uppercase(),
             }
         }
 
@@ -465,11 +469,6 @@ mod imp {
                 .borrow()
                 .clone();
             let tick = cx.use_state(|| 0u64);
-            let boxed_title = format!(
-                "{} order",
-                ticket.borrow().symbol.text().trim().to_uppercase()
-            );
-            let boxed = Boxed::new(cx, &skin, p.border, Some(&boxed_title));
             let mut t = ticket.borrow_mut();
             if t.symbol_seen != p.symbol {
                 t.symbol_seen.clone_from(&p.symbol);
@@ -477,6 +476,7 @@ mod imp {
             }
             // What the channel says: an instrument sets the symbol, a price
             // from a ladder the price.
+            let mut priced_now = false;
             if let Some(heard) = heard.as_ref() {
                 let json = heard.as_json();
                 if heard.is("fdc3.instrument")
@@ -488,12 +488,21 @@ mod imp {
                     && let Some(price) = json["price"].as_f64().or_else(|| json["value"].as_f64())
                 {
                     t.price.set_text(&num::plain(price));
+                    priced_now = true;
                     if t.kind == OrderType::Market {
                         t.kind = OrderType::Limit;
                     }
                 }
             }
             let symbol = t.symbol.text().trim().to_uppercase();
+            let boxed = Boxed::new(cx, &skin, p.border, Some(&format!("{symbol} order")));
+            if t.priced_for != symbol {
+                t.priced_for.clone_from(&symbol);
+                t.last = None;
+                if !priced_now {
+                    t.price.set_text("");
+                }
+            }
             let quote = {
                 let fed = fed.borrow();
                 fed.model.get(&symbol).map(|row| {

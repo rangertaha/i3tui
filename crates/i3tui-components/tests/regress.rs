@@ -114,3 +114,45 @@ fn a_terminal_with_no_room_keeps_its_size() {
     let said = frames_until(&mut t, " 38");
     assert!(said, "the program saw another size:\n{}", t.screen());
 }
+
+/// The symbol the ticket below is for, for the test that changes it.
+static TICKET_SYMBOL: std::sync::Mutex<&str> = std::sync::Mutex::new("AAPL");
+
+/// A ticket moved to another symbol drops the old one's price and takes
+/// the new one's last.
+#[test]
+fn a_ticket_on_a_new_symbol_takes_its_price() {
+    use i3tui_components::{Feed, OrderTicket};
+    use i3tui_kernel::{Cx, component};
+    use serde_json::json;
+
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn ticket(cx: &mut Cx, (): &()) -> Element {
+        let _ = cx.use_tick(Duration::from_millis(5));
+        let symbol = *TICKET_SYMBOL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let quotes = cx.use_memo((), || {
+            Feed::rows([
+                json!({"key": "AAPL", "bid": 188.76, "ask": 188.78, "last": 188.77}),
+                json!({"key": "MSFT", "bid": 411.17, "ask": 411.19, "last": 411.18}),
+            ])
+        });
+        OrderTicket::new(symbol).quote(quotes).into()
+    }
+
+    let mut t = app(component(ticket, ()), 60, 20);
+    t.advance(Duration::from_millis(10));
+    assert!(t.screen().contains("188.77"), "{}", t.screen());
+    *TICKET_SYMBOL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = "MSFT";
+    t.advance(Duration::from_millis(10));
+    t.advance(Duration::from_millis(10));
+    let screen = t.screen();
+    assert!(
+        screen.contains("411.18") && !screen.contains("188.7"),
+        "{screen}"
+    );
+    assert!(screen.contains("MSFT order"), "{screen}");
+}
