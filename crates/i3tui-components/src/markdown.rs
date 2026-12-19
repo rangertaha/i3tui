@@ -174,14 +174,15 @@ mod imp {
             self.hit = self
                 .hits
                 .iter()
-                .position(|(r, _)| *r >= self.top)
+                .position(|(r, _)| *r >= self.top.min(self.last_top()))
                 .unwrap_or(0);
             self.show_hit();
         }
 
         fn show_hit(&mut self) {
+            let top = self.top.min(self.last_top());
             if let Some((r, _)) = self.hits.get(self.hit)
-                && (*r < self.top || *r >= self.top + self.page.max(1))
+                && (*r < top || *r >= top + self.page.max(1))
             {
                 self.top = r.saturating_sub(self.page / 3);
             }
@@ -234,7 +235,8 @@ mod imp {
                 }
                 _ => {
                     // The view moves as a cursor on its top row would.
-                    let (top, last, page) = (k.top, k.last_top(), k.page);
+                    let (last, page) = (k.last_top(), k.page);
+                    let top = k.top.min(last);
                     let Some(to) = motion(key, &mut k.pending, top, last + 1, page) else {
                         return Handled::No;
                     };
@@ -251,7 +253,8 @@ mod imp {
                 return Handled::No;
             };
             let mut k = self.kept.borrow_mut();
-            k.top = k.top.saturating_add_signed(by).min(k.last_top());
+            let last = k.last_top();
+            k.top = k.top.min(last).saturating_add_signed(by).min(last);
             drop(k);
             self.redraw();
             Handled::Yes
@@ -292,8 +295,9 @@ mod imp {
                 }
             }
             k.page = usize::from(rows_h);
-            k.top = k.top.min(k.last_top());
-            let top = k.top;
+            // Not written back, so a pane made big enough for it all and
+            // small again is where it was.
+            let top = k.top.min(k.last_top());
             let total = k.rows.len();
             let hit = hit_style(&skin);
             let on_hit = if skin.look.plain {

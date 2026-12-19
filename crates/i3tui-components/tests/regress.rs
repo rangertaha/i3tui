@@ -281,3 +281,20 @@ fn a_heatmap_scrolls_back_after_a_resize() {
     t.apply(Step::Resize(76, 6));
     assert_eq!(t.screen(), before);
 }
+
+/// A Markdown reader scrolled to its end, made big enough for it all and
+/// small again, is at its end again.
+#[test]
+fn a_reader_scrolls_back_after_a_resize() {
+    use i3tui_components::Markdown;
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let text: String = (0..30).map(|i| format!("line {i}\n\n")).collect();
+    let mut t = app(Markdown::new(text), 30, 8);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::End);
+    let before = t.screen();
+    t.apply(Step::Resize(30, 80));
+    t.apply(Step::Resize(30, 8));
+    assert_eq!(t.screen(), before);
+}
