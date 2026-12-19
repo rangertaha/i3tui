@@ -28,6 +28,10 @@ pub const LARGEST: u64 = 64 * 1024 * 1024;
 /// The widest and tallest image decoded, in pixels.
 pub const MOST_SIDE: u32 = 16_384;
 
+/// The most pixels an image decoded may have, so its pixels as four
+/// bytes each, what [`Picture`] keeps, take at most 256 MiB.
+pub const MOST_PIXELS: u64 = 64 * 1024 * 1024;
+
 /// The most memory a decode may take.
 const MOST_ALLOC: u64 = 512 * 1024 * 1024;
 
@@ -42,7 +46,7 @@ pub fn is_image(name: &str) -> bool {
 
 /// The image at `path`, read and decoded. A file over [`LARGEST`] bytes,
 /// a pipe or a device is refused, and so is an image past [`MOST_SIDE`]
-/// on a side.
+/// on a side or with more than [`MOST_PIXELS`].
 ///
 /// # Errors
 ///
@@ -58,9 +62,22 @@ pub fn read(path: &Path) -> Result<DynamicImage, String> {
 ///
 /// Why it can't be decoded.
 pub fn decode(bytes: &[u8]) -> Result<DynamicImage, String> {
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|err| err.to_string())?;
+    let reader = || {
+        image::ImageReader::new(std::io::Cursor::new(bytes))
+            .with_guessed_format()
+            .map_err(|err| err.to_string())
+    };
+    // The decode's own limit lets a grey image four times the pixels of
+    // a colour one through, and its pixels as four bytes each would take
+    // four times that again. A small file can claim that many.
+    let (width, height) = reader()?.into_dimensions().map_err(|err| err.to_string())?;
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels > MOST_PIXELS {
+        return Err(format!(
+            "{width} by {height} is too many pixels, the most is {MOST_PIXELS}"
+        ));
+    }
+    let mut reader = reader()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MOST_SIDE);
     limits.max_image_height = Some(MOST_SIDE);
@@ -75,7 +92,8 @@ pub struct Picture {
     width: u32,
     height: u32,
     /// Four bytes a pixel, red, green, blue and alpha, row by row.
-    rgba: Arc<[u8]>,
+    // A Vec, not a slice, so a decoded image's pixels move in uncopied.
+    rgba: Arc<Vec<u8>>,
 }
 
 /// A pixel a cell half shows: its colour, or none where it's see-through.
@@ -109,7 +127,7 @@ impl Picture {
         Self {
             width: rgba.width(),
             height: rgba.height(),
-            rgba: Arc::from(rgba.into_raw()),
+            rgba: Arc::new(rgba.into_raw()),
         }
     }
 
@@ -120,7 +138,7 @@ impl Picture {
         Self {
             width,
             height,
-            rgba: Arc::from(rgba),
+            rgba: Arc::new(rgba),
         }
     }
 
@@ -180,7 +198,8 @@ impl Picture {
         let src = |t: u32, of: u32, full: u32| {
             u32::try_from(u64::from(t) * u64::from(full) / u64::from(of)).unwrap_or(full)
         };
-        let mut rgba = Vec::with_capacity(usize::try_from(w * h * 4).unwrap_or(0));
+        let mut rgba =
+            Vec::with_capacity(usize::try_from(u64::from(w) * u64::from(h) * 4).unwrap_or(0));
         for y in 0..h {
             for x in 0..w {
                 let from = (src(x, w, self.width), src(y, h, self.height));
@@ -302,6 +321,50 @@ mod tests {
         let decoded = decode(&png).map(|image| Picture::of(&image).size());
         assert_eq!(decoded, Ok((3, 2)));
         assert!(decode(b"not an image").is_err());
+    }
+
+    /// A PNG's signature and header, claiming `width` by `height` in grey,
+    /// and an empty data chunk after it.
+    fn png_header(width: u32, height: u32) -> Vec<u8> {
+        let mut ihdr = b"IHDR".to_vec();
+        ihdr.extend_from_slice(&width.to_be_bytes());
+        ihdr.extend_from_slice(&height.to_be_bytes());
+        // Eight bits of grey, deflate, no filter, no interlace.
+        ihdr.extend_from_slice(&[8, 0, 0, 0, 0]);
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(&ihdr);
+        png.extend_from_slice(&crc(&ihdr).to_be_bytes());
+        png.extend_from_slice(&0u32.to_be_bytes());
+        png.extend_from_slice(b"IDAT");
+        png.extend_from_slice(&crc(b"IDAT").to_be_bytes());
+        png
+    }
+
+    fn crc(bytes: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for byte in bytes {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    #[test]
+    fn a_grey_image_whose_pixels_would_take_gigabytes_is_refused_before_it_decodes() {
+        // 16384 by 16384 grey is 256 MiB to decode, under the decode's own
+        // limit, and a gigabyte as a picture's four bytes a pixel. Its
+        // zeros pack into a file a few hundred kilobytes long.
+        let refused = decode(&png_header(MOST_SIDE, MOST_SIDE)).err().unwrap_or_default();
+        assert!(refused.contains("too many pixels"), "{refused}");
+        let fine = decode(&png_header(64, 64)).err().unwrap_or_default();
+        assert!(!fine.contains("too many pixels"), "{fine}");
     }
 
     #[test]
