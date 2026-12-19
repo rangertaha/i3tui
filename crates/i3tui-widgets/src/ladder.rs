@@ -12,7 +12,8 @@
 //! Its source sends JSON objects ([`Ladder::apply`]):
 //!
 //! * `bids`, `asks`: every level of the side, in place of those there:
-//!   `[[price, size], …]` or `[{"price", "size"}, …]`;
+//!   `[[price, size], …]` or `[{"price", "size"}, …]`, the sizes of a
+//!   price given twice added up;
 //! * `last`: the last trade's price (and `last_size`);
 //! * `orders`: your working orders, in place of those there:
 //!   `[{"price", "side": "buy" | "sell", "qty"}]`;
@@ -182,6 +183,23 @@ fn same(a: f64, b: f64) -> bool {
     (a - b).abs() <= a.abs().max(b.abs()).max(1.0) * 1e-12
 }
 
+/// `levels`, sorted, with those at the same price made one holding their
+/// sizes together. A side has one level a price: a row shows one, and the
+/// head's totals and the bars are worked out from the levels, so two at a
+/// price would show one size and count both.
+fn one_a_price(levels: Vec<Level>) -> Vec<Level> {
+    let mut merged: Vec<Level> = Vec::with_capacity(levels.len());
+    for (price, size) in levels {
+        match merged.last_mut() {
+            Some(last) if same(last.0, price) => {
+                last.1 = crate::num::sum(&[last.1, size]);
+            }
+            _ => merged.push((price, size)),
+        }
+    }
+    merged
+}
+
 /// A size, short: whole or to two places, then thousands whole (`12k`),
 /// then millions to a tenth (`1.2M`). A size that would round to `1000k`
 /// is already `1.0M`.
@@ -279,11 +297,11 @@ impl Ladder {
         self.tick = tick;
         if let Some(mut bids) = bids {
             bids.sort_by(|a, b| b.0.total_cmp(&a.0));
-            self.bids = bids;
+            self.bids = one_a_price(bids);
         }
         if let Some(mut asks) = asks {
             asks.sort_by(|a, b| a.0.total_cmp(&b.0));
-            self.asks = asks;
+            self.asks = one_a_price(asks);
         }
         if let Some(orders) = orders {
             self.orders = orders;

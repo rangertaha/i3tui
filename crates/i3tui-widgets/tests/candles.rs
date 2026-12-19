@@ -55,3 +55,27 @@ fn a_time_too_long_for_the_chart_is_cut() {
     let (end, _) = time_end(&"a".repeat(65_535));
     assert!(end.is_some());
 }
+
+/// A late word on a candle before the newest was taken as the next
+/// candle: its time twice, the chart out of time order, and the
+/// crosshair held by that time put on the other one.
+#[test]
+fn a_late_candle_puts_right_the_one_of_its_time() {
+    let mut chart = CandleChart::new(Theme::default());
+    assert_eq!(chart.apply(&candles(0..5)), Ok(()));
+    let late = json!({"candle": {"time": "09:02", "open": 1, "high": 3, "low": 0, "close": 2}});
+    assert_eq!(chart.apply(&late), Ok(()));
+    let times: Vec<&str> = chart.candles().iter().map(|c| c.time.as_str()).collect();
+    assert_eq!(times, ["09:00", "09:01", "09:02", "09:03", "09:04"]);
+    assert_eq!(chart.candles()[2].close, 2.0, "put right in its place");
+    // A list with a time twice keeps the later, in the first's place.
+    let twice = json!({"candles": [
+        {"time": "a", "open": 1, "high": 2, "low": 0, "close": 1},
+        {"time": "b", "open": 1, "high": 2, "low": 0, "close": 1},
+        {"time": "a", "open": 1, "high": 2, "low": 0, "close": 2},
+    ]});
+    assert_eq!(chart.apply(&twice), Ok(()));
+    let times: Vec<&str> = chart.candles().iter().map(|c| c.time.as_str()).collect();
+    assert_eq!(times, ["a", "b"]);
+    assert_eq!(chart.candles()[0].close, 2.0);
+}

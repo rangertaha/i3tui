@@ -10,8 +10,8 @@
 //! Its source sends JSON objects ([`CandleChart::apply`]):
 //!
 //! * `candles`: every candle, in place of those there, oldest first;
-//! * `candle`: one: the newest again (the same `time`, a period still
-//!   forming) or the next;
+//! * `candle`: one: in place of the one of its `time` (the newest still
+//!   forming, or one before it put right), else the next;
 //! * `last`: the last price (else the newest close);
 //! * `title`, `decimals` (the prices' places), `colours`, `clear`.
 //!
@@ -135,6 +135,23 @@ fn candle_of(value: &Value) -> Result<Candle, String> {
 }
 
 /// `price` with `decimals` places.
+/// `candles` with one a time: a time given twice is the later candle, in
+/// the first one's place, as [`CandleChart::put`] would leave them.
+fn one_a_time(candles: Vec<Candle>) -> VecDeque<Candle> {
+    let mut places: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::with_capacity(candles.len());
+    let mut kept: VecDeque<Candle> = VecDeque::with_capacity(candles.len());
+    for candle in candles {
+        if let Some(&at) = places.get(&candle.time) {
+            kept[at] = candle;
+        } else {
+            places.insert(candle.time.clone(), kept.len());
+            kept.push_back(candle);
+        }
+    }
+    kept
+}
+
 fn said(price: f64, decimals: usize) -> String {
     crate::num::fixed(price, decimals)
 }
@@ -245,17 +262,12 @@ impl CandleChart {
             self.cursor = None;
         }
         if let Some(all) = all {
-            self.candles = all.into_iter().collect();
+            self.candles = one_a_time(all);
             self.trim();
         }
         if let Some(one) = one {
-            match self.candles.back_mut() {
-                Some(newest) if newest.time == one.time => *newest = one,
-                _ => {
-                    self.candles.push_back(one);
-                    self.trim();
-                }
-            }
+            self.put(one);
+            self.trim();
         }
         self.refind();
         if let Some(last) = object.get("last") {
@@ -271,6 +283,23 @@ impl CandleChart {
     }
 
     /// The oldest dropped past [`MOST_CANDLES`].
+    /// Puts `candle` in place of the one of its time, wherever it is (the
+    /// newest still forming, or a late word on one before), else after
+    /// the rest. One candle a time: the crosshair is held by its time, so
+    /// a time twice would put it on the other. Looked for from the newest,
+    /// where a feed's candles nearly always are.
+    fn put(&mut self, candle: Candle) {
+        match self
+            .candles
+            .iter_mut()
+            .rev()
+            .find(|c| c.time == candle.time)
+        {
+            Some(held) => *held = candle,
+            None => self.candles.push_back(candle),
+        }
+    }
+
     fn trim(&mut self) {
         while self.candles.len() > MOST_CANDLES {
             self.candles.pop_front();

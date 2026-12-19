@@ -64,3 +64,17 @@ fn levels_a_tick_apart_at_a_large_price_stay_apart() {
     assert_eq!(ladder.apply(&book), Ok(()));
     assert_eq!(ladder.prices().len(), 3, "{:?}", ladder.prices());
 }
+
+/// A side sent with a price twice drew one of its sizes on the price's
+/// row while the head counted both.
+#[test]
+fn a_price_sent_twice_is_one_level_holding_both_sizes() {
+    let mut ladder = Ladder::new(Theme::default());
+    let book = json!({"bids": [[99.0, 1], [98.0, 4], [99.0, 2]], "asks": [[100, 5], ["100.0", 6]]});
+    assert_eq!(ladder.apply(&book), Ok(()));
+    assert_eq!(ladder.inside(), (Some((99.0, 3.0)), Some((100.0, 11.0))));
+    assert_eq!(
+        ladder.as_text(),
+        "Bid\tPrice\tAsk\n\t100.00\t11\n3\t99.00\t\n4\t98.00\t"
+    );
+}
