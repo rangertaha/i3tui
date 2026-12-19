@@ -320,7 +320,7 @@ mod imp {
     use crate::base::{Column, Flow, Shared, Skin, Spot, Strip, bold, clicked, fire, use_follow};
     use crate::field::{CheckFn, Dress, Status, TextLine, dress, press, use_field};
     use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
-    use crate::select::{Choice, Choices, Matcher, find};
+    use crate::select::{Choice, Choices, Matcher, find, onward};
 
     pub(super) struct TagInput;
 
@@ -683,6 +683,7 @@ mod imp {
             let chips_c = chips.clone();
             let list_c = list.clone();
             let in_form = field.in_form;
+            let (rows_at, field_at) = (list_spot.clone(), spot.0.clone());
             let on_key = move |key: &KeyEvent| {
                 let ed = &ed_k;
                 let len = chips_c.tags.get().len();
@@ -737,12 +738,12 @@ mod imp {
                         add_typed(ed);
                         return Handled::Yes;
                     }
-                    KeyCode::Down if key.mods.is_empty() && shown > 0 => {
-                        pick.set(Some(pick.get().map_or(0, |i| (i + 1).min(shown - 1))));
-                        return Handled::Yes;
-                    }
-                    KeyCode::Up if key.mods.is_empty() && shown > 0 => {
-                        pick.set(pick.get().and_then(|i| i.checked_sub(1)));
+                    KeyCode::Down | KeyCode::Up if key.mods.is_empty() && shown > 0 => {
+                        if onward(&rows_at, &field_at, key.code == KeyCode::Down) {
+                            pick.set(Some(pick.get().map_or(0, |i| (i + 1).min(shown - 1))));
+                        } else {
+                            pick.set(pick.get().and_then(|i| i.checked_sub(1)));
+                        }
                         return Handled::Yes;
                     }
                     KeyCode::Tab if key.mods.is_empty() => {

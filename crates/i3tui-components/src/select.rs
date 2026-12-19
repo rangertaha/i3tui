@@ -298,9 +298,22 @@ impl Choices {
     }
 
     fn above(&self) -> bool {
-        let (area, field) = (self.spot.get(), self.field.get());
-        field.height > 0 && area.bottom() <= field.y
+        listed_above(&self.spot, &self.field)
     }
+}
+
+/// Whether the list drawn at `list` is over its field at `field`, where
+/// it runs bottom up.
+fn listed_above(list: &Shared<Rect>, field: &Shared<Rect>) -> bool {
+    let (area, field) = (list.get(), field.get());
+    field.height > 0 && area.bottom() <= field.y
+}
+
+/// Whether an arrow goes on through a list's rows, `Down` given as `down`.
+/// The arrows follow the screen, so over its field, where the list runs
+/// bottom up, `Up` goes on and `Down` comes back.
+pub(crate) fn onward(list: &Shared<Rect>, field: &Shared<Rect>, down: bool) -> bool {
+    down != listed_above(list, field)
 }
 
 impl Draw for Choices {
@@ -413,7 +426,7 @@ mod imp {
     use i3tui_text::Editor;
     use i3tui_theme::Role;
 
-    use super::{Choice, Choices, Props, find};
+    use super::{Choice, Choices, Props, find, onward};
     use crate::base::{Cap, Column, Shared, Skin, Spot, Strip, bold, fire, use_follow};
     use crate::field::{Dress, TextLine, dress, is_ctrl, is_plain, press, use_field};
     use crate::layer::{Anchor, Floating, Place, Want, Z, panel, use_layer};
@@ -676,6 +689,7 @@ mod imp {
             };
             let on_key = {
                 let open_up = open_up.clone();
+                let (rows_at, field_at) = (list_spot.clone(), spot.0.clone());
                 move |key: &KeyEvent| {
                     if !open.get() {
                         if is_plain(key, KeyCode::Enter) || (is_plain(key, KeyCode::Char(' '))) {
@@ -704,12 +718,13 @@ mod imp {
                             open.set(false);
                             Handled::No
                         }
-                        KeyCode::Down if key.mods.is_empty() => {
-                            cursor.set((on + 1).min(last));
-                            Handled::Yes
-                        }
-                        KeyCode::Up if key.mods.is_empty() => {
-                            cursor.set(on.saturating_sub(1));
+                        KeyCode::Down | KeyCode::Up if key.mods.is_empty() => {
+                            let down = key.code == KeyCode::Down;
+                            if onward(&rows_at, &field_at, down) {
+                                cursor.set((on + 1).min(last));
+                            } else {
+                                cursor.set(on.saturating_sub(1));
+                            }
                             Handled::Yes
                         }
                         _ if is_ctrl(key, 'n') => {

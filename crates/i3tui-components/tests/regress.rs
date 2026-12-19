@@ -1645,3 +1645,45 @@ fn a_terminal_search_lands_on_the_match_after_wide_letters() {
     let line = "İİ needle\r\n".as_bytes();
     assert_eq!(terminal_copies(line, "g/needle\nv$y"), "needle");
 }
+
+/// A tall form at the foot of a short pane, its select last.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn select_at_the_foot(cx: &mut i3tui_kernel::Cx, (): &()) -> Element {
+    use i3tui_components::{Form, Input, Select, UseForm};
+    let form = cx.use_form((String::new(), String::new(), String::new()));
+    Form::new(&form)
+        .field("A", Input::bind(form.field(|s| &mut s.0)))
+        .field("B", Input::bind(form.field(|s| &mut s.1)))
+        .field(
+            "Region",
+            Select::bind(form.field(|s| &mut s.2), ["eu", "us", "ap"]),
+        )
+        .into()
+}
+
+/// Over its field a select's list runs bottom up, so the arrows go the
+/// way they point on the screen: `Up` to the option drawn above.
+#[test]
+fn a_select_open_above_follows_the_arrows() {
+    use i3tui_kernel::{KeyCode, component};
+    let pick = |arrow: KeyCode| {
+        let mut t = app(component(select_at_the_foot, ()), 60, 10);
+        t.click(10, 2);
+        t.press(KeyCode::Tab);
+        t.press(KeyCode::Tab);
+        t.press(KeyCode::Enter);
+        let open = t.screen();
+        let (us, eu) = (open.find("us"), open.find("eu"));
+        assert!(
+            us.is_some() && eu.is_some() && us < eu,
+            "not open above\n{open}"
+        );
+        t.press(arrow);
+        t.press(KeyCode::Enter);
+        t.screen()
+    };
+    let up = pick(KeyCode::Up);
+    assert!(up.contains("us"), "{up}");
+    let down = pick(KeyCode::Down);
+    assert!(!down.contains("us"), "{down}");
+}
