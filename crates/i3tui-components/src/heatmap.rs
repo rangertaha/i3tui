@@ -353,6 +353,8 @@ mod imp {
                 usize::try_from((f - start).num_days() / 7).unwrap_or(0)
             });
             let first = crate::reading::in_view(first, cursor_week, fit, weeks);
+            // The week shown first, where a scroll starts from.
+            let shown_first = crate::date_picker::days_after(start, 7 * first as u64);
 
             let colour = p.variant.map_or_else(|| skin.glow(), |v| skin.variant(v));
             let ground = match skin.role(Role::Ground) {
@@ -523,11 +525,8 @@ mod imp {
                 }
             };
             look.cursor = Some(cursor);
-            // Kept only while the weeks don't all fit, so a pane made wide
-            // and narrow again scrolls back to where it was.
-            if weeks > fit {
-                look.first = Some(crate::date_picker::days_after(start, 7 * first as u64));
-            }
+            // Not written back: only a scroll asked for moves it, so a pane
+            // made wide and narrow again shows the weeks it showed.
             if look != looking.get() {
                 looking.set(look.clone());
             }
@@ -656,7 +655,7 @@ mod imp {
                     }
                     MouseKind::ScrollUp | MouseKind::ScrollDown => {
                         let back = mouse.kind == MouseKind::ScrollUp;
-                        let at = look.first.unwrap_or(start);
+                        let at = shown_first;
                         let moved = if back {
                             at.checked_sub_days(Days::new(7))
                         } else {

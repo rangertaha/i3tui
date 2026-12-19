@@ -345,3 +345,15 @@ fn a_table_never_cuts_a_number_into_another() {
         );
     }
 }
+
+/// The wheel on a heatmap scrolls from the weeks it shows.
+#[test]
+fn a_heatmap_scrolls_from_what_it_shows() {
+    use i3tui_components::Heatmap;
+    let mut t = app(Heatmap::days([]), 60, 6);
+    let before = t.screen();
+    t.scroll(10, 2, false);
+    assert_ne!(t.screen(), before);
+    t.scroll(10, 2, true);
+    assert_eq!(t.screen(), before);
+}
