@@ -547,7 +547,8 @@ mod imp {
                 }
             }
             let symbol = t.symbol.text().trim().to_uppercase();
-            let boxed = Boxed::new(cx, &skin, p.border, Some(&format!("{symbol} order")));
+            let boxed = Boxed::new(cx, &skin, p.border, Some(&format!("{symbol} order")))
+                .badge(fed_by.source_name().is_some());
             if t.priced_for != symbol {
                 t.priced_for.clone_from(&symbol);
                 t.last = None;
@@ -1114,7 +1115,7 @@ mod imp {
                 .focusable(true)
                 .on_key(on_key)
                 .on_mouse(on_mouse);
-            with_badge(cx, ticket, &fed_by)
+            with_badge(cx, ticket, &fed_by, Some(p.border))
         }
     }
 

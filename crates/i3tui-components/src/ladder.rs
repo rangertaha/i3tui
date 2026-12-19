@@ -555,7 +555,8 @@ mod imp {
             };
             let tick_now = p.tick.or(book.tick());
             book.set_tick(tick_now);
-            let boxed = Boxed::new(cx, &skin, p.border, Some(&symbol));
+            let boxed =
+                Boxed::new(cx, &skin, p.border, Some(&symbol)).badge(depth.source_name().is_some());
 
             let mut painted = Painted::blank(area);
             let buf = &mut painted.cells;
@@ -930,7 +931,7 @@ mod imp {
                 .focusable(true)
                 .on_key(on_key)
                 .on_mouse(on_mouse);
-            with_badge(cx, ladder, &depth)
+            with_badge(cx, ladder, &depth, Some(p.border))
         }
     }
 

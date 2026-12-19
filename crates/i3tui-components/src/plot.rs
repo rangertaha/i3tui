@@ -34,6 +34,8 @@ pub(crate) struct Boxed {
     lines: Option<(Outline, Outline)>,
     title: String,
     name: (Style, Style),
+    /// Room kept at the right of its top line for a source badge.
+    badge: bool,
 }
 
 impl Boxed {
@@ -59,11 +61,19 @@ impl Boxed {
                 )
             }),
             title: title.unwrap_or_default().to_owned(),
+            badge: false,
             name: (
                 skin.ink(skin.role(Role::Title)).patch(bold()),
                 chip.patch(bold()),
             ),
         }
+    }
+
+    /// Keeps room on its top line for the badge of a source it's fed
+    /// by, so the name never runs under it.
+    pub(crate) const fn badge(mut self, fed: bool) -> Self {
+        self.badge = fed;
+        self
     }
 
     /// Cells its lines take on each side.
@@ -79,7 +89,12 @@ impl Boxed {
         let outline = if focused { lit } else { still };
         outline.draw(buf, area);
         let name = if focused { self.name.1 } else { self.name.0 };
-        let room = area.width.saturating_sub(4);
+        let badge = if self.badge {
+            crate::units::BADGE_MOST
+        } else {
+            0
+        };
+        let room = area.width.saturating_sub(4 + badge);
         if !self.title.is_empty() && room > 2 {
             let x = area.x + 2;
             let mut used = put(buf, area, x, area.y, " ", 1, name);

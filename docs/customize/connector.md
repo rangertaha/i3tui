@@ -142,7 +142,7 @@ So a flood drops the oldest lines, never the newest, and what a component shows 
 
 ## The badge
 
-A component fed by a source wears a [Source badge](../components/source-badge.md): in its top right corner, on its own border, or in its bottom right corner inside a card, which draws the lines. Sparks, one line high, has it beside it.
+A component fed by a source wears a [Source badge](../components/source-badge.md), and it never covers what the component draws. It sits in the top right corner of the component's own border, or on the bottom line of a card that draws the lines. With no lines at all it gets a line of its own, or sits beside Sparks one line high.
 
 | word | when |
 |---|---|

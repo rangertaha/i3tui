@@ -81,6 +81,8 @@ struct Props {
     title: Option<String>,
     border: Border,
     on_cursor: Option<Callback<Option<Ohlc>>>,
+    /// Fed by a source, so its badge needs room.
+    fed: bool,
 }
 
 impl Candles {
@@ -95,6 +97,7 @@ impl Candles {
                 title: None,
                 border: Border::Auto,
                 on_cursor: None,
+                fed: false,
             },
             fed: Fed::default(),
             common: Common::default(),
@@ -207,7 +210,9 @@ fn fed_candles(cx: &mut Cx, (props, from): &(Props, Fed)) -> Element {
     });
     let mut props = props.clone();
     props.bars = bars[bars.len().saturating_sub(MOST)..].into();
-    with_badge(cx, element(imp::Candles, props), &feed)
+    props.fed = feed.source_name().is_some();
+    let border = props.border;
+    with_badge(cx, element(imp::Candles, props), &feed, Some(border))
 }
 
 /// How the person is looking at it: the cursor's candle by its time,
@@ -249,7 +254,7 @@ mod imp {
             let skin = Skin::of(cx);
             let area = cx.use_area();
             let focused = cx.use_focus().has();
-            let boxed = Boxed::new(cx, &skin, p.border, p.title.as_deref());
+            let boxed = Boxed::new(cx, &skin, p.border, p.title.as_deref()).badge(p.fed);
             let looking = cx.use_state(|| Looking {
                 cursor: None,
                 step: 2,

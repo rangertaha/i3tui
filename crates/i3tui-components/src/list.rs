@@ -1335,7 +1335,7 @@ mod imp {
                     .child(panel)
                     .child(menu),
             );
-            with_badge(cx, list, &fed_by)
+            with_badge(cx, list, &fed_by, Some(p.border))
         }
     }
 }

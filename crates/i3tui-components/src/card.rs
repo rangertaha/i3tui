@@ -219,6 +219,13 @@ impl From<Card> for Element {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Framed(pub(crate) bool);
 
+/// Given with [`Framed`]: where a fed component that draws no lines of
+/// its own hands its source's unit, so the card wears the badge on its
+/// bottom line and it covers nothing inside. `None` outside a card that
+/// draws the lines.
+#[derive(Clone, PartialEq)]
+pub(crate) struct CardBadge(pub(crate) Option<i3tui_kernel::Callback<Option<String>>>);
+
 /// Which part of a card a child is, for its layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Part {
@@ -226,6 +233,8 @@ enum Part {
     Body,
     Band,
     Footer,
+    /// The source badge of the one child, on the bottom line.
+    Badge,
 }
 
 /// The lines and the title, drawn under everything else.
@@ -349,7 +358,10 @@ impl Layout for CardLayout {
         };
         let mut size = Size::default();
         for i in 0..children.len() {
-            if matches!(Self::part(children, i), Part::Frame | Part::Band) {
+            if matches!(
+                Self::part(children, i),
+                Part::Frame | Part::Band | Part::Badge
+            ) {
                 continue;
             }
             let child = children.measure(
@@ -398,6 +410,27 @@ impl Layout for CardLayout {
             let rect = match Self::part(children, i) {
                 Part::Frame => area,
                 Part::Band => band,
+                // A cell in from the corner, as it sits on a top line.
+                Part::Badge => {
+                    let one = Size {
+                        width: area.width,
+                        height: 1,
+                    };
+                    let wanted = children.measure(
+                        i,
+                        Limits {
+                            min: Size::default(),
+                            max: one,
+                        },
+                    );
+                    let w = wanted.width.min(area.width.saturating_sub(2));
+                    Rect::new(
+                        area.right().saturating_sub(w + 1),
+                        area.bottom().saturating_sub(1),
+                        w,
+                        area.height.min(1),
+                    )
+                }
                 Part::Footer => Rect::new(
                     band.x + px.min(band.width),
                     band.y,
@@ -431,14 +464,38 @@ impl Layout for CardLayout {
 }
 
 mod imp {
-    use i3tui_kernel::{Component, Cx, Element, Handled, KeyEvent, Provider, Stack, Text};
+    use i3tui_kernel::{
+        Callback, Component, Cx, Element, Handled, KeyEvent, Provider, Stack, Text,
+    };
     use i3tui_layout::Breakpoint;
     use i3tui_theme::Role;
 
-    use super::{Border, CardLayout, Fill, Frame, Framed, Given, Outline, Part};
+    use super::{Border, CardBadge, CardLayout, Fill, Frame, Framed, Given, Outline, Part};
     use crate::base::{Skin, bold, clicked, fire, is_char, is_press};
 
     pub(super) struct Card;
+
+    /// The body children on `stack`. With `lined`, the one child sits
+    /// inside the card's lines, and the badge it hands up goes on the
+    /// bottom line.
+    fn body(
+        mut stack: Stack,
+        p: &Given,
+        lined: bool,
+        set_badge: &Callback<Option<String>>,
+        badge: Option<String>,
+    ) -> Stack {
+        for child in p.body.iter() {
+            let corner = CardBadge(lined.then(|| set_badge.clone()));
+            let child = Provider::new(Framed(lined)).child(child);
+            let child = Provider::new(corner).child(child);
+            stack = stack.child(Element::from(child).hint(Part::Body));
+        }
+        if let Some(unit) = badge.filter(|_| lined) {
+            stack = stack.child(Element::from(crate::SourceBadge::new(unit)).hint(Part::Badge));
+        }
+        stack
+    }
 
     impl Component for Card {
         type Props = Given;
@@ -446,6 +503,8 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Given) -> Element {
             let skin = Skin::of(cx);
             let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
+            let badge = cx.use_state(|| None::<String>);
+            let set_badge = cx.use_callback(move |unit: Option<String>| badge.set(unit));
             let border = match p.border {
                 Border::Auto if framed => Border::None,
                 b => b,
@@ -496,11 +555,8 @@ mod imp {
                 );
             }
             let alone = p.body.0.len() == 1 && p.footer.0.is_empty();
-            for child in p.body.iter() {
-                let framed = Framed(alone && glyphs.is_some());
-                stack =
-                    stack.child(Element::from(Provider::new(framed).child(child)).hint(Part::Body));
-            }
+            let shown = badge.get();
+            stack = body(stack, p, alone && glyphs.is_some(), &set_badge, shown);
             for footer in p.footer.iter() {
                 let band = if skin.look.plain {
                     ratatui_core::style::Style::new()

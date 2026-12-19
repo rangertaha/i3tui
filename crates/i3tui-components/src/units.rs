@@ -300,6 +300,10 @@ fn chip_colour(skin: &Skin, variant: Variant) -> ratatui_core::style::Color {
     }
 }
 
+/// The widest a source badge gets: `disconnected` with a space either
+/// side.
+pub(crate) const BADGE_MOST: u16 = 14;
+
 /// A small chip any component fed by a unit can show: `live`,
 /// `restarting` or `disconnected`, from the unit's state. Enter or a click
 /// opens the unit's [`UnitDetail`].
@@ -345,6 +349,10 @@ fn source_badge(cx: &mut Cx, props: &SourceProps) -> Element {
         Link::Restarting => Variant::Warning,
         Link::Disconnected => Variant::Danger,
     };
+    #[cfg(test)]
+    if crate::sourced::hidden() {
+        return crate::sourced::Ghost(crate::base::width(link.word()) + 2).into();
+    }
     let chip = Element::from(
         Strip::new()
             .seg(

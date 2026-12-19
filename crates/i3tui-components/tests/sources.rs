@@ -309,3 +309,25 @@ fn a_topic_feeds_one_component_its_lines_only() {
     assert!(!l.screen().contains("NEWSY"));
     rt.stop_all();
 }
+
+#[test]
+fn inside_a_card_the_badge_leaves_the_tables_keys_whole() {
+    let (rt, _) = market(quotes());
+    let card = i3tui_components::Card::new()
+        .padding(0, 0)
+        .title("Quotes")
+        .child(Table::new(columns()).source("market").title("Quotes"));
+    let mut t = app(&rt, card, 160, 12);
+    assert!(wait_for(&mut t, "NVDA"));
+    t.press(KeyCode::Tab);
+    t.frame();
+    let screen = t.screen();
+    assert!(screen.contains("hjkl /"), "{screen}");
+    let last = screen.lines().last().unwrap();
+    assert!(last.starts_with('└') && last.contains(" live "), "{screen}");
+    // On the card's line it still opens the unit's detail.
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    assert!(wait_for(&mut t, "History"), "{}", t.screen());
+    rt.stop_all();
+}

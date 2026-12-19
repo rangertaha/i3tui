@@ -2,7 +2,7 @@
 
 A small chip for anything fed by a unit, like a table of prices fed by a market service. It says `live` while the unit runs, `restarting` while it's on its way back up, and `disconnected` when it's down.
 
-A List, Table, Ladder, Candles, Chart, Sparks or Order ticket fed by a [source](../customize/connector.md) wears one of its own: in its top right corner on its border, in its bottom right corner inside a card, and beside Sparks.
+A List, Table, Ladder, Candles, Chart, Sparks or Order ticket fed by a [source](../customize/connector.md) wears one of its own, where it covers nothing the component draws. It sits in the top right corner of the component's own border, or on the bottom line of a card that draws the lines for it. With no lines at all it gets a line of its own above, or sits beside Sparks one line high. A title on the border is cut short to leave it room.
 
 ## Example
 

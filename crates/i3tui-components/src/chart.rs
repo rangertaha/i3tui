@@ -97,7 +97,9 @@ fn fed_chart(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
     });
     let mut props = props.clone();
     props.series.extend(series);
-    with_badge(cx, element(imp::Chart, props), &feed)
+    props.fed = feed.source_name().is_some();
+    let border = props.border;
+    with_badge(cx, element(imp::Chart, props), &feed, Some(border))
 }
 
 /// Series over time, as lines or bars, with a cursor.
@@ -118,6 +120,8 @@ struct Props {
     legend: bool,
     border: Border,
     on_cursor: Option<Callback<Option<(NaiveDateTime, f64)>>>,
+    /// Fed by a source, so its badge needs room.
+    fed: bool,
 }
 
 impl Default for Chart {
@@ -140,6 +144,7 @@ impl Chart {
                 legend: true,
                 border: Border::Auto,
                 on_cursor: None,
+                fed: false,
             },
             sourcing: Sourcing::default(),
             common: Common::default(),
@@ -321,7 +326,7 @@ mod imp {
             let focused = cx.use_focus().has();
             let small = skin.bp < Breakpoint::Sm;
             let title = p.y_label.as_deref().filter(|_| !small);
-            let boxed = Boxed::new(cx, &skin, p.border, title);
+            let boxed = Boxed::new(cx, &skin, p.border, title).badge(p.fed);
             let looking = cx.use_state(Looking::default);
             let look = looking.get();
             let kind = look.kind.unwrap_or(p.kind);

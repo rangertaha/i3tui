@@ -144,7 +144,7 @@ fn fed_sparks(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
     });
     let mut props = props.clone();
     props.values = values[values.len().saturating_sub(MOST)..].into();
-    with_badge(cx, element(imp::Sparks, props), &feed)
+    with_badge(cx, element(imp::Sparks, props), &feed, None)
 }
 
 /// The row as drawn.
