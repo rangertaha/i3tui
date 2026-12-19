@@ -1099,6 +1099,7 @@ version = "0.1.0"
 dependencies = [
  "i3tui-core",
  "i3tui-kernel",
+ "proptest",
  "serde",
  "serde_json",
  "toml",

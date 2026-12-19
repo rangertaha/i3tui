@@ -25,6 +25,9 @@ serde_json.workspace = true
 # The app directory file.
 toml.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [features]
 default = ["kernel"]
 kernel = ["dep:i3tui-kernel"]

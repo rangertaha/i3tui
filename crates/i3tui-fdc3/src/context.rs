@@ -227,16 +227,25 @@ impl<'de> Deserialize<'de> for Context {
 /// Whether FDC3 contexts `a` and `b` are of the same thing: one type,
 /// and an identifier both have with the same value (FDC3's matching: a
 /// ticker in one and a ticker and an ISIN in the other is a match).
-/// Contexts with no identifiers match on their names.
+/// Contexts with no identifiers match on their names. It reads the same
+/// either way round.
 #[must_use]
 pub fn same_context(a: &Value, b: &Value) -> bool {
     if a["type"] != b["type"] || !a["type"].is_string() {
         return false;
     }
-    match (a["id"].as_object(), b["id"].as_object()) {
-        (Some(ids), Some(theirs)) if !ids.is_empty() => ids
-            .iter()
-            .any(|(name, id)| !id.is_null() && theirs.get(name) == Some(id)),
-        _ => a["name"].is_string() && a["name"] == b["name"],
+    // An identifier is one with a value: `"ticker": null` is none.
+    let ids = |context: &Value| -> Vec<(String, Value)> {
+        context["id"].as_object().map_or_else(Vec::new, |ids| {
+            ids.iter()
+                .filter(|(_, id)| !id.is_null())
+                .map(|(name, id)| (name.clone(), id.clone()))
+                .collect()
+        })
+    };
+    let (mine, theirs) = (ids(a), ids(b));
+    if mine.is_empty() || theirs.is_empty() {
+        return a["name"].is_string() && a["name"] == b["name"];
     }
+    mine.iter().any(|id| theirs.contains(id))
 }

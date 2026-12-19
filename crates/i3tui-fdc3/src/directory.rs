@@ -106,9 +106,31 @@ impl fmt::Display for DirectoryError {
 impl std::error::Error for DirectoryError {}
 
 impl Directory {
-    /// The directory in `text`, TOML.
+    /// The directory in `text`, TOML. Each app has a name no other has,
+    /// and each intent a name.
     pub fn from_toml(text: &str) -> Result<Self, DirectoryError> {
-        toml::from_str(text).map_err(|error| DirectoryError::Parse(error.to_string()))
+        let directory: Self =
+            toml::from_str(text).map_err(|error| DirectoryError::Parse(error.to_string()))?;
+        let mut seen = std::collections::HashSet::new();
+        for app in &directory.apps {
+            if app.name.trim().is_empty() {
+                return Err(DirectoryError::Parse("an app with no name".to_owned()));
+            }
+            if !seen.insert(app.name.as_str()) {
+                return Err(DirectoryError::Parse(format!("app {} twice", app.name)));
+            }
+            if app
+                .intents
+                .iter()
+                .any(|intent| intent.name.trim().is_empty())
+            {
+                return Err(DirectoryError::Parse(format!(
+                    "app {} has an intent with no name",
+                    app.name
+                )));
+            }
+        }
+        Ok(directory)
     }
 
     /// The directory in the TOML file at `path`.
