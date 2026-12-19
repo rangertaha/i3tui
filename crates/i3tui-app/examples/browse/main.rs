@@ -1,12 +1,12 @@
 //! A CSV and JSON browser, a small app on i3tui-app: a file's records in a
-//! list, sorted by any column, and the record under the cursor in an
+//! table, sorted by any column, and the record under the cursor in an
 //! inspector beside it.
 //!
 //! `make example NAME=browse FILE=data.csv` (or `.tsv`, `.json` (an array of
 //! objects, or one object), `.ndjson` / `.jsonl`); with no file, a sample.
-//! The list: `j` / `k`, `h` / `l` columns, `s` sorts by the cursor's
-//! column. The inspector: `l` / `h` open and close, `y` copies a value,
-//! `Y` its path. `$mod+h j k l` between panes; `:q` quits.
+//! The table: `j` / `k`, `h` / `l` columns, `s` sorts by the cursor's
+//! column, `/` searches. The inspector: `l` / `h` open and close.
+//! `$mod+arrows` between panes; `$mod+o s q` quits.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -15,17 +15,13 @@
 #[path = "../support/mod.rs"]
 mod support;
 
-use std::borrow::Cow;
 use std::cell::RefCell;
+use std::time::Duration;
 
-use i3tui_tiles::widget::Widget as _;
-use i3tui_tiles::{Act, Component, Keymaps, Outcome, PaneCtx, PaneView, Theme};
-use i3tui_widgets::inspector::{Inspector, InspectorWidget};
-use i3tui_widgets::list::{List, ListModel};
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
+use i3tui_components::{Border, Column, Inspector, Table};
+use i3tui_kernel::{Cx, Element, component};
 use serde_json::{Map, Value};
-use support::{Demo, Registry};
+use support::{Demo, Registry, pane};
 
 /// A sample, when no file is named.
 const SAMPLE: &str = "name,nationality,born,title\n\
@@ -174,134 +170,70 @@ fn of_csv(name: String, text: &str, sep: char) -> Records {
     }
 }
 
-/// A value as a cell shows it.
-fn cell(value: Option<&Value>) -> String {
-    match value {
-        None | Some(Value::Null) => String::new(),
-        Some(Value::String(text)) => text.clone(),
-        Some(other) => other.to_string(),
+/// The key a column's cells go under in a row: its name, unless that's
+/// `key`, which a row's own key takes.
+fn field(column: &str) -> String {
+    if column == "key" {
+        "key_".to_owned()
+    } else {
+        column.to_owned()
     }
 }
 
-/// The records' list: its cursor's record the one inspected.
-struct Rows {
-    list: List,
-}
-
-impl Rows {
-    fn new() -> Self {
-        let model = RECORDS.with(|records| {
-            let records = &records.borrow().0;
-            let mut model = ListModel::new(records.columns.clone());
-            model.set_rows(
-                records
-                    .rows
-                    .iter()
-                    .enumerate()
-                    .map(|(at, row)| {
-                        (
-                            at.to_string(),
-                            records
-                                .columns
-                                .iter()
-                                .map(|column| cell(row.get(column)))
-                                .collect(),
-                        )
-                    })
-                    .collect(),
-            );
-            model
+/// The records in a table, its cursor's record the one inspected.
+fn rows() -> Table {
+    RECORDS.with(|records| {
+        let records = &records.borrow().0;
+        let columns = records
+            .columns
+            .iter()
+            .map(|column| Column::new(column).key(field(column)));
+        let rows = records.rows.iter().enumerate().map(|(at, record)| {
+            let mut row: Map<String, Value> = record
+                .iter()
+                .map(|(column, value)| (field(column), value.clone()))
+                .collect();
+            row.insert("key".to_owned(), Value::String(at.to_string()));
+            Value::Object(row)
         });
-        Self {
-            list: List::new(model, Theme::default()),
-        }
-    }
+        Table::new(columns)
+            .rows(rows.collect::<Vec<_>>())
+            .title(records.name.clone())
+            .on_select(|key| {
+                let at = key.parse().ok();
+                RECORDS.with(|records| records.borrow_mut().1 = at);
+            })
+            .border(Border::None)
+    })
 }
 
-impl Component for Rows {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Owned(RECORDS.with(|records| records.borrow().0.name.clone()))
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        self.list.render(area, buf, pane);
-        let at = self
-            .list
-            .model()
-            .selected()
-            .and_then(|row| row.key.parse::<usize>().ok());
-        RECORDS.with(|records| records.borrow_mut().1 = at);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        self.list.keymaps()
-    }
-
-    fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome {
-        self.list.act(act, pane)
-    }
-
-    fn status(&self) -> Option<String> {
-        self.list.status()
-    }
-}
-
-/// The record under the list's cursor, inspected.
-struct Record {
-    shown: Option<usize>,
-    inspector: InspectorWidget,
-}
-
-impl Component for Record {
-    fn title(&self) -> Cow<'_, str> {
-        Cow::Borrowed("record")
-    }
-
-    fn render(&mut self, area: Rect, buf: &mut Buffer, pane: &PaneView<'_>) {
-        let (at, record) = RECORDS.with(|records| {
-            let records = records.borrow();
-            let at = records.1;
-            (at, at.and_then(|at| records.0.rows.get(at).cloned()))
-        });
-        if at != self.shown {
-            self.shown = at;
-            let value = record.map_or(Value::Null, Value::Object);
-            self.inspector = InspectorWidget::new(Inspector::new(value), Theme::default());
-        }
-        self.inspector.render(area, buf, pane);
-    }
-
-    fn keymaps(&self) -> Keymaps {
-        self.inspector.keymaps()
-    }
-
-    fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome {
-        self.inspector.act(act, pane)
-    }
-
-    fn status(&self) -> Option<String> {
-        self.inspector.status()
-    }
-
-    fn animating(&self) -> bool {
-        RECORDS.with(|records| records.borrow().1) != self.shown
-    }
+/// The record under the table's cursor, inspected. It looks at the
+/// cursor four times a second.
+fn record(cx: &mut Cx, (): &()) -> Element {
+    cx.use_tick(Duration::from_millis(250));
+    let (at, value) = RECORDS.with(|records| {
+        let records = records.borrow();
+        let at = records.1;
+        let value = at
+            .and_then(|at| records.0.rows.get(at).cloned())
+            .map_or(Value::Null, Value::Object);
+        (at, value)
+    });
+    // Keyed by the record, so each opens afresh.
+    let key = at.map_or_else(String::new, |at| at.to_string());
+    Element::from(Inspector::new(value).border(Border::None)).key(key)
 }
 
 fn main() {
-    let registry = Registry::new(vec![
-        ("rows", "Records", |_| Box::new(Rows::new())),
-        ("record", "Record", |_| {
-            Box::new(Record {
-                shown: None,
-                inspector: InspectorWidget::new(Inspector::new(Value::Null), Theme::default()),
-            })
-        }),
-    ]);
+    let title = RECORDS.with(|records| records.borrow().0.name.clone());
+    let registry = Registry::new(vec![("record", "Record", |_| {
+        Box::new(pane("record", component(record, ())))
+    })])
+    .with("rows", "Records", move |_| Box::new(pane(&title, rows())));
     let mut demo = Demo::new(
         registry,
         "",
-        "browse: j/k rows · h/l columns · s sorts · Alt+l record · y/Y copy · :q",
+        "browse: j/k rows · h/l columns · s sorts · / searches · Alt+arrows panes · Alt+o s q quits",
     );
     demo.command("open rows");
     demo.command("open record");
