@@ -26,6 +26,15 @@ pub fn from_top(value: f64, low: f64, high: f64, steps: usize) -> usize {
     cells(down, steps).min(steps.saturating_sub(1))
 }
 
+/// The row of `rows` that `value` sits on from `low` to `high`, counted
+/// from the top: `high` on the first row, `low` on the last, and the
+/// rows between equal steps, as an axis's labels are.
+#[must_use]
+pub fn on_grid(value: f64, low: f64, high: f64, rows: usize) -> usize {
+    let down = 1.0 - fraction(value, low, high);
+    cells(down, rows.saturating_sub(1))
+}
+
 /// The bar `fraction` (0 to 1) of `rows` rows tall, as eighths of a row.
 #[must_use]
 pub fn eighths(fraction: f64, rows: usize) -> usize {
@@ -51,6 +60,16 @@ pub fn run(len: usize, cells: usize, cell: usize) -> Range<usize> {
     cell * len / cells..(cell + 1) * len / cells
 }
 
+/// One cell of a sparkline: `value` as one of the eight bars, scaled to
+/// `most`. Nought or less, or a value that isn't a number, is blank.
+#[must_use]
+pub fn spark(value: f64, most: f64) -> &'static str {
+    if value.is_nan() || value <= 0.0 || most <= 0.0 {
+        return " ";
+    }
+    BARS[cells(value / most, BARS.len() - 1)]
+}
+
 /// `values` as a sparkline `width` cells wide: each cell the highest of
 /// the values it covers (all of them when there are more than cells,
 /// the last cells blank when fewer), scaled to the highest finite one.
@@ -69,11 +88,7 @@ pub fn sparkline(values: &[f64], width: usize) -> String {
             if chunk.contains(&f64::INFINITY) {
                 return BARS[BARS.len() - 1];
             }
-            let value = range(chunk).map_or(0.0, |(_, high)| high);
-            if value <= 0.0 || most <= 0.0 {
-                return " ";
-            }
-            BARS[cells(value / most, BARS.len() - 1)]
+            spark(range(chunk).map_or(0.0, |(_, high)| high), most)
         })
         .collect();
     // Every glyph is one cell wide.

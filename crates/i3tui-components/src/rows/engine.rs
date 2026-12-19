@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-use i3tui_fdc3::{Channel, Context, Desktop, OnChannel, UseFdc3, same_context};
+use i3tui_fdc3::{Channel, Context, Desktop, OnChannel, same_context};
 use i3tui_kernel::{
     Callback, Cx, Element, Focus, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind, State,
     Stream,
@@ -27,6 +27,7 @@ use super::window::{Order, View, Window};
 use crate::base::{fire, width};
 use crate::card::Framed;
 use crate::list::Dir;
+use crate::plot::use_channel;
 
 /// Rows the wheel moves a step.
 const WHEEL: usize = 3;
@@ -256,9 +257,7 @@ pub(crate) struct Kept<H> {
     pub(crate) menu: Option<Menu>,
     selected_given: Option<usize>,
     writer: Option<Writer>,
-    /// The newest context heard on the channel, and one still to move
-    /// the cursor to.
-    heard: Option<Context>,
+    /// A context heard on the channel, still to move the cursor to.
     follow: Option<Value>,
     pub(crate) own: H,
 }
@@ -287,7 +286,6 @@ impl<H> Kept<H> {
             // So the first frame goes to it.
             selected_given: None,
             writer: None,
-            heard: None,
             follow: None,
             own,
         }
@@ -1204,8 +1202,7 @@ pub(crate) fn use_rows<H: Host>(
     let area = cx.use_area();
     let focus = cx.use_focus();
     let now = cx.now();
-    let desktop = cx.use_fdc3();
-    let heard = cx.use_context_listener("*").get();
+    let (desktop, heard) = use_channel(cx);
     {
         let mut sinks = sinks.borrow_mut();
         sinks.on_pick = wiring.on_pick.cloned();
@@ -1219,9 +1216,8 @@ pub(crate) fn use_rows<H: Host>(
         }
         // A context from the channel moves the cursor and isn't sent back:
         // only a pick broadcasts.
-        if st.heard != heard {
-            st.follow = heard.clone().map(Context::into_json);
-            st.heard = heard;
+        if let Some(heard) = heard {
+            st.follow = Some(heard.into_json());
         }
     }
     Frame {

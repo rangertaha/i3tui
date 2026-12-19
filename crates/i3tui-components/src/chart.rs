@@ -1,0 +1,542 @@
+//! Chart: lines or bars over time, with a cursor to read exact values.
+//! See docs/components/chart.md.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use chrono::NaiveDateTime;
+use i3tui_kernel::{Callback, Element, element};
+use i3tui_theme::Variant;
+
+use crate::base::{Common, common_options};
+use crate::card::Border;
+
+/// The markers that tell series apart without colour, in order.
+const MARKERS: [&str; 5] = ["●", "○", "◆", "◇", "▲"];
+
+/// How a chart draws its series.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ChartKind {
+    /// Lines through the points.
+    #[default]
+    Line,
+    /// One bar per point, in the first series' colour.
+    Bars,
+}
+
+/// One line of `(time, value)` points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Series {
+    name: String,
+    points: Rc<[(NaiveDateTime, f64)]>,
+    variant: Option<Variant>,
+}
+
+impl Series {
+    /// `name`'s points, put in time order. A value that isn't a number
+    /// is a gap.
+    #[must_use]
+    pub fn new(name: &str, points: impl IntoIterator<Item = (NaiveDateTime, f64)>) -> Self {
+        let mut points: Vec<_> = points.into_iter().collect();
+        points.sort_by_key(|(at, _)| *at);
+        Self {
+            name: name.to_owned(),
+            points: points.into(),
+            variant: None,
+        }
+    }
+
+    /// Its colour. The theme's next series colour by default.
+    #[must_use]
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = Some(variant);
+        self
+    }
+
+    /// The points in `from..=to`, found by a search, so a long series
+    /// costs only what's in view.
+    fn within(&self, from: NaiveDateTime, to: NaiveDateTime) -> &[(NaiveDateTime, f64)] {
+        let start = self.points.partition_point(|(at, _)| *at < from);
+        let end = self.points.partition_point(|(at, _)| *at <= to);
+        &self.points[start..end.max(start)]
+    }
+
+    /// Its value at `at`: the last point at or before it.
+    fn at(&self, at: NaiveDateTime) -> Option<f64> {
+        let end = self.points.partition_point(|(t, _)| *t <= at);
+        end.checked_sub(1)
+            .map(|i| self.points[i].1)
+            .filter(|v| v.is_finite())
+    }
+}
+
+/// Series over time, as lines or bars, with a cursor.
+#[derive(Clone)]
+pub struct Chart {
+    props: Props,
+    common: Common,
+}
+
+#[derive(Clone, PartialEq)]
+struct Props {
+    series: Vec<Series>,
+    kind: ChartKind,
+    window: Option<Duration>,
+    y_range: Option<(f64, f64)>,
+    y_label: Option<String>,
+    legend: bool,
+    border: Border,
+    on_cursor: Option<Callback<Option<(NaiveDateTime, f64)>>>,
+}
+
+impl Default for Chart {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Chart {
+    /// A chart with no series yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            props: Props {
+                series: Vec::new(),
+                kind: ChartKind::Line,
+                window: None,
+                y_range: None,
+                y_label: None,
+                legend: true,
+                border: Border::Auto,
+                on_cursor: None,
+            },
+            common: Common::default(),
+        }
+    }
+
+    /// Adds a series.
+    #[must_use]
+    pub fn series(mut self, series: Series) -> Self {
+        self.props.series.push(series);
+        self
+    }
+
+    /// Lines or bars. Lines by default, and `b` switches.
+    #[must_use]
+    pub fn kind(mut self, kind: ChartKind) -> Self {
+        self.props.kind = kind;
+        self
+    }
+
+    /// How much time is shown, up to the newest point. All of it by
+    /// default.
+    #[must_use]
+    pub fn window(mut self, window: Duration) -> Self {
+        self.props.window = Some(window);
+        self
+    }
+
+    /// A fixed scale. From the data by default.
+    #[must_use]
+    pub fn y_range(mut self, low: f64, high: f64) -> Self {
+        self.props.y_range = Some((low, high));
+        self
+    }
+
+    /// What the values are, in its top line.
+    #[must_use]
+    pub fn y_label(mut self, label: impl Into<String>) -> Self {
+        self.props.y_label = Some(label.into());
+        self
+    }
+
+    /// The series and their values under the axis. On by default.
+    #[must_use]
+    pub fn legend(mut self, legend: bool) -> Self {
+        self.props.legend = legend;
+        self
+    }
+
+    /// Its lines, as a Card's.
+    #[must_use]
+    pub fn border(mut self, border: Border) -> Self {
+        self.props.border = border;
+        self
+    }
+
+    /// Called with the time under the cursor and the first series' value
+    /// there when the cursor moves, and none when it goes.
+    #[must_use]
+    pub fn on_cursor(mut self, f: impl Fn(Option<(NaiveDateTime, f64)>) + 'static) -> Self {
+        self.props.on_cursor = Some(Callback::new(f));
+        self
+    }
+
+    common_options!();
+}
+
+impl From<Chart> for Element {
+    fn from(chart: Chart) -> Self {
+        chart.common.apply(element(imp::Chart, chart.props))
+    }
+}
+
+/// How the person is looking at it: zoomed, panned, the cursor, and the
+/// kind `b` chose.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Looking {
+    span: Option<chrono::TimeDelta>,
+    end: Option<NaiveDateTime>,
+    cursor: Option<NaiveDateTime>,
+    kind: Option<ChartKind>,
+}
+
+/// The window shown: from, to.
+fn window(p: &Props, look: &Looking) -> Option<(NaiveDateTime, NaiveDateTime)> {
+    let first = p
+        .series
+        .iter()
+        .filter_map(|s| s.points.first())
+        .map(|(t, _)| *t)
+        .min()?;
+    let last = p
+        .series
+        .iter()
+        .filter_map(|s| s.points.last())
+        .map(|(t, _)| *t)
+        .max()?;
+    let all = last - first;
+    let given = p.window.and_then(|d| chrono::TimeDelta::from_std(d).ok());
+    let span = look
+        .span
+        .or(given)
+        .unwrap_or(all)
+        .max(chrono::TimeDelta::seconds(1));
+    let end = look.end.unwrap_or(last);
+    Some((end - span, end))
+}
+
+/// Round steps for the time axis, in seconds.
+const TIME_STEPS: [i64; 14] = [
+    60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200, 86_400, 172_800, 604_800,
+];
+
+mod imp {
+    use chrono::{NaiveDateTime, TimeDelta};
+    use i3tui_kernel::{Component, Cx, Element, Handled, KeyCode, KeyEvent, leaf};
+    use i3tui_layout::Breakpoint;
+    use i3tui_rows::{num, plot};
+    use i3tui_theme::{Role, Variant};
+    use ratatui_core::layout::Rect;
+    use ratatui_core::style::Style;
+
+    use super::{ChartKind, Looking, MARKERS, Props, Series, TIME_STEPS, window};
+    use crate::base::{Skin, bold, fire, put, width};
+    use crate::plot::{Boxed, Painted, axis_number, keys_line, time_text, x_axis, y_axis};
+
+    pub(super) struct Chart;
+
+    /// A series' colour: its variant, else the theme's `series.N`.
+    fn colour(skin: &Skin, series: &Series, at: usize) -> Style {
+        let c = series.variant.map_or_else(
+            || skin.role(Role::Series(u8::try_from(at % 5 + 1).unwrap_or(1))),
+            |v| skin.variant(v),
+        );
+        let style = skin.ink(c);
+        if series.variant == Some(Variant::Primary) {
+            style.patch(bold())
+        } else {
+            style
+        }
+    }
+
+    impl Component for Chart {
+        type Props = Props;
+
+        #[allow(clippy::too_many_lines)]
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            let skin = Skin::of(cx);
+            let area = cx.use_area();
+            let focused = cx.use_focus().has();
+            let small = skin.bp < Breakpoint::Sm;
+            let title = p.y_label.as_deref().filter(|_| !small);
+            let boxed = Boxed::new(cx, &skin, p.border, title);
+            let looking = cx.use_state(Looking::default);
+            let look = looking.get();
+            let kind = look.kind.unwrap_or(p.kind);
+            let shown: Vec<&Series> = p.series.iter().take(if small { 1 } else { 5 }).collect();
+
+            let mut painted = Painted::blank(area);
+            let buf = &mut painted.cells;
+            let whole = buf.area;
+            let inner = boxed.draw(buf, whole, focused);
+            let range = window(p, &look);
+            let muted = skin.muted();
+            let line = skin.ink(skin.theme().blended(skin.role(Role::Unfocused)));
+
+            // The rows under the plot: the axis, its times, the legend and
+            // the keys.
+            let legend = u16::from(p.legend && !p.series.is_empty());
+            let keys = u16::from(skin.bp >= Breakpoint::Md);
+            let times = u16::from(!small);
+            let below = 1 + times + legend + keys;
+            let plot_h = inner.height.saturating_sub(below);
+
+            if let (Some((from, to)), true) = (range, plot_h > 0) {
+                let in_view: Vec<&[(NaiveDateTime, f64)]> =
+                    shown.iter().map(|s| s.within(from, to)).collect();
+                let values: Vec<f64> = in_view
+                    .iter()
+                    .flat_map(|pts| pts.iter().map(|(_, v)| *v))
+                    .collect();
+                let (low, high) = p.y_range.unwrap_or_else(|| {
+                    let (lo, hi) = num::range(&values).unwrap_or((0.0, 1.0));
+                    (lo.min(0.0), hi)
+                });
+                let rows = usize::from(plot_h);
+                let most = if rows <= 6 { rows } else { rows.div_ceil(2) };
+                let (lo, hi, step) = plot::ticks(low, high, most.max(2));
+                let mut labels = Vec::new();
+                let mut label = hi;
+                while label >= lo - step * 1e-9 {
+                    let row = plot::on_grid(label, lo, hi, rows);
+                    labels.push((u16::try_from(row).unwrap_or(0), axis_number(label)));
+                    label -= step;
+                }
+                let room = labels.iter().map(|(_, l)| width(l)).max().unwrap_or(1) + 2;
+                let plot = Rect::new(
+                    inner.x + room + 1,
+                    inner.y,
+                    inner.width.saturating_sub(room + 1),
+                    plot_h,
+                );
+                y_axis(buf, plot, room, &labels, (muted, line));
+                let span = (to - from).num_seconds().max(1);
+                let cols = usize::from(plot.width);
+                let column = |at: NaiveDateTime| {
+                    let off = (at - from).num_seconds().clamp(0, span);
+                    let share = num::of_count(u64::try_from(off).unwrap_or(0))
+                        / num::of_count(u64::try_from(span).unwrap_or(1));
+                    num::cells(share, cols.saturating_sub(1))
+                };
+                // The cursor's column, dim, under the lines.
+                if let Some(c) = look.cursor.filter(|c| (from..=to).contains(c)) {
+                    let x = plot.x + u16::try_from(column(c)).unwrap_or(0);
+                    for y in plot.y..plot.bottom() {
+                        put(buf, plot, x, y, "┊", 1, muted);
+                    }
+                }
+                match kind {
+                    ChartKind::Line => {
+                        // The last series first, so the first is on top.
+                        for (at, pts) in in_view.iter().enumerate().rev() {
+                            let style = colour(&skin, shown[at], at);
+                            // One value a column: the last point in it.
+                            let mut each: Vec<Option<f64>> = vec![None; cols];
+                            for (t, v) in pts.iter().filter(|(_, v)| v.is_finite()) {
+                                each[column(*t)] = Some(*v);
+                            }
+                            let mut was: Option<usize> = None;
+                            let started = pts.first().map_or(cols, |(t, _)| column(*t));
+                            for (x, value) in each.iter().enumerate().skip(started) {
+                                let row = match value {
+                                    Some(v) => plot::on_grid(*v, lo, hi, rows),
+                                    None => match was {
+                                        Some(r) => r,
+                                        None => continue,
+                                    },
+                                };
+                                let x = plot.x + u16::try_from(x).unwrap_or(0);
+                                let y = |r: usize| plot.y + u16::try_from(r).unwrap_or(0);
+                                match was {
+                                    Some(prev) if row < prev => {
+                                        put(buf, plot, x, y(prev), "┘", 1, style);
+                                        for r in row + 1..prev {
+                                            put(buf, plot, x, y(r), "│", 1, style);
+                                        }
+                                        put(buf, plot, x, y(row), "┌", 1, style);
+                                    }
+                                    Some(prev) if row > prev => {
+                                        put(buf, plot, x, y(prev), "┐", 1, style);
+                                        for r in prev + 1..row {
+                                            put(buf, plot, x, y(r), "│", 1, style);
+                                        }
+                                        put(buf, plot, x, y(row), "└", 1, style);
+                                    }
+                                    _ => {
+                                        put(buf, plot, x, y(row), "─", 1, style);
+                                    }
+                                }
+                                was = Some(row);
+                            }
+                        }
+                    }
+                    ChartKind::Bars => {
+                        if let Some(pts) = in_view.first() {
+                            let style = shown.first().map_or(muted, |s| colour(&skin, s, 0));
+                            let bars = cols.div_ceil(3);
+                            let mut each: Vec<Option<f64>> = vec![None; bars];
+                            for (t, v) in pts.iter().filter(|(_, v)| v.is_finite()) {
+                                each[(column(*t) / 3).min(bars.saturating_sub(1))] = Some(*v);
+                            }
+                            for (n, value) in each.iter().enumerate() {
+                                let Some(v) = value else { continue };
+                                let halves = num::cells(num::fraction(*v, lo, hi), rows * 2);
+                                let x = plot.x + u16::try_from(n * 3).unwrap_or(0);
+                                for r in 0..halves.div_ceil(2) {
+                                    let glyph = if r * 2 + 1 == halves {
+                                        "▄▄"
+                                    } else {
+                                        "██"
+                                    };
+                                    let y = plot.bottom() - 1 - u16::try_from(r).unwrap_or(0);
+                                    put(buf, plot, x, y, glyph, 2, style);
+                                }
+                            }
+                        }
+                    }
+                }
+                // The time axis: a round step with room for its labels.
+                let room_each = 10i64;
+                let step = TIME_STEPS
+                    .iter()
+                    .copied()
+                    .find(|s| s * i64::from(plot.width) / span >= room_each)
+                    .unwrap_or(TIME_STEPS[TIME_STEPS.len() - 1]);
+                let start = from.and_utc().timestamp();
+                let mut tick = (start + step - 1).div_euclid(step) * step;
+                let mut ticks = Vec::new();
+                while tick <= to.and_utc().timestamp() {
+                    if let Some(at) = chrono::DateTime::from_timestamp(tick, 0) {
+                        let at = at.naive_utc();
+                        let x = u16::try_from(column(at)).unwrap_or(0);
+                        ticks.push((x, time_text(at, span)));
+                    }
+                    tick += step;
+                }
+                x_axis(buf, whole, plot, &ticks, !small, (muted, line));
+
+                // The legend: each series' value at the cursor, else its last.
+                let mut y = plot.bottom() + 1 + times;
+                if legend > 0 {
+                    let mut x = inner.x + 1;
+                    for (at, series) in shown.iter().enumerate() {
+                        let value = match look.cursor {
+                            Some(c) => series.at(c),
+                            None => series
+                                .points
+                                .iter()
+                                .rev()
+                                .map(|(_, v)| *v)
+                                .find(|v| v.is_finite()),
+                        };
+                        let marker = MARKERS[at % MARKERS.len()];
+                        let text = format!(
+                            " {} {}",
+                            series.name,
+                            value.map_or_else(|| num::GAP.to_owned(), |v| num::number(v, 1)),
+                        );
+                        x += put(buf, inner, x, y, marker, 1, colour(&skin, series, at));
+                        x += put(buf, inner, x, y, &text, width(&text), skin.text()) + 3;
+                    }
+                    y += 1;
+                }
+                if keys > 0 {
+                    keys_line(buf, inner, (inner.x + 1, y), "hl + - 0 b", &skin);
+                }
+            } else if inner.height > 0 {
+                put(
+                    buf,
+                    inner,
+                    inner.x + 1,
+                    inner.y,
+                    "no points yet",
+                    inner.width,
+                    muted,
+                );
+            }
+
+            let series: Vec<Series> = p.series.clone();
+            let window_of = {
+                let p = p.clone();
+                move |look: &Looking| window(&p, look)
+            };
+            let on_cursor = p.on_cursor.clone();
+            let base_kind = p.kind;
+            let on_key = move |key: &KeyEvent| {
+                if !key.mods.is_empty() && key.mods != i3tui_kernel::Mods::SHIFT {
+                    return Handled::No;
+                }
+                let mut look = looking.get();
+                let Some((from, to)) = window_of(&look) else {
+                    return Handled::No;
+                };
+                let first = series.first();
+                let times: &[(NaiveDateTime, f64)] = first.map_or(&[], |s| &s.points);
+                let span = to - from;
+                match key.code {
+                    KeyCode::Char('h' | 'l') => {
+                        let back = key.code == KeyCode::Char('h');
+                        let at = look.cursor.unwrap_or(to);
+                        let i = times.partition_point(|(t, _)| *t < at);
+                        let to_i = if look.cursor.is_none() {
+                            times.partition_point(|(t, _)| *t <= to).checked_sub(1)
+                        } else if back {
+                            i.checked_sub(1)
+                        } else {
+                            let on = times.get(i).is_some_and(|(t, _)| *t == at);
+                            Some(i + usize::from(on)).filter(|i| *i < times.len())
+                        };
+                        let Some((t, v)) = to_i.and_then(|i| times.get(i)) else {
+                            return Handled::Yes;
+                        };
+                        look.cursor = Some(*t);
+                        if *t < from || *t > to {
+                            look.end = Some(*t + span / 2);
+                        }
+                        fire(on_cursor.as_ref(), Some((*t, *v)));
+                    }
+                    KeyCode::Char('+' | '=') => {
+                        let centre = look.cursor.unwrap_or(to);
+                        let half = (span / 4).max(TimeDelta::seconds(1));
+                        look.span = Some(half * 2);
+                        look.end = Some(centre + half);
+                    }
+                    KeyCode::Char('-') => {
+                        look.span = Some(span * 2);
+                        look.end = Some(to + span / 2);
+                    }
+                    KeyCode::Char('H' | 'L') => {
+                        let by = span / 4;
+                        let end = if key.code == KeyCode::Char('H') {
+                            to - by
+                        } else {
+                            to + by
+                        };
+                        look.end = Some(end);
+                    }
+                    KeyCode::Char('0') => {
+                        let had = look.cursor.is_some();
+                        look = Looking {
+                            kind: look.kind,
+                            ..Looking::default()
+                        };
+                        if had {
+                            fire(on_cursor.as_ref(), None);
+                        }
+                    }
+                    KeyCode::Char('b') => {
+                        look.kind = Some(match look.kind.unwrap_or(base_kind) {
+                            ChartKind::Line => ChartKind::Bars,
+                            ChartKind::Bars => ChartKind::Line,
+                        });
+                    }
+                    _ => return Handled::No,
+                }
+                looking.set(look);
+                Handled::Yes
+            };
+            leaf(painted).focusable(true).on_key(on_key)
+        }
+    }
+}

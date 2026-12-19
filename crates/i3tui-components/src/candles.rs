@@ -1,0 +1,336 @@
+//! Candles: open, high, low and close over time, as candlesticks with
+//! volume. See docs/components/candles.md.
+
+use std::rc::Rc;
+
+use chrono::NaiveDateTime;
+use i3tui_kernel::{Callback, Element, element};
+
+use crate::base::{Common, common_options};
+use crate::card::Border;
+
+/// The most candles kept, the newest.
+const MOST: usize = 20_000;
+
+/// One period's open, high, low and close, and what traded.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ohlc {
+    /// When the period starts.
+    pub time: NaiveDateTime,
+    /// Its first price.
+    pub open: f64,
+    /// Its highest.
+    pub high: f64,
+    /// Its lowest.
+    pub low: f64,
+    /// Its last.
+    pub close: f64,
+    /// What traded in it.
+    pub volume: f64,
+}
+
+impl Ohlc {
+    /// A period at `time`, with no volume.
+    #[must_use]
+    pub const fn new(time: NaiveDateTime, open: f64, high: f64, low: f64, close: f64) -> Self {
+        Self {
+            time,
+            open,
+            high,
+            low,
+            close,
+            volume: 0.0,
+        }
+    }
+
+    /// What traded in it.
+    #[must_use]
+    pub const fn volume(mut self, volume: f64) -> Self {
+        self.volume = volume;
+        self
+    }
+
+    /// Whether it closed at or above its open.
+    #[must_use]
+    pub fn up(&self) -> bool {
+        self.close >= self.open
+    }
+}
+
+/// Candlesticks, the newest at the right, with a cursor held by time.
+#[derive(Clone)]
+pub struct Candles {
+    props: Props,
+    common: Common,
+}
+
+#[derive(Clone, PartialEq)]
+struct Props {
+    bars: Rc<[Ohlc]>,
+    volume: bool,
+    title: Option<String>,
+    border: Border,
+    on_cursor: Option<Callback<Option<Ohlc>>>,
+}
+
+impl Candles {
+    /// `bars`, oldest first. Only the newest 20,000 are kept.
+    #[must_use]
+    pub fn new(bars: impl AsRef<[Ohlc]>) -> Self {
+        let bars = bars.as_ref();
+        Self {
+            props: Props {
+                bars: bars[bars.len().saturating_sub(MOST)..].into(),
+                volume: false,
+                title: None,
+                border: Border::Auto,
+                on_cursor: None,
+            },
+            common: Common::default(),
+        }
+    }
+
+    /// Volume in a strip under the candles. Off by default.
+    #[must_use]
+    pub fn volume(mut self, volume: bool) -> Self {
+        self.props.volume = volume;
+        self
+    }
+
+    /// Its name, in its top line.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.props.title = Some(title.into());
+        self
+    }
+
+    /// Its lines, as a Card's.
+    #[must_use]
+    pub fn border(mut self, border: Border) -> Self {
+        self.props.border = border;
+        self
+    }
+
+    /// Called with the candle under the cursor when it moves, and none
+    /// when it follows the newest again.
+    #[must_use]
+    pub fn on_cursor(mut self, f: impl Fn(Option<&Ohlc>) + 'static) -> Self {
+        self.props.on_cursor = Some(Callback::new(move |bar: Option<Ohlc>| f(bar.as_ref())));
+        self
+    }
+
+    common_options!();
+}
+
+impl From<Candles> for Element {
+    fn from(candles: Candles) -> Self {
+        candles.common.apply(element(imp::Candles, candles.props))
+    }
+}
+
+/// How the person is looking at it: the cursor's candle by its time,
+/// none following the newest, and the cells from one candle to the next.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Looking {
+    cursor: Option<NaiveDateTime>,
+    step: u16,
+}
+
+/// The places a price is said with, by its size.
+fn places(price: f64) -> usize {
+    match price.abs() {
+        p if p >= 1000.0 => 0,
+        p if p >= 10.0 => 1,
+        _ => 4,
+    }
+}
+
+mod imp {
+    use i3tui_kernel::{Component, Cx, Element, Handled, KeyCode, KeyEvent, leaf};
+    use i3tui_layout::Breakpoint;
+    use i3tui_rows::{num, plot};
+    use i3tui_theme::{Role, Tone};
+    use ratatui_core::layout::Rect;
+
+    use super::{Looking, Props, places};
+    use crate::base::{Skin, fire, put, width};
+    use crate::plot::{Boxed, Painted, axis_number, keys_line, y_axis};
+
+    pub(super) struct Candles;
+
+    impl Component for Candles {
+        type Props = Props;
+
+        #[allow(clippy::too_many_lines)]
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            let skin = Skin::of(cx);
+            let area = cx.use_area();
+            let focused = cx.use_focus().has();
+            let boxed = Boxed::new(cx, &skin, p.border, p.title.as_deref());
+            let looking = cx.use_state(|| Looking {
+                cursor: None,
+                step: 2,
+            });
+            let look = looking.get();
+            let wide = skin.bp >= Breakpoint::Md;
+
+            let mut painted = Painted::blank(area);
+            let buf = &mut painted.cells;
+            let whole = buf.area;
+            let inner = boxed.draw(buf, whole, focused);
+            let muted = skin.muted();
+            let line = skin.ink(skin.theme().blended(skin.role(Role::Unfocused)));
+            let (up, _) = skin.tone(Tone::Up, false);
+            let (down, _) = skin.tone(Tone::Down, false);
+
+            let bars = &p.bars;
+            // The cursor's candle found by its time; gone, it follows the
+            // newest.
+            let at = look
+                .cursor
+                .and_then(|t| bars.binary_search_by_key(&t, |b| b.time).ok());
+            let shown = at.and_then(|i| bars.get(i)).or_else(|| bars.last());
+
+            let below = u16::from(p.volume) + 2 * u16::from(wide);
+            let rows = inner.height.saturating_sub(below);
+            if rows > 0 && !bars.is_empty() {
+                let step = look.step.max(1);
+                // The axis's room, from the widest price it may say.
+                let widest = bars
+                    .iter()
+                    .rev()
+                    .take(usize::from(inner.width))
+                    .map(|b| width(&axis_number(b.high)))
+                    .max()
+                    .unwrap_or(3);
+                let room = widest + 2;
+                let plot = Rect::new(
+                    inner.x + room + 1,
+                    inner.y,
+                    inner.width.saturating_sub(room + 1),
+                    rows,
+                );
+                let fit = usize::from(plot.width.saturating_sub(2) / step + 1).max(1);
+                let end = at.map_or(bars.len(), |i| (i + 1).max(fit.min(bars.len())));
+                let start = end.saturating_sub(fit);
+                let sight = &bars[start..end];
+                let prices: Vec<f64> = sight.iter().flat_map(|b| [b.low, b.high]).collect();
+                let (low, high) = num::range(&prices).unwrap_or((0.0, 1.0));
+                let steps = usize::from(rows);
+                let most = if steps <= 6 { steps } else { steps.div_ceil(2) };
+                let (lo, hi, tick) = plot::ticks(low, high, most.max(2));
+                let mut labels = Vec::new();
+                let mut price = hi;
+                while price >= lo - tick * 1e-9 {
+                    let row = plot::on_grid(price, lo, hi, steps);
+                    labels.push((u16::try_from(row).unwrap_or(0), axis_number(price)));
+                    price -= tick;
+                }
+                y_axis(buf, plot, room, &labels, (muted, line));
+                let volumes: Vec<f64> = sight.iter().map(|b| b.volume).collect();
+                let loudest = num::range(&volumes).map_or(0.0, |(_, most)| most);
+                let row_of = |price: f64| {
+                    plot.y + u16::try_from(plot::on_grid(price, lo, hi, steps)).unwrap_or(0)
+                };
+                for (i, bar) in sight.iter().enumerate() {
+                    let x = plot.x + 1 + u16::try_from(i).unwrap_or(0) * step;
+                    if x >= plot.right() {
+                        break;
+                    }
+                    let style = if bar.up() { up } else { down };
+                    // Up hollow, down filled, so they read without colour.
+                    let body = if bar.up() { "┃" } else { "█" };
+                    let (top, bottom) = (row_of(bar.high), row_of(bar.low));
+                    let (body_top, body_bottom) = (
+                        row_of(bar.open.max(bar.close)),
+                        row_of(bar.open.min(bar.close)),
+                    );
+                    let cursor = at == Some(start + i);
+                    for y in plot.y..plot.bottom() {
+                        let glyph = if (body_top..=body_bottom).contains(&y) {
+                            body
+                        } else if (top..=bottom).contains(&y) {
+                            "│"
+                        } else if cursor {
+                            put(buf, plot, x, y, "┊", 1, muted);
+                            continue;
+                        } else {
+                            continue;
+                        };
+                        put(buf, plot, x, y, glyph, 1, style);
+                    }
+                    if p.volume {
+                        let y = plot.bottom();
+                        let glyph = plot::spark(bar.volume, loudest);
+                        let style = if cursor { skin.text() } else { muted };
+                        put(buf, whole, x, y, glyph, 1, style);
+                    }
+                }
+                if p.volume {
+                    put(buf, whole, plot.x - 1, plot.bottom(), "│", 1, line);
+                }
+                if wide && let Some(bar) = shown {
+                    let d = places(bar.close);
+                    let said = format!(
+                        "O {}  H {}  L {}  C {}",
+                        num::fixed(bar.open, d),
+                        num::fixed(bar.high, d),
+                        num::fixed(bar.low, d),
+                        num::fixed(bar.close, d),
+                    );
+                    let y = plot.bottom() + u16::from(p.volume);
+                    let style = if bar.up() { up } else { down };
+                    put(buf, inner, inner.x + 1, y, &said, inner.width, style);
+                    keys_line(buf, inner, (inner.x + 1, y + 1), "hl + -", &skin);
+                }
+            } else if inner.height > 0 {
+                put(
+                    buf,
+                    inner,
+                    inner.x + 1,
+                    inner.y,
+                    "no candles yet",
+                    inner.width,
+                    muted,
+                );
+            }
+
+            let bars = p.bars.clone();
+            let on_cursor = p.on_cursor.clone();
+            let on_key = move |key: &KeyEvent| {
+                if !key.mods.is_empty() {
+                    return Handled::No;
+                }
+                let mut look = looking.get();
+                let newest = bars.len().saturating_sub(1);
+                let at = look
+                    .cursor
+                    .and_then(|t| bars.binary_search_by_key(&t, |b| b.time).ok());
+                match key.code {
+                    KeyCode::Char('h') | KeyCode::Left if !bars.is_empty() => {
+                        let to = at.unwrap_or(newest).saturating_sub(1);
+                        look.cursor = bars.get(to).map(|b| b.time);
+                        fire(on_cursor.as_ref(), bars.get(to).copied());
+                    }
+                    KeyCode::Char('l') | KeyCode::Right if !bars.is_empty() => {
+                        // Onto the newest: following it again.
+                        let to = at.map_or(newest, |i| i + 1);
+                        if to >= newest {
+                            look.cursor = None;
+                            fire(on_cursor.as_ref(), None);
+                        } else {
+                            look.cursor = bars.get(to).map(|b| b.time);
+                            fire(on_cursor.as_ref(), bars.get(to).copied());
+                        }
+                    }
+                    KeyCode::Char('+' | '=') => look.step = (look.step + 1).min(4),
+                    KeyCode::Char('-') => look.step = look.step.saturating_sub(1).max(1),
+                    _ => return Handled::No,
+                }
+                looking.set(look);
+                Handled::Yes
+            };
+            leaf(painted).focusable(true).on_key(on_key)
+        }
+    }
+}
