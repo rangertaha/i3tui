@@ -43,6 +43,8 @@ Input::bind(form.field(|s| &mut s.port))
 # }
 ```
 
+![Drawn by the code](../img/shots/component-validation.svg)
+
 ## When it runs
 
 - When you leave a field, its check runs and its state shows.

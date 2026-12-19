@@ -31,6 +31,8 @@ Switch::new("Reduced motion", reduced.get()).on_change(move |b| reduced.set(b))
 # }
 ```
 
+![Drawn by the code](../img/shots/component-check.svg)
+
 ## Variants
 
 The mark takes the variant's colour (default `Primary`). `[x]`, `(•)` and the switch's knob position carry the state without colour. A check that's partly on is `[-]`, and a radio group is one choice at a time.

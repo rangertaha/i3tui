@@ -38,6 +38,8 @@ Row::new()
 # ;
 ```
 
+![Drawn by the code](../img/shots/component-tooltip.svg)
+
 `.tooltip()` comes from the `WithTooltip` trait, on anything that turns into an element. Tooltips and popovers float from the nearest `Layers`, see [Modal](modal.md#over-the-whole-screen); with none above they don't show.
 
 ## Parts

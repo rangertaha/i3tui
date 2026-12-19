@@ -28,6 +28,8 @@ Select::new(["i3tui", "bootstrap-dark", "bootstrap-light", "amber", "mono"])
 # }
 ```
 
+![Drawn by the code](../img/shots/component-select.svg)
+
 
 ## Searching
 

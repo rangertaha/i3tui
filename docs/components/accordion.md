@@ -36,6 +36,8 @@ Accordion::new()
 #     .into();
 ```
 
+![Drawn by the code](../img/shots/component-accordion.svg)
+
 ## Variants
 
 The open section's title takes the variant's colour (default `Primary`). The `▸`/`▾` markers carry the state without colour. Titles are shaded rows, and the whole stack sits in one border.

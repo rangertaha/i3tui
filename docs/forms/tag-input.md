@@ -41,6 +41,8 @@ TagInput::new(labels.get())
 # }
 ```
 
+![Drawn by the code](../img/shots/component-tag-input.svg)
+
 ## Parts
 
 - **The field**: a box like [Input](input.md)'s, with your chips first and the text you're typing after them. It wraps to more rows when the chips don't fit on one.

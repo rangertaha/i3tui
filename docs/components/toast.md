@@ -28,6 +28,8 @@ toasts.push(Toast::new("2 files had conflicts").variant(Variant::Warning).sticky
 # }
 ```
 
+![Drawn by the code](../img/shots/component-toast.svg)
+
 `use_toasts` gives the queue of the nearest `Toasts`. Put one around your app's root, or add the `Overlays` module, which does that for every view ([Modal](modal.md#over-the-whole-screen)). With no `Toasts` above, what you push goes nowhere.
 
 ## Variants

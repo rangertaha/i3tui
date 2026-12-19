@@ -34,6 +34,8 @@ Modal::new("They'll go to the trash. You can get them back from there.")
 # }
 ```
 
+![Drawn by the code](../img/shots/component-modal.svg)
+
 ## Over the whole screen
 
 A layout cuts what it places to its own rect, so a modal deep in your tree can't draw over the rest of the screen from where it is. `Layers` at the root draws it instead: a modal, an Offcanvas, a Popover or a Tooltip hands its panel to the nearest `Layers` as it renders, and it floats over everything, the newest on top. Add the `Overlays` module, which puts `Layers` and [Toasts](toast.md) around every view's root, or wrap the root yourself:

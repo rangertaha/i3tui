@@ -33,6 +33,8 @@ Navbar::new()
 # }
 ```
 
+![Drawn by the code](../img/shots/component-navbar.svg)
+
 :::{admonition} Not built yet
 :class: planned
 The picture's end content is muted, which is `Text::muted()`. That isn't built yet, so the example draws plain text.

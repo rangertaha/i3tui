@@ -38,6 +38,8 @@ DatePicker::range(from.get(), to.get()).on_change(set_range)
 # }
 ```
 
+![Drawn by the code](../img/shots/component-date-picker.svg)
+
 ## Time
 
 With `.time(true)`, `Enter` on a day doesn't close the picker. It turns the same box to its time face for that day: the hour and the minute in two columns, with the ones before and after shown faint above and below.

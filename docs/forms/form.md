@@ -46,6 +46,8 @@ Form::new(&form)
 # }
 ```
 
+![Drawn by the code](../img/shots/component-form.svg)
+
 `cx.use_form(value)` holds the value being edited, with `UseForm` in scope. `bind` ties a control to one field of it, so you don't write an `on_change` per field. Text that isn't the field's type, like letters for a port, is an error under the field.
 
 ## Variants

@@ -25,6 +25,8 @@ Range::new(0.5..=10.0)
 # }
 ```
 
+![Drawn by the code](../img/shots/component-range.svg)
+
 ## Variants
 
 Every variant takes its colour from the theme's palette. Each one also has a word, so it reads the same with no colour.

@@ -22,6 +22,8 @@ Every component has a dark ground, thin lines and one colour that means "you are
 
 These are the Bootstrap components, built on the kernel. Each one is a container you build with plain Rust, nest anywhere, and it takes the theme, the breakpoint and focus from the tree around it. Each name opens its page in [`docs/`](docs/components/index.md), where the ones not built yet sit under a "Not built yet" box.
 
+### Content and status
+
 <table>
 <tr><td width="50%" valign="top"><a href="docs/components/alert.md"><img src="docs/img/shots/component-alert.svg" width="400" alt="A one-line message you can dismiss"></a><br><a href="docs/components/alert.md">Alert</a><br><sub>A one-line message you can dismiss</sub></td><td width="50%" valign="top"><a href="docs/components/badge.md"><img src="docs/img/shots/component-badge.svg" width="400" alt="A count or a word on a block of colour"></a><br><a href="docs/components/badge.md">Badge</a><br><sub>A count or a word on a block of colour</sub></td></tr>
 <tr><td width="50%" valign="top"><a href="docs/components/buttons.md"><img src="docs/img/shots/component-buttons.svg" width="400" alt="Every variant, filled and outlined, and a group"></a><br><a href="docs/components/buttons.md">Buttons</a><br><sub>Every variant, filled and outlined, and a group</sub></td><td width="50%" valign="top"><a href="docs/components/card.md"><img src="docs/img/shots/component-card.svg" width="400" alt="A bordered box with a title and a footer"></a><br><a href="docs/components/card.md">Card</a><br><sub>A bordered box with a title and a footer</sub></td></tr>
@@ -30,7 +32,24 @@ These are the Bootstrap components, built on the kernel. Each one is a container
 <tr><td width="50%" valign="top"><a href="docs/components/progress.md"><img src="docs/img/shots/component-progress.svg" width="400" alt="Done so far, or no total yet"></a><br><a href="docs/components/progress.md">Progress</a><br><sub>Done so far, or no total yet</sub></td><td width="50%" valign="top"><a href="docs/components/list.md"><img src="docs/img/shots/component-list.svg" width="400" alt="Live rows, one field shown"></a><br><a href="docs/components/list.md">List</a><br><sub>Live rows, one field shown</sub></td></tr>
 </table>
 
-The second wave is built too, its pictures still to come: [Nav and tabs](docs/components/nav-tabs.md), [Navbar](docs/components/navbar.md), [Accordion](docs/components/accordion.md), [Modal](docs/components/modal.md), [Offcanvas](docs/components/offcanvas.md), [Toast](docs/components/toast.md) and [Tooltip](docs/components/tooltip.md).
+### Navigation and overlays
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/components/nav-tabs.md"><img src="docs/img/shots/component-nav-tabs.svg" width="400" alt="Tabs with one selected, and pills"></a><br><a href="docs/components/nav-tabs.md">Nav and tabs</a><br><sub>Tabs with one selected, and pills</sub></td><td width="50%" valign="top"><a href="docs/components/navbar.md"><img src="docs/img/shots/component-navbar.svg" width="400" alt="A brand, links and text at the end"></a><br><a href="docs/components/navbar.md">Navbar</a><br><sub>A brand, links and text at the end</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/accordion.md"><img src="docs/img/shots/component-accordion.svg" width="400" alt="Sections that open one at a time"></a><br><a href="docs/components/accordion.md">Accordion</a><br><sub>Sections that open one at a time</sub></td><td width="50%" valign="top"><a href="docs/components/modal.md"><img src="docs/img/shots/component-modal.svg" width="400" alt="A confirm over what's behind it"></a><br><a href="docs/components/modal.md">Modal</a><br><sub>A confirm over what's behind it</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/offcanvas.md"><img src="docs/img/shots/component-offcanvas.svg" width="400" alt="A panel slid in from the left"></a><br><a href="docs/components/offcanvas.md">Offcanvas</a><br><sub>A panel slid in from the left</sub></td><td width="50%" valign="top"><a href="docs/components/toast.md"><img src="docs/img/shots/component-toast.svg" width="400" alt="Notices that stack up in a corner"></a><br><a href="docs/components/toast.md">Toast</a><br><sub>Notices that stack up in a corner</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/components/tooltip.md"><img src="docs/img/shots/component-tooltip.svg" width="400" alt="A hint under the button with focus"></a><br><a href="docs/components/tooltip.md">Tooltip and popover</a><br><sub>A hint under the button with focus</sub></td><td width="50%" valign="top"></td></tr>
+</table>
+
+### Forms
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/forms/input.md"><img src="docs/img/shots/component-input.svg" width="400" alt="A line of text, with help or an error"></a><br><a href="docs/forms/input.md">Input</a><br><sub>A line of text, with help or an error</sub></td><td width="50%" valign="top"><a href="docs/forms/textarea.md"><img src="docs/img/shots/component-textarea.svg" width="400" alt="Lines of text you write"></a><br><a href="docs/forms/textarea.md">Textarea</a><br><sub>Lines of text you write</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/forms/select.md"><img src="docs/img/shots/component-select.svg" width="400" alt="One of a list, filtered as you type"></a><br><a href="docs/forms/select.md">Select</a><br><sub>One of a list, filtered as you type</sub></td><td width="50%" valign="top"><a href="docs/forms/check.md"><img src="docs/img/shots/component-check.svg" width="400" alt="On or off, and one of a few"></a><br><a href="docs/forms/check.md">Check, radio and switch</a><br><sub>On or off, and one of a few</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/forms/range.md"><img src="docs/img/shots/component-range.svg" width="400" alt="A number on a track"></a><br><a href="docs/forms/range.md">Range</a><br><sub>A number on a track</sub></td><td width="50%" valign="top"><a href="docs/forms/date-picker.md"><img src="docs/img/shots/component-date-picker.svg" width="400" alt="A day, or a range of days, on a month"></a><br><a href="docs/forms/date-picker.md">Date picker</a><br><sub>A day, or a range of days, on a month</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/forms/tag-input.md"><img src="docs/img/shots/component-tag-input.svg" width="400" alt="Tags as chips, with suggestions"></a><br><a href="docs/forms/tag-input.md">Tag input</a><br><sub>Tags as chips, with suggestions</sub></td><td width="50%" valign="top"><a href="docs/forms/form.md"><img src="docs/img/shots/component-form.svg" width="400" alt="Labelled fields, checked as you go"></a><br><a href="docs/forms/form.md">Form</a><br><sub>Labelled fields, checked as you go</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/forms/stepper.md"><img src="docs/img/shots/component-stepper.svg" width="400" alt="A form in steps, on the second"></a><br><a href="docs/forms/stepper.md">Stepper</a><br><sub>A form in steps, on the second</sub></td><td width="50%" valign="top"><a href="docs/forms/validation.md"><img src="docs/img/shots/component-validation.svg" width="400" alt="What's wrong, said under the field"></a><br><a href="docs/forms/validation.md">Validation</a><br><sub>What's wrong, said under the field</sub></td></tr>
+</table>
 
 ### Themes
 
@@ -98,7 +117,8 @@ The docs came first and describe i3tui as designed. What's in the code today:
 - themes: roles, the palette, the variants, eight built-in themes, theme files and a theme for part of the screen
 - layout: six breakpoints, the twelve-column grid, containers and hiding by breakpoint
 - components, the first wave: alert, badge, buttons, card, breadcrumb, pagination, placeholder, spinner and progress
-- components, the second wave: nav and tabs, navbar, list, accordion, modal, offcanvas, toast and tooltip
+- components, the second wave: nav and tabs, navbar, accordion, modal, offcanvas, toast, and tooltip and popover
+- the List: a live one-column table that shows one field of each row, with levels you open, actions and a menu, on the row engine in `i3tui-rows`
 - forms, the third wave: input, textarea, select, checks, radios and switches, range, date and time picker, tag input, form, stepper and validation
 - the tiling engine, its widgets, live data and the runner, brought over from ctm in [imux](https://github.com/rangertaha/imux)
 
@@ -114,7 +134,7 @@ Next up are the rest of the components, [FDC3](docs/fdc3/index.md) and [Rune](do
 | `i3tui-layout` | the six breakpoints, the twelve-column grid (`Container`, `Row`, `Col`) and hiding by breakpoint |
 | `i3tui-components` | the Bootstrap components: alert, badge, button and button group, card, breadcrumb, pagination, placeholder, spinner, progress, nav and tabs, navbar, list, accordion, modal, offcanvas, toast, tooltip and popover, and the forms: input, textarea, select, check, radio and switch, range, date picker, tag input, form, stepper and validation |
 | `i3tui-text` | the editor every typed field shares: one buffer with a grapheme cursor, readline's keys, vim's edits and undo |
-| `i3tui-rows` | the row engine: columns, rows, sorting, actions and alerts read from a source's JSON, with no terminal |
+| `i3tui-rows` | the row engine behind the List: columns, rows, sorting, actions and alerts read from a source's JSON, with no terminal |
 | `i3tui-core` | the i3 model: the tiling tree, commands, keys, keymaps, the config |
 | `i3tui-tiles` | i3-style tiling and its chrome: bar, command line, menus, help, and split, tabbed, stacked and floating layouts |
 | `i3tui-widgets` | the tiling engine's widgets: lists, tables, forms, trees, logs, charts, a file browser and more |

@@ -32,6 +32,8 @@ Offcanvas::new(conversations())
 # }
 ```
 
+![Drawn by the code](../img/shots/component-offcanvas.svg)
+
 It floats over the whole screen from the nearest `Layers`, see [Modal](modal.md#over-the-whole-screen).
 
 ## Variants

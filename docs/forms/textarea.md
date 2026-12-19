@@ -28,6 +28,8 @@ Textarea::new(draft.get())
 # }
 ```
 
+![Drawn by the code](../img/shots/component-textarea.svg)
+
 ## Variants
 
 It takes no variant. Validation colours its border. With `.vim(true)` the mode shows as a chip on the top border, `NORMAL` or `INSERT`, and the cursor is a block in normal mode.

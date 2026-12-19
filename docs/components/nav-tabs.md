@@ -32,6 +32,8 @@ Tabs::new()
 #     .into();
 ```
 
+![Drawn by the code](../img/shots/component-nav-tabs.svg)
+
 `Nav` is the same row with no content, for when you show the content yourself:
 
 ```rust

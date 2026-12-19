@@ -51,6 +51,8 @@ Stepper::new()
 # }
 ```
 
+![Drawn by the code](../img/shots/component-stepper.svg)
+
 The steps' fields are bound to a `use_form` value, so what you type is kept as you move between steps, and `on_done` reads it.
 
 ## Parts

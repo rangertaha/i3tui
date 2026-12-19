@@ -646,10 +646,7 @@ mod imp {
                     36.min(rect.width)
                 };
                 let place = Place {
-                    anchor: Anchor::Beside(
-                        ratatui_core::layout::Rect::new(rect.x, rect.y, rect.width, 3),
-                        Placement::Below,
-                    ),
+                    anchor: Anchor::Beside(rect, Placement::Below),
                     width: Want::Cells(wide),
                     height: Want::Measure(10),
                 };

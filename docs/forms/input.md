@@ -29,6 +29,8 @@ Input::new(email.get())
 # }
 ```
 
+![Drawn by the code](../img/shots/component-input.svg)
+
 ## Variants
 
 It takes no variant. Validation state (see Validation) colours its border. The `kind` changes what it shows: a placeholder while it's empty, the digits only for `Number`, dots for `Password` and a leading `/` for `Search`.

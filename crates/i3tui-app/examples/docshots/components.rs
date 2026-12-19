@@ -8,13 +8,17 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use i3tui_components::{
-    Alert, Badge, Border, Breadcrumb, Button, ButtonGroup, Card, Feed, Layers, List, Look,
-    Pagination, Placeholder, Progress, Spinner, SpinnerStyle,
+    Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Card, Check, Date,
+    DatePicker, Edge, Feed, Form, Input, InputKind, Layers, List, Look, Modal, ModalSize, Nav,
+    Navbar, Offcanvas, Pagination, Placeholder, Progress, Radio, Range, Select, Spinner,
+    SpinnerStyle, Step, Stepper, Switch, TabStyle, Tabs, TagInput, Textarea, Toast, Toasts,
+    Tooltip, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
-    Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
+    Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
+    component,
 };
-use i3tui_layout::{Col, Container, Row};
+use i3tui_layout::{Breakpoint, Col, Container, Row};
 use i3tui_theme::{Role, THEMES, Theme, Variant};
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
@@ -48,7 +52,7 @@ pub fn pictures() -> Vec<Picture> {
         title,
         buffer: trim(&run(root, &theme, width, height, tabs), &theme),
     };
-    vec![
+    let mut all = vec![
         one(
             "component-alert",
             "Alert: saved, an error with an action, and every variant",
@@ -136,6 +140,160 @@ pub fn pictures() -> Vec<Picture> {
             title: "The grid at xs and at md",
             buffer: grid(),
         },
+    ];
+    all.extend(navigation());
+    all.extend(forms());
+    all
+}
+
+/// The second wave: navigation, and what floats over the page.
+fn navigation() -> Vec<Picture> {
+    let theme = Theme::default();
+    let one = |name, title, root: Element, width, height| Picture {
+        name,
+        title,
+        buffer: trim(&run(root, &theme, width, height, 0), &theme),
+    };
+    vec![
+        one(
+            "component-nav-tabs",
+            "Nav and tabs: tabs with the first selected, then pills",
+            nav_tabs(),
+            64,
+            14,
+        ),
+        one(
+            "component-navbar",
+            "Navbar: a brand, links with one active, and text at the end",
+            navbar(),
+            76,
+            8,
+        ),
+        one(
+            "component-accordion",
+            "Accordion: settings with one section open",
+            accordion(),
+            48,
+            9,
+        ),
+        shot(
+            "component-modal",
+            "Modal: a confirm over the files behind it",
+            modal(),
+            72,
+            16,
+            Script::default(),
+        ),
+        shot(
+            "component-offcanvas",
+            "Offcanvas: conversations slid in from the left",
+            offcanvas(),
+            64,
+            9,
+            Script::default(),
+        ),
+        shot(
+            "component-toast",
+            "Toast: two notices stacked in the bottom right corner",
+            toasts(),
+            72,
+            12,
+            Script::default(),
+        ),
+        shot(
+            "component-tooltip",
+            "Tooltip: a hint under the focused Delete button",
+            tooltip(),
+            72,
+            8,
+            Script::keys(&[KeyCode::Tab, KeyCode::Tab, KeyCode::Tab]).wait(1),
+        ),
+    ]
+}
+
+/// The third wave, the forms.
+fn forms() -> Vec<Picture> {
+    vec![
+        shot(
+            "component-input",
+            "Input: an email being typed, and a port with an error",
+            input(),
+            60,
+            14,
+            Script::keys(&[KeyCode::Tab, KeyCode::Tab, KeyCode::Tab]),
+        ),
+        shot(
+            "component-textarea",
+            "Textarea: a message being written",
+            textarea(),
+            60,
+            10,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-select",
+            "Select: a theme picker open, its list filtered",
+            select(),
+            60,
+            14,
+            Script::keys(&[KeyCode::Tab, KeyCode::Char('b'), KeyCode::Char('o')]),
+        ),
+        shot(
+            "component-check",
+            "Check, radio and switch: settings, one of three, and on or off",
+            check(),
+            48,
+            10,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-range",
+            "Range: a value on a track, focused, and two variants",
+            range(),
+            60,
+            10,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-date-picker",
+            "Date picker: a day on a month, and a range of days",
+            date_picker(),
+            64,
+            14,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-tag-input",
+            "Tag input: tags as chips, and suggestions for what's typed",
+            tag_input(),
+            60,
+            12,
+            Script::keys(&[KeyCode::Tab, KeyCode::Char('n'), KeyCode::Char('e')]),
+        ),
+        shot(
+            "component-form",
+            "Form: labels beside the fields, and a needed one left empty",
+            component(form, ()),
+            100,
+            15,
+            Script::keys(&[KeyCode::Tab, KeyCode::Tab]),
+        ),
+        shot(
+            "component-stepper",
+            "Stepper: the second of three steps",
+            component(stepper, ()),
+            100,
+            10,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-validation",
+            "Validation: an email that fails its check, and a port that passes",
+            component(validation, ()),
+            60,
+            14,
+            Script::keys(&[KeyCode::Tab, KeyCode::Tab, KeyCode::Tab]),
+        ),
     ]
 }
 
@@ -702,4 +860,444 @@ fn grid() -> Buffer {
     paste(&mut out, &md, 0, 0);
     paste(&mut out, &xs, 0, md.area.height + 1);
     out
+}
+
+/// What's done to a picture after its first frame: keys pressed in
+/// order, then the clock moved on by whole seconds.
+#[derive(Default)]
+struct Script {
+    keys: Vec<KeyCode>,
+    wait: u64,
+}
+
+impl Script {
+    fn keys(keys: &[KeyCode]) -> Self {
+        Self {
+            keys: keys.to_vec(),
+            wait: 0,
+        }
+    }
+
+    fn wait(mut self, seconds: u64) -> Self {
+        self.wait = seconds;
+        self
+    }
+}
+
+/// `root` in the default theme with `script` run on it, trimmed.
+fn shot(
+    name: &'static str,
+    title: &'static str,
+    root: Element,
+    width: u16,
+    height: u16,
+    script: Script,
+) -> Picture {
+    let theme = Theme::default();
+    let root = Layers::new(Toasts::new(root));
+    let buffer = run_with(
+        root.into(),
+        &theme,
+        width,
+        height,
+        |kernel, view, buffer| {
+            for key in script.keys {
+                press(kernel, view, buffer, key);
+            }
+            if script.wait > 0 {
+                kernel.advance(Duration::from_secs(script.wait));
+                kernel.frame(view, buffer);
+            }
+        },
+    );
+    Picture {
+        name,
+        title,
+        buffer: trim(&buffer, &theme),
+    }
+}
+
+/// A day in November 2026. The picker marks today by the local clock,
+/// so the pictures show a month that's gone and come out the same.
+fn day(d: u32) -> Date {
+    Date::from_ymd_opt(2026, 11, d).unwrap_or_default()
+}
+
+fn nav_tabs() -> Element {
+    let tabs = Tabs::new()
+        .tab(
+            "Status",
+            stack([
+                Text::new("M  src/main.rs").into(),
+                Text::new("M  src/lib.rs").into(),
+                Text::new("?? docs/new.md").into(),
+            ]),
+        )
+        .tab("Branches", Text::new("* main"))
+        .tab("Log", Text::new("a1b2c3 Fix the scroll"))
+        .tab("Stash", Text::new("stash@{0}"))
+        .selected(0);
+    let pills = Nav::new(["Status", "Branches", "Log", "Stash"])
+        .style(TabStyle::Pills)
+        .selected(1);
+    column([Card::new().title("repo").child(tabs).into(), pills.into()])
+}
+
+fn navbar() -> Element {
+    let bar = Navbar::new()
+        .brand("sysmon")
+        .link("Overview", true, || {})
+        .link("Processes", false, || {})
+        .link("Disks", false, || {})
+        .link("Network", false, || {})
+        .end(muted("⟳ 2s  ? help"))
+        .collapse_below(Breakpoint::Sm);
+    let body = Card::new()
+        .title("Overview")
+        .child(Text::new("CPU   42 %   load 1.20 0.98 0.80"))
+        .child(Text::new("Mem   6.1 / 16 GB"));
+    stack([bar.into(), body.into()])
+}
+
+fn accordion() -> Element {
+    let pairs = |rows: &[(&str, &str)]| {
+        stack(
+            rows.iter()
+                .map(|(k, v)| Text::new(format!("{k:<11}{v}")).into()),
+        )
+    };
+    Accordion::new()
+        .item("General", pairs(&[("Language", "en")]))
+        .item(
+            "Appearance",
+            pairs(&[("Theme", "tron"), ("Borders", "plain"), ("Mouse", "on")]),
+        )
+        .item("Keys", pairs(&[("Leader", "Space")]))
+        .item("About", pairs(&[("i3tui", "0.1")]))
+        .open(1)
+        .into()
+}
+
+/// A card of files, for an overlay to sit over.
+fn files(title: &str) -> Element {
+    Card::new()
+        .title(title)
+        .child(Text::new("src/main.rs        4.2 KB   today"))
+        .child(Text::new("src/lib.rs         1.1 KB   today"))
+        .child(Text::new("notes.txt          640 B    yesterday"))
+        .child(Text::new("build.log          88 KB    yesterday"))
+        .child(Text::new("old/               3 files  last week"))
+        .child(Text::new("README.md          2.0 KB   last week"))
+        .child(Text::new("Cargo.toml         512 B    last week"))
+        .child(Text::new("Cargo.lock         61 KB    last week"))
+        .child(Text::new("LICENSE            35 KB    last month"))
+        .child(Text::new(".gitignore         24 B     last month"))
+        .into()
+}
+
+fn modal() -> Element {
+    stack([
+        files("files"),
+        Modal::new("They'll go to the trash. You can get them back from there.")
+            .title("Delete 3 files?")
+            .variant(Variant::Danger)
+            .button("Cancel", Answer::No)
+            .button_primary("Delete", Answer::Yes)
+            .size(ModalSize::Narrow)
+            .open(true)
+            .into(),
+    ])
+}
+
+fn offcanvas() -> Element {
+    let chat = Card::new()
+        .title("general")
+        .child(Text::new("09:01  alice   hi all, the build is green again"))
+        .child(Text::new(
+            "09:02  bob     morning, nice work on the scroll fix",
+        ))
+        .child(Text::new("09:04  carol   shipping it after lunch then"))
+        .child(Text::new("09:05  bob     I'll write the release notes"))
+        .child(Text::new("09:07  dave    thanks all, I'll tag it"))
+        .child(Text::new("09:12  alice   see you at the standup"))
+        .child(Text::new("09:13  carol   bring coffee"));
+    let rooms = stack([
+        Text::new("general").into(),
+        Text::new("random").into(),
+        Text::new("releases").into(),
+        muted("3 more"),
+    ]);
+    stack([
+        chat.into(),
+        Offcanvas::new(rooms)
+            .title("Conversations")
+            .edge(Edge::Left)
+            .width(24)
+            .open(true)
+            .into(),
+    ])
+}
+
+/// A page that pushes two toasts once.
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
+fn pushed(cx: &mut Cx, _: &()) -> Element {
+    let toasts = use_toasts(cx);
+    cx.use_effect((), move |()| {
+        toasts.push(Toast::new("Pushed main to origin").variant(Variant::Success));
+        toasts.push(
+            Toast::new("2 files had conflicts")
+                .variant(Variant::Warning)
+                .sticky(true),
+        );
+    });
+    files("files")
+}
+
+fn toasts() -> Element {
+    component(pushed, ())
+}
+
+fn tooltip() -> Element {
+    let buttons = line([
+        Button::new("Save").variant(Variant::Primary).into(),
+        Button::new("Cancel").into(),
+        Button::new("Delete").variant(Variant::Danger).tooltip(
+            Tooltip::new("Move 3 files to the trash")
+                .hint("Press u to undo it")
+                .shortcut("Del"),
+        ),
+    ]);
+    Card::new()
+        .title("toolbar")
+        .child(Text::new("3 files selected"))
+        .child(buttons)
+        .child(Text::new(""))
+        .child(Text::new(""))
+        .child(Text::new(""))
+        .child(Text::new("src/main.rs   src/lib.rs   notes.txt"))
+        .into()
+}
+
+fn input() -> Element {
+    column([
+        Input::new("ada@example.com")
+            .label("Email")
+            .placeholder("you@example.com")
+            .help("We'll never show it to anyone.")
+            .into(),
+        Input::new("54x2")
+            .label("Port")
+            .kind(InputKind::Number)
+            .validate(validate::range(1..=65535))
+            .into(),
+    ])
+}
+
+fn textarea() -> Element {
+    Textarea::new("Hi all,\nthe build is green again.")
+        .label("Message")
+        .rows(4)
+        .vim(false)
+        .into()
+}
+
+fn select() -> Element {
+    column([
+        Select::new(["tron", "bootstrap-dark", "bootstrap-light", "amber", "mono"])
+            .label("Theme")
+            .selected(0)
+            .into(),
+        Select::new(["plain", "rounded", "heavy", "double"])
+            .label("Borders")
+            .selected(0)
+            .into(),
+        Select::new(["en", "de", "fr", "tr"])
+            .label("Language")
+            .selected(0)
+            .into(),
+    ])
+}
+
+fn check() -> Element {
+    stack([
+        Check::new("Mouse on", true).into(),
+        Check::new("Vim keys in lists", false).into(),
+        Radio::new(["Tabs", "Stacked", "Split"])
+            .selected(1)
+            .inline(true)
+            .into(),
+        Switch::new("Reduced motion", false).into(),
+        Switch::new("Sounds", true).into(),
+    ])
+}
+
+fn range() -> Element {
+    column([
+        Range::new(0.5..=10.0)
+            .value(2.0)
+            .step(0.5)
+            .label("Refresh every")
+            .unit("s")
+            .into(),
+        Range::new(0.0..=100.0)
+            .value(70.0)
+            .label("Volume")
+            .unit("%")
+            .variant(Variant::Success)
+            .into(),
+        Range::new(0.0..=100.0)
+            .value(90.0)
+            .label("Disk alert")
+            .unit("%")
+            .variant(Variant::Warning)
+            .into(),
+    ])
+}
+
+fn date_picker() -> Element {
+    Row::new()
+        .gutter(2, 0)
+        .child(Col::auto().child(DatePicker::new(day(19)).label("Due")))
+        .child(Col::auto().child(DatePicker::range(day(9), day(13)).label("Away")))
+        .into()
+}
+
+fn tag_input() -> Element {
+    TagInput::new(["bug", "ui", "docs"].map(String::from))
+        .label("Labels")
+        .complete(|typed: &str| {
+            [
+                ("new", 41),
+                ("needs-review", 12),
+                ("network", 3),
+                ("docs", 9),
+            ]
+            .into_iter()
+            .filter(|(name, _)| name.starts_with(typed))
+            .map(|(name, n)| i3tui_components::Suggestion::new(name).count(n))
+            .collect::<Vec<_>>()
+        })
+        .max(5)
+        .into()
+}
+
+#[derive(Clone, Default, PartialEq)]
+struct Server {
+    name: String,
+    port: u16,
+    region: String,
+    backups: bool,
+    host: String,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
+fn form(cx: &mut Cx, _: &()) -> Element {
+    let form = cx.use_form(Server {
+        port: 5432,
+        region: "eu-west-1".into(),
+        backups: true,
+        ..Server::default()
+    });
+    Form::new(&form)
+        .title("New server")
+        .field(
+            "Name",
+            Input::bind(form.field(|s| &mut s.name)).required(true),
+        )
+        .field(
+            "Port",
+            Input::bind(form.field(|s| &mut s.port))
+                .kind(InputKind::Number)
+                .width(10),
+        )
+        .field(
+            "Region",
+            Select::bind(
+                form.field(|s| &mut s.region),
+                ["eu-west-1", "us-east-2", "ap-south-1"],
+            ),
+        )
+        .field_bare(Check::bind(
+            form.field(|s| &mut s.backups),
+            "Back up every night",
+        ))
+        .submit("Create")
+        .cancel("Cancel")
+        .into()
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
+fn stepper(cx: &mut Cx, _: &()) -> Element {
+    let form = cx.use_form(Server {
+        name: "ada".into(),
+        host: "build-01.example.com".into(),
+        port: 5432,
+        ..Server::default()
+    });
+    let network = Row::new()
+        .gutter(1, 0)
+        .child(
+            Col::new(7).child(
+                Input::bind(form.field(|s| &mut s.host))
+                    .label("Host")
+                    .help("The name the server answers to."),
+            ),
+        )
+        .child(
+            Col::new(5).child(
+                Input::bind(form.field(|s| &mut s.port))
+                    .label("Port")
+                    .kind(InputKind::Number),
+            ),
+        );
+    Stepper::new()
+        .title("new server")
+        .step(
+            Step::new("Account").content(Input::bind(form.field(|s| &mut s.name)).label("Account")),
+        )
+        .step(Step::new("Network").content(network))
+        .step(Step::new("Review").content(Text::new("Check it and create it.")))
+        .current(1)
+        .finish("Create")
+        .into()
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a function component takes its props by reference"
+)]
+fn validation(cx: &mut Cx, _: &()) -> Element {
+    let form = cx.use_form(Server {
+        host: "ada@example".into(),
+        port: 5432,
+        ..Server::default()
+    });
+    column([
+        Input::bind(form.field(|s| &mut s.host))
+            .label("Email")
+            .required(true)
+            .validate(|s: &str| {
+                if s.contains('@') && s.contains('.') {
+                    Ok(())
+                } else {
+                    Err("That doesn't look like an email address.".into())
+                }
+            })
+            .into(),
+        Input::bind(form.field(|s| &mut s.port))
+            .label("Port")
+            .kind(InputKind::Number)
+            .width(12)
+            .validate(validate::range(1..=65535))
+            .into(),
+    ])
 }
