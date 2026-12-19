@@ -31,23 +31,46 @@ news = "exec:../sims/market.py --news --seed 7"
 orders = "tcp://127.0.0.1:7002"
 
 # Programs that run while the desk is open, started as a path and its
-# arguments, restarted when they stop, and stopped when the desk quits.
+# arguments with no shell, restarted with backoff when they fail, and
+# stopped when the desk quits. `Alt+u` opens the units panel.
+#
+#   run          the program: a name on $PATH, or a path from this folder
+#   args         its arguments, each passed as it is
+#   cwd          the folder it starts in, the desk's own when left out
+#   env          variables set on top of the desk's
+#   start        starts with the desk
+#   restart      on-failure, always or never
+#   idle_safe    false when quitting while it runs should ask first
+#   log_lines    how many lines of its output are kept
+#   description  a line about it for the units panel
+#
+# The market here is a stand-in until the real simulators land.
 [services.market]
-run = "../sims/market.py"
-args = ["--port", "7001", "--speed", "1.0", "--volatility", "0.02"]
+run = "python3"
+args = ["../sims/standin.py", "--symbols", "NVDA,AAPL,MSFT", "--seed", "7"]
+cwd = "."
+start = true
+restart = "on-failure"
+description = "A stand-in market: three prices, a quote a second"
 
 [services.broker]
-run = "../sims/broker.py"
-args = ["--port", "7002"]
+run = "python3"
+args = ["../sims/standin.py", "--symbols", "ORDERS", "--speed", "0.5"]
+cwd = "."
+start = false
+description = "A stand-in broker, started from the units panel"
 
-# Programs run to the end, from the command line or a key.
+# Programs run to the end, from the units panel. A script shows its
+# progress when it prints {"progress": 0.4} lines.
 [scripts.close]
-run = "../sims/close.py"
-args = ["--report", "eod"]
+run = "python3"
+args = ["../sims/standin.py", "--close", "--steps", "10"]
+cwd = "."
+description = "End of day: prints its progress and ends"
 
-# Plug-ins loaded in the desk.
+# Plug-ins loaded in the desk: rust:NAME is a module built into the app.
 [plugins]
-broker = "rust:broker"
+alerts = "rust:alerts"
 
 # Each pane's own settings, by its id.
 

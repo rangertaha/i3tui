@@ -15,6 +15,7 @@ pub use i3tui_app as app;
 pub use i3tui_app::{App, Error};
 pub use i3tui_config as config;
 pub use i3tui_kernel as kernel;
+pub use i3tui_runtime as runtime;
 pub use i3tui_theme as theme;
 
 #[cfg(feature = "components")]
@@ -43,6 +44,7 @@ pub mod prelude {
         Callback, Cx, Element, Fragment, Handled, KeyCode, KeyEvent, Mods, Provider, Stack, Text,
         component,
     };
+    pub use i3tui_runtime::UseRuntime;
     pub use i3tui_theme::{Role, Theme, ThemeProvider, ThemeSwitch, Variant, use_theme};
 
     #[cfg(feature = "components")]

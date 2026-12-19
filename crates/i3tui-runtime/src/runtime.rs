@@ -335,6 +335,41 @@ impl Runtime {
         });
     }
 
+    /// Puts in a run of the staged script `name` that's this far along,
+    /// with nothing running: for pictures and tests. `None` when there's
+    /// no such unit.
+    #[must_use = "the id is how a Script run follows it"]
+    pub fn stage_run(
+        &self,
+        name: &str,
+        progress: Option<f64>,
+        message: Option<&str>,
+    ) -> Option<RunId> {
+        self.edit(|core| {
+            let id = RunId(core.id());
+            let unit = core.units.get_mut(name)?;
+            unit.runs.push_back(Run {
+                info: RunInfo {
+                    id,
+                    args: Vec::new(),
+                    progress,
+                    message: message.map(str::to_owned),
+                    done: false,
+                    code: None,
+                    exit: None,
+                },
+                cancelled: false,
+            });
+            Some(id)
+        })
+    }
+
+    /// Shows the quit dialog as if a quit were asked, for pictures and
+    /// tests. A real quit asks through [`Runtime::ask_quit`].
+    pub fn stage_asking(&self) {
+        self.edit(|core| core.quit.asking = true);
+    }
+
     /// Starts every unit set to start with the app that isn't running.
     /// Only the first call does anything: after that, [`Runtime::apply`]
     /// starts what a reload adds.
@@ -379,6 +414,16 @@ impl Runtime {
                         }
                     }
                     Some(unit) if unit.staged.is_some() => {}
+                    // A plug-in the app registered takes its entry's setup.
+                    Some(unit)
+                        if !unit.from_config
+                            && matches!(unit.spec.kind, Kind::Plugin { .. })
+                            && unit.spec.kind == spec.kind =>
+                    {
+                        unit.from_config = true;
+                        unit.log.set_cap(spec.log_lines);
+                        unit.spec = spec.clone();
+                    }
                     Some(unit) if !unit.from_config || unit.spec == *spec => {}
                     Some(unit) => {
                         unit.log.set_cap(spec.log_lines);

@@ -1003,6 +1003,7 @@ dependencies = [
  "i3tui-kernel",
  "i3tui-layout",
  "i3tui-rows",
+ "i3tui-runtime",
  "i3tui-theme",
  "i3tui-tiles",
  "i3tui-widgets",

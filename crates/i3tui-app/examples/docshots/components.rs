@@ -145,6 +145,7 @@ pub fn pictures() -> Vec<Picture> {
     all.extend(forms());
     all.extend(files_and_text());
     all.extend(work_and_tools());
+    all.extend(units());
     all
 }
 
@@ -2379,4 +2380,185 @@ fn editor() -> Element {
     let path = dir.join("main.rs");
     let _ = std::fs::write(&path, MAIN_RS);
     Editor::builtin(path).into()
+}
+
+/// The runtime's components over a runtime of made-up units. Nothing
+/// runs: every unit is staged as it's shown.
+fn units() -> Vec<Picture> {
+    let rt = staged_runtime();
+    let with = |root: Element| -> Element { Provider::new(rt.clone()).child(root).into() };
+    let asking = {
+        let rt = staged_runtime();
+        rt.stage_asking();
+        Provider::new(rt.clone())
+            .child(i3tui_components::QuitAsk::new(muted("the app behind it")))
+            .into()
+    };
+    let backtest = rt
+        .stage_run("backtest", Some(0.4), Some("2023-06 of 2024-01"))
+        .unwrap_or(i3tui_runtime::RunId(0));
+    vec![
+        shot(
+            "component-units-panel",
+            "Units panel: every service, script and plug-in by kind, a broker retrying",
+            with(i3tui_components::UnitsPanel::new().into()),
+            96,
+            14,
+            Script::keys(&[KeyCode::Tab]),
+        ),
+        shot(
+            "component-unit-detail",
+            "Unit detail: the broker's health, rate, config, history and log",
+            with(i3tui_components::UnitDetail::new("broker").into()),
+            80,
+            26,
+            Script::default(),
+        ),
+        shot(
+            "component-source-badge",
+            "Source badge: live, restarting and disconnected",
+            with(column([
+                line([
+                    Text::new("Quotes").into(),
+                    i3tui_components::SourceBadge::new("market").into(),
+                ]),
+                line([
+                    Text::new("Orders").into(),
+                    i3tui_components::SourceBadge::new("broker").into(),
+                ]),
+                line([
+                    Text::new("News  ").into(),
+                    i3tui_components::SourceBadge::new("news").into(),
+                ]),
+            ])),
+            40,
+            7,
+            Script::default(),
+        ),
+        shot(
+            "component-failed-units",
+            "Failed units: the bar's chip, one unit failed",
+            with(line([
+                Text::new("Trading").into(),
+                muted("  12:04"),
+                i3tui_components::FailedUnits::new().into(),
+            ])),
+            40,
+            1,
+            Script::default(),
+        ),
+        shot(
+            "component-script-run",
+            "Script run: a button to run an export, and a backtest 40% done",
+            with(column([
+                i3tui_components::ScriptRun::new("export")
+                    .label("Export fills")
+                    .into(),
+                i3tui_components::ScriptRun::new("backtest")
+                    .label("Backtest")
+                    .follow(backtest)
+                    .into(),
+            ])),
+            60,
+            5,
+            Script::default(),
+        ),
+        shot(
+            "component-quit-ask",
+            "Quit ask: a backtest and an upload in flight, asked about before quitting",
+            asking,
+            72,
+            16,
+            Script::default(),
+        ),
+    ]
+}
+
+/// The made-up units the runtime's pictures show.
+fn staged_runtime() -> i3tui_runtime::Runtime {
+    use i3tui_runtime::{Event, Program, Spec, State, UnitInfo};
+    let rt = i3tui_runtime::Runtime::new();
+    let secs = Duration::from_secs;
+    let service = |name: &str, args: &[&str]| {
+        let mut spec =
+            Spec::service(Program::new("python3").args(args.iter().copied())).start(true);
+        spec.section = format!(
+            "run = \"python3\"\nargs = [{}]\nstart = true\n",
+            args.iter()
+                .map(|a| format!("\"{a}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        UnitInfo::new(name, spec)
+    };
+    let mut market = service("market", &["sims/market.py", "--seed", "7"]);
+    market.state = State::Running;
+    market.uptime = Some(secs(192));
+    market.rate = 42.0;
+    market.rate_history = (0..30).map(|i| 38.0 + f64::from(i % 7)).collect();
+    market.users = vec!["quotes".into(), "ladder".into()];
+    rt.stage(&market, &["quotes up, 12 symbols"]);
+    let mut broker = service("broker", &["sims/broker.py", "--port", "7001"]);
+    broker.state = State::Failed;
+    broker.retrying = true;
+    broker.restarts = 3;
+    broker.last_exit = Some("exit 1".into());
+    broker.exit_code = Some(1);
+    broker.users = vec!["orders".into()];
+    broker.spec.description = "Takes orders and sends fills".into();
+    broker.rate_history = (0..30)
+        .map(|i| if i < 18 { f64::from(3 + i % 5) } else { 0.0 })
+        .collect();
+    broker.history = vec![
+        Event {
+            ago: secs(260),
+            what: "started, pid 4211".into(),
+        },
+        Event {
+            ago: secs(41),
+            what: "ended: exit 1".into(),
+        },
+        Event {
+            ago: secs(40),
+            what: "restarted after exit 1".into(),
+        },
+        Event {
+            ago: secs(12),
+            what: "ended: exit 1".into(),
+        },
+        Event {
+            ago: secs(11),
+            what: "restarted after exit 1".into(),
+        },
+    ];
+    rt.stage(
+        &broker,
+        &[
+            "12:00:01 INFO  listening on :7001",
+            "12:03:40 WARN  order 1182 rejected: price off the book",
+            "12:03:59 ERROR connect ledger.local:5432 refused",
+            "-- ended: exit 1",
+            "-- restarting after exit 1",
+            "12:04:11 INFO  listening on :7001",
+            "12:04:30 ERROR connect ledger.local:5432 refused",
+        ],
+    );
+    let news = service("news", &["sims/news.py"]);
+    rt.stage(&news, &[]);
+    let mut backtest = UnitInfo::new("backtest", Spec::script(Program::new("python3")));
+    backtest.state = State::Running;
+    backtest.uptime = Some(secs(75));
+    backtest.busy = true;
+    backtest.progress = Some(0.4);
+    rt.stage(&backtest, &[]);
+    let mut export = UnitInfo::new("export", Spec::script(Program::new("python3")));
+    export.last_exit = Some("exit 0".into());
+    export.exit_code = Some(0);
+    rt.stage(&export, &[]);
+    let mut alerts = UnitInfo::new("alerts", Spec::plugin("alerts"));
+    alerts.state = State::Running;
+    alerts.uptime = Some(secs(3725));
+    rt.stage(&alerts, &[]);
+    let _upload = std::mem::ManuallyDrop::new(rt.begin("fills.csv", "upload"));
+    rt
 }

@@ -18,6 +18,7 @@ i3tui-layout = { workspace = true, optional = true }
 i3tui-theme.workspace = true
 i3tui-app.workspace = true
 i3tui-config.workspace = true
+i3tui-runtime.workspace = true
 i3tui-widgets = { workspace = true, optional = true }
 i3tui-tiles = { workspace = true, optional = true }
 i3tui-data = { workspace = true, optional = true }

@@ -14,7 +14,7 @@ pub type Problem = (String, String);
 
 /// The keys a service may have.
 const SERVICE: [&str; 9] = [
-    "command",
+    "run",
     "args",
     "cwd",
     "env",
@@ -26,7 +26,7 @@ const SERVICE: [&str; 9] = [
 ];
 
 /// The keys a script may have.
-const SCRIPT: [&str; 6] = ["command", "args", "cwd", "env", "log_lines", "description"];
+const SCRIPT: [&str; 6] = ["run", "args", "cwd", "env", "log_lines", "description"];
 
 /// The keys a plug-in may have.
 const PLUGIN: [&str; 6] = [
@@ -57,14 +57,33 @@ pub fn read(
     ] {
         for (name, value) in table.into_iter().flatten() {
             let at = format!("{top}.{name}");
-            let Some(entry) = value.as_table() else {
-                problems.push((at, format!("should be a table, not a {}", value.type_str())));
-                continue;
-            };
             if specs.contains_key(name) {
                 problems.push((at, "a unit of that name is set up already".to_owned()));
                 continue;
             }
+            // `broker = "rust:broker"`, a plug-in's short form.
+            let short;
+            let entry = match value {
+                Value::Table(entry) => entry,
+                Value::String(text) if top == "plugins" => {
+                    let Some(table) = short_plugin(text) else {
+                        let why = "should be rust:NAME, rune:PATH or a table";
+                        problems.push((at, why.to_owned()));
+                        continue;
+                    };
+                    short = table;
+                    &short
+                }
+                other => {
+                    problems.push((at, format!("should be a table, not a {}", other.type_str())));
+                    continue;
+                }
+            };
+            let (at, entry) = match choose(entry) {
+                Choice::One => (at, entry),
+                Choice::Picked(variant, table) => (format!("{at}.{variant}"), table),
+                Choice::None => continue,
+            };
             let mut entry = Entry {
                 at: &at,
                 table: entry,
@@ -83,6 +102,58 @@ pub fn read(
         }
     }
     (specs, problems)
+}
+
+/// `rust:NAME` or `rune:PATH` as the table it's short for.
+fn short_plugin(text: &str) -> Option<Table> {
+    let (lang, rest) = text.split_once(':')?;
+    let mut table = Table::new();
+    match lang {
+        "rust" => table.insert("module".to_owned(), Value::String(rest.to_owned())),
+        "rune" => table.insert("path".to_owned(), Value::String(rest.to_owned())),
+        _ => return None,
+    };
+    table.insert("lang".to_owned(), Value::String(lang.to_owned()));
+    Some(table)
+}
+
+/// Which of an entry's tables is the unit.
+enum Choice<'a> {
+    /// The entry is the unit.
+    One,
+    /// A choice of programs, and the first whose `when` file is in the
+    /// folder the app started in.
+    Picked(&'a str, &'a Table),
+    /// A choice where none applies here: no unit, and no issue.
+    None,
+}
+
+/// An entry with no `run` whose every value is a table with one is a
+/// choice of programs, like a build that's `cargo` with a `Cargo.toml`
+/// and `make` with a `Makefile`.
+fn choose(entry: &Table) -> Choice<'_> {
+    let choices = !entry.is_empty()
+        && !entry.contains_key("run")
+        && entry
+            .values()
+            .all(|value| value.as_table().is_some_and(|t| t.contains_key("run")));
+    if !choices {
+        return Choice::One;
+    }
+    let here = std::env::current_dir().unwrap_or_default();
+    for (variant, value) in entry {
+        let Some(table) = value.as_table() else {
+            continue;
+        };
+        let applies = match table.get("when") {
+            Some(Value::String(file)) => here.join(file).exists(),
+            _ => true,
+        };
+        if applies {
+            return Choice::Picked(variant, table);
+        }
+    }
+    Choice::None
 }
 
 struct Entry<'a> {
@@ -106,7 +177,7 @@ impl Entry<'_> {
         let extra: Vec<String> = self
             .table
             .keys()
-            .filter(|key| !keys.contains(&key.as_str()))
+            .filter(|key| !keys.contains(&key.as_str()) && *key != "when")
             .cloned()
             .collect();
         for key in extra {
@@ -152,26 +223,39 @@ impl Entry<'_> {
 
     fn program(&mut self, kind: Kind, keys: &[&str]) -> Option<Spec> {
         self.unknown(keys);
-        let command = match self.table.get("command") {
+        let command = match self.table.get("run") {
             None => {
-                self.problem("", "has no command: the program to run, a path or a name");
+                self.problem("", "has no run: the program to run, a path or a name");
                 return None;
             }
-            Some(_) => self.string("command")?,
+            Some(_) => self.string("run")?,
         };
         if command.trim().is_empty() {
-            self.problem("command", "is empty");
+            self.problem("run", "is empty");
             return None;
         }
         // A line for a shell: the program would be looked for by that
         // whole name and never found.
         if command.contains(char::is_whitespace) && !self.folder.join(&command).exists() {
             self.problem(
-                "command",
+                "run",
                 "is one program, with no spaces: put its arguments in args",
             );
             return None;
         }
+        // A name is looked up on $PATH. A path is taken from the config's
+        // folder, whatever folder the program starts in.
+        let command = if command.contains('/') || command.starts_with('~') {
+            match i3tui_config::expand(&command, self.folder) {
+                Ok(path) => path.display().to_string(),
+                Err(why) => {
+                    self.problem("run", why);
+                    return None;
+                }
+            }
+        } else {
+            command
+        };
         let mut program = Program::new(command);
         match self.table.get("args") {
             None => {}
@@ -212,25 +296,7 @@ impl Entry<'_> {
                 }
             }
         }
-        match self.table.get("env") {
-            None => {}
-            Some(Value::Table(env)) => {
-                for (key, value) in env {
-                    match value {
-                        Value::String(text) => program.env.push((key.clone(), text.clone())),
-                        other => {
-                            let why =
-                                format!("should be text in quotes, not a {}", other.type_str());
-                            self.problem(&format!("env.{key}"), why);
-                        }
-                    }
-                }
-            }
-            Some(other) => {
-                let why = format!("should be a table of text, not a {}", other.type_str());
-                self.problem("env", why);
-            }
-        }
+        self.env(&mut program);
         let mut spec = Spec::new(kind, program).log_lines(self.log_lines());
         if kind == Kind::Service {
             spec.start = self.boolean("start").unwrap_or(false);
@@ -251,6 +317,30 @@ impl Entry<'_> {
         Some(spec)
     }
 
+    /// `env`, a table of text, set on `program`. A value that isn't
+    /// text is left out.
+    fn env(&mut self, program: &mut Program) {
+        match self.table.get("env") {
+            None => {}
+            Some(Value::Table(env)) => {
+                for (key, value) in env {
+                    match value {
+                        Value::String(text) => program.env.push((key.clone(), text.clone())),
+                        other => {
+                            let why =
+                                format!("should be text in quotes, not a {}", other.type_str());
+                            self.problem(&format!("env.{key}"), why);
+                        }
+                    }
+                }
+            }
+            Some(other) => {
+                let why = format!("should be a table of text, not a {}", other.type_str());
+                self.problem("env", why);
+            }
+        }
+    }
+
     fn plugin(&mut self) -> Option<Spec> {
         self.unknown(&PLUGIN);
         let lang = match self.string("lang").as_deref() {
@@ -263,7 +353,8 @@ impl Entry<'_> {
         };
         let mut spec = Spec::new(Kind::Plugin { lang }, Program::default())
             .log_lines(self.log_lines())
-            .start(self.boolean("start").unwrap_or(false));
+            // A plug-in that's listed is meant to be loaded.
+            .start(self.boolean("start").unwrap_or(true));
         spec.description = self.string("description").unwrap_or_default();
         match lang {
             Lang::Rust => {

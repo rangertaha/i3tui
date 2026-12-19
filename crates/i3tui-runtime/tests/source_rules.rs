@@ -28,13 +28,18 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
         if path.is_dir() {
             sources(&path, out);
         } else if path.extension().is_some_and(|ext| ext == "rs") {
-            out.push(path);
+            // A test module in a file of its own is a test, like the tail
+            // cut off the others.
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name != "tests.rs" && !name.ends_with("_tests.rs") {
+                out.push(path);
+            }
         }
     }
 }
 
 /// Each crate's source files, by path under `crates/`, the tests at
-/// their end cut off.
+/// their end cut off and test modules left out.
 fn code() -> Vec<(String, String)> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();

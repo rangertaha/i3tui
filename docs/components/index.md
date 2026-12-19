@@ -54,6 +54,15 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [Inspector](inspector.md): any JSON value as a tree
 - [Markdown reader](markdown.md): CommonMark, laid out for the terminal
 
+## Runtime
+
+- [Units panel](units-panel.md): every service, script and plug-in, started and stopped from one table
+- [Unit detail](unit-detail.md): one unit's health, config, restarts and log
+- [Source badge](source-badge.md): live, restarting or disconnected, for anything fed by a unit
+- [Failed units](failed-units.md): the bar's count of failed units
+- [Script run](script-run.md): run a script, see its progress, get a toast when it's done
+- [Quit ask](quit-ask.md): quitting with work in flight asks first
+
 ## Chrome
 
 - [Chrome](chrome.md): the status bar, command line, menu, picker, help, leader keys, settings and map that come with the tiling module
@@ -105,5 +114,11 @@ graph
 log-view
 inspector
 markdown
+units-panel
+unit-detail
+source-badge
+failed-units
+script-run
+quit-ask
 chrome
 ```

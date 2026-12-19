@@ -11,10 +11,16 @@
 //! `Alt+1` to `Alt+6` focus a pane, `Tab` goes round them, `Enter` or a
 //! click picks a row. On the ladder `b` and `s` buy and sell at the
 //! cursor, and in the ticket `Ctrl+s` sends. `Alt+n` opens the
-//! notification centre, and `q` or `Ctrl+c` quits.
+//! notification centre, `Alt+u` the units panel, and `q` or `Ctrl+c`
+//! quits, asking first while a script runs.
+//!
+//! The services, scripts and plug-ins in `trading.toml` run as units: a
+//! stand-in market starts with the desk, and the rest start from the
+//! units panel.
 
 mod desk;
 mod market;
+mod units;
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -22,7 +28,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use i3tui_app::App;
-use i3tui_components::{Feed, Notifications, Overlays};
+use i3tui_components::{Feed, Notifications, Overlays, RuntimeUi};
 use i3tui_fdc3::{Channel, Fdc3};
 use serde_json::{Value, json};
 
@@ -69,7 +75,9 @@ fn run() -> io::Result<()> {
         .module(Fdc3::default().channel(Channel::Red))
         .module(Overlays)
         .module(Notifications::new())
-        .root(desk::desk(sources))
+        .module(RuntimeUi)
+        .plugin("alerts", units::AlertsPlugin)
+        .root(units::with_panel(desk::desk(sources)))
         .run()
         .map_err(io::Error::other)
 }

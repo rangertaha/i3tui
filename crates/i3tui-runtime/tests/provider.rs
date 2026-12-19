@@ -17,24 +17,24 @@ fn issues(cx: &mut Cx, _: &()) -> Element {
 
 const BAD: &str = r#"
 [services.ok]
-command = "true"
+run = "true"
 
 [services.shell]
-command = "python3 sim.py --fast"
+run = "python3 sim.py --fast"
 
 [services.noargs]
-command = "true"
+run = "true"
 args = "one two"
 
 [services.typo]
-command = "true"
+run = "true"
 restrat = "always"
 
 [services.nocmd]
 args = ["x"]
 
 [scripts.where]
-command = "true"
+run = "true"
 cwd = "/no/such/folder/here"
 
 [plugins.ghost]
@@ -59,7 +59,7 @@ fn bad_entries_become_config_issues_and_the_rest_loads() {
     t.frame();
     let screen = t.screen();
     for key in [
-        "services.shell.command",
+        "services.shell.run",
         "services.noargs.args",
         "services.typo.restrat",
         "services.nocmd",
@@ -92,7 +92,7 @@ fn state(cx: &mut Cx, _: &()) -> Element {
 #[test]
 fn the_hook_renders_again_as_a_unit_changes() {
     let rt = Runtime::new();
-    let config = Config::from_toml("[scripts.job]\ncommand = \"sleep\"\nargs = [\"0.2\"]\n");
+    let config = Config::from_toml("[scripts.job]\nrun = \"sleep\"\nargs = [\"0.2\"]\n");
     let root: Element = ConfigProvider::new(config)
         .child(RuntimeProvider::new(rt.clone()).child(component(state, ())))
         .into();
@@ -116,4 +116,49 @@ fn the_hook_renders_again_as_a_unit_changes() {
     }
     assert!(seen.contains(&"running".to_owned()), "{seen:?}");
     assert_eq!(t.screen().trim(), "stopped");
+}
+
+#[test]
+fn a_choice_of_programs_and_a_plugin_short_form_read() {
+    let doc: toml::Table = r#"
+[scripts.build]
+nothing = { when = "no-such-file-here", run = "make" }
+always = { run = "cargo", args = ["build"] }
+
+[plugins]
+broker = "rust:broker"
+later = "rune:later.rn"
+odd = "python:x"
+"#
+    .parse()
+    .unwrap();
+    let table = |key: &str| doc.get(key).and_then(toml::Value::as_table);
+    let (specs, problems) = i3tui_runtime::read_config(
+        None,
+        table("scripts"),
+        table("plugins"),
+        std::path::Path::new("/"),
+    );
+    let build = &specs["build"];
+    assert_eq!(build.program.command, "cargo");
+    assert_eq!(build.program.args, ["build"]);
+    assert_eq!(specs["broker"].module.as_deref(), Some("broker"));
+    let keys: Vec<&str> = problems.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(keys, ["plugins.later.lang", "plugins.odd"]);
+}
+
+#[test]
+fn every_example_config_reads_into_units_with_no_issues() {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../i3tui-app/examples");
+    for app in ["trading", "coding", "desktop"] {
+        let file = examples.join(app).join(format!("{app}.toml"));
+        let config = Config::load(i3tui_config::Lookup::new(app).flag(file.display().to_string()));
+        let (_, problems) = i3tui_runtime::read_config(
+            config.table("services"),
+            config.table("scripts"),
+            config.table("plugins"),
+            file.parent().unwrap(),
+        );
+        assert_eq!(problems, Vec::<(String, String)>::new(), "{app}");
+    }
 }
