@@ -687,6 +687,15 @@ impl<A: App> Component<A> for Fenced<A> {
     fn scroll(&mut self, down: bool, lines: usize, pane: &mut PaneCtx<'_>) -> Outcome<A> {
         self.0.scroll(down, lines, pane)
     }
+    fn scroll_at(
+        &mut self,
+        at: Position,
+        down: bool,
+        lines: usize,
+        pane: &mut PaneCtx<'_>,
+    ) -> Outcome<A> {
+        self.0.scroll_at(at, down, lines, pane)
+    }
     fn commands(&self) -> Vec<(String, String)> {
         self.0.commands()
     }

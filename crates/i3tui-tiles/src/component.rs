@@ -750,6 +750,20 @@ pub trait Component<A: App = NoApp> {
         Outcome::Ignored
     }
 
+    /// The wheel as [`Component::scroll`] takes it, turned at `at` inside
+    /// its pane (its top-left is 0, 0), for a component of several parts
+    /// that scrolls the one under the pointer. A plain scroll by default.
+    fn scroll_at(
+        &mut self,
+        at: Position,
+        down: bool,
+        lines: usize,
+        pane: &mut PaneCtx<'_>,
+    ) -> Outcome<A> {
+        let _ = at;
+        self.scroll(down, lines, pane)
+    }
+
     /// Its own commands, offered and run by the command line (`:`) while
     /// its pane has the focus, and by its pane's box (`pane-cmdline`):
     /// each its usage (`sort <field> [desc]`, the first word its name)

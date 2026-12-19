@@ -324,3 +324,143 @@ fn a_hosted_tree_s_rendered_focus_follows_its_pane_s() {
     let (seen, drawn) = words(&mut m);
     assert_eq!(seen, ["focused", "resting"], "{drawn}");
 }
+
+/// Panics in its render once a key's pressed, or in the key's handler
+/// on `k`.
+fn fragile(cx: &mut Cx, _: &()) -> Element {
+    let broken = cx.use_state(|| false);
+    assert!(!broken.get(), "the render broke");
+    Element::from(Text::new("whole"))
+        .focusable(true)
+        .on_key(move |key: &i3tui_kernel::KeyEvent| {
+            assert!(
+                key.code != i3tui_kernel::KeyCode::Char('k'),
+                "the key broke"
+            );
+            broken.set(true);
+            Handled::Yes
+        })
+}
+
+#[test]
+fn a_hosted_tree_that_panics_fails_in_its_pane_and_tiling_goes_on() {
+    for key in ["k", "j"] {
+        let mut m = hosting(|| ComponentPane::new("fragile", component(fragile, ())).focus_first());
+        assert!(screen(&mut m, 60, 12).contains("whole"));
+        press(&mut m, "i");
+        press(&mut m, key);
+        let drawn = screen(&mut m, 60, 12);
+        assert!(drawn.contains("broke"), "{key}: {drawn}");
+        press(&mut m, "$mod+Return");
+        let drawn = screen(&mut m, 60, 12);
+        assert!(drawn.contains("whole"), "{key}: a new pane draws\n{drawn}");
+    }
+}
+
+/// A press of the left button at `x`, `y` on the screen, and its release.
+fn click(m: &mut Manager, x: u16, y: u16) {
+    for kind in [
+        MouseEventKind::Down(MouseButton::Left),
+        MouseEventKind::Up(MouseButton::Left),
+    ] {
+        m.update(Event::Mouse(MouseEvent {
+            kind,
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+}
+
+#[test]
+fn a_click_on_a_pane_you_had_left_reaches_what_is_under_it() {
+    // The click focused the pane and went no further, so a button in a
+    // pane beside took two clicks.
+    let clicks = Rc::new(Cell::new(0u32));
+    let seen = Rc::clone(&clicks);
+    let mut m = hosting(move || {
+        let seen = Rc::clone(&seen);
+        let target = Element::from(Text::new("click me")).on_click(move |_| {
+            seen.set(seen.get() + 1);
+            Handled::Yes
+        });
+        ComponentPane::new("clicks", target)
+    });
+    press(&mut m, "$mod+Return");
+    let _ = terminal(&mut m, 60, 12);
+    let left = m
+        .shown(Rect::new(0, 0, 60, 12))
+        .into_iter()
+        .map(|(_, area)| area)
+        .min_by_key(|area| area.x)
+        .unwrap_or_else(|| panic!("two panes"));
+    let right = m.tree().focused();
+    click(&mut m, left.x + 2, left.y);
+    assert_ne!(m.tree().focused(), right, "the click focused the left pane");
+    assert_eq!(clicks.get(), 1, "and reached its text");
+}
+
+/// Two lines, each saying how often the wheel turned over it.
+fn wheels(cx: &mut Cx, _: &()) -> Element {
+    let top = cx.use_state(|| 0u32);
+    let bottom = cx.use_state(|| 0u32);
+    let line = |name: &'static str, count: i3tui_kernel::State<u32>| {
+        Element::from(Text::new(format!("{name} {}", count.get()))).on_mouse(
+            move |mouse: &i3tui_kernel::MouseEvent| {
+                if mouse.kind == i3tui_kernel::MouseKind::ScrollDown {
+                    count.set(count.get() + 1);
+                    return Handled::Yes;
+                }
+                Handled::No
+            },
+        )
+    };
+    Element::from(
+        i3tui_kernel::Stack::new()
+            .child(line("top", top))
+            .child(line("bottom", bottom)),
+    )
+    .layout(Lines)
+}
+
+/// Its children a line each.
+struct Lines;
+
+impl i3tui_kernel::Layout for Lines {
+    fn measure(
+        &self,
+        limits: i3tui_kernel::Limits,
+        _: &mut i3tui_kernel::Children<'_>,
+    ) -> i3tui_kernel::Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut i3tui_kernel::Children<'_>, out: &mut Vec<Rect>) {
+        for y in 0..children.len() {
+            let y = u16::try_from(y).unwrap_or(u16::MAX);
+            out.push(Rect::new(area.x, area.y.saturating_add(y), area.width, 1));
+        }
+    }
+}
+
+#[test]
+fn the_wheel_over_a_pane_you_had_left_turns_what_is_under_it() {
+    let mut m = hosting(|| ComponentPane::new("wheels", component(wheels, ())));
+    press(&mut m, "$mod+Return");
+    let _ = terminal(&mut m, 60, 12);
+    let left = m
+        .shown(Rect::new(0, 0, 60, 12))
+        .into_iter()
+        .map(|(_, area)| area)
+        .min_by_key(|area| area.x)
+        .unwrap_or_else(|| panic!("two panes"));
+    m.update(Event::Mouse(MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: left.x + 1,
+        row: left.y + 1,
+        modifiers: KeyModifiers::NONE,
+    }));
+    let drawn = screen(&mut m, 60, 12);
+    let starts = |n: usize, text: &str| drawn.lines().nth(n).is_some_and(|l| l.starts_with(text));
+    assert!(starts(1, "top 0") && !starts(2, "bottom 0"), "{drawn}");
+}

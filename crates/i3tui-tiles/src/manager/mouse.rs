@@ -156,7 +156,7 @@ impl<A: App> Manager<A> {
                 // Over a pane, its lines or its grip: it scrolls.
                 Some(target) => {
                     if let Some(pane) = target.pane() {
-                        self.scroll(pane, down);
+                        self.wheel_in(pane, at, down);
                     }
                 }
                 None => {}

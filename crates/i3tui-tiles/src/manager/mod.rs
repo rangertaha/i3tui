@@ -3332,6 +3332,17 @@ impl<A: App> Manager<A> {
 
     /// Hands pane `id`'s component a scroll of `lines`, as the wheel does.
     fn scroll_lines(&mut self, id: PaneId, down: bool, lines: usize) {
+        self.scroll_in(id, None, down, lines);
+    }
+
+    /// The wheel turned at `at` on the screen over pane `id`: its
+    /// component told where, inside the pane, when it's over its inside.
+    pub(super) fn wheel_in(&mut self, id: PaneId, at: Position, down: bool) {
+        let within = self.hits.cell_of(id, at);
+        self.scroll_in(id, within, down, Self::WHEEL_LINES);
+    }
+
+    fn scroll_in(&mut self, id: PaneId, at: Option<Position>, down: bool, lines: usize) {
         let name = self.pane_name(id);
         let Some(pane) = self.panes.get_mut(&id) else {
             return;
@@ -3344,7 +3355,10 @@ impl<A: App> Manager<A> {
             mode: &mut pane.mode,
             failed: None,
         };
-        let outcome = pane.instance.scroll(down, lines, &mut ctx);
+        let outcome = match at {
+            Some(at) => pane.instance.scroll_at(at, down, lines, &mut ctx),
+            None => pane.instance.scroll(down, lines, &mut ctx),
+        };
         if matches!(outcome, Outcome::Ignored) {
             return;
         }

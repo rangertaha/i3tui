@@ -282,6 +282,29 @@ impl<A: App> Component<A> for ComponentPane {
         true
     }
 
+    fn click(&mut self, at: Position, _double: bool, _pane: &mut PaneCtx<'_>) -> Outcome<A> {
+        // A click on a pane that wasn't focused: tiling focused it, and
+        // the press and release go to what's under it, as in one that was.
+        self.focus(true);
+        self.pointer.set((at.x, at.y));
+        for kind in [MouseKind::Down, MouseKind::Up] {
+            let event = MouseEvent::new(kind, at.x, at.y).with_button(MouseButton::Left);
+            self.send(Event::Mouse(event));
+        }
+        Outcome::Handled
+    }
+
+    fn scroll_at(
+        &mut self,
+        at: Position,
+        down: bool,
+        lines: usize,
+        pane: &mut PaneCtx<'_>,
+    ) -> Outcome<A> {
+        self.pointer.set((at.x, at.y));
+        Component::<A>::scroll(self, down, lines, pane)
+    }
+
     fn scroll(&mut self, down: bool, lines: usize, _pane: &mut PaneCtx<'_>) -> Outcome<A> {
         let kind = if down {
             MouseKind::ScrollDown
