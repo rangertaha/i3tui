@@ -161,7 +161,7 @@ impl Fed {
 
     /// Applies `change`, and says whether it applied. One that doesn't is
     /// skipped and counted.
-    fn apply(&mut self, change: &Value, now: &str) -> bool {
+    pub(crate) fn apply(&mut self, change: &Value, now: &str) -> bool {
         match self.model.apply(change, now) {
             Ok(()) => {
                 self.changes.send(change, &mut self.model);

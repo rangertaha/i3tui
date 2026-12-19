@@ -68,6 +68,8 @@ toml = { version = "1", default-features = false, features = ["std", "parse", "s
 insta = "1.48"
 proptest = "1.11"
 tempfile = "3"
+portable-pty = "0.9"
+vt100 = "0.18"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

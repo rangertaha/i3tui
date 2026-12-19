@@ -1,0 +1,1080 @@
+//! Order ticket: a small order form with the live quote in it. It only
+//! says what was filled in, as an event; it never sends an order
+//! anywhere. See docs/components/order-ticket.md.
+//!
+//! The quote is rows in Table's change format, keyed by symbol, fed the
+//! way a Table is. The text fields are the shared editor's.
+
+use std::io::{BufRead, BufReader, Read};
+
+use i3tui_fdc3::Channel;
+use i3tui_kernel::{Coalesce, Element, element};
+use serde_json::{Value, json};
+
+use crate::base::{Common, common_options};
+use crate::card::Border;
+use crate::plot::Broadcast;
+use crate::rows::{Feed, on_channel};
+
+/// Buy or sell.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Side {
+    /// Buy.
+    #[default]
+    Buy,
+    /// Sell.
+    Sell,
+}
+
+/// How the price is set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum OrderType {
+    /// At the market, no price.
+    Market,
+    /// At this price or better.
+    #[default]
+    Limit,
+    /// At the market once it trades at this price.
+    Stop,
+}
+
+/// How long an order stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Tif {
+    /// Until the close.
+    #[default]
+    Day,
+    /// Until it's cancelled.
+    Gtc,
+    /// Filled at once, the rest cancelled.
+    Ioc,
+    /// Filled whole at once, or not at all.
+    Fok,
+}
+
+impl Tif {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Day => "Day",
+            Self::Gtc => "GTC",
+            Self::Ioc => "IOC",
+            Self::Fok => "FOK",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Day => "day",
+            Self::Gtc => "gtc",
+            Self::Ioc => "ioc",
+            Self::Fok => "fok",
+        }
+    }
+}
+
+/// What to do with the values after a send.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum After {
+    /// Keep them, so a second press sends another.
+    #[default]
+    Keep,
+    /// Empty the quantity and the price.
+    Clear,
+}
+
+/// An order as the ticket holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Order {
+    /// The instrument's ticker.
+    pub symbol: String,
+    /// Buy or sell.
+    pub side: Side,
+    /// How many.
+    pub quantity: u64,
+    /// How the price is set.
+    pub order_type: OrderType,
+    /// The limit or stop price; none for a market order.
+    pub price: Option<f64>,
+    /// How long it stands.
+    pub tif: Tif,
+}
+
+impl Order {
+    /// The order as an `fdc3.order` context.
+    #[must_use]
+    pub fn context(&self) -> Value {
+        let mut details = json!({
+            "side": match self.side { Side::Buy => "buy", Side::Sell => "sell" },
+            "quantity": self.quantity,
+            "orderType": match self.order_type {
+                OrderType::Market => "market",
+                OrderType::Limit => "limit",
+                OrderType::Stop => "stop",
+            },
+            "timeInForce": self.tif.name(),
+            "product": {"type": "fdc3.instrument", "id": {"ticker": self.symbol}},
+        });
+        match (self.order_type, self.price) {
+            (OrderType::Limit, Some(p)) => details["limitPrice"] = json!(p),
+            (OrderType::Stop, Some(p)) => details["stopPrice"] = json!(p),
+            _ => {}
+        }
+        json!({"type": "fdc3.order", "details": details})
+    }
+}
+
+/// A field changed. One a frame, the latest.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrderChanged {
+    /// The order as it stands, whether or not it's right yet.
+    pub order: Order,
+}
+
+impl Coalesce for OrderChanged {}
+
+/// The order was submitted: `Ctrl+s`, `Enter` on the last field, or the
+/// button. The ticket sends nothing itself.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrderSubmitted {
+    /// The order.
+    pub order: Order,
+    /// It as an `fdc3.order` context.
+    pub context: Value,
+}
+
+/// A submit was refused, with why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrderDenied {
+    /// The first thing wrong with it.
+    pub reason: String,
+}
+
+/// A small order form with the live bid, ask and last.
+pub struct OrderTicket {
+    props: Props,
+    channel: Option<Channel>,
+    common: Common,
+}
+
+#[derive(Clone, PartialEq)]
+struct Props {
+    symbol: String,
+    quote: Feed,
+    lot: u64,
+    tick: f64,
+    band: f64,
+    after: After,
+    broadcast: Broadcast,
+    border: Border,
+}
+
+impl OrderTicket {
+    /// A ticket for `symbol`.
+    #[must_use]
+    pub fn new(symbol: &str) -> Self {
+        Self {
+            props: Props {
+                symbol: symbol.to_owned(),
+                quote: Feed::rows([]),
+                lot: 1,
+                tick: 0.01,
+                band: 10.0,
+                after: After::Keep,
+                broadcast: Broadcast::OnPick,
+                border: Border::Auto,
+            },
+            channel: None,
+            common: Common::default(),
+        }
+    }
+
+    /// The live bid, ask and last: rows in Table's change format keyed by
+    /// symbol, with a `bid`, an `ask` and a `last`.
+    #[must_use]
+    pub fn quote(mut self, feed: Feed) -> Self {
+        self.props.quote = feed;
+        self
+    }
+
+    /// The quote as JSON lines, `{"quote": {"symbol": .., "bid": ..}}`.
+    #[must_use]
+    pub fn quote_lines(self, reader: impl Read + Send + 'static) -> Self {
+        self.quote(Feed::json_lines(Quotes::new(reader)))
+    }
+
+    /// The quantity's step. 1 by default.
+    #[must_use]
+    pub fn lot(mut self, lot: u64) -> Self {
+        self.props.lot = lot.max(1);
+        self
+    }
+
+    /// The price's step. 0.01 by default.
+    #[must_use]
+    pub fn tick(mut self, tick: f64) -> Self {
+        if tick > 0.0 {
+            self.props.tick = tick;
+        }
+        self
+    }
+
+    /// How far, in percent, a limit price may be from the last. 10 by
+    /// default.
+    #[must_use]
+    pub fn band(mut self, percent: f64) -> Self {
+        self.props.band = percent.abs();
+        self
+    }
+
+    /// Keep the values after a send, or clear them. Keep by default.
+    #[must_use]
+    pub fn after(mut self, after: After) -> Self {
+        self.props.after = after;
+        self
+    }
+
+    /// The FDC3 channel it follows.
+    #[must_use]
+    pub fn channel(mut self, channel: Channel) -> Self {
+        self.channel = Some(channel);
+        self
+    }
+
+    /// When a symbol you commit goes out. On commit by default.
+    #[must_use]
+    pub fn broadcast(mut self, broadcast: Broadcast) -> Self {
+        self.props.broadcast = broadcast;
+        self
+    }
+
+    /// Its lines, as a Card's.
+    #[must_use]
+    pub fn border(mut self, border: Border) -> Self {
+        self.props.border = border;
+        self
+    }
+
+    common_options!();
+}
+
+impl From<OrderTicket> for Element {
+    fn from(ticket: OrderTicket) -> Self {
+        ticket.common.apply(on_channel(
+            element(imp::OrderTicket, ticket.props),
+            ticket.channel,
+        ))
+    }
+}
+
+/// A reader of `{"quote": ..}` lines that gives Table changes.
+struct Quotes<R> {
+    inner: BufReader<R>,
+    out: Vec<u8>,
+    at: usize,
+}
+
+impl<R: Read> Quotes<R> {
+    fn new(reader: R) -> Self {
+        Self {
+            inner: BufReader::new(reader),
+            out: Vec::new(),
+            at: 0,
+        }
+    }
+}
+
+impl<R: Read> Read for Quotes<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.at >= self.out.len() {
+            let mut line = Vec::new();
+            if self.inner.read_until(b'\n', &mut line)? == 0 {
+                return Ok(0);
+            }
+            self.out = match serde_json::from_slice::<Value>(&line) {
+                Ok(Value::Object(o)) if o.contains_key("quote") => {
+                    let mut row = o["quote"].clone();
+                    if let Some(symbol) = row.get("symbol").cloned() {
+                        row["key"] = symbol;
+                    }
+                    let mut bytes = serde_json::to_vec(&json!({"upsert": [row]})).unwrap_or(line);
+                    bytes.push(b'\n');
+                    bytes
+                }
+                _ => line,
+            };
+            self.at = 0;
+        }
+        let n = buf.len().min(self.out.len() - self.at);
+        buf[..n].copy_from_slice(&self.out[self.at..self.at + n]);
+        self.at += n;
+        Ok(n)
+    }
+}
+
+mod imp {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use i3tui_fdc3::Context;
+    use i3tui_kernel::{
+        Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind, Stream,
+        leaf,
+    };
+    use i3tui_layout::Breakpoint;
+    use i3tui_rows::num;
+    use i3tui_text::Editor;
+    use i3tui_theme::{Role, Tone};
+    use ratatui_core::layout::{Position, Rect};
+    use ratatui_core::style::Style;
+    use serde_json::json;
+
+    use super::{
+        After, Order, OrderChanged, OrderDenied, OrderSubmitted, OrderType, Props, Side, Tif,
+    };
+    use crate::base::{Skin, bold, put, width};
+    use crate::field::press;
+    use crate::plot::{Boxed, Broadcast, Painted, use_channel};
+    use crate::rows::{Taps, use_feed};
+
+    pub(super) struct OrderTicket;
+
+    /// The places Tab goes through, in order.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Spot {
+        Symbol,
+        Side,
+        Qty,
+        Type,
+        Price,
+        Time,
+        Reset,
+        Send,
+    }
+
+    const SPOTS: [Spot; 8] = [
+        Spot::Symbol,
+        Spot::Side,
+        Spot::Qty,
+        Spot::Type,
+        Spot::Price,
+        Spot::Time,
+        Spot::Reset,
+        Spot::Send,
+    ];
+
+    /// The ticket's values, and where the cursor is.
+    #[derive(Clone)]
+    struct Ticket {
+        symbol: Editor,
+        side: Side,
+        qty: Editor,
+        kind: OrderType,
+        price: Editor,
+        tif: Tif,
+        at: usize,
+        /// Typing in a text field: keys are characters, not hotkeys.
+        editing: bool,
+        /// The last price seen, and whether it last went up.
+        last: Option<(f64, bool)>,
+        symbol_seen: String,
+    }
+
+    impl Ticket {
+        fn new(symbol: &str) -> Self {
+            Self {
+                symbol: Editor::line(symbol),
+                side: Side::Buy,
+                qty: Editor::line("100"),
+                kind: OrderType::Limit,
+                price: Editor::line(""),
+                tif: Tif::Day,
+                at: 0,
+                editing: false,
+                last: None,
+                symbol_seen: symbol.to_owned(),
+            }
+        }
+
+        fn spot(&self) -> Spot {
+            SPOTS[self.at.min(SPOTS.len() - 1)]
+        }
+
+        fn editor(&mut self) -> Option<&mut Editor> {
+            match self.spot() {
+                Spot::Symbol => Some(&mut self.symbol),
+                Spot::Qty => Some(&mut self.qty),
+                Spot::Price if self.kind != OrderType::Market => Some(&mut self.price),
+                _ => None,
+            }
+        }
+
+        fn order(&self) -> Order {
+            Order {
+                symbol: self.symbol.text().trim().to_uppercase(),
+                side: self.side,
+                quantity: self.qty.text().trim().parse().unwrap_or(0),
+                order_type: self.kind,
+                price: (self.kind != OrderType::Market)
+                    .then(|| self.price.text().trim().parse().ok())
+                    .flatten(),
+                tif: self.tif,
+            }
+        }
+
+        /// The first thing wrong with the order, and the field it's in.
+        fn wrong(&self, lot: u64, tick: f64, band: f64) -> Option<(Spot, String)> {
+            let symbol = self.symbol.text();
+            if symbol.trim().is_empty() {
+                return Some((Spot::Symbol, "a symbol is needed".into()));
+            }
+            let qty = self.qty.text();
+            let Ok(n) = qty.trim().parse::<u64>() else {
+                return Some((Spot::Qty, "the quantity is a whole number".into()));
+            };
+            if n == 0 {
+                return Some((Spot::Qty, "the quantity is more than 0".into()));
+            }
+            if n % lot != 0 {
+                return Some((Spot::Qty, format!("the quantity is in lots of {lot}")));
+            }
+            if self.kind == OrderType::Market {
+                return None;
+            }
+            let Ok(price) = self.price.text().trim().parse::<f64>() else {
+                return Some((Spot::Price, "a price is needed".into()));
+            };
+            if price <= 0.0 {
+                return Some((Spot::Price, "the price is more than 0".into()));
+            }
+            let steps = price / tick;
+            if (steps - steps.round()).abs() > 1e-6 {
+                return Some((
+                    Spot::Price,
+                    format!("price must be in steps of {}", num::plain(tick)),
+                ));
+            }
+            if let Some((last, _)) = self.last
+                && self.kind == OrderType::Limit
+                && (price - last).abs() / last * 100.0 > band
+            {
+                return Some((
+                    Spot::Price,
+                    format!("price is more than {}% from the last", num::plain(band)),
+                ));
+            }
+            None
+        }
+    }
+
+    impl Component for OrderTicket {
+        type Props = Props;
+
+        #[allow(
+            clippy::too_many_lines,
+            clippy::many_single_char_names,
+            clippy::similar_names
+        )]
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            let skin = Skin::of(cx);
+            let fed = use_feed(
+                cx,
+                &p.quote,
+                Some(
+                    &json!({"columns": [{"key": "bid", "type": "number"}, {"key": "ask", "type": "number"}, {"key": "last", "type": "number"}]}),
+                ),
+                Stream::default(),
+                &Taps::default(),
+            );
+            let area = cx.use_area();
+            let focused = cx.use_focus().has();
+            let (desktop, heard) = use_channel(cx);
+            let emit = cx.emitter();
+            let ticket = cx
+                .use_ref(|| Rc::new(RefCell::new(Ticket::new(&p.symbol))))
+                .borrow()
+                .clone();
+            let tick = cx.use_state(|| 0u64);
+            let boxed_title = format!(
+                "{} order",
+                ticket.borrow().symbol.text().trim().to_uppercase()
+            );
+            let boxed = Boxed::new(cx, &skin, p.border, Some(&boxed_title));
+            let mut t = ticket.borrow_mut();
+            if t.symbol_seen != p.symbol {
+                t.symbol_seen.clone_from(&p.symbol);
+                t.symbol.set_text(&p.symbol);
+            }
+            // What the channel says: an instrument sets the symbol, a price
+            // from a ladder the price.
+            if let Some(heard) = heard.as_ref() {
+                let json = heard.as_json();
+                if heard.is("fdc3.instrument")
+                    && let Some(ticker) = json["id"]["ticker"].as_str()
+                {
+                    t.symbol.set_text(ticker);
+                }
+                if heard.is("i3tui.price")
+                    && let Some(price) = json["price"].as_f64().or_else(|| json["value"].as_f64())
+                {
+                    t.price.set_text(&num::plain(price));
+                    if t.kind == OrderType::Market {
+                        t.kind = OrderType::Limit;
+                    }
+                }
+            }
+            let symbol = t.symbol.text().trim().to_uppercase();
+            let quote = {
+                let fed = fed.borrow();
+                fed.model.get(&symbol).map(|row| {
+                    let n = |k: &str| row.cells.get(k).and_then(i3tui_rows::number_of);
+                    (n("bid"), n("ask"), n("last"))
+                })
+            };
+            let _ = fed.borrow_mut().model.take_touched();
+            if let Some((_, _, Some(last))) = quote {
+                // An empty price starts at the last one seen.
+                if t.last.is_none() && t.price.text().trim().is_empty() {
+                    t.price.set_text(&num::fixed(last, 2));
+                }
+                let up = t.last.is_none_or(|(was, up)| {
+                    if (last - was).abs() < f64::EPSILON {
+                        up
+                    } else {
+                        last > was
+                    }
+                });
+                t.last = Some((last, up));
+            }
+            let wrong = t.wrong(p.lot, p.tick, p.band);
+            let order = t.order();
+
+            let mut painted = Painted::blank(area);
+            let buf = &mut painted.cells;
+            let inner = boxed.draw(buf, buf.area, focused);
+            let mut hits: Vec<(Rect, Hit)> = Vec::new();
+            let band = if skin.look.plain {
+                Style::new()
+            } else {
+                skin.ground(skin.band())
+            };
+            let field_ground = if skin.look.plain {
+                Style::new()
+            } else {
+                skin.ground(skin.shade())
+            };
+            let error_ground = if skin.look.plain {
+                Style::new()
+            } else {
+                skin.ground(skin.theme().blended(skin.role(Role::Danger)))
+            };
+            let small = skin.bp < Breakpoint::Sm;
+            let mut y = inner.y;
+            let x = inner.x + 1;
+            let room = inner.width.saturating_sub(2);
+            if !small && inner.height > 0 {
+                let r = Rect::new(inner.x, y, inner.width, 1);
+                buf.set_style(r, band);
+                let mut said = String::new();
+                if let Some((bid, ask, last)) = quote {
+                    let f = |v: Option<f64>| {
+                        v.map_or_else(|| num::GAP.to_owned(), |v| num::fixed(v, 2))
+                    };
+                    said = format!("bid {}  ask {}  last {}", f(bid), f(ask), f(last));
+                } else {
+                    said.push_str("no quote yet");
+                }
+                let w = put(buf, r, x, y, &said, room, band.patch(skin.text()));
+                if let Some((_, up)) = t.last {
+                    let tone = skin
+                        .theme()
+                        .tone(if up { Tone::Up } else { Tone::Down }, false)
+                        .text
+                        .colour();
+                    put(
+                        buf,
+                        r,
+                        x + w,
+                        y,
+                        if up { "▲" } else { "▼" },
+                        1,
+                        band.patch(skin.ink(tone)),
+                    );
+                }
+                y += 2;
+            }
+            let label_w = 10u16;
+            let value_x = x + label_w;
+            let value_w = room.saturating_sub(label_w);
+            let lit = |s: Spot| focused && t.spot() == s;
+            let label = |s: Spot, text: &str, buf: &mut ratatui_core::buffer::Buffer, y: u16| {
+                let style = if lit(s) {
+                    skin.ink(skin.glow()).patch(bold())
+                } else {
+                    skin.muted()
+                };
+                put(buf, inner, x, y, text, label_w, style);
+            };
+            let mut rows: Vec<(Spot, u16)> = Vec::new();
+            for spot in [
+                Spot::Symbol,
+                Spot::Side,
+                Spot::Qty,
+                Spot::Type,
+                Spot::Price,
+                Spot::Time,
+            ] {
+                if y >= inner.bottom().saturating_sub(3) {
+                    break;
+                }
+                rows.push((spot, y));
+                let in_error = wrong.as_ref().is_some_and(|(s, _)| *s == spot);
+                let ground = if in_error { error_ground } else { field_ground };
+                let r = Rect::new(value_x, y, value_w, 1);
+                match spot {
+                    Spot::Symbol | Spot::Qty | Spot::Price => {
+                        let name = match spot {
+                            Spot::Symbol => "Symbol",
+                            Spot::Qty => "Qty",
+                            _ => "Price",
+                        };
+                        label(spot, name, buf, y);
+                        buf.set_style(r, ground);
+                        let ed = match spot {
+                            Spot::Symbol => &t.symbol,
+                            Spot::Qty => &t.qty,
+                            _ => &t.price,
+                        };
+                        let market = spot == Spot::Price && t.kind == OrderType::Market;
+                        let text = if market {
+                            "market".to_owned()
+                        } else {
+                            ed.text()
+                        };
+                        let style = if market {
+                            ground.patch(skin.muted())
+                        } else {
+                            ground.patch(skin.text())
+                        };
+                        put(
+                            buf,
+                            r,
+                            value_x + 1,
+                            y,
+                            &text,
+                            value_w.saturating_sub(1),
+                            style,
+                        );
+                        if lit(spot) && t.editing && !market {
+                            let (_, at) = ed.cursor();
+                            let before = width(&ed.text()[..at.min(ed.text().len())]);
+                            put(
+                                buf,
+                                r,
+                                value_x + 1 + before,
+                                y,
+                                "▏",
+                                1,
+                                ground.patch(skin.ink(skin.glow())),
+                            );
+                        }
+                        if spot == Spot::Qty && value_w > 12 {
+                            let bx = r.right().saturating_sub(7);
+                            put(buf, r, bx, y, " -   + ", 7, ground.patch(skin.text()));
+                            hits.push((Rect::new(bx, y, 3, 1), Hit::Less));
+                            hits.push((Rect::new(bx + 4, y, 3, 1), Hit::More));
+                        }
+                        hits.push((r, Hit::Field(spot)));
+                    }
+                    Spot::Side => {
+                        label(spot, "Side", buf, y);
+                        let half = value_w / 2;
+                        for (i, (side, word)) in [(Side::Buy, "Buy"), (Side::Sell, "Sell")]
+                            .into_iter()
+                            .enumerate()
+                        {
+                            let hx = value_x + u16::try_from(i).unwrap_or(0) * half;
+                            let hr = Rect::new(hx, y, half.saturating_sub(1), 1);
+                            let on = t.side == side;
+                            let style = if !on {
+                                ground.patch(skin.muted())
+                            } else if skin.look.plain {
+                                crate::base::focus_style()
+                            } else {
+                                let tone = if side == Side::Buy {
+                                    Tone::Buy
+                                } else {
+                                    Tone::Sell
+                                };
+                                skin.block(skin.theme().tone(tone, false).text.colour())
+                                    .patch(bold())
+                            };
+                            buf.set_style(hr, style);
+                            put(
+                                buf,
+                                hr,
+                                hx + 1,
+                                y,
+                                &format!("{}{word}", if on { "●" } else { "○" }),
+                                hr.width,
+                                style,
+                            );
+                            hits.push((hr, Hit::Side(side)));
+                        }
+                    }
+                    Spot::Type => {
+                        label(spot, "Type", buf, y);
+                        let mut tx = value_x;
+                        for (kind, word) in [
+                            (OrderType::Market, "Market"),
+                            (OrderType::Limit, "Limit"),
+                            (OrderType::Stop, "Stop"),
+                        ] {
+                            let on = t.kind == kind;
+                            let text = format!("{}{word}", if on { "●" } else { "○" });
+                            let w = width(&text) + 2;
+                            let style = if on {
+                                if skin.look.plain {
+                                    crate::base::focus_style()
+                                } else {
+                                    skin.block(skin.glow()).patch(bold())
+                                }
+                            } else {
+                                skin.muted()
+                            };
+                            put(buf, inner, tx, y, &format!(" {text} "), w, style);
+                            hits.push((Rect::new(tx, y, w, 1), Hit::Kind(kind)));
+                            tx += w + 1;
+                        }
+                    }
+                    Spot::Time => {
+                        label(spot, "Time", buf, y);
+                        buf.set_style(r, ground);
+                        put(
+                            buf,
+                            r,
+                            value_x + 1,
+                            y,
+                            t.tif.word(),
+                            value_w,
+                            ground.patch(skin.text()),
+                        );
+                        put(
+                            buf,
+                            r,
+                            r.right().saturating_sub(3),
+                            y,
+                            "▾",
+                            1,
+                            ground.patch(skin.muted()),
+                        );
+                        hits.push((r, Hit::Field(spot)));
+                    }
+                    Spot::Reset | Spot::Send => {}
+                }
+                y += 1;
+            }
+            // The message line, the buttons, and the keys.
+            let bottom = inner.bottom();
+            if inner.height > 4 {
+                let my = bottom.saturating_sub(3);
+                let said = if let Some((_, why)) = &wrong {
+                    format!("ERROR  {why}")
+                } else {
+                    let price = order.price.or(t.last.map(|l| l.0)).unwrap_or(0.0);
+                    #[allow(clippy::cast_precision_loss)]
+                    let value = order.quantity as f64 * price;
+                    format!("est {}", num::grouped(value))
+                };
+                let style = if wrong.is_some() {
+                    skin.ink(skin.role(Role::Danger)).patch(bold())
+                } else {
+                    skin.text()
+                };
+                put(buf, inner, x, my, &said, room, style);
+                let by = bottom.saturating_sub(2);
+                let verb = if order.side == Side::Buy {
+                    "Buy"
+                } else {
+                    "Sell"
+                };
+                let send_text = format!(" {verb} {} {} ", order.quantity, order.symbol);
+                let reset_text = " Reset ";
+                let sw = width(&send_text);
+                let rw = width(reset_text);
+                let sx = inner.right().saturating_sub(sw + 1);
+                let rx = sx.saturating_sub(rw + 2);
+                let send_style = if wrong.is_some() || skin.look.plain {
+                    if lit(Spot::Send) {
+                        crate::base::focus_style()
+                    } else {
+                        skin.ground(skin.shade()).patch(skin.muted())
+                    }
+                } else {
+                    let tone = if order.side == Side::Buy {
+                        Role::Ok
+                    } else {
+                        Role::Danger
+                    };
+                    let s = skin.block(skin.role(tone)).patch(bold());
+                    if lit(Spot::Send) {
+                        s.patch(crate::base::focus_style())
+                    } else {
+                        s
+                    }
+                };
+                let reset_style = if lit(Spot::Reset) {
+                    crate::base::focus_style()
+                } else {
+                    skin.ground(skin.shade()).patch(skin.text())
+                };
+                put(buf, inner, rx, by, reset_text, rw, reset_style);
+                put(buf, inner, sx, by, &send_text, sw, send_style);
+                hits.push((Rect::new(rx, by, rw, 1), Hit::Reset));
+                hits.push((Rect::new(sx, by, sw, 1), Hit::Send));
+                if !small {
+                    let ky = bottom.saturating_sub(1);
+                    put(
+                        buf,
+                        inner,
+                        x,
+                        ky,
+                        "b s  m l t  Tab  Ctrl+s sends",
+                        room,
+                        skin.muted(),
+                    );
+                }
+            }
+            drop(t);
+            let order_now = order.clone();
+            cx.use_effect(order_now.clone(), move |order| {
+                emit.emit_latest(OrderChanged {
+                    order: order.clone(),
+                });
+            });
+
+            let lot = p.lot;
+            let (tick_p, band_p, after) = (p.tick, p.band, p.after);
+            let broadcast = p.broadcast;
+            let redraw = move || tick.update(|n| *n = n.wrapping_add(1));
+            let submit = {
+                let ticket = Rc::clone(&ticket);
+                move || {
+                    let mut t = ticket.borrow_mut();
+                    if let Some((spot, why)) = t.wrong(lot, tick_p, band_p) {
+                        t.at = SPOTS.iter().position(|s| *s == spot).unwrap_or(0);
+                        emit.emit(OrderDenied { reason: why });
+                        return;
+                    }
+                    let order = t.order();
+                    emit.emit(OrderSubmitted {
+                        context: order.context(),
+                        order,
+                    });
+                    if after == After::Clear {
+                        t.qty.set_text("");
+                        t.price.set_text("");
+                    }
+                }
+            };
+            let commit_symbol = {
+                let ticket = Rc::clone(&ticket);
+                let desktop = desktop.clone();
+                move || {
+                    let symbol = ticket.borrow().symbol.text().trim().to_uppercase();
+                    if broadcast != Broadcast::Never
+                        && !symbol.is_empty()
+                        && let Ok(c) = Context::try_from(
+                            json!({"type": "fdc3.instrument", "id": {"ticker": symbol}}),
+                        )
+                    {
+                        desktop.broadcast(c);
+                    }
+                }
+            };
+            let step_qty = move |t: &mut Ticket, by: i64| {
+                let n: i64 = t.qty.text().trim().parse().unwrap_or(0);
+                let lot = i64::try_from(lot).unwrap_or(1);
+                let next = (n + by * lot).max(0);
+                t.qty.set_text(&next.to_string());
+            };
+            let (ticket_k, submit_k, commit_k) =
+                (Rc::clone(&ticket), submit.clone(), commit_symbol.clone());
+            let on_key = move |key: &KeyEvent| {
+                let mut t = ticket_k.borrow_mut();
+                if key.code == KeyCode::Char('s') && key.mods == Mods::CTRL {
+                    drop(t);
+                    submit_k();
+                    redraw();
+                    return Handled::Yes;
+                }
+                match key.code {
+                    KeyCode::Tab => {
+                        t.at = (t.at + 1) % SPOTS.len();
+                        t.editing = t.editor().is_some();
+                    }
+                    KeyCode::BackTab => {
+                        t.at = (t.at + SPOTS.len() - 1) % SPOTS.len();
+                        t.editing = t.editor().is_some();
+                    }
+                    KeyCode::Esc if t.editing => t.editing = false,
+                    KeyCode::Esc => {
+                        let symbol = t.symbol.text();
+                        *t = Ticket::new(&symbol);
+                    }
+                    KeyCode::Enter => match t.spot() {
+                        Spot::Symbol if t.editing => {
+                            t.editing = false;
+                            drop(t);
+                            commit_k();
+                            redraw();
+                            return Handled::Yes;
+                        }
+                        Spot::Time => {
+                            t.tif = match t.tif {
+                                Tif::Day => Tif::Gtc,
+                                Tif::Gtc => Tif::Ioc,
+                                Tif::Ioc => Tif::Fok,
+                                Tif::Fok => Tif::Day,
+                            };
+                        }
+                        Spot::Reset => {
+                            let symbol = t.symbol.text();
+                            *t = Ticket::new(&symbol);
+                        }
+                        Spot::Send | Spot::Price => {
+                            drop(t);
+                            submit_k();
+                            redraw();
+                            return Handled::Yes;
+                        }
+                        _ => t.editing = t.editor().is_some(),
+                    },
+                    _ if t.editing => {
+                        let Some(press) = press(key) else {
+                            return Handled::No;
+                        };
+                        let typed = press.typed().is_some();
+                        let Some(ed) = t.editor() else {
+                            return Handled::No;
+                        };
+                        if !(ed.press(press) || typed) {
+                            return Handled::No;
+                        }
+                    }
+                    _ if !key.mods.is_empty() && key.mods != Mods::SHIFT => return Handled::No,
+                    KeyCode::Char('b') => t.side = Side::Buy,
+                    KeyCode::Char('s') => t.side = Side::Sell,
+                    KeyCode::Char('m') => t.kind = OrderType::Market,
+                    KeyCode::Char('l') => t.kind = OrderType::Limit,
+                    KeyCode::Char('t') => t.kind = OrderType::Stop,
+                    KeyCode::Char('+') => step_qty(&mut t, 1),
+                    KeyCode::Char('-') => step_qty(&mut t, -1),
+                    KeyCode::Char('j') | KeyCode::Down => t.at = (t.at + 1).min(SPOTS.len() - 1),
+                    KeyCode::Char('k') | KeyCode::Up => t.at = t.at.saturating_sub(1),
+                    KeyCode::Char('h' | ' ') | KeyCode::Left if t.spot() == Spot::Side => {
+                        t.side = if t.side == Side::Buy {
+                            Side::Sell
+                        } else {
+                            Side::Buy
+                        };
+                    }
+                    KeyCode::Char('h') | KeyCode::Left if t.spot() == Spot::Type => {
+                        t.kind = match t.kind {
+                            OrderType::Market | OrderType::Limit => OrderType::Market,
+                            OrderType::Stop => OrderType::Limit,
+                        };
+                    }
+                    KeyCode::Right if t.spot() == Spot::Type => {
+                        t.kind = match t.kind {
+                            OrderType::Market => OrderType::Limit,
+                            OrderType::Limit | OrderType::Stop => OrderType::Stop,
+                        };
+                    }
+                    KeyCode::Char(c)
+                        if (c.is_ascii_digit() || c == '.') && t.editor().is_some() =>
+                    {
+                        // A digit on a number field starts typing it.
+                        t.editing = true;
+                        if let Some(ed) = t.editor() {
+                            ed.set_text("");
+                            ed.type_char(c);
+                        }
+                    }
+                    _ => return Handled::No,
+                }
+                drop(t);
+                redraw();
+                Handled::Yes
+            };
+            let on_mouse = move |mouse: &MouseEvent| {
+                let (Some(mx), Some(my)) =
+                    (mouse.x.checked_sub(area.x), mouse.y.checked_sub(area.y))
+                else {
+                    return Handled::No;
+                };
+                let Some((_, hit)) = hits.iter().find(|(r, _)| r.contains(Position::new(mx, my)))
+                else {
+                    return Handled::No;
+                };
+                let mut t = ticket.borrow_mut();
+                match mouse.kind {
+                    MouseKind::Down => match *hit {
+                        Hit::Side(s) => t.side = s,
+                        Hit::Kind(k) => t.kind = k,
+                        Hit::Less => step_qty(&mut t, -1),
+                        Hit::More => step_qty(&mut t, 1),
+                        Hit::Field(spot) => {
+                            t.at = SPOTS.iter().position(|s| *s == spot).unwrap_or(0);
+                            t.editing = t.editor().is_some();
+                        }
+                        Hit::Reset => {
+                            let symbol = t.symbol.text();
+                            *t = Ticket::new(&symbol);
+                        }
+                        Hit::Send => {
+                            drop(t);
+                            submit();
+                            redraw();
+                            return Handled::Yes;
+                        }
+                    },
+                    MouseKind::ScrollUp | MouseKind::ScrollDown => {
+                        let up = mouse.kind == MouseKind::ScrollUp;
+                        match *hit {
+                            Hit::Field(Spot::Qty) | Hit::Less | Hit::More => {
+                                step_qty(&mut t, if up { 1 } else { -1 });
+                            }
+                            Hit::Field(Spot::Price) => {
+                                let p: f64 = t.price.text().trim().parse().unwrap_or(0.0);
+                                let next = (p + if up { tick_p } else { -tick_p }).max(0.0);
+                                let places =
+                                    num::plain(tick_p).split('.').nth(1).map_or(0, str::len);
+                                t.price.set_text(&num::fixed(next, places));
+                            }
+                            _ => return Handled::No,
+                        }
+                    }
+                    _ => return Handled::No,
+                }
+                drop(t);
+                redraw();
+                Handled::Yes
+            };
+            leaf(painted)
+                .focusable(true)
+                .on_key(on_key)
+                .on_mouse(on_mouse)
+        }
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Hit {
+        Field(Spot),
+        Side(Side),
+        Kind(OrderType),
+        Less,
+        More,
+        Reset,
+        Send,
+    }
+}

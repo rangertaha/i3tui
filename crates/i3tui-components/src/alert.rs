@@ -21,6 +21,7 @@ struct Props {
     dismissible: bool,
     action: Option<Slot>,
     on_dismiss: Option<Callback<()>>,
+    source: Option<String>,
 }
 
 impl Alert {
@@ -35,9 +36,17 @@ impl Alert {
                 dismissible: false,
                 action: None,
                 on_dismiss: None,
+                source: None,
             },
             common: Common::default(),
         }
+    }
+
+    /// Where it came from, for the notification centre. `app` by default.
+    #[must_use]
+    pub fn source(mut self, source: impl Into<String>) -> Self {
+        self.props.source = Some(source.into());
+        self
     }
 
     /// The word before the message, in capitals. Only its first word is used.
@@ -122,6 +131,17 @@ mod imp {
 
         fn render(&self, cx: &mut Cx, props: &Props) -> Element {
             let skin = Skin::of(cx);
+            // Kept in the notification centre once, as it appears.
+            let notices = crate::notifications::use_notifications(cx);
+            let said = (props.message.clone(), props.variant, props.source.clone());
+            cx.use_effect(said, move |(message, variant, source)| {
+                let notice = crate::notifications::Notified::new(
+                    crate::notifications::Level::of(*variant),
+                    source.clone().unwrap_or_else(|| "app".to_owned()),
+                    message.clone(),
+                );
+                let _ = notices.push(&notice);
+            });
             let colour = skin.variant(props.variant);
             let surface = skin.surface(props.variant);
             let muted = props.variant == Variant::Secondary;

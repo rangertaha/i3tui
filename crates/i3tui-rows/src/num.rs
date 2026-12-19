@@ -65,6 +65,27 @@ pub fn fixed(number: f64, places: usize) -> String {
     unsigned_zero(text)
 }
 
+/// `number` whole, its thousands apart by commas: `18,877`.
+#[must_use]
+pub fn grouped(number: f64) -> String {
+    let whole = fixed(number.round(), 0);
+    let (sign, digits) = match whole.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", whole.as_str()),
+    };
+    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return whole;
+    }
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    format!("{sign}{out}")
+}
+
 /// `text` without a minus sign when all its digits are 0.
 fn unsigned_zero(text: String) -> String {
     match text.strip_prefix('-') {

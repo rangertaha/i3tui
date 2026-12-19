@@ -1,6 +1,6 @@
 [package]
 name = "i3tui-components"
-description = "The Bootstrap components for i3tui: alerts, badges, buttons, cards, breadcrumbs, pagination, placeholders, spinners, progress bars, tabs, navbars, lists, tables, accordions, modals, offcanvas panels, toasts, tooltips, popovers, forms, charts and data views, and files and text"
+description = "The Bootstrap components for i3tui: alerts, badges, buttons, cards, breadcrumbs, pagination, placeholders, spinners, progress bars, tabs, navbars, lists, tables, accordions, modals, offcanvas panels, toasts, tooltips, popovers, forms, charts and data views, files and text, key caps, QR codes, calendars, graphs, boards, notifications, an order ticket, a terminal and an editor"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -38,10 +38,20 @@ i3tui-fdc3 = { workspace = true, features = ["kernel"] }
 # Markdown, trees, JSON lines, log levels and diffs, shared with the
 # widgets.
 i3tui-content = { workspace = true, features = ["markdown"] }
+# The terminal's screen: what a program writes, read as a VT100 would,
+# with scrollback. The same parser imux's panes use.
+vt100.workspace = true
+# The pseudo-terminal a Terminal runs its program in, as imux's panes do.
+portable-pty = { workspace = true, optional = true }
 
 [features]
+default = ["terminal"]
 # Text in the file viewer coloured by its language.
 highlight = ["i3tui-content/highlight"]
+# Programs run in a Terminal, and an Editor's own program. Without it a
+# Terminal only shows output it's given, and an Editor is the built-in
+# one.
+terminal = ["dep:portable-pty"]
 
 [lints]
 workspace = true

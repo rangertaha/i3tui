@@ -10,6 +10,7 @@ use i3tui_theme::Variant;
 use ratatui_core::layout::Rect;
 
 use crate::base::Slot;
+use crate::notifications::{Level, Notices, Notified};
 
 /// The corner toasts stack from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -34,6 +35,7 @@ pub struct Toast {
     sticky: bool,
     action: Option<Element>,
     on_dismiss: Option<Callback<()>>,
+    source: Option<String>,
 }
 
 impl Toast {
@@ -47,7 +49,15 @@ impl Toast {
             sticky: false,
             action: None,
             on_dismiss: None,
+            source: None,
         }
+    }
+
+    /// Where it came from, for the notification centre. `app` by default.
+    #[must_use]
+    pub fn source(mut self, source: impl Into<String>) -> Self {
+        self.source = Some(source.into());
+        self
     }
 
     /// Its colour and word. Info by default.
@@ -99,6 +109,8 @@ struct Queue {
     entries: Rc<RefCell<Vec<Entry>>>,
     next: Rc<RefCell<u64>>,
     bump: Callback<()>,
+    /// The notification centre above, which keeps every toast.
+    notices: Rc<RefCell<Notices>>,
 }
 
 /// Where toasts go: the nearest [`Toasts`], from [`use_toasts`]. With no
@@ -120,6 +132,15 @@ impl ToastQueue {
     /// Shows `toast`, newest nearest the corner.
     pub fn push(&self, toast: Toast) {
         let Some(queue) = &self.0 else { return };
+        let notice = Notified::new(
+            Level::of(toast.variant),
+            toast.source.clone().unwrap_or_else(|| "app".to_owned()),
+            toast.message.clone(),
+        );
+        // A muted source is kept in the centre but doesn't pop up.
+        if !queue.notices.borrow().push(&notice) {
+            return;
+        }
         let id = {
             let mut next = queue.next.borrow_mut();
             *next += 1;
@@ -301,11 +322,16 @@ mod imp {
             let skin = Skin::of(cx);
             let version = cx.use_state(|| 0u64);
             let bump = cx.use_callback(move |()| version.update(|v| *v = v.wrapping_add(1)));
+            let notices = crate::notifications::use_notifications(cx);
             let queue = cx.use_memo((), || Queue {
                 entries: Rc::new(RefCell::new(Vec::<Entry>::new())),
                 next: Rc::default(),
                 bump,
+                notices: Rc::new(RefCell::new(notices.clone())),
             });
+            if *queue.notices.borrow() != notices {
+                *queue.notices.borrow_mut() = notices;
+            }
             let timed = queue.entries.borrow().iter().any(|e| !e.toast.sticky);
             // Only while one can run out; else an hour apart, which keeps
             // the hook order.

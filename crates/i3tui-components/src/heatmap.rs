@@ -193,7 +193,7 @@ impl From<Heatmap> for Element {
 }
 
 /// A day as `fdc3.timeRange`, midnight to midnight.
-fn time_range(date: Date) -> Option<Context> {
+pub(crate) fn time_range(date: Date) -> Option<Context> {
     let next = date.succ_opt()?;
     let json = json!({
         "type": "fdc3.timeRange",
@@ -204,7 +204,7 @@ fn time_range(date: Date) -> Option<Context> {
 }
 
 /// The day an `fdc3.timeRange` starts on.
-fn day_of(context: &Context) -> Option<Date> {
+pub(crate) fn day_of(context: &Context) -> Option<Date> {
     if !context.is("fdc3.timeRange") {
         return None;
     }
@@ -213,7 +213,7 @@ fn day_of(context: &Context) -> Option<Date> {
 }
 
 /// The first day of the week holding `date`.
-fn week_of(date: Date, starts: Weekday) -> Date {
+pub(crate) fn week_of(date: Date, starts: Weekday) -> Date {
     let back = (7 + date.weekday().num_days_from_sunday() - starts.num_days_from_sunday()) % 7;
     date - chrono::Days::new(u64::from(back))
 }
@@ -252,7 +252,7 @@ fn shade(count: u64, bounds: &[u64; 4]) -> usize {
 }
 
 /// A month on.
-fn months(date: Date, by: i32) -> Date {
+pub(crate) fn months(date: Date, by: i32) -> Date {
     let month = date.month0().cast_signed() + by;
     let year = date.year() + month.div_euclid(12);
     let month = u32::try_from(month.rem_euclid(12)).unwrap_or(0) + 1;
