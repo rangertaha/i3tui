@@ -1743,3 +1743,22 @@ fn a_level_is_titled_by_a_nested_shown_field() {
         "{screen}"
     );
 }
+
+/// A time axis over years says the year, so two labels a year apart
+/// never read the same.
+#[test]
+fn a_timeline_over_years_labels_its_axis_with_the_year() {
+    use chrono::NaiveDate;
+    use i3tui_components::{Span, Timeline};
+    let at = |y| {
+        NaiveDate::from_ymd_opt(y, 3, 1)
+            .and_then(|d| d.and_hms_opt(0, 0, 0))
+            .unwrap_or_default()
+    };
+    let spans = [Span::new("build", at(2024), at(2027))];
+    let mut t = app(Timeline::new(spans).now(false), 60, 6);
+    t.frame();
+    let screen = t.screen();
+    let axis = screen.lines().nth(1).unwrap_or("");
+    assert!(axis.contains("2025") && axis.contains("2026"), "{screen}");
+}

@@ -81,13 +81,13 @@ pub(crate) fn with_badge(
     let card = card.filter(|_| !lined);
     let handed = card.as_ref().and(unit.clone());
     cx.use_effect((card.clone(), handed), |(card, unit)| {
-        if let Some(card) = card {
-            card.call(unit.clone());
+        let handed = card.clone().zip(unit.clone());
+        if let Some((card, unit)) = &handed {
+            card.call((unit.clone(), true));
         }
-        let card = card.clone();
         move || {
-            if let Some(card) = card {
-                card.call(None);
+            if let Some((card, unit)) = handed {
+                card.call((unit, false));
             }
         }
     });

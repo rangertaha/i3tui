@@ -118,9 +118,14 @@ impl Boxed {
     }
 }
 
-/// A time as an axis says it: the clock within two days, else the day.
+/// A time as an axis says it: the clock within two days, the day within
+/// a year, else the month and year, so labels a year apart never read
+/// the same. Ticks over a year are weeks apart and more, so no two fall
+/// in one month.
 pub(crate) fn time_text(at: NaiveDateTime, span_secs: i64) -> String {
-    if span_secs > 2 * 86_400 {
+    if span_secs > 366 * 86_400 {
+        at.format("%b %Y").to_string()
+    } else if span_secs > 2 * 86_400 {
         at.format("%-d %b").to_string()
     } else {
         at.format("%H:%M").to_string()

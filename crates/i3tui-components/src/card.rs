@@ -222,9 +222,10 @@ pub(crate) struct Framed(pub(crate) bool);
 /// Given with [`Framed`]: where a fed component that draws no lines of
 /// its own hands its source's unit, so the card wears the badge on its
 /// bottom line and it covers nothing inside. `None` outside a card that
-/// draws the lines.
+/// draws the lines. A unit is handed with `true` and taken back with
+/// `false`. With more than one handed, the newest shows.
 #[derive(Clone, PartialEq)]
-pub(crate) struct CardBadge(pub(crate) Option<i3tui_kernel::Callback<Option<String>>>);
+pub(crate) struct CardBadge(pub(crate) Option<i3tui_kernel::Callback<(String, bool)>>);
 
 /// Which part of a card a child is, for its layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -475,6 +476,22 @@ mod imp {
 
     pub(super) struct Card;
 
+    /// The badge a fed child handed up, the newest, and where it hands
+    /// one. It's a hook.
+    fn use_handed(cx: &mut Cx) -> (Option<String>, Callback<(String, bool)>) {
+        let badge = cx.use_state(Vec::<String>::new);
+        let hand = cx.use_callback(move |(unit, on): (String, bool)| {
+            badge.update(|handed| {
+                if on {
+                    handed.push(unit);
+                } else if let Some(at) = handed.iter().rposition(|u| *u == unit) {
+                    handed.remove(at);
+                }
+            });
+        });
+        (badge.get().pop(), hand)
+    }
+
     /// The body children on `stack`. With `lined`, the one child sits
     /// inside the card's lines, and the badge it hands up goes on the
     /// bottom line.
@@ -482,7 +499,7 @@ mod imp {
         mut stack: Stack,
         p: &Given,
         lined: bool,
-        set_badge: &Callback<Option<String>>,
+        set_badge: &Callback<(String, bool)>,
         badge: Option<String>,
     ) -> Stack {
         for child in p.body.iter() {
@@ -503,8 +520,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Given) -> Element {
             let skin = Skin::of(cx);
             let framed = cx.use_context::<Framed>().is_some_and(|f| f.0);
-            let badge = cx.use_state(|| None::<String>);
-            let set_badge = cx.use_callback(move |unit: Option<String>| badge.set(unit));
+            let (shown, set_badge) = use_handed(cx);
             let border = match p.border {
                 Border::Auto if framed => Border::None,
                 b => b,
@@ -555,7 +571,6 @@ mod imp {
                 );
             }
             let alone = p.body.0.len() == 1 && p.footer.0.is_empty();
-            let shown = badge.get();
             stack = body(stack, p, alone && glyphs.is_some(), &set_badge, shown);
             for footer in p.footer.iter() {
                 let band = if skin.look.plain {
