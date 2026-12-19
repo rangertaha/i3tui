@@ -1179,3 +1179,96 @@ fn an_axis_says_its_labels_alike() {
         assert!(places.len() <= 1, "{h}: {}", t.screen());
     }
 }
+
+/// What a ticket sends, or why it won't, after `keys` and `Ctrl+s`.
+fn ticket_after(keys: &str) -> Result<String, String> {
+    ticket_sends(i3tui_components::OrderTicket::new("AAPL"), keys)
+}
+
+/// What `ticket` on AAPL at 188.77 sends, or why it won't, after `keys`
+/// and `Ctrl+s`.
+fn ticket_sends(ticket: i3tui_components::OrderTicket, keys: &str) -> Result<String, String> {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use i3tui_components::Feed;
+    use i3tui_components::order_ticket::{OrderDenied, OrderSubmitted};
+    use i3tui_kernel::{Handled, KeyCode, Mods};
+    use serde_json::json;
+
+    let said: Rc<RefCell<Option<Result<String, String>>>> = Rc::default();
+    let (sent, denied) = (Rc::clone(&said), Rc::clone(&said));
+    let quotes = Feed::rows([json!({"key": "AAPL", "bid": 188.76, "ask": 188.78, "last": 188.77})]);
+    let root = Element::from(ticket.quote(quotes))
+        .on::<OrderSubmitted>(move |o| {
+            *sent.borrow_mut() = Some(Ok(o.context.to_string()));
+            Handled::Yes
+        })
+        .on::<OrderDenied>(move |d| {
+            *denied.borrow_mut() = Some(Err(d.reason.clone()));
+            Handled::Yes
+        });
+    let mut t = app(root, 60, 20);
+    assert!(frames_until(&mut t, "188.77"), "{}", t.screen());
+    t.click(20, 3);
+    for c in keys.chars() {
+        match c {
+            '\t' => t.press(KeyCode::Tab),
+            '\x1b' => t.press(KeyCode::Esc),
+            '\x08' => t.press(KeyCode::Backspace),
+            c => t.press(KeyCode::Char(c)),
+        }
+    }
+    t.press_with(KeyCode::Char('s'), Mods::CTRL);
+    said.take()
+        .unwrap_or_else(|| Err(format!("nothing said\n{}", t.screen())))
+}
+
+/// A sell stop is below the last price and a buy stop above it, or it
+/// fills the moment it's sent.
+#[test]
+fn a_stop_on_the_wrong_side_of_the_last_is_refused() {
+    let sell = ticket_after("\x1bst\t\t\t\t\x1b190");
+    assert!(sell.is_err(), "a sell stop at 190 went: {sell:?}");
+    let buy = ticket_after("\x1bbt\t\t\t\t\x1b180");
+    assert!(buy.is_err(), "a buy stop at 180 went: {buy:?}");
+    let ok = ticket_after("\x1bst\t\t\t\t\x1b187.5");
+    assert!(ok.is_ok(), "a sell stop at 187.5 was refused: {ok:?}");
+}
+
+/// The band holds a stop price as it holds a limit price.
+#[test]
+fn a_stop_past_the_band_is_refused() {
+    let far = ticket_after("\x1bbt\t\t\t\t\x1b500");
+    assert!(far.is_err(), "a buy stop at 500 went: {far:?}");
+}
+
+/// A price of `nan` or `inf` parses as a float, and isn't a price.
+#[test]
+fn a_ticket_refuses_a_price_that_isnt_a_number() {
+    for price in ["nan", "inf"] {
+        let sent = ticket_after(&format!("\t\t\t\t\x1b1\x08{price}"));
+        assert!(sent.is_err(), "a limit at {price} went: {sent:?}");
+    }
+}
+
+/// The price a ticket starts at is the last on a tick, not the last to
+/// two places.
+#[test]
+fn a_ticket_starts_its_price_on_a_tick() {
+    use i3tui_components::OrderTicket;
+    let quarter = ticket_sends(OrderTicket::new("AAPL").tick(0.25), "");
+    assert!(
+        quarter.as_ref().is_ok_and(|o| o.contains("188.75")),
+        "{quarter:?}"
+    );
+    let fine = ticket_sends(OrderTicket::new("AAPL").tick(0.001), "");
+    assert!(fine.is_ok(), "{fine:?}");
+}
+
+/// `+` on the largest quantity stays there, and doesn't overflow.
+#[test]
+fn a_ticket_steps_the_largest_quantity() {
+    let sent = ticket_after("\x1b\t\t\x1b9223372036854775807\x1b+");
+    assert!(sent.is_ok(), "{sent:?}");
+}

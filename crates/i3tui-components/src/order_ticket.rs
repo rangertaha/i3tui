@@ -218,8 +218,8 @@ impl OrderTicket {
         self
     }
 
-    /// How far, in percent, a limit price may be from the last. 10 by
-    /// default.
+    /// How far, in percent, a limit or stop price may be from the last.
+    /// 10 by default.
     #[must_use]
     pub fn band(mut self, percent: f64) -> Self {
         self.props.band = percent.abs();
@@ -389,9 +389,7 @@ mod imp {
                 side: self.side,
                 quantity: self.qty.text().trim().parse().unwrap_or(0),
                 order_type: self.kind,
-                price: (self.kind != OrderType::Market)
-                    .then(|| self.price.text().trim().parse().ok())
-                    .flatten(),
+                price: self.price(),
                 tif: self.tif,
             }
         }
@@ -415,7 +413,7 @@ mod imp {
             if self.kind == OrderType::Market {
                 return None;
             }
-            let Ok(price) = self.price.text().trim().parse::<f64>() else {
+            let Some(price) = self.price() else {
                 return Some((Spot::Price, "a price is needed".into()));
             };
             if price <= 0.0 {
@@ -428,16 +426,34 @@ mod imp {
                     format!("price must be in steps of {}", num::plain(tick)),
                 ));
             }
-            if let Some((last, _)) = self.last
-                && self.kind == OrderType::Limit
-                && (price - last).abs() / last * 100.0 > band
-            {
+            // Every price is held to the band, and a stop to its side of
+            // the last too, as a stop on the far side fills the moment
+            // it's sent.
+            let (last, _) = self.last.filter(|(l, _)| l.is_finite() && *l > 0.0)?;
+            if (price - last).abs() / last * 100.0 > band {
                 return Some((
                     Spot::Price,
                     format!("price is more than {}% from the last", num::plain(band)),
                 ));
             }
-            None
+            match (self.kind, self.side) {
+                (OrderType::Stop, Side::Buy) if price <= last => {
+                    Some((Spot::Price, "a buy stop is above the last".into()))
+                }
+                (OrderType::Stop, Side::Sell) if price >= last => {
+                    Some((Spot::Price, "a sell stop is below the last".into()))
+                }
+                _ => None,
+            }
+        }
+
+        /// The price typed, when it's a number. `nan` and `inf` parse as
+        /// floats but aren't prices.
+        fn price(&self) -> Option<f64> {
+            (self.kind != OrderType::Market)
+                .then(|| self.price.text().trim().parse::<f64>().ok())
+                .flatten()
+                .filter(|p| p.is_finite())
         }
     }
 
@@ -514,7 +530,7 @@ mod imp {
             if let Some((_, _, Some(last))) = quote {
                 // An empty price starts at the last one seen.
                 if t.last.is_none() && t.price.text().trim().is_empty() {
-                    t.price.set_text(&num::fixed(last, 2));
+                    t.price.set_text(&on_tick(last, p.tick));
                 }
                 let up = t.last.and_then(|(was, up)| {
                     if (last - was).abs() < f64::EPSILON {
@@ -872,9 +888,13 @@ mod imp {
                 }
             };
             let step_qty = move |t: &mut Ticket, by: i64| {
-                let n: i64 = t.qty.text().trim().parse().unwrap_or(0);
-                let lot = i64::try_from(lot).unwrap_or(1);
-                let next = (n + by * lot).max(0);
+                // Saturating, as a typed quantity can be as large as u64.
+                let n: u64 = t.qty.text().trim().parse().unwrap_or(0);
+                let next = if by > 0 {
+                    n.saturating_add(lot)
+                } else {
+                    n.saturating_sub(lot)
+                };
                 t.qty.set_text(&next.to_string());
             };
             let (ticket_k, submit_k, commit_k) =
@@ -1027,9 +1047,7 @@ mod imp {
                             Hit::Field(Spot::Price) => {
                                 let p: f64 = t.price.text().trim().parse().unwrap_or(0.0);
                                 let next = (p + if up { tick_p } else { -tick_p }).max(0.0);
-                                let places =
-                                    num::plain(tick_p).split('.').nth(1).map_or(0, str::len);
-                                t.price.set_text(&num::fixed(next, places));
+                                t.price.set_text(&on_tick(next, tick_p));
                             }
                             _ => return Handled::No,
                         }
@@ -1045,6 +1063,12 @@ mod imp {
                 .on_key(on_key)
                 .on_mouse(on_mouse)
         }
+    }
+
+    /// `price` at the nearest tick, written to the tick's places.
+    fn on_tick(price: f64, tick: f64) -> String {
+        let places = num::plain(tick).split('.').nth(1).map_or(0, str::len);
+        num::fixed((price / tick).round() * tick, places)
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
