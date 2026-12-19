@@ -271,16 +271,20 @@ pub struct HostLook {
 }
 
 impl HostLook {
-    /// This, narrowed as far as `theme` is: its ASCII glyphs and its
-    /// lack of colour kept. A theme's Unicode glyphs and its colour are
-    /// what every theme has unless told otherwise, so they never undo
-    /// what the host said; [`Manager::set_host_look`] does that.
+    /// This, narrowed as far as `theme` is past what the config says
+    /// (`config`, its `glyphs`): ASCII glyphs where the config has
+    /// Unicode, and a lack of colour, kept. A theme's Unicode glyphs and
+    /// its colour are what every theme has unless told otherwise, and the
+    /// config's own glyphs are the config's, so none of them undo or
+    /// stand for what the host said; [`Manager::set_host_look`] does
+    /// that.
     ///
     /// [`Manager::set_host_look`]: crate::Manager::set_host_look
     #[must_use]
-    pub fn narrowed_by(self, theme: &Theme) -> Self {
+    pub fn narrowed_by(self, theme: &Theme, config: &Glyphs) -> Self {
+        let ascii = |glyphs: &Glyphs| *glyphs == *Glyphs::ASCII;
         Self {
-            glyphs: if *theme.glyphs == *Glyphs::ASCII {
+            glyphs: if ascii(theme.glyphs) && !ascii(config) {
                 Some(Glyphs::ASCII)
             } else {
                 self.glyphs

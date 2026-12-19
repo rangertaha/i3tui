@@ -111,6 +111,74 @@ fn a_theme_the_host_picks_at_run_time_keeps_no_colour_and_the_config_s_glyphs() 
     assert!(!m.theme().no_colour, "the host says colour again");
 }
 
+/// The theme drawn, handed back, changes nothing: not the theme, not the
+/// host's look, and not what a later setting draws. The config's own
+/// `glyphs ascii` handed back was taken for the host's, so `set glyphs
+/// unicode` drew ASCII from then on.
+#[test]
+fn the_theme_drawn_handed_back_changes_nothing() {
+    let hosts = [
+        HostLook::default(),
+        every_field_set(),
+        HostLook {
+            glyphs: None,
+            no_colour: true,
+        },
+    ];
+    let later = [
+        "set glyphs unicode",
+        "set lines edge",
+        "set glyphs ascii",
+        "set lines rounded",
+        "set glyphs unicode",
+    ];
+    for host in hosts {
+        for glyphs in ["ascii", "unicode"] {
+            for lines in ["rounded", "middle", "edge"] {
+                let made = || {
+                    let mut m = manager();
+                    m.set_host_look(host);
+                    for set in [format!("set glyphs {glyphs}"), format!("set lines {lines}")] {
+                        assert!(m.command(&set).is_ok(), "{set}");
+                    }
+                    m
+                };
+                let (mut handed, mut plain) = (made(), made());
+                let said = format!("{host:?}, glyphs {glyphs}, lines {lines}");
+                handed.set_theme(*plain.theme());
+                assert_eq!(handed.theme(), plain.theme(), "{said}");
+                assert_eq!(handed.host_look(), plain.host_look(), "{said}");
+                for set in later {
+                    assert!(handed.command(set).is_ok() && plain.command(set).is_ok());
+                    assert_eq!(handed.theme(), plain.theme(), "{said}, then {set}");
+                }
+            }
+        }
+    }
+}
+
+/// A palette the host picks at run time is drawn with the config's
+/// `glyphs` and `lines`: `theme light` drew rounded Unicode lines over a
+/// config that said ASCII, square ones.
+#[test]
+fn a_palette_picked_keeps_the_config_s_glyphs_and_lines() {
+    let mut m = manager();
+    assert!(m.command("set glyphs ascii").is_ok());
+    assert!(m.command("set lines middle").is_ok());
+    let Some(light) = Theme::named("light") else {
+        panic!("the light theme");
+    };
+    m.set_theme(light);
+    assert_eq!(m.theme().glyphs, Glyphs::ASCII);
+    assert_eq!(m.theme().line_style, i3tui_tiles::config::Lines::Middle);
+    assert_eq!(
+        m.theme().focused,
+        light.focused,
+        "the palette is the host's"
+    );
+    assert_eq!(m.host_look(), HostLook::default(), "nothing the host said");
+}
+
 /// Every `.rs` file under `dir`.
 fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {

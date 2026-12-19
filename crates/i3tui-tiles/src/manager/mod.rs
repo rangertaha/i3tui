@@ -1371,15 +1371,19 @@ impl<A: App> Manager<A> {
         &self.theme
     }
 
-    /// Draws with `theme`, the host's look laid over it. Where it has no
-    /// colour or the ASCII glyphs, the host's look takes that on from
-    /// then on ([`HostLook::narrowed_by`](crate::HostLook::narrowed_by)),
+    /// Draws with `theme`'s palette, the config's `glyphs` and `lines`
+    /// and the host's look laid over it. Where it has no colour, or the
+    /// ASCII glyphs where the config has not, the host's look takes that
+    /// on from then on ([`HostLook::narrowed_by`](crate::HostLook::narrowed_by)),
     /// kept over a config read again, a setting and colours kept. A
     /// palette picked at run time never brings colour back under
-    /// `NO_COLOR`, nor overrides the config's `glyphs`. Its palette lasts
-    /// until the config or the colours kept change.
+    /// `NO_COLOR`, nor overrides the config's `glyphs` or `lines`, and the
+    /// theme drawn handed back changes nothing. Its palette lasts until
+    /// the config or the colours kept change.
     pub fn set_theme(&mut self, theme: Theme) {
-        self.look = self.look.narrowed_by(&theme);
+        let glyphs = crate::theme::Glyphs::of(self.config.glyphs());
+        self.look = self.look.narrowed_by(&theme, glyphs);
+        let theme = theme.with_lines(self.config.lines).with_glyphs(glyphs);
         self.theme = self.look.over(theme);
     }
 
