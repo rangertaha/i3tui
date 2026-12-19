@@ -11,7 +11,7 @@ i3tui's default theme, `tron`, looks and feels like imux. Every component is dra
 | `ground` | `#05070a` | what everything is drawn on |
 | `text` | `#d8f6ff` | text |
 | `muted` | `#7a9aa8` | secondary text, hints, unfocused names |
-| `focused` | `#39ff14` | the focused container's lines and name chip, the selected item, the active tab |
+| `focused` | `#39ff14` | the focused container's lines and name chip, and the active tab |
 | `unfocused` | `#2f8a99` | every other line |
 | `scope` | `#7df9ff` | the lines of the focused container's siblings |
 | `indicator`, `mode` | `#ff9a1f` | a mode that's on, marks, things waiting on you |

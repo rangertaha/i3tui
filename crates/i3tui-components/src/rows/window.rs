@@ -1,6 +1,8 @@
 //! The rows a List shows for its height, and its cursor, both held by
 //! key so rows coming, going and moving don't shift what you look at.
 
+use std::cmp::Ordering;
+
 /// Rows in the order shown, read by place and by key.
 pub(crate) trait Order {
     /// How many rows there are.
@@ -14,8 +16,8 @@ pub(crate) trait Order {
 /// What to draw this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct View {
-    /// The row on the first line. It's -1 when the cursor is on the
-    /// first row and a header covers the first line.
+    /// The row on the first line. It's -1 when the view is at the very
+    /// top and a header covers the first line.
     pub(crate) top: isize,
     /// The cursor's row.
     pub(crate) cursor: usize,
@@ -102,13 +104,16 @@ impl Window {
         let cover = if lines > cover { cover } else { 0 };
         let signed = |v: usize| isize::try_from(v).unwrap_or(isize::MAX);
         let (c, h, cv) = (signed(cursor), signed(lines.max(1)), signed(cover));
-        let mut top = if self.top <= 0 {
-            0
-        } else {
-            self.anchor
+        // At the very top, under a header too, the view stays there, so
+        // new rows sorted first come into view and not under the header.
+        let mut top = match self.top.cmp(&0) {
+            Ordering::Less => -cv,
+            Ordering::Equal => 0,
+            Ordering::Greater => self
+                .anchor
                 .as_deref()
                 .and_then(|key| order.place(key))
-                .map_or(self.top, signed)
+                .map_or(self.top, signed),
         };
         // No room left empty past the last row, unless the cursor needs it.
         top = top.min((signed(n) - h).max(0));
@@ -118,7 +123,7 @@ impl Window {
         if top < c - (h - 1) {
             top = c - (h - 1);
         }
-        top = top.max((c - cv).min(0));
+        top = top.max(-cv);
         self.cursor = order.key(cursor).map(ToOwned::to_owned);
         self.at = cursor;
         self.top = top;

@@ -433,7 +433,7 @@ impl Lines {
             title_style: skin.ink(skin.role(Role::Title)).patch(bold()),
             text: skin.text(),
             key: skin.ink(skin.glow()),
-            chosen: skin.chosen(),
+            chosen: skin.cursor(),
         }
     }
 

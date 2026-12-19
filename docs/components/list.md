@@ -9,9 +9,9 @@ Live rows you watch, search, act on and move through, in little room. Each row s
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │ News                                                               7 │
-│▌Port strike talks resume                                        new  │
+│ Port strike talks resume                                        new  │
 │ Regulator opens probe into carmaker                                  │
-│ Chip maker lifts its guidance                                      ▲ │
+│▌Chip maker lifts its guidance                                      ▲ │
 │ Minister backs Santos port deal                                      │
 │ Dockers walk out over night shifts                                   │
 │ Cocoa slips as rain helps the crop                                   │
@@ -50,7 +50,7 @@ Drawn by the code, focused, then with a row's fields open:
 ## Parts
 
 - **Header**: a band of the heading shade inside the box, never a rule line. The title is at the left and the row count at the far right, or the matches while you search, as `3/7`. A filter shows after the title. It shows only while the List has the focus.
-- **Rows**: one field each, on the pane's own ground. A row's tone gives it a ground and a text colour, and the cursor's row has a `▌` at the left.
+- **Rows**: one field each, on the pane's own ground. A row's tone colours its text. Only a highlight, an alert, a flash and the cursor give it a ground. The cursor's row is dark cyan with a `▌` at the left.
 - **Levels**: `Enter` or a click opens the row's other fields in a panel that slides in from the right, over the rows.
 - **Lines**: single and thin, blended into the ground so they sit back, with sharp, bright corners. Focused, they turn green. `Border::Auto` drops them when the List is alone in a container that draws its own.
 
@@ -63,9 +63,9 @@ Without the focus the header goes, and only the rows show:
 <!-- svg: list-unfocused -->
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│▌Port strike talks resume                                        new  │
+│ Port strike talks resume                                        new  │
 │ Regulator opens probe into carmaker                                  │
-│ Chip maker lifts its guidance                                      ▲ │
+│▌Chip maker lifts its guidance                                      ▲ │
 │ Minister backs Santos port deal                                      │
 │ Dockers walk out over night shifts                                   │
 │ Cocoa slips as rain helps the crop                                   │
@@ -80,11 +80,18 @@ A List shows one field of each row. It's the one you give `.show("headline")`, e
 
 ## Colour
 
-A List speaks the same colour code as a Table, from one place in the theme, so a rise, a fall or an alert looks the same in both ([The colour code](table.md#the-colour-code)). A row takes its colour from, first to last:
+A List speaks the same colour code as a Table, from one place in the theme, so a rise, a fall or an alert looks the same in both ([The colour code](table.md#the-colour-code)). Only four things give a row a ground:
 
-- an alert on the row: `error` is white on red, `warn` amber, anything else blue
 - its `highlight` tone
-- a field marked `trend`: when its number changes, the row flashes for 0.8 s, green going up and red going down, and `▲` or `▼` shows at the right
+- an alert on the row: `error` is white on red, `warn` amber, anything else blue
+- a flash, for 0.8 s
+- the cursor, dark cyan, which wins over a flash and takes the flash's text colour
+
+An action with a state shows it across the whole row, the way a Table's does ([Actions with a state](table.md#actions-with-a-state)).
+
+The rest colour the text only:
+
+- a field marked `trend`: when its number changes, the row flashes green going up or red going down, its text takes that colour, and `▲` or `▼` shows at the right
 - a field marked `sign`: green above nought, red below
 
 A row that arrives slides in, flashes, and shows a `new` tag at its right for 4 s. `.new_for(Duration)` changes how long, and `Duration::ZERO` turns it off. A snapshot marks nothing as new, only an upsert of a key the List hasn't seen does.
@@ -126,13 +133,13 @@ A level is as wide as its longest `name  value` row, never less than half the Li
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │                                                                      │
-│   Regulator opens …   Regulator opens probe into carmaker › author   │
+│▍  Regulator opens …   Regulator opens probe into carmaker › author   │
 │   Probe opened        name  Dara Byrne                               │
-│   source              desk  Dublin                                   │
-│   time                                                               │
-│   sentiment                                                          │
-│   symbols                                                            │
-│   author                                                             │
+│▍  source              desk  Dublin                                   │
+│▍  time                                                               │
+│▍  sentiment                                                          │
+│▍  symbols                                                            │
+│▍  author                                                             │
 │   summary                                                            │
 │   url                                                                │
 │                                                                      │
@@ -270,9 +277,9 @@ List::feed(feed)
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │ News                                                               7 │
-│▌1 Port strike talks resume                                      new  │
+│ 1 Port strike talks resume                                      new  │
 │ 2 Regulator opens probe into carmaker                                │
-│ 3 Chip maker lifts its guidance                                    ▲ │
+│▌3 Chip maker lifts its guidance                                    ▲ │
 │ 4 Minister backs Santos port deal                                    │
 │ 5 Dockers walk out over night shifts                                 │
 │ 6 Cocoa slips as rain helps the crop                                 │
@@ -445,13 +452,13 @@ Below `Sm`, 60 cells, the open level covers everything but the strips, since the
 ```text
 ┌──────────────────────────────────┐
 │                                  │
-│   Regulator opens probe into ca… │
+│▍  Regulator opens probe into ca… │
 │   Probe opened                   │
-│   source     Reuters             │
-│   time       2026-12-19T09:25:0… │
-│   sentiment  -0.88               │
-│   symbols    [1]                 │
-│   author     {2}                 │
+│▍  source     Reuters             │
+│▍  time       2026-12-19T09:25:0… │
+│▍  sentiment  -0.88               │
+│▍  symbols    [1]                 │
+│▍  author     {2}                 │
 │   summary    The probe covers d… │
 │   url        https://reuters.co… │
 │                                  │

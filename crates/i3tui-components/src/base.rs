@@ -169,8 +169,22 @@ impl Skin {
         (text, c.ground.map(Style::from))
     }
 
-    /// The row you're on in a list: a ground under bright text, reversed
+    /// The row you're on in any list: bright cyan text on the dark cyan
+    /// of the cursor's row, "you are here" as look.md has it. Reversed
     /// when there's no colour.
+    pub(crate) fn cursor(&self) -> Style {
+        if self.look.plain {
+            focus_style()
+        } else {
+            Style::new()
+                .bg(self.role(Role::Column))
+                .fg(self.glow())
+                .add_modifier(Modifier::BOLD)
+        }
+    }
+
+    /// What's chosen in a bar, like Navbar's active tab: a green ground
+    /// under bright text, reversed when there's no colour.
     pub(crate) fn chosen(&self) -> Style {
         if self.look.plain {
             focus_style()

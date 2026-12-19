@@ -4,14 +4,16 @@
 //! drawn into a buffer, with no terminal and the clock stood still.
 
 use std::io::{Cursor, Read};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use i3tui_components::{
     Alert, Badge, Border, Breadcrumb, Button, ButtonGroup, Card, Feed, Layers, List, Look,
     Pagination, Placeholder, Progress, Spinner, SpinnerStyle,
 };
-use i3tui_kernel::{Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, Viewport};
+use i3tui_kernel::{
+    Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
+};
 use i3tui_layout::{Col, Container, Row};
 use i3tui_theme::{Role, THEMES, Theme, Variant};
 use ratatui::buffer::{Buffer, Cell};
@@ -141,19 +143,20 @@ pub fn pictures() -> Vec<Picture> {
 /// the first frame, drawn until it settles. Cells with no colour of
 /// their own get the theme's ground and text.
 fn run(root: Element, theme: &Theme, width: u16, height: u16, tabs: usize) -> Buffer {
-    let tabs = vec![KeyCode::Tab; tabs];
-    run_keys(root, theme, width, height, &tabs, Duration::ZERO)
+    run_with(root, theme, width, height, |kernel, view, buffer| {
+        for _ in 0..tabs {
+            press(kernel, view, buffer, KeyCode::Tab);
+        }
+    })
 }
 
-/// `root` as [`run`] draws it, given `keys` after a feed read on another
-/// thread has had `wait` to land.
-fn run_keys(
+/// `root` as [`run`] draws it, `script` run on it after the first frame.
+fn run_with(
     root: Element,
     theme: &Theme,
     width: u16,
     height: u16,
-    keys: &[KeyCode],
-    wait: Duration,
+    script: impl FnOnce(&mut Kernel, ViewId, &mut Buffer),
 ) -> Buffer {
     let mut kernel = Kernel::new();
     kernel.set_clock(Arc::new(|| Duration::ZERO));
@@ -167,15 +170,7 @@ fn run_keys(
     let area = Rect::new(0, 0, width, height);
     let mut buffer = Buffer::empty(area);
     kernel.frame(view, &mut buffer);
-    let started = std::time::Instant::now();
-    while started.elapsed() < wait {
-        std::thread::sleep(Duration::from_millis(5));
-        kernel.frame(view, &mut buffer);
-    }
-    for key in keys {
-        kernel.event(view, Event::Key(KeyEvent::new(*key, Mods::NONE)));
-        kernel.frame(view, &mut buffer);
-    }
+    script(&mut kernel, view, &mut buffer);
     for _ in 0..20 {
         if !kernel.needs_frame() {
             break;
@@ -533,11 +528,35 @@ fn progress() -> Element {
     ])
 }
 
+/// Presses `key` and draws a frame.
+fn press(kernel: &mut Kernel, view: ViewId, buffer: &mut Buffer, key: KeyCode) {
+    kernel.event(view, Event::Key(KeyEvent::new(key, Mods::NONE)));
+    kernel.frame(view, buffer);
+}
+
+/// Draws frames until `buffer` shows each of `words`, for a feed read on
+/// another thread to land.
+fn frame_until(kernel: &mut Kernel, view: ViewId, buffer: &mut Buffer, words: &[&str]) {
+    for _ in 0..1_000_000 {
+        kernel.frame(view, buffer);
+        let text: String = buffer.content.iter().map(Cell::symbol).collect();
+        if words.iter().all(|word| text.contains(word)) {
+            return;
+        }
+        std::thread::yield_now();
+    }
+}
+
 /// The news List from the `list-news` example, focused with its header,
 /// and under it the same List with a row's fields open as a level.
+///
+/// The snapshot lands first and the List takes the focus, then a new
+/// article and a sentiment tick come in. The clock then moves 2 s on:
+/// past the flashes, so the cursor's ground shows, and inside the 4 s
+/// the `new` tag shows for.
 fn list() -> Buffer {
     let theme = Theme::default();
-    let feed = || {
+    let shot = |height, keys: &[KeyCode]| {
         let first = lines(&[news::schema(), news::snapshot(), news::alert()]);
         let then = lines(&[
             json!({"upsert": [news::article(
@@ -547,35 +566,29 @@ fn list() -> Buffer {
             )]}),
             json!({"upsert": [{"key": "n3", "sentiment": 0.91}]}),
         ]);
+        let (go, wait) = mpsc::channel();
         let list = List::feed(Feed::json_lines(Later {
             now: Cursor::new(first),
             then: Cursor::new(then),
-            waited: false,
+            wait: Some(wait),
         }));
-        Layers::new(list).into()
+        let buffer = run_with(Layers::new(list).into(), &theme, 64, height, |k, v, b| {
+            frame_until(k, v, b, &["Regulator"]);
+            press(k, v, b, KeyCode::Tab);
+            let _ = go.send(());
+            frame_until(k, v, b, &["Port strike", "▲"]);
+            for key in keys {
+                press(k, v, b, *key);
+            }
+            k.advance(Duration::from_secs(2));
+            k.frame(v, b);
+        });
+        trim(&buffer, &theme)
     };
-    let wait = Duration::from_millis(150);
-    let width = 64;
-    // The cursor stays on the newest article of the snapshot, so `k`
-    // takes it to the one that came after.
-    let focused = run_keys(
-        feed(),
-        &theme,
-        width,
-        10,
-        &[KeyCode::Tab, KeyCode::Char('k')],
-        wait,
-    );
+    // The cursor moves off the alert, so both show.
+    let focused = shot(10, &[KeyCode::Char('j')]);
     // Taller, so the level shows most of the row's fields.
-    let open = run_keys(
-        feed(),
-        &theme,
-        width,
-        13,
-        &[KeyCode::Tab, KeyCode::Enter],
-        wait,
-    );
-    let (focused, open) = (trim(&focused, &theme), trim(&open, &theme));
+    let open = shot(13, &[KeyCode::Enter]);
     let width = focused.area.width.max(open.area.width);
     let mut out = filled(
         width,
@@ -597,13 +610,12 @@ fn lines(values: &[serde_json::Value]) -> Vec<u8> {
     text.into_bytes()
 }
 
-/// A feed that sends its first lines at once and the rest a little
-/// later, so they land in a frame of their own each time the picture is
-/// drawn, and the picture comes out the same.
+/// A feed that sends its first lines at once and the rest only once
+/// told to, so the two land in frames of their own every time.
 struct Later {
     now: Cursor<Vec<u8>>,
     then: Cursor<Vec<u8>>,
-    waited: bool,
+    wait: Option<mpsc::Receiver<()>>,
 }
 
 impl Read for Later {
@@ -612,9 +624,8 @@ impl Read for Later {
         if read > 0 {
             return Ok(read);
         }
-        if !self.waited {
-            self.waited = true;
-            std::thread::sleep(Duration::from_millis(50));
+        if let Some(wait) = self.wait.take() {
+            let _ = wait.recv();
         }
         self.then.read(buf)
     }

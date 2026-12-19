@@ -1505,14 +1505,25 @@ mod imp {
         }
     }
 
-    /// The tone a row is drawn in, and the arrow its trend gives it.
+    /// The tones a row is drawn in, and the arrow its trend gives it.
+    struct Tones {
+        /// The one that gives the whole row a ground: its highlight, an
+        /// alert on it, or a toggle's state. table.md's colour code gives
+        /// a ground to nothing else.
+        ground: Option<Tone>,
+        /// The one its text takes: the ground's, else a trend's last
+        /// move, the sign, or the shown field's tone.
+        text: Option<Tone>,
+        trend: Option<bool>,
+    }
+
     fn row_tone(
         model: &Model,
         row: &Row,
         alerts: &HashMap<&str, &str>,
         field: Option<&str>,
         toggle: Option<bool>,
-    ) -> (Option<Tone>, Option<bool>) {
+    ) -> Tones {
         let trend = model
             .columns()
             .iter()
@@ -1527,14 +1538,16 @@ mod imp {
                 .find_map(|c| sign_tone(row.cells.get(&c.key)?))
         };
         let toggle = toggle.map(|on| if on { Tone::Up } else { Tone::Down });
-        let tone = row
-            .highlight
-            .or(alert)
-            .or(toggle)
+        let ground = row.highlight.or(alert).or(toggle);
+        let text = ground
             .or(trend.map(|up| if up { Tone::Up } else { Tone::Down }))
             .or_else(sign)
             .or_else(|| field.and_then(|f| model.column(f)?.tone));
-        (tone, trend)
+        Tones {
+            ground,
+            text,
+            trend,
+        }
     }
 
     /// Whether the row is on or off under the schema's first toggle it's
@@ -1777,7 +1790,7 @@ mod imp {
                 width(&n.max(1).to_string())
             };
             let still = skin.look.still;
-            let chosen = skin.chosen();
+            let chosen = skin.cursor();
             let row_w = area.width.saturating_sub(edge * 2 + 1);
             let mut lines = Vec::with_capacity(height);
             for line in 0..height {
@@ -1800,9 +1813,16 @@ mod imp {
                     .and_then(serde_json::Value::as_str)
                     .and_then(Variant::named);
                 let toggle = toggle_on(model, row);
-                let (tone, trend) = row_tone(model, row, &alerts, field.as_deref(), toggle);
+                let Tones {
+                    ground: grounded,
+                    text: tone,
+                    trend,
+                } = row_tone(model, row, &alerts, field.as_deref(), toggle);
                 let (mut style, mut ground) = match tone {
-                    Some(tone) => skin.tone(tone, red_up),
+                    Some(tone) => {
+                        let (text, ground) = skin.tone(tone, red_up);
+                        (text, ground.filter(|_| grounded.is_some()))
+                    }
                     None => (
                         variant.map_or_else(|| skin.text(), |v| skin.ink(skin.variant(v))),
                         None,
@@ -1819,14 +1839,6 @@ mod imp {
                         ("off", skin.muted())
                     }
                 });
-                if cursor {
-                    let coloured = tone.is_some() || variant.is_some();
-                    style = match style.fg.filter(|_| coloured) {
-                        Some(fg) => chosen.fg(fg),
-                        None => chosen,
-                    };
-                    ground = Some(chosen);
-                }
                 let came = st.news.get(&row.key).copied();
                 let age = came.map(|at| now.saturating_sub(at));
                 let flashed = match st.flashes.get(&row.key) {
@@ -1837,6 +1849,16 @@ mod imp {
                 if let Some(flashed) = flashed {
                     style = flashed;
                     ground = Some(flashed);
+                }
+                // The cursor's ground wins over a flash, which keeps only
+                // its text colour, as table.md says.
+                if cursor {
+                    let coloured = tone.is_some() || variant.is_some() || flashed.is_some();
+                    style = match style.fg.filter(|_| coloured) {
+                        Some(fg) => chosen.fg(fg),
+                        None => chosen,
+                    };
+                    ground = Some(chosen);
                 }
                 let slide = match age {
                     Some(a) if !still => slide_in(a, row_w),

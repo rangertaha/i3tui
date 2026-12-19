@@ -697,22 +697,28 @@ impl Levels {
             } else {
                 (None, None)
             };
-            let (mut style, mut ground) = tone.map_or((look.text, None), |t| look.skin_tone(t));
+            // A field's tone colours its text only. Grounds come from a
+            // flash and the cursor.
+            let mut style = tone.map_or(look.text, |t| look.skin_tone(t).0);
+            let mut ground = None;
             let mut name_style = if tone.is_some() { style } else { look.muted };
             if !open {
                 name_style = style;
             }
             let mut path = lvl.path.clone();
             path.push(key.clone());
+            let mut flashed = false;
             if let Some(&(dir, _)) = self.flashes.get(&path)
                 && let Some(flash) = flash(look.skin, dir, tone, look.red_up)
             {
                 style = flash;
                 name_style = flash;
                 ground = Some(flash);
+                flashed = true;
             }
+            // The cursor's ground wins over a flash, which keeps its text.
             if cursor {
-                let keep = |s: Style| match s.fg.filter(|_| tone.is_some()) {
+                let keep = |s: Style| match s.fg.filter(|_| tone.is_some() || flashed) {
                     Some(fg) => look.chosen.fg(fg),
                     None => look.chosen,
                 };
@@ -896,7 +902,7 @@ impl<'a> Look<'a> {
             muted: skin.muted(),
             title: skin.ink(skin.role(Role::Title)).patch(bold()),
             bar: skin.ink(skin.glow()),
-            chosen: skin.chosen(),
+            chosen: skin.cursor(),
             panel: Panel::new(skin, skin.glow()),
             alert,
         }

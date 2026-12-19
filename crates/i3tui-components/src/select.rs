@@ -578,7 +578,7 @@ mod imp {
                     text: skin.text(),
                     hit: skin.ink(skin.role(Role::Indicator)).patch(bold()),
                     muted: skin.muted(),
-                    chosen: skin.chosen(),
+                    chosen: skin.cursor(),
                     most: 8,
                     top: top.clone(),
                     spot: list_spot.clone(),

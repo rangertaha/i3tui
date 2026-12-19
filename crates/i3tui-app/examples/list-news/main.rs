@@ -69,6 +69,13 @@ fn run() -> io::Result<()> {
     let root = Layers::new(Element::from(page).layout(Page));
 
     let mut terminal = ratatui::init();
+    // ratatui's hook puts the terminal back on a panic, but leaves the
+    // mouse reporting on.
+    let restore = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = execute!(io::stdout(), DisableMouseCapture);
+        restore(info);
+    }));
     let mouse = execute!(io::stdout(), EnableMouseCapture);
     let ran = mouse.and_then(|()| drive(&mut terminal, root.into()));
     let _ = execute!(io::stdout(), DisableMouseCapture);
