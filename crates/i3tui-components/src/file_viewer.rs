@@ -187,7 +187,11 @@ pub(crate) fn read(path: &Path) -> Read {
             .any(|end| name.ends_with(end))
         {
             let listing = i3tui_content::preview::of_file(path);
-            let text: Vec<String> = listing.lines.iter().map(|line| line.text()).collect();
+            let text: Vec<String> = listing
+                .lines
+                .iter()
+                .map(i3tui_content::doc::Line::text)
+                .collect();
             return Read::Text {
                 text: text.join("\n"),
                 size: entry.size,

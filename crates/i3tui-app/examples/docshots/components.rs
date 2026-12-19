@@ -128,22 +128,6 @@ pub fn pictures() -> Vec<Picture> {
             14,
             0,
         ),
-        one(
-            "component-progress-gauge",
-            "Progress as gauges: a disk, memory past its warning, a low battery, and one on two lines",
-            gauges(),
-            56,
-            10,
-            0,
-        ),
-        one(
-            "component-image",
-            "Image: a sunset drawn in half blocks, its sides in proportion",
-            image(),
-            44,
-            12,
-            0,
-        ),
         Picture {
             name: "themes",
             title: "The eight built-in themes, a small card in each",
@@ -162,7 +146,35 @@ pub fn pictures() -> Vec<Picture> {
     all.extend(files_and_text());
     all.extend(work_and_tools());
     all.extend(units());
+    all.extend(gaps());
     all
+}
+
+/// What the old widgets had that the components now do: a gauge and an
+/// image.
+fn gaps() -> Vec<Picture> {
+    let theme = Theme::default();
+    let one = |name, title, root: Element, width, height| Picture {
+        name,
+        title,
+        buffer: trim(&run(root, &theme, width, height, 0), &theme),
+    };
+    vec![
+        one(
+            "component-progress-gauge",
+            "Progress as gauges: a disk, memory past its warning, a low battery, and one on two lines",
+            gauges(),
+            56,
+            10,
+        ),
+        one(
+            "component-image",
+            "Image: a sunset drawn in half blocks, its sides in proportion",
+            image(),
+            44,
+            12,
+        ),
+    ]
 }
 
 /// The charts and data components, each focused where it takes keys.
@@ -1010,26 +1022,31 @@ fn byte(value: f64) -> u8 {
 /// A sunset made in code: a sky from orange to deep blue, a sun, and the
 /// sea under it with the sun's light on it.
 fn image() -> Element {
-    let (w, h) = (64u32, 32u32);
+    let (wide, tall) = (64u32, 32u32);
     let mut rgba = Vec::new();
-    for y in 0..h {
-        for x in 0..w {
-            let (fx, fy) = (f64::from(x), f64::from(y));
-            let t = fy / f64::from(h);
-            let sun = (fx - 32.0).powi(2) + (fy - 18.0).powi(2) * 1.6 < 90.0;
-            let shine = y >= 20 && y % 2 == 0 && (fx - 32.0).abs() < 6.0 - (fy - 20.0) * 0.4;
-            let (r, g, b) = if y >= 20 {
+    for row in 0..tall {
+        for col in 0..wide {
+            let (across, down) = (f64::from(col), f64::from(row));
+            let depth = down / f64::from(tall);
+            let sun = (across - 32.0).powi(2) + (down - 18.0).powi(2) * 1.6 < 90.0;
+            let shine =
+                row >= 20 && row % 2 == 0 && (across - 32.0).abs() < 6.0 - (down - 20.0) * 0.4;
+            let (red, green, blue) = if row >= 20 {
                 let light = if shine { 80.0 } else { 0.0 };
-                (20.0 + light, 40.0 + light * 0.7, 90.0 - t * 30.0)
+                (20.0 + light, 40.0 + light * 0.7, 90.0 - depth * 30.0)
             } else if sun {
                 (255.0, 214.0, 90.0)
             } else {
-                (255.0 - t * 200.0, 120.0 - t * 90.0, 60.0 + t * 120.0)
+                (
+                    255.0 - depth * 200.0,
+                    120.0 - depth * 90.0,
+                    60.0 + depth * 120.0,
+                )
             };
-            rgba.extend_from_slice(&[byte(r), byte(g), byte(b), 255]);
+            rgba.extend_from_slice(&[byte(red), byte(green), byte(blue), 255]);
         }
     }
-    i3tui_components::Image::picture(i3tui_components::Picture::from_rgba(w, h, rgba))
+    i3tui_components::Image::picture(i3tui_components::Picture::from_rgba(wide, tall, rgba))
         .alt("a sunset")
         .into()
 }

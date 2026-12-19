@@ -186,7 +186,7 @@ impl Picture {
                 let from = (src(x, w, self.width), src(y, h, self.height));
                 let to = (src(x + 1, w, self.width), src(y + 1, h, self.height));
                 match self.mean(from, to) {
-                    Some((r, g, b)) => rgba.extend_from_slice(&[r, g, b, 255]),
+                    Some((red, green, blue)) => rgba.extend_from_slice(&[red, green, blue, 255]),
                     None => rgba.extend_from_slice(&[0, 0, 0, 0]),
                 }
             }

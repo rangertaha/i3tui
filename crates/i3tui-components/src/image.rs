@@ -154,10 +154,10 @@ impl Draw for Words {
 
 /// The alt text, or the file's name, with the size when it's known.
 fn words(props: &Props, path: Option<&Path>, size: Option<(u32, u32)>) -> String {
-    let name = props.alt.clone().unwrap_or_else(|| {
-        path.map(i3tui_content::paths::name_of)
-            .unwrap_or_else(|| "image".to_owned())
-    });
+    let name = props
+        .alt
+        .clone()
+        .unwrap_or_else(|| path.map_or_else(|| "image".to_owned(), i3tui_content::paths::name_of));
     match size {
         Some((w, h)) => format!("[{name}, {w}×{h}]"),
         None => format!("[{name}]"),
