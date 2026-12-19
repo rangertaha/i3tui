@@ -407,8 +407,11 @@ mod imp {
                     kept.query.clear();
                 }
                 // Moving up stops following, and the engine moves.
+                // Drawn paused at once, whether or not the engine moves.
                 KeyCode::Char('k' | 'g' | 'u') | KeyCode::Up | KeyCode::PageUp | KeyCode::Home => {
                     kept.own.follow = false;
+                    drop(kept);
+                    ctl.redraw();
                     return None;
                 }
                 // Sorting, actions and the menu aren't a log's.

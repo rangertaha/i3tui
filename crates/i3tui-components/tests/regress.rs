@@ -385,3 +385,24 @@ fn a_scrollbar_never_lands_on_the_border() {
     let screen = t.screen();
     assert!(!screen.contains('┃'), "{screen}");
 }
+
+/// A log moved off its end says it's paused at once, even with no lines
+/// to move through.
+#[test]
+fn a_log_says_paused_at_once() {
+    use i3tui_components::LogView;
+    use i3tui_kernel::KeyCode;
+    let mut t = app(LogView::new(Vec::<String>::new()), 60, 4);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Home);
+    assert!(t.screen().contains("paused"), "{}", t.screen());
+}
+
+/// The inspector shows a JSON `-0.0` as `0`.
+#[test]
+fn the_inspector_shows_no_minus_zero() {
+    use i3tui_components::Inspector;
+    let value = serde_json::json!({"change": -0.0});
+    let t = app(Inspector::new(value).open_depth(2), 40, 6);
+    assert!(!t.screen().contains("-0"), "{}", t.screen());
+}
