@@ -84,6 +84,32 @@ pub struct LineState {
     pub keeps: Option<String>,
 }
 
+/// A completion as a row: the text it puts in the line, and what it is.
+/// Two rows can put the same text in, two panes called `dup` say, so a
+/// row is found again by both, never by its text alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Choice {
+    pub(crate) text: String,
+    /// What it is: its text, when that's all there is to it.
+    pub(crate) key: String,
+}
+
+impl Choice {
+    /// `text`, as the row `key` puts it in.
+    pub(crate) fn keyed(text: String, key: String) -> Self {
+        Self { text, key }
+    }
+}
+
+impl From<String> for Choice {
+    fn from(text: String) -> Self {
+        Self {
+            key: text.clone(),
+            text,
+        }
+    }
+}
+
 /// Where a step through the history is.
 #[derive(Debug, Clone)]
 struct Browse {
@@ -102,9 +128,9 @@ struct Cycle {
     base: Input,
     /// The row of the completion in the line, as the rows were then.
     row: usize,
-    /// That row's completion, so the row is found again when rows come
-    /// or go above it (a pane closed behind the menu).
-    said: Option<String>,
+    /// That row, so it's found again when rows come or go above it (a
+    /// pane closed behind the menu).
+    said: Option<Choice>,
     /// The line this completion put in.
     shown: Input,
 }
@@ -113,7 +139,7 @@ impl Cycle {
     /// Its row in `rows` as they are now: where its completion is, none
     /// when its completion is gone, so another row in its place is never
     /// taken for it. One with no completion is the row it was.
-    fn row_in(&self, rows: &[String]) -> Option<usize> {
+    fn row_in(&self, rows: &[Choice]) -> Option<usize> {
         match &self.said {
             Some(said) if rows.get(self.row) != Some(said) => {
                 rows.iter().position(|row| row == said)
@@ -174,7 +200,7 @@ impl Typed {
 
     /// The row of the completion in the line, or of the row lit, in
     /// `rows` as they are now.
-    pub(crate) fn completed_row(&self, rows: &[String]) -> Option<usize> {
+    pub(crate) fn completed_row(&self, rows: &[Choice]) -> Option<usize> {
         self.cycle().and_then(|cycle| cycle.row_in(rows))
     }
 
@@ -257,7 +283,7 @@ impl Typed {
     /// one in the line goes on from its row. A completion that is the
     /// line already is passed over, so the first Tab never puts back
     /// what was typed. Nothing to complete to leaves the line as it is.
-    pub(crate) fn complete(&mut self, back: bool, from: usize, rows: &[String]) {
+    pub(crate) fn complete(&mut self, back: bool, from: usize, rows: &[Choice]) {
         let mut offered = self.offered(rows);
         let Some(last) = offered.len().checked_sub(1) else {
             return;
@@ -290,11 +316,11 @@ impl Typed {
     /// Row `row` of `rows` lit, the line left as it is: a row moved to
     /// in a menu of completions. Enter runs it rather than the line; an
     /// edit lets go of it, as of a completion.
-    pub(crate) fn pick(&mut self, row: usize, rows: &[String]) {
+    pub(crate) fn pick(&mut self, row: usize, rows: &[Choice]) {
         self.cycle = Some(Cycle {
             base: self.line.clone(),
             row,
-            said: rows.get(row).filter(|said| !said.is_empty()).cloned(),
+            said: rows.get(row).filter(|said| !said.text.is_empty()).cloned(),
             shown: self.line.clone(),
         });
     }
@@ -302,7 +328,7 @@ impl Typed {
     /// The completion of row `row` of `rows` (as [`Self::complete`] has
     /// them) put in the line: a row clicked. Nothing when that row has
     /// none to put.
-    pub(crate) fn choose(&mut self, row: usize, rows: &[String]) {
+    pub(crate) fn choose(&mut self, row: usize, rows: &[Choice]) {
         let mut offered = self.offered(rows);
         if let Some(at) = offered.iter().position(|(at, _)| *at == row) {
             self.put(offered.swap_remove(at));
@@ -311,7 +337,7 @@ impl Typed {
 
     /// The row lit by a move ([`Self::pick`]) in `rows` as they are now,
     /// while the line is as it was then.
-    pub(crate) fn picked(&self, rows: &[String]) -> Option<usize> {
+    pub(crate) fn picked(&self, rows: &[Choice]) -> Option<usize> {
         self.cycle()
             .filter(|cycle| cycle.base == cycle.shown)
             .and_then(|cycle| cycle.row_in(rows))
@@ -319,26 +345,26 @@ impl Typed {
 
     /// Whether a row was moved onto ([`Self::pick`]) and has gone from
     /// `rows` since: Enter then runs nothing in its place.
-    pub(crate) fn lost(&self, rows: &[String]) -> bool {
+    pub(crate) fn lost(&self, rows: &[Choice]) -> bool {
         self.cycle()
             .is_some_and(|cycle| cycle.base == cycle.shown && cycle.row_in(rows).is_none())
     }
 
     /// The rows of `rows` a completion can put in: none blank, none the
     /// line it completes.
-    fn offered(&self, rows: &[String]) -> Vec<(usize, String)> {
+    fn offered(&self, rows: &[Choice]) -> Vec<(usize, Choice)> {
         let base = self.base().text();
         rows.iter()
             .enumerate()
-            .filter(|(_, line)| !line.is_empty() && line.as_str() != base)
+            .filter(|(_, line)| !line.text.is_empty() && line.text != base)
             .map(|(row, line)| (row, line.clone()))
             .collect()
     }
 
     /// `line`, row `row`'s completion of the base, put in the line.
-    fn put(&mut self, (row, line): (usize, String)) {
+    fn put(&mut self, (row, line): (usize, Choice)) {
         let base = self.base().clone();
-        self.line = Input::of(&line);
+        self.line = Input::of(&line.text);
         self.browse = None;
         self.cycle = Some(Cycle {
             base,
@@ -351,7 +377,7 @@ impl Typed {
     /// Where it is, as a test reads it: `history` the lines it steps
     /// through (kept under `what`), `rows` the completions of its base as
     /// they are now.
-    pub(crate) fn state(&self, what: &str, history: &[String], rows: Vec<String>) -> LineState {
+    pub(crate) fn state(&self, what: &str, history: &[String], rows: Vec<Choice>) -> LineState {
         LineState {
             what: what.to_owned(),
             text: self.text().to_owned(),
@@ -363,7 +389,7 @@ impl Typed {
             completing: self
                 .cycle()
                 .and_then(|cycle| Some((cycle.base.text().to_owned(), cycle.row_in(&rows)?))),
-            rows,
+            rows: rows.into_iter().map(|row| row.text).collect(),
             keeps: self.entered().map(str::to_owned),
         }
     }
@@ -390,6 +416,24 @@ mod tests {
 
     fn lines(all: &[&str]) -> Vec<String> {
         all.iter().map(|line| (*line).to_owned()).collect()
+    }
+
+    fn rows_of(all: &[&str]) -> Vec<Choice> {
+        all.iter()
+            .map(|line| Choice::from((*line).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn two_rows_with_one_text_are_told_apart() {
+        let row = |text: &str, key: &str| Choice::keyed(text.to_owned(), key.to_owned());
+        let rows = vec![row("du", "du"), row("dup", "pane 2"), row("dup", "pane 3")];
+        let mut typed = Typed::of("du");
+        typed.complete(false, 0, &rows);
+        assert_eq!(typed.completed_row(&rows), Some(1));
+        // Pane 2 closed: the row left with its text is pane 3's, not it.
+        let left = vec![row("du", "du"), row("dup", "pane 3")];
+        assert_eq!(typed.completed_row(&left), None);
     }
 
     #[test]
@@ -433,7 +477,7 @@ mod tests {
         typed.step(true, &history);
         typed.set("tw");
         assert!(!typed.browsing());
-        typed.complete(false, 0, &lines(&["two", "twelve"]));
+        typed.complete(false, 0, &rows_of(&["two", "twelve"]));
         assert_eq!(typed.text(), "two");
         typed.key(Chord::plain(Key::Char('x')));
         assert!(!typed.completing());
@@ -442,7 +486,7 @@ mod tests {
 
     #[test]
     fn completions_cycle_from_the_line_they_complete() {
-        let rows = lines(&["la", "layout tabbed", "layout stacking"]);
+        let rows = rows_of(&["la", "layout tabbed", "layout stacking"]);
         let mut typed = Typed::of("la");
         typed.complete(false, 0, &rows);
         assert_eq!(typed.text(), "layout tabbed", "the line itself passed");
@@ -458,8 +502,8 @@ mod tests {
 
     #[test]
     fn a_row_lit_or_completed_is_found_again_when_rows_come_above_it() {
-        let rows = lines(&["la", "layout tabbed", "layout stacking"]);
-        let fewer = lines(&["layout tabbed", "layout stacking"]);
+        let rows = rows_of(&["la", "layout tabbed", "layout stacking"]);
+        let fewer = rows_of(&["layout tabbed", "layout stacking"]);
         let mut typed = Typed::of("la");
         typed.complete(true, 0, &rows);
         assert_eq!(typed.text(), "layout stacking");
@@ -479,7 +523,7 @@ mod tests {
         assert_eq!(moved.picked(&fewer), Some(1));
         assert!(!moved.lost(&fewer));
         // Its completion gone: no row, not the one now in its place.
-        let gone = lines(&["la", "layout tabbed", "layout splith"]);
+        let gone = rows_of(&["la", "layout tabbed", "layout splith"]);
         assert_eq!(moved.picked(&gone), None);
         assert_eq!(moved.completed_row(&gone), None);
         assert!(moved.lost(&gone));

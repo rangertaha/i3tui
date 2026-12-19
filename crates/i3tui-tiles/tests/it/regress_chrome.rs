@@ -467,3 +467,35 @@ fn hunt_a_tab_completed_pane_closed_behind_the_menu_runs_nothing() {
     press(&mut m, "Return");
     assert_eq!(now(m.tree()), before, "nothing opened or focused");
 }
+
+/// Round 5: two panes with one name, the `:` line Tab-completed to one of
+/// them, then one of the two closed behind the menu. A row was found
+/// again by its text, so Enter focused the other pane of that name even
+/// when the one chosen was the one closed.
+#[test]
+fn hunt_two_panes_of_one_name_are_told_apart_after_a_close() {
+    let mut changed = 0;
+    for close in [1, 2] {
+        let mut m = manager();
+        press(&mut m, "$mod+Return $mod+Return $mod+Return");
+        let panes = m.tree().panes();
+        for pane in &panes[1..] {
+            assert!(m.focus_pane(*pane));
+            assert!(m.command("label dup").is_ok());
+        }
+        assert!(m.focus_pane(panes[0]));
+        press(&mut m, "colon");
+        type_in(&mut m, "du");
+        press(&mut m, "Tab");
+        assert!(screen(&mut m, 100, 30).contains(":dup"));
+        m.close_pane(panes[close]);
+        let before = m.tree().focused();
+        press(&mut m, "Return");
+        if m.tree().focused() != before {
+            changed += 1;
+        }
+    }
+    // The one chosen is focused when the other closed, nothing when it
+    // was the one closed.
+    assert_eq!(changed, 1, "focus moved in both runs");
+}

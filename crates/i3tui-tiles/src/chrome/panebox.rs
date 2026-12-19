@@ -13,7 +13,7 @@ use super::Canvas;
 use ratatui::layout::{Position, Rect};
 
 use super::list::{self, Row};
-use super::typed::Typed;
+use super::typed::{Choice, Typed};
 use super::{Flow, Overlay};
 use crate::app::App;
 use crate::keys::{Chord, Key};
@@ -48,10 +48,10 @@ impl PaneBox {
 
     /// The completions of what is typed, or of what the completion in
     /// the line was taken from.
-    fn completions<A: App>(&self, manager: &Manager<A>) -> Vec<String> {
+    fn completions<A: App>(&self, manager: &Manager<A>) -> Vec<Choice> {
         let mut found = manager.pane_complete(self.pane, self.text.base().text());
         found.truncate(Self::ROWS);
-        found
+        found.into_iter().map(Choice::from).collect()
     }
 
     /// `Tab` (or `Shift+Tab`, `back`): the next completion (the one
@@ -169,7 +169,7 @@ impl<A: App> Overlay<A> for PaneBox {
             let menu = Rect::new(area.x, row.y - height, area.width, height);
             let rows: Vec<Row> = found
                 .iter()
-                .map(|line| Row::new(line.clone(), ""))
+                .map(|line| Row::new(line.text.clone(), ""))
                 .collect();
             crate::text::clear(buf, menu);
             buf.set_style(menu, theme.on_bar());

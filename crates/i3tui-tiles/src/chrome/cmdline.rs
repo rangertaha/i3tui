@@ -23,7 +23,7 @@ use ratatui::layout::{Position, Rect};
 
 use super::list::{self, Row};
 use super::picker::{Does, Item, items};
-use super::typed::Typed;
+use super::typed::{Choice, Typed};
 use super::{Flow, Overlay, fuzzy, typing_nav};
 use crate::app::App;
 use crate::command::PickerTab;
@@ -363,10 +363,17 @@ impl CmdLine {
 }
 
 /// The line each row of `matches` puts in, as Tab steps them.
-fn completions(matches: &[(Item, Vec<usize>, f64)]) -> Vec<String> {
+fn completions(matches: &[(Item, Vec<usize>, f64)]) -> Vec<Choice> {
     matches
         .iter()
-        .map(|(item, _, _)| completion(item))
+        .map(|(item, _, _)| {
+            let text = completion(item);
+            match item.does {
+                // Two panes can have one name: a pane's row is the pane.
+                Does::Focus(pane) => Choice::keyed(text, format!("pane {pane:?}")),
+                Does::Run(_) => Choice::from(text),
+            }
+        })
         .collect()
 }
 
