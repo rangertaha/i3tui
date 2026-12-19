@@ -1,0 +1,102 @@
+# The trading desk's config. Every key it reads is here, set to what it
+# uses when the key is left out, so you can copy this file and keep only
+# what you change.
+#
+# It's found in this order:
+#   1. --config path
+#   2. ~/.config/i3tui/trading.toml
+#   3. this file, beside the example
+#
+# Paths take ~ for your home folder and $NAME for an environment
+# variable. A relative path is taken from this file's folder. Anything
+# that doesn't read shows in the config issues and the desk starts anyway.
+# `:reload` reads the file again.
+
+# A built-in theme (i3tui, tron, amber, mono, light, bootstrap-dark,
+# bootstrap-light, i3tui-cb) or a theme file ending in .toml.
+theme = "tron"
+
+[paths]
+# Where what you change by hand is saved, like a pane you resized. It's
+# made when something is first saved. This file is never written.
+data = "~/.local/share/i3tui/trading"
+
+# Where each feed comes from. `exec:` runs a program with no shell and
+# reads its JSON lines, `tcp://host:port` and `unix:/path` connect and
+# reconnect, `rust:name` is a plug-in built in.
+[sources]
+quotes = "exec:../sims/market.py --symbols NVDA,AAPL,MSFT --seed 7"
+depth = "exec:../sims/market.py --depth 10 --seed 7"
+news = "exec:../sims/market.py --news --seed 7"
+orders = "tcp://127.0.0.1:7002"
+
+# Programs that run while the desk is open, started as a path and its
+# arguments, restarted when they stop, and stopped when the desk quits.
+[services.market]
+run = "../sims/market.py"
+args = ["--port", "7001", "--speed", "1.0", "--volatility", "0.02"]
+
+[services.broker]
+run = "../sims/broker.py"
+args = ["--port", "7002"]
+
+# Programs run to the end, from the command line or a key.
+[scripts.close]
+run = "../sims/close.py"
+args = ["--report", "eod"]
+
+# Plug-ins loaded in the desk.
+[plugins]
+broker = "rust:broker"
+
+# Each pane's own settings, by its id.
+
+[components.header]
+# The FDC3 channel every pane follows.
+channel = "red"
+# The symbol every pane starts on.
+symbol = "NVDA"
+
+[components.watchlist]
+title = "Watchlist"
+# The field each row shows.
+show = "symbol"
+
+[components.quotes]
+title = "Quotes"
+# Columns in order, by the field each shows.
+columns = ["symbol", "name", "last", "change", "volume"]
+
+[components.chart]
+# Seconds each candle stands for.
+candle = 5
+# Candles kept for each symbol.
+kept = 240
+
+[components.ladder]
+# Price levels on each side of the book.
+depth = 10
+# The price step between levels.
+tick = 0.01
+
+[components.ticket]
+# Shares in one lot.
+lot = 100
+
+[components.news]
+title = "News"
+show = "headline"
+# Headlines kept.
+kept = 18
+
+[components.tape]
+# Milliseconds between the market's moves.
+step = 200
+
+# Which pane goes where, and the tabs it falls back to on a narrow
+# terminal. Panes are named by their ids above.
+[layout]
+panes = ["watchlist", "quotes", "chart", "ladder", "ticket", "news"]
+wide = [["watchlist"], ["quotes", "chart"], ["ladder", "ticket", "news"]]
+middle = [["quotes", "chart"], ["watchlist", "quotes"]]
+narrow = [["quotes"], ["chart"], ["watchlist"]]

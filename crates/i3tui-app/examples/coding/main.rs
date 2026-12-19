@@ -33,6 +33,10 @@ fn main() {
         }
     };
     let run = App::builder()
+        .config(
+            i3tui_config::Lookup::new("coding")
+                .beside(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/coding")),
+        )
         .module(Overlays)
         // After Overlays, so the build's toasts reach the centre.
         .module(Notifications::new())

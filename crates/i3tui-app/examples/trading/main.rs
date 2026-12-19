@@ -62,6 +62,10 @@ fn run() -> io::Result<()> {
     thread::spawn(move || trade(market, &mut pipes, &board, &alerts));
 
     App::builder()
+        .config(
+            i3tui_config::Lookup::new("trading")
+                .beside(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/trading")),
+        )
         .module(Fdc3::default().channel(Channel::Red))
         .module(Overlays)
         .module(Notifications::new())

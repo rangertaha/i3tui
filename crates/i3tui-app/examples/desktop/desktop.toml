@@ -1,0 +1,86 @@
+# The desktop's config. Every key it reads is here, set to what it uses
+# when the key is left out, so you can copy this file and keep only what
+# you change.
+#
+# It's found in this order:
+#   1. --config path
+#   2. ~/.config/i3tui/desktop.toml
+#   3. this file, beside the example
+#
+# Paths take ~ for your home folder and $NAME for an environment
+# variable. A relative path is taken from this file's folder. Anything
+# that doesn't read shows in the config issues and the desktop starts
+# anyway. `:reload` reads the file again.
+
+# A built-in theme (i3tui, tron, amber, mono, light, bootstrap-dark,
+# bootstrap-light, i3tui-cb) or a theme file ending in .toml.
+theme = "tron"
+
+[paths]
+# Where the session is saved: workspaces, splits, tabs and floats, and
+# each pane's state. It's made when something is first saved. This file
+# is never written.
+data = "~/.local/share/i3tui/desktop"
+# The other apps' configs, for when they run in a pane.
+trading = "../trading/trading.toml"
+coding = "../coding/coding.toml"
+
+# The desktop has no feeds of its own. The apps in its panes bring theirs.
+[sources]
+
+[services]
+
+[scripts]
+
+[plugins]
+
+# Each pane's own settings, by its id.
+
+[components.launcher]
+# What the launcher lists, by name, in order.
+apps = ["shell", "files", "editor", "notes", "logs", "inbox", "calendar", "timer", "stopwatch", "trading", "coding"]
+
+[components.shell]
+title = "shell"
+# Your $SHELL is used when this is empty.
+command = ""
+
+[components.files]
+title = "files"
+hidden = false
+
+[components.editor]
+title = "editor"
+# Your $EDITOR is used when this is empty.
+command = ""
+
+[components.notes]
+title = "notes"
+
+[components.logs]
+title = "logs"
+
+[components.inbox]
+title = "notifications"
+# Notifications kept.
+kept = 200
+
+[components.calendar]
+title = "calendar"
+# The day weeks start on.
+week_starts = "monday"
+
+[components.timer]
+title = "timer"
+# Minutes a timer starts at.
+minutes = 25
+
+[components.stopwatch]
+title = "stopwatch"
+
+# The workspaces the desktop opens with, as the commands that lay them
+# out. A session saved under [paths] data wins over these.
+[layout]
+dev = ["open files", "open editor", "open calendar", "focus left", "split v", "open shell", "focus right", "split v", "open timer"]
+ops = ["open inbox", "focus left", "split v", "open logs", "layout tabbed"]
+plan = ["open notes", "focus left", "split v", "open timer", "open stopwatch", "layout stacked"]
