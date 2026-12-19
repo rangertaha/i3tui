@@ -60,8 +60,9 @@ source writes it on one, as the examples further down are.)
 
 * A column's `type` is `string` (the default), `number` (right-aligned,
   sorted as numbers, with its min, max and mean in the menu) or `bool`.
-* An action's `key` is one letter or digit, but not `j` or `k`. Without
-  `fields` it runs at once; with them it opens a form first. A field's
+* An action's `key` is one letter or digit. `j` and `k` move in the
+  popup, so an action on one of them runs with Enter, not its key.
+  Without `fields` it runs at once; with them it opens a form first. A field's
   type is `string`, `text` (lines), `number` (`min`, `max`), `choice`
   (`options`, one shown at a time), `radio` (`options`, all shown in a
   row), `checks` (`options` as checkboxes, any checked: a list is sent),

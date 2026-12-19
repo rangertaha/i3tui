@@ -918,9 +918,7 @@ impl Model {
         if !in_order || moved.len() > MOST_MOVED {
             self.stale();
         } else if !moved.is_empty() {
-            for at in moved {
-                self.place(at);
-            }
+            self.place(&moved);
             self.moves = self.moves.wrapping_add(1);
         }
         refused
@@ -957,27 +955,34 @@ impl Model {
         by_key.then(a.cmp(&b)) == Ordering::Less
     }
 
-    /// Puts row `at` in its place in `sorted`, by binary search: a new
-    /// row (the next one `places` hasn't got), or one whose key changed.
-    fn place(&mut self, at: usize) {
-        if at >= self.places.len() {
+    /// Puts the rows `moved` in their places in `sorted`: new rows,
+    /// which `places` hasn't got, and rows whose key changed. Every
+    /// moved row is taken out first, so the rest are in order and each
+    /// binary search is right.
+    fn place(&mut self, moved: &[usize]) {
+        let mut moved = moved.to_vec();
+        moved.sort_unstable();
+        moved.dedup();
+        let old = self.places.len();
+        // Out by place, the last first, with no compare, so keys already
+        // changed don't matter.
+        let mut out: Vec<usize> = moved
+            .iter()
+            .filter(|&&at| at < old)
+            .map(|&at| self.places[at])
+            .collect();
+        out.sort_unstable_by(|a, b| b.cmp(a));
+        let mut lowest = out.last().copied().unwrap_or(self.sorted.len());
+        for place in out {
+            self.sorted.remove(place);
+        }
+        for at in moved {
             let to = self.sorted.partition_point(|&o| self.before(o, at));
             self.sorted.insert(to, at);
-            self.places.push(to);
-            self.renumber(to, self.sorted.len() - 1);
-            return;
+            lowest = lowest.min(to);
         }
-        let from = self.places[at];
-        let n = self.sorted.len();
-        let after_last = from == 0 || self.before(self.sorted[from - 1], at);
-        let before_next = from + 1 >= n || self.before(at, self.sorted[from + 1]);
-        if after_last && before_next {
-            return;
-        }
-        self.sorted.remove(from);
-        let to = self.sorted.partition_point(|&o| self.before(o, at));
-        self.sorted.insert(to, at);
-        self.renumber(from.min(to), from.max(to));
+        self.places.resize(self.rows.len(), 0);
+        self.renumber(lowest, usize::MAX);
     }
 
     /// `places` made right again for `sorted[from..=to]`, as much of it
