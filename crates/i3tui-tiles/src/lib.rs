@@ -72,8 +72,8 @@ pub use crate::component::{
 pub use crate::manager::{ChannelLook, Effect, Event, Manager, Notice, Signal, View};
 pub use crate::state::{PaneState, State, StateError, keeping_shapes};
 pub use crate::theme::{
-    Bg, Fg, Glyphs, HostLook, Hue, Ink, Paint, Picks, Stroke, THEMES, Theme, ThemeInputs, contrast,
-    shown_theme,
+    Bg, Fg, Glyphs, HostLook, Hue, Ink, Picks, Source, Stroke, THEMES, Theme, ThemeInputs,
+    contrast, shown_theme,
 };
 pub use i3tui_core::command::{
     Command, CommandError, ErrorsArg, FocusArg, Level, NoticesArg, PickerTab, ScrollBy, Sibling,

@@ -80,13 +80,15 @@ Second, the `i3tui-cb` theme keeps the Tron look and swaps the colours that clas
 let cb = Theme::named("i3tui-cb").unwrap_or_default();
 ```
 
-:::{admonition} Not built yet
-:class: planned
-Picking it with the config's `theme` line, and from the app builder, is designed. The code doesn't have it yet.
+The config's `theme` line picks it:
 
 ```text
 theme i3tui-cb
 ```
+
+:::{admonition} Not built yet
+:class: planned
+Picking it from the app builder is designed. The code doesn't have it yet.
 
 ```rust,compile_fail
 App::builder().theme("i3tui-cb")

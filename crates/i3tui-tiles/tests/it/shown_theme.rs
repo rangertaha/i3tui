@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use i3tui_tiles::config::{Lines, Rgb};
 use i3tui_tiles::testing::{draw, tagged};
 use i3tui_tiles::{
-    Config, Glyphs, HostLook, Manager, Paint, Picks, Role, THEMES, Theme, ThemeInputs, View,
+    Config, Glyphs, HostLook, Manager, Picks, Role, Source, THEMES, Theme, ThemeInputs, View,
     shown_theme,
 };
 use proptest::prelude::*;
@@ -408,14 +408,25 @@ impl Model {
     }
 
     /// The named theme after the one on screen, as `t` picks it: the
-    /// first when none has the screen's ground and focused colour.
+    /// first when none has the screen's ground and focused colour. A
+    /// name that only renames a later one is skipped.
     fn next_theme(&self) -> String {
         let shown = self.shown().roles;
-        let at = THEMES.iter().position(|name| {
+        let cycle: Vec<&str> = THEMES
+            .iter()
+            .enumerate()
+            .filter(|(at, name)| {
+                !THEMES[at + 1..]
+                    .iter()
+                    .any(|later| Theme::named(later) == Theme::named(name))
+            })
+            .map(|(_, name)| *name)
+            .collect();
+        let at = cycle.iter().position(|name| {
             let named = Roles::named(name);
             named.ground == shown.ground && named.focused == shown.focused
         });
-        at.map_or(THEMES[0], |at| THEMES[(at + 1) % THEMES.len()])
+        at.map_or(cycle[0], |at| cycle[(at + 1) % cycle.len()])
             .to_owned()
     }
 }
@@ -632,7 +643,7 @@ fn each_input_wins_over_the_ones_before_it() {
     let light = Theme::named("light").unwrap_or_default();
     let kept = Picks {
         named: None,
-        roles: BTreeMap::from([(Role::Focused, Some(Paint::Rgb(Rgb(1, 2, 3))))]),
+        roles: BTreeMap::from([(Role::Focused, Some(Source::Rgb(Rgb(1, 2, 3))))]),
     };
     let draft = Picks {
         named: Some("amber".to_owned()),

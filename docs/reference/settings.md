@@ -9,7 +9,7 @@ with their values now). How the config is read is in
 
 | setting | does | values | default |
 |---|---|---|---|
-| `theme` | The colours: a built-in palette, or a theme file's | `tron`, `amber`, `mono`, `light` | `tron` |
+| `theme` | The colours: one of the built-in themes | `i3tui`, `tron`, `amber`, `mono`, `light`, `bootstrap-dark`, `bootstrap-light`, `i3tui-cb` | `tron` |
 | `statusbars` | The status line: one for the screen above the command line, every pane's, the focused one's, or none | `screen`, `all`, `focused`, `off` | `screen` |
 | `lines` | How borders are drawn: rounded corners, square ones (middle), or at the screen's edge | `rounded`, `middle`, `edge` | `rounded` |
 | `os` | The system you type on, for its keys (a client over SSH; IMUX_OS wins) | `nix`, `win`, `mac` | the system the app runs on |

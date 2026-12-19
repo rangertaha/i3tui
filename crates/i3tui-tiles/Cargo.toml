@@ -14,6 +14,8 @@ categories = ["command-line-interface"]
 [dependencies]
 # The pure core: the tree, keys, keymaps, the config, the model.
 i3tui-core.workspace = true
+# The built-in themes' colours, by role, and the typed colours.
+i3tui-theme.workspace = true
 # Drawing, and the terminal's key events as ratatui re-exports them
 # (`ratatui::crossterm`), so the tree holds the one crossterm ratatui
 # draws with. Only `keys`, `component`, `manager`, `render` and `chrome`

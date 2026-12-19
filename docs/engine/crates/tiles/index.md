@@ -40,7 +40,7 @@ Overlays <overlays>
 | `Widget`, `WidgetPane` | a part of a pane with its keys; `WidgetPane` makes any widget a pane ([i3tui-widgets](../widgets.md)) |
 | `Outcome` | what a component asks for from a key or a click |
 | `Effect` | what the manager asks of the program |
-| `Theme` | the colours, by role; `THEMES` names the palettes |
+| `Theme` | the colours, by role, from `i3tui-theme`'s built-in themes; `THEMES` names them |
 | `State`, `persist` | the session kept and read back: the tree, the panes, what each component saved |
 | `actions::Actions` | a widget's actions, each a key, its help and its handler in one place |
 | `App`, `NoApp` | a program's own messages, typed (`Outcome::Send`, `Effect::Send`); `NoApp` has none |

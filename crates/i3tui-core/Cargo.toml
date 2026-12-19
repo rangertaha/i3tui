@@ -12,6 +12,9 @@ keywords = ["tui", "tiling", "i3", "keymap", "terminal"]
 categories = ["command-line-interface"]
 
 [dependencies]
+# Roles, colours and the built-in themes' names: one list for the config
+# and every crate that draws.
+i3tui-theme.workspace = true
 serde.workspace = true
 # The node arena (`tree::Tree`): generational keys, so a `NodeId` kept
 # after its node went names nothing rather than a newer node. `serde`: the

@@ -22,7 +22,7 @@ use crate::config::{Rgb, Role, THEMES};
 use crate::keys::{Chord, Key};
 use crate::manager::Manager;
 use crate::text::{cells, fit, width};
-use crate::theme::{Paint, Picks, Theme, contrast};
+use crate::theme::{Picks, Source, Theme, contrast};
 
 /// What a key in the tab comes to.
 pub(crate) enum Step {
@@ -37,7 +37,7 @@ pub(crate) struct Colours {
     /// The theme `t` chose, when it did.
     theme: Option<&'static str>,
     /// Each role changed: what it is set to, or none to reset it.
-    changed: BTreeMap<Role, Option<Paint>>,
+    changed: BTreeMap<Role, Option<Source>>,
     /// The role under the cursor.
     on: usize,
     /// The first role in view, kept while the cursor's is in sight.
@@ -91,23 +91,41 @@ impl Colours {
         manager.show_draft(Some(self.picks()));
     }
 
-    /// The next named theme after the one shown.
+    /// The next named theme after the one shown. A name that only
+    /// renames a later one (`i3tui` is `tron`) is skipped, or `t` would
+    /// seem to do nothing.
     fn next_theme(shown: &Theme) -> &'static str {
-        let at = THEMES.iter().position(|name| {
+        let cycle: Vec<&'static str> = THEMES
+            .iter()
+            .enumerate()
+            .filter(|(at, name)| {
+                let theme = Theme::named(name);
+                !THEMES[at + 1..]
+                    .iter()
+                    .any(|later| Theme::named(later) == theme)
+            })
+            .map(|(_, name)| *name)
+            .collect();
+        let at = cycle.iter().position(|name| {
             Theme::named(name)
                 .is_some_and(|named| named.ground == shown.ground && named.focused == shown.focused)
         });
-        at.map_or(THEMES[0], |at| THEMES[(at + 1) % THEMES.len()])
+        at.map_or(cycle[0], |at| cycle[(at + 1) % cycle.len()])
     }
 
     /// A key; `Kept` once `Ctrl+s` has kept the changes.
     pub(crate) fn key<A: App>(&mut self, chord: Chord, manager: &mut Manager<A>) -> Step {
         if let Some((input, why)) = &mut self.editing {
             match chord.key {
-                Key::Enter => match Paint::read(input.text().trim()) {
-                    Some(paint) => {
+                // A palette colour's name isn't taken: `Ctrl+s` says the
+                // config's lines that keep the picks, and `client.ROLE`
+                // takes only a colour.
+                Key::Enter => match Source::read(input.text().trim())
+                    .filter(|source| !matches!(source, Source::Palette(_)))
+                {
+                    Some(source) => {
                         if let Some(role) = Self::roles().get(self.on) {
-                            self.changed.insert(*role, Some(paint));
+                            self.changed.insert(*role, Some(source));
                         }
                         self.editing = None;
                         self.preview(manager);
@@ -178,7 +196,7 @@ impl Colours {
             .into_iter()
             .collect();
         lines.extend(self.changed.iter().filter_map(|(role, colour)| {
-            colour.map(|paint| format!("client.{} {paint}", role.name()))
+            colour.map(|source| format!("client.{} {source}", role.name()))
         }));
         if !lines.is_empty() {
             manager.say(format!(

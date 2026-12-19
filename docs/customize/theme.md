@@ -39,7 +39,7 @@ With no provider above it, `use_theme` gives `i3tui`. A plain `Provider::new(the
 
 :::{admonition} Not built yet
 :class: planned
-Picking a theme from the app builder, and the config's `theme` line taking the four new names, are designed. The tiling engine still has its own copy of `tron`, `amber`, `mono` and `light`.
+Picking a theme from the app builder is designed. The code doesn't have it yet.
 
 ```rust,compile_fail
 App::builder().theme("i3tui")
@@ -85,7 +85,7 @@ App::builder().theme_file("~/.config/myapp/theme.toml")
 
 ## Switch at run time
 
-`:set theme` switches it, and so does `t` in Settings › Colours. A host hands in a palette of its own with `Manager::set_theme`, see below.
+`:set theme` switches it, and so does `t` in Settings › Colours. `t` skips `i3tui`, as it's `tron` again. A host hands in a palette of its own with `Manager::set_theme`, see below.
 
 Inside a `ThemeProvider`, a component switches its subtree's theme with the `ThemeSwitch` the provider gives:
 

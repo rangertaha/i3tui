@@ -258,7 +258,7 @@ impl ModeOptions {
                     options.timeout = Some(crate::duration::parse(&time)?);
                 }
                 "--colour" | "--color" => {
-                    options.colour = Some(value.parse::<Rgb>()?);
+                    options.colour = Some(colour_of(value)?);
                 }
                 other => return Err(format!("no mode option {other}: --timeout, --colour")),
             }
@@ -267,9 +267,7 @@ impl ModeOptions {
     }
 }
 
-/// A colour, as `#rrggbb`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Rgb(pub u8, pub u8, pub u8);
+pub use i3tui_theme::{Rgb, Role, THEMES};
 
 /// The role an i3 `client.CLASS` line of `more` colours past its first
 /// sets: i3's window classes as the panes have them (`focused`,
@@ -290,117 +288,8 @@ fn client_role(line: &str, more: usize) -> Result<Role, String> {
     Ok(role)
 }
 
-/// The named palettes, the default first: `theme <name>` in the config,
-/// or chosen in Settings › Colours; the theme module holds their colours.
-pub const THEMES: [&str; 4] = ["tron", "amber", "mono", "light"];
-
-/// The part of the screen a colour is for: `client.<role>` in the config.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Role {
-    /// The border and title of the focused pane.
-    Focused,
-    /// The selected row of a menu, a list or a finder: the focused
-    /// pane's colour unless the config gives it one.
-    Selected,
-    /// The border and title of every other pane.
-    Unfocused,
-    /// INPUT's colour: its chip, the focused pane's lines and name in it.
-    Indicator,
-    /// The panes of the focused container, outlined as one.
-    Scope,
-    /// The bar and the command line.
-    Bar,
-    /// The ground every pane is drawn on.
-    Ground,
-    /// A tab line's background.
-    Tabs,
-    /// A table's heading row's background.
-    Heading,
-    /// The tint of the cursor's column.
-    Column,
-    /// Text.
-    Text,
-    /// Headings' text: `client.text`'s colour unless the config gives
-    /// it one.
-    Title,
-    /// Text that matters less: notes, hints.
-    Muted,
-    /// The bar's chip while a binding mode is on.
-    Mode,
-    /// A meaning: a refused write.
-    Danger,
-    /// A meaning: a failure, a conflict.
-    Warning,
-    /// A meaning: written.
-    Ok,
-    /// A meaning: a crossing, a link.
-    Info,
-    /// A meaning: new since seen.
-    New,
-    /// A target: what the person monitors.
-    Target,
-    /// A highlight rule's style, 1 to 4.
-    Rule(u8),
-    /// A chart's series, 1 to 5.
-    Series(u8),
-}
-
-impl Role {
-    /// The role named `name` (`focused`, `rule.2`), as `client.<name>`.
-    #[must_use]
-    pub fn named(name: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .find(|(known, _)| *known == name)
-            .map(|(_, role)| *role)
-    }
-
-    /// Its name, as the config writes it after `client.`.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        Self::ALL
-            .iter()
-            .find(|(_, role)| *role == self)
-            .map_or("", |(name, _)| name)
-    }
-
-    /// Every role, in the config's order.
-    pub fn all() -> impl Iterator<Item = Self> {
-        Self::ALL.iter().map(|(_, role)| *role)
-    }
-
-    const ALL: [(&'static str, Self); 29] = [
-        ("focused", Self::Focused),
-        ("selected", Self::Selected),
-        ("unfocused", Self::Unfocused),
-        ("indicator", Self::Indicator),
-        ("scope", Self::Scope),
-        ("bar", Self::Bar),
-        ("ground", Self::Ground),
-        ("tabs", Self::Tabs),
-        ("heading", Self::Heading),
-        ("column", Self::Column),
-        ("text", Self::Text),
-        ("title", Self::Title),
-        ("muted", Self::Muted),
-        ("mode", Self::Mode),
-        ("danger", Self::Danger),
-        ("warning", Self::Warning),
-        ("ok", Self::Ok),
-        ("info", Self::Info),
-        ("new", Self::New),
-        ("target", Self::Target),
-        ("rule.1", Self::Rule(1)),
-        ("rule.2", Self::Rule(2)),
-        ("rule.3", Self::Rule(3)),
-        ("rule.4", Self::Rule(4)),
-        ("series.1", Self::Series(1)),
-        ("series.2", Self::Series(2)),
-        ("series.3", Self::Series(3)),
-        ("series.4", Self::Series(4)),
-        ("series.5", Self::Series(5)),
-    ];
-}
+/// The theme drawn when the config names none.
+pub const DEFAULT_THEME: &str = "tron";
 
 /// Where the bar is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -1149,11 +1038,7 @@ const ON_OFF: &[&str] = &["on", "off"];
 /// The settings: each one's name (its config line's first word), the
 /// values it takes (none listed: any), and what it does.
 const SETTINGS: [(&str, &[&str], &str); 27] = [
-    (
-        "theme",
-        &THEMES,
-        "the colours: a built-in palette, or a theme file's",
-    ),
+    ("theme", &THEMES, "the colours: one of the built-in themes"),
     (
         "statusbars",
         &["screen", "all", "focused", "off"],
@@ -1305,7 +1190,10 @@ impl Config {
     fn setting_value(&self, name: &str) -> String {
         let on = |on: bool| if on { "on" } else { "off" }.to_owned();
         match name {
-            "theme" => self.theme.clone().unwrap_or_else(|| THEMES[0].to_owned()),
+            "theme" => self
+                .theme
+                .clone()
+                .unwrap_or_else(|| DEFAULT_THEME.to_owned()),
             "statusbars" => self.statusbars.name().to_owned(),
             "lines" => self.lines.name().to_owned(),
             "os" => self.os.name().to_owned(),
@@ -3472,22 +3360,6 @@ fn brief(why: String) -> String {
     }
 }
 
-impl std::str::FromStr for Rgb {
-    type Err = String;
-
-    /// `#rrggbb`.
-    fn from_str(text: &str) -> Result<Self, String> {
-        colour_of(text)
-    }
-}
-
-impl std::fmt::Display for Rgb {
-    /// `#rrggbb`.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
-    }
-}
-
 /// Runs `set` on the leader group at `path`, making the groups on the
 /// way. A key an earlier line ran a command with becomes a group: the
 /// later line wins.
@@ -4760,7 +4632,7 @@ mod tests {
         };
         assert!(
             err.to_string()
-                .contains("no theme neon: tron, amber, mono, light"),
+                .contains("no theme neon: i3tui, tron, amber, mono, light, bootstrap-dark"),
             "{err}"
         );
         assert_eq!(Role::named("rule.2").map(Role::name), Some("rule.2"));

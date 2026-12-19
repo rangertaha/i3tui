@@ -27,6 +27,8 @@ pub enum Role {
     Column,
     /// Text.
     Text,
+    /// Heading text: column names, folders, a month's name.
+    Title,
     /// Secondary text, hints, unfocused names.
     Muted,
     /// The bar's chip while a mode is on, as a ground.
@@ -43,8 +45,6 @@ pub enum Role {
     New,
     /// What you're watching.
     Target,
-    /// Heading text: column names, folders, a month's name.
-    Title,
     /// A highlight rule's colour, 1 to 4.
     Rule(u8),
     /// A chart's series, 1 to 5.
@@ -79,6 +79,7 @@ impl Role {
         ("heading", Self::Heading),
         ("column", Self::Column),
         ("text", Self::Text),
+        ("title", Self::Title),
         ("muted", Self::Muted),
         ("mode", Self::Mode),
         ("danger", Self::Danger),
@@ -87,7 +88,6 @@ impl Role {
         ("info", Self::Info),
         ("new", Self::New),
         ("target", Self::Target),
-        ("title", Self::Title),
         ("rule.1", Self::Rule(1)),
         ("rule.2", Self::Rule(2)),
         ("rule.3", Self::Rule(3)),

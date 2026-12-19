@@ -1012,6 +1012,7 @@ dependencies = [
 name = "i3tui-core"
 version = "0.1.0"
 dependencies = [
+ "i3tui-theme",
  "proptest",
  "serde",
  "slotmap",
@@ -1065,6 +1066,7 @@ name = "i3tui-tiles"
 version = "0.1.0"
 dependencies = [
  "i3tui-core",
+ "i3tui-theme",
  "i3tui-tiles",
  "insta",
  "proptest",

@@ -1,5 +1,6 @@
 //! The colours, by role: one [`Theme`], from the config's
-//! `client.<role>` lines over the defaults, and the glyph set.
+//! `client.<role>` lines over a built-in theme of `i3tui-theme`, and the
+//! glyph set.
 //!
 //! Colours are given by role, never by component: the chrome's (focused,
 //! unfocused, the bar…) and the UX system's tokens (`text`, `dim` as
@@ -11,21 +12,14 @@
 
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::config::{Config, Lines, Rgb, Role};
+pub use i3tui_theme::{Bg, Fg, Hue, Ink, Source, Stroke, contrast};
 
-/// A text colour. It goes on a cell's foreground only: a style is made
-/// from it with [`Style::from`], [`Style::patch`] or [`Theme::coloured`],
-/// and [`Style::bg`] won't take it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Fg(Color);
+use crate::config::{Config, DEFAULT_THEME, Lines, Role};
 
-/// A line colour: borders, rules, marks. A foreground like [`Fg`], held to
-/// 3:1 on its ground rather than text's 4.5:1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Stroke(Color);
-
-/// A ground colour. It goes on a cell's background only, or under a chip's
-/// text with [`Theme::chip`], so a ground can't be drawn as text by mistake.
+/// The colours i3tui draws with: a built-in theme's roles from
+/// `i3tui-theme`, with the glyphs, the line style and `NO_COLOR` on top.
+///
+/// A ground can't be drawn as text by mistake:
 ///
 /// ```compile_fail
 /// # use i3tui_tiles::Theme;
@@ -38,63 +32,6 @@ pub struct Stroke(Color);
 /// let theme = Theme::default();
 /// let _ = ratatui::style::Style::default().fg(theme.heading);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Bg(Color);
-
-macro_rules! role_colour {
-    ($($kind:ident => $side:ident),*) => {$(
-        impl $kind {
-            /// The role's colour.
-            #[must_use]
-            pub const fn new(colour: Color) -> Self {
-                Self(colour)
-            }
-
-            /// The colour itself, to measure or mix. To draw with it, make
-            /// a style from the role instead.
-            #[must_use]
-            pub const fn colour(self) -> Color {
-                self.0
-            }
-        }
-
-        impl From<$kind> for Style {
-            fn from(role: $kind) -> Self {
-                Style::default().$side(role.0)
-            }
-        }
-
-        impl Hue for $kind {
-            fn colour(self) -> Color {
-                self.0
-            }
-        }
-    )*};
-}
-
-role_colour!(Fg => fg, Stroke => fg, Bg => bg);
-
-/// Any colour a theme gives, by role or worked out from one.
-pub trait Hue: Copy {
-    /// The colour itself.
-    fn colour(self) -> Color;
-}
-
-impl Hue for Color {
-    fn colour(self) -> Color {
-        self
-    }
-}
-
-/// A colour that can be drawn as a cell's foreground: a text or a line
-/// role, or a colour worked out from them. A [`Bg`] is not one.
-pub trait Ink: Hue {}
-
-impl Ink for Fg {}
-impl Ink for Stroke {}
-impl Ink for Color {}
-
-/// The colours i3tui draws with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     /// The border and title of the focused pane, and what is selected.
@@ -308,37 +245,6 @@ impl HostLook {
     }
 }
 
-/// What a role is set to in Settings › Colours: a colour, or the
-/// terminal's own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Paint {
-    /// A colour of its own.
-    Rgb(Rgb),
-    /// The terminal's own colour (`transparent`).
-    Clear,
-}
-
-impl Paint {
-    /// What is typed: `#rrggbb`, or the words the config takes for the
-    /// terminal's own (`transparent`, `none`, `default`).
-    #[must_use]
-    pub fn read(text: &str) -> Option<Self> {
-        match text {
-            "transparent" | "none" | "default" => Some(Self::Clear),
-            hex => hex.parse().ok().map(Self::Rgb),
-        }
-    }
-}
-
-impl std::fmt::Display for Paint {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Rgb(rgb) => write!(f, "{rgb}"),
-            Self::Clear => f.write_str("transparent"),
-        }
-    }
-}
-
 /// Colours picked in Settings › Colours: a named theme, and each role's
 /// colour, or none to put it back to the theme's.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -346,7 +252,7 @@ pub struct Picks {
     /// The theme `t` chose, by name.
     pub named: Option<String>,
     /// Each role changed.
-    pub roles: std::collections::BTreeMap<Role, Option<Paint>>,
+    pub roles: std::collections::BTreeMap<Role, Option<Source>>,
 }
 
 impl Picks {
@@ -364,7 +270,7 @@ impl Picks {
             self.roles.clear();
         }
         self.roles
-            .extend(later.roles.iter().map(|(role, paint)| (*role, *paint)));
+            .extend(later.roles.iter().map(|(role, source)| (*role, *source)));
     }
 
     /// The colours `config` gives with these over it. A role others
@@ -382,18 +288,27 @@ impl Picks {
             config.colours.clear();
             config.clear.clear();
         }
-        for (role, paint) in &self.roles {
-            match paint {
-                Some(Paint::Rgb(rgb)) => {
+        // A palette colour is the palette's of the theme these go over.
+        let base = config.theme.as_deref().unwrap_or(DEFAULT_THEME);
+        let palette = *i3tui_theme::Theme::named(base)
+            .unwrap_or_default()
+            .palette();
+        for (role, source) in &self.roles {
+            let source = match source {
+                Some(Source::Palette(swatch)) => Some(Source::Rgb(palette.get(*swatch))),
+                other => *other,
+            };
+            match source {
+                Some(Source::Rgb(rgb)) => {
                     // Over the config's `transparent`, which would win.
-                    config.colours.insert(*role, *rgb);
+                    config.colours.insert(*role, rgb);
                     config.clear.remove(role);
                 }
-                Some(Paint::Clear) => {
+                Some(Source::Clear) => {
                     config.colours.remove(role);
                     config.clear.insert(*role);
                 }
-                None => {}
+                Some(Source::Palette(_)) | None => {}
             }
         }
         Theme::of(&config)
@@ -565,226 +480,58 @@ impl Shown {
 }
 
 impl Default for Theme {
-    /// The `tron` palette.
+    /// The `tron` theme.
     fn default() -> Self {
-        Self::TRON
+        Self::of_roles(
+            &i3tui_theme::Theme::named(DEFAULT_THEME)
+                .unwrap_or_default()
+                .roles(),
+        )
     }
 }
 
 pub use crate::config::THEMES;
 
-/// The relative luminance of `colour` (WCAG 2); 0 for one not given as
-/// red, green and blue.
-fn luminance(colour: Color) -> f64 {
-    let Color::Rgb(r, g, b) = colour else {
-        return 0.0;
-    };
-    let channel = |c: u8| {
-        let c = f64::from(c) / 255.0;
-        if c <= 0.039_28 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-}
-
-/// How far apart two colours read, from 1 to 21 (WCAG 2): text wants
-/// 4.5 on its ground, a line 3.
-#[must_use]
-pub fn contrast(a: Color, b: Color) -> f64 {
-    let (la, lb) = (luminance(a), luminance(b));
-    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-}
-
 impl Theme {
-    /// The `tron` palette.
-    const TRON: Self = Self {
-        // Lime: the focus stands apart from the teal of every other line.
-        focused: Fg(Color::Rgb(0x39, 0xff, 0x14)),
-        selected: Bg(Color::Rgb(0x39, 0xff, 0x14)),
-        unfocused: Stroke(Color::Rgb(0x2f, 0x8a, 0x99)),
-        indicator: Stroke(Color::Rgb(0xff, 0x9a, 0x1f)),
-        scope: Stroke(Color::Rgb(0x7d, 0xf9, 0xff)),
-        // The terminal's own: the bar is transparent (`client.bar`).
-        bar: Bg(Color::Reset),
-        ground: Bg(Color::Rgb(0x05, 0x07, 0x0a)),
-        tabs: Bg(Color::Rgb(0x0b, 0x2a, 0x33)),
-        heading: Bg(Color::Rgb(0x10, 0x1c, 0x24)),
-        title: Fg(Color::Rgb(0x7d, 0xf9, 0xff)),
-        column: Bg(Color::Rgb(0x0d, 0x1f, 0x27)),
-        text: Fg(Color::Rgb(0xd8, 0xf6, 0xff)),
-        muted: Fg(Color::Rgb(0x7a, 0x9a, 0xa8)),
-        mode: Bg(Color::Rgb(0xff, 0x9a, 0x1f)),
-        danger: Fg(Color::Rgb(0xff, 0x4d, 0x5e)),
-        warning: Fg(Color::Rgb(0xff, 0x9a, 0x1f)),
-        ok: Fg(Color::Rgb(0x3d, 0xff, 0x9a)),
-        info: Fg(Color::Rgb(0x4d, 0x9d, 0xff)),
-        new: Fg(Color::Rgb(0x4f, 0xc3, 0xff)),
-        target: Fg(Color::Rgb(0xff, 0x5f, 0xd7)),
-        rule: [
-            Fg(Color::Rgb(0xff, 0x4f, 0xd8)),
-            Fg(Color::Rgb(0xb6, 0xff, 0x3d)),
-            Fg(Color::Rgb(0xb4, 0x8c, 0xff)),
-            Fg(Color::Rgb(0xff, 0xd2, 0x3f)),
-        ],
-        series: [
-            Fg(Color::Rgb(0x00, 0xe5, 0xff)),
-            Fg(Color::Rgb(0xff, 0x9a, 0x1f)),
-            Fg(Color::Rgb(0xff, 0x4f, 0xd8)),
-            Fg(Color::Rgb(0xb6, 0xff, 0x3d)),
-            Fg(Color::Rgb(0xb4, 0x8c, 0xff)),
-        ],
-        glyphs: Glyphs::UNICODE,
-        line_style: Lines::Rounded,
-        no_colour: false,
-    };
-    /// The `amber` palette.
-    const AMBER: Self = Self {
-        focused: Fg(Color::Rgb(0xe3, 0xa8, 0x57)),
-        selected: Bg(Color::Rgb(0xe3, 0xa8, 0x57)),
-        unfocused: Stroke(Color::Rgb(0x5c, 0x73, 0x89)),
-        indicator: Stroke(Color::Rgb(0x62, 0xb4, 0xc6)),
-        scope: Stroke(Color::Rgb(0x8f, 0xc9, 0xa3)),
-        // The terminal's own: the bar is transparent (`client.bar`).
-        bar: Bg(Color::Reset),
-        ground: Bg(Color::Rgb(0x0b, 0x0f, 0x14)),
-        tabs: Bg(Color::Rgb(0x1a, 0x27, 0x33)),
-        heading: Bg(Color::Rgb(0x15, 0x1d, 0x26)),
-        title: Fg(Color::Rgb(0xe5, 0xc0, 0x7b)),
-        column: Bg(Color::Rgb(0x18, 0x22, 0x2c)),
-        text: Fg(Color::Rgb(0xd7, 0xde, 0xe7)),
-        muted: Fg(Color::Rgb(0x85, 0x92, 0xa1)),
-        mode: Bg(Color::Rgb(0xe0, 0x70, 0x7a)),
-        danger: Fg(Color::Rgb(0xe8, 0x74, 0x7d)),
-        warning: Fg(Color::Rgb(0xf0, 0x88, 0x4a)),
-        ok: Fg(Color::Rgb(0x98, 0xc3, 0x79)),
-        info: Fg(Color::Rgb(0x61, 0xaf, 0xef)),
-        new: Fg(Color::Rgb(0x56, 0xb6, 0xc2)),
-        target: Fg(Color::Rgb(0xff, 0x87, 0x5f)),
-        rule: [
-            Fg(Color::Rgb(0xc6, 0x78, 0xdd)),
-            Fg(Color::Rgb(0xff, 0x79, 0xc6)),
-            Fg(Color::Rgb(0xa9, 0xb6, 0x65)),
-            Fg(Color::Rgb(0xbd, 0x93, 0xf9)),
-        ],
-        series: [
-            Fg(Color::Rgb(0x61, 0xaf, 0xef)),
-            Fg(Color::Rgb(0xe5, 0xc0, 0x7b)),
-            Fg(Color::Rgb(0x98, 0xc3, 0x79)),
-            Fg(Color::Rgb(0xc6, 0x78, 0xdd)),
-            Fg(Color::Rgb(0xe0, 0x6c, 0x75)),
-        ],
-        glyphs: Glyphs::UNICODE,
-        line_style: Lines::Rounded,
-        no_colour: false,
-    };
-    /// The `mono` palette.
-    const MONO: Self = Self {
-        focused: Fg(Color::Rgb(0xff, 0xff, 0xff)),
-        selected: Bg(Color::Rgb(0xff, 0xff, 0xff)),
-        unfocused: Stroke(Color::Rgb(0x6e, 0x6e, 0x6e)),
-        indicator: Stroke(Color::Rgb(0xcf, 0xcf, 0xcf)),
-        scope: Stroke(Color::Rgb(0xbd, 0xbd, 0xbd)),
-        // The terminal's own: the bar is transparent (`client.bar`).
-        bar: Bg(Color::Reset),
-        ground: Bg(Color::Rgb(0x0b, 0x0b, 0x0b)),
-        tabs: Bg(Color::Rgb(0x26, 0x26, 0x26)),
-        heading: Bg(Color::Rgb(0x1c, 0x1c, 0x1c)),
-        title: Fg(Color::Rgb(0xf5, 0xf5, 0xf5)),
-        column: Bg(Color::Rgb(0x20, 0x20, 0x20)),
-        text: Fg(Color::Rgb(0xe6, 0xe6, 0xe6)),
-        muted: Fg(Color::Rgb(0x9e, 0x9e, 0x9e)),
-        mode: Bg(Color::Rgb(0xff, 0xff, 0xff)),
-        danger: Fg(Color::Rgb(0xf2, 0xf2, 0xf2)),
-        warning: Fg(Color::Rgb(0xd9, 0xd9, 0xd9)),
-        ok: Fg(Color::Rgb(0xc4, 0xc4, 0xc4)),
-        info: Fg(Color::Rgb(0xb0, 0xb0, 0xb0)),
-        new: Fg(Color::Rgb(0xe0, 0xe0, 0xe0)),
-        target: Fg(Color::Rgb(0xff, 0xff, 0xff)),
-        rule: [
-            Fg(Color::Rgb(0xff, 0xff, 0xff)),
-            Fg(Color::Rgb(0xd0, 0xd0, 0xd0)),
-            Fg(Color::Rgb(0xb8, 0xb8, 0xb8)),
-            Fg(Color::Rgb(0xa0, 0xa0, 0xa0)),
-        ],
-        series: [
-            Fg(Color::Rgb(0xff, 0xff, 0xff)),
-            Fg(Color::Rgb(0xcf, 0xcf, 0xcf)),
-            Fg(Color::Rgb(0xaf, 0xaf, 0xaf)),
-            Fg(Color::Rgb(0x8f, 0x8f, 0x8f)),
-            Fg(Color::Rgb(0xdc, 0xdc, 0xdc)),
-        ],
-        glyphs: Glyphs::UNICODE,
-        line_style: Lines::Rounded,
-        no_colour: false,
-    };
-    /// The `light` palette.
-    const LIGHT: Self = Self {
-        focused: Fg(Color::Rgb(0x00, 0x6e, 0x85)),
-        selected: Bg(Color::Rgb(0x00, 0x6e, 0x85)),
-        unfocused: Stroke(Color::Rgb(0x5c, 0x77, 0x82)),
-        indicator: Stroke(Color::Rgb(0xb8, 0x57, 0x00)),
-        scope: Stroke(Color::Rgb(0x2b, 0x7a, 0x78)),
-        // The terminal's own: the bar is transparent (`client.bar`).
-        bar: Bg(Color::Reset),
-        ground: Bg(Color::Rgb(0xfa, 0xfa, 0xfa)),
-        tabs: Bg(Color::Rgb(0xd5, 0xe2, 0xe8)),
-        heading: Bg(Color::Rgb(0xe8, 0xee, 0xf1)),
-        title: Fg(Color::Rgb(0x0f, 0x3d, 0x4c)),
-        column: Bg(Color::Rgb(0xee, 0xf3, 0xf5)),
-        text: Fg(Color::Rgb(0x1b, 0x24, 0x30)),
-        muted: Fg(Color::Rgb(0x56, 0x62, 0x6e)),
-        mode: Bg(Color::Rgb(0xb8, 0x57, 0x00)),
-        danger: Fg(Color::Rgb(0xb3, 0x26, 0x1e)),
-        warning: Fg(Color::Rgb(0x9a, 0x48, 0x00)),
-        ok: Fg(Color::Rgb(0x1e, 0x6b, 0x30)),
-        info: Fg(Color::Rgb(0x1a, 0x5f, 0xb4)),
-        new: Fg(Color::Rgb(0x00, 0x6e, 0x85)),
-        target: Fg(Color::Rgb(0xa0, 0x1c, 0x7c)),
-        rule: [
-            Fg(Color::Rgb(0x8e, 0x24, 0xaa)),
-            Fg(Color::Rgb(0xad, 0x14, 0x57)),
-            Fg(Color::Rgb(0x4d, 0x66, 0x00)),
-            Fg(Color::Rgb(0x5e, 0x35, 0xb1)),
-        ],
-        series: [
-            Fg(Color::Rgb(0x00, 0x6e, 0x85)),
-            Fg(Color::Rgb(0x9a, 0x48, 0x00)),
-            Fg(Color::Rgb(0x8e, 0x24, 0xaa)),
-            Fg(Color::Rgb(0x4d, 0x66, 0x00)),
-            Fg(Color::Rgb(0x1a, 0x5f, 0xb4)),
-        ],
-        glyphs: Glyphs::UNICODE,
-        line_style: Lines::Rounded,
-        no_colour: false,
-    };
-
-    /// The palette named `name`, if there is one (`THEMES`).
+    /// The built-in theme named `name`, if there is one ([`THEMES`]).
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
-        match name {
-            "tron" => Some(Self::TRON),
-            "amber" => Some(Self::AMBER),
-            "mono" => Some(Self::MONO),
-            "light" => Some(Self::LIGHT),
-            _ => None,
+        i3tui_theme::Theme::named(name).map(|theme| Self::of_roles(&theme.roles()))
+    }
+
+    /// A theme of `roles`, with the Unicode glyphs and rounded lines.
+    #[must_use]
+    pub const fn of_roles(roles: &i3tui_theme::Roles) -> Self {
+        Self {
+            focused: roles.focused,
+            selected: roles.selected,
+            unfocused: roles.unfocused,
+            indicator: roles.indicator,
+            scope: roles.scope,
+            bar: roles.bar,
+            ground: roles.ground,
+            tabs: roles.tabs,
+            heading: roles.heading,
+            title: roles.title,
+            column: roles.column,
+            text: roles.text,
+            muted: roles.muted,
+            mode: roles.mode,
+            danger: roles.danger,
+            warning: roles.warning,
+            ok: roles.ok,
+            info: roles.info,
+            new: roles.new,
+            target: roles.target,
+            rule: roles.rule,
+            series: roles.series,
+            glyphs: Glyphs::UNICODE,
+            line_style: Lines::Rounded,
+            no_colour: false,
         }
     }
 
-    /// What is drawn on a ground of `colour`: dark or light, whichever
-    /// reads better on it.
-    fn on(colour: Color) -> Color {
-        let (dark, light) = (Color::Rgb(0x11, 0x16, 0x1c), Color::Rgb(0xff, 0xff, 0xff));
-        if contrast(dark, colour) >= contrast(light, colour) {
-            dark
-        } else {
-            light
-        }
-    }
-
-    /// The config's palette (`theme`, else `tron`) with its
+    /// The config's theme (`theme`, else `tron`) with its
     /// `client.<role>` colours over it.
     #[must_use]
     pub fn of(config: &Config) -> Self {
@@ -798,12 +545,12 @@ impl Theme {
         // or cleared: `client.selected` given keeps its own whatever is
         // done to `client.focused`.
         let mut set: Vec<Role> = Vec::new();
-        for (role, Rgb(r, g, b)) in &config.colours {
-            *theme.slot(*role) = Color::Rgb(*r, *g, *b);
+        for (role, rgb) in &config.colours {
+            theme.set(*role, (*rgb).into());
             set.push(*role);
         }
         for role in &config.clear {
-            *theme.slot(*role) = Color::Reset;
+            theme.set(*role, Color::Reset);
             set.push(*role);
         }
         theme
@@ -852,7 +599,7 @@ impl Theme {
     pub fn with_clear<'a>(mut self, roles: impl IntoIterator<Item = &'a Role>) -> Self {
         let mut set = Vec::new();
         for role in roles {
-            *self.slot(*role) = Color::Reset;
+            self.set(*role, Color::Reset);
             set.push(*role);
         }
         self.selected_follows(&set)
@@ -862,11 +609,11 @@ impl Theme {
     #[must_use]
     pub fn with_colours<'a>(
         mut self,
-        colours: impl IntoIterator<Item = (&'a Role, &'a Rgb)>,
+        colours: impl IntoIterator<Item = (&'a Role, &'a crate::config::Rgb)>,
     ) -> Self {
         let mut set = Vec::new();
-        for (role, Rgb(r, g, b)) in colours {
-            *self.slot(*role) = Color::Rgb(*r, *g, *b);
+        for (role, rgb) in colours {
+            self.set(*role, (*rgb).into());
             set.push(*role);
         }
         self.selected_follows(&set)
@@ -878,7 +625,7 @@ impl Theme {
     /// way unless `client.title` is set.
     fn selected_follows(mut self, set: &[Role]) -> Self {
         if set.contains(&Role::Focused) && !set.contains(&Role::Selected) {
-            self.selected = Bg(self.focused.0);
+            self.selected = Bg::new(self.focused.colour());
         }
         if set.contains(&Role::Text) && !set.contains(&Role::Title) {
             self.title = self.text;
@@ -892,44 +639,71 @@ impl Theme {
         Self::chip(self.selected)
     }
 
-    /// The colour of `role`.
+    /// The colour of `role`; a rule or series out of range is the text's.
     #[must_use]
     pub fn colour(&self, role: Role) -> Color {
-        let mut copy = *self;
-        *copy.slot(role)
+        match role {
+            Role::Focused => self.focused.colour(),
+            Role::Selected => self.selected.colour(),
+            Role::Unfocused => self.unfocused.colour(),
+            Role::Indicator => self.indicator.colour(),
+            Role::Scope => self.scope.colour(),
+            Role::Bar => self.bar.colour(),
+            Role::Ground => self.ground.colour(),
+            Role::Tabs => self.tabs.colour(),
+            Role::Heading => self.heading.colour(),
+            Role::Column => self.column.colour(),
+            Role::Text => self.text.colour(),
+            Role::Title => self.title.colour(),
+            Role::Muted => self.muted.colour(),
+            Role::Mode => self.mode.colour(),
+            Role::Danger => self.danger.colour(),
+            Role::Warning => self.warning.colour(),
+            Role::Ok => self.ok.colour(),
+            Role::Info => self.info.colour(),
+            Role::New => self.new.colour(),
+            Role::Target => self.target.colour(),
+            Role::Rule(n) => slot(n, &self.rule)
+                .map_or(self.text, |at| self.rule[at])
+                .colour(),
+            Role::Series(n) => slot(n, &self.series)
+                .map_or(self.text, |at| self.series[at])
+                .colour(),
+        }
     }
 
-    /// Where `role`'s colour is kept; a rule or series out of range is
-    /// the text's.
-    fn slot(&mut self, role: Role) -> &mut Color {
+    /// Sets `role`'s colour; a rule or series out of range sets the
+    /// text's.
+    fn set(&mut self, role: Role, colour: Color) {
+        let (fg, stroke, bg) = (Fg::new(colour), Stroke::new(colour), Bg::new(colour));
         match role {
-            Role::Focused => &mut self.focused.0,
-            Role::Selected => &mut self.selected.0,
-            Role::Unfocused => &mut self.unfocused.0,
-            Role::Indicator => &mut self.indicator.0,
-            Role::Scope => &mut self.scope.0,
-            Role::Bar => &mut self.bar.0,
-            Role::Ground => &mut self.ground.0,
-            Role::Tabs => &mut self.tabs.0,
-            Role::Heading => &mut self.heading.0,
-            Role::Column => &mut self.column.0,
-            Role::Text => &mut self.text.0,
-            Role::Title => &mut self.title.0,
-            Role::Muted => &mut self.muted.0,
-            Role::Mode => &mut self.mode.0,
-            Role::Danger => &mut self.danger.0,
-            Role::Warning => &mut self.warning.0,
-            Role::Ok => &mut self.ok.0,
-            Role::Info => &mut self.info.0,
-            Role::New => &mut self.new.0,
-            Role::Target => &mut self.target.0,
-            Role::Rule(n) => match usize::from(n).checked_sub(1).filter(|at| *at < 4) {
-                Some(at) => &mut self.rule[at].0,
-                None => &mut self.text.0,
+            Role::Focused => self.focused = fg,
+            Role::Selected => self.selected = bg,
+            Role::Unfocused => self.unfocused = stroke,
+            Role::Indicator => self.indicator = stroke,
+            Role::Scope => self.scope = stroke,
+            Role::Bar => self.bar = bg,
+            Role::Ground => self.ground = bg,
+            Role::Tabs => self.tabs = bg,
+            Role::Heading => self.heading = bg,
+            Role::Column => self.column = bg,
+            Role::Text => self.text = fg,
+            Role::Title => self.title = fg,
+            Role::Muted => self.muted = fg,
+            Role::Mode => self.mode = bg,
+            Role::Danger => self.danger = fg,
+            Role::Warning => self.warning = fg,
+            Role::Ok => self.ok = fg,
+            Role::Info => self.info = fg,
+            Role::New => self.new = fg,
+            Role::Target => self.target = fg,
+            Role::Rule(n) => match slot(n, &self.rule) {
+                Some(at) => self.rule[at] = fg,
+                None => self.text = fg,
             },
-            Role::Series(n) => match usize::from(n).checked_sub(1).filter(|at| *at < 5) {
-                Some(at) => &mut self.series[at].0,
-                None => &mut self.text.0,
+            Role::Series(n) => match slot(n, &self.series) {
+                Some(at) => self.series[at] = fg,
+                None => self.text = fg,
             },
         }
     }
@@ -948,8 +722,11 @@ impl Theme {
         let line = matches!(role, Role::Unfocused | Role::Indicator | Role::Scope);
         let grounds: &[(&str, Color)] = match role {
             Role::Ground | Role::Bar | Role::Tabs | Role::Heading | Role::Column => return None,
-            _ if line => &[("the ground", self.ground.0)],
-            _ => &[("the ground", self.ground.0), ("the bar", self.bar.0)],
+            _ if line => &[("the ground", self.ground.colour())],
+            _ => &[
+                ("the ground", self.ground.colour()),
+                ("the bar", self.bar.colour()),
+            ],
         };
         let least = if line { 3.0 } else { 4.5 };
         // On the terminal's own colour: nothing to measure.
@@ -966,7 +743,11 @@ impl Theme {
     /// terminal's own, selection reversed; the glyphs and words stay.
     #[must_use]
     pub const fn without_colour(self) -> Self {
-        let (fg, stroke, bg) = (Fg(Color::Reset), Stroke(Color::Reset), Bg(Color::Reset));
+        let (fg, stroke, bg) = (
+            Fg::new(Color::Reset),
+            Stroke::new(Color::Reset),
+            Bg::new(Color::Reset),
+        );
         Self {
             focused: fg,
             selected: bg,
@@ -1037,7 +818,7 @@ impl Theme {
         let full = full.max(2);
         let step = weight.clamp(1, full) - 1;
         let steps = full - 1;
-        Fg(match (self.warning.0, self.danger.0) {
+        Fg::new(match (self.warning.colour(), self.danger.colour()) {
             (Color::Rgb(r0, g0, b0), Color::Rgb(r1, g1, b1)) => {
                 let mix = |a: u8, b: u8| {
                     let (a, b) = (i64::from(a), i64::from(b));
@@ -1049,8 +830,8 @@ impl Theme {
                 };
                 Color::Rgb(mix(r0, r1), mix(g0, g1), mix(b0, b1))
             }
-            _ if step * 2 >= steps => self.danger.0,
-            _ => self.warning.0,
+            _ if step * 2 >= steps => self.danger.colour(),
+            _ => self.warning.colour(),
         })
     }
 
@@ -1094,10 +875,15 @@ impl Theme {
             return Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED);
         }
         Style::default()
-            .fg(Self::on(colour))
+            .fg(i3tui_theme::on(colour))
             .bg(colour)
             .add_modifier(Modifier::BOLD)
     }
+}
+
+/// The place of rule or series `n` (from 1) in `slots`, if it has one.
+fn slot<T>(n: u8, slots: &[T]) -> Option<usize> {
+    usize::from(n).checked_sub(1).filter(|at| *at < slots.len())
 }
 
 #[cfg(test)]
@@ -1193,7 +979,13 @@ mod tests {
             ("scope", theme.scope.colour()),
             ("weighed", theme.weighed(4, 4).colour()),
         ] {
-            pairs.push(("chip text".to_owned(), Theme::on(chip), name, chip, 4.5));
+            pairs.push((
+                "chip text".to_owned(),
+                i3tui_theme::on(chip),
+                name,
+                chip,
+                4.5,
+            ));
         }
         pairs
     }
@@ -1257,12 +1049,12 @@ mod tests {
         let parse = |text: &str| Theme::of(&Config::parse(text).unwrap_or_default());
         // Their own colour: the focus's left as it was.
         let theme = parse("client.selected #ff0000\n");
-        assert_eq!(theme.selected, Bg(Color::Rgb(0xff, 0, 0)));
+        assert_eq!(theme.selected, Bg::new(Color::Rgb(0xff, 0, 0)));
         assert_eq!(theme.focused, Theme::default().focused);
         assert_eq!(theme.selected_row().bg, Some(Color::Rgb(0xff, 0, 0)));
         // client.focused alone colours both, as before.
         let theme = parse("client.focused #00ff00\n");
-        assert_eq!(theme.selected, Bg(Color::Rgb(0, 0xff, 0)));
+        assert_eq!(theme.selected, Bg::new(Color::Rgb(0, 0xff, 0)));
         // Both: each its own, whichever line comes first.
         let theme = parse("client.selected #ff0000\nclient.focused #00ff00\n");
         assert_eq!(
@@ -1277,7 +1069,7 @@ mod tests {
         );
         // Cleared alone: the selected rows follow it, as a colour.
         let theme = parse("client.focused none\n");
-        assert_eq!(theme.selected, Bg(Color::Reset));
+        assert_eq!(theme.selected, Bg::new(Color::Reset));
         // Each palette's selected rows are its focus's colour.
         for name in THEMES {
             let theme = Theme::named(name).unwrap_or_default();
@@ -1288,7 +1080,7 @@ mod tests {
     #[test]
     fn no_colour_keeps_the_glyphs_and_reverses_selection() {
         let theme = Theme::default().without_colour().with_glyphs(Glyphs::ASCII);
-        assert_eq!(theme.text, Fg(Color::Reset));
+        assert_eq!(theme.text, Fg::new(Color::Reset));
         assert_eq!(theme.glyphs.cursor, ">");
         assert!(
             Theme::chip(theme.focused)
@@ -1305,7 +1097,7 @@ mod tests {
         let theme = Theme::of(&config);
         let light = Theme::named("light").unwrap_or_default();
         assert_eq!(theme.ground, light.ground);
-        assert_eq!(theme.text, Fg(Color::Rgb(0, 0, 0)));
+        assert_eq!(theme.text, Fg::new(Color::Rgb(0, 0, 0)));
         // The headings follow it.
         assert_eq!(theme.title, theme.text);
         for name in THEMES {

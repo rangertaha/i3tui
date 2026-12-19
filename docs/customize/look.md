@@ -128,8 +128,3 @@ The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes
 ctm's `amber`, `mono` and `light` keep the same lines and chips in their own colours. Every component looks right in all of them, and the [composition tests](../kernel/testing.md#checked-against-the-theme) check it.
 
 `bootstrap-dark` and `bootstrap-light` keep them in Bootstrap's own colours, from its dark and light modes. Where one of Bootstrap's colours reads under 4.5:1 as text on its ground, like its yellow on white, the theme takes Bootstrap's darker shade of it, and its one-cell lines are Bootstrap's grey rather than its faint border colour.
-
-:::{admonition} Not built yet
-:class: planned
-`i3tui-theme` has these themes, but the components here still draw with the tiling engine's own copy of the first four. Drawing every component in the new ones is designed.
-:::
