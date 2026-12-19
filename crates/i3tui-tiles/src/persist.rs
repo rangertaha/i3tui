@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 
 use crate::state::{State, StateError};
 
+/// The most of a state file read: one bigger is refused, not read.
+pub const LARGEST: u64 = 64 * 1024 * 1024;
+
 /// What reading the state file found.
 #[derive(Debug)]
 pub enum Loaded {
@@ -36,9 +39,11 @@ pub enum Loaded {
 ///
 /// # Errors
 ///
-/// The file exists and cannot be read, or cannot be moved aside.
+/// The file exists and cannot be read, or cannot be moved aside. One
+/// over [`LARGEST`] bytes, or a pipe or a device in its place, is an
+/// error, left where it is.
 pub fn load(path: &Path) -> io::Result<Loaded> {
-    let bytes = match fs::read(path) {
+    let bytes = match i3tui_text::file::read(path, LARGEST) {
         Ok(bytes) => bytes,
         Err(missing) if missing.kind() == io::ErrorKind::NotFound => return Ok(Loaded::Missing),
         Err(other) => return Err(other),

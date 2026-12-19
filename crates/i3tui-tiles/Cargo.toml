@@ -18,6 +18,8 @@ i3tui-core.workspace = true
 i3tui-theme.workspace = true
 # Paths, links and the width of text, shared with the components.
 i3tui-content.workspace = true
+# Files read bounded and never waiting on a pipe.
+i3tui-text.workspace = true
 # Drawing, and the terminal's key events as ratatui re-exports them
 # (`ratatui::crossterm`), so the tree holds the one crossterm ratatui
 # draws with. Only `keys`, `component`, `manager`, `render` and `chrome`

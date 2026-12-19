@@ -2,7 +2,7 @@
 //! not read.
 
 use i3tui_tiles::StateError;
-use i3tui_tiles::persist::{Loaded, load, save};
+use i3tui_tiles::persist::{LARGEST, Loaded, load, save};
 
 use crate::shape::now;
 use crate::support::{manager, press};
@@ -412,4 +412,46 @@ fn a_restore_draws_no_edge_lit_in_the_session_it_replaced() {
     let (over, _) = i3tui_tiles::testing::draw(&mut m, 40, 8);
     let (anew, _) = i3tui_tiles::testing::draw(&mut fresh, 40, 8);
     assert_eq!(over, anew);
+}
+
+#[test]
+fn a_state_file_too_big_is_refused_not_read() {
+    let Ok(folder) = tempfile::tempdir() else {
+        panic!("a folder for the test");
+    };
+    let path = folder.path().join("state.json");
+    let made = std::fs::File::create(&path).and_then(|file| file.set_len(LARGEST + 1));
+    assert!(made.is_ok(), "{made:?}");
+    let loaded = load(&path);
+    assert!(
+        loaded
+            .as_ref()
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::FileTooLarge),
+        "{loaded:?}"
+    );
+    assert!(path.exists(), "it's left where it is");
+}
+
+#[test]
+#[cfg(unix)]
+fn a_pipe_at_the_state_file_is_refused_not_waited_on() {
+    let Ok(folder) = tempfile::tempdir() else {
+        panic!("a folder for the test");
+    };
+    let pipe = folder.path().join("state.json");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    if !made.is_ok_and(|done| done.success()) {
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let at = pipe.clone();
+    std::thread::spawn(move || {
+        let _ = tx.send(load(&at).is_err());
+    });
+    let refused = rx.recv_timeout(std::time::Duration::from_secs(5));
+    if refused.is_err() {
+        // Let the reader go before failing.
+        let _ = std::fs::OpenOptions::new().write(true).open(&pipe);
+    }
+    assert_eq!(refused, Ok(true), "it waited on the pipe");
 }

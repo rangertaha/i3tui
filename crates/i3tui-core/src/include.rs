@@ -17,7 +17,6 @@
 //! A file over [`LARGEST`] bytes, or includes that come to more, is an
 //! error: no config is that big, and each change reads it again.
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 /// The most bytes a config file, and all it includes together, may
@@ -179,7 +178,7 @@ fn read_into(
             // A file a pattern matched that does not open is left out, as
             // a pattern that matched nothing is: only one named outright
             // is the config's to have.
-            if glob && let Err(err) = open_file(&file) {
+            if glob && let Err(err) = i3tui_text::file::open(&file) {
                 out.warnings.push(format!(
                     "{} line {}: include {}: {err}",
                     path.display(),
@@ -230,52 +229,19 @@ fn decoded(bytes: Vec<u8>) -> (String, Vec<usize>) {
 
 /// `path`'s bytes, an error if it holds more than `room`: its size asked
 /// first, and the reading stopped past `room` all the same, so a file
-/// that grows (or a device) is no bigger.
+/// that grows is no bigger. A pipe or a device is refused, not waited on.
 fn read_bounded(path: &Path, room: u64) -> Result<Vec<u8>, String> {
-    let too_big = || {
-        format!(
-            "{}: over {} MiB: too big for a config (with what it includes)",
-            path.display(),
-            LARGEST / (1024 * 1024)
-        )
-    };
-    let named = |err: std::io::Error| format!("{}: {err}", path.display());
-    let (file, len) = open_file(path).map_err(named)?;
-    if len > room {
-        return Err(too_big());
-    }
-    let mut bytes = Vec::new();
-    file.take(room.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(named)?;
-    if bytes.len() as u64 > room {
-        return Err(too_big());
-    }
-    Ok(bytes)
-}
-
-/// `path` opened to read, and its length: the one way a config file is
-/// opened. It's opened without waiting and looked at through the handle,
-/// so a pipe or a device put where a file was checked is refused, not
-/// waited on.
-fn open_file(path: &Path) -> std::io::Result<(std::fs::File, u64)> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        // A pipe opens at once with no writer, and a terminal never
-        // becomes this process's.
-        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-    }
-    let file = options.open(path)?;
-    let meta = file.metadata()?;
-    if !meta.is_file() {
-        return Err(std::io::Error::other(
-            "not a file: a pipe, a socket or a device",
-        ));
-    }
-    Ok((file, meta.len()))
+    i3tui_text::file::read(path, room).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::FileTooLarge {
+            format!(
+                "{}: over {} MiB: too big for a config (with what it includes)",
+                path.display(),
+                LARGEST / (1024 * 1024)
+            )
+        } else {
+            format!("{}: {err}", path.display())
+        }
+    })
 }
 
 /// `pattern` as a path: `~` the home folder, a relative one in `folder`.

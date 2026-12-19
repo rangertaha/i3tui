@@ -16,6 +16,11 @@ categories = ["command-line-interface", "text-editors"]
 # Grapheme boundaries, which the editor keeps its cursor on.
 unicode-segmentation.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+# A file opened without waiting, so a named pipe put in its place is
+# refused, not waited on.
+libc = "0.2"
+
 [dev-dependencies]
 proptest.workspace = true
 

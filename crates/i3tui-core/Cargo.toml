@@ -21,11 +21,8 @@ serde.workspace = true
 # arena is stored as it is, keys and all, so the model's tables, which are
 # keyed by node, still name the same nodes after a restore.
 slotmap = { workspace = true, features = ["serde"] }
-
-[target.'cfg(unix)'.dependencies]
-# A config file opened without waiting, so a named pipe swapped in for it
-# can't hold the reader up.
-libc = "0.2"
+# Files read bounded and never waiting on a pipe.
+i3tui-text.workspace = true
 
 [lints]
 workspace = true

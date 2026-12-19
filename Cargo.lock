@@ -1063,7 +1063,7 @@ name = "i3tui-content"
 version = "0.1.0"
 dependencies = [
  "i3tui-rows",
- "libc",
+ "i3tui-text",
  "proptest",
  "pulldown-cmark",
  "ratatui-core",
@@ -1077,8 +1077,8 @@ dependencies = [
 name = "i3tui-core"
 version = "0.1.0"
 dependencies = [
+ "i3tui-text",
  "i3tui-theme",
- "libc",
  "proptest",
  "serde",
  "slotmap",
@@ -1144,6 +1144,7 @@ dependencies = [
 name = "i3tui-text"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "proptest",
  "unicode-segmentation",
 ]
@@ -1164,6 +1165,7 @@ version = "0.1.0"
 dependencies = [
  "i3tui-content",
  "i3tui-core",
+ "i3tui-text",
  "i3tui-theme",
  "i3tui-tiles",
  "insta",

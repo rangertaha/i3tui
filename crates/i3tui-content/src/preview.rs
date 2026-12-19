@@ -86,27 +86,7 @@ fn open_file(path: &Path) -> io::Result<(fs::File, u64)> {
         Kind::Broken => return Err(io::Error::new(io::ErrorKind::NotFound, "not found")),
         Kind::Other => return Err(not_a_file()),
     }
-    open_checked(path)
-}
-
-/// `path` opened without waiting, and refused unless the handle is a
-/// file's.
-fn open_checked(path: &Path) -> io::Result<(fs::File, u64)> {
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        // A pipe opens at once with no writer, and a terminal swapped in
-        // never becomes this process's.
-        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-    }
-    let file = options.open(path)?;
-    let meta = file.metadata()?;
-    if !meta.is_file() {
-        return Err(not_a_file());
-    }
-    Ok((file, meta.len()))
+    i3tui_text::file::open(path)
 }
 
 fn not_a_file() -> io::Error {
@@ -420,7 +400,7 @@ mod tests {
         // for a pipe in between: on a thread, so a wait fails the test.
         let (send, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = send.send(open_checked(&fifo).map(|(_, len)| len).ok());
+            let _ = send.send(i3tui_text::file::open(&fifo).map(|(_, len)| len).ok());
         });
         let opened = heard.recv_timeout(std::time::Duration::from_secs(5));
         assert_eq!(opened, Ok(None), "a pipe is refused, not waited on");

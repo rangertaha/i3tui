@@ -585,6 +585,7 @@ fn turns<T: Turned, O: Outside<T>>(
 /// The memory the process holds, in megabytes: Linux's resident set, by
 /// `/proc/self/statm` (none elsewhere).
 pub(crate) fn resident_megabytes() -> Option<f64> {
+    // not a user path: the kernel's own file for this process
     let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
     let pages: f64 = statm.split_whitespace().nth(1)?.parse().ok()?;
     Some(pages * 4096.0 / (1024.0 * 1024.0))
