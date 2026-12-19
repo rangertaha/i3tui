@@ -180,35 +180,37 @@ impl Drop for Stepped {
     }
 }
 
-/// What a run lets by, for a component with a known gap.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Allow {
+/// A known gap a run lets by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Gap {
     /// It reads files on a thread of its own: built again, it may not have
     /// read them yet, so a second build drawing another screen isn't a
     /// fault.
-    pub(crate) reading: bool,
+    Reading,
     /// A resize there and back may move its view. A terminal rewraps what
     /// it holds at each width, so its scrollback moves by nature, and a
     /// folder is read again after a resize.
-    pub(crate) crossing: bool,
-    /// It moves the focus on purpose: a press on a form's submit goes to
-    /// the first field that failed, and a stepper's Back on the second
-    /// step turns itself off. And when a resize leaves a field no room,
-    /// the kernel moves the focus on and doesn't bring it back.
-    pub(crate) moves_focus: bool,
+    Crossing,
+    /// A click on a button moves the focus elsewhere on purpose: a press
+    /// on a form's submit goes to the first field that failed, and a
+    /// stepper's Back on the second step turns itself off.
+    ClickMovesFocus,
+    /// It scrolls fields that take Home and the page keys for their own
+    /// text, so the page keys can't be held to what the wheel does.
+    FieldsTakeKeys,
 }
 
 /// Runs `root` through the script and checks it, a resize there and back
 /// included, down to a cell wide.
 pub(crate) fn run(root: Element, script: (u16, u16, Vec<Step>)) -> Result<(), TestCaseError> {
-    run_with(root, script, Allow::default())
+    run_with(root, script, &[])
 }
 
-/// [`run`], letting by what `allow` says.
+/// [`run`], letting by the gaps in `allow`.
 pub(crate) fn run_with(
     root: Element,
     (w, h, steps): (u16, u16, Vec<Step>),
-    allow: Allow,
+    allow: &[Gap],
 ) -> Result<(), TestCaseError> {
     // A panic in a step is caught and reported with the case, so it
     // needn't print. Proptest's own report still does.
@@ -237,18 +239,22 @@ pub(crate) fn run_with(
     let checked = check(&mut t);
     drop(stepped);
     let checked = checked.or_else(|v| match &v {
-        Violation::NotRepeatable { .. } if allow.reading => Ok(()),
-        Violation::Crossing { .. } if allow.crossing => Ok(()),
-        Violation::Crossing { problem, .. }
-            if allow.moves_focus && problem.starts_with("focus was on") =>
-        {
-            Ok(())
-        }
-        Violation::ClickTab { .. } if allow.moves_focus => Ok(()),
+        Violation::NotRepeatable { .. } if allow.contains(&Gap::Reading) => Ok(()),
+        Violation::Crossing { .. } if allow.contains(&Gap::Crossing) => Ok(()),
+        Violation::ClickTab { .. } if allow.contains(&Gap::ClickMovesFocus) => Ok(()),
+        Violation::Wheel { .. } if allow.contains(&Gap::FieldsTakeKeys) => Ok(()),
         _ => Err(v),
     });
     if let Err(v) = checked {
         return Err(TestCaseError::fail(format!("{v}\n{}", t.screen())));
+    }
+    // What the kernel draws in place of a container that rendered
+    // itself again and again in one frame.
+    if t.screen().contains("render loop") {
+        return Err(TestCaseError::fail(format!(
+            "a render loop\n{}",
+            t.screen()
+        )));
     }
     if let Some(word) = bad_number(&t.screen()) {
         return Err(TestCaseError::fail(format!(
@@ -261,7 +267,12 @@ pub(crate) fn run_with(
 
 pub(crate) fn config() -> ProptestConfig {
     ProptestConfig {
-        cases: 48,
+        // PROPTEST_CASES set runs more, for a longer hunt.
+        cases: if std::env::var_os("PROPTEST_CASES").is_some() {
+            ProptestConfig::default().cases
+        } else {
+            48
+        },
         failure_persistence: None,
         ..ProptestConfig::default()
     }

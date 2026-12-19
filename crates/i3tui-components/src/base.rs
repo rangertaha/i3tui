@@ -1182,6 +1182,13 @@ impl Cap {
     pub(crate) fn of(cells: u16, child: Element) -> Element {
         Element::from(Stack::new().child(child)).layout(Self(cells))
     }
+
+    /// `child` at most `cells` wide, or as wide as it's given. It's
+    /// wrapped either way, so a change of cap doesn't mount it again and
+    /// lose its focus.
+    pub(crate) fn upto(cells: Option<u16>, child: Element) -> Element {
+        Self::of(cells.unwrap_or(u16::MAX), child)
+    }
 }
 
 impl Layout for Cap {

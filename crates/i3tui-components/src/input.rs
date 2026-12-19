@@ -253,6 +253,9 @@ mod imp {
             let edit = {
                 let ed = ed.clone();
                 move |edit: &dyn Fn(&mut Editor) -> bool| {
+                    // Put back whole on an edit past the most it holds. An
+                    // undo would take back the whole run of typing with it.
+                    let saved = max.map(|_| ed.borrow().clone());
                     let before = ed.borrow().text();
                     let took = edit(&mut ed.borrow_mut());
                     let after = ed.borrow().text();
@@ -260,7 +263,9 @@ mod imp {
                         && after.graphemes(true).count() > max
                         && after.len() > before.len()
                     {
-                        ed.borrow_mut().undo();
+                        if let Some(saved) = saved {
+                            *ed.borrow_mut() = saved;
+                        }
                         return true;
                     }
                     if took {
@@ -310,10 +315,7 @@ mod imp {
                 }
             };
             let el = el.focusable(true).on_key(on_key).on_paste(on_paste);
-            match p.width {
-                Some(w) => Cap::of(w, el),
-                None => el,
-            }
+            Cap::upto(p.width, el)
         }
     }
 }

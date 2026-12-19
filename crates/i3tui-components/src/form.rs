@@ -525,18 +525,23 @@ mod imp {
                             place,
                         };
                         let field: Element = Provider::new(slot).child(field.clone()).into();
-                        parts.push(if beside {
-                            let name =
-                                Strip::new().fit(label.clone().unwrap_or_default(), skin.text());
+                        // The same shape either way, the label given no
+                        // room when it's not beside, so a resize across
+                        // `Md` doesn't mount the field again and lose its
+                        // focus.
+                        let (name, label_w, cap) = if beside {
+                            (label.clone().unwrap_or_default(), label_w, Some(MAX_FIELD))
+                        } else {
+                            (String::new(), 0, None)
+                        };
+                        parts.push(
                             Element::from(
                                 i3tui_kernel::Stack::new()
-                                    .child(name)
-                                    .child(Cap::of(MAX_FIELD, field)),
+                                    .child(Strip::new().fit(name, skin.text()))
+                                    .child(Cap::upto(cap, field)),
                             )
-                            .layout(Beside(label_w))
-                        } else {
-                            field
-                        });
+                            .layout(Beside(label_w)),
+                        );
                     }
                 }
             }
@@ -549,24 +554,32 @@ mod imp {
                 let f = p.on_cancel.clone();
                 Button::new(label).on_press(move || fire(f.as_ref(), ()))
             });
-            if skin.bp < Breakpoint::Sm {
-                parts.push(Flow::row(0).align(Align::Center).of([primary.into()]));
-                if let Some(cancel) = cancel {
-                    parts.push(Flow::row(0).align(Align::Center).of([cancel.into()]));
-                }
+            // Keyed, so a resize across `Sm` that stacks them or puts them
+            // side by side keeps the focus on the one that had it.
+            let small = skin.bp < Breakpoint::Sm;
+            let align = if small { Align::Center } else { Align::Start };
+            let primary = Flow::row(0).align(align).of([primary.into()]).key("submit");
+            let cancel = cancel.map(|c| Flow::row(0).align(align).of([c.into()]).key("cancel"));
+            parts.push(if small {
+                Column::of([primary].into_iter().chain(cancel))
             } else {
-                let buttons: Vec<Element> = cancel
-                    .into_iter()
-                    .map(Element::from)
-                    .chain([primary.into()])
-                    .collect();
-                parts.push(Flow::row(2).align(Align::End).of(buttons));
-            }
+                Flow::row(2)
+                    .align(Align::End)
+                    .of(cancel.into_iter().chain([primary]))
+            });
 
             let registry = p.registry.clone();
             let cancel = p.on_cancel.clone();
-            let body = Element::from(Provider::new(p.registry.clone()).child(Column::of(parts)))
-                .on_key(move |key: &KeyEvent| {
+            // It scrolls, so a form taller than its pane still has room
+            // for every field and its buttons, and Tab reaches them.
+            let rows = Element::from(
+                parts
+                    .into_iter()
+                    .fold(i3tui_kernel::Stack::new(), i3tui_kernel::Stack::child),
+            )
+            .scroll(i3tui_kernel::Scroll::Vertical);
+            let body = Element::from(Provider::new(p.registry.clone()).child(rows)).on_key(
+                move |key: &KeyEvent| {
                     if is_plain(key, KeyCode::Enter) {
                         if registry.on_last() {
                             submit();
@@ -596,7 +609,8 @@ mod imp {
                     } else {
                         Handled::No
                     }
-                });
+                },
+            );
             match &p.title {
                 Some(title) => Card::new().title(title.clone()).child(body).into(),
                 None => body,

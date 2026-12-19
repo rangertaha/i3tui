@@ -328,8 +328,16 @@ impl FieldCx {
         }
     }
 
-    /// Its label: its own, else the one the Form gave it.
+    /// Its label: its own, else the one the Form gave it. None when the
+    /// Form draws it beside, so it isn't drawn twice.
     pub(crate) fn label(&self, own: Option<&str>) -> Option<String> {
+        if self
+            .slot
+            .as_ref()
+            .is_some_and(|s| s.place == LabelPlace::Beside)
+        {
+            return None;
+        }
         own.map(str::to_owned)
             .or_else(|| self.slot.as_ref().and_then(|s| s.label.clone()))
     }

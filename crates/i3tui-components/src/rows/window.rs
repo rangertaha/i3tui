@@ -40,6 +40,10 @@ pub(crate) struct Window {
     anchor: Option<String>,
     /// The first line's row, as last kept.
     top: isize,
+    /// Whether the view was off the very top when last kept. Under a
+    /// header the very top is -1, and 0 has the header over the first
+    /// row, so `top` alone can't say.
+    scrolled: bool,
     /// Lines last drawn, for page moves.
     pub(crate) lines: usize,
     /// The cursor and the lines when the view was last kept. A frame at
@@ -119,6 +123,7 @@ impl Window {
             self.anchor = None;
             self.at = 0;
             self.top = 0;
+            self.scrolled = false;
             self.kept = None;
             return View::default();
         }
@@ -134,13 +139,13 @@ impl Window {
         // come into view. A header there pushes the rows down a line, so
         // it never hides the newest, even when it comes back with the
         // focus.
-        let mut top = if self.top <= 0 {
-            -cv
-        } else {
+        let mut top = if self.scrolled {
             self.anchor
                 .as_deref()
                 .and_then(|key| order.place(key))
                 .map_or(self.top, signed)
+        } else {
+            -cv
         };
         // No room left empty past the last row, unless the cursor needs it.
         top = top.min((signed(n) - h).max(0));
@@ -159,6 +164,7 @@ impl Window {
         };
         if keep {
             self.top = top;
+            self.scrolled = top > -cv;
             self.anchor = usize::try_from(top)
                 .ok()
                 .and_then(|t| order.key(t))

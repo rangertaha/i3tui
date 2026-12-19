@@ -35,7 +35,11 @@ impl Range {
     /// A slider from the least to the most of `bounds`.
     #[must_use]
     pub fn new(bounds: RangeInclusive<f64>) -> Self {
+        // NaN is never equal to itself, so a prop holding it reads as
+        // changed on every render and the slider renders without end.
         let (least, most) = bounds.into_inner();
+        let least = if least.is_nan() { 0.0 } else { least };
+        let most = if most.is_nan() { least } else { most };
         Self {
             props: Props {
                 least,
@@ -62,7 +66,11 @@ impl Range {
     /// Where it is. The least by default.
     #[must_use]
     pub fn value(mut self, value: f64) -> Self {
-        self.props.value = value;
+        self.props.value = if value.is_nan() {
+            self.props.least
+        } else {
+            value
+        };
         self
     }
 

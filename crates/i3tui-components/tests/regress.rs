@@ -667,7 +667,7 @@ fn tab_reaches_the_menus_export_path() {
     t.press(KeyCode::Right);
     t.press(KeyCode::Tab);
     let focus = t.focused().unwrap_or_default();
-    assert!(focus.ends_with("Path/Stack/Input/Stack"), "{focus}");
+    assert!(focus.contains("Path/Stack/Input/Stack"), "{focus}");
     t.press(KeyCode::Tab);
     let focus = t.focused().unwrap_or_default();
     assert!(focus.ends_with("Table/Stack/Body"), "{focus}");
@@ -849,4 +849,184 @@ fn key_hints_never_cover_a_bar() {
         .find(|l| l.contains("hunk"))
         .unwrap_or_default();
     assert!(bar.contains("+2 -1 ") || !bar.contains("]c"), "{screen}");
+}
+
+/// A select keeps the focus when a resize crosses `Md`, where it gets a
+/// cap on its width.
+#[test]
+fn a_select_keeps_the_focus_across_its_cap() {
+    use i3tui_components::{Layers, Select};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let mut t = app(
+        Layers::new(Select::new(["one", "two"]).label("Pick")),
+        100,
+        4,
+    );
+    t.press(KeyCode::Tab);
+    let focus = t.focused();
+    assert!(focus.is_some());
+    t.apply(Step::Resize(60, 4));
+    t.apply(Step::Resize(100, 4));
+    assert_eq!(t.focused(), focus, "{}", t.screen());
+}
+
+#[derive(Clone, Default, PartialEq)]
+struct Account {
+    name: String,
+    port: u16,
+    region: String,
+    notes: String,
+    city: String,
+    backups: bool,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn account_form(cx: &mut i3tui_kernel::Cx, (): &()) -> Element {
+    use i3tui_components::{Check, Form, Input, Select, UseForm};
+    let form = cx.use_form(Account::default());
+    Form::new(&form)
+        .title("Account")
+        .field("Name", Input::bind(form.field(|s| &mut s.name)))
+        .field("Port", Input::bind(form.field(|s| &mut s.port)))
+        .field(
+            "Region",
+            Select::bind(form.field(|s| &mut s.region), vec!["eu".to_owned()]),
+        )
+        .field("Notes", Input::bind(form.field(|s| &mut s.notes)))
+        .field("City", Input::bind(form.field(|s| &mut s.city)))
+        .field_bare(Check::bind(form.field(|s| &mut s.backups), "Back up"))
+        .submit("Create")
+        .into()
+}
+
+/// A field in a form keeps the focus when a resize puts its label beside
+/// it and back.
+#[test]
+fn a_form_field_keeps_the_focus_when_its_label_moves() {
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let mut t = app(i3tui_kernel::component(account_form, ()), 60, 40);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Tab);
+    let focus = t.focused();
+    assert!(focus.as_deref().is_some_and(|f| f.contains("Input")));
+    t.apply(Step::Resize(140, 40));
+    assert_eq!(t.focused(), focus, "{}", t.screen());
+    t.apply(Step::Resize(60, 40));
+    assert_eq!(t.focused(), focus, "{}", t.screen());
+}
+
+/// A form taller than its pane scrolls, so Tab reaches its last field
+/// and its button.
+#[test]
+fn tab_reaches_a_tall_forms_button() {
+    use i3tui_kernel::KeyCode;
+    let mut t = app(i3tui_kernel::component(account_form, ()), 60, 16);
+    let mut reached = false;
+    for _ in 0..8 {
+        t.press(KeyCode::Tab);
+        reached |= t.focused().is_some_and(|f| f.contains("Button"));
+    }
+    assert!(reached, "{}", t.screen());
+}
+
+/// A range given NaN, which is never equal to itself, draws its track
+/// instead of rendering again and again.
+#[test]
+fn a_range_of_nan_draws() {
+    use i3tui_components::Range;
+    for range in [
+        Range::new(0.0..=8.0).value(f64::NAN),
+        Range::new(f64::NAN..=f64::NAN),
+    ] {
+        let t = app(range, 40, 3);
+        assert!(!t.screen().contains("render loop"), "{}", t.screen());
+        assert!(t.screen().contains('├'), "{}", t.screen());
+    }
+}
+
+/// A form's Cancel keeps the focus when a resize across `Sm` stacks the
+/// buttons or puts them side by side.
+#[test]
+fn a_form_button_keeps_the_focus_when_the_buttons_move() {
+    use i3tui_components::{Form, Input, UseForm};
+    use i3tui_kernel::testing::Step;
+    use i3tui_kernel::{KeyCode, Mods};
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn shown(cx: &mut i3tui_kernel::Cx, (): &()) -> Element {
+        let form = cx.use_form(Account::default());
+        Form::new(&form)
+            .field("Name", Input::bind(form.field(|s| &mut s.name)))
+            .submit("Create")
+            .cancel("Cancel")
+            .into()
+    }
+    let mut t = app(i3tui_kernel::component(shown, ()), 30, 20);
+    t.press_with(KeyCode::BackTab, Mods::NONE);
+    let focus = t.focused();
+    assert!(
+        focus.as_deref().is_some_and(|f| f.contains("cancel")),
+        "{focus:?}"
+    );
+    t.apply(Step::Resize(140, 20));
+    assert_eq!(t.focused(), focus, "{}", t.screen());
+    t.apply(Step::Resize(30, 20));
+    assert_eq!(t.focused(), focus, "{}", t.screen());
+}
+
+/// A range or a date picker in a form with its labels beside the fields
+/// leaves the label to the form, so it's drawn once.
+#[test]
+fn a_label_beside_a_field_is_drawn_once() {
+    use i3tui_components::{DatePicker, Form, FormLayout, Range, UseForm};
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn shown(cx: &mut i3tui_kernel::Cx, (): &()) -> Element {
+        let form = cx.use_form(0.0f64);
+        Form::new(&form)
+            .layout(FormLayout::Horizontal)
+            .field("CPU", Range::bind(form.field(|v| v), 0.0..=8.0))
+            .field("Day", DatePicker::new(chrono::NaiveDate::default()))
+            .into()
+    }
+    let t = app(i3tui_kernel::component(shown, ()), 140, 30);
+    let screen = t.screen();
+    assert_eq!(screen.matches("CPU").count(), 1, "{screen}");
+    assert_eq!(screen.matches("Day").count(), 1, "{screen}");
+}
+
+/// A key past an input's most takes back only itself, not the run of
+/// typing before it.
+#[test]
+fn a_full_input_keeps_what_was_typed() {
+    use i3tui_components::Input;
+    use i3tui_kernel::KeyCode;
+    let mut t = app(Input::new("ab").max_len(5), 40, 4);
+    t.press(KeyCode::Tab);
+    t.type_text("cde");
+    t.type_text("f");
+    t.frame();
+    assert!(t.screen().contains("abcde"), "{}", t.screen());
+    t.apply(i3tui_kernel::testing::Step::Resize(41, 4));
+    assert!(t.screen().contains("abcde"), "{}", t.screen());
+}
+
+/// A list whose view starts a row down, under its header, shows the same
+/// rows after a resize there and back. A first row of 0 under a header
+/// isn't the very top.
+#[test]
+fn a_list_under_its_header_keeps_its_rows_through_a_resize() {
+    use i3tui_components::{Feed, List};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    let rows = (0..5).map(|i| serde_json::json!({"key": format!("r{i}"), "name": format!("n{i}")}));
+    let mut t = app(List::feed(Feed::rows(rows)).title("rows"), 1, 1);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::PageDown);
+    t.apply(Step::Resize(6, 7));
+    t.press(KeyCode::Down);
+    let before = t.screen();
+    t.apply(Step::Resize(140, 7));
+    t.apply(Step::Resize(6, 7));
+    assert_eq!(t.screen(), before);
 }

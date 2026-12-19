@@ -774,10 +774,7 @@ mod imp {
                 None if skin.bp >= Breakpoint::Md && !field.in_form => Some(MAX),
                 None => None,
             };
-            let el = match cap {
-                Some(w) => Cap::of(w, el),
-                None => el,
-            };
+            let el = Cap::upto(cap, el);
             Element::from(Stack::new().child(el).child(floats))
         }
     }

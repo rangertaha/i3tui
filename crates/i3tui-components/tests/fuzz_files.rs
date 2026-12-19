@@ -4,7 +4,7 @@
 
 mod fuzzing;
 
-use fuzzing::{Allow, config, run, run_with, script, text};
+use fuzzing::{Gap, config, run, run_with, script, text};
 use i3tui_components::{
     Diff, Editor, Entry, FileBrowser, FileViewer, History, Kind, LogView, Terminal,
 };
@@ -31,7 +31,7 @@ proptest! {
         }
         // Open: a cell wide, the scrollbar's thumb can move after a resize
         // there and back.
-        run_with(d.into(), s, Allow { crossing: true, ..Allow::default() })?;
+        run_with(d.into(), s, &[Gap::Crossing])?;
     }
 
     #[test]
@@ -47,7 +47,7 @@ proptest! {
             bytes.extend_from_slice(b"\x1b[1;31m\x1b[2K\x1b[10;200H\x07\r\n");
         }
         // A terminal rewraps what it holds at each width.
-        run_with(Terminal::output(bytes).into(), s, Allow { crossing: true, ..Allow::default() })?;
+        run_with(Terminal::output(bytes).into(), s, &[Gap::Crossing])?;
     }
 
     #[test]
@@ -90,6 +90,6 @@ proptest! {
         };
         // A folder or a file is read again after a resize, so the view
         // may show `reading…` for a frame.
-        run_with(root, s, Allow { reading: true, crossing: true, moves_focus: false })?;
+        run_with(root, s, &[Gap::Reading, Gap::Crossing])?;
     }
 }
