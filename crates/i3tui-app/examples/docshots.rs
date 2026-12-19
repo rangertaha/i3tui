@@ -497,9 +497,10 @@ fn svg(buffer: &Buffer, title: &str, alone: bool) -> String {
         4.0 + BAR / 2.0 + 5.0,
         escape(title),
     );
+    // Crisp edges, or a scaled picture shows a seam between rows.
     let _ = write!(
         out,
-        r#"<g font-family="'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace" font-size="{FONT}" xml:space="preserve">"#
+        r#"<g font-family="'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace" font-size="{FONT}" xml:space="preserve" shape-rendering="crispEdges">"#
     );
     cells(&mut out, buffer, PAD, BAR + PAD);
     out.push_str("</g></svg>\n");
@@ -531,9 +532,10 @@ fn bare_svg(buffer: &Buffer, title: &str) -> String {
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" width="{width:.0}" height="{height:.0}" role="img" aria-label="{title}"><rect width="{width:.0}" height="{height:.0}" rx="8" fill="{ground}"/>"#,
         title = escape(title),
     );
+    // Crisp edges, or a scaled picture shows a seam between rows.
     let _ = write!(
         out,
-        r#"<g font-family="'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace" font-size="{FONT}" xml:space="preserve">"#
+        r#"<g font-family="'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace" font-size="{FONT}" xml:space="preserve" shape-rendering="crispEdges">"#
     );
     cells(&mut out, buffer, MARGIN, MARGIN);
     out.push_str("</g></svg>\n");
