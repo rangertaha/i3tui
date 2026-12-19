@@ -77,6 +77,8 @@ pub(crate) struct Gathered {
     pub(crate) files: Files,
     pub(crate) doc: Table,
     pub(crate) issues: Vec<Issue>,
+    /// Each file that didn't parse, its `why` the parser's message alone.
+    pub(crate) unparsed: Vec<Issue>,
 }
 
 /// Reads `text`, the main file at `file`, and the files it includes.
@@ -100,6 +102,7 @@ pub(crate) fn gather(
         },
         layers: Vec::new(),
         issues: Vec::new(),
+        unparsed: Vec::new(),
         seen: Vec::new(),
         built_in,
         home,
@@ -116,6 +119,9 @@ pub(crate) fn gather(
             let line = line_at(text, err.span().map(|span| span.start));
             let why = format!("doesn't parse, the defaults are used: {}", err.message());
             reader.issues.push(Issue::new(file, "", why).at(line));
+            reader
+                .unparsed
+                .push(Issue::new(file, "", err.message()).at(line));
         }
     }
     let mut doc = Table::new();
@@ -127,6 +133,7 @@ pub(crate) fn gather(
         files: reader.files,
         doc,
         issues: reader.issues,
+        unparsed: reader.unparsed,
     }
 }
 
@@ -135,6 +142,7 @@ struct Reader<'a> {
     /// Each file's table without its `include`, in merge order.
     layers: Vec<(usize, Table)>,
     issues: Vec<Issue>,
+    unparsed: Vec<Issue>,
     /// Every file read so far, by its real path.
     seen: Vec<PathBuf>,
     built_in: &'a BTreeMap<String, String>,
@@ -282,6 +290,8 @@ impl Reader<'_> {
                 let line = line_at(&text, err.span().map(|span| span.start));
                 let why = format!("doesn't parse, it's left out: {}", err.message());
                 self.issues.push(Issue::new(Some(path), "", why).at(line));
+                self.unparsed
+                    .push(Issue::new(Some(path), "", err.message()).at(line));
             }
         }
     }

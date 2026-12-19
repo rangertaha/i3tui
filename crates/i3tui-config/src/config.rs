@@ -70,6 +70,11 @@ pub struct Config {
     vars: Rc<BTreeMap<String, String>>,
     /// What reading the file found.
     loaded: Rc<Vec<Issue>>,
+    /// Each file that didn't parse when it was read, the parser's
+    /// message alone.
+    unparsed: Rc<Vec<Issue>>,
+    /// Why a reload kept this config: what didn't parse the last time.
+    kept: Rc<Vec<Issue>>,
     /// What reading each section into its type found, by id.
     noted: Rc<BTreeMap<String, Vec<Issue>>>,
     /// The saved state, a table for each id.
@@ -116,12 +121,33 @@ impl Config {
     /// The file read again, as `:reload` does. The state kept stays, and
     /// so do the issues sections found until they're read again. A
     /// config with no file is the same again.
+    ///
+    /// When a file doesn't parse, as when an editor is caught halfway
+    /// through writing it, the config read before is kept, with an
+    /// issue saying so.
     #[must_use]
     pub fn reloaded(&self) -> Self {
         let Some(lookup) = &self.lookup else {
             return self.clone();
         };
         let mut next = Self::load(Lookup::clone(lookup));
+        if !next.unparsed.is_empty() {
+            let mut kept = self.clone();
+            kept.kept = Rc::new(
+                next.unparsed
+                    .iter()
+                    .map(|issue| {
+                        let mut issue = issue.clone();
+                        issue.why = format!(
+                            "doesn't parse, the config read before is kept: {}",
+                            issue.why
+                        );
+                        issue
+                    })
+                    .collect(),
+            );
+            return kept;
+        }
         next.noted = Rc::clone(&self.noted);
         if next.state_file == self.state_file {
             next.state = Rc::clone(&self.state);
@@ -261,8 +287,9 @@ impl Config {
     /// section's as components read it.
     #[must_use]
     pub fn issues(&self) -> Vec<Issue> {
-        self.loaded
+        self.kept
             .iter()
+            .chain(self.loaded.iter())
             .chain(self.noted.values().flatten())
             .cloned()
             .collect()
@@ -450,6 +477,7 @@ impl Config {
         let files = gathered.files;
         let doc = gathered.doc;
         let mut issues = gathered.issues;
+        let unparsed = gathered.unparsed;
         let issue = |key: &str, why: String| files.issue(&key.split('.').collect::<Vec<_>>(), why);
         for key in doc.keys() {
             if !KEYS.contains(&key.as_str()) {
@@ -515,6 +543,8 @@ impl Config {
             paths: Rc::new(paths),
             vars: Rc::new(vars),
             loaded: Rc::new(issues),
+            unparsed: Rc::new(unparsed),
+            kept: Rc::default(),
             noted: Rc::default(),
             state: Rc::default(),
             state_file: None,

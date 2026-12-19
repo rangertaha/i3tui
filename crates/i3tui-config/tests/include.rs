@@ -287,3 +287,21 @@ fn an_include_path_takes_refs_and_fallbacks() {
         "{issues:?}"
     );
 }
+
+#[test]
+fn a_reload_of_a_half_written_include_keeps_the_config_read_before() {
+    let dir = folder();
+    let inc = dir.path().join("common.toml");
+    write(&inc, "[components.x]\nv = 1\n");
+    let config = load(dir.path(), "include = [\"common.toml\"]\n");
+    write(&inc, "[components.x]\nv = ");
+    let half = config.reloaded();
+    assert_eq!(int(&half, "x", "v"), Some(1));
+    assert!(
+        half.issues()
+            .iter()
+            .any(|issue| issue.why.contains("read before is kept")),
+        "{:?}",
+        half.issues()
+    );
+}

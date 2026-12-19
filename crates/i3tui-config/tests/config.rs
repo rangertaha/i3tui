@@ -474,3 +474,30 @@ fn two_instances_saving_keep_what_each_saved() {
     let t = TestApp::new(panes(load())).size(20, 2);
     assert_eq!(t.screen(), "left 44\nright 7", "a save lost the other's");
 }
+
+#[test]
+fn a_reload_of_a_half_written_file_keeps_the_config_read_before() {
+    let dir = folder();
+    let file = dir.path().join("trading.toml");
+    write(&file, "[components.left]\nwidth = 3\n");
+    let config = Config::load(lookup(&dir.path().join("none"), dir.path()));
+    let width = |config: &Config| config.section("left").and_then(|s| s.get("width")).cloned();
+    assert_eq!(width(&config), Some(toml::Value::Integer(3)));
+    // An editor caught halfway through writing it.
+    write(&file, "[components.left]\nwidth = ");
+    let half = config.reloaded();
+    assert_eq!(width(&half), Some(toml::Value::Integer(3)), "kept");
+    let issues = half.issues();
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.why.contains("doesn't parse")
+                && issue.why.contains("read before is kept")),
+        "{issues:?}"
+    );
+    // Once it's written, it reads as usual and the issue goes.
+    write(&file, "[components.left]\nwidth = 8\n");
+    let whole = half.reloaded();
+    assert_eq!(width(&whole), Some(toml::Value::Integer(8)));
+    assert_eq!(whole.issues(), Vec::new());
+}
