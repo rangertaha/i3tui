@@ -1,10 +1,5 @@
 # Date and time picker
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 One widget for a date, a date and time, or a range of dates, chosen from a calendar or typed. The calendar and the time are two faces of the same box, not two components.
 
 ## Example
@@ -23,13 +18,24 @@ One widget for a date, a date and time, or a range of dates, chosen from a calen
 └──────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Date, DatePicker, today};
+# use i3tui::kernel::{Cx, Element};
+# fn set_range(_: (Date, Date)) {}
+# fn pickers(cx: &mut Cx) -> [Element; 2] {
+# let day = cx.use_state(today);
+# let (from, to) = (cx.use_state(today), cx.use_state(today));
+# [
 DatePicker::new(day.get())
     .label("Due")
     .time(false)
     .on_change(move |d| day.set(d))
+#   .into(),
 
 DatePicker::range(from.get(), to.get()).on_change(set_range)
+#   .into(),
+# ]
+# }
 ```
 
 ## Time
@@ -52,9 +58,14 @@ With `.time(true)`, `Enter` on a day doesn't close the picker. It turns the same
 └──────────────────────┘
 ```
 
-`j` and `k` move the focused column, `h` and `l` switch between the hour and the minute, and the wheel turns whichever column the mouse is over. Minutes go in steps of 5, or `.step(m)`. Typing digits sets it directly, so `1425` is 14:25. `Enter` picks the time and closes. `<<` or `>>` in the bar turns it back to the calendar, and so do `Esc`, `Backspace` and clicking the day.
+`j` and `k` move the focused column, `h` and `l` switch between the hour and the minute, and the wheel turns the focused column. Click a column to focus it. Minutes go in steps of 5, or `.step(m)`. Typing digits sets it directly, so `1425` is 14:25. `Enter` picks the time and closes. `<<` or `>>` in the bar turns it back to the calendar, and so do `Esc`, `Backspace` and clicking the day.
 
 ## Date and time ranges
+
+:::{admonition} Not built yet
+:class: planned
+None of this section is built yet: there's no `range_time`, `Preset`, `Zone` or `RangeChanged`. A range is days, from `DatePicker::range`.
+:::
 
 For a range with times at both ends, the way a dashboard or a trading screen picks what to show, the field says the range in words, like `Last 24 hours`, and opens a panel with three parts: presets on the left, the from and to with their times at the top, and the calendar with the range marked under them.
 
@@ -164,12 +175,20 @@ The month and year sit in a shaded bar at the top, with `<<` at its left and `>>
 | `DatePicker::range_time(r)` | `Range` |  | a range with times at both ends, with presets |
 | `.presets(p)` | `impl IntoIterator<Item = Preset>` | the common ones | the quick picks, relative or fixed |
 | `.zone(z)` | `Zone` | local | the time zone times are read and shown in |
+| `.label(s)` | `impl Into<String>` | none | above the calendar or the field |
+| `.variant(v)` | `Variant` | `Primary` | the chosen day's colour |
+
+:::{admonition} Not built yet
+:class: planned
+`DatePicker::range_time`, `.presets` and `.zone` aren't built yet.
+:::
+
 
 Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
-Below 22 cells wide it shows a one-line field `2026-12-17 ▾` and opens the calendar as a Modal.
+Below 24 cells wide it shows a one-line field `2026-12-17 ▾` and opens the calendar as a Modal.
 
 ![date picker field](../img/components/date-picker-field.svg)
 
@@ -329,11 +348,17 @@ A range picker beside a Table in a Card, at `Md`. The table keeps the jobs insid
 | `d`, `w`, `M` (range) | the last 24 hours, 7 days, 30 days |
 | `:` | the command line, this component's commands first |
 
+:::{admonition} Not built yet
+:class: planned
+`i`, typing a date, and `:`, the command line, aren't built yet. `PageUp` and `PageDown` turn the month too, and in the time face digits set the time, `1425` for 14:25.
+:::
+
 ## Events
 
 | callback | gets | when |
 |---|---|---|
 | `on_change` | `Date` or `(Date, Date)` | the choice changed |
+| `on_time` | `DateTime` | a time was picked, with time on |
 
 ## Accessibility
 

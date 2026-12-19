@@ -13,7 +13,7 @@ use ratatui::layout::{Position, Rect};
 
 use super::{FieldInput, Value, draw_line};
 use crate::datepick::{in_years, parse_day};
-use crate::editor::Editor;
+use crate::editor::{ChordKeys, Editor};
 
 /// A day, as days since 1970-01-01 ([`i3tui_tiles::time`]'s), its text.
 fn day_text(day: i64) -> String {

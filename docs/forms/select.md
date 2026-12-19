@@ -1,10 +1,5 @@
 # Select
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Pick one option, or several, from a list that opens under the field. The field is also a search box, so you can type to find the option you want.
 
 ## Example
@@ -20,11 +15,17 @@ Theme
 └──────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Select;
+# use i3tui::kernel::{Cx, Element};
+# fn theme_picker(cx: &mut Cx, _: &()) -> Element {
+# let theme = cx.use_state(|| 0usize);
 Select::new(["i3tui", "bootstrap-dark", "bootstrap-light", "amber", "mono"])
     .label("Theme")
     .selected(theme.get())
     .on_change(move |i| theme.set(i))
+#     .into()
+# }
 ```
 
 
@@ -116,6 +117,10 @@ Near the bottom of the screen the list opens above the field. The best match sta
 | `.multi(b)` | `bool` | `false` | choose several; shows `3 chosen` |
 | `.search(b)` | `bool` | `true` | the field is a search box when open |
 | `.matcher(m)` | `Matcher` | `Fuzzy` | `Fuzzy`, `Prefix` or `Contains` |
+| `.chosen(is)` | `impl IntoIterator<Item = usize>` | none | the chosen options, when multi |
+| `.label(s)` | `impl Into<String>` | none | above the field |
+| `.width(n)` | `u16` | its column, 40 from `Md` | the field this many cells wide |
+| `Select::bind(field, options)` | `Field<usize>` or `Field<String>` |  | one field of a form's value ([Form](form.md)) |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -153,6 +158,12 @@ Theme
 ```
 
 `Md`, 100 columns: the field stops at 40 columns instead of stretching, and the list matches it. Help text can sit to the right.
+
+:::{admonition} Not built yet
+:class: planned
+Help text beside the field isn't built yet: a Select takes no help text.
+:::
+
 
 ![select md](../img/components/select-md.svg)
 
@@ -244,7 +255,8 @@ Closed, `j` and `k` don't open it.
 
 | callback | gets | when |
 |---|---|---|
-| `on_change` | `usize` (or `Vec<usize>`) | the choice changed |
+| `on_change` | `usize` | the choice changed |
+| `on_choose` | `Vec<usize>` | a check changed, when multi; every chosen option in order |
 | `on_search` | `&str` | what's typed changed, so you can load more options from somewhere else |
 
 ## Accessibility

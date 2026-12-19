@@ -1,0 +1,781 @@
+//! `Select`: one option or several from a list that opens under the
+//! field, which is also a search box. See docs/forms/select.md.
+
+use i3tui_kernel::{Callback, Draw, DrawCx, Element, Limits, Size, element};
+use ratatui_core::buffer::Buffer;
+use ratatui_core::layout::Rect;
+use ratatui_core::style::Style;
+
+use crate::base::{Common, Shared, common_options, put, width};
+use crate::form::Field;
+
+/// How what you type finds options.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Matcher {
+    /// The letters in order, not together: `bl` finds `bootstrap-light`.
+    #[default]
+    Fuzzy,
+    /// The option starts with it.
+    Prefix,
+    /// The option has it anywhere.
+    Contains,
+}
+
+/// How well `query` matches `option`, lower first, and the characters
+/// it matched. A match at the start comes first, then at a word's
+/// start, then anywhere. Case is ignored.
+pub(crate) fn find(matcher: Matcher, query: &str, option: &str) -> Option<(u8, Vec<usize>)> {
+    if query.is_empty() {
+        return Some((0, Vec::new()));
+    }
+    let q: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
+    let o: Vec<char> = option.chars().flat_map(char::to_lowercase).collect();
+    if o.len() != option.chars().count() {
+        // A letter that lowers to several: fall back to a plain search.
+        let lower = option.to_lowercase();
+        return lower
+            .contains(&query.to_lowercase())
+            .then(|| (2, Vec::new()));
+    }
+    let word_start = |i: usize| i == 0 || !o[i - 1].is_alphanumeric();
+    let together =
+        |from: usize| -> bool { from + q.len() <= o.len() && o[from..from + q.len()] == q[..] };
+    let run = |from: usize| (from..from + q.len()).collect::<Vec<_>>();
+    match matcher {
+        Matcher::Prefix => together(0).then(|| (0, run(0))),
+        Matcher::Contains => (0..o.len()).find(|i| together(*i)).map(|i| {
+            (
+                if i == 0 {
+                    0
+                } else if word_start(i) {
+                    1
+                } else {
+                    2
+                },
+                run(i),
+            )
+        }),
+        Matcher::Fuzzy => {
+            if together(0) {
+                return Some((0, run(0)));
+            }
+            if let Some(i) = (0..o.len()).find(|i| word_start(*i) && together(*i)) {
+                return Some((1, run(i)));
+            }
+            let mut at = Vec::with_capacity(q.len());
+            let mut from = 0;
+            for c in &q {
+                let i = (from..o.len()).find(|i| o[*i] == *c)?;
+                at.push(i);
+                from = i + 1;
+            }
+            let rank = if at.first() == Some(&0) {
+                0
+            } else if at.first().is_some_and(|i| word_start(*i)) {
+                1
+            } else {
+                2
+            };
+            Some((rank, at))
+        }
+    }
+}
+
+/// What a select bound to a form holds: the chosen option's index or
+/// its text.
+pub trait SelectValue: Clone + 'static {
+    /// The chosen option's index among `options`.
+    fn index(&self, options: &[String]) -> usize;
+    /// The value for option `i` of `options`.
+    fn from_index(i: usize, options: &[String]) -> Self;
+}
+
+impl SelectValue for usize {
+    fn index(&self, _options: &[String]) -> usize {
+        *self
+    }
+
+    fn from_index(i: usize, _options: &[String]) -> Self {
+        i
+    }
+}
+
+impl SelectValue for String {
+    fn index(&self, options: &[String]) -> usize {
+        options.iter().position(|o| o == self).unwrap_or(0)
+    }
+
+    fn from_index(i: usize, options: &[String]) -> Self {
+        options.get(i).cloned().unwrap_or_default()
+    }
+}
+
+/// Pick one option, or several, from a list that opens under the field.
+#[derive(Clone)]
+pub struct Select {
+    props: Props,
+    common: Common,
+}
+
+#[derive(Clone, PartialEq)]
+struct Props {
+    options: Vec<String>,
+    selected: usize,
+    chosen: Vec<usize>,
+    multi: bool,
+    search: bool,
+    matcher: Matcher,
+    label: Option<String>,
+    width: Option<u16>,
+    on_change: Option<Callback<usize>>,
+    on_choose: Option<Callback<Vec<usize>>>,
+    on_search: Option<Callback<String>>,
+}
+
+impl Select {
+    /// A select of `options`, the first chosen.
+    #[must_use]
+    pub fn new(options: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self {
+            props: Props {
+                options: options.into_iter().map(Into::into).collect(),
+                selected: 0,
+                chosen: Vec::new(),
+                multi: false,
+                search: true,
+                matcher: Matcher::Fuzzy,
+                label: None,
+                width: None,
+                on_change: None,
+                on_choose: None,
+                on_search: None,
+            },
+            common: Common::default(),
+        }
+    }
+
+    /// A select tied to one field of a form's value.
+    #[must_use]
+    pub fn bind<V: SelectValue>(
+        field: Field<V>,
+        options: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        let select = Self::new(options);
+        let all = select.props.options.clone();
+        let at = field.get().index(&all);
+        select
+            .selected(at)
+            .on_change(move |i| field.set(V::from_index(i, &all)))
+    }
+
+    /// The chosen option. The first by default.
+    #[must_use]
+    pub fn selected(mut self, i: usize) -> Self {
+        self.props.selected = i;
+        self
+    }
+
+    /// The chosen options, when it's multi.
+    #[must_use]
+    pub fn chosen(mut self, chosen: impl IntoIterator<Item = usize>) -> Self {
+        self.props.chosen = chosen.into_iter().collect();
+        self
+    }
+
+    /// Choose several, each with a check.
+    #[must_use]
+    pub fn multi(mut self, multi: bool) -> Self {
+        self.props.multi = multi;
+        self
+    }
+
+    /// The field is a search box while it's open. On by default.
+    #[must_use]
+    pub fn search(mut self, search: bool) -> Self {
+        self.props.search = search;
+        self
+    }
+
+    /// How what you type finds options. `Fuzzy` by default.
+    #[must_use]
+    pub fn matcher(mut self, matcher: Matcher) -> Self {
+        self.props.matcher = matcher;
+        self
+    }
+
+    /// Text above the field, or on its border below `Sm`.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.props.label = Some(label.into());
+        self
+    }
+
+    /// The field this many cells wide.
+    #[must_use]
+    pub fn width(mut self, cells: u16) -> Self {
+        self.props.width = Some(cells);
+        self
+    }
+
+    /// Called with the option chosen.
+    #[must_use]
+    pub fn on_change(mut self, f: impl Fn(usize) + 'static) -> Self {
+        self.props.on_change = Some(Callback::new(f));
+        self
+    }
+
+    /// Called with every chosen option, in order, when it's multi.
+    #[must_use]
+    pub fn on_choose(mut self, f: impl Fn(Vec<usize>) + 'static) -> Self {
+        self.props.on_choose = Some(Callback::new(f));
+        self
+    }
+
+    /// Called with what's typed when it changes.
+    #[must_use]
+    pub fn on_search(mut self, f: impl Fn(String) + 'static) -> Self {
+        self.props.on_search = Some(Callback::new(f));
+        self
+    }
+
+    common_options!();
+}
+
+impl From<Select> for Element {
+    fn from(select: Select) -> Self {
+        select.common.apply(element(imp::Select, select.props))
+    }
+}
+
+/// One row of an open list.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Choice {
+    pub(crate) text: String,
+    /// The characters what's typed matched.
+    pub(crate) hits: Vec<usize>,
+    pub(crate) checked: Option<bool>,
+    /// A word at the right, like how often it's used.
+    pub(crate) right: String,
+    /// A muted line between the text and the word, from `Lg`.
+    pub(crate) note: String,
+}
+
+/// An open list's rows: the one you're on glows, matched letters are
+/// bold in the indicator colour. Above its field, it lists from the
+/// bottom up, so the best match stays next to the field.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Choices {
+    pub(crate) rows: Vec<Choice>,
+    pub(crate) cursor: Option<usize>,
+    pub(crate) empty: String,
+    pub(crate) text: Style,
+    pub(crate) hit: Style,
+    pub(crate) muted: Style,
+    pub(crate) chosen: Style,
+    pub(crate) most: u16,
+    pub(crate) top: Shared<usize>,
+    pub(crate) spot: Shared<Rect>,
+    /// The field it opens from.
+    pub(crate) field: Shared<Rect>,
+}
+
+impl Choices {
+    /// The row at screen row `y`, if there's one.
+    pub(crate) fn row_at(&self, y: u16) -> Option<usize> {
+        let area = self.spot.get();
+        if y < area.y || y >= area.bottom() {
+            return None;
+        }
+        let shown = usize::from(area.height);
+        let line = usize::from(y - area.y);
+        let line = if self.above() {
+            shown.checked_sub(line + 1)?
+        } else {
+            line
+        };
+        let i = self.top.get() + line;
+        (i < self.rows.len()).then_some(i)
+    }
+
+    fn above(&self) -> bool {
+        let (area, field) = (self.spot.get(), self.field.get());
+        field.height > 0 && area.bottom() <= field.y
+    }
+}
+
+impl Draw for Choices {
+    #[allow(clippy::many_single_char_names)]
+    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        self.spot.set(area);
+        if area.is_empty() {
+            return;
+        }
+        if self.rows.is_empty() {
+            put(
+                buf,
+                area,
+                area.x,
+                area.y,
+                &self.empty,
+                area.width,
+                self.muted,
+            );
+            return;
+        }
+        let h = usize::from(area.height);
+        let n = self.rows.len();
+        let mut top = self.top.get().min(n.saturating_sub(h));
+        if let Some(c) = self.cursor {
+            if c < top {
+                top = c;
+            } else if c >= top + h {
+                top = c + 1 - h;
+            }
+        }
+        self.top.set(top);
+        let above = self.above();
+        for line in 0..h.min(n - top) {
+            let i = top + line;
+            let row = &self.rows[i];
+            let y = if above {
+                area.bottom() - 1 - u16::try_from(line).unwrap_or(0)
+            } else {
+                area.y + u16::try_from(line).unwrap_or(0)
+            };
+            let on = self.cursor == Some(i);
+            let lay = |s: Style| if on { s.patch(self.chosen) } else { s };
+            if on {
+                buf.set_style(Rect::new(area.x, y, area.width, 1), self.chosen);
+            }
+            let mut x = area.x;
+            if let Some(checked) = row.checked {
+                let mark = if checked { "[x] " } else { "[ ] " };
+                x += put(buf, area, x, y, mark, area.width, lay(self.text));
+            }
+            let rw = width(&row.right);
+            let end = area.right().saturating_sub(if rw > 0 { rw + 1 } else { 0 });
+            for (ci, ch) in row.text.chars().enumerate() {
+                let mut s = [0u8; 4];
+                let g = ch.encode_utf8(&mut s);
+                let w = width(g);
+                if x + w > end {
+                    break;
+                }
+                let style = if row.hits.contains(&ci) {
+                    self.hit
+                } else {
+                    self.text
+                };
+                x += put(buf, area, x, y, g, w, lay(style));
+            }
+            if !row.note.is_empty() {
+                let at = area.x + area.width / 3;
+                if at > x + 1 && at < end {
+                    put(buf, area, at, y, &row.note, end - at, lay(self.muted));
+                }
+            }
+            if rw > 0 && rw < area.width {
+                put(
+                    buf,
+                    area,
+                    area.right() - rw,
+                    y,
+                    &row.right,
+                    rw,
+                    lay(self.muted),
+                );
+            }
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        let wide = self
+            .rows
+            .iter()
+            .map(|r| width(&r.text) + width(&r.right) + 6)
+            .max()
+            .unwrap_or_else(|| width(&self.empty));
+        let n = u16::try_from(self.rows.len()).unwrap_or(u16::MAX).max(1);
+        limits.clamp(Size {
+            width: wide,
+            height: n.min(self.most),
+        })
+    }
+}
+
+impl From<Choices> for Element {
+    fn from(choices: Choices) -> Self {
+        i3tui_kernel::leaf(choices)
+    }
+}
+
+mod imp {
+    use std::rc::Rc;
+
+    use i3tui_kernel::{
+        Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, MouseEvent, MouseKind, Stack,
+    };
+    use i3tui_layout::Breakpoint;
+    use i3tui_text::Editor;
+    use i3tui_theme::Role;
+
+    use super::{Choice, Choices, Props, find};
+    use crate::base::{Cap, Column, Shared, Skin, Spot, Strip, bold, fire, use_follow};
+    use crate::field::{Dress, TextLine, dress, is_ctrl, is_plain, press, use_field};
+    use crate::layer::{Anchor, Floating, Place, Want, Z, panel, use_layer};
+
+    pub(super) struct Select;
+
+    /// A select stops here from `Md`, so a wide screen doesn't stretch it.
+    const MAX: u16 = 40;
+
+    impl Component for Select {
+        type Props = Props;
+
+        #[allow(clippy::too_many_lines)]
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            let skin = Skin::of(cx);
+            let layer = use_layer(cx);
+            let n = p.options.len();
+            let chosen = use_follow(cx, &p.selected);
+            let picks = use_follow(cx, &p.chosen);
+            let open = cx.use_state(|| false);
+            let cursor = cx.use_state(|| 0usize);
+            let query = cx.use_ref(|| Editor::line(""));
+            let tick = cx.use_state(|| 0u64);
+            let left = cx.use_ref(Shared::<u16>::default).borrow().clone();
+            let top = cx.use_ref(Shared::<usize>::default).borrow().clone();
+            let spot = cx.use_ref(Spot::default).borrow().clone();
+            let list_spot = cx
+                .use_ref(Shared::<ratatui_core::layout::Rect>::default)
+                .borrow()
+                .clone();
+            let at = chosen.get().min(n.saturating_sub(1));
+            let value = if p.multi {
+                format!("{:?}", picks.get())
+            } else {
+                at.to_string()
+            };
+            let field = use_field(cx, p.label.as_deref(), &value, None);
+            if open.get() && !field.focused {
+                open.set(false);
+            }
+            let is_open = open.get();
+            let (typed, typed_at) = {
+                let q = query.borrow();
+                (q.text(), q.cursor().1)
+            };
+            let matches: Vec<(usize, Vec<usize>)> = {
+                let mut found: Vec<(u8, usize, Vec<usize>)> = p
+                    .options
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, o)| find(p.matcher, &typed, o).map(|(r, hits)| (r, i, hits)))
+                    .collect();
+                found.sort_by_key(|(r, i, _)| (*r, *i));
+                found.into_iter().map(|(_, i, hits)| (i, hits)).collect()
+            };
+            let on = cursor.get().min(matches.len().saturating_sub(1));
+            let picked = picks.get();
+            let count = if p.multi {
+                format!("{} chosen", picked.len())
+            } else {
+                format!("{} / {n}", matches.len())
+            };
+            let closed_text = if p.multi {
+                picked
+                    .iter()
+                    .filter_map(|i| p.options.get(*i).cloned())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            } else {
+                p.options.get(at).cloned().unwrap_or_default()
+            };
+            let line = if is_open && p.search {
+                TextLine {
+                    text: typed.clone(),
+                    cursor: typed_at,
+                    placeholder: String::new(),
+                    prefix: String::new(),
+                    style: skin.text(),
+                    muted: skin.muted(),
+                    bar: skin.ink(skin.glow()),
+                    right: count.clone(),
+                    left,
+                }
+            } else {
+                TextLine {
+                    text: String::new(),
+                    cursor: 0,
+                    placeholder: closed_text,
+                    prefix: String::new(),
+                    style: skin.text(),
+                    muted: skin.text(),
+                    bar: skin.ink(skin.glow()),
+                    right: "▾".into(),
+                    left,
+                }
+            };
+            let small = skin.bp < Breakpoint::Sm;
+            let place = field.place(skin.bp, false);
+            let label = field.label(p.label.as_deref());
+            let boxed = dress(
+                &skin,
+                &Dress {
+                    label: label.as_deref(),
+                    place,
+                    help: None,
+                    status: &field.status,
+                    show_valid: false,
+                    chip: None,
+                },
+                line.into(),
+            );
+
+            let change = p.on_change.clone();
+            let choose_cb = p.on_choose.clone();
+            let options = Rc::new(p.options.clone());
+            let multi = p.multi;
+            let pick = {
+                let query = query.clone();
+                move |i: usize| {
+                    if multi {
+                        let mut now = picks.get();
+                        if let Some(pos) = now.iter().position(|x| *x == i) {
+                            now.remove(pos);
+                        } else {
+                            now.push(i);
+                            now.sort_unstable();
+                        }
+                        picks.set(now.clone());
+                        fire(choose_cb.as_ref(), now);
+                    } else {
+                        open.set(false);
+                        query.borrow_mut().clear();
+                        if i != chosen.get() {
+                            chosen.set(i);
+                        }
+                        fire(change.as_ref(), i);
+                    }
+                }
+            };
+
+            let floats = if is_open {
+                let rows: Vec<Choice> = matches
+                    .iter()
+                    .map(|(i, hits)| Choice {
+                        text: options[*i].clone(),
+                        hits: hits.clone(),
+                        checked: multi.then(|| picked.contains(i)),
+                        right: String::new(),
+                        note: String::new(),
+                    })
+                    .collect();
+                let list = Choices {
+                    rows,
+                    cursor: (!matches.is_empty()).then_some(on),
+                    empty: "No option matches.".into(),
+                    text: skin.text(),
+                    hit: skin.ink(skin.role(Role::Indicator)).patch(bold()),
+                    muted: skin.muted(),
+                    chosen: skin.chosen(),
+                    most: 8,
+                    top: top.clone(),
+                    spot: list_spot.clone(),
+                    field: spot.0.clone(),
+                };
+                let by_row: Vec<usize> = matches.iter().map(|(i, _)| *i).collect();
+                let click_list = list.clone();
+                let on_pick = pick.clone();
+                let list_el = Element::from(list).on_click(move |mouse: &MouseEvent| {
+                    if mouse.kind != MouseKind::Down {
+                        return Handled::No;
+                    }
+                    if let Some(row) = click_list.row_at(mouse.y)
+                        && let Some(i) = by_row.get(row)
+                    {
+                        on_pick(*i);
+                    }
+                    Handled::Yes
+                });
+                let (content, place) = if small {
+                    let head = Strip::new()
+                        .fit(label.clone().unwrap_or_default(), skin.text().patch(bold()))
+                        .into();
+                    let search = Strip::new()
+                        .fit(
+                            if typed.is_empty() {
+                                "_".into()
+                            } else {
+                                typed.clone()
+                            },
+                            skin.text(),
+                        )
+                        .seg(format!("   {count}"), skin.muted())
+                        .into();
+                    (
+                        Column::of([head, search, list_el]),
+                        Place {
+                            anchor: Anchor::Center,
+                            width: Want::Fill,
+                            height: Want::Measure(u16::MAX),
+                        },
+                    )
+                } else {
+                    let rect = spot.rect();
+                    (
+                        list_el,
+                        Place {
+                            anchor: Anchor::Beside(rect, crate::layer::Placement::Below),
+                            width: Want::Cells(rect.width.max(10)),
+                            height: Want::Measure(10),
+                        },
+                    )
+                };
+                let mut floating = Floating::new(panel(&skin, skin.glow(), content), place);
+                floating.backdrop = true;
+                floating.dim = small;
+                floating.on_backdrop = Some(Callback::new(move |()| open.set(false)));
+                layer.show(Z::Panel, floating)
+            } else {
+                layer.hide()
+            };
+
+            let search = p.search;
+            let searched = p.on_search.clone();
+            let found = matches.len();
+            let first_on = matches.iter().position(|(i, _)| *i == at).unwrap_or(0);
+            let by_row: Vec<usize> = matches.iter().map(|(i, _)| *i).collect();
+            let open_up = {
+                let query = query.clone();
+                move || {
+                    query.borrow_mut().clear();
+                    cursor.set(first_on);
+                    open.set(true);
+                }
+            };
+            let type_in = {
+                let query = query.clone();
+                move |key: &KeyEvent| -> bool {
+                    let Some(pr) = press(key) else { return false };
+                    let before = query.borrow().text();
+                    let took = query.borrow_mut().press(pr);
+                    let after = query.borrow().text();
+                    if after != before {
+                        cursor.set(0);
+                        fire(searched.as_ref(), after);
+                    }
+                    if took {
+                        tick.update(|t| *t = t.wrapping_add(1));
+                    }
+                    took || pr.typed().is_some()
+                }
+            };
+            let on_key = {
+                let open_up = open_up.clone();
+                move |key: &KeyEvent| {
+                    if !open.get() {
+                        if is_plain(key, KeyCode::Enter) || (is_plain(key, KeyCode::Char(' '))) {
+                            open_up();
+                            return Handled::Yes;
+                        }
+                        let letter = matches!(key.code, KeyCode::Char(c) if c != 'j' && c != 'k')
+                            && !key.mods.contains(i3tui_kernel::Mods::CTRL)
+                            && !key.mods.contains(i3tui_kernel::Mods::ALT);
+                        if letter && search {
+                            open_up();
+                            cursor.set(0);
+                            type_in(key);
+                            return Handled::Yes;
+                        }
+                        return Handled::No;
+                    }
+                    let last = found.saturating_sub(1);
+                    match key.code {
+                        KeyCode::Esc => {
+                            open.set(false);
+                            query.borrow_mut().clear();
+                            Handled::Yes
+                        }
+                        KeyCode::Tab | KeyCode::BackTab => {
+                            open.set(false);
+                            Handled::No
+                        }
+                        KeyCode::Down if key.mods.is_empty() => {
+                            cursor.set((on + 1).min(last));
+                            Handled::Yes
+                        }
+                        KeyCode::Up if key.mods.is_empty() => {
+                            cursor.set(on.saturating_sub(1));
+                            Handled::Yes
+                        }
+                        _ if is_ctrl(key, 'n') => {
+                            cursor.set((on + 1).min(last));
+                            Handled::Yes
+                        }
+                        _ if is_ctrl(key, 'p') => {
+                            cursor.set(on.saturating_sub(1));
+                            Handled::Yes
+                        }
+                        KeyCode::Enter if key.mods.is_empty() => {
+                            if let Some(i) = by_row.get(on) {
+                                pick(*i);
+                            }
+                            Handled::Yes
+                        }
+                        KeyCode::Char(' ') if multi || !search => {
+                            if let Some(i) = by_row.get(on) {
+                                pick(*i);
+                            }
+                            Handled::Yes
+                        }
+                        _ if !search => match key.code {
+                            KeyCode::Char('j') => {
+                                cursor.set((on + 1).min(last));
+                                Handled::Yes
+                            }
+                            KeyCode::Char('k') => {
+                                cursor.set(on.saturating_sub(1));
+                                Handled::Yes
+                            }
+                            _ => Handled::No,
+                        },
+                        _ => {
+                            if type_in(key) {
+                                Handled::Yes
+                            } else {
+                                Handled::No
+                            }
+                        }
+                    }
+                }
+            };
+            let on_click = move |mouse: &MouseEvent| {
+                if mouse.kind != MouseKind::Down {
+                    return Handled::No;
+                }
+                if open.get() {
+                    open.set(false);
+                } else {
+                    open_up();
+                }
+                Handled::Yes
+            };
+            let el = spot
+                .on(boxed)
+                .focusable(true)
+                .on_key(on_key)
+                .on_click(on_click);
+            let cap = match p.width {
+                Some(w) => Some(w),
+                None if skin.bp >= Breakpoint::Md && !field.in_form => Some(MAX),
+                None => None,
+            };
+            let el = match cap {
+                Some(w) => Cap::of(w, el),
+                None => el,
+            };
+            Element::from(Stack::new().child(el).child(floats))
+        }
+    }
+}

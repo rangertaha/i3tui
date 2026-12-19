@@ -21,6 +21,7 @@ i3tui-widgets = { path = "crates/i3tui-widgets", version = "0.1.0" }
 i3tui-data = { path = "crates/i3tui-data", version = "0.1.0" }
 i3tui-app = { path = "crates/i3tui-app", version = "0.1.0" }
 i3tui-components = { path = "crates/i3tui-components", version = "0.1.0" }
+i3tui-text = { path = "crates/i3tui-text", version = "0.1.0" }
 # A source's reads and changes are async, held as `dyn Source`.
 async-trait = "0.1"
 # The clock at the right end of the bar, and the time a record is shown at.

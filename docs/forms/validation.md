@@ -1,10 +1,5 @@
 # Validation
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Checking what was entered, and saying what's wrong next to the field it's about.
 
 ## Example
@@ -24,17 +19,28 @@ Port
 └──────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Input, InputKind, UseForm, validate};
+# use i3tui::kernel::{Cx, Element};
+# #[derive(Clone, Default, PartialEq)]
+# struct SignUp { email: String, port: u16 }
+# fn fields(cx: &mut Cx) -> [Element; 2] {
+# let form = cx.use_form(SignUp::default());
+# [
 Input::bind(form.field(|s| &mut s.email))
     .required(true)
     .validate(|s: &str| {
         if s.contains('@') && s.contains('.') { Ok(()) }
         else { Err("That doesn't look like an email address.".into()) }
     })
+#   .into(),
 
 Input::bind(form.field(|s| &mut s.port))
     .kind(InputKind::Number)
     .validate(validate::range(1..=65535))
+#   .into(),
+# ]
+# }
 ```
 
 ## When it runs
@@ -43,6 +49,11 @@ Input::bind(form.field(|s| &mut s.port))
 - While you type in a field that already shows an error, it runs again on every change, so the error goes as soon as it's fixed. Moving the cursor changes nothing, so the error stays.
 - On submit, every check runs. If any fail, nothing is submitted and focus moves to the first field with an error.
 - A slow check (one that asks a server) runs off the UI thread with `.validate_async(f)`. The field shows a spinner meanwhile and you can keep typing.
+
+:::{admonition} Not built yet
+:class: planned
+`.validate_async(f)` and its spinner aren't built yet.
+:::
 
 ## Variants
 
@@ -67,7 +78,8 @@ Username
 └──────────────────────────────────────┘
 Checking that it's free…
 ```
- A form-wide error goes in an `Alert` at the top of the form.
+
+A form-wide error goes in an `Alert` at the top of the form: after a submit that found errors, a Form says how many fields need a look.
 
 ## Options
 
@@ -80,6 +92,12 @@ Checking that it's free…
 | `validate::range(r)` | | | a number inside `r` |
 | `validate::len(r)` | | | a length inside `r` |
 | `validate::matches(re)` | | | text matching a pattern |
+
+:::{admonition} Not built yet
+:class: planned
+`.validate_async(f)` and `validate::matches(re)` aren't built yet. `.validate` takes the field's text, `&str`, on Input and Textarea. A Tag input checks with `.min` and `.each`.
+:::
+
 
 Plus the [common options](../kernel/composition.md#common-options).
 

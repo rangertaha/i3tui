@@ -323,14 +323,8 @@ pub(crate) fn clicked(el: Element, f: impl Fn() + 'static) -> Element {
 /// a tick only while it moves: still, it's always frame 0. Call it in a
 /// component of its own, so what doesn't move never ticks.
 pub(crate) fn use_frame(cx: &mut Cx, every: Duration, still: bool) -> u64 {
-    // A tick an hour apart when still keeps the hook order the same
-    // whichever way the look goes.
     let every = every.max(Duration::from_millis(1));
-    let now = cx.use_tick(if still {
-        Duration::from_secs(3600)
-    } else {
-        every
-    });
+    let now = cx.use_tick_when(every, !still);
     if still {
         0
     } else {
@@ -1001,5 +995,103 @@ impl Draw for VLine {
 impl From<VLine> for Element {
     fn from(line: VLine) -> Self {
         i3tui_kernel::leaf(line)
+    }
+}
+
+/// Its one child at most this many cells wide, at the left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Cap(pub(crate) u16);
+
+impl Cap {
+    /// `child` at most `cells` wide.
+    pub(crate) fn of(cells: u16, child: Element) -> Element {
+        Element::from(Stack::new().child(child)).layout(Self(cells))
+    }
+}
+
+impl Layout for Cap {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let max = Size {
+            width: limits.max.width.min(self.0),
+            height: limits.max.height,
+        };
+        let size = children.measure(
+            0,
+            Limits {
+                min: Size::default(),
+                max,
+            },
+        );
+        limits.clamp(size)
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(
+            area.x,
+            area.y,
+            area.width.min(self.0),
+            area.height,
+        ));
+    }
+}
+
+/// Its first child when there are at least this many cells across, else
+/// its second. The other gets no room, so Tab passes over it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ByWidth {
+    cells: u16,
+    /// Set to whether the second one was placed, for a handler to read.
+    narrow: Option<Shared<bool>>,
+}
+
+impl ByWidth {
+    /// `wide` from `cells` across, `narrow` below.
+    pub(crate) fn of(cells: u16, wide: Element, narrow: Element) -> Element {
+        Self::watched(cells, wide, narrow, None)
+    }
+
+    /// Like [`ByWidth::of`], writing to `flag` which one it placed.
+    pub(crate) fn watched(
+        cells: u16,
+        wide: Element,
+        narrow: Element,
+        flag: Option<Shared<bool>>,
+    ) -> Element {
+        Element::from(Stack::new().child(wide).child(narrow)).layout(Self {
+            cells,
+            narrow: flag,
+        })
+    }
+
+    fn pick(&self, room: u16) -> usize {
+        usize::from(room < self.cells)
+    }
+}
+
+impl Layout for ByWidth {
+    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+        let i = self.pick(limits.max.width);
+        let size = children.measure(
+            i,
+            Limits {
+                min: Size::default(),
+                max: limits.max,
+            },
+        );
+        limits.clamp(size)
+    }
+
+    fn arrange(&self, area: Rect, _children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let i = self.pick(area.width);
+        if let Some(flag) = &self.narrow {
+            flag.set(i == 1);
+        }
+        for n in 0..2 {
+            out.push(if n == i {
+                area
+            } else {
+                Rect::new(area.x, area.y, 0, 0)
+            });
+        }
     }
 }

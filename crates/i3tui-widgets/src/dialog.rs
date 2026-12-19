@@ -24,6 +24,8 @@
 //! ```
 
 use i3tui_tiles::Theme;
+
+use crate::editor::ChordKeys;
 use i3tui_tiles::text;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};

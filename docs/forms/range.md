@@ -1,10 +1,5 @@
 # Range
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A slider for a number between a least and a most.
 
 ## Example
@@ -15,13 +10,19 @@ A slider for a number between a least and a most.
 Refresh every   ├─────────●──────────┤  2.0 s
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Range;
+# use i3tui::kernel::{Cx, Element};
+# fn refresh(cx: &mut Cx, _: &()) -> Element {
+# let every = cx.use_state(|| 2.0);
 Range::new(0.5..=10.0)
     .value(every.get())
     .step(0.5)
     .label("Refresh every")
     .unit("s")
     .on_change(move |v| every.set(v))
+#     .into()
+# }
 ```
 
 ## Variants
@@ -76,6 +77,9 @@ Info       ├──────────────────●───
 | `.step(s)` | `f64` | `1.0` | the step |
 | `.unit(s)` | `&str` | none | after the number |
 | `.show_value(b)` | `bool` | `true` | the number at the right |
+| `.label(s)` | `impl Into<String>` | none | before the track, above it below `Sm` |
+| `.variant(v)` | `Variant` | `Primary` | the done part's colour |
+| `Range::bind(field, bounds)` | `Field<f64>` |  | one field of a form's value ([Form](form.md)) |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -96,6 +100,12 @@ Retries
 ```
 
 `Sm`, 60 columns: the label beside the track. Labels line up when there's more than one.
+
+:::{admonition} Not built yet
+:class: planned
+Lining up the labels of ranges side by side isn't built yet: each range's track starts two cells after its own label.
+:::
+
 
 ![range sm](../img/components/range-sm.svg)
 
@@ -164,6 +174,11 @@ A range that sets the window of a Sparks chart in a Card, at `Md`.
 | `PageDown`, `PageUp` | ten steps |
 | `Home`, `End` | the least, the most |
 | `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line, isn't built yet. A click on the track or a drag moves the knob there, and the wheel steps it.
+:::
 
 ## Events
 

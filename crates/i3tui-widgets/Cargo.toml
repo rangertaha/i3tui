@@ -19,7 +19,9 @@ ratatui.workspace = true
 # The inspector's values: any JSON, or any serde value made one.
 serde.workspace = true
 serde_json.workspace = true
-# Grapheme boundaries, which the editor keeps its cursor on.
+# The editor every typed field edits through.
+i3tui-text.workspace = true
+# Grapheme boundaries, as text is drawn.
 unicode-segmentation.workspace = true
 # Markdown read into the text viewer's lines (the `markdown` feature).
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }

@@ -1,10 +1,5 @@
 # Form
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Fields together, with their labels lined up, `Tab` between them, validation, and one submit.
 
 ## Example
@@ -28,7 +23,14 @@ Fields together, with their labels lined up, `Tab` between them, validation, and
 └──────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Check, Form, Input, InputKind, Select, UseForm};
+# use i3tui::kernel::{Cx, Element};
+# #[derive(Clone, Default, PartialEq)]
+# struct Server { name: String, port: u16, region: String, backups: bool }
+# const REGIONS: [&str; 3] = ["eu-west-1", "us-east-2", "ap-south-1"];
+# fn create(_: Server) {}
+# fn new_server(cx: &mut Cx, _: &()) -> Element {
 let form = cx.use_form(Server::default());
 
 Form::new(&form)
@@ -40,9 +42,11 @@ Form::new(&form)
     .submit("Create")
     .cancel("Cancel")
     .on_submit(move |server: Server| create(server))
+#     .into()
+# }
 ```
 
-`cx.use_form(value)` holds the value being edited. `bind` ties a control to one field of it, so you don't write an `on_change` per field.
+`cx.use_form(value)` holds the value being edited, with `UseForm` in scope. `bind` ties a control to one field of it, so you don't write an `on_change` per field. Text that isn't the field's type, like letters for a port, is an error under the field.
 
 ## Variants
 
@@ -60,6 +64,8 @@ A form takes no variant. The submit button is `Variant::Primary`; a form whose s
 | `.layout(l)` | `FormLayout` | `Horizontal` | labels beside fields, or `Vertical` above them |
 | `.submit(label)` / `.cancel(label)` | `&str` | `Submit` / none | the buttons |
 | `.submit_variant(v)` | `Variant` | `Primary` | the submit button's colour |
+| `form.field(lens)` | `Fn(&mut T) -> &mut V` |  | one field of the value, for `bind` |
+| `form.check()` | | | runs every check, as a submit does |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -138,6 +144,12 @@ The labels sit beside the fields at `Md` and wider. Below `Md` the layout turns 
 ```
 
 `Lg`, 140 columns: the same, and fields that were given a width share a row, so Port and Region sit side by side.
+
+:::{admonition} Not built yet
+:class: planned
+Fields sharing a row isn't built yet: at `Lg` each field has its own row, as at `Md`.
+:::
+
 
 ![form lg](../img/components/form-lg.svg)
 
@@ -255,6 +267,11 @@ Beside a Table at `Lg`. Pick a row and its form opens in a Card next to it. The 
 | `Ctrl+s` | submit it |
 | `Esc` | cancel it |
 | `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line, isn't built yet, and a date field still takes `Up` and `Down` for a week.
+:::
 
 Inside a field, the field's own keys apply first, and the arrows belong to the field. Every key but the ones above goes to the field, Ctrl and Alt ones too: a line's readline keys (`Ctrl+w`, `Ctrl+u`, `Alt+b`, `Delete`), a password's `Ctrl+r`, `Up` and `Down` between a textarea's lines. Help and the leader's panel list the keys a field here takes, not every Ctrl and Alt letter passed on. `Up` and `Down` a field doesn't take move to the field before or the next. A date field leaves them to the form and steps a day with `PageUp` and `PageDown`. A choice, a radio row, checkboxes, a slider or a toggle takes no Ctrl or Alt chord, so those never change its value. `Esc` closes the innermost open thing, like a Select's list, before it cancels the form. See [Where a key goes](../kernel/events-and-focus.md#where-a-key-goes).
 

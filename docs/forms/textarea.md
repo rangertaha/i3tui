@@ -1,10 +1,5 @@
 # Textarea
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 Several lines of text, with vim keys when you want them.
 
 ## Example
@@ -19,12 +14,18 @@ Message
 └──────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Textarea;
+# use i3tui::kernel::{Cx, Element};
+# fn message(cx: &mut Cx, _: &()) -> Element {
+# let draft = cx.use_state(String::new);
 Textarea::new(draft.get())
     .label("Message")
     .rows(4)
     .vim(false)
     .on_change(move |s| draft.set(s))
+#     .into()
+# }
 ```
 
 ## Variants
@@ -51,6 +52,10 @@ It takes no variant. Validation colours its border. With `.vim(true)` the mode s
 | `.max_rows(n)` | `u16` | `10` | past this it scrolls |
 | `.vim(b)` | `bool` | `false` | normal and insert modes, like the ctm textarea |
 | `.wrap(b)` | `bool` | `true` | soft wrap |
+| `.label(s)` / `.help(s)` | `impl Into<String>` | none | above, below |
+| `.floating(b)` | `bool` | `false` | the label sits on the border, saving a row |
+
+It takes the checks on [Validation](validation.md) too: `.required`, `.validate` and `.show_valid`.
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -168,7 +173,12 @@ A Textarea under a row of tabs in a Card, at `Md`. The tabs switch between writi
 | `Esc` | normal mode, when vim is on |
 | `:` | the command line, in vim's normal mode; typed as a character otherwise |
 
-With `.vim(true)`: `h j k l`, `w b e`, `0 ^ $`, `g g`, `Shift+g`, `i a o`, `x`, `d d`, `y y`, `p`, `u`, `/` and `n`, as in ctm's textarea. A count goes before a motion or an edit: `5gg` and `5G` go to the fifth line, `3dd` deletes three lines, `3p` puts what was yanked three times. `w` and `b` stop on an empty line. `u` undoes the last change, and going into insert and out again with nothing typed isn't one.
+With `.vim(true)`: `h j k l`, `w b e`, `0 ^ $`, `g g`, `Shift+g`, `i a o`, `x`, `d d`, `y y`, `p`, `u`, `/` and `n`, as in ctm's textarea. A count goes before a motion or an edit: `5gg` and `5G` go to the fifth line, `3dd` deletes three lines, `3p` puts what was yanked three times. `w` and `b` stop on an empty line. `u` undoes the last change, and going into insert and out again with nothing typed isn't one. While you type a search after `/`, it shows on the top border.
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line, isn't built yet. In normal mode it does nothing.
+:::
 
 ## Events
 

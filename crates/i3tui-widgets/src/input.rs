@@ -34,7 +34,7 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 
 use crate::choice::Look;
-use crate::editor::Editor;
+use crate::editor::{ChordKeys, Editor};
 use crate::textarea::{TextArea, TextAreaView};
 
 mod checks;

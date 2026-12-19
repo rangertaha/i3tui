@@ -1,10 +1,5 @@
 # Checks and radios
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 `Check` is a yes or no box. `Radio` picks one of a few. `Switch` is a check drawn as a toggle.
 
 ## Example
@@ -18,10 +13,22 @@ This page shows the API as designed. The code doesn't have it yet.
 Reduced motion  ━━○  off
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Check, Radio, Switch};
+# use i3tui::kernel::{Cx, Element};
+# fn settings(cx: &mut Cx) -> [Element; 3] {
+# let mouse = cx.use_state(|| true);
+# let reduced = cx.use_state(|| false);
+# let set_layout = |_: usize| {};
+# [
 Check::new("Mouse on", mouse.get()).on_change(move |b| mouse.set(b))
+#   .into(),
 Radio::new(["Tabs", "Stacked", "Split"]).selected(1).inline(true).on_change(set_layout)
+#   .into(),
 Switch::new("Reduced motion", reduced.get()).on_change(move |b| reduced.set(b))
+#   .into(),
+# ]
+# }
 ```
 
 ## Variants
@@ -50,6 +57,8 @@ The mark takes the variant's colour (default `Primary`). `[x]`, `(•)` and the 
 | `Radio::new(labels)` | `impl IntoIterator<Item = &str>` |  | the choices |
 | `Radio::inline(b)` | `bool` | `false` | in a row instead of a column |
 | `Switch::new(label, on)` | `(&str, bool)` |  | a toggle |
+| `.variant(v)` | `Variant` | `Primary` | the mark's colour |
+| `Check::bind(field, label)`, `Switch::bind`, `Radio::bind(field, labels)` | `Field<bool>`, `Field<usize>` |  | one field of a form's value ([Form](form.md)) |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -129,6 +138,11 @@ A Check on every row of a Table, at `Md`. A bar under it says how many are selec
 | `Space` | toggle; choose |
 | `j`, `k` in radios | the choice below, above |
 | `:` | the command line, this component's commands first |
+
+:::{admonition} Not built yet
+:class: planned
+`:`, the command line, isn't built yet. `h` and `l` move between radios too.
+:::
 
 ## Events
 

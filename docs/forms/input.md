@@ -1,10 +1,5 @@
 # Input
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A one-line text field.
 
 ## Example
@@ -19,7 +14,10 @@ Email
 We'll never show it to anyone.
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::Input;
+# use i3tui::kernel::{Cx, Element};
+# fn email_field(cx: &mut Cx, _: &()) -> Element {
 let email = cx.use_state(String::new);
 
 Input::new(email.get())
@@ -27,6 +25,8 @@ Input::new(email.get())
     .placeholder("you@example.com")
     .help("We'll never show it to anyone.")
     .on_change(move |s| email.set(s))
+#     .into()
+# }
 ```
 
 ## Variants
@@ -57,6 +57,10 @@ Password                           Search
 | `.kind(k)` | `InputKind` | `Text` | `Text`, `Number`, `Password` (`•••`), `Search` |
 | `.max_len(n)` | `usize` | none | characters allowed |
 | `.floating(b)` | `bool` | `false` | the label sits on the border, saving a row |
+| `.width(n)` | `u16` | its column | the box this many cells wide |
+| `Input::bind(field)` | `Field<V>` |  | shows one field of a form's value and changes it ([Form](form.md)) |
+
+It takes the checks on [Validation](validation.md) too: `.required`, `.validate` and `.show_valid`.
 
 Plus the [common options](../kernel/composition.md#common-options).
 

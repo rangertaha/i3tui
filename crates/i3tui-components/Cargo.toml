@@ -1,6 +1,6 @@
 [package]
 name = "i3tui-components"
-description = "The Bootstrap components for i3tui: alerts, badges, buttons, cards, breadcrumbs, pagination, placeholders, spinners, progress bars, tabs, navbars, lists, accordions, modals, offcanvas panels, toasts, tooltips and popovers"
+description = "The Bootstrap components for i3tui: alerts, badges, buttons, cards, breadcrumbs, pagination, placeholders, spinners, progress bars, tabs, navbars, lists, accordions, modals, offcanvas panels, toasts, tooltips, popovers and forms"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,6 +20,10 @@ i3tui-theme.workspace = true
 ratatui-core.workspace = true
 # Text measured and cut grapheme by grapheme, as the buffer draws it.
 unicode-segmentation.workspace = true
+# The editor behind every typed field, shared with the widgets.
+i3tui-text.workspace = true
+# The date picker's days, weeks and months, and today.
+chrono.workspace = true
 
 [lints]
 workspace = true

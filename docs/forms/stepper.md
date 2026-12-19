@@ -1,10 +1,5 @@
 # Stepper
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 A form in steps. The steps run along the top, the ones you've finished say `DONE`, the one you're on is a chip and the rest are muted. Each step is checked before you go on, and you can go back to the ones you've done.
 
 ## Example
@@ -26,19 +21,37 @@ A form in steps. The steps run along the top, the ones you've finished say `DONE
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::{Input, InputKind, Step, Stepper, UseForm};
+# use i3tui::kernel::{Cx, Element, Text};
+# #[derive(Clone, Default, PartialEq)]
+# struct Server { account: String, host: String, port: u16 }
+# fn create_server(_: Server) {}
+# fn check_port(port: u16) -> Result<(), String> {
+#     if port > 0 { Ok(()) } else { Err("Port is 1 to 65535".into()) }
+# }
+# fn new_server(cx: &mut Cx, _: &()) -> Element {
+let form = cx.use_form(Server::default());
+let account_fields = Input::bind(form.field(|s| &mut s.account)).label("Account");
+let network_fields = Input::bind(form.field(|s| &mut s.port)).label("Port").kind(InputKind::Number);
+let (check, done) = (form.clone(), form.clone());
+
 Stepper::new()
     .title("new server")
-    .step(Step::new("Account").content(account_fields()))
+    .step(Step::new("Account").content(account_fields))
     .step(
         Step::new("Network")
-            .content(network_fields())
-            .validate(|v: &Values| v.check_port("port")),
+            .content(network_fields)
+            .validate(move || check_port(check.get().port)),
     )
-    .step(Step::new("Review").content(review()))
+    .step(Step::new("Review").content(Text::new("Check it and create it.")))
     .finish("Create")
-    .on_done(move |v| create_server(v))
+    .on_done(move || create_server(done.get()))
+#     .into()
+# }
 ```
+
+The steps' fields are bound to a `use_form` value, so what you type is kept as you move between steps, and `on_done` reads it.
 
 ## Parts
 
@@ -46,6 +59,12 @@ Stepper::new()
 - **The body**: the current step's fields. It's any component, usually a [Form](form.md)'s fields.
 - **The bar**: a shaded band along the bottom with `Back`, `Next` (`Create` on the last step), and where you are, `Step 2 of 3`. The keys show at `Md` and up.
 - **No border**: with `.border(Border::None)` the stepper's name goes to its parent's top line or its bar, and focus shows by the focused field's glow, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
+
+:::{admonition} Not built yet
+:class: planned
+`.border(Border::None)` isn't built yet. A stepper with a title has a border, one without has none.
+:::
+
 
 ## The steps
 
@@ -84,11 +103,11 @@ A step that failed its check carries a red `E:1` block, the count of its fields 
 
 The Port is out of range. Its border is red and the line under it says `ERROR` and what's wrong, and the step carries `E:1`. Fix it and `Next` goes on.
 
-Going back is never checked, so you can leave a step half done. Everything you typed is kept, in every step, until the stepper is done or cancelled. A step can also check itself with `.validate(f)` for rules that span fields, or ask your code, which can be async, like whether a name is free.
+Going back is never checked, so you can leave a step half done. Everything you typed is kept, in every step, while it's bound to a `use_form` value. A step can also check itself with `.validate(f)` for rules that span fields, and its error is said in the bar.
 
 ## Going back
 
-`Back` goes to the step before. Clicking a `DONE` step goes straight to it, and so does `Ctrl+p`, and the keys on the steps row below. By default you can only go forward one step at a time and only to a step you've already reached. `.linear(false)` lets you jump to any step, and a skipped step is checked when you finally press `Create`.
+`Back` goes to the step before. Clicking a `DONE` step goes straight to it, and so does `Ctrl+p`. By default you can only go forward one step at a time and only to a step you've already reached. `.linear(false)` lets you jump to any step, and a skipped step is checked when you finally press `Create`.
 
 The last step is usually a review. It lists what you entered, each with an `Edit` that goes back to that step. `Create` checks every step again, and if an earlier one fails it takes you there.
 
@@ -144,24 +163,37 @@ A step can be `.optional(true)`, which adds the word `OPTIONAL` after its name a
 | `.title(s)` | `impl Into<String>` | none | the name on the border |
 | `.step(s)` | `Step` |  | add a step, in order |
 | `Step::new(name)` | `impl Into<String>` |  | a step's name |
-| `Step::content(c)` | `impl Component` |  | the step's fields |
+| `Step::content(c)` | `impl Into<Element>` |  | the step's fields |
 | `Step::describe(s)` | `impl Into<String>` | none | the muted line under the name at `Lg` and when vertical |
-| `Step::validate(f)` | `Fn(&Values) -> Result` | the form's rules | an extra check before going on |
+| `Step::validate(f)` | `Fn() -> Result<(), String>` | the fields' rules | an extra check before going on |
 | `Step::optional(b)` | `bool` | `false` | can be left empty |
 | `.vertical(b)` | `bool` | `false` | the steps in a column at the left |
 | `.linear(b)` | `bool` | `true` | only to steps you've reached |
 | `.current(i)` | `usize` | `0` | set the step from your own state |
-| `.on_done(f)` | `Fn(Values)` | none | called with every step's values when the last step's button is pressed |
+| `.on_done(f)` | `Fn()` | none | called when the last step's button passes every check |
+| `.on_cancel(f)` | `Fn()` | none | called on `Esc` |
 | `.finish(s)` | `impl Into<String>` | `Done` | the last step's button |
 | `.persist(name)` | `&str` | none | keep the draft and the step with the app's [persisted state](../kernel/persistence.md) |
 | `.draggable(b)` | `bool` | `false` | not its own; in a Modal or another floating container, it's the floating container around it that moves |
 | `.expose(name)` | `&str` | none | lets programs outside the app read the step and the values through the control socket |
+
+:::{admonition} Not built yet
+:class: planned
+`.persist(name)`, `.draggable(b)` and `.expose(name)` aren't built yet. Steps hold no values of their own: keep them in a `use_form` value and read it in `validate` and `on_done`.
+:::
+
 
 Plus the [common options](../kernel/composition.md#common-options).
 
 ## Responsive
 
 The steps shorten as the pane narrows, and fields that sat side by side stack. Where there's height, `Xs` turns the steps into a column.
+
+:::{admonition} Not built yet
+:class: planned
+The steps don't turn into a column on a tall `Xs` pane yet, so the tall picture below is planned too. How fields sit is up to the step's content.
+:::
+
 
 `Xs`, 36 columns: only the current step is named, with `2 of 3` at the right, and the fields stack.
 
@@ -286,6 +318,12 @@ At 36 columns and about 24 rows, there's height to spare, so the steps become a 
 
 In a [Modal](../components/modal.md) the stepper has no border of its own, because the modal's panel is the frame. Its title is the modal's, and the app behind is dimmed.
 
+:::{admonition} Not built yet
+:class: planned
+Dropping the border in a Modal, and `WAIT` while `Create` runs, aren't built yet: leave the stepper's title off inside a Modal.
+:::
+
+
 ![stepper with modal md](../img/components/stepper-with-modal-md.svg)
 
 <!-- svg: stepper-with-modal-md -->
@@ -344,9 +382,19 @@ On the last step, `Create` can start work that shows a [Progress](../components/
 
 While you type in a field, `h`, `l` and `:` are characters.
 
+:::{admonition} Not built yet
+:class: planned
+The steps row isn't a stop for focus yet, so `Shift+Tab` from the first field, `h`, `l`, `Enter` and `:` on it, and `Esc` back from it aren't built. `Esc` calls `on_cancel`.
+:::
+
 ## Mouse
 
 Click a `DONE` step to go back to it. Click `Back` and `Next`. A step ahead of you that you can't go to yet doesn't react, and the bar says why. The wheel scrolls the step's body when it's taller than the pane.
+
+:::{admonition} Not built yet
+:class: planned
+The wheel over a tall step isn't built yet.
+:::
 
 ## Events
 
@@ -354,10 +402,17 @@ Click a `DONE` step to go back to it. Click `Back` and `Next`. A step ahead of y
 |---|---|---|
 | `StepChanged` | `from`, `to` | you moved to another step |
 | `StepBlocked` | `step`, `errors` | `Next` found fields in error |
-| `StepperDone` | `values` | `Create` passed every check |
+| `StepperDone` | nothing | `Create` passed every check |
 | `StepperCancelled` | `step` | it was closed before the end |
 
-Like every component's events, they go up the tree and to the bus, and they're only built when something listens. An exposed stepper streams them as JSON lines, `i3tui stream new-server steps`, with the values of the steps you've finished, so a script outside the app can follow a form as it's filled in.
+Like every component's events, they go up the tree and to the bus, and they're only built when something listens.
+
+:::{admonition} Not built yet
+:class: planned
+Streaming an exposed stepper's events isn't built yet.
+:::
+
+An exposed stepper streams them as JSON lines, `i3tui stream new-server steps`, with the values of the steps you've finished, so a script outside the app can follow a form as it's filled in.
 
 ## Accessibility
 

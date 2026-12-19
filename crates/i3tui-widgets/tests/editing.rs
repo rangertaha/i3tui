@@ -5,7 +5,7 @@
 //! text it started with, and redo after undo gives back what was undone.
 
 use i3tui_tiles::{Chord, Key};
-use i3tui_widgets::editor::Editor;
+use i3tui_widgets::editor::{ChordKeys, Editor};
 use i3tui_widgets::input::{FieldInput, TextInput};
 use i3tui_widgets::textarea::{Motion, TextArea};
 use proptest::prelude::*;

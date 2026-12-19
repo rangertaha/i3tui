@@ -1,10 +1,5 @@
 # Tag input
 
-:::{admonition} Not built yet
-:class: planned
-This page shows the API as designed. The code doesn't have it yet.
-:::
-
 An input that turns each thing you type into a chip, as you press a separator or `Enter`. It completes from a list, takes the last chip back into the field with `Backspace`, and keeps to the limits and rules you set.
 
 ## Example
@@ -23,7 +18,18 @@ Labels
                                                                         
 ```
 
-```rust,compile_fail
+```rust
+# use i3tui::components::TagInput;
+# use i3tui::kernel::{Cx, Element};
+# struct Repo;
+# impl Repo {
+#     fn labels_matching(&self, typed: &str) -> Vec<&'static str> {
+#         ["new", "needs-review", "network"].into_iter().filter(|l| l.starts_with(typed)).collect()
+#     }
+# }
+# #[allow(non_upper_case_globals)]
+# static repo: Repo = Repo;
+# fn labels_field(cx: &mut Cx, _: &()) -> Element {
 let labels = cx.use_state(Vec::<String>::new);
 
 TagInput::new(labels.get())
@@ -31,6 +37,8 @@ TagInput::new(labels.get())
     .complete(|typed| repo.labels_matching(typed))   // impl IntoIterator<Item = Suggestion>
     .max(5)
     .on_change(move |l| labels.set(l))
+#     .into()
+# }
 ```
 
 ## Parts
@@ -41,6 +49,12 @@ TagInput::new(labels.get())
 - **The help line**: how many you have and how many you can, `3 of 5`, and the keys that matter. It's muted.
 - **No border**: with `.border(Border::None)` the field's name goes to its parent's top line or its bar, and focus shows by the glow on the chip you're on, or the thin `▏` bar. See [Borders on or off](../customize/look.md#borders-on-or-off).
 
+:::{admonition} Not built yet
+:class: planned
+`.border(Border::None)` isn't built yet: the field always has its box.
+:::
+
+
 ## Adding
 
 A chip is made when you press a separator or `Enter`. The separators are `,` by default, and `.separators([',', ';', ' '])` sets them: a space suits tags, a `;` suits email addresses. Pasting a line with separators in it makes one chip for each piece. The text is trimmed, and an empty piece makes no chip.
@@ -49,9 +63,21 @@ With completion, `Down` and `Up` move through the matches, `Tab` takes the match
 
 A tag that's already there isn't added twice: the chip that has it flashes once and the help line says `NOTE  "ui" is already there`.
 
+:::{admonition} Not built yet
+:class: planned
+The chip doesn't flash yet. The help line says it.
+:::
+
+
 ## Taking back and removing
 
 `Backspace` in an empty field takes the last chip back into the field as text, so you can fix a typo without retyping it. `Left` from the start of the field, or `Shift+Tab`, steps onto the last chip, and from there `h` and `l` (or the arrows) move between chips. `x` or `Delete` removes the chip you're on, and `Enter` takes it into the field. A click on a chip removes it too, and the chip shows its `x` while the pointer is over it.
+
+:::{admonition} Not built yet
+:class: planned
+The `x` while the pointer is over a chip isn't built yet: it shows on the chip you've stepped onto.
+:::
+
 
 ![tag input chips](../img/components/tag-input-chips.svg)
 
@@ -112,6 +138,12 @@ Team
 
 The list can be a fixed set, or a source that answers as you type, `.complete_from(source)`, for a list too big to hold. A source's answers stream into the panel as they arrive, and a newer keystroke drops the answer to an older one.
 
+:::{admonition} Not built yet
+:class: planned
+`.complete_from(source)` isn't built yet. `.complete(f)` is asked again on every keystroke.
+:::
+
+
 ## Options
 
 | builder method | type | default | does |
@@ -131,6 +163,13 @@ The list can be a fixed set, or a source that answers as you type, `.complete_fr
 | `.on_change(f)` | `Fn(Vec<String>)` | none | after any add or remove |
 | `.expose(name)` | `&str` | none | lets programs outside the app read and set the tags through the control socket |
 | `.draggable(b)` | `bool` | `false` | not its own; in a Modal or another floating container, it's the floating container around it that moves |
+| `TagInput::bind(field)` | `Field<Vec<String>>` |  | one field of a form's value ([Form](form.md)) |
+
+:::{admonition} Not built yet
+:class: planned
+`.complete_from(s)`, `.expose(name)` and `.draggable(b)` aren't built yet.
+:::
+
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -311,9 +350,19 @@ As a filter over a [Table](../components/table.md), each chip is a condition and
 
 While you type in the field, `/` and `:` and every letter are characters. On a chip, `/` isn't used and `:` opens the command line with `tags clear`, `tags add NAME` and `tags remove NAME` first.
 
+:::{admonition} Not built yet
+:class: planned
+The `tags` commands on `:` aren't built yet.
+:::
+
 ## Mouse
 
 Click the field to put the cursor in it. Click a chip to remove it, or its `x`. Click a match to add it. Paste with the terminal's paste to add many at once. The wheel scrolls the matches when there are more than fit.
+
+:::{admonition} Not built yet
+:class: planned
+The wheel over the matches isn't built yet: `Down` and `Up` scroll them.
+:::
 
 ## Events
 
@@ -324,7 +373,14 @@ Click the field to put the cursor in it. Click a chip to remove it, or its `x`. 
 | `TagRejected` | `text`, `reason` | something wasn't added: `Duplicate`, `Full`, `NotInList` or a failed rule |
 | `TagsChanged` | `tags` | after any of those, with the whole list |
 
-Like every component's events, they go up the tree and to the bus, and they're only built when something listens. A tag input of things that mean something, like symbols, can send each chip you add as an FDC3 context on its channel, `.broadcast(Broadcast::OnAdd)` with `.context(|tag| ...)`, and the Table or Chart on the same channel follows ([FDC3](../fdc3/index.md)). It's off unless you ask. An exposed one streams its changes as JSON lines, `{"tags":"labels","added":"ui","all":["bug","ui"]}`.
+Like every component's events, they go up the tree and to the bus, and they're only built when something listens.
+
+:::{admonition} Not built yet
+:class: planned
+Sending chips as FDC3 contexts, `.broadcast` and `.context`, and streaming an exposed tag input's changes aren't built yet.
+:::
+
+A tag input of things that mean something, like symbols, can send each chip you add as an FDC3 context on its channel, `.broadcast(Broadcast::OnAdd)` with `.context(|tag| ...)`, and the Table or Chart on the same channel follows ([FDC3](../fdc3/index.md)). It's off unless you ask. An exposed one streams its changes as JSON lines, `{"tags":"labels","added":"ui","all":["bug","ui"]}`.
 
 ## Accessibility
 

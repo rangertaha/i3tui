@@ -1017,8 +1017,10 @@ dependencies = [
 name = "i3tui-components"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "i3tui-kernel",
  "i3tui-layout",
+ "i3tui-text",
  "i3tui-theme",
  "ratatui-core",
  "unicode-segmentation",
@@ -1069,6 +1071,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui-text"
+version = "0.1.0"
+dependencies = [
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "i3tui-theme"
 version = "0.1.0"
 dependencies = [
@@ -1098,6 +1107,7 @@ name = "i3tui-widgets"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "i3tui-text",
  "i3tui-tiles",
  "image",
  "proptest",

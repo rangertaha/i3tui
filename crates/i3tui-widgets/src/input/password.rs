@@ -6,7 +6,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
 use super::{FieldInput, Value, draw_line, draw_typed};
-use crate::editor::Editor;
+use crate::editor::{ChordKeys, Editor};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// A passphrase, typed hidden, at least `least` characters when asked.
