@@ -175,11 +175,33 @@ impl Tree {
             .as_mut()
             .map(|ctx| std::mem::take(&mut ctx.readers))
             .unwrap_or_default();
-        for reader in readers {
+        // And the components it reaches: one that read nothing there yet,
+        // the lend being new, never subscribed to it.
+        let mut reached = readers;
+        reached.extend(self.lent_to(id));
+        for reader in reached {
             if self.get(reader).is_some() {
                 self.mark_dirty(reader, crate::Why::Context);
             }
         }
+    }
+
+    /// The components a lend on `id` reaches: `id` if it's one, else the
+    /// first component down each branch below it, as [`Tree::lent`] walks.
+    fn lent_to(&self, id: NodeId) -> Vec<NodeId> {
+        let mut reached = Vec::new();
+        let mut stack = vec![id];
+        while let Some(on) = stack.pop() {
+            let Some(node) = self.get(on) else {
+                continue;
+            };
+            if matches!(node.kind, crate::tree::NodeKind::Component { .. }) {
+                reached.push(on);
+            } else {
+                stack.extend(node.children.iter().copied());
+            }
+        }
+        reached
     }
 
     /// Sets what node `id` provides. A value not equal to the old one

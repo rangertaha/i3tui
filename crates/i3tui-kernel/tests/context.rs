@@ -238,3 +238,34 @@ fn a_lent_value_reaches_the_first_component_and_no_further() {
     assert_eq!(t.screen(), "a=2  g=-\nb=7");
     assert_eq!(t.renders(reader), before + 1, "a new value renders it");
 }
+
+thread_local! {
+    static LENDS: Cell<Option<State<bool>>> = const { Cell::new(None) };
+}
+
+/// Lends to `in_a_stack` through a stack, or not, as its state says.
+fn maybe_lender(cx: &mut Cx, _: &()) -> Element {
+    let lends = cx.use_state(|| false);
+    LENDS.with(|l| l.set(Some(lends)));
+    let inner = Element::from(Stack::new().child(component(in_a_stack, ())));
+    if lends.get() {
+        inner.lend(Lent(3))
+    } else {
+        inner
+    }
+}
+
+#[test]
+fn a_lend_that_comes_later_renders_the_component_it_reaches() {
+    let mut t = TestApp::new(component(maybe_lender, ())).size(10, 1);
+    assert_eq!(t.screen(), "b=-");
+    let lends = LENDS
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("maybe_lender never rendered"));
+    lends.set(true);
+    t.frame();
+    assert_eq!(t.screen(), "b=3", "its props never changed, the lend did");
+    lends.set(false);
+    t.frame();
+    assert_eq!(t.screen(), "b=-");
+}
