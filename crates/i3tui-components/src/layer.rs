@@ -11,8 +11,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use i3tui_kernel::{
-    Callback, Children, Component, Cx, Draw, DrawCx, Element, Handled, Layout, Limits, Module,
-    MouseEvent, Provider, Registry, Size, Stack, element,
+    Callback, Canvas, Children, Component, Cx, Draw, DrawCx, Element, Handled, Layout, Limits,
+    Module, MouseEvent, Provider, Registry, Size, Stack, element,
 };
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -299,8 +299,10 @@ impl Panel {
     }
 }
 
-impl Draw for Panel {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+impl Panel {
+    /// Draws into `area` of `buf`, for a leaf that draws a panel under
+    /// what it draws itself.
+    pub(crate) fn paint(&self, area: Rect, buf: &mut Buffer) {
         let area = area.intersection(buf.area);
         if area.is_empty() {
             return;
@@ -334,6 +336,17 @@ impl Draw for Panel {
             }
         }
     }
+}
+
+impl Draw for Panel {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
+        self.paint(area, buf);
+    }
 
     fn measure(&self, limits: Limits) -> Size {
         limits.min
@@ -346,7 +359,12 @@ impl Draw for Panel {
 pub(crate) struct Dim(bool);
 
 impl Draw for Dim {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         if !self.0 {
             return;
         }

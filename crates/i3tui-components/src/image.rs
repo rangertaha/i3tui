@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use i3tui_content::image::{Halves, Picture};
-use i3tui_kernel::{Component, Cx, Draw, DrawCx, Element, Task, element, leaf};
+use i3tui_kernel::{Canvas, Component, Cx, Draw, DrawCx, Element, Task, element, leaf};
 use i3tui_theme::Role;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -119,7 +119,12 @@ impl PartialEq for Cells {
 }
 
 impl Draw for Cells {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let halves = &self.0;
         let area = area.intersection(buf.area);
         if area.is_empty() || halves.width == 0 {
@@ -169,7 +174,12 @@ struct Words {
 }
 
 impl Draw for Words {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let y = area.y + area.height.saturating_sub(1) / 2;
         put(buf, area, area.x, y, &self.text, area.width, self.style);
     }

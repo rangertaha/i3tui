@@ -28,11 +28,11 @@ use std::rc::Rc;
 
 use proptest::collection::vec;
 use proptest::prelude::*;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 
 use super::{Signal, Step, TestApp};
+use crate::canvas::Canvas;
 use crate::draw::{Draw, DrawCx, Text, leaf};
 use crate::element::{Element, Fragment, Stack};
 use crate::event::{Handled, KeyCode, Mods};
@@ -543,13 +543,13 @@ impl Label {
 }
 
 impl Draw for Label {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
         let style = if cx.focused() {
             Style::default().add_modifier(Modifier::REVERSED)
         } else {
             Style::default()
         };
-        i3tui_text::cells::CellStr::new(&self.text).draw(buf, (area.x, area.y), area.width, style);
+        c.text((0, 0), &i3tui_text::cells::CellStr::new(&self.text), style);
     }
 
     fn measure(&self, limits: Limits) -> Size {
@@ -722,7 +722,7 @@ fn panicky(cx: &mut Cx, seed: &u64) -> Element {
 struct Boom;
 
 impl Draw for Boom {
-    fn draw(&self, _area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, _c: &mut Canvas<'_>, _cx: &DrawCx) {
         panic!("compose: planted panic in draw");
     }
 }

@@ -3,10 +3,9 @@
 
 use std::time::Duration;
 
-use i3tui_kernel::{Component, Cx, Draw, DrawCx, Element, Limits, Size, element, leaf};
+use i3tui_kernel::{Canvas, Component, Cx, Draw, DrawCx, Element, Limits, Size, element, leaf};
 use i3tui_theme::Role;
 use ratatui_core::buffer::Buffer;
-use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
 use crate::base::{Common, Skin, common_options, use_frame};
@@ -121,7 +120,12 @@ impl Bars {
 }
 
 impl Draw for Bars {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         let rows = self.lines.min(area.height);
         let wave = self.wave.map(|at| area.x + at % (area.width + 6));

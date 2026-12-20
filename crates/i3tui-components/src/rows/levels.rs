@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use i3tui_kernel::{
-    Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods, MouseEvent, Size, leaf,
+    Canvas, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods, MouseEvent, Size,
+    leaf,
 };
 use i3tui_rows::{Model, Row, Tone, inside, number_of, shown};
 use i3tui_theme::Role;
@@ -993,7 +994,7 @@ impl Pane {
         2 + u16::from(self.alert.is_some())
     }
 
-    fn draw(&self, buf: &mut Buffer, area: Rect, cx: &DrawCx) {
+    fn draw(&self, buf: &mut Buffer, area: Rect) {
         let full = Rect::new(
             area.x
                 .saturating_add(self.rect.x)
@@ -1023,7 +1024,7 @@ impl Pane {
             }
             Kind::Open | Kind::Narrow => {}
         }
-        self.panel.draw(clip, buf, cx);
+        self.panel.paint(clip, buf);
         let open = self.kind == Kind::Open;
         let inset = if open { INSET.0 } else { 1 };
         let left = full.x.saturating_add(inset);
@@ -1144,23 +1145,28 @@ impl Stage {
 }
 
 impl Draw for Stage {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         if area.is_empty() {
             return;
         }
         for pane in &self.behind {
-            pane.draw(buf, area, cx);
+            pane.draw(buf, area);
         }
         if self.dim > 0 {
             let behind = Rect::new(area.x, area.y, self.dim, area.height).intersection(area);
             buf.set_style(behind, Style::new().add_modifier(Modifier::DIM));
         }
         if let Some(pane) = &self.open {
-            pane.draw(buf, area, cx);
+            pane.draw(buf, area);
         }
         if let Some(pane) = &self.leaving {
-            pane.draw(buf, area, cx);
+            pane.draw(buf, area);
         }
     }
 

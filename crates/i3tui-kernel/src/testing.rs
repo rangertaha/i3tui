@@ -418,30 +418,25 @@ fn fake_clock() -> Arc<dyn Fn() -> Duration + Send + Sync> {
 
 #[cfg(test)]
 mod tests {
-    use ratatui_core::buffer::Buffer;
-    use ratatui_core::layout::Rect;
     use ratatui_core::style::Style;
 
     use super::TestApp;
     use crate::tree::Audit;
-    use crate::{Draw, DrawCx, KeyCode, Limits, Size, Text, VirtualList, leaf};
+    use crate::{Canvas, Draw, DrawCx, KeyCode, Limits, Size, Text, VirtualList, leaf};
 
     /// Three lines, so a 4 line viewport cuts the second row.
     #[derive(Clone, PartialEq)]
     struct Tall(u64);
 
     impl Draw for Tall {
-        fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
             for i in 0..3u16 {
-                if i < area.height {
-                    let line = format!("{} {i}", self.0);
-                    i3tui_text::cells::CellStr::new(&line).draw(
-                        buf,
-                        (area.x, area.y + i),
-                        area.width,
-                        Style::default(),
-                    );
-                }
+                let line = format!("{} {i}", self.0);
+                c.text(
+                    (0, i),
+                    &i3tui_text::cells::CellStr::new(&line),
+                    Style::default(),
+                );
             }
         }
 

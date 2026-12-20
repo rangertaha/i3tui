@@ -5,7 +5,7 @@
 #![allow(clippy::disallowed_methods)]
 
 use i3tui_kernel::testing::TestApp;
-use i3tui_kernel::{Cursor, CursorShape, Draw, DrawCx, Event, KeyCode, Stack, Text, leaf};
+use i3tui_kernel::{Canvas, Cursor, CursorShape, Draw, DrawCx, Event, KeyCode, Stack, Text, leaf};
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 
@@ -17,14 +17,14 @@ struct Typing {
 }
 
 impl Draw for Typing {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
-        let x = area.x + self.at;
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
         if cx.focused() {
-            buf.set_string(x, area.y, "*", ratatui_core::style::Style::default());
+            c.cell((self.at, 0), "*", ratatui_core::style::Style::default());
         }
-        cx.set_cursor(x, area.y, CursorShape::Bar);
+        c.cursor_at((self.at, 0), CursorShape::Bar);
         // Outside its area: never taken.
-        cx.set_cursor(area.right() + 5, area.y, CursorShape::Block);
+        let outside = c.area().width + 5;
+        c.cursor_at((outside, 0), CursorShape::Block);
     }
 }
 
@@ -78,7 +78,12 @@ struct TallTyping {
 }
 
 impl Draw for TallTyping {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         for y in 0..area.height {
             buf.set_string(
                 area.x,
@@ -151,7 +156,12 @@ impl PartialEq for Nested {
 }
 
 impl Draw for Nested {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let mut inner = self.0.borrow_mut();
         let (kernel, view) = &mut *inner;
         let mut scratch = Buffer::empty(Rect::new(0, 0, area.width, area.height));

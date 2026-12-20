@@ -5,11 +5,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i3tui_text::cells::{CellStr, CellString};
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::cursor::ToScreen;
+use crate::canvas::{Canvas, ToScreen};
 use crate::element::{Element, ElementKind};
 use crate::layout::{Limits, Size};
 use crate::short_name;
@@ -72,8 +71,8 @@ impl DrawCx {
 ///
 /// `draw` runs every frame, so it must not allocate or read the clock.
 pub trait Draw: 'static {
-    /// Draws into `area` of `buf`.
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx);
+    /// Draws on `c`, the leaf's own cells of the frame.
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx);
 
     /// The size it wants inside `limits`. All of it, unless it says otherwise.
     fn measure(&self, limits: Limits) -> Size {
@@ -87,7 +86,7 @@ pub(crate) trait AnyDraw: 'static {
     fn name(&self) -> &'static str;
     fn as_any(&self) -> &dyn Any;
     fn eq_dyn(&self, other: &dyn AnyDraw) -> bool;
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx);
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx);
     fn measure(&self, limits: Limits) -> Size;
 }
 
@@ -108,8 +107,8 @@ impl<D: Draw + PartialEq> AnyDraw for D {
         other.as_any().downcast_ref::<D>() == Some(self)
     }
 
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
-        Draw::draw(self, area, buf, cx);
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        Draw::draw(self, c, cx);
     }
 
     fn measure(&self, limits: Limits) -> Size {
@@ -157,21 +156,21 @@ impl Text {
 }
 
 impl Draw for Text {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        let area = c.area();
         if area.is_empty() {
             return;
         }
-        let at = (area.x, area.y);
         let line = self.line.as_cell_str();
         if line.fits(area.width) {
-            line.draw(buf, at, area.width, self.style);
+            c.text((0, 0), &line, self.style);
             return;
         }
         // What fits in all but the last cell, which gets the `…`. A cut is
         // a slice, so a frame allocates nothing.
         let kept = line.cut(area.width - 1);
-        let used = kept.draw(buf, at, kept.width(), self.style);
-        CellStr::new("…").draw(buf, (area.x + used.get(), area.y), 1u16, self.style);
+        let used = c.text((0, 0), &kept, self.style);
+        c.text((used.get(), 0), &CellStr::new("…"), self.style);
     }
 
     fn measure(&self, limits: Limits) -> Size {
@@ -231,7 +230,13 @@ mod tests {
                 let mut buf = Buffer::empty(Rect::new(0, 0, 40, 1));
                 let area = Rect::new(0, 0, room, 1);
                 let cx = super::DrawCx::new(std::time::Duration::ZERO, area, false);
-                Draw::draw(&text, area, &mut buf, &cx);
+                let mut c = crate::canvas::Canvas::new(
+                    &mut buf,
+                    area,
+                    crate::canvas::ToScreen::frame(area),
+                    false,
+                );
+                Draw::draw(&text, &mut c, &cx);
                 let used = (0..40u16)
                     .rev()
                     .find(|x| !buf[(*x, 0)].symbol().trim().is_empty())

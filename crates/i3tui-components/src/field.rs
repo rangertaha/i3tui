@@ -14,13 +14,12 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use i3tui_kernel::{
-    Children, CursorShape, Cx, Draw, DrawCx, Element, Focus, KeyCode, KeyEvent, Layout, Limits,
-    Mods, Size, Stack,
+    Canvas, Children, CursorShape, Cx, Draw, DrawCx, Element, Focus, KeyCode, KeyEvent, Layout,
+    Limits, Mods, Size, Stack,
 };
 use i3tui_layout::Breakpoint;
 use i3tui_text::{KeyName, Press};
 use i3tui_theme::Role;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
@@ -506,7 +505,12 @@ pub(crate) struct Ends {
 }
 
 impl Draw for Ends {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let rw = width(&self.right).get();
         let room = area.width.saturating_sub(if rw > 0 { rw + 1 } else { 0 });
         put_fit(
@@ -564,7 +568,12 @@ pub(crate) struct Frame {
 }
 
 impl Draw for Frame {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         if area.width < 2 || area.height < 2 {
             return;
@@ -656,7 +665,12 @@ pub(crate) struct TextLine {
 }
 
 impl Draw for TextLine {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         if area.is_empty() {
             return;
         }

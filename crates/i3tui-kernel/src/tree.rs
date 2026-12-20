@@ -11,6 +11,7 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use slotmap::SlotMap;
 
+use crate::canvas::Canvas;
 use crate::component::AnyComponent;
 use crate::draw::{AnyDraw, DrawCx};
 use crate::element::{AnyProps, Attrs, Key};
@@ -306,7 +307,7 @@ pub(crate) struct DrawPass {
     /// The view's focused node, for [`DrawCx::focused`].
     pub(crate) focus: Option<NodeId>,
     /// How the buffer being drawn into maps to the frame's, for the cursor.
-    pub(crate) to_screen: crate::cursor::ToScreen,
+    pub(crate) to_screen: crate::canvas::ToScreen,
 }
 
 /// A view's root, how it was last arranged, and the tree's change count.
@@ -752,17 +753,16 @@ impl Tree {
             if shown.on.is_empty() {
                 return;
             }
-            let part = Rect::new(shown.from.0, shown.from.1, shown.on.width, shown.on.height);
-            let mut scratch = Buffer::empty(part);
-            // What's under the row goes in first, so cells it leaves alone
-            // keep it.
-            crate::scroll::copy(buf, (shown.on.x, shown.on.y), &mut scratch, part);
-            let pass = DrawPass {
-                to_screen: pass.to_screen.copied(shown.from, shown.on),
-                ..pass
-            };
-            self.draw_here(id, &mut scratch, pass, near, nesting);
-            crate::scroll::copy(&scratch, shown.from, buf, shown.on);
+            crate::canvas::in_scratch(
+                buf,
+                shown.from,
+                shown.on,
+                pass.to_screen,
+                |scratch, to_screen| {
+                    let pass = DrawPass { to_screen, ..pass };
+                    self.draw_here(id, scratch, pass, near, nesting);
+                },
+            );
             return;
         }
         self.draw_here(id, buf, pass, near, nesting);
@@ -807,7 +807,11 @@ impl Tree {
         if let Some(message) = &node.failed {
             let message = message.clone();
             self.audited(id, rect, buf, (near, focused), |buf| {
-                draw_failure(rect, buf, &message, &DrawCx::new(pass.now, rect, focused));
+                // Drawn from the corner that shows, when a scroll cuts it.
+                let shows = rect.intersection(buf.area);
+                let to_screen = pass.to_screen.within(buf.area);
+                let mut canvas = Canvas::new(buf, shows, to_screen, focused);
+                draw_failure(&mut canvas, &message, &DrawCx::new(pass.now, rect, focused));
             });
             return;
         }
@@ -821,11 +825,12 @@ impl Tree {
                 let drawn = guard(|| {
                     if shows == rect {
                         self.audited(id, rect, buf, (near, focused), |buf| {
-                            draw.draw(rect, buf, &cx);
+                            let mut canvas = Canvas::new(buf, rect, to_screen, focused);
+                            draw.draw(&mut canvas, &cx);
                         });
                     } else if !shows.is_empty() {
                         self.audited(id, rect, buf, (near, focused), |buf| {
-                            Self::draw_cut(&*draw, rect, buf, &cx);
+                            crate::canvas::draw_cut(&*draw, rect, buf, &cx);
                         });
                     }
                 });

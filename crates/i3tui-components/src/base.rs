@@ -26,8 +26,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use i3tui_kernel::{
-    Callback, Children, Cx, Draw, DrawCx, Element, Handled, Key, KeyCode, KeyEvent, Layout, Limits,
-    Mods, MouseEvent, MouseKind, Size, Stack, State,
+    Callback, Canvas, Children, Cx, Draw, DrawCx, Element, Handled, Key, KeyCode, KeyEvent, Layout,
+    Limits, Mods, MouseEvent, MouseKind, Size, Stack, State,
 };
 use i3tui_layout::{Breakpoint, use_breakpoint};
 use i3tui_rows::num;
@@ -720,7 +720,12 @@ impl Strip {
 }
 
 impl Draw for Strip {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         if area.is_empty() {
             return;
         }
@@ -777,8 +782,8 @@ impl From<Strip> for Element {
 pub(crate) struct Fill(pub(crate) Style);
 
 impl Draw for Fill {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
-        buf.set_style(area.intersection(buf.area), self.0);
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        c.style(c.area(), self.0);
     }
 }
 
@@ -990,7 +995,12 @@ impl Spot {
 }
 
 impl Draw for Spot {
-    fn draw(&self, area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (_, area) = c.raw();
         self.0.set(area);
         // In a scrolling container's row a layout is at the row's own
         // origin, so how far the drawing is from it is kept.
@@ -1150,7 +1160,12 @@ impl Para {
 }
 
 impl Draw for Para {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         for (line, y) in self.lines(area.width).iter().zip(area.y..area.bottom()) {
             put(buf, area, area.x, y, line, area.width, self.style);
         }
@@ -1177,9 +1192,9 @@ impl From<Para> for Element {
 pub(crate) struct VLine(pub(crate) Style);
 
 impl Draw for VLine {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
-        for y in area.top()..area.bottom() {
-            put(buf, area, area.x, y, "│", 1, self.0);
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        for y in 0..c.area().height {
+            c.cell((0, y), "│", self.0);
         }
     }
 

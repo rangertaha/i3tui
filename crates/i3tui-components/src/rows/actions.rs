@@ -5,13 +5,12 @@
 use std::collections::HashMap;
 
 use i3tui_kernel::{
-    Callback, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods,
-    MouseEvent, MouseKind, Size, element, leaf,
+    Callback, Canvas, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits,
+    Mods, MouseEvent, MouseKind, Size, element, leaf,
 };
 use i3tui_rows::num::Finite;
 use i3tui_rows::{Action, ActionState, FieldKind, FieldSpec, Model, Row, Tone, shown};
 use i3tui_theme::Role;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 use serde_json::{Map, Value, json};
@@ -495,7 +494,12 @@ impl Lines {
 }
 
 impl Draw for Lines {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         if area.is_empty() {
             return;

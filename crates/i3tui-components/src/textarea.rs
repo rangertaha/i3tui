@@ -1,9 +1,7 @@
 //! `Textarea`: several lines of text, with vim's keys when you want them.
 //! See docs/forms/textarea.md.
 
-use i3tui_kernel::{Callback, CursorShape, Draw, DrawCx, Element, Limits, Size, element};
-use ratatui_core::buffer::Buffer;
-use ratatui_core::layout::Rect;
+use i3tui_kernel::{Callback, Canvas, CursorShape, Draw, DrawCx, Element, Limits, Size, element};
 use ratatui_core::style::{Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -189,7 +187,12 @@ impl Lines {
 
 impl Draw for Lines {
     #[allow(clippy::many_single_char_names)]
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         if area.is_empty() {
             return;
         }

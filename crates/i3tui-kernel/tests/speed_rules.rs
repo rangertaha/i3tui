@@ -10,11 +10,10 @@ use std::time::Duration;
 
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
-    Bus, Children, Coalesce, Cx, Draw, DrawCx, Element, Emitter, Event, Handled, KeepAlive,
+    Bus, Canvas, Children, Coalesce, Cx, Draw, DrawCx, Element, Emitter, Event, Handled, KeepAlive,
     KeyCode, KeyEvent, Layout, Limits, Mods, Policy, Provider, Sender, Size, Stack, State, Stream,
     StreamSender, Text, component, leaf,
 };
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 
 thread_local! {
@@ -78,7 +77,7 @@ fn counter(cx: &mut Cx, name: &&'static str) -> Element {
 struct Counted;
 
 impl Draw for Counted {
-    fn draw(&self, _area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, _c: &mut Canvas<'_>, _cx: &DrawCx) {
         DRAWS.with(|d| d.set(d.get() + 1));
     }
 }
@@ -1010,4 +1009,94 @@ fn a_coalesced_event_raised_in_two_passes_of_a_frame_comes_once() {
         .filter(|h| h.starts_with("moved"))
         .collect();
     assert_eq!(moved, ["moved 2"]);
+}
+
+/// The files still drawing straight into the buffer through
+/// `Canvas::raw`, which nothing clips. A file that moves onto the canvas
+/// comes off the list, and nothing goes on it.
+const RAW_CANVAS_USERS: &[&str] = &[
+    "crates/i3tui-app/examples/list-news/main.rs",
+    "crates/i3tui-components/src/base.rs",
+    "crates/i3tui-components/src/card.rs",
+    "crates/i3tui-components/src/date_picker.rs",
+    "crates/i3tui-components/src/field.rs",
+    "crates/i3tui-components/src/image.rs",
+    "crates/i3tui-components/src/kbd.rs",
+    "crates/i3tui-components/src/layer.rs",
+    "crates/i3tui-components/src/list.rs",
+    "crates/i3tui-components/src/placeholder.rs",
+    "crates/i3tui-components/src/plot.rs",
+    "crates/i3tui-components/src/progress.rs",
+    "crates/i3tui-components/src/range.rs",
+    "crates/i3tui-components/src/rows/actions.rs",
+    "crates/i3tui-components/src/rows/levels.rs",
+    "crates/i3tui-components/src/select.rs",
+    "crates/i3tui-components/src/sparks.rs",
+    "crates/i3tui-components/src/table.rs",
+    "crates/i3tui-components/src/textarea.rs",
+    "crates/i3tui-kernel/tests/compose.rs",
+    "crates/i3tui-kernel/tests/cursor.rs",
+    "crates/i3tui-kernel/tests/scroll.rs",
+    "crates/i3tui-kernel/tests/views.rs",
+    "crates/i3tui-kernel/tests/wrappers.rs",
+];
+
+/// Every `.rs` and `.md` file under `dir`, `target` and hidden folders
+/// left out.
+fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if path.is_dir() {
+            if name != "target" && !name.starts_with('.') {
+                sources(&path, out);
+            }
+        } else if name.ends_with(".rs") || name.ends_with(".md") {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+fn raw_canvas_uses() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    sources(&root.join("crates"), &mut files);
+    sources(&root.join("docs"), &mut files);
+    let mut calling: Vec<String> = files
+        .iter()
+        .filter_map(|path| {
+            let text = std::fs::read_to_string(path).ok()?;
+            let calls = text
+                .lines()
+                .any(|line| line.split("//").next().unwrap_or("").contains(".raw()"));
+            let name = path
+                .strip_prefix(&root)
+                .ok()?
+                .to_string_lossy()
+                .into_owned();
+            (calls && name != "crates/i3tui-kernel/src/canvas.rs").then_some(name)
+        })
+        .collect();
+    calling.sort();
+    let new: Vec<_> = calling
+        .iter()
+        .filter(|name| !RAW_CANVAS_USERS.contains(&name.as_str()))
+        .collect();
+    assert!(
+        new.is_empty(),
+        "draw through the Canvas, not raw(), in {new:?}"
+    );
+    let moved: Vec<_> = RAW_CANVAS_USERS
+        .iter()
+        .filter(|name| !calling.iter().any(|c| c == *name))
+        .collect();
+    assert!(
+        moved.is_empty(),
+        "these no longer call raw(), take them off RAW_CANVAS_USERS: {moved:?}"
+    );
 }

@@ -11,9 +11,9 @@ use std::time::Duration;
 
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
-    Children, Cx, Draw, DrawCx, Element, ErrorBoundary, FocusScope, Handled, KeepAlive, Kernel,
-    KeyCode, Layout, Limits, Module, Registry, RestoreError, Size, Stack, State, Text, Viewport,
-    component, leaf,
+    Canvas, Children, Cx, Draw, DrawCx, Element, ErrorBoundary, FocusScope, Handled, KeepAlive,
+    Kernel, KeyCode, Layout, Limits, Module, Registry, RestoreError, Size, Stack, State, Text,
+    Viewport, component, leaf,
 };
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -515,7 +515,7 @@ fn a_kernel_dropped_with_a_panicking_cleanup_still_drops_its_store() {
 struct Smudge;
 
 impl Draw for Smudge {
-    fn draw(&self, _area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, _c: &mut Canvas<'_>, _cx: &DrawCx) {
         panic!("cannot draw");
     }
 }
@@ -712,7 +712,7 @@ fn focus_leaves_a_failed_container_and_comes_back_when_it_recovers() {
 struct Unmeasurable;
 
 impl Draw for Unmeasurable {
-    fn draw(&self, _area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {}
+    fn draw(&self, _c: &mut Canvas<'_>, _cx: &DrawCx) {}
 
     fn measure(&self, _limits: Limits) -> Size {
         MEASURES.with(|m| m.set(m.get() + 1));
@@ -777,7 +777,12 @@ fn a_failed_container_is_measured_as_its_failure() {
 struct Chain(u32);
 
 impl Draw for Chain {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         buf.set_string(
             area.x,
             area.y,

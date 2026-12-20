@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
-    Cx, Draw, DrawCx, Element, Kernel, Sender, State, Text, Viewport, component, leaf,
+    Canvas, Cx, Draw, DrawCx, Element, Kernel, Sender, State, Text, Viewport, component, leaf,
 };
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -34,7 +34,7 @@ fn take_log() -> Vec<String> {
 struct Logged;
 
 impl Draw for Logged {
-    fn draw(&self, _area: Rect, _buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, _c: &mut Canvas<'_>, _cx: &DrawCx) {
         log("draw");
     }
 }

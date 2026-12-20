@@ -117,14 +117,13 @@ fn focus_word() -> Element {
 struct FocusLeaf;
 
 impl i3tui_kernel::Draw for FocusLeaf {
-    fn draw(
-        &self,
-        area: ratatui::layout::Rect,
-        buf: &mut ratatui::buffer::Buffer,
-        cx: &i3tui_kernel::DrawCx,
-    ) {
+    fn draw(&self, c: &mut i3tui_kernel::Canvas<'_>, cx: &i3tui_kernel::DrawCx) {
         let word = if cx.focused() { "focused" } else { "resting" };
-        buf.set_string(area.x, area.y, word, Style::default());
+        c.text(
+            (0, 0),
+            &i3tui_text::cells::CellStr::new(word),
+            Style::default(),
+        );
     }
 }
 

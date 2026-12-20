@@ -3,12 +3,12 @@
 
 use std::rc::Rc;
 
-use i3tui_kernel::{Component, Cx, Draw, DrawCx, Element, Limits, Size, component, element, leaf};
+use i3tui_kernel::{
+    Canvas, Component, Cx, Draw, DrawCx, Element, Limits, Size, component, element, leaf,
+};
 use i3tui_rows::num::{self, Finite};
 use i3tui_rows::plot;
 use i3tui_theme::Variant;
-use ratatui_core::buffer::Buffer;
-use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
 use crate::base::{Common, Skin, bold, common_options, put};
@@ -186,7 +186,12 @@ impl Row {
 }
 
 impl Draw for Row {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         if area.is_empty() {
             return;

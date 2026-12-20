@@ -62,16 +62,25 @@ With keys, a row that moves keeps its state and its focus. Without them, the sta
 
 ## Leaves
 
-A container with no children can draw. It gets its rect and the buffer:
+A container with no children can draw. It gets a `Canvas`, its own cells of the frame, and everything written through it is clipped to them:
 
 ```rust
+# use i3tui_kernel::{Canvas, Draw, DrawCx};
+# use i3tui_text::cells::CellStr;
+# use ratatui_core::style::{Color, Style};
+# #[derive(Clone, PartialEq)]
+# struct Meter { value: f64, label: String }
 impl Draw for Meter {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
-        let filled = (f64::from(area.width) * self.value) as u16;
-        buf.set_style(Rect { width: filled, ..area }, cx.theme().style(self.variant));
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        let mut area = c.area();
+        area.width = (f64::from(area.width) * self.value) as u16;
+        c.style(area, Style::new().bg(Color::Green));
+        c.text((0, 0), &CellStr::new(&self.label), Style::new());
     }
 }
 ```
+
+`c.area()` starts at `(0, 0)`. `c.text`, `c.style` and `c.cell` write in those cells, and nothing past them. `c.take(Side::Left, 6)` cuts a strip off one side as a canvas of its own, so a label and a bar never draw over each other. A leaf that takes typing asks for the terminal's cursor with `c.cursor_at(at, shape)`, and it shows only while the leaf has focus.
 
 `Draw` must not allocate per frame, and must not read the clock. Time comes from `cx.now()`.
 

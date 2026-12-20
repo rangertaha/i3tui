@@ -247,10 +247,8 @@ mod tests {
     use std::time::Duration;
 
     use i3tui_kernel::testing::TestApp;
-    use i3tui_kernel::{Draw, DrawCx, Element, KeyCode, Limits, Provider, Size, leaf};
+    use i3tui_kernel::{Canvas, Draw, DrawCx, Element, KeyCode, Limits, Provider, Size, leaf};
     use i3tui_runtime::{Plugin, PluginCx, Runtime};
-    use ratatui_core::buffer::Buffer;
-    use ratatui_core::layout::Rect;
     use serde_json::{Value, json};
 
     use crate::{
@@ -271,7 +269,7 @@ mod tests {
     pub(crate) struct Ghost(pub(crate) u16);
 
     impl Draw for Ghost {
-        fn draw(&self, _: Rect, _: &mut Buffer, _: &DrawCx) {}
+        fn draw(&self, _c: &mut Canvas<'_>, _: &DrawCx) {}
 
         fn measure(&self, limits: Limits) -> Size {
             limits.clamp(Size {

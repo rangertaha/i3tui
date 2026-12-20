@@ -8,11 +8,10 @@
 use i3tui_kernel::testing::compose::{self, Catalog, Sample, Violation, WIDTHS};
 use i3tui_kernel::testing::{Signal, Step, TestApp};
 use i3tui_kernel::{
-    Children, Cx, Draw, DrawCx, Element, FocusScope, Fragment, KeepAlive, Kernel, KeyCode, Layout,
-    Limits, Mods, Mount, Scroll, Size, Stack, Text, VirtualList, component, leaf,
+    Canvas, Children, Cx, Draw, DrawCx, Element, FocusScope, Fragment, KeepAlive, Kernel, KeyCode,
+    Layout, Limits, Mods, Mount, Scroll, Size, Stack, Text, VirtualList, component, leaf,
 };
 use proptest::prelude::*;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 
 #[test]
@@ -79,7 +78,12 @@ proptest! {
 struct Spill;
 
 impl Draw for Spill {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         buf.set_string(
             area.x,
             area.y,
@@ -343,7 +347,12 @@ fn sample<'a>(catalog: &'a Catalog, name: &str) -> &'a dyn Sample {
 struct Fill;
 
 impl Draw for Fill {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let line = format!("fill {}", area.height);
         buf.set_string(area.x, area.y, line, ratatui_core::style::Style::default());
     }

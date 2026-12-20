@@ -1,8 +1,7 @@
 //! `Select`: one option or several from a list that opens under the
 //! field, which is also a search box. See docs/forms/select.md.
 
-use i3tui_kernel::{Callback, Draw, DrawCx, Element, Limits, Size, element};
-use ratatui_core::buffer::Buffer;
+use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Limits, Size, element};
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
@@ -320,7 +319,12 @@ pub(crate) fn onward(list: &Shared<Rect>, field: &Shared<Rect>, down: bool) -> b
 
 impl Draw for Choices {
     #[allow(clippy::many_single_char_names)]
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         self.spot.set(area);
         if area.is_empty() {
             return;

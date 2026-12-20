@@ -231,7 +231,7 @@ const BOXED: u16 = GRID + 4;
 
 mod draw {
     use chrono::{Datelike, NaiveTime, Timelike};
-    use i3tui_kernel::{Draw, DrawCx, Limits, Size};
+    use i3tui_kernel::{Canvas, Draw, DrawCx, Limits, Size};
     use ratatui_core::buffer::Buffer;
     use ratatui_core::layout::Rect;
     use ratatui_core::style::{Modifier, Style};
@@ -334,7 +334,12 @@ mod draw {
     }
 
     impl Draw for Month {
-        fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+        fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+            #[expect(
+                deprecated,
+                reason = "drawn straight into the buffer until it moves onto Canvas"
+            )]
+            let (buf, area) = c.raw();
             self.spot.set(area);
             if area.height < 2 || area.width < GRID {
                 return;
@@ -413,7 +418,12 @@ mod draw {
     }
 
     impl Draw for Year {
-        fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+        fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+            #[expect(
+                deprecated,
+                reason = "drawn straight into the buffer until it moves onto Canvas"
+            )]
+            let (buf, area) = c.raw();
             self.spot.set(area);
             if area.height < 4 || area.width < GRID {
                 return;
@@ -474,7 +484,12 @@ mod draw {
     }
 
     impl Draw for Clock {
-        fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+            #[expect(
+                deprecated,
+                reason = "drawn straight into the buffer until it moves onto Canvas"
+            )]
+            let (buf, area) = c.raw();
             self.spot.set(area);
             if area.height < 8 || area.width < GRID {
                 return;

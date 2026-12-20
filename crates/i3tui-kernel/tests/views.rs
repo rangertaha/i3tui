@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
-    Children, Cx, Draw, DrawCx, Element, Event, Focus, Handled, KeepAlive, Kernel, KeyCode,
+    Canvas, Children, Cx, Draw, DrawCx, Element, Event, Focus, Handled, KeepAlive, Kernel, KeyCode,
     KeyEvent, Layout, Limits, Module, ModuleError, Mount, MouseEvent, MouseKind, Registry,
     SharedId, Size, Stack, State, Text, ViewId, Viewport, component, leaf,
 };
@@ -176,7 +176,12 @@ fn a_shared_container_s_state_change_redraws_every_view_showing_it() {
 struct Counted;
 
 impl Draw for Counted {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         DRAWS.with(|d| d.set(d.get() + 1));
         assert_eq!(area, cx.area());
         buf.set_string(
@@ -677,7 +682,12 @@ fn a_placement_follows_its_shared_container_s_size() {
 struct Field;
 
 impl Draw for Field {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let shown = if cx.focused() { "[f]" } else { " f " };
         buf.set_string(area.x, area.y, shown, Style::default());
     }

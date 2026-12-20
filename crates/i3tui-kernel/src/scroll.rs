@@ -6,10 +6,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::Range;
 use std::rc::Rc;
 
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 
-use crate::draw::{AnyDraw, DrawCx};
 use crate::element::{Attrs, Element, ElementKind, Key};
 use crate::event::{Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
 use crate::height_index::HeightIndex;
@@ -1109,31 +1107,6 @@ impl Tree {
         self.touch(id);
         Handled::Yes
     }
-
-    /// Draws leaf `draw`, laid out at `rect`, into the part of `buf`
-    /// it meets: into a scratch buffer of its whole size, then the part
-    /// in `buf` copied over, so a leaf cut by a scroll shows the right part.
-    pub(crate) fn draw_cut(draw: &dyn AnyDraw, rect: Rect, buf: &mut Buffer, cx: &DrawCx) {
-        let shows = rect.intersection(buf.area);
-        let whole = Rect::new(0, 0, rect.width, rect.height);
-        let mut scratch = Buffer::empty(whole);
-        // What's drawn there already goes in first, so the cells the
-        // leaf leaves alone keep it, as they would drawn straight in.
-        let at = (shows.x - rect.x, shows.y - rect.y);
-        copy(
-            buf,
-            (shows.x, shows.y),
-            &mut scratch,
-            Rect::new(at.0, at.1, shows.width, shows.height),
-        );
-        let to_screen = cx.to_screen().copied(at, shows);
-        draw.draw(
-            whole,
-            &mut scratch,
-            &DrawCx::mapped(cx.now(), whole, cx.focused(), to_screen),
-        );
-        copy(&scratch, at, buf, shows);
-    }
 }
 
 /// Whether `element` holds a focusable as built, not counting what a
@@ -1238,18 +1211,6 @@ fn least(offset: u64, view: u64, start: u64, length: u64) -> u64 {
         start + length - view
     } else {
         offset
-    }
-}
-
-/// Copies the cells of `from` starting at `at` into `to`'s `area`.
-pub(crate) fn copy(from: &Buffer, at: (u16, u16), to: &mut Buffer, area: Rect) {
-    for y in 0..area.height {
-        for x in 0..area.width {
-            let cell = from.cell((at.0.saturating_add(x), at.1.saturating_add(y)));
-            if let (Some(cell), Some(into)) = (cell, to.cell_mut((area.x + x, area.y + y))) {
-                *into = cell.clone();
-            }
-        }
     }
 }
 

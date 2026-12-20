@@ -5,10 +5,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use i3tui_kernel::{
-    Callback, Children, Cx, Draw, DrawCx, Element, KeyEvent, Layout, Limits, Size, element,
+    Callback, Canvas, Children, Cx, Draw, DrawCx, Element, KeyEvent, Layout, Limits, Size, element,
 };
 use i3tui_theme::Variant;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
@@ -280,7 +279,12 @@ struct Frame {
 }
 
 impl Draw for Frame {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         if area.is_empty() {
             return;

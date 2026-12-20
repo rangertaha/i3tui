@@ -208,7 +208,9 @@ impl Kernel {
         )
         .intersection(buf.area);
         let cx = DrawCx::new(self.now, area, false);
-        draw_failure(area, buf, message, &cx);
+        let mut canvas =
+            crate::canvas::Canvas::new(buf, area, crate::canvas::ToScreen::frame(area), false);
+        draw_failure(&mut canvas, message, &cx);
     }
 
     fn draw(&mut self, id: ViewId, buf: &mut Buffer) {
@@ -233,7 +235,7 @@ impl Kernel {
             viewport,
             // A view that lost the window's focus draws none.
             focus: if view.blurred { None } else { view.focus.node },
-            to_screen: crate::cursor::ToScreen::frame(area),
+            to_screen: crate::canvas::ToScreen::frame(area),
         };
         // A frame drawn inside a leaf of another keeps that one's cursor.
         let outer = crate::cursor::take();
@@ -357,7 +359,7 @@ impl Kernel {
                 now: self.now,
                 viewport,
                 focus: at.focus.node,
-                to_screen: crate::cursor::ToScreen::frame(Rect::default()),
+                to_screen: crate::canvas::ToScreen::frame(Rect::default()),
             };
             let node = self.tree.node(root);
             if node.arranged.is_none() {

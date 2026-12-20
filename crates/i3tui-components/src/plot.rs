@@ -5,7 +5,7 @@
 
 use chrono::NaiveDateTime;
 use i3tui_fdc3::{Context, Desktop, UseFdc3};
-use i3tui_kernel::{Cx, Draw, DrawCx, Limits, Size};
+use i3tui_kernel::{Canvas, Cx, Draw, DrawCx, Limits, Size};
 use i3tui_rows::num;
 use i3tui_theme::Role;
 use ratatui_core::buffer::Buffer;
@@ -350,7 +350,12 @@ impl Painted {
 }
 
 impl Draw for Painted {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         let from = self.cells.area;
         for y in 0..area.height.min(from.height) {

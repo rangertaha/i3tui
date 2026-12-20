@@ -278,12 +278,11 @@ enum How {
 
 mod imp {
     use i3tui_kernel::{
-        Component, Cx, Draw, DrawCx, Element, Handled, Limits, MouseEvent, MouseKind, Size, leaf,
+        Canvas, Component, Cx, Draw, DrawCx, Element, Handled, Limits, MouseEvent, MouseKind, Size,
+        leaf,
     };
     use i3tui_layout::Breakpoint;
     use i3tui_theme::{Role, mix};
-    use ratatui_core::buffer::Buffer;
-    use ratatui_core::layout::Rect;
     use ratatui_core::style::Style;
 
     use super::{How, KbdClicked, Props, steps, use_mod_key};
@@ -345,7 +344,12 @@ mod imp {
     }
 
     impl Draw for Caps {
-        fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+        fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+            #[expect(
+                deprecated,
+                reason = "drawn straight into the buffer until it moves onto Canvas"
+            )]
+            let (buf, area) = c.raw();
             let how = self.fitted(area.width);
             let mut x = area.x;
             for (text, style) in self.pieces(how) {

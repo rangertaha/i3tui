@@ -13,7 +13,7 @@
 //! - the clock: the kernel's next tick is the pane's [`Component::due`],
 //!   so the host wakes for `use_tick_when` and tasks
 //!
-//! The kernel's cursor ([`i3tui_kernel::DrawCx::set_cursor`]) becomes the
+//! The kernel's cursor ([`i3tui_kernel::Canvas::cursor_at`]) becomes the
 //! pane's, so a hosted Input shows the terminal's cursor where you type.
 //!
 //! ```

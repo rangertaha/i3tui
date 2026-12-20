@@ -2,10 +2,9 @@
 
 use std::ops::RangeInclusive;
 
-use i3tui_kernel::{Callback, Draw, DrawCx, Element, Limits, Size, element};
+use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Limits, Size, element};
 use i3tui_rows::num::{self, Finite};
 use i3tui_theme::Variant;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 
@@ -137,7 +136,12 @@ struct Track {
 }
 
 impl Draw for Track {
-    fn draw(&self, area: Rect, buf: &mut Buffer, cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         self.spot.set(area);
         if area.width < 3 || area.height == 0 {
             return;

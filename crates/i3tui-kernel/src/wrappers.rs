@@ -9,10 +9,10 @@
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Color, Style};
 
+use crate::canvas::Canvas;
 use crate::draw::{Draw, DrawCx, Text};
 use crate::element::{Element, ElementKind, Stack};
 use crate::hooks::with_store;
@@ -50,17 +50,10 @@ fn shows_failure(message: &str) -> Element {
     failure(message).into()
 }
 
-/// Clears `rect` and draws `message` there as a failure.
-pub(crate) fn draw_failure(rect: Rect, buf: &mut Buffer, message: &str, cx: &DrawCx) {
-    let rect = rect.intersection(buf.area);
-    for y in rect.top()..rect.bottom() {
-        for x in rect.left()..rect.right() {
-            if let Some(cell) = buf.cell_mut((x, y)) {
-                cell.reset();
-            }
-        }
-    }
-    failure(message).draw(rect, buf, cx);
+/// Clears `c` and draws `message` on it as a failure.
+pub(crate) fn draw_failure(c: &mut Canvas<'_>, message: &str, cx: &DrawCx) {
+    c.clear();
+    failure(message).draw(c, cx);
 }
 
 /// What an [`ErrorBoundary`] node keeps.

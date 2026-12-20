@@ -23,10 +23,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use i3tui_app::App;
 use i3tui_components::{Feed, Layers, List, ListEvent};
 use i3tui_kernel::{
-    Children, Cx, Draw, DrawCx, Element, Layout, Limits, Size, Stack, Text, component, leaf,
+    Canvas, Children, Cx, Draw, DrawCx, Element, Layout, Limits, Size, Stack, Text, component, leaf,
 };
 use i3tui_theme::{Role, Theme};
-use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use serde_json::{Value, json};
@@ -124,7 +123,12 @@ impl PartialEq for Said {
 }
 
 impl Draw for Said {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let said = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let style = Style::new().fg(Theme::default().colour(Role::Muted));
         let text = format!(" events → {said}");

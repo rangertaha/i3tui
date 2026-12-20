@@ -7,10 +7,9 @@
 
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
-    Children, Cx, Draw, DrawCx, Edge, Element, Event, Focus, Handled, KeyCode, KeyEvent, Layout,
-    Limits, Scroll, Size, Stack, Text, VirtualList, component, leaf,
+    Canvas, Children, Cx, Draw, DrawCx, Edge, Element, Event, Focus, Handled, KeyCode, KeyEvent,
+    Layout, Limits, Scroll, Size, Stack, Text, VirtualList, component, leaf,
 };
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
@@ -237,7 +236,12 @@ fn the_wheel_scrolls_the_container_under_the_pointer() {
 struct Tall(u64);
 
 impl Draw for Tall {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         for i in 0..3u16 {
             if i < area.height {
                 buf.set_string(

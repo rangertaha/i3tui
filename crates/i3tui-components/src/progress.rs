@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use i3tui_kernel::{Component, Cx, Draw, DrawCx, Element, Limits, Size, element, leaf};
+use i3tui_kernel::{Canvas, Component, Cx, Draw, DrawCx, Element, Limits, Size, element, leaf};
 use i3tui_layout::Breakpoint;
 use i3tui_theme::{Role, Variant};
 use ratatui_core::buffer::Buffer;
@@ -171,7 +171,12 @@ struct Bar {
 }
 
 impl Draw for Bar {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         if area.is_empty() {
             return;
@@ -301,7 +306,12 @@ struct GaugeBar {
 }
 
 impl Draw for GaugeBar {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         if area.is_empty() {
             return;

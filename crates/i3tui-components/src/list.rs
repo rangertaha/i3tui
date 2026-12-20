@@ -5,7 +5,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use i3tui_fdc3::Channel;
-use i3tui_kernel::{Callback, Draw, DrawCx, Element, Key, Limits, Size, element};
+use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Key, Limits, Size, element};
 use i3tui_theme::Variant;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -465,7 +465,12 @@ impl Body {
 }
 
 impl Draw for Body {
-    fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        #[expect(
+            deprecated,
+            reason = "drawn straight into the buffer until it moves onto Canvas"
+        )]
+        let (buf, area) = c.raw();
         let area = area.intersection(buf.area);
         if area.is_empty() {
             return;
