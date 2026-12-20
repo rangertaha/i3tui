@@ -1,6 +1,7 @@
 //! The standard context types FDC3 2.2 names, as serde types with
 //! builders. Each turns into a [`Context`](crate::Context) with `into()`.
 
+use i3tui_num::Finite;
 use std::collections::BTreeMap;
 
 use serde::de::DeserializeOwned;
@@ -159,7 +160,7 @@ standard! {
         /// The instrument held.
         instrument: Instrument,
         /// How much is held, negative when short.
-        holding: f64,
+        holding: Finite,
     }
 }
 
@@ -221,10 +222,10 @@ standard! {
     /// `fdc3.valuation`: what something is worth.
     Valuation = "fdc3.valuation" {
         /// The value.
-        value: f64,
+        value: Finite,
         /// The price per unit.
         #[serde(skip_serializing_if = "Option::is_none")]
-        price: Option<f64>,
+        price: Option<Finite>,
         /// The currency, ISO 4217 (`USD`).
         #[serde(rename = "CURRENCY_ISOCODE")]
         currency: String,
@@ -360,10 +361,11 @@ impl Position {
         self
     }
 
-    /// How much is held, negative when short.
+    /// How much is held, negative when short. A NaN is none, and an
+    /// infinity the largest finite number.
     #[must_use]
     pub const fn holding(mut self, holding: f64) -> Self {
-        self.holding = holding;
+        self.holding = Finite::lossy(holding);
         self
     }
 }
@@ -412,17 +414,19 @@ impl TimeRange {
 }
 
 impl Valuation {
-    /// The value.
+    /// The value. A NaN is none, and an infinity the largest finite
+    /// number.
     #[must_use]
     pub const fn value(mut self, value: f64) -> Self {
-        self.value = value;
+        self.value = Finite::lossy(value);
         self
     }
 
-    /// The price per unit.
+    /// The price per unit. A NaN leaves it out, and an infinity is the
+    /// largest finite number.
     #[must_use]
     pub const fn price(mut self, price: f64) -> Self {
-        self.price = Some(price);
+        self.price = Finite::saturating(price);
         self
     }
 

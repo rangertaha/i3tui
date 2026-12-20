@@ -101,3 +101,14 @@ fn directories_merged_keep_one_app_a_name_the_later_one() {
         Some("New")
     );
 }
+
+#[test]
+fn a_price_that_isnt_a_number_never_goes_out() {
+    let valuation = Context::valuation().value(-0.0).price(f64::NAN);
+    let sent = serde_json::to_value(&valuation).unwrap_or_default();
+    assert_eq!(sent["value"], json!(0.0));
+    assert!(sent.get("price").is_none(), "{sent}");
+    let held = Context::position().holding(f64::INFINITY);
+    let sent = serde_json::to_value(&held).unwrap_or_default();
+    assert_eq!(sent["holding"], json!(f64::MAX));
+}

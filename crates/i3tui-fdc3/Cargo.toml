@@ -23,6 +23,8 @@ i3tui-kernel = { workspace = true, optional = true }
 # Contexts are JSON, and the standard ones are serde types.
 serde.workspace = true
 serde_json.workspace = true
+# Prices and holdings held finite, written as plain JSON numbers.
+i3tui-num = { workspace = true, features = ["serde"] }
 # The app directory file.
 toml.workspace = true
 # Files read bounded and never waiting on a pipe.

@@ -1071,6 +1071,7 @@ version = "0.1.0"
 dependencies = [
  "i3tui-core",
  "i3tui-kernel",
+ "i3tui-num",
  "i3tui-text",
  "proptest",
  "serde",
