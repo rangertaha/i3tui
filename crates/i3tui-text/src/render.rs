@@ -20,6 +20,9 @@
 #[cfg(debug_assertions)]
 thread_local! {
     static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// The first check that failed, kept for [`take_tripped`]: whoever
+    /// made the frame may catch the panic and show it in place.
+    static TRIPPED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The thread is making a frame while this lives. Frames nest, as a
@@ -88,12 +91,28 @@ pub fn in_render() -> bool {
 #[track_caller]
 pub fn check_no_io(what: &str) {
     #[cfg(debug_assertions)]
-    assert!(
-        !in_render(),
-        "{what} while a frame is made: do it in a task or an effect, not in render or draw"
-    );
+    if in_render() {
+        let message = format!(
+            "{what} while a frame is made: do it in a task or an effect, not in render or draw"
+        );
+        TRIPPED.with(|t| {
+            t.borrow_mut().get_or_insert_with(|| message.clone());
+        });
+        panic!("{message}");
+    }
     #[cfg(not(debug_assertions))]
     let _ = what;
+}
+
+/// The message of a check that failed on this thread since this was last
+/// asked, if one did. A frame that catches panics asks once it's done,
+/// so a caught one still fails it. Always none in a release build.
+#[must_use]
+pub fn take_tripped() -> Option<String> {
+    #[cfg(debug_assertions)]
+    return TRIPPED.with(|t| t.borrow_mut().take());
+    #[cfg(not(debug_assertions))]
+    None
 }
 
 #[cfg(test)]
@@ -105,7 +124,12 @@ mod tests {
     #[should_panic(expected = "a read while a frame is made")]
     fn io_in_a_frame_panics() {
         let _frame = Frame::enter();
-        check_no_io("a read");
+        let caught = std::panic::catch_unwind(|| check_no_io("a read"));
+        assert!(super::take_tripped().is_some());
+        assert!(super::take_tripped().is_none());
+        if let Err(panic) = caught {
+            std::panic::resume_unwind(panic);
+        }
     }
 
     #[test]

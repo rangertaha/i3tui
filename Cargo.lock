@@ -1083,6 +1083,7 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "i3tui-kernel",
+ "i3tui-text",
  "proptest",
  "ratatui-core",
  "serde",
@@ -1128,6 +1129,7 @@ dependencies = [
  "i3tui-config",
  "i3tui-kernel",
  "i3tui-text",
+ "portable-pty",
  "rustix",
  "serde_json",
  "tempfile",
@@ -1163,6 +1165,7 @@ dependencies = [
  "i3tui-content",
  "i3tui-core",
  "i3tui-kernel",
+ "i3tui-runtime",
  "i3tui-text",
  "i3tui-theme",
  "i3tui-tiles",

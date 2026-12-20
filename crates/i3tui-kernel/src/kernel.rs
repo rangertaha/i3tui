@@ -178,6 +178,12 @@ impl Kernel {
             self.run_effects();
         });
         self.tree.instr.frame_end(started, self.tree.len());
+        // A read or a program started in a frame was caught as a failure
+        // of its container, so it shows. In a debug build it fails the
+        // frame too, so a test can't miss it.
+        if let Some(message) = i3tui_text::render::take_tripped() {
+            reraise(message);
+        }
         match framed {
             Ok(()) => self.crashed = None,
             Err(message) => {
@@ -206,6 +212,8 @@ impl Kernel {
     }
 
     fn draw(&mut self, id: ViewId, buf: &mut Buffer) {
+        // Layout, measure and draw make the frame, with render.
+        let _frame = i3tui_text::render::Frame::enter();
         // Noted at the start too, so a crash part way through doesn't ask
         // for frame after frame.
         self.drawn(id);
@@ -579,7 +587,10 @@ impl Kernel {
                 if waiting {
                     cx.place = self.place_of(id);
                 }
-                let rendered = guard(|| component.render(&mut cx, props.as_any()));
+                let rendered = {
+                    let _frame = i3tui_text::render::Frame::enter();
+                    guard(|| component.render(&mut cx, props.as_any()))
+                };
                 // Kept on a failed render too, so a change to what it read
                 // tries it again.
                 let (reads, selects) = cx.take_reads();

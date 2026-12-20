@@ -22,6 +22,8 @@ instrument = []
 testing = ["dep:proptest"]
 
 [dependencies]
+# The debug check that no file is read or program started in a frame.
+i3tui-text.workspace = true
 # Rect, Buffer and Style: what a frame is drawn into, and nothing else of ratatui.
 ratatui-core.workspace = true
 # The container arena: generational keys, so an id kept after its
