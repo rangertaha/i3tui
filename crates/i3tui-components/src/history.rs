@@ -198,7 +198,9 @@ pub struct History {
 #[derive(Clone, PartialEq)]
 pub(crate) struct Props {
     pub(crate) store: Store,
+    /// At most the limit and [`HISTORY_BYTES`], as `keep` holds them.
     pub(crate) entries: Rc<Vec<Entry>>,
+    /// The tabs: as many as the code names.
     pub(crate) kinds: Option<Vec<Kind>>,
     pub(crate) limit: usize,
     pub(crate) keep_for: Option<Duration>,
@@ -377,6 +379,7 @@ mod imp {
         tab: usize,
         /// The entries shown, best first: each its place in the store
         /// and the characters the search matched.
+        /// At most the store's entries.
         found: Vec<(usize, Vec<usize>)>,
         /// What `found` was made for: the query, the tab and the store.
         made_for: Option<(String, usize, usize)>,
@@ -385,6 +388,7 @@ mod imp {
         clicks: Clicks,
         /// Where the last frame drew the results and the tabs.
         results: Rect,
+        /// One per tab.
         tabs: Vec<(Rect, usize)>,
     }
 
@@ -453,6 +457,7 @@ mod imp {
     struct Ctl {
         kept: Rc<RefCell<Kept>>,
         props: Props,
+        /// The tabs: as many as the code names.
         kinds: Rc<Vec<Kind>>,
         bump: State<u64>,
         emit: i3tui_kernel::Emitter,
@@ -846,13 +851,27 @@ mod tests {
         let mut entries = Vec::new();
         for n in 0..200 {
             let text = format!("{n}{}", "x".repeat(1 << 20));
-            keep(&mut entries, Entry::new(Kind::Paste, text), 10_000, None, true, 0);
+            keep(
+                &mut entries,
+                Entry::new(Kind::Paste, text),
+                10_000,
+                None,
+                true,
+                0,
+            );
             let bytes: usize = entries.iter().map(|e| e.text.len()).sum();
             assert!(bytes <= HISTORY_BYTES, "{bytes} bytes kept");
         }
         assert!(entries[0].text.starts_with("199"));
         let huge = "y".repeat(HISTORY_BYTES + 1);
-        keep(&mut entries, Entry::new(Kind::Paste, huge), 10_000, None, true, 0);
+        keep(
+            &mut entries,
+            Entry::new(Kind::Paste, huge),
+            10_000,
+            None,
+            true,
+            0,
+        );
         assert_eq!(entries.len(), 1, "the newest stays, alone");
     }
 }

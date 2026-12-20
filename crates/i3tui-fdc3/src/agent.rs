@@ -169,6 +169,7 @@ pub(crate) struct Joined(pub(crate) Option<Channel>);
 /// ```
 pub struct OnChannel {
     channel: Option<Channel>,
+    /// As many as the code gives.
     children: Vec<Element>,
 }
 
@@ -223,6 +224,7 @@ impl PartialEq for AgentRef {
 struct Handler {
     id: u64,
     intent: String,
+    /// As many as the handler names.
     contexts: Vec<String>,
     path: String,
     channel: Option<Channel>,
@@ -251,6 +253,7 @@ pub(crate) struct Agent {
     /// The app and private channels', the same. Past [`MOST_CHANNELS`]
     /// the one broadcast on longest ago is forgotten.
     others: RefCell<BoundedMap<Channel, Ring<Context>>>,
+    /// One per handler mounted.
     handlers: RefCell<Vec<Handler>>,
     /// The last [`MOST_PENDING`].
     pending: RefCell<Ring<Pending>>,

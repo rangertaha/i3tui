@@ -375,6 +375,7 @@ impl<A: App> Manager<A> {
 
 /// The notices, as a chooser lists them: Enter goes to one.
 struct NoticeList {
+    /// At most [`KEPT`], one per notice.
     rows: Vec<Choice>,
 }
 
@@ -407,6 +408,7 @@ impl<A: App> ChooserSource<A> for NoticeList {
 
 /// The config's lines not used, as a chooser lists them.
 struct ConfigIssueList {
+    /// One per config line not used: at most the config's lines.
     rows: Vec<Choice>,
 }
 

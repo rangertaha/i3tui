@@ -338,6 +338,7 @@ struct Metrics {
     /// taken out, so it isn't dropped while it's back.
     gone: ByPath<u64>,
     /// The same, oldest first, with entries `gone` no longer has.
+    /// At most twice [`MAX_GONE`]: `went` trims it.
     gone_order: VecDeque<(u64, Rc<str>)>,
     went: u64,
 }
@@ -426,12 +427,14 @@ pub(crate) struct Instr {
     clock: RefCell<Option<Clock>>,
     next_id: Cell<u64>,
     /// Ids of traced spans still open, innermost last.
+    /// As many as the spans nested: one per container deep.
     open: RefCell<Vec<u64>>,
     spans: RefCell<Spans>,
     failures: RefCell<Failures>,
     metrics: RefCell<Metrics>,
     /// Render spans of this frame by node, so a render links to the
     /// render of the container above it.
+    /// One per container rendered this frame, cleared as it ends.
     renders: RefCell<HashMap<NodeId, u64>>,
     /// Renders this frame.
     dirty: Cell<u64>,

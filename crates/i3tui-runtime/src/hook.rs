@@ -111,6 +111,7 @@ impl UseRuntime for Cx {
 /// It adds nothing to paths.
 pub struct RuntimeProvider {
     runtime: Runtime,
+    /// As many as the code gives.
     children: Vec<Element>,
 }
 

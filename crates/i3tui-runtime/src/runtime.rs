@@ -94,16 +94,21 @@ struct Inner {
     epoch: Instant,
     /// Each source's subscribers and outbox, by unit. Apart from `core`,
     /// so a flood of lines never waits on the units' lock.
+    /// One per source, as many as the units.
     wires: Mutex<BTreeMap<String, Arc<Wire>>>,
 }
 
 #[derive(Default)]
 struct Core {
+    /// One per unit the config or the code adds.
     units: BTreeMap<String, Unit>,
+    /// One per plug-in the code registers.
     modules: BTreeMap<String, Option<Box<dyn Plugin>>>,
+    /// One per watcher, each dropped with its handle.
     watchers: Vec<(u64, Watcher)>,
     next_id: u64,
     version: u64,
+    /// One per piece of work running, each gone as it ends.
     work: BTreeMap<u64, Active>,
     quit: Quit,
     /// Every unit was stopped for good: nothing starts again.
@@ -115,6 +120,7 @@ struct Core {
     /// unit is set up still counts.
     /// Each id is counted, as one container can register more than once,
     /// reading two topics of one source say, and stays until each goes.
+    /// One per unit in use, one per component using it.
     users: BTreeMap<String, BTreeMap<String, usize>>,
 }
 

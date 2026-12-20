@@ -104,5 +104,9 @@ fn a_flood_of_sticky_toasts_keeps_the_newest_and_dismisses_the_rest() {
     t.frame();
     assert_eq!(queue().len(), MOST_TOASTS);
     assert_eq!(dismissed.get(), MOST_TOASTS * 9);
-    assert!(t.screen().contains(&format!("t{}", MOST_TOASTS * 10 - 1)), "{}", t.screen());
+    assert!(
+        t.screen().contains(&format!("t{}", MOST_TOASTS * 10 - 1)),
+        "{}",
+        t.screen()
+    );
 }

@@ -200,6 +200,7 @@ pub struct OwnedChild {
     pid: u32,
     reaped: Arc<Reaped>,
     /// The threads reading its output.
+    /// At most two: its output and its errors.
     readers: Vec<std::thread::JoinHandle<()>>,
     stdin: Option<ChildStdin>,
     /// When it was first asked to end.

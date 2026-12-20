@@ -244,6 +244,7 @@ fn source(config: &Config, at: &str, value: &Value, problems: &mut Vec<Problem>)
 struct Entry<'a> {
     at: &'a str,
     table: &'a Table,
+    /// At most one per line of the config.
     problems: &'a mut Vec<Problem>,
     config: &'a Config,
 }

@@ -175,8 +175,10 @@ pub struct SourceMuted {
 struct Shared {
     fed: Rc<RefCell<crate::rows::Fed>>,
     /// Muted sources, until a time in seconds since 1970.
+    /// One per source you muted.
     muted: RefCell<HashMap<String, i64>>,
     /// Toasts each muted source held back.
+    /// One per source you muted.
     held: RefCell<HashMap<String, usize>>,
     keep: usize,
     /// Counts the changes, so the list and the count are worked out
@@ -642,6 +644,7 @@ mod imp {
         at: usize,
         top: crate::reading::Scroll,
         flat: Option<bool>,
+        /// The sources folded: at most one per source shown.
         folded: Option<Vec<String>>,
         show_muted: bool,
         typing: Option<String>,

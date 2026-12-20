@@ -169,6 +169,7 @@ impl Feed {
 struct Mapped<R, F> {
     inner: BufReader<R>,
     map: F,
+    /// One line, at most [`LONGEST_LINE`] and its newline.
     out: Vec<u8>,
     at: usize,
     /// In a line past [`LONGEST_LINE`], handed on as it is so the read
@@ -559,10 +560,13 @@ fn upserts(change: &Value) -> Option<Vec<&Map<String, Value>>> {
 /// Upserted rows waiting to go as one change.
 #[derive(Default)]
 struct Run {
+    /// From one frame's batch: at most the stream's buffer.
     rows: Vec<Map<String, Value>>,
     /// Each key's newest row in `rows`.
+    /// One per row in `rows`.
     at: HashMap<String, usize>,
     /// The changes the rows came in.
+    /// One per change in the batch, as many as `rows`.
     lines: Vec<Value>,
 }
 

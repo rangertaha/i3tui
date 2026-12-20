@@ -54,8 +54,10 @@ pub(crate) fn lock(screen: &Screen) -> std::sync::MutexGuard<'_, vt100::Parser<A
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Program {
     pub(crate) command: String,
+    /// As many as the code or the config gives.
     pub(crate) args: Vec<String>,
     pub(crate) cwd: Option<PathBuf>,
+    /// As many as the code or the config gives.
     pub(crate) env: Vec<(String, String)>,
 }
 

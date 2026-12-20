@@ -129,3 +129,128 @@ fn nothing_hands_a_line_to_a_shell() {
         assert!(hits.is_empty(), "a line for a shell:\n{}", hits.join("\n"));
     }
 }
+
+/// The files that hold what's fed from outside: sources, feeds, logs,
+/// notices, tasks, the runtime's units and the loop's input.
+const FED: [&str; 14] = [
+    "i3tui-runtime/src/",
+    "i3tui-components/src/rows/feed.rs",
+    "i3tui-components/src/rows/out.rs",
+    "i3tui-components/src/log_view.rs",
+    "i3tui-components/src/notifications.rs",
+    "i3tui-components/src/toast.rs",
+    "i3tui-components/src/history.rs",
+    "i3tui-components/src/term.rs",
+    "i3tui-kernel/src/instrument.rs",
+    "i3tui-tiles/src/manager/notices.rs",
+    "i3tui-tiles/src/chrome/typed.rs",
+    "i3tui-fdc3/src/agent.rs",
+    "i3tui-rows/src/tasks.rs",
+    "i3tui-app/src/turn.rs",
+];
+
+/// Collections that grow as they're fed. A `String` is one value, so
+/// it's held to a size where it's read, by the line reader.
+const GROWING: [&str; 5] = ["Vec<", "VecDeque<", "HashMap<", "BTreeMap<", "HashSet<"];
+
+/// Words a field's comment uses to say what holds it to a size.
+const SAYS_WHY: [&str; 9] = [
+    "at most",
+    "as many as",
+    "the last",
+    "past [",
+    "past it",
+    "one per",
+    "bounded",
+    "capped",
+    "one a",
+];
+
+/// A struct field, by its name and type, with the comment above it.
+struct Field {
+    at: String,
+    ty: String,
+    comment: String,
+}
+
+/// The fields of every struct in `text`.
+fn fields(name: &str, text: &str) -> Vec<Field> {
+    let mut out = Vec::new();
+    let mut inside = false;
+    let mut comment = String::new();
+    for (n, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if !inside {
+            inside =
+                trimmed.contains("struct ") && trimmed.ends_with('{') && !trimmed.contains("=>");
+            comment.clear();
+            continue;
+        }
+        if trimmed == "}" && !line.starts_with("        ") {
+            inside = false;
+            continue;
+        }
+        if trimmed.starts_with("//") {
+            comment.push_str(trimmed);
+            comment.push(' ');
+            continue;
+        }
+        if trimmed.starts_with("#[") {
+            continue;
+        }
+        if let Some((field, ty)) = trimmed.split_once(':')
+            && field.split_whitespace().count() <= 2
+            && trimmed.ends_with(',')
+        {
+            out.push(Field {
+                at: format!("{name}:{}: {trimmed}", n + 1),
+                ty: ty.to_owned(),
+                comment: comment.to_lowercase(),
+            });
+        }
+        comment.clear();
+    }
+    out
+}
+
+/// A field fed from outside is held in one of the bounded types (a ring,
+/// a queue, a byte budget, a bounded map), or its comment says what keeps
+/// it to a size. A bare `Vec` or `String` that a source, a program or a
+/// log fills is how memory ran out before.
+#[test]
+fn buffers_fed_from_outside_are_bounded() {
+    let mut found = Vec::new();
+    let mut seen = 0;
+    for (name, text) in code() {
+        if !FED.iter().any(|fed| name.starts_with(fed)) {
+            continue;
+        }
+        seen += 1;
+        for field in fields(&name, &text) {
+            // A public field is a value handed out, an event or a
+            // snapshot, made from what's kept. Keys from the code, like
+            // a metric's name, are as many as the code names.
+            let handed_out = field
+                .at
+                .split(": ")
+                .nth(1)
+                .is_some_and(|f| f.starts_with("pub "));
+            let grows = GROWING.iter().any(|g| field.ty.contains(g))
+                && !field.ty.contains("&'static str")
+                && !handed_out;
+            let bounded = ["Ring<", "Queue<", "BoundedMap<", "ByteBudget"]
+                .iter()
+                .any(|b| field.ty.contains(b));
+            let said = SAYS_WHY.iter().any(|w| field.comment.contains(w));
+            if grows && !bounded && !said {
+                found.push(field.at);
+            }
+        }
+    }
+    assert!(seen >= FED.len(), "the fed files weren't found");
+    assert!(
+        found.is_empty(),
+        "a field that grows as it's fed, with no bounded type and no comment on what bounds it:\n{}",
+        found.join("\n")
+    );
+}
