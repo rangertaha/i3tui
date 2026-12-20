@@ -25,6 +25,7 @@ i3tui-config = { path = "crates/i3tui-config", version = "0.1.0" }
 i3tui-rows = { path = "crates/i3tui-rows", version = "0.1.0" }
 i3tui-num = { path = "crates/i3tui-num", version = "0.1.0" }
 i3tui-runtime = { path = "crates/i3tui-runtime", version = "0.1.0" }
+i3tui-sims = { path = "crates/i3tui-sims", version = "0.1.0" }
 i3tui-content = { path = "crates/i3tui-content", version = "0.1.0", default-features = false }
 # Off by default so a crate that only matches contexts skips the kernel.
 i3tui-fdc3 = { path = "crates/i3tui-fdc3", version = "0.1.0", default-features = false }

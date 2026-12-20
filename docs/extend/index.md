@@ -9,4 +9,5 @@ component
 layout
 module
 live-data
+simulators
 ```

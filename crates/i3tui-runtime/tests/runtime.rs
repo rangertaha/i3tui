@@ -440,6 +440,22 @@ fn what_a_program_leaves_behind_as_it_ends_goes_too() {
 }
 
 #[test]
+fn an_offered_module_is_no_unit_until_a_source_names_it() {
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let rt = Runtime::new();
+    rt.offer("feed", Counter(Arc::clone(&counts)));
+    rt.launch();
+    assert!(rt.has_module("feed"));
+    assert!(rt.units().is_empty(), "an offered module made a unit");
+    assert_eq!(counts.lock().unwrap().loads, 0);
+    rt.add_source("feed", "rust:feed").unwrap();
+    rt.unit("feed").start();
+    assert!(until(|| rt.unit("feed").state() == State::Running));
+    assert_eq!(counts.lock().unwrap().loads, 1);
+    rt.stop_all();
+}
+
+#[test]
 fn a_reload_from_plugin_to_service_unloads_it_and_starts_the_service() {
     let counts = Arc::new(Mutex::new(Counts::default()));
     let rt = Runtime::new();

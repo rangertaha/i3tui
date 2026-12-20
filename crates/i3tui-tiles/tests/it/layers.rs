@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::support::ok;
 
 /// i3tui's crates, in their order: each may depend on those before it.
-const LAYERS: [&str; 16] = [
+const LAYERS: [&str; 17] = [
     "i3tui-num",
     "i3tui-text",
     "i3tui-kernel",
@@ -18,6 +18,7 @@ const LAYERS: [&str; 16] = [
     "i3tui-theme",
     "i3tui-config",
     "i3tui-runtime",
+    "i3tui-sims",
     "i3tui-rows",
     "i3tui-content",
     "i3tui-core",

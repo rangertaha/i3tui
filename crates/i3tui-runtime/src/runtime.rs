@@ -411,6 +411,16 @@ impl Runtime {
         });
     }
 
+    /// Registers the Rust plug-in `module` without a unit of its own. It
+    /// loads only when a `rust:` source or a `[plugins]` entry names it,
+    /// so an app can offer several and let its config pick.
+    pub fn offer(&self, module: impl Into<String>, plugin: impl Plugin) {
+        let module = module.into();
+        self.edit(|core| {
+            core.modules.insert(module, Some(Box::new(plugin)));
+        });
+    }
+
     /// Whether the Rust plug-in `module` is registered.
     #[must_use]
     pub fn has_module(&self, module: &str) -> bool {

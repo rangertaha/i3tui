@@ -53,6 +53,8 @@ serde_json.workspace = true
 # The app config page's sections are serde types.
 serde.workspace = true
 tokio.workspace = true
+# The simulators page registers them.
+i3tui-sims.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true

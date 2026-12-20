@@ -952,6 +952,7 @@ dependencies = [
  "i3tui-num",
  "i3tui-rows",
  "i3tui-runtime",
+ "i3tui-sims",
  "i3tui-theme",
  "i3tui-tiles",
  "ratatui",
@@ -1136,6 +1137,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "i3tui-sims"
+version = "0.1.0"
+dependencies = [
+ "i3tui-runtime",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
