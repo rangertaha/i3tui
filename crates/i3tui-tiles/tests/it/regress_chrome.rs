@@ -2,7 +2,7 @@
 //! hunt of 2026-11-28 found and that is fixed, its comment saying what went
 //! wrong.
 
-use i3tui_tiles::text::{fit, width};
+use i3tui_text::cells::{CellStr, width};
 
 use crate::shape::now;
 use crate::support::{manager, manager_with, press, screen, terminal, type_in};
@@ -15,7 +15,7 @@ const HEART: &str = "\u{2764}\u{FE0F}";
 fn hunt_fit_never_gives_more_cells_than_asked() {
     let text = HEART.repeat(6);
     for cells in 0..=12 {
-        let cut = fit(&text, cells);
+        let cut = CellStr::new(&text).fit(cells);
         assert!(
             width(&cut) <= cells,
             "fit({text:?}, {cells}) = {cut:?}, {} cells",

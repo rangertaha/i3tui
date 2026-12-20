@@ -202,8 +202,9 @@ mod imp {
     use ratatui_core::style::Style;
 
     use super::{Props, TimerChanged, TimerLap, TimerMark, TimerState, TimerTick, TimerZero, Way};
-    use crate::base::{Skin, bold, put, width};
+    use crate::base::{Skin, bold, put};
     use crate::plot::{Boxed, Painted};
+    use i3tui_text::cells::width;
 
     type Count = i3tui_rows::timer::Timer<Duration>;
 
@@ -451,8 +452,10 @@ mod imp {
                         put(buf, inner, left + dx, top + dy, symbol, 1, style);
                     }
                 }
-                let line = crate::base::cut(&said, inner.width.saturating_sub(2));
-                let w = width(line);
+                let line = i3tui_text::cells::CellStr::new(&said)
+                    .cut(inner.width.saturating_sub(2))
+                    .as_str();
+                let w = width(line).get();
                 let x = inner.x + inner.width.saturating_sub(w) / 2;
                 let style = if zero {
                     skin.ink(skin.role(Role::Danger)).patch(bold())

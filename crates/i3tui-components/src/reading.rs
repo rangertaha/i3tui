@@ -11,8 +11,9 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Skin, cut, put, width};
+use crate::base::{Skin, put};
 use crate::field::press;
+use i3tui_text::cells::{CellStr, width};
 
 /// Rows the wheel moves a step.
 pub(crate) const WHEEL: usize = 3;
@@ -294,22 +295,22 @@ pub(crate) fn scrollbar(
 /// `text` in `cells` cells, cut in the middle with `…` so its start and
 /// its end both show: `release-notes-…final-draft.md`.
 pub(crate) fn cut_middle(text: &str, cells: u16) -> String {
-    if width(text) <= cells {
+    if width(text).get() <= cells {
         return text.to_owned();
     }
     if cells <= 1 {
         return "…".repeat(usize::from(cells));
     }
     let keep = cells - 1;
-    let head = cut(text, keep / 2 + keep % 2);
-    let tail = i3tui_content::text::last(text, usize::from(keep / 2));
+    let head = CellStr::new(text).cut(keep / 2 + keep % 2).as_str();
+    let tail = CellStr::new(text).last(keep / 2);
     format!("{head}…{tail}")
 }
 
 /// A path in `cells` cells, cut from the middle: its start (`~/` or `/`)
 /// and as many of its last parts as fit, `~/P…/i3tui-widgets/src`.
 pub(crate) fn cut_path(path: &str, cells: u16) -> String {
-    if width(path) <= cells {
+    if width(path).get() <= cells {
         return path.to_owned();
     }
     let parts: Vec<&str> = path.split('/').collect();
@@ -324,7 +325,7 @@ pub(crate) fn cut_path(path: &str, cells: u16) -> String {
         } else {
             format!("{part}/{tail}")
         };
-        if width(&lead) + 1 + width(&next) > cells {
+        if width(&lead).get() + 1 + width(&next).get() > cells {
             break;
         }
         tail = next;
@@ -368,11 +369,11 @@ pub(crate) fn mark(
         let (Some(before), Some(part)) = (text.get(..*start), text.get(*start..*end)) else {
             continue;
         };
-        let from = width(before);
+        let from = width(before).get();
         if from >= used {
             continue;
         }
-        let wide = width(part).min(used - from);
+        let wide = width(part).get().min(used - from);
         let at = Rect::new(x + from, y, wide, 1).intersection(area);
         buf.set_style(at.intersection(buf.area), hit);
     }

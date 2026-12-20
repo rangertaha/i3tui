@@ -364,10 +364,11 @@ mod imp {
     use ratatui_core::layout::Rect;
 
     use super::{Entry, HistoryForgot, HistoryPicked, How, Kind, Props, age, now_secs};
-    use crate::base::{Outline, Shrink, Skin, TabTo, bold, fire, put, put_fit, width, wrap};
+    use crate::base::{Outline, Shrink, Skin, TabTo, bold, fire, put, put_fit};
     use crate::plot::Painted;
     use crate::reading::{Clicks, Search, Typed, hit_style};
     use crate::select::{Matcher, find};
+    use i3tui_text::cells::{CellStr, width};
 
     pub(super) struct History;
 
@@ -677,17 +678,17 @@ mod imp {
                     hit,
                 );
                 let end = inside.right();
-                let age_x = end.saturating_sub(width(&when) + 1);
-                put(buf, row, age_x, y, &when, width(&when), muted);
+                let age_x = end.saturating_sub(width(&when).get() + 1);
+                put(buf, row, age_x, y, &when, width(&when).get(), muted);
                 if sm {
                     let word = e.kind.word();
-                    let kx = end.saturating_sub(10 + width(word) + 1);
-                    put(buf, row, kx, y, word, width(word), muted);
+                    let kx = end.saturating_sub(10 + width(word).get() + 1);
+                    put(buf, row, kx, y, word, width(word).get(), muted);
                     if let Some(code) = e.exit.filter(|c| *c != 0) {
                         let badge = format!("E:{code}");
-                        let bx = kx.saturating_sub(width(&badge) + 2);
+                        let bx = kx.saturating_sub(width(&badge).get() + 2);
                         let style = skin.block(skin.role(Role::Danger));
-                        put(buf, row, bx, y, &badge, width(&badge), style);
+                        put(buf, row, bx, y, &badge, width(&badge).get(), style);
                     }
                 }
             }
@@ -704,8 +705,16 @@ mod imp {
                     .count();
                 let count = format!("{} / {total}", k.found.len());
                 let cx_ = (inside.x + 1 + used + 4)
-                    .max(inside.right().saturating_sub(width(&count) + 2) / 2);
-                put(buf, inside, cx_, search_y, &count, width(&count), muted);
+                    .max(inside.right().saturating_sub(width(&count).get() + 2) / 2);
+                put(
+                    buf,
+                    inside,
+                    cx_,
+                    search_y,
+                    &count,
+                    width(&count).get(),
+                    muted,
+                );
                 if extra > 0
                     && let Some(e) = k.entry(p)
                 {
@@ -734,7 +743,7 @@ mod imp {
                 let room = preview.width.saturating_sub(4);
                 let mut y = preview.y + 1;
                 if let Some(e) = k.entry(p) {
-                    for line in wrap(&e.text, room).into_iter().take(4) {
+                    for line in CellStr::new(&e.text).wrap(room).take(4) {
                         put(buf, preview, x, y, &line, room, skin.text().patch(bold()));
                         y += 1;
                     }
@@ -807,7 +816,7 @@ mod imp {
                 let mut x = 1u16;
                 let names = std::iter::once("ALL".to_owned()).chain(kinds.iter().map(Kind::tab));
                 for (i, name) in names.enumerate() {
-                    let w = width(&name) + 2;
+                    let w = width(&name).get() + 2;
                     let style = if i == k.tab { skin.chosen() } else { muted };
                     put(buf, whole, x, ty, &format!(" {name} "), w, style);
                     k.tabs.push((Rect::new(x, ty, w, 1), i));

@@ -24,9 +24,10 @@ use super::marks::{FLASH, Flashes, SLIDE, field_text};
 use super::menu::{self, Act, Facts, Menu, Tab, fields, menu_panel};
 use super::out::{Format, ListEvent, Sinks, Taps, Writer, emit};
 use super::window::{Order, View, Window};
-use crate::base::{fire, width};
+use crate::base::fire;
 use crate::list::Dir;
 use crate::plot::use_channel;
+use i3tui_text::cells::width;
 
 /// Rows the wheel moves a step.
 const WHEEL: usize = 3;
@@ -132,7 +133,7 @@ impl Widths {
         let measure = |row: &Row| -> Vec<u16> {
             fields
                 .iter()
-                .map(|path| width(&field_text(value_at(row, path), "")))
+                .map(|path| width(&field_text(value_at(row, path), "")).get())
                 .collect()
         };
         match touched {

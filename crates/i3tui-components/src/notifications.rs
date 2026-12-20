@@ -478,11 +478,12 @@ mod imp {
         use_notifications,
     };
     use crate::badge::Badge;
-    use crate::base::{Shrink, Skin, bold, put, put_fit, width};
+    use crate::base::{Shrink, Skin, bold, put, put_fit};
     use crate::kbd::use_mod_key;
     use crate::layer::{Anchor, Floating, Place, Want, Z, panel, use_layer};
     use crate::plot::{Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
+    use i3tui_text::cells::width;
 
     use std::fmt::Write as _;
 
@@ -821,16 +822,24 @@ mod imp {
                 skin.block(skin.role(Role::Warning))
             };
             x += 3;
-            put(buf, whole, x, whole.y, &badge, width(&badge), badge_style);
+            put(
+                buf,
+                whole,
+                x,
+                whole.y,
+                &badge,
+                width(&badge).get(),
+                badge_style,
+            );
             if skin.bp >= Breakpoint::Sm {
                 let how = if flat { "by time" } else { "by source" };
                 put(
                     buf,
                     whole,
-                    whole.right().saturating_sub(width(how)),
+                    whole.right().saturating_sub(width(how).get()),
                     whole.y,
                     how,
-                    width(how),
+                    width(how).get(),
                     skin.muted(),
                 );
             }
@@ -968,14 +977,14 @@ mod imp {
                 band.patch(skin.text()),
             );
             let keys = "jk ␣ ⏎ r x m t /";
-            if skin.bp >= Breakpoint::Md && bar.width > w + width(keys) + 4 {
+            if skin.bp >= Breakpoint::Md && bar.width > w + width(keys).get() + 4 {
                 put(
                     buf,
                     bar,
-                    bar.right() - width(keys) - 1,
+                    bar.right() - width(keys).get() - 1,
                     bar_y,
                     keys,
-                    width(keys),
+                    width(keys).get(),
                     band.patch(skin.muted()),
                 );
             }

@@ -1,15 +1,14 @@
-//! Text in cells: how wide it is, cutting, padding and wrapping it to
-//! fit, the cell a cursor is on, and writing it where the screen is.
-//! Every width i3tui and its widgets draw by comes from here, grapheme by
-//! grapheme as ratatui's buffer draws, never from bytes, chars or
-//! `format!`'s padding. They are a host's too, so a component cuts a
-//! title or a cell the way i3tui cuts its own.
+//! Writing text where the screen is, and the line editors' views of
+//! their text. Text is measured, cut, padded and wrapped by
+//! [`i3tui_text::cells`], grapheme by grapheme as ratatui's buffer draws,
+//! never by bytes, chars or `format!`'s padding.
 //!
 //! ratatui's buffer panics when written outside its area, and a terminal
 //! can be any size, one cell included. Everything i3tui draws goes through
 //! `put`, `put_line` and `clear`, which write only what falls on
 //! the screen.
 
+use i3tui_text::cells::CellStr;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -18,7 +17,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Widget};
 use unicode_segmentation::UnicodeSegmentation;
 
-pub use i3tui_content::text::{cut, grapheme_indices, graphemes, last, printable, width};
+pub use i3tui_content::text::printable;
 
 /// Whether the cell at `x`, `y` is on the screen.
 fn on_screen(buf: &Buffer, x: u16, y: u16) -> bool {
@@ -35,9 +34,7 @@ pub(crate) fn put(
     width: usize,
     style: Style,
 ) {
-    if on_screen(buf, x, y) {
-        buf.set_stringn(x, y, text, width, style);
-    }
+    CellStr::new(text.as_ref()).draw(buf, (x, y), width, style);
 }
 
 /// Writes `line` at `x`, `y`, in at most `width` cells, if that is on
@@ -71,32 +68,15 @@ pub fn shown(line: &i3tui_core::line::LineEdit, room: usize) -> (String, usize) 
         .unwrap_or(text.len());
     let (before, after) = text.split_at(at);
     // The cursor's cell needs room too, at the end.
-    let kept = last(before, room.saturating_sub(1));
-    let cursor = width(kept);
-    let mut shown = kept.to_owned();
-    shown.push_str(cut(after, room.saturating_sub(cursor)));
+    let kept = CellStr::new(before).last(room.saturating_sub(1));
+    let cursor = kept.width().count();
+    let mut shown = kept.as_str().to_owned();
+    shown.push_str(
+        CellStr::new(after)
+            .cut(room.saturating_sub(cursor))
+            .as_str(),
+    );
     (shown, cursor)
-}
-
-/// The cell a cursor after `chars` characters of `text` is drawn on. A
-/// cursor inside a grapheme (between an emoji and its variation selector)
-/// is put after it.
-#[must_use]
-pub fn cursor_cell(text: &str, chars: usize) -> usize {
-    let byte = text
-        .char_indices()
-        .nth(chars)
-        .map_or(text.len(), |(at, _)| at);
-    byte_cell(text, byte)
-}
-
-/// [`cursor_cell`] for a cursor at a byte offset.
-#[must_use]
-pub fn byte_cell(text: &str, byte: usize) -> usize {
-    grapheme_indices(text)
-        .take_while(|(at, _, _)| *at < byte)
-        .map(|(_, _, cells)| cells)
-        .sum()
 }
 
 /// `text` as spans, a grapheme a span: `on` the style of one holding a
@@ -134,127 +114,30 @@ pub fn marked(
 #[must_use]
 pub fn scrolled(text: &str, cursor: usize, room: usize) -> (String, usize) {
     let at = cursor.min(text.len());
-    let all: Vec<(usize, &str, usize)> = grapheme_indices(text).collect();
-    let before = byte_cell(text, at);
+    let whole = CellStr::new(text);
+    let all: Vec<_> = whole.graphemes().collect();
+    let before = whole.col_of(at).count();
     // The grapheme under the cursor whole too (a wide glyph two cells),
     // else the buffer leaves its cell blank.
     let under = all
         .iter()
-        .find(|(start, _, _)| *start >= at)
-        .map_or(1, |(_, _, cells)| *cells)
+        .find(|g| g.at >= at)
+        .map_or(1, |g| g.cells.count())
         .max(1);
     let need = (before + under).saturating_sub(room).min(before);
     let mut skipped = 0;
     let mut from = 0;
     while skipped < need && from < all.len() {
-        skipped += all[from].2;
+        skipped += all[from].cells.count();
         from += 1;
     }
     // A slice of the text, not its graphemes joined: with a control
     // character between them gone, two could join into another.
-    let shown = all.get(from).map_or("", |(start, _, _)| &text[*start..]);
+    let shown = all.get(from).map_or("", |g| &text[g.at..]);
     (shown.to_owned(), before - skipped)
 }
 
-/// `text` in lines of at most `cells` cells, broken between words, and a
-/// word wider than a line between its graphemes. A glyph wider than a
-/// whole line can't be drawn in it and is left out, and so is a mark
-/// with nothing to join (in the text, a control character before it).
-#[must_use]
-pub fn wrap(text: &str, cells: usize) -> Vec<String> {
-    let mut lines = Vec::new();
-    for paragraph in text.split('\n') {
-        let mut line = String::new();
-        for word in words(paragraph) {
-            if !line.is_empty() && width(&line) + 1 + width(word) > cells {
-                lines.push(std::mem::take(&mut line));
-            }
-            if !line.is_empty() {
-                line.push(' ');
-            }
-            for (grapheme, wide) in graphemes(word) {
-                if wide == 0 || wide > cells {
-                    continue;
-                }
-                // Measured joined: with a control character gone from
-                // between them, two graphemes can join into another.
-                if width(&format!("{line}{grapheme}")) > cells {
-                    lines.push(std::mem::take(&mut line));
-                }
-                line.push_str(grapheme);
-            }
-        }
-        lines.push(line);
-    }
-    lines
-}
-
-/// `text`'s words: runs of graphemes between ones all whitespace.
-/// `split_whitespace` would cut a space from a mark joined to it.
-fn words(text: &str) -> Vec<&str> {
-    let mut words = Vec::new();
-    let mut start = None;
-    for (at, grapheme) in text.grapheme_indices(true) {
-        if grapheme.chars().all(char::is_whitespace) {
-            if let Some(from) = start.take() {
-                words.push(&text[from..at]);
-            }
-        } else if start.is_none() {
-            start = Some(at);
-        }
-    }
-    if let Some(from) = start {
-        words.push(&text[from..]);
-    }
-    words
-}
-
-/// `text` cut to at most `cells` cells, an ellipsis in its last cell
-/// when something was cut.
-#[must_use]
-pub fn fit(text: &str, cells: usize) -> String {
-    if width(text) <= cells {
-        return text.to_owned();
-    }
-    if cells == 0 {
-        return String::new();
-    }
-    let mut out = cut(text, cells - 1).to_owned();
-    out.push('…');
-    out
-}
-
-/// `text` with spaces after it up to `cells` cells: `format!`'s `{:<n}`
-/// counts characters, and a wide one would push what follows right.
-/// Longer text is left whole, as `format!` leaves it.
-#[must_use]
-pub fn pad(text: &str, cells: usize) -> String {
-    let mut out = text.to_owned();
-    out.extend(std::iter::repeat_n(' ', cells.saturating_sub(width(text))));
-    out
-}
-
-/// `text` with spaces before it up to `cells` cells, set right, as
-/// `{:>n}` would in cells.
-#[must_use]
-pub fn pad_left(text: &str, cells: usize) -> String {
-    let mut out: String = std::iter::repeat_n(' ', cells.saturating_sub(width(text))).collect();
-    out.push_str(text);
-    out
-}
-
-/// `text` centred in `cells` cells, as `{:^n}` would in cells: the odd
-/// space goes after it.
-#[must_use]
-pub fn centre(text: &str, cells: usize) -> String {
-    let spare = cells.saturating_sub(width(text));
-    let mut out: String = std::iter::repeat_n(' ', spare / 2).collect();
-    out.push_str(text);
-    out.extend(std::iter::repeat_n(' ', spare - spare / 2));
-    out
-}
-
-/// A cell count as a screen coordinate.
+/// A count as a screen coordinate.
 #[must_use]
 pub(crate) fn cells(count: usize) -> u16 {
     u16::try_from(count).unwrap_or(u16::MAX)
@@ -307,21 +190,11 @@ mod tests {
         assert_eq!(shown(&line, 10), (heart.to_owned(), 2));
         let four = i3tui_core::line::LineEdit::of(&heart.repeat(4));
         let (text, at) = shown(&four, 5);
-        assert_eq!((width(&text), at), (4, 4), "{text:?}");
-    }
-
-    #[test]
-    fn text_that_fits_is_left_and_longer_text_ends_in_an_ellipsis() {
-        assert_eq!(fit("Table 3", 7), "Table 3");
-        assert_eq!(fit("Table 3", 6), "Table…");
-        assert_eq!(fit("Table 3", 1), "…");
-        assert_eq!(fit("Table 3", 0), "");
         assert_eq!(
-            fit("日本語", 5),
-            "日本…",
-            "a wide character takes two cells"
+            (i3tui_text::cells::width(&text).count(), at),
+            (4, 4),
+            "{text:?}"
         );
-        assert_eq!(width("日本…"), 5);
     }
 
     #[test]

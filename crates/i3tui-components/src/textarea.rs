@@ -7,8 +7,9 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::base::{Common, Shared, common_options, put, width};
+use crate::base::{Common, Shared, common_options, put};
 use crate::field::{Rules, rule_options};
+use i3tui_text::cells::width;
 
 /// Several lines of text.
 #[derive(Clone)]
@@ -138,7 +139,7 @@ fn rows_of(line: &str, cells: u16, wrap: bool) -> Vec<(usize, usize)> {
     let mut rows = Vec::new();
     let (mut start, mut used, mut space) = (0usize, 0u16, None::<(usize, u16)>);
     for (at, g) in line.grapheme_indices(true) {
-        let w = width(g);
+        let w = width(g).get();
         if used + w > cells && at > start {
             match space {
                 Some((after, kept)) if after > start => {
@@ -239,7 +240,7 @@ impl Draw for Lines {
                 if g.contains(char::is_control) {
                     continue;
                 }
-                let w = width(g);
+                let w = width(g).get();
                 if x + w > area.x + room {
                     break;
                 }

@@ -5,7 +5,7 @@ use std::io::Cursor;
 
 use i3tui_content::doc::{Document, found_in};
 use i3tui_content::preview::{Budget, list_tar, list_zip, of_bytes};
-use i3tui_content::text;
+use i3tui_text::cells;
 use proptest::prelude::*;
 
 /// A small budget, so a test reaches its edges.
@@ -93,7 +93,7 @@ proptest! {
             // The budget's lines, and one that says they were cut.
             prop_assert!(shown.lines.len() <= SMALL.lines + 1);
             for line in &shown.lines {
-                prop_assert!(text::width(&line.text()) <= SMALL.line.max(60));
+                prop_assert!(cells::width(&line.text()) <= SMALL.line.max(60));
             }
         }
     }
@@ -106,7 +106,7 @@ proptest! {
         let document = Document::markdown(&text);
         for (_, row) in document.wrapped(width) {
             // A grapheme wider than the row has a row of its own.
-            prop_assert!(text::width(&row.text()) <= width.max(2), "{row:?} at {width}");
+            prop_assert!(cells::width(&row.text()) <= width.max(2), "{row:?} at {width}");
         }
     }
 
@@ -144,11 +144,14 @@ fn a_huge_word_wraps_in_time_to_its_length() {
         "{:?}",
         start.elapsed()
     );
-    assert_eq!(rows[0].1.text(), "a ");
-    assert!(rows.iter().all(|(_, row)| text::width(&row.text()) <= 40));
+    assert_eq!(rows[0].1.text(), "a");
+    assert!(
+        rows.iter()
+            .all(|(_, row)| cells::width(&row.text()) <= 40usize)
+    );
     let letters: usize = rows.iter().map(|(_, row)| row.text().len()).sum();
-    assert_eq!(letters, 200_002);
+    assert_eq!(letters, 200_001);
     let rows = Document::plain("ab 字字字 cd").wrapped(3);
     let rows: Vec<String> = rows.iter().map(|(_, row)| row.text()).collect();
-    assert_eq!(rows, ["ab ", "字", "字", "字 ", "cd"]);
+    assert_eq!(rows, ["ab", "字", "字", "字", "cd"]);
 }

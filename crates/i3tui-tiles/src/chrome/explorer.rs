@@ -409,7 +409,7 @@ impl Explorer {
         let x = list.x + 4;
         let room = list.width.saturating_sub(4);
         crate::text::put(buf, x, y, &guides, usize::from(room), theme.dim());
-        let x = x + cells(crate::text::width(&guides));
+        let x = x + i3tui_text::cells::width(&guides).get();
         let name_style = if node.dir {
             base.patch(theme.focused).add_modifier(Modifier::BOLD)
         } else {
@@ -430,7 +430,7 @@ impl Explorer {
             x + 2,
             y,
             &ratatui::text::Line::from(spans),
-            room.saturating_sub(cells(crate::text::width(&guides)) + 2),
+            room.saturating_sub(i3tui_text::cells::width(&guides).get() + 2),
         );
     }
 
@@ -677,7 +677,7 @@ impl<A: App> Overlay<A> for Explorer {
         let count_x = inner.x
             + inner
                 .width
-                .saturating_sub(cells(crate::text::width(&count)));
+                .saturating_sub(i3tui_text::cells::width(&count).get());
         crate::text::put(
             buf,
             count_x,
@@ -729,7 +729,8 @@ impl<A: App> Overlay<A> for Explorer {
         self.draw_choosing(area, theme, buf);
         if self.filtering {
             buf.typing(Rect::new(inner.x, inner.y, inner.width, 1));
-            let typed = crate::text::width("> ") + crate::text::width(self.query.split().0);
+            let typed = i3tui_text::cells::width("> ").count()
+                + i3tui_text::cells::width(self.query.split().0).count();
             let at = inner.x + cells(typed).min(inner.width.saturating_sub(1));
             return Some(Position::new(at, inner.y));
         }

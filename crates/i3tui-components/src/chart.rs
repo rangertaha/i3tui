@@ -308,11 +308,12 @@ mod imp {
     use ratatui_core::style::Style;
 
     use super::{ChartKind, Looking, MARKERS, Props, Series, window};
-    use crate::base::{Skin, bold, fire, put, width};
+    use crate::base::{Skin, bold, fire, put};
     use crate::plot::{
         Boxed, Painted, axis_number, keys_line, moved, tick_places, time_text, time_ticks,
         value_ticks, x_axis, y_axis,
     };
+    use i3tui_text::cells::width;
 
     pub(super) struct Chart;
 
@@ -386,7 +387,12 @@ mod imp {
                         (u16::try_from(row).unwrap_or(0), axis_number(label, step))
                     })
                     .collect();
-                let room = labels.iter().map(|(_, l)| width(l)).max().unwrap_or(1) + 2;
+                let room = labels
+                    .iter()
+                    .map(|(_, l)| width(l).get())
+                    .max()
+                    .unwrap_or(1)
+                    + 2;
                 let plot = Rect::new(
                     inner.x + room + 1,
                     inner.y,
@@ -509,8 +515,8 @@ mod imp {
                         let value =
                             value.map_or_else(|| num::GAP.to_owned(), |v| num::number(v, places));
                         x += put(buf, inner, x, y, marker, 1, colour(&skin, series, at));
-                        x += put(buf, inner, x, y, &name, width(&name), skin.text());
-                        x += put(buf, inner, x, y, &value, width(&value), skin.text()) + 3;
+                        x += put(buf, inner, x, y, &name, width(&name).get(), skin.text());
+                        x += put(buf, inner, x, y, &value, width(&value).get(), skin.text()) + 3;
                     }
                     y += 1;
                 }

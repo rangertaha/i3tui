@@ -407,7 +407,10 @@ fn section_name(line: &str) -> String {
     let end = line.find(['(', '{']).unwrap_or(line.len());
     // Printable, as a patch read back makes it.
     let name = crate::text::printable(line[..end].trim_end());
-    crate::text::cut(&name, 60).to_owned()
+    i3tui_text::cells::CellStr::new(&name)
+        .cut(i3tui_text::cells::Cells::new(60))
+        .as_str()
+        .to_owned()
 }
 
 /// The name of the hunk starting at old line `start` (from 0): the last

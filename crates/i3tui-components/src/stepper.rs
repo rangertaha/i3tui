@@ -222,10 +222,11 @@ mod imp {
     use i3tui_theme::{Role, Variant};
 
     use super::{Props, StepBlocked, StepChanged, StepperCancelled, StepperDone};
-    use crate::base::{Column, Flow, Grow, Skin, Strip, bold, clicked, fire, use_follow, width};
+    use crate::base::{Column, Flow, Grow, Skin, Strip, bold, clicked, fire, use_follow};
     use crate::button::Button;
     use crate::card::Card;
     use crate::field::{Registry, is_ctrl, is_plain};
+    use i3tui_text::cells::width;
 
     pub(super) struct Stepper;
 
@@ -398,7 +399,7 @@ mod imp {
                 let named = bp >= Breakpoint::Md;
                 let row = Flow::row(4).of((0..n).map(|i| item(i, named || i == at, !named)));
                 if bp >= Breakpoint::Lg {
-                    let widths: Vec<u16> = steps.iter().map(|s| width(&s.name) + 7).collect();
+                    let widths: Vec<u16> = steps.iter().map(|s| width(&s.name).get() + 7).collect();
                     let notes = Flow::row(4).of(steps.iter().zip(&widths).map(|(s, w)| {
                         let d = s.describe.clone().unwrap_or_default();
                         Element::from(
@@ -450,7 +451,11 @@ mod imp {
             let bar = Flow::row(1).of(bar);
 
             let content = if p.vertical {
-                let side = steps.iter().map(|s| width(&s.name) + 16).max().unwrap_or(0);
+                let side = steps
+                    .iter()
+                    .map(|s| width(&s.name).get() + 16)
+                    .max()
+                    .unwrap_or(0);
                 let main = Column::of([body.hint(Grow), bar]);
                 Flow::row(2).of([crate::base::Cap::of(side, steps_row), main.hint(Grow)])
             } else {

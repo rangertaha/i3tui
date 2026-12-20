@@ -16,12 +16,10 @@ categories = ["command-line-interface"]
 [dependencies]
 # Sizes as people read them.
 i3tui-rows.workspace = true
-# Text measured grapheme by grapheme, as the buffer draws it.
-ratatui-core.workspace = true
-unicode-segmentation.workspace = true
 # JSON laid out in a preview, and walked as lines.
 serde_json.workspace = true
-# Files read bounded and never waiting on a pipe.
+# Files read bounded and never waiting on a pipe, and text measured in
+# cells as the buffer draws it.
 i3tui-text.workspace = true
 # CommonMark read into styled lines.
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }

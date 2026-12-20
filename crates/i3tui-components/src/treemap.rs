@@ -334,10 +334,11 @@ mod imp {
     use serde_json::{Value, json};
 
     use super::{GroupClosed, GroupOpened, Props, TilePicked, TileSelected, instrument};
-    use crate::base::{Skin, TabTo, bold, put, width};
+    use crate::base::{Skin, TabTo, bold, put};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
     use crate::table::Colours;
+    use i3tui_text::cells::width;
 
     pub(super) struct Treemap;
 
@@ -778,14 +779,14 @@ mod imp {
                             band.patch(skin.ink(skin.role(Role::Title))).patch(bold()),
                         );
                         let said = change_text(change, false);
-                        if x + 2 + width(&said) <= r.right() {
+                        if x + 2 + width(&said).get() <= r.right() {
                             put(
                                 buf,
                                 *r,
                                 x + 2,
                                 r.y,
                                 &said,
-                                width(&said),
+                                width(&said).get(),
                                 band.patch(skin.muted()),
                             );
                         }
@@ -876,7 +877,7 @@ mod imp {
                         // cut to a wrong one.
                         let said = [change_text(change, false), change_text(change, true)]
                             .into_iter()
-                            .find(|t| width(t) <= room);
+                            .find(|t| width(t).get() <= room);
                         if r.height > 1
                             && let Some(said) = said
                         {
@@ -884,11 +885,11 @@ mod imp {
                         }
                         if r.height > 2
                             && let Some(w) = weight.map(|w| num::short(w, 1))
-                            && width(&w) <= room
+                            && width(&w).get() <= room
                         {
                             put(buf, r, x, r.y + 2, &w, room, text);
                         }
-                        if wide && r.height > 3 && !name.is_empty() && width(&name) < room {
+                        if wide && r.height > 3 && !name.is_empty() && width(&name).get() < room {
                             put(buf, r, x, r.y + 3, &name, room, text);
                         }
                     }
@@ -935,7 +936,7 @@ mod imp {
                 if wide {
                     let steps = p.scale.steps[2];
                     let edge = format!("{}%", num::number(steps, 2));
-                    let scale_w = width(&edge) * 2 + 4 + 16 + 5;
+                    let scale_w = width(&edge).get() * 2 + 4 + 16 + 5;
                     let mut x = inner.right().saturating_sub(scale_w + 1);
                     if x > inner.x + w + 3 {
                         x += put(

@@ -246,8 +246,9 @@ mod imp {
     use ratatui_core::layout::Rect;
 
     use super::{Looking, Props, places};
-    use crate::base::{Skin, fire, put, width};
+    use crate::base::{Skin, fire, put};
     use crate::plot::{Boxed, Painted, axis_number, keys_line, tick_places, value_ticks, y_axis};
+    use i3tui_text::cells::width;
 
     pub(super) struct Candles;
 
@@ -319,7 +320,12 @@ mod imp {
                             (u16::try_from(row).unwrap_or(0), axis_number(price, tick))
                         })
                         .collect();
-                    let widest = labels.iter().map(|(_, l)| width(l)).max().unwrap_or(1) + 2;
+                    let widest = labels
+                        .iter()
+                        .map(|(_, l)| width(l).get())
+                        .max()
+                        .unwrap_or(1)
+                        + 2;
                     if widest <= room {
                         break (plot, start, sight, lo, hi, tick, labels);
                     }
@@ -381,7 +387,7 @@ mod imp {
                     ] {
                         let gap = if said.is_empty() { "" } else { "  " };
                         let part = format!("{gap}{name} {}", num::fixed(price, d));
-                        if width(&said) + width(&part) > inner.width.saturating_sub(1) {
+                        if width(&said).get() + width(&part).get() > inner.width.saturating_sub(1) {
                             break;
                         }
                         said.push_str(&part);

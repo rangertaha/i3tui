@@ -366,13 +366,14 @@ mod imp {
     use serde_json::{Value, json};
 
     use super::{LogLine, Props, schema};
-    use crate::base::{Shrink, Skin, bold, put, put_fit, width};
+    use crate::base::{Shrink, Skin, bold, put, put_fit};
     use crate::plot::{Boxed, Painted, keys_line};
     use crate::reading::{hit_style, put_marked, scrollbar};
     use crate::rows::{
         Ctl, Filter, Found, Host, Kept, Order, Tab, Taps, Wiring, find, settle, shown_order,
         use_rows,
     };
+    use i3tui_text::cells::width;
 
     pub(super) struct LogView;
 
@@ -610,8 +611,13 @@ mod imp {
                     );
                 } else {
                     let marks = found(&line.text, &query);
-                    let text = if width(&line.text) > room {
-                        format!("{}…", crate::base::cut(&line.text, room.saturating_sub(1)))
+                    let text = if width(&line.text).get() > room {
+                        format!(
+                            "{}…",
+                            i3tui_text::cells::CellStr::new(&line.text)
+                                .cut(room.saturating_sub(1))
+                                .as_str()
+                        )
                     } else {
                         line.text.clone()
                     };
@@ -677,7 +683,7 @@ mod imp {
                         "f e w i / ⎋"
                     };
                     if skin.bp >= Breakpoint::Md {
-                        let kx = inner.right().saturating_sub(width(keys) + 1);
+                        let kx = inner.right().saturating_sub(width(keys).get() + 1);
                         keys_line(buf, inner, (kx, y), keys, &skin);
                     }
                 }

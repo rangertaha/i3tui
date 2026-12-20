@@ -1261,7 +1261,8 @@ impl<A: App> crate::layout::Sizes for Manager<A> {
     }
 
     fn caption_width(&self, pane: PaneId) -> u16 {
-        u16::try_from(crate::text::width(&self.pane_caption(pane))).unwrap_or(u16::MAX)
+        u16::try_from(i3tui_text::cells::width(&self.pane_caption(pane)).count())
+            .unwrap_or(u16::MAX)
     }
 
     fn exploded(&self) -> bool {

@@ -446,10 +446,11 @@ mod imp {
 
     use super::{Beside, FormLayout, FormRow, Props};
     use crate::alert::Alert;
-    use crate::base::{Align, Cap, Column, Flow, Skin, Strip, bold, fire, width};
+    use crate::base::{Align, Cap, Column, Flow, Skin, Strip, bold, fire};
     use crate::button::Button;
     use crate::card::Card;
     use crate::field::{FieldSlot, LabelPlace, is_ctrl, is_plain};
+    use i3tui_text::cells::width;
 
     /// A field in a Form stops growing here, so a wide screen doesn't
     /// stretch an input.
@@ -477,7 +478,7 @@ mod imp {
                 .0
                 .iter()
                 .filter_map(|row| match row {
-                    FormRow::Field(Some(label), _) => Some(width(label)),
+                    FormRow::Field(Some(label), _) => Some(width(label).get()),
                     _ => None,
                 })
                 .max()

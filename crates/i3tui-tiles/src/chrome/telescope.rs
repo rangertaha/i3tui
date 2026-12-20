@@ -185,7 +185,7 @@ pub(crate) fn draw(
         typed.y,
         typed
             .width
-            .saturating_sub(crate::text::cells(crate::text::width(&count))),
+            .saturating_sub(i3tui_text::cells::width(&count).get()),
         typed.height,
     );
     let cursor = list::input("> ", look.query, look.hint, room, theme, buf);
@@ -295,7 +295,7 @@ fn tab_line(tabs: &[String], on: usize, area: Rect, y: u16, theme: &Theme, buf: 
         } else {
             theme.plain()
         };
-        let wide = crate::text::cells(crate::text::width(&label));
+        let wide = i3tui_text::cells::width(&label).get();
         // A huge label must not overflow the sum.
         if x.saturating_add(wide) >= area.x + area.width {
             break;
@@ -369,9 +369,9 @@ pub(crate) fn shot_cell(
     first: u16,
     room: u16,
 ) -> Option<ratatui::buffer::Cell> {
-    let wide = |cell: &ratatui::buffer::Cell| crate::text::width(cell.symbol()) > 1;
+    let wide = |cell: &ratatui::buffer::Cell| i3tui_text::cells::width(cell.symbol()).count() > 1;
     let cell = shot.cell((x, y))?;
-    let cut = crate::text::width(cell.symbol()) > usize::from(room)
+    let cut = i3tui_text::cells::width(cell.symbol()).count() > usize::from(room)
         || (x == first && x > shot.area.x && shot.cell((x - 1, y)).is_some_and(wide));
     let mut cell = cell.clone();
     if cut {

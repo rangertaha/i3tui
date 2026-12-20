@@ -14,10 +14,11 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 use serde_json::{Map, Value, json};
 
-use crate::base::{Common, Outline, Shrink, common_options, put, put_fit, width};
+use crate::base::{Common, Outline, Shrink, common_options, put, put_fit};
 use crate::card::Border;
 use crate::list::Dir;
 use crate::rows::{Changes, Feed, ListEvent, Taps, Writer, on_channel};
+use i3tui_text::cells::width;
 
 /// One column of a [`Table`]: its heading, what it holds, its width and
 /// its colours.
@@ -662,7 +663,7 @@ impl Cell {
                 put(buf, row, x + room, row.y, glyph, 1, style);
             }
         }
-        let tw = width(&self.text);
+        let tw = width(&self.text).get();
         if self.right && tw <= room {
             put(buf, row, x + room - tw, row.y, &self.text, tw, self.style);
         } else {
@@ -709,7 +710,7 @@ impl Bar {
         let y = band.y;
         buf.set_style(band, self.ground);
         let (text, style) = &self.right;
-        let rw = width(text);
+        let rw = width(text).get();
         let rx = band.right().saturating_sub(rw + 1);
         let mut x = band.x + 1;
         for (piece, style) in &self.left {
@@ -955,7 +956,7 @@ mod imp {
     use serde_json::json;
 
     use super::{Bar, Body, Case, Cell, Colours, Headings, Line, Parts, Props, Resort, lay};
-    use crate::base::{Outline, Skin, bold, fire, width};
+    use crate::base::{Outline, Skin, bold, fire};
     use crate::card::Border;
     use crate::list::Dir;
     use crate::rows::{
@@ -963,6 +964,7 @@ mod imp {
         field_text, find, flash, settle, shown_order, sign_tone, trend_tone, use_rows,
     };
     use crate::sourced::with_badge;
+    use i3tui_text::cells::width;
 
     /// How soon a second press on the same cell makes a double click.
     const DOUBLE_CLICK: Duration = Duration::from_millis(500);
@@ -1661,7 +1663,7 @@ mod imp {
                 .iter()
                 .zip(&widest)
                 .map(|((key, name, _, trend), w)| {
-                    let natural = (*w + u16::from(*trend)).max(width(name)).max(1);
+                    let natural = (*w + u16::from(*trend)).max(width(name).get()).max(1);
                     match spec(key) {
                         Some(c) => (c.width.unwrap_or(natural), c.priority, c.fill),
                         None => (natural, 1, false),

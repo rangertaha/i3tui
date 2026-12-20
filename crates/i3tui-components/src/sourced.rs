@@ -429,7 +429,7 @@ mod tests {
     fn the_widest_badge_fits_the_room_titles_keep() {
         use i3tui_runtime::Link;
         for link in [Link::Live, Link::Restarting, Link::Disconnected] {
-            assert!(crate::base::width(link.word()) + 2 <= crate::units::BADGE_MOST);
+            assert!(i3tui_text::cells::width(link.word()).get() + 2 <= crate::units::BADGE_MOST);
         }
     }
 

@@ -12,8 +12,8 @@ use ratatui::text::{Line, Span};
 use crate::app::App;
 use crate::chrome::Canvas;
 use crate::manager::{Manager, Target};
-use crate::text::{cells, width};
 use crate::theme::Theme;
+use i3tui_text::cells::width;
 
 /// The notices not seen, before the time (which `right` cells are
 /// left for): `⚑3`, in the most urgent one's colour; a click lists them.
@@ -31,7 +31,7 @@ fn notices_chip<A: App>(
         return 0;
     }
     let notices = format!(" ⚑{unseen} ");
-    let wide = cells(width(&notices)).min(room);
+    let wide = width(&notices).get().min(room);
     if wide == 0 {
         return 0;
     }
@@ -81,7 +81,7 @@ pub(crate) fn draw<A: App>(
     // The workspace menu's name (`MENU`, the host's own), at the left
     // end, before the workspaces.
     let mark = format!("{} ", manager.menu_name());
-    let mark_wide = cells(width(&mark)).min(area.width);
+    let mark_wide = width(&mark).get().min(area.width);
     crate::text::put(
         buf,
         area.x,
@@ -102,7 +102,7 @@ pub(crate) fn draw<A: App>(
     } else {
         format!(" {} ", first_letter(&word))
     };
-    let mode_wide = cells(width(&mode)).min(area.width.saturating_sub(mark_wide));
+    let mode_wide = width(&mode).get().min(area.width.saturating_sub(mark_wide));
     if mode_wide > 0 {
         crate::text::put(
             buf,
@@ -116,7 +116,7 @@ pub(crate) fn draw<A: App>(
     // The time, left of it; the chips stop short of it.
     let clock = clock_text(manager);
     // Whole or not at all: a time cut to ` 1` reads as a workspace's chip.
-    let clock_wide = Some(cells(width(&clock)))
+    let clock_wide = Some(width(&clock).get())
         .filter(|wide| *wide <= area.width.saturating_sub(mark_wide + mode_wide))
         .unwrap_or(0);
     // The notices just left of the time: each drawn in its own cells,
@@ -174,7 +174,7 @@ pub(crate) fn draw<A: App>(
                 .patch(weighed)
                 .add_modifier(ratatui::style::Modifier::BOLD),
         };
-        let wide = cells(width(&name));
+        let wide = width(&name).get();
         let chip = Rect::new(x, area.y, wide, 1).intersection(room);
         buf.target(chip, Target::Workspace(n));
         x = x.saturating_add(wide);
@@ -189,10 +189,13 @@ fn chips_hidden(names: &[(u16, String)], current: u16, room: u16) -> usize {
     let Some(current) = names.iter().position(|(n, _)| *n == current) else {
         return 0;
     };
-    let mut wide: usize = names[..=current].iter().map(|(_, name)| width(name)).sum();
+    let mut wide: usize = names[..=current]
+        .iter()
+        .map(|(_, name)| width(name).count())
+        .sum();
     let mut skip = 0;
     while skip < current && wide > usize::from(room) {
-        wide -= width(&names[skip].1);
+        wide -= width(&names[skip].1).count();
         skip += 1;
     }
     skip

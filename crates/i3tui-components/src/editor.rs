@@ -303,7 +303,7 @@ mod imp {
         ActionDenied, CursorMoved, FileSaved, LineNumbers, ModeChanged, Props, TextChanged, Which,
         program_for,
     };
-    use crate::base::{Skin, bold, put, width};
+    use crate::base::{Skin, bold, put};
     use crate::field::is_ctrl;
     use crate::markdown::style_of;
     use crate::plot::{Boxed, Painted};
@@ -311,6 +311,7 @@ mod imp {
     use crate::terminal::Terminal;
     use crate::toast::{Toast, use_toasts};
     use crate::vim::{Pending, normal, typing};
+    use i3tui_text::cells::width;
 
     pub(super) struct Editor;
 
@@ -560,7 +561,7 @@ mod imp {
                         } else {
                             ch.to_string()
                         };
-                        let w = width(&shown).max(1);
+                        let w = width(&shown).get().max(1);
                         if x + w > tx + room {
                             break;
                         }
@@ -621,10 +622,10 @@ mod imp {
                 put(
                     buf,
                     bar,
-                    bar.right().saturating_sub(width(&count)),
+                    bar.right().saturating_sub(width(&count).get()),
                     y,
                     &count,
-                    width(&count),
+                    width(&count).get(),
                     band.patch(skin.muted()),
                 );
             } else {
@@ -653,10 +654,18 @@ mod imp {
                 } else {
                     ""
                 };
-                let tail = width(&place)
+                let tail = width(&place).get()
                     + 2
-                    + if lang.is_empty() { 0 } else { width(&lang) + 3 }
-                    + if keys.is_empty() { 0 } else { width(keys) + 3 };
+                    + if lang.is_empty() {
+                        0
+                    } else {
+                        width(&lang).get() + 3
+                    }
+                    + if keys.is_empty() {
+                        0
+                    } else {
+                        width(keys).get() + 3
+                    };
                 let mut shown_name = name.clone();
                 if *dirty.borrow() {
                     shown_name.push_str(" +");
@@ -674,7 +683,15 @@ mod imp {
                 );
                 let mut rx = bar.right().saturating_sub(tail) + 1;
                 if !keys.is_empty() {
-                    rx += put(buf, bar, rx, y, keys, width(keys), band.patch(skin.muted())) + 3;
+                    rx += put(
+                        buf,
+                        bar,
+                        rx,
+                        y,
+                        keys,
+                        width(keys).get(),
+                        band.patch(skin.muted()),
+                    ) + 3;
                 }
                 if !lang.is_empty() {
                     rx += put(
@@ -683,7 +700,7 @@ mod imp {
                         rx,
                         y,
                         &lang,
-                        width(&lang),
+                        width(&lang).get(),
                         band.patch(skin.muted()),
                     ) + 3;
                 }
@@ -693,7 +710,7 @@ mod imp {
                     rx,
                     y,
                     &place,
-                    width(&place),
+                    width(&place).get(),
                     band.patch(skin.text()),
                 );
             }

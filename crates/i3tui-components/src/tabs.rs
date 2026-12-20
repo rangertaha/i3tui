@@ -372,7 +372,7 @@ mod imp {
                 }
             };
             if on {
-                under = crate::base::width(&text);
+                under = i3tui_text::cells::width(&text).get();
             }
             let mut strip = Strip::new().seg(text, style);
             if on {
@@ -445,7 +445,7 @@ mod imp {
     ) -> Element {
         let wide = labels
             .iter()
-            .map(|l| crate::base::width(l))
+            .map(|l| i3tui_text::cells::width(l).get())
             .max()
             .unwrap_or(0);
         let chosen = if skin.look.plain {
@@ -460,7 +460,7 @@ mod imp {
         };
         let n = labels.len();
         let tabs = labels.iter().enumerate().map(|(i, label)| {
-            let pad = usize::from(wide - crate::base::width(label) + 2);
+            let pad = usize::from(wide - i3tui_text::cells::width(label).get() + 2);
             let text = format!(" {label}{}", " ".repeat(pad));
             let mut strip = Strip::new().seg(text, if i == at { chosen } else { rest });
             if i == at {

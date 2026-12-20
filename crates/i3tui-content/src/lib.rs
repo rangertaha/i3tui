@@ -2,8 +2,7 @@
 //! the tiling engine's widgets so a fix lands once. Nothing here draws or
 //! touches a terminal.
 //!
-//! - [`text`]: text measured and cut grapheme by grapheme, as the buffer
-//!   draws it, and made safe to draw.
+//! - [`text`]: text from elsewhere made safe to draw.
 //! - [`paths`]: files and folders on disk, links resolved and never
 //!   followed out of a walk.
 //! - [`doc`]: lines of styled spans, from plain text or Markdown, wrapped

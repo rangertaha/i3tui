@@ -414,11 +414,12 @@ mod imp {
     use serde_json::{Value, json};
 
     use super::{CalendarRangeChanged, EventOpened, EventSelected, Kind, Paint, Props, View};
-    use crate::base::{Shrink, Skin, bold, put, put_fit, width};
+    use crate::base::{Shrink, Skin, bold, put, put_fit};
     use crate::date_picker::{Date, DateTime, today};
     use crate::heatmap::{DayPicked, DaySelected, day_of, months, week_of};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
+    use i3tui_text::cells::width;
 
     pub(super) struct Calendar;
 
@@ -645,7 +646,7 @@ mod imp {
         put(buf, r, r.x + 7 + w, r.y, ">>", 2, b.patch(skin.text()));
         hits.push((Rect::new(r.x + 7 + w, r.y, 2, 1), Hit::On));
         let chip = format!(" {} ", view.word());
-        let cw = width(&chip);
+        let cw = width(&chip).get();
         let x = r.right().saturating_sub(cw + 1);
         if x > r.x + 9 + w {
             let style = if skin.look.plain {
@@ -684,7 +685,7 @@ mod imp {
             );
         if skin.bp >= Breakpoint::Md {
             for (name, word) in tail {
-                let piece = 2 + width(word) + 2;
+                let piece = 2 + width(word).get() + 2;
                 if x + piece + 1 >= r.right() {
                     break;
                 }
@@ -697,11 +698,11 @@ mod imp {
                     x,
                     r.y,
                     &format!(" {word}"),
-                    width(word) + 1,
+                    width(word).get() + 1,
                     b.patch(skin.muted()),
                 );
             }
-            let kw = width(keys);
+            let kw = width(keys).get();
             let kx = r.right().saturating_sub(kw + 1);
             if kx > x + 2 {
                 put(buf, r, kx, r.y, keys, kw, b.patch(skin.muted()));
@@ -1138,15 +1139,15 @@ mod imp {
                                 x += 1;
                             }
                             let len = ev.length();
-                            let room = body.right().saturating_sub(x + width(&len) + 2);
+                            let room = body.right().saturating_sub(x + width(&len).get() + 2);
                             put_fit(buf, body, (x, y), &ev.title, room, Shrink::End, base);
                             put(
                                 buf,
                                 body,
-                                body.right().saturating_sub(width(&len) + 1),
+                                body.right().saturating_sub(width(&len).get() + 1),
                                 y,
                                 &len,
-                                width(&len),
+                                width(&len).get(),
                                 base.patch(skin.muted()),
                             );
                             hits.push((row, Hit::Event(*date, i)));
@@ -1184,7 +1185,7 @@ mod imp {
                 lines.push(("Esc close".into(), skin.muted()));
                 let w = lines
                     .iter()
-                    .map(|(l, _)| width(l))
+                    .map(|(l, _)| width(l).get())
                     .max()
                     .unwrap_or(10)
                     .saturating_add(4)

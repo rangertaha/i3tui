@@ -530,7 +530,7 @@ impl<A: App> Overlay<A> for CmdLine {
         // As wide as the widest label and the widest note beside it.
         let widest = |part: fn(&Row) -> &str| {
             rows.iter()
-                .map(|row| crate::text::width(part(row)))
+                .map(|row| i3tui_text::cells::width(part(row)).count())
                 .max()
                 .unwrap_or(0)
         };

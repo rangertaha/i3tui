@@ -186,10 +186,11 @@ mod imp {
     use unicode_segmentation::UnicodeSegmentation;
 
     use super::{Mode, Props, TerminalBell, TerminalCopied, TerminalExited, TerminalTitle};
-    use crate::base::{Skin, bold, put, width};
+    use crate::base::{Skin, bold, put};
     use crate::kbd::use_mod_key;
     use crate::plot::{Boxed, Painted};
     use crate::term::{self, Heard, Running, Screen, key_bytes, lock, paste_bytes};
+    use i3tui_text::cells::width;
 
     pub(super) struct Terminal;
 
@@ -311,7 +312,7 @@ mod imp {
         text.grapheme_indices(true)
             .map(|(at, g)| {
                 let here = (at, col);
-                col += width(g).max(1);
+                col += width(g).get().max(1);
                 here
             })
             .collect()
@@ -326,7 +327,7 @@ mod imp {
         columns(text)
             .into_iter()
             .find(|(b, _)| *b >= at)
-            .map_or_else(|| width(text), |(_, c)| c)
+            .map_or_else(|| width(text).get(), |(_, c)| c)
     }
 
     /// The bytes of the letter under column `col` in `text`, or an empty
@@ -338,7 +339,7 @@ mod imp {
             Some(i) => {
                 let start = cols[i].0;
                 let end = cols.get(i + 1).map_or(text.len(), |(b, _)| *b);
-                if col < cols[i].1 + width(&text[start..end]).max(1) {
+                if col < cols[i].1 + width(&text[start..end]).get().max(1) {
                     start..end
                 } else {
                     end..end
@@ -501,7 +502,7 @@ mod imp {
             // The mode's chip, on the top border at the right.
             if edge > 0 {
                 let chip = format!(" {} ", look.mode.word());
-                let w = width(&chip);
+                let w = width(&chip).get();
                 let x = area.width.saturating_sub(w + 2);
                 let style = if skin.look.plain {
                     crate::base::focus_style()
@@ -523,7 +524,7 @@ mod imp {
                         2,
                         area.height.saturating_sub(1),
                         &said,
-                        width(&said),
+                        width(&said).get(),
                         skin.muted(),
                     );
                 }
@@ -675,7 +676,7 @@ mod imp {
                 );
             } else if let (Some((i, n)), true) = (look.found, look.query.is_some()) {
                 let said = format!(" {} of {n} ", i + 1);
-                let w = width(&said);
+                let w = width(&said).get();
                 put(
                     buf,
                     buf.area,

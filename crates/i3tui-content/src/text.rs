@@ -1,67 +1,7 @@
-//! Text in cells, as ratatui's buffer draws it: how wide it is, cutting
-//! it between graphemes, and what of it is safe to draw.
+//! What of text from elsewhere is safe to draw. Measure, cut and wrap it
+//! with [`i3tui_text::cells`] after.
 
 use std::borrow::Cow;
-
-use ratatui_core::buffer::CellWidth;
-use unicode_segmentation::UnicodeSegmentation;
-
-/// Each grapheme of `text` and the cells it takes, as ratatui's buffer
-/// draws it. Char by char an emoji's variation selector counts nothing
-/// and a flag's two letters are two glyphs, so a column counted that way
-/// drifts from what is drawn. A grapheme holding a control character is
-/// left out, as the buffer leaves it out.
-pub fn graphemes(text: &str) -> impl Iterator<Item = (&str, usize)> {
-    grapheme_indices(text).map(|(_, grapheme, cells)| (grapheme, cells))
-}
-
-/// [`graphemes`] with the byte each starts at.
-pub fn grapheme_indices(text: &str) -> impl DoubleEndedIterator<Item = (usize, &str, usize)> {
-    text.grapheme_indices(true)
-        .filter(|(_, grapheme)| !grapheme.contains(char::is_control))
-        .map(|(at, grapheme)| (at, grapheme, usize::from(grapheme.cell_width())))
-}
-
-/// How many cells `text` takes as ratatui's buffer draws it: grapheme by
-/// grapheme. unicode-width measures some sequences narrower as a whole
-/// (Arabic lam-alef is one cell to it, two in the buffer), and a click
-/// area measured that way drifts from what is drawn.
-#[must_use]
-pub fn width(text: &str) -> usize {
-    graphemes(text).map(|(_, cells)| cells).sum()
-}
-
-/// The longest start of `text` in at most `cells` cells, cut between
-/// graphemes.
-#[must_use]
-pub fn cut(text: &str, cells: usize) -> &str {
-    let mut used = 0;
-    let mut end = 0;
-    for (at, grapheme, wide) in grapheme_indices(text) {
-        if used + wide > cells {
-            return &text[..end];
-        }
-        used += wide;
-        end = at + grapheme.len();
-    }
-    text
-}
-
-/// The longest end of `text` in at most `cells` cells, cut between
-/// graphemes.
-#[must_use]
-pub fn last(text: &str, cells: usize) -> &str {
-    let mut used = 0;
-    let mut start = text.len();
-    for (at, _, wide) in grapheme_indices(text).rev() {
-        if used + wide > cells {
-            return &text[start..];
-        }
-        used += wide;
-        start = at;
-    }
-    text
-}
 
 /// `text` as a screen shows it, never driving the terminal: an escape
 /// sequence is removed whole (CSI `ESC [ … final`, an OSC or string

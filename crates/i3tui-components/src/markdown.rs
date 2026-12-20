@@ -145,7 +145,7 @@ mod imp {
     use std::rc::Rc;
 
     use super::{MEASURE, Props, style_of};
-    use crate::base::{Skin, put, width};
+    use crate::base::{Skin, put};
     use crate::plot::{Boxed, Painted, keys_line};
     use crate::reading::{
         Pending, Search, Typed, hit_style, mark, motion, put_marked, scrollbar, wheel,
@@ -155,6 +155,7 @@ mod imp {
         Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, MouseEvent, State, leaf,
     };
     use i3tui_layout::Breakpoint;
+    use i3tui_text::cells::width;
 
     pub(super) struct Markdown;
 
@@ -381,7 +382,7 @@ mod imp {
                     let style = style_of(&skin, *role);
                     let used = put_marked(buf, inner, (x, y), text, room, style, &own, hit);
                     mark(buf, inner, (x, y), text, used, &current, on_hit);
-                    x += width(text).min(room);
+                    x += width(text).get().min(room);
                     at += text.len();
                 }
             }
@@ -443,9 +444,17 @@ mod imp {
                         format!("{} of {}", k.hit + 1, k.hits.len())
                     };
                     let keys = "n N ⎋";
-                    let kx = inner.right().saturating_sub(width(keys) + 2);
-                    let cx_ = kx.saturating_sub(width(&count) + 2);
-                    put(buf, inner, cx_, y, &count, width(&count), skin.muted());
+                    let kx = inner.right().saturating_sub(width(keys).get() + 2);
+                    let cx_ = kx.saturating_sub(width(&count).get() + 2);
+                    put(
+                        buf,
+                        inner,
+                        cx_,
+                        y,
+                        &count,
+                        width(&count).get(),
+                        skin.muted(),
+                    );
                     keys_line(buf, inner, (kx, y), keys, &skin);
                 }
             }

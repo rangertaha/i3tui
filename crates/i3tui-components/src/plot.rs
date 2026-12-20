@@ -12,8 +12,9 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Outline, Shrink, Skin, bold, put, put_fit, width};
+use crate::base::{Outline, Shrink, Skin, bold, put, put_fit};
 use crate::card::Border;
+use i3tui_text::cells::width;
 
 /// When a component's pick goes out on its FDC3 channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -248,7 +249,7 @@ pub(crate) fn y_axis(
         if y >= plot.bottom() {
             continue;
         }
-        let w = width(label).min(room.saturating_sub(1));
+        let w = width(label).get().min(room.saturating_sub(1));
         let at = x.saturating_sub(1 + w);
         put(buf, outer, at, y, label, w, text);
         put(buf, outer, x, y, "┤", 1, line);
@@ -281,7 +282,7 @@ pub(crate) fn x_axis(
             continue;
         }
         put(buf, area, x, y, "┬", 1, line);
-        let w = width(label);
+        let w = width(label).get();
         let start = x.saturating_sub(w / 2);
         if labels && y + 1 < area.bottom() && start >= free && start + w <= area.right() {
             put(buf, area, start, y + 1, label, w, text);
@@ -295,7 +296,9 @@ pub(crate) fn keys_line(buf: &mut Buffer, area: Rect, (x, y): (u16, u16), keys: 
     // Drawn only where the line is clear, a cell before them included, so
     // they never cover what the bar says. A narrow pane on a wide screen
     // has no room for them.
-    let end = x.saturating_add(crate::base::width(keys)).min(area.right());
+    let end = x
+        .saturating_add(i3tui_text::cells::width(keys).get())
+        .min(area.right());
     let clear = (x.saturating_sub(1).max(area.x)..end).all(|cx| {
         buf.cell((cx, y))
             .is_none_or(|cell| cell.symbol() == " " || cell.symbol().is_empty())

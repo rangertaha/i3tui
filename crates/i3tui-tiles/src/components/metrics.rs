@@ -12,8 +12,9 @@ use ratatui::style::Modifier;
 use crate::app::App;
 use crate::component::{Component, METRICS, Outcome, PaneCtx, PaneView};
 use crate::keymap::{Act, Bind, Keymaps, ModeMap};
-use crate::text::{cells, fit};
+use crate::text::cells;
 use crate::theme::Theme;
+use i3tui_text::cells::{Align, CellStr};
 
 /// The metrics component: how far it is scrolled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,15 +65,15 @@ impl<A: App> Component<A> for Metrics {
         }
         lines.push(Line::Heading(format!(
             "{} {} {} {}",
-            crate::text::pad("series (ms, MB, count)", 28),
-            crate::text::pad_left("last", 9),
-            crate::text::pad_left("p50", 9),
-            crate::text::pad_left("p95", 9)
+            CellStr::new("series (ms, MB, count)").pad(28),
+            CellStr::new("last").align(9, Align::Right),
+            CellStr::new("p50").align(9, Align::Right),
+            CellStr::new("p95").align(9, Align::Right)
         )));
         for summary in pane.metrics.summaries() {
             lines.push(Line::Value(format!(
                 "{} {:>9.2} {:>9.2} {:>9.2}", // ascii: numbers
-                crate::text::pad(&fit(&summary.name, 28), 28),
+                CellStr::new(&CellStr::new(&summary.name).fit(28)).pad(28),
                 summary.last,
                 summary.p50,
                 summary.p95
@@ -83,7 +84,7 @@ impl<A: App> Component<A> for Metrics {
             for (counter, count) in counters {
                 lines.push(Line::Value(format!(
                     "  {} {count:>9}", // ascii: a number
-                    crate::text::pad(counter, 26)
+                    CellStr::new(counter).pad(26)
                 )));
             }
         }
@@ -104,7 +105,7 @@ impl<A: App> Component<A> for Metrics {
                 ),
                 Line::Value(text) => (text, self.theme.plain()),
             };
-            crate::text::put(buf, area.x, y, fit(text, total), total, style);
+            crate::text::put(buf, area.x, y, CellStr::new(text).fit(total), total, style);
         }
     }
 

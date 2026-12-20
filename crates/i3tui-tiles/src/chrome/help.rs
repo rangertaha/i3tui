@@ -21,6 +21,7 @@ use crate::keys::{Chord, Key};
 use crate::layout::Screen;
 use crate::manager::Manager;
 use crate::theme::Theme;
+use i3tui_text::cells::CellStr;
 
 /// A tab of help.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -403,7 +404,7 @@ impl<A: App> Overlay<A> for Help {
             .iter()
             .map(|row| {
                 Row::matched(
-                    format!("{} {}", crate::text::pad(&row.keys, 10), row.does),
+                    format!("{} {}", CellStr::new(&row.keys).pad(10), row.does),
                     row.place.clone(),
                     self.query.text(),
                 )

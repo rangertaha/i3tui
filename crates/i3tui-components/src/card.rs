@@ -12,7 +12,8 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Common, Fill, Outline, Shrink, Slot, common_options, put, put_fit, width};
+use crate::base::{Common, Fill, Outline, Shrink, Slot, common_options, put, put_fit};
+use i3tui_text::cells::width;
 
 /// A card's lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -323,7 +324,7 @@ impl Draw for Frame {
             );
             used += put(buf, area, x + used, top, " ", 1, name);
         }
-        let sub = width(&self.subtitle);
+        let sub = width(&self.subtitle).get();
         if sub > 0 && used + sub + 3 <= room {
             let x = right - 2 - sub;
             put(buf, area, x - 1, top, " ", 1, lines);

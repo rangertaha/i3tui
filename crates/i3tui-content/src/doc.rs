@@ -16,7 +16,7 @@
 //! assert_eq!(found_in("two", &doc.lines[0].text()), vec![(4, 7)]);
 //! ```
 
-use crate::text;
+use i3tui_text::cells::{CellStr, width};
 
 /// What a span of text is: how it is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,6 +53,23 @@ impl Line {
     #[must_use]
     pub fn text(&self) -> String {
         self.spans.iter().map(|(text, _)| text.as_str()).collect()
+    }
+
+    /// The part of it from byte `from` to byte `to` of its text, its
+    /// spans cut there.
+    #[must_use]
+    pub fn slice(&self, from: usize, to: usize) -> Self {
+        let mut out = Self::default();
+        let mut start = 0;
+        for (text, role) in &self.spans {
+            let end = start + text.len();
+            let (a, b) = (from.max(start), to.min(end));
+            if a < b {
+                out.push(&text[a - start..b - start], *role);
+            }
+            start = end;
+        }
+        out
     }
 
     /// Adds `text` in `role`, joined to the last span when it's in the
@@ -101,45 +118,19 @@ impl Document {
     }
 
     /// The lines it takes at `width` cells, wrapped between words: each
-    /// the spans of one row, and the line it is of. Each grapheme is read
-    /// at most twice, so a line of any length wraps in time to its length.
+    /// the spans of one row, and the line it is of. The spaces at a break
+    /// are dropped, and a grapheme wider than a row gets a row of its own.
     #[must_use]
     pub fn wrapped(&self, width: usize) -> Vec<(usize, Line)> {
-        let width = width.max(1);
         let mut rows = Vec::new();
         for (at, line) in self.lines.iter().enumerate() {
             let line = shown(line);
-            let mut row = Line::default();
-            let mut used = 0;
-            for (text, role) in &line.spans {
-                for word in text.split_inclusive(' ') {
-                    let wide = text::width(word);
-                    if used + wide.min(width) > width && used > 0 {
-                        rows.push((at, std::mem::take(&mut row)));
-                        used = 0;
-                    }
-                    if used + wide <= width {
-                        row.push(word, *role);
-                        used += wide;
-                        continue;
-                    }
-                    // A word longer than a row, cut between graphemes, in
-                    // one pass. A grapheme wider than a row gets a row of
-                    // its own.
-                    let mut start = 0;
-                    for (from, _, cells) in text::grapheme_indices(word) {
-                        if used > 0 && used + cells > width {
-                            row.push(&word[start..from], *role);
-                            rows.push((at, std::mem::take(&mut row)));
-                            used = 0;
-                            start = from;
-                        }
-                        used += cells;
-                    }
-                    row.push(&word[start..], *role);
-                }
+            let text = line.text();
+            let whole = CellStr::new(&text);
+            for row in whole.wrap(width) {
+                let range = row.range_in(&text).unwrap_or(0..0);
+                rows.push((at, line.slice(range.start, range.end)));
             }
-            rows.push((at, row));
         }
         rows
     }
@@ -161,18 +152,24 @@ pub fn shown(line: &Line) -> std::borrow::Cow<'_, Line> {
         return std::borrow::Cow::Borrowed(line);
     }
     let mut out = Line::default();
+    // The cells before the span being built, and in it up to `measured`:
+    // each part is measured once, so a line of tabs is read in one pass.
     let mut used = 0;
     for (text, role) in &line.spans {
         let mut span = String::with_capacity(text.len());
+        let mut measured = 0;
         for c in text.chars() {
             if c == '\t' {
-                let pad = TAB - (used + text::width(&span)) % TAB;
+                used += width(&span[measured..]).count();
+                let pad = TAB - used % TAB;
                 span.extend(std::iter::repeat_n(' ', pad));
+                used += pad;
+                measured = span.len();
             } else if !c.is_control() {
                 span.push(c);
             }
         }
-        used += text::width(&span);
+        used += width(&span[measured..]).count();
         out.push(&span, *role);
     }
     std::borrow::Cow::Owned(out)

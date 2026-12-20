@@ -16,7 +16,7 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 use serde_json::{Map, Value, json};
 
-use crate::base::{Shrink, Skin, bold, put, put_fit, width};
+use crate::base::{Shrink, Skin, bold, put, put_fit};
 use crate::check::{Check, Radio};
 use crate::date_picker::{Date, DatePicker, today};
 use crate::form::{Field, Form, FormState};
@@ -25,6 +25,7 @@ use crate::range::Range;
 use crate::rows::marks::opens;
 use crate::select::Select;
 use crate::textarea::Textarea;
+use i3tui_text::cells::width;
 
 /// What the actions are on.
 #[derive(Clone, Debug, PartialEq)]
@@ -523,7 +524,7 @@ impl Draw for Lines {
             } else {
                 (self.text, self.key)
             };
-            let kw = width(key);
+            let kw = width(key).get();
             let kx = line.right().saturating_sub(kw);
             put(buf, line, kx, y, key, kw, key_style);
             let room = kx.saturating_sub(line.x).saturating_sub(2);
@@ -535,12 +536,17 @@ impl Draw for Lines {
         let rows = self
             .rows
             .iter()
-            .map(|(label, key)| width(label).saturating_add(width(key)).saturating_add(4))
+            .map(|(label, key)| {
+                width(label)
+                    .get()
+                    .saturating_add(width(key).get())
+                    .saturating_add(4)
+            })
             .max()
             .unwrap_or(0);
         let lines = u16::try_from(self.rows.len()).unwrap_or(u16::MAX);
         limits.clamp(Size {
-            width: rows.max(width(&self.title)),
+            width: rows.max(width(&self.title).get()),
             height: lines.saturating_add(1),
         })
     }

@@ -25,7 +25,8 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::base::{Column, Outline, Para, Shared, Shrink, Skin, bold, put, put_fit, width};
+use crate::base::{Column, Outline, Para, Shared, Shrink, Skin, bold, put, put_fit};
+use i3tui_text::cells::width;
 
 /// `key` as the editor reads it, when it's a key the editor knows.
 pub(crate) fn press(key: &KeyEvent) -> Option<Press> {
@@ -506,7 +507,7 @@ pub(crate) struct Ends {
 
 impl Draw for Ends {
     fn draw(&self, area: Rect, buf: &mut Buffer, _cx: &DrawCx) {
-        let rw = width(&self.right);
+        let rw = width(&self.right).get();
         let room = area.width.saturating_sub(if rw > 0 { rw + 1 } else { 0 });
         put_fit(
             buf,
@@ -531,7 +532,8 @@ impl Draw for Ends {
     }
 
     fn measure(&self, limits: Limits) -> Size {
-        let w = width(&self.left) + width(&self.right) + u16::from(!self.right.is_empty());
+        let w =
+            width(&self.left).get() + width(&self.right).get() + u16::from(!self.right.is_empty());
         limits.clamp(Size {
             width: w,
             height: 1,
@@ -573,7 +575,7 @@ impl Draw for Frame {
         let (left, right) = (area.x, area.right() - 1);
         let top = area.y;
         let room = area.width.saturating_sub(4);
-        let chip = width(&self.chip);
+        let chip = width(&self.chip).get();
         let chip_room = if chip > 0 { chip + 4 } else { 0 };
         if !self.title.is_empty() && room > 2 + chip_room {
             let x = left + 2;
@@ -659,7 +661,7 @@ impl Draw for TextLine {
             return;
         }
         let focused = cx.focused();
-        let rw = width(&self.right);
+        let rw = width(&self.right).get();
         let end = if rw > 0 && rw + 2 < area.width {
             put(
                 buf,
@@ -705,11 +707,11 @@ impl Draw for TextLine {
             }
             return;
         }
-        let cursor = width(&self.text[..self.cursor.min(self.text.len())]);
+        let cursor = width(&self.text[..self.cursor.min(self.text.len())]).get();
         let left = if focused {
             let mut scroll = self.left.get();
             // A cell past the text for the bar at its end.
-            let cells = usize::from(width(&self.text)) + 1;
+            let cells = usize::from(width(&self.text).get()) + 1;
             let left = scroll.view_of(
                 (self.cursor, 0),
                 usize::from(cursor),
@@ -726,7 +728,7 @@ impl Draw for TextLine {
             if g.contains(char::is_control) {
                 continue;
             }
-            let w = width(g);
+            let w = width(g).get();
             if cell >= left && cell.saturating_add(w) <= left.saturating_add(room) {
                 let style = if focused && at == self.cursor {
                     self.style.add_modifier(Modifier::REVERSED)
@@ -751,9 +753,12 @@ impl Draw for TextLine {
         } else {
             &self.text
         };
-        let rw = width(&self.right);
+        let rw = width(&self.right).get();
         limits.clamp(Size {
-            width: width(&self.prefix) + width(text) + 1 + if rw > 0 { rw + 1 } else { 0 },
+            width: width(&self.prefix).get()
+                + width(text).get()
+                + 1
+                + if rw > 0 { rw + 1 } else { 0 },
             height: 1,
         })
     }

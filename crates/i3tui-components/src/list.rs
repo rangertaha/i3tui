@@ -12,9 +12,10 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 use serde_json::{Value, json};
 
-use crate::base::{Common, Outline, Shrink, common_options, put, put_fit, width};
+use crate::base::{Common, Outline, Shrink, common_options, put, put_fit};
 use crate::card::Border;
 use crate::rows::{Feed, ListEvent, Writer, on_channel};
+use i3tui_text::cells::width;
 
 /// One row of a [`List`] built in code.
 #[derive(Clone, Debug, PartialEq)]
@@ -415,7 +416,7 @@ impl Body {
         let y = row.y;
         let mut x = row.x + 1;
         if self.numbers > 0 {
-            let pad = self.numbers.saturating_sub(width(&line.number));
+            let pad = self.numbers.saturating_sub(width(&line.number).get());
             put(
                 buf,
                 row,
@@ -439,7 +440,7 @@ impl Body {
             put(buf, row, end.saturating_add(slide), y, arrow, 1, style);
         }
         if let Some((word, style)) = line.word {
-            let ww = width(word);
+            let ww = width(word).get();
             end = end.saturating_sub(ww + 1);
             put(buf, row, end.saturating_add(slide), y, word, ww, style);
         }
@@ -448,7 +449,7 @@ impl Body {
             let at = end.saturating_add(slide);
             put(buf, row, at, y, " new ", 5, self.looks.chip);
         }
-        let bw = width(&line.badge);
+        let bw = width(&line.badge).get();
         if bw > 0 {
             end = end.saturating_sub(bw + 1);
             let at = end.saturating_add(slide);
@@ -523,7 +524,7 @@ impl Draw for Body {
             let blank = " ".repeat(usize::from(band.width));
             buf.set_string(band.x, band.y, blank, header.ground);
             let (text, style) = &header.right;
-            let rw = width(text);
+            let rw = width(text).get();
             let rx = band.right().saturating_sub(rw + 1);
             let mut x = band.x;
             for (piece, style) in &header.left {
@@ -575,7 +576,7 @@ mod imp {
     use serde_json::Value;
 
     use super::{Body, Dir, Header, Line, Looks, Numbers, Props, badge_text};
-    use crate::base::{Outline, Skin, bold, fire, width};
+    use crate::base::{Outline, Skin, bold, fire};
     use crate::card::Border;
     use crate::rows::{
         Actions, Ctl, Does, FLASH, Filter, Found, Host, Kept, Levels, Order, Placed, Tab, Taps,
@@ -584,6 +585,7 @@ mod imp {
         slide_in, text_tone, trend_tone, use_rows,
     };
     use crate::sourced::with_badge;
+    use i3tui_text::cells::width;
 
     /// Rows the wheel moves a step, in a level.
     const WHEEL: usize = 3;
@@ -1059,7 +1061,7 @@ mod imp {
             let digits = if numbers == Numbers::Off {
                 0
             } else {
-                width(&n.max(1).to_string())
+                width(&n.max(1).to_string()).get()
             };
             let still = skin.look.still;
             let chosen = skin.cursor();

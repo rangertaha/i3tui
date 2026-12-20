@@ -13,8 +13,9 @@ use super::Widget;
 use crate::app::App;
 use crate::command::TimerSpan;
 use crate::component::PaneView;
-use crate::text::{cells, width};
+use crate::text::cells;
 use crate::theme::Theme;
+use i3tui_text::cells::{CellStr, width};
 
 /// The rows of the digits' font.
 const ROWS: usize = 5;
@@ -175,7 +176,7 @@ impl Timer {
                     .join(" ")
             })
             .collect();
-        let big_wide = big.first().map_or(0, |row| cells(width(row)));
+        let big_wide = big.first().map_or(0, |row| width(row).get());
         let fits = big_wide + 2 <= area.width && area.height >= cells(ROWS) + 6;
         let digit_rows: u16 = if fits { cells(ROWS) } else { 1 };
         // Digits, a gap, the label and a gap if any, the bar, a gap and
@@ -191,17 +192,17 @@ impl Timer {
                 y += 1;
             }
         } else {
-            let wide = cells(width(&shown));
+            let wide = width(&shown).get();
             put(buf, area, centre(wide), y, &shown, room, digits);
             y += 1;
         }
         y += 1;
         if !self.label.is_empty() {
-            let label = crate::text::fit(&self.label, usize::from(area.width));
+            let label = CellStr::new(&self.label).fit(usize::from(area.width));
             put(
                 buf,
                 area,
-                centre(cells(width(&label))),
+                centre(width(&label).get()),
                 y,
                 &label,
                 room,
@@ -234,11 +235,11 @@ impl Timer {
         );
         y += 2;
         if !self.foot.is_empty() {
-            let foot = crate::text::fit(&self.foot, usize::from(area.width));
+            let foot = CellStr::new(&self.foot).fit(usize::from(area.width));
             put(
                 buf,
                 area,
-                centre(cells(width(&foot))),
+                centre(width(&foot).get()),
                 y,
                 &foot,
                 room,

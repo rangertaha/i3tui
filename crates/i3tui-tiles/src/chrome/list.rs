@@ -7,8 +7,9 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Widget};
 
-use crate::text::{cells, fit, width};
+use crate::text::cells;
 use crate::theme::Theme;
+use i3tui_text::cells::{CellStr, width};
 
 pub(crate) use i3tui_core::selection::in_sight;
 
@@ -94,7 +95,10 @@ pub(crate) fn draw(
 /// How wide the widest chip of `rows` is: every chip is drawn as wide, so
 /// the labels after them line up.
 pub(crate) fn chip_width(rows: &[Row]) -> usize {
-    rows.iter().map(|row| width(&row.chip)).max().unwrap_or(0)
+    rows.iter()
+        .map(|row| width(&row.chip).count())
+        .max()
+        .unwrap_or(0)
 }
 
 /// [`draw`], each chip `chips` cells wide (a list drawn a row at a time
@@ -124,26 +128,27 @@ pub(crate) fn draw_chipped(
         if !row.chip.is_empty() {
             // Padded by cells: a wide chip padded by chars pushes its
             // label out of line with the others.
-            let shown = fit(&row.chip, inner / 3);
-            let pad = " ".repeat(chips.saturating_sub(width(&shown)));
+            let shown = CellStr::new(&row.chip).fit(inner / 3);
+            let pad = " ".repeat(chips.saturating_sub(width(&shown).count()));
             let chip = format!(" {shown}{pad} ");
             let colour = tone_colour(row.tone, theme).unwrap_or(theme.muted);
             let style = Theme::chip(colour);
             crate::text::put(buf, x, y, &chip, inner, style);
-            let used = width(&chip) + 1;
+            let used = width(&chip).count() + 1;
             x += cells(used);
             inner = inner.saturating_sub(used);
         }
         let note = if row.chip.is_empty() {
-            fit(&row.note, inner / 2)
+            CellStr::new(&row.note).fit(inner / 2).into_string()
         } else {
             // A status bar: its ground the bar's, a cell of room each
             // side, as wide as the title leaves it.
-            let room = inner.saturating_sub(width(&row.label).max(8) + 3);
-            format!(" {} ", fit(&row.note, room))
+            let room = inner.saturating_sub(width(&row.label).count().max(8) + 3);
+            format!(" {} ", CellStr::new(&row.note).fit(room))
         };
-        let label_width = inner.saturating_sub(width(&note) + usize::from(!note.is_empty()));
-        let label = fit(&row.label, label_width);
+        let label_width =
+            inner.saturating_sub(width(&note).count() + usize::from(!note.is_empty()));
+        let label = CellStr::new(&row.label).fit(label_width);
         let marked = if selected {
             base.add_modifier(Modifier::UNDERLINED)
         } else {
@@ -168,7 +173,7 @@ pub(crate) fn draw_chipped(
         } else {
             theme.on_bar()
         };
-        let note_x = area.x + area.width.saturating_sub(1 + cells(width(&note)));
+        let note_x = area.x + area.width.saturating_sub(1 + width(&note).get());
         crate::text::put(buf, note_x, y, &note, inner, note_style);
     }
     top
@@ -189,7 +194,11 @@ pub(crate) fn draw_columns(
     let height = usize::from(area.height);
     let top = on.map_or(0, |on| in_sight(top, on, rows.len(), height));
     let inner = usize::from(area.width.saturating_sub(2));
-    let labels = rows.iter().map(|row| width(&row.label)).max().unwrap_or(0);
+    let labels = rows
+        .iter()
+        .map(|row| width(&row.label).count())
+        .max()
+        .unwrap_or(0);
     let label_width = labels.min(inner);
     let note_room = inner.saturating_sub(label_width + 2);
     for (line, (index, row)) in rows.iter().enumerate().skip(top).take(height).enumerate() {
@@ -201,7 +210,7 @@ pub(crate) fn draw_columns(
         };
         let y = area.y + cells(line);
         buf.set_style(Rect::new(area.x, y, area.width, 1), base);
-        let label = fit(&row.label, label_width);
+        let label = CellStr::new(&row.label).fit(label_width);
         let marked = if selected {
             base.add_modifier(Modifier::UNDERLINED)
         } else {
@@ -216,7 +225,7 @@ pub(crate) fn draw_columns(
                 buf,
                 note_x,
                 y,
-                fit(&row.note, note_room),
+                CellStr::new(&row.note).fit(note_room),
                 note_room,
                 note_style,
             );
@@ -251,7 +260,7 @@ pub(crate) fn line(text: &str, area: Rect, style: Style, buf: &mut Buffer) {
         buf,
         area.x,
         area.y,
-        fit(text, usize::from(area.width)),
+        CellStr::new(text).fit(usize::from(area.width)),
         usize::from(area.width),
         style,
     );
@@ -273,11 +282,18 @@ pub(crate) fn input(
         height: area.height.min(1),
         ..area
     });
-    let room = usize::from(area.width).saturating_sub(width(prompt));
+    let room = usize::from(area.width).saturating_sub(width(prompt).count());
     line(prompt, area, Theme::coloured(theme.focused), buf);
-    let x = area.x + cells(width(prompt));
+    let x = area.x + width(prompt).get();
     if typed.is_empty() {
-        crate::text::put(buf, x, area.y, fit(placeholder, room), room, theme.dim());
+        crate::text::put(
+            buf,
+            x,
+            area.y,
+            CellStr::new(placeholder).fit(room),
+            room,
+            theme.dim(),
+        );
         return ratatui::layout::Position::new(x, area.y);
     }
     let (shown, at) = crate::text::shown(typed, room);

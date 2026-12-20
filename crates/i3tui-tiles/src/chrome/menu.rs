@@ -39,9 +39,10 @@ use crate::keymap::Role;
 use crate::keys::{Chord, Key};
 use crate::layout::Screen;
 use crate::manager::Manager;
-use crate::text::{cells, fit, width};
+use crate::text::cells;
 use crate::theme::Theme;
 use crate::tree::PaneId;
+use i3tui_text::cells::{CellStr, width};
 
 /// What an item does when chosen.
 #[derive(Debug, Clone)]
@@ -481,7 +482,7 @@ impl Menu {
                 let mut lines = vec![format!("  {}", item.label), String::new()];
                 for (name, value) in [("where", path), ("key", &item.key), ("runs", &runs)] {
                     if !value.is_empty() {
-                        lines.push(format!("  {} {value}", crate::text::pad(name, 6)));
+                        lines.push(format!("  {} {value}", CellStr::new(name).pad(6)));
                     }
                 }
                 Preview::Lines("Menu item".to_owned(), lines)
@@ -658,7 +659,12 @@ impl Menu {
         for x in line.x..line.x + line.width {
             buf[(x, line.y)].set_symbol(" ");
         }
-        buf.set_string(line.x, line.y, fit(&text, usize::from(line.width)), style);
+        buf.set_string(
+            line.x,
+            line.y,
+            CellStr::new(&text).fit(usize::from(line.width)),
+            style,
+        );
     }
 
     fn level(&self, depth: usize) -> &[Item] {
@@ -749,7 +755,7 @@ impl Menu {
         if let Some((at, c)) = letter
             && text.chars().nth(at + 1) == Some(c)
         {
-            let before = crate::text::cursor_cell(text, at + 1);
+            let before = CellStr::new(text).col_of_char(at + 1).count();
             if let Some(cell) = buf.cell_mut((x.saturating_add(cells(before)), y)) {
                 cell.set_style(style.add_modifier(Modifier::UNDERLINED));
             }
@@ -809,20 +815,18 @@ impl Menu {
                 item.key.as_str()
             };
             // The key whole when the label leaves it room; else half each.
-            let more = fit(
-                more,
-                wide.saturating_sub(width(&item.label).min(wide / 2) + 3),
-            );
-            let label_room = wide.saturating_sub(width(&more) + 3);
+            let more = CellStr::new(more)
+                .fit(wide.saturating_sub(width(&item.label).count().min(wide / 2) + 3));
+            let label_room = wide.saturating_sub(width(&more).count() + 3);
             // Padded by cells, not chars: a wide label padded by chars
             // runs past the box.
-            let shown = fit(&item.label, label_room);
-            let pad = " ".repeat(label_room.saturating_sub(width(&shown)));
+            let shown = CellStr::new(&item.label).fit(label_room);
+            let pad = " ".repeat(label_room.saturating_sub(width(&shown).count()));
             let label = format!(" {shown}{pad} ");
             buf.set_style(Rect::new(inner.x, y, inner.width, 1), label_style);
             let edge = inner.right();
             Self::put(buf, (inner.x, y), edge, &label, letters[at], label_style);
-            let key_x = inner.x + inner.width.saturating_sub(cells(width(&more) + 1));
+            let key_x = inner.x + inner.width.saturating_sub(cells(width(&more).count() + 1));
             Self::put(buf, (key_x, y), edge, &more, None, key_style);
             let mut path: Vec<usize> = self.open.iter().take(depth).copied().collect();
             path.push(at);
@@ -875,9 +879,9 @@ fn box_width(items: &[Item], most: u16) -> u16 {
             let more = if matches!(item.does, Does::Open(_)) {
                 1
             } else {
-                width(&item.key)
+                width(&item.key).count()
             };
-            width(&item.label) + more + 3
+            width(&item.label).count() + more + 3
         })
         .max()
         .unwrap_or(10);
@@ -1040,7 +1044,7 @@ impl<A: App> Overlay<A> for Menu {
             .map(|item| format!(" {} ", item.label))
             .collect();
         // Summed wide: a host's huge titles would overflow a u16.
-        let total = cells(labels.iter().map(|label| width(label)).sum());
+        let total = cells(labels.iter().map(|label| width(label).count()).sum());
         // Its bar over the main bar, from its left end, where the menu's
         // name is; its drop-downs below (above, the bar at the foot).
         let (y, right) = (
@@ -1061,7 +1065,9 @@ impl<A: App> Overlay<A> for Menu {
         let strip = buf.place(Rect::new(start, y, right.saturating_sub(1) - start, 1));
         buf.set_style(strip, band);
         for (at, label) in labels.iter().enumerate() {
-            let wide = cells(width(label)).min(right.saturating_sub(1).saturating_sub(x));
+            let wide = width(label)
+                .get()
+                .min(right.saturating_sub(1).saturating_sub(x));
             if wide == 0 {
                 break;
             }
@@ -1074,7 +1080,7 @@ impl<A: App> Overlay<A> for Menu {
                 buf,
                 (x, y),
                 x + wide,
-                &fit(label, usize::from(wide)),
+                &CellStr::new(label).fit(usize::from(wide)),
                 letters[at],
                 style,
             );

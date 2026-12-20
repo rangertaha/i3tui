@@ -134,10 +134,11 @@ mod imp {
     use serde_json::Value;
 
     use super::Props;
-    use crate::base::{Shrink, Skin, fire, put, put_fit, width, wrap};
+    use crate::base::{Shrink, Skin, fire, put, put_fit};
     use crate::plot::{Boxed, Painted, keys_line, use_channel};
     use crate::reading::{Clicks, Pending, Search, Typed, hit_style, motion, scrollbar, wheel};
     use crate::rows::{Order, Window};
+    use i3tui_text::cells::{CellStr, width};
 
     pub(super) struct Inspector;
 
@@ -221,8 +222,9 @@ mod imp {
                     && let Some(Value::String(text)) = inspect::value_at(&self.value, &line.path)
                 {
                     let quoted = format!("“{text}”");
-                    for (i, piece) in wrap(&quoted, wrap_room(cells, line.depth))
-                        .into_iter()
+                    for (i, piece) in CellStr::new(&quoted)
+                        .wrap(wrap_room(cells, line.depth))
+                        .map(String::from)
                         .enumerate()
                     {
                         self.rows.push(Row {
@@ -716,9 +718,9 @@ mod imp {
                             style
                         };
                         let r = left(x).saturating_sub(1);
-                        if v.is_string() && !unfolded && width(&text) > r && r > 3 {
+                        if v.is_string() && !unfolded && width(&text).get() > r && r > 3 {
                             // Cut inside its quotes, so it still reads as a string.
-                            let inside = crate::base::cut(&text, r - 2);
+                            let inside = i3tui_text::cells::CellStr::new(&text).cut(r - 2).as_str();
                             let shown = format!("{inside}…\"");
                             put(buf, rect, x, y, &shown, r, style);
                         } else {
@@ -753,7 +755,7 @@ mod imp {
                 } else if let Some(line) = k.line() {
                     let text = dotted(&root, &line.path);
                     let keys = "hjkl ⏎ y Y z Z";
-                    let kx = inner.right().saturating_sub(width(keys) + 3);
+                    let kx = inner.right().saturating_sub(width(keys).get() + 3);
                     put_fit(
                         buf,
                         inner,

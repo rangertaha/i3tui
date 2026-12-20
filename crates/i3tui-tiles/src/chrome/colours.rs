@@ -21,8 +21,9 @@ use crate::app::App;
 use crate::config::{Rgb, Role, THEMES};
 use crate::keys::{Chord, Key};
 use crate::manager::Manager;
-use crate::text::{cells, fit, width};
+use crate::text::cells;
 use crate::theme::{Picks, Source, Theme, contrast};
+use i3tui_text::cells::{CellStr, width};
 
 /// What a key in the tab comes to.
 pub(crate) enum Step {
@@ -245,7 +246,12 @@ impl Colours {
             "{} roles{named} · Enter edits · t theme · r reset · Ctrl+s keeps · Esc",
             roles.len()
         );
-        list::line(&fit(&head, usize::from(area.width)), area, theme.dim(), buf);
+        list::line(
+            &CellStr::new(&head).fit(usize::from(area.width)),
+            area,
+            theme.dim(),
+            buf,
+        );
         let mut cursor = None;
         for (index, role) in roles.iter().enumerate().skip(top) {
             let y = area.y + 1 + u16::try_from(index - top).unwrap_or(u16::MAX);
@@ -277,7 +283,7 @@ impl Colours {
             };
             let row = Rect::new(area.x, y, area.width, 1);
             let line = Line::from(vec![
-                Span::styled(format!(" {}", crate::text::pad(role.name(), 11)), style),
+                Span::styled(format!(" {}", CellStr::new(role.name()).pad(11)), style),
                 Span::styled("███", ratatui::style::Style::default().fg(colour)),
                 Span::styled(format!(" {}{mark} {said}", hex(colour)), style),
             ]);
@@ -302,13 +308,20 @@ impl Colours {
                 if let Some(why) = why
                     && !input.is_empty()
                 {
-                    let prompt = width(&format!(" {}: ", role.name()));
+                    let prompt = width(&format!(" {}: ", role.name())).count();
                     let (shown, _) =
                         crate::text::shown(input, usize::from(row.width).saturating_sub(prompt));
-                    let used = prompt + width(&shown) + 1;
+                    let used = prompt + width(&shown).count() + 1;
                     let room = usize::from(row.width).saturating_sub(used);
                     let x = row.x + cells(used.min(usize::from(row.width)));
-                    crate::text::put(buf, x, row.y, fit(why, room), room, theme.dim());
+                    crate::text::put(
+                        buf,
+                        x,
+                        row.y,
+                        CellStr::new(why).fit(room),
+                        room,
+                        theme.dim(),
+                    );
                 }
             }
         }

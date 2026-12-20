@@ -573,7 +573,7 @@ impl Map {
 /// until the rest fit.
 fn fit_hints<'a>(hints: &[(&'a str, &'a str, u8)], width: usize) -> Vec<(&'a str, &'a str)> {
     let cost = |(key, does, _): &(&str, &str, u8)| {
-        crate::text::width(key) + 1 + crate::text::width(does) + 2
+        i3tui_text::cells::width(key).count() + 1 + i3tui_text::cells::width(does).count() + 2
     };
     let mut kept: Vec<&(&str, &str, u8)> = hints.iter().collect();
     // The last hint's two trailing spaces may run past the edge.
@@ -708,7 +708,9 @@ impl<A: App> Overlay<A> for Map {
         let label = format!("─ {title}");
         let rule = format!(
             "{label}{}",
-            "─".repeat(usize::from(panel.width).saturating_sub(crate::text::width(&label)))
+            "─".repeat(
+                usize::from(panel.width).saturating_sub(i3tui_text::cells::width(&label).count())
+            )
         );
         crate::text::put_line(
             buf,

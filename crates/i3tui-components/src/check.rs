@@ -214,9 +214,10 @@ mod imp {
     use super::{CheckProps, RadioProps};
     use crate::base::{
         ByWidth, Column, Flow, Skin, Strip, bold, clicked, fire, focus_style, is_char, line_step,
-        step, use_follow, width,
+        step, use_follow,
     };
     use crate::field::use_field;
+    use i3tui_text::cells::width;
 
     pub(super) struct Check;
 
@@ -320,7 +321,7 @@ mod imp {
                 let row_w = p
                     .labels
                     .iter()
-                    .map(|l| width(l) + 4)
+                    .map(|l| width(l).get() + 4)
                     .sum::<u16>()
                     .saturating_add(3 * u16::try_from(n.saturating_sub(1)).unwrap_or(0));
                 ByWidth::of(row_w, Flow::row(0).of(items("   ")), column)

@@ -356,7 +356,7 @@ fn source_badge(cx: &mut Cx, props: &SourceProps) -> Element {
     };
     #[cfg(test)]
     if crate::sourced::hidden() {
-        return crate::sourced::Ghost(crate::base::width(link.word()) + 2).into();
+        return crate::sourced::Ghost(i3tui_text::cells::width(link.word()).get() + 2).into();
     }
     let chip = Element::from(
         Strip::new()

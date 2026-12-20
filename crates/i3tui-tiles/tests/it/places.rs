@@ -554,7 +554,7 @@ fn a_wide_glyph_cut_by_a_smaller_place_s_edge_never_spills_over_its_border() {
         for y in at.top()..at.bottom() {
             let last = &buf[(at.right() - 2, y)];
             assert!(
-                i3tui_tiles::text::width(last.symbol()) <= 1,
+                i3tui_text::cells::width(last.symbol()) <= 1u16,
                 "{id:?} at {at:?}: {:?} in its last column, row {y}",
                 last.symbol()
             );

@@ -99,6 +99,20 @@ impl From<usize> for Cells {
     }
 }
 
+impl From<u32> for Cells {
+    fn from(n: u32) -> Self {
+        Self::new(u16::try_from(n).unwrap_or(WIDEST))
+    }
+}
+
+/// So a width can be written as a plain number, `cut(8)`. Below nothing
+/// is nothing.
+impl From<i32> for Cells {
+    fn from(n: i32) -> Self {
+        Self::new(u16::try_from(n.max(0)).unwrap_or(WIDEST))
+    }
+}
+
 impl From<Cells> for u16 {
     fn from(cells: Cells) -> Self {
         cells.0
@@ -138,6 +152,19 @@ impl PartialEq<usize> for Cells {
 impl PartialOrd<usize> for Cells {
     fn partial_cmp(&self, other: &usize) -> Option<std::cmp::Ordering> {
         Some(self.count().cmp(other))
+    }
+}
+
+/// So a width compares with a plain number, `width(s) <= 8`.
+impl PartialEq<i32> for Cells {
+    fn eq(&self, other: &i32) -> bool {
+        i32::from(self.0) == *other
+    }
+}
+
+impl PartialOrd<i32> for Cells {
+    fn partial_cmp(&self, other: &i32) -> Option<std::cmp::Ordering> {
+        Some(i32::from(self.0).cmp(other))
     }
 }
 
@@ -498,6 +525,20 @@ impl<'a> CellStr<'a> {
         self.bytes_at(col).start
     }
 
+    /// Where it is in `whole`, as bytes, when it's a slice of it (as
+    /// [`cut`](Self::cut), [`last`](Self::last) and [`wrap`](Self::wrap)
+    /// give).
+    #[must_use]
+    pub fn range_in(&self, whole: &str) -> Option<Range<usize>> {
+        let from = self
+            .text
+            .as_ptr()
+            .addr()
+            .checked_sub(whole.as_ptr().addr())?;
+        let to = from + self.text.len();
+        (to <= whole.len()).then_some(from..to)
+    }
+
     /// Writes it at `x`, `y` in at most `room` cells, only what falls in
     /// the buffer, and never half a grapheme. Gives the cells written.
     pub fn draw(
@@ -528,6 +569,19 @@ impl<'a> From<&'a str> for CellStr<'a> {
 impl<'a> From<&'a String> for CellStr<'a> {
     fn from(text: &'a String) -> Self {
         Self::new(text)
+    }
+}
+
+impl std::ops::Deref for CellStr<'_> {
+    type Target = str;
+    fn deref(&self) -> &str {
+        self.text
+    }
+}
+
+impl From<CellStr<'_>> for String {
+    fn from(text: CellStr<'_>) -> Self {
+        text.text.to_owned()
     }
 }
 
@@ -735,6 +789,12 @@ impl From<&str> for CellString {
 impl From<CellString> for String {
     fn from(text: CellString) -> Self {
         text.text
+    }
+}
+
+impl From<CellString> for std::borrow::Cow<'_, str> {
+    fn from(text: CellString) -> Self {
+        Self::Owned(text.text)
     }
 }
 

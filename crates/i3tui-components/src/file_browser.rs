@@ -386,11 +386,12 @@ mod imp {
         FolderReloaded, HiddenToggled, KindMark, OpenHow, PathJumped, Props, Reason, SortBy,
         SortChanged, View, ViewChanged,
     };
-    use crate::base::{Outline, Shrink, Skin, bold, put, put_fit, width};
+    use crate::base::{Outline, Shrink, Skin, bold, put, put_fit};
     use crate::markdown::style_of;
     use crate::plot::{Boxed, Painted, keys_line};
     use crate::reading::{Clicks, Search, Typed, cut_path, hit_style, scrollbar, wheel};
     use crate::select::{Matcher, find};
+    use i3tui_text::cells::width;
 
     /// The most entries of one folder read.
     const MOST: usize = 100_000;
@@ -685,7 +686,7 @@ mod imp {
             Shrink::KeepExt,
             nstyle,
         );
-        if !hits.is_empty() && wrote >= width(&name) {
+        if !hits.is_empty() && wrote >= width(&name).get() {
             let marks: Vec<(usize, usize)> = name
                 .char_indices()
                 .enumerate()
@@ -1666,7 +1667,7 @@ mod imp {
                         put(
                             buf,
                             body,
-                            x + 8u16.saturating_sub(width(&h)),
+                            x + 8u16.saturating_sub(width(&h).get()),
                             head_y,
                             &h,
                             10,
@@ -1719,7 +1720,7 @@ mod imp {
                             put(
                                 buf,
                                 rect,
-                                x + 8u16.saturating_sub(width(&s)),
+                                x + 8u16.saturating_sub(width(&s).get()),
                                 y,
                                 &s,
                                 10,
@@ -1878,8 +1879,8 @@ mod imp {
                         View::Tree => "hjkl ⏎ / v ␣",
                         _ => "hjkl ⏎ / v",
                     };
-                    let keys_w = if md { width(keys) + 2 } else { 0 };
-                    let place_w = place.as_ref().map_or(0, |p| width(p) + 2);
+                    let keys_w = if md { width(keys).get() + 2 } else { 0 };
+                    let place_w = place.as_ref().map_or(0, |p| width(p).get() + 2);
                     let room = band.width.saturating_sub(keys_w + place_w + 2);
                     let path = shown_path(&dir, p.home.as_deref());
                     let path = if md { path } else { cut_path(&path, room) };
@@ -1904,7 +1905,7 @@ mod imp {
                         );
                     }
                     if md {
-                        let kx = band.right().saturating_sub(width(keys) + 1);
+                        let kx = band.right().saturating_sub(width(keys).get() + 1);
                         keys_line(buf, band, (kx, bar_y), keys, &skin);
                     }
                 }
@@ -2093,10 +2094,10 @@ mod imp {
     /// A name in two lines of `cells`: broken after a `_` or `-`, or
     /// before the extension, and past two lines its end after `…`.
     fn tile_lines(name: &str, cells: u16) -> (String, String) {
-        if width(name) <= cells {
+        if width(name).get() <= cells {
             return (name.to_owned(), String::new());
         }
-        let head = crate::base::cut(name, cells);
+        let head = i3tui_text::cells::CellStr::new(name).cut(cells).as_str();
         let breaks: Vec<usize> = name
             .char_indices()
             .filter(|(i, c)| {
@@ -2109,10 +2110,10 @@ mod imp {
             .collect();
         let at = breaks.last().copied().unwrap_or(head.len());
         let (first, rest) = name.split_at(at);
-        if width(rest) <= cells {
+        if width(rest).get() <= cells {
             return (first.to_owned(), rest.to_owned());
         }
-        let tail = i3tui_content::text::last(name, usize::from(cells.saturating_sub(1)));
+        let tail = i3tui_text::cells::CellStr::new(name).last(cells.saturating_sub(1));
         (head.to_owned(), format!("…{tail}"))
     }
 
@@ -2150,7 +2151,15 @@ mod imp {
         } else {
             i3tui_rows::num::size(item.entry.size)
         };
-        let sx = rect.right().saturating_sub(width(&size) + 2);
-        put(buf, rect, sx, rect.y + 3, &size, width(&size), skin.muted());
+        let sx = rect.right().saturating_sub(width(&size).get() + 2);
+        put(
+            buf,
+            rect,
+            sx,
+            rect.y + 3,
+            &size,
+            width(&size).get(),
+            skin.muted(),
+        );
     }
 }

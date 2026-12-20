@@ -336,11 +336,12 @@ mod imp {
     use super::{
         After, Order, OrderChanged, OrderDenied, OrderSubmitted, OrderType, Props, Side, Tif,
     };
-    use crate::base::{Skin, TabTo, bold, put, width};
+    use crate::base::{Skin, TabTo, bold, put};
     use crate::field::press;
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
     use crate::sourced::{events_to, use_source, with_badge};
+    use i3tui_text::cells::width;
 
     pub(super) struct OrderTicket;
 
@@ -695,7 +696,7 @@ mod imp {
                         );
                         if lit(spot) && t.editing && !market {
                             let (_, at) = ed.cursor();
-                            let before = width(&ed.text()[..at.min(ed.text().len())]);
+                            let before = width(&ed.text()[..at.min(ed.text().len())]).get();
                             put(
                                 buf,
                                 r,
@@ -760,7 +761,7 @@ mod imp {
                         ] {
                             let on = t.kind == kind;
                             let text = format!("{}{word}", if on { "●" } else { "○" });
-                            let w = width(&text) + 2;
+                            let w = width(&text).get() + 2;
                             let style = if on {
                                 if skin.look.plain {
                                     crate::base::focus_style()
@@ -810,7 +811,9 @@ mod imp {
                     // Too long for the line, it wraps up into the free rows
                     // over it rather than being cut mid-word.
                     let style = skin.ink(skin.role(Role::Danger)).patch(bold());
-                    let lines = crate::base::wrap(why, room.saturating_sub(7));
+                    let lines: Vec<_> = i3tui_text::cells::CellStr::new(why)
+                        .wrap(room.saturating_sub(7))
+                        .collect();
                     let free = usize::from(my.saturating_sub(y));
                     let shown = lines.len().clamp(1, free + 1);
                     let top = my - u16::try_from(shown - 1).unwrap_or(0);
@@ -832,8 +835,8 @@ mod imp {
                 };
                 let send_text = format!(" {verb} {} {} ", order.quantity, order.symbol);
                 let reset_text = " Reset ";
-                let sw = width(&send_text);
-                let rw = width(reset_text);
+                let sw = width(&send_text).get();
+                let rw = width(reset_text).get();
                 let sx = inner.right().saturating_sub(sw + 1);
                 let rx = sx.saturating_sub(rw + 2);
                 let send_style = if wrong.is_some() || skin.look.plain {

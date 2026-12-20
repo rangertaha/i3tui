@@ -6,8 +6,9 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Common, Shared, common_options, put, width};
+use crate::base::{Common, Shared, common_options, put};
 use crate::form::Field;
+use i3tui_text::cells::width;
 
 /// How what you type finds options.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -359,12 +360,12 @@ impl Draw for Choices {
                 let mark = if checked { "[x] " } else { "[ ] " };
                 x += put(buf, area, x, y, mark, area.width, lay(self.text));
             }
-            let rw = width(&row.right);
+            let rw = width(&row.right).get();
             let end = area.right().saturating_sub(if rw > 0 { rw + 1 } else { 0 });
             for (ci, ch) in row.text.chars().enumerate() {
                 let mut s = [0u8; 4];
                 let g = ch.encode_utf8(&mut s);
-                let w = width(g);
+                let w = width(g).get();
                 if x + w > end {
                     break;
                 }
@@ -399,9 +400,9 @@ impl Draw for Choices {
         let wide = self
             .rows
             .iter()
-            .map(|r| width(&r.text) + width(&r.right) + 6)
+            .map(|r| width(&r.text).get() + width(&r.right).get() + 6)
             .max()
-            .unwrap_or_else(|| width(&self.empty));
+            .unwrap_or_else(|| width(&self.empty).get());
         let n = u16::try_from(self.rows.len()).unwrap_or(u16::MAX).max(1);
         limits.clamp(Size {
             width: wide,

@@ -326,7 +326,7 @@ mod imp {
     use serde_json::json;
 
     use super::{Follow, Props, Read, fields, kind_name, kind_of, magic, read};
-    use crate::base::{Shrink, Skin, bold, fire, put, put_fit, width, wrap};
+    use crate::base::{Shrink, Skin, bold, fire, put, put_fit};
     use crate::card::Border;
     use crate::file_browser::{FileOpen, FileSelected};
     use crate::markdown::style_of;
@@ -335,6 +335,7 @@ mod imp {
         Pending, Search, Typed, cut_middle, hit_style, motion, put_marked, scrollbar, wheel,
     };
     use crate::{Column, Inspector, LogView, Markdown, Table};
+    use i3tui_text::cells::{CellStr, width};
 
     pub(super) struct FileViewer;
 
@@ -661,7 +662,7 @@ mod imp {
                     _ => "jk g G ⎋",
                 };
                 if md || failed {
-                    let kx = band.right().saturating_sub(width(keys) + 1);
+                    let kx = band.right().saturating_sub(width(keys).get() + 1);
                     keys_line(buf, band, (kx, bar_y), keys, &skin);
                 }
             }
@@ -806,7 +807,8 @@ mod imp {
                                 .iter()
                                 .enumerate()
                                 .flat_map(|(n, l)| {
-                                    let pieces = wrap(l, text_w.max(1));
+                                    let pieces: Vec<String> =
+                                        CellStr::new(l).wrap(text_w).map(String::from).collect();
                                     pieces.into_iter().map(move |piece| (n, Some(piece)))
                                 })
                                 .collect()
@@ -822,7 +824,7 @@ mod imp {
                         for ((n, piece), y) in rows.iter().skip(top).zip(body.y..body.bottom()) {
                             if p.numbers && last_line != Some(*n) {
                                 let num = (n + 1).to_string();
-                                let pad = digits.saturating_sub(width(&num));
+                                let pad = digits.saturating_sub(width(&num).get());
                                 put(buf, body, body.x + 1 + pad, y, &num, digits, skin.muted());
                             }
                             last_line = Some(*n);
@@ -908,8 +910,16 @@ mod imp {
                 } else {
                     format!("{} of {}", k.hit + 1, k.hits.len())
                 };
-                let cxx = band.right().saturating_sub(width(&count) + 2);
-                put(buf, band, cxx, bar_y, &count, width(&count), skin.muted());
+                let cxx = band.right().saturating_sub(width(&count).get() + 2);
+                put(
+                    buf,
+                    band,
+                    cxx,
+                    bar_y,
+                    &count,
+                    width(&count).get(),
+                    skin.muted(),
+                );
             }
             drop(k);
             let ctl = Ctl {

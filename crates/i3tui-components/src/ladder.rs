@@ -423,14 +423,15 @@ mod imp {
         Bars, FollowChanged, LevelSelected, OrderCancelRequested, OrderRequested, PricePicked,
         Props, Recentre, Side,
     };
-    use crate::base::{Skin, bold, put, width};
+    use crate::base::{Skin, bold, put};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
+    use i3tui_text::cells::width;
 
     /// `size` as [`size_said`] says it, or shorter when that has no room
     /// for all of it: never cut into another number.
     fn size_fit(size: Finite, room: u16) -> String {
         let said = size_said(size);
-        if width(&said) <= room {
+        if width(&said).get() <= room {
             said
         } else {
             num::fit(size.get(), 0, usize::from(room))
@@ -634,7 +635,7 @@ mod imp {
             let lg = bp >= Breakpoint::Lg;
             let places_w = prices
                 .iter()
-                .map(|p| width(&book.price_text(*p)))
+                .map(|p| width(&book.price_text(*p)).get())
                 .max()
                 .unwrap_or(6);
             let pw = places_w + 3;
@@ -678,7 +679,7 @@ mod imp {
                     put(buf, inner, right_yours, y, "YOURS", yw, heading);
                 }
                 if lg {
-                    let w = width("TOTAL");
+                    let w = width("TOTAL").get();
                     put(
                         buf,
                         inner,
@@ -690,7 +691,7 @@ mod imp {
                     );
                     put(buf, inner, right_total + 1, y, "TOTAL", w, heading);
                 }
-                let w = width(bid);
+                let w = width(bid).get();
                 put(
                     buf,
                     inner,
@@ -777,7 +778,7 @@ mod imp {
                         text_style = text_style.patch(bold());
                     }
                     let said = size_fit(size, side_w.saturating_sub(1));
-                    let w = width(&said);
+                    let w = width(&said).get();
                     let x = match side {
                         Side::Buy => price_x.saturating_sub(w + 1),
                         Side::Sell => ask_x + 1,
@@ -785,7 +786,7 @@ mod imp {
                     put(buf, inner, x, y, &said, w, text_style);
                     if lg && let Some(total) = book.total_at(side, price) {
                         let said = size_fit(total, tw - 1);
-                        let w = width(&said);
+                        let w = width(&said).get();
                         let x = match side {
                             Side::Buy => bid_x.saturating_sub(w + 1),
                             Side::Sell => right_total + 1,
@@ -915,7 +916,7 @@ mod imp {
                 }
                 if md {
                     let keys = "jk b s x c +- ⏎ ";
-                    let w = width(keys);
+                    let w = width(keys).get();
                     let kx = r.right().saturating_sub(w);
                     if kx > x + 1 {
                         put(buf, r, kx, y, keys, w, band.patch(skin.muted()));

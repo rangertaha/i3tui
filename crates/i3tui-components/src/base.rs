@@ -31,11 +31,11 @@ use i3tui_kernel::{
 };
 use i3tui_layout::{Breakpoint, use_breakpoint};
 use i3tui_rows::num;
+use i3tui_text::cells::{CellStr, width};
 use i3tui_theme::{Role, Theme, Tone, Variant, on, use_theme};
-use ratatui_core::buffer::{Buffer, CellWidth};
+use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::{Position, Rect};
 use ratatui_core::style::{Color, Modifier, Style};
-use unicode_segmentation::UnicodeSegmentation;
 
 /// How the terminal wants things drawn, past the theme. Give one with a
 /// `Provider` to override the environment.
@@ -415,57 +415,6 @@ pub(crate) fn use_frame(cx: &mut Cx, every: Duration, still: bool) -> u64 {
     }
 }
 
-/// Each grapheme of `text` with the cells it takes, as the buffer draws
-/// it. A grapheme with a control character is left out, as the buffer
-/// leaves it out.
-fn graphemes(text: &str) -> impl DoubleEndedIterator<Item = (usize, &str, u16)> {
-    text.grapheme_indices(true)
-        .filter(|(_, g)| !g.contains(char::is_control))
-        .map(|(at, g)| (at, g, g.cell_width()))
-}
-
-/// The most cells [`width`] says, wider than any screen. Capped there, a
-/// few widths and gaps added up in a `u16` never overflow, however long
-/// the text.
-pub(crate) const WIDEST: u16 = 16_383;
-
-/// How many cells `text` takes, at most [`WIDEST`].
-pub(crate) fn width(text: &str) -> u16 {
-    let mut sum = 0u16;
-    for (_, _, w) in graphemes(text) {
-        sum += w;
-        if sum >= WIDEST {
-            return WIDEST;
-        }
-    }
-    sum
-}
-
-/// The longest start of `text` in at most `cells` cells.
-pub(crate) fn cut(text: &str, cells: u16) -> &str {
-    let mut used = 0u16;
-    for (at, g, w) in graphemes(text) {
-        if used + w > cells {
-            return &text[..at];
-        }
-        used += w;
-        let _ = g;
-    }
-    text
-}
-
-/// The longest end of `text` in at most `cells` cells.
-fn tail(text: &str, cells: u16) -> &str {
-    let mut used = 0u16;
-    for (at, g, w) in graphemes(text).rev() {
-        if used + w > cells {
-            return &text[at + g.len()..];
-        }
-        used += w;
-    }
-    text
-}
-
 /// Writes `text` at `x`, `y` in at most `room` cells, only where it's
 /// inside `area` and the buffer. Gives the cells written.
 pub(crate) fn put(
@@ -484,10 +433,9 @@ pub(crate) fn put(
     let room = room.min(inside.right() - x);
     // A number cut short reads as another number, `-0.42` as `-0`, so one
     // with no room for all of it is written shorter (fewer places, then
-    // `k`, `M`), or as `…`, and text cut inside one ends before it. A text
-    // no longer in bytes than the room fits.
+    // `k`, `M`), or as `…`, and text cut inside one ends before it.
     let refit;
-    let text = if text.len() <= usize::from(room) || width(text) <= room {
+    let text = if width(text) <= room {
         text
     } else if room > 0 && numeric(text) {
         refit = shorter_number(text, room);
@@ -495,8 +443,7 @@ pub(crate) fn put(
     } else {
         unsplit(text, room)
     };
-    let (end, _) = buf.set_stringn(x, y, text, usize::from(room), style);
-    end - x
+    CellStr::new(text).draw(buf, (x, y), room, style).get()
 }
 
 /// `text`, a number as drawn ([`numeric`]), written again in `room`
@@ -540,7 +487,7 @@ fn shorter_number(text: &str, room: u16) -> String {
 /// number.
 fn unsplit(text: &str, room: u16) -> &str {
     let in_number = |c: char| c.is_ascii_digit() || matches!(c, '.' | ',' | '-' | '+' | '%');
-    let kept = cut(text, room);
+    let kept = CellStr::new(text).cut(room).as_str();
     let split = kept.chars().next_back().is_some_and(in_number)
         && text[kept.len()..].chars().next().is_some_and(in_number);
     if split {
@@ -596,20 +543,28 @@ pub(crate) fn put_fit(
             .rfind('.')
             .filter(|at| *at > 0)
             .map(|at| &text[at..])
-            .filter(|ext| width(ext) + 2 <= room),
+            .filter(|ext| width(ext).get() + 2 <= room),
         _ => None,
     };
     let ext = ext.unwrap_or("");
-    let keep = room - 1 - width(ext);
-    let mut used = put(buf, area, x, y, cut(text, keep), keep, style);
+    let keep = room - 1 - width(ext).get();
+    let mut used = put(
+        buf,
+        area,
+        x,
+        y,
+        CellStr::new(text).cut(keep).as_str(),
+        keep,
+        style,
+    );
     used += put(buf, area, x + used, y, "…", 1, style);
     used + put(
         buf,
         area,
         x + used,
         y,
-        tail(ext, width(ext)),
-        width(ext),
+        CellStr::new(ext).last(width(ext).get()).as_str(),
+        width(ext).get(),
         style,
     )
 }
@@ -757,7 +712,7 @@ impl Strip {
     fn used(&self) -> u16 {
         self.segs
             .iter()
-            .fold(0u16, |sum, seg| sum.saturating_add(width(&seg.text)))
+            .fold(0u16, |sum, seg| sum.saturating_add(width(&seg.text).get()))
     }
 }
 
@@ -779,7 +734,7 @@ impl Draw for Strip {
             if room == 0 {
                 break;
             }
-            let wide = width(&seg.text);
+            let wide = width(&seg.text).get();
             let fits = if seg.shrink != Shrink::No && over > 0 {
                 let keep = wide.saturating_sub(over);
                 over = 0;
@@ -1153,51 +1108,6 @@ impl Layout for Column {
     }
 }
 
-/// `text` broken into lines of at most `cells` cells, at spaces where it
-/// can, and inside a word only when the word alone is wider. Each
-/// grapheme is read once, so a line of any length wraps in time to its
-/// length.
-pub(crate) fn wrap(text: &str, cells: u16) -> Vec<String> {
-    let cells = cells.max(1);
-    let mut lines = Vec::new();
-    for para in text.split('\n') {
-        let mut line = String::new();
-        let mut used = 0u16;
-        for word in para.split(' ').filter(|w| !w.is_empty()) {
-            // Saturated at u16::MAX for a huge word, so it's wider than
-            // any line and never added to.
-            let wide = width(word);
-            if used > 0 && u32::from(used) + 1 + u32::from(wide) <= u32::from(cells) {
-                line.push(' ');
-                line.push_str(word);
-                used += 1 + wide;
-                continue;
-            }
-            if used > 0 {
-                lines.push(std::mem::take(&mut line));
-                used = 0;
-            }
-            if wide <= cells {
-                line.push_str(word);
-                used = wide;
-                continue;
-            }
-            // Too wide for a line: cut between graphemes. One wider than
-            // the line goes on a line alone.
-            for (_, g, w) in graphemes(word) {
-                if used > 0 && used.saturating_add(w) > cells {
-                    lines.push(std::mem::take(&mut line));
-                    used = 0;
-                }
-                line.push_str(g);
-                used = used.saturating_add(w);
-            }
-        }
-        lines.push(line);
-    }
-    lines
-}
-
 /// Text wrapped to its width, cut with `…` past `max_lines`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Para {
@@ -1221,13 +1131,15 @@ impl Para {
     }
 
     fn lines(&self, cells: u16) -> Vec<String> {
-        let mut lines = wrap(&self.text, cells);
+        let mut lines: Vec<String> = CellStr::new(&self.text)
+            .wrap(cells)
+            .map(String::from)
+            .collect();
         let max = usize::from(self.max_lines);
         if lines.len() > max {
             lines.truncate(max);
             if let Some(last) = lines.last_mut() {
-                let keep = cut(last, cells.saturating_sub(1)).to_owned();
-                *last = format!("{keep}…");
+                *last = CellStr::new(last).fit(cells).into_string();
             }
         }
         lines
@@ -1243,7 +1155,7 @@ impl Draw for Para {
 
     fn measure(&self, limits: Limits) -> Size {
         let lines = self.lines(limits.max.width);
-        let wide = lines.iter().map(|l| width(l)).max().unwrap_or(0);
+        let wide = lines.iter().map(|l| width(l).get()).max().unwrap_or(0);
         limits.clamp(Size {
             width: wide,
             height: u16::try_from(lines.len()).unwrap_or(u16::MAX),
@@ -1393,21 +1305,7 @@ mod tests {
     use ratatui_core::layout::Rect;
     use ratatui_core::style::Style;
 
-    use super::{Shrink, numeric, put, put_fit, width, wrap};
-
-    #[test]
-    fn a_huge_word_wraps_in_one_pass_after_another_word() {
-        // Past u16::MAX cells, after a word, where the sum overflowed.
-        let text = format!("a {}", "x".repeat(200_000));
-        let start = std::time::Instant::now();
-        let lines = wrap(&text, 40);
-        assert!(start.elapsed() < std::time::Duration::from_secs(2));
-        assert_eq!(lines[0], "a");
-        assert!(lines.iter().all(|l| width(l) <= 40));
-        assert_eq!(lines.iter().map(String::len).sum::<usize>(), 200_001);
-        assert_eq!(wrap("ab cd 日本語", 3), ["ab", "cd", "日", "本", "語"]);
-        assert_eq!(wrap("日本", 1), ["日", "本"]);
-    }
+    use super::{Shrink, numeric, put, put_fit};
 
     #[test]
     fn a_number_is_never_cut_into_another() {

@@ -237,7 +237,8 @@ mod draw {
     use ratatui_core::style::{Modifier, Style};
 
     use super::{Date, GRID, MONTHS, add_days, first_of};
-    use crate::base::{Shared, put, width};
+    use crate::base::{Shared, put};
+    use i3tui_text::cells::width;
 
     /// How a calendar's parts are drawn.
     #[derive(Clone, Debug, PartialEq)]
@@ -284,7 +285,7 @@ mod draw {
             look.bar,
         );
         put(buf, area, area.x, y, "<<", 2, look.bar);
-        let w = width(title);
+        let w = width(title).get();
         let x = area.x + area.width.saturating_sub(w) / 2;
         put(buf, area, x, y, title, w, look.bar);
         put(

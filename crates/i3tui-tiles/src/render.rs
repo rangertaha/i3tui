@@ -14,9 +14,10 @@ use crate::chrome::canvas::{Canvas, Drawn, clipped, on_canvas};
 use crate::component::{PaneView, STATS};
 use crate::layout::{Placed, Screen, Tabs, place};
 use crate::manager::{Edges, Layer, Manager, Spot, Target};
-use crate::text::{cells, fit};
+use crate::text::cells;
 use crate::theme::Theme;
 use crate::tree::{Axis, NodeId, PaneId};
+use i3tui_text::cells::CellStr;
 
 /// What a pane's cells were drawn at: the same again, they are kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1793,7 +1794,7 @@ impl<A: App> Manager<A> {
             std::collections::HashMap::new();
         for (_, id, area, label) in labelled {
             let text = format!(" {label} ");
-            let wide = cells(crate::text::width(&text));
+            let wide = i3tui_text::cells::width(&text).get();
             let corner = (area.right().saturating_sub(1), area.y);
             let used = taken.entry(corner).or_insert(0);
             let Some(x) = corner.0.checked_sub(*used + wide) else {
@@ -1994,7 +1995,7 @@ impl<A: App> Manager<A> {
                     if x >= end {
                         break;
                     }
-                    let wide = cells(crate::text::width(&label)).min(end - x);
+                    let wide = i3tui_text::cells::width(&label).get().min(end - x);
                     let area = Rect::new(x, tabs.area.y, wide, 1);
                     x += wide;
                     area
@@ -2021,7 +2022,7 @@ impl<A: App> Manager<A> {
                 card_edge(buf, area, &label, has_focus, theme);
             } else {
                 buf.set_style(area, style);
-                let label = fit(&label, usize::from(area.width));
+                let label = CellStr::new(&label).fit(usize::from(area.width));
                 crate::text::put(buf, area.x, area.y, label, usize::from(area.width), style);
             }
         }
@@ -2070,7 +2071,10 @@ impl<A: App> Manager<A> {
         };
         crate::text::clear(buf, area);
         buf.set_style(area, theme.plain());
-        let line = Line::from(Span::styled(fit(&text, usize::from(area.width)), style));
+        let line = Line::from(Span::styled(
+            CellStr::new(&text).fit(usize::from(area.width)),
+            style,
+        ));
         crate::text::put_line(buf, area.x, area.y, &line, area.width);
     }
 
@@ -2329,7 +2333,14 @@ fn card_edge(buf: &mut Buffer, area: Rect, label: &str, focused: bool, theme: &T
     );
     crate::text::put(buf, area.x, area.y, &line, usize::from(area.width), edge);
     let room = usize::from(area.width.saturating_sub(4));
-    crate::text::put(buf, area.x + 2, area.y, fit(label, room), room, edge);
+    crate::text::put(
+        buf,
+        area.x + 2,
+        area.y,
+        CellStr::new(label).fit(room),
+        room,
+        edge,
+    );
 }
 
 /// Whether this drawing sizes pane `id`: `sizing` holds it, or is none

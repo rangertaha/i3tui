@@ -10,8 +10,9 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Color, Modifier, Style};
 
-use crate::base::{Common, Skin, common_options, put, use_frame, width};
+use crate::base::{Common, Skin, common_options, put, use_frame};
 use i3tui_rows::num::{self, Finite};
+use i3tui_text::cells::width;
 
 pub use i3tui_rows::gauge::{Gauge, State};
 
@@ -217,9 +218,9 @@ impl Bar {
     fn text_in(&self, area: Rect, buf: &mut Buffer) {
         let room = area.width.saturating_sub(2);
         let (label, pct, detail) = (
-            width(&self.label),
-            width(&self.percent),
-            width(&self.detail),
+            width(&self.label).get(),
+            width(&self.percent).get(),
+            width(&self.detail).get(),
         );
         let gap = |a: u16, b: u16| if a > 0 && b > 0 { 2 } else { 0 };
         let left = label + gap(label, pct) + pct;
@@ -305,7 +306,7 @@ impl Draw for GaugeBar {
         if area.is_empty() {
             return;
         }
-        let reading = width(&self.reading);
+        let reading = width(&self.reading).get();
         let (row, from, room) = if self.tall && area.height >= 2 {
             put(
                 buf,
@@ -321,7 +322,7 @@ impl Draw for GaugeBar {
             (area.y + 1, area.x, area.width)
         } else {
             // One line: the label in at most a third, the bar, the reading.
-            let label = width(&self.label).min(area.width / 3);
+            let label = width(&self.label).get().min(area.width / 3);
             let shown = put(
                 buf,
                 area,

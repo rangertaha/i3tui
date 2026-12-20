@@ -239,7 +239,9 @@ fn bounded(text: &str, extension: Option<&str>, budget: &Budget) -> Document {
             cut = true;
             break;
         }
-        let short = crate::text::cut(line, budget.line);
+        let short = i3tui_text::cells::CellStr::new(line)
+            .cut(budget.line)
+            .as_str();
         cut |= short.len() < line.len();
         kept.push_str(short);
         kept.push('\n');

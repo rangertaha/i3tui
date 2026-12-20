@@ -41,6 +41,7 @@ use crate::component::{Component, Outcome, PaneCtx, PaneView};
 use crate::keymap::{Act, Bind, Keymaps, ModeMap};
 use crate::theme::Theme;
 use crate::tree::Direction;
+use i3tui_text::cells::CellStr;
 
 /// A part of a pane: it draws, has keys and does actions.
 pub trait Widget<A: App = NoApp> {
@@ -768,7 +769,7 @@ impl<A: App> Tabs<A> {
         self.parts
             .iter()
             .enumerate()
-            .map(|(index, (title, _))| crate::text::width(&self.label(index, title)))
+            .map(|(index, (title, _))| i3tui_text::cells::width(&self.label(index, title)).count())
             .max()
             .map_or(0, |widest| u16::try_from(widest).unwrap_or(u16::MAX))
             .min(crate::layout::TAB_COLUMN_MAX)
@@ -787,7 +788,7 @@ impl<A: App> Tabs<A> {
             };
             self.tab_areas
                 .push(Rect::new(area.x, area.y + row, width, 1));
-            let text = crate::text::fit(&self.label(index, title), usize::from(width));
+            let text = CellStr::new(&self.label(index, title)).fit(usize::from(width));
             let style = if index == self.parts.focus {
                 Theme::coloured(self.theme.focused).add_modifier(Modifier::BOLD)
             } else {
@@ -1004,7 +1005,7 @@ impl<A: App> Widget<A> for Text {
         buf.set_stringn(
             area.x,
             area.y,
-            crate::text::fit(&self.text, usize::from(area.width)),
+            CellStr::new(&self.text).fit(usize::from(area.width)),
             usize::from(area.width),
             ratatui::style::Style::default(),
         );

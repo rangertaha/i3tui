@@ -16,8 +16,9 @@ use crate::app::App;
 use crate::component::{Component, Outcome, PaneCtx, PaneView, STATS};
 use crate::keymap::{Act, Bind, Keymaps, ModeMap};
 use crate::model::LevelStats;
-use crate::text::{cells, fit, width};
+use crate::text::cells;
 use crate::theme::{Fg, Theme};
+use i3tui_text::cells::{CellStr, width};
 
 /// The stats component: how far it is scrolled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,7 +197,7 @@ impl<A: App> Component<A> for Stats {
         let labels = all
             .iter()
             .filter_map(|row| match row {
-                Row::Bar(label, ..) => Some(width(label)),
+                Row::Bar(label, ..) => Some(width(label).count()),
                 _ => None,
             })
             .max()
@@ -207,7 +208,7 @@ impl<A: App> Component<A> for Stats {
         let values = all
             .iter()
             .filter_map(|row| match row {
-                Row::Bar(_, _, value, _) => Some(width(value)),
+                Row::Bar(_, _, value, _) => Some(width(value).count()),
                 _ => None,
             })
             .max()
@@ -227,22 +228,36 @@ impl<A: App> Component<A> for Stats {
             match row {
                 Row::Level(name) => {
                     let style = Theme::coloured(theme.focused).add_modifier(Modifier::BOLD);
-                    crate::text::put(buf, area.x, y, fit(name, total), total, style);
+                    crate::text::put(buf, area.x, y, CellStr::new(name).fit(total), total, style);
                 }
                 Row::Heading(text) => {
                     let room = total.saturating_sub(2);
                     let style = Theme::coloured(theme.title).add_modifier(Modifier::BOLD);
-                    crate::text::put(buf, area.x + 2, y, fit(text, room), room, style);
+                    crate::text::put(
+                        buf,
+                        area.x + 2,
+                        y,
+                        CellStr::new(text).fit(room),
+                        room,
+                        style,
+                    );
                 }
                 Row::Note(text) => {
                     let room = total.saturating_sub(4);
-                    crate::text::put(buf, area.x + 4, y, fit(text, room), room, theme.dim());
+                    crate::text::put(
+                        buf,
+                        area.x + 4,
+                        y,
+                        CellStr::new(text).fit(room),
+                        room,
+                        theme.dim(),
+                    );
                 }
                 Row::Bar(label, share, value, colour) => {
                     // Label, bar, value: the bar takes what is left.
                     let x0 = area.x + 4;
                     let room = total.saturating_sub(4);
-                    let label = fit(label, labels.min(room));
+                    let label = CellStr::new(label).fit(labels.min(room));
                     crate::text::put(buf, x0, y, &label, room, theme.plain());
                     let bar_room = room.saturating_sub(labels + 1 + values + 1);
                     let bar = bar_text(*share, bar_room);
@@ -251,7 +266,8 @@ impl<A: App> Component<A> for Stats {
                     let track = "·".repeat(bar_room);
                     crate::text::put(buf, bar_x, y, &track, bar_room, theme.dim());
                     crate::text::put(buf, bar_x, y, &bar, bar_room, Theme::coloured(hue(*colour)));
-                    let value_x = bar_x + cells(bar_room + 1 + values.saturating_sub(width(value)));
+                    let value_x =
+                        bar_x + cells(bar_room + 1 + values.saturating_sub(width(value).count()));
                     // Never past its own edge, onto the pane beside it:
                     // too narrow for the value, its start shown, or none.
                     let left = usize::from(area.right().saturating_sub(value_x));
@@ -260,7 +276,7 @@ impl<A: App> Component<A> for Stats {
                             buf,
                             value_x,
                             y,
-                            fit(value, values.min(left)),
+                            CellStr::new(value).fit(values.min(left)),
                             values.min(left),
                             theme.plain().add_modifier(Modifier::BOLD),
                         );

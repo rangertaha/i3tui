@@ -269,12 +269,13 @@ mod imp {
     use super::{
         FoldChanged, HunkSelected, Layout, LayoutChanged, LinePicked, Props, Side, Source,
     };
-    use crate::base::{Shrink, Skin, bold, fire, put, put_fit, width};
+    use crate::base::{Shrink, Skin, bold, fire, put, put_fit};
     use crate::plot::{Boxed, Painted, keys_line};
     use crate::reading::{
         Clicks, Pending, Search, Typed, cut_middle, hit_style, motion, scrollbar, wheel,
     };
     use crate::rows::{Order, Window};
+    use i3tui_text::cells::width;
 
     /// The most of a file read to compare.
     const MOST: usize = 16 << 20;
@@ -1064,7 +1065,7 @@ mod imp {
         let mut x = rect.x;
         if num_w > 0 {
             let n = number.map(|n| n.to_string()).unwrap_or_default();
-            let pad = num_w.saturating_sub(width(&n));
+            let pad = num_w.saturating_sub(width(&n).get());
             put(buf, rect, x + pad, rect.y, &n, num_w, looks.num);
             x += num_w + 1;
         }
@@ -1077,7 +1078,7 @@ mod imp {
         x += 2;
         let text = i3tui_content::text::printable(&row.text);
         // Scrolled sideways by whole graphemes.
-        let skipped = i3tui_content::text::cut(&text, usize::from(scroll)).len();
+        let skipped = i3tui_text::cells::CellStr::new(&text).cut(scroll).len();
         let shown = &text[skipped..];
         let room = rect.right().saturating_sub(x);
         let used = put_fit(buf, rect, (x, rect.y), shown, room, Shrink::End, style);
@@ -1234,7 +1235,7 @@ mod imp {
                             } else {
                                 format!("+{} -{}", hunk.adds, hunk.dels)
                             };
-                            let cw = if xs { 0 } else { width(&count) };
+                            let cw = if xs { 0 } else { width(&count).get() };
                             put_fit(
                                 buf,
                                 rect,
@@ -1294,7 +1295,7 @@ mod imp {
                                 );
                             } else {
                                 let old = line.old.map(|n| n.to_string()).unwrap_or_default();
-                                let pad = num_w.saturating_sub(width(&old));
+                                let pad = num_w.saturating_sub(width(&old).get());
                                 put(buf, text_rect, text_rect.x + pad, y, &old, num_w, looks.num);
                                 let after = Rect::new(
                                     text_rect.x + num_w + 1,
@@ -1375,7 +1376,7 @@ mod imp {
                             (0, d) => format!("-{d}"),
                             (a, d) => format!("+{a} -{d}"),
                         };
-                        let cw = width(&count);
+                        let cw = width(&count).get();
                         let room = strip.width.saturating_sub(cw + 5);
                         put_fit(
                             buf,
@@ -1496,7 +1497,7 @@ mod imp {
                         } else {
                             "]c [c hjkl z s i ⏎"
                         };
-                        let kx = band.right().saturating_sub(width(keys) + 2);
+                        let kx = band.right().saturating_sub(width(keys).get() + 2);
                         keys_line(buf, band, (kx, bar_y), keys, &skin);
                     }
                 }

@@ -217,8 +217,9 @@ mod imp {
 
     use super::encode::{Code, encode};
     use super::{Invert, Props, QrCopied, QrExpired, QrShown, clock};
-    use crate::base::{Skin, bold, put, wrap};
+    use crate::base::{Skin, bold, put};
     use crate::plot::{Boxed, Painted};
+    use i3tui_text::cells::CellStr;
 
     pub(super) struct Qr;
 
@@ -395,7 +396,10 @@ mod imp {
                     inner.width.saturating_sub(2),
                     inner.height,
                 );
-                let wrapped: Vec<String> = lines.iter().flat_map(|l| wrap(l, at.width)).collect();
+                let wrapped: Vec<String> = lines
+                    .iter()
+                    .flat_map(|l| CellStr::new(l).wrap(at.width).map(String::from))
+                    .collect();
                 say(buf, at, &wrapped, &skin);
             } else if let Some(c) = &code {
                 let ground = skin.role(Role::Ground);
@@ -432,12 +436,12 @@ mod imp {
                             if i == 1 {
                                 lines.push(String::new());
                             }
-                            lines.extend(wrap(para, side));
+                            lines.extend(CellStr::new(para).wrap(side).map(String::from));
                         }
                         lines.push(String::new());
                     }
                     let first_facts = lines.len();
-                    lines.extend(wrap(&facts, side));
+                    lines.extend(CellStr::new(&facts).wrap(side).map(String::from));
                     for (i, (line, y)) in lines.iter().zip(at.y..at.bottom()).enumerate() {
                         let style = if i >= first_facts {
                             skin.muted()

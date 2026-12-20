@@ -28,6 +28,7 @@ use crate::component::Progress;
 use crate::manager::Manager;
 use crate::theme::Theme;
 use crate::tree::PaneId;
+use i3tui_text::cells::CellStr;
 
 /// Narrower than this, a compact pane is a tile: its name and a square.
 pub(crate) const ROW_W: u16 = 12;
@@ -210,7 +211,7 @@ impl<A: App> Manager<A> {
 /// `name` as a chip, at most [`NAME_MAX`] cells and `room`: ` name `.
 fn chip_text(name: &str, room: u16) -> String {
     let most = NAME_MAX.min(usize::from(room).saturating_sub(2)).max(1);
-    format!(" {} ", crate::text::fit(name, most))
+    format!(" {} ", CellStr::new(name).fit(most))
 }
 
 /// A tile: `name`'s chip, then a square (two cells) in its state's
@@ -244,7 +245,7 @@ pub(crate) fn draw_row(
     buf: &mut Buffer,
 ) {
     let chip = chip_text(name, row.width / 2);
-    let chip_w = u16::try_from(crate::text::width(&chip))
+    let chip_w = u16::try_from(i3tui_text::cells::width(&chip).count())
         .unwrap_or(row.width)
         .min(row.width);
     crate::text::put(
@@ -262,11 +263,12 @@ pub(crate) fn draw_row(
     let percent = state.progress.map(Progress::text);
     let tail = percent
         .as_deref()
-        .map_or(0, |text| crate::text::width(text) + 1);
+        .map_or(0, |text| i3tui_text::cells::width(text).count() + 1);
     let room = usize::from(strip.width - 1).saturating_sub(tail);
-    let mut said = format!(" {}", crate::text::fit(text, room));
+    let mut said = format!(" {}", CellStr::new(text).fit(room));
     if let Some(percent) = &percent {
-        let pad = usize::from(strip.width).saturating_sub(crate::text::width(&said) + tail);
+        let pad =
+            usize::from(strip.width).saturating_sub(i3tui_text::cells::width(&said).count() + tail);
         said.push_str(&" ".repeat(pad + 1));
         said.push_str(percent);
     }

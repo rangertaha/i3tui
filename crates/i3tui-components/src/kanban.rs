@@ -532,10 +532,11 @@ mod imp {
         ActionDenied, CardMoved, CardOpened, CardSelected, ColumnCollapsed, LimitExceeded,
         LimitMode, Props,
     };
-    use crate::base::{Outline, Shrink, Skin, bold, put, put_fit, width, wrap};
+    use crate::base::{Outline, Shrink, Skin, bold, put, put_fit};
     use crate::kbd::use_mod_key;
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
+    use i3tui_text::cells::{CellStr, width};
 
     use std::fmt::Write as _;
 
@@ -812,7 +813,7 @@ mod imp {
         let mut lx = x + 1;
         for (text, variant) in &card.labels {
             let chip = format!(" {text} ");
-            let w = width(&chip);
+            let w = width(&chip).get();
             if lx + w > r.right().saturating_sub(1) {
                 break;
             }
@@ -829,7 +830,7 @@ mod imp {
         let count_room = if card.count.is_empty() {
             0
         } else {
-            width(&card.count) + 1
+            width(&card.count).get() + 1
         };
         put_fit(
             buf,
@@ -841,7 +842,7 @@ mod imp {
             skin.muted(),
         );
         if !card.count.is_empty() {
-            let w = width(&card.count);
+            let w = width(&card.count).get();
             put(
                 buf,
                 r,
@@ -1027,7 +1028,7 @@ mod imp {
                         let n = st.in_col(&c.key).len();
                         let over = c.limit.is_some_and(|l| n > l);
                         let label = format!(" {} {n}{} ", c.name, if over { " OVER" } else { "" });
-                        let w = width(&label);
+                        let w = width(&label).get();
                         let style = if i == look.col {
                             if skin.look.plain {
                                 crate::base::focus_style()
@@ -1207,8 +1208,9 @@ mod imp {
                     },
                 };
                 let keys = "hjkl ⏎ c /";
-                let kw = width(keys);
-                let with_keys = skin.bp >= Breakpoint::Md && inner.width > kw + width(&said) + 4;
+                let kw = width(keys).get();
+                let with_keys =
+                    skin.bp >= Breakpoint::Md && inner.width > kw + width(&said).get() + 4;
                 let room = if with_keys {
                     inner.width.saturating_sub(kw + 4)
                 } else {
@@ -1274,17 +1276,17 @@ mod imp {
                         panel,
                         (tx, y),
                         &card.title.to_uppercase(),
-                        tw.saturating_sub(width(&card.key) + 2),
+                        tw.saturating_sub(width(&card.key).get() + 2),
                         Shrink::End,
                         ground.patch(skin.ink(skin.glow())).patch(bold()),
                     );
                     put(
                         buf,
                         panel,
-                        panel.right().saturating_sub(width(&card.key) + 2),
+                        panel.right().saturating_sub(width(&card.key).get() + 2),
                         y,
                         &card.key,
-                        width(&card.key),
+                        width(&card.key).get(),
                         ground.patch(skin.muted()),
                     );
                     y += 1;
@@ -1311,7 +1313,7 @@ mod imp {
                     let mut lx = tx;
                     for (text, variant) in &card.labels {
                         let chip = format!(" {text} ");
-                        let w = width(&chip);
+                        let w = width(&chip).get();
                         let style = if skin.look.plain {
                             crate::base::focus_style()
                         } else {
@@ -1320,7 +1322,7 @@ mod imp {
                         lx += put(buf, panel, lx, y, &chip, w, style) + 1;
                     }
                     y += 2;
-                    for line in wrap(&card.description, tw) {
+                    for line in CellStr::new(&card.description).wrap(tw) {
                         if y + 1 >= panel.bottom() || card.description.is_empty() {
                             break;
                         }

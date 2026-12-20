@@ -17,8 +17,9 @@ use crate::config::Leader;
 use crate::keys::{Chord, Key};
 use crate::layout::Screen;
 use crate::manager::Manager;
-use crate::text::{cells, fit};
+use crate::text::cells;
 use crate::theme::Theme;
+use i3tui_text::cells::CellStr;
 
 /// The leader's panel: in tabs, the focused pane's keys in its mode
 /// (Navigation, Modes, Actions) and the app's (App, the leader's keys
@@ -72,7 +73,9 @@ pub(crate) fn panel(
     };
     let widest = rows
         .iter()
-        .map(|(key, label)| crate::text::width(key) + crate::text::width(label) + 4)
+        .map(|(key, label)| {
+            i3tui_text::cells::width(key).count() + i3tui_text::cells::width(label).count() + 4
+        })
         .max()
         .unwrap_or(0);
     let cell = cells(widest)
@@ -108,7 +111,9 @@ pub(crate) fn panel(
     let label = format!("─ {title} · Esc cancels · Backspace back ");
     let rule = format!(
         "{label}{}",
-        "─".repeat(usize::from(area.width).saturating_sub(crate::text::width(&label)))
+        "─".repeat(
+            usize::from(area.width).saturating_sub(i3tui_text::cells::width(&label).count())
+        )
     );
     let header = Line::from(Span::styled(
         rule,
@@ -127,9 +132,8 @@ pub(crate) fn panel(
                 Theme::coloured(theme.focused).patch(theme.bar),
             ),
             Span::styled(
-                fit(
-                    label,
-                    usize::from(cell).saturating_sub(crate::text::width(key) + 3),
+                CellStr::new(label).fit(
+                    usize::from(cell).saturating_sub(i3tui_text::cells::width(key).count() + 3),
                 ),
                 theme.plain().patch(theme.bar),
             ),

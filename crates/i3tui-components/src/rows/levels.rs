@@ -16,13 +16,14 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 use serde_json::{Map, Value};
 
-use crate::base::{Shrink, Skin, bold, put, put_fit, use_frame, width};
+use crate::base::{Shrink, Skin, bold, put, put_fit, use_frame};
 use crate::layer::{Anchor, Floating, INSET, Panel, Place, Want, Z, use_layer};
 use crate::list::Numbers;
 use crate::rows::marks::{
     FLASH, SLIDE, alert_tone, field_text, flash, opens, sign_tone, slide_in, slide_out, styling,
     text_tone, trend_tone,
 };
+use i3tui_text::cells::width;
 
 /// Narrower than this (`Sm`), the open level covers all but the strips.
 const SMALL: u16 = 60;
@@ -643,16 +644,16 @@ impl Levels {
         let digits = look.digits(list.len());
         let names = list
             .iter()
-            .map(|(k, _)| width(&self.name(level, k, model)))
+            .map(|(k, _)| width(&self.name(level, k, model)).get())
             .max()
             .unwrap_or(0);
         let values = list
             .iter()
-            .map(|(_, v)| width(&field_text(Some(v), "—")))
+            .map(|(_, v)| width(&field_text(Some(v), "—")).get())
             .max()
             .unwrap_or(0);
         let row = digits + names + 2 + values + 2;
-        let title = width(&self.breadcrumb(level));
+        let title = width(&self.breadcrumb(level)).get();
         row.max(title).saturating_add(INSET.0 * 2)
     }
 
@@ -755,8 +756,12 @@ impl Levels {
                 cursor,
             });
         }
-        let name_w = rows.iter().map(|r| width(&r.name)).max().unwrap_or(0);
-        let value_w = rows.iter().map(|r| width(&r.value)).max().unwrap_or(0);
+        let name_w = rows.iter().map(|r| width(&r.name).get()).max().unwrap_or(0);
+        let value_w = rows
+            .iter()
+            .map(|r| width(&r.value).get())
+            .max()
+            .unwrap_or(0);
         Pane {
             rect,
             shift: 0,
@@ -927,7 +932,7 @@ impl<'a> Look<'a> {
         if self.numbers == Numbers::Off {
             0
         } else {
-            width(&len.max(1).to_string()) + 1
+            width(&len.max(1).to_string()).get() + 1
         }
     }
 }
@@ -1095,7 +1100,7 @@ impl Pane {
     ) {
         let mut x = left;
         if self.digits > 0 {
-            let pad = (self.digits - 1).saturating_sub(width(&row.number));
+            let pad = (self.digits - 1).saturating_sub(width(&row.number).get());
             put(buf, clip, x + pad, y, &row.number, self.digits, self.muted);
             x = x.saturating_add(self.digits);
         }

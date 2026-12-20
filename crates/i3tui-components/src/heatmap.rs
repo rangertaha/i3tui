@@ -275,9 +275,10 @@ mod imp {
     use super::{
         DayPicked, DaySelected, Props, bounds, day_of, months, shade, time_range, week_of,
     };
-    use crate::base::{Skin, put, width};
+    use crate::base::{Skin, put};
     use crate::date_picker::{Date, today};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
+    use i3tui_text::cells::width;
 
     pub(super) struct Heatmap;
 
@@ -494,7 +495,7 @@ mod imp {
                 if skin.bp >= Breakpoint::Sm {
                     let w = 5 + 10 + 5;
                     let mut x = inner.right().saturating_sub(w + 1);
-                    if x > inner.x + width(&said) + 2 {
+                    if x > inner.x + width(&said).get() + 2 {
                         x += put(buf, inner, x, y, "Less ", 5, muted.patch(band));
                         for level in 0..5 {
                             let (glyph, style) = square(level);

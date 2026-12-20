@@ -360,9 +360,10 @@ mod imp {
     use super::{
         Direction, GraphChanged, NodePicked, NodeSelected, Props, State, Zoom, ZoomChanged, pan,
     };
-    use crate::base::{Shrink, Skin, bold, put, put_fit, width};
+    use crate::base::{Shrink, Skin, bold, put, put_fit};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
+    use i3tui_text::cells::width;
 
     use std::fmt::Write as _;
 
@@ -652,7 +653,7 @@ mod imp {
 
         fn shape(&self, zoom: Zoom, down: bool) -> Shape {
             let widest = |f: &dyn Fn(&Node) -> i32| self.nodes.values().map(f).max().unwrap_or(4);
-            let w = |s: &str| i32::from(width(s));
+            let w = |s: &str| i32::from(width(s).get());
             match (zoom, down) {
                 (Zoom::Map, _) => Shape {
                     main: 1,
@@ -1064,7 +1065,8 @@ mod imp {
                             } else {
                                 skin.cursor()
                             };
-                            let wide = width(&node.label) + 1 + width(node.state.word()) + 2;
+                            let wide =
+                                width(&node.label).get() + 1 + width(node.state.word()).get() + 2;
                             buf.set_style(
                                 Rect::new(sx, sy, wide.min(room), 1).intersection(view),
                                 lit,
@@ -1216,9 +1218,9 @@ mod imp {
                 };
                 x += 2;
                 let keys = "hjkl ⏎ + - r /";
-                let kw = width(keys);
+                let kw = width(keys).get();
                 let room = r.right().saturating_sub(x + 1);
-                let with_keys = skin.bp >= Breakpoint::Md && room > kw + width(&said) + 2;
+                let with_keys = skin.bp >= Breakpoint::Md && room > kw + width(&said).get() + 2;
                 let text_room = if with_keys { room - kw - 2 } else { room };
                 put_fit(
                     buf,

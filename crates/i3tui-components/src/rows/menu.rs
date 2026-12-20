@@ -19,11 +19,12 @@ use super::actions::Lines;
 use super::feed::Feed;
 use super::marks::styling;
 use super::out::{Format, export};
-use crate::base::{Column, Skin, cut, width};
+use crate::base::{Column, Skin};
 use crate::input::Input;
 use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
 use crate::list::{Dir, Numbers};
 use crate::tabs::Tabs;
+use i3tui_text::cells::{CellStr, width};
 
 /// The menu's tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -334,7 +335,9 @@ impl Menu {
         };
 
         let reason = |why: &Option<String>| match why {
-            Some(why) if width(why) > 28 => format!("{}…", cut(why, 27)),
+            Some(why) if width(why).get() > 28 => {
+                format!("{}…", CellStr::new(why).cut(27).as_str())
+            }
             Some(why) => why.clone(),
             None => "none".to_owned(),
         };

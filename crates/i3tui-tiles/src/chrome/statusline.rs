@@ -16,8 +16,9 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
 use crate::config::{Segment, StatusLine};
-use crate::text::{cells, fit, width};
+use crate::text::cells;
 use crate::theme::Theme;
+use i3tui_text::cells::{CellStr, width};
 
 /// What a pane's status line can show, each part as its pane gives it.
 #[derive(Debug, Default, Clone)]
@@ -158,7 +159,7 @@ fn one(text: Option<&str>, style: Style) -> Vec<Piece> {
 }
 
 fn wide(pieces: &[Piece]) -> usize {
-    pieces.iter().map(|(text, _)| width(text)).sum()
+    pieces.iter().map(|(text, _)| width(text).count()).sum()
 }
 
 /// Draws the whole status line on `line`: the left's segments from the
@@ -228,8 +229,8 @@ fn draw_on(
         if room == 0 {
             break;
         }
-        let text = fit(&text, room);
-        let used = width(&text);
+        let text = CellStr::new(&text).fit(room);
+        let used = width(&text).count();
         buf.set_string(x, line.y, &text, style);
         x += cells(used);
         room = room.saturating_sub(used);
@@ -237,7 +238,7 @@ fn draw_on(
     let mut x = line.x + cells(total.saturating_sub(right_wide));
     for (text, style) in right {
         buf.set_string(x, line.y, &text, style);
-        x += cells(width(&text));
+        x += width(&text).get();
     }
 }
 

@@ -12,9 +12,9 @@ use crate::command::Command;
 use crate::keys::{Chord, Key};
 use crate::layout::Screen;
 use crate::manager::Manager;
-use crate::text::{cells, width};
 use crate::theme::Theme;
 use crate::tree::PaneId;
+use i3tui_text::cells::width;
 
 /// The question, and what `y` runs.
 pub(crate) struct Confirm {
@@ -106,7 +106,10 @@ impl<A: App> Overlay<A> for Confirm {
             usize::from(line.width),
             style,
         );
-        let end = line.x + cells(width(&self.question)).min(line.width.saturating_sub(1));
+        let end = line.x
+            + width(&self.question)
+                .get()
+                .min(line.width.saturating_sub(1));
         Some(Position::new(end, line.y))
     }
 }

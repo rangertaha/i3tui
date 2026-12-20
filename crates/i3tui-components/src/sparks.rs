@@ -11,9 +11,10 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Common, Skin, bold, common_options, put, width};
+use crate::base::{Common, Skin, bold, common_options, put};
 use crate::rows::Feed;
 use crate::sourced::{Sourcing, number, use_fed_rows, with_badge};
+use i3tui_text::cells::width;
 
 /// The most values kept, more than any terminal is wide.
 const MOST: usize = 1024;
@@ -170,14 +171,14 @@ struct Row {
 
 impl Row {
     fn label_room(&self) -> u16 {
-        match width(&self.label) {
+        match width(&self.label).get() {
             0 => 0,
             w => w + 1,
         }
     }
 
     fn value_room(&self) -> u16 {
-        match width(&self.value) {
+        match width(&self.value).get() {
             0 => 0,
             w => w.max(VALUE_ROOM) + 2,
         }
@@ -214,7 +215,7 @@ impl Draw for Row {
         if value > 0 {
             // A number cut short reads as another number, `-0.1` as `-0.`,
             // so one with no room for all of it shows as `…`.
-            let w = width(&self.value);
+            let w = width(&self.value).get();
             let (shown, w) = if w <= value {
                 (self.value.as_str(), w)
             } else {

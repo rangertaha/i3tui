@@ -228,10 +228,11 @@ mod imp {
     use ratatui_core::style::Style;
 
     use super::Props;
-    use crate::base::{Shrink, Skin, bold, put, put_fit, width};
+    use crate::base::{Shrink, Skin, bold, put, put_fit};
     use crate::plot::{Boxed, Painted, keys_line, use_channel};
     use crate::reading::{Clicks, Pending, Search, Typed, hit_style, motion, scrollbar, wheel};
     use crate::rows::{Order, Window};
+    use i3tui_text::cells::width;
 
     pub(super) struct Tree<T>(PhantomData<fn() -> T>);
 
@@ -723,19 +724,18 @@ mod imp {
         let mut at = x;
         let end = x.saturating_add(room);
         for (i, (text, style)) in row.pieces.iter().enumerate() {
-            let wide = width(text);
+            let wide = width(text).get();
             let shown: String = if skip >= wide {
                 skip -= wide;
                 continue;
             } else if skip > 0 {
-                let rest = i3tui_content::text::last(text, usize::from(wide - skip));
+                let rest = i3tui_text::cells::CellStr::new(text).last(wide - skip);
                 skip = 0;
                 if i == row.label {
-                    let rest =
-                        i3tui_content::text::last(rest, usize::from(width(rest).saturating_sub(1)));
+                    let rest = rest.last(rest.width() - i3tui_text::cells::Cells::new(1));
                     format!("‹{rest}")
                 } else {
-                    rest.to_owned()
+                    String::from(rest)
                 }
             } else {
                 text.clone()
@@ -749,10 +749,13 @@ mod imp {
             } else {
                 Shrink::No
             };
-            let need = width(&shown);
+            let need = width(&shown).get();
             // The label gives way to its note.
             let rest_w: u16 = if i == row.label {
-                row.pieces[i + 1..].iter().map(|(t, _)| width(t)).sum()
+                row.pieces[i + 1..]
+                    .iter()
+                    .map(|(t, _)| width(t).get())
+                    .sum()
             } else {
                 0
             };
@@ -869,7 +872,10 @@ mod imp {
             let room = row_w.saturating_sub(1);
             let shift = k.lines.get(view.cursor).map_or(0, |line| {
                 let row = row_of(line);
-                let need: u16 = row.pieces[..=row.label].iter().map(|(t, _)| width(t)).sum();
+                let need: u16 = row.pieces[..=row.label]
+                    .iter()
+                    .map(|(t, _)| width(t).get())
+                    .sum();
                 let over = need.saturating_sub(room);
                 let levels = over.div_ceil(2);
                 levels.min(u16::try_from(line.depth).unwrap_or(u16::MAX))
@@ -907,7 +913,7 @@ mod imp {
                 }
                 let keys = "hjkl ⏎ z M r";
                 if skin.bp >= Breakpoint::Md && !k.search.typing {
-                    let x = inner.right().saturating_sub(width(keys) + 1);
+                    let x = inner.right().saturating_sub(width(keys).get() + 1);
                     keys_line(buf, inner, (x, y), keys, &skin);
                 }
             }

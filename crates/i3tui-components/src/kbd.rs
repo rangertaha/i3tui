@@ -287,7 +287,8 @@ mod imp {
     use ratatui_core::style::Style;
 
     use super::{How, KbdClicked, Props, steps, use_mod_key};
-    use crate::base::{Skin, put, width};
+    use crate::base::{Skin, put};
+    use i3tui_text::cells::width;
 
     pub(super) struct Kbd;
 
@@ -330,7 +331,7 @@ mod imp {
         fn wide(&self, how: How) -> u16 {
             self.pieces(how)
                 .iter()
-                .fold(0u16, |sum, (t, _)| sum.saturating_add(width(t)))
+                .fold(0u16, |sum, (t, _)| sum.saturating_add(width(t).get()))
         }
 
         /// The way asked for, or the first narrower one that fits.

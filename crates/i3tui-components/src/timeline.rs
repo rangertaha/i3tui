@@ -196,8 +196,9 @@ mod imp {
     use ratatui_core::layout::Rect;
 
     use super::{Looking, Props, Span, window};
-    use crate::base::{Skin, bold, fire, put, width};
+    use crate::base::{Skin, bold, fire, put};
     use crate::plot::{Boxed, Painted, keys_line, moved, time_text, time_ticks};
+    use i3tui_text::cells::width;
 
     pub(super) struct Timeline;
 
@@ -252,7 +253,12 @@ mod imp {
             let label_room = if narrow {
                 0
             } else {
-                p.spans.iter().map(|s| width(&s.label)).max().unwrap_or(0) + 3
+                p.spans
+                    .iter()
+                    .map(|s| width(&s.label).get())
+                    .max()
+                    .unwrap_or(0)
+                    + 3
             };
             let axis = Rect::new(
                 inner.x + 1 + label_room,
@@ -283,9 +289,9 @@ mod imp {
                     let Some(x) = col(t) else { break };
                     let x = axis.x + x;
                     let text = time_text(t, span);
-                    if x >= free && x + width(&text) <= inner.right() {
-                        put(buf, inner, x, axis.y, &text, width(&text), muted);
-                        free = x + width(&text) + 1;
+                    if x >= free && x + width(&text).get() <= inner.right() {
+                        put(buf, inner, x, axis.y, &text, width(&text).get(), muted);
+                        free = x + width(&text).get() + 1;
                     }
                 }
                 let now_x = now.and_then(col).map(|x| axis.x + x);
@@ -336,12 +342,12 @@ mod imp {
                         // The label and its note above the span, from where
                         // it starts, kept on screen.
                         let text = format!("{}  {note}", s.label).trim_end().to_owned();
-                        let w = width(&text);
+                        let w = width(&text).get();
                         let x = x0.min(inner.right().saturating_sub(w + 1)).max(inner.x + 1);
                         put(buf, inner, x, y, &s.label, w, label_style);
                         if !note.is_empty() {
-                            let nx = x + width(&s.label) + 2;
-                            put(buf, inner, nx, y, &note, width(&note), style);
+                            let nx = x + width(&s.label).get() + 2;
+                            put(buf, inner, nx, y, &note, width(&note).get(), style);
                         }
                     } else {
                         put(
@@ -355,7 +361,7 @@ mod imp {
                         );
                         if visible && !note.is_empty() {
                             after += 2;
-                            put(buf, inner, after, lane, &note, width(&note), style);
+                            put(buf, inner, after, lane, &note, width(&note).get(), style);
                         }
                     }
                     if cursor {
@@ -390,7 +396,7 @@ mod imp {
                     }
                     let keys = "j k  h l  + -";
                     if wide && !look.typing {
-                        let x = inner.right().saturating_sub(width(keys));
+                        let x = inner.right().saturating_sub(width(keys).get());
                         keys_line(buf, inner, (x, y), keys, &skin);
                     }
                 }

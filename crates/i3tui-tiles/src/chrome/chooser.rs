@@ -24,6 +24,7 @@ use crate::layout::Screen;
 use crate::manager::Manager;
 use crate::theme::Theme;
 use i3tui_core::selection::Selection;
+use i3tui_text::cells::CellStr;
 
 /// A row of the chooser by what it is: a source's rows can come and go
 /// while it is open (results that arrive), so the cursor holds this.
@@ -267,7 +268,7 @@ impl<A: App> Chooser<A> {
         // What is typed, in the cell itself.
         crate::text::clear(buf, cell);
         buf.set_style(cell, theme.plain());
-        let typed = crate::text::fit(self.query.text(), usize::from(cell.width));
+        let typed = CellStr::new(self.query.text()).fit(usize::from(cell.width));
         crate::text::put(
             buf,
             cell.x,
@@ -277,7 +278,8 @@ impl<A: App> Chooser<A> {
             theme.plain(),
         );
         let at = cell.x
-            + crate::text::cells(crate::text::width(self.query.split().0))
+            + i3tui_text::cells::width(self.query.split().0)
+                .get()
                 .min(cell.width.saturating_sub(1));
         Position::new(at, cell.y)
     }
