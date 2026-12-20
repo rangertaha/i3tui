@@ -228,3 +228,17 @@ fn minus_zero_reads_zero() {
     assert_eq!(Value::text("-0").number(), Some(Number::Whole(0)));
     assert_eq!(fixed(-0.004, 2), "0.00");
 }
+
+#[test]
+fn places_in_a_format_are_places_not_a_cut() {
+    let price = Finite::new(119.58).unwrap_or_default();
+    assert_eq!(format!("{price:.2}"), "119.58");
+    assert_eq!(format!("{price:.0}"), "120");
+    assert_eq!(format!("{price:>8.1}|"), "   119.6|");
+    assert_eq!(
+        format!("{:.2}", Finite::new(-0.001).unwrap_or_default()),
+        "0.00"
+    );
+    assert_eq!(format!("{:.2}", Value::from(7)), "7.00");
+    assert_eq!(format!("{:<5}|", Value::from(7)), "7    |");
+}

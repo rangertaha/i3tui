@@ -126,7 +126,14 @@ impl Ord for Number {
 impl fmt::Display for Number {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Whole(whole) => fmt::Display::fmt(whole, f),
+            // `{:.2}` on a whole number writes its places as zeros, exact.
+            Self::Whole(whole) => {
+                let text = match f.precision() {
+                    Some(places) if places > 0 => format!("{whole}.{}", "0".repeat(places)),
+                    _ => whole.to_string(),
+                };
+                crate::finite::pad_number(f, &text)
+            }
             Self::Frac(value) => fmt::Display::fmt(value, f),
         }
     }

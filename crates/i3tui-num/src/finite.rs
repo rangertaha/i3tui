@@ -1,7 +1,7 @@
 //! [`Finite`], an `f64` that is always a number.
 
 use std::cmp::Ordering;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::hash::{Hash, Hasher};
 use std::ops::{Add, Mul, Neg, Sub};
 
@@ -229,12 +229,42 @@ impl fmt::Debug for Finite {
     }
 }
 
-/// Written as [`crate::plain`] writes it: shortest first, past 1e15 with
-/// an exponent.
+/// Written as [`crate::plain`] writes it, shortest first and past 1e15
+/// with an exponent, or with `{:.2}` to that many places as
+/// [`crate::fixed`] writes it. Never `-0`, and never cut to the places
+/// the way text is.
 impl fmt::Display for Finite {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(&crate::plain(self.0))
+        let text = match f.precision() {
+            Some(places) => crate::fixed(self.0, places),
+            None => crate::plain(self.0),
+        };
+        pad_number(f, &text)
     }
+}
+
+/// `text` padded to the formatter's width and alignment, right by
+/// default. Unlike `Formatter::pad` it never cuts to the precision,
+/// which for a number means places, not characters.
+pub(crate) fn pad_number(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
+    let len = text.chars().count();
+    let Some(gap) = f.width().and_then(|width| width.checked_sub(len)) else {
+        return f.write_str(text);
+    };
+    let (before, after) = match f.align() {
+        Some(fmt::Alignment::Left) => (0, gap),
+        Some(fmt::Alignment::Center) => (gap / 2, gap - gap / 2),
+        _ => (gap, 0),
+    };
+    let fill = f.fill();
+    for _ in 0..before {
+        f.write_char(fill)?;
+    }
+    f.write_str(text)?;
+    for _ in 0..after {
+        f.write_char(fill)?;
+    }
+    Ok(())
 }
 
 impl Add for Finite {
