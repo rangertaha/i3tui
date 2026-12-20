@@ -30,6 +30,10 @@
 //! not at all. [`mod@line`] reads lines from a source you don't trust, never
 //! more than a cap held.
 //!
+//! [`cells`] is text in terminal cells: the one width function, and
+//! cutting, padding, aligning and wrapping text the way the buffer draws
+//! it.
+//!
 //! [`bounded`] holds what's fed from outside: a ring, a queue, a byte
 //! budget and a map, each with a cap it names. [`render`] is the debug
 //! check that no file is read or program started while a frame is made.
@@ -53,6 +57,7 @@
 
 pub mod auth;
 pub mod bounded;
+pub mod cells;
 mod editor;
 pub mod file;
 pub mod line;

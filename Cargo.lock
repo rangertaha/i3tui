@@ -1148,6 +1148,7 @@ dependencies = [
  "argon2",
  "libc",
  "proptest",
+ "ratatui-core",
  "unicode-segmentation",
 ]
 
