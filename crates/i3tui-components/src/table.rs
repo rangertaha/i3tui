@@ -1526,7 +1526,7 @@ mod imp {
                         .map(|(key, _, _)| key.clone())
                 })
             };
-            let Some(row) = hit else {
+            let crate::list::RowHit::Row(row) = hit else {
                 if mouse.button == MouseButton::Right {
                     self.open_menu();
                 } else if let Some(col) = col {

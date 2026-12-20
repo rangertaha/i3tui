@@ -473,16 +473,24 @@ pub(crate) const ROW: &str = "row";
 /// The heading band over a List's or a Table's first line.
 pub(crate) const HEADER: PartId = PartId::named("header");
 
-/// The row or the heading a click on a List or a Table landed on:
-/// `Some(None)` for the heading.
-pub(crate) fn row_hit(mouse: &MouseEvent) -> Option<Option<usize>> {
+/// What a click on a List or a Table landed on.
+pub(crate) enum RowHit {
+    /// The heading band.
+    Header,
+    /// A row, by its place in what's listed.
+    Row(usize),
+}
+
+/// The row or the heading a click on a List or a Table landed on.
+pub(crate) fn row_hit(mouse: &MouseEvent) -> Option<RowHit> {
     let part = mouse.hit?.part;
     if part == HEADER {
-        return Some(None);
+        return Some(RowHit::Header);
     }
-    (part.name == ROW)
-        .then(|| usize::try_from(part.index).ok())?
-        .map(Some)
+    if part.name != ROW {
+        return None;
+    }
+    usize::try_from(part.index).ok().map(RowHit::Row)
 }
 
 impl Body {
@@ -840,7 +848,7 @@ mod imp {
             let Some(hit) = super::row_hit(mouse) else {
                 return Handled::Yes;
             };
-            let Some(row) = hit else {
+            let super::RowHit::Row(row) = hit else {
                 // The headings' right-click is the menu.
                 if mouse.button == MouseButton::Right {
                     self.open_menu();
