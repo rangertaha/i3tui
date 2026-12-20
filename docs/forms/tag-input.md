@@ -73,7 +73,7 @@ The chip doesn't flash yet. The help line says it.
 
 ## Taking back and removing
 
-`Backspace` in an empty field takes the last chip back into the field as text, so you can fix a typo without retyping it. `Left` from the start of the field, or `Shift+Tab`, steps onto the last chip, and from there `h` and `l` (or the arrows) move between chips. `x` or `Delete` removes the chip you're on, and `Enter` takes it into the field. A click on a chip removes it too, and the chip shows its `x` while the pointer is over it.
+`Backspace` in an empty field takes the last chip back into the field as text, so you can fix a typo without retyping it. `Left` from the start of the field steps onto the last chip (`Shift+Tab` leaves the field, as `Tab` does the other way), and from there `h` and `l` (or the arrows) move between chips. `x` or `Delete` removes the chip you're on, and `Enter` takes it into the field. A click on a chip removes it too, and the chip shows its `x` while the pointer is over it.
 
 :::{admonition} Not built yet
 :class: planned

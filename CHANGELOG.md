@@ -22,3 +22,4 @@
 - A terminal in a tiling pane sends the program the Alt keys tiling hands on, `Alt+b` as `ESC b`; before, it dropped them. The pane gives its tree `HandedKeys` to say so.
 - A terminal sends keys held with Shift, Alt or Ctrl as xterm does, `Ctrl+Left` as `ESC [1;5D`, and sends `Insert`.
 - A field shows a wide letter under the cursor at its right edge, and an editor row is never a cell wider than its room.
+- `Shift+Tab` leaves a tag input with chips, as `Tab` does the other way. `Left` from the start of the field steps onto the chips.

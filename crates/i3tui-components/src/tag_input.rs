@@ -752,10 +752,6 @@ mod imp {
                         }
                         return Handled::No;
                     }
-                    KeyCode::BackTab if len > 0 && text.is_empty() => {
-                        chip_at.set(Some(len - 1));
-                        return Handled::Yes;
-                    }
                     KeyCode::Backspace if key.mods.is_empty() && text.is_empty() && len > 0 => {
                         if let Some(tag) = chips_c.remove(len - 1) {
                             ed.borrow_mut().set_text(&tag);

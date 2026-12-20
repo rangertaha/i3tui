@@ -1793,3 +1793,40 @@ fn a_table_beside_another_part_of_a_card_keeps_its_lines() {
     let screen = t.screen();
     assert_eq!(tops(&screen), 1, "{screen}");
 }
+
+/// Shift+Tab from a tag input with chips leaves it, back to the field
+/// before, as Tab leaves it the other way: `Left` steps onto the chips.
+#[test]
+fn shift_tab_leaves_a_tag_input_with_chips() {
+    use i3tui_components::{Input, TagInput};
+    use i3tui_kernel::{Children, KeyCode, Layout, Limits, Mods, Size, Stack};
+    use ratatui_core::layout::Rect;
+    /// Its children five rows each, one under the other.
+    struct Fives;
+    impl Layout for Fives {
+        fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+            limits.max
+        }
+        fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+            for i in 0..u16::try_from(children.len()).unwrap_or(0) {
+                out.push(Rect::new(area.x, area.y + i * 5, area.width, 5));
+            }
+        }
+    }
+    let form = Element::from(
+        Stack::new()
+            .child(Input::new("").label("Name"))
+            .child(TagInput::new(["a".to_owned()]).label("Tags")),
+    )
+    .layout(Fives);
+    let mut t = app(form, 30, 10);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Tab);
+    assert!(t.focused().unwrap_or_default().contains("TagInput"));
+    t.press_with(KeyCode::BackTab, Mods::NONE);
+    let focus = t.focused().unwrap_or_default();
+    assert!(
+        focus.contains("Input") && !focus.contains("TagInput"),
+        "{focus}"
+    );
+}
