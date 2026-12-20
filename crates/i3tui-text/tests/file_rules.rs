@@ -19,6 +19,7 @@ const HELD: &[&str] = &[
     "i3tui-fdc3",
     "i3tui-kernel",
     "i3tui-layout",
+    "i3tui-num",
     "i3tui-rows",
     "i3tui-text",
     "i3tui-theme",

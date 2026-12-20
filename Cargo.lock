@@ -949,6 +949,7 @@ dependencies = [
  "i3tui-fdc3",
  "i3tui-kernel",
  "i3tui-layout",
+ "i3tui-num",
  "i3tui-rows",
  "i3tui-runtime",
  "i3tui-theme",
@@ -1100,9 +1101,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui-num"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "i3tui-rows"
 version = "0.1.0"
 dependencies = [
+ "i3tui-num",
  "i3tui-theme",
  "proptest",
  "serde",

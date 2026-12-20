@@ -14,6 +14,8 @@ keywords = ["tui", "table", "rows", "terminal"]
 categories = ["command-line-interface"]
 
 [dependencies]
+# Numbers held finite, cells read once, and printed one way.
+i3tui-num.workspace = true
 # Tone, the colour code's one owner.
 i3tui-theme.workspace = true
 # Rows and schemas are JSON values.
