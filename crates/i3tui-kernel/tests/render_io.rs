@@ -2,6 +2,9 @@
 //! frame in a debug build, even though the kernel catches the panic and
 //! shows it in the component's place.
 
+// A component gets its props by reference, a path as the `PathBuf` it holds.
+#![allow(clippy::ptr_arg)]
+
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{Cx, Element, Text, component};
 

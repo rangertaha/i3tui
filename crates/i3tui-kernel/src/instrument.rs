@@ -7,6 +7,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, VecDeque};
+
+use i3tui_text::bounded::Ring;
 use std::fmt;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
@@ -385,6 +387,33 @@ pub(crate) enum Link {
     To(Option<u64>),
 }
 
+/// The spans kept between drains: the last [`MAX_SPANS`], the rest
+/// counted as dropped.
+struct Spans(Ring<Raw>);
+
+impl Default for Spans {
+    fn default() -> Self {
+        Self(Ring::new(MAX_SPANS))
+    }
+}
+
+/// The failures kept between drains: the last [`MAX_FAILURES`], in
+/// [`FAILURE_BYTES`] of messages.
+struct Failures(Ring<Failure>);
+
+impl Default for Failures {
+    fn default() -> Self {
+        Self(Ring::with_bytes(
+            MAX_FAILURES,
+            FAILURE_BYTES,
+            |f: &Failure| f.message.len(),
+        ))
+    }
+}
+
+/// The most bytes of messages the failures kept hold.
+const FAILURE_BYTES: usize = 1 << 20;
+
 /// One kernel's instrumentation, shared by its tree, its store and each `Cx`.
 #[derive(Default)]
 pub(crate) struct Instr {
@@ -398,9 +427,8 @@ pub(crate) struct Instr {
     next_id: Cell<u64>,
     /// Ids of traced spans still open, innermost last.
     open: RefCell<Vec<u64>>,
-    spans: RefCell<VecDeque<Raw>>,
-    dropped: Cell<u64>,
-    failures: RefCell<VecDeque<Failure>>,
+    spans: RefCell<Spans>,
+    failures: RefCell<Failures>,
     metrics: RefCell<Metrics>,
     /// Render spans of this frame by node, so a render links to the
     /// render of the container above it.
@@ -696,12 +724,7 @@ impl Instr {
                 stack.remove(at);
             }
         }
-        let mut spans = self.spans.borrow_mut();
-        if spans.len() >= MAX_SPANS {
-            spans.pop_front();
-            self.dropped.set(self.dropped.get() + 1);
-        }
-        spans.push_back(Raw {
+        self.spans.borrow_mut().0.push(Raw {
             path: open.path,
             kind: open.kind,
             why: open.why,
@@ -731,11 +754,7 @@ impl Instr {
             return;
         }
         let when = self.now();
-        let mut failures = self.failures.borrow_mut();
-        if failures.len() >= MAX_FAILURES {
-            failures.pop_front();
-        }
-        failures.push_back(Failure {
+        self.failures.borrow_mut().0.push(Failure {
             at,
             message: message.to_owned(),
             when,
@@ -789,7 +808,11 @@ impl Instr {
     }
 
     fn drain(&self) -> Drained {
-        let spans = std::mem::take(&mut *self.spans.borrow_mut())
+        let (spans, dropped) = {
+            let mut kept = self.spans.borrow_mut();
+            (kept.0.take_all(), kept.0.take_dropped())
+        };
+        let spans = spans
             .into_iter()
             .map(|raw| SpanRecord {
                 path: raw.path.to_string(),
@@ -804,8 +827,8 @@ impl Instr {
         let metrics = self.metrics.borrow();
         Drained {
             spans,
-            dropped: self.dropped.replace(0),
-            failures: std::mem::take(&mut *self.failures.borrow_mut()).into(),
+            dropped,
+            failures: self.failures.borrow_mut().0.take_all(),
             metrics: MetricsSnapshot {
                 app: metrics.app.clone(),
                 containers: metrics
