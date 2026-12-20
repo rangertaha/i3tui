@@ -40,6 +40,9 @@ jobs:
       - run: make features
       - run: make clippy
       - run: make test
+      # Every docs picture drawn again and compared with the committed
+      # one, so a picture that changes has to be committed on purpose.
+      - run: make shots-check
       # Release builds are slow, so the speed check runs each night and
       # for a release, not on every push.
       - run: make perf-gate

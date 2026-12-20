@@ -9,6 +9,11 @@
 //! [NAME...]`. Drawn from the code, with no terminal and no clock of
 //! their own, so they come out the same each time and change only when
 //! the drawing does.
+//!
+//! `make shots-check`, or `--check`, draws them all into a folder of its
+//! own and fails, listing them, when any differs from the one in
+//! `docs/img/shots`. CI runs it, so a picture only changes when it's
+//! drawn again and committed.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples write as they like"
@@ -30,7 +35,7 @@ mod trading;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use i3tui_tiles::{Component, Components, Config, Event, Manager};
@@ -1030,12 +1035,37 @@ fn write_strokes(out: &mut String, lines: Lines, curves: BTreeMap<(Ink, u8), Str
 }
 
 fn main() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/img/shots");
+    let shots = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/img/shots");
+    let mut wanted: Vec<String> = std::env::args().skip(1).collect();
+    let check = wanted.iter().any(|arg| arg == "--check");
+    wanted.retain(|arg| arg != "--check");
+    let root = if check {
+        std::env::temp_dir().join(format!("i3tui-docshots-{}", std::process::id()))
+    } else {
+        shots.clone()
+    };
     if let Err(why) = std::fs::create_dir_all(&root) {
         eprintln!("{}: {why}", root.display());
         std::process::exit(1);
     }
-    let wanted: Vec<String> = std::env::args().skip(1).collect();
+    draw_all(&root, &wanted);
+    if check {
+        let stale = differ(&root, &shots);
+        let _ = std::fs::remove_dir_all(&root);
+        if !stale.is_empty() {
+            eprintln!(
+                "these pictures differ from what the code draws, run `make shots` and commit them:"
+            );
+            for name in &stale {
+                eprintln!("  docs/img/shots/{name}");
+            }
+            std::process::exit(1);
+        }
+    }
+}
+
+/// Draws the pictures `wanted` names, or all of them, into `root`.
+fn draw_all(root: &Path, wanted: &[String]) {
     for shot in shots() {
         if !wanted.is_empty() && !wanted.contains(&shot.name) {
             continue;
@@ -1058,9 +1088,28 @@ fn main() {
         }
     }
     if wanted.is_empty() || wanted.iter().any(|name| name == "app-desktop") {
-        desktop::write(&root);
+        desktop::write(root);
     }
-    trading::write(&root, &wanted);
+    trading::write(root, wanted);
+}
+
+/// The pictures drawn into `drawn` that are missing from `shots` or
+/// differ from the ones there, by file name.
+fn differ(drawn: &Path, shots: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(drawn) else {
+        return vec!["(nothing drawn)".to_owned()];
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names.retain(|name| {
+        let new = std::fs::read(drawn.join(name)).ok();
+        let old = std::fs::read(shots.join(name)).ok();
+        new.is_none() || new != old
+    });
+    names
 }
 
 #[cfg(test)]

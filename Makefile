@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: help build test features bench perf-gate clippy fmt fmt-check example examples-list shots pictures crate-names docs-rs docs site
+.PHONY: help build test features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -58,6 +58,9 @@ examples-list: ## List the examples
 
 shots: ## Draw the docs' pictures again
 	$(CARGO) run -q -p i3tui-app --example docshots
+
+shots-check: ## Fail, listing them, if a docs picture differs from what the code draws
+	$(CARGO) run -q -p i3tui-app --example docshots -- --check > /dev/null
 
 pictures: ## Draw the component and form pictures from the text mockups
 	python3 docs/shots/mockups.py

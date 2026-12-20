@@ -183,4 +183,6 @@ make shots
 
 writes `docs/img/shots/*.svg`
 (`crates/i3tui-app/examples/docshots.rs`). Run it after changing how
-anything is drawn.
+anything is drawn. `make shots-check` draws them all again without writing
+them, and fails with a list when any differs from the committed one.
+CI runs it, so a picture changes only when you commit it.
