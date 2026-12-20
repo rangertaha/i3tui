@@ -444,6 +444,7 @@ A variant colours the row's text, and its badge takes the same colour and a lett
 | `.new_for(d)` | `Duration` | 4 s | how long a new row's tag shows |
 | `.selected(i)` | `usize` | `0` | the place the cursor starts on, once there are rows |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
+| `.keep_last(n)` | `usize` | every row | only the newest `n`, for a feed that runs on: the oldest go together once a sixteenth more have come |
 | `.flush(b)` | `bool` | `false` | the same as `.border(Border::None)` |
 | `.border(b)` | `Border` | `Auto` | its lines, as a Card's; `Auto` drops them inside a bordered Card |
 | `.schema(s)` | `serde_json::Value` | the feed's | the schema, in Table's format, for rows from code |

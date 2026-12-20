@@ -25,3 +25,4 @@
 - `Shift+Tab` leaves a tag input with chips, as `Tab` does the other way. `Left` from the start of the field steps onto the chips.
 - A terminal's search marks, `n`, `N` and a visual yank land on the right columns after an emoji with a skin tone or a family on the line, as the screen draws them.
 - A FileBrowser made with `.view(View::Tree)` shows its tree from the start; before, it was empty until you switched views. In the tree, `zh` shows or hides dotfiles in folders open already, and `r` reads every folder again with open ones kept open and the cursor on the file it was on, where before it closed them all.
+- `List::keep_last(n)` and `Table::keep_last(n)` keep only a feed's newest `n` rows, the oldest dropped together once a sixteenth more have come. Without it, rows past 100,000 are refused as before. `make bench` times it beside a full table refusing rows.

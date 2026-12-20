@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::actions::{self, Actions, Does, Step, Target, actions_panel, copy_text};
-use super::feed::{Fed, Feed, use_feed};
+use super::feed::{Fed, Feed, use_feed_keeping};
 use super::marks::{FLASH, Flashes, SLIDE, field_text};
 use super::menu::{self, Act, Facts, Menu, Tab, fields, menu_panel};
 use super::out::{Format, ListEvent, Sinks, Taps, Writer, emit};
@@ -1138,6 +1138,9 @@ pub(crate) struct Wiring<'a> {
     /// Its id, for `source = "…"` in its config section.
     pub(crate) id: Option<&'a str>,
     pub(crate) schema: Option<&'a Value>,
+    /// The newest rows kept, the oldest dropped past them; none keeps
+    /// every row.
+    pub(crate) keep: Option<usize>,
     pub(crate) buffer: Stream,
     pub(crate) taps: &'a Taps,
     pub(crate) events_to: Option<&'a Writer>,
@@ -1193,7 +1196,14 @@ pub(crate) fn use_rows<H: Host>(
     own: impl FnOnce() -> H,
 ) -> Frame<H> {
     let resolved = crate::sourced::use_source(cx, wiring.feed, wiring.id);
-    let fed = use_feed(cx, &resolved, wiring.schema, wiring.buffer, wiring.taps);
+    let fed = use_feed_keeping(
+        cx,
+        &resolved,
+        wiring.schema,
+        wiring.buffer,
+        wiring.taps,
+        wiring.keep,
+    );
     let source = crate::sourced::events_to(cx, &resolved, None);
     let kept = cx
         .use_ref(|| Rc::new(RefCell::new(Kept::new(sort, own()))))

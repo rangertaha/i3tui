@@ -484,6 +484,8 @@ mod imp {
                 feed: &p.feed,
                 id: None,
                 schema: Some(&schema),
+                // Its lines roll as they're read (`max_lines`).
+                keep: None,
                 buffer: Stream::default(),
                 taps: &Taps::default(),
                 events_to: None,

@@ -334,6 +334,20 @@ pub(crate) fn use_feed(
     buffer: Buffer,
     taps: &Taps,
 ) -> Rc<RefCell<Fed>> {
+    use_feed_keeping(cx, feed, schema, buffer, taps, None)
+}
+
+/// [`use_feed`], keeping only the newest `keep` rows when it's some
+/// ([`i3tui_rows::Model::keep_last`]): said to the model before any row
+/// is taken, so the first rows roll as the rest do.
+pub(crate) fn use_feed_keeping(
+    cx: &mut Cx,
+    feed: &Feed,
+    schema: Option<&Value>,
+    buffer: Buffer,
+    taps: &Taps,
+    keep: Option<usize>,
+) -> Rc<RefCell<Fed>> {
     let shared = cx
         .use_ref(|| Rc::new(RefCell::new(Fed::default())))
         .borrow()
@@ -392,6 +406,7 @@ pub(crate) fn use_feed(
         state.apply(&json!({ "schema": schema }), &now);
         state.inferred = false;
     }
+    state.model.keep_last(keep);
     match feed {
         Feed::Rows(rows) if state.rows_from_code.as_ref() != Some(rows) => {
             let now = chrono::Local::now().format("%H:%M:%S").to_string();

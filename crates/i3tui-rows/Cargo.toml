@@ -26,6 +26,12 @@ serde_json.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+# The bench of a table keeping its newest rows. No plots, no threads.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "roll"
+harness = false
 
 [lints]
 workspace = true

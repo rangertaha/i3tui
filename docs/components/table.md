@@ -685,6 +685,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.resort(r)` | `Resort` | `Every(3 s)` | when a live sort is made again: `Every(d)`, `OnKey`, `Live` |
 | `.group_by(key)` | `&str` | none | groups, each opened and closed with `Space` |
 | `.pin_columns(n)` | `usize` | `0` | columns that stay put when it scrolls sideways |
+| `.keep_last(n)` | `usize` | every row | only the newest `n`, for a feed that runs on: the oldest go together once a sixteenth more have come |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel picked rows go out and contexts come in on |
@@ -882,7 +883,7 @@ No meaning rests on colour alone: a tick has its `▲` or `▼`, a sign column h
 
 ## Limits
 
-100,000 rows, 256 columns, 36 actions, the newest 200 alerts, and 1,024 characters of a cell. The search, the columns' widths and the sort are kept up by the rows that change, so a frame costs the rows on screen and the rows that changed, at any size.
+100,000 rows (past them, rows added are refused, unless `.keep_last(n)` keeps the newest), 256 columns, 36 actions, the newest 200 alerts, and 1,024 characters of a cell. The search, the columns' widths and the sort are kept up by the rows that change, so a frame costs the rows on screen and the rows that changed, at any size.
 
 ## Made from
 

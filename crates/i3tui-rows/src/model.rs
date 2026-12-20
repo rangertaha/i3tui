@@ -45,8 +45,13 @@ use crate::num::{self, Finite, Number};
 /// The colour code's tones, owned by the theme.
 pub use i3tui_theme::Tone;
 
-/// The most rows a table keeps: past it, rows added are refused.
+/// The most rows a table keeps: past it, rows added are refused, unless
+/// it keeps only its newest ([`Model::keep_last`]).
 pub const MOST_ROWS: usize = 100_000;
+
+/// The most [`Model::keep_last`] keeps: a sixteenth under [`MOST_ROWS`],
+/// so the rows over it before a batch goes stay under the cap.
+pub const MOST_KEPT: usize = MOST_ROWS - MOST_ROWS / 16;
 
 /// The most columns a table keeps.
 pub const MOST_COLUMNS: usize = 256;
@@ -447,6 +452,9 @@ pub struct Model {
     rows: Vec<Row>,
     /// Each row's place in `rows`, by key.
     index: HashMap<String, usize>,
+    /// How many of the newest rows it keeps, the oldest going in batches
+    /// past it; none to keep every row up to [`MOST_ROWS`].
+    keep: Option<usize>,
     /// The actions on its rows.
     pub actions: Vec<Action>,
     /// Newest last.
@@ -511,6 +519,37 @@ impl Model {
     #[must_use]
     pub const fn moves(&self) -> u64 {
         self.moves
+    }
+
+    /// Keeps only the newest `most` rows (at most [`MOST_KEPT`]): once a
+    /// sixteenth more have come, the oldest go together, so a row dropped
+    /// costs about as much as one added. Rows come in the order first
+    /// sent, so the oldest are those first sent. `None` keeps every row,
+    /// refusing those past [`MOST_ROWS`].
+    ///
+    /// With a most kept, one message may bring rows past [`MOST_ROWS`]
+    /// (up to twice it) before the oldest go at its end.
+    pub fn keep_last(&mut self, most: Option<usize>) {
+        self.keep = most.map(|most| most.clamp(1, MOST_KEPT));
+        self.roll();
+    }
+
+    /// The oldest rows dropped, when there are more than kept and the
+    /// slack over it.
+    fn roll(&mut self) {
+        let Some(keep) = self.keep else {
+            return;
+        };
+        let slack = (keep / 16).max(1);
+        if self.rows.len() <= keep + slack {
+            return;
+        }
+        let over = self.rows.len() - keep;
+        let gone: HashSet<String> = self.rows[..over]
+            .iter()
+            .map(|row| row.key.clone())
+            .collect();
+        self.remove_keys(&gone);
     }
 
     /// Takes one message its source sent, at `now` (`HH:MM:SS`, an
@@ -783,8 +822,8 @@ impl Model {
     }
 
     fn set_rows(&mut self, rows: &[Value]) -> Result<(), String> {
-        if rows.len() > MOST_ROWS {
-            return Err(format!("more than {MOST_ROWS} rows"));
+        if rows.len() > self.most_held() {
+            return Err(format!("more than {} rows", self.most_held()));
         }
         let mut made = Vec::with_capacity(rows.len());
         let mut index = HashMap::with_capacity(rows.len());
@@ -819,6 +858,7 @@ impl Model {
         self.changed();
         self.stale();
         self.touch_all();
+        self.roll();
         Ok(())
     }
 
@@ -930,8 +970,8 @@ impl Model {
                     }
                 }
             } else {
-                if self.rows.len() >= MOST_ROWS {
-                    refused = Err(format!("more than {MOST_ROWS} rows"));
+                if self.rows.len() >= self.most_held() {
+                    refused = Err(format!("more than {} rows", self.most_held()));
                     break;
                 }
                 let at = self.rows.len();
@@ -966,6 +1006,7 @@ impl Model {
             }
             self.moves = self.moves.wrapping_add(1);
         }
+        self.roll();
         refused
     }
 
@@ -1073,8 +1114,22 @@ impl Model {
         }
     }
 
+    /// The most rows held at once: [`MOST_ROWS`], or twice it while one
+    /// message brings rows before the oldest go ([`Model::keep_last`]).
+    fn most_held(&self) -> usize {
+        if self.keep.is_some() {
+            MOST_ROWS * 2
+        } else {
+            MOST_ROWS
+        }
+    }
+
     fn remove(&mut self, keys: &[Value]) {
         let gone: HashSet<String> = keys.iter().filter_map(key_of).collect();
+        self.remove_keys(&gone);
+    }
+
+    fn remove_keys(&mut self, gone: &HashSet<String>) {
         if gone.is_empty() {
             return;
         }
@@ -1097,7 +1152,7 @@ impl Model {
         };
         self.rows.retain(|row| !gone.contains(&row.key));
         self.ticks.retain(|key, _| !gone.contains(key));
-        for key in &gone {
+        for key in gone {
             self.index.remove(key);
         }
         // Only the rows after the first gone one moved in `rows`.
@@ -1935,6 +1990,94 @@ mod tests {
             .into_iter()
             .map(|row| row.key.clone())
             .collect()
+    }
+
+    /// A table of a key and a number column, the rows `from..to` with
+    /// numbers going down, so a sort by the number turns them round.
+    fn upsert_range(m: &mut Model, from: usize, to: usize) {
+        let rows: Vec<Value> = (from..to)
+            .map(|n| json!({"key": format!("r{n}"), "n": 1_000_000 - n}))
+            .collect();
+        assert_eq!(m.apply(&json!({"upsert": rows}), "12:00:00"), Ok(()));
+    }
+
+    fn numbered() -> Model {
+        model(&[json!({"schema": {"columns": ["key", {"key": "n", "type": "number"}]}})])
+    }
+
+    /// Kept to its newest: never more than the most and a sixteenth, the
+    /// oldest gone first, the newest always there.
+    #[test]
+    fn a_table_keeping_its_newest_drops_the_oldest_in_batches() {
+        let mut m = numbered();
+        m.keep_last(Some(32));
+        for n in 0..500 {
+            upsert_range(&mut m, n, n + 1);
+            assert!(m.len() <= 32 + 2, "{} rows after r{n}", m.len());
+            assert!(m.place_of(&format!("r{n}")).is_some(), "r{n} kept");
+        }
+        let kept = keys(&mut m);
+        assert!(kept.len() >= 32, "{kept:?}");
+        let first: usize = kept[0][1..].parse().unwrap_or(0);
+        assert!(first >= 500 - 34, "only the newest kept: {kept:?}");
+        assert_eq!(m.place_of("r0"), None);
+    }
+
+    /// Sorted by a column, the rows kept are still in its order, and each
+    /// row's place is where it's shown.
+    #[test]
+    fn a_sorted_table_keeping_its_newest_stays_sorted() {
+        let mut m = numbered();
+        m.step_sort("n");
+        m.keep_last(Some(40));
+        for n in (0..400).step_by(7) {
+            upsert_range(&mut m, n, n + 7);
+        }
+        let shown = keys(&mut m);
+        assert!((40..=42).contains(&shown.len()), "{} kept", shown.len());
+        assert_eq!(
+            shown.first().map(String::as_str),
+            Some("r405"),
+            "the newest first"
+        );
+        let nums: Vec<usize> = shown.iter().map(|k| k[1..].parse().unwrap_or(0)).collect();
+        let mut down = nums.clone();
+        down.sort_unstable_by(|a, b| b.cmp(a));
+        assert_eq!(nums, down, "least n first is newest first");
+        for (at, key) in shown.iter().enumerate() {
+            assert_eq!(m.place_of(key), Some(at), "{key}");
+        }
+    }
+
+    /// Keeping its newest, a table takes a message of more rows than the
+    /// cap at once, and keeps the newest of them.
+    #[test]
+    fn a_table_keeping_its_newest_takes_a_message_past_the_cap() {
+        let mut m = numbered();
+        m.keep_last(Some(1_000));
+        upsert_range(&mut m, 0, MOST_ROWS + 10);
+        assert_eq!(m.len(), 1_000);
+        assert!(m.place_of(&format!("r{}", MOST_ROWS + 9)).is_some());
+        // Keeping every row, the cap refuses what's past it.
+        let mut all = numbered();
+        let rows: Vec<Value> = (0..=MOST_ROWS)
+            .map(|n| json!({"key": format!("r{n}")}))
+            .collect();
+        assert!(all.apply(&json!({"upsert": rows}), "12:00:00").is_err());
+        assert_eq!(all.len(), MOST_ROWS);
+    }
+
+    /// Asked to keep fewer than it has, it drops the oldest at once.
+    #[test]
+    fn keeping_fewer_drops_the_oldest_at_once() {
+        let mut m = numbered();
+        upsert_range(&mut m, 0, 100);
+        m.keep_last(Some(10));
+        assert_eq!(m.len(), 10);
+        assert_eq!(keys(&mut m).first().map(String::as_str), Some("r90"));
+        m.keep_last(None);
+        upsert_range(&mut m, 100, 200);
+        assert_eq!(m.len(), 110, "none kept to a most: every row");
     }
 
     #[test]

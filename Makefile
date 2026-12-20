@@ -35,8 +35,9 @@ preview: ## One component alone, live, to try by hand (C=file_browser; no C list
 fuzz: ## The random tests at 2000 cases each, a longer hunt than make test's (local only)
 	PROPTEST_CASES=2000 $(CARGO) test --all-features -p i3tui-components --test fuzz --test fuzz_forms --test fuzz_files
 
-bench: ## Run the kernel's benches
+bench: ## Run the kernel's benches, and a full table's rows rolling
 	$(CARGO) bench -p i3tui-kernel --bench frame
+	$(CARGO) bench -p i3tui-rows --bench roll
 
 # Timed in release, one test at a time, as the allocator it counts with
 # counts every thread. Frame times and memory count on the first run.

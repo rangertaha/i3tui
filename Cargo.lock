@@ -1118,6 +1118,7 @@ dependencies = [
 name = "i3tui-rows"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "i3tui-num",
  "i3tui-text",
  "i3tui-theme",

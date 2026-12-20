@@ -341,6 +341,7 @@ struct Props {
     resort: Resort,
     group: Option<String>,
     pin: usize,
+    keep: Option<usize>,
     buffer: i3tui_kernel::Stream,
     taps: Taps,
     events_to: Option<Writer>,
@@ -377,6 +378,7 @@ impl Table {
                 resort: Resort::default(),
                 group: None,
                 pin: 0,
+                keep: None,
                 buffer: i3tui_kernel::Stream::default(),
                 taps: Taps::default(),
                 events_to: None,
@@ -468,6 +470,19 @@ impl Table {
     pub fn action(mut self, key: char, action: Action) -> Self {
         self.actions.retain(|(k, _)| *k != key);
         self.actions.push((key, action));
+        self
+    }
+
+    /// Keeps only the newest `most` rows (at most
+    /// [`i3tui_rows::MOST_KEPT`]), for a feed that runs on: once a
+    /// sixteenth more have come, the oldest go together, so the screen
+    /// keeps up. The oldest are those first sent; a row sent again keeps
+    /// its age. Without it every row is kept, and rows past
+    /// [`i3tui_rows::MOST_ROWS`] are refused, as a table of live keys
+    /// (orders, positions) wants.
+    #[must_use]
+    pub fn keep_last(mut self, most: usize) -> Self {
+        self.props.keep = Some(most);
         self
     }
 
@@ -1607,6 +1622,7 @@ mod imp {
                 feed: &p.feed,
                 id: p.id.as_deref(),
                 schema: p.schema.as_ref(),
+                keep: p.keep,
                 buffer: p.buffer,
                 taps: &p.taps,
                 events_to: p.events_to.as_ref(),
