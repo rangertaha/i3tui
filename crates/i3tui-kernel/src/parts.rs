@@ -214,3 +214,30 @@ impl Kernel {
         moved
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::{Step, TestApp};
+    use crate::{Cx, Element, PartId, Stack, Text, component};
+
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn reader(cx: &mut Cx, (): &()) -> Element {
+        let at = cx.use_part(PartId::named("word"));
+        let width = cx.use_area().width;
+        Stack::new()
+            .child(
+                Element::from(Text::new(format!("{width} {}", at.x))).part(PartId::named("word")),
+            )
+            .into()
+    }
+
+    #[test]
+    fn a_reader_rendered_again_is_listed_once() {
+        let mut t = TestApp::new(component(reader, ())).size(20, 1);
+        t.frame();
+        for width in [12, 16, 10, 18] {
+            t.apply(Step::Resize(width, 1));
+        }
+        assert_eq!(t.with(|k| k.tree.part_readers.len()), 1);
+    }
+}

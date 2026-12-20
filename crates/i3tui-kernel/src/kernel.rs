@@ -604,6 +604,8 @@ impl Kernel {
                 let area = self.tree.node(id).rect;
                 let mut cx = Cx::new(path, self.store, id, self.now, area, provided, instr, level);
                 cx.lent = self.tree.lent(id);
+                // Whether it read parts last time, before the take empties them.
+                let read = !self.tree.node(id).parts_seen.is_empty();
                 cx.parts_before = std::mem::take(&mut self.tree.node_mut(id).parts_seen);
                 // Not only on the first render: one that failed before
                 // its `use_persisted` leaves the value waiting for the next.
@@ -635,7 +637,7 @@ impl Kernel {
                 node.renders += 1;
                 node.watches_focus = watches_focus;
                 node.area_seen = watched_area;
-                let (read, reads_now) = (!node.parts_seen.is_empty(), !parts_seen.is_empty());
+                let reads_now = !parts_seen.is_empty();
                 node.parts_seen = parts_seen;
                 match (read, reads_now) {
                     (false, true) => self.tree.part_readers.push(id),
