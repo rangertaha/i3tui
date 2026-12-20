@@ -159,7 +159,7 @@ Reading the state with a function of your own, calling one when it flips, the bu
 ```
 :::
 
-A source declares the same in its schema. `toggle` names the row's field that holds the state, true, `"on"` or a number other than 0 being on. `cycle` names the field and its states. `when` offers an action only on rows whose field is one of `is`, and none of `not`. Each takes a value or a list, and `field` can name a field inside an object, `"author.desk"`. A number and text that reads as one match by value, so `"is": "1"` matches a cell of `1` or `1.0`. Two texts match only as written, so `"1.10"` isn't `"1.1"`. Anything else matches only itself, case and all. An action's name can come as `name` or `label`:
+A source declares the same in its schema. `toggle` names the row's field that holds the state, true, `"on"` or a number other than 0 being on. `cycle` names the field and its states. `when` offers an action only on rows whose field is one of `is`, and none of `not`. Each takes a value or a list, and `field` can name a field inside an object, `"author.desk"`. A number and text that reads as one match by value, so `"is": "1"` matches a cell of `1` or `1.0`. Two texts match only as written, so `"1.10"` isn't `"1.1"`. Whole numbers match whole, so an id past 2^53 never matches the one beside it. Anything else matches only itself, case and all. An action's name can come as `name` or `label`:
 
 ```json
 {"schema": {"columns": [...], "actions": [
@@ -177,7 +177,7 @@ Running a toggle or a cycle sends `{"event": "toggled", "row": KEY, "action": "w
 `m`, or a right-click on the headings, opens the table's menu with three tabs. The arrows go from one to the next:
 
 - **Columns**: each column is a toggle, its row lit green when it's shown and red when it's hidden. `j` and `k` move, `h` and `l` move a column left and right, `Enter` or `Space` hides it or shows it. Each change goes out as a `columns` event.
-- **Sort**: each column, and the order the rows came in. `Enter` sorts by it, down, then up.
+- **Sort**: each column, and the order the rows came in. `Enter` sorts by it, down, then up. Numbers sort by value, then text, case aside, with empty cells last either way, as [Numbers](index.md#numbers) says.
 - **Sources**: what's filling the table, how many lines came, and the last one skipped and why. Then the exports as csv, json and jsonl: `p` or `Tab` types the path, and `Enter` writes every row there, in sort order.
 
 ![table menu](../img/components/table-menu.svg)

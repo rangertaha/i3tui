@@ -71,12 +71,12 @@ Each series takes the theme's `series.1` to `series.5` colours in order, or a va
 | `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it |
 | `.kind(k)` | `ChartKind` | `Line` | `Line` or `Bars` |
 | `.window(d)` | `Duration` | all | how much time is shown |
-| `.y_range(lo, hi)` | `(f64, f64)` | from data | a fixed scale |
+| `.y_range(lo, hi)` | `(f64, f64)` | from data | a fixed scale; ends that aren't both numbers leave it from the data |
 | `.y_label(s)` | `impl Into<String>` | none | the name of the y axis |
 | `.legend(b)` | `bool` | `true` | the series and their last values |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
-| `.on_cursor(f)` | `Fn(Option<(DateTime, f64)>)` | none | called as the cursor moves |
-| `Series::new(name, points)` | `&str`, `impl IntoIterator<Item = (DateTime, f64)>` |  | a series; a value that isn't a number is a gap |
+| `.on_cursor(f)` | `Fn(Option<(DateTime, Option<Finite>)>)` | none | called as the cursor moves; the value is none on a gap |
+| `Series::new(name, points)` | `&str`, `impl IntoIterator<Item = (DateTime, f64)>` |  | a series; a `NaN` is a gap, and an infinity the largest finite number |
 | `Series::variant(v)` | `Variant` | the next `series.N` | its colour |
 
 Plus the [common options](../kernel/composition.md#common-options).
@@ -296,7 +296,7 @@ Below `Sm` the axes' labels drop, the title and the times under the axis, and th
 
 | callback | gets | when |
 |---|---|---|
-| `on_cursor` | `Option<(DateTime, f64)>` | the cursor moved, with the time under it and the first series' value there |
+| `on_cursor` | `Option<(DateTime, Option<Finite>)>` | the cursor moved, with the time under it and the first series' value there, none on a gap |
 
 ## FDC3
 

@@ -74,9 +74,9 @@ Info       ├──────────────────●───
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `Range::new(bounds)` | `RangeInclusive<f64>` |  | least and most |
-| `.value(v)` | `f64` | least | where it is |
-| `.step(s)` | `f64` | `1.0` | the step |
+| `Range::new(bounds)` | `RangeInclusive<f64>` |  | least and most; a `NaN` least is 0 and a `NaN` most is the least |
+| `.value(v)` | `f64` | least | where it is; a `NaN` keeps the least |
+| `.step(s)` | `f64` | `1.0` | the step; a `NaN` or 0 keeps the one it had |
 | `.unit(s)` | `&str` | none | after the number |
 | `.show_value(b)` | `bool` | `true` | the number at the right |
 | `.label(s)` | `impl Into<String>` | none | before the track, above it below `Sm` |

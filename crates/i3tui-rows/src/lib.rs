@@ -2,6 +2,11 @@
 //! alerts, read from the JSON a source sends, and the number and chart
 //! math the components and the widgets share, with a ladder's book and a
 //! timer's digits, and a gauge's reading. No terminal, no clock.
+//!
+//! A cell is read once, by [`value_of`], into a [`num::Value`]: whole
+//! numbers exact past 2^53, other numbers [`num::Finite`], never `NaN`,
+//! an infinity or `-0`. Sorting, matching a `when` and showing a cell all
+//! go from there, and [`num`] is the one way a number is printed.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod book;

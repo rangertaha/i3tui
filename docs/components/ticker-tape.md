@@ -59,7 +59,7 @@ A headline can carry symbols. Picking one picks its first symbol; `Enter` on a h
 
 ## Moving
 
-The tape moves at `.speed(s)`: a number of cells a second, `Speed::Cells(8)` by default, or `Speed::Items(1.0)` for an item a second. It runs on the frame clock, so it stays smooth and costs nothing while it's paused. `.direction(Direction::Right)` runs it the other way, for right-to-left languages. A tape that's wider than its items, with only a few of them, holds still and starts to scroll once they don't fit.
+The tape moves at `.speed(s)`: a number of cells a second, `Speed::Cells(8)` by default, or `Speed::Items(1.0)` for an item a second. An items speed that isn't a number above 0 is 8 cells a second. It runs on the frame clock, so it stays smooth and costs nothing while it's paused. `.direction(Direction::Right)` runs it the other way, for right-to-left languages. A tape that's wider than its items, with only a few of them, holds still and starts to scroll once they don't fit.
 
 ## Pausing
 

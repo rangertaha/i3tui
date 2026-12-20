@@ -203,7 +203,7 @@ It takes no variant. Bids and asks use the table's `Buy` and `Sell` tones and yo
 | `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no book |
 | `.stream(s)` | `impl Stream<Item = Value>` | none | the same as the ladder's own changes |
 | `.json_lines(r)` | `impl Read` | none | the same as JSON lines |
-| `.tick(t)` | `f64` | the source's | the price step |
+| `.tick(t)` | `f64` | the source's | the price step; one that isn't a number above 0 is ignored |
 | `.qty(n)` | `u64` | `100` | what a click or a key sends |
 | `.lot(n)` | `u64` | `1` | the step for `+` and `-` |
 | `.recentre(r)` | `Recentre` | `Last` | keep the last trade in the middle, or `Never` |
@@ -476,6 +476,8 @@ Events go up the tree and to the bus, and only get built when something listens 
 | `OrderDenied` | `reason` | a hard limit, or the ladder wasn't armed |
 | `ArmedChanged` | `armed` | `$mod+a`, the timeout, or the focus left the group; the same event type as the [Order ticket](order-ticket.md)'s |
 | `FollowChanged` | `following` | it stopped following, or began again |
+
+Every price and size the ladder holds or sends is a `Finite`, read once from its feed, so a level never shows `NaN` and a size with no room is written shorter, `988k`, not cut. See [Numbers](index.md#numbers).
 
 :::{admonition} Not built yet
 :class: planned

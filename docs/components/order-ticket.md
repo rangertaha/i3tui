@@ -130,7 +130,7 @@ They work while the ticket has the focus and the cursor isn't in a text field. I
 
 ## Validation
 
-The ticket is checked as you type, the way a [Form](../forms/form.md) is. The price has to be on a tick, `.tick(t)`, the quantity a whole number of lots, and the price, a limit's or a stop's, within the band you set around the last price. A buy stop is above the last and a sell stop below it, or it would fill the moment it's sent. The submit button stays shaded until every field is right. The first thing wrong is in the message line, starting with the word `ERROR`, and the field itself turns dark red.
+The ticket is checked as you type, the way a [Form](../forms/form.md) is. A price is read as a `Finite`, so `nan` and `inf` aren't prices. The price has to be on a tick, `.tick(t)`, the quantity a whole number of lots, and the price, a limit's or a stop's, within the band you set around the last price. A buy stop is above the last and a sell stop below it, or it would fill the moment it's sent. The submit button stays shaded until every field is right. The first thing wrong is in the message line, starting with the word `ERROR`, and the field itself turns dark red.
 
 ![order ticket error](../img/components/order-ticket-error.svg)
 
@@ -236,8 +236,8 @@ It takes no variant. The submit button follows the side, Success for Buy and Dan
 | `.quote(f)` | `Feed` | none | live bid, ask and last, rows keyed by symbol |
 | `.quote_lines(r)` | `impl Read` | none | the quote as `{"quote": ..}` lines |
 | `.lot(n)` | `u64` | `1` | the quantity step |
-| `.tick(t)` | `f64` | `0.01` | the price step |
-| `.band(pct)` | `f64` | `10.0` | how far a limit or stop price may be from the last |
+| `.tick(t)` | `f64` | `0.01` | the price step; one that isn't a number above 0 keeps the one it had |
+| `.band(pct)` | `f64` | `10.0` | how far a limit or stop price may be from the last; a `NaN` keeps the one it had |
 | `.after(a)` | `After` | `Keep` | keep the values after a submit, or clear them |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel it follows |
 | `.broadcast(b)` | `Broadcast` | `OnPick` | send the symbol when you commit it, or never |

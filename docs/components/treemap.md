@@ -207,8 +207,8 @@ It takes no variant. The colours are the scale above, from the theme.
 |---|---|---|---|
 | `Treemap::new(tiles)` | `impl IntoIterator<Item = T>` |  | the tiles |
 | `Treemap::feed(f)` / `Treemap::stream(s)` / `Treemap::json_lines(r)` | `Feed` / `impl Stream<Item = Value> + Send` / `impl Read + Send` |  | tiles from a live source |
-| `.weight(f)` | `Fn(&T) -> f64` |  | what sizes a tile |
-| `.change(f)` | `Fn(&T) -> f64` |  | the signed change that colours it, in percent |
+| `.weight(f)` | `Fn(&T) -> f64` |  | what sizes a tile; a `NaN` or one not above 0 leaves it out |
+| `.change(f)` | `Fn(&T) -> f64` |  | the signed change that colours it, in percent; a `NaN` is flat and shows as `—` |
 | `.label(f)` | `Fn(&T) -> String` | its place | the tile's short name, and its key |
 | `.name(f)` | `Fn(&T) -> String` | none | its full name, on big tiles and in the bar |
 | `.title(s)` | `impl Into<String>` | none | its name, first in the path |

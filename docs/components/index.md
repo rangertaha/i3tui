@@ -68,6 +68,16 @@ Form controls have their own section: [Forms](../forms/index.md).
 
 - [Chrome](chrome.md): the status bar, command line, menu, picker, help, leader keys, settings and map that come with the tiling module
 
+## Numbers
+
+Every component that shows a number takes it in and shows it the same way, through `i3tui-num`.
+
+- **Taken in once.** A setter that takes an `f64` turns it into a `Finite` there, an `f64` that's never `NaN`, never infinite and never `-0`. An infinity becomes the largest finite number of its sign. What a `NaN` becomes is on each component's page: most keep what they had, and a reading or a point shows as a gap.
+- **Cells.** A cell a source sends is read once by the row parser: a JSON integer is a whole number, kept exactly past 2^53, so two ids one apart stay two. Another number is a `Finite`, text that reads as a number counts as that number, and text like `NaN`, `inf` or `1e400` is a bad value and shows as `—`.
+- **Sorted.** Numbers by value, text that reads as one among them, then `true` and `false`, then the rest of the text, case aside, then bad values. Empty cells go last whichever way you sort.
+- **Shown.** No number ever shows as `-0`, `NaN` or `inf`. One with no room for all of it is written shorter, never cut: fewer places first, then thousands or millions (`988k`, `1.2M`), then an exponent, and `…` when nothing fits.
+- **Stepped.** A key or the wheel moves a value by its step with saturating sums, so a quantity or a price at the end of the range stays there.
+
 ```{toctree}
 :hidden:
 

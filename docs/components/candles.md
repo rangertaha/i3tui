@@ -61,8 +61,8 @@ Without `.volume(true)` the strip under the chart is gone and the price gets tha
 | `.title(s)` | `impl Into<String>` | none | its name, in its top line |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 | `.on_cursor(f)` | `Fn(Option<&Ohlc>)` | none | called as the cursor moves |
-| `Ohlc::new(time, open, high, low, close)` | `DateTime`, `f64` × 4 |  | one period |
-| `Ohlc::volume(v)` | `f64` | `0` | what traded in it |
+| `Ohlc::new(time, open, high, low, close)` | `DateTime`, `f64` × 4 |  | one period, held as `Finite`; a `NaN` open or close is 0, a `NaN` high or low the higher or lower of the two |
+| `Ohlc::volume(v)` | `f64` | `0` | what traded in it; a `NaN` is none |
 
 Plus the [common options](../kernel/composition.md#common-options).
 

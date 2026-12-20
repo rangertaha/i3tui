@@ -127,7 +127,7 @@ A command or a Rune function that fails shows its error in a Toast; the timer st
 
 ### Live updates
 
-While it runs, a timer can say where it is, as often as you ask: every second by default, or `.every(d)` down to every frame. Each update is a `TimerTick` with the time shown, the time left, how far along it is, and whether it's running or paused.
+While it runs, a timer can say where it is, as often as you ask: every second by default, or `.every(d)` down to every frame. Each update is a `TimerTick` with the time shown, the time left, how far along it is, and whether it's running or paused. How far along is a `Finite` from 0 to 1, never `NaN`.
 
 ```rust
 # use std::time::Duration;
@@ -140,7 +140,7 @@ Element::from(
         .caption("focus")
         .every(Duration::from_secs(1)),
 )
-.on::<TimerTick>(move |t| { gone.set(t.fraction.unwrap_or(0.0)); Handled::No })
+.on::<TimerTick>(move |t| { gone.set(t.fraction.map_or(0.0, f64::from)); Handled::No })
 # }
 ```
 

@@ -96,7 +96,7 @@ A reading that isn't a number shows as a gap, never as an empty bar. With `NO_CO
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `Progress::new(f)` | `f64` 0.0..=1.0 |  | how far |
+| `Progress::new(f)` | `f64` 0.0..=1.0 |  | how far, held to 0..=1; a `NaN` is none of the way |
 | `Progress::indeterminate()` |  |  | moving stripes, for work with no total |
 | `.label(s)` | `impl Into<String>` | none | inside the bar, at the left |
 | `.detail(s)` | `impl Into<String>` | none | inside the bar, at the right |
