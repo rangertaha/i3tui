@@ -97,3 +97,25 @@ fn a_row_at_no_width_or_one_cell_lays_out_inside_itself() {
         }
     }
 }
+
+#[test]
+fn a_row_of_auto_columns_in_an_auto_column_is_only_as_wide_as_them() {
+    let inner = Row::new()
+        .child(Col::auto().child(Text::new("ab")))
+        .child(Col::auto().child(Text::new("cd")));
+    let row = Row::new()
+        .child(Col::auto().child(inner))
+        .child(Col::auto().child(Text::new("ef")));
+    let shown = screen(row, 20, 3);
+    assert_eq!(shown, "ab cd ef\n\n", "{shown}");
+}
+
+#[test]
+fn a_row_with_a_span_still_takes_all_its_given() {
+    let inner = Row::new().child(Col::new(6).child(Text::new("ab")));
+    let row = Row::new()
+        .child(Col::auto().child(inner))
+        .child(Col::auto().child(Text::new("ef")));
+    let shown = screen(row, 20, 3);
+    assert_eq!(shown, "ab\nef\n", "{shown}");
+}

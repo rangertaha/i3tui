@@ -557,13 +557,13 @@ impl Lines {
     }
 
     /// Places the shown children in `area` with `put`, and gives the
-    /// height the lines took.
+    /// height the lines took and the widest line's cells.
     fn place(
         &self,
         area: Rect,
         children: &mut Children<'_>,
         mut put: impl FnMut(usize, Rect),
-    ) -> u16 {
+    ) -> Size {
         let (gx, gy) = self.gutter;
         let width = area.width;
         let lines = if self.fill {
@@ -575,6 +575,7 @@ impl Lines {
             .height
             .saturating_sub(gy.saturating_mul(lines.saturating_sub(1)));
         let (mut start, mut y, mut line_no) = (None, area.y, 0u16);
+        let mut widest = 0u16;
         loop {
             let left = area.bottom().saturating_sub(y);
             let room = Size {
@@ -590,6 +591,11 @@ impl Lines {
             if count == 0 {
                 break;
             }
+            widest = widest.max(
+                taken
+                    .saturating_add(gx.saturating_mul(count - 1))
+                    .min(width),
+            );
             let spare = width
                 .saturating_sub(taken)
                 .saturating_sub(gx.saturating_mul(count - 1));
@@ -655,9 +661,19 @@ impl Lines {
             line_no += 1;
         }
         if line_no == 0 {
-            return 0;
+            return Size::default();
         }
-        y.saturating_sub(gy).saturating_sub(area.y)
+        Size {
+            width: widest,
+            height: y.saturating_sub(gy).saturating_sub(area.y),
+        }
+    }
+
+    /// Whether every shown column is auto. Only then is the row as wide
+    /// as its columns, since a span or a fill is a share of the row.
+    fn all_auto(&self, children: &Children<'_>) -> bool {
+        (0..children.len())
+            .all(|i| Item::of(children, i, self.bp).is_none_or(|item| item.width == Width::Auto))
     }
 
     fn count_lines(&self, children: &mut Children<'_>, area: Rect) -> u16 {
@@ -680,14 +696,21 @@ impl Lines {
 impl Lines {
     fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
         let area = Rect::new(0, 0, limits.max.width, limits.max.height);
-        let height = if self.fill {
-            limits.max.height
+        if self.fill {
+            return limits.clamp(limits.max);
+        }
+        let placed = self.place(area, children, |_, _| {});
+        // A row of auto columns measures as wide as its widest line, so
+        // it can sit in an auto column of its own without taking the
+        // rest of the line. Any other row takes all it's given.
+        let width = if self.all_auto(children) {
+            placed.width
         } else {
-            self.place(area, children, |_, _| {})
+            limits.max.width
         };
         limits.clamp(Size {
-            width: limits.max.width,
-            height,
+            width,
+            height: placed.height,
         })
     }
 
