@@ -2733,7 +2733,15 @@ impl<A: App> Manager<A> {
         let Some(chord) = self.resolve_mod(raw) else {
             return;
         };
-        if self.passed(chord) || self.app_key(chord) {
+        // An app key with Alt in it is matched as pressed: with `$mod` on
+        // Alt it would read as a `$mod` key, and never open the leader.
+        // A prefix pending still wins, as the prefix twice is the program's.
+        let as_app = if raw.alt && self.config.modkey == ModKey::Alt {
+            raw
+        } else {
+            chord
+        };
+        if self.passed(chord) || self.app_key(as_app) {
             return;
         }
         if chord.modifier {

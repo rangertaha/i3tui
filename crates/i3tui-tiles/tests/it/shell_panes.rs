@@ -127,6 +127,14 @@ fn the_app_key_works_in_command_and_can_be_turned_off() {
 }
 
 #[test]
+fn an_app_key_with_alt_opens_the_leader_with_mod_on_alt() {
+    let (mut m, seen) = shells("app_key Ctrl+Alt+bracketright\n");
+    press(&mut m, "Ctrl+Alt+bracketright");
+    assert!(m.overlay_open(), "the leader");
+    assert!(typed(&seen).is_empty(), "{:?}", typed(&seen));
+}
+
+#[test]
 fn a_prefix_pressed_twice_is_the_program_s_once() {
     let (mut m, seen) = shells("set $mod Ctrl+bracketright\n");
     // $mod+Return is the prefix, then Return.
