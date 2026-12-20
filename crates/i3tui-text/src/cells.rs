@@ -256,10 +256,13 @@ impl Grapheme<'_> {
         self.at + self.text.len()
     }
 
-    /// Whether it's all whitespace, a place to break a line.
+    /// Whether it's all whitespace, a place to break a line. A no-break
+    /// space (`10\u{a0}km`) is a space that forbids the break, so it isn't.
     #[must_use]
     pub fn is_space(&self) -> bool {
-        self.text.chars().all(char::is_whitespace)
+        self.text
+            .chars()
+            .all(|c| c.is_whitespace() && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}'))
     }
 }
 

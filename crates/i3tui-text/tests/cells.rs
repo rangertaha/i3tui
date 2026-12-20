@@ -262,3 +262,12 @@ fn a_column_maps_to_the_letter_drawn_over_it() {
     assert_eq!(heart.col_of(3), Cells::new(2));
     assert_eq!(heart.col_of_char(1), Cells::new(2));
 }
+
+#[test]
+fn a_no_break_space_keeps_its_words_on_one_line() {
+    let lines: Vec<String> = CellStr::new("go 10\u{a0}km")
+        .wrap(Cells::new(6))
+        .map(|line| line.as_str().to_owned())
+        .collect();
+    assert_eq!(lines, ["go", "10\u{a0}km"]);
+}
