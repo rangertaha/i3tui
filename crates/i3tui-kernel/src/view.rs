@@ -48,6 +48,8 @@ pub(crate) struct View {
     pub(crate) cursor: Option<crate::cursor::Cursor>,
     /// Lost the window's focus: drawn with no focus, and no cursor.
     pub(crate) blurred: bool,
+    /// The parts the last frame drew, in the order it drew them.
+    pub(crate) parts: Vec<crate::parts::Drawn>,
 }
 
 impl View {
@@ -62,6 +64,7 @@ impl View {
             hovered: Vec::new(),
             cursor: None,
             blurred: false,
+            parts: Vec::new(),
         }
     }
 }

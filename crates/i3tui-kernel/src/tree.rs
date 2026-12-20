@@ -11,7 +11,7 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use slotmap::SlotMap;
 
-use crate::canvas::Canvas;
+use crate::canvas::{Canvas, Owner};
 use crate::component::AnyComponent;
 use crate::draw::{AnyDraw, DrawCx};
 use crate::element::{AnyProps, Attrs, Key};
@@ -93,6 +93,11 @@ pub(crate) struct Node {
     /// The rect its last render read with `use_area`, `None` when it
     /// didn't. A layout that gives it another renders it again.
     pub(crate) area_seen: Option<Rect>,
+    /// The part its whole rect is named, see [`crate::Element::part`].
+    pub(crate) part: Option<crate::PartId>,
+    /// The parts its last render read with `use_part`, and where each
+    /// was drawn. A frame that draws one elsewhere renders it again.
+    pub(crate) parts_seen: Vec<(crate::PartId, Rect)>,
     /// Adds no segment to paths, its path is its parent's.
     pub(crate) transparent: bool,
     /// The root the app gave its view.
@@ -161,6 +166,8 @@ impl Node {
             overlay: None,
             watches_focus: false,
             area_seen: None,
+            part: None,
+            parts_seen: Vec::new(),
             transparent: false,
             user_root: false,
             scroll: None,
@@ -206,6 +213,7 @@ impl Node {
         self.focus_scope = attrs.focus_scope || attrs.modal;
         self.modal = attrs.modal;
         self.overlay = attrs.overlay;
+        self.part = attrs.part;
         self.transparent = attrs.transparent;
         self.user_root = attrs.user_root;
         self.pause_when_hidden = attrs.pause_when_hidden;
@@ -308,6 +316,8 @@ pub(crate) struct DrawPass {
     pub(crate) focus: Option<NodeId>,
     /// How the buffer being drawn into maps to the frame's, for the cursor.
     pub(crate) to_screen: crate::canvas::ToScreen,
+    /// 0 under the overlays, an overlay's layer plus one in it, for parts.
+    pub(crate) layer: u16,
 }
 
 /// A view's root, how it was last arranged, and the tree's change count.
@@ -347,6 +357,11 @@ pub(crate) struct Tree {
     pub(crate) orphans: Vec<SharedId>,
     /// The nodes that are modals, so focus finds them without a walk.
     pub(crate) modal_nodes: Vec<NodeId>,
+    /// The nodes whose last render read a part with `use_part`.
+    pub(crate) part_readers: Vec<NodeId>,
+    /// Leaves drawn so far, counted round, to tell one draw's parts from
+    /// another's.
+    pub(crate) leaf_draws: u32,
     /// The nodes that are overlays, drawn and hit apart from the walk.
     pub(crate) overlay_nodes: Vec<NodeId>,
     /// The area of the view being laid out, what an overlay gets.
@@ -703,6 +718,9 @@ impl Tree {
             if node.modal {
                 self.modal_nodes.retain(|modal| *modal != id);
             }
+            if !node.parts_seen.is_empty() {
+                self.part_readers.retain(|reader| *reader != id);
+            }
             if node.overlay.is_some() {
                 self.overlay_nodes.retain(|overlay| *overlay != id);
             }
@@ -804,6 +822,18 @@ impl Tree {
         let rect = node.rect;
         let near = if node.focusable { Some(id) } else { near };
         let focused = near.is_some() && near == pass.focus;
+        if let Some(part) = node.part {
+            // Inside a cut row's scratch only part of it may show.
+            let to_screen = pass.to_screen.within(buf.area);
+            crate::parts::record(crate::parts::Drawn {
+                node: id,
+                id: part,
+                shows: to_screen.shows(rect),
+                origin: to_screen.origin(rect),
+                layer: pass.layer,
+                draw: None,
+            });
+        }
         if let Some(message) = &node.failed {
             let message = message.clone();
             self.audited(id, rect, buf, (near, focused), |buf| {
@@ -822,15 +852,22 @@ impl Tree {
                 let shows = rect.intersection(buf.area);
                 let to_screen = pass.to_screen.within(buf.area);
                 let cx = DrawCx::mapped(pass.now, rect, focused, to_screen);
+                self.leaf_draws = self.leaf_draws.wrapping_add(1);
+                let owner = Owner {
+                    node: id,
+                    layer: pass.layer,
+                    draw: self.leaf_draws,
+                };
                 let drawn = guard(|| {
                     if shows == rect {
                         self.audited(id, rect, buf, (near, focused), |buf| {
-                            let mut canvas = Canvas::new(buf, rect, to_screen, focused);
+                            let mut canvas =
+                                Canvas::new(buf, rect, to_screen, focused).owned(owner);
                             draw.draw(&mut canvas, &cx);
                         });
                     } else if !shows.is_empty() {
                         self.audited(id, rect, buf, (near, focused), |buf| {
-                            crate::canvas::draw_cut(&*draw, rect, buf, &cx);
+                            crate::canvas::draw_cut(&*draw, rect, buf, &cx, owner);
                         });
                     }
                 });
@@ -868,7 +905,11 @@ impl Tree {
                 .trail(Some(root), id)
                 .into_iter()
                 .find(|at| self.get(*at).is_some_and(|node| node.focusable));
-            self.draw(id, buf, pass, near, 0);
+            let layer = self
+                .node(id)
+                .overlay
+                .map_or(0, |layer| u16::from(layer) + 1);
+            self.draw(id, buf, DrawPass { layer, ..pass }, near, 0);
         }
     }
 }

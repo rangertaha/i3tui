@@ -236,9 +236,12 @@ impl Kernel {
             // A view that lost the window's focus draws none.
             focus: if view.blurred { None } else { view.focus.node },
             to_screen: crate::canvas::ToScreen::frame(area),
+            layer: 0,
         };
-        // A frame drawn inside a leaf of another keeps that one's cursor.
+        // A frame drawn inside a leaf of another keeps that one's cursor,
+        // and its parts. This view's list is filled again, not made anew.
         let outer = crate::cursor::take();
+        let outer_parts = crate::parts::begin(std::mem::take(&mut self.views[id].parts));
         self.tree.layout_view(root, area, viewport);
         self.settle_layout(id, root, area, viewport);
         // A layout or measure that panicked fails its owner, which is
@@ -266,12 +269,16 @@ impl Kernel {
                 }
             }
             crate::cursor::begin();
+            crate::parts::clear();
             self.tree.draw_view(root, buf, pass);
             // Drawing lays each shared container out at each placement,
             // the last one drawn wins; focus goes by the one it counts at.
             // Where each counts is as the layout before the draw found it.
             self.tree.put_holders_back(root, viewport);
-            if !self.charge_tree_failures() {
+            // A part read with `use_part` that moved renders its reader
+            // again, so a panel placed beside it moves this frame.
+            let moved = self.parts_moved(root);
+            if !self.charge_tree_failures() && !moved {
                 break;
             }
             // A boundary that caught one mounts its fallback. A failure
@@ -281,9 +288,11 @@ impl Kernel {
             self.tree.layout_view(root, area, viewport);
             self.settle_layout(id, root, area, viewport);
         }
+        let parts = crate::parts::end(outer_parts);
         if let Some(view) = self.views.get_mut(id) {
             view.focus.unrevealed = None;
             view.cursor = crate::cursor::take();
+            view.parts = parts;
         }
         crate::cursor::restore(outer);
         // After layout and draw, as settling a layout mounts rows and
@@ -360,13 +369,17 @@ impl Kernel {
                 viewport,
                 focus: at.focus.node,
                 to_screen: crate::canvas::ToScreen::frame(Rect::default()),
+                layer: 0,
             };
             let node = self.tree.node(root);
             if node.arranged.is_none() {
                 return failed;
             }
             let mut unseen = Buffer::empty(node.rect);
+            // Parts drawn where nothing shows aren't the frame's.
+            let outer_parts = crate::parts::begin(Vec::new());
             self.tree.draw_view(root, &mut unseen, pass);
+            drop(crate::parts::end(outer_parts));
             self.tree.put_holders_back(root, viewport);
             if !self.charge_tree_failures() {
                 return failed;
@@ -584,6 +597,7 @@ impl Kernel {
                 instr.rendered(id, span.as_ref());
                 let area = self.tree.node(id).rect;
                 let mut cx = Cx::new(path, self.store, id, self.now, area, provided, instr, level);
+                cx.parts_before = std::mem::take(&mut self.tree.node_mut(id).parts_seen);
                 // Not only on the first render: one that failed before
                 // its `use_persisted` leaves the value waiting for the next.
                 if waiting {
@@ -598,6 +612,7 @@ impl Kernel {
                 let (reads, selects) = cx.take_reads();
                 let watches_focus = cx.watches_focus();
                 let watched_area = cx.watched_area();
+                let parts_seen = cx.take_parts();
                 // Not finished after a panic: the hooks it didn't reach
                 // keep their state.
                 let rendered = rendered.and_then(|element| {
@@ -613,6 +628,14 @@ impl Kernel {
                 node.renders += 1;
                 node.watches_focus = watches_focus;
                 node.area_seen = watched_area;
+                let (read, reads_now) = (!node.parts_seen.is_empty(), !parts_seen.is_empty());
+                node.parts_seen = parts_seen;
+                match (read, reads_now) {
+                    (false, true) => self.tree.part_readers.push(id),
+                    (true, false) => self.tree.part_readers.retain(|reader| *reader != id),
+                    _ => {}
+                }
+                let node = self.tree.node_mut(id);
                 match rendered {
                     Ok(element) => {
                         if node.failed.take().is_some() {

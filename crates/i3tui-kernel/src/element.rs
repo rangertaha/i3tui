@@ -92,6 +92,8 @@ pub(crate) struct Attrs {
     pub(crate) modal: bool,
     /// Drawn over the view in this layer, see [`Element::overlay`].
     pub(crate) overlay: Option<u8>,
+    /// Its rect is this part, see [`Element::part`].
+    pub(crate) part: Option<crate::PartId>,
     /// Adds no segment to paths, see [`Element::transparent`].
     pub(crate) transparent: bool,
     /// The name a transparent wrapper is named by among its siblings,
@@ -191,6 +193,16 @@ impl Element {
     #[must_use]
     pub fn overlay(mut self, layer: u8) -> Self {
         self.attrs.overlay = Some(layer);
+        self
+    }
+
+    /// Names this element's whole rect part `id`, as [`crate::Canvas::part`]
+    /// names a piece of a leaf. A click on it gets it in
+    /// [`crate::MouseEvent::hit`], unless a part drawn inside it is on
+    /// top there, and [`crate::Cx::use_part`] reads where it was drawn.
+    #[must_use]
+    pub fn part(mut self, id: crate::PartId) -> Self {
+        self.attrs.part = Some(id);
         self
     }
 

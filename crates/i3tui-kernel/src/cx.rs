@@ -17,6 +17,7 @@ use crate::hooks::{
     Dispatch, HookKind, Reducer, Ref, Slot, State, Store, StoreId, Tick, with_store,
 };
 use crate::instrument::{Instr, Level};
+use crate::parts::PartId;
 use crate::sender::Sender;
 use crate::store::Setter;
 use crate::tree::NodeId;
@@ -47,6 +48,10 @@ pub struct Cx {
     area: Rect,
     /// Called [`Cx::use_area`], so a new rect renders it again.
     watches_area: bool,
+    /// The parts its last render read and where each was drawn.
+    pub(crate) parts_before: Vec<(PartId, Rect)>,
+    /// The parts this render read with [`Cx::use_part`].
+    parts: Vec<(PartId, Rect)>,
     /// The root of its view, `None` in a shared container. Only set on a
     /// first render while restored values wait, it's what they're read by.
     pub(crate) place: Option<NodeId>,
@@ -88,6 +93,8 @@ impl Cx {
             watches_focus: false,
             area,
             watches_area: false,
+            parts_before: Vec::new(),
+            parts: Vec::new(),
             place: None,
             instr,
             level,
@@ -246,6 +253,33 @@ impl Cx {
     pub fn use_area(&mut self) -> Rect {
         self.watches_area = true;
         self.area
+    }
+
+    /// Where part `id` was drawn under this container in the last frame,
+    /// on the screen: the part a leaf named with [`crate::Canvas::part`]
+    /// or a container with [`crate::Element::part`]. Once called, a frame
+    /// that draws it elsewhere renders this container again and draws
+    /// the frame again before it shows, so a panel placed beside it
+    /// follows it in the same frame.
+    ///
+    /// It's [`Rect::ZERO`] until it's drawn, and while nothing of it
+    /// shows. Drawn more than once, it's the first.
+    pub fn use_part(&mut self, id: PartId) -> Rect {
+        if let Some((_, rect)) = self.parts.iter().find(|(part, _)| *part == id) {
+            return *rect;
+        }
+        let rect = self
+            .parts_before
+            .iter()
+            .find(|(part, _)| *part == id)
+            .map_or(Rect::ZERO, |(_, rect)| *rect);
+        self.parts.push((id, rect));
+        rect
+    }
+
+    /// The parts this render read with [`Cx::use_part`].
+    pub(crate) fn take_parts(&mut self) -> Vec<(PartId, Rect)> {
+        std::mem::take(&mut self.parts)
     }
 
     /// The rect [`Cx::use_area`] gave, if this render called it.

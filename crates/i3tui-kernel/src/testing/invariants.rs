@@ -58,6 +58,18 @@ pub enum Violation {
         /// The first cell outside it that it wrote.
         cell: (u16, u16),
     },
+    /// Two parts one leaf named as it drew share a cell, so a click
+    /// there could be either.
+    PartsOverlap {
+        /// Steps done.
+        step: usize,
+        /// The container that drew the first, and its part.
+        first: (String, crate::PartId),
+        /// The container that drew the second, and its part.
+        second: (String, crate::PartId),
+        /// The cells they share.
+        cells: Rect,
+    },
     /// Focus is somewhere it can't be: hidden, not focusable, gone, out
     /// of an open modal, or nowhere to be seen after Tab put it there.
     Focus {
@@ -187,6 +199,16 @@ impl fmt::Display for Violation {
                 f,
                 "after step {step}: {path} drew at {cell:?}, outside its rect {rect:?}"
             ),
+            Self::PartsOverlap {
+                step,
+                first,
+                second,
+                cells,
+            } => write!(
+                f,
+                "after step {step}: part {:?} of {} and part {:?} of {} share {cells:?}",
+                first.1, first.0, second.1, second.0
+            ),
             Self::Focus {
                 step,
                 path,
@@ -306,6 +328,7 @@ fn kernel_checks(t: &mut TestApp, step: usize) -> Result<(), Violation> {
         return Err(Violation::Panicked { step, message });
     }
     drew_inside(t, &audit, step)?;
+    parts_apart(t, step)?;
     focus_shown(t, step)?;
     focus_ring(t, &audit, step)?;
     let Some(mut r) = t.replay() else {
@@ -350,6 +373,20 @@ fn drew_inside(t: &TestApp, audit: &Audit, step: usize) -> Result<(), Violation>
             path: model::path(&t.kernel.tree, *id),
             rect: *rect,
             cell: *cell,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// No two parts one leaf named as it drew share a cell.
+fn parts_apart(t: &TestApp, step: usize) -> Result<(), Violation> {
+    let tree = &t.kernel.tree;
+    match crate::parts::overlapping(t.kernel.parts(t.view)) {
+        Some((a, b)) => Err(Violation::PartsOverlap {
+            step,
+            first: (model::path(tree, a.node), a.id),
+            second: (model::path(tree, b.node), b.id),
+            cells: a.shows.intersection(b.shows),
         }),
         None => Ok(()),
     }
@@ -1008,6 +1045,59 @@ fn click(r: &mut TestApp, step: usize, focus: NodeId, paint: &Paint) -> Result<(
                 path,
                 problem: format!("Enter added one, a click took it from {before} to {after:?}"),
             });
+        }
+    }
+    click_parts(r, step, focus, &through)
+}
+
+/// A click on each part drawn inside `focus`, where nothing else is on
+/// top, leaves focus there, and on a button adds one as Enter does.
+fn click_parts(
+    r: &mut TestApp,
+    step: usize,
+    focus: NodeId,
+    through: &[NodeId],
+) -> Result<(), Violation> {
+    let paint = Paint::new(r);
+    let modal = model::top_modal(r);
+    let tree = &r.kernel.tree;
+    let cells: Vec<(crate::PartId, (u16, u16))> = r
+        .kernel
+        .parts(r.view)
+        .iter()
+        .filter(|part| tree.trail(None, part.node).contains(&focus))
+        .filter_map(|part| {
+            let cell = (part.shows.x, part.shows.y);
+            let trail = paint.at(cell.0, cell.1)?;
+            let reaches = model::click_target(tree, trail, modal) == Some(focus)
+                && trail.first() == Some(&part.node)
+                && through.iter().all(|mount| trail.contains(mount));
+            reaches.then_some((part.id, cell))
+        })
+        .collect();
+    let path = model::path(tree, focus);
+    for (part, cell) in cells {
+        let before = count(r, focus);
+        probe(r, Step::Click(cell.0, cell.1))?;
+        if model::focus(r) != Some(focus) {
+            return Err(Violation::ClickTab {
+                step,
+                path,
+                cell,
+                got: r.focused(),
+            });
+        }
+        if let Some(before) = before {
+            let after = count(r, focus);
+            if after != Some(before + 1) {
+                return Err(Violation::ClickEnter {
+                    step,
+                    path,
+                    problem: format!(
+                        "Enter added one, a click on part {part:?} took it from {before} to {after:?}"
+                    ),
+                });
+            }
         }
     }
     Ok(())

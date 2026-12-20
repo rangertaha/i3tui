@@ -549,6 +549,9 @@ impl Draw for Label {
         } else {
             Style::default()
         };
+        // Named a part, so the click checks click it part by part too.
+        let area = c.area();
+        let mut c = c.part(crate::PartId::named("label"), area);
         c.text((0, 0), &i3tui_text::cells::CellStr::new(&self.text), style);
     }
 

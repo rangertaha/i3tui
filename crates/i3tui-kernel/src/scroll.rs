@@ -1256,15 +1256,20 @@ impl Kernel {
     /// node's `on_mouse`, then the wheel scrolls a scrolling container.
     pub(crate) fn bubble_mouse(
         &mut self,
+        view: crate::view::ViewId,
         trail: &[NodeId],
         last: Option<NodeId>,
         mut mouse: MouseEvent,
     ) -> Handled {
         for (at, id) in trail.iter().enumerate() {
+            if self.tree.get(*id).is_none() {
+                break;
+            }
+            mouse.area = self.tree.screen_rect(trail, at);
+            mouse.hit = crate::parts::top_at(self.parts(view), &trail[..=at], mouse.x, mouse.y);
             let Some(node) = self.tree.get(*id) else {
                 break;
             };
-            mouse.area = self.tree.screen_rect(trail, at);
             if let Some(handler) = node.on_mouse().cloned()
                 && self.run_handler(*id, || handler(&mouse)) == Handled::Yes
             {

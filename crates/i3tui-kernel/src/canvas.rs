@@ -6,6 +6,9 @@
 //! [`Canvas::take`] cuts a strip off one side as a canvas of its own, so
 //! two pieces of a leaf never share a cell.
 //!
+//! [`Canvas::part`] names a piece of it, so a click on that piece says
+//! so in [`crate::MouseEvent::hit`].
+//!
 //! The cursor is a request: [`Canvas::cursor_at`] asks for it, and the
 //! kernel decides at the end of the frame whether it shows.
 //!
@@ -20,6 +23,8 @@ use ratatui_core::style::Style;
 
 use crate::cursor::CursorShape;
 use crate::draw::{AnyDraw, DrawCx};
+use crate::parts::{self, PartId};
+use crate::tree::NodeId;
 
 /// A side of a canvas, for [`Canvas::take`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -45,6 +50,18 @@ pub struct Canvas<'f> {
     to_screen: ToScreen,
     /// Whether the leaf drawing has focus, so its cursor shows.
     focused: bool,
+    /// The leaf drawing and its layer, for the parts it names. A canvas
+    /// no leaf of the tree draws on names none.
+    owner: Option<Owner>,
+}
+
+/// The leaf a canvas is drawn by, the layer it's in, and which draw of
+/// the frame this is.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Owner {
+    pub(crate) node: NodeId,
+    pub(crate) layer: u16,
+    pub(crate) draw: u32,
 }
 
 impl<'f> Canvas<'f> {
@@ -57,7 +74,14 @@ impl<'f> Canvas<'f> {
             clip,
             to_screen,
             focused,
+            owner: None,
         }
+    }
+
+    /// The same, drawn by `owner`, whose parts it records.
+    pub(crate) fn owned(mut self, owner: Owner) -> Self {
+        self.owner = Some(owner);
+        self
     }
 
     /// Its size, from (0, 0).
@@ -171,6 +195,38 @@ impl<'f> Canvas<'f> {
             clip: clip.intersection(piece),
             to_screen: self.to_screen,
             focused: self.focused,
+            owner: self.owner,
+        }
+    }
+
+    /// Names local `area` part `id` and gives it as a canvas of its own,
+    /// cut to this one. A click there gets it in
+    /// [`crate::MouseEvent::hit`]. Unlike [`Canvas::take`] this one keeps
+    /// its cells, so name parts that don't share any: the kernel's checks
+    /// say when two on the same layer do.
+    pub fn part(&mut self, id: PartId, area: Rect) -> Canvas<'_> {
+        let r = self.rect;
+        let x = r.x.saturating_add(area.x);
+        let y = r.y.saturating_add(area.y);
+        let rect = Rect::new(x, y, area.width, area.height).intersection(r);
+        let clip = self.clip.intersection(rect);
+        if let Some(owner) = self.owner {
+            parts::record(parts::Drawn {
+                node: owner.node,
+                id,
+                shows: self.to_screen.shows(clip),
+                origin: self.to_screen.origin(rect),
+                layer: owner.layer,
+                draw: Some(owner.draw),
+            });
+        }
+        Canvas {
+            buf: self.buf,
+            rect,
+            clip,
+            to_screen: self.to_screen,
+            focused: self.focused,
+            owner: self.owner,
         }
     }
 
@@ -230,6 +286,20 @@ impl ToScreen {
         let y = u16::try_from(i32::from(y) + self.shift.1).ok()?;
         let clip = self.clip;
         (x >= clip.x && x < clip.right() && y >= clip.y && y < clip.bottom()).then_some((x, y))
+    }
+
+    /// The frame's cells `rect`, in the buffer drawn into, shows in.
+    pub(crate) fn shows(self, rect: Rect) -> Rect {
+        self.rect(rect).intersection(self.clip)
+    }
+
+    /// The top left of `rect`, in the buffer drawn into, on the frame.
+    /// Left of or above the frame when a scroll cut it.
+    pub(crate) fn origin(self, rect: Rect) -> (i32, i32) {
+        (
+            i32::from(rect.x) + self.shift.0,
+            i32::from(rect.y) + self.shift.1,
+        )
     }
 
     /// `rect`, in the buffer drawn into, as the frame's cells.
@@ -303,7 +373,13 @@ pub(crate) fn in_scratch(
 /// Draws leaf `draw`, laid out at `rect`, into the part of `buf` it
 /// meets: into a scratch buffer of its whole size, then the part in
 /// `buf` copied over, so a leaf cut by a scroll shows the right part.
-pub(crate) fn draw_cut(draw: &dyn AnyDraw, rect: Rect, buf: &mut Buffer, cx: &DrawCx) {
+pub(crate) fn draw_cut(
+    draw: &dyn AnyDraw,
+    rect: Rect,
+    buf: &mut Buffer,
+    cx: &DrawCx,
+    owner: Owner,
+) {
     let shows = rect.intersection(buf.area);
     let whole = Rect::new(0, 0, rect.width, rect.height);
     let at = (shows.x - rect.x, shows.y - rect.y);
@@ -313,7 +389,7 @@ pub(crate) fn draw_cut(draw: &dyn AnyDraw, rect: Rect, buf: &mut Buffer, cx: &Dr
     // leaves alone keep it, as they would drawn straight in.
     copy(buf, (shows.x, shows.y), &mut scratch, on);
     let to_screen = cx.to_screen().copied(at, shows);
-    let mut canvas = Canvas::new(&mut scratch, whole, to_screen, cx.focused());
+    let mut canvas = Canvas::new(&mut scratch, whole, to_screen, cx.focused()).owned(owner);
     draw.draw(
         &mut canvas,
         &DrawCx::mapped(cx.now(), whole, cx.focused(), to_screen),

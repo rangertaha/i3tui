@@ -190,6 +190,10 @@ pub struct MouseEvent {
     /// The rect of the container whose handler gets it, in screen cells.
     /// The kernel sets it for each handler, a runner leaves it empty.
     pub area: Rect,
+    /// The part it's on, of those the last frame drew in the handler's
+    /// container and what's inside it, the one on top. See
+    /// [`crate::Canvas::part`]. The kernel sets it for each handler.
+    pub hit: Option<crate::Hit>,
 }
 
 impl MouseEvent {
@@ -204,6 +208,7 @@ impl MouseEvent {
             mods: Mods::NONE,
             repeat: 1,
             area: Rect::ZERO,
+            hit: None,
         }
     }
 
@@ -362,6 +367,7 @@ impl Kernel {
     /// `mouse`, each given its own node's rect.
     pub(crate) fn bubble_at(
         &mut self,
+        view: ViewId,
         trail: &[NodeId],
         handlers: &[(NodeId, Handler<MouseEvent>)],
         mut mouse: MouseEvent,
@@ -369,6 +375,7 @@ impl Kernel {
         for (id, handler) in handlers {
             let at = trail.iter().position(|t| t == id).unwrap_or(0);
             mouse.area = self.tree.screen_rect(trail, at);
+            mouse.hit = crate::parts::top_at(self.parts(view), &trail[..=at], mouse.x, mouse.y);
             if self.run_handler(*id, || handler(&mouse)) == Handled::Yes {
                 return Handled::Yes;
             }
@@ -673,7 +680,7 @@ impl Kernel {
                 self.set_focus_along(view, hit[above..].to_vec());
             }
             let handlers = self.tree.handlers(&hit, modal, |node| node.on_click());
-            self.bubble_at(&hit, &handlers, mouse);
+            self.bubble_at(view, &hit, &handlers, mouse);
             let now = self.now();
             // Only the main button makes a double click.
             let left = mouse.button == MouseButton::Left;
@@ -687,10 +694,10 @@ impl Kernel {
                 let handlers = self
                     .tree
                     .handlers(&hit, modal, |node| node.on_double_click());
-                self.bubble_at(&hit, &handlers, mouse);
+                self.bubble_at(view, &hit, &handlers, mouse);
             }
         }
-        self.bubble_mouse(&hit, modal, mouse);
+        self.bubble_mouse(view, &hit, modal, mouse);
     }
 }
 
