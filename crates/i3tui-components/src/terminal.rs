@@ -1038,7 +1038,7 @@ mod imp {
             assert_eq!(&row.text[row.bytes_at(1)], "\u{65e5}");
             assert_eq!(&row.text[row.bytes_at(2)], "\u{65e5}");
             assert_eq!(&row.text[row.bytes_at(3)], "b");
-            assert_eq!(row.col_of(row.text.len()), 4);
+            assert_eq!(row.col_of(usize::MAX), 4, "past the end");
             assert!(row.bytes_at(9).is_empty());
         }
     }

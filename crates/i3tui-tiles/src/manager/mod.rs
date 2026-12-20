@@ -2725,6 +2725,19 @@ impl<A: App> Manager<A> {
         kept
     }
 
+    /// [`Self::app_key`] for the key pressed, `raw` as the terminal sent
+    /// it and `chord` with `$mod` told. An app key with Alt in it is
+    /// matched as pressed: with `$mod` on Alt it would read as a `$mod`
+    /// key, and never open the leader. A prefix pending still wins, as
+    /// the prefix twice is the program's.
+    fn app_key_pressed(&mut self, raw: Chord, chord: Chord) -> bool {
+        if raw.alt && self.config.modkey == ModKey::Alt {
+            self.app_key(raw)
+        } else {
+            self.app_key(chord)
+        }
+    }
+
     fn read_key(&mut self, raw: Chord) {
         if self.overlay.as_ref().is_some_and(|overlay| overlay.locks()) {
             self.locked_key(raw);
@@ -2733,15 +2746,7 @@ impl<A: App> Manager<A> {
         let Some(chord) = self.resolve_mod(raw) else {
             return;
         };
-        // An app key with Alt in it is matched as pressed: with `$mod` on
-        // Alt it would read as a `$mod` key, and never open the leader.
-        // A prefix pending still wins, as the prefix twice is the program's.
-        let as_app = if raw.alt && self.config.modkey == ModKey::Alt {
-            raw
-        } else {
-            chord
-        };
-        if self.passed(chord) || self.app_key(as_app) {
+        if self.passed(chord) || self.app_key_pressed(raw, chord) {
             return;
         }
         if chord.modifier {
