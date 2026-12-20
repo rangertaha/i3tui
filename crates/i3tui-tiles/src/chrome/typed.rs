@@ -31,6 +31,8 @@ pub(crate) const HISTORY_BYTES: usize = 64 << 10;
 pub(crate) const LONGEST: usize = 4096;
 
 /// An empty history: at most [`CAP`] lines and [`HISTORY_BYTES`].
+// Bytes: a budget of memory.
+#[allow(clippy::disallowed_methods)]
 pub(crate) fn history() -> Ring<String> {
     Ring::with_bytes(CAP, HISTORY_BYTES, String::len)
 }
@@ -40,7 +42,10 @@ pub(crate) fn history() -> Ring<String> {
 /// history's caps.
 pub(crate) fn record(past: &mut Ring<String>, line: &str) {
     let line = line.trim();
-    if line.is_empty() || line.len() > LONGEST {
+    // Bytes: a cap on what's kept, not on what's shown.
+    #[allow(clippy::disallowed_methods)]
+    let long = line.len() > LONGEST;
+    if line.is_empty() || long {
         return;
     }
     past.retain(|old| old != line);

@@ -236,7 +236,6 @@ mod imp {
     use i3tui_rows::num::Finite;
     use i3tui_rows::{Row, num, number_of};
     use i3tui_theme::{Role, Tone, mix};
-    use ratatui_core::buffer::CellWidth;
     use ratatui_core::layout::Rect;
     use ratatui_core::style::{Color, Style};
     use serde_json::{Value, json};
@@ -344,7 +343,7 @@ mod imp {
         {
             out.push((g.to_owned(), style));
             // A wide grapheme takes the next cell too.
-            for _ in 1..g.cell_width() {
+            for _ in 1..i3tui_text::cells::width(g).get() {
                 out.push((String::new(), style));
             }
         }

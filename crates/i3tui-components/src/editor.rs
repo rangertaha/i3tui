@@ -484,6 +484,8 @@ mod imp {
             } else {
                 p.numbers
             };
+            // Bytes: a count's digits are ASCII.
+            #[allow(clippy::disallowed_methods)]
             let digits = u16::try_from(lines.len().max(1).to_string().len()).unwrap_or(4);
             let gutter = match numbers {
                 LineNumbers::Off => 0,

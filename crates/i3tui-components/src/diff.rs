@@ -104,6 +104,8 @@ impl Source {
     const INLINE: usize = 64 << 10;
 
     /// Whether it's text in memory small enough to compare in the render.
+    // Bytes: a budget of memory, not of cells.
+    #[allow(clippy::disallowed_methods)]
     fn inline(&self) -> bool {
         match self {
             Self::Strings(a, b) => a.len() + b.len() <= Self::INLINE,
@@ -1078,8 +1080,11 @@ mod imp {
         x += 2;
         let text = i3tui_content::text::printable(&row.text);
         // Scrolled sideways by whole graphemes.
-        let skipped = i3tui_text::cells::CellStr::new(&text).cut(scroll).len();
-        let shown = &text[skipped..];
+        let (skipped, shown) = i3tui_text::cells::CellStr::new(&text).split(scroll);
+        let shown = shown.as_str();
+        // Bytes: the marks are byte ranges of the text.
+        #[allow(clippy::disallowed_methods)]
+        let skipped = skipped.len();
         let room = rect.right().saturating_sub(x);
         let used = put_fit(buf, rect, (x, rect.y), shown, room, Shrink::End, style);
         let moved: Vec<(usize, usize)> = marks
@@ -1090,8 +1095,10 @@ mod imp {
             })
             .collect();
         // Marks are byte ranges of the text as it came, so a line made
-        // printable gets none.
-        if text.len() == row.text.len() {
+        // printable gets none, unless no byte moved (a tab made a space).
+        #[allow(clippy::disallowed_methods)]
+        let same = text.len() == row.text.len();
+        if same {
             crate::reading::mark(buf, rect, (x, rect.y), shown, used, &moved, mark);
         }
     }

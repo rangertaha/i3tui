@@ -259,9 +259,12 @@ mod imp {
                     let before = ed.borrow().text();
                     let took = edit(&mut ed.borrow_mut());
                     let after = ed.borrow().text();
+                    // Bytes: an edit that added to the text.
+                    #[allow(clippy::disallowed_methods)]
+                    let grew = after.len() > before.len();
                     if let Some(max) = max
                         && after.graphemes(true).count() > max
-                        && after.len() > before.len()
+                        && grew
                     {
                         if let Some(saved) = saved {
                             *ed.borrow_mut() = saved;

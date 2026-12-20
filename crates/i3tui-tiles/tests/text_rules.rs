@@ -8,6 +8,9 @@
 //! be ASCII, a count that is never drawn) says so on the line or the one
 //! above: `// ascii: why` or `// not drawn: why`.
 
+// Bytes here are bytes: headers, digits and source offsets, nothing drawn.
+#![allow(clippy::disallowed_methods)]
+
 use std::path::{Path, PathBuf};
 
 /// Where the one measuring of text lives.

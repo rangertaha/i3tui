@@ -230,15 +230,18 @@ fn draw_on(
             break;
         }
         let text = CellStr::new(&text).fit(room);
-        let used = width(&text).count();
-        buf.set_string(x, line.y, &text, style);
+        let used = text
+            .as_cell_str()
+            .draw(buf, (x, line.y), room, style)
+            .count();
         x += cells(used);
         room = room.saturating_sub(used);
     }
     let mut x = line.x + cells(total.saturating_sub(right_wide));
     for (text, style) in right {
-        buf.set_string(x, line.y, &text, style);
-        x += width(&text).get();
+        let text = CellStr::new(&text);
+        text.draw(buf, (x, line.y), text.width(), style);
+        x += text.width().get();
     }
 }
 

@@ -707,7 +707,9 @@ impl Draw for TextLine {
             }
             return;
         }
-        let cursor = width(&self.text[..self.cursor.min(self.text.len())]).get();
+        let cursor = i3tui_text::cells::CellStr::new(&self.text)
+            .col_of(self.cursor)
+            .get();
         let left = if focused {
             let mut scroll = self.left.get();
             // A cell past the text for the bar at its end.
@@ -739,7 +741,10 @@ impl Draw for TextLine {
             }
             cell = cell.saturating_add(w);
         }
-        if focused && self.cursor >= self.text.len() && cursor >= left && cursor < left + room {
+        // Bytes: the cursor is a byte offset.
+        #[allow(clippy::disallowed_methods)]
+        let at_end = self.cursor >= self.text.len();
+        if focused && at_end && cursor >= left && cursor < left + room {
             put(buf, area, x + cursor - left, area.y, "▏", 1, self.bar);
         }
         if cursor >= left && cursor < left + room {

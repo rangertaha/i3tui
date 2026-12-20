@@ -367,6 +367,9 @@ mod imp {
                     .filter(|(_, (row, _))| *row == r)
                     .map(|(i, (_, range))| (i, *range))
                     .collect();
+                // Bytes: the marks are byte ranges of the line, each span's
+                // place in it its bytes before.
+                #[allow(clippy::disallowed_methods)]
                 for (text, role) in &line.spans {
                     let room = (inner.x + 1 + text_w).saturating_sub(x);
                     let own: Vec<(usize, usize)> = marks

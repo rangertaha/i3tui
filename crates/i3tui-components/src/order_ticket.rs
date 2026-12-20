@@ -696,7 +696,8 @@ mod imp {
                         );
                         if lit(spot) && t.editing && !market {
                             let (_, at) = ed.cursor();
-                            let before = width(&ed.text()[..at.min(ed.text().len())]).get();
+                            let before =
+                                i3tui_text::cells::CellStr::new(&ed.text()).col_of(at).get();
                             put(
                                 buf,
                                 r,

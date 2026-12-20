@@ -306,10 +306,11 @@ mod imp {
             .unwrap_or_default()
     }
 
-    /// Where `q` is in `text` with case ignored, as bytes of `text`. A
-    /// letter can lower to more bytes than it is, `İ` to `i̇`, so the
-    /// places are mapped back.
-    fn found_in(text: &str, q: &str) -> Vec<usize> {
+    /// Where `q` is in `text` with case ignored, as byte ranges of `text`.
+    /// A letter can lower to more bytes than it is, `İ` to `i̇`, so the
+    /// places are mapped back. Bytes throughout, nothing measured.
+    #[allow(clippy::disallowed_methods)]
+    fn found_in(text: &str, q: &str) -> Vec<std::ops::Range<usize>> {
         let mut lower = String::new();
         let mut from: Vec<usize> = Vec::new();
         for (at, ch) in text.char_indices() {
@@ -323,8 +324,10 @@ mod imp {
         let mut hits = Vec::new();
         let mut start = 0;
         while let Some(i) = lower[start..].find(&q) {
-            if let Some(at) = from.get(start + i) {
-                hits.push(*at);
+            let last = from.get((start + i + q.len()).saturating_sub(1));
+            if let (Some(at), Some(last)) = (from.get(start + i), last) {
+                let end = last + text[*last..].chars().next().map_or(0, char::len_utf8);
+                hits.push(*at..end);
             }
             start += i + q.len().max(1);
             if start > lower.len() {
@@ -544,14 +547,12 @@ mod imp {
                             .rows(0, cols)
                             .nth(usize::from(r))
                             .unwrap_or_default();
-                        let lower = text.to_lowercase();
-                        let q = q.to_lowercase();
-                        let mut from = 0;
+                        // Found in the text itself: a letter lowered can
+                        // take more bytes, so the lowered text's places
+                        // aren't the text's.
                         let line = CellStr::new(&text);
-                        while let Some(i) = lower[from..].find(&q) {
-                            let at = from + i;
-                            marks.push((line.col_of(at).get(), line.col_of(at + q.len()).get()));
-                            from = at + q.len().max(1);
+                        for hit in found_in(&text, q) {
+                            marks.push((line.col_of(hit.start).get(), line.col_of(hit.end).get()));
                         }
                     }
                     let mut c = 0u16;
@@ -747,7 +748,7 @@ mod imp {
                         let next = line.graphemes().find_map(|g| {
                             let here = x;
                             x += g.cells;
-                            (here > col && g.is_space() && g.end() < text.len())
+                            (here > col && g.is_space() && !text[g.end()..].is_empty())
                                 .then(|| line.col_of(g.end()).get())
                         });
                         look.at.1 = next.unwrap_or(col);
@@ -790,12 +791,13 @@ mod imp {
                             } else {
                                 CellStr::new(&t).bytes_at(a.1).start
                             };
-                            let to = if whole || l != b.0 {
-                                t.len()
+                            let kept = if whole || l != b.0 {
+                                t.get(from..)
                             } else {
-                                CellStr::new(&t).bytes_at(b.1).end
-                            };
-                            let kept = t.get(from..to.max(from)).unwrap_or_default();
+                                let to = CellStr::new(&t).bytes_at(b.1).end;
+                                t.get(from..to.max(from))
+                            }
+                            .unwrap_or_default();
                             lines.push(kept.trim_end().to_owned());
                         }
                         emit.emit(TerminalCopied {
@@ -902,8 +904,9 @@ mod imp {
                     continue;
                 }
                 next = line + 1;
-                for at in found_in(&text, q) {
-                    hits.push((line, CellStr::new(&text).col_of(at).get()));
+                let shown = CellStr::new(&text);
+                for hit in found_in(&text, q) {
+                    hits.push((line, shown.col_of(hit.start).get()));
                 }
             }
             if offset == 0 {

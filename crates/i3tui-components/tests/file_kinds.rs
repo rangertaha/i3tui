@@ -1,6 +1,9 @@
 //! What the file viewer and the browser's preview took over from the old
 //! previews: an archive's members, images, and plain text in the reader.
 
+// Bytes here are bytes: headers, digits and source offsets, nothing drawn.
+#![allow(clippy::disallowed_methods)]
+
 use std::path::Path;
 use std::time::{Duration, Instant};
 

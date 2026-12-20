@@ -796,6 +796,8 @@ mod imp {
                         // `highlight` feature.
                         let doc: Document = i3tui_content::preview::of_text(text, Some(&kind));
                         let plain: Vec<String> = text.lines().map(ToOwned::to_owned).collect();
+                        // Bytes: a count's digits are ASCII.
+                        #[allow(clippy::disallowed_methods)]
                         let digits = u16::try_from(plain.len().max(1).to_string().len())
                             .unwrap_or(4)
                             .max(3);

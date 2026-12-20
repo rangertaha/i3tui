@@ -522,7 +522,12 @@ impl Draw for Body {
             // The band covers the top row, so none of its text shows
             // between the title and the count.
             let blank = " ".repeat(usize::from(band.width));
-            buf.set_string(band.x, band.y, blank, header.ground);
+            i3tui_text::cells::CellStr::new(&blank).draw(
+                buf,
+                (band.x, band.y),
+                band.width,
+                header.ground,
+            );
             let (text, style) = &header.right;
             let rw = width(text).get();
             let rx = band.right().saturating_sub(rw + 1);

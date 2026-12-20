@@ -467,8 +467,10 @@ fn shorter_number(text: &str, room: u16) -> String {
         .filter(|c| *c != ',')
         .map(|c| if c == '\u{2212}' { '-' } else { c })
         .collect();
+    // Bytes: the places are ASCII digits, a byte each.
+    #[allow(clippy::disallowed_methods)]
     let places = plain.split_once('.').map_or(0, |(_, after)| after.len());
-    let room = usize::from(room).saturating_sub(percent.len());
+    let room = usize::from(room).saturating_sub(width(percent).count());
     match plain.parse::<f64>() {
         Ok(value) if room > 0 => {
             let places = if scale > 1.0 { 1 } else { places };
@@ -487,9 +489,10 @@ fn shorter_number(text: &str, room: u16) -> String {
 /// number.
 fn unsplit(text: &str, room: u16) -> &str {
     let in_number = |c: char| c.is_ascii_digit() || matches!(c, '.' | ',' | '-' | '+' | '%');
-    let kept = CellStr::new(text).cut(room).as_str();
+    let (kept, rest) = CellStr::new(text).split(room);
+    let kept = kept.as_str();
     let split = kept.chars().next_back().is_some_and(in_number)
-        && text[kept.len()..].chars().next().is_some_and(in_number);
+        && rest.chars().next().is_some_and(in_number);
     if split {
         kept.trim_end_matches(in_number)
     } else {

@@ -62,6 +62,8 @@ pub fn parse_day(text: &str) -> Result<i64, String> {
 
 /// A field of one or two digits, no sign: `parse` would take `-1` and
 /// `+1`.
+// Bytes: one or two ASCII digits.
+#[allow(clippy::disallowed_methods)]
 fn digits(text: &str) -> Option<i64> {
     if text.is_empty() || text.len() > 2 || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;

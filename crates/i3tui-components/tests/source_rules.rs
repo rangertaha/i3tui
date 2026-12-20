@@ -33,6 +33,9 @@
 //! - A component draws its focus from `Focus::shown`, never `Focus::has`,
 //!   which stays true in a pane you've left.
 
+// Bytes here are bytes: headers, digits and source offsets, nothing drawn.
+#![allow(clippy::disallowed_methods)]
+
 use std::path::{Path, PathBuf};
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {

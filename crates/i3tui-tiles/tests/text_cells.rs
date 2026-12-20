@@ -5,6 +5,9 @@
 //! fixed seed, so a failure repeats. Cutting, padding and wrapping are
 //! `i3tui_text::cells`'s, tested there against the buffer.
 
+// A cursor is a byte offset, so the ends tried are bytes.
+#![allow(clippy::disallowed_methods)]
+
 use i3tui_text::cells::{CellStr, width};
 use i3tui_tiles::text::{scrolled, shown};
 

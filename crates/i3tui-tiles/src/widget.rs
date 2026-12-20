@@ -794,7 +794,8 @@ impl<A: App> Tabs<A> {
             } else {
                 self.theme.dim()
             };
-            buf.set_stringn(area.x, area.y + row, text, usize::from(width), style);
+            text.as_cell_str()
+                .draw(buf, (area.x, area.y + row), width, style);
         }
         let beside = Rect::new(area.x + width, area.y, area.width - width, area.height);
         self.part_area = beside;
@@ -841,11 +842,12 @@ impl<A: App> Widget<A> for Tabs<A> {
             } else {
                 self.theme.dim()
             };
-            let room = usize::from(area.right().saturating_sub(x));
-            let (end, _) = buf.set_stringn(x, area.y, &text, room, style);
-            self.tab_areas
-                .push(Rect::new(x, area.y, end.saturating_sub(x), 1));
-            x = end;
+            let room = area.right().saturating_sub(x);
+            let used = CellStr::new(&text)
+                .draw(buf, (x, area.y), room, style)
+                .get();
+            self.tab_areas.push(Rect::new(x, area.y, used, 1));
+            x += used;
         }
         let below = Rect::new(
             area.x,
@@ -1002,11 +1004,10 @@ impl Text {
 
 impl<A: App> Widget<A> for Text {
     fn render(&mut self, area: Rect, buf: &mut Buffer, _view: &PaneView<'_>) {
-        buf.set_stringn(
-            area.x,
-            area.y,
-            CellStr::new(&self.text).fit(usize::from(area.width)),
-            usize::from(area.width),
+        CellStr::new(&self.text).fit(area.width).as_cell_str().draw(
+            buf,
+            (area.x, area.y),
+            area.width,
             ratatui::style::Style::default(),
         );
     }

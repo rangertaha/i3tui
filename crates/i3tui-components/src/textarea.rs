@@ -9,7 +9,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::base::{Common, Shared, common_options, put};
 use crate::field::{Rules, rule_options};
-use i3tui_text::cells::width;
+use i3tui_text::cells::{CellStr, width};
 
 /// Several lines of text.
 #[derive(Clone)]
@@ -130,38 +130,17 @@ impl From<Textarea> for Element {
 }
 
 /// The screen rows of `line` in `cells`: each one's start and end byte.
-/// Breaks after a space where it can, inside a word when it can't.
 fn rows_of(line: &str, cells: u16, wrap: bool) -> Vec<(usize, usize)> {
-    let cells = cells.max(1);
     if !wrap {
+        // Bytes: the whole line is one row.
+        #[allow(clippy::disallowed_methods)]
         return vec![(0, line.len())];
     }
-    let mut rows = Vec::new();
-    let (mut start, mut used, mut space) = (0usize, 0u16, None::<(usize, u16)>);
-    for (at, g) in line.grapheme_indices(true) {
-        let w = width(g).get();
-        if used + w > cells && at > start {
-            match space {
-                Some((after, kept)) if after > start => {
-                    rows.push((start, after));
-                    start = after;
-                    used -= kept;
-                }
-                _ => {
-                    rows.push((start, at));
-                    start = at;
-                    used = 0;
-                }
-            }
-            space = None;
-        }
-        used += w;
-        if g == " " {
-            space = Some((at + 1, used));
-        }
-    }
-    rows.push((start, line.len()));
-    rows
+    CellStr::new(line)
+        .rows(cells)
+        .into_iter()
+        .map(|r| (r.start, r.end))
+        .collect()
 }
 
 /// Every screen row: its line, start and end byte.

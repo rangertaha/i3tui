@@ -30,6 +30,8 @@ const TEXT_MOST: usize = 4096;
 const TITLE_MOST: usize = 256;
 
 /// `text` cut to `most` bytes at a character's end, `…` after when cut.
+/// A cap on what's kept, not on what's shown.
+#[allow(clippy::disallowed_methods)]
 fn cut(text: &str, most: usize) -> String {
     if text.len() <= most {
         return text.to_owned();

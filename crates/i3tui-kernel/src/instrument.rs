@@ -403,6 +403,8 @@ impl Default for Spans {
 struct Failures(Ring<Failure>);
 
 impl Default for Failures {
+    // Bytes: a budget of memory.
+    #[allow(clippy::disallowed_methods)]
     fn default() -> Self {
         Self(Ring::with_bytes(
             MAX_FAILURES,

@@ -319,6 +319,8 @@ fn keep(
     }
     // In the limit and in [`HISTORY_BYTES`], the newest always kept.
     let mut budget = ByteBudget::new(HISTORY_BYTES);
+    // Bytes: a budget of memory.
+    #[allow(clippy::disallowed_methods)]
     let fit = entries
         .iter()
         .take(limit)
@@ -868,6 +870,7 @@ mod tests {
                 true,
                 0,
             );
+            #[allow(clippy::disallowed_methods)]
             let bytes: usize = entries.iter().map(|e| e.text.len()).sum();
             assert!(bytes <= HISTORY_BYTES, "{bytes} bytes kept");
         }

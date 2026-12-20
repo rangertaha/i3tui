@@ -659,10 +659,10 @@ impl Menu {
         for x in line.x..line.x + line.width {
             buf[(x, line.y)].set_symbol(" ");
         }
-        buf.set_string(
-            line.x,
-            line.y,
-            CellStr::new(&text).fit(usize::from(line.width)),
+        CellStr::new(&text).fit(line.width).as_cell_str().draw(
+            buf,
+            (line.x, line.y),
+            line.width,
             style,
         );
     }
@@ -748,8 +748,8 @@ impl Menu {
             return;
         }
         // No further than `right`, the edge of what it is drawn in.
-        let room = usize::from(buf.area.right().min(right).saturating_sub(x));
-        buf.set_stringn(x, y, text, room, style);
+        let room = buf.area.right().min(right).saturating_sub(x);
+        CellStr::new(text).draw(buf, (x, y), room, style);
         // The letter's cell, past the space before the label: counted in
         // cells, a wide glyph before it two. None when a cut label lost it.
         if let Some((at, c)) = letter

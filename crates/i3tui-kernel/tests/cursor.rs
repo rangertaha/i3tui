@@ -1,6 +1,9 @@
 //! The terminal's cursor a focused leaf sets, and the window's focus that
 //! hides it.
 
+// Test leaves write ASCII straight into the buffer, as a host's own leaf can.
+#![allow(clippy::disallowed_methods)]
+
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{Cursor, CursorShape, Draw, DrawCx, Event, KeyCode, Stack, Text, leaf};
 use ratatui_core::buffer::Buffer;

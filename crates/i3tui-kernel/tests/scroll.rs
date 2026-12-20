@@ -1,5 +1,7 @@
 //! Scrolling containers and virtual lists.
 
+// Test leaves write ASCII straight into the buffer, as a host's own leaf can.
+#![allow(clippy::disallowed_methods)]
 // A component gets its props by reference whatever their size.
 #![allow(clippy::trivially_copy_pass_by_ref)]
 

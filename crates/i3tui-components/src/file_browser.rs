@@ -2098,17 +2098,20 @@ mod imp {
             return (name.to_owned(), String::new());
         }
         let head = i3tui_text::cells::CellStr::new(name).cut(cells).as_str();
+        // Bytes: where the name may break, as byte offsets into it.
+        #[allow(clippy::disallowed_methods)]
+        let head_len = head.len();
         let breaks: Vec<usize> = name
             .char_indices()
             .filter(|(i, c)| {
                 *i > 0
-                    && *i <= head.len()
+                    && *i <= head_len
                     && (matches!(c, '_' | '-') || (*c == '.' && *i == name.rfind('.').unwrap_or(0)))
             })
             .map(|(i, c)| if c == '.' { i } else { i + c.len_utf8() })
-            .filter(|i| *i <= head.len())
+            .filter(|i| *i <= head_len)
             .collect();
-        let at = breaks.last().copied().unwrap_or(head.len());
+        let at = breaks.last().copied().unwrap_or(head_len);
         let (first, rest) = name.split_at(at);
         if width(rest).get() <= cells {
             return (first.to_owned(), rest.to_owned());

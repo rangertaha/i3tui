@@ -327,6 +327,8 @@ impl Stream for Lines {
             None => {}
         }
         if let Some(stream) = this.stream.as_mut() {
+            // Bytes: a cap on a line kept.
+            #[allow(clippy::disallowed_methods)]
             return match stream.as_mut().poll_next(cx) {
                 Poll::Ready(Some(line)) if line.len() > LONGEST_LOG_LINE => {
                     Poll::Ready(Some(this.take("[a line too long to keep was dropped]")))
@@ -719,7 +721,9 @@ mod imp {
         }
     }
 
-    /// Where `query` (lower case) is in `text`, case ignored.
+    /// Where `query` (lower case) is in `text`, case ignored, as byte
+    /// ranges.
+    #[allow(clippy::disallowed_methods)]
     fn found(text: &str, query: &str) -> Vec<(usize, usize)> {
         let lower = text.to_lowercase();
         if lower.len() != text.len() {

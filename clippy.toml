@@ -1,3 +1,13 @@
 # Product names doc comments say as names, not as code: clippy's
 # doc_markdown would want them in backticks. ".." keeps clippy's own list.
 doc-valid-idents = [".."]
+
+# Text is measured in cells by i3tui_text::cells, grapheme by grapheme as
+# the buffer draws it. A width taken any other way drifts from the screen.
+disallowed-methods = [
+    { path = "unicode_width::UnicodeWidthStr::width", reason = "a whole string's width isn't what the buffer draws: use i3tui_text::cells::width" },
+    { path = "unicode_width::UnicodeWidthStr::width_cjk", reason = "use i3tui_text::cells::width" },
+    { path = "unicode_width::UnicodeWidthChar::width", reason = "a char isn't a grapheme: use i3tui_text::cells::width" },
+    { path = "unicode_width::UnicodeWidthChar::width_cjk", reason = "use i3tui_text::cells::width" },
+    { path = "ratatui_core::buffer::CellWidth::cell_width", reason = "a control character counts a cell here: use i3tui_text::cells::width" },
+]

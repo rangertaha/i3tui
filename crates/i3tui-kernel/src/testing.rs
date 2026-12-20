@@ -435,7 +435,12 @@ mod tests {
             for i in 0..3u16 {
                 if i < area.height {
                     let line = format!("{} {i}", self.0);
-                    buf.set_string(area.x, area.y + i, line, Style::default());
+                    i3tui_text::cells::CellStr::new(&line).draw(
+                        buf,
+                        (area.x, area.y + i),
+                        area.width,
+                        Style::default(),
+                    );
                 }
             }
         }

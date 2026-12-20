@@ -212,6 +212,8 @@ fn grapheme_cells(grapheme: &str) -> u16 {
     if grapheme.contains(char::is_control) {
         0
     } else {
+        // The buffer's own measure, which everything else goes through here.
+        #[allow(clippy::disallowed_methods)]
         grapheme.cell_width()
     }
 }
@@ -466,6 +468,63 @@ impl<'a> CellStr<'a> {
             paragraphs: self.text.split('\n'),
             pending: Vec::new(),
         }
+    }
+
+    /// Byte `at` moved on to the next grapheme boundary, or the end, so a
+    /// cursor never sits inside one.
+    #[must_use]
+    pub fn snap(&self, at: usize) -> usize {
+        all_graphemes(self.text)
+            .map(|g| g.at)
+            .find(|start| *start >= at)
+            .unwrap_or(self.text.len())
+    }
+
+    /// It cut in two at `cells`: the longest start that fits, and the rest.
+    #[must_use]
+    pub fn split(&self, cells: impl Into<Cells>) -> (CellStr<'a>, CellStr<'a>) {
+        let head = self.cut(cells);
+        let at = head.text.len();
+        let rest = CellStr {
+            text: &self.text[at..],
+            width: self.width - head.width,
+        };
+        (head, rest)
+    }
+
+    /// The rows an editor shows it in at `cells` a row, as byte ranges.
+    /// Unlike [`wrap`](Self::wrap) every byte is in a row, the spaces at a
+    /// break too, so a cursor anywhere has a place: a row breaks after a
+    /// space where it can, inside a word where it can't.
+    #[must_use]
+    pub fn rows(&self, cells: impl Into<Cells>) -> Vec<Range<usize>> {
+        let cells = cells.into().get().max(1);
+        let mut rows = Vec::new();
+        let (mut start, mut used, mut space) = (0usize, 0u16, None::<(usize, u16)>);
+        for g in all_graphemes(self.text) {
+            let w = g.cells.get();
+            if used + w > cells && g.at > start {
+                match space {
+                    Some((after, kept)) if after > start => {
+                        rows.push(start..after);
+                        start = after;
+                        used -= kept;
+                    }
+                    _ => {
+                        rows.push(start..g.at);
+                        start = g.at;
+                        used = 0;
+                    }
+                }
+                space = None;
+            }
+            used = used.saturating_add(w);
+            if g.text == " " {
+                space = Some((g.end(), used));
+            }
+        }
+        rows.push(start..self.text.len());
+        rows
     }
 
     /// The column a cursor at byte `at` is drawn on: the cells of every

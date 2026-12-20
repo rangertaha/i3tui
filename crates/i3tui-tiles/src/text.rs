@@ -55,17 +55,11 @@ pub fn clear(buf: &mut Buffer, area: Rect) {
 /// shows, as what is around it is what is being typed.
 #[must_use]
 pub fn shown(line: &i3tui_core::line::LineEdit, room: usize) -> (String, usize) {
-    let (before, _) = line.split();
     let text = line.text();
     // A cursor inside a grapheme (after an emoji, before its variation
     // selector) is put after it: cut there, each half would be measured
     // apart and drawn together.
-    let at = text
-        .grapheme_indices(true)
-        .map(|(start, _)| start)
-        .chain([text.len()])
-        .find(|start| *start >= before.len())
-        .unwrap_or(text.len());
+    let at = CellStr::new(text).snap(line.cursor());
     let (before, after) = text.split_at(at);
     // The cursor's cell needs room too, at the end.
     let kept = CellStr::new(before).last(room.saturating_sub(1));
@@ -113,7 +107,7 @@ pub fn marked(
 /// its text is drawn.
 #[must_use]
 pub fn scrolled(text: &str, cursor: usize, room: usize) -> (String, usize) {
-    let at = cursor.min(text.len());
+    let at = cursor;
     let whole = CellStr::new(text);
     let all: Vec<_> = whole.graphemes().collect();
     let before = whole.col_of(at).count();

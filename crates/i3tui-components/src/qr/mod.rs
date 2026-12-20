@@ -361,6 +361,8 @@ mod imp {
             let inner = boxed.draw(buf, buf.area, focused);
             let level = p.level.letter();
             let quiet = usize::from(p.quiet);
+            // Bytes: a code holds bytes, and the message says how many.
+            #[allow(clippy::disallowed_methods)]
             let message: Option<Vec<String>> = match &code {
                 None => Some(vec![
                     "TOO LONG".into(),

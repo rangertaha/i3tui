@@ -1,5 +1,8 @@
 //! Bugs found in the components, each kept with the test that showed it.
 
+// Bytes here are bytes: headers, digits and source offsets, nothing drawn.
+#![allow(clippy::disallowed_methods)]
+
 use std::io::Cursor;
 use std::time::Duration;
 

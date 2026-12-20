@@ -2,6 +2,9 @@
 //! generated trees driven by generated scripts, and a planted bug the
 //! checks must catch.
 
+// Test leaves write ASCII straight into the buffer, as a host's own leaf can.
+#![allow(clippy::disallowed_methods)]
+
 use i3tui_kernel::testing::compose::{self, Catalog, Sample, Violation, WIDTHS};
 use i3tui_kernel::testing::{Signal, Step, TestApp};
 use i3tui_kernel::{

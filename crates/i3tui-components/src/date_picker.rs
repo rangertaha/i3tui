@@ -832,7 +832,7 @@ mod imp {
                                 KeyCode::Char(c) if c.is_ascii_digit() => {
                                     let mut typed = digits.borrow_mut();
                                     typed.push(c);
-                                    if typed.len() == 4 {
+                                    if typed.chars().filter(char::is_ascii_digit).count() == 4 {
                                         let h = typed[..2].parse().unwrap_or(99);
                                         let m = typed[2..].parse().unwrap_or(99);
                                         if let Some(t) = NaiveTime::from_hms_opt(h, m, 0) {
