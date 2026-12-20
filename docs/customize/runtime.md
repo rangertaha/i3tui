@@ -141,12 +141,23 @@ Every unit stops when the app ends, however it ends: `q`, `Ctrl+C`, a signal to 
 
 With the `RuntimeUi` module, quitting while work is in flight asks first. See [Quit ask](../components/quit-ask.md).
 
+## Owned, cleaned on drop
+
+Whatever runs in the background is held by a value, and goes when that value goes. Nothing has to remember to stop it, so a panic, an early return or a view dropped without its effects run leaves nothing behind.
+
+- A program is an `OwnedChild`. It leads a process group of its own. Dropped or stopped, the whole group is asked to end (TERM) and killed (KILL) after 1.5 seconds. The drop doesn't wait: the kill comes on a thread of its own. Its output is read to the end before its exit is kept, so its last lines come first.
+- A Terminal holds its program's `OwnedChild`, so closing the Terminal, or dropping its view, ends the program and what it started.
+- A `use_task` is cancelled when its container unmounts, and a task in a `Tasks` list that lets its last handle go unfinished, as a panic does, is marked failed, or stopped if it was asked to.
+- Finished tasks, a unit's log, a source's lines and the like are kept in bounded buffers, so what's kept has a size whatever runs.
+
+In a debug build, reading a file, writing one or starting a program while a frame renders or draws panics with the call's name. Do it in a task or an effect, and keep the result in state.
+
 ## No shell
 
 A unit's program starts as a path and its arguments. Nothing reads them as a shell would, so `;`, `|`, `$(…)`, quotes and globs reach the program as you wrote them, and a value in your config can't run something else. A `run` with spaces in it is an issue, not a command line: put the arguments in `args`.
 
 - Its standard input is closed. Its output is read a line at a time, and a line longer than 16 KiB is dropped and the log says so. A source's program is the one difference: its input is where events go, and its lines can be 1 MiB ([Connector](connector.md)).
 - On unix it leads a process group of its own, so stopping it stops what it started too. When it ends, what it left running in its group is asked to end and killed after 1.5 seconds, so a program that forks and exits leaves nothing behind. Something meant to outlive it has to leave the group, with `setsid` say.
-- Only two places in i3tui start programs: the runtime's and the [Terminal](../components/terminal.md)'s. A test reads every crate's sources and fails when a program starts anywhere else, or when anything hands `-c` to a shell.
+- Only one place in i3tui starts programs: the runtime's process starter. A unit's program, a [Terminal](../components/terminal.md)'s and the bar's `git status` all start there. A test reads every crate's sources and fails when a program starts anywhere else, or when anything hands `-c` to a shell.
 
 When you really want a shell, say so in the config, where you can see it: `run = "sh"`, `args = ["-c", "…"]`.
