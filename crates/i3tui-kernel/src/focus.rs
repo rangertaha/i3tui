@@ -510,7 +510,7 @@ impl Tree {
     /// hears the mouse, scrolls, names a part, holds focus in, or shows
     /// a failure. A container that's only room, or a component that
     /// rendered nothing, doesn't.
-    fn solid(&self, id: NodeId) -> bool {
+    pub(crate) fn solid(&self, id: NodeId) -> bool {
         let Some(node) = self.get(id) else {
             return false;
         };

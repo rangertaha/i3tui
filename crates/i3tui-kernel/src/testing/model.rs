@@ -40,6 +40,8 @@ struct Drawn {
     rect: Rect,
     /// Its trail in `Paint::trails`.
     trail: usize,
+    /// Whether a click lands on it, by the kernel's own rule.
+    solid: bool,
 }
 
 impl Paint {
@@ -109,6 +111,7 @@ impl Paint {
         self.drawn.push(Drawn {
             rect: on_screen,
             trail: self.trails.len() - 1,
+            solid: tree.solid(id),
         });
         if node.failed.is_none() {
             if matches!(node.kind, NodeKind::Mount(_)) {
@@ -128,16 +131,34 @@ impl Paint {
         trail.pop();
     }
 
-    /// The containers under `(x, y)`, the view's root first. `None` where
-    /// nothing is.
+    /// The containers a click at `(x, y)` goes down through, the view's
+    /// root first. `None` where nothing is. As the kernel's hit test has
+    /// it, a container drawn last there with nothing that draws or hears
+    /// the mouse under the point, a closed panel laid over a stack say,
+    /// lets the click through to what was drawn before it.
     pub(crate) fn at(&self, x: u16, y: u16) -> Option<&[NodeId]> {
         let cell = Position { x, y };
-        let drawn = self
+        let mut under = self
             .drawn
             .iter()
             .rev()
-            .find(|drawn| drawn.rect.contains(cell))?;
-        Some(self.trails[drawn.trail].as_slice())
+            .filter(|drawn| drawn.rect.contains(cell));
+        let top = under.next()?;
+        let mut hollow: Vec<NodeId> = Vec::new();
+        for drawn in std::iter::once(top).chain(under) {
+            let trail = &self.trails[drawn.trail];
+            if trail.iter().any(|id| hollow.contains(id)) {
+                continue;
+            }
+            if drawn.solid {
+                return Some(trail.as_slice());
+            }
+            // Nothing deeper took it, so neither does this one.
+            hollow.extend(trail.last());
+        }
+        // Nothing solid at all: the root takes it, as the kernel's does.
+        let root = self.drawn.iter().find(|drawn| drawn.rect.contains(cell))?;
+        Some(self.trails[root.trail].as_slice())
     }
 
     /// Where container `id` first shows on screen, nothing when it
