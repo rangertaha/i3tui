@@ -976,6 +976,7 @@ dependencies = [
  "i3tui-layout",
  "i3tui-num",
  "i3tui-runtime",
+ "i3tui-text",
  "i3tui-theme",
  "i3tui-tiles",
  "insta",

@@ -403,11 +403,21 @@ pub struct Queue<T> {
 impl<T> Queue<T> {
     /// A queue of at most `most` items, at least one.
     #[must_use]
-    pub fn new(most: usize) -> Self {
+    pub const fn new(most: usize) -> Self {
         Self {
             items: VecDeque::new(),
-            most: most.max(1),
+            most: if most == 0 { 1 } else { most },
         }
+    }
+
+    /// The newest item, to change in place: two events merged, say.
+    pub fn back_mut(&mut self) -> Option<&mut T> {
+        self.items.back_mut()
+    }
+
+    /// Takes every item out, the oldest first.
+    pub fn take_all(&mut self) -> Vec<T> {
+        self.items.drain(..).collect()
     }
 
     /// Adds `item` at the back.

@@ -28,11 +28,11 @@
 //! The tiling engine's [`crate::Application`] and a kernel root run by
 //! [`crate::App`] both go through this loop, each as a [`Turned`].
 
-use std::collections::VecDeque;
 use std::io;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use i3tui_text::bounded::Queue as Bounded;
 use ratatui::crossterm::event::{self, MouseEventKind};
 
 use crate::run::RunError;
@@ -68,12 +68,23 @@ pub(crate) struct Queue {
     room: Condvar,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct State {
-    input: VecDeque<event::Event>,
+    /// Past [`Queue::MOST`] an input is refused, and the reader waits.
+    input: Bounded<event::Event>,
     flags: Flags,
     /// The loop has ended: nothing more is taken.
     closed: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            input: Bounded::new(Queue::MOST),
+            flags: Flags::default(),
+            closed: false,
+        }
+    }
 }
 
 impl State {
@@ -171,10 +182,9 @@ impl Queue {
                     *last = *mouse;
                     return Offered::Taken;
                 }
-                if state.input.len() >= Self::MOST {
+                if state.input.push(event).is_err() {
                     return Offered::Full;
                 }
-                state.input.push_back(event);
             }
             // The focus and the like: nothing on the screen answers them.
             _ => {}
@@ -233,7 +243,7 @@ impl Queue {
     /// The oldest input waiting.
     pub(crate) fn pop(&self) -> Option<event::Event> {
         let mut state = self.lock();
-        let popped = state.input.pop_front();
+        let popped = state.input.pop();
         if popped.is_some() {
             self.room.notify_all();
         }
@@ -424,9 +434,10 @@ pub(crate) trait Outside<T: Turned> {
 /// Panics on threads other than the loop's while the run goes on: told
 /// once the terminal is back. The first [`Panics::MOST`] in full, then
 /// only counted, so a task restarted each time it panics grows nothing.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Panics {
-    told: Vec<String>,
+    /// The first [`Panics::MOST`]. Past it a panic is only counted.
+    told: Bounded<String>,
     more: usize,
 }
 
@@ -435,23 +446,21 @@ impl Panics {
 
     pub(crate) const fn new() -> Self {
         Self {
-            told: Vec::new(),
+            told: Bounded::new(Self::MOST),
             more: 0,
         }
     }
 
     /// Keeps `said`, for the end.
     pub(crate) fn keep(&mut self, said: String) {
-        if self.told.len() >= Self::MOST {
+        if self.told.push(said).is_err() {
             self.more += 1;
-        } else {
-            self.told.push(said);
         }
     }
 
     /// The lines to tell, taken.
     pub(crate) fn tell(&mut self) -> Vec<String> {
-        let mut lines = std::mem::take(&mut self.told);
+        let mut lines = self.told.take_all();
         let more = std::mem::take(&mut self.more);
         if more > 0 {
             lines.push(format!("and {more} more background panics"));

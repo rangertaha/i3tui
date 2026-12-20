@@ -22,6 +22,8 @@ chrono.workspace = true
 i3tui-tiles.workspace = true
 # What wakes the loop when background work lands.
 i3tui-data.workspace = true
+# The bounded queue the loop's input waits in.
+i3tui-text.workspace = true
 # The terminal, and its events as ratatui re-exports them.
 ratatui.workspace = true
 # Only its feature: the terminal read so that a hang-up ends the read.
