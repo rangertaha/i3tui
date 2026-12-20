@@ -113,11 +113,12 @@ impl Wm {
         }
         let keys: Vec<String> = lost.iter().map(|chord| shown(*chord)).collect();
         Some(format!(
-            "{} binds Alt for {} keys i3tui binds too, so they never get here: {}. \
+            "{} takes {} Alt key{} i3tui binds, so they never get here: {}. \
              Fix: put {} on Super with `set $mod Mod4` in its config, or put i3tui on \
              the Ctrl+] prefix with `set $mod Ctrl+bracketright` in i3tui's",
             self.name,
             lost.len(),
+            if lost.len() == 1 { "" } else { "s" },
             keys.join(", "),
             self.name
         ))

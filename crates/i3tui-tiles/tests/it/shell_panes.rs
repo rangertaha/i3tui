@@ -178,3 +178,28 @@ fn a_pane_kind_s_own_block_takes_a_readline_key_back() {
     let fullscreen = m.tree().current_workspace().and_then(|ws| ws.fullscreen);
     assert!(fullscreen.is_some(), "fullscreen");
 }
+
+#[test]
+fn what_tmux_and_i3_hold_is_listed_in_config_issues() {
+    use i3tui_tiles::environment::{Environment, Tmux, Wm};
+
+    let (mut m, _) = shells("");
+    assert!(m.run("config issues").is_ok());
+    assert!(!m.overlay_open(), "nothing to list yet");
+    let alt_return = "$mod+Return".parse::<Chord>().map(Chord::normal);
+    m.set_environment(Environment {
+        wm: Some(Wm {
+            name: "i3".to_owned(),
+            alt_keys: alt_return.into_iter().collect(),
+        }),
+        tmux: Some(Tmux {
+            escape_ms: Some(500),
+            ..Tmux::default()
+        }),
+    });
+    assert!(m.run("config issues").is_ok());
+    assert!(m.overlay_open(), "the issues");
+    let shown = crate::support::screen(&mut m, 200, 30);
+    assert!(shown.contains("i3 takes 1 Alt key i3tui binds"), "{shown}");
+    assert!(shown.contains("tmux waits 500 ms"), "{shown}");
+}

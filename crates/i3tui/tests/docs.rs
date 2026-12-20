@@ -407,3 +407,175 @@ fn the_readme_s_pictures_and_links_are_there() {
         "README points at what isn't there: {missing:?}"
     );
 }
+
+/// A table cell's backticked items in order, `X1` to `X9` read as each
+/// one between, the digits counted up.
+fn cell_items(cell: &str) -> Vec<String> {
+    let parts: Vec<&str> = cell.split('`').collect();
+    let mut items: Vec<String> = Vec::new();
+    // Odd parts are inside backticks, even ones between them.
+    for (at, part) in parts.iter().enumerate().skip(1).step_by(2) {
+        let between = parts.get(at - 1).copied().unwrap_or_default();
+        let last = items.last().cloned();
+        if between.trim() == "to"
+            && let Some(first) = last
+        {
+            let digits = |text: &str| {
+                let split = text.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+                let (stem, number) = text.split_at(split);
+                Some((stem.to_owned(), number.parse::<u32>().ok()?))
+            };
+            if let (Some((stem, from)), Some((end_stem, to))) = (digits(&first), digits(part))
+                && stem == end_stem
+            {
+                items.extend((from + 1..=to).map(|n| format!("{stem}{n}")));
+                continue;
+            }
+        }
+        items.push((*part).to_owned());
+    }
+    items
+}
+
+/// The rows of the table on `text` whose header starts with `header`: each
+/// row's first and second cells, split into their items.
+fn table_rows(text: &str, header: &str) -> Vec<(Vec<String>, Vec<String>)> {
+    let mut rows = Vec::new();
+    let mut inside = false;
+    for line in text.lines() {
+        if line.starts_with(header) {
+            inside = true;
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        if !line.starts_with('|') {
+            break;
+        }
+        let cells: Vec<&str> = line.trim_matches('|').split('|').collect();
+        if cells.first().is_some_and(|cell| cell.starts_with("---")) {
+            continue;
+        }
+        if let [keys, commands, ..] = cells.as_slice() {
+            rows.push((cell_items(keys), cell_items(commands)));
+        }
+    }
+    rows
+}
+
+/// The keys page's tables say what the default config binds, both ways:
+/// every Alt key and leader key it has, and nothing it hasn't.
+#[test]
+fn the_keys_page_s_tables_are_the_default_config_s() {
+    use i3tui_core::command::Command;
+    use i3tui_core::config::{Config, DEFAULT_MODE, Leader};
+    use i3tui_core::keys::{Chord, Key};
+    use std::collections::BTreeMap;
+
+    let Ok(text) = fs::read_to_string(docs().join("customize/keys.md")) else {
+        panic!("customize/keys.md reads");
+    };
+    let mut config = Config::default();
+    // Linux's keys: `os win` adds Alt+t, which the page says in words.
+    assert!(config.extend("os nix\n").is_ok());
+    let command = |text: &str| match text.parse::<Command>() {
+        Ok(command) => command,
+        Err(err) => panic!("`{text}` on the keys page is no command: {err}"),
+    };
+    let mut wrong = Vec::new();
+
+    // The Alt keys: the `$mod` layer, `$mod` as Alt.
+    let bound: Vec<(Chord, Command)> = config
+        .modes
+        .get(DEFAULT_MODE)
+        .into_iter()
+        .flatten()
+        .filter(|(chord, command)| chord.modifier && *command != Command::Nop)
+        .cloned()
+        .collect();
+    let mut shown: Vec<(Chord, Command)> = Vec::new();
+    for (keys, commands) in table_rows(&text, "| Alt key |") {
+        assert_eq!(keys.len(), commands.len(), "{keys:?} and {commands:?}");
+        for (key, said) in keys.iter().zip(&commands) {
+            let written = key.replacen("Alt+", "$mod+", 1);
+            let Ok(chord) = written.parse::<Chord>() else {
+                panic!("`{key}` on the keys page is no key");
+            };
+            shown.push((chord.normal(), command(said)));
+        }
+    }
+    for (chord, command) in &bound {
+        if !shown.contains(&(*chord, command.clone())) {
+            wrong.push(format!("the Alt keys' table lacks {chord} `{command}`"));
+        }
+    }
+    for (chord, command) in &shown {
+        if !bound.contains(&(*chord, command.clone())) {
+            wrong.push(format!(
+                "the default config doesn't bind {chord} to `{command}`"
+            ));
+        }
+    }
+
+    // The leader's keys, a group as `+name`.
+    fn walk(at: &str, keys: &BTreeMap<Key, Leader>, all: &mut Vec<(String, String)>) {
+        for (key, leader) in keys {
+            let path = if at.is_empty() {
+                key.to_string()
+            } else {
+                format!("{at} {key}")
+            };
+            match leader {
+                Leader::Group(name, under) => {
+                    all.push((
+                        path.clone(),
+                        format!("+{}", name.clone().unwrap_or_default()),
+                    ));
+                    walk(&path, under, all);
+                }
+                Leader::Run(command) => all.push((path, command.to_string())),
+            }
+        }
+    }
+    let mut tree = Vec::new();
+    walk("", &config.leader, &mut tree);
+    let mut listed = Vec::new();
+    for (keys, commands) in table_rows(&text, "| leader key |") {
+        assert_eq!(keys.len(), commands.len(), "{keys:?} and {commands:?}");
+        for (path, said) in keys.iter().zip(&commands) {
+            let said = if said.starts_with('+') {
+                said.clone()
+            } else {
+                command(said).to_string()
+            };
+            let path: Vec<String> = path
+                .split(' ')
+                .map(|key| match key.parse::<Key>() {
+                    Ok(key) => key.to_string(),
+                    Err(err) => panic!("`{key}` on the keys page is no leader key: {err}"),
+                })
+                .collect();
+            listed.push((path.join(" "), said));
+        }
+    }
+    for found in &tree {
+        if !listed.contains(found) {
+            wrong.push(format!(
+                "the leader's table lacks {} `{}`",
+                found.0, found.1
+            ));
+        }
+    }
+    for found in &listed {
+        if !tree.contains(found) {
+            wrong.push(format!("the leader has no {} `{}`", found.0, found.1));
+        }
+    }
+
+    // The app key.
+    let app = config.app_key.map(|chord| chord.to_string());
+    assert_eq!(app.as_deref(), Some("Ctrl+]"), "the default app key");
+    assert!(text.contains("app_key Ctrl+bracketright   # the default"));
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
