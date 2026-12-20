@@ -108,6 +108,17 @@ In the chrome's default INPUT mode, any other key goes to the innermost componen
 2. If it returns `Handled::No`, its parent, and up to the root.
 3. If nothing handled it, the keymaps modules registered (tiling, chrome).
 
+Under all of that, a key first goes down from the root to the focused container through each `on_key_capture` on the way, before any `on_key` hears it. A window manager uses it for its own keys, so they win over a focused terminal or input that takes every key:
+
+```rust
+Element::from(panes).on_key_capture(|key| match (key.mods, key.code) {
+    (Mods::ALT, KeyCode::Char('l')) => { focus_right.call(()); Handled::Yes }
+    _ => Handled::No,
+})
+```
+
+The outermost capture goes first. `Handled::Yes` stops the key there, so nothing under it hears it, the focused container's `on_key` included, and nothing on the way back up either. A captured Tab moves no focus. Behind an open modal nothing captures, as nothing hears keys there.
+
 In the chrome's [COMMAND mode](../customize/keys.md#command-mode) the chrome's keymap goes first for its bare keys (`h j k l`, `v`, `b`, `w`, `s`, `e`, `f`, the digits, and `Space` the leader), before the focused component. Any other key goes down the same list.
 
 In a Form, `Enter` moves to the next field and submits on the last. So an Input's `on_submit` fires only when it's not in a Form. `Tab` and `Shift+Tab` move between fields, and the arrows belong to the field. `Esc` closes the innermost open thing.
@@ -157,13 +168,28 @@ A container is focusable if it says so (`.focusable(true)`); buttons, inputs, li
 
 Tab and Shift+Tab go by one list of stops, so Shift+Tab right after Tab goes back where it was, and a round of Shift+Tab is a round of Tab the other way. The exceptions are Tab into a focus scope, which keeps it there, and a long list Tab gave up looking through ([Large data](large-data.md)). Hidden containers, those a layout gives no room and what's inside a failed container aren't stops. Rows of a scrolling container that aren't mounted count too: Tab mounts the next one with a stop and scrolls to it. A row Tab brings in is drawn before Tab picks a stop in it, so a row that fails as it draws is passed over, not stopped in. An open modal in a row Tab only looks through opens when a frame shows it, not while Tab looks.
 
-`.focus_scope()` keeps Tab inside a subtree, for modals and panes. `cx.use_focus()` tells a component whether it has focus, and lets it ask for focus. Draw it focused by `shown()`, not `has()`: `has()` stays true while the view has lost the window's focus (a pane you've left, a terminal in the background), `shown()` doesn't.
+`cx.use_focus()` lets a component ask for focus with `request()`, and `shown()` says whether to draw it focused: focus is on it or under it, in a view that has the window's focus. A pane you've left, or a terminal in the background, draws none. A leaf reads `DrawCx::focused()` instead, true when the view being drawn has focus on the leaf or on the nearest focusable above it.
 
-`Focus::has()` is true when focus is there in any view, so use it for structure, like opening an editor row. To draw focus, a leaf reads `DrawCx::focused()`, which is per view: true when the view being drawn has focus on the leaf or on the nearest focusable above it.
+Logic that goes by where focus is, whatever the window's focus, asks `cx.use_focus_holds()`. A form moves to its next field and checks the one you left by it, and a dropdown closes when focus leaves it. It's true when focus is there in any view, so don't draw by it: another view, or a window in the background, would show focus too.
+
+### Focus scopes
+
+`.focus_scope()` keeps Tab inside a subtree, for modals and panes. A click outside still moves focus out.
+
+A scope remembers the last container under it that had focus. `request()` on the scope goes back there, so you come back to a pane where you left it, not to its first field. A scope that hides hands focus on as anything does, and it still remembers when it shows again: if you didn't move focus meanwhile it gets focus back, and if you did, the next `request()` goes back where it was. When that container is gone or can't take focus, a request goes to the scope's first focusable.
 
 A focused container that gets hidden, for example by `.hidden_below(Sm)`, passes focus to the visible focusable before it, else the one after it. When it shows again, it gets focus back, and scrolls that moved to show the sibling go back. If it was in view when it hid, it's scrolled into view. If you had scrolled it out of view, it stays where you left it.
 
 An open modal takes focus as it shows: its first focusable, else itself. When it closes, focus goes back to where it was before, through the same placement of a shared container, and is scrolled to only if it was in view then. A modal that hides while still open, at a width with no room for it say, gives focus back to where it was inside it once it shows again. A control in a modal that only shows outside the modal counts as hidden, so focus stays in the modal.
+
+### The cursor
+
+A leaf that takes typing asks for the terminal's cursor with `c.cursor_at(at, shape)` as it draws ([Drawing](containers.md)). The kernel keeps the last request a focused leaf made in the frame, and the host reads it with `Kernel::cursor(view)`. It shows nothing when:
+
+- the leaf hasn't focus
+- the cell is outside the leaf's own cells, or scrolled out of view
+- an overlay drawn after the leaf, and not around it, has something on the cell
+- the view lost the window's focus
 
 ## Overlays
 

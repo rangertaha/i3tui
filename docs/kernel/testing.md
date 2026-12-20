@@ -102,6 +102,7 @@ A failing case is shrunk to the smallest tree and script that still fails, and s
 - a click on a focusable, and on each part drawn inside it, leaves focus there, and on a button does what Enter does
 - the Tab order visits every visible focusable container once, in tree order
 - focus is always on a visible container, or nothing
+- the terminal's cursor shows only in a view with the window's focus, on a cell where what's on top is the focused container or under it
 - a keyed child keeps its state when its siblings move
 - crossing a breakpoint and back gives the same screen, and every scroll still mounted wants the same row it wanted
 - the same tree and script give the same screen every time
