@@ -1782,8 +1782,12 @@ mod imp {
 
             // The sort, held between resorts unless it's live.
             st.sort_given(p.sort.as_ref());
-            st.sort_model(model, false);
-            model.hold(p.resort != Resort::Live);
+            st.sort_model(model, true);
+            // The default, newest first by its time, puts a new row at the
+            // top as it comes: held, it would wait at the bottom for the
+            // next sort. A sort chosen is held as `resort` says.
+            let chosen = st.sort.as_ref().is_some_and(|(path, _)| !path.is_empty());
+            model.hold(p.resort != Resort::Live && chosen);
             let own = &mut st.own;
             let sort_now = model.sort().map(|(key, up)| (key.to_owned(), up));
             if sort_now != own.sort_seen {

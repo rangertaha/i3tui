@@ -121,3 +121,54 @@ fn a_table_loading_moves_its_run_along() {
     );
     assert_ne!(first, later, "the run moved");
 }
+
+/// A line of a timed row: `name` at `secs` past a fixed moment.
+fn timed(name: &str, secs: u64) -> String {
+    let time = 1_700_000_000_000_u64 + secs * 1_000;
+    json!({"upsert": [{"key": name, "name": name, "time": time}]}).to_string()
+}
+
+/// The data lines' names, top to bottom.
+fn names_in_order(t: &i3tui_kernel::testing::TestApp, names: &[&str]) -> Vec<String> {
+    let mut seen: Vec<(usize, String)> = Vec::new();
+    for (y, line) in t.screen().lines().enumerate() {
+        for name in names {
+            if line.contains(name) {
+                seen.push((y, (*name).to_owned()));
+            }
+        }
+    }
+    seen.sort();
+    seen.into_iter().map(|(_, name)| name).collect()
+}
+
+/// A table with a time column and no sort asked for is newest first, and
+/// a newer row coming later goes to the top at once.
+#[test]
+fn a_table_with_a_time_is_newest_first_and_a_new_row_goes_on_top() {
+    let (send, gate) = std::sync::mpsc::channel();
+    let feed = Feed::json_lines(Gate(gate, Vec::new()));
+    let mut t = app(Table::feed(feed), 70, 12);
+    let schema = json!({"schema": {"columns": ["name", {"key": "time", "type": "time"}]}});
+    let first = [
+        schema.to_string(),
+        timed("row-old", 1),
+        timed("row-mid", 2),
+        String::new(),
+    ]
+    .join("\n");
+    send.send(first.into_bytes())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(frames_until(&mut t, "row-old"), "{}", t.screen());
+    let all = ["row-new", "row-mid", "row-old"];
+    assert_eq!(
+        names_in_order(&t, &all),
+        ["row-mid", "row-old"],
+        "{}",
+        t.screen()
+    );
+    send.send(format!("{}\n", timed("row-new", 3)).into_bytes())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(frames_until(&mut t, "row-new"), "{}", t.screen());
+    assert_eq!(names_in_order(&t, &all), all, "{}", t.screen());
+}

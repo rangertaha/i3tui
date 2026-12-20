@@ -28,6 +28,30 @@ fn table(n: usize, sorted: bool, keep: Option<usize>) -> Model {
     m
 }
 
+/// A table of a key and a time, `n` rows a second apart, newest first,
+/// keeping its newest `keep`.
+fn timed(n: usize, keep: Option<usize>) -> Model {
+    let mut m = Model::default();
+    let schema = json!({"schema": {"columns": ["key", {"key": "time", "type": "time"}]}});
+    let _ = m.apply(&schema, "12:00:00");
+    m.keep_last(keep);
+    m.set_sort(Some(("time", false)));
+    let rows: Vec<Value> = (0..n).map(timed_row).collect();
+    let _ = m.apply(&json!({"upsert": rows}), "12:00:00");
+    let _ = m.rows(0, 60);
+    m
+}
+
+/// Row `at` of [`timed`], `at` seconds after the first.
+fn timed_row(at: usize) -> Value {
+    json!({"key": format!("t{at}"), "time": 1_700_000_000_000_u64 + at as u64 * 1_000})
+}
+
+fn add_timed(m: &mut Model, at: usize) {
+    let _ = m.apply(&json!({"upsert": [timed_row(at)]}), "12:00:00");
+    let _ = m.rows(0, 60);
+}
+
 /// Row `at`, its number going round so a sort has work to do.
 fn row(at: usize) -> Value {
     json!({"key": format!("r{at}"), "n": (at * 7919) % 100_003})
@@ -107,6 +131,26 @@ fn rolling(c: &mut Criterion) {
             let _ = m.rows(0, 60);
         });
     });
+
+    // Newest first by a time column, rows coming in time order, as a
+    // Table sorts a feed with a time by default: placed as they come,
+    // and with the order held.
+    for held in [false, true] {
+        let mut m = timed(MOST_KEPT, Some(MOST_KEPT));
+        m.hold(held);
+        let mut at = MOST_KEPT;
+        let name = if held {
+            "row_added_newest_first_held_93750"
+        } else {
+            "row_added_newest_first_93750"
+        };
+        c.bench_function(name, |b| {
+            b.iter(|| {
+                at += 1;
+                add_timed(&mut m, at);
+            });
+        });
+    }
 
     let mut m = table(MOST_ROWS, false, None);
     let mut at = MOST_ROWS;
