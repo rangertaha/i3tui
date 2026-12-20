@@ -84,6 +84,30 @@ fn rolling(c: &mut Criterion) {
         });
     });
 
+    // Sorted, the order held between resorts as a Table holds it by
+    // default (`Resort::Every`): new rows go last until it sorts again.
+    let mut m = table(MOST_KEPT, true, Some(MOST_KEPT));
+    m.hold(true);
+    let mut at = MOST_KEPT;
+    c.bench_function("row_added_rolling_sorted_held_93750", |b| {
+        b.iter(|| {
+            at += 1;
+            add(&mut m, at);
+        });
+    });
+
+    // The whole sort made again, as a held order is every few seconds.
+    let mut m = table(MOST_KEPT, true, Some(MOST_KEPT));
+    c.bench_function("resort_whole_93750", |b| {
+        b.iter(|| {
+            m.step_sort("n");
+            m.step_sort("n");
+            m.step_sort("n");
+            m.step_sort("n");
+            let _ = m.rows(0, 60);
+        });
+    });
+
     let mut m = table(MOST_ROWS, false, None);
     let mut at = MOST_ROWS;
     c.bench_function("row_refused_full_100000", |b| {
