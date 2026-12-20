@@ -2,6 +2,8 @@
 //! and what quitting has to ask about.
 
 use std::collections::{BTreeMap, VecDeque};
+
+use i3tui_text::bounded::Ring;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -11,8 +13,8 @@ use crate::plugin::{Plugin, PluginCx};
 use crate::process::{self, Io, Sink};
 use crate::source::{Address, Incoming, LONGEST_SOURCE_LINE, Next, SourceRef, Unsent, Wire};
 use crate::unit::{
-    Event, Kind, Lang, LogLine, Rate, Restart, Ring, STEADY, Spec, State, Step, Stream, UnitInfo,
-    ago, backoff,
+    Event, Kind, Lang, LogLine, Rate, Restart, STEADY, Spec, State, Step, Stream, UnitInfo, ago,
+    backoff,
 };
 
 /// How long a unit asked to stop has before it's killed.
@@ -163,11 +165,14 @@ struct Unit {
     restarts: u32,
     last_exit: Option<String>,
     exit_code: Option<i32>,
-    log: Ring,
+    log: Ring<LogLine>,
     rate: Rate,
     busy: bool,
     progress: Option<f64>,
-    history: VecDeque<(Instant, String)>,
+    /// The last [`HISTORY`] events.
+    history: Ring<(Instant, String)>,
+    /// The last [`RUNS`] finished runs, and those still running, which
+    /// are as many as the processes running.
     runs: VecDeque<Run>,
     /// Shown as given, for pictures and tests: nothing runs.
     staged: Option<UnitInfo>,
@@ -184,7 +189,7 @@ struct Run {
 impl Unit {
     fn new(spec: Spec, from_config: bool) -> Self {
         Self {
-            log: Ring::new(spec.log_lines),
+            log: crate::unit::log(spec.log_lines),
             spec,
             from_config,
             state: State::Stopped,
@@ -200,7 +205,7 @@ impl Unit {
             rate: Rate::default(),
             busy: false,
             progress: None,
-            history: VecDeque::new(),
+            history: Ring::new(HISTORY),
             runs: VecDeque::new(),
             staged: None,
             retired: false,
@@ -218,10 +223,17 @@ impl Unit {
     }
 
     fn note(&mut self, now: Instant, what: impl Into<String>) {
-        while self.history.len() >= HISTORY {
-            self.history.pop_front();
+        self.history.push((now, what.into()));
+    }
+
+    /// Makes room for a run: the oldest finished ones go past [`RUNS`].
+    fn trim_runs(&mut self) {
+        while self.runs.len() >= RUNS {
+            let Some(at) = self.runs.iter().position(|run| run.info.done) else {
+                break;
+            };
+            self.runs.remove(at);
         }
-        self.history.push_back((now, what.into()));
     }
 
     /// A line from the runtime itself. It doesn't count in the rate.
@@ -359,13 +371,13 @@ impl Runtime {
             Some(unit) if unit.retired => {
                 unit.retired = false;
                 unit.from_config = false;
-                unit.log.set_cap(spec.log_lines);
+                unit.log.set_most(spec.log_lines);
                 unit.spec = spec;
                 unit.state.is_live()
             }
             Some(unit) if unit.spec == spec => false,
             Some(unit) => {
-                unit.log.set_cap(spec.log_lines);
+                unit.log.set_most(spec.log_lines);
                 unit.spec = spec;
                 unit.state.is_live()
             }
@@ -429,6 +441,7 @@ impl Runtime {
         self.edit(|core| {
             let id = RunId(core.id());
             let unit = core.units.get_mut(name)?;
+            unit.trim_runs();
             unit.runs.push_back(Run {
                 info: RunInfo {
                     id,
@@ -499,7 +512,7 @@ impl Runtime {
                     Some(unit) if unit.retired => {
                         unit.retired = false;
                         unit.from_config = true;
-                        unit.log.set_cap(spec.log_lines);
+                        unit.log.set_most(spec.log_lines);
                         unit.spec = spec.clone();
                         if spec.start {
                             start.push(name.clone());
@@ -512,12 +525,12 @@ impl Runtime {
                             && unit.spec.kind == spec.kind =>
                     {
                         unit.from_config = true;
-                        unit.log.set_cap(spec.log_lines);
+                        unit.log.set_most(spec.log_lines);
                         unit.spec = spec.clone();
                     }
                     Some(unit) if !unit.from_config || unit.spec == *spec => {}
                     Some(unit) => {
-                        unit.log.set_cap(spec.log_lines);
+                        unit.log.set_most(spec.log_lines);
                         unit.spec = spec.clone();
                         if unit.state.is_live() {
                             restart.push(name.clone());
@@ -1019,7 +1032,7 @@ impl UnitRef {
         self.runtime.read(|core| {
             core.units
                 .get(&self.name)
-                .map(|unit| unit.log.lines())
+                .map(|unit| unit.log.iter().cloned().collect())
                 .unwrap_or_default()
         })
     }
@@ -1121,12 +1134,7 @@ impl UnitRef {
             if unit.staged.is_some() || unit.spec.kind != Kind::Script {
                 return None;
             }
-            while unit.runs.len() >= RUNS {
-                let Some(at) = unit.runs.iter().position(|run| run.info.done) else {
-                    break;
-                };
-                unit.runs.remove(at);
-            }
+            unit.trim_runs();
             let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
             unit.runs.push_back(Run {
                 info: RunInfo {

@@ -48,6 +48,6 @@ pub use source::{
     OUTBOX_LINES, SourceRef, Subscription, Unsent, unit_of,
 };
 pub use unit::{
-    Event, Kind, Lang, Link, LogLine, Restart, STEADY, Spec, State, Step, Stream, TRIES_SHOWN,
-    UnitInfo, backoff,
+    Event, Kind, LOG_BYTES, Lang, Link, LogLine, Restart, STEADY, Spec, State, Step, Stream,
+    TRIES_SHOWN, UnitInfo, backoff,
 };

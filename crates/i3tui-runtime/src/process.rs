@@ -659,7 +659,9 @@ mod tests {
         let kept = Arc::clone(&lines);
         let sink: Sink = Arc::new(move |stream, line| {
             if stream == Stream::Out {
-                kept.lock().unwrap_or_else(|e| e.into_inner()).push(line);
+                kept.lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(line);
             }
         });
         let program = Program::new("sh").args(["-c", "sleep 30 & echo $!; wait"]);
@@ -668,7 +670,7 @@ mod tests {
         let grandchild = loop {
             if let Some(pid) = lines
                 .lock()
-                .unwrap_or_else(|e| e.into_inner())
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .first()
                 .and_then(|l| l.trim().parse::<u32>().ok())
             {

@@ -2,6 +2,8 @@
 //! log, its health, and what a snapshot of it shows.
 
 use std::collections::VecDeque;
+
+use i3tui_text::bounded::Ring;
 use std::fmt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -177,57 +179,21 @@ pub struct LogLine {
     pub text: String,
 }
 
-/// The last lines of a log, at most `cap`. A line past it drops the
-/// oldest.
-#[derive(Debug, Clone)]
-pub(crate) struct Ring {
-    lines: VecDeque<LogLine>,
-    cap: usize,
-    dropped: u64,
-}
+/// The most bytes of lines a unit's log keeps, however many lines it's
+/// set to keep. Past it the oldest go.
+pub const LOG_BYTES: usize = 8 << 20;
 
-impl Ring {
-    pub(crate) fn new(cap: usize) -> Self {
-        Self {
-            lines: VecDeque::new(),
-            cap: cap.max(1),
-            dropped: 0,
-        }
-    }
-
-    pub(crate) fn push(&mut self, line: LogLine) {
-        while self.lines.len() >= self.cap {
-            self.lines.pop_front();
-            self.dropped += 1;
-        }
-        self.lines.push_back(line);
-    }
-
-    pub(crate) fn set_cap(&mut self, cap: usize) {
-        self.cap = cap.max(1);
-        while self.lines.len() > self.cap {
-            self.lines.pop_front();
-            self.dropped += 1;
-        }
-    }
-
-    pub(crate) fn lines(&self) -> Vec<LogLine> {
-        self.lines.iter().cloned().collect()
-    }
-
-    pub(crate) fn len(&self) -> usize {
-        self.lines.len()
-    }
-
-    pub(crate) const fn dropped(&self) -> u64 {
-        self.dropped
-    }
+/// A unit's log: its last `lines` lines, in [`LOG_BYTES`].
+pub(crate) fn log(lines: usize) -> Ring<LogLine> {
+    Ring::with_bytes(lines, LOG_BYTES, |line: &LogLine| line.text.len())
 }
 
 /// Lines a second, counted in one-second buckets for the last minute.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Rate {
-    /// (second since the runtime began, lines in it), oldest first.
+    /// (second since the runtime began, lines in it), oldest first. One
+    /// a second for the last [`Rate::KEPT`] seconds, older ones dropped
+    /// as each is counted.
     buckets: VecDeque<(u64, u32)>,
 }
 

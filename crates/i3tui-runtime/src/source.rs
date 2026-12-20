@@ -8,7 +8,6 @@
 //! - `rust:name` is a plug-in module built into the app.
 //! - `rune:path` isn't built yet, and says so.
 
-use std::collections::VecDeque;
 use std::fmt;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -17,6 +16,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
 use futures_core::Stream;
+use i3tui_text::bounded::{BoundedMap, Evict, Queue, Ring};
 use serde_json::Value;
 
 use crate::process::Program;
@@ -202,24 +202,32 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// One subscriber's lines, waiting to be read.
-#[derive(Default)]
 pub(crate) struct Inbox {
     state: Mutex<Waiting>,
     ready: Condvar,
 }
 
-#[derive(Default)]
 struct Waiting {
-    items: VecDeque<Incoming>,
-    bytes: usize,
-    /// Lines dropped to stay in the caps since the last read.
-    dropped: u64,
+    /// The oldest go past [`INBOX_LINES`] and [`INBOX_BYTES`], counted
+    /// until the next read says so.
+    items: Ring<Incoming>,
     /// The subscriber went.
     closed: bool,
     waker: Option<Waker>,
 }
 
 impl Inbox {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(Waiting {
+                items: Ring::with_bytes(INBOX_LINES, INBOX_BYTES, Incoming::weight),
+                closed: false,
+                waker: None,
+            }),
+            ready: Condvar::new(),
+        }
+    }
+
     /// Puts `item` in, the oldest dropped to stay in [`INBOX_LINES`] and
     /// [`INBOX_BYTES`]. False once the subscriber has gone.
     fn push(&self, item: Incoming) -> bool {
@@ -228,14 +236,7 @@ impl Inbox {
             if st.closed {
                 return false;
             }
-            st.bytes += item.weight();
-            st.items.push_back(item);
-            while st.items.len() > INBOX_LINES || (st.bytes > INBOX_BYTES && st.items.len() > 1) {
-                if let Some(old) = st.items.pop_front() {
-                    st.bytes -= old.weight();
-                    st.dropped += 1;
-                }
-            }
+            st.items.push(item);
             st.waker.take()
         };
         self.ready.notify_one();
@@ -247,15 +248,13 @@ impl Inbox {
 
     /// The next item, the lines dropped said first.
     fn take(st: &mut Waiting) -> Option<Incoming> {
-        if st.dropped > 0 {
-            let n = std::mem::take(&mut st.dropped);
+        let n = st.items.take_dropped();
+        if n > 0 {
             return Some(Incoming::Skipped(format!(
                 "{n} lines dropped while the screen caught up"
             )));
         }
-        let item = st.items.pop_front()?;
-        st.bytes -= item.weight();
-        Some(item)
+        st.items.pop_front()
     }
 
     fn close(&self) {
@@ -282,15 +281,27 @@ pub(crate) enum Next {
 
 /// Events waiting to go down to a source, for the connection that's
 /// open now only.
-#[derive(Default)]
 struct Outbox {
     state: Mutex<Out>,
     ready: Condvar,
 }
 
-#[derive(Default)]
+impl Default for Outbox {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(Out {
+                lines: Queue::new(OUTBOX_LINES),
+                open: 0,
+                next: 0,
+            }),
+            ready: Condvar::new(),
+        }
+    }
+}
+
 struct Out {
-    lines: VecDeque<String>,
+    /// Past [`OUTBOX_LINES`] a send is refused.
+    lines: Queue<String>,
     /// The connection open now, 0 for none.
     open: u64,
     next: u64,
@@ -327,30 +338,43 @@ pub(crate) struct Wire {
 
 /// The subscribers, and the lines since the source last started, under
 /// one lock, so a late subscriber gets each line exactly once.
-#[derive(Default)]
 struct Subs {
+    /// One per component that subscribed. Closed ones go as the next
+    /// subscribes, so it's as long as the components that read it.
     inboxes: Vec<Arc<Inbox>>,
-    history: VecDeque<Incoming>,
-    history_bytes: usize,
-    /// Lines dropped from the front of the history since it began.
-    cut: u64,
+    /// In [`HISTORY_LINES`] and [`HISTORY_BYTES`]. What it drops is the
+    /// count of lines cut from the front since the source began.
+    history: Ring<Incoming>,
     /// The latest schema and snapshot of each topic, kept past the
     /// history, so a late subscriber can still read the lines after them.
-    pinned: Vec<Pinned>,
-    pinned_bytes: usize,
+    /// The oldest go past [`PINNED_TOPICS`] topics or [`HISTORY_BYTES`].
+    pinned: BoundedMap<(Option<String>, Kind), Pinned>,
+}
+
+impl Default for Subs {
+    fn default() -> Self {
+        Self {
+            inboxes: Vec::new(),
+            history: Ring::with_bytes(HISTORY_LINES, HISTORY_BYTES, Incoming::weight),
+            pinned: BoundedMap::with_bytes(
+                2 * PINNED_TOPICS,
+                Evict::Oldest,
+                HISTORY_BYTES,
+                |pin: &Pinned| pin.line.weight(),
+            ),
+        }
+    }
 }
 
 /// A line kept for late subscribers after the history lets it go.
 struct Pinned {
-    topic: Option<String>,
-    kind: Kind,
     /// Its place among the lines since the source started.
     place: u64,
     line: Incoming,
 }
 
 /// What a pinned line is to the table format.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Kind {
     /// `{"schema": ...}`, the columns.
     Schema,
@@ -382,35 +406,6 @@ fn pins(line: &str) -> Vec<(Option<String>, Kind)> {
     kinds
 }
 
-impl Subs {
-    /// Keeps `line` as the latest `kind` of `topic`, in place of the one
-    /// before, within [`PINNED_TOPICS`] topics and [`HISTORY_BYTES`].
-    fn pin(&mut self, topic: Option<String>, kind: Kind, place: u64, line: &Incoming) {
-        if let Some(at) = self
-            .pinned
-            .iter()
-            .position(|pin| pin.topic == topic && pin.kind == kind)
-        {
-            let old = self.pinned.remove(at);
-            self.pinned_bytes -= old.line.weight();
-        }
-        self.pinned_bytes += line.weight();
-        self.pinned.push(Pinned {
-            topic,
-            kind,
-            place,
-            line: line.clone(),
-        });
-        // Oldest first, so the newest pin always stays.
-        while self.pinned.len() > 1
-            && (self.pinned.len() > 2 * PINNED_TOPICS || self.pinned_bytes > HISTORY_BYTES)
-        {
-            let old = self.pinned.remove(0);
-            self.pinned_bytes -= old.line.weight();
-        }
-    }
-}
-
 impl Wire {
     /// Hands `item` to every subscriber, and keeps it for late ones. Each
     /// one's inbox is bounded on its own, so a slow one never holds up
@@ -418,19 +413,12 @@ impl Wire {
     pub(crate) fn publish(&self, item: &Incoming) {
         let mut subs = lock(&self.subs);
         if let Incoming::Line(line) = item {
-            let place = subs.cut + subs.history.len() as u64;
-            for (topic, kind) in pins(line) {
-                subs.pin(topic, kind, place, item);
+            let place = subs.history.dropped() + subs.history.len() as u64;
+            for key in pins(line) {
+                let line = item.clone();
+                subs.pinned.insert(key, Pinned { place, line });
             }
-            subs.history_bytes += item.weight();
-            subs.history.push_back(item.clone());
-            while subs.history.len() > HISTORY_LINES || subs.history_bytes > HISTORY_BYTES {
-                let Some(old) = subs.history.pop_front() else {
-                    break;
-                };
-                subs.history_bytes -= old.weight();
-                subs.cut += 1;
-            }
+            subs.history.push(item.clone());
         }
         subs.inboxes.retain(|inbox| inbox.push(item.clone()));
     }
@@ -440,10 +428,8 @@ impl Wire {
     pub(crate) fn fresh(&self) {
         let mut subs = lock(&self.subs);
         subs.history.clear();
-        subs.history_bytes = 0;
-        subs.cut = 0;
+        subs.history.take_dropped();
         subs.pinned.clear();
-        subs.pinned_bytes = 0;
     }
 
     /// A line in, for every subscriber.
@@ -452,24 +438,20 @@ impl Wire {
     }
 
     fn subscribe(&self) -> Arc<Inbox> {
-        let inbox = Arc::new(Inbox::default());
+        let inbox = Arc::new(Inbox::new());
         let mut subs = lock(&self.subs);
+        let cut = subs.history.dropped();
         // A schema or snapshot the history let go comes first, in the
         // order sent, as what's after it can't be read without it.
-        let mut gone: Vec<&Pinned> = subs
-            .pinned
-            .iter()
-            .filter(|pin| pin.place < subs.cut)
-            .collect();
+        let mut gone: Vec<&Pinned> = subs.pinned.values().filter(|pin| pin.place < cut).collect();
         gone.sort_by_key(|pin| pin.place);
         gone.dedup_by_key(|pin| pin.place);
         for pin in gone {
             inbox.push(pin.line.clone());
         }
-        if subs.cut > 0 {
+        if cut > 0 {
             inbox.push(Incoming::Skipped(format!(
-                "joined late: the first {} lines are gone",
-                subs.cut
+                "joined late: the first {cut} lines are gone"
             )));
         }
         for item in &subs.history {
@@ -513,10 +495,9 @@ impl Wire {
         if out.open == 0 {
             return Err(Unsent::NotConnected);
         }
-        if out.lines.len() >= OUTBOX_LINES {
+        if out.lines.push(line).is_err() {
             return Err(Unsent::Full);
         }
-        out.lines.push_back(line);
         drop(out);
         self.out.ready.notify_all();
         Ok(())
@@ -530,7 +511,7 @@ impl Wire {
             if out.open != id {
                 return Next::Closed;
             }
-            if let Some(line) = out.lines.pop_front() {
+            if let Some(line) = out.lines.pop() {
                 return Next::Line(line);
             }
             out = self
@@ -549,7 +530,7 @@ impl Wire {
             if out.open == 0 {
                 return None;
             }
-            if let Some(line) = out.lines.pop_front() {
+            if let Some(line) = out.lines.pop() {
                 return Some(line);
             }
             let left = end.saturating_duration_since(Instant::now());
