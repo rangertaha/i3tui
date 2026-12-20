@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: help build test features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site
+.PHONY: help build test fuzz features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -18,6 +18,9 @@ build: ## Build every crate
 test: ## Run every test
 	$(CARGO) test --workspace --all-features
 	$(CARGO) test -p i3tui-kernel --no-default-features
+
+fuzz: ## The random tests at 2000 cases each, a longer hunt than make test's (local only)
+	PROPTEST_CASES=2000 $(CARGO) test --all-features -p i3tui-components --test fuzz --test fuzz_forms --test fuzz_files
 
 bench: ## Run the kernel's benches
 	$(CARGO) bench -p i3tui-kernel --bench frame

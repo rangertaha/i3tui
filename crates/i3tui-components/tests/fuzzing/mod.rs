@@ -271,7 +271,8 @@ pub(crate) fn config() -> ProptestConfig {
         } else {
             48
         },
-        failure_persistence: None,
+        // A case that failed is kept beside the test, in a
+        // `.proptest-regressions` file to commit, and tried first after.
         ..ProptestConfig::default()
     }
 }

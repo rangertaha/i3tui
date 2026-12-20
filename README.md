@@ -183,7 +183,10 @@ Or just run the tests:
 
 ```
 make test
+make fuzz                     # the random tests at 2000 cases each, a few minutes
 ```
+
+A random test that fails writes its case to a `.proptest-regressions` file beside it. Commit that file, and the case is tried first on every run after.
 
 ## Docs
 
