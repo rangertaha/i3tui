@@ -335,6 +335,8 @@ fn inside_a_card_the_badge_leaves_the_tables_keys_whole() {
 #[test]
 fn a_card_keeps_the_badge_while_any_fed_component_inside_hands_it_one() {
     use i3tui_kernel::{Cx, Handled, KeyEvent, Stack, component};
+    // Both sit right under the card, the first components there, so the
+    // card lends each of them where to hand the badge.
     #[allow(clippy::trivially_copy_pass_by_ref, reason = "a component's props")]
     fn two(cx: &mut Cx, (): &()) -> Element {
         let both = cx.use_state(|| true);
@@ -342,7 +344,10 @@ fn a_card_keeps_the_badge_while_any_fed_component_inside_hands_it_one() {
         if both.get() {
             stack = stack.child(List::feed(i3tui_components::Feed::source("market")));
         }
-        Element::from(stack).on_key(move |key: &KeyEvent| {
+        let card = i3tui_components::Card::new()
+            .padding(0, 0)
+            .child(Element::from(stack));
+        Element::from(card).on_key(move |key: &KeyEvent| {
             if key.code == KeyCode::Char('z') {
                 both.set(false);
                 Handled::Yes
@@ -352,10 +357,7 @@ fn a_card_keeps_the_badge_while_any_fed_component_inside_hands_it_one() {
         })
     }
     let (rt, _) = market(quotes());
-    let card = i3tui_components::Card::new()
-        .padding(0, 0)
-        .child(component(two, ()));
-    let mut t = app(&rt, card, 50, 8);
+    let mut t = app(&rt, component(two, ()), 50, 8);
     assert!(wait_for(&mut t, "live"), "{}", t.screen());
     t.press(KeyCode::Tab);
     t.press(KeyCode::Char('z'));

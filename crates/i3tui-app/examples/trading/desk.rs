@@ -17,8 +17,8 @@ use std::time::Duration;
 use i3tui_components::ladder::{OrderCancelRequested, OrderRequested};
 use i3tui_components::order_ticket::{OrderDenied, OrderSubmitted};
 use i3tui_components::{
-    Badge, Candles, Card, Column, Feed, Ladder, List, Nav, Navbar, OrderTicket, Table, TickerTape,
-    Toast, ToastQueue, use_toasts,
+    Badge, Border, Candles, Card, Column, Feed, Ladder, List, Nav, Navbar, OrderTicket, Table,
+    TickerTape, Toast, ToastQueue, use_toasts,
 };
 use i3tui_fdc3::{Context, UseFdc3};
 use i3tui_kernel::{
@@ -449,7 +449,10 @@ fn chart_view(cx: &mut Cx, p: &ChartProps) -> Element {
         .get()
         .and_then(|c| c.id("ticker"))
         .unwrap_or_else(|| p.symbol.clone());
+    // A card lends its lines to the first component in it, which is this
+    // one, so the chart is told itself that the pane's card draws them.
     Candles::feed(p.candles.clone())
+        .border(Border::None)
         .id("chart")
         .symbol(&symbol)
         .volume(true)

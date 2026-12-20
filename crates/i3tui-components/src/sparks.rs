@@ -11,7 +11,7 @@ use i3tui_rows::plot;
 use i3tui_theme::Variant;
 use ratatui_core::style::Style;
 
-use crate::base::{Common, Skin, bold, common_options, put};
+use crate::base::{Common, Skin, bold, common_options, write};
 use crate::rows::Feed;
 use crate::sourced::{Sourcing, number, use_fed_rows, with_badge};
 use i3tui_text::cells::width;
@@ -187,31 +187,24 @@ impl Row {
 
 impl Draw for Row {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         if area.is_empty() {
             return;
         }
-        let y = area.y;
+        let y = 0;
         let label = self.label_room().min(area.width);
-        put(buf, area, area.x, y, &self.label, label, self.text);
+        write(c, (0, y), &self.label, label, self.text);
         let value = self.value_room().min(area.width - label);
         let bars = area.width - label - value;
         // The newest that fit, one a cell, so a narrow row shows a shorter
         // history and never a squeezed one.
         let fit = usize::from(bars).min(self.values.len());
         let shown = &self.values[self.values.len() - fit..];
-        let x = area.x + label;
+        let x = label;
         for (at, v) in (0u16..).zip(shown) {
-            put(
-                buf,
-                area,
-                x + at,
-                y,
+            write(
+                c,
+                (x + at, y),
                 v.map_or(" ", |v| plot::spark(v.get(), self.most.get())),
                 1,
                 self.bars,
@@ -226,7 +219,7 @@ impl Draw for Row {
             } else {
                 ("…", 1)
             };
-            put(buf, area, area.right() - w, y, shown, w, self.text);
+            write(c, (area.width - w, y), shown, w, self.text);
         }
     }
 

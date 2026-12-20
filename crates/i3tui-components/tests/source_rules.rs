@@ -303,12 +303,19 @@ fn only_a_focused_control_turns_its_value_with_the_wheel() {
 }
 
 #[test]
-fn a_cards_framing_is_read_in_one_place() {
+fn a_card_lends_its_framing_and_provides_none() {
+    // A card lends its one child what it needs with Element::lend, one
+    // hop, so nothing further down reads a card above it as its own.
+    let gone = |code: &str| {
+        code.split(|c: char| !c.is_alphanumeric() && c != '_')
+            .any(|word| word == "Framed" || word == "CardBadge")
+    };
     none(
-        "Framed read by hand, use card::framed",
-        &found("use_context::<Framed>", &[], |code| {
-            code.contains("let Some(framed) = cx.use_context::<Framed>()")
-        }),
+        "a card's framing given as context, lend it",
+        &found("Framed", &[], |code| !gone(code))
+            .into_iter()
+            .chain(found("CardBadge", &[], |code| !gone(code)))
+            .collect::<Vec<_>>(),
     );
 }
 

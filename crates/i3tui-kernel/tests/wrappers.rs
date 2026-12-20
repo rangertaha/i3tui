@@ -15,6 +15,7 @@ use i3tui_kernel::{
     Kernel, KeyCode, Layout, Limits, Module, Registry, RestoreError, Size, Stack, State, Text,
     Viewport, component, leaf,
 };
+use i3tui_text::cells::CellStr;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use serde_json::json;
@@ -778,27 +779,14 @@ struct Chain(u32);
 
 impl Draw for Chain {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        buf.set_string(
-            area.x,
-            area.y,
-            "partial",
-            ratatui_core::style::Style::default(),
-        );
+        let style = ratatui_core::style::Style::default();
+        c.text((0, 0), &CellStr::new("partial"), style);
         if ARMED.with(Cell::get) == self.0 {
             ARMED.with(|a| a.set(self.0 + 1));
             panic!("leaf {}", self.0);
         }
-        buf.set_string(
-            area.x,
-            area.y,
-            format!("ok {}  ", self.0),
-            ratatui_core::style::Style::default(),
-        );
+        let ok = format!("ok {}  ", self.0);
+        c.text((0, 0), &CellStr::new(&ok), style);
     }
 }
 

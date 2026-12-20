@@ -10,7 +10,7 @@ use ratatui_core::layout::Rect;
 use serde_json::{Value, json};
 
 use crate::SourceBadge;
-use crate::card::{Border, CardBadge};
+use crate::card::Border;
 use crate::rows::{Feed, Taps, use_feed};
 
 /// The feed a component reads: a source given in code wins, then
@@ -70,8 +70,8 @@ pub(crate) fn with_badge(
     feed: &Feed,
     border: Option<Border>,
 ) -> Element {
-    let framed = crate::card::framed(cx);
-    let card = cx.use_context::<CardBadge>().and_then(|c| c.0);
+    let in_card = crate::card::in_card(cx);
+    let (framed, card) = (in_card.framed, in_card.badge);
     let lined = match border {
         Some(Border::Auto) if framed => false,
         Some(b) => b.glyphs().is_some(),

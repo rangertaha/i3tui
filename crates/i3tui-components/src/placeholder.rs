@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use i3tui_kernel::{Canvas, Component, Cx, Draw, DrawCx, Element, Limits, Size, element, leaf};
 use i3tui_theme::Role;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::style::Style;
 
 use crate::base::{Common, Skin, common_options, use_frame};
@@ -106,49 +105,41 @@ impl Bars {
     }
 
     /// Draws one cell of a bar, brighter near the shimmer at `wave`.
-    fn cell(&self, buf: &mut Buffer, (x, y): (u16, u16), wave: Option<u16>) {
+    fn cell(&self, c: &mut Canvas<'_>, (x, y): (u16, u16), wave: Option<u16>) {
         let shining = wave.is_some_and(|at| x.abs_diff(at) < 3);
         let (glyph, style) = match (shining, self.plain) {
             (true, true) => ("▒", self.style),
             (true, false) => ("░", self.shine),
             _ => ("░", self.style),
         };
-        if let Some(cell) = buf.cell_mut((x, y)) {
-            cell.set_symbol(glyph).set_style(style);
-        }
+        c.cell((x, y), glyph, style);
     }
 }
 
 impl Draw for Bars {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         let rows = self.lines.min(area.height);
-        let wave = self.wave.map(|at| area.x + at % (area.width + 6));
-        for r in 0..rows {
-            let y = area.y + r;
+        let wave = self.wave.map(|at| at % (area.width + 6));
+        for y in 0..rows {
             if let Some(widths) = &self.widths {
-                let mut x = area.x;
+                let mut x = 0u16;
                 for (j, w) in widths.iter().enumerate() {
-                    let end = x.saturating_add(self.length(r, j, *w)).min(area.right());
+                    let end = x.saturating_add(self.length(y, j, *w)).min(area.width);
                     for cx in x..end {
-                        self.cell(buf, (cx, y), wave);
+                        self.cell(c, (cx, y), wave);
                     }
                     x = x.saturating_add(*w).saturating_add(2);
-                    if x >= area.right() {
+                    if x >= area.width {
                         break;
                     }
                 }
             } else {
                 // Between 40 and 90 % of the row.
-                let n = noise(self.seed, u64::from(r)) % 51 + 40;
+                let n = noise(self.seed, u64::from(y)) % 51 + 40;
                 let len = u16::try_from(u64::from(area.width) * n / 100).unwrap_or(0);
-                for cx in area.x..area.x + len {
-                    self.cell(buf, (cx, y), wave);
+                for cx in 0..len {
+                    self.cell(c, (cx, y), wave);
                 }
             }
         }

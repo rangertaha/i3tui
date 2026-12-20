@@ -10,6 +10,7 @@ use i3tui_kernel::{
     Canvas, Children, Cx, Draw, DrawCx, Edge, Element, Event, Focus, Handled, KeyCode, KeyEvent,
     Layout, Limits, Scroll, Size, Stack, Text, VirtualList, component, leaf,
 };
+use i3tui_text::cells::CellStr;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
@@ -237,20 +238,9 @@ struct Tall(u64);
 
 impl Draw for Tall {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
         for i in 0..3u16 {
-            if i < area.height {
-                buf.set_string(
-                    area.x,
-                    area.y + i,
-                    format!("{} {i}", self.0),
-                    Style::default(),
-                );
-            }
+            let line = format!("{} {i}", self.0);
+            c.text((0, i), &CellStr::new(&line), Style::default());
         }
     }
 

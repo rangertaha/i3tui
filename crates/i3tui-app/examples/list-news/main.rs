@@ -25,6 +25,7 @@ use i3tui_components::{Feed, Layers, List, ListEvent};
 use i3tui_kernel::{
     Canvas, Children, Cx, Draw, DrawCx, Element, Layout, Limits, Size, Stack, Text, component, leaf,
 };
+use i3tui_text::cells::CellStr;
 use i3tui_theme::{Role, Theme};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -125,15 +126,10 @@ impl PartialEq for Said {
 
 impl Draw for Said {
     fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
         let said = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let style = Style::new().fg(Theme::default().colour(Role::Muted));
         let text = format!(" events → {said}");
-        buf.set_stringn(area.x, area.y, text, usize::from(area.width), style);
+        c.text((0, 0), &CellStr::new(&text), style);
     }
 
     fn measure(&self, limits: Limits) -> Size {

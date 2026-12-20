@@ -1204,7 +1204,7 @@ pub(crate) fn use_rows<H: Host>(
         .borrow()
         .clone();
     let bump = cx.use_state(|| 0u64);
-    let framed = crate::card::framed(cx);
+    let framed = crate::card::in_card(cx).framed;
     let area = cx.use_area();
     let focus = cx.use_focus();
     let now = cx.now();

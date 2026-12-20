@@ -14,11 +14,10 @@ use i3tui_kernel::{
     Callback, Canvas, Children, Component, Cx, Draw, DrawCx, Element, Handled, Layout, Limits,
     Module, MouseEvent, Provider, Registry, Size, Stack, element,
 };
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Color, Modifier, Style};
 
-use crate::base::{Skin, Slot, put};
+use crate::base::{Skin, Slot};
 use crate::toast::Toasts;
 
 /// The side of the screen an Offcanvas slides in from.
@@ -300,39 +299,32 @@ impl Panel {
 }
 
 impl Panel {
-    /// Draws into `area` of `buf`, for a leaf that draws a panel under
+    /// Draws over the whole of `c`, for a leaf that draws a panel under
     /// what it draws itself.
-    pub(crate) fn paint(&self, area: Rect, buf: &mut Buffer) {
-        let area = area.intersection(buf.area);
+    pub(crate) fn paint(&self, c: &mut Canvas<'_>) {
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         // It covers what's under it, text and all.
-        for y in area.top()..area.bottom() {
-            for x in area.left()..area.right() {
-                if let Some(cell) = buf.cell_mut((x, y)) {
-                    cell.reset();
-                    cell.set_style(self.ground);
-                }
-            }
-        }
-        let (left, right) = (area.x, area.right() - 1);
-        let (top, bottom) = (area.y, area.bottom() - 1);
+        c.clear();
+        c.style(area, self.ground);
+        let (right, bottom) = (area.width - 1, area.height - 1);
         if area.height >= 3 {
-            for x in left..=right {
-                put(buf, area, x, top, "▔", 1, self.edge);
-                put(buf, area, x, bottom, "▁", 1, self.edge);
+            for x in 0..=right {
+                c.cell((x, 0), "▔", self.edge);
+                c.cell((x, bottom), "▁", self.edge);
             }
         }
         if area.width >= 3 {
             let (from, to) = if area.height >= 3 {
-                (top + 1, bottom)
+                (1, bottom)
             } else {
-                (top, bottom + 1)
+                (0, bottom + 1)
             };
             for y in from..to {
-                put(buf, area, left, y, "▏", 1, self.edge);
-                put(buf, area, right, y, "▕", 1, self.edge);
+                c.cell((0, y), "▏", self.edge);
+                c.cell((right, y), "▕", self.edge);
             }
         }
     }
@@ -340,12 +332,7 @@ impl Panel {
 
 impl Draw for Panel {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        self.paint(area, buf);
+        self.paint(c);
     }
 
     fn measure(&self, limits: Limits) -> Size {
@@ -360,18 +347,9 @@ pub(crate) struct Dim(bool);
 
 impl Draw for Dim {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        if !self.0 {
-            return;
+        if self.0 {
+            c.style(c.area(), Style::new().add_modifier(Modifier::DIM));
         }
-        buf.set_style(
-            area.intersection(buf.area),
-            Style::new().add_modifier(Modifier::DIM),
-        );
     }
 
     fn measure(&self, limits: Limits) -> Size {

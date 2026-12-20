@@ -11,12 +11,11 @@ use i3tui_kernel::{
     Callback, Canvas, Draw, DrawCx, Element, Limits, PartId, Policy, Size, element,
 };
 use i3tui_theme::Tone;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 use serde_json::{Map, Value, json};
 
-use crate::base::{Common, Outline, Shrink, common_options, put, put_fit};
+use crate::base::{Common, Outline, Shrink, common_options, write, write_fit};
 use crate::card::Border;
 use crate::list::{Dir, HEADER, ROW};
 use crate::rows::{Changes, Feed, ListEvent, Taps, Writer, on_channel};
@@ -649,35 +648,28 @@ struct Cell {
 }
 
 impl Cell {
-    fn draw(&self, buf: &mut Buffer, row: Rect, x0: u16) {
+    fn draw(&self, c: &mut Canvas<'_>, x0: u16) {
+        let row = c.area();
         let x = x0.saturating_add(self.x);
         if x >= row.right() {
             return;
         }
         let w = self.w.min(row.right() - x);
         if let Some(ground) = self.ground {
-            buf.set_style(Rect::new(x, row.y, w, 1), ground);
+            c.style(Rect::new(x, row.y, w, 1), ground);
         }
         let mut room = w;
         if self.trend {
             room = room.saturating_sub(1);
             if let Some((glyph, style)) = self.arrow {
-                put(buf, row, x + room, row.y, glyph, 1, style);
+                write(c, (x + room, row.y), glyph, 1, style);
             }
         }
         let tw = width(&self.text).get();
         if self.right && tw <= room {
-            put(buf, row, x + room - tw, row.y, &self.text, tw, self.style);
+            write(c, (x + room - tw, row.y), &self.text, tw, self.style);
         } else {
-            put_fit(
-                buf,
-                row,
-                (x, row.y),
-                &self.text,
-                room,
-                Shrink::End,
-                self.style,
-            );
+            write_fit(c, (x, row.y), &self.text, room, Shrink::End, self.style);
         }
     }
 }
@@ -708,9 +700,10 @@ struct Bar {
 }
 
 impl Bar {
-    fn draw(&self, buf: &mut Buffer, band: Rect) {
+    fn draw(&self, c: &mut Canvas<'_>) {
+        let band = c.area();
         let y = band.y;
-        buf.set_style(band, self.ground);
+        c.style(band, self.ground);
         let (text, style) = &self.right;
         let rw = width(text).get();
         let rx = band.right().saturating_sub(rw + 1);
@@ -720,10 +713,10 @@ impl Bar {
             if room == 0 {
                 break;
             }
-            x += put_fit(buf, band, (x, y), piece, room, Shrink::End, *style);
+            x += write_fit(c, (x, y), piece, room, Shrink::End, *style);
         }
         if rx > x {
-            put(buf, band, rx, y, text, rw, *style);
+            write(c, (rx, y), text, rw, *style);
         }
     }
 }
@@ -784,18 +777,13 @@ impl Body {
 impl Draw for Body {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
         self.name_parts(c);
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         let mut inside = area;
         if let Some(frame) = &self.frame {
-            frame.draw(buf, area);
+            frame.draw(c);
             inside = Rect::new(
                 area.x + 1,
                 area.y + 1,
@@ -808,16 +796,16 @@ impl Draw for Body {
         }
         if let Some(bar) = &self.bar {
             let band = Rect::new(inside.x, inside.bottom() - 1, inside.width, 1);
-            bar.draw(buf, band);
+            bar.draw(&mut c.within(band));
             inside.height -= 1;
         }
         if let Some((cells, ground)) = &self.heads
             && inside.height > 0
         {
-            let band = Rect::new(inside.x, inside.y, inside.width, 1);
-            buf.set_style(band, *ground);
+            let mut band = c.within(Rect::new(inside.x, inside.y, inside.width, 1));
+            band.style(band.area(), *ground);
             for cell in cells {
-                cell.draw(buf, band, band.x + self.lead);
+                cell.draw(&mut band, self.lead);
             }
             inside.y += 1;
             inside.height -= 1;
@@ -825,7 +813,8 @@ impl Draw for Body {
         let right = inside.right() - u16::from(self.thumb.is_some());
         let row_w = right.saturating_sub(inside.x);
         for (line, y) in self.lines.iter().zip(inside.y..inside.bottom()) {
-            let row = Rect::new(inside.x, y, row_w, 1);
+            let mut row = c.within(Rect::new(inside.x, y, row_w, 1));
+            let whole = row.area();
             match line {
                 None => {}
                 Some(Line::Row {
@@ -835,17 +824,17 @@ impl Draw for Body {
                     cursor,
                 }) => {
                     if let Some(ground) = ground {
-                        buf.set_style(row, *ground);
+                        row.style(whole, *ground);
                     }
                     if *cursor {
-                        put(buf, row, row.x, y, "▌", 1, self.mark);
+                        write(&mut row, (0, 0), "▌", 1, self.mark);
                     }
                     if let Some((on, style)) = check {
                         let mark = if *on { "[x]" } else { "[ ]" };
-                        put(buf, row, row.x + 1, y, mark, 3, *style);
+                        write(&mut row, (1, 0), mark, 3, *style);
                     }
                     for cell in cells {
-                        cell.draw(buf, row, row.x + self.lead);
+                        cell.draw(&mut row, self.lead);
                     }
                 }
                 Some(Line::Group {
@@ -855,25 +844,25 @@ impl Draw for Body {
                     cursor,
                 }) => {
                     if let Some(ground) = ground {
-                        buf.set_style(row, *ground);
+                        row.style(whole, *ground);
                     }
                     if *cursor {
-                        put(buf, row, row.x, y, "▌", 1, self.mark);
+                        write(&mut row, (0, 0), "▌", 1, self.mark);
                     }
-                    let room = row.width.saturating_sub(2);
-                    put_fit(buf, row, (row.x + 1, y), text, room, Shrink::End, *style);
+                    let room = whole.width.saturating_sub(2);
+                    write_fit(&mut row, (1, 0), text, room, Shrink::End, *style);
                 }
             }
         }
         if let Some((at, len)) = self.thumb {
-            let x = inside.right() - 1;
-            for (r, y) in (0..inside.height).zip(inside.y..) {
+            let mut bar = c.within(Rect::new(inside.right() - 1, inside.y, 1, inside.height));
+            for r in 0..inside.height {
                 let (glyph, style) = if r >= at && r < at + len {
                     ("┃", self.knob)
                 } else {
                     ("│", self.track)
                 };
-                put(buf, inside, x, y, glyph, 1, style);
+                write(&mut bar, (0, r), glyph, 1, style);
             }
         }
     }

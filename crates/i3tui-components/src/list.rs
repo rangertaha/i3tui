@@ -9,12 +9,11 @@ use i3tui_kernel::{
     Callback, Canvas, Draw, DrawCx, Element, Key, Limits, MouseEvent, PartId, Size, element,
 };
 use i3tui_theme::Variant;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 use serde_json::{Value, json};
 
-use crate::base::{Common, Outline, Shrink, common_options, put, put_fit};
+use crate::base::{Common, Outline, Shrink, common_options, write, write_fit};
 use crate::card::Border;
 use crate::rows::{Feed, ListEvent, Writer, on_channel};
 use i3tui_text::cells::width;
@@ -388,20 +387,20 @@ struct Body {
 impl Body {
     /// A row behind open levels: its colour and, with room, its text,
     /// nothing else.
-    fn draw_collapsed(buf: &mut Buffer, row: Rect, line: &Line) {
+    fn draw_collapsed(c: &mut Canvas<'_>, line: &Line) {
+        let row = c.area();
         if let Some(ground) = line.ground {
-            buf.set_style(row, ground);
+            c.style(row, ground);
         }
         if row.width <= 1 {
             if line.ground.is_none() {
-                put(buf, row, row.x, row.y, "▍", 1, line.style);
+                write(c, (row.x, row.y), "▍", 1, line.style);
             }
             return;
         }
         let room = row.width.saturating_sub(2);
-        put_fit(
-            buf,
-            row,
+        write_fit(
+            c,
             (row.x + 1, row.y),
             &line.text,
             room,
@@ -410,22 +409,21 @@ impl Body {
         );
     }
 
-    fn draw_line(&self, buf: &mut Buffer, row: Rect, line: &Line) {
+    fn draw_line(&self, c: &mut Canvas<'_>, line: &Line) {
+        let row = c.area();
         if let Some(ground) = line.ground {
-            buf.set_style(row, ground);
+            c.style(row, ground);
         }
         if line.cursor {
-            put(buf, row, row.x, row.y, "▌", 1, self.looks.bar);
+            write(c, (row.x, row.y), "▌", 1, self.looks.bar);
         }
         let y = row.y;
         let mut x = row.x + 1;
         if self.numbers > 0 {
             let pad = self.numbers.saturating_sub(width(&line.number).get());
-            put(
-                buf,
-                row,
-                x + pad,
-                y,
+            write(
+                c,
+                (x + pad, y),
                 &line.number,
                 self.numbers,
                 self.looks.number,
@@ -436,34 +434,34 @@ impl Body {
         x = x.saturating_add(slide);
         if let Some(checked) = line.checked {
             let mark = if checked { "[x] " } else { "[ ] " };
-            x += put(buf, row, x, y, mark, 4, line.style);
+            x += write(c, (x, y), mark, 4, line.style);
         }
         let mut end = row.right();
         if let Some((arrow, style)) = line.arrow {
             end = end.saturating_sub(2);
-            put(buf, row, end.saturating_add(slide), y, arrow, 1, style);
+            write(c, (end.saturating_add(slide), y), arrow, 1, style);
         }
         if let Some((word, style)) = line.word {
             let ww = width(word).get();
             end = end.saturating_sub(ww + 1);
-            put(buf, row, end.saturating_add(slide), y, word, ww, style);
+            write(c, (end.saturating_add(slide), y), word, ww, style);
         }
         if line.new {
             end = end.saturating_sub(6);
             let at = end.saturating_add(slide);
-            put(buf, row, at, y, " new ", 5, self.looks.chip);
+            write(c, (at, y), " new ", 5, self.looks.chip);
         }
         let bw = width(&line.badge).get();
         if bw > 0 {
             end = end.saturating_sub(bw + 1);
             let at = end.saturating_add(slide);
-            put(buf, row, at, y, &line.badge, bw, line.badge_style);
+            write(c, (at, y), &line.badge, bw, line.badge_style);
         }
         let room = end.saturating_sub(x).saturating_sub(1);
         if slide > 0 {
-            put(buf, row, x, y, &line.text, room, line.style);
+            write(c, (x, y), &line.text, room, line.style);
         } else {
-            put_fit(buf, row, (x, y), &line.text, room, Shrink::End, line.style);
+            write_fit(c, (x, y), &line.text, room, Shrink::End, line.style);
         }
     }
 }
@@ -528,18 +526,13 @@ impl Body {
 impl Draw for Body {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
         self.name_parts(c);
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         let mut inside = area;
         if let Some(frame) = &self.frame {
-            frame.draw(buf, area);
+            frame.draw(c);
             inside = Rect::new(
                 area.x + 1,
                 area.y + 1,
@@ -552,9 +545,10 @@ impl Draw for Body {
         }
         if let Some(text) = &self.band {
             let y = inside.bottom() - 1;
-            let band = Rect::new(inside.x, y, inside.width, 1);
-            buf.set_style(band, self.looks.band);
-            put(buf, band, band.x, y, text, band.width, self.looks.muted);
+            let mut band = c.within(Rect::new(inside.x, y, inside.width, 1));
+            let room = band.area().width;
+            band.style(band.area(), self.looks.band);
+            write(&mut band, (0, 0), text, room, self.looks.muted);
             inside.height -= 1;
         }
         let thumb = self.thumb.filter(|_| self.collapsed.is_none());
@@ -567,44 +561,44 @@ impl Draw for Body {
             match self.collapsed {
                 Some(cells) => {
                     let row = Rect::new(inside.x, y, cells.min(inside.width), 1);
-                    Self::draw_collapsed(buf, row, line);
+                    Self::draw_collapsed(&mut c.within(row), line);
                 }
-                None => self.draw_line(buf, Rect::new(inside.x, y, row_w, 1), line),
+                None => self.draw_line(&mut c.within(Rect::new(inside.x, y, row_w, 1)), line),
             }
         }
         if let Some((at, len)) = thumb {
-            let x = inside.right() - 1;
-            for (r, y) in (0..inside.height).zip(inside.y..) {
+            let mut bar = c.within(Rect::new(inside.right() - 1, inside.y, 1, inside.height));
+            for r in 0..inside.height {
                 let (glyph, style) = if r >= at && r < at + len {
                     ("┃", self.looks.thumb)
                 } else {
                     ("│", self.looks.track)
                 };
-                put(buf, inside, x, y, glyph, 1, style);
+                write(&mut bar, (0, r), glyph, 1, style);
             }
         }
         if let Some(header) = &self.header {
             let across = self.collapsed.map_or(inside.width, |c| c.min(inside.width));
-            let band = Rect::new(inside.x, inside.y, across, 1);
+            let mut band = c.within(Rect::new(inside.x, inside.y, across, 1));
+            let wide = band.area().width;
             // The band covers the top row, so none of its text shows
             // between the title and the count.
-            let blank = " ".repeat(usize::from(band.width));
-            i3tui_text::cells::CellStr::new(&blank).draw(
-                buf,
-                (band.x, band.y),
-                band.width,
+            let blank = " ".repeat(usize::from(wide));
+            band.text(
+                (0, 0),
+                &i3tui_text::cells::CellStr::new(&blank),
                 header.ground,
             );
             let (text, style) = &header.right;
             let rw = width(text).get();
-            let rx = band.right().saturating_sub(rw + 1);
-            let mut x = band.x;
+            let rx = wide.saturating_sub(rw + 1);
+            let mut x = 0;
             for (piece, style) in &header.left {
                 let room = rx.saturating_sub(x).saturating_sub(1);
-                x += put_fit(buf, band, (x, band.y), piece, room, Shrink::End, *style);
+                x += write_fit(&mut band, (x, 0), piece, room, Shrink::End, *style);
             }
             if rx > x {
-                put(buf, band, rx, band.y, text, rw, *style);
+                write(&mut band, (rx, 0), text, rw, *style);
             }
         }
     }

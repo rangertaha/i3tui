@@ -790,7 +790,7 @@ mod imp {
         } else {
             Outline::container(skin, THIN, skin.role(Role::Unfocused))
         };
-        lines.draw(buf, r);
+        lines.draw(&mut i3tui_kernel::Canvas::over(buf, r));
         let inside = r.width.saturating_sub(3);
         let x = r.x + 1;
         let title = if on {

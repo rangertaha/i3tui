@@ -5,7 +5,7 @@
 // Test leaves write ASCII straight into the buffer, as a host's own leaf can.
 #![allow(clippy::disallowed_methods)]
 
-use i3tui_kernel::testing::compose::{self, Catalog, Sample, Violation, WIDTHS};
+use i3tui_kernel::testing::compose::{self, Catalog, Sample, WIDTHS};
 use i3tui_kernel::testing::{Signal, Step, TestApp};
 use i3tui_kernel::{
     Canvas, Children, Cx, Draw, DrawCx, Element, FocusScope, Fragment, KeepAlive, Kernel, KeyCode,
@@ -73,52 +73,37 @@ proptest! {
     }
 }
 
-/// Writes its first row and one cell past its right edge.
+/// Tries to write its first row and one cell past its right edge.
 #[derive(Clone, PartialEq)]
 struct Spill;
 
 impl Draw for Spill {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        buf.set_string(
-            area.x,
-            area.y,
-            "spill",
-            ratatui_core::style::Style::default(),
-        );
-        if let Some(cell) = buf.cell_mut((area.right(), area.y)) {
-            cell.set_symbol("!");
-        }
+        let style = ratatui_core::style::Style::default();
+        let width = c.area().width;
+        c.text((0, 0), &i3tui_text::cells::CellStr::new("spill"), style);
+        c.cell((width, 0), "!", style);
     }
 }
 
 #[test]
-fn check_catches_a_leaf_that_draws_outside_its_rect() {
+fn a_leaf_cant_draw_outside_its_rect() {
     let catalog = Catalog::kernel();
     let columns = catalog
         .containers()
         .find(|sample| sample.name() == "Columns")
         .unwrap_or_else(|| panic!("the kernel's catalog has Columns"));
-    // Two columns, the spill in the left one, so the cell it writes past
+    // Two columns, the spill in the left one, so the cell it tries past
     // its edge is on screen.
     let inner: Element = Fragment::new()
         .child(leaf(Spill))
         .child(Text::new("right"))
         .into();
     let mut t = compose::app(columns.wrap(inner, 1), 40, 4);
-    match compose::check(&mut t) {
-        Err(Violation::DrewOutside {
-            path, rect, cell, ..
-        }) => {
-            assert!(path.ends_with("Spill"), "{path}");
-            assert_eq!(cell, (rect.right(), rect.y));
-        }
-        other => panic!("check should catch the spill, it said {other:?}"),
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("the canvas should hold the spill in: {violation}");
     }
+    assert!(!t.screen().contains('!'), "{}", t.screen());
 }
 
 #[test]
@@ -348,13 +333,9 @@ struct Fill;
 
 impl Draw for Fill {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let line = format!("fill {}", area.height);
-        buf.set_string(area.x, area.y, line, ratatui_core::style::Style::default());
+        let line = format!("fill {}", c.area().height);
+        let style = ratatui_core::style::Style::default();
+        c.text((0, 0), &i3tui_text::cells::CellStr::new(&line), style);
     }
 }
 
@@ -2600,6 +2581,25 @@ fn check_lets_a_field_take_home_and_the_page_keys_for_its_text() {
     let field = |n: usize| {
         Element::from(Text::new(format!("field {n}")))
             .key(format!("f{n}"))
+            .focusable(true)
+            .on_key(|key| match key.code {
+                KeyCode::Home | KeyCode::End | KeyCode::PageUp | KeyCode::PageDown => {
+                    i3tui_kernel::Handled::Yes
+                }
+                _ => i3tui_kernel::Handled::No,
+            })
+    };
+    let mut rows = Stack::new();
+    for n in 0..12 {
+        rows = rows.child(field(n));
+    }
+    let root = Element::from(rows).scroll(Scroll::Vertical);
+    let mut t = compose::app(root, 20, 4);
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}
 
 /// A pane of three focusable lines in a focus scope. Each time `ask`
 /// goes up it asks for focus, which goes back to where it last was in
@@ -2697,24 +2697,5 @@ fn a_capture_over_any_tree_keeps_the_invariants() {
             Step::WindowFocus(true),
         ];
         run_checked_each(root, (40, 8), &steps);
-    }
-}
-            .focusable(true)
-            .on_key(|key| match key.code {
-                KeyCode::Home | KeyCode::End | KeyCode::PageUp | KeyCode::PageDown => {
-                    i3tui_kernel::Handled::Yes
-                }
-                _ => i3tui_kernel::Handled::No,
-            })
-    };
-    let mut rows = Stack::new();
-    for n in 0..12 {
-        rows = rows.child(field(n));
-    }
-    let root = Element::from(rows).scroll(Scroll::Vertical);
-    let mut t = compose::app(root, 20, 4);
-    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
-    if let Err(violation) = compose::check(&mut t) {
-        panic!("{violation}");
     }
 }

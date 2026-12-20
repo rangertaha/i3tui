@@ -2050,7 +2050,8 @@ mod imp {
                 {
                     let rows = area.bottom().saturating_sub(y);
                     let halves = picture.halves(room, rows);
-                    crate::image::draw_halves(buf, Rect::new(x, y, room, rows), &halves);
+                    let mut on = i3tui_kernel::Canvas::over(buf, Rect::new(x, y, room, rows));
+                    crate::image::draw_halves(&mut on, (0, 0), &halves);
                 }
             }
             Previewed::File(doc) => {
@@ -2143,7 +2144,7 @@ mod imp {
         if cursor && focused && !skin.look.plain {
             buf.set_style(rect, Style::new().bg(skin.role(Role::Column)));
         }
-        lines.draw(buf, rect);
+        lines.draw(&mut i3tui_kernel::Canvas::over(buf, rect));
         let room = rect.width.saturating_sub(3);
         let (a, b) = tile_lines(&name_of(item), room);
         let style = name_style(skin, item);

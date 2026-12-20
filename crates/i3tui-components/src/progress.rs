@@ -6,11 +6,10 @@ use std::time::Duration;
 use i3tui_kernel::{Canvas, Component, Cx, Draw, DrawCx, Element, Limits, Size, element, leaf};
 use i3tui_layout::Breakpoint;
 use i3tui_theme::{Role, Variant};
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Color, Modifier, Style};
 
-use crate::base::{Common, Skin, common_options, put, use_frame};
+use crate::base::{Common, Skin, common_options, use_frame, write};
 use i3tui_rows::num::{self, Finite};
 use i3tui_text::cells::width;
 
@@ -172,18 +171,13 @@ struct Bar {
 
 impl Draw for Bar {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         let row = Rect::new(area.x, area.y, area.width, 1);
         if !self.plain {
-            buf.set_style(row, Style::new().bg(self.rest).fg(self.text));
+            c.style(row, Style::new().bg(self.rest).fg(self.text));
         }
         let mut x = area.x;
         for (share, colour) in &self.runs {
@@ -194,7 +188,7 @@ impl Draw for Bar {
             } else {
                 Style::new().bg(*colour).fg(i3tui_theme::on(*colour))
             };
-            buf.set_style(run, style);
+            c.style(run, style);
             x += n;
         }
         if let Some((moved, colour)) = self.stripes
@@ -202,11 +196,11 @@ impl Draw for Bar {
         {
             for cx in area.left()..area.right() {
                 if (cx - area.x + 6 - moved % 6) % 6 < 2 {
-                    buf.set_style(Rect::new(cx, area.y, 1, 1), Style::new().bg(colour));
+                    c.style(Rect::new(cx, area.y, 1, 1), Style::new().bg(colour));
                 }
             }
         }
-        self.text_in(area, buf);
+        self.text_in(c);
     }
 
     fn measure(&self, limits: Limits) -> Size {
@@ -220,7 +214,8 @@ impl Draw for Bar {
 impl Bar {
     /// The label, percentage and detail, each dropped in turn when the
     /// bar is too short: the detail first, then the label.
-    fn text_in(&self, area: Rect, buf: &mut Buffer) {
+    fn text_in(&self, c: &mut Canvas<'_>) {
+        let area = c.area();
         let room = area.width.saturating_sub(2);
         let (label, pct, detail) = (
             width(&self.label).get(),
@@ -234,21 +229,19 @@ impl Bar {
         let y = area.y;
         let mut x = area.x + 1;
         if show_label {
-            x += put(buf, area, x, y, &self.label, room, Style::new());
+            x += write(c, (x, y), &self.label, room, Style::new());
             x += gap(label, pct);
         }
-        put(
-            buf,
-            area,
-            x,
-            y,
+        write(
+            c,
+            (x, y),
             &self.percent,
             area.right().saturating_sub(x),
             Style::new(),
         );
         if show_detail {
             let at = area.right() - 1 - detail;
-            put(buf, area, at, y, &self.detail, detail, Style::new());
+            write(c, (at, y), &self.detail, detail, Style::new());
         }
     }
 }
@@ -307,54 +300,39 @@ struct GaugeBar {
 
 impl Draw for GaugeBar {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         let reading = width(&self.reading).get();
         let (row, from, room) = if self.tall && area.height >= 2 {
-            put(
-                buf,
-                area,
-                area.x,
-                area.y,
+            write(
+                c,
+                (area.x, area.y),
                 &self.label,
                 area.width,
                 self.label_style,
             );
             let at = area.right().saturating_sub(reading).max(area.x);
-            put(buf, area, at, area.y, &self.reading, reading, self.fill);
+            write(c, (at, area.y), &self.reading, reading, self.fill);
             (area.y + 1, area.x, area.width)
         } else {
             // One line: the label in at most a third, the bar, the reading.
             let label = width(&self.label).get().min(area.width / 3);
-            let shown = put(
-                buf,
-                area,
-                area.x,
-                area.y,
-                &self.label,
-                label,
-                self.label_style,
-            );
+            let shown = write(c, (area.x, area.y), &self.label, label, self.label_style);
             let from = area.x + shown + u16::from(shown > 0);
             let tail = reading + 1;
             let room = area.right().saturating_sub(from).saturating_sub(tail);
             let at = from + room + 1;
             if at < area.right() {
-                put(buf, area, at, area.y, &self.reading, reading, self.fill);
+                write(c, (at, area.y), &self.reading, reading, self.fill);
             }
             (area.y, from, room)
         };
         let cells = i3tui_rows::gauge::glyphs(self.fraction, usize::from(room));
         for (x, (glyph, filled)) in (from..).zip(cells) {
             let style = if filled { self.fill } else { self.track };
-            put(buf, area, x, row, glyph, 1, style);
+            write(c, (x, row), glyph, 1, style);
         }
     }
 

@@ -589,7 +589,7 @@ mod imp {
                     p.border.glyphs().unwrap_or(["┌", "┐", "└", "┘", "─", "│"]),
                     skin.ink(skin.role(Role::Danger)),
                 );
-                lines.draw(buf, whole);
+                lines.draw(&mut i3tui_kernel::Canvas::over(buf, whole));
                 put(
                     buf,
                     whole,

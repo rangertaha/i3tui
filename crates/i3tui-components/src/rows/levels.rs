@@ -12,12 +12,11 @@ use i3tui_kernel::{
 };
 use i3tui_rows::{Model, Row, Tone, inside, number_of, shown};
 use i3tui_theme::Role;
-use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 use serde_json::{Map, Value};
 
-use crate::base::{Shrink, Skin, bold, put, put_fit, use_frame};
+use crate::base::{Shrink, Skin, bold, use_frame, write, write_fit};
 use crate::layer::{Anchor, Floating, INSET, Panel, Place, Want, Z, use_layer};
 use crate::list::Numbers;
 use crate::rows::marks::{
@@ -994,7 +993,8 @@ impl Pane {
         2 + u16::from(self.alert.is_some())
     }
 
-    fn draw(&self, buf: &mut Buffer, area: Rect) {
+    fn draw(&self, c: &mut Canvas<'_>) {
+        let area = c.area();
         let full = Rect::new(
             area.x
                 .saturating_add(self.rect.x)
@@ -1003,28 +1003,31 @@ impl Pane {
             self.rect.width,
             self.rect.height,
         );
-        let clip = full.intersection(area);
-        if clip.is_empty() {
+        if full.intersection(area).is_empty() {
             return;
         }
+        // From here on it draws in its own cells, from its top left.
+        let mut c = c.within(full);
+        let clip = c.area();
+        let full = Rect::new(0, 0, full.width, full.height);
         let y0 = full.y + self.first_y();
         match self.kind {
             Kind::Fold => {
-                put(buf, clip, full.x, full.y + 1, "…", 1, self.muted);
+                write(&mut c, (full.x, full.y + 1), "…", 1, self.muted);
                 return;
             }
             Kind::Strip => {
                 for (row, y) in self.rows.iter().zip(y0..) {
                     match row.ground {
-                        Some(ground) => put(buf, clip, full.x, y, " ", 1, ground),
-                        None => put(buf, clip, full.x, y, "▍", 1, row.style),
+                        Some(ground) => write(&mut c, (full.x, y), " ", 1, ground),
+                        None => write(&mut c, (full.x, y), "▍", 1, row.style),
                     };
                 }
                 return;
             }
             Kind::Open | Kind::Narrow => {}
         }
-        self.panel.paint(clip, buf);
+        self.panel.paint(&mut c);
         let open = self.kind == Kind::Open;
         let inset = if open { INSET.0 } else { 1 };
         let left = full.x.saturating_add(inset);
@@ -1037,9 +1040,8 @@ impl Pane {
             full.height,
         );
         let bottom = full.bottom().saturating_sub(1);
-        put_fit(
-            buf,
-            clip,
+        write_fit(
+            &mut c,
             (left, full.y + 1),
             &self.title,
             room,
@@ -1048,16 +1050,8 @@ impl Pane {
         );
         if let Some((text, style)) = &self.alert {
             let band = Rect::new(inner.x, full.y + 2, inner.width, 1).intersection(clip);
-            buf.set_style(band, *style);
-            put_fit(
-                buf,
-                clip,
-                (left, full.y + 2),
-                text,
-                room,
-                Shrink::End,
-                *style,
-            );
+            c.style(band, *style);
+            write_fit(&mut c, (left, full.y + 2), text, room, Shrink::End, *style);
         }
         let name_w = if self.name_w + 2 + self.value_w <= room.saturating_sub(self.digits + 2) {
             self.name_w
@@ -1066,20 +1060,19 @@ impl Pane {
         };
         for (row, y) in self.rows.iter().zip(y0..bottom) {
             if let Some(ground) = row.ground {
-                buf.set_style(
+                c.style(
                     Rect::new(inner.x, y, inner.width, 1).intersection(clip),
                     ground,
                 );
             }
             if row.cursor && open {
-                put(buf, clip, inner.x, y, "▌", 1, self.bar);
+                write(&mut c, (inner.x, y), "▌", 1, self.bar);
             }
             if open {
-                self.draw_entry(buf, clip, row, (left, right, y), name_w);
+                self.draw_entry(&mut c, row, (left, right, y), name_w);
             } else {
-                put_fit(
-                    buf,
-                    clip,
+                write_fit(
+                    &mut c,
                     (left, y),
                     &row.name,
                     room,
@@ -1093,8 +1086,7 @@ impl Pane {
     /// An open level's entry on line `y`, between `left` and `right`.
     fn draw_entry(
         &self,
-        buf: &mut Buffer,
-        clip: Rect,
+        c: &mut Canvas<'_>,
         row: &PaneRow,
         (left, right, y): (u16, u16, u16),
         name_w: u16,
@@ -1102,27 +1094,19 @@ impl Pane {
         let mut x = left;
         if self.digits > 0 {
             let pad = (self.digits - 1).saturating_sub(width(&row.number).get());
-            put(buf, clip, x + pad, y, &row.number, self.digits, self.muted);
+            write(c, (x + pad, y), &row.number, self.digits, self.muted);
             x = x.saturating_add(self.digits);
         }
         let mut end = right;
         if let Some((arrow, style)) = row.arrow {
             end = end.saturating_sub(2);
-            put(buf, clip, end + 1, y, arrow, 1, style);
+            write(c, (end + 1, y), arrow, 1, style);
         }
         let nw = name_w.min(end.saturating_sub(x));
-        put_fit(
-            buf,
-            clip,
-            (x, y),
-            &row.name,
-            nw,
-            Shrink::End,
-            row.name_style,
-        );
+        write_fit(c, (x, y), &row.name, nw, Shrink::End, row.name_style);
         x = x.saturating_add(nw + 2);
         let vw = end.saturating_sub(x);
-        put_fit(buf, clip, (x, y), &row.value, vw, Shrink::End, row.style);
+        write_fit(c, (x, y), &row.value, vw, Shrink::End, row.style);
     }
 }
 
@@ -1146,27 +1130,24 @@ impl Stage {
 
 impl Draw for Stage {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         for pane in &self.behind {
-            pane.draw(buf, area);
+            pane.draw(c);
         }
         if self.dim > 0 {
-            let behind = Rect::new(area.x, area.y, self.dim, area.height).intersection(area);
-            buf.set_style(behind, Style::new().add_modifier(Modifier::DIM));
+            c.style(
+                Rect::new(0, 0, self.dim, area.height),
+                Style::new().add_modifier(Modifier::DIM),
+            );
         }
         if let Some(pane) = &self.open {
-            pane.draw(buf, area);
+            pane.draw(c);
         }
         if let Some(pane) = &self.leaving {
-            pane.draw(buf, area);
+            pane.draw(c);
         }
     }
 

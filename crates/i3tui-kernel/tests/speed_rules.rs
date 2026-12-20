@@ -1011,33 +1011,6 @@ fn a_coalesced_event_raised_in_two_passes_of_a_frame_comes_once() {
     assert_eq!(moved, ["moved 2"]);
 }
 
-/// The files still drawing straight into the buffer through
-/// `Canvas::raw`, which nothing clips. A file that moves onto the canvas
-/// comes off the list, and nothing goes on it.
-const RAW_CANVAS_USERS: &[&str] = &[
-    "crates/i3tui-app/examples/list-news/main.rs",
-    "crates/i3tui-components/src/card.rs",
-    "crates/i3tui-components/src/field.rs",
-    "crates/i3tui-components/src/image.rs",
-    "crates/i3tui-components/src/kbd.rs",
-    "crates/i3tui-components/src/layer.rs",
-    "crates/i3tui-components/src/list.rs",
-    "crates/i3tui-components/src/placeholder.rs",
-    "crates/i3tui-components/src/plot.rs",
-    "crates/i3tui-components/src/progress.rs",
-    "crates/i3tui-components/src/range.rs",
-    "crates/i3tui-components/src/rows/actions.rs",
-    "crates/i3tui-components/src/rows/levels.rs",
-    "crates/i3tui-components/src/sparks.rs",
-    "crates/i3tui-components/src/table.rs",
-    "crates/i3tui-components/src/textarea.rs",
-    "crates/i3tui-kernel/tests/compose.rs",
-    "crates/i3tui-kernel/tests/cursor.rs",
-    "crates/i3tui-kernel/tests/scroll.rs",
-    "crates/i3tui-kernel/tests/views.rs",
-    "crates/i3tui-kernel/tests/wrappers.rs",
-];
-
 /// Every `.rs` and `.md` file under `dir`, `target` and hidden folders
 /// left out.
 fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
@@ -1059,41 +1032,36 @@ fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 }
 
 #[test]
-fn raw_canvas_uses() {
+fn the_canvas_has_no_way_around_its_clip() {
+    // A leaf draws through the Canvas, which clips what it writes. There's
+    // no `raw()` handing out the buffer, in the code or in the docs.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     sources(&root.join("crates"), &mut files);
     sources(&root.join("docs"), &mut files);
+    let canvas = root.join("crates/i3tui-kernel/src/canvas.rs");
+    // Split, so this file doesn't find itself.
+    let (call, def) = ([".raw", "()"].concat(), ["fn ", "raw("].concat());
     let mut calling: Vec<String> = files
         .iter()
         .filter_map(|path| {
             let text = std::fs::read_to_string(path).ok()?;
-            let calls = text
+            let code = |line: &str| line.split("//").next().unwrap_or("").to_owned();
+            let found = text
                 .lines()
-                .any(|line| line.split("//").next().unwrap_or("").contains(".raw()"));
+                .map(code)
+                .any(|line| line.contains(&call) || (*path == canvas && line.contains(&def)));
             let name = path
                 .strip_prefix(&root)
                 .ok()?
                 .to_string_lossy()
                 .into_owned();
-            (calls && name != "crates/i3tui-kernel/src/canvas.rs").then_some(name)
+            found.then_some(name)
         })
         .collect();
     calling.sort();
-    let new: Vec<_> = calling
-        .iter()
-        .filter(|name| !RAW_CANVAS_USERS.contains(&name.as_str()))
-        .collect();
     assert!(
-        new.is_empty(),
-        "draw through the Canvas, not raw(), in {new:?}"
-    );
-    let moved: Vec<_> = RAW_CANVAS_USERS
-        .iter()
-        .filter(|name| !calling.iter().any(|c| c == *name))
-        .collect();
-    assert!(
-        moved.is_empty(),
-        "these no longer call raw(), take them off RAW_CANVAS_USERS: {moved:?}"
+        calling.is_empty(),
+        "draw through the Canvas, there's no raw(), in {calling:?}"
     );
 }

@@ -15,7 +15,7 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 use serde_json::{Map, Value, json};
 
-use crate::base::{Shrink, Skin, bold, put, put_fit};
+use crate::base::{Shrink, Skin, bold, write, write_fit};
 use crate::check::{Check, Radio};
 use crate::date_picker::{Date, DatePicker, today};
 use crate::form::{Field, Form, FormState};
@@ -495,18 +495,12 @@ impl Lines {
 
 impl Draw for Lines {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         if area.is_empty() {
             return;
         }
-        put_fit(
-            buf,
-            area,
+        write_fit(
+            c,
             (area.x, area.y),
             &self.title,
             area.width,
@@ -517,12 +511,12 @@ impl Draw for Lines {
             let line = Rect::new(area.x, y, area.width, 1);
             let lit = self.lit.get(i).copied().flatten();
             let (text, key_style) = if i == self.on {
-                buf.set_style(line, self.chosen);
+                c.style(line, self.chosen);
                 (self.chosen, self.chosen)
             } else if let Some(on) = lit {
                 let (text, ground) = if on { self.lit_on } else { self.lit_off };
                 if let Some(ground) = ground {
-                    buf.set_style(line, ground);
+                    c.style(line, ground);
                 }
                 (text, text)
             } else {
@@ -530,9 +524,9 @@ impl Draw for Lines {
             };
             let kw = width(key).get();
             let kx = line.right().saturating_sub(kw);
-            put(buf, line, kx, y, key, kw, key_style);
+            write(c, (kx, y), key, kw, key_style);
             let room = kx.saturating_sub(line.x).saturating_sub(2);
-            put_fit(buf, line, (line.x, y), label, room, Shrink::End, text);
+            write_fit(c, (line.x, y), label, room, Shrink::End, text);
         }
     }
 

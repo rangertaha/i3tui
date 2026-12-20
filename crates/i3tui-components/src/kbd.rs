@@ -286,7 +286,7 @@ mod imp {
     use ratatui_core::style::Style;
 
     use super::{How, KbdClicked, Props, steps, use_mod_key};
-    use crate::base::{Skin, put};
+    use crate::base::{Skin, write};
     use i3tui_text::cells::width;
 
     pub(super) struct Kbd;
@@ -345,23 +345,11 @@ mod imp {
 
     impl Draw for Caps {
         fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-            #[expect(
-                deprecated,
-                reason = "drawn straight into the buffer until it moves onto Canvas"
-            )]
-            let (buf, area) = c.raw();
+            let area = c.area();
             let how = self.fitted(area.width);
-            let mut x = area.x;
+            let mut x = 0;
             for (text, style) in self.pieces(how) {
-                x += put(
-                    buf,
-                    area,
-                    x,
-                    area.y,
-                    &text,
-                    area.right().saturating_sub(x),
-                    style,
-                );
+                x += write(c, (x, 0), &text, area.width.saturating_sub(x), style);
             }
         }
 

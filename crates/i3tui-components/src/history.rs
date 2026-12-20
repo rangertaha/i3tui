@@ -625,7 +625,7 @@ mod imp {
             let body = Rect::new(0, 0, whole.width, whole.height.saturating_sub(2));
             let left_w = if md { body.width * 11 / 20 } else { body.width };
             let results = Rect::new(0, 0, left_w, body.height);
-            lines.draw(buf, results);
+            lines.draw(&mut i3tui_kernel::Canvas::over(buf, results));
             put(buf, results, 2, 0, " RESULTS ", 9, head);
             let inside = Rect::new(
                 results.x + 1,
@@ -739,7 +739,7 @@ mod imp {
                     body.width.saturating_sub(left_w + 1),
                     body.height,
                 );
-                lines.draw(buf, preview);
+                lines.draw(&mut i3tui_kernel::Canvas::over(buf, preview));
                 put(buf, preview, preview.x + 2, 0, " PREVIEW ", 9, head);
                 let x = preview.x + 2;
                 let room = preview.width.saturating_sub(4);

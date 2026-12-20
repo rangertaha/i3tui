@@ -259,13 +259,6 @@ impl<'f> Canvas<'f> {
         }
     }
 
-    /// The buffer and this canvas's rect in it, to draw straight in.
-    /// Nothing clips what's written that way.
-    #[deprecated = "draw through the canvas, which clips what it writes"]
-    pub fn raw(&mut self) -> (&mut Buffer, Rect) {
-        (self.buf, self.rect)
-    }
-
     /// Copies `from`'s cells to local `at` on, its top left first, as far
     /// as they fit. For what a component drew into a buffer of its own.
     pub fn copy(&mut self, at: (u16, u16), from: &Buffer) {

@@ -5,7 +5,7 @@ use i3tui_kernel::{Callback, Canvas, CursorShape, Draw, DrawCx, Element, Limits,
 use ratatui_core::style::{Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::base::{Common, Shared, common_options, put};
+use crate::base::{Common, Shared, common_options, write};
 use crate::field::{Rules, rule_options};
 use i3tui_text::cells::{CellStr, width};
 
@@ -188,11 +188,7 @@ impl Lines {
 impl Draw for Lines {
     #[allow(clippy::many_single_char_names)]
     fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
+        let area = c.area();
         if area.is_empty() {
             return;
         }
@@ -210,12 +206,12 @@ impl Draw for Lines {
             .iter()
             .rposition(|(r, a, _)| *r == crow && *a <= cat)
             .unwrap_or(0);
-        // Where the cursor goes, asked for once the buffer's done with.
-        let mut asked = None;
         let mut view = self.top.get();
         let top = view.view_of(self.cursor, at, h, rows.len());
         self.top.set(view);
         let room = area.width - u16::from(scroll);
+        // Where the cursor goes, asked for once the buffer's done with.
+        let mut asked = None;
         for (i, y) in (top..rows.len().min(top + h)).zip(area.y..) {
             let (row, a, b) = rows[i];
             let line = &self.body[row];
@@ -237,7 +233,7 @@ impl Draw for Lines {
                 } else {
                     self.style
                 };
-                put(buf, area, x, y, g, w, style);
+                write(c, (x, y), g, w, style);
                 x += w;
             }
             let ends_here =
@@ -245,17 +241,15 @@ impl Draw for Lines {
             if focused && ends_here && x < area.x + room {
                 asked = Some((x - area.x, y - area.y));
                 if self.block {
-                    put(
-                        buf,
-                        area,
-                        x,
-                        y,
+                    write(
+                        c,
+                        (x, y),
                         " ",
                         1,
                         self.style.add_modifier(Modifier::REVERSED),
                     );
                 } else {
-                    put(buf, area, x, y, "▏", 1, self.bar);
+                    write(c, (x, y), "▏", 1, self.bar);
                 }
             }
         }
@@ -264,14 +258,14 @@ impl Draw for Lines {
             for (r, y) in (0..h).zip(area.y..) {
                 let (glyph, style) = if r >= at && r < at + len {
                     ("┃", self.thumb)
-        if let Some(at) = asked {
-            c.cursor_at(at, shape);
-        }
                 } else {
                     ("│", self.track)
                 };
-                put(buf, area, x, y, glyph, 1, style);
+                write(c, (x, y), glyph, 1, style);
             }
+        }
+        if let Some(at) = asked {
+            c.cursor_at(at, shape);
         }
     }
 

@@ -1098,7 +1098,7 @@ mod imp {
                             u16::try_from(r.h).unwrap_or(0),
                         ));
                         let whole = cell.area;
-                        outline.draw(&mut cell, whole);
+                        outline.draw(&mut i3tui_kernel::Canvas::over(&mut cell, whole));
                         let inside = whole.width.saturating_sub(4);
                         if s.down {
                             let mut x = 2;

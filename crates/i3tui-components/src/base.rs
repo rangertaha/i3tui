@@ -664,31 +664,30 @@ impl Outline {
         Self::new(skin, glyphs, skin.ink(skin.role(Role::Focused)))
     }
 
-    /// Draws the box around `area`. A box one line tall draws only its
-    /// top.
-    pub(crate) fn draw(&self, buf: &mut Buffer, area: Rect) {
-        let area = area.intersection(buf.area);
+    /// Draws the box around the edge of `c`. A box one line tall draws
+    /// only its top.
+    pub(crate) fn draw(&self, c: &mut Canvas<'_>) {
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         let [tl, tr, bl, br, across, down] = self.glyphs;
-        let (left, right) = (area.x, area.right() - 1);
-        let (top, bottom) = (area.y, area.bottom() - 1);
-        for x in left..=right {
-            put(buf, area, x, top, across, 1, self.lines);
-            if bottom > top {
-                put(buf, area, x, bottom, across, 1, self.lines);
+        let (right, bottom) = (area.width - 1, area.height - 1);
+        for x in 0..=right {
+            c.cell((x, 0), across, self.lines);
+            if bottom > 0 {
+                c.cell((x, bottom), across, self.lines);
             }
         }
-        for y in top..=bottom {
-            put(buf, area, left, y, down, 1, self.lines);
-            put(buf, area, right, y, down, 1, self.lines);
+        for y in 0..=bottom {
+            c.cell((0, y), down, self.lines);
+            c.cell((right, y), down, self.lines);
         }
-        put(buf, area, left, top, tl, 1, self.corners);
-        put(buf, area, right, top, tr, 1, self.corners);
-        if bottom > top {
-            put(buf, area, left, bottom, bl, 1, self.corners);
-            put(buf, area, right, bottom, br, 1, self.corners);
+        c.cell((0, 0), tl, self.corners);
+        c.cell((right, 0), tr, self.corners);
+        if bottom > 0 {
+            c.cell((0, bottom), bl, self.corners);
+            c.cell((right, bottom), br, self.corners);
         }
     }
 }

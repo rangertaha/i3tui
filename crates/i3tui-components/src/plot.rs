@@ -12,7 +12,7 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Outline, Shrink, Skin, bold, put, put_fit};
+use crate::base::{Outline, Shrink, Skin, bold, put, write, write_fit};
 use crate::card::Border;
 use i3tui_text::cells::width;
 
@@ -44,7 +44,7 @@ impl Boxed {
     /// container that draws its own. It reads the tree, so call it at the
     /// top of a render.
     pub(crate) fn new(cx: &mut Cx, skin: &Skin, border: Border, title: Option<&str>) -> Self {
-        let framed = crate::card::framed(cx);
+        let framed = crate::card::in_card(cx).framed;
         let border = match border {
             Border::Auto if framed => Border::None,
             b => b,
@@ -88,7 +88,8 @@ impl Boxed {
             return area;
         };
         let outline = if focused { lit } else { still };
-        outline.draw(buf, area);
+        let mut c = Canvas::over(buf, area);
+        outline.draw(&mut c);
         let name = if focused { self.name.1 } else { self.name.0 };
         let badge = if self.badge {
             crate::units::BADGE_MOST
@@ -97,18 +98,16 @@ impl Boxed {
         };
         let room = area.width.saturating_sub(4 + badge);
         if !self.title.is_empty() && room > 2 {
-            let x = area.x + 2;
-            let mut used = put(buf, area, x, area.y, " ", 1, name);
-            used += put_fit(
-                buf,
-                area,
-                (x + used, area.y),
+            let mut used = write(&mut c, (2, 0), " ", 1, name);
+            used += write_fit(
+                &mut c,
+                (2 + used, 0),
                 &self.title,
                 room - 2,
                 Shrink::End,
                 name,
             );
-            put(buf, area, x + used, area.y, " ", 1, name);
+            write(&mut c, (2 + used, 0), " ", 1, name);
         }
         Rect::new(
             area.x.saturating_add(1),
@@ -354,18 +353,7 @@ impl Painted {
 
 impl Draw for Painted {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
-        let from = self.cells.area;
-        for y in 0..area.height.min(from.height) {
-            for x in 0..area.width.min(from.width) {
-                buf[(area.x + x, area.y + y)] = self.cells[(x, y)].clone();
-            }
-        }
+        c.copy((0, 0), &self.cells);
         for (id, part) in &self.parts {
             let _ = c.part(*id, *part);
         }

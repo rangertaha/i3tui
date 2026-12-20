@@ -24,7 +24,7 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::base::{Column, Outline, Para, Shared, Shrink, Skin, bold, put, put_fit};
+use crate::base::{Column, Outline, Para, Shared, Shrink, Skin, bold, write, write_fit};
 use i3tui_text::cells::width;
 
 /// `key` as the editor reads it, when it's a key the editor knows.
@@ -509,16 +509,11 @@ pub(crate) struct Ends {
 
 impl Draw for Ends {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
+        let area = c.area();
         let rw = width(&self.right).get();
         let room = area.width.saturating_sub(if rw > 0 { rw + 1 } else { 0 });
-        put_fit(
-            buf,
-            area,
+        write_fit(
+            c,
             (area.x, area.y),
             &self.left,
             room,
@@ -526,11 +521,9 @@ impl Draw for Ends {
             self.left_style,
         );
         if rw > 0 && rw <= area.width {
-            put(
-                buf,
-                area,
-                area.right() - rw,
-                area.y,
+            write(
+                c,
+                (area.right() - rw, area.y),
                 &self.right,
                 rw,
                 self.right_style,
@@ -572,17 +565,12 @@ pub(crate) struct Frame {
 
 impl Draw for Frame {
     fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         if area.width < 2 || area.height < 2 {
             return;
         }
         let outline = if cx.focused() { self.focus } else { self.lines };
-        outline.draw(buf, area);
+        outline.draw(c);
         let lines = outline.lines;
         let (left, right) = (area.x, area.right() - 1);
         let top = area.y;
@@ -591,23 +579,22 @@ impl Draw for Frame {
         let chip_room = if chip > 0 { chip + 4 } else { 0 };
         if !self.title.is_empty() && room > 2 + chip_room {
             let x = left + 2;
-            let mut used = put(buf, area, x, top, " ", 1, lines);
-            used += put_fit(
-                buf,
-                area,
+            let mut used = write(c, (x, top), " ", 1, lines);
+            used += write_fit(
+                c,
                 (x + used, top),
                 &self.title,
                 room - 2 - chip_room,
                 Shrink::End,
                 self.name,
             );
-            put(buf, area, x + used, top, " ", 1, lines);
+            write(c, (x + used, top), " ", 1, lines);
         }
         if chip > 0 && chip + 4 <= room {
             let x = right - 2 - chip - 1;
-            put(buf, area, x, top, " ", 1, self.chip_style);
-            put(buf, area, x + 1, top, &self.chip, chip, self.chip_style);
-            put(buf, area, x + 1 + chip, top, " ", 1, self.chip_style);
+            write(c, (x, top), " ", 1, self.chip_style);
+            write(c, (x + 1, top), &self.chip, chip, self.chip_style);
+            write(c, (x + 1 + chip, top), " ", 1, self.chip_style);
         }
     }
 
@@ -669,36 +656,22 @@ pub(crate) struct TextLine {
 
 impl Draw for TextLine {
     fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         let focused = cx.focused();
         let rw = width(&self.right).get();
         let end = if rw > 0 && rw + 2 < area.width {
-            put(
-                buf,
-                area,
-                area.right() - rw,
-                area.y,
-                &self.right,
-                rw,
-                self.muted,
-            );
+            write(c, (area.right() - rw, area.y), &self.right, rw, self.muted);
             area.right() - rw - 1
         } else {
             area.right()
         };
         let mut x = area.x;
-        x += put(
-            buf,
-            area,
-            x,
-            area.y,
+        x += write(
+            c,
+            (x, area.y),
             &self.prefix,
             end.saturating_sub(x),
             self.muted,
@@ -708,7 +681,7 @@ impl Draw for TextLine {
             return;
         }
         if self.text.is_empty() {
-            let shown = put(buf, area, x, area.y, &self.placeholder, room, self.muted);
+            let shown = write(c, (x, area.y), &self.placeholder, room, self.muted);
             if focused {
                 let at = if self.placeholder.is_empty() {
                     x
@@ -716,9 +689,12 @@ impl Draw for TextLine {
                     x + shown.min(room - 1)
                 };
                 if self.placeholder.is_empty() {
-                    put(buf, area, at, area.y, "▏", 1, self.bar);
-                } else if let Some(cell) = buf.cell_mut((x, area.y)) {
-                    cell.modifier.insert(Modifier::REVERSED);
+                    write(c, (at, area.y), "▏", 1, self.bar);
+                } else {
+                    c.style(
+                        Rect::new(x, area.y, 1, 1),
+                        Style::new().add_modifier(Modifier::REVERSED),
+                    );
                 }
                 c.cursor_at((x - area.x, 0), CursorShape::Bar);
             }
@@ -754,7 +730,7 @@ impl Draw for TextLine {
                 } else {
                     self.style
                 };
-                put(buf, area, x + cell - left, area.y, g, w, style);
+                write(c, (x + cell - left, area.y), g, w, style);
             }
             cell = cell.saturating_add(w);
         }
@@ -762,7 +738,7 @@ impl Draw for TextLine {
         #[allow(clippy::disallowed_methods)]
         let at_end = self.cursor >= self.text.len();
         if focused && at_end && cursor >= left && cursor < left + room {
-            put(buf, area, x + cursor - left, area.y, "▏", 1, self.bar);
+            write(c, (x + cursor - left, area.y), "▏", 1, self.bar);
         }
         if cursor >= left && cursor < left + room {
             c.cursor_at((x + cursor - left - area.x, 0), CursorShape::Bar);

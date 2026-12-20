@@ -13,6 +13,7 @@ use i3tui_kernel::{
     KeyEvent, Layout, Limits, Module, ModuleError, Mount, MouseEvent, MouseKind, Registry,
     SharedId, Size, Stack, State, Text, ViewId, Viewport, component, leaf,
 };
+use i3tui_text::cells::CellStr;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
@@ -177,19 +178,10 @@ struct Counted;
 
 impl Draw for Counted {
     fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
         DRAWS.with(|d| d.set(d.get() + 1));
-        assert_eq!(area, cx.area());
-        buf.set_string(
-            area.x,
-            area.y,
-            format!("@{}", cx.area().y),
-            Style::default(),
-        );
+        assert_eq!(c.area().as_size(), cx.area().as_size());
+        let said = format!("@{}", cx.area().y);
+        c.text((0, 0), &CellStr::new(&said), Style::default());
     }
 
     fn measure(&self, limits: Limits) -> Size {
@@ -683,13 +675,8 @@ struct Field;
 
 impl Draw for Field {
     fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
         let shown = if cx.focused() { "[f]" } else { " f " };
-        buf.set_string(area.x, area.y, shown, Style::default());
+        c.text((0, 0), &CellStr::new(shown), Style::default());
     }
 
     fn measure(&self, limits: Limits) -> Size {

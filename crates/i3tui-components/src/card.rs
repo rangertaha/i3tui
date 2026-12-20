@@ -11,7 +11,7 @@ use i3tui_theme::Variant;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Common, Fill, Outline, Shrink, Slot, common_options, put, put_fit};
+use crate::base::{Common, Fill, Outline, Shrink, Slot, common_options, write, write_fit};
 use i3tui_text::cells::width;
 
 /// A card's lines.
@@ -217,41 +217,51 @@ impl From<Card> for Element {
     }
 }
 
-/// Given to a card's only child: whether it sits alone inside lines,
-/// and the rect the card gave it, so a component there with
-/// `Border::Auto` draws none. Read it through [`framed`].
-#[derive(Clone, Debug)]
-pub(crate) struct Framed {
-    lined: bool,
+/// What a card that draws lines lends its one child: the rect it gave
+/// it, and where a fed component that draws no lines of its own hands
+/// its source's unit, so the card wears the badge on its bottom line and
+/// it covers nothing inside. A unit is handed with `true` and taken back
+/// with `false`. With more than one handed, the newest shows. Read it
+/// through [`in_card`].
+#[derive(Clone)]
+pub(crate) struct Lined {
     body: Rc<Cell<Rect>>,
+    badge: Callback<(String, bool)>,
 }
 
-impl PartialEq for Framed {
+impl PartialEq for Lined {
     fn eq(&self, other: &Self) -> bool {
-        self.lined == other.lined && Rc::ptr_eq(&self.body, &other.body)
+        Rc::ptr_eq(&self.body, &other.body) && self.badge == other.badge
     }
 }
 
-/// Whether the component rendering sits alone inside a card's lines, so
-/// with `Border::Auto` it draws none. A context reaches everything under
-/// the card, so it goes by the rect too: one in a column with a heading,
-/// say, has less than the card gave, and keeps its own lines. It's a
-/// hook, call it at the top of a render.
-pub(crate) fn framed(cx: &mut Cx) -> bool {
-    let Some(framed) = cx.use_context::<Framed>() else {
-        return false;
-    };
-    let area = cx.use_area();
-    framed.lined && framed.body.get() == area
+/// What a component sitting alone inside a card's lines reads of it.
+pub(crate) struct InCard {
+    /// It fills the card's lines, so with `Border::Auto` it draws none.
+    /// It goes by the rect too: one in a column with a heading, say, has
+    /// less than the card gave, and keeps its own lines.
+    pub(crate) framed: bool,
+    /// Where it hands its source's unit, `None` outside a card that
+    /// draws the lines.
+    pub(crate) badge: Option<Callback<(String, bool)>>,
 }
 
-/// Given with [`Framed`]: where a fed component that draws no lines of
-/// its own hands its source's unit, so the card wears the badge on its
-/// bottom line and it covers nothing inside. `None` outside a card that
-/// draws the lines. A unit is handed with `true` and taken back with
-/// `false`. With more than one handed, the newest shows.
-#[derive(Clone, PartialEq)]
-pub(crate) struct CardBadge(pub(crate) Option<i3tui_kernel::Callback<(String, bool)>>);
+/// What the card the component rendering sits alone in lends it. Only
+/// the first component under the card reads it, never what that one
+/// renders. It's a hook, call it at the top of a render.
+pub(crate) fn in_card(cx: &mut Cx) -> InCard {
+    let Some(lined) = cx.use_lent::<Lined>() else {
+        return InCard {
+            framed: false,
+            badge: None,
+        };
+    };
+    let area = cx.use_area();
+    InCard {
+        framed: lined.body.get() == area,
+        badge: Some(lined.badge),
+    }
+}
 
 /// Which part of a card a child is, for its layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -280,12 +290,7 @@ struct Frame {
 
 impl Draw for Frame {
     fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        let area = area.intersection(buf.area);
+        let area = c.area();
         if area.is_empty() {
             return;
         }
@@ -295,9 +300,8 @@ impl Draw for Frame {
         };
         let Some(outline) = outline else {
             if !self.title.is_empty() {
-                put_fit(
-                    buf,
-                    area,
+                write_fit(
+                    c,
                     (area.x, area.y),
                     &self.title,
                     area.width,
@@ -307,7 +311,7 @@ impl Draw for Frame {
             }
             return;
         };
-        outline.draw(buf, area);
+        outline.draw(c);
         let lines = outline.lines;
         let (left, right) = (area.x, area.right() - 1);
         let top = area.y;
@@ -316,24 +320,16 @@ impl Draw for Frame {
         let mut used = 0;
         if !self.title.is_empty() && room > 2 {
             let x = left + 2;
-            used = put(buf, area, x, top, " ", 1, name);
-            used += put_fit(
-                buf,
-                area,
-                (x + used, top),
-                &self.title,
-                room - 2,
-                Shrink::End,
-                name,
-            );
-            used += put(buf, area, x + used, top, " ", 1, name);
+            used = write(c, (x, top), " ", 1, name);
+            used += write_fit(c, (x + used, top), &self.title, room - 2, Shrink::End, name);
+            used += write(c, (x + used, top), " ", 1, name);
         }
         let sub = width(&self.subtitle).get();
         if sub > 0 && used + sub + 3 <= room {
             let x = right - 2 - sub;
-            put(buf, area, x - 1, top, " ", 1, lines);
-            put(buf, area, x, top, &self.subtitle, sub, self.sub);
-            put(buf, area, x + sub, top, " ", 1, lines);
+            write(c, (x - 1, top), " ", 1, lines);
+            write(c, (x, top), &self.subtitle, sub, self.sub);
+            write(c, (x + sub, top), " ", 1, lines);
         }
     }
 }
@@ -351,7 +347,7 @@ struct CardLayout {
     /// Cells the lines take: top, left, right, bottom.
     lines: (u16, u16, u16, u16),
     padding: (u16, u16),
-    /// Where the body went last, for [`framed`].
+    /// Where the body went last, for [`in_card`].
     body: Rc<Cell<Rect>>,
 }
 
@@ -501,13 +497,11 @@ impl Layout for CardLayout {
 }
 
 mod imp {
-    use i3tui_kernel::{
-        Callback, Component, Cx, Element, Handled, KeyEvent, Provider, Stack, Text,
-    };
+    use i3tui_kernel::{Callback, Component, Cx, Element, Handled, KeyEvent, Stack, Text};
     use i3tui_layout::Breakpoint;
     use i3tui_theme::Role;
 
-    use super::{Border, CardBadge, CardLayout, Fill, Frame, Framed, Given, Outline, Part};
+    use super::{Border, CardLayout, Fill, Frame, Given, Lined, Outline, Part};
     use crate::base::{Skin, bold, clicked, fire, is_char, is_press};
     use ratatui_core::layout::Rect;
     use std::cell::Cell;
@@ -543,14 +537,15 @@ mod imp {
         given: &Rc<Cell<Rect>>,
     ) -> Stack {
         for child in p.body.iter() {
-            let corner = CardBadge(lined.then(|| set_badge.clone()));
-            let framed = Framed {
-                lined,
-                body: Rc::clone(given),
+            let child = if lined {
+                child.lend(Lined {
+                    body: Rc::clone(given),
+                    badge: set_badge.clone(),
+                })
+            } else {
+                child
             };
-            let child = Provider::new(framed).child(child);
-            let child = Provider::new(corner).child(child);
-            stack = stack.child(Element::from(child).hint(Part::Body));
+            stack = stack.child(child.hint(Part::Body));
         }
         if let Some(unit) = badge.filter(|_| lined) {
             stack = stack.child(Element::from(crate::SourceBadge::new(unit)).hint(Part::Badge));
@@ -573,7 +568,7 @@ mod imp {
 
         fn render(&self, cx: &mut Cx, p: &Given) -> Element {
             let skin = Skin::of(cx);
-            let framed = super::framed(cx);
+            let framed = super::in_card(cx).framed;
             let given = cx
                 .use_ref(|| Rc::new(Cell::new(Rect::ZERO)))
                 .borrow()

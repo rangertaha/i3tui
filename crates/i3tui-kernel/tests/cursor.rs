@@ -149,20 +149,12 @@ impl PartialEq for Nested {
 
 impl Draw for Nested {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
+        let area = c.area();
         let mut inner = self.0.borrow_mut();
         let (kernel, view) = &mut *inner;
-        let mut scratch = Buffer::empty(Rect::new(0, 0, area.width, area.height));
+        let mut scratch = Buffer::empty(area);
         kernel.frame(*view, &mut scratch);
-        for y in 0..area.height {
-            for x in 0..area.width {
-                buf[(area.x + x, area.y + y)] = scratch[(x, y)].clone();
-            }
-        }
+        c.copy((0, 0), &scratch);
     }
 }
 
@@ -205,6 +197,14 @@ fn a_view_that_lost_the_window_s_focus_renders_its_focus_unshown() {
     t.press(KeyCode::Tab);
     t.frame();
     assert!(t.screen().contains("has yes shown yes"), "{}", t.screen());
+    let view = t.view();
+    t.with(|kernel| kernel.event(view, Event::FocusLost));
+    t.frame();
+    assert!(t.screen().contains("has yes shown no"), "{}", t.screen());
+    t.with(|kernel| kernel.event(view, Event::FocusGained));
+    t.frame();
+    assert!(t.screen().contains("has yes shown yes"), "{}", t.screen());
+}
 
 /// Children a line each, from the top.
 struct Lines;
@@ -308,12 +308,4 @@ fn the_cursor_goes_and_comes_back_with_the_window_s_focus() {
     t.apply(i3tui_kernel::testing::Step::WindowFocus(true));
     assert!(cursor(&mut t).is_some());
     assert_eq!(i3tui_kernel::testing::compose::check(&mut t), Ok(()));
-}
-    let view = t.view();
-    t.with(|kernel| kernel.event(view, Event::FocusLost));
-    t.frame();
-    assert!(t.screen().contains("has yes shown no"), "{}", t.screen());
-    t.with(|kernel| kernel.event(view, Event::FocusGained));
-    t.frame();
-    assert!(t.screen().contains("has yes shown yes"), "{}", t.screen());
 }

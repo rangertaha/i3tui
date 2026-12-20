@@ -2,13 +2,12 @@
 
 use std::ops::RangeInclusive;
 
-use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Limits, Size, element};
+use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Limits, PartId, Size, element};
 use i3tui_rows::num::{self, Finite};
 use i3tui_theme::Variant;
-use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 
-use crate::base::{Common, Shared, common_options, put};
+use crate::base::{Common, common_options};
 use crate::form::Field;
 
 /// A slider for a number between a least and a most.
@@ -124,6 +123,9 @@ impl From<Range> for Element {
     }
 }
 
+/// The track's part, which a click or drag on it reads.
+const TRACK: PartId = PartId::named("track");
+
 /// The track: `├`, the done part, the knob, the rest, `┤`.
 #[derive(Clone, Debug, PartialEq)]
 struct Track {
@@ -132,24 +134,18 @@ struct Track {
     knob: &'static str,
     done: Style,
     rest: Style,
-    spot: Shared<Rect>,
 }
 
 impl Draw for Track {
     fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        self.spot.set(area);
+        let area = c.area();
+        let mut c = c.part(TRACK, area);
         if area.width < 3 || area.height == 0 {
             return;
         }
         let inner = area.width - 2;
         let knob = knob_cell(self.at, inner);
-        let y = area.y;
-        put(buf, area, area.x, y, "├", 1, self.rest);
+        c.cell((0, 0), "├", self.rest);
         for i in 0..inner {
             let (glyph, style) = match i.cmp(&knob) {
                 std::cmp::Ordering::Equal if cx.focused() => {
@@ -159,9 +155,9 @@ impl Draw for Track {
                 std::cmp::Ordering::Less => ("─", self.done),
                 std::cmp::Ordering::Greater => ("─", self.rest),
             };
-            put(buf, area, area.x + 1 + i, y, glyph, 1, style);
+            c.cell((1 + i, 0), glyph, style);
         }
-        put(buf, area, area.right() - 1, y, "┤", 1, self.rest);
+        c.cell((area.width - 1, 0), "┤", self.rest);
     }
 
     fn measure(&self, limits: Limits) -> Size {
@@ -189,7 +185,7 @@ mod imp {
     use i3tui_theme::Variant;
 
     use super::{Finite, Props, Track, num, number};
-    use crate::base::{Column, Flow, Grow, Shared, Skin, Strip, bold, fire, step, use_follow};
+    use crate::base::{Column, Flow, Grow, Skin, Strip, bold, fire, step, use_follow};
     use crate::field::use_field;
 
     pub(super) struct Range;
@@ -202,10 +198,6 @@ mod imp {
             let skin = Skin::of(cx);
             let value = use_follow(cx, &p.value);
             let focused = cx.use_focus().shown();
-            let spot = cx
-                .use_ref(Shared::<ratatui_core::layout::Rect>::default)
-                .borrow()
-                .clone();
             let v = value.get().clamp_to(p.least, p.most);
             let shown = number(v, p.step);
             let field = use_field(cx, p.label.as_deref(), &shown, None);
@@ -224,7 +216,6 @@ mod imp {
                 },
                 done,
                 rest: skin.muted(),
-                spot: spot.clone(),
             };
             let mut tail = String::new();
             if p.show_value {
@@ -291,16 +282,11 @@ mod imp {
                     go(value.get().steps(by, way.into()));
                     return Handled::Yes;
                 }
-                let rect = spot.get();
-                match mouse.kind {
-                    MouseKind::Down | MouseKind::Drag
-                        if rect.width > 2
-                            && mouse.y == rect.y
-                            && mouse.x >= rect.x
-                            && mouse.x < rect.right() =>
-                    {
-                        let inner = f64::from((rect.width - 3).max(1));
-                        let off = f64::from(mouse.x.saturating_sub(rect.x + 1));
+                let hit = mouse.hit.filter(|hit| hit.part == super::TRACK);
+                match (mouse.kind, hit) {
+                    (MouseKind::Down | MouseKind::Drag, Some(hit)) if hit.rect.width > 2 => {
+                        let inner = f64::from((hit.rect.width - 3).max(1));
+                        let off = f64::from(hit.local.0.saturating_sub(1));
                         let at = num::fraction(off, 0.0, inner);
                         go(least + Finite::lossy(at) * (most - least));
                         Handled::Yes
