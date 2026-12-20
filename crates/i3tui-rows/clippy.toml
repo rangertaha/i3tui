@@ -1,0 +1,14 @@
+# The workspace's clippy.toml, with the number rules for this crate. Clippy
+# reads only the nearest clippy.toml, so the workspace's settings are
+# repeated here.
+doc-valid-idents = [".."]
+
+# Raw f64 comparisons that go wrong on NaN. Hold numbers as
+# i3tui_num::Finite, which has a total order, and leave raw float maths to
+# i3tui_num. An allow needs a comment saying why the value can't be NaN.
+disallowed-methods = [
+    { path = "f64::clamp", reason = "panics on a NaN bound and passes a NaN through: use Finite::clamp_to or num::fraction" },
+    { path = "f64::max", reason = "drops a NaN without a word: use Finite's Ord" },
+    { path = "f64::min", reason = "drops a NaN without a word: use Finite's Ord" },
+    { path = "core::cmp::PartialOrd::partial_cmp", reason = "none on NaN, and a sort by it isn't total: use Finite's Ord or total_cmp" },
+]

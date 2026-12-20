@@ -21,8 +21,8 @@ use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
     component,
 };
-use i3tui_num::Finite;
 use i3tui_layout::{Breakpoint, Col, Container, Row};
+use i3tui_num::Finite;
 use i3tui_theme::{Role, THEMES, Theme, Tone, Variant};
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
@@ -2635,7 +2635,9 @@ fn staged_runtime() -> i3tui_runtime::Runtime {
     market.state = State::Running;
     market.uptime = Some(secs(192));
     market.rate = Finite::from(42);
-    market.rate_history = (0..30).map(|i| Finite::lossy(38.0 + f64::from(i % 7))).collect();
+    market.rate_history = (0..30)
+        .map(|i| Finite::lossy(38.0 + f64::from(i % 7)))
+        .collect();
     market.users = vec!["quotes".into(), "ladder".into()];
     rt.stage(&market, &["quotes up, 12 symbols"]);
     let mut broker = service("broker", &["sims/broker.py", "--port", "7001"]);
@@ -2647,7 +2649,13 @@ fn staged_runtime() -> i3tui_runtime::Runtime {
     broker.users = vec!["orders".into()];
     broker.spec.description = "Takes orders and sends fills".into();
     broker.rate_history = (0..30)
-        .map(|i| if i < 18 { Finite::from(3 + i % 5) } else { Finite::ZERO })
+        .map(|i| {
+            if i < 18 {
+                Finite::from(3 + i % 5)
+            } else {
+                Finite::ZERO
+            }
+        })
         .collect();
     broker.history = vec![
         Event {

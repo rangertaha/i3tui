@@ -446,9 +446,10 @@ mod imp {
                     let long = a / thick;
                     let (cw, ch) = if down { (thick, long) } else { (long, thick) };
                     let cw = cw / 2.0;
-                    (cw / ch).max(ch / cw)
+                    Finite::lossy(cw / ch).max(Finite::lossy(ch / cw))
                 })
-                .fold(0.0, f64::max)
+                .max()
+                .map_or(0.0, Finite::get)
         };
         while i < areas.len() {
             // Lay the row along the longer side, in cells' true shape.
@@ -484,7 +485,8 @@ mod imp {
             i = end;
         }
         // To whole cells, edges shared so nothing overlaps or gaps.
-        let cell = |v: f64| num::to_usize(v.round().max(0.0));
+        // A negative or NaN edge is cell 0.
+        let cell = |v: f64| num::to_usize(v.round());
         out.into_iter()
             .map(|(x, y, w, h)| {
                 let (x0, y0) = (cell(x), cell(y));

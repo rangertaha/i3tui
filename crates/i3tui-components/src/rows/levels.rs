@@ -857,7 +857,10 @@ fn flash_changes(
             continue;
         };
         let dir = match (number_of(was), number_of(value)) {
-            (Some(a), Some(b)) => b.partial_cmp(&a).and_then(|o| o.is_ne().then(|| o.is_gt())),
+            (Some(a), Some(b)) => {
+                let o = b.cmp(&a);
+                o.is_ne().then(|| o.is_gt())
+            }
             _ => None,
         };
         let mut at = path.to_vec();

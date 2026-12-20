@@ -76,8 +76,9 @@ fn written_right(text: &str) -> bool {
     }
 }
 
-/// `text` read back as a number, a unit taken in.
-fn read_back(text: &str) -> Option<f64> {
+/// `text` read back as a number, a unit taken in, and half its last
+/// digit's worth: how far rounding may have moved it.
+fn read_back(text: &str) -> Option<(f64, f64)> {
     let units = [
         ("k", 1e3),
         ("M", 1e6),
@@ -86,12 +87,13 @@ fn read_back(text: &str) -> Option<f64> {
         ("P", 1e15),
         ("E", 1e18),
     ];
-    for (unit, scale) in units {
-        if let Some(rest) = text.strip_suffix(unit) {
-            return rest.parse::<f64>().ok().map(|n| n * scale);
-        }
-    }
-    text.parse().ok()
+    let (body, scale) = units
+        .iter()
+        .find_map(|(unit, scale)| text.strip_suffix(unit).map(|rest| (rest, *scale)))
+        .unwrap_or((text, 1.0));
+    let places = body.split_once('.').map_or(0, |(_, after)| after.len());
+    let half = scale * 10f64.powi(-i32::try_from(places).unwrap_or(0)) / 2.0;
+    body.parse::<f64>().ok().map(|n| (n * scale, half))
 }
 
 proptest! {
@@ -141,7 +143,7 @@ proptest! {
 
     #[test]
     fn a_value_is_written_right(v in value()) {
-        prop_assert!(written_right(&v.to_string()) || matches!(v, Value::Text(_)));
+        prop_assert!(written_right(&v.to_string()));
     }
 
     #[test]
@@ -156,11 +158,12 @@ proptest! {
         prop_assert!(text.chars().count() <= room.max(1) || text.is_empty());
         prop_assert!(written_right(&text));
         // An exponent is to a tenth by design, and 1.8e308 reads past MAX.
-        if let Some(back) = read_back(&text).filter(|_| !text.contains('e')) {
-            // Fewer places or a unit round it, but never by a digit's
-            // worth: a cut `123456` reads `1234`.
+        if let Some((back, half)) = read_back(&text).filter(|_| !text.contains('e')) {
+            // Fewer places or a unit round it, by at most half its last
+            // digit, but a cut `123456` reads `1234`. Nothing big reads 0.
             let off = (back - x).abs();
-            prop_assert!(off <= (x.abs() * 0.051).max(0.5), "{x} as {text:?}");
+            prop_assert!(off <= half * 1.000_001 + x.abs() * 1e-12, "{x} as {text:?}");
+            prop_assert!(back != 0.0 || x.abs() < 1.0, "{x} as {text:?}");
         } else {
             prop_assert!(text.is_empty() || text == "…" || text == "—" || text.contains('e'), "{text:?}");
         }

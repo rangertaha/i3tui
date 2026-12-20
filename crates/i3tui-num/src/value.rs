@@ -216,10 +216,21 @@ pub enum Value {
 }
 
 impl Value {
-    /// `text` as text, read for a number once.
+    /// `text` as text, read for a number once. Text that is a number gone
+    /// wrong (`NaN`, `inf`, `1e400`, which no f64 holds) is
+    /// [`Value::Bad`], so it shows as a gap and never as `NaN`.
     #[must_use]
     pub fn text(text: &str) -> Self {
-        Self::Text(Text::new(text))
+        let read = Text::new(text);
+        if read.number.is_none()
+            && text
+                .trim()
+                .parse::<f64>()
+                .is_ok_and(|number| !number.is_finite())
+        {
+            return Self::Bad(text.into());
+        }
+        Self::Text(read)
     }
 
     /// What a typed field reads as: blank is empty, a number is a
@@ -319,13 +330,23 @@ impl Ord for Value {
     }
 }
 
-/// A number as [`Number`] writes it, text as written, a flag as `true`
-/// or `false`, a bad value as [`crate::GAP`], nothing as nothing.
+/// A number as [`Number`] writes it, text as written (but never `-0`), a
+/// flag as `true` or `false`, a bad value as [`crate::GAP`], nothing as
+/// nothing.
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Number(number) => fmt::Display::fmt(number, f),
             Self::Flag(on) => fmt::Display::fmt(on, f),
+            // Text that reads as zero shows no minus on nothing: `-0.0`
+            // reads `0.0`. Other text shows as written, `007` and all.
+            Self::Text(text)
+                if text
+                    .number
+                    .is_some_and(|n| n.cmp_value(&Number::Whole(0)).is_eq()) =>
+            {
+                f.pad(text.text.trim().trim_start_matches('-'))
+            }
             Self::Text(text) => f.pad(&text.text),
             Self::Bad(_) => f.pad(crate::GAP),
             Self::Empty => f.pad(""),

@@ -12,7 +12,7 @@
 
 use std::ops::Range;
 
-use crate::num::{cells, fraction, of_count, range, span};
+use crate::num::{Finite, cells, fraction, of_count, range, span};
 
 /// A bar's eight heights, the lowest first. A nought is blank.
 pub const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
@@ -118,10 +118,9 @@ pub fn ticks(low: f64, high: f64, most: usize) -> (f64, f64, f64) {
         .unwrap_or(f64::MAX);
     // Rounded out past the finite range, held at its ends: `low` and
     // `high` are inside it still.
-    let first = ((low / step).floor() * step).max(f64::MIN);
-    let last = ((high / step).ceil() * step).min(f64::MAX);
-    // `-0` reads oddly on an axis.
-    (first + 0.0, last, step)
+    let first = Finite::lossy((low / step).floor() * step);
+    let last = Finite::lossy((high / step).ceil() * step);
+    (first.get(), last.get(), step)
 }
 
 #[cfg(test)]

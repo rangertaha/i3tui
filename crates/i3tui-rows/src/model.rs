@@ -137,9 +137,9 @@ pub enum FieldKind {
     /// A number from `min` to `max`, each if given.
     Number {
         /// The least it may be.
-        min: Option<f64>,
+        min: Option<Finite>,
         /// The most it may be.
-        max: Option<f64>,
+        max: Option<Finite>,
     },
     /// One of these.
     Choice(Vec<String>),
@@ -153,11 +153,11 @@ pub enum FieldKind {
     /// A number from `min` to `max` by `step`, on a slider.
     Slider {
         /// Its least.
-        min: f64,
+        min: Finite,
         /// Its most.
-        max: f64,
+        max: Finite,
         /// Its step (0: a hundredth of the range).
-        step: f64,
+        step: Finite,
     },
     /// One of these, all shown in a row.
     Radio(Vec<String>),
@@ -1439,10 +1439,10 @@ impl Model {
 pub fn shown(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => String::new(),
-        Some(Value::String(text)) => text.clone(),
-        // Through the one reader, so a number never shows `-0` and a
-        // whole one past 2^53 shows every digit.
-        Some(number @ Value::Number(_)) => value_of(number).to_string(),
+        // Through the one reader, so a number never shows `-0`, a whole
+        // one past 2^53 shows every digit, and text that says `NaN` is a
+        // gap.
+        Some(cell @ (Value::String(_) | Value::Number(_))) => value_of(cell).to_string(),
         Some(Value::Bool(on)) => on.to_string(),
         Some(other) => other.to_string(),
     }
@@ -1745,7 +1745,7 @@ fn field_of(field: &Value) -> Result<FieldSpec, String> {
         .and_then(Value::as_str)
         .ok_or("a field has a name")?
         .to_owned();
-    let number = |key: &str| object.get(key).and_then(Value::as_f64);
+    let number = |key: &str| object.get(key).and_then(number_of);
     let kind = match object
         .get("type")
         .and_then(Value::as_str)
@@ -1787,7 +1787,7 @@ fn field_of(field: &Value) -> Result<FieldSpec, String> {
             FieldKind::Slider {
                 min,
                 max,
-                step: number("step").unwrap_or(0.0),
+                step: number("step").unwrap_or_default(),
             }
         }
         "date" => {
@@ -2127,8 +2127,8 @@ mod tests {
         assert_eq!(
             m.actions[1].fields[0].kind,
             FieldKind::Number {
-                min: Some(0.0),
-                max: Some(9.0)
+                min: Some(Finite::ZERO),
+                max: Some(Finite::from(9))
             }
         );
         assert_eq!(
@@ -2362,6 +2362,71 @@ mod incremental {
             model.hold(false);
             check(&mut model)?;
         }
+    }
+
+    #[test]
+    fn numbers_that_broke_sorts_sort_in_one_total_order() {
+        let cells = [
+            json!(-0.0),
+            json!(0),
+            json!("-0"),
+            json!(1.5e308),
+            json!(-1.5e308),
+            json!(9_007_199_254_740_993_u64),
+            json!(9_007_199_254_740_992_u64),
+            json!(9_007_199_254_740_992.0),
+            json!(u64::MAX),
+            json!(i64::MIN),
+            json!("NaN"),
+            json!("inf"),
+            json!("1e400"),
+            json!(" 12 "),
+            json!("abc"),
+            json!(true),
+            json!(null),
+        ];
+        let rows: Vec<Value> = cells
+            .iter()
+            .enumerate()
+            .map(|(at, n)| json!({"key": at.to_string(), "n": n}))
+            .collect();
+        let mut model = Model::default();
+        assert_eq!(model.apply(&schema(false), "12:00:00"), Ok(()));
+        assert_eq!(model.apply(&json!({"rows": rows}), "12:00:00"), Ok(()));
+        for up in [true, false] {
+            model.set_sort(Some(("n", up)));
+            model.resort();
+            let keys: Vec<SortKey> = (0..cells.len())
+                .filter_map(|n| model.sorted_row(n))
+                .map(|row| sort_key(row, "n", &[], false))
+                .collect();
+            assert_eq!(keys.len(), cells.len());
+            for pair in keys.windows(2) {
+                assert_ne!(
+                    compare(&pair[0], &pair[1], up),
+                    Ordering::Greater,
+                    "{pair:?}"
+                );
+            }
+            // Empty last either way.
+            assert_eq!(keys.last(), Some(&SortKey::Cell(num::Value::Empty)));
+        }
+        // Up: the least number first, and a whole id past 2^53 after the
+        // one below it.
+        model.set_sort(Some(("n", true)));
+        model.resort();
+        let shown: Vec<String> = (0..cells.len())
+            .filter_map(|n| model.sorted_row(n))
+            .map(|row| shown(row.cells.get("n")))
+            .collect();
+        assert_eq!(shown.first().map(String::as_str), Some("-1.5e308"));
+        let at = |text: &str| shown.iter().position(|s| s == text);
+        assert!(at("9007199254740992") < at("9007199254740993"), "{shown:?}");
+        assert!(
+            !shown
+                .iter()
+                .any(|s| s == "NaN" || s == "inf" || s.starts_with("-0"))
+        );
     }
 
     #[test]

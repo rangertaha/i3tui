@@ -453,11 +453,15 @@ mod imp {
 
     /// Cells a second for `speed`, with items `each` cells long on
     /// average.
-    fn rate(speed: Speed, each: f64) -> f64 {
+    /// Held finite: an items speed near `f64::MAX` saturates, and one
+    /// that isn't a number above nought is 8 cells a second.
+    fn rate(speed: Speed, each: f64) -> Finite {
         match speed {
-            Speed::Cells(n) => f64::from(n.max(1)),
-            Speed::Items(n) if n.is_finite() && n > 0.0 => n * each,
-            Speed::Items(_) => 8.0,
+            Speed::Cells(n) => Finite::from(n.max(1)),
+            Speed::Items(n) => match Finite::new(n).filter(|n| *n > Finite::ZERO) {
+                Some(n) => n * Finite::lossy(each),
+                None => Finite::from(8),
+            },
         }
     }
 
@@ -566,14 +570,14 @@ mod imp {
             match (stopped || still, look.since) {
                 (false, None) => look.since = Some(now),
                 (true, Some(since)) => {
-                    look.base += now.saturating_sub(since).as_secs_f64() * cells_a_second;
+                    look.base += now.saturating_sub(since).as_secs_f64() * cells_a_second.get();
                     look.since = None;
                 }
                 _ => {}
             }
             let moved = look.base
                 + look.since.map_or(0.0, |since| {
-                    now.saturating_sub(since).as_secs_f64() * cells_a_second
+                    now.saturating_sub(since).as_secs_f64() * cells_a_second.get()
                 });
             let offset = if total == 0 || fits {
                 0
@@ -701,7 +705,11 @@ mod imp {
             );
             drop(st);
             // Ticks only while it moves.
-            let every = Duration::from_secs_f64((1.0 / cells_a_second).clamp(0.01, 1.0));
+            let every = Finite::ONE
+                .checked_div(cells_a_second)
+                .unwrap_or(Finite::ONE)
+                .clamp_to(Finite::lossy(0.01), Finite::ONE);
+            let every = Duration::from_secs_f64(every.get());
             let moving = !stopped && !still && !fits && total > 0;
             // A still tape turns its page at each whole step from the start,
             // so it ticks at the next of them, wherever its tick began.

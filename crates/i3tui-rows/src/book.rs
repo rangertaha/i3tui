@@ -152,9 +152,10 @@ fn id_of(value: &Value) -> Option<String> {
 /// two levels a cent apart at twenty million were one.
 #[must_use]
 pub fn same(a: Finite, b: Finite) -> bool {
+    let hair = a.abs().max(b.abs()).max(Finite::ONE).get() * 0.5e-12;
     let (a, b) = (a.get(), b.get());
     // In halves, so two prices at either end of the range don't overflow.
-    (a / 2.0 - b / 2.0).abs() <= a.abs().max(b.abs()).max(1.0) * 0.5e-12
+    (a / 2.0 - b / 2.0).abs() <= hair
 }
 
 /// `levels`, sorted, with those at the same price made one holding their

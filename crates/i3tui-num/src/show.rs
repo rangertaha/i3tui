@@ -302,8 +302,14 @@ pub fn fit(number: impl Into<f64>, places: usize, room: usize) -> String {
                 .split('.')
                 .next()
                 .unwrap_or("");
-            // Rounded to a thousand of this unit: the next unit's.
-            if whole.len() > 3 {
+            // Rounded to a thousand of this unit: the next unit's. Rounded
+            // to none of it (`0M` for 270k) says nothing true.
+            if whole.len() > 3
+                || shown
+                    .trim_start_matches('-')
+                    .bytes()
+                    .all(|b| matches!(b, b'0' | b'.'))
+            {
                 continue;
             }
             let text = format!("{shown}{unit}");

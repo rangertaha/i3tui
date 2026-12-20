@@ -111,7 +111,11 @@ impl Progress {
         if total == 0 {
             return Some(1.0);
         }
-        Some((num::of_count(self.done) / num::of_count(total)).min(1.0))
+        Some(num::fraction(
+            num::of_count(self.done),
+            0.0,
+            num::of_count(total),
+        ))
     }
 
     /// Whether all of it is done (never, with no total).

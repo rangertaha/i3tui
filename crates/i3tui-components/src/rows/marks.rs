@@ -21,7 +21,7 @@ pub(crate) const SLIDE: Duration = Duration::from_millis(150);
 
 /// The share of a slide done after `age`, from 0 to 1.
 fn done(age: Duration) -> f64 {
-    (age.as_secs_f64() / SLIDE.as_secs_f64()).clamp(0.0, 1.0)
+    i3tui_rows::num::fraction(age.as_secs_f64(), 0.0, SLIDE.as_secs_f64())
 }
 
 /// `part` of `cells`, in whole cells.

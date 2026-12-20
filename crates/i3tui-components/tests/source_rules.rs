@@ -18,7 +18,10 @@
 //! - What a component gives you goes through `Common::apply`, so
 //!   `.on::<E>()` on it catches what it emits.
 //! - A number is written through `i3tui_rows::num`, never a format's
-//!   own decimals, which write `-0` and `NaN`.
+//!   own decimals or exponent, which write `-0` and `NaN`.
+//! - A cell or a typed number is read by `i3tui_rows::number_of` or
+//!   `Finite`'s `parse`, never `as_f64` or `parse::<f64>`, which take
+//!   `nan` and `inf` as numbers.
 //! - A component that moves Tab among stops of its own does it through
 //!   `base::TabTo`, which lets Tab out past the ends, so it's no trap.
 //! - A terminal's cursor is in cells, and goes to and from the bytes of
@@ -197,11 +200,26 @@ fn axis_labels_come_from_the_bounded_helpers() {
 
 #[test]
 fn numbers_are_written_through_num() {
-    let hits = found(":.", &[], |line| {
-        !(line.contains("format!(") || line.contains("write!("))
-    });
+    let in_format = |line: &str| line.contains("format!(") || line.contains("write!(");
+    let mut hits = found(":.", &[], |line| !in_format(line));
+    for exponent in [":e}", ":E}"] {
+        hits.extend(found(exponent, &[], |line| !in_format(line)));
+    }
     none(
         "a number written by a format's decimals, use i3tui_rows::num",
+        &hits,
+    );
+}
+
+#[test]
+fn numbers_are_read_by_the_row_parser() {
+    // A number already drawn, read back to write it shorter; and seconds
+    // since 1970, which serde never gives as NaN.
+    let allowed = ["base.rs", "sourced.rs"];
+    let mut hits = found("parse::<f64>", &allowed, |_| false);
+    hits.extend(found(".as_f64()", &allowed, |_| false));
+    none(
+        "a number read as a raw f64, use i3tui_rows::number_of or Finite's parse",
         &hits,
     );
 }

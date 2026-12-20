@@ -169,14 +169,9 @@ impl Draw for Track {
 }
 
 /// The cell of `inner` the knob sits on for `at`, 0 to 1.
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss
-)]
 fn knob_cell(at: f64, inner: u16) -> u16 {
-    let last = f64::from(inner.saturating_sub(1));
-    (at.clamp(0.0, 1.0) * last).round() as u16
+    let last = inner.saturating_sub(1);
+    u16::try_from(num::cells(at, usize::from(last))).unwrap_or(last)
 }
 
 /// `value` written with as many decimals as `step` has, never `-0`.
@@ -300,8 +295,9 @@ mod imp {
                             && mouse.x >= rect.x
                             && mouse.x < rect.right() =>
                     {
-                        let inner = f64::from(rect.width - 3).max(1.0);
-                        let at = f64::from(mouse.x.saturating_sub(rect.x + 1)).min(inner) / inner;
+                        let inner = f64::from((rect.width - 3).max(1));
+                        let off = f64::from(mouse.x.saturating_sub(rect.x + 1));
+                        let at = num::fraction(off, 0.0, inner);
                         go(least + Finite::lossy(at) * (most - least));
                         Handled::Yes
                     }

@@ -244,10 +244,15 @@ fn unit_detail(cx: &mut Cx, props: &DetailProps) -> Element {
         );
     }
     rows.push(
-        Sparks::new(info.rate_history.iter().map(|n| n.get()).collect::<Vec<_>>())
-            .label("lines/s")
-            .last_value(true)
-            .into(),
+        Sparks::new(
+            info.rate_history
+                .iter()
+                .map(|n| n.get())
+                .collect::<Vec<_>>(),
+        )
+        .label("lines/s")
+        .last_value(true)
+        .into(),
     );
     rows.push(heading(&skin, "Config"));
     if info.spec.section.trim().is_empty() {

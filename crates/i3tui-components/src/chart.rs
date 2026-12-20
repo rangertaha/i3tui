@@ -105,6 +105,9 @@ fn fed_chart(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
     with_badge(cx, element(imp::Chart, props), &feed, Some(border))
 }
 
+/// The time under the cursor and the first series' value there.
+type AtCursor = (NaiveDateTime, Option<Finite>);
+
 /// Series over time, as lines or bars, with a cursor.
 #[derive(Clone)]
 pub struct Chart {
@@ -122,7 +125,7 @@ struct Props {
     y_label: Option<String>,
     legend: bool,
     border: Border,
-    on_cursor: Option<Callback<Option<(NaiveDateTime, Option<Finite>)>>>,
+    on_cursor: Option<Callback<Option<AtCursor>>>,
     /// Fed by a source, so its badge needs room.
     fed: bool,
 }
@@ -369,7 +372,7 @@ mod imp {
                 let (low, high) = p.y_range.map_or_else(
                     || {
                         let (lo, hi) = num::range(&values).unwrap_or((0.0, 1.0));
-                        (lo.min(0.0), hi)
+                        (Finite::lossy(lo).min(Finite::ZERO).get(), hi)
                     },
                     |(low, high)| (low.get(), high.get()),
                 );

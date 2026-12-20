@@ -8,6 +8,7 @@ use i3tui_kernel::{
     Callback, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods,
     MouseEvent, MouseKind, Size, element, leaf,
 };
+use i3tui_rows::num::Finite;
 use i3tui_rows::{Action, ActionState, FieldKind, FieldSpec, Model, Row, Tone, shown};
 use i3tui_theme::Role;
 use ratatui_core::buffer::Buffer;
@@ -565,7 +566,7 @@ impl Answers {
             let place = |options: &[String]| options.iter().position(|o| *o == default);
             answers.on.push(default == "true");
             answers.at.push(match spec.kind {
-                FieldKind::Slider { min, .. } => default.parse().unwrap_or(min),
+                FieldKind::Slider { min, .. } => default.parse::<Finite>().unwrap_or(min).get(),
                 _ => 0.0,
             });
             answers.pick.push(match &spec.kind {
@@ -629,16 +630,14 @@ impl Answers {
     }
 }
 
-/// A number typed: a whole one as an integer, else a float, else null.
+/// A number typed: a whole one as an integer, else a finite float, else
+/// null.
 fn number_value(text: &str) -> Value {
     let text = text.trim();
     if let Ok(n) = text.parse::<i64>() {
         return json!(n);
     }
-    text.parse::<f64>()
-        .ok()
-        .and_then(serde_json::Number::from_f64)
-        .map_or(Value::Null, Value::Number)
+    text.parse::<Finite>().map_or(Value::Null, |n| json!(n))
 }
 
 /// A day as `2026-12-13`.
@@ -699,16 +698,14 @@ fn add_field(
             form.field(label, Textarea::new(begin).on_change(move |t| text.set(t)))
         }
         FieldKind::Number { min, max } => {
-            let (min, max) = (
-                min.unwrap_or(f64::NEG_INFINITY),
-                max.unwrap_or(f64::INFINITY),
-            );
+            let (min, max) = (min.unwrap_or(Finite::MIN), max.unwrap_or(Finite::MAX));
             let input = Input::bind(text)
                 .kind(InputKind::Number)
                 .required(spec.required)
                 .validate(move |typed| {
                     let typed = typed.trim();
-                    match typed.parse::<f64>() {
+                    // `nan` and `inf` read as floats but aren't numbers.
+                    match typed.parse::<Finite>() {
                         _ if typed.is_empty() => Ok(()),
                         Ok(n) if n >= min && n <= max => Ok(()),
                         _ => Err(message
@@ -731,9 +728,9 @@ fn add_field(
         }
         FieldKind::Bool => form.field_bare(Check::bind(slot(state, |a| &mut a.on, i), &label)),
         FieldKind::Slider { min, max, step } => {
-            let mut range = Range::bind(slot(state, |a| &mut a.at, i), *min..=*max);
-            if *step > 0.0 {
-                range = range.step(*step);
+            let mut range = Range::bind(slot(state, |a| &mut a.at, i), min.get()..=max.get());
+            if *step > Finite::ZERO {
+                range = range.step(step.get());
             }
             form.field(label, range)
         }
