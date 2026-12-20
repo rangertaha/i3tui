@@ -657,3 +657,33 @@ fn two_rows_that_add_nothing_to_paths_keep_a_node_each() {
     assert_eq!(t.screen(), "row\nthree");
     assert_eq!(take_log(), Vec::<String>::new(), "neither mounted again");
 }
+
+#[derive(Clone, PartialEq)]
+struct Lined(u8);
+
+/// Says what's lent to it.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn says_lent(cx: &mut Cx, (): &()) -> Element {
+    let lent = cx.use_lent::<Lined>().map_or(0, |l| l.0);
+    Text::new(format!("lent {lent}")).into()
+}
+
+struct Lender;
+
+impl Module for Lender {
+    fn name(&self) -> &'static str {
+        "lender"
+    }
+
+    fn register(&self, reg: &mut Registry) {
+        reg.component("says", |_| component(says_lent, ()));
+    }
+}
+
+#[test]
+fn a_lend_on_a_component_opened_by_name_reaches_it() {
+    let mut kernel = Kernel::new();
+    assert_eq!(kernel.module(Lender), Ok(()));
+    let t = TestApp::from_kernel(kernel, registered("says", Value::Null).lend(Lined(4)));
+    assert_eq!(t.screen().lines().next(), Some("lent 4"));
+}

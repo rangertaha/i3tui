@@ -310,7 +310,17 @@ impl AnyComponent for Registered {
         let factory =
             with_store(cx.store, |store| store.components.get(&*self.name).copied()).flatten();
         match (factory, props.downcast_ref::<Value>()) {
-            (Some(factory), Some(props)) => factory(props.clone()),
+            (Some(factory), Some(props)) => {
+                let mut el = factory(props.clone());
+                // A lend on this stand-in is for the component it opens:
+                // passed on, unless that one lends something itself.
+                if el.attrs.lent.is_none()
+                    && let Some(own) = cx.lent.iter().find(|lent| lent.by == cx.node)
+                {
+                    el.attrs.lent = Some(Rc::clone(&own.value));
+                }
+                el
+            }
             _ => Text::new(format!("no component \"{}\"", self.name)).into(),
         }
     }
