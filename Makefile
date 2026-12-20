@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: help build test fuzz features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site
+.PHONY: help build test component preview fuzz features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -18,6 +18,19 @@ build: ## Build every crate
 test: ## Run every test
 	$(CARGO) test --workspace --all-features
 	$(CARGO) test -p i3tui-kernel --no-default-features
+
+component: ## One component's lint, tests and docs pictures, in seconds (C=file_browser)
+	@test -n "$(C)" || { echo "make component C=NAME, NAME as in crates/i3tui-components/src/NAME.rs"; exit 2; }
+	@test -f crates/i3tui-components/src/$(C).rs || { echo "no crates/i3tui-components/src/$(C).rs"; exit 2; }
+	$(CARGO) clippy -q -p i3tui-components --all-targets --all-features -- -D warnings
+	$(CARGO) test -q -p i3tui-components --all-features --lib -- $(C)::
+	@if [ -f crates/i3tui-components/tests/$(C).rs ]; then \
+		$(CARGO) test -q -p i3tui-components --all-features --test $(C); \
+	else echo "no crates/i3tui-components/tests/$(C).rs yet"; fi
+	$(CARGO) run -q -p i3tui-app --example docshots -- --check $(subst _,-,$(C)) > /dev/null
+
+preview: ## One component alone, live, to try by hand (C=file_browser; no C lists them)
+	$(CARGO) run -q -p i3tui-app --example preview -- $(C)
 
 fuzz: ## The random tests at 2000 cases each, a longer hunt than make test's (local only)
 	PROPTEST_CASES=2000 $(CARGO) test --all-features -p i3tui-components --test fuzz --test fuzz_forms --test fuzz_files

@@ -6,7 +6,7 @@
 //! and the grid, from `docshots/components.rs`.
 //!
 //! `make shots`, or `cargo run -q -p i3tui-app --example docshots
-//! [NAME...]`. Drawn from the code, with no terminal and no clock of
+//! [NAME...]`, which draws those with a NAME in their names. Drawn from the code, with no terminal and no clock of
 //! their own, so they come out the same each time and change only when
 //! the drawing does.
 //!
@@ -978,7 +978,10 @@ fn main() {
         eprintln!("{}: {why}", root.display());
         std::process::exit(1);
     }
-    draw_all(&root, &wanted);
+    if draw_all(&root, &wanted) == 0 {
+        // Said, not failed: a component may have no picture of its own.
+        eprintln!("no docs picture is named with {}", wanted.join(" or "));
+    }
     let style_path = shots.join("../../shots/style.json");
     if !check {
         match std::fs::write(&style_path, style::json()) {
@@ -1004,12 +1007,22 @@ fn main() {
     }
 }
 
-/// Draws the pictures `wanted` names, or all of them, into `root`.
-fn draw_all(root: &Path, wanted: &[String]) {
+/// Whether picture `name` is one `wanted` asks for: all with none asked,
+/// else those with a word asked in their names (`file-browser` draws
+/// `component-file-browser`).
+fn wants(wanted: &[String], name: &str) -> bool {
+    wanted.is_empty() || wanted.iter().any(|asked| name.contains(asked.as_str()))
+}
+
+/// Draws the pictures `wanted` names, or all of them, into `root`. How
+/// many it drew.
+fn draw_all(root: &Path, wanted: &[String]) -> usize {
+    let mut drawn_n = 0;
     for shot in shots() {
-        if !wanted.is_empty() && !wanted.contains(&shot.name) {
+        if !wants(wanted, &shot.name) {
             continue;
         }
+        drawn_n += 1;
         let path = root.join(format!("{}.svg", shot.name));
         let drawn = svg(&draw(&shot), &shot.title);
         match std::fs::write(&path, drawn) {
@@ -1018,19 +1031,25 @@ fn draw_all(root: &Path, wanted: &[String]) {
         }
     }
     for picture in components::pictures().into_iter().chain(coding::pictures()) {
-        if !wanted.is_empty() && !wanted.iter().any(|name| name == picture.name) {
+        if !wants(wanted, picture.name) {
             continue;
         }
+        drawn_n += 1;
         let path = root.join(format!("{}.svg", picture.name));
         match std::fs::write(&path, svg(&picture.buffer, picture.title)) {
             Ok(()) => println!("docs/img/shots/{}.svg", picture.name),
             Err(why) => eprintln!("{}: {why}", path.display()),
         }
     }
-    if wanted.is_empty() || wanted.iter().any(|name| name == "app-desktop") {
+    if wants(wanted, "app-desktop") {
         desktop::write(root);
+        drawn_n += 1;
     }
-    trading::write(root, wanted);
+    if wants(wanted, trading::NAME) {
+        trading::write(root);
+        drawn_n += 1;
+    }
+    drawn_n
 }
 
 /// The pictures drawn into `drawn` that are missing from `shots` or

@@ -176,15 +176,19 @@ You need Rust 1.95 or later.
 
 ```
 make example NAME=gallery     # components in tiling panes, a tab each
+make preview C=file_browser   # one component alone, full screen; no C lists them
 make examples-list            # the rest
 ```
 
 Or just run the tests:
 
 ```
-make test
+make component C=file_browser # one component: lint, its tests, its docs pictures, seconds
+make test                     # everything, before a merge
 make fuzz                     # the random tests at 2000 cases each, a few minutes
 ```
+
+`C` is the component's file name in `crates/i3tui-components/src`. `make component` runs that module's unit tests, `crates/i3tui-components/tests/C.rs`, and checks the docs pictures with its name in theirs. A component's tests go in that file, so they run with it.
 
 A random test that fails writes its case to a `.proptest-regressions` file beside it. Commit that file, and the case is tried first on every run after.
 

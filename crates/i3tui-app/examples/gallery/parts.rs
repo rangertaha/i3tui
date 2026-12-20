@@ -330,7 +330,7 @@ fn timeline() -> Timeline {
 }
 
 /// The kernel tree for part `name`.
-fn root(name: &str) -> Option<Element> {
+pub(crate) fn root(name: &str) -> Option<Element> {
     Some(match name {
         "list" => list().into(),
         "table" => table().into(),

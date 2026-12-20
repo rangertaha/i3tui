@@ -26,18 +26,15 @@ use desk::Sources;
 use market::{Alert, Board, Market};
 
 /// The picture's name, and what it shows.
-const NAME: &str = "app-trading";
+pub const NAME: &str = "app-trading";
 const TITLE: &str = "The trading example: a desk of quotes, depth, candles, news and an order ticket on one FDC3 channel";
 
 /// Its size in cells.
 const WIDTH: u16 = 160;
 const HEIGHT: u16 = 45;
 
-/// Writes the picture into `root`, unless `wanted` names others only.
-pub fn write(root: &Path, wanted: &[String]) {
-    if !wanted.is_empty() && !wanted.iter().any(|name| name == NAME) {
-        return;
-    }
+/// Writes the picture into `root`.
+pub fn write(root: &Path) {
     let path = root.join(format!("{NAME}.svg"));
     match std::fs::write(&path, super::svg(&draw(), TITLE)) {
         Ok(()) => println!("docs/img/shots/{NAME}.svg"),
