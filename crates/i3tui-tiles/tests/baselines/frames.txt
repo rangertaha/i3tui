@@ -1,0 +1,47 @@
+Baselines from 711d24e, before the Canvas and tiling work. Later stages
+compare against these. Times are from one run on a 16 thread i9-13950HX,
+so read them as rough, a busy machine moves them by a tenth or more.
+
+pictures.sha256 is every SVG under docs/img. Check it with
+
+    sha256sum -c --quiet crates/i3tui-tiles/tests/baselines/pictures.sha256
+
+
+Desktop frames
+
+The Desktop at 160x45 with its picture's fixed content, drawn by
+Manager::render, 300 frames a row. From crates/i3tui-app/tests/desktop_frames.rs:
+
+    CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+        cargo test --release -p i3tui-app --test desktop_frames -- --ignored --nocapture
+
+    first      mean    2.2ms  min    2.2ms  max    2.2ms  (1 frames)
+    steady     mean  564.6µs  min  544.5µs  max  721.3µs  (300 frames)
+    ticking    mean  680.2µs  min  563.5µs  max    1.4ms  (300 frames)
+    focus      mean  626.6µs  min  598.0µs  max  803.8µs  (300 frames)
+    resized    mean  971.7µs  min  873.5µs  max    1.3ms  (300 frames)
+    workspace  mean    1.2ms  min  563.7µs  max   75.1ms  (300 frames)
+
+first is the frame that mounts every pane's tree. ticking moves the
+clock a second a frame, focus moves between two panes, resized swaps
+the width between 120 and 160, workspace steps through all three.
+
+
+Kernel perf gate
+
+make perf-gate, with --nocapture for the numbers:
+
+    a_container_holds_under_a_kilobyte       815 bytes each
+    a_full_frame_takes_under_a_millisecond   272.5µs, 300 containers at 220x60
+    one_change_takes_under_200_micros        40.6µs
+    a_steady_frame_allocates_and_draws_nothing   0 allocations, 0 cells
+    a_steady_app_frame_allocates_and_draws_nothing
+        fails already: 200 allocations, 6400 bytes in 100 frames
+    steady_frames_of_two_views_over_a_shared_modal_allocate_and_draw_nothing
+        fails already: 800 allocations, 35200 bytes in 100 frames
+    ratio_a_coalesced_burst_frames_like_one_event   42.6µs / 42.7µs
+    ratio_a_shared_container_costs_what_its_copies_do   37.9µs / 33.4µs
+    ratio_hidden_containers_cost_nothing_a_frame   40.8µs / 40.7µs
+    ratio_metrics_cost_at_most_a_tenth_more   40.6µs / 41.7µs
+    ratio_tab_costs_in_proportion_to_the_tree   57.0µs / 678.2µs
+    ratio_ten_million_rows_frame_like_a_hundred   70.5µs / 70.5µs
