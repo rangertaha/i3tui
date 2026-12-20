@@ -232,6 +232,8 @@ Fuzzy search, with the letters it matched in orange, isn't built yet. Nor is `:`
 
 A table is built for data that never stops: rows stream in from anywhere, and everything that happens in the table streams back out. Put a program on each side and the table is the screen between them.
 
+Until a live feed's first line comes, a short run of heavy line goes along the table's top border, so a slow source reads as loading, not empty. Once it comes, the border says how long that took, `loaded in 412 ms`, for three seconds. Rows given in code are there at once and show neither. A table with no border shows neither too.
+
 ![table stream](../img/components/table-stream.svg)
 
 <!-- svg: table-stream -->

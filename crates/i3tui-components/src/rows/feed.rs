@@ -267,6 +267,17 @@ pub(crate) struct Fed {
 }
 
 impl Fed {
+    /// Which read of the feed is the newest: it goes up each time the
+    /// feed starts again.
+    pub(crate) fn read_id(&self) -> u64 {
+        self.reads.load(Ordering::Acquire)
+    }
+
+    /// How many lines it has heard from the feed, the ones skipped too.
+    pub(crate) const fn heard(&self) -> u64 {
+        self.read.saturating_add(self.skipped.0)
+    }
+
     /// Applies one frame's batch, oldest first. What an old read sent
     /// before the feed changed is dropped.
     fn take(&mut self, batch: Vec<In>) {

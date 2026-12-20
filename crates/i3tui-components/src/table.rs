@@ -736,10 +736,56 @@ impl Bar {
     }
 }
 
+/// What the top line shows of a feed's first load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum LoadMark {
+    /// Waiting: a short run of heavy line going along it, at this step.
+    Sweep(u64),
+    /// Done in this long, said for a few seconds.
+    Took(String),
+}
+
+impl LoadMark {
+    /// Drawn on the top line of `area`'s box, between its corners.
+    fn draw(&self, c: &mut Canvas<'_>, area: Rect, lit: Style, said: Style) {
+        // The cells between the corners.
+        let inner = area.width.saturating_sub(2);
+        if inner < 3 {
+            return;
+        }
+        match self {
+            Self::Sweep(step) => {
+                let run = (inner / 6).max(3);
+                // In from the left and out at the right, then again.
+                let lap = u64::from(inner) + u64::from(run);
+                // Step 0 has the whole run in, at the left.
+                let head = u16::try_from((step + u64::from(run)) % lap).unwrap_or(0);
+                for x in head.saturating_sub(run)..head.min(inner) {
+                    c.cell((1 + x, 0), "━", lit);
+                }
+            }
+            Self::Took(took) => {
+                let text = format!(" loaded in {took} ");
+                let short = format!(" {took} ");
+                let text = if width(&text).get() + 2 <= inner {
+                    text
+                } else {
+                    short
+                };
+                if width(&text).get() + 2 <= inner {
+                    let _ = write(c, (2, 0), &text, inner - 1, said);
+                }
+            }
+        }
+    }
+}
+
 /// Everything a Table draws, laid out in one leaf.
 #[derive(Clone, Debug, PartialEq)]
 struct Body {
     frame: Option<Outline>,
+    /// A feed's first load, on the top line; only with a frame.
+    load: Option<LoadMark>,
     heads: Option<(Vec<Cell>, Style)>,
     lines: Vec<Option<Line>>,
     /// The row each line is, counted through what's listed, for its part.
@@ -799,6 +845,9 @@ impl Draw for Body {
         let mut inside = area;
         if let Some(frame) = &self.frame {
             frame.draw(c);
+            if let Some(load) = &self.load {
+                load.draw(c, area, self.knob, frame.corners);
+            }
             inside = Rect::new(
                 area.x + 1,
                 area.y + 1,
@@ -1004,13 +1053,15 @@ mod imp {
     use ratatui_core::style::{Modifier, Style};
     use serde_json::json;
 
-    use super::{Bar, Body, Case, Cell, Colours, Headings, Line, Parts, Props, Resort, lay};
+    use super::{
+        Bar, Body, Case, Cell, Colours, Headings, Line, LoadMark, Parts, Props, Resort, lay,
+    };
     use crate::base::{Outline, Skin, bold, fire};
     use crate::card::Border;
     use crate::list::Dir;
     use crate::rows::{
-        Ctl, FLASH, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Widths, Wiring, facts,
-        field_text, find, flash, settle, shown_order, sign_tone, trend_tone, use_rows,
+        Ctl, FLASH, Fed, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Widths, Wiring,
+        facts, field_text, find, flash, settle, shown_order, sign_tone, trend_tone, use_rows,
     };
     use crate::sourced::with_badge;
     use i3tui_text::cells::width;
@@ -1236,6 +1287,86 @@ mod imp {
         /// The first column's key, which a row's actions are titled by.
         first: Option<String>,
         parts: Parts,
+        /// Its feed loading: since when, or how long it took.
+        load: Load,
+        /// The read the load is of, and what was heard before it began.
+        load_read: u64,
+        load_heard: u64,
+    }
+
+    /// A live feed's first load, for the bar on the top line.
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    enum Load {
+        #[default]
+        Idle,
+        /// Started at `since`, nothing heard yet.
+        Waiting { since: Duration },
+        /// Heard after `took`, said until `until`.
+        Took { took: Duration, until: Duration },
+    }
+
+    /// How long a load's time stays on the top line once it's done.
+    const LOAD_SAID: Duration = Duration::from_secs(3);
+
+    impl Load {
+        /// The load as of `now`: begun when the feed's read is new, done
+        /// once something is heard, quiet once said long enough.
+        fn step(own: &mut Own, fed: &Fed, live: bool, now: Duration) {
+            let read = fed.read_id();
+            if !live {
+                own.load = Self::Idle;
+                own.load_read = read;
+                return;
+            }
+            if read != own.load_read {
+                own.load_read = read;
+                own.load_heard = fed.heard();
+                own.load = Self::Waiting { since: now };
+            }
+            match own.load {
+                Self::Waiting { since } if fed.heard() > own.load_heard => {
+                    own.load = Self::Took {
+                        took: now.saturating_sub(since),
+                        until: now + LOAD_SAID,
+                    };
+                }
+                Self::Took { until, .. } if now >= until => own.load = Self::Idle,
+                _ => {}
+            }
+        }
+
+        /// What the top line shows of it at `now`, `still` with nothing
+        /// moving.
+        fn mark(self, now: Duration, still: bool) -> Option<LoadMark> {
+            match self {
+                Self::Idle => None,
+                Self::Waiting { since } => {
+                    let phase = if still {
+                        0
+                    } else {
+                        now.saturating_sub(since).as_millis() / LOAD_STEP.as_millis()
+                    };
+                    Some(LoadMark::Sweep(u64::try_from(phase).unwrap_or(0)))
+                }
+                Self::Took { took, .. } => Some(LoadMark::Took(took_text(took))),
+            }
+        }
+    }
+
+    /// How often the sweep moves a cell.
+    const LOAD_STEP: Duration = Duration::from_millis(60);
+
+    /// How long a load took, as the top line says it: `412 ms`, `1.2 s`,
+    /// `1m 05s`.
+    fn took_text(took: Duration) -> String {
+        let ms = took.as_millis();
+        if ms < 1_000 {
+            format!("{ms} ms")
+        } else if ms < 60_000 {
+            format!("{}.{} s", ms / 1_000, ms / 100 % 10)
+        } else {
+            crate::units::uptime(took)
+        }
     }
 
     impl Own {
@@ -1637,6 +1768,10 @@ mod imp {
             let fed_now = &mut *guard;
             let mut guard_kept = frame.kept.borrow_mut();
             let st = &mut *guard_kept;
+            // A live feed's first load, for the top line.
+            let live = !matches!(frame.feed, super::Feed::Rows(_));
+            Load::step(&mut st.own, fed_now, live, now);
+            let load_mark = st.own.load.mark(now, skin.look.still);
             let model = &mut fed_now.model;
             let red_up = model.red_up || p.colours == Colours::RedUp;
             st.own.parts = Parts {
@@ -2061,6 +2196,18 @@ mod imp {
                 every = every.min(Duration::from_secs(1));
                 moving = true;
             }
+            // The sweep moves while it waits; the time goes when it's said.
+            match st.own.load {
+                Load::Waiting { .. } if !skin.look.still => {
+                    every = every.min(LOAD_STEP);
+                    moving = true;
+                }
+                Load::Took { until, .. } => {
+                    every = every.min(until.saturating_sub(now).max(Duration::from_millis(1)));
+                    moving = true;
+                }
+                _ => {}
+            }
             let actions = st.actions.as_ref().map(|a| a.shown(area));
             let menu = st
                 .menu
@@ -2083,6 +2230,7 @@ mod imp {
 
             let rows = (0..lines.len()).map(|line| view.row(line, n)).collect();
             let body = Body {
+                load: outline.and(load_mark),
                 frame: outline,
                 heads,
                 lines,
