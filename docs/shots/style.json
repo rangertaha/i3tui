@@ -1,0 +1,86 @@
+{
+  "about": "The look of every picture in the docs, written by `make shots` from crates/i3tui-app/examples/docshots/style.rs. mockups.py draws with it and check_pictures.py checks every SVG under docs/img against it. Don't edit it by hand.",
+  "theme": "i3tui",
+  "ground": "#05070a",
+  "frame": "none",
+  "radius": 8.0,
+  "margin": 10.0,
+  "font_family": "'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace",
+  "font_size": 14.2,
+  "cell_width": 8.6,
+  "cell_height": 18.0,
+  "line_height": 18.0,
+  "baseline": 13.0,
+  "roles": {
+    "focused": "#39ff14",
+    "selected": "#39ff14",
+    "unfocused": "#2f8a99",
+    "indicator": "#ff9a1f",
+    "scope": "#7df9ff",
+    "bar": null,
+    "ground": "#05070a",
+    "tabs": "#0b2a33",
+    "heading": "#101c24",
+    "column": "#0d1f27",
+    "text": "#d8f6ff",
+    "title": "#7df9ff",
+    "muted": "#7a9aa8",
+    "mode": "#ff9a1f",
+    "danger": "#ff4d5e",
+    "warning": "#ff9a1f",
+    "ok": "#3dff9a",
+    "info": "#4d9dff",
+    "new": "#4fc3ff",
+    "target": "#ff5fd7",
+    "rule.1": "#ff4fd8",
+    "rule.2": "#b6ff3d",
+    "rule.3": "#b48cff",
+    "rule.4": "#ffd23f",
+    "series.1": "#00e5ff",
+    "series.2": "#ff9a1f",
+    "series.3": "#ff4fd8",
+    "series.4": "#b6ff3d",
+    "series.5": "#b48cff"
+  },
+  "palette": {
+    "primary": "#39ff14",
+    "secondary": "#2f8a99",
+    "success": "#3dff9a",
+    "danger": "#ff4d5e",
+    "warning": "#ff9a1f",
+    "info": "#4d9dff",
+    "light": "#d8f6ff",
+    "dark": "#05070a",
+    "body": "#d8f6ff",
+    "body_bg": "#05070a",
+    "muted": "#7a9aa8",
+    "border": "#2f8a99"
+  },
+  "on": {
+    "dark": "#11161c",
+    "light": "#ffffff"
+  },
+  "blends": {
+    "lifted": {
+      "with": "#ffffff",
+      "part": 50
+    },
+    "blended": {
+      "with": "#05070a",
+      "part": 60
+    },
+    "dimmed": {
+      "with": "#000000",
+      "part": 50
+    }
+  },
+  "borders": {
+    "weight": "light",
+    "corners": "┌┐└┘",
+    "line": "blended",
+    "corner": "lifted",
+    "name": "in the top line, a cell or two from the left",
+    "focused_name": "a chip in focused",
+    "other_names": "muted"
+  }
+}

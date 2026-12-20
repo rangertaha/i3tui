@@ -30,6 +30,8 @@ mod desktop;
 mod news;
 #[path = "gallery/parts.rs"]
 mod parts;
+#[path = "docshots/style.rs"]
+mod style;
 #[path = "docshots/trading.rs"]
 mod trading;
 
@@ -44,15 +46,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 
-/// A cell's size and the font, as the docs' screenshots have them.
-const CELL_W: f64 = 8.6;
-const CELL_H: f64 = 18.0;
-const FONT: f64 = 14.2;
-const PAD: f64 = 18.0;
-const BAR: f64 = 34.0;
-const GROUND: &str = "#0b0f14";
-const TEXT: &str = "#c9d1d9";
-const FRAME: &str = "#161b22";
+use style::{CELL_H, CELL_W, FONT, FONT_SIZE, MARGIN, RADIUS};
 
 /// xterm's sixteen colours, as a dark theme draws them.
 const BASIC: [&str; 16] = [
@@ -450,97 +444,33 @@ fn look(cell: &ratatui::buffer::Cell) -> Look {
     let mut bg = hex(cell.bg);
     if cell.modifier.contains(Modifier::REVERSED) {
         std::mem::swap(&mut fg, &mut bg);
-        fg = fg.or_else(|| Some(GROUND.to_owned()));
-        bg = bg.or_else(|| Some(TEXT.to_owned()));
+        fg = fg.or_else(|| Some(style::ground()));
+        bg = bg.or_else(|| Some(style::text()));
     }
     Look {
-        fg: fg.unwrap_or_else(|| TEXT.to_owned()),
+        fg: fg.unwrap_or_else(style::text),
         bg,
         style: cell.modifier
             & (Modifier::BOLD | Modifier::ITALIC | Modifier::UNDERLINED | Modifier::DIM),
     }
 }
 
-/// `buffer` as an SVG: a terminal window's frame, its title `title`, the
-/// cells on a grid (each run of one look a `<text>` whose glyphs sit at
-/// their cells' columns).
-fn svg(buffer: &Buffer, title: &str, alone: bool) -> String {
-    if alone {
-        return bare_svg(buffer, title, false);
-    }
-    let (cols, rows) = (buffer.area.width, buffer.area.height);
-    let width = f64::from(cols).mul_add(CELL_W, PAD * 2.0);
-    let height = f64::from(rows).mul_add(CELL_H, PAD.mul_add(2.0, BAR));
-    let mut out = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" width="{width:.0}" height="{height:.0}" role="img" aria-label="{title}"><defs><filter id="shadow" x="-5%" y="-5%" width="110%" height="115%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-opacity="0.45"/></filter></defs><rect x="4" y="4" width="{inner_w:.0}" height="{inner_h:.0}" rx="12" fill="{GROUND}" filter="url(#shadow)"/><path d="M4 16 a12 12 0 0 1 12 -12 h{top_w:.0} a12 12 0 0 1 12 12 v{bar_h} h-{inner_w:.0} z" fill="{FRAME}"/>"#,
-        title = escape(title),
-        inner_w = width - 8.0,
-        inner_h = height - 12.0,
-        top_w = width - 32.0,
-        bar_h = BAR - 12.0,
-    );
-    for (i, light) in ["#ff5f57", "#febc2e", "#28c840"].iter().enumerate() {
-        let x = 26.0 + 20.0 * f64::from(u8::try_from(i).unwrap_or(0));
-        let _ = write!(
-            out,
-            r#"<circle cx="{x}" cy="{:.0}" r="6" fill="{light}"/>"#,
-            4.0 + BAR / 2.0
-        );
-    }
-    let _ = write!(
-        out,
-        r##"<text x="{:.0}" y="{:.0}" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#8b949e">{}</text>"##,
-        width / 2.0,
-        4.0 + BAR / 2.0 + 5.0,
-        escape(title),
-    );
-    // Crisp edges, or a scaled picture shows a seam between rows.
-    let _ = write!(
-        out,
-        r#"<g font-family="'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace" font-size="{FONT}" xml:space="preserve" shape-rendering="crispEdges">"#
-    );
-    cells(&mut out, buffer, PAD, BAR + PAD);
-    out.push_str("</g></svg>\n");
-    out
-}
-
-/// `buffer`, a component alone, as an SVG: its cells on the ground with
-/// a small margin, nothing around them.
-fn bare_svg(buffer: &Buffer, title: &str, corner: bool) -> String {
-    const MARGIN: f64 = 10.0;
+/// `buffer` as an SVG in the docs' picture style: its cells on the
+/// theme's ground with a margin around them, nothing else. `title` is
+/// what a screen reader says.
+fn svg(buffer: &Buffer, title: &str) -> String {
     let (cols, rows) = (buffer.area.width, buffer.area.height);
     let width = f64::from(cols).mul_add(CELL_W, MARGIN * 2.0);
     let height = f64::from(rows).mul_add(CELL_H, MARGIN * 2.0);
-    // The margin on the component's own ground, so it shows no seam: for
-    // a component's picture the corner's, which trimming pads with the
-    // ground, as a treemap's tiles outnumber its ground; else the ground
-    // most cells have.
-    let corner = buffer
-        .content()
-        .first()
-        .filter(|_| corner)
-        .and_then(|cell| look(cell).bg);
-    let mut grounds: Vec<(Option<String>, usize)> = Vec::new();
-    for cell in buffer.content() {
-        let bg = look(cell).bg;
-        match grounds.iter_mut().find(|(seen, _)| *seen == bg) {
-            Some((_, count)) => *count += 1,
-            None => grounds.push((bg, 1)),
-        }
-    }
-    let ground = grounds
-        .into_iter()
-        .max_by_key(|(_, count)| *count)
-        .and_then(|(bg, _)| bg);
-    let ground = corner.or(ground).unwrap_or_else(|| GROUND.to_owned());
     let mut out = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" width="{width:.0}" height="{height:.0}" role="img" aria-label="{title}"><rect width="{width:.0}" height="{height:.0}" rx="8" fill="{ground}"/>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0} {height:.0}" width="{width:.0}" height="{height:.0}" role="img" aria-label="{title}"><rect width="{width:.0}" height="{height:.0}" rx="{RADIUS}" fill="{ground}"/>"#,
         title = escape(title),
+        ground = style::ground(),
     );
     // Crisp edges, or a scaled picture shows a seam between rows.
     let _ = write!(
         out,
-        r#"<g font-family="'JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace" font-size="{FONT}" xml:space="preserve" shape-rendering="crispEdges">"#
+        r#"<g font-family="{FONT}" font-size="{FONT_SIZE}" xml:space="preserve" shape-rendering="crispEdges">"#
     );
     cells(&mut out, buffer, MARGIN, MARGIN);
     out.push_str("</g></svg>\n");
@@ -619,7 +549,7 @@ fn cells(out: &mut String, buffer: &Buffer, left: f64, top: f64) {
                     *out,
                     r#"<text x="{:.1}" y="{:.1}" fill="{}" textLength="{:.1}" lengthAdjust="spacing"{style}>{}</text>"#,
                     f64::from(begin).mul_add(CELL_W, left),
-                    base + CELL_H - 5.0,
+                    base + style::BASELINE,
                     first.fg,
                     f64::from(at - begin) * CELL_W,
                     escape(&word),
@@ -1049,8 +979,18 @@ fn main() {
         std::process::exit(1);
     }
     draw_all(&root, &wanted);
+    let style_path = shots.join("../../shots/style.json");
+    if !check {
+        match std::fs::write(&style_path, style::json()) {
+            Ok(()) => println!("docs/shots/style.json"),
+            Err(why) => eprintln!("{}: {why}", style_path.display()),
+        }
+    }
     if check {
-        let stale = differ(&root, &shots);
+        let mut stale = differ(&root, &shots);
+        if std::fs::read_to_string(&style_path).ok() != Some(style::json()) {
+            stale.push("../../shots/style.json".to_owned());
+        }
         let _ = std::fs::remove_dir_all(&root);
         if !stale.is_empty() {
             eprintln!(
@@ -1071,7 +1011,7 @@ fn draw_all(root: &Path, wanted: &[String]) {
             continue;
         }
         let path = root.join(format!("{}.svg", shot.name));
-        let drawn = svg(&draw(&shot), &shot.title, shot.alone);
+        let drawn = svg(&draw(&shot), &shot.title);
         match std::fs::write(&path, drawn) {
             Ok(()) => println!("docs/img/shots/{}.svg", shot.name),
             Err(why) => eprintln!("{}: {why}", path.display()),
@@ -1082,7 +1022,7 @@ fn draw_all(root: &Path, wanted: &[String]) {
             continue;
         }
         let path = root.join(format!("{}.svg", picture.name));
-        match std::fs::write(&path, bare_svg(&picture.buffer, picture.title, true)) {
+        match std::fs::write(&path, svg(&picture.buffer, picture.title)) {
             Ok(()) => println!("docs/img/shots/{}.svg", picture.name),
             Err(why) => eprintln!("{}: {why}", path.display()),
         }
@@ -1114,19 +1054,19 @@ fn differ(drawn: &Path, shots: &Path) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bare_svg, coding, components, draw, shots, svg};
+    use super::{coding, components, draw, shots, svg};
 
     /// Every picture drawn, as the bytes it's saved as.
     fn drawn() -> Vec<(String, String)> {
         let shots = shots().into_iter().map(|shot| {
-            let bytes = svg(&draw(&shot), &shot.title, shot.alone);
+            let bytes = svg(&draw(&shot), &shot.title);
             (shot.name, bytes)
         });
         let pictures = components::pictures()
             .into_iter()
             .chain(coding::pictures())
             .map(|picture| {
-                let bytes = bare_svg(&picture.buffer, picture.title, true);
+                let bytes = svg(&picture.buffer, picture.title);
                 (picture.name.to_owned(), bytes)
             });
         shots.chain(pictures).collect()

@@ -46,7 +46,7 @@ pub fn write(root: &Path) {
     let buffer = terminal.backend().buffer().clone();
     let path = root.join("app-desktop.svg");
     let title = "Desktop: files, an editor, a shell, a calendar and a timer, tiled";
-    match std::fs::write(&path, super::svg(&buffer, title, false)) {
+    match std::fs::write(&path, super::svg(&buffer, title)) {
         Ok(()) => println!("docs/img/shots/app-desktop.svg"),
         Err(why) => eprintln!("{}: {why}", path.display()),
     }

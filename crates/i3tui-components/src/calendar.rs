@@ -615,9 +615,8 @@ mod imp {
         if skin.look.plain {
             crate::base::focus_style()
         } else {
-            Style::new()
-                .bg(Color::Rgb(0xff, 0xff, 0xff))
-                .fg(Color::Rgb(0x10, 0x10, 0x10))
+            let white = Color::Rgb(0xff, 0xff, 0xff);
+            Style::new().bg(white).fg(i3tui_theme::on(white))
         }
     }
 

@@ -39,7 +39,7 @@ pub fn write(root: &Path, wanted: &[String]) {
         return;
     }
     let path = root.join(format!("{NAME}.svg"));
-    match std::fs::write(&path, super::bare_svg(&draw(), TITLE, true)) {
+    match std::fs::write(&path, super::svg(&draw(), TITLE)) {
         Ok(()) => println!("docs/img/shots/{NAME}.svg"),
         Err(why) => eprintln!("{}: {why}", path.display()),
     }
