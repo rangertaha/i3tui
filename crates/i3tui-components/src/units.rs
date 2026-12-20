@@ -244,7 +244,7 @@ fn unit_detail(cx: &mut Cx, props: &DetailProps) -> Element {
         );
     }
     rows.push(
-        Sparks::new(&info.rate_history)
+        Sparks::new(info.rate_history.iter().map(|n| n.get()).collect::<Vec<_>>())
             .label("lines/s")
             .last_value(true)
             .into(),
@@ -553,7 +553,7 @@ fn script_run(cx: &mut Cx, props: &RunProps) -> Element {
     });
     if let Some(run) = info.filter(|run| !run.done) {
         let bar = match run.progress {
-            Some(done) => Progress::new(done),
+            Some(done) => Progress::new(done.get()),
             None => Progress::indeterminate(),
         };
         let mut bar = bar.label(props.label.clone()).variant(Variant::Primary);

@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use i3tui_num::Finite;
 use i3tui_text::bounded::Ring;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -42,7 +43,7 @@ pub struct RunInfo {
     /// The arguments it got after the script's own.
     pub args: Vec<String>,
     /// How far it is, 0 to 1, from its last `{"progress": …}` line.
-    pub progress: Option<f64>,
+    pub progress: Option<Finite>,
     /// The last `"message"` it gave with its progress.
     pub message: Option<String>,
     /// Whether it ended.
@@ -71,7 +72,7 @@ pub struct Active {
     /// What it is, like `script` or `transfer`.
     pub kind: String,
     /// How far it is, 0 to 1, when that's known.
-    pub progress: Option<f64>,
+    pub progress: Option<Finite>,
 }
 
 type Watcher = Arc<dyn Fn() + Send + Sync>;
@@ -168,7 +169,7 @@ struct Unit {
     log: Ring<LogLine>,
     rate: Rate,
     busy: bool,
-    progress: Option<f64>,
+    progress: Option<Finite>,
     /// The last [`HISTORY`] events.
     history: Ring<(Instant, String)>,
     /// The last [`RUNS`] finished runs, and those still running, which
@@ -446,7 +447,7 @@ impl Runtime {
                 info: RunInfo {
                     id,
                     args: Vec::new(),
-                    progress,
+                    progress: progress.and_then(share),
                     message: message.map(str::to_owned),
                     done: false,
                     code: None,
@@ -802,7 +803,7 @@ impl Runtime {
         self.edit(|core| {
             if let Some(unit) = core.units.get_mut(name) {
                 unit.busy = busy;
-                unit.progress = progress.map(|p| p.clamp(0.0, 1.0));
+                unit.progress = progress.and_then(share);
             }
         });
     }
@@ -903,7 +904,7 @@ impl Runtime {
 /// What a line of JSON from a unit says about its work.
 struct Said {
     busy: Option<bool>,
-    progress: Option<f64>,
+    progress: Option<Finite>,
     message: Option<String>,
 }
 
@@ -921,8 +922,7 @@ fn said(text: &str) -> Option<Said> {
         progress: object
             .get("progress")
             .and_then(serde_json::Value::as_f64)
-            .filter(|p| p.is_finite())
-            .map(|p| p.clamp(0.0, 1.0)),
+            .and_then(share),
         message: object
             .get("message")
             .and_then(serde_json::Value::as_str)
@@ -947,15 +947,24 @@ impl fmt::Debug for Work {
 }
 
 impl Work {
-    /// How far it is, 0 to 1.
+    /// How far it is, 0 to 1. Held to that, and a NaN leaves it as it
+    /// was.
     pub fn progress(&self, progress: f64) {
+        let Some(progress) = share(progress) else {
+            return;
+        };
         let id = self.id;
         self.runtime.edit(|core| {
             if let Some(work) = core.work.get_mut(&id) {
-                work.progress = Some(progress.clamp(0.0, 1.0));
+                work.progress = Some(progress);
             }
         });
     }
+}
+
+/// `progress` as a share of the work, 0 to 1; none for a NaN.
+fn share(progress: f64) -> Option<Finite> {
+    Finite::new(progress).map(|p| p.clamp_to(Finite::ZERO, Finite::ONE))
 }
 
 impl Drop for Work {
@@ -1802,7 +1811,7 @@ fn mark_ended(
                     r.info.code = code;
                     r.info.exit = Some(text.to_owned());
                     if ok {
-                        r.info.progress = Some(1.0);
+                        r.info.progress = Some(Finite::ONE);
                     }
                 }
                 if unit.live_runs() == 0 {

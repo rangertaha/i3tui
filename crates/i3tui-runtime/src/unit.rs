@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 
+use i3tui_num::Finite;
 use i3tui_text::bounded::Ring;
 use std::fmt;
 use std::path::PathBuf;
@@ -216,7 +217,7 @@ impl Rate {
     }
 
     /// Lines a second over the five whole seconds before `now`.
-    pub(crate) fn per_second(&self, now: u64) -> f64 {
+    pub(crate) fn per_second(&self, now: u64) -> Finite {
         let from = now.saturating_sub(5);
         let n: u32 = self
             .buckets
@@ -224,11 +225,11 @@ impl Rate {
             .filter(|(at, _)| *at >= from && *at < now)
             .map(|(_, n)| *n)
             .sum();
-        f64::from(n) / 5.0
+        Finite::lossy(f64::from(n) / 5.0)
     }
 
     /// Lines in each of the last 30 seconds before `now`, oldest first.
-    pub(crate) fn history(&self, now: u64) -> Vec<f64> {
+    pub(crate) fn history(&self, now: u64) -> Vec<Finite> {
         (1..=30u64)
             .rev()
             .map(|back| {
@@ -236,7 +237,7 @@ impl Rate {
                 self.buckets
                     .iter()
                     .find(|(s, _)| *s == at)
-                    .map_or(0.0, |(_, n)| f64::from(*n))
+                    .map_or(Finite::ZERO, |(_, n)| Finite::from(*n))
             })
             .collect()
     }
@@ -381,15 +382,15 @@ pub struct UnitInfo {
     /// The last exit's code, when it had one.
     pub exit_code: Option<i32>,
     /// Lines of output a second, over the last five seconds.
-    pub rate: f64,
+    pub rate: Finite,
     /// Lines of output in each of the last 30 seconds, oldest first.
-    pub rate_history: Vec<f64>,
+    pub rate_history: Vec<Finite>,
     /// The ids of the components that use it.
     pub users: Vec<String>,
     /// Whether it's doing work that stopping would cut short.
     pub busy: bool,
     /// How far its work is, 0 to 1, when it says.
-    pub progress: Option<f64>,
+    pub progress: Option<Finite>,
     /// What happened to it, the newest last.
     pub history: Vec<Event>,
     /// How it's set up.
@@ -411,7 +412,7 @@ impl UnitInfo {
             attempts: 0,
             last_exit: None,
             exit_code: None,
-            rate: 0.0,
+            rate: Finite::ZERO,
             rate_history: Vec::new(),
             users: Vec::new(),
             busy: false,

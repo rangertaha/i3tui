@@ -16,6 +16,8 @@ categories = ["command-line-interface"]
 [dependencies]
 # The hook, the provider and the stream a change wakes a container by.
 i3tui-kernel.workspace = true
+# Rates and progress held finite.
+i3tui-num.workspace = true
 # `[services]`, `[scripts]` and `[plugins]`, and their issues.
 i3tui-config.workspace = true
 # The one bounded line reader, for what a program writes.

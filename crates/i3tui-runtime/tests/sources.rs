@@ -421,8 +421,7 @@ fn a_late_subscriber_gets_the_lines_since_the_source_started() {
         .unwrap()
         .rate_history
         .iter()
-        .sum::<f64>()
-        > 0.0
+        .any(|n| !n.is_zero())
         || !rt
             .unit("early")
             .logs()

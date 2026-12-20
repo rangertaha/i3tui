@@ -114,7 +114,7 @@ fn a_script_gives_its_exit_code_output_and_progress() {
     let run = rt.unit("build").run_info(id).unwrap();
     assert_eq!(run.code, Some(3));
     assert!(!run.ok());
-    assert_eq!(run.progress, Some(0.4));
+    assert_eq!(run.progress.map(f64::from), Some(0.4));
     assert_eq!(run.message.as_deref(), Some("compiling"));
     assert!(texts(&rt, "build").contains(&"built".to_owned()));
     assert!(until(|| rt.unit("build").state() == State::Failed));
@@ -124,7 +124,7 @@ fn a_script_gives_its_exit_code_output_and_progress() {
     assert!(until(|| rt.unit("ok").run_info(id).is_some_and(|r| r.done)));
     let run = rt.unit("ok").run_info(id).unwrap();
     assert!(run.ok());
-    assert_eq!(run.progress, Some(1.0));
+    assert_eq!(run.progress.map(f64::from), Some(1.0));
     assert!(until(|| rt.unit("ok").state() == State::Stopped));
 }
 
@@ -350,7 +350,7 @@ fn only_work_in_flight_is_active() {
     assert!(until(|| rt.active().len() == 2));
     let names: Vec<String> = rt.active().into_iter().map(|a| a.name).collect();
     assert_eq!(names, ["busy", "strict"]);
-    assert_eq!(rt.active()[0].progress, Some(0.25));
+    assert_eq!(rt.active()[0].progress.map(f64::from), Some(0.25));
     {
         let work = rt.begin("report.pdf", "transfer");
         work.progress(0.5);
@@ -359,7 +359,7 @@ fn only_work_in_flight_is_active() {
             (last.name.as_str(), last.kind.as_str()),
             ("report.pdf", "transfer")
         );
-        assert_eq!(last.progress, Some(0.5));
+        assert_eq!(last.progress.map(f64::from), Some(0.5));
     }
     assert_eq!(rt.active().len(), 2);
     rt.stop_all();

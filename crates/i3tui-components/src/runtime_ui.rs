@@ -51,7 +51,7 @@ impl From<QuitAsk> for Element {
 fn line(active: &Active) -> String {
     let progress = active
         .progress
-        .map(|done| format!("  {}%", num::fixed(done * 100.0, 0)))
+        .map(|done| format!("  {}%", num::fixed(done.get() * 100.0, 0)))
         .unwrap_or_default();
     format!("{}  {}{progress}", active.name, active.kind)
 }

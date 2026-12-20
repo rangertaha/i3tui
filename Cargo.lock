@@ -1131,6 +1131,7 @@ dependencies = [
  "futures-core",
  "i3tui-config",
  "i3tui-kernel",
+ "i3tui-num",
  "i3tui-text",
  "portable-pty",
  "rustix",

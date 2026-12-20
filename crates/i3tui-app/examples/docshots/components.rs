@@ -21,6 +21,7 @@ use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
     component,
 };
+use i3tui_num::Finite;
 use i3tui_layout::{Breakpoint, Col, Container, Row};
 use i3tui_theme::{Role, THEMES, Theme, Tone, Variant};
 use ratatui::buffer::{Buffer, Cell};
@@ -2633,8 +2634,8 @@ fn staged_runtime() -> i3tui_runtime::Runtime {
     let mut market = service("market", &["sims/market.py", "--seed", "7"]);
     market.state = State::Running;
     market.uptime = Some(secs(192));
-    market.rate = 42.0;
-    market.rate_history = (0..30).map(|i| 38.0 + f64::from(i % 7)).collect();
+    market.rate = Finite::from(42);
+    market.rate_history = (0..30).map(|i| Finite::lossy(38.0 + f64::from(i % 7))).collect();
     market.users = vec!["quotes".into(), "ladder".into()];
     rt.stage(&market, &["quotes up, 12 symbols"]);
     let mut broker = service("broker", &["sims/broker.py", "--port", "7001"]);
@@ -2646,7 +2647,7 @@ fn staged_runtime() -> i3tui_runtime::Runtime {
     broker.users = vec!["orders".into()];
     broker.spec.description = "Takes orders and sends fills".into();
     broker.rate_history = (0..30)
-        .map(|i| if i < 18 { f64::from(3 + i % 5) } else { 0.0 })
+        .map(|i| if i < 18 { Finite::from(3 + i % 5) } else { Finite::ZERO })
         .collect();
     broker.history = vec![
         Event {
@@ -2688,7 +2689,7 @@ fn staged_runtime() -> i3tui_runtime::Runtime {
     backtest.state = State::Running;
     backtest.uptime = Some(secs(75));
     backtest.busy = true;
-    backtest.progress = Some(0.4);
+    backtest.progress = Finite::new(0.4);
     rt.stage(&backtest, &[]);
     let mut export = UnitInfo::new("export", Spec::script(Program::new("python3")));
     export.last_exit = Some("exit 0".into());
