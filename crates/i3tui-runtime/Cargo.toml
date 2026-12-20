@@ -27,6 +27,13 @@ serde_json.workspace = true
 # A source's lines, read as a Stream by the task that feeds a component.
 futures-core.workspace = true
 
+# A Terminal's program, run in a pseudo-terminal (the `pty` feature).
+portable-pty = { workspace = true, optional = true }
+
+[features]
+# Programs started in a pseudo-terminal, for a Terminal.
+pty = ["dep:portable-pty"]
+
 [target.'cfg(unix)'.dependencies]
 # A stop sent to a unit's whole process group, TERM then KILL.
 rustix = { workspace = true }

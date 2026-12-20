@@ -1662,15 +1662,14 @@ fn watch_child(
     runtime: &Runtime,
     name: &str,
     turn: u64,
-    child: &mut process::Started,
+    child: &mut process::OwnedChild,
     run: Option<RunId>,
 ) -> Option<(Duration, bool)> {
     let began = Instant::now();
     mark_up(runtime, name, turn, child, run, began);
-    let (status, stopped) = wait_end(runtime, name, turn, child, run);
-    let (code, text) = process::describe(status);
-    let ok = code == Some(0);
-    mark_ended(runtime, name, turn, run, (code, &text));
+    let (exit, stopped) = wait_end(runtime, name, turn, child, run);
+    let ok = exit.ok();
+    mark_ended(runtime, name, turn, run, (exit.code, &exit.said));
     (!stopped).then_some((began.elapsed(), ok))
 }
 
@@ -1680,7 +1679,7 @@ fn mark_up(
     runtime: &Runtime,
     name: &str,
     turn: u64,
-    child: &mut process::Started,
+    child: &mut process::OwnedChild,
     run: Option<RunId>,
     began: Instant,
 ) {
@@ -1703,26 +1702,28 @@ fn mark_up(
         false
     });
     if too_late {
-        process::signal(child, true);
+        child.signal(true);
     }
 }
 
 /// Waits for the process to end, asking it to (TERM, then KILL after
-/// [`GRACE`]) once its thread should wind down. Gives how it ended and
-/// whether it was asked to.
+/// [`GRACE`]) once its thread should wind down. What it left in its group
+/// is ended too, so nothing a unit started outlives it, and its output is
+/// read to the end, so its last lines come before its exit. Gives how it
+/// ended and whether it was asked to.
 fn wait_end(
     runtime: &Runtime,
     name: &str,
     turn: u64,
-    child: &mut process::Started,
+    child: &mut process::OwnedChild,
     run: Option<RunId>,
-) -> (std::process::ExitStatus, bool) {
+) -> (process::Exit, bool) {
     let mut asked: Option<Instant> = None;
     let mut killed = false;
     loop {
-        if let Some(status) = child.ended() {
-            end_leftovers(child, asked);
-            return (status, asked.is_some());
+        if let Some(exit) = child.ended() {
+            child.settle(POLL * 25);
+            return (exit, asked.is_some());
         }
         let stop = runtime.read(|core| match run {
             None => ended(core, name, turn),
@@ -1738,12 +1739,9 @@ fn wait_end(
         });
         if stop {
             match asked {
-                None => {
-                    process::signal(child, false);
-                    asked = Some(Instant::now());
-                }
+                None => asked = Some(child.ask()),
                 Some(at) if !killed && at.elapsed() >= GRACE => {
-                    process::signal(child, true);
+                    child.signal(true);
                     killed = true;
                 }
                 Some(_) => {}
@@ -1756,34 +1754,6 @@ fn wait_end(
             .wait_timeout(core, POLL)
             .unwrap_or_else(PoisonError::into_inner);
     }
-}
-
-/// Ends what the process left in its group once it ended itself, like a
-/// program that forks and exits, or one that ends on TERM before what it
-/// started does: TERM, then KILL once [`GRACE`] has passed since the
-/// first ask. Nothing a unit started outlives it, so a restart never runs
-/// beside an old copy and quitting leaves nothing behind. Then its output
-/// is read to the end, so its last lines come before its exit.
-fn end_leftovers(child: &mut process::Started, asked: Option<Instant>) {
-    let mut termed = asked;
-    let mut killed_at: Option<Instant> = None;
-    while child.group_left() {
-        match (termed, killed_at) {
-            (None, _) => {
-                process::signal(child, false);
-                termed = Some(Instant::now());
-            }
-            (Some(at), None) if at.elapsed() >= GRACE => {
-                process::signal(child, true);
-                killed_at = Some(Instant::now());
-            }
-            // A zombie whose parent hasn't waited yet still counts.
-            (_, Some(at)) if at.elapsed() >= POLL * 25 => break,
-            _ => {}
-        }
-        std::thread::sleep(POLL);
-    }
-    child.drain(POLL * 25);
 }
 
 /// The process ended: its exit kept, and the unit's state moved on.

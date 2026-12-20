@@ -1,23 +1,15 @@
-//! Programs start in two places only, across every crate: a unit's
-//! program in the runtime's `process.rs`, and a Terminal's in the
-//! components' `term.rs`. Each runs a path and its arguments, never a
-//! line handed to a shell. This reads every crate's sources and fails
-//! when a program starts anywhere else.
+//! Programs start in one place only, across every crate: the runtime's
+//! `process.rs`, a unit's, a Terminal's in its pseudo-terminal and a
+//! fixed command's like `git status`. Each runs a path and its
+//! arguments, never a line handed to a shell, and each is held as an
+//! `OwnedChild`, whose drop ends its process group. This reads every
+//! crate's sources and fails when a program starts anywhere else, or
+//! starts there without the owned handle.
 
 use std::path::{Path, PathBuf};
 
 /// Where a program may start, by path under `crates/`.
-const STARTERS: [&str; 2] = [
-    "i3tui-runtime/src/process.rs",
-    "i3tui-components/src/term.rs",
-];
-
-/// Fixed programs with fixed arguments, nothing from a config or a user
-/// in them.
-const FIXED: [&str; 1] = [
-    // `git status` for the bar's branch, read as it is.
-    "i3tui-tiles/src/git.rs",
-];
+const STARTER: &str = "i3tui-runtime/src/process.rs";
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -81,17 +73,53 @@ fn found(needle: &str, allowed: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn programs_start_in_one_of_two_places() {
+fn programs_start_in_one_place() {
     assert!(code().len() > 50, "the sources weren't found");
-    let allowed: Vec<&str> = STARTERS.iter().chain(&FIXED).copied().collect();
-    for needle in ["Command::new", "CommandBuilder::new", "process::Command"] {
-        let hits = found(needle, &allowed);
+    for needle in [
+        "Command::new",
+        "CommandBuilder::new",
+        "process::Command",
+        "spawn_command(",
+        "native_pty_system",
+        "process::Child",
+    ] {
+        let hits = found(needle, &[STARTER]);
         assert!(
             hits.is_empty(),
-            "a program started outside the runtime's process.rs and term.rs:\n{}",
+            "a program started outside the runtime's process.rs:\n{}",
             hits.join("\n")
         );
     }
+}
+
+/// Each program the starter starts is handed to `OwnedChild::own` as it
+/// starts, so nothing holds a bare child that a drop would leave running.
+#[test]
+fn every_program_started_is_owned() {
+    let (_, text) = code()
+        .into_iter()
+        .find(|(name, _)| name == STARTER)
+        .unwrap_or_else(|| panic!("{STARTER} wasn't found"));
+    let count = |needle: &str| {
+        text.lines()
+            .filter(|line| line.split("//").next().unwrap_or("").contains(needle))
+            .count()
+    };
+    let spawned = count(".spawn()?") + count("spawn_command(");
+    assert!(spawned >= 2, "the starts weren't found");
+    assert_eq!(
+        spawned,
+        count("OwnedChild::own("),
+        "a program started in {STARTER} isn't held as an OwnedChild"
+    );
+    assert!(
+        text.contains("impl Drop for OwnedChild"),
+        "OwnedChild lost the drop that ends its group"
+    );
+    assert!(
+        text.contains("check_no_io(\"a program started\")"),
+        "the starter lost its check against starting a program in a frame"
+    );
 }
 
 #[test]
