@@ -31,7 +31,6 @@ use proptest::prelude::*;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
-use unicode_width::UnicodeWidthStr;
 
 use super::{Signal, Step, TestApp};
 use crate::draw::{Draw, DrawCx, Text, leaf};
@@ -550,11 +549,11 @@ impl Draw for Label {
         } else {
             Style::default()
         };
-        buf.set_stringn(area.x, area.y, &self.text, usize::from(area.width), style);
+        i3tui_text::cells::CellStr::new(&self.text).draw(buf, (area.x, area.y), area.width, style);
     }
 
     fn measure(&self, limits: Limits) -> Size {
-        let width = u16::try_from(self.text.width()).unwrap_or(u16::MAX);
+        let width = i3tui_text::cells::width(&self.text).get();
         limits.clamp(Size { width, height: 1 })
     }
 }

@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
-use unicode_width::UnicodeWidthStr;
 
 use crate::element::Element;
 use crate::event::{Event, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind};
@@ -400,7 +399,9 @@ impl TestApp {
                     continue;
                 }
                 row.push_str(cell.symbol());
-                hidden = cell.symbol().width().saturating_sub(1);
+                hidden = i3tui_text::cells::width(cell.symbol())
+                    .count()
+                    .saturating_sub(1);
             }
             rows.push(row.trim_end().to_owned());
         }

@@ -4,11 +4,10 @@ use std::any::{Any, TypeId};
 use std::rc::Rc;
 use std::time::Duration;
 
-use ratatui_core::buffer::{Buffer, CellWidth};
+use i3tui_text::cells::{CellStr, CellString};
+use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
-use ratatui_core::text::Span;
-use unicode_width::UnicodeWidthStr;
 
 use crate::cursor::ToScreen;
 use crate::element::{Element, ElementKind};
@@ -126,16 +125,25 @@ pub fn leaf<D: Draw + PartialEq + Clone>(d: D) -> Element {
 /// One line of text, cut with `…` when it doesn't fit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Text {
-    text: String,
+    /// The line drawn, the first of what it was given, measured once so a
+    /// frame neither measures nor allocates.
+    line: CellString,
     style: Style,
 }
 
 impl Text {
-    /// Text with the default style.
+    /// Text with the default style. Only its first line is drawn.
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
+        let mut text = text.into();
+        if let Some(at) = text.find('\n') {
+            text.truncate(at);
+        }
+        if text.ends_with('\r') {
+            text.pop();
+        }
         Self {
-            text: text.into(),
+            line: CellString::new(text),
             style: Style::default(),
         }
     }
@@ -146,11 +154,6 @@ impl Text {
         self.style = style;
         self
     }
-
-    /// The line drawn: the first, since a Text is one row.
-    fn line(&self) -> &str {
-        self.text.lines().next().unwrap_or("")
-    }
 }
 
 impl Draw for Text {
@@ -158,37 +161,24 @@ impl Draw for Text {
         if area.is_empty() {
             return;
         }
-        let line = self.line();
-        let max = usize::from(area.width);
-        if line.width() <= max {
-            buf.set_stringn(area.x, area.y, line, max, self.style);
+        let at = (area.x, area.y);
+        let line = self.line.as_cell_str();
+        if line.fits(area.width) {
+            line.draw(buf, at, area.width, self.style);
             return;
         }
-        // Keep what fits in all but the last cell, which gets the `…`.
-        // Cut by slicing, not by building a string, so a frame allocates nothing.
-        // Grapheme by grapheme, as the buffer draws: char by char an emoji
-        // made of several is cut in two, and one with a variation selector
-        // counts a cell short.
-        let room = max - 1;
-        let (mut used, mut end) = (0, 0);
-        for grapheme in Span::raw(line).styled_graphemes(Style::default()) {
-            let width = usize::from(grapheme.symbol.cell_width());
-            if used + width > room {
-                break;
-            }
-            used += width;
-            // The grapheme is a slice of `line`: where it ends in it.
-            end = grapheme.symbol.as_ptr().addr() - line.as_ptr().addr() + grapheme.symbol.len();
-        }
-        buf.set_stringn(area.x, area.y, &line[..end], room, self.style);
-        // `used <= room < area.width`, so it fits in a u16.
-        let x = area.x + u16::try_from(used).unwrap_or(0);
-        buf.set_stringn(x, area.y, "…", 1, self.style);
+        // What fits in all but the last cell, which gets the `…`. A cut is
+        // a slice, so a frame allocates nothing.
+        let kept = line.cut(area.width - 1);
+        let used = kept.draw(buf, at, kept.width(), self.style);
+        CellStr::new("…").draw(buf, (area.x + used.get(), area.y), 1u16, self.style);
     }
 
     fn measure(&self, limits: Limits) -> Size {
-        let width = u16::try_from(self.line().width()).unwrap_or(u16::MAX);
-        limits.clamp(Size { width, height: 1 })
+        limits.clamp(Size {
+            width: self.line.width().get(),
+            height: 1,
+        })
     }
 }
 
@@ -220,5 +210,40 @@ mod tests {
             }
         );
         assert_eq!(Text::new("abcdef").measure(limits(3, 5)).width, 3);
+    }
+
+    #[test]
+    fn text_measures_what_the_buffer_draws_and_never_draws_past_its_room() {
+        use ratatui_core::buffer::Buffer;
+        use ratatui_core::layout::Rect;
+        // Lam-alef is one cell to unicode-width as a whole and two as the
+        // buffer draws it, a grapheme at a time.
+        for line in [
+            "لا",
+            "a❤\u{fe0f}b",
+            "日本語",
+            "e\u{301}x",
+            "👨\u{200d}👩\u{200d}👧!",
+        ] {
+            let text = Text::new(line);
+            let wide = text.measure(limits(40, 1)).width;
+            for room in 0..=wide + 1 {
+                let mut buf = Buffer::empty(Rect::new(0, 0, 40, 1));
+                let area = Rect::new(0, 0, room, 1);
+                let cx = super::DrawCx::new(std::time::Duration::ZERO, area, false);
+                Draw::draw(&text, area, &mut buf, &cx);
+                let used = (0..40u16)
+                    .rev()
+                    .find(|x| !buf[(*x, 0)].symbol().trim().is_empty())
+                    .map_or(0, |x| {
+                        x + i3tui_text::cells::width(buf[(x, 0)].symbol()).get()
+                    });
+                if room >= wide {
+                    assert_eq!(used, wide, "{line:?} in {room}");
+                } else {
+                    assert!(used <= room, "{line:?} in {room}: {used}");
+                }
+            }
+        }
     }
 }

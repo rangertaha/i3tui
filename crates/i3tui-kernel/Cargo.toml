@@ -22,7 +22,8 @@ instrument = []
 testing = ["dep:proptest"]
 
 [dependencies]
-# The debug check that no file is read or program started in a frame.
+# The debug check that no file is read or program started in a frame, and
+# text measured in cells as the buffer draws it.
 i3tui-text.workspace = true
 # Rect, Buffer and Style: what a frame is drawn into, and nothing else of ratatui.
 ratatui-core.workspace = true
@@ -32,8 +33,6 @@ slotmap.workspace = true
 serde.workspace = true
 # Snapshots, and the props of components opened by name.
 serde_json.workspace = true
-# The width of text in cells.
-unicode-width.workspace = true
 # Generated trees and scripts for the composition test kit.
 proptest = { workspace = true, optional = true }
 

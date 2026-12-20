@@ -1091,7 +1091,6 @@ dependencies = [
  "serde_json",
  "slotmap",
  "stats_alloc",
- "unicode-width",
 ]
 
 [[package]]
