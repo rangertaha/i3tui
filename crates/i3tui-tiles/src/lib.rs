@@ -39,6 +39,7 @@ mod compact;
 pub mod component;
 pub mod component_pane;
 pub mod components;
+pub mod environment;
 mod git;
 pub mod input;
 mod layout;

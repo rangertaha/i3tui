@@ -46,16 +46,28 @@ fn the_basic_keys_open_zoom_close_and_the_menu() {
 }
 
 #[test]
-fn the_shell_s_own_alt_keys_are_left_to_it() {
+fn the_i3_keys_are_bound_and_the_shell_keeps_readline_s() {
     let config = Config::default();
-    for key in ["$mod+b", "$mod+c", "$mod+d", "$mod+f", "$mod+h", "$mod+l"] {
+    for (key, command) in [
+        ("$mod+h", "focus left"),
+        ("$mod+l", "focus right"),
+        ("$mod+f", "fullscreen toggle"),
+        ("$mod+b", "split h"),
+    ] {
         let chord = key.parse().unwrap_or_else(|_| panic!("{key}"));
         assert_eq!(
-            config.mode_binding(i3tui_tiles::DEFAULT_MODE, &chord),
-            None,
-            "{key} is the program's"
+            config
+                .mode_binding(i3tui_tiles::DEFAULT_MODE, &chord)
+                .map(ToString::to_string)
+                .as_deref(),
+            Some(command),
+            "{key}"
         );
     }
+    // A shell pane keeps readline's, i3's h and j not among them.
+    let kept = |key: &str| config.shell_keeps(&key.parse().unwrap_or_else(|_| panic!("{key}")));
+    assert!(kept("$mod+f") && kept("$mod+l") && kept("$mod+BackSpace"));
+    assert!(!kept("$mod+h") && !kept("$mod+j") && !kept("$mod+Return"));
 }
 
 #[test]
@@ -117,7 +129,7 @@ fn notes_and_menus_name_keys_that_work_while_typing() {
     assert_eq!(key(&m, "open").as_deref(), Some("Alt+Return"));
     // Else its place under the leader, from $mod+Space.
     assert_eq!(key(&m, "layout cards").as_deref(), Some("Alt+Space l c"));
-    // `$mod+f` is the shell's: fullscreen's $mod key is $mod+z.
+    // A shell pane keeps `$mod+f`: fullscreen's $mod key is $mod+z.
     let fullscreen: i3tui_tiles::Command = "fullscreen toggle".parse().unwrap_or_else(|_| panic!());
     assert_eq!(m.mod_key_of(&fullscreen).as_deref(), Some("Alt+z"));
     // The floats and the tiling, a key away in the window group.

@@ -64,6 +64,7 @@ mod regress_undo;
 mod reload_under_overlays;
 mod screen;
 mod shape;
+mod shell_panes;
 mod shown_theme;
 mod simple_keys;
 mod startup;

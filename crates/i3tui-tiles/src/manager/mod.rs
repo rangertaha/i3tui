@@ -724,6 +724,10 @@ pub struct Manager<A: App = NoApp> {
     /// Each place's text cursor on the screen as it was last drawn
     /// there: the focused one's is the terminal's.
     pub(crate) cursors: HashMap<PaneId, Option<Position>>,
+    /// What [`Manager::check_environment`] found, once it has: i3's and
+    /// tmux's findings for `:config issues`.
+    pub(crate) environment:
+        std::sync::Arc<std::sync::Mutex<Option<crate::environment::Environment>>>,
 }
 
 impl<A: App> Manager<A> {
@@ -825,6 +829,7 @@ impl<A: App> Manager<A> {
             pans: HashMap::new(),
             sized: HashMap::new(),
             cursors: HashMap::new(),
+            environment: std::sync::Arc::default(),
         };
         manager.say_config_issues();
         manager
@@ -837,6 +842,41 @@ impl<A: App> Manager<A> {
         // first picker is no command of the person's for the model to count.
         let picker = crate::chrome::picker::Picker::new(self, &crate::command::PickerTab::Start);
         self.open_overlay(Box::new(picker));
+    }
+
+    /// Looks at what's around i3tui on a thread of its own (i3's or
+    /// sway's Alt keys, tmux's Esc delay): what it finds is listed in
+    /// `:config issues` once it lands. It never blocks, and finds nothing
+    /// where nothing answers. A host's runner calls it once at start.
+    pub fn check_environment(&mut self) {
+        let slot = std::sync::Arc::clone(&self.environment);
+        let _ = std::thread::Builder::new()
+            .name("i3tui-environment".to_owned())
+            .spawn(move || {
+                let found = crate::environment::Environment::detect();
+                *slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(found);
+            });
+    }
+
+    /// Sets what's around i3tui, as [`Manager::check_environment`] finds it.
+    pub fn set_environment(&mut self, found: crate::environment::Environment) {
+        *self
+            .environment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(found);
+    }
+
+    /// The `:config issues` lines of what's around i3tui: none before
+    /// it's been looked at.
+    pub(crate) fn environment_issues(&self) -> Vec<String> {
+        self.environment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map(|found| found.issues(&self.config))
+            .unwrap_or_default()
     }
 
     /// Sets the host's tasks in progress (a script's work), each a row of
@@ -1876,8 +1916,8 @@ impl<A: App> Manager<A> {
 
     /// The `$mod` key that runs `command` from any mode: a key of
     /// COMMAND's (a letter before an arrow) with `$mod` on it, as a note
-    /// names a key; only one bound to it (`keys simple` leaves `$mod+f`
-    /// to the shell, `f` fullscreen's).
+    /// names a key; only one bound to it, and never one a shell pane
+    /// keeps (`$mod+f`, readline's forward a word).
     #[must_use]
     pub fn mod_key_of(&self, command: &Command) -> Option<String> {
         self.config
@@ -1885,6 +1925,7 @@ impl<A: App> Manager<A> {
             .into_iter()
             .map(Chord::under_mod)
             .filter(|chord| self.config.mode_binding(DEFAULT_MODE, chord) == Some(command))
+            .filter(|chord| !self.config.shell_keeps(chord))
             .min_by_key(|chord| {
                 (
                     !matches!(chord.key, crate::keys::Key::Char(_)),
@@ -2630,6 +2671,32 @@ impl<A: App> Manager<A> {
         }
     }
 
+    /// The app key (`app_key`, `Ctrl+]`): it opens the leader from any
+    /// mode, before a terminal or an overlay sees it. Pressed again with
+    /// the leader open, the focused pane gets it as typed, as tmux's
+    /// prefix twice. Whether `chord` was it.
+    fn app_key(&mut self, chord: Chord) -> bool {
+        if chord.modifier || self.config.app_key != Some(chord) {
+            return false;
+        }
+        self.reader.reset();
+        if self
+            .overlay
+            .as_ref()
+            .is_some_and(|overlay| overlay.kind() == "leader")
+        {
+            if let Some(mut overlay) = self.overlay.take() {
+                overlay.closed(self);
+            }
+            self.hand_raw(chord);
+        } else {
+            let leader = crate::chrome::whichkey::WhichKey::of(self).by_app_key();
+            self.open_overlay(Box::new(leader));
+        }
+        self.after();
+        true
+    }
+
     fn read_key(&mut self, raw: Chord) {
         if self.overlay.as_ref().is_some_and(|overlay| overlay.locks()) {
             self.locked_key(raw);
@@ -2643,6 +2710,9 @@ impl<A: App> Manager<A> {
             self.reader.reset();
             self.hand_typed(chord);
             self.after();
+            return;
+        }
+        if self.app_key(chord) {
             return;
         }
         if chord.modifier {
@@ -2696,6 +2766,18 @@ impl<A: App> Manager<A> {
             self.model.pressed(&chord.to_string());
             self.settle_mode(true);
             self.after();
+            return;
+        }
+        // A shell pane keeps readline's Alt keys (Alt+b, Alt+f) while you
+        // type in it, before the `$mod` layer. INPUT's own way out wins.
+        if chord.modifier
+            && self.mode == INPUT_MODE
+            && self.focused_takes_raw()
+            && self.config.shell_keeps(&chord)
+            && self.config.binding(INPUT_MODE, &chord).is_none()
+        {
+            self.reader.reset();
+            self.hand_typed(chord);
             return;
         }
         // A pane that takes every key (a terminal) has each but `$mod`'s
@@ -2920,9 +3002,20 @@ impl<A: App> Manager<A> {
                 chord.alt = false;
                 Some(chord.under_mod())
             }
-            ModKey::Prefix(_) if self.prefix_pending => {
+            ModKey::Prefix(prefix) if self.prefix_pending => {
                 self.prefix_pending = false;
-                Some(chord.under_mod())
+                let chord = chord.under_mod();
+                // The prefix twice is the program's, once, as tmux's
+                // send-prefix, unless a line binds it.
+                if chord == prefix.under_mod()
+                    && self.config.mode_binding(&self.mode, &chord).is_none()
+                {
+                    self.message = None;
+                    self.hand_raw(prefix);
+                    self.after();
+                    return None;
+                }
+                Some(chord)
             }
             ModKey::Prefix(prefix) if chord == prefix => {
                 self.prefix_pending = true;

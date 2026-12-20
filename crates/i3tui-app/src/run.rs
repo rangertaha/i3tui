@@ -220,6 +220,7 @@ pub fn run<T: Application>(app: &mut T) -> Result<(), RunError> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(RunError::NotATerminal);
     }
+    app.manager().check_environment();
     run_turned(app)
 }
 

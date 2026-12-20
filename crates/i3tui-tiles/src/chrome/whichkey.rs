@@ -33,6 +33,8 @@ pub(crate) struct WhichKey {
     firsts: Vec<Key>,
     /// The tab shown: one of `tabs`, or past them, App.
     on: usize,
+    /// Opened by the app key: Esc as the first key goes to COMMAND.
+    by_app_key: bool,
 }
 
 /// A key as the panel writes it.
@@ -198,7 +200,15 @@ impl WhichKey {
             tabs,
             firsts,
             on,
+            by_app_key: false,
         }
+    }
+
+    /// As opened by the app key (`Ctrl+]`): Esc as the next key goes to
+    /// COMMAND, from INPUT too, where Alt+Esc may arrive as a plain Esc.
+    pub(crate) const fn by_app_key(mut self) -> Self {
+        self.by_app_key = true;
+        self
     }
 
     /// Whether the App tab shows: the leader's keys.
@@ -317,6 +327,11 @@ impl<A: App> Overlay<A> for WhichKey {
             self.on = self.tabs.len();
         }
         match chord.key {
+            Key::Esc if self.by_app_key && self.path.is_empty() && !modified => {
+                return Flow::Run(crate::command::Command::Mode(
+                    crate::config::DEFAULT_MODE.to_owned(),
+                ));
+            }
             Key::Esc => return Flow::Close,
             Key::Backspace => {
                 return if self.path.pop().is_some() {

@@ -141,11 +141,9 @@ mode "command" {
 
 /// `keys simple`, the default: no mode to learn first. Typing goes to the
 /// focused pane, as INPUT does, and stays there as the focus moves; every
-/// action is a `$mod` key, `$mod+Space` the menu of all of them. The
-/// shell's own Alt keys (readline's and zsh's word keys) are left to it,
-/// so a key here never takes one a person types with; the arrows go
-/// where `h j k l` went. The modes still there end back in INPUT (their
-/// way out is `mode "home"`).
+/// action is a `$mod` key, `$mod+Space` the menu of all of them. A shell
+/// pane keeps readline's word keys ([`SHELL_ALT_KEYS`]). The modes still
+/// there end back in INPUT (their way out is `mode "home"`).
 pub const SIMPLE_KEYS: &str = r#"
 mode "command" {
     bindsym $mod+space leader
@@ -158,37 +156,22 @@ mode "input" {
 }
 "#;
 
-/// The `$mod` keys `keys simple` leaves to the shell while `$mod` is
-/// Alt: readline's and zsh's Alt keys (words: back, forward, delete;
-/// capitalise; a line down, up, right, left in vi's way). A prefix
-/// (`set $mod Ctrl+b`) clashes with none, and keeps i3's
-/// ([`I3_SHELL_KEYS`]).
-pub const SHELL_KEYS_LEFT: &str = r#"
-mode "command" {
-    bindsym $mod+b nop
-    bindsym $mod+c nop
-    bindsym $mod+d nop
-    bindsym $mod+f nop
-    bindsym $mod+h nop
-    bindsym $mod+j nop
-    bindsym $mod+k nop
-    bindsym $mod+l nop
-}
-"#;
-
-/// i3's bindings of the keys [`SHELL_KEYS_LEFT`] leaves to the shell.
-pub const I3_SHELL_KEYS: &str = r#"
-mode "command" {
-    bindsym $mod+b split h
-    bindsym $mod+c settings
-    bindsym $mod+d picker launch
-    bindsym $mod+f fullscreen toggle
-    bindsym $mod+h focus left
-    bindsym $mod+j focus down
-    bindsym $mod+k focus up
-    bindsym $mod+l focus right
-}
-"#;
+/// readline's Alt keys, its word keys and a few more: a shell pane keeps
+/// them while you type in it (INPUT), before the `$mod` layer, while
+/// `$mod` is Alt. A kind of pane's own block (`pane "terminal" { bindsym
+/// $mod+f fullscreen toggle }`) takes one back.
+pub const SHELL_ALT_KEYS: &[&str] = &[
+    "$mod+b",
+    "$mod+f",
+    "$mod+d",
+    "$mod+BackSpace",
+    "$mod+period",
+    "$mod+u",
+    "$mod+l",
+    "$mod+c",
+    "$mod+t",
+    "$mod+y",
+];
 
 /// `keys i3`: the keys [`SIMPLE_KEYS`] changes, as i3's are (the built-in
 /// modes' and the default config's), and COMMAND the mode a session
@@ -379,6 +362,10 @@ pub fn layout_mode(layout: &str) -> String {
 pub struct Config {
     /// What `$mod` is.
     pub modkey: ModKey,
+    /// The app key (`app_key Ctrl+bracketright`): it opens the leader from
+    /// any mode, INPUT and a terminal too, and pressed twice it's the
+    /// program's. None with `app_key none`.
+    pub app_key: Option<Chord>,
     /// Each mode's keys, in the order the config gives them: the order
     /// help and a mode's hint list them in.
     pub modes: BTreeMap<String, Vec<(Chord, Command)>>,
@@ -694,14 +681,9 @@ pub struct Reading {
     /// said to be bound twice (by a line of the person's after it).
     preset: bool,
     bound: Vec<(String, Vec<Chord>, usize)>,
-    /// The keys a line of the text bound, a `nop` too, as written: what
-    /// the shell's keys read again on a `set $mod` leave as they are.
-    written: Vec<(String, Chord)>,
     /// The keys a keypad line bound (`$mod+KP_Subtract`), by mode: a
     /// later keypad line binds them again, as a later line does.
     keypad: Vec<(String, Chord)>,
-    /// The shell's keys are read again for a `set $mod`.
-    reshell: bool,
     /// A line that does not read is listed and left out
     /// ([`Config::skipped`]).
     skip: bool,
@@ -1581,6 +1563,7 @@ impl Config {
     pub fn empty() -> Self {
         Self {
             modkey: ModKey::Alt,
+            app_key: None,
             modes: BTreeMap::from([(DEFAULT_MODE.to_owned(), Vec::new())]),
             sequences: BTreeMap::new(),
             mode_options: BTreeMap::new(),
@@ -1678,14 +1661,15 @@ impl Config {
 
     /// The one key that runs `command` straight away from the home
     /// mode: with `keys simple` (INPUT) a `$mod` key, the fewest keys
-    /// held, as every plain key is typed; with `keys i3` COMMAND's first.
+    /// held, as every plain key is typed, and never one a shell pane
+    /// keeps ([`Self::shell_keeps`]); with `keys i3` COMMAND's first.
     #[must_use]
     pub fn home_chord(&self, command: &Command) -> Option<Chord> {
         let chords = self.chords_of(command);
         if self.home == INPUT_MODE {
             chords
                 .into_iter()
-                .filter(|chord| chord.modifier)
+                .filter(|chord| chord.modifier && !self.shell_keeps(chord))
                 .min_by_key(|chord| {
                     u8::from(chord.shift) + u8::from(chord.ctrl) + u8::from(chord.alt)
                 })
@@ -2270,11 +2254,9 @@ impl Config {
         match (block, words) {
             // A preset: its lines read here, as if written in its place.
             (Block::Top, ["keys", preset @ ("simple" | "i3" | "tmux")]) => {
-                let alt = self.modkey == ModKey::Alt;
                 let (texts, home): (&[&str], _) = match *preset {
-                    "simple" if alt => (&[SIMPLE_KEYS, SHELL_KEYS_LEFT], Some(INPUT_MODE)),
-                    "simple" => (&[SIMPLE_KEYS, I3_SHELL_KEYS], Some(INPUT_MODE)),
-                    "i3" => (&[I3_KEYS, I3_SHELL_KEYS], Some(DEFAULT_MODE)),
+                    "simple" => (&[SIMPLE_KEYS], Some(INPUT_MODE)),
+                    "i3" => (&[I3_KEYS], Some(DEFAULT_MODE)),
                     _ => (&[TMUX_KEYS], None),
                 };
                 self.read_preset(texts, vars)?;
@@ -2287,24 +2269,9 @@ impl Config {
                 "keys {preset}: the presets are simple, i3 and tmux"
             )),
             (Block::Top, ["set", "$mod", value]) => {
-                let was = self.modkey;
                 self.modkey = value
                     .parse()
                     .map_err(|_| format!("$mod cannot be {value:?}"))?;
-                // `keys simple` leaves Alt's keys to the shell; a prefix
-                // clashes with none of them, and keeps i3's. A key a line
-                // bound before this one keeps what that line said.
-                if self.home == INPUT_MODE && self.modkey != was {
-                    let shell = if self.modkey == ModKey::Alt {
-                        SHELL_KEYS_LEFT
-                    } else {
-                        I3_SHELL_KEYS
-                    };
-                    self.reading.reshell = true;
-                    let read = self.read_preset(&[shell], vars);
-                    self.reading.reshell = false;
-                    read?;
-                }
                 Ok(Block::Top)
             }
             (Block::Top, ["set", "$mod", ..]) => {
@@ -2733,6 +2700,25 @@ impl Config {
             (Block::Top, ["map", ..]) => {
                 Err("map takes a mode, keys and an action: map list.normal J row-down".to_owned())
             }
+            (Block::Top, ["app_key", "none"]) => {
+                self.app_key = None;
+                Ok(Block::Top)
+            }
+            (Block::Top, ["app_key", key]) => {
+                let chord: Chord = key.parse().map_err(|err| format!("{err}"))?;
+                let chord = sendable(chord)?;
+                // Without Ctrl it would be a key typed, or a `$mod` key.
+                if !chord.ctrl || chord.modifier {
+                    return Err(format!(
+                        "app_key needs Ctrl and no $mod: {key} (app_key Ctrl+bracketright)"
+                    ));
+                }
+                self.app_key = Some(chord);
+                Ok(Block::Top)
+            }
+            (Block::Top, ["app_key", ..]) => {
+                Err("app_key is one key: app_key Ctrl+bracketright, or app_key none".to_owned())
+            }
             (Block::Top, ["passthrough", program, keys @ ..]) => {
                 let keys = keys
                     .iter()
@@ -2871,18 +2857,6 @@ impl Config {
         }
         let chord = sendable(chord)?;
         let command: Command = reads(command).map_err(|err| format!("{err}"))?;
-        if self.reading.reshell
-            && self
-                .reading
-                .written
-                .iter()
-                .any(|(known, written)| known == mode && *written == chord)
-        {
-            return Ok(());
-        }
-        if !self.reading.preset {
-            self.reading.written.push((mode.to_owned(), chord));
-        }
         self.reading
             .keypad
             .retain(|(known, bound)| !(known == mode && *bound == chord));
@@ -3103,7 +3077,11 @@ impl Config {
         let mut found = Vec::new();
         for mode in [INPUT_MODE, DEFAULT_MODE] {
             for (chord, command) in self.modes.get(mode).into_iter().flatten() {
-                if !chord.modifier || found.iter().any(|(seen, _, _)| seen == chord) {
+                // A shell pane keeps readline's word keys: none is taken.
+                if !chord.modifier
+                    || self.shell_keeps(chord)
+                    || found.iter().any(|(seen, _, _)| seen == chord)
+                {
                     continue;
                 }
                 // As the key arrives: Alt+* is `$mod+Shift+8`.
@@ -3116,6 +3094,18 @@ impl Config {
             }
         }
         found
+    }
+
+    /// Whether a shell pane keeps `chord` while you type in it, before the
+    /// `$mod` layer ([`SHELL_ALT_KEYS`]): only while `$mod` is Alt, as a
+    /// prefix takes no Alt key.
+    #[must_use]
+    pub fn shell_keeps(&self, chord: &Chord) -> bool {
+        self.modkey == ModKey::Alt
+            && SHELL_ALT_KEYS.iter().any(|key| {
+                key.parse::<Chord>()
+                    .is_ok_and(|kept| kept.normal() == chord.normal())
+            })
     }
 
     /// The programs' own `$mod` keys taken by `program` in INPUT
@@ -4939,15 +4929,17 @@ mod tests {
                 .find(|(chord, _, _)| *chord == super::tests::chord(keys))
                 .map(|(_, command, what)| (command.to_string(), *what))
         };
+        // A shell pane keeps readline's word keys, so none is taken.
+        for kept in SHELL_ALT_KEYS {
+            assert_eq!(named(kept), None, "{kept}");
+        }
         assert_eq!(
-            named("$mod+f"),
-            Some(("fullscreen toggle".to_owned(), "readline: forward a word"))
+            named("$mod+h"),
+            Some((
+                "focus left".to_owned(),
+                "zsh: help on the command; nano: smart home"
+            ))
         );
-        assert_eq!(
-            named("$mod+b"),
-            Some(("split h".to_owned(), "readline: back a word"))
-        );
-        assert_eq!(named("$mod+u"), None, "the program's");
         // Alt+* arrives as $mod+Shift+8, the key that sends a pane there.
         assert_eq!(
             named("$mod+Shift+8"),
@@ -4955,11 +4947,6 @@ mod tests {
                 "move container to workspace 8".to_owned(),
                 "readline: every completion typed in"
             ))
-        );
-        // The pane's settings, from every mode: readline's Alt+c given up.
-        assert_eq!(
-            named("$mod+c"),
-            Some(("settings".to_owned(), "readline: capitalise a word"))
         );
         // With a prefix for $mod no Alt key is taken.
         let prefixed = Config::parse("set $mod Ctrl+a\n").unwrap_or_else(|err| panic!("{err}"));

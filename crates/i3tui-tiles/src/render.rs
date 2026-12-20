@@ -2258,11 +2258,15 @@ impl<A: App> Manager<A> {
     fn basic_hints(&self) -> Option<String> {
         use crate::command::Command;
         use crate::tree::Direction;
-        let pressed = |command: &Command| {
+        // Every key bound to it counts: `$mod+Left` teaches focus left as
+        // well as `$mod+h` does.
+        let pressed = |command: &Command| -> u64 {
             self.config()
-                .home_chord(command)
-                .and_then(|chord| self.model().key_use.0.get(&chord.to_string()))
-                .map_or(0, |usage| usage.uses)
+                .chords_of(command)
+                .iter()
+                .filter_map(|chord| self.model().key_use.0.get(&chord.to_string()))
+                .map(|usage| usage.uses)
+                .sum()
         };
         let mut said: Vec<String> = Vec::new();
         let mut hint = |commands: &[Command], key: Option<String>, what: &str| {

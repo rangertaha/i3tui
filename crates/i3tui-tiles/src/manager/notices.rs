@@ -319,9 +319,9 @@ impl<A: App> Manager<A> {
     /// `config issues`: each line of the config read that is not used
     /// as written, by its number, with why.
     pub(crate) fn config_issues_command(&mut self) {
-        let rows: Vec<Choice> = self
-            .config
-            .issues()
+        let mut issues = self.config.issues();
+        issues.extend(self.environment_issues().into_iter().map(|why| (0, why)));
+        let rows: Vec<Choice> = issues
             .into_iter()
             .enumerate()
             .map(|(at, (line, why))| Choice {
