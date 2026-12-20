@@ -80,7 +80,9 @@ impl Draw for Meter {
 }
 ```
 
-`c.area()` starts at `(0, 0)`. `c.text`, `c.style` and `c.cell` write in those cells, and nothing past them. `c.take(Side::Left, 6)` cuts a strip off one side as a canvas of its own, so a label and a bar never draw over each other. A leaf that takes typing asks for the terminal's cursor with `c.cursor_at(at, shape)`, and it shows only while the leaf has focus.
+`c.area()` starts at `(0, 0)`. `c.text`, `c.style` and `c.cell` write in those cells, and nothing past them. `c.clear()` blanks them, for a panel that covers what's under it. `c.take(Side::Left, 6)` cuts a strip off one side as a canvas of its own, so a label and a bar never draw over each other. `c.within(rect)` gives a piece as a canvas of its own too, clipped to that piece, but leaves it on this one, for a row drawn over a band. A leaf that takes typing asks for the terminal's cursor with `c.cursor_at(at, shape)`, and it shows only while the leaf has focus.
+
+There's no way past the canvas to the frame's buffer. A component that lays out a picture as it renders draws it into a `Buffer` of its own, with the same calls through `Canvas::over(&mut buf, rect)`, and its leaf puts it on the frame with `c.copy((0, 0), &buf)`.
 
 ### Parts
 

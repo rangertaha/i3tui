@@ -98,6 +98,20 @@ Providers::new()
 
 An app does the same with `App::builder().provide(Session::default())`.
 
+## Lending one hop
+
+A provider reaches everything below it. When only the component right under you should see a value, lend it instead:
+
+```rust
+inner.lend(Lined { body })
+```
+
+```rust
+let lined = cx.use_lent::<Lined>();
+```
+
+The first component at or below the element gets it, through any containers in between, and nothing that component renders does. A card lends its one child this way, so a table in it draws no lines of its own, and a table inside something else inside the card still does. Like context, a new value renders the components that read it again.
+
 ## Provided for you
 
 | type | by | what it is |
