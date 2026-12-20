@@ -163,6 +163,34 @@ proptest! {
         prop_assert_eq!(all.col_of(text.len()), all.width());
         prop_assert!(all.bytes_at(all.width()).is_empty());
     }
+
+    #[test]
+    fn editor_rows_hold_every_byte_and_fit_unless_one_grapheme(text in text(), room in 1u16..12) {
+        let rows = CellStr::new(&text).rows(room);
+        let mut at = 0;
+        for row in &rows {
+            prop_assert_eq!(row.start, at, "{:?} at {}", text, room);
+            let cut = &text[row.clone()];
+            prop_assert!(
+                width(cut).get() <= room || cut.graphemes(true).count() == 1,
+                "{:?} at {}: row {:?} is {} wide", text, room, cut, width(cut).get()
+            );
+            at = row.end;
+        }
+        prop_assert_eq!(at, text.len());
+    }
+}
+
+#[test]
+fn a_wide_letter_after_a_kept_word_starts_its_own_row() {
+    let rows = CellStr::new(" abc\u{65e5}").rows(4);
+    assert_eq!(rows, vec![0..1, 1..4, 4..7]);
+    let rows = CellStr::new("abcd efg\u{65e5}").rows(4);
+    assert!(
+        rows.iter()
+            .all(|r| width(&"abcd efg\u{65e5}"[r.clone()]).get() <= 4),
+        "{rows:?}"
+    );
 }
 
 #[test]

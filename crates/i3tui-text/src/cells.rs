@@ -517,6 +517,13 @@ impl<'a> CellStr<'a> {
                     }
                 }
                 space = None;
+                // The word kept after the space may leave no room for a
+                // wide grapheme, which then starts a row of its own.
+                if used + w > cells && g.at > start {
+                    rows.push(start..g.at);
+                    start = g.at;
+                    used = 0;
+                }
             }
             used = used.saturating_add(w);
             if g.text == " " {
