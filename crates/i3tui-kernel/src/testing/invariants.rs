@@ -957,8 +957,11 @@ fn tab_round(r: &mut TestApp, step: usize) -> Result<(), Violation> {
                 problem: "after Tab focus is here and none of it shows".to_owned(),
             });
         }
-        if first_visit {
-            click(r, step, focus, &paint)?;
+        // A click that opened a modal sent focus into it: the round
+        // Tab was going ends there, and the first Tab is held to what
+        // was there when it went.
+        if first_visit && click(r, step, focus, &paint)? {
+            return first_stop_then(step, started, first.as_deref(), first_want.as_deref());
         }
         stops.push(stopped);
         keys.push(key);
@@ -1083,8 +1086,9 @@ fn press_enter(r: &mut TestApp, step: usize, focus: NodeId) -> Result<(), Violat
 }
 
 /// A click on `focus`, which has focus, leaves focus there, and on a
-/// button adds one as Enter does.
-fn click(r: &mut TestApp, step: usize, focus: NodeId, paint: &Paint) -> Result<(), Violation> {
+/// button adds one as Enter does. `true` when the click opened a modal,
+/// a menu's button say, which rightly takes focus.
+fn click(r: &mut TestApp, step: usize, focus: NodeId, paint: &Paint) -> Result<bool, Violation> {
     let path = model::path(&r.kernel.tree, focus);
     let modal = model::top_modal(r);
     // Through the placements focus went in by: a click through another
@@ -1096,10 +1100,13 @@ fn click(r: &mut TestApp, step: usize, focus: NodeId, paint: &Paint) -> Result<(
         .collect();
     let Some(cell) = paint.cell_through(tree, focus, modal, &through) else {
         // Covered by what's drawn over it, nothing to click.
-        return Ok(());
+        return Ok(false);
     };
     let before = count(r, focus);
     probe(r, Step::Click(cell.0, cell.1))?;
+    if model::top_modal(r) != modal {
+        return Ok(true);
+    }
     if model::focus(r) != Some(focus) {
         return Err(Violation::ClickTab {
             step,
@@ -1123,12 +1130,13 @@ fn click(r: &mut TestApp, step: usize, focus: NodeId, paint: &Paint) -> Result<(
 
 /// A click on each part drawn inside `focus`, where nothing else is on
 /// top, leaves focus there, and on a button adds one as Enter does.
+/// `true` when a click opened a modal, as [`click`] has it.
 fn click_parts(
     r: &mut TestApp,
     step: usize,
     focus: NodeId,
     through: &[NodeId],
-) -> Result<(), Violation> {
+) -> Result<bool, Violation> {
     let paint = Paint::new(r);
     let modal = model::top_modal(r);
     let tree = &r.kernel.tree;
@@ -1150,6 +1158,9 @@ fn click_parts(
     for (part, cell) in cells {
         let before = count(r, focus);
         probe(r, Step::Click(cell.0, cell.1))?;
+        if model::top_modal(r) != modal {
+            return Ok(true);
+        }
         if model::focus(r) != Some(focus) {
             return Err(Violation::ClickTab {
                 step,
@@ -1171,7 +1182,7 @@ fn click_parts(
             }
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 /// [`judge`] the round Tab made, focus at its stop `at`, then when
