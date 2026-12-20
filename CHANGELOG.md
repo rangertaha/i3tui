@@ -23,3 +23,4 @@
 - A terminal sends keys held with Shift, Alt or Ctrl as xterm does, `Ctrl+Left` as `ESC [1;5D`, and sends `Insert`.
 - A field shows a wide letter under the cursor at its right edge, and an editor row is never a cell wider than its room.
 - `Shift+Tab` leaves a tag input with chips, as `Tab` does the other way. `Left` from the start of the field steps onto the chips.
+- A terminal's search marks, `n`, `N` and a visual yank land on the right columns after an emoji with a skin tone or a family on the line, as the screen draws them.

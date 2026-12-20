@@ -190,7 +190,7 @@ mod imp {
     use crate::kbd::use_mod_key;
     use crate::plot::{Boxed, Painted};
     use crate::term::{self, Heard, Running, Screen, key_bytes, lock, paste_bytes};
-    use i3tui_text::cells::{CellStr, Cells, width};
+    use i3tui_text::cells::{CellStr, width};
 
     pub(super) struct Terminal;
 
@@ -286,24 +286,91 @@ mod imp {
         s
     }
 
+    /// A row of the screen as text, as vt100 writes it, with the column
+    /// each cell's letters start at, read from the cells themselves. The
+    /// screen's columns are vt100's, a char's width each, so an emoji
+    /// with a skin tone takes two cells there and a ZWJ family more: a
+    /// width measured from the text would put marks and cuts elsewhere.
+    #[derive(Default)]
+    struct Row {
+        text: String,
+        /// Each cell that holds letters or a blank before some: the byte
+        /// it starts at, its column and its width.
+        cells: Vec<(usize, u16, u16)>,
+    }
+
+    // Bytes: a row maps byte offsets in its text to the grid's columns.
+    #[allow(clippy::disallowed_methods)]
+    impl Row {
+        fn of(screen: &vt100::Screen, r: u16, cols: u16) -> Self {
+            let mut row = Self::default();
+            let mut kept = (0, 0);
+            let mut after_wide = false;
+            for c in 0..cols {
+                let Some(cell) = screen.cell(r, c) else {
+                    break;
+                };
+                if after_wide {
+                    after_wide = false;
+                    continue;
+                }
+                after_wide = cell.is_wide();
+                let wide = if cell.is_wide() { 2 } else { 1 };
+                row.cells.push((row.text.len(), c, wide));
+                if cell.has_contents() {
+                    row.text.push_str(cell.contents());
+                    kept = (row.text.len(), row.cells.len());
+                } else {
+                    row.text.push(' ');
+                }
+            }
+            // Blanks after the last letter aren't written.
+            row.text.truncate(kept.0);
+            row.cells.truncate(kept.1);
+            row
+        }
+
+        /// The column the letter at byte `at` is drawn on; past the end,
+        /// the column after the last.
+        fn col_of(&self, at: usize) -> u16 {
+            match self.cells.iter().rev().find(|(byte, _, _)| *byte <= at) {
+                Some(&(_, col, wide)) if at >= self.text.len() => col + wide,
+                Some(&(_, col, _)) => col,
+                None => 0,
+            }
+        }
+
+        /// The bytes of the letter drawn over column `col`, empty at the
+        /// end past the last.
+        fn bytes_at(&self, col: u16) -> std::ops::Range<usize> {
+            let at = self
+                .cells
+                .iter()
+                .position(|&(_, from, wide)| from <= col && col < from + wide);
+            match at {
+                Some(i) => {
+                    let end = self.cells.get(i + 1).map_or(self.text.len(), |c| c.0);
+                    self.cells[i].0..end
+                }
+                None => self.text.len()..self.text.len(),
+            }
+        }
+    }
+
     /// A line of the scrollback and the screen, by its number from the
-    /// top of the scrollback, as text. It moves the view, so the caller
-    /// puts it back.
-    fn line_text(parser: &mut vt100::Parser<term::Asked>, line: usize) -> String {
+    /// top of the scrollback, as a [`Row`]. It moves the view, so the
+    /// caller puts it back.
+    fn line_row(parser: &mut vt100::Parser<term::Asked>, line: usize) -> Row {
         let back = parser.screen().scrollback_len();
         let (rows, cols) = parser.screen().size();
         let offset = back.saturating_sub(line);
         parser.screen_mut().set_scrollback(offset);
         let top = back - parser.screen().scrollback();
         let row = line.saturating_sub(top);
-        if row >= usize::from(rows.get()) {
-            return String::new();
+        match u16::try_from(row) {
+            Ok(r) if r < rows.get() => Row::of(parser.screen(), r, cols.get()),
+            _ => Row::default(),
         }
-        parser
-            .screen()
-            .rows(0, cols.get())
-            .nth(row)
-            .unwrap_or_default()
     }
 
     /// Where `q` is in `text` with case ignored, as byte ranges of `text`.
@@ -543,16 +610,12 @@ mod imp {
                         .or(look.typing.as_ref())
                         .filter(|q| !q.is_empty())
                     {
-                        let text = screen_now
-                            .rows(0, cols)
-                            .nth(usize::from(r))
-                            .unwrap_or_default();
+                        let line = Row::of(screen_now, r, cols);
                         // Found in the text itself: a letter lowered can
                         // take more bytes, so the lowered text's places
                         // aren't the text's.
-                        let line = CellStr::new(&text);
-                        for hit in found_in(&text, q) {
-                            marks.push((line.col_of(hit.start).get(), line.col_of(hit.end).get()));
+                        for hit in found_in(&line.text, q) {
+                            marks.push((line.col_of(hit.start), line.col_of(hit.end)));
                         }
                     }
                     let mut c = 0u16;
@@ -717,7 +780,8 @@ mod imp {
                 }
                 let ctrl = key.mods == Mods::CTRL;
                 let half = (rows_n / 2).max(1);
-                let text = line_text(&mut parser, look.at.0);
+                let row = line_row(&mut parser, look.at.0);
+                let text = &row.text;
                 // The column of the last letter on the line.
                 let last_col = {
                     let kept = text.trim_end();
@@ -725,7 +789,7 @@ mod imp {
                         .grapheme_indices(true)
                         .next_back()
                         .map_or(0, |(at, _)| at);
-                    CellStr::new(kept).col_of(start).get()
+                    row.col_of(start)
                 };
                 let (line, col) = look.at;
                 match key.code {
@@ -744,20 +808,16 @@ mod imp {
                     KeyCode::Char('$') | KeyCode::End => look.at.1 = last_col,
                     KeyCode::Char('w') => {
                         // The letter after the next space past the cursor.
-                        let line = CellStr::new(&text);
-                        let mut x = Cells::ZERO;
-                        let next = line.graphemes().find_map(|g| {
-                            let here = x;
-                            x += g.cells;
-                            (here > col && g.is_space() && !text[g.end()..].is_empty())
-                                .then(|| line.col_of(g.end()).get())
+                        let next = CellStr::new(text).graphemes().find_map(|g| {
+                            (row.col_of(g.at) > col && g.is_space() && !text[g.end()..].is_empty())
+                                .then(|| row.col_of(g.end()))
                         });
                         look.at.1 = next.unwrap_or(col);
                     }
                     KeyCode::Char('b') => {
-                        let head = &text[..CellStr::new(&text).byte_at(col)];
+                        let head = &text[..row.bytes_at(col).start];
                         let start = head.trim_end().rfind(' ').map_or(0, |i| i + 1);
-                        look.at.1 = CellStr::new(&text).col_of(start).get();
+                        look.at.1 = row.col_of(start);
                     }
                     KeyCode::Char('g') => look.at = (0, 0),
                     KeyCode::Char('G') => look.at = (total - 1, 0),
@@ -786,16 +846,17 @@ mod imp {
                         };
                         let mut lines = Vec::new();
                         for l in a.0..=b.0 {
-                            let t = line_text(&mut parser, l);
+                            let r = line_row(&mut parser, l);
+                            let t = &r.text;
                             let from = if whole || l != a.0 {
                                 0
                             } else {
-                                CellStr::new(&t).bytes_at(a.1).start
+                                r.bytes_at(a.1).start
                             };
                             let kept = if whole || l != b.0 {
                                 t.get(from..)
                             } else {
-                                let to = CellStr::new(&t).bytes_at(b.1).end;
+                                let to = r.bytes_at(b.1).end;
                                 t.get(from..to.max(from))
                             }
                             .unwrap_or_default();
@@ -899,15 +960,16 @@ mod imp {
         loop {
             parser.screen_mut().set_scrollback(offset);
             let top = back - parser.screen().scrollback();
-            for (r, text) in parser.screen().rows(0, cols.get()).enumerate() {
-                let line = top + r;
+            let shown_rows = parser.screen().size().0.get();
+            for r in 0..shown_rows {
+                let line = top + usize::from(r);
                 if line < next {
                     continue;
                 }
                 next = line + 1;
-                let shown = CellStr::new(&text);
-                for hit in found_in(&text, q) {
-                    hits.push((line, shown.col_of(hit.start).get()));
+                let shown = Row::of(parser.screen(), r, cols.get());
+                for hit in found_in(&shown.text, q) {
+                    hits.push((line, shown.col_of(hit.start)));
                 }
             }
             if offset == 0 {
@@ -924,5 +986,60 @@ mod imp {
             hits.iter().rposition(|h| *h < at).unwrap_or(hits.len() - 1)
         };
         (Some((i, hits.len())), Some(hits[i]))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::num::NonZeroU16;
+
+        use super::Row;
+
+        fn row_of(bytes: &str) -> Row {
+            let size = |n| NonZeroU16::new(n).unwrap_or(NonZeroU16::MIN);
+            let mut parser = vt100::Parser::new(size(2), size(30), 0);
+            parser.process(bytes.as_bytes());
+            Row::of(parser.screen(), 0, 30)
+        }
+
+        #[test]
+        fn a_row_s_columns_are_the_grid_s_after_a_skin_tone_and_a_family() {
+            // vt100 gives 👍 and 🏽 two cells each, and each person of a
+            // family two: the columns of "ok" are where it draws them.
+            for line in [
+                "\u{1f44d}\u{1f3fd} ok",
+                "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} ok",
+            ] {
+                let mut parser = vt100::Parser::new(
+                    NonZeroU16::new(2).unwrap_or(NonZeroU16::MIN),
+                    NonZeroU16::new(30).unwrap_or(NonZeroU16::MIN),
+                    0,
+                );
+                parser.process(line.as_bytes());
+                let o = (0..30)
+                    .find(|c| {
+                        parser
+                            .screen()
+                            .cell(0, *c)
+                            .is_some_and(|cell| cell.contents() == "o")
+                    })
+                    .unwrap_or(0);
+                let row = row_of(line);
+                let at = row.text.find("ok").unwrap_or(0);
+                assert_eq!(row.col_of(at), o, "{line:?}");
+                assert_eq!(&row.text[row.bytes_at(o)], "o", "{line:?}");
+                assert_eq!(&row.text[row.bytes_at(o + 1)], "k", "{line:?}");
+            }
+        }
+
+        #[test]
+        fn a_wide_letter_answers_for_both_its_columns() {
+            let row = row_of("a\u{65e5}b");
+            assert_eq!(row.col_of(1), 1);
+            assert_eq!(&row.text[row.bytes_at(1)], "\u{65e5}");
+            assert_eq!(&row.text[row.bytes_at(2)], "\u{65e5}");
+            assert_eq!(&row.text[row.bytes_at(3)], "b");
+            assert_eq!(row.col_of(row.text.len()), 4);
+            assert!(row.bytes_at(9).is_empty());
+        }
     }
 }
