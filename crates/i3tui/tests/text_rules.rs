@@ -1,8 +1,11 @@
 //! Text on the screen is measured in cells, grapheme by grapheme, and
-//! only `src/text.rs` does it. Bytes, chars and `format!`'s padding count
-//! something else: a wide glyph, an emoji with its variation selector or
-//! a flag puts what follows in the wrong column. This reads the crate's
-//! sources and fails on the ways that crept back in before.
+//! only `i3tui_text::cells` does it. Bytes, chars and `format!`'s padding
+//! count something else: a wide glyph, an emoji with its variation
+//! selector or a flag puts what follows in the wrong column. This reads
+//! every crate's sources and examples and fails on the ways that crept
+//! back in before. Clippy bans the width functions and a str's len in
+//! the drawing crates. This catches what clippy can't name: chars counted
+//! or taken, and `format!` padding.
 //!
 //! A line that has to do one of these (a number padded, a row known to
 //! be ASCII, a count that is never drawn) says so on the line or the one
@@ -13,8 +16,8 @@
 
 use std::path::{Path, PathBuf};
 
-/// Where the one measuring of text lives.
-const TEXT_RS: &str = "text.rs";
+/// Where the one measuring of text lives, under the workspace's `crates`.
+const CELLS_RS: &str = "i3tui-text/src/cells.rs";
 
 /// Every `.rs` file under `dir`.
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -126,36 +129,36 @@ fn has_padding(code: &str) -> bool {
 /// anything.
 fn broken(code: &str) -> Option<&'static str> {
     let rules: [(&str, &str); 7] = [
+        ("UnicodeWidthChar", "a char's width: use cells::width"),
+        ("UnicodeWidthStr", "unicode-width's width: use cells::width"),
+        ("unicode_width::", "unicode-width's width: use cells::width"),
         (
-            "UnicodeWidthChar",
-            "a char's width: use text::width on its grapheme",
+            "styled_graphemes",
+            "graphemes by hand: use CellStr::graphemes",
         ),
-        ("UnicodeWidthStr", "unicode-width's width: use text::width"),
-        ("unicode_width::", "unicode-width's width: use text::width"),
-        ("styled_graphemes", "graphemes by hand: use text::graphemes"),
         (
             ".chars().count()",
-            "characters counted: use text::width or text::cursor_cell",
+            "characters counted: use cells::width or CellStr::col_of",
         ),
         (
             ".chars().take(",
-            "cut by characters: use text::cut or text::fit",
+            "cut by characters: use CellStr::cut or fit",
         ),
         (
             ".chars().skip(",
-            "cut by characters: use text::cut or text::last",
+            "cut by characters: use CellStr::last or split",
         ),
     ];
     if let Some((_, why)) = rules.iter().find(|(pattern, _)| code.contains(pattern)) {
         return Some(why);
     }
     if code.contains("char_indices().nth(") {
-        return Some("cut by characters: use text::cut or text::fit");
+        return Some("cut by characters: use CellStr::cut or fit");
     }
     if code.contains("cell_width()") {
-        return Some("a cell width by hand: use text::width");
+        return Some("a cell width by hand: use cells::width");
     }
-    has_padding(code).then_some("format! pads by characters: use text::pad, pad_left or centre")
+    has_padding(code).then_some("format! pads by characters: use CellStr::pad or align")
 }
 
 /// A line's code, its comment cut off (roughly: a `//` in a string
@@ -164,14 +167,22 @@ fn code_of(line: &str) -> &str {
     line.find("//").map_or(line, |at| &line[..at])
 }
 
-/// Every line under `src` breaking a rule: file, line number, why.
-fn breaks(src: &Path) -> Vec<String> {
+/// Every line under `crates` breaking a rule: file, line number, why.
+fn breaks(crates: &Path) -> Vec<String> {
     let mut files = Vec::new();
-    sources(src, &mut files);
+    let Ok(entries) = std::fs::read_dir(crates) else {
+        return vec![format!("{} unread", crates.display())];
+    };
+    for entry in entries.flatten() {
+        for part in ["src", "examples"] {
+            sources(&entry.path().join(part), &mut files);
+        }
+    }
     files.sort();
     let mut found = Vec::new();
     for file in files {
-        if file.file_name().is_some_and(|name| name == TEXT_RS) && file.parent() == Some(src) {
+        let name = file.strip_prefix(crates).unwrap_or(&file);
+        if name == Path::new(CELLS_RS) {
             continue;
         }
         let Ok(source) = std::fs::read_to_string(&file) else {
@@ -187,9 +198,8 @@ fn breaks(src: &Path) -> Vec<String> {
                 && !marked_above
                 && let Some(why) = broken(code_of(line))
             {
-                let name = file.strip_prefix(src).unwrap_or(&file);
                 found.push(format!(
-                    "src/{}:{}: {why}\n    {}",
+                    "crates/{}:{}: {why}\n    {}",
                     name.display(),
                     n + 1,
                     trimmed
@@ -202,9 +212,9 @@ fn breaks(src: &Path) -> Vec<String> {
 }
 
 #[test]
-fn text_is_measured_in_cells_by_text_rs_alone() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let found = breaks(&src);
+fn text_is_measured_in_cells_by_cells_alone() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let found = breaks(&crates);
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 

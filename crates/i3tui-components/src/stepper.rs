@@ -404,7 +404,7 @@ mod imp {
                         let d = s.describe.clone().unwrap_or_default();
                         Element::from(
                             Strip::new()
-                                .fit(format!("{d:<width$}", width = *w as usize), skin.muted()),
+                                .fit(i3tui_text::cells::CellStr::new(&d).pad(*w), skin.muted()),
                         )
                     }));
                     Column::of([row, notes])

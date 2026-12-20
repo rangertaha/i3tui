@@ -689,6 +689,7 @@ fn add_field(
                 .kind(InputKind::Password)
                 .required(spec.required)
                 .validate(move |typed| {
+                    // not drawn: a passphrase's length
                     if typed.chars().count() >= least {
                         Ok(())
                     } else {

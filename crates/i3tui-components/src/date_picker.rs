@@ -375,7 +375,7 @@ mod draw {
                 if cx.focused() && Some(day) == self.cursor {
                     style = style.patch(self.look.focus);
                 }
-                put(buf, area, x, y, &format!("{:>2}", day.day()), 2, style);
+                put(buf, area, x, y, &format!("{:>2}", day.day()), 2, style); // ascii: a day
                 day = add_days(day, 1);
                 slot += 1;
             }

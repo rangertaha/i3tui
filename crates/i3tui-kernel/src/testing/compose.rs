@@ -236,7 +236,7 @@ impl TreeSpec {
 
     fn show(&self, shape: &Shape, f: &mut fmt::Formatter<'_>, depth: usize) -> fmt::Result {
         let sample = &self.catalog.samples[shape.sample];
-        writeln!(f, "{:depth$}{}({})", "", sample.name(), shape.seed)?;
+        writeln!(f, "{:depth$}{}({})", "", sample.name(), shape.seed)?; // ascii: an indent
         for child in &shape.children {
             self.show(child, f, depth + 2)?;
         }

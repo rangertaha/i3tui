@@ -247,7 +247,7 @@ impl fmt::Display for Finite {
 /// default. Unlike `Formatter::pad` it never cuts to the precision,
 /// which for a number means places, not characters.
 pub(crate) fn pad_number(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
-    let len = text.chars().count();
+    let len = text.chars().count(); // ascii: a number, padded as format! pads
     let Some(gap) = f.width().and_then(|width| width.checked_sub(len)) else {
         return f.write_str(text);
     };

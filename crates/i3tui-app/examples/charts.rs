@@ -105,7 +105,7 @@ fn latency() -> Element {
     rows(counts.iter().enumerate().map(|(n, count)| {
         let from = n as f64 * WIDE;
         Progress::new(f64::from(*count) / busiest)
-            .label(format!("{from:>3}-{:<3} ms", from + WIDE))
+            .label(format!("{from:>3}-{:<3} ms", from + WIDE)) // ascii: numbers
             .detail(count.to_string())
             .show_percent(false)
             .into()

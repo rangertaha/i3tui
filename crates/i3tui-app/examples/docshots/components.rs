@@ -428,7 +428,7 @@ fn sparks() -> Element {
         let phase = f64::from(u32::try_from(i).unwrap_or(0));
         variants = variants.child(
             Sparks::new(wave(40, 1.0, 99.0, phase))
-                .label(format!("{:<9}", name.to_lowercase()))
+                .label(format!("{:<9}", name.to_lowercase())) // ascii: a variant's name
                 .last_value(true)
                 .unit("%")
                 .variant(*variant),
@@ -1440,7 +1440,7 @@ fn accordion() -> Element {
     let pairs = |rows: &[(&str, &str)]| {
         stack(
             rows.iter()
-                .map(|(k, v)| Text::new(format!("{k:<11}{v}")).into()),
+                .map(|(k, v)| Text::new(format!("{k:<11}{v}")).into()), // ascii: sample names
         )
     };
     Accordion::new()
@@ -2260,7 +2260,7 @@ fn kbd() -> Element {
     let mut card = Card::new().title("shortcuts");
     for (does, keys) in rows {
         card = card.child(line([
-            Text::new(format!("{does:<18}")).into(),
+            Text::new(format!("{does:<18}")).into(), // ascii: sample names
             Cap::of(24, Kbd::new(keys).into()),
             muted(keys),
         ]));

@@ -208,7 +208,7 @@ mod imp {
                         String::new()
                     };
                     let mut strip = Strip::new()
-                        .fit(format!("{label:<14}"), style)
+                        .fit(i3tui_text::cells::CellStr::new(label).pad(14), style)
                         .seg(key, skin.ink(skin.glow()));
                     if i == at {
                         strip = strip.focus(focus_style());

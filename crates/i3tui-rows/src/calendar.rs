@@ -106,7 +106,7 @@ pub fn parse_instant(text: &str) -> Option<i64> {
     if hour > 23 || minute > 59 || second > 60 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    let millis: i64 = format!("{fraction:0<3}")[..3].parse().ok()?;
+    let millis: i64 = format!("{fraction:0<3}")[..3].parse().ok()?; // ascii: digits
     let seconds_in_day = hour * 3600 + minute * 60 + second;
     Some((day * 86_400 + seconds_in_day - offset * 60) * 1000 + millis)
 }

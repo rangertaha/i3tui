@@ -2360,6 +2360,7 @@ impl Config {
             }
             (Block::Top, ["channel", id, "{"]) => {
                 let id = crate::lex::text_of(src, &[id]);
+                // not drawn: a cap on a name's length
                 if id.is_empty() || id.chars().count() > 64 || id.chars().any(char::is_control) {
                     return Err(format!("{id:?} is not a channel's id: 1 to 64 characters"));
                 }
@@ -2399,7 +2400,7 @@ impl Config {
                 let name = crate::lex::text_of(src, &[name]);
                 let name = name.as_str();
                 if name.is_empty()
-                    || name.chars().count() > 128
+                    || name.chars().count() > 128 // not drawn: a cap on a name's length
                     || name.chars().any(char::is_control)
                 {
                     return Err(format!(
@@ -3354,6 +3355,7 @@ fn substitute(line: &str, vars: &BTreeMap<String, String>) -> Result<String, Str
 /// quotes may be any length.
 fn brief(why: String) -> String {
     const MOST: usize = 200;
+    // not drawn: a cap on an error's length
     match why.char_indices().nth(MOST) {
         Some((cut, _)) => format!("{}…", &why[..cut]),
         None => why,
@@ -3883,7 +3885,7 @@ mod tests {
         let Err(err) = Config::default().extend(&line) else {
             panic!("it does not read");
         };
-        assert!(err.why.chars().count() <= 201, "{} chars", err.why.len());
+        assert!(err.why.chars().count() <= 201, "{} chars", err.why.len()); // not drawn: the cap
     }
 
     #[test]

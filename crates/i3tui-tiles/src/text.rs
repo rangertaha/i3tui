@@ -87,7 +87,7 @@ pub fn marked(
     let mut chars = 0;
     let mut spans = Vec::new();
     for grapheme in text.graphemes(true) {
-        let count = grapheme.chars().count();
+        let count = grapheme.chars().count(); // not drawn: a fuzzy match gives chars
         if !grapheme.contains(char::is_control) {
             let style = if (chars..chars + count).any(&hit) {
                 on

@@ -308,7 +308,7 @@ mod imp {
         match value {
             Value::Object(m) => format!("{} keys", m.len()),
             Value::Array(a) => format!("{} items", a.len()),
-            Value::String(s) => format!("{} chars", s.chars().count()),
+            Value::String(s) => format!("{} chars", s.chars().count()), // not drawn: a count shown as a number
             _ => String::new(),
         }
     }

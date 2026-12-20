@@ -324,7 +324,7 @@ pub(crate) fn keys_as_written(text: &str) -> Result<Vec<Chord>, KeysError> {
             .map(|word| word.parse::<Chord>().map_err(|_| refuse()))
             .collect();
     }
-    if text.chars().count() > 1
+    if text.chars().count() > 1 // not drawn: one key or several
         && let Ok(chord) = text.parse::<Chord>()
     {
         return Ok(vec![chord]);

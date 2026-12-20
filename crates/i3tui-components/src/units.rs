@@ -274,7 +274,7 @@ fn unit_detail(cx: &mut Cx, props: &DetailProps) -> Element {
     for event in info.history.iter().skip(older) {
         rows.push(
             Strip::new()
-                .seg(format!("{:>8} ago  ", uptime(event.ago)), skin.muted())
+                .seg(format!("{:>8} ago  ", uptime(event.ago)), skin.muted()) // ascii: a time
                 .fit(event.what.clone(), skin.text())
                 .into(),
         );

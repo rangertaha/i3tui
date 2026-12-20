@@ -70,6 +70,7 @@ impl Line {
     /// As the service writes it: the time, the level, where, what.
     fn text(&self) -> String {
         format!(
+            // ascii: a level and a service's name, both fixed here
             "{} {:<5} {:<6} {}",
             clock(self.at),
             LEVELS[self.level],

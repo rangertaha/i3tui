@@ -31,6 +31,7 @@ pub(crate) fn find(matcher: Matcher, query: &str, option: &str) -> Option<(u8, V
     }
     let q: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
     let o: Vec<char> = option.chars().flat_map(char::to_lowercase).collect();
+    // not drawn: letters matched one to one
     if o.len() != option.chars().count() {
         // A letter that lowers to several: fall back to a plain search.
         let lower = option.to_lowercase();

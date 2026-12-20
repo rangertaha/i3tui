@@ -539,7 +539,7 @@ mod imp {
                     } else {
                         skin.muted()
                     };
-                    let n = format!("{n:>w$} ", w = usize::from(gutter.saturating_sub(1)));
+                    let n = format!("{n:>w$} ", w = usize::from(gutter.saturating_sub(1))); // ascii: a line number
                     put(buf, body, body.x, y, &n, gutter, style);
                 }
                 let tx = body.x + gutter + 1;
@@ -571,7 +571,7 @@ mod imp {
                         if marks.iter().any(|(r, c)| {
                             *r == i
                                 && chars >= *c
-                                && chars < *c + search.as_ref().map_or(0, |s| s.chars().count())
+                                && chars < *c + search.as_ref().map_or(0, |s| s.chars().count()) // not drawn: marks are kept in chars
                         }) {
                             st = st.patch(hit);
                         }

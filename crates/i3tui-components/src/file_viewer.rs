@@ -508,7 +508,7 @@ mod imp {
                         }
                     })
                     .collect();
-                format!("{:08x}  {:<23}  |{text}|", n * 8, bytes.join(" "))
+                format!("{:08x}  {:<23}  |{text}|", n * 8, bytes.join(" ")) // ascii: hex
             })
             .collect()
     }

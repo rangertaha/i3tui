@@ -908,7 +908,7 @@ mod imp {
                             2,
                             base.patch(skin.ink(skin.glow())),
                         );
-                        let word = format!("{:<8}", n.level.word());
+                        let word = format!("{:<8}", n.level.word()); // ascii: a level's word
                         x += put(
                             buf,
                             row,
@@ -924,7 +924,7 @@ mod imp {
                             row,
                             x,
                             y,
-                            &format!("{:<7}", when(n.at)),
+                            &format!("{:<7}", when(n.at)), // ascii: a time
                             7,
                             base.patch(skin.muted()),
                         );
@@ -934,7 +934,7 @@ mod imp {
                                 row,
                                 x,
                                 y,
-                                &format!("{:<8}", n.source),
+                                &i3tui_text::cells::CellStr::new(&n.source).pad(8),
                                 8,
                                 base.patch(skin.muted()),
                             );

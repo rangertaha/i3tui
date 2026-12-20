@@ -1073,7 +1073,7 @@ mod imp {
                         let mut x = body.x + 1;
                         for d in 0..7u64 {
                             let date = crate::date_picker::days_after(start, d);
-                            let n = format!("{:>2}", date.day());
+                            let n = format!("{:>2}", date.day()); // ascii: a day of the month
                             let style = if date == day {
                                 picked_style(&skin)
                             } else if date == today {
@@ -1121,7 +1121,7 @@ mod imp {
                             }
                             let base = if on { skin.cursor() } else { skin.text() };
                             let mut x = body.x + 2;
-                            x += put(buf, body, x, y, &format!("{:<8}", ev.time_text()), 8, base);
+                            x += put(buf, body, x, y, &format!("{:<8}", ev.time_text()), 8, base); // ascii: a time
                             if wide {
                                 let word = &ink.kind(&ev.kind).word;
                                 x += put(
@@ -1129,7 +1129,7 @@ mod imp {
                                     body,
                                     x,
                                     y,
-                                    &format!("{word:<10}"),
+                                    &i3tui_text::cells::CellStr::new(word).pad(10),
                                     10,
                                     if on { base } else { ink.word(&ev.kind) },
                                 );
