@@ -574,8 +574,7 @@ impl Lines {
         let rows_for_lines = area
             .height
             .saturating_sub(gy.saturating_mul(lines.saturating_sub(1)));
-        let (mut start, mut y, mut line_no) = (None, area.y, 0u16);
-        let mut widest = 0u16;
+        let (mut start, mut y, mut line_no, mut widest) = (None, area.y, 0u16, 0u16);
         loop {
             let left = area.bottom().saturating_sub(y);
             let room = Size {
@@ -591,14 +590,9 @@ impl Lines {
             if count == 0 {
                 break;
             }
-            widest = widest.max(
-                taken
-                    .saturating_add(gx.saturating_mul(count - 1))
-                    .min(width),
-            );
-            let spare = width
-                .saturating_sub(taken)
-                .saturating_sub(gx.saturating_mul(count - 1));
+            let used = taken.saturating_add(gx.saturating_mul(count - 1));
+            widest = widest.max(used.min(width));
+            let spare = width.saturating_sub(used);
             let leftover = if fills > 0 { 0 } else { spare };
             let widths = |w: Option<u16>, fill_no: &mut u16| {
                 w.unwrap_or_else(|| {
