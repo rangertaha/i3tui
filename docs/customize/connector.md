@@ -4,7 +4,7 @@ A source is where a component's JSON lines come from, and where its events go ba
 
 ```toml
 [sources]
-market = "exec:python3 ../sims/standin.py --seed 7"
+market = "exec:python3 ../sims/market.py --seed 7"
 broker = "tcp://127.0.0.1:7002"
 
 [components.quotes]
@@ -34,7 +34,7 @@ An address can be a table, for the rest of a unit's settings:
 
 ```toml
 [sources.market]
-address = "exec:python3 ../sims/standin.py --seed 7"
+address = "exec:python3 ../sims/market.py --seed 7"
 env = { MARKET_SPEED = "5" }
 description = "Quotes, the book and candles"
 ```
@@ -210,4 +210,4 @@ In the config the same is `market = "rust:market"` under `[sources]`, with the m
 
 ## In the examples
 
-The trading example's desk is fed this way. Its `trading.toml` has a `market` source, a stand-in program in `examples/sims/standin.py` that sends quotes, the book and candles on three topics, and a `broker` source, a socket the stand-in's exchange listens on. Each pane names its source in its own section, the ladder and the ticket send their orders to the broker, and the fills come back as toasts.
+The trading example's desk is fed this way, by the [simulators](../extend/simulators.md). Its `trading.toml` has a `market` source and a `broker` source, each a socket a Python simulator listens on, started as a service with the desk. The market sends quotes, the book, candles, news and alerts on five topics. Each pane names its source in its own section, the ladder and the ticket send their orders to the broker, and its answers come back as toasts. Swap the two sources for `rust:market` and `rust:broker` and the same simulators run inside the desk instead.

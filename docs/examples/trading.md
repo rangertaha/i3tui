@@ -42,23 +42,28 @@ There's no code to link the panes. Each row of the watchlist, the quotes and the
 
 The news follows too. Pick TSLA and the cursor goes to the newest Tesla headline.
 
-## The market
+## The market and the broker
 
-The market is simulated in the example, in `market.rs`. Twelve stocks walk a tick or two at a time, each with a book ten levels deep and five second candles. A headline comes every 8 to 18 seconds and an alert every 14 to 30.
+Everything live comes from two [simulators](../extend/simulators.md), named in `trading.toml`:
 
-A thread writes it as Table changes, one JSON line each: a schema, a snapshot, then upserts. Each component gets a pipe of its own, since a feed's lines are read once:
+- **market**: twelve stocks on a random walk in whole ticks, each with a book ten levels deep and five second candles, a headline every 8 to 18 seconds and an alert every 14 to 30
+- **broker**: takes the ladder's and the ticket's orders, fills them against the same prices, and sends back each order's status, its fills and your positions with their P&L
+
+By default they're the Python simulators in `examples/sims`, which the desk starts as services on ports 7001 and 7002 and reads as `tcp://` sources. The same simulators are built into the desk as `rust:market` and `rust:broker`, and the config has both, one commented out. From the same seed both give the same prices, line for line.
+
+The market writes Table changes, one JSON line each, a topic on every line: a schema, a snapshot, then upserts.
 
 ```text
-{"schema": {"title": "Quotes", "columns": [{"key": "symbol", "display": true}, {"key": "bid", "type": "number", "trend": true, "tone": "buy"}, ...]}}
-{"rows": [{"key": "NVDA", "symbol": "NVDA", "bid": "120.62", "ask": "120.64", "last": "120.63", "change": "1.84", "context": {"type": "fdc3.instrument", "id": {"ticker": "NVDA"}}}, ...]}
-{"upsert": [{"key": "NVDA", "bid": "120.61", "ask": "120.63", "last": "120.62", "change": "1.83"}]}
+{"topic":"quotes","schema":{"title":"Quotes","columns":[{"key":"symbol","name":"Symbol","display":true},...]}}
+{"topic":"quotes","rows":[{"key":"NVDA","symbol":"NVDA","name":"Nvidia","bid":"120.62","ask":"120.64","last":"120.63","change":"1.84",...},...]}
+{"topic":"quotes","upsert":[{"key":"NVDA","bid":"120.61","ask":"120.63","last":"120.62","change":"1.83","volume":5507500}]}
 ```
 
-Prices go as text with two places, so 119.60 doesn't show as 119.6. A number column still reads them as numbers. The ladder's rows carry a `symbol`, so one feed holds every book and the ladder shows the one it's on. The candles, the bar's quote and the clock come from a board the thread keeps up beside the feeds.
+Prices go as text with two places in the quotes, so 119.60 doesn't show as 119.6. A number column still reads them as numbers. The ladder's rows carry a `symbol`, so one topic holds every book and the ladder shows the one it's on. The bar reads the quotes, the alerts and the clock off the same source.
 
-## Nothing is sent
+## Orders
 
-Orders go nowhere. `b` or `s` on the ladder, a click on a price, or `Ctrl+s` on the ticket puts up a toast saying what would have gone out, `Dry run: buy 100 NVDA @ 119.58`, and that's all.
+`b` or `s` on the ladder, a click on a price, or `Ctrl+s` on the ticket sends an order to the broker, and a toast says so, `Sent: buy 100 NVDA @ 119.58`. What the broker says comes back as toasts too: `Filled: buy 100 NVDA @ 119.57`, part filled, cancelled, or rejected with the reason, like `price is more than 10% from the last`.
 
 ## Narrow screens
 
@@ -93,19 +98,31 @@ At 100 by 30, the top of it:
 | `Alt+1` … `Alt+6` | the watchlist, quotes, chart, ladder, ticket, news |
 | `Tab` | the next pane, except in the ticket, where it's the next field |
 | `Enter`, a click | pick a row, a symbol on the tape, or a price on the ladder |
-| `b`, `s` | on the ladder, buy or sell at the cursor, as a dry run |
-| `Ctrl+s` | on the ticket, send it, as a dry run |
+| `b`, `s` | on the ladder, buy or sell at the cursor |
+| `Ctrl+s` | on the ticket, send it |
 | `Alt+n` | open or close the notification centre |
+| `Alt+u` | open or close the units panel: the simulators, their sources and the end of day script |
 | `q`, `Ctrl+c` | quit, when the pane you're in doesn't take it |
 
 Each pane has its own keys too, on its page: [List](../components/list.md), [Table](../components/table.md), [Ladder](../components/ladder.md), [Candles](../components/candles.md), [Order ticket](../components/order-ticket.md), [Ticker tape](../components/ticker-tape.md).
+
+## Running it
+
+The example's folder has a Makefile:
+
+| target | does |
+|---|---|
+| `make run` | starts the simulators, runs the desk, and stops the simulators after |
+| `make services` | starts the simulators in the background, for you to poke at with `nc 127.0.0.1 7001` |
+| `make stop` | stops them |
+| `make app` | runs the desk alone. It starts its own simulators, or shares yours |
+| `make shot` | draws the picture above again |
 
 ## The code
 
 It's in `crates/i3tui-app/examples/trading/`:
 
-- `main.rs` makes the pipes, starts the market's thread and runs the app.
-- `market.rs` is the market. It knows nothing of the screen.
+- `main.rs` offers the built-in simulators, keeps the bar up from the market and runs the app.
 - `desk.rs` is the screen: the grid, the tabs, the panes, the bar and the toasts.
-
-The picture above is drawn by `desk.rs` itself, fed by `market.rs` from a fixed seed with the clock stood still, so it comes out the same each run.
+- `trading.toml` names the sources, the services and the end of day script, `close.py`.
+- `market.rs` is a market of its own for the picture above, which `desk.rs` draws from a fixed seed with the clock stood still, so it comes out the same each run.

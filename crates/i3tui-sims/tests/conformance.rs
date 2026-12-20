@@ -151,8 +151,8 @@ fn script(config: &Config, events: u64) -> String {
         out.push_str(&write(&event));
         out.push('\n');
     }
-    let stop = json!({"event": "order", "symbol": symbol, "side": "buy", "qty": 100, "type": "stop", "price": at(open * 95 / 100), "step": 1});
-    out.push_str(&write(&stop));
+    let wrong_way = json!({"event": "order", "symbol": symbol, "side": "buy", "qty": 100, "type": "stop", "price": at(open * 95 / 100), "step": 1});
+    out.push_str(&write(&wrong_way));
     out.push('\n');
     let mut step = 1;
     let mut orders = 0;
@@ -223,6 +223,12 @@ fn random_event(rng: &mut SplitMix64, opens: &[(String, i64)], orders: u64) -> V
         )
         .clone();
     }
+    random_order(rng, opens)
+}
+
+/// A new order in one of the three forms, right or wrong.
+#[allow(clippy::cast_precision_loss, reason = "small numbers")]
+fn random_order(rng: &mut SplitMix64, opens: &[(String, i64)]) -> Value {
     let (symbol, open) = pick(rng, opens).clone();
     let symbol = if rng.chance(30) {
         "ZZZZ".to_owned()
