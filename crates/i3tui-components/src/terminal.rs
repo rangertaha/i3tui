@@ -190,7 +190,7 @@ mod imp {
     use crate::kbd::use_mod_key;
     use crate::plot::{Boxed, Painted};
     use crate::term::{self, Heard, Running, Screen, key_bytes, lock, paste_bytes};
-    use i3tui_text::cells::width;
+    use i3tui_text::cells::{CellStr, Cells, width};
 
     pub(super) struct Terminal;
 
@@ -304,49 +304,6 @@ mod imp {
             .rows(0, cols.get())
             .nth(row)
             .unwrap_or_default()
-    }
-
-    /// The column each grapheme of `text` starts at, by its byte.
-    fn columns(text: &str) -> Vec<(usize, u16)> {
-        let mut col = 0u16;
-        text.grapheme_indices(true)
-            .map(|(at, g)| {
-                let here = (at, col);
-                col += width(g).get().max(1);
-                here
-            })
-            .collect()
-    }
-
-    // The cursor is in cells and text is in bytes. A wide letter takes
-    // two cells, so these two are the only way between them.
-
-    /// The column of byte `at` in `text`: of the letter starting there or
-    /// after, else just past the end.
-    fn col_of(text: &str, at: usize) -> u16 {
-        columns(text)
-            .into_iter()
-            .find(|(b, _)| *b >= at)
-            .map_or_else(|| width(text).get(), |(_, c)| c)
-    }
-
-    /// The bytes of the letter under column `col` in `text`, or an empty
-    /// range at the end past it.
-    fn bytes_at(text: &str, col: u16) -> std::ops::Range<usize> {
-        let cols = columns(text);
-        let i = cols.iter().rposition(|(_, c)| *c <= col);
-        match i {
-            Some(i) => {
-                let start = cols[i].0;
-                let end = cols.get(i + 1).map_or(text.len(), |(b, _)| *b);
-                if col < cols[i].1 + width(&text[start..end]).get().max(1) {
-                    start..end
-                } else {
-                    end..end
-                }
-            }
-            None => text.len()..text.len(),
-        }
     }
 
     /// Where `q` is in `text` with case ignored, as bytes of `text`. A
@@ -590,9 +547,10 @@ mod imp {
                         let lower = text.to_lowercase();
                         let q = q.to_lowercase();
                         let mut from = 0;
+                        let line = CellStr::new(&text);
                         while let Some(i) = lower[from..].find(&q) {
                             let at = from + i;
-                            marks.push((col_of(&text, at), col_of(&text, at + q.len())));
+                            marks.push((line.col_of(at).get(), line.col_of(at + q.len()).get()));
                             from = at + q.len().max(1);
                         }
                     }
@@ -765,7 +723,7 @@ mod imp {
                         .grapheme_indices(true)
                         .next_back()
                         .map_or(0, |(at, _)| at);
-                    col_of(kept, start)
+                    CellStr::new(kept).col_of(start).get()
                 };
                 let (line, col) = look.at;
                 match key.code {
@@ -783,19 +741,21 @@ mod imp {
                     KeyCode::Char('0') | KeyCode::Home => look.at.1 = 0,
                     KeyCode::Char('$') | KeyCode::End => look.at.1 = last_col,
                     KeyCode::Char('w') => {
-                        let cols_of = columns(&text);
-                        let next = text
-                            .grapheme_indices(true)
-                            .zip(cols_of.iter())
-                            .skip_while(|(_, (_, c))| *c <= col)
-                            .find(|((at, g), _)| g.trim().is_empty() && *at + 1 < text.len())
-                            .map(|((at, _), _)| col_of(&text, at + 1));
+                        // The letter after the next space past the cursor.
+                        let line = CellStr::new(&text);
+                        let mut x = Cells::ZERO;
+                        let next = line.graphemes().find_map(|g| {
+                            let here = x;
+                            x += g.cells;
+                            (here > col && g.is_space() && g.end() < text.len())
+                                .then(|| line.col_of(g.end()).get())
+                        });
                         look.at.1 = next.unwrap_or(col);
                     }
                     KeyCode::Char('b') => {
-                        let head = &text[..bytes_at(&text, col).start];
+                        let head = &text[..CellStr::new(&text).byte_at(col)];
                         let start = head.trim_end().rfind(' ').map_or(0, |i| i + 1);
-                        look.at.1 = col_of(&text, start);
+                        look.at.1 = CellStr::new(&text).col_of(start).get();
                     }
                     KeyCode::Char('g') => look.at = (0, 0),
                     KeyCode::Char('G') => look.at = (total - 1, 0),
@@ -828,12 +788,12 @@ mod imp {
                             let from = if whole || l != a.0 {
                                 0
                             } else {
-                                bytes_at(&t, a.1).start
+                                CellStr::new(&t).bytes_at(a.1).start
                             };
                             let to = if whole || l != b.0 {
                                 t.len()
                             } else {
-                                bytes_at(&t, b.1).end
+                                CellStr::new(&t).bytes_at(b.1).end
                             };
                             let kept = t.get(from..to.max(from)).unwrap_or_default();
                             lines.push(kept.trim_end().to_owned());
@@ -943,7 +903,7 @@ mod imp {
                 }
                 next = line + 1;
                 for at in found_in(&text, q) {
-                    hits.push((line, col_of(&text, at)));
+                    hits.push((line, CellStr::new(&text).col_of(at).get()));
                 }
             }
             if offset == 0 {
