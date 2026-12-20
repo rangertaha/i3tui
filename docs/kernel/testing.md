@@ -98,6 +98,8 @@ A failing case is shrunk to the smallest tree and script that still fails, and s
 
 - nothing panics, and a component that panics is caught by its boundary
 - nothing draws outside its rect, and a resize leaves no stray cells
+- no two parts one leaf named share a cell
+- a click on a focusable, and on each part drawn inside it, leaves focus there, and on a button does what Enter does
 - the Tab order visits every visible focusable container once, in tree order
 - focus is always on a visible container, or nothing
 - a keyed child keeps its state when its siblings move

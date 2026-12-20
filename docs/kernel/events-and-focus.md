@@ -121,6 +121,17 @@ leaf(Bar { cells }).on_click(move |mouse| match mouse.local() {
 })
 ```
 
+A leaf that names its pieces with `c.part` ([Parts](containers.md#parts)) doesn't need the geometry. `mouse.hit` is the part the pointer is on, of those its handler's container and what's inside it drew in the last frame, the one on top. `hit.part` says which, `hit.local` where inside it, and `hit.rect` the cells of it that showed:
+
+```rust
+leaf(Month { start }).on_click(move |mouse| match mouse.hit {
+    Some(hit) if hit.part.name == "day" => { pick.call(hit.part.index); Handled::Yes }
+    _ => Handled::No,
+})
+```
+
+An overlay's parts are found before the ones under it, and within a layer the last drawn goes first, the way the cells show.
+
 `mouse.button` says which button a press, release or drag is of: `MouseButton::Left`, `Right` or `Middle`. A wheel turn or a move says `Left`. The runner sets it when it makes the event, and `MouseEvent::new(kind, x, y).with_button(MouseButton::Right)` makes a right-click. A right-click is a `Down` like any click, so it focuses what's under the pointer and runs `on_click`. Check `mouse.button` there to open a context menu:
 
 ```rust

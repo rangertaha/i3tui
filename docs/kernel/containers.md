@@ -82,6 +82,47 @@ impl Draw for Meter {
 
 `c.area()` starts at `(0, 0)`. `c.text`, `c.style` and `c.cell` write in those cells, and nothing past them. `c.take(Side::Left, 6)` cuts a strip off one side as a canvas of its own, so a label and a bar never draw over each other. A leaf that takes typing asks for the terminal's cursor with `c.cursor_at(at, shape)`, and it shows only while the leaf has focus.
 
+### Parts
+
+A leaf that has pieces you can click names each one a part. `c.part(id, rect)` gives that piece as a canvas of its own and tells the kernel where it was drawn:
+
+```rust
+# use i3tui_kernel::{Canvas, Draw, DrawCx, PartId};
+# use i3tui_text::cells::CellStr;
+# use ratatui_core::layout::Rect;
+# use ratatui_core::style::Style;
+# #[derive(Clone, PartialEq)]
+# struct Days { count: u16 }
+impl Draw for Days {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        for day in 0..self.count {
+            let mut cell = c.part(PartId::new("day", u32::from(day)), Rect::new(day * 3, 0, 3, 1));
+            cell.text((0, 0), &CellStr::new(&format!("{:>2}", day + 1)), Style::new());
+        }
+    }
+}
+```
+
+A click then says which part it landed on in `mouse.hit`, so the handler doesn't work it out again from its state ([Where a key goes](events-and-focus.md#where-a-key-goes)). `.part(id)` on any element names its whole rect the same way, a field a list opens from say. Unlike `take`, a part doesn't cut cells off the canvas, so name parts that don't share any. The kernel's checks say when two parts one leaf named do.
+
+`cx.use_part(id)` in a component gives where a part under it was drawn, on the screen. It's `Rect::ZERO` until it's drawn. A part that moves renders the component again before the frame shows, so a panel placed beside it follows it:
+
+```rust
+# use i3tui_kernel::{Cx, Element, PartId, Stack, Text};
+const FIELD: PartId = PartId::named("field");
+
+fn picker(cx: &mut Cx, _: &()) -> Element {
+    let field = cx.use_part(FIELD);
+    let below = format!("a list opens at row {}", field.bottom());
+    Stack::new()
+        .child(Element::from(Text::new("[ pick one ]")).part(FIELD))
+        .child(Text::new(below))
+        .into()
+}
+```
+
+The kernel keeps each frame's parts in a list it clears and fills again, so naming parts allocates nothing in a steady frame.
+
 `Draw` must not allocate per frame, and must not read the clock. Time comes from `cx.now()`.
 
 ## Dragging
