@@ -27,12 +27,20 @@
 //!   them, and `field` may name a field inside one, `"author.desk"`.
 //!   A number and text that reads as one are compared by value, so
 //!   `"1"` is `1`. Two texts are compared as written, so `"1.10"` is not
-//!   `"1.1"`.
+//!   `"1.1"`. Whole numbers are compared whole, so two ids past 2^53
+//!   stay two. That's [`i3tui_num::Value::same`].
+//!
+//! Every cell is read as a number, text, a flag or nothing by one
+//! function, [`value_of`], and sorts by [`i3tui_num::Value`]'s order:
+//! numbers by value (text that reads as one among them), then flags,
+//! then text, case aside, with empty cells last either way.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use serde_json::Value;
+
+use crate::num::{self, Finite, Number};
 
 /// The colour code's tones, owned by the theme.
 pub use i3tui_theme::Tone;
@@ -229,53 +237,43 @@ pub enum ActionState {
 pub struct When {
     /// The field, outermost first: `["author", "desk"]`.
     pub field: Vec<String>,
-    /// What it may be.
-    pub is: Vec<Value>,
+    /// What it may be, read once by [`value_of`].
+    pub is: Vec<num::Value>,
     /// What it may not be.
-    pub not: Vec<Value>,
+    pub not: Vec<num::Value>,
 }
 
 impl When {
     /// Whether it holds for `row`.
     #[must_use]
     pub fn holds(&self, row: &Row) -> bool {
-        let value = value_at(row, &self.field).unwrap_or(&Value::Null);
-        let one_of = |all: &[Value]| all.iter().any(|v| same(v, value));
+        let value = value_of(value_at(row, &self.field).unwrap_or(&Value::Null));
+        let one_of = |all: &[num::Value]| all.iter().any(|v| v.same(&value));
         (self.is.is_empty() || one_of(&self.is)) && !one_of(&self.not)
     }
 }
 
-/// Whether two values are the same: by value when one is a number and
-/// the other reads as one, so `1`, `1.0` and `"1"` are one, else exactly.
-/// A source may send a number as text, and a `when` written by hand may
-/// quote it. Two texts are only the same written the same: a version
-/// `"1.10"` or a code `"007"` reads as a number but isn't one.
-///
-/// Two whole numbers are compared whole: past 2^53 two ids can be one
-/// f64, and an action meant for one row would be offered on the other.
-fn same(a: &Value, b: &Value) -> bool {
-    if a.is_string() && b.is_string() {
-        return a == b;
-    }
-    if let (Some(x), Some(y)) = (whole_of(a), whole_of(b)) {
-        return x == y;
-    }
-    match (number_of(a), number_of(b)) {
-        (Some(x), Some(y)) => x.total_cmp(&y).is_eq(),
-        _ => a == b,
-    }
-}
-
-/// `value` as a whole number, when it's one written without a point: a
-/// JSON integer, or text of one.
-fn whole_of(value: &Value) -> Option<i128> {
+/// A JSON value as a cell holds it, the one place a cell is read: a
+/// JSON integer a whole number, exact past 2^53, another number a
+/// [`Finite`], a string text (read for a number once), a bool a flag,
+/// null nothing, and an object or an array its JSON as text.
+#[must_use]
+pub fn value_of(value: &Value) -> num::Value {
     match value {
-        Value::Number(number) => number
-            .as_i64()
-            .map(i128::from)
-            .or_else(|| number.as_u64().map(i128::from)),
-        Value::String(text) => text.trim().parse().ok(),
-        _ => None,
+        Value::Null => num::Value::Empty,
+        Value::Bool(on) => num::Value::Flag(*on),
+        Value::Number(number) => {
+            if let Some(whole) = number.as_i64() {
+                num::Value::from(whole)
+            } else if let Some(whole) = number.as_u64() {
+                num::Value::from(whole)
+            } else {
+                // serde_json holds no NaN or infinity.
+                num::Value::from(number.as_f64().unwrap_or_default())
+            }
+        }
+        Value::String(text) => num::Value::text(text),
+        other => num::Value::text(&other.to_string()),
     }
 }
 
@@ -296,7 +294,7 @@ impl Action {
                 let on = match row.cells.get(field) {
                     Some(Value::Bool(on)) => *on,
                     Some(Value::String(text)) => text.eq_ignore_ascii_case("on"),
-                    Some(other) => number_of(other).is_some_and(|n| n != 0.0),
+                    Some(other) => number_of(other).is_some_and(|n| !n.is_zero()),
                     None => false,
                 };
                 Some(if on { "on" } else { "off" }.to_owned())
@@ -364,11 +362,11 @@ pub struct Alert {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stats {
     /// The least.
-    pub min: f64,
+    pub min: Finite,
     /// The most.
-    pub max: f64,
+    pub max: Finite,
     /// The mean.
-    pub mean: f64,
+    pub mean: Finite,
 }
 
 /// What a column's schema entry says besides its key, name and type.
@@ -425,25 +423,13 @@ enum Hold {
 }
 
 /// What a row sorts by, read once a change so a compare parses nothing.
-#[derive(Debug, Clone, PartialEq)]
+/// Instants first, then cells in [`num::Value`]'s order.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum SortKey {
     /// A time column's instant, in epoch milliseconds.
     Instant(i64),
-    Number(f64),
-    /// Text in lower case.
-    Text(String),
-    Empty,
-}
-
-impl SortKey {
-    fn rank(&self) -> u8 {
-        match self {
-            Self::Instant(_) => 0,
-            Self::Number(_) => 1,
-            Self::Text(_) => 2,
-            Self::Empty => 3,
-        }
-    }
+    /// The cell, its text in lower case.
+    Cell(num::Value),
 }
 
 /// More rows moved by one change than this, and the whole order is made
@@ -860,10 +846,10 @@ impl Model {
             ) else {
                 continue;
             };
-            let up = match now.partial_cmp(&was) {
-                Some(Ordering::Greater) => true,
-                Some(Ordering::Less) => false,
-                _ => continue,
+            let up = match now.cmp(&was) {
+                Ordering::Greater => true,
+                Ordering::Less => false,
+                Ordering::Equal => continue,
             };
             self.ticks
                 .entry(key.to_owned())
@@ -1391,10 +1377,15 @@ impl Model {
             .rows
             .iter()
             .filter_map(|row| number_of(row.cells.get(key)?))
+            .map(Finite::get)
             .collect();
-        let (min, max) = crate::num::range(&numbers)?;
-        let mean = crate::num::mean(&numbers)?;
-        Some(Stats { min, max, mean })
+        let (min, max) = num::range(&numbers)?;
+        let mean = num::mean(&numbers)?;
+        Some(Stats {
+            min: Finite::lossy(min),
+            max: Finite::lossy(max),
+            mean: Finite::lossy(mean),
+        })
     }
 
     /// This pane's view, to keep with the session: the order, the hidden
@@ -1449,12 +1440,9 @@ pub fn shown(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(text)) => text.clone(),
-        // A float written `-0.0` reads `0.0`: no number shown has a sign
-        // on nothing.
-        Some(Value::Number(number)) if number.as_f64().is_some_and(|n| n == 0.0) => {
-            number.to_string().trim_start_matches('-').to_owned()
-        }
-        Some(Value::Number(number)) => number.to_string(),
+        // Through the one reader, so a number never shows `-0` and a
+        // whole one past 2^53 shows every digit.
+        Some(number @ Value::Number(_)) => value_of(number).to_string(),
         Some(Value::Bool(on)) => on.to_string(),
         Some(other) => other.to_string(),
     }
@@ -1470,38 +1458,41 @@ pub fn short(number: f64) -> String {
 /// an object or an array as its count. In a time column, an instant.
 fn sort_key(row: &Row, field: &str, path: &[String], time: bool) -> SortKey {
     let Some(value) = row.cells.get(field).and_then(|cell| inside(cell, path)) else {
-        return SortKey::Empty;
+        return SortKey::Cell(num::Value::Empty);
     };
-    let count = |n: usize| SortKey::Number(f64::from(u32::try_from(n).unwrap_or(u32::MAX)));
+    let count = |n: usize| SortKey::Cell(num::Value::from(n as u64));
     match value {
-        Value::Null => SortKey::Empty,
         Value::Object(o) => count(o.len()),
         Value::Array(a) => count(a.len()),
         other => {
             if time && let Some(at) = instant_of(other) {
                 return SortKey::Instant(at);
             }
-            match number_of(other) {
-                Some(n) => SortKey::Number(n),
-                None => SortKey::Text(shown(Some(other)).to_lowercase()),
+            // Text that reads as a number sorts as that number, tied
+            // with it, so `"-0"`, `0` and `-0.0` keep their order.
+            match value_of(other) {
+                num::Value::Text(text) => SortKey::Cell(match text.number() {
+                    Some(number) => num::Value::Number(number),
+                    None => num::Value::text(&text.as_str().to_lowercase()),
+                }),
+                cell => SortKey::Cell(cell),
             }
         }
     }
 }
 
-/// Two sort keys in order: instants, then numbers by value, then text by
-/// its letters, case aside; reversed when not `up`, but empty cells last
+/// Two sort keys in order: instants, then cells in [`num::Value`]'s
+/// order, text case aside; reversed when not `up`, but empty cells last
 /// either way.
 fn compare(a: &SortKey, b: &SortKey, up: bool) -> Ordering {
-    let order = match (a, b) {
-        (SortKey::Empty, SortKey::Empty) => return Ordering::Equal,
-        (SortKey::Empty, _) => return Ordering::Greater,
-        (_, SortKey::Empty) => return Ordering::Less,
-        (SortKey::Instant(x), SortKey::Instant(y)) => x.cmp(y),
-        (SortKey::Number(x), SortKey::Number(y)) => x.total_cmp(y),
-        (SortKey::Text(x), SortKey::Text(y)) => x.cmp(y),
-        _ => a.rank().cmp(&b.rank()),
-    };
+    let empty = |key: &SortKey| matches!(key, SortKey::Cell(num::Value::Empty));
+    match (empty(a), empty(b)) {
+        (true, true) => return Ordering::Equal,
+        (true, false) => return Ordering::Greater,
+        (false, true) => return Ordering::Less,
+        (false, false) => {}
+    }
+    let order = a.cmp(b);
     if up { order } else { order.reverse() }
 }
 
@@ -1520,19 +1511,11 @@ pub fn instant_of(value: &Value) -> Option<i64> {
     }
 }
 
-/// A cell's number: a JSON number, or text that reads as one. Never
-/// `-0`: it sorts before `0` by `total_cmp` and equals it by `==`, so a
-/// row moved from one to the other would stay where a sort made whole
-/// puts it elsewhere.
+/// A cell's number: a JSON number, or text that reads as one, as
+/// [`value_of`] reads it. Never `-0`, `NaN` or an infinity.
 #[must_use]
-pub fn number_of(value: &Value) -> Option<f64> {
-    let number = match value {
-        Value::Number(number) => number.as_f64(),
-        Value::String(text) => text.trim().parse().ok().filter(|n: &f64| n.is_finite()),
-        _ => None,
-    };
-    // `-0.0 + 0.0` is `0.0`; every other number is itself.
-    number.map(|n| n + 0.0)
+pub fn number_of(value: &Value) -> Option<Finite> {
+    value_of(value).number().map(Number::finite)
 }
 
 fn text_of(value: &Value) -> Option<String> {
@@ -1745,8 +1728,8 @@ fn when_of(when: &Value, name: &str) -> Result<When, String> {
         .collect();
     let list = |key: &str| match object.get(key) {
         None => Vec::new(),
-        Some(Value::Array(all)) => all.clone(),
-        Some(one) => vec![one.clone()],
+        Some(Value::Array(all)) => all.iter().map(value_of).collect(),
+        Some(one) => vec![value_of(one)],
     };
     Ok(When {
         field,
@@ -1872,7 +1855,7 @@ mod tests {
         };
         let when = |is: Value| When {
             field: vec!["level".into()],
-            is: vec![is],
+            is: vec![value_of(&is)],
             not: Vec::new(),
         };
         for (is, cell) in [
@@ -1913,7 +1896,7 @@ mod tests {
         };
         let when = |is: Value| When {
             field: vec!["id".into()],
-            is: vec![is],
+            is: vec![value_of(&is)],
             not: Vec::new(),
         };
         for (is, cell) in [
@@ -2093,7 +2076,7 @@ mod tests {
             json!({"rows": [{"n": 1.5e308}, {"n": 1.5e308}]}),
         ]);
         let mean = m.stats("n").map(|stats| stats.mean);
-        assert_eq!(mean, Some(1.5e308));
+        assert_eq!(mean, Finite::new(1.5e308));
     }
 
     #[test]
@@ -2102,7 +2085,7 @@ mod tests {
             json!({"schema": {"columns": ["n"]}}),
             json!({"rows": [{"n": 0}, {"n": 1}, {"n": 6}, {"n": 1}]}),
         ]);
-        assert_eq!(m.stats("n").map(|stats| stats.mean), Some(2.0));
+        assert_eq!(m.stats("n").map(|stats| stats.mean), Some(Finite::from(2)));
     }
 
     #[test]
@@ -2121,9 +2104,9 @@ mod tests {
         assert_eq!(
             m.stats("n"),
             Some(Stats {
-                min: 1.0,
-                max: 3.0,
-                mean: 2.0
+                min: Finite::from(1),
+                max: Finite::from(3),
+                mean: Finite::from(2),
             })
         );
         assert_eq!(m.stats("missing"), None);

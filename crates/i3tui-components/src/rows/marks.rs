@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use i3tui_rows::num::Finite;
 use i3tui_rows::{Model, Tone, number_of, shown};
 use i3tui_theme::Role;
 use ratatui_core::style::Style;
@@ -139,12 +140,10 @@ pub(crate) fn text_tone(
 /// The tone a `sign` field's value gives: up above nought, down below.
 pub(crate) fn sign_tone(value: &Value) -> Option<Tone> {
     let n = number_of(value)?;
-    if n > 0.0 {
-        Some(Tone::Up)
-    } else if n < 0.0 {
-        Some(Tone::Down)
-    } else {
-        None
+    match n.cmp(&Finite::ZERO) {
+        std::cmp::Ordering::Greater => Some(Tone::Up),
+        std::cmp::Ordering::Less => Some(Tone::Down),
+        std::cmp::Ordering::Equal => None,
     }
 }
 

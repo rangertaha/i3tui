@@ -13,6 +13,7 @@ use std::io::Read;
 use futures_core::Stream;
 use i3tui_fdc3::Channel;
 use i3tui_kernel::{Coalesce, Element, element};
+use i3tui_rows::num::Finite;
 use serde_json::{Value, json};
 
 pub use i3tui_rows::book::Side;
@@ -46,7 +47,7 @@ pub enum Bars {
 #[derive(Clone, Debug, PartialEq)]
 pub struct LevelSelected {
     /// The price.
-    pub price: f64,
+    pub price: Finite,
 }
 
 impl Coalesce for LevelSelected {}
@@ -55,7 +56,7 @@ impl Coalesce for LevelSelected {}
 #[derive(Clone, Debug, PartialEq)]
 pub struct PricePicked {
     /// The price.
-    pub price: f64,
+    pub price: Finite,
     /// It as an `i3tui.price` context.
     pub context: Value,
 }
@@ -68,7 +69,7 @@ pub struct OrderRequested {
     /// Buy or sell.
     pub side: Side,
     /// At this price.
-    pub price: f64,
+    pub price: Finite,
     /// How many.
     pub qty: u64,
 }
@@ -79,7 +80,7 @@ pub struct OrderCancelRequested {
     /// The order's id, when its source gave one.
     pub id: Option<String>,
     /// Its price.
-    pub price: f64,
+    pub price: Finite,
 }
 
 /// It stopped following the last trade, or began again.
@@ -100,7 +101,7 @@ pub struct Ladder {
 struct Props {
     symbol: String,
     depth: Feed,
-    tick: Option<f64>,
+    tick: Option<Finite>,
     qty: u64,
     lot: u64,
     recentre: Recentre,
@@ -197,7 +198,7 @@ impl Ladder {
     /// each price with something at it.
     #[must_use]
     pub fn tick(mut self, tick: f64) -> Self {
-        if tick.is_finite() && tick > 0.0 {
+        if let Some(tick) = Finite::new(tick).filter(|t| *t > Finite::ZERO) {
             self.props.tick = Some(tick);
         }
         self
@@ -306,7 +307,10 @@ impl Depth {
                 _ => (None, None),
             };
             let price = price.as_ref().and_then(i3tui_rows::number_of)?;
-            let size = size.as_ref().and_then(i3tui_rows::number_of).unwrap_or(0.0);
+            let size = size
+                .as_ref()
+                .and_then(i3tui_rows::number_of)
+                .unwrap_or_default();
             Some((format!("{side} {price}"), price, size))
         };
         if let Some(book) = object.get("book") {
@@ -335,7 +339,7 @@ impl Depth {
                 .map(|s| if s == Side::Buy { "bid" } else { "ask" });
             if let Some((what, price, size)) = side.and_then(|side| level(side, l)) {
                 let k = key(&what);
-                if size > 0.0 {
+                if size > Finite::ZERO {
                     upsert.push(row(
                         &what,
                         json!({"side": side, "price": price, "size": size}),
@@ -409,7 +413,7 @@ mod imp {
     };
     use i3tui_layout::{Breakpoint, use_breakpoints};
     use i3tui_rows::book::{Book, same, size_said};
-    use i3tui_rows::num;
+    use i3tui_rows::num::{self, Finite};
     use i3tui_theme::{Role, Tone};
     use ratatui_core::layout::{Position, Rect};
     use ratatui_core::style::Style;
@@ -421,6 +425,17 @@ mod imp {
     };
     use crate::base::{Skin, bold, put, width};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
+
+    /// `size` as [`size_said`] says it, or shorter when that has no room
+    /// for all of it: never cut into another number.
+    fn size_fit(size: Finite, room: u16) -> String {
+        let said = size_said(size);
+        if width(&said) <= room {
+            said
+        } else {
+            num::fit(size.get(), 0, usize::from(room))
+        }
+    }
     use crate::rows::{Taps, use_feed};
     use crate::sourced::{events_to, use_source, with_badge};
     use i3tui_runtime::SourceRef;
@@ -432,10 +447,10 @@ mod imp {
         /// The symbol a context switched it to.
         symbol: Option<String>,
         /// The price the cursor is on; none: the best bid.
-        cursor: Option<f64>,
+        cursor: Option<Finite>,
         following: bool,
         /// The price at the top row, while it isn't following.
-        top: Option<f64>,
+        top: Option<Finite>,
         qty: u64,
         /// `g` pressed, waiting for the second.
         g: bool,
@@ -444,7 +459,7 @@ mod imp {
     /// Where a frame put things, for the keys and the mouse.
     #[derive(Clone)]
     struct Placed {
-        prices: Rc<Vec<f64>>,
+        prices: Rc<Vec<Finite>>,
         /// The first price shown, and how many rows there are for prices.
         top: usize,
         rows: usize,
@@ -456,12 +471,12 @@ mod imp {
         yours: (u16, u16),
         free: Option<Rect>,
         /// Your orders at each price, for `x`.
-        mine: Rc<Vec<(f64, Option<String>)>>,
+        mine: Rc<Vec<(Finite, Option<String>)>>,
     }
 
     impl Placed {
         /// The row of the first price at or under `price`.
-        fn row_of(&self, price: f64) -> usize {
+        fn row_of(&self, price: Finite) -> usize {
             self.prices
                 .iter()
                 .position(|p| *p < price || same(*p, price))
@@ -528,7 +543,7 @@ mod imp {
                         st.following = p.recentre == Recentre::Last;
                     }
                     if heard.is("i3tui.price")
-                        && let Some(price) = json["price"].as_f64()
+                        && let Some(price) = i3tui_rows::number_of(&json["price"])
                     {
                         st.cursor = Some(price);
                     }
@@ -593,7 +608,9 @@ mod imp {
                 let centre = book
                     .last()
                     .or_else(|| match book.inside() {
-                        (Some(b), Some(a)) => Some(f64::midpoint(b.0, a.0)),
+                        (Some(b), Some(a)) => {
+                            Some(Finite::lossy(f64::midpoint(b.0.get(), a.0.get())))
+                        }
                         (b, a) => b.or(a).map(|l| l.0),
                     })
                     .map_or(0, |c| placed.row_of(c));
@@ -689,18 +706,19 @@ mod imp {
 
             // The rows.
             let (best_bid, best_ask) = book.inside();
-            let bar_of = |side: Side, price: f64| match p.bars {
+            let bar_of = |side: Side, price: Finite| match p.bars {
                 Bars::Size => book.size_at(side, price),
                 Bars::Total => book
                     .size_at(side, price)
                     .and_then(|_| book.total_at(side, price)),
             };
-            let shown: Vec<f64> = prices.iter().skip(top).take(rows).copied().collect();
+            let shown: Vec<Finite> = prices.iter().skip(top).take(rows).copied().collect();
             let most = shown
                 .iter()
                 .flat_map(|p| [bar_of(Side::Buy, *p), bar_of(Side::Sell, *p)])
                 .flatten()
-                .fold(0.0_f64, f64::max);
+                .max()
+                .unwrap_or_default();
             if shown.is_empty() && rows > 0 {
                 put(
                     buf,
@@ -722,8 +740,9 @@ mod imp {
                         Side::Buy => best_bid.is_some_and(|b| same(b.0, price)),
                         Side::Sell => best_ask.is_some_and(|a| same(a.0, price)),
                     };
-                    let share =
-                        bar_of(side, price).map_or(0.0, |v| v / most.max(f64::MIN_POSITIVE));
+                    let share = bar_of(side, price)
+                        .and_then(|v| v.checked_div(most))
+                        .map_or(0.0, Finite::get);
                     let cells = u16::try_from(num::cells(share, usize::from(side_w)))
                         .unwrap_or(side_w)
                         .max(1)
@@ -757,16 +776,16 @@ mod imp {
                     if inside {
                         text_style = text_style.patch(bold());
                     }
-                    let said = size_said(size);
-                    let w = width(&said).min(side_w.saturating_sub(1));
+                    let said = size_fit(size, side_w.saturating_sub(1));
+                    let w = width(&said);
                     let x = match side {
                         Side::Buy => price_x.saturating_sub(w + 1),
                         Side::Sell => ask_x + 1,
                     };
                     put(buf, inner, x, y, &said, w, text_style);
                     if lg && let Some(total) = book.total_at(side, price) {
-                        let said = size_said(total);
-                        let w = width(&said).min(tw - 1);
+                        let said = size_fit(total, tw - 1);
+                        let w = width(&said);
                         let x = match side {
                             Side::Buy => bid_x.saturating_sub(w + 1),
                             Side::Sell => right_total + 1,
@@ -816,7 +835,7 @@ mod imp {
                 // Yours, on a block of the info tone.
                 for (side, x) in [(Side::Buy, inner.x + 1), (Side::Sell, right_yours)] {
                     let qty = book.mine_at(side, price);
-                    if qty <= 0.0 {
+                    if qty <= Finite::ZERO {
                         continue;
                     }
                     let letter = if side == Side::Buy { "B" } else { "S" };
@@ -946,7 +965,7 @@ mod imp {
         symbol: String,
         lot: u64,
         redraw: Rc<dyn Fn()>,
-        default_at: Option<f64>,
+        default_at: Option<Finite>,
         /// Where orders and cancels go down to.
         out: Option<SourceRef>,
     }
@@ -960,12 +979,12 @@ mod imp {
                 .filter(|_| !self.placed.prices.is_empty())
         }
 
-        fn cursor_price(&self) -> Option<f64> {
+        fn cursor_price(&self) -> Option<Finite> {
             self.cursor_row()
                 .and_then(|row| self.placed.prices.get(row).copied())
         }
 
-        fn context(&self, price: f64) -> Value {
+        fn context(&self, price: Finite) -> Value {
             json!({
                 "type": "i3tui.price",
                 "instrument": {"type": "fdc3.instrument", "id": {"ticker": self.symbol}},
@@ -973,7 +992,7 @@ mod imp {
             })
         }
 
-        fn send(&self, price: f64) {
+        fn send(&self, price: Finite) {
             if let Ok(c) = Context::try_from(self.context(price)) {
                 self.desktop.broadcast(c);
             }
@@ -1021,7 +1040,7 @@ mod imp {
             self.state.borrow_mut().top = pl.prices.get(top).copied();
         }
 
-        fn order(&self, side: Side, price: f64) {
+        fn order(&self, side: Side, price: Finite) {
             let qty = self.state.borrow().qty;
             if let Some(out) = &self.out {
                 let order = json!({

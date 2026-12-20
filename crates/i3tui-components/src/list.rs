@@ -567,6 +567,7 @@ mod imp {
         Component, Cx, Element, Handled, KeyEvent, MouseButton, MouseEvent, MouseKind, Size, Stack,
         Stream, leaf,
     };
+    use i3tui_rows::num::Finite;
     use i3tui_rows::{ActionState, Model, Row, Tone, number_of, value_at};
     use i3tui_theme::{Role, Variant};
     use ratatui_core::layout::{Position, Rect};
@@ -1145,13 +1146,9 @@ mod imp {
                     .cells
                     .get("badge")
                     .and_then(number_of)
-                    .filter(|b| *b >= 1.0)
-                    .map(|b| {
-                        // A count, cut to a whole one.
-                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                        let b = b as u64;
-                        badge_text(b, variant)
-                    })
+                    .filter(|b| *b >= Finite::ONE)
+                    // A count, cut to a whole one.
+                    .map(|b| badge_text(b.to_u64(), variant))
                     .unwrap_or_default();
                 let badge_colour = match variant {
                     None | Some(Variant::Primary | Variant::Secondary) => skin.shade(),

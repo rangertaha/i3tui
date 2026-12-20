@@ -55,7 +55,8 @@ pub fn range(values: &[f64]) -> Option<(f64, f64)> {
 /// no minus sign when it rounds to zero (`-0.004` reads `0.00`), and one
 /// past 1e15 with an exponent (`1.2e20`).
 #[must_use]
-pub fn fixed(number: f64, places: usize) -> String {
+pub fn fixed(number: impl Into<f64>, places: usize) -> String {
+    let number: f64 = number.into();
     if !number.is_finite() {
         return GAP.to_owned();
     }
@@ -68,7 +69,8 @@ pub fn fixed(number: f64, places: usize) -> String {
 
 /// `number` whole, its thousands apart by commas: `18,877`.
 #[must_use]
-pub fn grouped(number: f64) -> String {
+pub fn grouped(number: impl Into<f64>) -> String {
+    let number: f64 = number.into();
     let whole = fixed(number.round(), 0);
     let (sign, digits) = match whole.strip_prefix('-') {
         Some(rest) => ("-", rest),
@@ -97,14 +99,16 @@ fn unsigned_zero(text: String) -> String {
 
 /// `number` with an exponent, a tenth: `1.2e20`.
 #[must_use]
-pub fn exponent(number: f64) -> String {
+pub fn exponent(number: impl Into<f64>) -> String {
+    let number: f64 = number.into();
     let text = format!("{number:.1e}"); // number: the formatter itself
     unsigned_zero(text)
 }
 
 /// `number` as short as it reads: whole when whole, else to `places`.
 #[must_use]
-pub fn number(number: f64, places: usize) -> String {
+pub fn number(number: impl Into<f64>, places: usize) -> String {
+    let number: f64 = number.into();
     if number.is_finite() && (number - number.round()).abs() < 1e-9 {
         fixed(number, 0)
     } else {
@@ -216,7 +220,8 @@ pub fn of_count(count: u64) -> f64 {
 /// `number` as Rust writes it, shortest first (`0.1`, `2.5`, `-3`), but
 /// never `-0`, `NaN` or `inf`, and past 1e15 with an exponent.
 #[must_use]
-pub fn plain(number: f64) -> String {
+pub fn plain(number: impl Into<f64>) -> String {
+    let number: f64 = number.into();
     if !number.is_finite() {
         return GAP.to_owned();
     }
@@ -232,7 +237,8 @@ pub fn plain(number: f64) -> String {
 /// `number` to `places` decimals with its sign always written (`+1.25`,
 /// `-0.50`), and none on a number that rounds to zero (`0.00`).
 #[must_use]
-pub fn signed(number: f64, places: usize) -> String {
+pub fn signed(number: impl Into<f64>, places: usize) -> String {
+    let number: f64 = number.into();
     let text = fixed(number, places);
     let zero = text.bytes().all(|byte| matches!(byte, b'0' | b'.'));
     if number.is_finite() && (number > 0.0 || zero) {
@@ -247,7 +253,8 @@ pub fn signed(number: f64, places: usize) -> String {
 /// unit rolled over when rounding reaches the next (`999.96k` reads
 /// `1.0M`), else with an exponent.
 #[must_use]
-pub fn compact(number: f64, room: usize) -> String {
+pub fn compact(number: impl Into<f64>, room: usize) -> String {
+    let number: f64 = number.into();
     let whole = fixed(number, 0);
     // A finite number is ASCII: its bytes are its cells.
     if !number.is_finite() || whole.len() <= room {
@@ -268,7 +275,8 @@ pub fn compact(number: f64, room: usize) -> String {
 /// that is too long, then in thousands, millions and on (`12k`), then
 /// with an exponent, and when nothing fits an ellipsis.
 #[must_use]
-pub fn fit(number: f64, places: usize, room: usize) -> String {
+pub fn fit(number: impl Into<f64>, places: usize, room: usize) -> String {
+    let number: f64 = number.into();
     // Every text tried is ASCII but the gap and the ellipsis: a byte a
     // cell.
     if !number.is_finite() {
@@ -318,7 +326,8 @@ pub fn fit(number: f64, places: usize, room: usize) -> String {
 /// thousand (to `places` when not whole), else to a tenth of `k`, `M`,
 /// `B`, rolled over when rounding reaches the next.
 #[must_use]
-pub fn short(number: f64, places: usize) -> String {
+pub fn short(number: impl Into<f64>, places: usize) -> String {
+    let number: f64 = number.into();
     if !number.is_finite() {
         return GAP.to_owned();
     }
@@ -367,6 +376,21 @@ pub(crate) fn plain_raw(value: f64) -> String {
     }
 }
 
+/// The fewest places that write `step` in full, at most 6: `0.25` is 2,
+/// `5` is 0. What a slider's or a stepper's number shows.
+#[must_use]
+pub fn places_of(step: f64) -> usize {
+    if !step.is_finite() {
+        return 0;
+    }
+    (0..=6_i32)
+        .find(|&places| {
+            let scaled = step.abs() * 10f64.powi(places);
+            (scaled - scaled.round()).abs() < 1e-6 * scaled.max(1.0)
+        })
+        .map_or(6, |places| usize::try_from(places).unwrap_or(6))
+}
+
 /// The places for values `tick` apart: none for whole ticks, else 2, or
 /// more when the tick needs them, at most 6. One rule for an axis's
 /// labels, a ladder's prices and a ticket's, so they agree.
@@ -392,7 +416,8 @@ pub fn tick_places(tick: f64) -> usize {
 /// cells, shortened as [`fit`] does. Every label on an axis gets the
 /// same places, so `121` never sits over `120.50`.
 #[must_use]
-pub fn on_tick(value: f64, tick: f64, room: usize) -> String {
+pub fn on_tick(value: impl Into<f64>, tick: f64, room: usize) -> String {
+    let value: f64 = value.into();
     fit(value, tick_places(tick), room)
 }
 

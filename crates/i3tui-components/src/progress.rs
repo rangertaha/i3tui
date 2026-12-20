@@ -11,6 +11,7 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::{Color, Modifier, Style};
 
 use crate::base::{Common, Skin, common_options, put, use_frame, width};
+use i3tui_rows::num::{self, Finite};
 
 pub use i3tui_rows::gauge::{Gauge, State};
 
@@ -24,11 +25,11 @@ pub struct Progress {
 #[derive(Clone, PartialEq)]
 struct Props {
     /// `None` for work with no total yet.
-    done: Option<f64>,
+    done: Option<Finite>,
     label: Option<String>,
     detail: Option<String>,
     show_percent: bool,
-    parts: Vec<(f64, Variant)>,
+    parts: Vec<(Finite, Variant)>,
     variant: Variant,
     /// A gauge's reading, drawn in place of the bar.
     gauge: Option<Gauge>,
@@ -37,17 +38,18 @@ struct Props {
 }
 
 impl Progress {
-    /// A bar `done` of the way, from 0.0 to 1.0.
+    /// A bar `done` of the way, from 0.0 to 1.0. Held to that, and a
+    /// NaN is none of the way.
     #[must_use]
     pub fn new(done: f64) -> Self {
-        Self::of(Some(done))
+        Self::of(Some(share(done)))
     }
 
     /// A gauge: `gauge`'s label, a thin bar to the eighth of a cell and
     /// its reading, coloured by where it stands, ok, warning or danger.
     #[must_use]
     pub fn gauge(gauge: Gauge) -> Self {
-        let mut progress = Self::of(Some(gauge.fraction()));
+        let mut progress = Self::of(Some(share(gauge.fraction())));
         progress.props.gauge = Some(gauge);
         progress
     }
@@ -65,7 +67,7 @@ impl Progress {
         Self::of(None)
     }
 
-    fn of(done: Option<f64>) -> Self {
+    fn of(done: Option<Finite>) -> Self {
         Self {
             props: Props {
                 done,
@@ -103,10 +105,11 @@ impl Progress {
     }
 
     /// Several bars in one, each part in its own colour, like a disk's
-    /// used and cached.
+    /// used and cached. Each part is held to 0 to 1 as [`new`](Self::new)
+    /// holds the whole.
     #[must_use]
     pub fn stacked(mut self, parts: &[(f64, Variant)]) -> Self {
-        self.props.parts = parts.to_vec();
+        self.props.parts = parts.iter().map(|(f, v)| (share(*f), *v)).collect();
         self
     }
 
@@ -134,27 +137,27 @@ impl From<Progress> for Element {
     }
 }
 
+/// `f` held to a share, 0 to 1; a NaN none.
+fn share(f: f64) -> Finite {
+    Finite::lossy(f).clamp_to(Finite::ZERO, Finite::ONE)
+}
+
 /// `f` as a whole percentage, rounded down so a bar shows 100 only when done.
-fn percent(f: f64) -> String {
-    // Inside 0..=100 after the clamp, so the cast loses nothing.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let n = (f.clamp(0.0, 1.0) * 100.0).floor() as u8;
-    format!("{n} %")
+fn percent(f: Finite) -> String {
+    num::percent(f.get())
 }
 
 /// Cells of `total` that `f` of it fills.
-fn cells(f: f64, total: u16) -> u16 {
-    // Inside 0..=total after the clamp.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let n = (f.clamp(0.0, 1.0) * f64::from(total)).round() as u16;
-    n.min(total)
+fn cells(f: Finite, total: u16) -> u16 {
+    let n = num::cells(f.get(), usize::from(total));
+    u16::try_from(n).unwrap_or(total).min(total)
 }
 
 /// The bar as drawn: filled runs, the text, and how it's coloured.
 #[derive(Clone, Debug, PartialEq)]
 struct Bar {
     /// Each run's share and colour, in order from the left.
-    runs: Vec<(f64, Color)>,
+    runs: Vec<(Finite, Color)>,
     /// Stripes moved this many cells, 0 to 5, and their colour, for a
     /// bar with no total.
     stripes: Option<(u16, Color)>,

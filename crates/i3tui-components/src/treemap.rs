@@ -14,6 +14,8 @@ use i3tui_fdc3::{Channel, Context};
 use i3tui_kernel::{Coalesce, Element, element};
 use serde_json::{Value, json};
 
+use i3tui_rows::num::Finite;
+
 use crate::base::{Common, common_options};
 use crate::card::Border;
 use crate::plot::Broadcast;
@@ -24,21 +26,28 @@ use crate::table::Colours;
 /// the flat shade, then a step past each of `steps`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Scale {
-    flat: f64,
-    steps: [f64; 3],
+    flat: Finite,
+    steps: [Finite; 3],
 }
 
 impl Scale {
     /// Flat under `flat`, then darkest to brightest past each of `steps`.
+    /// A NaN is 0 and an infinity the largest finite number.
     #[must_use]
     pub const fn new(flat: f64, steps: [f64; 3]) -> Self {
-        Self { flat, steps }
+        let [a, b, c] = steps;
+        Self {
+            flat: Finite::lossy(flat),
+            steps: [Finite::lossy(a), Finite::lossy(b), Finite::lossy(c)],
+        }
     }
 
-    /// 0 for flat, else 1 to 4, darkest to brightest.
-    fn step(&self, change: f64) -> usize {
-        let size = change.abs();
-        if !size.is_finite() || size < self.flat {
+    /// 0 for flat or none, else 1 to 4, darkest to brightest.
+    fn step(&self, change: Option<Finite>) -> usize {
+        let Some(size) = change.map(Finite::abs) else {
+            return 0;
+        };
+        if size < self.flat {
             return 0;
         }
         1 + self.steps.iter().filter(|s| size >= **s).count()
@@ -317,7 +326,8 @@ mod imp {
         MouseKind, Stream, leaf,
     };
     use i3tui_layout::Breakpoint;
-    use i3tui_rows::{Model, Row, Touched, num};
+    use i3tui_rows::num::{self, Finite};
+    use i3tui_rows::{Model, Row, Touched};
     use i3tui_theme::{Role, Tone, mix, on};
     use ratatui_core::layout::Rect;
     use ratatui_core::style::{Color, Style};
@@ -338,8 +348,9 @@ mod imp {
         label: String,
         name: String,
         group: String,
-        weight: f64,
-        change: f64,
+        weight: Finite,
+        /// None when its row has no number there.
+        change: Option<Finite>,
         context: Option<Value>,
     }
 
@@ -361,8 +372,10 @@ mod imp {
                 },
                 name: text("name"),
                 group: text("group"),
-                weight: number("weight").filter(|w| *w > 0.0).unwrap_or(0.0),
-                change: number("change").unwrap_or(f64::NAN),
+                weight: number("weight")
+                    .filter(|w| *w > Finite::ZERO)
+                    .unwrap_or_default(),
+                change: number("change"),
                 context: row.context.clone(),
             }
         }
@@ -409,15 +422,18 @@ mod imp {
     /// as near square as they go. A cell is about twice as tall as wide,
     /// so widths count half.
     #[allow(clippy::many_single_char_names)]
-    fn squarify(weights: &[f64], area: Rect) -> Vec<Rect> {
-        let total: f64 = weights.iter().sum();
-        if weights.is_empty() || total <= 0.0 || area.is_empty() {
+    fn squarify(weights: &[Finite], area: Rect) -> Vec<Rect> {
+        let total: Finite = weights.iter().copied().sum();
+        if weights.is_empty() || total <= Finite::ZERO || area.is_empty() {
             return vec![Rect::default(); weights.len()];
         }
         let (mut x, mut y) = (f64::from(area.x), f64::from(area.y));
         let (mut w, mut h) = (f64::from(area.width), f64::from(area.height));
-        let scale = w * h / total;
-        let areas: Vec<f64> = weights.iter().map(|v| v * scale).collect();
+        // Shares first, so weights near f64::MAX never overflow.
+        let areas: Vec<f64> = weights
+            .iter()
+            .map(|v| v.checked_div(total).map_or(0.0, Finite::get) * w * h)
+            .collect();
         let mut out = Vec::with_capacity(weights.len());
         let mut i = 0;
         // The worst aspect of a row of `row` areas along a side `side` long,
@@ -492,24 +508,20 @@ mod imp {
         min: (u16, u16),
     ) -> Vec<Placed> {
         let mut groups: HashMap<&str, Vec<&Tile>> = HashMap::new();
-        for tile in tiles.values().filter(|t| t.weight > 0.0) {
+        for tile in tiles.values().filter(|t| t.weight > Finite::ZERO) {
             if drilled.is_none_or(|g| g == tile.group) {
                 groups.entry(tile.group.as_str()).or_default().push(tile);
             }
         }
-        let mut groups: Vec<(&str, Vec<&Tile>, f64)> = groups
+        let mut groups: Vec<(&str, Vec<&Tile>, Finite)> = groups
             .into_iter()
             .map(|(g, mut ts)| {
-                ts.sort_by(|a, b| {
-                    b.weight
-                        .total_cmp(&a.weight)
-                        .then_with(|| a.key.cmp(&b.key))
-                });
+                ts.sort_by(|a, b| b.weight.cmp(&a.weight).then_with(|| a.key.cmp(&b.key)));
                 let total = ts.iter().map(|t| t.weight).sum();
                 (g, ts, total)
             })
             .collect();
-        groups.sort_by(|a, b| b.2.total_cmp(&a.2).then_with(|| a.0.cmp(b.0)));
+        groups.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(b.0)));
         let banded = groups.iter().any(|(g, _, _)| !g.is_empty());
         let rects = squarify(&groups.iter().map(|g| g.2).collect::<Vec<_>>(), area);
         let mut out = Vec::new();
@@ -522,7 +534,7 @@ mod imp {
                 ));
                 inside = Rect::new(rect.x, rect.y + 1, rect.width, rect.height - 1);
             }
-            let weights: Vec<f64> = ts.iter().map(|t| t.weight).collect();
+            let weights: Vec<Finite> = ts.iter().map(|t| t.weight).collect();
             let mut placed = squarify(&weights, inside);
             let small = |r: &Rect| r.width < min.0 || r.height < min.1;
             let mut keep = if drilled.is_some() {
@@ -534,7 +546,7 @@ mod imp {
                 // The fold takes more tiles until it's big enough to say
                 // what it holds, or holds them all.
                 loop {
-                    let mut weights: Vec<f64> = weights[..keep].to_vec();
+                    let mut weights: Vec<Finite> = weights[..keep].to_vec();
                     weights.push(ts[keep..].iter().map(|t| t.weight).sum());
                     placed = squarify(&weights, inside);
                     let fits = placed.iter().all(|r| !small(r));
@@ -567,12 +579,26 @@ mod imp {
         out
     }
 
-    /// A change as a tile says it: `▲ +0.27%`, tight on a narrow tile.
-    fn change_text(change: f64, tight: bool) -> String {
-        if !change.is_finite() {
-            return num::GAP.to_owned();
+    /// The change of `ts` together, each weighed by its weight: none when
+    /// they weigh nothing. Shares first, so it never overflows.
+    fn weighed(ts: &[&Tile]) -> Option<Finite> {
+        let total: Finite = ts.iter().map(|t| t.weight).sum();
+        if total <= Finite::ZERO {
+            return None;
         }
-        let arrow = if change >= 0.0 { "▲" } else { "▼" };
+        Some(
+            ts.iter()
+                .filter_map(|t| Some(t.weight.checked_div(total)? * t.change?))
+                .sum(),
+        )
+    }
+
+    /// A change as a tile says it: `▲ +0.27%`, tight on a narrow tile.
+    fn change_text(change: Option<Finite>, tight: bool) -> String {
+        let Some(change) = change else {
+            return num::GAP.to_owned();
+        };
+        let arrow = if change >= Finite::ZERO { "▲" } else { "▼" };
         let places = if tight { 1 } else { 2 };
         let gap = if tight { "" } else { " " };
         format!("{arrow}{gap}{}%", num::signed(change, places))
@@ -637,10 +663,10 @@ mod imp {
                         for key in keys {
                             let Some(row) = model.get(&key) else { continue };
                             let fresh = Tile::of(row);
-                            let moved = st.tiles.get(&key).is_none_or(|t| {
-                                t.weight.to_bits() != fresh.weight.to_bits()
-                                    || t.group != fresh.group
-                            });
+                            let moved = st
+                                .tiles
+                                .get(&key)
+                                .is_none_or(|t| t.weight != fresh.weight || t.group != fresh.group);
                             st.stale |= moved;
                             st.tiles.insert(key, fresh);
                         }
@@ -707,12 +733,16 @@ mod imp {
             let up = theme_skin.theme().tone(Tone::Up, red_up).text.colour();
             let down = theme_skin.theme().tone(Tone::Down, red_up).text.colour();
             let flat = mix(ground, skin.role(Role::Muted), 28);
-            let shade = |change: f64| -> (Color, usize) {
+            let shade = |change: Option<Finite>| -> (Color, usize) {
                 let step = p.scale.step(change);
                 if step == 0 {
                     return (flat, 0);
                 }
-                let colour = if change >= 0.0 { up } else { down };
+                let colour = if change >= Some(Finite::ZERO) {
+                    up
+                } else {
+                    down
+                };
                 (mix(ground, colour, [0, 28, 45, 65, 90][step]), step)
             };
             let fills = [" ", "░", "▒", "▓", "█"];
@@ -724,19 +754,9 @@ mod imp {
                         let members: Vec<&Tile> = st
                             .tiles
                             .values()
-                            .filter(|t| t.group == *group && t.weight > 0.0)
+                            .filter(|t| t.group == *group && t.weight > Finite::ZERO)
                             .collect();
-                        let total: f64 = members.iter().map(|t| t.weight).sum();
-                        let change = if total > 0.0 {
-                            members
-                                .iter()
-                                .filter(|t| t.change.is_finite())
-                                .map(|t| t.weight * t.change)
-                                .sum::<f64>()
-                                / total
-                        } else {
-                            f64::NAN
-                        };
+                        let change = weighed(&members);
                         let band = if skin.look.plain {
                             Style::new()
                         } else {
@@ -786,16 +806,7 @@ mod imp {
                             Placed::More { keys, .. } => {
                                 let ts: Vec<&Tile> =
                                     keys.iter().filter_map(|k| st.tiles.get(k)).collect();
-                                let total: f64 = ts.iter().map(|t| t.weight).sum();
-                                let change = if total > 0.0 {
-                                    ts.iter()
-                                        .filter(|t| t.change.is_finite())
-                                        .map(|t| t.weight * t.change)
-                                        .sum::<f64>()
-                                        / total
-                                } else {
-                                    0.0
-                                };
+                                let change = weighed(&ts).or(Some(Finite::ZERO));
                                 (
                                     format!("{} more", keys.len()),
                                     change,

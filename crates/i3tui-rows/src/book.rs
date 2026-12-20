@@ -5,19 +5,23 @@
 //!
 //! ```
 //! use i3tui_rows::book::{Book, Side};
+//! use i3tui_rows::num::Finite;
 //! use serde_json::json;
 //!
 //! let mut book = Book::default();
 //! book.apply(&json!({"tick": 0.01, "bids": [[10.00, 300]], "asks": [[10.03, 200]]})).unwrap();
 //! assert_eq!(book.prices().len(), 4, "every tick between");
-//! assert_eq!(book.size_at(Side::Buy, 10.0), Some(300.0));
+//! assert_eq!(book.size_at(Side::Buy, Finite::from(10)), Some(Finite::from(300)));
 //! assert_eq!(book.spread().map(|s| book.price_text(s)).as_deref(), Some("0.03"));
 //! ```
+//!
+//! Every price and size is a [`Finite`], taken in once: never `NaN`, an
+//! infinity or `-0`.
 
 use serde_json::Value;
 
 use crate::model::{Row, number_of};
-use crate::num;
+use crate::num::{self, Finite};
 
 /// The most levels a side keeps, and the most rows a ladder makes
 /// between its top and bottom levels when it fills in the ticks.
@@ -59,15 +63,15 @@ pub struct Order {
     /// Its id, when the source gave one.
     pub id: Option<String>,
     /// Its price.
-    pub price: f64,
+    pub price: Finite,
     /// Buying or selling.
     pub side: Side,
     /// How much.
-    pub qty: f64,
+    pub qty: Finite,
 }
 
 /// A price level: its price and the size there.
-pub type Level = (f64, f64);
+pub type Level = (Finite, Finite);
 
 /// A book, as a ladder shows it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -78,10 +82,10 @@ pub struct Book {
     bids: Vec<Level>,
     /// The asks, the best (lowest) first.
     asks: Vec<Level>,
-    last: Option<f64>,
-    last_size: Option<f64>,
+    last: Option<Finite>,
+    last_size: Option<Finite>,
     orders: Vec<Order>,
-    tick: Option<f64>,
+    tick: Option<Finite>,
     decimals: Option<usize>,
 }
 
@@ -129,7 +133,7 @@ fn orders_of(value: &Value) -> Result<Vec<Order>, String> {
                 id: order.get("id").and_then(id_of),
                 price,
                 side,
-                qty: order.get("qty").and_then(number_of).unwrap_or(0.0),
+                qty: order.get("qty").and_then(number_of).unwrap_or_default(),
             })
         })
         .collect()
@@ -147,8 +151,10 @@ fn id_of(value: &Value) -> Option<String> {
 /// hair is far below a tick even at large prices: at 1e-9 of the price,
 /// two levels a cent apart at twenty million were one.
 #[must_use]
-pub fn same(a: f64, b: f64) -> bool {
-    (a - b).abs() <= a.abs().max(b.abs()).max(1.0) * 1e-12
+pub fn same(a: Finite, b: Finite) -> bool {
+    let (a, b) = (a.get(), b.get());
+    // In halves, so two prices at either end of the range don't overflow.
+    (a / 2.0 - b / 2.0).abs() <= a.abs().max(b.abs()).max(1.0) * 0.5e-12
 }
 
 /// `levels`, sorted, with those at the same price made one holding their
@@ -160,7 +166,7 @@ fn one_a_price(levels: Vec<Level>) -> Vec<Level> {
     for (price, size) in levels {
         match merged.last_mut() {
             Some(last) if same(last.0, price) => {
-                last.1 = num::sum(&[last.1, size]);
+                last.1 = last.1 + size;
             }
             _ => merged.push((price, size)),
         }
@@ -173,10 +179,10 @@ fn one_a_price(levels: Vec<Level>) -> Vec<Level> {
 /// away), the best first, one a price, and the best [`MOST_LEVELS`]
 /// kept. Every way a side is taken goes through here.
 fn side_of(mut levels: Vec<Level>, side: Side) -> Vec<Level> {
-    levels.retain(|level| level.1 > 0.0);
+    levels.retain(|level| level.1 > Finite::ZERO);
     match side {
-        Side::Buy => levels.sort_by(|a, b| b.0.total_cmp(&a.0)),
-        Side::Sell => levels.sort_by(|a, b| a.0.total_cmp(&b.0)),
+        Side::Buy => levels.sort_by_key(|level| std::cmp::Reverse(level.0)),
+        Side::Sell => levels.sort_by_key(|level| level.0),
     }
     let mut levels = one_a_price(levels);
     levels.truncate(MOST_LEVELS);
@@ -187,7 +193,8 @@ fn side_of(mut levels: Vec<Level>, side: Side) -> Vec<Level> {
 /// then millions to a tenth (`1.2M`). A size that would round to `1000k`
 /// is already `1.0M`.
 #[must_use]
-pub fn size_said(size: f64) -> String {
+pub fn size_said(size: Finite) -> String {
+    let size = size.get();
     match size.abs() {
         s if s >= 999_500.0 => format!("{}M", num::fixed(size / 1e6, 1)),
         s if s >= 1e4 => format!("{}k", num::fixed(size / 1e3, 0)),
@@ -214,13 +221,13 @@ impl Book {
                 continue;
             };
             match side.trim().to_ascii_lowercase().as_str() {
-                "bid" => bids.push((price, number("size").unwrap_or(0.0))),
-                "ask" | "offer" => asks.push((price, number("size").unwrap_or(0.0))),
+                "bid" => bids.push((price, number("size").unwrap_or_default())),
+                "ask" | "offer" => asks.push((price, number("size").unwrap_or_default())),
                 "trade" | "last" => {
                     book.last = Some(price);
                     book.last_size = number("size");
                 }
-                "tick" if price > 0.0 => book.tick = Some(price),
+                "tick" if price > Finite::ZERO => book.tick = Some(price),
                 word => {
                     if let Some(side) = Side::of(word)
                         && book.orders.len() < MOST_LEVELS
@@ -229,7 +236,7 @@ impl Book {
                             id: cell("id").and_then(id_of),
                             price,
                             side,
-                            qty: number("qty").or_else(|| number("size")).unwrap_or(0.0),
+                            qty: number("qty").or_else(|| number("size")).unwrap_or_default(),
                         });
                     }
                 }
@@ -269,7 +276,7 @@ impl Book {
             Some(Value::Null) => None,
             Some(tick) => Some(
                 number_of(tick)
-                    .filter(|t| *t > 0.0)
+                    .filter(|t| *t > Finite::ZERO)
                     .ok_or("tick is a price step above nought")?,
             ),
         };
@@ -307,14 +314,14 @@ impl Book {
 
     /// The price step, when there is one.
     #[must_use]
-    pub const fn tick(&self) -> Option<f64> {
+    pub const fn tick(&self) -> Option<Finite> {
         self.tick
     }
 
     /// Sets the price step, `None` for none. One that isn't above nought
     /// is none.
-    pub fn set_tick(&mut self, tick: Option<f64>) {
-        self.tick = tick.filter(|t| t.is_finite() && *t > 0.0);
+    pub fn set_tick(&mut self, tick: Option<Finite>) {
+        self.tick = tick.filter(|t| *t > Finite::ZERO);
     }
 
     /// The bids, the best first.
@@ -340,13 +347,13 @@ impl Book {
 
     /// The last trade's price.
     #[must_use]
-    pub const fn last(&self) -> Option<f64> {
+    pub const fn last(&self) -> Option<Finite> {
         self.last
     }
 
     /// The last trade's size.
     #[must_use]
-    pub const fn last_size(&self) -> Option<f64> {
+    pub const fn last_size(&self) -> Option<Finite> {
         self.last_size
     }
 
@@ -373,16 +380,16 @@ impl Book {
 
     /// The best ask less the best bid.
     #[must_use]
-    pub fn spread(&self) -> Option<f64> {
+    pub fn spread(&self) -> Option<Finite> {
         match self.inside() {
-            (Some(bid), Some(ask)) => num::finite(ask.0 - bid.0),
+            (Some(bid), Some(ask)) => Some(ask.0 - bid.0),
             _ => None,
         }
     }
 
     /// The size on `side` at `price`.
     #[must_use]
-    pub fn size_at(&self, side: Side, price: f64) -> Option<f64> {
+    pub fn size_at(&self, side: Side, price: Finite) -> Option<Finite> {
         self.side(side)
             .iter()
             .find(|level| same(level.0, price))
@@ -393,31 +400,28 @@ impl Book {
     /// up: none past the side's last level, or on the wrong side of the
     /// inside.
     #[must_use]
-    pub fn total_at(&self, side: Side, price: f64) -> Option<f64> {
+    pub fn total_at(&self, side: Side, price: Finite) -> Option<Finite> {
         let levels = self.side(side);
         let at = levels.iter().position(|level| same(level.0, price))?;
-        let sizes: Vec<f64> = levels[..=at].iter().map(|level| level.1).collect();
-        Some(num::sum(&sizes))
+        Some(levels[..=at].iter().map(|level| level.1).sum())
     }
 
     /// Your orders on `side` at `price`, their quantities added up.
     #[must_use]
-    pub fn mine_at(&self, side: Side, price: f64) -> f64 {
-        let qty: Vec<f64> = self
-            .orders
+    pub fn mine_at(&self, side: Side, price: Finite) -> Finite {
+        self.orders
             .iter()
             .filter(|o| o.side == side && same(o.price, price))
             .map(|o| o.qty)
-            .collect();
-        num::sum(&qty)
+            .sum()
     }
 
     /// The prices it has rows for, the highest first: every level's, the
     /// last price's and your orders', and with a tick every step between
     /// the lowest and the highest (at most [`MOST_LEVELS`]).
     #[must_use]
-    pub fn prices(&self) -> Vec<f64> {
-        let mut prices: Vec<f64> = self
+    pub fn prices(&self) -> Vec<Finite> {
+        let mut prices: Vec<Finite> = self
             .bids
             .iter()
             .chain(&self.asks)
@@ -426,23 +430,18 @@ impl Book {
             .chain(self.orders.iter().map(|order| order.price))
             .collect();
         if let Some(tick) = self.tick
-            && let (Some(low), Some(high)) = (
-                prices.iter().copied().reduce(f64::min),
-                prices.iter().copied().reduce(f64::max),
-            )
+            && let (Some(low), Some(high)) =
+                (prices.iter().copied().min(), prices.iter().copied().max())
         {
-            let steps = ((high - low) / tick).round();
-            let most = num::of_count(u64::try_from(MOST_LEVELS).unwrap_or(u64::MAX));
-            if steps.is_finite() && steps < most {
-                let steps = num::to_u64(steps);
+            let steps = (high - low).checked_div(tick).map(Finite::round);
+            let most = Finite::of_count(u64::try_from(MOST_LEVELS).unwrap_or(u64::MAX));
+            if let Some(steps) = steps.filter(|s| *s < most) {
                 prices.extend(
-                    (0..=steps)
-                        .map(|n| (low + num::of_count(n) * tick) / tick)
-                        .map(|units| units.round() * tick),
+                    (0..=steps.to_u64()).map(|n| (low + Finite::of_count(n) * tick).round_to(tick)),
                 );
             }
         }
-        prices.sort_by(|a, b| b.total_cmp(a));
+        prices.sort_by(|a, b| b.cmp(a));
         prices.dedup_by(|a, b| same(*a, *b));
         prices
     }
@@ -451,22 +450,14 @@ impl Book {
     /// tick's own, else two.
     #[must_use]
     pub fn places(&self) -> usize {
-        self.decimals.unwrap_or_else(|| {
-            self.tick.map_or(2, |tick| {
-                // A tick's own places, as it was written; no more than a
-                // price is ever shown to.
-                let text = tick.to_string();
-                text.split_once('.')
-                    .map_or(0, |(_, places)| places.len())
-                    .min(10)
-            })
-        })
+        self.decimals
+            .unwrap_or_else(|| self.tick.map_or(2, |tick| num::places_of(tick.get())))
     }
 
     /// `price` as the book shows it.
     #[must_use]
-    pub fn price_text(&self, price: f64) -> String {
-        num::fixed(price, self.places())
+    pub fn price_text(&self, price: Finite) -> String {
+        num::fixed(price.get(), self.places())
     }
 }
 
@@ -496,13 +487,13 @@ mod tests {
         let sent =
             json!({"bids": [[100, 0], [99, 5], [98, -1]], "asks": [{"price": 101, "size": 0}]});
         assert_eq!(book.apply(&sent), Ok(()));
-        assert_eq!(book.bids(), &[(99.0, 5.0)]);
+        assert_eq!(book.bids(), &[(Finite::from(99), Finite::from(5))]);
         assert_eq!(book.asks(), &[]);
         let rows = [row(1, "bid", 100.0), row(2, "bid", 99.0)];
         let mut gone = rows[0].clone();
         gone.cells.insert("size".to_owned(), json!(0));
         let from_rows = Book::from_rows(&[gone, rows[1].clone()]);
-        assert_eq!(from_rows.bids(), &[(99.0, 1.0)]);
+        assert_eq!(from_rows.bids(), &[(Finite::from(99), Finite::ONE)]);
     }
 
     #[test]
@@ -514,6 +505,6 @@ mod tests {
         rows.push(row(9999, "ask", 1e6));
         let book = Book::from_rows(&rows);
         assert_eq!(book.bids().len(), MOST_LEVELS);
-        assert_eq!(book.bids()[0].0, num::of_count((MOST_LEVELS + 4) as u64));
+        assert_eq!(book.bids()[0].0, Finite::of_count((MOST_LEVELS + 4) as u64));
     }
 }

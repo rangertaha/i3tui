@@ -3,6 +3,7 @@
 use std::ops::RangeInclusive;
 
 use i3tui_kernel::{Callback, Draw, DrawCx, Element, Limits, Size, element};
+use i3tui_rows::num::{self, Finite};
 use i3tui_theme::Variant;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -20,10 +21,10 @@ pub struct Range {
 
 #[derive(Clone, PartialEq)]
 struct Props {
-    least: f64,
-    most: f64,
-    value: f64,
-    step: f64,
+    least: Finite,
+    most: Finite,
+    value: Finite,
+    step: Finite,
     label: Option<String>,
     unit: Option<String>,
     show_value: bool,
@@ -32,20 +33,20 @@ struct Props {
 }
 
 impl Range {
-    /// A slider from the least to the most of `bounds`.
+    /// A slider from the least to the most of `bounds`. A NaN least is
+    /// 0, a NaN most the least, and an infinity the largest finite
+    /// number.
     #[must_use]
     pub fn new(bounds: RangeInclusive<f64>) -> Self {
-        // NaN is never equal to itself, so a prop holding it reads as
-        // changed on every render and the slider renders without end.
         let (least, most) = bounds.into_inner();
-        let least = if least.is_nan() { 0.0 } else { least };
-        let most = if most.is_nan() { least } else { most };
+        let least = Finite::or(least, Finite::ZERO);
+        let most = Finite::or(most, least).max(least);
         Self {
             props: Props {
                 least,
-                most: most.max(least),
+                most,
                 value: least,
-                step: 1.0,
+                step: Finite::ONE,
                 label: None,
                 unit: None,
                 show_value: true,
@@ -63,21 +64,20 @@ impl Range {
         Self::new(bounds).value(at).on_change(move |v| field.set(v))
     }
 
-    /// Where it is. The least by default.
+    /// Where it is. The least by default, and a NaN keeps it there.
     #[must_use]
     pub fn value(mut self, value: f64) -> Self {
-        self.props.value = if value.is_nan() {
-            self.props.least
-        } else {
-            value
-        };
+        self.props.value = Finite::or(value, self.props.least);
         self
     }
 
-    /// How far a key moves it. 1 by default.
+    /// How far a key moves it. 1 by default. A step that isn't a number
+    /// or is zero keeps the one it had.
     #[must_use]
     pub fn step(mut self, step: f64) -> Self {
-        self.props.step = step;
+        if let Some(step) = Finite::new(step).filter(|s| !s.is_zero()) {
+            self.props.step = step.abs();
+        }
         self
     }
 
@@ -180,10 +180,8 @@ fn knob_cell(at: f64, inner: u16) -> u16 {
 }
 
 /// `value` written with as many decimals as `step` has, never `-0`.
-fn number(value: f64, step: f64) -> String {
-    let text = format!("{step}");
-    let places = text.split_once('.').map_or(0, |(_, d)| d.len());
-    i3tui_rows::num::fixed(value, places)
+fn number(value: Finite, step: Finite) -> String {
+    num::fixed(value.get(), num::places_of(step.get()))
 }
 
 mod imp {
@@ -191,7 +189,7 @@ mod imp {
     use i3tui_layout::Breakpoint;
     use i3tui_theme::Variant;
 
-    use super::{Props, Track, number};
+    use super::{Finite, Props, Track, num, number};
     use crate::base::{Column, Flow, Grow, Shared, Skin, Strip, bold, fire, step, use_follow};
     use crate::field::use_field;
 
@@ -209,22 +207,17 @@ mod imp {
                 .use_ref(Shared::<ratatui_core::layout::Rect>::default)
                 .borrow()
                 .clone();
-            let v = value.get().clamp(p.least, p.most);
+            let v = value.get().clamp_to(p.least, p.most);
             let shown = number(v, p.step);
             let field = use_field(cx, p.label.as_deref(), &shown, None);
             let label = field.label(p.label.as_deref());
-            let span = p.most - p.least;
             let colour = skin.variant(p.variant);
             let mut done = skin.ink(colour);
             if p.variant == Variant::Primary {
                 done = done.patch(bold());
             }
             let track = Track {
-                at: if span > 0.0 {
-                    (v - p.least) / span
-                } else {
-                    0.0
-                },
+                at: num::fraction(v.get(), p.least.get(), p.most.get()),
                 knob: if p.variant == Variant::Secondary {
                     "○"
                 } else {
@@ -265,15 +258,14 @@ mod imp {
                 }
                 None => Flow::row(0).of(row),
             };
-            let (least, most, by) = (p.least, p.most, p.step.abs().max(f64::EPSILON));
+            let (least, most, by) = (p.least, p.most, p.step);
             let change = p.on_change.clone();
-            let go = move |to: f64| {
+            let go = move |to: Finite| {
                 // Kept on a step from the least, so keys never leave it between.
-                let steps = ((to - least) / by).round();
-                let to = (least + steps * by).clamp(least, most);
-                if (to - value.get()).abs() > f64::EPSILON {
+                let to = (least + (to - least).round_to(by)).clamp_to(least, most);
+                if to != value.get() {
                     value.set(to);
-                    fire(change.as_ref(), to);
+                    fire(change.as_ref(), to.get());
                 }
             };
             let on_key = {
@@ -281,11 +273,11 @@ mod imp {
                 move |key: &KeyEvent| {
                     let now = value.get();
                     let to = match key.code {
-                        KeyCode::PageUp if key.mods.is_empty() => now + by * 10.0,
-                        KeyCode::PageDown if key.mods.is_empty() => now - by * 10.0,
+                        KeyCode::PageUp if key.mods.is_empty() => now.steps(by, 10),
+                        KeyCode::PageDown if key.mods.is_empty() => now.steps(by, -10),
                         _ => match step(key) {
-                            Some(crate::base::Step::Back) => now - by,
-                            Some(crate::base::Step::On) => now + by,
+                            Some(crate::base::Step::Back) => now.steps(by, -1),
+                            Some(crate::base::Step::On) => now.steps(by, 1),
                             Some(crate::base::Step::First) => least,
                             Some(crate::base::Step::Last) => most,
                             None => return Handled::No,
@@ -297,7 +289,7 @@ mod imp {
             };
             let on_mouse = move |mouse: &MouseEvent| {
                 if let Some(way) = crate::base::turned(focused, mouse) {
-                    go(value.get() + by * f64::from(way));
+                    go(value.get().steps(by, way.into()));
                     return Handled::Yes;
                 }
                 let rect = spot.get();
@@ -310,7 +302,7 @@ mod imp {
                     {
                         let inner = f64::from(rect.width - 3).max(1.0);
                         let at = f64::from(mouse.x.saturating_sub(rect.x + 1)).min(inner) / inner;
-                        go(least + at * (most - least));
+                        go(least + Finite::lossy(at) * (most - least));
                         Handled::Yes
                     }
                     _ => Handled::No,

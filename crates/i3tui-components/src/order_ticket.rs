@@ -9,6 +9,7 @@ use std::io::Read;
 
 use i3tui_fdc3::Channel;
 use i3tui_kernel::{Coalesce, Element, element};
+use i3tui_rows::num::Finite;
 use serde_json::{Value, json};
 
 use crate::base::{Common, common_options};
@@ -94,7 +95,7 @@ pub struct Order {
     /// How the price is set.
     pub order_type: OrderType,
     /// The limit or stop price; none for a market order.
-    pub price: Option<f64>,
+    pub price: Option<Finite>,
     /// How long it stands.
     pub tif: Tif,
 }
@@ -161,8 +162,8 @@ struct Props {
     symbol: String,
     quote: Feed,
     lot: u64,
-    tick: f64,
-    band: f64,
+    tick: Finite,
+    band: Finite,
     after: After,
     broadcast: Broadcast,
     border: Border,
@@ -181,8 +182,8 @@ impl OrderTicket {
                 symbol: symbol.to_owned(),
                 quote: Feed::rows([]),
                 lot: 1,
-                tick: 0.01,
-                band: 10.0,
+                tick: Finite::lossy(0.01),
+                band: Finite::from(10),
                 after: After::Keep,
                 broadcast: Broadcast::OnPick,
                 border: Border::Auto,
@@ -242,20 +243,21 @@ impl OrderTicket {
         self
     }
 
-    /// The price's step. 0.01 by default.
+    /// The price's step. 0.01 by default. One that isn't a number above
+    /// nought keeps the one it had.
     #[must_use]
     pub fn tick(mut self, tick: f64) -> Self {
-        if tick > 0.0 {
+        if let Some(tick) = Finite::new(tick).filter(|t| *t > Finite::ZERO) {
             self.props.tick = tick;
         }
         self
     }
 
     /// How far, in percent, a limit or stop price may be from the last.
-    /// 10 by default.
+    /// 10 by default. A NaN keeps the one it had.
     #[must_use]
     pub fn band(mut self, percent: f64) -> Self {
-        self.props.band = percent.abs();
+        self.props.band = Finite::or(percent, self.props.band).abs();
         self
     }
 
@@ -324,7 +326,7 @@ mod imp {
         leaf,
     };
     use i3tui_layout::Breakpoint;
-    use i3tui_rows::num;
+    use i3tui_rows::num::{self, Finite};
     use i3tui_text::Editor;
     use i3tui_theme::{Role, Tone};
     use ratatui_core::layout::{Position, Rect};
@@ -380,7 +382,7 @@ mod imp {
         editing: bool,
         /// The last price seen, and whether it last went up, once it has
         /// moved.
-        last: Option<(f64, Option<bool>)>,
+        last: Option<(Finite, Option<bool>)>,
         symbol_seen: String,
         /// The symbol the price and `last` are for. Another symbol's
         /// price is never kept.
@@ -429,7 +431,7 @@ mod imp {
         }
 
         /// The first thing wrong with the order, and the field it's in.
-        fn wrong(&self, lot: u64, tick: f64, band: f64) -> Option<(Spot, String)> {
+        fn wrong(&self, lot: u64, tick: Finite, band: Finite) -> Option<(Spot, String)> {
             let symbol = self.symbol.text();
             if symbol.trim().is_empty() {
                 return Some((Spot::Symbol, "a symbol is needed".into()));
@@ -450,24 +452,22 @@ mod imp {
             let Some(price) = self.price() else {
                 return Some((Spot::Price, "a price is needed".into()));
             };
-            if price <= 0.0 {
+            if price <= Finite::ZERO {
                 return Some((Spot::Price, "the price is more than 0".into()));
             }
-            let steps = price / tick;
+            let steps = price.get() / tick.get();
             if (steps - steps.round()).abs() > 1e-6 {
-                return Some((
-                    Spot::Price,
-                    format!("price must be in steps of {}", num::plain(tick)),
-                ));
+                return Some((Spot::Price, format!("price must be in steps of {tick}")));
             }
             // Every price is held to the band, and a stop to its side of
             // the last too, as a stop on the far side fills the moment
             // it's sent.
-            let (last, _) = self.last.filter(|(l, _)| l.is_finite() && *l > 0.0)?;
-            if (price - last).abs() / last * 100.0 > band {
+            let (last, _) = self.last.filter(|(l, _)| *l > Finite::ZERO)?;
+            let off = (price - last).abs().checked_div(last)? * Finite::from(100);
+            if off > band {
                 return Some((
                     Spot::Price,
-                    format!("price is more than {}% from the last", num::plain(band)),
+                    format!("price is more than {band}% from the last"),
                 ));
             }
             match (self.kind, self.side) {
@@ -483,11 +483,10 @@ mod imp {
 
         /// The price typed, when it's a number. `nan` and `inf` parse as
         /// floats but aren't prices.
-        fn price(&self) -> Option<f64> {
+        fn price(&self) -> Option<Finite> {
             (self.kind != OrderType::Market)
-                .then(|| self.price.text().trim().parse::<f64>().ok())
+                .then(|| self.price.text().parse::<Finite>().ok())
                 .flatten()
-                .filter(|p| p.is_finite())
         }
     }
 
@@ -537,9 +536,10 @@ mod imp {
                     t.symbol.set_text(ticker);
                 }
                 if heard.is("i3tui.price")
-                    && let Some(price) = json["price"].as_f64().or_else(|| json["value"].as_f64())
+                    && let Some(price) = i3tui_rows::number_of(&json["price"])
+                        .or_else(|| i3tui_rows::number_of(&json["value"]))
                 {
-                    t.price.set_text(&num::plain(price));
+                    t.price.set_text(&price.to_string());
                     priced_now = true;
                     if t.kind == OrderType::Market {
                         t.kind = OrderType::Limit;
@@ -569,13 +569,9 @@ mod imp {
                 if t.last.is_none() && t.price.text().trim().is_empty() {
                     t.price.set_text(&on_tick(last, p.tick));
                 }
-                let up = t.last.and_then(|(was, up)| {
-                    if (last - was).abs() < f64::EPSILON {
-                        up
-                    } else {
-                        Some(last > was)
-                    }
-                });
+                let up =
+                    t.last
+                        .and_then(|(was, up)| if last == was { up } else { Some(last > was) });
                 t.last = Some((last, up));
             }
             let wrong = t.wrong(p.lot, p.tick, p.band);
@@ -609,8 +605,8 @@ mod imp {
                 buf.set_style(r, band);
                 let mut said = String::new();
                 if let Some((bid, ask, last)) = quote {
-                    let f = |v: Option<f64>| {
-                        v.map_or_else(|| num::GAP.to_owned(), |v| num::fixed(v, 2))
+                    let f = |v: Option<Finite>| {
+                        v.map_or_else(|| num::GAP.to_owned(), |v| num::fixed(v.get(), 2))
                     };
                     said = format!("bid {}  ask {}  last {}", f(bid), f(ask), f(last));
                 } else {
@@ -823,10 +819,9 @@ mod imp {
                         put(buf, inner, x + 7, row, line, room.saturating_sub(7), style);
                     }
                 } else {
-                    let price = order.price.or(t.last.map(|l| l.0)).unwrap_or(0.0);
-                    #[allow(clippy::cast_precision_loss)]
-                    let value = order.quantity as f64 * price;
-                    let said = format!("est {}", num::grouped(value));
+                    let price = order.price.or(t.last.map(|l| l.0)).unwrap_or_default();
+                    let value = Finite::of_count(order.quantity) * price;
+                    let said = format!("est {}", num::grouped(value.get()));
                     put(buf, inner, x, my, &said, room, skin.text());
                 }
                 let by = bottom.saturating_sub(2);
@@ -1099,9 +1094,9 @@ mod imp {
                                 step_qty(&mut t, if up { 1 } else { -1 });
                             }
                             Hit::Field(Spot::Price) => {
-                                let p: f64 = t.price.text().trim().parse().unwrap_or(0.0);
-                                let next = (p + if up { tick_p } else { -tick_p }).max(0.0);
-                                t.price.set_text(&on_tick(next, tick_p));
+                                let p: Finite = t.price.text().parse().unwrap_or_default();
+                                let next = p.steps(tick_p, if up { 1 } else { -1 });
+                                t.price.set_text(&on_tick(next.max(Finite::ZERO), tick_p));
                             }
                             _ => return Handled::No,
                         }
@@ -1121,9 +1116,8 @@ mod imp {
     }
 
     /// `price` at the nearest tick, written to the tick's places.
-    fn on_tick(price: f64, tick: f64) -> String {
-        let places = num::plain(tick).split('.').nth(1).map_or(0, str::len);
-        num::fixed((price / tick).round() * tick, places)
+    fn on_tick(price: Finite, tick: Finite) -> String {
+        num::fixed(price.round_to(tick).get(), num::places_of(tick.get()))
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]

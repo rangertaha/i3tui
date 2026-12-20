@@ -233,6 +233,7 @@ mod imp {
         leaf,
     };
     use i3tui_layout::Breakpoint;
+    use i3tui_rows::num::Finite;
     use i3tui_rows::{Row, num, number_of};
     use i3tui_theme::{Role, Tone, mix};
     use ratatui_core::buffer::CellWidth;
@@ -354,12 +355,18 @@ mod imp {
         let text = |k: &str| match row.cells.get(k) {
             Some(Value::String(s)) => s.clone(),
             Some(Value::Null) | None => String::new(),
-            Some(v) => v.to_string(),
+            Some(v) => i3tui_rows::shown(Some(v)),
         };
         let change = row.cells.get("change").and_then(number_of);
         let (up, _) = skin.tone(Tone::Up, red_up);
         let (down, _) = skin.tone(Tone::Down, red_up);
-        let arrow = change.map(|c| if c >= 0.0 { ("▲", up) } else { ("▼", down) });
+        let arrow = change.map(|c| {
+            if c >= Finite::ZERO {
+                ("▲", up)
+            } else {
+                ("▼", down)
+            }
+        });
         let mut cells = Vec::new();
         let instrument = |symbol: &str, name: &str| {
             let mut c = json!({"type": "fdc3.instrument", "id": {"ticker": symbol}});
