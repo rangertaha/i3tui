@@ -494,7 +494,13 @@ impl<A: App> Overlay<A> for CmdLine {
         buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let matches = self.matches(manager);
-        let lit = self.lit(&matches).min(matches.len().saturating_sub(1));
+        // The row moved onto, or completed to, gone from the menu (a pane
+        // opened behind it pushed it off the end): none is lit, as Enter
+        // runs none in its place, and it's lit again if it comes back.
+        let choices = completions(&matches);
+        let gone = self.text.lost(&choices)
+            || (self.text.completing() && self.text.completed_row(&choices).is_none());
+        let lit = (!gone).then(|| self.lit(&matches).min(matches.len().saturating_sub(1)));
         let rows: Vec<Row> = matches
             .iter()
             .map(|(item, hits, p)| {
@@ -543,8 +549,8 @@ impl<A: App> Overlay<A> for CmdLine {
         let line = buf.place(line);
         crate::text::clear(buf, menu);
         buf.set_style(menu, theme.on_bar());
-        self.top = list::draw_columns(&rows, Some(lit), self.top, menu, theme, buf);
-        buf.rows(menu, self.top, rows.len(), Some(lit));
+        self.top = list::draw_columns(&rows, lit, self.top, menu, theme, buf);
+        buf.rows(menu, self.top, rows.len(), lit);
         crate::text::clear(buf, line);
         buf.set_style(line, theme.plain());
         Some(list::input(":", &self.text, "", line, theme, buf))
