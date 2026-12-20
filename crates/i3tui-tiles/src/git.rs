@@ -88,18 +88,21 @@ fn branch(git_dir: &Path) -> Option<String> {
 /// index (`index.lock` taken every few seconds would fail the person's
 /// own `git add` or `git commit` at random).
 fn git(top: &Path, args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new("git")
-        .arg("--no-optional-locks")
-        .arg("-C")
-        .arg(top)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()
-        .filter(|out| out.status.success())?;
-    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+    let mut program = i3tui_runtime::Program::new("git")
+        .args(["--no-optional-locks"])
+        .args(args.iter().copied());
+    program.cwd = Some(top.to_owned());
+    let (out, exit) = i3tui_runtime::output(&program, MOST_STATUS, WITHIN).ok()?;
+    exit.ok()
+        .then(|| String::from_utf8_lossy(&out).into_owned())
 }
+
+/// The most of what git says that's read: a status of more files than
+/// this holds is counted short.
+const MOST_STATUS: usize = 4 << 20;
+
+/// How long git may take before it's stopped, with what it started.
+const WITHIN: Duration = Duration::from_secs(10);
 
 /// Added, changed and deleted, as `git status --porcelain` lists them.
 fn count(top: &Path) -> Option<(usize, usize, usize)> {
