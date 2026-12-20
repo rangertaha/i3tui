@@ -263,9 +263,7 @@ impl<A: App> Component<A> for ComponentPane {
     }
 
     fn key(&mut self, chord: Chord, _pane: &mut PaneCtx<'_>) -> Outcome<A> {
-        if let Some(key) = key_event(chord) {
-            self.send(Event::Key(key));
-        }
+        self.send(Event::Key(key_event(chord)));
         Outcome::Handled
     }
 
@@ -401,8 +399,8 @@ fn readable_ground(theme: &Theme) -> Color {
 
 /// The tiling manager's key as the kernel's. Letters come lower case with
 /// Shift held, and the kernel wants them upper case, as a terminal sends
-/// them. Insert has no kernel key.
-fn key_event(chord: Chord) -> Option<KeyEvent> {
+/// them.
+fn key_event(chord: Chord) -> KeyEvent {
     let code = match chord.key {
         Key::Char(c) if chord.shift && c.is_alphabetic() => {
             KeyCode::Char(c.to_uppercase().next().unwrap_or(c))
@@ -424,7 +422,7 @@ fn key_event(chord: Chord) -> Option<KeyEvent> {
         Key::PageUp => KeyCode::PageUp,
         Key::PageDown => KeyCode::PageDown,
         Key::F(n) => KeyCode::F(n),
-        Key::Insert => return None,
+        Key::Insert => KeyCode::Insert,
     };
     let mut mods = Mods::NONE;
     // Shift on a character is in the character already, `?` or `A`.
@@ -438,7 +436,7 @@ fn key_event(chord: Chord) -> Option<KeyEvent> {
             mods |= add;
         }
     }
-    Some(KeyEvent::new(code, mods))
+    KeyEvent::new(code, mods)
 }
 
 /// The terminal's mouse event, from the pane's inside top-left, as the

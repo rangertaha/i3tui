@@ -108,6 +108,8 @@ pub enum KeyCode {
     PageUp,
     /// Page down.
     PageDown,
+    /// Insert.
+    Insert,
     /// A function key, `F(1)` for F1.
     F(u8),
 }

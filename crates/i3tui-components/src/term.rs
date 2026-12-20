@@ -196,22 +196,40 @@ pub(crate) fn installed(name: &str) -> bool {
         .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
 }
 
-/// The bytes a terminal sends for `key`. `app_cursor` is a program's
-/// application cursor mode, where arrows send `ESC O`.
+/// The bytes a terminal sends for `key`, as xterm sends them.
+/// `app_cursor` is a program's application cursor mode, where arrows send
+/// `ESC O`. A key that isn't a character, held with Shift, Alt or Ctrl,
+/// says so in xterm's modifier number, `1` and Shift `1`, Alt `2`, Ctrl
+/// `4` added: Ctrl+Left is `ESC [1;5D`, Shift+Delete `ESC [3;2~`. Alt
+/// with a character puts `ESC` before it.
 pub(crate) fn key_bytes(key: &KeyEvent, app_cursor: bool) -> Option<Vec<u8>> {
     let alt = key.mods.contains(Mods::ALT);
     let ctrl = key.mods.contains(Mods::CTRL);
-    let arrow = |c: u8| {
-        if app_cursor {
+    let shift = key.mods.contains(Mods::SHIFT);
+    let modifier = 1 + u8::from(shift) + 2 * u8::from(alt) + 4 * u8::from(ctrl);
+    // A key ending in a letter: `ESC [1;m X` held, else `ESC [X`, or
+    // `ESC O X` where `ss3` says.
+    let lettered = |c: u8, ss3: bool| {
+        if modifier > 1 {
+            format!("\x1b[1;{modifier}{}", char::from(c)).into_bytes()
+        } else if ss3 {
             vec![0x1b, b'O', c]
         } else {
             vec![0x1b, b'[', c]
         }
     };
-    let mut bytes = match key.code {
+    // A key ending in `~`: `ESC [n;m~` held, else `ESC [n~`.
+    let tilde = |n: u8| {
+        if modifier > 1 {
+            format!("\x1b[{n};{modifier}~").into_bytes()
+        } else {
+            format!("\x1b[{n}~").into_bytes()
+        }
+    };
+    let bytes = match key.code {
         KeyCode::Char(c) if ctrl => {
             let lower = c.to_ascii_lowercase();
-            match lower {
+            let mut bytes = match lower {
                 'a'..='z' => vec![lower as u8 - b'a' + 1],
                 ' ' | '@' | '2' => vec![0],
                 '[' | '3' => vec![0x1b],
@@ -220,42 +238,49 @@ pub(crate) fn key_bytes(key: &KeyEvent, app_cursor: bool) -> Option<Vec<u8>> {
                 '^' | '6' => vec![0x1e],
                 '_' | '7' | '/' => vec![0x1f],
                 _ => return None,
-            }
-        }
-        KeyCode::Char(c) => c.to_string().into_bytes(),
-        KeyCode::Enter => vec![b'\r'],
-        KeyCode::Esc => vec![0x1b],
-        KeyCode::Tab => vec![b'\t'],
-        KeyCode::BackTab => b"\x1b[Z".to_vec(),
-        KeyCode::Backspace => vec![0x7f],
-        KeyCode::Delete => b"\x1b[3~".to_vec(),
-        KeyCode::Up => arrow(b'A'),
-        KeyCode::Down => arrow(b'B'),
-        KeyCode::Right => arrow(b'C'),
-        KeyCode::Left => arrow(b'D'),
-        KeyCode::Home => arrow(b'H'),
-        KeyCode::End => arrow(b'F'),
-        KeyCode::PageUp => b"\x1b[5~".to_vec(),
-        KeyCode::PageDown => b"\x1b[6~".to_vec(),
-        KeyCode::F(n @ 1..=4) => vec![0x1b, b'O', b'P' + n - 1],
-        KeyCode::F(n) => {
-            let code = match n {
-                5 => 15,
-                6 => 17,
-                7 => 18,
-                8 => 19,
-                9 => 20,
-                10 => 21,
-                11 => 23,
-                12 => 24,
-                _ => return None,
             };
-            format!("\x1b[{code}~").into_bytes()
+            if alt {
+                bytes.insert(0, 0x1b);
+            }
+            bytes
         }
+        KeyCode::Char(_) | KeyCode::Enter | KeyCode::Esc | KeyCode::Tab | KeyCode::Backspace => {
+            let mut bytes = match key.code {
+                KeyCode::Char(c) => c.to_string().into_bytes(),
+                KeyCode::Enter => vec![b'\r'],
+                KeyCode::Esc => vec![0x1b],
+                KeyCode::Tab => vec![b'\t'],
+                _ => vec![0x7f],
+            };
+            if alt {
+                bytes.insert(0, 0x1b);
+            }
+            bytes
+        }
+        KeyCode::BackTab => b"\x1b[Z".to_vec(),
+        KeyCode::Up => lettered(b'A', app_cursor),
+        KeyCode::Down => lettered(b'B', app_cursor),
+        KeyCode::Right => lettered(b'C', app_cursor),
+        KeyCode::Left => lettered(b'D', app_cursor),
+        KeyCode::Home => lettered(b'H', app_cursor),
+        KeyCode::End => lettered(b'F', app_cursor),
+        KeyCode::Insert => tilde(2),
+        KeyCode::Delete => tilde(3),
+        KeyCode::PageUp => tilde(5),
+        KeyCode::PageDown => tilde(6),
+        KeyCode::F(n @ 1..=4) => lettered(b'P' + n - 1, true),
+        KeyCode::F(n) => tilde(match n {
+            5 => 15,
+            6 => 17,
+            7 => 18,
+            8 => 19,
+            9 => 20,
+            10 => 21,
+            11 => 23,
+            12 => 24,
+            _ => return None,
+        }),
     };
-    if alt {
-        bytes.insert(0, 0x1b);
-    }
     Some(bytes)
 }
 
@@ -266,5 +291,53 @@ pub(crate) fn paste_bytes(text: &str, bracketed: bool) -> Vec<u8> {
         format!("\x1b[200~{text}\x1b[201~").into_bytes()
     } else {
         text.as_bytes().to_vec()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use i3tui_kernel::{KeyCode, KeyEvent, Mods};
+
+    use super::key_bytes;
+
+    fn sent(code: KeyCode, mods: Mods) -> Vec<u8> {
+        key_bytes(&KeyEvent::new(code, mods), false).unwrap_or_default()
+    }
+
+    #[test]
+    fn keys_held_with_a_modifier_send_xterm_s_number() {
+        assert_eq!(sent(KeyCode::Left, Mods::CTRL), b"\x1b[1;5D");
+        assert_eq!(sent(KeyCode::Up, Mods::SHIFT), b"\x1b[1;2A");
+        assert_eq!(sent(KeyCode::Right, Mods::ALT), b"\x1b[1;3C");
+        assert_eq!(sent(KeyCode::Home, Mods::CTRL | Mods::SHIFT), b"\x1b[1;6H");
+        assert_eq!(sent(KeyCode::Delete, Mods::CTRL), b"\x1b[3;5~");
+        assert_eq!(sent(KeyCode::PageUp, Mods::SHIFT), b"\x1b[5;2~");
+        assert_eq!(sent(KeyCode::F(5), Mods::SHIFT), b"\x1b[15;2~");
+        assert_eq!(sent(KeyCode::F(1), Mods::CTRL), b"\x1b[1;5P");
+    }
+
+    #[test]
+    fn keys_alone_send_what_they_always_did() {
+        assert_eq!(sent(KeyCode::Left, Mods::NONE), b"\x1b[D");
+        assert_eq!(
+            key_bytes(&KeyEvent::new(KeyCode::Up, Mods::NONE), true),
+            Some(b"\x1bOA".to_vec())
+        );
+        assert_eq!(sent(KeyCode::Delete, Mods::NONE), b"\x1b[3~");
+        assert_eq!(sent(KeyCode::Insert, Mods::NONE), b"\x1b[2~");
+        assert_eq!(sent(KeyCode::Insert, Mods::SHIFT), b"\x1b[2;2~");
+        assert_eq!(sent(KeyCode::F(2), Mods::NONE), b"\x1bOQ");
+        assert_eq!(sent(KeyCode::F(12), Mods::NONE), b"\x1b[24~");
+    }
+
+    #[test]
+    fn alt_with_a_character_puts_esc_before_it() {
+        assert_eq!(sent(KeyCode::Char('b'), Mods::ALT), b"\x1bb");
+        assert_eq!(
+            sent(KeyCode::Char('w'), Mods::ALT | Mods::CTRL),
+            b"\x1b\x17"
+        );
+        assert_eq!(sent(KeyCode::Backspace, Mods::ALT), b"\x1b\x7f");
+        assert_eq!(sent(KeyCode::Char('c'), Mods::CTRL), b"\x03");
     }
 }

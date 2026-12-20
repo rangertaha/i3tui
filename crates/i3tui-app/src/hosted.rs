@@ -213,6 +213,7 @@ fn key_code(code: term::KeyCode) -> Option<KeyCode> {
         term::KeyCode::End => KeyCode::End,
         term::KeyCode::PageUp => KeyCode::PageUp,
         term::KeyCode::PageDown => KeyCode::PageDown,
+        term::KeyCode::Insert => KeyCode::Insert,
         term::KeyCode::F(n) => KeyCode::F(n),
         _ => return None,
     })

@@ -396,6 +396,8 @@ In terminal mode every key goes to the program, except `$mod` keys:
 
 In a tiling pane ([`ComponentPane`](../layout/tiling-code.md)) tiling keeps its own `$mod` keys before a key gets here, and the pane gives the tree `HandedKeys`, so every key that comes, Alt held or not, is the program's: `Alt+b` is a shell's word back. `$mod+Esc` still leaves terminal mode.
 
+Keys go as xterm sends them, so a program reads them the same way it does in your own terminal: `Ctrl+Left` is `ESC [1;5D` (a shell's word back), `Shift+Up` is `ESC [1;2A`, `Ctrl+Delete` is `ESC [3;5~`, `Insert` is `ESC [2~`. With Alt, a character gets `ESC` in front of it: `Alt+b` is `ESC b`.
+
 In command mode:
 
 | keys | does |
