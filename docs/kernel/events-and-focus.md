@@ -166,6 +166,8 @@ A container is focusable if it says so (`.focusable(true)`); buttons, inputs, li
 | `Shift+Tab` | previous focusable |
 | click | focuses what's under the pointer |
 
+A click goes to the last child drawn where it lands, as a `Stack` puts it on top. A child with nothing there that draws or hears the mouse lets it through to the one below, so a closed modal or panel in a stack never takes the clicks meant for the page under it.
+
 Tab and Shift+Tab go by one list of stops, so Shift+Tab right after Tab goes back where it was, and a round of Shift+Tab is a round of Tab the other way. The exceptions are Tab into a focus scope, which keeps it there, and a long list Tab gave up looking through ([Large data](large-data.md)). Hidden containers, those a layout gives no room and what's inside a failed container aren't stops. Rows of a scrolling container that aren't mounted count too: Tab mounts the next one with a stop and scrolls to it. A row Tab brings in is drawn before Tab picks a stop in it, so a row that fails as it draws is passed over, not stopped in. An open modal in a row Tab only looks through opens when a frame shows it, not while Tab looks.
 
 `cx.use_focus()` lets a component ask for focus with `request()`, and `shown()` says whether to draw it focused: focus is on it or under it, in a view that has the window's focus. A pane you've left, or a terminal in the background, draws none. A leaf reads `DrawCx::focused()` instead, true when the view being drawn has focus on the leaf or on the nearest focusable above it.

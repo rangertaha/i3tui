@@ -487,19 +487,47 @@ impl Tree {
                         self.hit(holder, x, y, viewport, nesting + 1)
                     })
             }
-            // Overlays are tried apart, see `Tree::hit_view`.
+            // Overlays are tried apart, see `Tree::hit_view`. A child with
+            // nothing under the point that draws or hears the mouse lets
+            // it through to the siblings below, so a closed modal or
+            // panel laid over a stack doesn't take its clicks.
             _ => node.children.clone().into_iter().rev().find_map(|child| {
                 let overlay = self.get(child).is_some_and(|c| c.overlay.is_some());
                 if overlay {
                     None
                 } else {
                     self.hit(child, x, y, viewport, nesting)
+                        .filter(|trail| trail.iter().any(|id| self.solid(*id)))
                 }
             }),
         }
         .unwrap_or_default();
         trail.push(id);
         Some(trail)
+    }
+
+    /// Whether a click on `id` lands on something: it draws, takes focus,
+    /// hears the mouse, scrolls, names a part, holds focus in, or shows
+    /// a failure. A container that's only room, or a component that
+    /// rendered nothing, doesn't.
+    fn solid(&self, id: NodeId) -> bool {
+        let Some(node) = self.get(id) else {
+            return false;
+        };
+        let hears = node.input.as_ref().is_some_and(|input| {
+            input.on_click.is_some()
+                || input.on_mouse.is_some()
+                || input.on_double_click.is_some()
+                || input.on_hover.is_some()
+        });
+        matches!(node.kind, NodeKind::Leaf(_) | NodeKind::Mount(_))
+            || hears
+            || node.focusable
+            || node.focus_scope
+            || node.modal
+            || node.scroll.is_some()
+            || node.part.is_some()
+            || node.failed.is_some()
     }
 
     /// What's under `(x, y)` in the view rooted at `root`, deepest first
