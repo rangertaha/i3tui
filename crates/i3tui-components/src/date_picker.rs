@@ -229,15 +229,17 @@ const GRID: u16 = 20;
 /// A month in its box is this wide.
 const BOXED: u16 = GRID + 4;
 
+/// The field a narrow picker shows, which opens the calendar.
+const FIELD: i3tui_kernel::PartId = i3tui_kernel::PartId::named("field");
+
 mod draw {
     use chrono::{Datelike, NaiveTime, Timelike};
-    use i3tui_kernel::{Canvas, Draw, DrawCx, Limits, Size};
-    use ratatui_core::buffer::Buffer;
+    use i3tui_kernel::{Canvas, Draw, DrawCx, Limits, PartId, Size};
     use ratatui_core::layout::Rect;
     use ratatui_core::style::{Modifier, Style};
 
-    use super::{Date, GRID, MONTHS, add_days, first_of};
-    use crate::base::{Shared, put};
+    use super::{Date, GRID, MONTHS, add_days, add_months, first_of};
+    use crate::base::write;
     use i3tui_text::cells::width;
 
     /// How a calendar's parts are drawn.
@@ -263,10 +265,46 @@ mod draw {
         Minute,
     }
 
+    /// The bar's `<<`.
+    const BACK: PartId = PartId::named("back");
+    /// The bar's `>>`.
+    const ON: PartId = PartId::named("on");
+    /// The bar's title, between the two.
+    const TITLE: PartId = PartId::named("title");
+    /// A day, indexed by its month's place in the row times 32 plus its
+    /// day of the month.
+    const DAY: &str = "day";
+    /// A month of a year, indexed from 1.
+    const MONTH: &str = "month";
+    /// The clock's hour column.
+    const HOUR: PartId = PartId::named("hour");
+    /// The clock's minute column.
+    const MINUTE: PartId = PartId::named("minute");
+
+    /// What a click on `part` does, the first month of the row starting
+    /// on `first`.
+    pub(super) fn hit_of(part: PartId, first: Date) -> Option<Hit> {
+        Some(match part {
+            BACK => Hit::Back,
+            ON => Hit::On,
+            TITLE => Hit::Title,
+            HOUR => Hit::Hour,
+            MINUTE => Hit::Minute,
+            PartId { name: DAY, index } => {
+                let start = first_of(add_months(first, i32::try_from(index / 32).ok()?));
+                Hit::Day(start.with_day(index % 32)?)
+            }
+            PartId { name: MONTH, index } => Hit::Month(index),
+            _ => return None,
+        })
+    }
+
     /// One month: its name in a bar, the weekdays, the weeks.
     #[derive(Clone, Debug, PartialEq)]
     pub(super) struct Month {
         pub(super) start: Date,
+        /// Its place in the row of months, for its days' parts.
+        pub(super) index: u32,
         pub(super) cursor: Option<Date>,
         pub(super) from: Date,
         pub(super) to: Option<Date>,
@@ -274,60 +312,23 @@ mod draw {
         pub(super) min: Option<Date>,
         pub(super) max: Option<Date>,
         pub(super) look: Look,
-        pub(super) spot: Shared<Rect>,
     }
 
-    /// The bar across the top: `<<`, a title in the middle, `>>`.
-    fn bar(buf: &mut Buffer, area: Rect, title: &str, look: &Look) {
-        let y = area.y;
-        buf.set_style(
-            Rect::new(area.x, y, area.width, 1).intersection(buf.area),
-            look.bar,
-        );
-        put(buf, area, area.x, y, "<<", 2, look.bar);
-        let w = width(title).get();
-        let x = area.x + area.width.saturating_sub(w) / 2;
-        put(buf, area, x, y, title, w, look.bar);
-        put(
-            buf,
-            area,
-            area.right().saturating_sub(2),
-            y,
-            ">>",
-            2,
-            look.bar,
-        );
-    }
-
-    /// Which part of the bar `x` is on.
-    pub(super) fn bar_hit(area: Rect, x: u16) -> Hit {
-        if x < area.x + 3 {
-            Hit::Back
-        } else if x + 3 >= area.right() {
-            Hit::On
-        } else {
-            Hit::Title
-        }
+    /// The bar across the top: `<<`, a title in the middle, `>>`. Each
+    /// is a part, the arrows three cells wide.
+    fn bar(c: &mut Canvas<'_>, title: &str, look: &Look) {
+        let w = c.area().width;
+        let _ = c.part(BACK, Rect::new(0, 0, 3, 1));
+        let _ = c.part(TITLE, Rect::new(3, 0, w.saturating_sub(6), 1));
+        let _ = c.part(ON, Rect::new(w.saturating_sub(3), 0, 3, 1));
+        c.style(Rect::new(0, 0, w, 1), look.bar);
+        write(c, (0, 0), "<<", 2, look.bar);
+        let tw = width(title).get();
+        write(c, (w.saturating_sub(tw) / 2, 0), title, tw, look.bar);
+        write(c, (w.saturating_sub(2), 0), ">>", 2, look.bar);
     }
 
     impl Month {
-        pub(super) fn hit(&self, x: u16, y: u16) -> Option<Hit> {
-            let area = self.spot.get();
-            if !area.contains(ratatui_core::layout::Position::new(x, y)) {
-                return None;
-            }
-            if y == area.y {
-                return Some(bar_hit(area, x));
-            }
-            let week = y.checked_sub(area.y + 2)?;
-            let col = (x - area.x) / 3;
-            let start = first_of(self.start);
-            let lead = i64::from(start.weekday().num_days_from_monday());
-            let n = i64::from(week) * 7 + i64::from(col) - lead;
-            let day = add_days(start, n);
-            (day.month() == self.start.month() && col < 7).then_some(Hit::Day(day))
-        }
-
         fn off(&self, day: Date) -> bool {
             self.min.is_some_and(|m| day < m) || self.max.is_some_and(|m| day > m)
         }
@@ -335,34 +336,21 @@ mod draw {
 
     impl Draw for Month {
         fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-            #[expect(
-                deprecated,
-                reason = "drawn straight into the buffer until it moves onto Canvas"
-            )]
-            let (buf, area) = c.raw();
-            self.spot.set(area);
+            let area = c.area();
             if area.height < 2 || area.width < GRID {
                 return;
             }
             let start = first_of(self.start);
             let title = format!("{} {}", MONTHS[start.month0() as usize], start.year());
-            bar(buf, area, &title, &self.look);
-            put(
-                buf,
-                area,
-                area.x,
-                area.y + 1,
-                "Mo Tu We Th Fr Sa Su",
-                GRID,
-                self.look.muted,
-            );
+            bar(c, &title, &self.look);
+            write(c, (0, 1), "Mo Tu We Th Fr Sa Su", GRID, self.look.muted);
             let lead = u16::try_from(start.weekday().num_days_from_monday()).unwrap_or(0);
             let mut day = start;
             let mut slot = lead;
             while day.month() == start.month() {
                 let (week, col) = (slot / 7, slot % 7);
-                let y = area.y + 2 + week;
-                let x = area.x + col * 3;
+                let y = 2 + week;
+                let x = col * 3;
                 let mut style = if self.off(day) {
                     self.look.muted
                 } else {
@@ -380,7 +368,9 @@ mod draw {
                 if cx.focused() && Some(day) == self.cursor {
                     style = style.patch(self.look.focus);
                 }
-                put(buf, area, x, y, &format!("{:>2}", day.day()), 2, style); // ascii: a day
+                let index = self.index * 32 + day.day();
+                let mut cell = c.part(PartId::new(DAY, index), Rect::new(x, y, 3, 1));
+                write(&mut cell, (0, 0), &format!("{:>2}", day.day()), 2, style); // ascii: a day
                 day = add_days(day, 1);
                 slot += 1;
             }
@@ -399,40 +389,19 @@ mod draw {
     pub(super) struct Year {
         pub(super) cursor: Date,
         pub(super) look: Look,
-        pub(super) spot: Shared<Rect>,
-    }
-
-    impl Year {
-        pub(super) fn hit(&self, x: u16, y: u16) -> Option<Hit> {
-            let area = self.spot.get();
-            if !area.contains(ratatui_core::layout::Position::new(x, y)) {
-                return None;
-            }
-            if y == area.y {
-                return Some(bar_hit(area, x));
-            }
-            let row = u32::from(y - area.y - 1);
-            let col = u32::from((x - area.x) / 5);
-            (row < 3 && col < 4).then_some(Hit::Month(row * 4 + col + 1))
-        }
     }
 
     impl Draw for Year {
         fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-            #[expect(
-                deprecated,
-                reason = "drawn straight into the buffer until it moves onto Canvas"
-            )]
-            let (buf, area) = c.raw();
-            self.spot.set(area);
+            let area = c.area();
             if area.height < 4 || area.width < GRID {
                 return;
             }
-            bar(buf, area, &self.cursor.year().to_string(), &self.look);
+            bar(c, &self.cursor.year().to_string(), &self.look);
             for (i, name) in MONTHS.iter().enumerate() {
                 let (row, col) = (i / 4, i % 4);
-                let x = area.x + u16::try_from(col * 5).unwrap_or(0);
-                let y = area.y + 1 + u16::try_from(row).unwrap_or(0);
+                let x = u16::try_from(col * 5).unwrap_or(0);
+                let y = 1 + u16::try_from(row).unwrap_or(0);
                 let on = i == self.cursor.month0() as usize;
                 let style = if on && cx.focused() {
                     self.look.text.patch(self.look.focus)
@@ -441,7 +410,9 @@ mod draw {
                 } else {
                     self.look.text
                 };
-                put(buf, area, x, y, &name[..3], 3, style);
+                let index = u32::try_from(i).unwrap_or(0) + 1;
+                let mut cell = c.part(PartId::new(MONTH, index), Rect::new(x, y, 5, 1));
+                write(&mut cell, (0, 0), &name[..3], 3, style);
             }
         }
 
@@ -463,42 +434,23 @@ mod draw {
         /// The minute column has the keys, else the hour's.
         pub(super) minute: bool,
         pub(super) look: Look,
-        pub(super) spot: Shared<Rect>,
-    }
-
-    impl Clock {
-        pub(super) fn hit(&self, x: u16, y: u16) -> Option<Hit> {
-            let area = self.spot.get();
-            if !area.contains(ratatui_core::layout::Position::new(x, y)) {
-                return None;
-            }
-            if y == area.y {
-                return Some(bar_hit(area, x));
-            }
-            Some(if x < area.x + area.width / 2 {
-                Hit::Hour
-            } else {
-                Hit::Minute
-            })
-        }
     }
 
     impl Draw for Clock {
         fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-            #[expect(
-                deprecated,
-                reason = "drawn straight into the buffer until it moves onto Canvas"
-            )]
-            let (buf, area) = c.raw();
-            self.spot.set(area);
+            let area = c.area();
             if area.height < 8 || area.width < GRID {
                 return;
             }
             let title = self.day.format("%a %d %b").to_string();
-            bar(buf, area, &title, &self.look);
-            let hx = area.x + 7;
-            let mx = area.x + 13;
-            let mid = area.y + 4;
+            bar(c, &title, &self.look);
+            let half = area.width / 2;
+            let _ = c.part(HOUR, Rect::new(0, 1, half, area.height - 1));
+            let _ = c.part(
+                MINUTE,
+                Rect::new(half, 1, area.width - half, area.height - 1),
+            );
+            let (hx, mx, mid) = (7, 13, 4);
             let step = self.step.max(1);
             let minute = self.time.minute() / step * step;
             for off in -2i32..=2 {
@@ -516,10 +468,10 @@ mod draw {
                         self.look.muted
                     }
                 };
-                put(buf, area, hx, y, &format!("{h:02}"), 2, faint(!self.minute));
-                put(buf, area, mx, y, &format!("{m:02}"), 2, faint(self.minute));
+                write(c, (hx, y), &format!("{h:02}"), 2, faint(!self.minute));
+                write(c, (mx, y), &format!("{m:02}"), 2, faint(self.minute));
             }
-            put(buf, area, hx + 3, mid, ":", 1, self.look.text);
+            write(c, (hx + 3, mid), ":", 1, self.look.text);
         }
 
         fn measure(&self, limits: Limits) -> Size {
@@ -541,11 +493,10 @@ mod imp {
     use i3tui_theme::Role;
     use ratatui_core::style::Style;
 
-    use super::draw::{Clock, Hit, Look, Month, Year};
-    use super::{BOXED, Date, Props, add_days, add_minutes, add_months, first_of, today};
+    use super::draw::{Clock, Hit, Look, Month, Year, hit_of};
+    use super::{BOXED, Date, FIELD, Props, add_days, add_minutes, add_months, first_of, today};
     use crate::base::{
-        ByWidth, Column, Flow, Outline, Shared, Skin, Spot, Strip, bold, fire, focus_style,
-        use_follow,
+        ByWidth, Column, Flow, Outline, Shared, Skin, Strip, bold, fire, focus_style, use_follow,
     };
     use crate::field::{BOX, Frame, TextLine, boxed, is_plain, lines, use_field};
     use crate::layer::{Anchor, Floating, Place, Want, Z, panel, use_layer};
@@ -577,10 +528,6 @@ mod imp {
             let minute = cx.use_state(|| false);
             let digits = cx.use_ref(String::new);
             let open = cx.use_state(|| false);
-            let spots: Vec<Shared<ratatui_core::layout::Rect>> = (0..3)
-                .map(|_| cx.use_ref(Shared::default).borrow().clone())
-                .collect();
-            let field_spot = cx.use_ref(Spot::default).borrow().clone();
             let left = cx
                 .use_ref(Shared::<crate::reading::Scroll>::default)
                 .borrow()
@@ -651,6 +598,7 @@ mod imp {
                     .map(|i| {
                         let month = Month {
                             start: add_months(first, i),
+                            index: u32::try_from(i).unwrap_or(0),
                             cursor: Some(at),
                             from: picking,
                             to: if range { end } else { None },
@@ -658,7 +606,6 @@ mod imp {
                             min: p.min,
                             max: p.max,
                             look: look.clone(),
-                            spot: spots[usize::try_from(i).unwrap_or(0)].clone(),
                         };
                         boxed(frame.clone(), i3tui_kernel::leaf(month))
                     })
@@ -668,7 +615,6 @@ mod imp {
                     i3tui_kernel::leaf(Year {
                         cursor: at,
                         look: look.clone(),
-                        spot: spots[0].clone(),
                     }),
                 )],
                 Face::Time => vec![boxed(
@@ -679,7 +625,6 @@ mod imp {
                         step: u32::from(p.step),
                         minute: minute.get(),
                         look: look.clone(),
-                        spot: spots[0].clone(),
                     }),
                 )],
             };
@@ -715,7 +660,7 @@ mod imp {
             if let Some(label) = field.label(p.label.as_deref()) {
                 narrow.push(Strip::new().fit(label, skin.text()).into());
             }
-            narrow.push(field_spot.on(boxed(frame, line.into())));
+            narrow.push(Element::from(Stack::new().child(boxed(frame, line.into()))).part(FIELD));
             let narrow = Column::of(narrow);
             let floats = if open.get() {
                 let place = Place {
@@ -865,7 +810,6 @@ mod imp {
                     Handled::Yes
                 }
             };
-            let spots_c = spots.clone();
             let narrow_flag = narrow_now.clone();
             let on_mouse = move |mouse: &MouseEvent| {
                 if mouse.kind == MouseKind::ScrollUp || mouse.kind == MouseKind::ScrollDown {
@@ -881,70 +825,13 @@ mod imp {
                 if mouse.kind != MouseKind::Down {
                     return Handled::No;
                 }
-                if narrow_flag.get()
-                    && field_spot
-                        .rect()
-                        .contains(ratatui_core::layout::Position::new(mouse.x, mouse.y))
-                {
+                let hit = mouse.hit.map(|hit| hit.part);
+                if narrow_flag.get() && hit == Some(FIELD) {
                     open.set(!open.get());
                     return Handled::Yes;
                 }
                 let at = clamp(cursor.get());
-                let hit = match face.get() {
-                    Face::Days => (0..months).find_map(|i| {
-                        let month = Month {
-                            start: add_months(first, i),
-                            cursor: None,
-                            from: at,
-                            to: None,
-                            today: now,
-                            min: None,
-                            max: None,
-                            look: Look {
-                                text: Style::new(),
-                                muted: Style::new(),
-                                bar: Style::new(),
-                                chosen: Style::new(),
-                                between: Style::new(),
-                                focus: Style::new(),
-                            },
-                            spot: spots_c[usize::try_from(i).unwrap_or(0)].clone(),
-                        };
-                        month.hit(mouse.x, mouse.y).map(|h| (h, i))
-                    }),
-                    Face::Months => Year {
-                        cursor: at,
-                        look: Look {
-                            text: Style::new(),
-                            muted: Style::new(),
-                            bar: Style::new(),
-                            chosen: Style::new(),
-                            between: Style::new(),
-                            focus: Style::new(),
-                        },
-                        spot: spots_c[0].clone(),
-                    }
-                    .hit(mouse.x, mouse.y)
-                    .map(|h| (h, 0)),
-                    Face::Time => Clock {
-                        day: at,
-                        time: time.get(),
-                        step: 5,
-                        minute: false,
-                        look: Look {
-                            text: Style::new(),
-                            muted: Style::new(),
-                            bar: Style::new(),
-                            chosen: Style::new(),
-                            between: Style::new(),
-                            focus: Style::new(),
-                        },
-                        spot: spots_c[0].clone(),
-                    }
-                    .hit(mouse.x, mouse.y)
-                    .map(|h| (h, 0)),
-                };
-                let Some((hit, _)) = hit else {
+                let Some(hit) = hit.and_then(|part| hit_of(part, first)) else {
                     return Handled::No;
                 };
                 let years = face.get() == Face::Months;

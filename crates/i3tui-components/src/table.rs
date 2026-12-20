@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use futures_core::Stream;
 use i3tui_fdc3::Channel;
-use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Limits, Policy, Size, element};
+use i3tui_kernel::{
+    Callback, Canvas, Draw, DrawCx, Element, Limits, PartId, Policy, Size, element,
+};
 use i3tui_theme::Tone;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -16,7 +18,7 @@ use serde_json::{Map, Value, json};
 
 use crate::base::{Common, Outline, Shrink, common_options, put, put_fit};
 use crate::card::Border;
-use crate::list::Dir;
+use crate::list::{Dir, HEADER, ROW};
 use crate::rows::{Changes, Feed, ListEvent, Taps, Writer, on_channel};
 use i3tui_text::cells::width;
 
@@ -732,6 +734,8 @@ struct Body {
     frame: Option<Outline>,
     heads: Option<(Vec<Cell>, Style)>,
     lines: Vec<Option<Line>>,
+    /// The row each line is, counted through what's listed, for its part.
+    rows: Vec<Option<usize>>,
     bar: Option<Bar>,
     /// Cells before the first column: the cursor's mark and a check.
     lead: u16,
@@ -742,8 +746,44 @@ struct Body {
     size: Size,
 }
 
+impl Body {
+    /// Names each row drawn a part, and the headings.
+    fn name_parts(&self, c: &mut Canvas<'_>) {
+        let mut inside = c.area();
+        if self.frame.is_some() {
+            inside = Rect::new(
+                1,
+                1,
+                inside.width.saturating_sub(2),
+                inside.height.saturating_sub(2),
+            );
+        }
+        if self.bar.is_some() {
+            inside.height = inside.height.saturating_sub(1);
+        }
+        if self.heads.is_some() && inside.height > 0 {
+            let _ = c.part(HEADER, Rect::new(inside.x, inside.y, inside.width, 1));
+            inside.y += 1;
+            inside.height -= 1;
+        }
+        let across = inside.width - u16::from(self.thumb.is_some() && inside.width > 0);
+        for ((line, row), y) in self
+            .lines
+            .iter()
+            .zip(&self.rows)
+            .zip(inside.y..inside.bottom())
+        {
+            if let (Some(_), Some(row)) = (line, row) {
+                let index = u32::try_from(*row).unwrap_or(u32::MAX);
+                let _ = c.part(PartId::new(ROW, index), Rect::new(inside.x, y, across, 1));
+            }
+        }
+    }
+}
+
 impl Draw for Body {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        self.name_parts(c);
         #[expect(
             deprecated,
             reason = "drawn straight into the buffer until it moves onto Canvas"
@@ -956,7 +996,7 @@ mod imp {
     use i3tui_layout::Breakpoint;
     use i3tui_rows::{ColumnKind, Model, Row, Tone, Touched, value_at};
     use i3tui_theme::Role;
-    use ratatui_core::layout::{Position, Rect};
+    use ratatui_core::layout::Rect;
     use ratatui_core::style::{Modifier, Style};
     use serde_json::json;
 
@@ -1473,37 +1513,26 @@ mod imp {
             if mouse.kind != MouseKind::Down {
                 return Handled::No;
             }
-            let (Some(x), Some(y)) = (
-                mouse.x.checked_sub(mouse.area.x),
-                mouse.y.checked_sub(mouse.area.y),
-            ) else {
+            let (Some(hit), Some(at)) = (crate::list::row_hit(mouse), mouse.hit) else {
                 return Handled::Yes;
             };
-            let (placed, heads_y, col) = {
-                let kept = self.kept.borrow();
-                let own = &kept.own;
-                let col = x.checked_sub(kept.placed.rows.x + own.lead).and_then(|cx| {
+            // The column it's in, by where it is along the row.
+            let col = {
+                let own = &self.kept.borrow().own;
+                at.local.0.checked_sub(own.lead).and_then(|cx| {
                     own.laid
                         .iter()
                         .find(|(_, at, w)| cx >= *at && cx < at + w)
                         .map(|(key, _, _)| key.clone())
-                });
-                (kept.placed, own.heads_y, col)
+                })
             };
-            if heads_y == Some(y) {
+            let Some(row) = hit else {
                 if mouse.button == MouseButton::Right {
                     self.open_menu();
                 } else if let Some(col) = col {
                     self.kept.borrow_mut().own.col = Some(col);
                     self.sort_col();
                 }
-                return Handled::Yes;
-            }
-            if !placed.rows.contains(Position::new(x, y)) {
-                return Handled::Yes;
-            }
-            let line = y - placed.rows.y;
-            let Some(row) = placed.view.row(usize::from(line), placed.len) else {
                 return Handled::Yes;
             };
             {
@@ -1736,8 +1765,6 @@ mod imp {
                     row_w,
                     u16::try_from(height).unwrap_or(u16::MAX),
                 ),
-                header: false,
-                len: n,
                 screen: area,
                 inside: Rect::new(
                     area.x + edge,
@@ -2049,10 +2076,12 @@ mod imp {
                 fire(on_select.as_ref(), key);
             }
 
+            let rows = (0..lines.len()).map(|line| view.row(line, n)).collect();
             let body = Body {
                 frame: outline,
                 heads,
                 lines,
+                rows,
                 bar,
                 lead,
                 thumb,

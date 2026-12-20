@@ -161,6 +161,7 @@ pub(crate) fn find(tree: &Tree, parts: &[Drawn], under: NodeId, id: PartId) -> R
 /// Two parts one draw of a leaf named that share a cell. Parts of
 /// different leaves may: a later sibling in a stack is drawn over an
 /// earlier one, and the pointer finds the one on top.
+#[cfg(feature = "testing")]
 pub(crate) fn overlapping(parts: &[Drawn]) -> Option<(Drawn, Drawn)> {
     parts.iter().enumerate().find_map(|(i, a)| {
         a.draw?;

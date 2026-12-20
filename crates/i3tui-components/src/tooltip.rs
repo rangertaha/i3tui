@@ -265,22 +265,25 @@ mod imp {
     use std::time::Duration;
 
     use i3tui_kernel::{
-        Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, MouseEvent, MouseKind, Stack,
-        State,
+        Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, MouseEvent, MouseKind,
+        PartId, Stack, State,
     };
     use i3tui_layout::Breakpoint;
-    use ratatui_core::layout::Position;
+    use ratatui_core::layout::{Position, Rect};
 
     use super::{CloseReason, Opens, PopProps, TipProps};
-    use crate::base::{Column, Flow, Grow, Para, Skin, Spot, Strip, bold, fire, is_char, is_press};
+    use crate::base::{Column, Flow, Grow, Para, Skin, Strip, bold, fire, is_char, is_press};
     use crate::layer::{Anchor, Floating, INSET, Place, Want, Z, panel, use_layer};
 
-    /// Whether the pointer rests on `spot`: true on a move inside it,
-    /// false on a move outside, a press or the wheel.
-    fn hover_watch(spot: &Spot, hover: State<bool>) -> Callback<MouseEvent> {
-        let spot = spot.clone();
+    /// The target a tip or a popover opens beside.
+    const TARGET: PartId = PartId::named("target");
+
+    /// Whether the pointer rests on `target`, where the target was drawn:
+    /// true on a move inside it, false on a move outside, a press or the
+    /// wheel.
+    fn hover_watch(target: Rect, hover: State<bool>) -> Callback<MouseEvent> {
         Callback::new(move |mouse: MouseEvent| {
-            let inside = spot.rect().contains(Position::new(mouse.x, mouse.y));
+            let inside = target.contains(Position::new(mouse.x, mouse.y));
             hover.set(mouse.kind == MouseKind::Move && inside);
         })
     }
@@ -312,23 +315,23 @@ mod imp {
             let skin = Skin::of(cx);
             let layer = use_layer(cx);
             let focus = cx.use_focus();
-            let spot = cx.use_ref(Spot::default).borrow().clone();
-            // Rendered again after a layout that moves it, so the tip
-            // shows by where its target is now.
-            let _ = cx.use_area();
+            // Rendered again when its target moves, so the tip shows by
+            // where the target is now.
+            let target_at = cx.use_part(TARGET);
             let hover = cx.use_state(|| false);
             // Hidden by a key or Esc until the pointer and focus leave.
             let dismissed = cx.use_state(|| false);
             let rested = use_rested(cx, hover.get(), p.tip.delay);
-            layer.watch(hover_watch(&spot, hover));
+            layer.watch(hover_watch(target_at, hover));
             let focused = p.tip.on_focus && focus.shown();
             if !hover.get() && !focused && dismissed.get() {
                 dismissed.set(false);
             }
-            let show = (rested || focused) && !dismissed.get() && !spot.placed().is_empty();
-            let target = spot.on(Element::from(
+            let show = (rested || focused) && !dismissed.get() && !target_at.is_empty();
+            let target = Element::from(Stack::new().child(Element::from(
                 p.target.iter().fold(Stack::new(), Stack::child),
-            ));
+            )))
+            .part(TARGET);
             let target = target.on_key(move |key: &KeyEvent| {
                 if show {
                     dismissed.set(true);
@@ -358,7 +361,7 @@ mod imp {
                     rows.push(Para::new(hint.clone(), skin.muted()).max_lines(3).into());
                 }
                 let place = Place {
-                    anchor: Anchor::Beside(spot.placed(), tip.placement),
+                    anchor: Anchor::Beside(target_at, tip.placement),
                     width: Want::Measure(tip.max_width + INSET.0 * 2),
                     height: Want::Measure(u16::MAX),
                 };
@@ -380,8 +383,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &PopProps) -> Element {
             let skin = Skin::of(cx);
             let layer = use_layer(cx);
-            let spot = cx.use_ref(Spot::default).borrow().clone();
-            let _ = cx.use_area();
+            let target_at = cx.use_part(TARGET);
             let open = cx.use_state(|| p.open.unwrap_or(false));
             let seen = cx.use_ref(|| p.open);
             if *seen.borrow() != p.open {
@@ -400,7 +402,7 @@ mod imp {
                 Duration::from_millis(500),
             );
             if p.opens_on == Opens::Hover {
-                layer.watch(hover_watch(&spot, hover));
+                layer.watch(hover_watch(target_at, hover));
                 if rested && !open.get() {
                     open.set(true);
                     fire(p.on_open.as_ref(), ());
@@ -437,8 +439,8 @@ mod imp {
                 }
             };
             let on_click = flip.clone();
-            let trigger = spot
-                .on(trigger)
+            let trigger = Element::from(Stack::new().child(trigger))
+                .part(TARGET)
                 .on_key(move |key: &KeyEvent| {
                     let hit = match opens {
                         Opens::Click => is_press(key),
@@ -475,7 +477,7 @@ mod imp {
                 let anchor = if skin.bp < Breakpoint::Sm {
                     Anchor::Sheet
                 } else {
-                    Anchor::Beside(spot.placed(), p.placement)
+                    Anchor::Beside(target_at, p.placement)
                 };
                 let place = Place {
                     anchor,

@@ -219,8 +219,6 @@ pub(crate) struct Placed {
     /// Where the rows are drawn, from the top left. Lines, headings and
     /// bars are outside it.
     pub(crate) rows: Rect,
-    pub(crate) header: bool,
-    pub(crate) len: usize,
     /// The rows on screen, and their inside.
     pub(crate) screen: Rect,
     pub(crate) inside: Rect,

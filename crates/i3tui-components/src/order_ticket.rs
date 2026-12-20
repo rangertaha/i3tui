@@ -322,14 +322,14 @@ mod imp {
 
     use i3tui_fdc3::Context;
     use i3tui_kernel::{
-        Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind, Stream,
-        leaf,
+        Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind, PartId,
+        Stream, leaf,
     };
     use i3tui_layout::Breakpoint;
     use i3tui_rows::num::{self, Finite};
     use i3tui_text::Editor;
     use i3tui_theme::{Role, Tone};
-    use ratatui_core::layout::{Position, Rect};
+    use ratatui_core::layout::Rect;
     use ratatui_core::style::Style;
     use serde_json::json;
 
@@ -347,7 +347,7 @@ mod imp {
 
     /// The places Tab goes through, in order.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    enum Spot {
+    enum Stop {
         Symbol,
         Side,
         Qty,
@@ -358,15 +358,15 @@ mod imp {
         Send,
     }
 
-    const SPOTS: [Spot; 8] = [
-        Spot::Symbol,
-        Spot::Side,
-        Spot::Qty,
-        Spot::Type,
-        Spot::Price,
-        Spot::Time,
-        Spot::Reset,
-        Spot::Send,
+    const STOPS: [Stop; 8] = [
+        Stop::Symbol,
+        Stop::Side,
+        Stop::Qty,
+        Stop::Type,
+        Stop::Price,
+        Stop::Time,
+        Stop::Reset,
+        Stop::Send,
     ];
 
     /// The ticket's values, and where the cursor is.
@@ -407,15 +407,15 @@ mod imp {
             }
         }
 
-        fn spot(&self) -> Spot {
-            SPOTS[self.at.min(SPOTS.len() - 1)]
+        fn stop(&self) -> Stop {
+            STOPS[self.at.min(STOPS.len() - 1)]
         }
 
         fn editor(&mut self) -> Option<&mut Editor> {
-            match self.spot() {
-                Spot::Symbol => Some(&mut self.symbol),
-                Spot::Qty => Some(&mut self.qty),
-                Spot::Price if self.kind != OrderType::Market => Some(&mut self.price),
+            match self.stop() {
+                Stop::Symbol => Some(&mut self.symbol),
+                Stop::Qty => Some(&mut self.qty),
+                Stop::Price if self.kind != OrderType::Market => Some(&mut self.price),
                 _ => None,
             }
         }
@@ -432,33 +432,33 @@ mod imp {
         }
 
         /// The first thing wrong with the order, and the field it's in.
-        fn wrong(&self, lot: u64, tick: Finite, band: Finite) -> Option<(Spot, String)> {
+        fn wrong(&self, lot: u64, tick: Finite, band: Finite) -> Option<(Stop, String)> {
             let symbol = self.symbol.text();
             if symbol.trim().is_empty() {
-                return Some((Spot::Symbol, "a symbol is needed".into()));
+                return Some((Stop::Symbol, "a symbol is needed".into()));
             }
             let qty = self.qty.text();
             let Ok(n) = qty.trim().parse::<u64>() else {
-                return Some((Spot::Qty, "the quantity is a whole number".into()));
+                return Some((Stop::Qty, "the quantity is a whole number".into()));
             };
             if n == 0 {
-                return Some((Spot::Qty, "the quantity is more than 0".into()));
+                return Some((Stop::Qty, "the quantity is more than 0".into()));
             }
             if n % lot != 0 {
-                return Some((Spot::Qty, format!("the quantity is in lots of {lot}")));
+                return Some((Stop::Qty, format!("the quantity is in lots of {lot}")));
             }
             if self.kind == OrderType::Market {
                 return None;
             }
             let Some(price) = self.price() else {
-                return Some((Spot::Price, "a price is needed".into()));
+                return Some((Stop::Price, "a price is needed".into()));
             };
             if price <= Finite::ZERO {
-                return Some((Spot::Price, "the price is more than 0".into()));
+                return Some((Stop::Price, "the price is more than 0".into()));
             }
             let steps = price.get() / tick.get();
             if (steps - steps.round()).abs() > 1e-6 {
-                return Some((Spot::Price, format!("price must be in steps of {tick}")));
+                return Some((Stop::Price, format!("price must be in steps of {tick}")));
             }
             // Every price is held to the band, and a stop to its side of
             // the last too, as a stop on the far side fills the moment
@@ -467,16 +467,16 @@ mod imp {
             let off = (price - last).abs().checked_div(last)? * Finite::from(100);
             if off > band {
                 return Some((
-                    Spot::Price,
+                    Stop::Price,
                     format!("price is more than {band}% from the last"),
                 ));
             }
             match (self.kind, self.side) {
                 (OrderType::Stop, Side::Buy) if price <= last => {
-                    Some((Spot::Price, "a buy stop is above the last".into()))
+                    Some((Stop::Price, "a buy stop is above the last".into()))
                 }
                 (OrderType::Stop, Side::Sell) if price >= last => {
-                    Some((Spot::Price, "a sell stop is below the last".into()))
+                    Some((Stop::Price, "a sell stop is below the last".into()))
                 }
                 _ => None,
             }
@@ -635,8 +635,8 @@ mod imp {
             let label_w = 10u16;
             let value_x = x + label_w;
             let value_w = room.saturating_sub(label_w);
-            let lit = |s: Spot| focused && t.spot() == s;
-            let label = |s: Spot, text: &str, buf: &mut ratatui_core::buffer::Buffer, y: u16| {
+            let lit = |s: Stop| focused && t.stop() == s;
+            let label = |s: Stop, text: &str, buf: &mut ratatui_core::buffer::Buffer, y: u16| {
                 let style = if lit(s) {
                     skin.ink(skin.glow()).patch(bold())
                 } else {
@@ -644,37 +644,37 @@ mod imp {
                 };
                 put(buf, inner, x, y, text, label_w, style);
             };
-            let mut rows: Vec<(Spot, u16)> = Vec::new();
-            for spot in [
-                Spot::Symbol,
-                Spot::Side,
-                Spot::Qty,
-                Spot::Type,
-                Spot::Price,
-                Spot::Time,
+            let mut rows: Vec<(Stop, u16)> = Vec::new();
+            for stop in [
+                Stop::Symbol,
+                Stop::Side,
+                Stop::Qty,
+                Stop::Type,
+                Stop::Price,
+                Stop::Time,
             ] {
                 if y >= inner.bottom().saturating_sub(3) {
                     break;
                 }
-                rows.push((spot, y));
-                let in_error = wrong.as_ref().is_some_and(|(s, _)| *s == spot);
+                rows.push((stop, y));
+                let in_error = wrong.as_ref().is_some_and(|(s, _)| *s == stop);
                 let ground = if in_error { error_ground } else { field_ground };
                 let r = Rect::new(value_x, y, value_w, 1);
-                match spot {
-                    Spot::Symbol | Spot::Qty | Spot::Price => {
-                        let name = match spot {
-                            Spot::Symbol => "Symbol",
-                            Spot::Qty => "Qty",
+                match stop {
+                    Stop::Symbol | Stop::Qty | Stop::Price => {
+                        let name = match stop {
+                            Stop::Symbol => "Symbol",
+                            Stop::Qty => "Qty",
                             _ => "Price",
                         };
-                        label(spot, name, buf, y);
+                        label(stop, name, buf, y);
                         buf.set_style(r, ground);
-                        let ed = match spot {
-                            Spot::Symbol => &t.symbol,
-                            Spot::Qty => &t.qty,
+                        let ed = match stop {
+                            Stop::Symbol => &t.symbol,
+                            Stop::Qty => &t.qty,
                             _ => &t.price,
                         };
-                        let market = spot == Spot::Price && t.kind == OrderType::Market;
+                        let market = stop == Stop::Price && t.kind == OrderType::Market;
                         let text = if market {
                             "market".to_owned()
                         } else {
@@ -694,7 +694,7 @@ mod imp {
                             value_w.saturating_sub(1),
                             style,
                         );
-                        if lit(spot) && t.editing && !market {
+                        if lit(stop) && t.editing && !market {
                             let (_, at) = ed.cursor();
                             let before =
                                 i3tui_text::cells::CellStr::new(&ed.text()).col_of(at).get();
@@ -708,16 +708,22 @@ mod imp {
                                 ground.patch(skin.ink(skin.glow())),
                             );
                         }
-                        if spot == Spot::Qty && value_w > 12 {
+                        if stop == Stop::Qty && value_w > 12 {
                             let bx = r.right().saturating_sub(7);
                             put(buf, r, bx, y, " -   + ", 7, ground.patch(skin.text()));
+                            // The field is what the buttons leave of it,
+                            // the cell between them too.
+                            let left = Rect::new(r.x, y, bx - r.x, 1);
+                            hits.push((left, Hit::Field(stop)));
                             hits.push((Rect::new(bx, y, 3, 1), Hit::Less));
+                            hits.push((Rect::new(bx + 3, y, 1, 1), Hit::Field(stop)));
                             hits.push((Rect::new(bx + 4, y, 3, 1), Hit::More));
+                        } else {
+                            hits.push((r, Hit::Field(stop)));
                         }
-                        hits.push((r, Hit::Field(spot)));
                     }
-                    Spot::Side => {
-                        label(spot, "Side", buf, y);
+                    Stop::Side => {
+                        label(stop, "Side", buf, y);
                         let half = value_w / 2;
                         for (i, (side, word)) in [(Side::Buy, "Buy"), (Side::Sell, "Sell")]
                             .into_iter()
@@ -752,8 +758,8 @@ mod imp {
                             hits.push((hr, Hit::Side(side)));
                         }
                     }
-                    Spot::Type => {
-                        label(spot, "Type", buf, y);
+                    Stop::Type => {
+                        label(stop, "Type", buf, y);
                         let mut tx = value_x;
                         for (kind, word) in [
                             (OrderType::Market, "Market"),
@@ -777,8 +783,8 @@ mod imp {
                             tx += w + 1;
                         }
                     }
-                    Spot::Time => {
-                        label(spot, "Time", buf, y);
+                    Stop::Time => {
+                        label(stop, "Time", buf, y);
                         buf.set_style(r, ground);
                         put(
                             buf,
@@ -798,9 +804,9 @@ mod imp {
                             1,
                             ground.patch(skin.muted()),
                         );
-                        hits.push((r, Hit::Field(spot)));
+                        hits.push((r, Hit::Field(stop)));
                     }
-                    Spot::Reset | Spot::Send => {}
+                    Stop::Reset | Stop::Send => {}
                 }
                 y += 1;
             }
@@ -841,7 +847,7 @@ mod imp {
                 let sx = inner.right().saturating_sub(sw + 1);
                 let rx = sx.saturating_sub(rw + 2);
                 let send_style = if wrong.is_some() || skin.look.plain {
-                    if lit(Spot::Send) {
+                    if lit(Stop::Send) {
                         crate::base::focus_style()
                     } else {
                         skin.ground(skin.shade()).patch(skin.muted())
@@ -853,20 +859,22 @@ mod imp {
                         Role::Danger
                     };
                     let s = skin.block(skin.role(tone)).patch(bold());
-                    if lit(Spot::Send) {
+                    if lit(Stop::Send) {
                         s.patch(crate::base::focus_style())
                     } else {
                         s
                     }
                 };
-                let reset_style = if lit(Spot::Reset) {
+                let reset_style = if lit(Stop::Reset) {
                     crate::base::focus_style()
                 } else {
                     skin.ground(skin.shade()).patch(skin.text())
                 };
                 put(buf, inner, rx, by, reset_text, rw, reset_style);
                 put(buf, inner, sx, by, &send_text, sw, send_style);
-                hits.push((Rect::new(rx, by, rw, 1), Hit::Reset));
+                // Where there's no room for both, Send is drawn over Reset.
+                let reset_w = rw.min(sx.saturating_sub(rx));
+                hits.push((Rect::new(rx, by, reset_w, 1), Hit::Reset));
                 hits.push((Rect::new(sx, by, sw, 1), Hit::Send));
                 if !small {
                     let ky = bottom.saturating_sub(1);
@@ -882,6 +890,7 @@ mod imp {
                 }
             }
             drop(t);
+            painted.parts = hits.iter().map(|(r, hit)| (hit.part(), *r)).collect();
             let order_now = order.clone();
             cx.use_effect(order_now.clone(), move |order| {
                 emit.emit_latest(OrderChanged {
@@ -897,8 +906,8 @@ mod imp {
                 let ticket = Rc::clone(&ticket);
                 move || {
                     let mut t = ticket.borrow_mut();
-                    if let Some((spot, why)) = t.wrong(lot, tick_p, band_p) {
-                        t.at = SPOTS.iter().position(|s| *s == spot).unwrap_or(0);
+                    if let Some((stop, why)) = t.wrong(lot, tick_p, band_p) {
+                        t.at = STOPS.iter().position(|s| *s == stop).unwrap_or(0);
                         emit.emit(OrderDenied { reason: why });
                         return;
                     }
@@ -954,7 +963,7 @@ mod imp {
                 match key.code {
                     KeyCode::Tab | KeyCode::BackTab => {
                         let forward = key.code == KeyCode::Tab;
-                        match TabTo::from(t.at, SPOTS.len(), forward) {
+                        match TabTo::from(t.at, STOPS.len(), forward) {
                             TabTo::Stop(at) => {
                                 t.at = at;
                                 t.editing = t.editor().is_some();
@@ -973,15 +982,15 @@ mod imp {
                         let symbol = t.symbol.text();
                         *t = Ticket::new(&symbol);
                     }
-                    KeyCode::Enter => match t.spot() {
-                        Spot::Symbol if t.editing => {
+                    KeyCode::Enter => match t.stop() {
+                        Stop::Symbol if t.editing => {
                             t.editing = false;
                             drop(t);
                             commit_k();
                             redraw();
                             return Handled::Yes;
                         }
-                        Spot::Time => {
+                        Stop::Time => {
                             t.tif = match t.tif {
                                 Tif::Day => Tif::Gtc,
                                 Tif::Gtc => Tif::Ioc,
@@ -989,11 +998,11 @@ mod imp {
                                 Tif::Fok => Tif::Day,
                             };
                         }
-                        Spot::Reset => {
+                        Stop::Reset => {
                             let symbol = t.symbol.text();
                             *t = Ticket::new(&symbol);
                         }
-                        Spot::Send | Spot::Price => {
+                        Stop::Send | Stop::Price => {
                             drop(t);
                             submit_k();
                             redraw();
@@ -1021,22 +1030,22 @@ mod imp {
                     KeyCode::Char('t') => t.kind = OrderType::Stop,
                     KeyCode::Char('+') => step_qty(&mut t, 1),
                     KeyCode::Char('-') => step_qty(&mut t, -1),
-                    KeyCode::Char('j') | KeyCode::Down => t.at = (t.at + 1).min(SPOTS.len() - 1),
+                    KeyCode::Char('j') | KeyCode::Down => t.at = (t.at + 1).min(STOPS.len() - 1),
                     KeyCode::Char('k') | KeyCode::Up => t.at = t.at.saturating_sub(1),
-                    KeyCode::Char('h' | ' ') | KeyCode::Left if t.spot() == Spot::Side => {
+                    KeyCode::Char('h' | ' ') | KeyCode::Left if t.stop() == Stop::Side => {
                         t.side = if t.side == Side::Buy {
                             Side::Sell
                         } else {
                             Side::Buy
                         };
                     }
-                    KeyCode::Char('h') | KeyCode::Left if t.spot() == Spot::Type => {
+                    KeyCode::Char('h') | KeyCode::Left if t.stop() == Stop::Type => {
                         t.kind = match t.kind {
                             OrderType::Market | OrderType::Limit => OrderType::Market,
                             OrderType::Stop => OrderType::Limit,
                         };
                     }
-                    KeyCode::Right if t.spot() == Spot::Type => {
+                    KeyCode::Right if t.stop() == Stop::Type => {
                         t.kind = match t.kind {
                             OrderType::Market => OrderType::Limit,
                             OrderType::Limit | OrderType::Stop => OrderType::Stop,
@@ -1059,25 +1068,19 @@ mod imp {
                 Handled::Yes
             };
             let on_mouse = move |mouse: &MouseEvent| {
-                let (Some(mx), Some(my)) =
-                    (mouse.x.checked_sub(area.x), mouse.y.checked_sub(area.y))
-                else {
-                    return Handled::No;
-                };
-                let Some((_, hit)) = hits.iter().find(|(r, _)| r.contains(Position::new(mx, my)))
-                else {
+                let Some(hit) = mouse.hit.and_then(|hit| Hit::of(hit.part)) else {
                     return Handled::No;
                 };
                 let mut t = ticket.borrow_mut();
                 let turned = crate::base::turned(focused, mouse);
                 match mouse.kind {
-                    MouseKind::Down => match *hit {
+                    MouseKind::Down => match hit {
                         Hit::Side(s) => t.side = s,
                         Hit::Kind(k) => t.kind = k,
                         Hit::Less => step_qty(&mut t, -1),
                         Hit::More => step_qty(&mut t, 1),
-                        Hit::Field(spot) => {
-                            t.at = SPOTS.iter().position(|s| *s == spot).unwrap_or(0);
+                        Hit::Field(stop) => {
+                            t.at = STOPS.iter().position(|s| *s == stop).unwrap_or(0);
                             t.editing = t.editor().is_some();
                         }
                         Hit::Reset => {
@@ -1093,11 +1096,11 @@ mod imp {
                     },
                     _ if turned.is_some() => {
                         let up = turned > Some(0);
-                        match *hit {
-                            Hit::Field(Spot::Qty) | Hit::Less | Hit::More => {
+                        match hit {
+                            Hit::Field(Stop::Qty) | Hit::Less | Hit::More => {
                                 step_qty(&mut t, if up { 1 } else { -1 });
                             }
-                            Hit::Field(Spot::Price) => {
+                            Hit::Field(Stop::Price) => {
                                 let p: Finite = t.price.text().parse().unwrap_or_default();
                                 let next = p.steps(tick_p, if up { 1 } else { -1 });
                                 t.price.set_text(&on_tick(next.max(Finite::ZERO), tick_p));
@@ -1124,14 +1127,51 @@ mod imp {
         num::fixed(price.round_to(tick).get(), num::places_of(tick.get()))
     }
 
+    /// What a click on the ticket lands on, each drawn as a part.
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Hit {
-        Field(Spot),
+        Field(Stop),
         Side(Side),
         Kind(OrderType),
         Less,
         More,
         Reset,
         Send,
+    }
+
+    const SIDES: [Side; 2] = [Side::Buy, Side::Sell];
+    const KINDS: [OrderType; 3] = [OrderType::Market, OrderType::Limit, OrderType::Stop];
+
+    impl Hit {
+        /// The part it's drawn as.
+        fn part(self) -> PartId {
+            let at = |i: Option<usize>| u32::try_from(i.unwrap_or(0)).unwrap_or(0);
+            match self {
+                Self::Field(stop) => {
+                    PartId::new("field", at(STOPS.iter().position(|s| *s == stop)))
+                }
+                Self::Side(side) => PartId::new("side", at(SIDES.iter().position(|s| *s == side))),
+                Self::Kind(kind) => PartId::new("kind", at(KINDS.iter().position(|k| *k == kind))),
+                Self::Less => PartId::named("less"),
+                Self::More => PartId::named("more"),
+                Self::Reset => PartId::named("reset"),
+                Self::Send => PartId::named("send"),
+            }
+        }
+
+        /// The one drawn as `part`.
+        fn of(part: PartId) -> Option<Self> {
+            let at = usize::try_from(part.index).ok()?;
+            Some(match part.name {
+                "field" => Self::Field(*STOPS.get(at)?),
+                "side" => Self::Side(*SIDES.get(at)?),
+                "kind" => Self::Kind(*KINDS.get(at)?),
+                "less" => Self::Less,
+                "more" => Self::More,
+                "reset" => Self::Reset,
+                "send" => Self::Send,
+                _ => return None,
+            })
+        }
     }
 }

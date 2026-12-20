@@ -328,3 +328,18 @@ fn a_cards_framing_is_read_in_one_place() {
         }),
     );
 }
+
+#[test]
+fn clicks_find_their_part_through_the_kernel() {
+    // A leaf names its pieces with Canvas::part and a container with
+    // Element::part, so a click reads MouseEvent::hit and a panel is
+    // placed by Cx::use_part. No rect kept by hand from the last draw.
+    let spot = |code: &str| {
+        code.split(|c: char| !c.is_alphanumeric() && c != '_')
+            .any(|word| word == "Spot")
+    };
+    none(
+        "a rect kept by hand from the last draw, name a part instead",
+        &found("Spot", &[], |code| !spot(code)),
+    );
+}

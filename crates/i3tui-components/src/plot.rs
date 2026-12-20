@@ -5,7 +5,7 @@
 
 use chrono::NaiveDateTime;
 use i3tui_fdc3::{Context, Desktop, UseFdc3};
-use i3tui_kernel::{Canvas, Cx, Draw, DrawCx, Limits, Size};
+use i3tui_kernel::{Canvas, Cx, Draw, DrawCx, Limits, PartId, Size};
 use i3tui_rows::num;
 use i3tui_theme::Role;
 use ratatui_core::buffer::Buffer;
@@ -337,6 +337,8 @@ pub(crate) struct Painted {
     pub(crate) cells: Buffer,
     /// The size it asks for. All it's given when none.
     pub(crate) want: Option<Size>,
+    /// The parts it names as it's drawn, in its own cells.
+    pub(crate) parts: Vec<(PartId, Rect)>,
 }
 
 impl Painted {
@@ -345,6 +347,7 @@ impl Painted {
         Self {
             cells: Buffer::empty(Rect::new(0, 0, area.width, area.height)),
             want: None,
+            parts: Vec::new(),
         }
     }
 }
@@ -362,6 +365,9 @@ impl Draw for Painted {
             for x in 0..area.width.min(from.width) {
                 buf[(area.x + x, area.y + y)] = self.cells[(x, y)].clone();
             }
+        }
+        for (id, part) in &self.parts {
+            let _ = c.part(*id, *part);
         }
     }
 

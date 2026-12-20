@@ -317,10 +317,12 @@ mod imp {
     use super::{
         Notice, Props, Rejection, Suggestion, TagAdded, TagRejected, TagRemoved, TagsChanged,
     };
-    use crate::base::{Column, Flow, Shared, Skin, Spot, Strip, bold, clicked, fire, use_follow};
+    use crate::base::{Column, Flow, Shared, Skin, Strip, bold, clicked, fire, use_follow};
     use crate::field::{CheckFn, Dress, Status, TextLine, dress, press, use_field};
     use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
-    use crate::select::{Choice, Choices, Matcher, find, onward};
+    use crate::select::{
+        Choice, Choices, FIELD, LIST, Matcher, find, listed_above, onward, row_hit,
+    };
 
     pub(super) struct TagInput;
 
@@ -423,14 +425,10 @@ mod imp {
                 .use_ref(Shared::<crate::reading::Scroll>::default)
                 .borrow()
                 .clone();
-            let spot = cx.use_ref(Spot::default).borrow().clone();
-            // Rendered again after a layout that moves it, so the list
-            // opens by where the field is now.
-            let _ = cx.use_area();
-            let list_spot = cx
-                .use_ref(Shared::<ratatui_core::layout::Rect>::default)
-                .borrow()
-                .clone();
+            // Where the field and its list were drawn. Rendered again
+            // when either moves, so the list opens by where the field is.
+            let field_at = cx.use_part(FIELD);
+            let above = listed_above(cx.use_part(LIST), field_at);
             let now = tags.get();
             let (typed, at) = {
                 let e = ed.borrow();
@@ -597,7 +595,7 @@ mod imp {
                 ),
                 _ => {}
             }
-            let mut parts = vec![spot.on(boxed)];
+            let mut parts = vec![Element::from(Stack::new().child(boxed)).part(FIELD)];
             parts.extend(lines);
 
             let floats = if showing {
@@ -628,25 +626,25 @@ mod imp {
                     chosen: skin.cursor(),
                     most,
                     top: top.clone(),
-                    spot: list_spot.clone(),
-                    field: spot.0.clone(),
+                    above,
                 };
-                let click = choices.clone();
                 let (chips, list, ed) = (chips.clone(), list.clone(), ed.clone());
-                let el = Element::from(choices).on_click(move |mouse: &MouseEvent| {
-                    if mouse.kind != MouseKind::Down {
-                        return Handled::No;
-                    }
-                    if let Some(i) = click.row_at(mouse.y)
-                        && let Some(s) = list.get(i)
-                        && chips.add(&s.name, &list)
-                    {
-                        ed.borrow_mut().clear();
-                        tick.update(|t| *t = t.wrapping_add(1));
-                    }
-                    Handled::Yes
-                });
-                let rect = spot.placed();
+                let el = Element::from(choices)
+                    .part(LIST)
+                    .on_click(move |mouse: &MouseEvent| {
+                        if mouse.kind != MouseKind::Down {
+                            return Handled::No;
+                        }
+                        if let Some(i) = row_hit(mouse)
+                            && let Some(s) = list.get(i)
+                            && chips.add(&s.name, &list)
+                        {
+                            ed.borrow_mut().clear();
+                            tick.update(|t| *t = t.wrapping_add(1));
+                        }
+                        Handled::Yes
+                    });
+                let rect = field_at;
                 let wide = if skin.bp < Breakpoint::Sm {
                     rect.width
                 } else if skin.bp >= Breakpoint::Lg {
@@ -683,7 +681,6 @@ mod imp {
             let chips_c = chips.clone();
             let list_c = list.clone();
             let in_form = field.in_form;
-            let (rows_at, field_at) = (list_spot.clone(), spot.0.clone());
             let on_key = move |key: &KeyEvent| {
                 let ed = &ed_k;
                 let len = chips_c.tags.get().len();
@@ -739,7 +736,7 @@ mod imp {
                         return Handled::Yes;
                     }
                     KeyCode::Down | KeyCode::Up if key.mods.is_empty() && shown > 0 => {
-                        if onward(&rows_at, &field_at, key.code == KeyCode::Down) {
+                        if onward(above, key.code == KeyCode::Down) {
                             pick.set(Some(pick.get().map_or(0, |i| (i + 1).min(shown - 1))));
                         } else {
                             pick.set(pick.get().and_then(|i| i.checked_sub(1)));

@@ -1,11 +1,11 @@
 //! `Select`: one option or several from a list that opens under the
 //! field, which is also a search box. See docs/forms/select.md.
 
-use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Limits, Size, element};
+use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Limits, PartId, Size, element};
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Common, Shared, common_options, put};
+use crate::base::{Common, Shared, common_options, write};
 use crate::form::Field;
 use i3tui_text::cells::width;
 
@@ -263,7 +263,8 @@ pub(crate) struct Choice {
 
 /// An open list's rows: the one you're on glows, matched letters are
 /// bold in the indicator colour. Above its field, it lists from the
-/// bottom up, so the best match stays next to the field.
+/// bottom up, so the best match stays next to the field. Each row it
+/// draws is part [`ROW`], indexed by its place in `rows`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Choices {
     pub(crate) rows: Vec<Choice>,
@@ -275,70 +276,45 @@ pub(crate) struct Choices {
     pub(crate) chosen: Style,
     pub(crate) most: u16,
     pub(crate) top: Shared<crate::reading::Scroll>,
-    pub(crate) spot: Shared<Rect>,
-    /// The field it opens from.
-    pub(crate) field: Shared<Rect>,
+    /// It's over the field it opens from, so it runs bottom up.
+    pub(crate) above: bool,
 }
 
-impl Choices {
-    /// The row at screen row `y`, if there's one.
-    pub(crate) fn row_at(&self, y: u16) -> Option<usize> {
-        let area = self.spot.get();
-        if y < area.y || y >= area.bottom() {
-            return None;
-        }
-        let shown = usize::from(area.height);
-        let line = usize::from(y - area.y);
-        let line = if self.above() {
-            shown.checked_sub(line + 1)?
-        } else {
-            line
-        };
-        let i = self.top.get().top() + line;
-        (i < self.rows.len()).then_some(i)
-    }
+/// A row of an open list, by its place in the list's rows.
+pub(crate) const ROW: &str = "row";
+/// An open list, the whole of it.
+pub(crate) const LIST: PartId = PartId::named("list");
+/// The field a list opens from.
+pub(crate) const FIELD: PartId = PartId::named("field");
 
-    fn above(&self) -> bool {
-        listed_above(&self.spot, &self.field)
-    }
+/// The row of an open list a click landed on.
+pub(crate) fn row_hit(mouse: &i3tui_kernel::MouseEvent) -> Option<usize> {
+    let hit = mouse.hit.filter(|hit| hit.part.name == ROW)?;
+    usize::try_from(hit.part.index).ok()
 }
 
-/// Whether the list drawn at `list` is over its field at `field`, where
+/// Whether a list drawn at `list` is over its field at `field`, where
 /// it runs bottom up.
-fn listed_above(list: &Shared<Rect>, field: &Shared<Rect>) -> bool {
-    let (area, field) = (list.get(), field.get());
-    field.height > 0 && area.bottom() <= field.y
+pub(crate) fn listed_above(list: Rect, field: Rect) -> bool {
+    field.height > 0 && list.height > 0 && list.bottom() <= field.y
 }
 
 /// Whether an arrow goes on through a list's rows, `Down` given as `down`.
 /// The arrows follow the screen, so over its field, where the list runs
 /// bottom up, `Up` goes on and `Down` comes back.
-pub(crate) fn onward(list: &Shared<Rect>, field: &Shared<Rect>, down: bool) -> bool {
-    down != listed_above(list, field)
+pub(crate) fn onward(above: bool, down: bool) -> bool {
+    down != above
 }
 
 impl Draw for Choices {
     #[allow(clippy::many_single_char_names)]
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        self.spot.set(area);
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         if self.rows.is_empty() {
-            put(
-                buf,
-                area,
-                area.x,
-                area.y,
-                &self.empty,
-                area.width,
-                self.muted,
-            );
+            write(c, (0, 0), &self.empty, area.width, self.muted);
             return;
         }
         let h = usize::from(area.height);
@@ -346,27 +322,29 @@ impl Draw for Choices {
         let mut scroll = self.top.get();
         let top = scroll.view(self.cursor.unwrap_or(scroll.top()), h, n);
         self.top.set(scroll);
-        let above = self.above();
         for line in 0..h.min(n - top) {
             let i = top + line;
             let row = &self.rows[i];
-            let y = if above {
-                area.bottom() - 1 - u16::try_from(line).unwrap_or(0)
+            let line = u16::try_from(line).unwrap_or(0);
+            let y = if self.above {
+                area.height - 1 - line
             } else {
-                area.y + u16::try_from(line).unwrap_or(0)
+                line
             };
+            let index = u32::try_from(i).unwrap_or(u32::MAX);
+            let mut c = c.part(PartId::new(ROW, index), Rect::new(0, y, area.width, 1));
             let on = self.cursor == Some(i);
             let lay = |s: Style| if on { s.patch(self.chosen) } else { s };
             if on {
-                buf.set_style(Rect::new(area.x, y, area.width, 1), self.chosen);
+                c.style(Rect::new(0, 0, area.width, 1), self.chosen);
             }
-            let mut x = area.x;
+            let mut x = 0;
             if let Some(checked) = row.checked {
                 let mark = if checked { "[x] " } else { "[ ] " };
-                x += put(buf, area, x, y, mark, area.width, lay(self.text));
+                x += write(&mut c, (x, 0), mark, area.width, lay(self.text));
             }
             let rw = width(&row.right).get();
-            let end = area.right().saturating_sub(if rw > 0 { rw + 1 } else { 0 });
+            let end = area.width.saturating_sub(if rw > 0 { rw + 1 } else { 0 });
             for (ci, ch) in row.text.chars().enumerate() {
                 let mut s = [0u8; 4];
                 let g = ch.encode_utf8(&mut s);
@@ -379,20 +357,18 @@ impl Draw for Choices {
                 } else {
                     self.text
                 };
-                x += put(buf, area, x, y, g, w, lay(style));
+                x += write(&mut c, (x, 0), g, w, lay(style));
             }
             if !row.note.is_empty() {
-                let at = area.x + area.width / 3;
+                let at = area.width / 3;
                 if at > x + 1 && at < end {
-                    put(buf, area, at, y, &row.note, end - at, lay(self.muted));
+                    write(&mut c, (at, 0), &row.note, end - at, lay(self.muted));
                 }
             }
             if rw > 0 && rw < area.width {
-                put(
-                    buf,
-                    area,
-                    area.right() - rw,
-                    y,
+                write(
+                    &mut c,
+                    (area.width - rw, 0),
                     &row.right,
                     rw,
                     lay(self.muted),
@@ -432,8 +408,8 @@ mod imp {
     use i3tui_text::Editor;
     use i3tui_theme::Role;
 
-    use super::{Choice, Choices, Props, find, onward};
-    use crate::base::{Cap, Column, Shared, Skin, Spot, Strip, bold, fire, use_follow};
+    use super::{Choice, Choices, FIELD, LIST, Props, find, listed_above, onward, row_hit};
+    use crate::base::{Cap, Column, Shared, Skin, Strip, bold, fire, use_follow};
     use crate::field::{Dress, TextLine, dress, is_ctrl, is_plain, press, use_field};
     use crate::layer::{Anchor, Floating, Place, Want, Z, panel, use_layer};
 
@@ -464,14 +440,10 @@ mod imp {
                 .use_ref(Shared::<crate::reading::Scroll>::default)
                 .borrow()
                 .clone();
-            let spot = cx.use_ref(Spot::default).borrow().clone();
-            // Rendered again after a layout that moves it, so the list
-            // opens by where the field is now.
-            let _ = cx.use_area();
-            let list_spot = cx
-                .use_ref(Shared::<ratatui_core::layout::Rect>::default)
-                .borrow()
-                .clone();
+            // Where the field and its list were drawn. Rendered again
+            // when either moves, so the list opens by where the field is.
+            let field_at = cx.use_part(FIELD);
+            let above = listed_above(cx.use_part(LIST), field_at);
             let at = chosen.get().min(n.saturating_sub(1));
             let value = if p.multi {
                 format!("{:?}", picks.get())
@@ -603,23 +575,21 @@ mod imp {
                     chosen: skin.cursor(),
                     most: 8,
                     top: top.clone(),
-                    spot: list_spot.clone(),
-                    field: spot.0.clone(),
+                    above,
                 };
                 let by_row: Vec<usize> = matches.iter().map(|(i, _)| *i).collect();
-                let click_list = list.clone();
                 let on_pick = pick.clone();
-                let list_el = Element::from(list).on_click(move |mouse: &MouseEvent| {
-                    if mouse.kind != MouseKind::Down {
-                        return Handled::No;
-                    }
-                    if let Some(row) = click_list.row_at(mouse.y)
-                        && let Some(i) = by_row.get(row)
-                    {
-                        on_pick(*i);
-                    }
-                    Handled::Yes
-                });
+                let list_el = Element::from(list)
+                    .part(LIST)
+                    .on_click(move |mouse: &MouseEvent| {
+                        if mouse.kind != MouseKind::Down {
+                            return Handled::No;
+                        }
+                        if let Some(i) = row_hit(mouse).and_then(|row| by_row.get(row)) {
+                            on_pick(*i);
+                        }
+                        Handled::Yes
+                    });
                 let (content, place) = if small {
                     let head = Strip::new()
                         .fit(label.clone().unwrap_or_default(), skin.text().patch(bold()))
@@ -644,7 +614,7 @@ mod imp {
                         },
                     )
                 } else {
-                    let rect = spot.placed();
+                    let rect = field_at;
                     (
                         list_el,
                         Place {
@@ -695,7 +665,6 @@ mod imp {
             };
             let on_key = {
                 let open_up = open_up.clone();
-                let (rows_at, field_at) = (list_spot.clone(), spot.0.clone());
                 move |key: &KeyEvent| {
                     if !open.get() {
                         if is_plain(key, KeyCode::Enter) || (is_plain(key, KeyCode::Char(' '))) {
@@ -726,7 +695,7 @@ mod imp {
                         }
                         KeyCode::Down | KeyCode::Up if key.mods.is_empty() => {
                             let down = key.code == KeyCode::Down;
-                            if onward(&rows_at, &field_at, down) {
+                            if onward(above, down) {
                                 cursor.set((on + 1).min(last));
                             } else {
                                 cursor.set(on.saturating_sub(1));
@@ -785,8 +754,8 @@ mod imp {
                 }
                 Handled::Yes
             };
-            let el = spot
-                .on(boxed)
+            let el = Element::from(Stack::new().child(boxed))
+                .part(FIELD)
                 .focusable(true)
                 .on_key(on_key)
                 .on_click(on_click);

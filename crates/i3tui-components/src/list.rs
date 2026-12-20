@@ -5,7 +5,9 @@ use std::io::Write;
 use std::time::Duration;
 
 use i3tui_fdc3::Channel;
-use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Key, Limits, Size, element};
+use i3tui_kernel::{
+    Callback, Canvas, Draw, DrawCx, Element, Key, Limits, MouseEvent, PartId, Size, element,
+};
 use i3tui_theme::Variant;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -326,6 +328,8 @@ impl From<List> for Element {
 /// One row as drawn.
 #[derive(Clone, Debug, PartialEq)]
 struct Line {
+    /// The row it is, counted through what's listed, for its part.
+    row: usize,
     number: String,
     checked: Option<bool>,
     text: String,
@@ -464,8 +468,58 @@ impl Body {
     }
 }
 
+/// A row of a List or a Table, by its place in what's listed.
+pub(crate) const ROW: &str = "row";
+/// The heading band over a List's or a Table's first line.
+pub(crate) const HEADER: PartId = PartId::named("header");
+
+/// The row or the heading a click on a List or a Table landed on:
+/// `Some(None)` for the heading.
+pub(crate) fn row_hit(mouse: &MouseEvent) -> Option<Option<usize>> {
+    let part = mouse.hit?.part;
+    if part == HEADER {
+        return Some(None);
+    }
+    (part.name == ROW)
+        .then(|| usize::try_from(part.index).ok())?
+        .map(Some)
+}
+
+impl Body {
+    /// Names each row drawn a part, and the heading over the first.
+    fn name_parts(&self, c: &mut Canvas<'_>) {
+        let mut inside = c.area();
+        if self.frame.is_some() {
+            inside = Rect::new(
+                1,
+                1,
+                inside.width.saturating_sub(2),
+                inside.height.saturating_sub(2),
+            );
+        }
+        if self.band.is_some() {
+            inside.height = inside.height.saturating_sub(1);
+        }
+        let thumb = self.thumb.filter(|_| self.collapsed.is_none());
+        let across = match self.collapsed {
+            Some(cells) => cells.min(inside.width),
+            None => inside.width - u16::from(thumb.is_some() && inside.width > 0),
+        };
+        for (at, (line, y)) in self.lines.iter().zip(inside.y..inside.bottom()).enumerate() {
+            let row = Rect::new(inside.x, y, across, 1);
+            if at == 0 && self.header.is_some() {
+                let _ = c.part(HEADER, row);
+            } else if let Some(line) = line {
+                let index = u32::try_from(line.row).unwrap_or(u32::MAX);
+                let _ = c.part(PartId::new(ROW, index), row);
+            }
+        }
+    }
+}
+
 impl Draw for Body {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        self.name_parts(c);
         #[expect(
             deprecated,
             reason = "drawn straight into the buffer until it moves onto Canvas"
@@ -581,7 +635,7 @@ mod imp {
     use i3tui_rows::num::Finite;
     use i3tui_rows::{ActionState, Model, Row, Tone, number_of, value_at};
     use i3tui_theme::{Role, Variant};
-    use ratatui_core::layout::{Position, Rect};
+    use ratatui_core::layout::Rect;
     use ratatui_core::style::{Modifier, Style};
     use serde_json::Value;
 
@@ -783,25 +837,17 @@ mod imp {
             if mouse.kind != MouseKind::Down {
                 return Handled::No;
             }
-            let placed = self.kept.borrow().placed;
-            let (Some(x), Some(y)) = (
-                mouse.x.checked_sub(mouse.area.x),
-                mouse.y.checked_sub(mouse.area.y),
-            ) else {
+            let Some(hit) = super::row_hit(mouse) else {
                 return Handled::Yes;
             };
-            if !placed.rows.contains(Position::new(x, y)) {
-                return Handled::Yes;
-            }
-            let line = y - placed.rows.y;
-            if placed.header && line == 0 {
+            let Some(row) = hit else {
                 // The headings' right-click is the menu.
                 if mouse.button == MouseButton::Right {
                     self.open_menu();
                 }
                 return Handled::Yes;
-            }
-            if let Some(row) = placed.view.row(usize::from(line), placed.len) {
+            };
+            {
                 self.go(row);
                 if mouse.button == MouseButton::Right {
                     self.row_actions();
@@ -1044,8 +1090,6 @@ mod imp {
                     area.width.saturating_sub(edge * 2 + scroll),
                     u16::try_from(height).unwrap_or(u16::MAX),
                 ),
-                header,
-                len: n,
                 screen: area,
                 inside,
             };
@@ -1173,6 +1217,7 @@ mod imp {
                     (glyph, style)
                 });
                 lines.push(Some(Line {
+                    row: r,
                     number,
                     checked: p.multi.then(|| st.checked.contains(&row.key)),
                     text: field_text(value_at(row, &path), ""),

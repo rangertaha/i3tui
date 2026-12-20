@@ -446,6 +446,33 @@ pub(crate) fn put(
     CellStr::new(text).draw(buf, (x, y), room, style).get()
 }
 
+/// [`put`] on a canvas: writes `text` at local `x`, `y` in at most
+/// `room` cells, a number too wide written shorter. Gives the cells
+/// written.
+pub(crate) fn write(
+    c: &mut Canvas<'_>,
+    (x, y): (u16, u16),
+    text: &str,
+    room: u16,
+    style: Style,
+) -> u16 {
+    let area = c.area();
+    if x >= area.width || y >= area.height {
+        return 0;
+    }
+    let room = room.min(area.width - x);
+    let refit;
+    let text = if width(text) <= room {
+        text
+    } else if room > 0 && numeric(text) {
+        refit = shorter_number(text, room);
+        &refit
+    } else {
+        unsplit(text, room)
+    };
+    c.text((x, y), &CellStr::new(text), style).get()
+}
+
 /// `text`, a number as drawn ([`numeric`]), written again in `room`
 /// cells by [`num::fit`]: rounded to fewer places or put in thousands,
 /// never cut. A `%` after it stays.
@@ -570,6 +597,35 @@ pub(crate) fn put_fit(
         width(ext).get(),
         style,
     )
+}
+
+/// [`put_fit`] on a canvas, at local `x`, `y`.
+pub(crate) fn write_fit(
+    c: &mut Canvas<'_>,
+    (x, y): (u16, u16),
+    text: &str,
+    room: u16,
+    shrink: Shrink,
+    style: Style,
+) -> u16 {
+    if width(text) <= room || shrink == Shrink::No || room == 0 || numeric(text) {
+        return write(c, (x, y), text, room, style);
+    }
+    let ext = match shrink {
+        Shrink::KeepExt => text
+            .rfind('.')
+            .filter(|at| *at > 0)
+            .map(|at| &text[at..])
+            .filter(|ext| width(ext).get() + 2 <= room),
+        _ => None,
+    };
+    let ext = ext.unwrap_or("");
+    let keep = room - 1 - width(ext).get();
+    let cut = CellStr::new(text).cut(keep);
+    let mut used = write(c, (x, y), cut.as_str(), keep, style);
+    used += write(c, (x + used, y), "…", 1, style);
+    let tail = CellStr::new(ext).last(width(ext).get());
+    used + write(c, (x + used, y), tail.as_str(), width(ext).get(), style)
 }
 
 /// A box's lines as look.md draws them: thin lines and sharp corners,
@@ -721,24 +777,20 @@ impl Strip {
 
 impl Draw for Strip {
     fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
+        let area = c.area();
         if area.is_empty() {
             return;
         }
         let focus = self.focus.filter(|_| cx.focused());
         let lay = |style: Style| focus.map_or(style, |f| style.patch(f));
         if let Some(ground) = self.ground {
-            buf.set_style(area.intersection(buf.area), lay(ground));
+            c.style(area, lay(ground));
         }
         let used = self.used();
         let mut over = used.saturating_sub(area.width);
-        let mut x = area.x;
+        let mut x = 0;
         for seg in &self.segs {
-            let room = area.right().saturating_sub(x);
+            let room = area.width.saturating_sub(x);
             if room == 0 {
                 break;
             }
@@ -751,15 +803,7 @@ impl Draw for Strip {
                 wide
             };
             let style = lay(seg.style);
-            x += put_fit(
-                buf,
-                area,
-                (x, area.y),
-                &seg.text,
-                fits.min(room),
-                seg.shrink,
-                style,
-            );
+            x += write_fit(c, (x, 0), &seg.text, fits.min(room), seg.shrink, style);
         }
     }
 
@@ -957,84 +1001,6 @@ impl<T: Copy> Shared<T> {
     }
 }
 
-/// A leaf that draws nothing and keeps where it was drawn. A click
-/// handler gets no rect of its own, so it reads this one.
-///
-/// It keeps where it was laid out too. A panel placed beside it reads
-/// that, so after a resize it's placed by where the spot is now, not
-/// where it was drawn a frame ago.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Spot(pub(crate) Shared<Rect>, Shared<Rect>, Shared<(i32, i32)>);
-
-impl Spot {
-    /// Where it was last drawn, `Rect::ZERO` before the first frame.
-    pub(crate) fn rect(&self) -> Rect {
-        self.0.get()
-    }
-
-    /// Where it was last laid out, on the screen. Its owner renders
-    /// again after a layout that moves it when it reads its own area, so
-    /// this is where it is in the frame about to be drawn.
-    pub(crate) fn placed(&self) -> Rect {
-        let laid = self.1.get();
-        let (dx, dy) = self.2.get();
-        let at = |v: u16, d: i32| u16::try_from(i32::from(v) + d).unwrap_or(v);
-        Rect::new(at(laid.x, dx), at(laid.y, dy), laid.width, laid.height)
-    }
-
-    /// `el` with this spot under it, drawn over the same rect.
-    pub(crate) fn on(&self, el: Element) -> Element {
-        // First, so a click finds `el` before it.
-        Element::from(
-            Stack::new()
-                .child(i3tui_kernel::leaf(self.clone()))
-                .child(el),
-        )
-        .layout(Laid(self.1.clone()))
-    }
-}
-
-impl Draw for Spot {
-    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (_, area) = c.raw();
-        self.0.set(area);
-        // In a scrolling container's row a layout is at the row's own
-        // origin, so how far the drawing is from it is kept.
-        let laid = self.1.get();
-        let d = |a: u16, b: u16| i32::from(a) - i32::from(b);
-        self.2.set((d(area.x, laid.x), d(area.y, laid.y)));
-    }
-
-    fn measure(&self, limits: Limits) -> Size {
-        limits.min
-    }
-}
-
-/// Lays its children over each other, as a stack does, and keeps the
-/// rect it was given.
-struct Laid(Shared<Rect>);
-
-impl Layout for Laid {
-    fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
-        let mut size = Size::default();
-        for i in 0..children.len() {
-            let child = children.measure(i, limits);
-            size.width = size.width.max(child.width);
-            size.height = size.height.max(child.height);
-        }
-        limits.clamp(size)
-    }
-
-    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
-        self.0.set(area);
-        out.extend(std::iter::repeat_n(area, children.len()));
-    }
-}
-
 /// A prop the component also moves itself, like the tab shown: the
 /// state follows the prop whenever the prop changes, and stays where
 /// the component put it otherwise.
@@ -1161,13 +1127,9 @@ impl Para {
 
 impl Draw for Para {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        for (line, y) in self.lines(area.width).iter().zip(area.y..area.bottom()) {
-            put(buf, area, area.x, y, line, area.width, self.style);
+        let area = c.area();
+        for (line, y) in self.lines(area.width).iter().zip(0..area.height) {
+            write(c, (0, y), line, area.width, self.style);
         }
     }
 

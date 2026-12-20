@@ -1016,9 +1016,7 @@ fn a_coalesced_event_raised_in_two_passes_of_a_frame_comes_once() {
 /// comes off the list, and nothing goes on it.
 const RAW_CANVAS_USERS: &[&str] = &[
     "crates/i3tui-app/examples/list-news/main.rs",
-    "crates/i3tui-components/src/base.rs",
     "crates/i3tui-components/src/card.rs",
-    "crates/i3tui-components/src/date_picker.rs",
     "crates/i3tui-components/src/field.rs",
     "crates/i3tui-components/src/image.rs",
     "crates/i3tui-components/src/kbd.rs",
@@ -1030,7 +1028,6 @@ const RAW_CANVAS_USERS: &[&str] = &[
     "crates/i3tui-components/src/range.rs",
     "crates/i3tui-components/src/rows/actions.rs",
     "crates/i3tui-components/src/rows/levels.rs",
-    "crates/i3tui-components/src/select.rs",
     "crates/i3tui-components/src/sparks.rs",
     "crates/i3tui-components/src/table.rs",
     "crates/i3tui-components/src/textarea.rs",
