@@ -26,7 +26,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::task::Waker;
 use std::time::Instant;
 
+use i3tui_text::bounded::Ring;
+
 use crate::progress::Progress;
+
+/// The most finished tasks kept for the panel to show. Past it the
+/// oldest finished go. Running ones are as many as the work running.
+pub const FINISHED_KEPT: usize = 100;
 
 /// Where a task is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,14 +59,43 @@ pub struct Task {
     cancel: Arc<AtomicBool>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct List {
-    tasks: Vec<Task>,
+    /// The tasks still working, as many as the work running.
+    running: Vec<Task>,
+    /// The last [`FINISHED_KEPT`] that ended.
+    finished: Ring<Task>,
     next: u64,
     /// Counts every change, so a reader tells a new list from one seen.
     version: u64,
-    /// Woken on the next change, then let go.
+    /// Woken on the next change, then let go. One per reader: a waker
+    /// that wakes the same as one here isn't added again.
     wakers: Vec<Waker>,
+}
+
+impl Default for List {
+    fn default() -> Self {
+        Self {
+            running: Vec::new(),
+            finished: Ring::new(FINISHED_KEPT),
+            next: 0,
+            version: 0,
+            wakers: Vec::new(),
+        }
+    }
+}
+
+impl List {
+    /// Moves the tasks that ended from the running to the finished.
+    fn settle(&mut self) {
+        let (running, ended): (Vec<Task>, Vec<Task>) = std::mem::take(&mut self.running)
+            .into_iter()
+            .partition(|task| task.state == State::Running);
+        self.running = running;
+        for task in ended {
+            self.finished.push(task);
+        }
+    }
 }
 
 /// The tasks, shared by whoever starts them and the panel.
@@ -126,7 +161,7 @@ impl Tasks {
         let cancel = Arc::new(AtomicBool::new(false));
         let id = self.change(|list| {
             list.next += 1;
-            list.tasks.push(Task {
+            list.running.push(Task {
                 id: list.next,
                 progress: Progress::new(label, total, now),
                 state: State::Running,
@@ -145,28 +180,28 @@ impl Tasks {
         }
     }
 
-    /// The tasks, the oldest first.
+    /// The tasks, the oldest first: those running, and the last
+    /// [`FINISHED_KEPT`] that ended.
     #[must_use]
     pub fn list(&self) -> Vec<Task> {
-        self.with(|list| list.tasks.clone())
+        self.with(|list| {
+            let mut tasks: Vec<Task> = list.finished.iter().chain(&list.running).cloned().collect();
+            tasks.sort_by_key(|task| task.id);
+            tasks
+        })
     }
 
     /// How many are running.
     #[must_use]
     pub fn running(&self) -> usize {
-        self.with(|list| {
-            list.tasks
-                .iter()
-                .filter(|task| task.state == State::Running)
-                .count()
-        })
+        self.with(|list| list.running.len())
     }
 
     /// Asks task `id` to stop: its work sees it ([`TaskHandle::cancelled`])
     /// and says when it has ([`TaskHandle::stopped`]).
     pub fn cancel(&self, id: u64) {
         self.change(|list| {
-            if let Some(task) = list.tasks.iter().find(|task| task.id == id) {
+            if let Some(task) = list.running.iter().find(|task| task.id == id) {
                 task.cancel.store(true, Ordering::Relaxed);
             }
         });
@@ -174,14 +209,15 @@ impl Tasks {
 
     /// Takes off the tasks no longer running.
     pub fn clear_finished(&self) {
-        self.change(|list| list.tasks.retain(|task| task.state == State::Running));
+        self.change(|list| list.finished.clear());
     }
 
     fn update(&self, id: u64, f: impl FnOnce(&mut Task)) {
         self.change(|list| {
-            if let Some(task) = list.tasks.iter_mut().find(|task| task.id == id) {
+            if let Some(task) = list.running.iter_mut().find(|task| task.id == id) {
                 f(task);
             }
+            list.settle();
         });
     }
 }
@@ -207,11 +243,9 @@ struct End {
 
 impl Drop for End {
     fn drop(&mut self) {
-        let running = self.tasks.with(|list| {
-            list.tasks
-                .iter()
-                .any(|task| task.id == self.id && task.state == State::Running)
-        });
+        let running = self
+            .tasks
+            .with(|list| list.running.iter().any(|task| task.id == self.id));
         if running {
             self.tasks.update(self.id, |task| {
                 task.state = if task.cancel.load(Ordering::Relaxed) {
@@ -299,6 +333,25 @@ mod tests {
         done.done();
         drop(done);
         assert_eq!(tasks.list()[2].state, State::Done);
+    }
+
+    #[test]
+    fn finished_tasks_are_kept_to_a_cap_and_running_ones_all() {
+        let tasks = Tasks::default();
+        let long = tasks.start("long", None, Instant::now());
+        for n in 0..FINISHED_KEPT * 3 {
+            tasks.start(&format!("t{n}"), None, Instant::now()).done();
+        }
+        let list = tasks.list();
+        assert_eq!(list.len(), FINISHED_KEPT + 1);
+        assert_eq!(
+            list[0].id,
+            long.id(),
+            "the oldest still running stays, first"
+        );
+        assert_eq!(tasks.running(), 1);
+        tasks.clear_finished();
+        assert_eq!(tasks.list().len(), 1);
     }
 
     #[test]

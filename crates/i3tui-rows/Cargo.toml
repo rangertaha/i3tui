@@ -14,6 +14,8 @@ keywords = ["tui", "table", "rows", "terminal"]
 categories = ["command-line-interface"]
 
 [dependencies]
+# The bounded ring finished tasks are kept in.
+i3tui-text.workspace = true
 # Numbers held finite, cells read once, and printed one way.
 i3tui-num = { workspace = true, features = ["serde"] }
 # Tone, the colour code's one owner.
