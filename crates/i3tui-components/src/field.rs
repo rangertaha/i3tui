@@ -707,12 +707,24 @@ impl Draw for TextLine {
             let mut scroll = self.left.get();
             // A cell past the text for the bar at its end.
             let cells = usize::from(width(&self.text).get()) + 1;
-            let left = scroll.view_of(
+            // The letter under the cursor shows whole, so a wide one at
+            // the right edge scrolls in with both its cells.
+            let under = self
+                .text
+                .get(self.cursor..)
+                .and_then(|rest| rest.graphemes(true).next())
+                .map_or(1, |g| width(g).get().max(1))
+                .min(room.max(1));
+            let mut left = scroll.view_of(
                 (self.cursor, 0),
-                usize::from(cursor),
+                usize::from(cursor.saturating_add(under - 1)),
                 usize::from(room),
                 cells,
             );
+            if usize::from(cursor) < left {
+                left = usize::from(cursor);
+                scroll.set(left);
+            }
             self.left.set(scroll);
             u16::try_from(left).unwrap_or(0)
         } else {
