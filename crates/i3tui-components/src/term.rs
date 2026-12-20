@@ -87,13 +87,16 @@ pub(crate) enum Heard {
 }
 
 /// A program running in a pseudo-terminal: what resizes it, types into
-/// it and stops it.
+/// it and stops it. It owns the program's process group the way the
+/// runtime's units do, so dropping it, with the view or without its
+/// effects run, ends the program and all it started.
 #[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 pub(crate) struct Running {
     #[cfg(feature = "terminal")]
     master: Box<dyn portable_pty::MasterPty + Send>,
+    /// Held for its drop, which ends the program's process group.
     #[cfg(feature = "terminal")]
-    killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
+    _child: i3tui_runtime::OwnedChild,
     writer: Box<dyn Write + Send>,
 }
 
@@ -118,18 +121,11 @@ impl Running {
         let _ = self.writer.write_all(bytes);
         let _ = self.writer.flush();
     }
-
-    /// Stops the program.
-    pub(crate) fn stop(&mut self) {
-        #[cfg(feature = "terminal")]
-        {
-            let _ = self.killer.kill();
-        }
-    }
 }
 
-/// Starts `program` in a pseudo-terminal the screen's size. What it
-/// writes goes to `screen` on a thread of its own, and `heard` is told.
+/// Starts `program` in a pseudo-terminal the screen's size, through the
+/// runtime's one process starter. What it writes goes to `screen` on a
+/// thread of its own, and `heard` is told.
 #[cfg(feature = "terminal")]
 pub(crate) fn spawn(
     program: &Program,
@@ -138,41 +134,17 @@ pub(crate) fn spawn(
 ) -> Result<Running, String> {
     use std::io::Read;
 
-    use portable_pty::{CommandBuilder, PtySize, native_pty_system};
-
     let (rows, cols) = lock(screen).screen().size();
-    let pair = native_pty_system()
-        .openpty(PtySize {
-            rows: rows.get(),
-            cols: cols.get(),
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .map_err(|e| format!("no pseudo-terminal: {e}"))?;
-    let mut command = CommandBuilder::new(&program.command);
-    command.args(&program.args);
-    if let Some(cwd) = program.cwd.clone().or_else(|| std::env::current_dir().ok()) {
-        command.cwd(cwd);
-    }
-    command.env("TERM", "xterm-256color");
-    for (key, value) in &program.env {
-        command.env(key, value);
-    }
-    let mut reader = pair
-        .master
-        .try_clone_reader()
-        .map_err(|e| format!("the program's output: {e}"))?;
-    let writer = pair
-        .master
-        .take_writer()
-        .map_err(|e| format!("the program's input: {e}"))?;
-    let mut child = pair
-        .slave
-        .spawn_command(command)
-        .map_err(|e| format!("{}: {e}", program.command))?;
-    // The program holds the other end now, so its output ends with it.
-    drop(pair.slave);
-    let killer = child.clone_killer();
+    let mut started = i3tui_runtime::Program::new(&program.command).args(program.args.clone());
+    started.cwd.clone_from(&program.cwd);
+    started.env.clone_from(&program.env);
+    let i3tui_runtime::Pty {
+        child,
+        master,
+        mut reader,
+        writer,
+    } = i3tui_runtime::start_pty(&started, rows.get(), cols.get()).map_err(|e| e.to_string())?;
+    let exit = child.watch();
     let screen = Arc::clone(screen);
     std::thread::Builder::new()
         .name("i3tui-terminal".to_owned())
@@ -189,13 +161,20 @@ pub(crate) fn spawn(
                     }
                 }
             }
-            let code = child.wait().map_or(1, |s| s.exit_code());
+            // Read to the end first, so its last output shows before its
+            // exit does. A program that shut its terminal and kept
+            // running is waited on till its Terminal goes, which ends it.
+            let code = loop {
+                if let Some(exit) = exit.wait(std::time::Duration::from_secs(1)) {
+                    break exit.code.map_or(1, |c| u32::try_from(c).unwrap_or(1));
+                }
+            };
             let _ = heard.send(Heard::Ended(code));
         })
         .map_err(|e| format!("no thread to read it: {e}"))?;
     Ok(Running {
-        master: pair.master,
-        killer,
+        master,
+        _child: child,
         writer,
     })
 }

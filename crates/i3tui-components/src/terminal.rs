@@ -473,11 +473,8 @@ mod imp {
                         Err(why) => failed.set(Some(why)),
                     }
                 }
-                move || {
-                    if let Some(mut run) = spawn_running.borrow_mut().take() {
-                        run.stop();
-                    }
-                }
+                // Dropped, it ends the program's process group.
+                move || drop(spawn_running.borrow_mut().take())
             });
             look.failed = failed.get();
             for h in heard {

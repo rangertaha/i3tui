@@ -57,7 +57,7 @@ highlight = ["i3tui-content/highlight"]
 # Programs run in a Terminal, and an Editor's own program. Without it a
 # Terminal only shows output it's given, and an Editor is the built-in
 # one.
-terminal = ["dep:portable-pty"]
+terminal = ["dep:portable-pty", "i3tui-runtime/pty"]
 # Pictures: the Image component, and images in the file viewer and the
 # file browser's preview.
 images = ["i3tui-content/images"]
