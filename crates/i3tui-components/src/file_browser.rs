@@ -511,7 +511,13 @@ mod imp {
         forest: Forest<PathBuf>,
         tree_lines: Vec<Shown<PathBuf>>,
         tree_at: usize,
-        tree_stale: bool,
+        /// The tree's lines are read as things are now: false at the start,
+        /// so a browser that opens on the tree reads it.
+        tree_fresh: bool,
+        /// The path the tree's cursor stays on when its lines are read
+        /// again (`r`, `zh`), so rows that came or went above it don't
+        /// move it to another.
+        tree_follow: Option<Vec<String>>,
         /// A refusal the bar says until the next key.
         denied: Option<String>,
         clicks: Clicks,
@@ -898,7 +904,7 @@ mod imp {
                 kept.search.clear();
                 kept.top.set(0);
                 kept.forest = Forest::new();
-                kept.tree_stale = true;
+                kept.tree_fresh = false;
                 kept.tree_at = 0;
             }
             if left {
@@ -946,7 +952,7 @@ mod imp {
                 let from = kept.view.unwrap_or(self.props.view);
                 kept.view = Some(to);
                 kept.top.set(0);
-                kept.tree_stale = true;
+                kept.tree_fresh = false;
                 from
             };
             if from != to {
@@ -963,7 +969,7 @@ mod imp {
             match key.code {
                 KeyCode::Char(' ') if plain && line.node.branch => {
                     kept.forest.set_open(&line.path, !line.open);
-                    kept.tree_stale = true;
+                    kept.tree_fresh = false;
                 }
                 KeyCode::Char('l') | KeyCode::Enter if plain => {
                     if line.node.branch {
@@ -971,7 +977,7 @@ mod imp {
                             kept.tree_at = at + 1;
                         } else {
                             kept.forest.set_open(&line.path, true);
-                            kept.tree_stale = true;
+                            kept.tree_fresh = false;
                         }
                     } else {
                         drop(kept);
@@ -994,7 +1000,7 @@ mod imp {
                 KeyCode::Char('h') | KeyCode::Left if plain => {
                     if line.open {
                         kept.forest.set_open(&line.path, false);
-                        kept.tree_stale = true;
+                        kept.tree_fresh = false;
                     } else if line.path.len() > 1 {
                         let parent = &line.path[..line.path.len() - 1];
                         if let Some(p) = kept.tree_lines.iter().position(|l| l.path == parent) {
@@ -1032,6 +1038,12 @@ mod imp {
                         let mut kept = self.kept.borrow_mut();
                         let now = !kept.hidden.unwrap_or(self.props.hidden);
                         kept.hidden = Some(now);
+                        // Each folder read is read again, hidden files
+                        // shown or not; what's open stays open.
+                        kept.forest.forget(&[]);
+                        kept.tree_follow =
+                            kept.tree_lines.get(kept.tree_at).map(|l| l.path.clone());
+                        kept.tree_fresh = false;
                         now
                     };
                     self.emit.emit(HiddenToggled { shown });
@@ -1054,9 +1066,15 @@ mod imp {
                     return Handled::Yes;
                 }
                 KeyCode::Char('r') if plain => {
-                    self.kept.borrow_mut().reload += 1;
-                    self.kept.borrow_mut().tree_stale = true;
-                    self.kept.borrow_mut().forest = Forest::new();
+                    {
+                        let mut kept = self.kept.borrow_mut();
+                        kept.reload += 1;
+                        kept.tree_fresh = false;
+                        // Read again, what was open still open.
+                        kept.forest.forget(&[]);
+                        kept.tree_follow =
+                            kept.tree_lines.get(kept.tree_at).map(|l| l.path.clone());
+                    }
                     self.emit.emit(FolderReloaded {
                         path: self.dir.clone(),
                         entries: self.items().len(),
@@ -1245,7 +1263,7 @@ mod imp {
                     && line.node.branch
                 {
                     kept.forest.set_open(&line.path, !line.open);
-                    kept.tree_stale = true;
+                    kept.tree_fresh = false;
                 }
                 drop(kept);
                 self.redraw();
@@ -1743,7 +1761,7 @@ mod imp {
                     }
                 }
                 View::Tree => {
-                    if k.tree_stale {
+                    if !k.tree_fresh {
                         let root = dir.clone();
                         let Kept {
                             forest, tree_lines, ..
@@ -1752,7 +1770,12 @@ mod imp {
                             forest.shown(&mut |path: &[String], item: Option<&PathBuf>| {
                                 tree_children(path, item, &root, hidden)
                             });
-                        k.tree_stale = false;
+                        k.tree_fresh = true;
+                        if let Some(follow) = k.tree_follow.take()
+                            && let Some(at) = k.tree_lines.iter().position(|l| l.path == follow)
+                        {
+                            k.tree_at = at;
+                        }
                     }
                     let n = k.tree_lines.len();
                     k.tree_at = k.tree_at.min(n.saturating_sub(1));
