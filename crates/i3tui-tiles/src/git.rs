@@ -1,12 +1,13 @@
 //! What git says of a pane's directory, for its status line: the branch,
-//! read from the repository's `HEAD` as it is asked, and the changes,
-//! counted by `git status` on a thread of their own every few seconds
-//! (a frame never waits on git).
+//! read from the repository's `HEAD`, and the changes, counted by `git
+//! status`, both on a thread of their own every few seconds. A frame
+//! never reads a file or waits on git.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
+
+use i3tui_text::bounded::{BoundedMap, Evict};
 
 /// A repository's branch and the files changed in it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -22,35 +23,36 @@ pub(crate) struct Git {
     pub(crate) deleted: usize,
 }
 
-/// How long changes counted are taken as they are.
+/// How long what git said is taken as it is.
 const FRESH: Duration = Duration::from_secs(3);
 
-/// A repository's changes as last counted, and when.
+/// What git said of a directory, and when.
 #[derive(Default)]
-struct Counted {
+struct Looked {
     at: Option<Instant>,
-    counts: (usize, usize, usize),
-    counting: bool,
-    /// The branch as git names it, for a repository whose `HEAD` file
-    /// names none ([`STUB`]).
-    branch: Option<String>,
+    git: Option<Git>,
+    looking: bool,
 }
 
 /// What a reftable repository's `HEAD` file says, whatever is checked
 /// out (its refs are in its tables): asked of git instead.
 const STUB: &str = ".invalid";
 
-fn counted() -> &'static Mutex<HashMap<PathBuf, Counted>> {
-    static COUNTED: OnceLock<Mutex<HashMap<PathBuf, Counted>>> = OnceLock::new();
-    COUNTED.get_or_init(Mutex::default)
+/// The most directories whose git is kept: one per pane's folder, the
+/// one looked at longest ago forgotten past it.
+const DIRS: usize = 64;
+
+fn looked() -> &'static Mutex<BoundedMap<PathBuf, Looked>> {
+    static LOOKED: OnceLock<Mutex<BoundedMap<PathBuf, Looked>>> = OnceLock::new();
+    LOOKED.get_or_init(|| Mutex::new(BoundedMap::new(DIRS, Evict::LeastRecent)))
 }
 
 /// The most of a `.git` file or a `HEAD` read: both are a line.
 const MOST_READ: usize = 4096;
 
-/// The small file at `path` as text, none unless it's a file. Read as
-/// each frame draws, so through the bounded reader: a pipe there is
-/// never waited on, and a huge file is never read whole.
+/// The small file at `path` as text, none unless it's a file. Through
+/// the bounded reader: a pipe there is never waited on, and a huge file
+/// is never read whole.
 fn small_file(path: &Path) -> Option<String> {
     let (bytes, _) = i3tui_content::preview::head(path, MOST_READ).ok()?;
     String::from_utf8(bytes).ok()
@@ -137,40 +139,51 @@ fn tally(listed: &str) -> (usize, usize, usize) {
         })
 }
 
-/// What git says of `dir`: none when it is in no repository. The changes
-/// are as last counted, a count started when they are stale.
+/// What git says of `dir`, as it last said it: none when it is in no
+/// repository, or before it was first asked. Asked again on a thread of
+/// its own when that's stale, so a frame never reads a file or waits on
+/// git: the branch, the `HEAD` it's read from and the changes alike.
 pub(crate) fn of(dir: &Path) -> Option<Git> {
-    let (top, git_dir) = repository(dir)?;
-    let branch = branch(&git_dir)?;
-    let stub = branch == STUB;
-    let mut all = counted().lock().unwrap_or_else(PoisonError::into_inner);
-    let entry = all.entry(top.clone()).or_default();
+    let mut all = looked().lock().unwrap_or_else(PoisonError::into_inner);
+    let key = dir.to_owned();
+    if !all.contains_key(&key) {
+        all.insert(key.clone(), Looked::default());
+    }
+    let entry = all.get_mut(&key)?;
     let stale = entry.at.is_none_or(|at| at.elapsed() > FRESH);
-    if stale && !entry.counting {
-        entry.counting = true;
+    if stale && !entry.looking {
+        entry.looking = true;
+        let dir = key.clone();
         let spawned = std::thread::Builder::new()
             .name("i3tui-git".to_owned())
             .spawn(move || {
-                let counts = count(&top);
-                let asked = stub.then(|| asked_branch(&top)).flatten();
-                let mut all = counted().lock().unwrap_or_else(PoisonError::into_inner);
-                let entry = all.entry(top).or_default();
-                entry.counting = false;
-                entry.at = Some(Instant::now());
-                entry.counts = counts.unwrap_or_default();
-                entry.branch = asked;
+                let git = look(&dir);
+                let mut all = looked().lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(entry) = all.get_mut(&dir) {
+                    entry.looking = false;
+                    entry.at = Some(Instant::now());
+                    entry.git = git;
+                }
             });
         if spawned.is_err() {
-            entry.counting = false;
+            entry.looking = false;
         }
     }
-    let (added, changed, deleted) = entry.counts;
-    // A reftable repository's: as git last named it (none yet: none).
-    let branch = if stub {
-        entry.branch.clone().unwrap_or_default()
+    entry.git.clone()
+}
+
+/// What git says of `dir` now: its branch and its changes. Reads files
+/// and runs git, so never on a frame.
+fn look(dir: &Path) -> Option<Git> {
+    let (top, git_dir) = repository(dir)?;
+    let branch = branch(&git_dir)?;
+    // A reftable repository's is asked of git.
+    let branch = if branch == STUB {
+        asked_branch(&top).unwrap_or_default()
     } else {
         branch
     };
+    let (added, changed, deleted) = count(&top).unwrap_or_default();
     Some(Git {
         branch,
         added,
@@ -187,7 +200,8 @@ pub fn branch_of(dir: &Path) -> Option<String> {
     let (_, git_dir) = repository(dir)?;
     let branch = branch(&git_dir)?;
     if branch == STUB {
-        return of(dir).map(|git| git.branch);
+        let (top, _) = repository(dir)?;
+        return asked_branch(&top);
     }
     Some(branch)
 }
@@ -234,6 +248,23 @@ mod tests {
         });
         let found = heard.recv_timeout(Duration::from_secs(5));
         assert_eq!(found, Ok((None, None)));
+    }
+
+    /// Asked as a frame draws, it reads no file and runs no git there:
+    /// that's on a thread, and the frame shows what it said last.
+    #[test]
+    fn asked_in_a_frame_it_reads_nothing_there() {
+        let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let frame = i3tui_text::render::Frame::enter();
+        let _ = of(&here);
+        drop(frame);
+        let end = Instant::now() + Duration::from_secs(10);
+        while of(&here).is_none() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // In a checkout, git says something; in a copy with no `.git`,
+        // nothing, and that's fine too.
+        let _ = of(&here);
     }
 
     #[test]

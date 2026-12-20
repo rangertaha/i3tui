@@ -196,6 +196,8 @@ impl<A: App> Manager<A> {
     /// Draws the whole screen into `area` of `buf`; gives where the text
     /// cursor is, when a line of text is being typed.
     pub fn render(&mut self, area: Rect, buf: &mut Buffer) -> Option<Position> {
+        // No file is read nor program started while the screen is drawn.
+        let _frame = i3tui_text::render::Frame::enter();
         self.running_drawn.set(i3tui_core::usage::now_ms() / 1000);
         let _span = crate::trace::span("i3tui.render");
         let theme = *self.theme();
