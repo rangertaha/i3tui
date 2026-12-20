@@ -69,6 +69,7 @@ mod simple_keys;
 mod startup;
 mod status_keys;
 mod support;
+mod text_cells;
 mod theme_drift;
 mod tiny_screens;
 mod tree;
