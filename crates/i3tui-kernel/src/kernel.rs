@@ -884,6 +884,10 @@ impl Kernel {
         if effects.is_empty() {
             return;
         }
+        // Effects are where a file is read or a program started, so the
+        // mark of a frame this kernel is drawn inside, a tiling pane
+        // hosting it say, is lifted while they run.
+        let _effects = i3tui_text::render::Allow::enter();
         // A paused container's effects wait for it to run again.
         let (held, effects): (Vec<_>, Vec<_>) = effects
             .into_iter()

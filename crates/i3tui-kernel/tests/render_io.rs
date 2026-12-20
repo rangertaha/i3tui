@@ -53,3 +53,24 @@ fn a_file_read_outside_a_frame_is_fine() {
     );
     assert!(!i3tui_text::render::in_render());
 }
+
+fn reads_in_an_effect(cx: &mut Cx, path: &std::path::PathBuf) -> Element {
+    let path = path.clone();
+    cx.use_effect((), move |()| {
+        let _ = i3tui_text::file::read(&path, 1024);
+        || {}
+    });
+    Text::new("read").into()
+}
+
+/// An effect may read, even when this kernel is drawn inside another
+/// frame, as a tiling pane draws the tree it hosts.
+#[test]
+fn a_file_read_in_an_effect_is_fine_inside_another_frame() {
+    let path = folder("effect").join("f");
+    let _ = std::fs::write(&path, b"hello");
+    let outer = i3tui_text::render::Frame::enter();
+    let t = TestApp::new(component(reads_in_an_effect, path)).size(20, 1);
+    drop(outer);
+    assert_eq!(t.screen(), "read");
+}
