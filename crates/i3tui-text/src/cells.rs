@@ -350,7 +350,8 @@ impl<'a> CellStr<'a> {
     #[must_use]
     pub fn cut(&self, cells: impl Into<Cells>) -> CellStr<'a> {
         let cells = cells.into();
-        if self.width <= cells {
+        // A width at the cap may stand for more: walk it to be sure.
+        if self.width <= cells && self.width < Cells::MAX {
             return *self;
         }
         let mut used = Cells::ZERO;
@@ -367,7 +368,7 @@ impl<'a> CellStr<'a> {
     #[must_use]
     pub fn last(&self, cells: impl Into<Cells>) -> CellStr<'a> {
         let cells = cells.into();
-        if self.width <= cells {
+        if self.width <= cells && self.width < Cells::MAX {
             return *self;
         }
         let mut used = Cells::ZERO;
@@ -488,9 +489,15 @@ impl<'a> CellStr<'a> {
     pub fn split(&self, cells: impl Into<Cells>) -> (CellStr<'a>, CellStr<'a>) {
         let head = self.cut(cells);
         let at = head.text.len();
+        let text = &self.text[at..];
         let rest = CellStr {
-            text: &self.text[at..],
-            width: self.width - head.width,
+            text,
+            // Taken from a width at the cap the difference is wrong.
+            width: if self.width < Cells::MAX {
+                self.width - head.width
+            } else {
+                width(text)
+            },
         };
         (head, rest)
     }

@@ -271,3 +271,19 @@ fn a_no_break_space_keeps_its_words_on_one_line() {
         .collect();
     assert_eq!(lines, ["go", "10\u{a0}km"]);
 }
+
+#[test]
+fn text_wider_than_the_cap_still_cuts_and_splits() {
+    let long = "a".repeat(20_000);
+    let all = CellStr::new(&long);
+    assert_eq!(all.width(), Cells::MAX);
+    let head = all.cut(Cells::MAX);
+    assert_eq!(head.as_str().len(), usize::from(Cells::MAX.get()));
+    let (head, rest) = all.split(Cells::new(100));
+    assert_eq!(head.as_str().len(), 100);
+    assert_eq!(rest.as_str().len(), 19_900);
+    assert_eq!(rest.width(), Cells::MAX);
+    let (_, tail) = all.split(Cells::MAX);
+    assert_eq!(tail.as_str().len(), 20_000 - usize::from(Cells::MAX.get()));
+    assert_eq!(tail.width().count(), 20_000 - usize::from(Cells::MAX.get()));
+}
