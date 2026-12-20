@@ -36,6 +36,8 @@ pub struct Cx {
     /// What the providers above it give, nearest first, taken before the
     /// render.
     provided: Vec<Provided>,
+    /// What's lent to it, nearest first, see [`Cx::use_lent`].
+    pub(crate) lent: Vec<Provided>,
     /// The providers this render read, so the kernel renders it again
     /// when one of them changes.
     reads: Vec<NodeId>,
@@ -88,6 +90,7 @@ impl Cx {
             now,
             next: 0,
             provided,
+            lent: Vec::new(),
             reads: Vec::new(),
             selects: Vec::new(),
             watches_focus: false,
@@ -108,6 +111,18 @@ impl Cx {
     /// [`Provider`]: crate::Provider
     pub fn use_context<T: Clone + 'static>(&mut self) -> Option<T> {
         let (by, value) = context::find::<T>(&self.provided)?;
+        if !self.reads.contains(&by) {
+            self.reads.push(by);
+        }
+        Some(value)
+    }
+
+    /// The value lent to this component with [`crate::Element::lend`],
+    /// `None` when there's none. Only the first component below the lend
+    /// gets it, never what that one renders. Once read, a change to it
+    /// renders this component again.
+    pub fn use_lent<T: Clone + 'static>(&mut self) -> Option<T> {
+        let (by, value) = context::find::<T>(&self.lent)?;
         if !self.reads.contains(&by) {
             self.reads.push(by);
         }
@@ -237,6 +252,16 @@ impl Cx {
         Focus::new(has, shown, self.store, node)
     }
 
+    /// Whether focus is on this container or under it in any view, as
+    /// of this render, whatever the window's focus. For logic that goes
+    /// by where focus is, like a form moving to its next field or
+    /// checking the one you left. Draw focus with [`Focus::shown`]
+    /// instead, so a view that lost the window's focus draws none. Once
+    /// called, focus coming or going renders it again.
+    pub fn use_focus_holds(&mut self) -> bool {
+        self.use_focus().has()
+    }
+
     /// Whether this render called [`Cx::use_focus`].
     pub(crate) fn watches_focus(&self) -> bool {
         self.watches_focus
@@ -252,16 +277,6 @@ impl Cx {
     /// so go by its size there.
     pub fn use_area(&mut self) -> Rect {
         self.watches_area = true;
-    /// Whether focus is on this container or under it in any view, as
-    /// of this render, whatever the window's focus. For logic that goes
-    /// by where focus is, like a form moving to its next field or
-    /// checking the one you left. Draw focus with [`Focus::shown`]
-    /// instead, so a view that lost the window's focus draws none. Once
-    /// called, focus coming or going renders it again.
-    pub fn use_focus_holds(&mut self) -> bool {
-        self.use_focus().has()
-    }
-
         self.area
     }
 

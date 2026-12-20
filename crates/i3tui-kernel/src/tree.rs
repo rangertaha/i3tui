@@ -274,6 +274,11 @@ impl Node {
         self.ctx.as_ref()?.provides.as_ref()
     }
 
+    /// What it lends the first component at or below it.
+    pub(crate) fn lends(&self) -> Option<&Rc<dyn AnyProps>> {
+        self.ctx.as_ref()?.lends.as_ref()
+    }
+
     /// Its context, made when first needed.
     pub(crate) fn ctx_mut(&mut self) -> &mut Ctx {
         self.ctx.get_or_insert_default()
@@ -300,6 +305,8 @@ pub(crate) struct Input {
 pub(crate) struct Ctx {
     /// What a provider gives the nodes below it.
     pub(crate) provides: Option<Rc<dyn AnyProps>>,
+    /// What it lends the first component at or below it.
+    pub(crate) lends: Option<Rc<dyn AnyProps>>,
     /// Components that read what this node provides in their last render.
     pub(crate) readers: Vec<NodeId>,
     /// Components that read only part of it, see [`crate::context::Select`].

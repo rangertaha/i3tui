@@ -603,6 +603,7 @@ impl Kernel {
                 instr.rendered(id, span.as_ref());
                 let area = self.tree.node(id).rect;
                 let mut cx = Cx::new(path, self.store, id, self.now, area, provided, instr, level);
+                cx.lent = self.tree.lent(id);
                 cx.parts_before = std::mem::take(&mut self.tree.node_mut(id).parts_seen);
                 // Not only on the first render: one that failed before
                 // its `use_persisted` leaves the value waiting for the next.

@@ -234,6 +234,7 @@ impl Tree {
         self.set_path(id, segment, path);
         self.set_input(id, &mut element.attrs);
         self.set_instrument(id, element.attrs.instrument);
+        self.lend(id, element.attrs.lent.take());
         if !matches!(element.kind, ElementKind::Leaf(_) | ElementKind::Mount(_)) {
             self.set_scroll(id, &element.attrs);
         }
@@ -413,6 +414,9 @@ impl Tree {
         node.hints = std::mem::take(&mut attrs.hints);
         if provides.is_some() {
             node.ctx_mut().provides = provides;
+        }
+        if let Some(lent) = attrs.lent.take() {
+            node.ctx_mut().lends = Some(lent);
         }
         let id = self.insert(node);
         if scrolls {

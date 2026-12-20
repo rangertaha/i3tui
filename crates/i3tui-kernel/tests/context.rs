@@ -161,3 +161,80 @@ fn a_container_that_stops_reading_isnt_rendered_for_it() {
     assert_eq!(t.renders(path), renders);
     assert_eq!(t.screen(), "d=0");
 }
+
+#[derive(Clone, Debug, PartialEq)]
+struct Lent(u32);
+
+thread_local! {
+    static LENT: Cell<Option<State<u32>>> = const { Cell::new(None) };
+}
+
+fn says_lent(cx: &mut Cx) -> String {
+    cx.use_lent::<Lent>()
+        .map_or_else(|| "-".to_owned(), |l| l.0.to_string())
+}
+
+fn lender(cx: &mut Cx, _: &()) -> Element {
+    let n = cx.use_state(|| 1u32);
+    LENT.with(|l| l.set(Some(n)));
+    Element::from(
+        Stack::new()
+            .child(component(borrower, ()).lend(Lent(n.get())))
+            .child(Element::from(Stack::new().child(component(in_a_stack, ()))).lend(Lent(7))),
+    )
+    .layout(Lines(false))
+}
+
+/// Reads its own lend and renders a component that tries to.
+fn borrower(cx: &mut Cx, _: &()) -> Element {
+    let mine = says_lent(cx);
+    Element::from(
+        Stack::new()
+            .child(Text::new(format!("a={mine}")))
+            .child(component(grandchild, ())),
+    )
+    .layout(Lines(true))
+}
+
+fn in_a_stack(cx: &mut Cx, _: &()) -> Element {
+    let mine = says_lent(cx);
+    Text::new(format!("b={mine}")).into()
+}
+
+fn grandchild(cx: &mut Cx, _: &()) -> Element {
+    let theirs = says_lent(cx);
+    Text::new(format!("g={theirs}")).into()
+}
+
+/// Its children a row each, or side by side five cells apart.
+struct Lines(bool);
+
+impl Layout for Lines {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        for i in 0..u16::try_from(children.len()).unwrap_or(0) {
+            out.push(if self.0 {
+                Rect::new(area.x + i * 5, area.y, 5, 1)
+            } else {
+                Rect::new(area.x, area.y + i, area.width, 1)
+            });
+        }
+    }
+}
+
+#[test]
+fn a_lent_value_reaches_the_first_component_and_no_further() {
+    let mut t = TestApp::new(component(lender, ())).size(10, 2);
+    assert_eq!(t.screen(), "a=1  g=-\nb=7");
+    let reader = "root/lender/Stack/borrower";
+    let before = t.renders(reader);
+    LENT.with(Cell::get)
+        .unwrap_or_else(|| panic!("lender never rendered"))
+        .set(2);
+    t.frame();
+    assert_eq!(t.screen(), "a=2  g=-\nb=7");
+    assert_eq!(t.renders(reader), before + 1, "a new value renders it");
+}

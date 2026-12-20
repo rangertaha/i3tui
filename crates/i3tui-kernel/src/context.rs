@@ -128,6 +128,60 @@ impl Tree {
         provided
     }
 
+    /// What's lent to component `id`: the values lent from it up to the
+    /// component above it, that component's own left out, nearest first.
+    /// So a lend reaches the first component below it and stops there.
+    pub(crate) fn lent(&self, id: NodeId) -> Vec<Provided> {
+        let mut lent = Vec::new();
+        let mut at = Some(id);
+        while let Some(on) = at {
+            let node = self.node(on);
+            if on != id && matches!(node.kind, crate::tree::NodeKind::Component { .. }) {
+                break;
+            }
+            if let Some(value) = node.lends() {
+                lent.push(Provided {
+                    ty: type_of(value),
+                    by: on,
+                    value: Rc::clone(value),
+                });
+            }
+            at = node.parent;
+        }
+        lent
+    }
+
+    /// Sets what node `id` lends. A value not equal to the old one, or
+    /// none where there was one, renders the components that read it.
+    pub(crate) fn lend(&mut self, id: NodeId, value: Option<Rc<dyn AnyProps>>) {
+        let node = self.node_mut(id);
+        let same = match (node.lends(), &value) {
+            (None, None) => Ok(true),
+            (Some(old), Some(new)) => guard(|| old.eq_dyn(&**new)),
+            _ => Ok(false),
+        };
+        if same == Ok(true) {
+            return;
+        }
+        if value.is_some() || node.ctx.is_some() {
+            node.ctx_mut().lends = value;
+        }
+        if let Err(message) = same {
+            self.failures.get_mut().push((id, message));
+        }
+        let readers = self
+            .node_mut(id)
+            .ctx
+            .as_mut()
+            .map(|ctx| std::mem::take(&mut ctx.readers))
+            .unwrap_or_default();
+        for reader in readers {
+            if self.get(reader).is_some() {
+                self.mark_dirty(reader, crate::Why::Context);
+            }
+        }
+    }
+
     /// Sets what node `id` provides. A value not equal to the old one
     /// queues every container that read the old one to render.
     pub(crate) fn provide(&mut self, id: NodeId, value: Rc<dyn AnyProps>) {

@@ -78,6 +78,13 @@ impl<'f> Canvas<'f> {
         }
     }
 
+    /// `area` of a buffer of your own, to draw into with the same calls
+    /// a leaf uses. It names no parts and never shows the cursor.
+    #[must_use]
+    pub fn over(buf: &'f mut Buffer, area: Rect) -> Self {
+        Self::new(buf, area, ToScreen::frame(Rect::ZERO), false)
+    }
+
     /// The same, drawn by `owner`, whose parts it records.
     pub(crate) fn owned(mut self, owner: Owner) -> Self {
         self.owner = Some(owner);
@@ -152,8 +159,9 @@ impl<'f> Canvas<'f> {
         }
     }
 
-    /// Puts every cell it may write back as a new buffer has it.
-    pub(crate) fn clear(&mut self) {
+    /// Puts every cell it may write back as a new buffer has it, for
+    /// what covers whatever was drawn under it.
+    pub fn clear(&mut self) {
         for at in self.clip.positions() {
             self.buf[at].reset();
         }
@@ -205,25 +213,32 @@ impl<'f> Canvas<'f> {
     /// its cells, so name parts that don't share any: the kernel's checks
     /// say when two on the same layer do.
     pub fn part(&mut self, id: PartId, area: Rect) -> Canvas<'_> {
-        let r = self.rect;
-        let x = r.x.saturating_add(area.x);
-        let y = r.y.saturating_add(area.y);
-        let rect = Rect::new(x, y, area.width, area.height).intersection(r);
-        let clip = self.clip.intersection(rect);
-        if let Some(owner) = self.owner {
+        let piece = self.within(area);
+        if let Some(owner) = piece.owner {
             parts::record(parts::Drawn {
                 node: owner.node,
                 id,
-                shows: self.to_screen.shows(clip),
-                origin: self.to_screen.origin(rect),
+                shows: piece.to_screen.shows(piece.clip),
+                origin: piece.to_screen.origin(piece.rect),
                 layer: owner.layer,
                 draw: Some(owner.draw),
             });
         }
+        piece
+    }
+
+    /// Local `area` as a canvas of its own, cut to this one, so what's
+    /// drawn there stays inside it. Unlike [`Canvas::take`] this one
+    /// keeps its cells.
+    pub fn within(&mut self, area: Rect) -> Canvas<'_> {
+        let r = self.rect;
+        let x = r.x.saturating_add(area.x);
+        let y = r.y.saturating_add(area.y);
+        let rect = Rect::new(x, y, area.width, area.height).intersection(r);
         Canvas {
             buf: self.buf,
             rect,
-            clip,
+            clip: self.clip.intersection(rect),
             to_screen: self.to_screen,
             focused: self.focused,
             owner: self.owner,
@@ -249,6 +264,24 @@ impl<'f> Canvas<'f> {
     #[deprecated = "draw through the canvas, which clips what it writes"]
     pub fn raw(&mut self) -> (&mut Buffer, Rect) {
         (self.buf, self.rect)
+    }
+
+    /// Copies `from`'s cells to local `at` on, its top left first, as far
+    /// as they fit. For what a component drew into a buffer of its own.
+    pub fn copy(&mut self, at: (u16, u16), from: &Buffer) {
+        let area = from.area;
+        for y in 0..area.height {
+            for x in 0..area.width {
+                let (Some(lx), Some(ly)) = (at.0.checked_add(x), at.1.checked_add(y)) else {
+                    continue;
+                };
+                if let (Some(on), Some(cell)) =
+                    (self.on((lx, ly)), from.cell((area.x + x, area.y + y)))
+                {
+                    self.buf[on] = cell.clone();
+                }
+            }
+        }
     }
 
     /// Local `area` as the buffer's cells it may write, `None` when it
@@ -429,6 +462,11 @@ mod tests {
         Style(u16, u16, u16, u16),
         Cell(u16, u16, usize),
         Cursor(u16, u16),
+        /// Copies a buffer this wide and high in at a cell.
+        Copy(u16, u16, u16, u16),
+        Clear,
+        /// Runs the ops on a piece of it, cut to it.
+        Within(u16, u16, u16, u16, Vec<Op>),
         /// Takes a strip and runs the ops on it, then goes on with the rest.
         Take(u8, u16, Vec<Op>),
     }
@@ -439,10 +477,22 @@ mod tests {
             (0..40u16, 0..20u16, 0..40u16, 0..20u16).prop_map(|(x, y, w, h)| Op::Style(x, y, w, h)),
             (0..40u16, 0..20u16, 0..WORDS.len()).prop_map(|(x, y, w)| Op::Cell(x, y, w)),
             (0..40u16, 0..20u16).prop_map(|(x, y)| Op::Cursor(x, y)),
+            (0..40u16, 0..20u16, 0..40u16, 0..20u16).prop_map(|(x, y, w, h)| Op::Copy(x, y, w, h)),
+            Just(Op::Clear),
         ];
         leaf.prop_recursive(3, 32, 6, |inner| {
-            (0..4u8, 0..30u16, prop::collection::vec(inner, 0..6))
-                .prop_map(|(side, n, ops)| Op::Take(side, n, ops))
+            prop_oneof![
+                (0..4u8, 0..30u16, prop::collection::vec(inner.clone(), 0..6))
+                    .prop_map(|(side, n, ops)| Op::Take(side, n, ops)),
+                (
+                    0..40u16,
+                    0..20u16,
+                    0..40u16,
+                    0..20u16,
+                    prop::collection::vec(inner, 0..6)
+                )
+                    .prop_map(|(x, y, w, h, ops)| Op::Within(x, y, w, h, ops)),
+            ]
         })
     }
 
@@ -458,6 +508,18 @@ mod tests {
                 Op::Style(x, y, w, h) => canvas.style(Rect::new(*x, *y, *w, *h), style),
                 Op::Cell(x, y, w) => canvas.cell((*x, *y), WORDS[*w], style),
                 Op::Cursor(x, y) => canvas.cursor_at((*x, *y), CursorShape::Bar),
+                Op::Copy(x, y, w, h) => {
+                    let mut from = Buffer::empty(Rect::new(3, 2, *w, *h));
+                    for at in from.area.positions() {
+                        from[at].set_symbol("#").set_style(style);
+                    }
+                    canvas.copy((*x, *y), &from);
+                }
+                Op::Clear => canvas.clear(),
+                Op::Within(x, y, w, h, inner) => {
+                    let mut piece = canvas.within(Rect::new(*x, *y, *w, *h));
+                    run(&mut piece, inner);
+                }
                 Op::Take(side, n, inner) => {
                     let side =
                         [Side::Top, Side::Bottom, Side::Left, Side::Right][usize::from(*side)];

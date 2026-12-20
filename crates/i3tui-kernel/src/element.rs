@@ -116,6 +116,9 @@ pub(crate) struct Attrs {
     pub(crate) boundary: Option<fn(&str) -> Element>,
     /// What it and everything under it record, over the app's level.
     pub(crate) instrument: Option<crate::Level>,
+    /// What it lends the first component at or below it, see
+    /// [`Element::lend`].
+    pub(crate) lent: Option<Rc<dyn AnyProps>>,
 }
 
 #[derive(Clone)]
@@ -228,6 +231,18 @@ impl Element {
         self.attrs.transparent = true;
         self.attrs.wraps = Some(crate::reconcile::name(inner).into());
         self.key.clone_from(&inner.key);
+        self
+    }
+
+    /// Lends `value` to the first component at or below this element,
+    /// read with [`crate::Cx::use_lent`]. Unlike a [`crate::Provider`]
+    /// it goes one hop: what that component renders can't read it. A
+    /// container lends it to the first component down each branch. One
+    /// value per element, a second replaces the first. A change to it
+    /// renders the components that read it again.
+    #[must_use]
+    pub fn lend<T: Clone + PartialEq + 'static>(mut self, value: T) -> Self {
+        self.attrs.lent = Some(Rc::new(value));
         self
     }
 
