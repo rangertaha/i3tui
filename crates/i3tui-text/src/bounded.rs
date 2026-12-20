@@ -308,6 +308,19 @@ impl<T> Ring<T> {
     }
 }
 
+/// Two rings are equal when they hold equal items, in the same order,
+/// with the same caps.
+impl<T: PartialEq> PartialEq for Ring<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.most == other.most
+            && self.bytes.as_ref().map(|(b, _)| b.most())
+                == other.bytes.as_ref().map(|(b, _)| b.most())
+            && self.items == other.items
+    }
+}
+
+impl<T: Eq> Eq for Ring<T> {}
+
 impl<'a, T> IntoIterator for &'a Ring<T> {
     type Item = &'a T;
     type IntoIter = std::collections::vec_deque::Iter<'a, T>;

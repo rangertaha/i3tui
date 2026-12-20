@@ -3,6 +3,7 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::bounded::Ring;
 use crate::{KeyName, Press};
 
 /// How many steps undo goes back at most.
@@ -121,16 +122,10 @@ fn one_line(text: &str) -> String {
     out
 }
 
-/// `steps` cut to [`HISTORY`] steps and [`HISTORY_BYTES`], the oldest
-/// going first. The newest always stays.
-fn bound(steps: &mut Vec<Snapshot>) {
-    let mut bytes: usize = steps.iter().map(|kept| kept.bytes).sum();
-    let mut drop = 0;
-    while steps.len() - drop > 1 && (steps.len() - drop > HISTORY || bytes > HISTORY_BYTES) {
-        bytes -= steps[drop].bytes;
-        drop += 1;
-    }
-    steps.drain(..drop);
+/// Undo or redo steps: the oldest go past [`HISTORY`] steps and
+/// [`HISTORY_BYTES`], the newest always kept.
+fn steps() -> Ring<Snapshot> {
+    Ring::with_bytes(HISTORY, HISTORY_BYTES, |kept: &Snapshot| kept.bytes)
 }
 
 /// The lines, and the cursor in them, as kept for undo.
@@ -168,8 +163,8 @@ pub struct Editor {
     /// Whether the cursor may stand after the last grapheme (vim's
     /// NORMAL keeps it on one).
     past_end: bool,
-    undo: Vec<Snapshot>,
-    redo: Vec<Snapshot>,
+    undo: Ring<Snapshot>,
+    redo: Ring<Snapshot>,
     step: Step,
     killed: String,
     /// Whether it keeps no copies of its text (a passphrase): no undo
@@ -203,8 +198,8 @@ impl Editor {
             at,
             single: true,
             past_end: true,
-            undo: Vec::new(),
-            redo: Vec::new(),
+            undo: steps(),
+            redo: steps(),
             step: Step::Closed,
             killed: String::new(),
             secret: false,
@@ -440,10 +435,10 @@ impl Editor {
         if self.step == Step::Open
             && self
                 .undo
-                .last()
+                .back()
                 .is_some_and(|kept| kept.lines == self.lines)
         {
-            self.undo.pop();
+            self.undo.pop_back();
         }
         self.step = Step::Closed;
     }
@@ -451,24 +446,22 @@ impl Editor {
     /// The last step undone: whether there was one.
     pub fn undo(&mut self) -> bool {
         self.commit();
-        let Some(kept) = self.undo.pop() else {
+        let Some(kept) = self.undo.pop_back() else {
             return false;
         };
         let now = self.restore(kept);
         self.redo.push(now);
-        bound(&mut self.redo);
         true
     }
 
     /// The last step undone done again: whether there was one.
     pub fn redo(&mut self) -> bool {
         self.commit();
-        let Some(kept) = self.redo.pop() else {
+        let Some(kept) = self.redo.pop_back() else {
             return false;
         };
         let now = self.restore(kept);
         self.undo.push(now);
-        bound(&mut self.undo);
         true
     }
 
@@ -746,13 +739,13 @@ impl Editor {
         }
     }
 
-    /// `kept` pushed for undo, the oldest dropped past [`HISTORY`].
+    /// `kept` pushed for undo, the oldest dropped past [`HISTORY`] and
+    /// [`HISTORY_BYTES`].
     fn keep(&mut self, kept: Snapshot) {
         if self.secret {
             return;
         }
         self.undo.push(kept);
-        bound(&mut self.undo);
     }
 
     /// The text and cursor made `kept`'s: what they were, given back.
