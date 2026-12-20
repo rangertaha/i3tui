@@ -1394,11 +1394,9 @@ impl Kernel {
             .focus
             .hidden_modals
             .retain(|(modal, _)| tree.get(*modal).is_some_and(|node| node.modal));
-        let focus = &self.views[view].focus;
-        let before = Before {
-            trail: focus.trail.clone(),
-            in_view: self.tree.trail_in_view(&focus.trail),
-        };
+        // Where focus is now, kept only when a modal opens. A steady frame
+        // with a modal open copies no trail, so it allocates nothing.
+        let mut before: Option<Before> = None;
         let mut opened = false;
         for modal in shown.iter().copied() {
             if self.views[view]
@@ -1409,7 +1407,16 @@ impl Kernel {
             {
                 continue;
             }
-            self.views[view].focus.modals.push((modal, before.clone()));
+            let back = before
+                .get_or_insert_with(|| {
+                    let focus = &self.views[view].focus;
+                    Before {
+                        trail: focus.trail.clone(),
+                        in_view: self.tree.trail_in_view(&focus.trail),
+                    }
+                })
+                .clone();
+            self.views[view].focus.modals.push((modal, back));
             opened |= Some(modal) == top;
         }
         self.views[view].focus.top = top;
