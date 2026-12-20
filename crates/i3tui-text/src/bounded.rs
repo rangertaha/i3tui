@@ -165,12 +165,32 @@ impl<T> Ring<T> {
         self.trim()
     }
 
+    /// Adds `item` at the back as [`Ring::push`] does, and gives back
+    /// what went to make room, the oldest first, for whoever has to tell
+    /// someone it went.
+    pub fn push_out(&mut self, item: T) -> Vec<T> {
+        if let Some((budget, weigh)) = &mut self.bytes {
+            budget.charge(weigh(&item));
+        }
+        self.items.push_back(item);
+        let mut gone = Vec::new();
+        while self.over() {
+            gone.extend(self.pop_front());
+        }
+        self.dropped += gone.len() as u64;
+        gone
+    }
+
+    /// Whether it's past a cap with more than the newest left.
+    fn over(&self) -> bool {
+        self.items.len() > self.most
+            || (self.items.len() > 1 && self.bytes.as_ref().is_some_and(|(b, _)| b.is_over()))
+    }
+
     /// Drops from the front until it's in its caps, the newest kept.
     fn trim(&mut self) -> usize {
         let mut gone = 0;
-        while self.items.len() > self.most
-            || (self.items.len() > 1 && self.bytes.as_ref().is_some_and(|(b, _)| b.is_over()))
-        {
+        while self.over() {
             if self.pop_front().is_some() {
                 gone += 1;
             }
@@ -351,6 +371,15 @@ impl<T> std::ops::Index<usize> for Ring<T> {
     /// The item `at` places from the oldest.
     fn index(&self, at: usize) -> &T {
         &self.items[at]
+    }
+}
+
+impl<T> IntoIterator for Ring<T> {
+    type Item = T;
+    type IntoIter = std::collections::vec_deque::IntoIter<T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter()
     }
 }
 
@@ -771,6 +800,7 @@ mod tests {
         Clear,
         Update(String),
         TakeAll,
+        PushOut(String),
     }
 
     fn ops() -> impl Strategy<Value = Vec<Op>> {
@@ -784,6 +814,7 @@ mod tests {
                 1 => Just(Op::Clear),
                 1 => "[a-z]{0,3}".prop_map(Op::Update),
                 1 => Just(Op::TakeAll),
+                2 => "[a-z]{0,12}".prop_map(Op::PushOut),
             ],
             0..200,
         )
@@ -817,6 +848,13 @@ mod tests {
                         prop_assert!(ring.len() as u64 <= before);
                     }
                     Op::TakeAll => taken += ring.take_all().len() as u64,
+                    Op::PushOut(s) => {
+                        pushed += 1;
+                        let before = ring.dropped();
+                        let gone = ring.push_out(s.clone());
+                        prop_assert_eq!(gone.len() as u64, ring.dropped() - before);
+                        prop_assert_eq!(ring.back(), Some(&s));
+                    }
                 }
                 prop_assert!(ring.len() <= ring.most());
                 prop_assert_eq!(ring.bytes(), ring.iter().map(String::len).sum::<usize>());

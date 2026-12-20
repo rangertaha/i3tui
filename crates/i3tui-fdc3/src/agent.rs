@@ -2,11 +2,12 @@
 //! messages it rides on.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 
 use i3tui_kernel::{Bus, Element, Module, Provider, Ref, Registry};
+use i3tui_text::bounded::{BoundedMap, Evict, Ring};
 
 use crate::directory::{AppRecord, Directory, DirectoryError, takes_kind};
 use crate::intent::{ContextMeta, IntentChoice, IntentResolution, IntentResult, ResolveError};
@@ -136,15 +137,10 @@ impl Module for Fdc3 {
     }
 
     fn register(&self, reg: &mut Registry) {
-        let agent = AgentRef(Rc::new(Agent {
-            newest: RefCell::default(),
-            others: RefCell::default(),
-            handlers: RefCell::default(),
-            pending: RefCell::default(),
-            directory: self.directory.clone(),
-            resolver: self.resolver.clone(),
-            next: Cell::new(0),
-        }));
+        let agent = AgentRef(Rc::new(Agent::new(
+            self.directory.clone(),
+            self.resolver.clone(),
+        )));
         let keeper = agent.clone();
         reg.subscribe(move |sent: &Broadcast, _| keeper.0.remember(&sent.channel, &sent.context));
         let forgetter = agent.clone();
@@ -249,57 +245,73 @@ enum Target {
 /// What the agent keeps: the newest context of each type on each
 /// channel, the mounted intent handlers, and raises waiting for an app.
 pub(crate) struct Agent {
-    newest: RefCell<HashMap<Channel, Vec<Context>>>,
-    /// The app and private channels in `newest`, the one broadcast on
-    /// longest ago first.
-    others: RefCell<VecDeque<Channel>>,
+    /// The user channels' newest contexts, the last [`MOST_TYPES`]
+    /// types each. There are as many as there are user channels.
+    users: RefCell<HashMap<Channel, Ring<Context>>>,
+    /// The app and private channels', the same. Past [`MOST_CHANNELS`]
+    /// the one broadcast on longest ago is forgotten.
+    others: RefCell<BoundedMap<Channel, Ring<Context>>>,
     handlers: RefCell<Vec<Handler>>,
-    pending: RefCell<VecDeque<Pending>>,
+    /// The last [`MOST_PENDING`].
+    pending: RefCell<Ring<Pending>>,
     directory: Directory,
     resolver: Option<Resolver>,
     next: Cell<u64>,
 }
 
 impl Agent {
+    fn new(directory: Directory, resolver: Option<Resolver>) -> Self {
+        Self {
+            users: RefCell::default(),
+            others: RefCell::new(BoundedMap::new(MOST_CHANNELS, Evict::LeastRecent)),
+            handlers: RefCell::default(),
+            pending: RefCell::new(Ring::new(MOST_PENDING)),
+            directory,
+            resolver,
+            next: Cell::new(0),
+        }
+    }
+
     /// Keeps `context` as the newest of its type on `channel`.
     fn remember(&self, channel: &Channel, context: &Context) {
-        let mut newest = self.newest.borrow_mut();
-        let kept = newest.entry(channel.clone()).or_default();
-        kept.retain(|old| old.kind() != context.kind());
-        kept.push(context.clone());
-        if kept.len() > MOST_TYPES {
-            kept.remove(0);
+        let keep = |kept: &mut Ring<Context>| {
+            kept.retain(|old| old.kind() != context.kind());
+            kept.push(context.clone());
+        };
+        if channel.is_user() {
+            let mut users = self.users.borrow_mut();
+            keep(
+                users
+                    .entry(channel.clone())
+                    .or_insert_with(|| Ring::new(MOST_TYPES)),
+            );
+            return;
         }
         let mut others = self.others.borrow_mut();
-        // A flood on one channel finds it last already.
-        if !channel.is_user() && others.back() != Some(channel) {
-            others.retain(|other| other != channel);
-            others.push_back(channel.clone());
-            if others.len() > MOST_CHANNELS
-                && let Some(oldest) = others.pop_front()
-            {
-                newest.remove(&oldest);
-            }
+        // A use, so a channel broadcast on stays.
+        if let Some(kept) = others.get_mut(channel) {
+            keep(kept);
+        } else {
+            let mut kept = Ring::new(MOST_TYPES);
+            keep(&mut kept);
+            others.insert(channel.clone(), kept);
         }
     }
 
     /// Forgets private channel `channel`'s contexts.
     fn forget(&self, channel: &Channel) {
         if matches!(channel, Channel::Private(_)) {
-            self.newest.borrow_mut().remove(channel);
-            self.others.borrow_mut().retain(|other| other != channel);
+            self.others.borrow_mut().remove(channel);
         }
     }
 
     /// The newest context of `kind` (`*`: any) on `channel`.
     pub(crate) fn newest(&self, channel: &Channel, kind: &str) -> Option<Context> {
-        let newest = self.newest.borrow();
-        newest
-            .get(channel)?
-            .iter()
-            .rev()
-            .find(|context| context.is(kind))
-            .cloned()
+        let find = |kept: &Ring<Context>| kept.iter().rev().find(|c| c.is(kind)).cloned();
+        if channel.is_user() {
+            return find(self.users.borrow().get(channel)?);
+        }
+        find(self.others.borrow().get(channel)?)
     }
 
     /// Mounts a handler, and gives it what was raised for an app the
@@ -314,12 +326,15 @@ impl Agent {
     ) -> u64 {
         let id = self.next.get();
         self.next.set(id + 1);
-        let waiting: VecDeque<Pending> = {
+        let waiting: Vec<Pending> = {
             let mut pending = self.pending.borrow_mut();
-            let (taken, kept) = std::mem::take(&mut *pending)
+            let (taken, kept): (Vec<Pending>, Vec<Pending>) = pending
+                .take_all()
                 .into_iter()
                 .partition(|p| p.intent == intent && takes_kind(contexts, p.context.kind()));
-            *pending = kept;
+            for p in kept {
+                pending.push(p);
+            }
             taken
         };
         // Cloned out, so the handler runs with nothing borrowed.
@@ -435,10 +450,7 @@ impl Agent {
             }
             Target::Start(app) => {
                 let mut pending = self.pending.borrow_mut();
-                if pending.len() >= MOST_PENDING {
-                    pending.pop_front();
-                }
-                pending.push_back(Pending {
+                pending.push(Pending {
                     intent: meta.intent.clone(),
                     context: context.clone(),
                     source: meta.source,
@@ -465,15 +477,7 @@ mod tests {
     use super::*;
 
     fn agent() -> Agent {
-        Agent {
-            newest: RefCell::default(),
-            others: RefCell::default(),
-            handlers: RefCell::default(),
-            pending: RefCell::default(),
-            directory: Directory::default(),
-            resolver: None,
-            next: Cell::new(0),
-        }
+        Agent::new(Directory::default(), None)
     }
 
     fn quote(n: u32) -> Context {
@@ -492,7 +496,7 @@ mod tests {
         for n in 0..10_000 {
             agent.remember(&Channel::Private(u64::from(n)), &quote(n));
         }
-        assert!(agent.newest.borrow().len() <= MOST_CHANNELS + 1);
+        assert!(agent.others.borrow().len() <= MOST_CHANNELS);
         assert!(agent.newest(&Channel::Private(9_999), "*").is_some());
         assert!(agent.newest(&Channel::Private(0), "*").is_none());
         assert!(
