@@ -4,7 +4,8 @@
 use std::rc::Rc;
 
 use i3tui_kernel::{Component, Cx, Draw, DrawCx, Element, Limits, Size, component, element, leaf};
-use i3tui_rows::{num, plot};
+use i3tui_rows::num::{self, Finite};
+use i3tui_rows::plot;
 use i3tui_theme::Variant;
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -30,23 +31,25 @@ pub struct Sparks {
 
 #[derive(Clone, PartialEq)]
 struct Props {
-    values: Rc<[f64]>,
+    /// None for a gap: a NaN or minus infinity.
+    values: Rc<[Option<Finite>]>,
     label: Option<String>,
     last_value: bool,
     unit: Option<String>,
-    max: Option<f64>,
+    max: Option<Finite>,
     variant: Variant,
 }
 
 impl Sparks {
-    /// `values`, oldest first. Only the newest 1,024 are kept.
+    /// `values`, oldest first. Only the newest 1,024 are kept. A NaN or
+    /// minus infinity is a gap, and infinity a full bar.
     #[must_use]
     pub fn new(values: impl AsRef<[f64]>) -> Self {
         let values = values.as_ref();
         let values = &values[values.len().saturating_sub(MOST)..];
         Self {
             props: Props {
-                values: values.into(),
+                values: values.iter().map(|v| spark_value(*v)).collect(),
                 label: None,
                 last_value: false,
                 unit: None,
@@ -105,10 +108,11 @@ impl Sparks {
         self
     }
 
-    /// The top of the scale. The highest value by default.
+    /// The top of the scale. The highest value by default, and a NaN
+    /// leaves it there.
     #[must_use]
     pub fn max(mut self, max: f64) -> Self {
-        self.props.max = Some(max);
+        self.props.max = Finite::new(max).or(self.props.max);
         self
     }
 
@@ -133,12 +137,18 @@ impl From<Sparks> for Element {
     }
 }
 
+/// A value as a spark holds it: a NaN or minus infinity a gap, plus
+/// infinity the most there is.
+fn spark_value(value: f64) -> Option<Finite> {
+    Finite::saturating(value).filter(|_| value != f64::NEG_INFINITY)
+}
+
 /// The values read from a feed's rows, oldest first.
 fn fed_sparks(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
     let (feed, values) = use_fed_rows(cx, sourcing, |rows| {
-        let values: Vec<f64> = rows
+        let values: Vec<Option<Finite>> = rows
             .iter()
-            .filter_map(|row| number(row.cells.get("value")))
+            .filter_map(|row| number(row.cells.get("value")).map(Some))
             .collect();
         values
     });
@@ -150,8 +160,8 @@ fn fed_sparks(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
 /// The row as drawn.
 #[derive(Clone, Debug, PartialEq)]
 struct Row {
-    values: Rc<[f64]>,
-    most: f64,
+    values: Rc<[Option<Finite>]>,
+    most: Finite,
     label: String,
     value: String,
     bars: Style,
@@ -196,7 +206,7 @@ impl Draw for Row {
                 area,
                 x + at,
                 y,
-                plot::spark(*v, self.most),
+                v.map_or(" ", |v| plot::spark(v.get(), self.most.get())),
                 1,
                 self.bars,
             );
@@ -224,7 +234,7 @@ impl Draw for Row {
 }
 
 mod imp {
-    use super::{Component, Cx, Element, Props, Row, Skin, Variant, bold, leaf, num};
+    use super::{Component, Cx, Element, Finite, Props, Row, Skin, Variant, bold, leaf, num};
 
     pub(super) struct Sparks;
 
@@ -233,16 +243,21 @@ mod imp {
 
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
-            let high = num::range(&p.values).map_or(0.0, |(_, high)| high);
-            let most = p
-                .max
-                .filter(|m| m.is_finite())
-                .map_or(high, |m| m.max(high));
+            // The highest short of an infinity, so one infinite value is a
+            // full bar and the rest keep their scale.
+            let values = p.values.iter().flatten().copied();
+            let high = values
+                .clone()
+                .filter(|v| *v < Finite::MAX)
+                .max()
+                .or_else(|| values.clone().max())
+                .unwrap_or_default();
+            let most = p.max.map_or(high, |m| m.max(high));
             let mut value = String::new();
             if p.last_value
                 && let Some(last) = p.values.last()
             {
-                value = num::number(*last, 1);
+                value = last.map_or_else(|| num::GAP.to_owned(), |v| num::number(v, 1));
                 if let Some(unit) = &p.unit {
                     value = format!("{value} {unit}");
                 }

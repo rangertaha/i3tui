@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use chrono::NaiveDateTime;
 use i3tui_kernel::{Callback, Cx, Element, component, element};
+use i3tui_rows::num::Finite;
 use i3tui_theme::Variant;
 
 use crate::base::{Common, common_options};
@@ -30,16 +31,20 @@ pub enum ChartKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Series {
     name: String,
-    points: Rc<[(NaiveDateTime, f64)]>,
+    /// None for a value that isn't a number: a gap.
+    points: Rc<[(NaiveDateTime, Option<Finite>)]>,
     variant: Option<Variant>,
 }
 
 impl Series {
     /// `name`'s points, put in time order. A value that isn't a number
-    /// is a gap.
+    /// is a gap, and an infinity the largest finite number.
     #[must_use]
     pub fn new(name: &str, points: impl IntoIterator<Item = (NaiveDateTime, f64)>) -> Self {
-        let mut points: Vec<_> = points.into_iter().collect();
+        let mut points: Vec<_> = points
+            .into_iter()
+            .map(|(at, value)| (at, Finite::saturating(value)))
+            .collect();
         points.sort_by_key(|(at, _)| *at);
         Self {
             name: name.to_owned(),
@@ -57,18 +62,16 @@ impl Series {
 
     /// The points in `from..=to`, found by a search, so a long series
     /// costs only what's in view.
-    fn within(&self, from: NaiveDateTime, to: NaiveDateTime) -> &[(NaiveDateTime, f64)] {
+    fn within(&self, from: NaiveDateTime, to: NaiveDateTime) -> &[(NaiveDateTime, Option<Finite>)] {
         let start = self.points.partition_point(|(at, _)| *at < from);
         let end = self.points.partition_point(|(at, _)| *at <= to);
         &self.points[start..end.max(start)]
     }
 
     /// Its value at `at`: the last point at or before it.
-    fn at(&self, at: NaiveDateTime) -> Option<f64> {
+    fn at(&self, at: NaiveDateTime) -> Option<Finite> {
         let end = self.points.partition_point(|(t, _)| *t <= at);
-        end.checked_sub(1)
-            .map(|i| self.points[i].1)
-            .filter(|v| v.is_finite())
+        end.checked_sub(1).and_then(|i| self.points[i].1)
     }
 }
 
@@ -86,7 +89,7 @@ fn fed_chart(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
                     continue;
                 }
                 if let Some(value) = number(Some(cell)) {
-                    by_name.entry(name).or_default().push((at, value));
+                    by_name.entry(name).or_default().push((at, value.get()));
                 }
             }
         }
@@ -115,11 +118,11 @@ struct Props {
     series: Vec<Series>,
     kind: ChartKind,
     window: Option<Duration>,
-    y_range: Option<(f64, f64)>,
+    y_range: Option<(Finite, Finite)>,
     y_label: Option<String>,
     legend: bool,
     border: Border,
-    on_cursor: Option<Callback<Option<(NaiveDateTime, f64)>>>,
+    on_cursor: Option<Callback<Option<(NaiveDateTime, Option<Finite>)>>>,
     /// Fed by a source, so its badge needs room.
     fed: bool,
 }
@@ -199,10 +202,13 @@ impl Chart {
         self
     }
 
-    /// A fixed scale. From the data by default.
+    /// A fixed scale. From the data by default. Ends that aren't both
+    /// numbers leave it from the data.
     #[must_use]
     pub fn y_range(mut self, low: f64, high: f64) -> Self {
-        self.props.y_range = Some((low, high));
+        if let (Some(low), Some(high)) = (Finite::saturating(low), Finite::saturating(high)) {
+            self.props.y_range = Some((low.min(high), low.max(high)));
+        }
         self
     }
 
@@ -228,9 +234,13 @@ impl Chart {
     }
 
     /// Called with the time under the cursor and the first series' value
-    /// there when the cursor moves, and none when it goes.
+    /// there when the cursor moves, none for a gap, and none at all when
+    /// the cursor goes.
     #[must_use]
-    pub fn on_cursor(mut self, f: impl Fn(Option<(NaiveDateTime, f64)>) + 'static) -> Self {
+    pub fn on_cursor(
+        mut self,
+        f: impl Fn(Option<(NaiveDateTime, Option<Finite>)>) + 'static,
+    ) -> Self {
         self.props.on_cursor = Some(Callback::new(f));
         self
     }
@@ -288,7 +298,8 @@ mod imp {
     use chrono::{NaiveDateTime, TimeDelta};
     use i3tui_kernel::{Component, Cx, Element, Handled, KeyCode, KeyEvent, leaf};
     use i3tui_layout::Breakpoint;
-    use i3tui_rows::{num, plot};
+    use i3tui_rows::num::{self, Finite};
+    use i3tui_rows::plot;
     use i3tui_theme::{Role, Variant};
     use ratatui_core::layout::Rect;
     use ratatui_core::style::Style;
@@ -349,16 +360,19 @@ mod imp {
             let plot_h = inner.height.saturating_sub(below);
 
             if let (Some((from, to)), true) = (range, plot_h > 0) {
-                let in_view: Vec<&[(NaiveDateTime, f64)]> =
+                let in_view: Vec<&[(NaiveDateTime, Option<Finite>)]> =
                     shown.iter().map(|s| s.within(from, to)).collect();
                 let values: Vec<f64> = in_view
                     .iter()
-                    .flat_map(|pts| pts.iter().map(|(_, v)| *v))
+                    .flat_map(|pts| pts.iter().filter_map(|(_, v)| v.map(Finite::get)))
                     .collect();
-                let (low, high) = p.y_range.unwrap_or_else(|| {
-                    let (lo, hi) = num::range(&values).unwrap_or((0.0, 1.0));
-                    (lo.min(0.0), hi)
-                });
+                let (low, high) = p.y_range.map_or_else(
+                    || {
+                        let (lo, hi) = num::range(&values).unwrap_or((0.0, 1.0));
+                        (lo.min(0.0), hi)
+                    },
+                    |(low, high)| (low.get(), high.get()),
+                );
                 let rows = usize::from(plot_h);
                 let most = if rows <= 6 { rows } else { rows.div_ceil(2) };
                 let (lo, hi, step) = plot::ticks(low, high, most.max(2));
@@ -399,10 +413,10 @@ mod imp {
                             let style = colour(&skin, shown[at], at);
                             // One value a column: the last point in it.
                             let mut each: Vec<Option<f64>> = vec![None; cols];
-                            for (t, v) in pts.iter().filter(|(_, v)| v.is_finite()) {
+                            for (t, v) in pts.iter().filter_map(|(t, v)| Some((t, v.as_ref()?))) {
                                 // No column at all when the plot has no width.
                                 if let Some(slot) = each.get_mut(column(*t)) {
-                                    *slot = Some(*v);
+                                    *slot = Some(v.get());
                                 }
                             }
                             let mut was: Option<usize> = None;
@@ -445,10 +459,10 @@ mod imp {
                             let style = shown.first().map_or(muted, |s| colour(&skin, s, 0));
                             let bars = cols.div_ceil(3);
                             let mut each: Vec<Option<f64>> = vec![None; bars];
-                            for (t, v) in pts.iter().filter(|(_, v)| v.is_finite()) {
+                            for (t, v) in pts.iter().filter_map(|(t, v)| Some((t, v.as_ref()?))) {
                                 let at = (column(*t) / 3).min(bars.saturating_sub(1));
                                 if let Some(slot) = each.get_mut(at) {
-                                    *slot = Some(*v);
+                                    *slot = Some(v.get());
                                 }
                             }
                             for (n, value) in each.iter().enumerate() {
@@ -482,12 +496,7 @@ mod imp {
                     for (at, series) in shown.iter().enumerate() {
                         let value = match look.cursor {
                             Some(c) => series.at(c),
-                            None => series
-                                .points
-                                .iter()
-                                .rev()
-                                .map(|(_, v)| *v)
-                                .find(|v| v.is_finite()),
+                            None => series.points.iter().rev().find_map(|(_, v)| *v),
                         };
                         let marker = MARKERS[at % MARKERS.len()];
                         let name = format!(" {} ", series.name);
@@ -533,7 +542,7 @@ mod imp {
                     return Handled::No;
                 };
                 let first = series.first();
-                let times: &[(NaiveDateTime, f64)] = first.map_or(&[], |s| &s.points);
+                let times: &[(NaiveDateTime, Option<Finite>)] = first.map_or(&[], |s| &s.points);
                 let span = to - from;
                 match key.code {
                     KeyCode::Char('h' | 'l') => {

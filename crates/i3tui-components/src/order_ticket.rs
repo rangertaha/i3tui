@@ -569,9 +569,9 @@ mod imp {
                 if t.last.is_none() && t.price.text().trim().is_empty() {
                     t.price.set_text(&on_tick(last, p.tick));
                 }
-                let up =
-                    t.last
-                        .and_then(|(was, up)| if last == was { up } else { Some(last > was) });
+                let up = t
+                    .last
+                    .and_then(|(was, up)| if last == was { up } else { Some(last > was) });
                 t.last = Some((last, up));
             }
             let wrong = t.wrong(p.lot, p.tick, p.band);

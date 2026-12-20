@@ -78,7 +78,7 @@ pub struct TimerTick {
     /// The time left counting down; none counting up.
     pub left: Option<Duration>,
     /// How much of a countdown is gone, from 0 to 1; none counting up.
-    pub fraction: Option<f64>,
+    pub fraction: Option<i3tui_rows::num::Finite>,
     /// Whether it runs.
     pub state: TimerState,
 }
@@ -369,7 +369,10 @@ mod imp {
                     emit.emit_latest(TimerTick {
                         shown: text.clone(),
                         left: st.count.length().map(|_| shown),
-                        fraction: st.count.left_fraction(now).map(|f| 1.0 - f),
+                        fraction: st
+                            .count
+                            .left_fraction(now)
+                            .map(|f| i3tui_rows::num::Finite::ONE - f),
                         state: timer_state,
                     });
                 }

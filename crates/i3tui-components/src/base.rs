@@ -30,6 +30,7 @@ use i3tui_kernel::{
     Mods, MouseEvent, MouseKind, Size, Stack, State,
 };
 use i3tui_layout::{Breakpoint, use_breakpoint};
+use i3tui_rows::num;
 use i3tui_theme::{Role, Theme, Tone, Variant, on, use_theme};
 use ratatui_core::buffer::{Buffer, CellWidth};
 use ratatui_core::layout::{Position, Rect};
@@ -482,17 +483,57 @@ pub(crate) fn put(
     }
     let room = room.min(inside.right() - x);
     // A number cut short reads as another number, `-0.42` as `-0`, so one
-    // with no room for all of it shows as `…`, and text cut inside one
-    // ends before it. A text no longer in bytes than the room fits.
+    // with no room for all of it is written shorter (fewer places, then
+    // `k`, `M`), or as `…`, and text cut inside one ends before it. A text
+    // no longer in bytes than the room fits.
+    let refit;
     let text = if text.len() <= usize::from(room) || width(text) <= room {
         text
     } else if room > 0 && numeric(text) {
-        "…"
+        refit = shorter_number(text, room);
+        &refit
     } else {
         unsplit(text, room)
     };
     let (end, _) = buf.set_stringn(x, y, text, usize::from(room), style);
     end - x
+}
+
+/// `text`, a number as drawn ([`numeric`]), written again in `room`
+/// cells by [`num::fit`]: rounded to fewer places or put in thousands,
+/// never cut. A `%` after it stays.
+fn shorter_number(text: &str, room: u16) -> String {
+    let text = text.trim();
+    let (body, percent) = match text.strip_suffix('%') {
+        Some(body) => (body, "%"),
+        None => (text, ""),
+    };
+    let (body, scale) = match body.char_indices().next_back() {
+        Some((at, unit @ ('k' | 'M' | 'G' | 'T' | 'P' | 'E'))) => {
+            let power = "kMGTPE".find(unit).unwrap_or(0) + 1;
+            (&body[..at], 1000f64.powi(i32::try_from(power).unwrap_or(1)))
+        }
+        _ => (body, 1.0),
+    };
+    let plain: String = body
+        .chars()
+        .filter(|c| *c != ',')
+        .map(|c| if c == '\u{2212}' { '-' } else { c })
+        .collect();
+    let places = plain.split_once('.').map_or(0, |(_, after)| after.len());
+    let room = usize::from(room).saturating_sub(percent.len());
+    match plain.parse::<f64>() {
+        Ok(value) if room > 0 => {
+            let places = if scale > 1.0 { 1 } else { places };
+            let fitted = num::fit(value * scale, places, room);
+            if fitted == "…" {
+                fitted
+            } else {
+                format!("{fitted}{percent}")
+            }
+        }
+        _ => "…".to_owned(),
+    }
 }
 
 /// The longest start of `text` in `room` cells that doesn't end inside a
@@ -1377,20 +1418,33 @@ mod tests {
             assert!(!numeric(text), "{text}");
         }
         let area = Rect::new(0, 0, 10, 1);
-        let mut buf = Buffer::empty(area);
-        assert_eq!(put(&mut buf, area, 0, 0, "-0.42", 3, Style::new()), 1);
-        assert_eq!(buf[(0, 0)].symbol(), "…");
+        let drawn = |text: &str, room: u16| {
+            let mut buf = Buffer::empty(area);
+            put(&mut buf, area, 0, 0, text, room, Style::new());
+            (0..10)
+                .map(|x| buf[(x, 0)].symbol().to_owned())
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        };
+        // Rounded or put in thousands, never cut to `-0.` or `1234`.
+        assert_eq!(drawn("-0.42", 4), "-0.4");
+        assert_eq!(drawn("-0.42", 3), "0");
+        assert_eq!(drawn("123456.78", 6), "123457");
+        assert_eq!(drawn("1,234,567", 5), "1.2M");
+        assert_eq!(drawn("12.5%", 3), "12%");
+        assert_eq!(drawn("123456", 1), "…");
         let mut buf = Buffer::empty(area);
         put_fit(
             &mut buf,
             area,
             (0, 0),
-            "-0.42",
+            "-1234.5",
             3,
             Shrink::End,
             Style::new(),
         );
-        assert_eq!(buf[(0, 0)].symbol(), "…");
-        assert_eq!(buf[(1, 0)].symbol(), " ");
+        let shown: String = (0..4).map(|x| buf[(x, 0)].symbol().to_owned()).collect();
+        assert_eq!(shown, "-1k ");
     }
 }

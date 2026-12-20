@@ -172,14 +172,17 @@ impl<M: Moment> Timer<M> {
     /// How much of a countdown's time is left at `now`, from 1 at its
     /// start to 0 at zero; none counting up, which has no end.
     #[must_use]
-    pub fn left_fraction(&self, now: M) -> Option<f64> {
+    pub fn left_fraction(&self, now: M) -> Option<crate::num::Finite> {
+        use crate::num::Finite;
         let Way::Down(from) = self.way else {
             return None;
         };
-        if from.is_zero() {
-            return Some(0.0);
-        }
-        Some(self.shown(now).as_secs_f64() / from.as_secs_f64())
+        let left = Finite::lossy(self.shown(now).as_secs_f64());
+        Some(
+            left.checked_div(Finite::lossy(from.as_secs_f64()))
+                .unwrap_or_default()
+                .clamp_to(Finite::ZERO, Finite::ONE),
+        )
     }
 
     /// Whether it counts down.

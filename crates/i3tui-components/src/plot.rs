@@ -210,24 +210,14 @@ pub(crate) fn value_ticks(lo: f64, hi: f64, tick: f64, most: usize) -> Vec<f64> 
 /// more when the tick needs them. One rule for an axis's labels and the
 /// prices said beside it, so they agree.
 pub(crate) fn tick_places(tick: f64) -> usize {
-    let fits = |places: i32| {
-        let scaled = tick * 10f64.powi(places);
-        (scaled - scaled.round()).abs() < 1e-6 * scaled.abs().max(1.0)
-    };
-    if fits(0) {
-        0
-    } else {
-        (2..=6)
-            .find(|p| fits(*p))
-            .map_or(6, |p| usize::try_from(p).unwrap_or(6))
-    }
+    num::tick_places(tick)
 }
 
 /// A value down an axis `tick` apart from the next, short enough for it.
 /// Every label on an axis has the same places, so `121` never sits over
 /// `120.50`.
 pub(crate) fn axis_number(value: f64, tick: f64) -> String {
-    num::fit(value, tick_places(tick), AXIS_ROOM)
+    num::on_tick(value, tick, AXIS_ROOM)
 }
 
 /// The most cells a label down an axis takes.

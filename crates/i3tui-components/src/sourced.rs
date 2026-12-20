@@ -142,14 +142,10 @@ pub(crate) fn use_fed_rows<T>(
     (resolved, out)
 }
 
-/// A cell as a number: a JSON number, or text that reads as one.
-pub(crate) fn number(cell: Option<&Value>) -> Option<f64> {
-    let n = match cell? {
-        Value::Number(n) => n.as_f64(),
-        Value::String(text) => text.trim().parse().ok(),
-        _ => None,
-    };
-    n.filter(|n: &f64| n.is_finite())
+/// A cell as a number, as the row parser reads it: a JSON number, or
+/// text that reads as one.
+pub(crate) fn number(cell: Option<&Value>) -> Option<i3tui_rows::num::Finite> {
+    cell.and_then(i3tui_rows::number_of)
 }
 
 /// A cell as a time: `2026-12-19T14:30:05`, with a space in place of the

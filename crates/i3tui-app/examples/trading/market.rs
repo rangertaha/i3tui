@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use chrono::{NaiveDateTime, TimeDelta, Timelike};
 use i3tui_components::Ohlc;
+use i3tui_num::Finite;
 use serde_json::{Value, json};
 
 /// Seconds a candle stands for.
@@ -495,7 +496,7 @@ impl Market {
     fn tick(&mut self, at: usize, now: NaiveDateTime) -> u64 {
         let pull = {
             let s = &self.stocks[at];
-            (s.candles.first().map_or(s.last, |c| c.open) - s.last) / s.last
+            (s.candles.first().map_or(s.last, |c| c.open.get()) - s.last) / s.last
         };
         let mut ticks = self.dice.between(-2, 2);
         if self.dice.roll() < pull.abs() * 40.0 {
@@ -576,19 +577,20 @@ fn keys(rows: &[Value]) -> Vec<String> {
 /// one when the last has closed.
 fn candle(candles: &mut Vec<Ohlc>, now: NaiveDateTime, price: f64, traded: u64) {
     let start = period(now);
-    #[allow(clippy::cast_precision_loss)]
-    let traded = traded as f64;
+    let traded = Finite::of_count(traded);
+    let at = Finite::lossy(price);
     match candles.last_mut() {
         Some(c) if c.time == start => {
-            c.high = c.high.max(price);
-            c.low = c.low.min(price);
-            c.close = price;
-            c.volume += traded;
+            c.high = c.high.max(at);
+            c.low = c.low.min(at);
+            c.close = at;
+            c.volume = c.volume + traded;
         }
         last => {
-            let open = last.map_or(price, |c| c.close);
+            let open = last.map_or(price, |c| c.close.get());
             candles.push(
-                Ohlc::new(start, open, open.max(price), open.min(price), price).volume(traded),
+                Ohlc::new(start, open, open.max(price), open.min(price), price)
+                    .volume(traded.get()),
             );
             if candles.len() > KEPT {
                 candles.remove(0);

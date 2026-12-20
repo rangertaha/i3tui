@@ -50,6 +50,8 @@ serde.workspace = true
 # The examples' components, and the docs' pictures of them: images and
 # highlighted text among them.
 i3tui-components = { workspace = true, features = ["images", "highlight"] }
+# The trading example's prices, held finite as the components hold them.
+i3tui-num.workspace = true
 # The coding example reads its folders and its Markdown preview through
 # the bounded readers the components use.
 i3tui-content.workspace = true

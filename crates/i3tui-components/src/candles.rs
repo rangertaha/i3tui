@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use chrono::NaiveDateTime;
 use i3tui_kernel::{Callback, Cx, Element, component, element};
+use i3tui_rows::num::Finite;
 
 use crate::base::{Common, common_options};
 use crate::card::Border;
@@ -20,35 +21,38 @@ pub struct Ohlc {
     /// When the period starts.
     pub time: NaiveDateTime,
     /// Its first price.
-    pub open: f64,
+    pub open: Finite,
     /// Its highest.
-    pub high: f64,
+    pub high: Finite,
     /// Its lowest.
-    pub low: f64,
+    pub low: Finite,
     /// Its last.
-    pub close: f64,
+    pub close: Finite,
     /// What traded in it.
-    pub volume: f64,
+    pub volume: Finite,
 }
 
 impl Ohlc {
-    /// A period at `time`, with no volume.
+    /// A period at `time`, with no volume. An infinity is the largest
+    /// finite price. A NaN open or close is 0, and a NaN high or low the
+    /// higher or lower of the open and the close.
     #[must_use]
-    pub const fn new(time: NaiveDateTime, open: f64, high: f64, low: f64, close: f64) -> Self {
+    pub fn new(time: NaiveDateTime, open: f64, high: f64, low: f64, close: f64) -> Self {
+        let (open, close) = (Finite::lossy(open), Finite::lossy(close));
         Self {
             time,
             open,
-            high,
-            low,
+            high: Finite::or(high, open.max(close)),
+            low: Finite::or(low, open.min(close)),
             close,
-            volume: 0.0,
+            volume: Finite::ZERO,
         }
     }
 
-    /// What traded in it.
+    /// What traded in it. A NaN is none.
     #[must_use]
     pub const fn volume(mut self, volume: f64) -> Self {
-        self.volume = volume;
+        self.volume = Finite::lossy(volume);
         self
     }
 
@@ -197,12 +201,12 @@ fn fed_candles(cx: &mut Cx, (props, from): &(Props, Fed)) -> Element {
                 let cell = |name: &str| number(row.cells.get(name));
                 let bar = Ohlc::new(
                     time(row.cells.get("time"))?,
-                    cell("open")?,
-                    cell("high")?,
-                    cell("low")?,
-                    cell("close")?,
+                    cell("open")?.get(),
+                    cell("high")?.get(),
+                    cell("low")?.get(),
+                    cell("close")?.get(),
                 );
-                Some(bar.volume(cell("volume").unwrap_or(0.0)))
+                Some(bar.volume(cell("volume").unwrap_or_default().get()))
             })
             .collect();
         bars.sort_by_key(|bar| bar.time);
@@ -225,8 +229,8 @@ struct Looking {
 
 /// The fewest places a price is said with, by its size. The axis's
 /// places when it has more.
-fn places(price: f64) -> usize {
-    match price.abs() {
+fn places(price: Finite) -> usize {
+    match price.get().abs() {
         p if p >= 1000.0 => 0,
         p if p >= 1.0 => 2,
         _ => 4,
@@ -236,7 +240,8 @@ fn places(price: f64) -> usize {
 mod imp {
     use i3tui_kernel::{Component, Cx, Element, Handled, KeyCode, KeyEvent, leaf};
     use i3tui_layout::Breakpoint;
-    use i3tui_rows::{num, plot};
+    use i3tui_rows::num::{self, Finite};
+    use i3tui_rows::plot;
     use i3tui_theme::{Role, Tone};
     use ratatui_core::layout::Rect;
 
@@ -299,7 +304,10 @@ mod imp {
                     let end = at.map_or(bars.len(), |i| (i + 1).max(fit.min(bars.len())));
                     let start = end.saturating_sub(fit);
                     let sight = &bars[start..end];
-                    let prices: Vec<f64> = sight.iter().flat_map(|b| [b.low, b.high]).collect();
+                    let prices: Vec<f64> = sight
+                        .iter()
+                        .flat_map(|b| [b.low.get(), b.high.get()])
+                        .collect();
                     let (low, high) = num::range(&prices).unwrap_or((0.0, 1.0));
                     let steps = usize::from(rows);
                     let most = if steps <= 6 { steps } else { steps.div_ceil(2) };
@@ -319,10 +327,9 @@ mod imp {
                 };
                 let steps = usize::from(rows);
                 y_axis(buf, plot, room, &labels, (muted, line));
-                let volumes: Vec<f64> = sight.iter().map(|b| b.volume).collect();
-                let loudest = num::range(&volumes).map_or(0.0, |(_, most)| most);
-                let row_of = |price: f64| {
-                    plot.y + u16::try_from(plot::on_grid(price, lo, hi, steps)).unwrap_or(0)
+                let loudest = sight.iter().map(|b| b.volume).max().unwrap_or_default();
+                let row_of = |price: Finite| {
+                    plot.y + u16::try_from(plot::on_grid(price.get(), lo, hi, steps)).unwrap_or(0)
                 };
                 for (i, bar) in sight.iter().enumerate() {
                     let x = plot.x + 1 + u16::try_from(i).unwrap_or(0) * step;
@@ -353,7 +360,7 @@ mod imp {
                     }
                     if p.volume {
                         let y = plot.bottom();
-                        let glyph = plot::spark(bar.volume, loudest);
+                        let glyph = plot::spark(bar.volume.get(), loudest.get());
                         let style = if cursor { skin.text() } else { muted };
                         put(buf, whole, x, y, glyph, 1, style);
                     }
@@ -363,13 +370,22 @@ mod imp {
                 }
                 if wide && let Some(bar) = shown {
                     let d = places(bar.close).max(tick_places(tick));
-                    let said = format!(
-                        "O {}  H {}  L {}  C {}",
-                        num::fixed(bar.open, d),
-                        num::fixed(bar.high, d),
-                        num::fixed(bar.low, d),
-                        num::fixed(bar.close, d),
-                    );
+                    // Whole prices only: one with no room is left off, never
+                    // cut into another number.
+                    let mut said = String::new();
+                    for (name, price) in [
+                        ("O", bar.open),
+                        ("H", bar.high),
+                        ("L", bar.low),
+                        ("C", bar.close),
+                    ] {
+                        let gap = if said.is_empty() { "" } else { "  " };
+                        let part = format!("{gap}{name} {}", num::fixed(price, d));
+                        if width(&said) + width(&part) > inner.width.saturating_sub(1) {
+                            break;
+                        }
+                        said.push_str(&part);
+                    }
                     let y = plot.bottom() + u16::from(p.volume);
                     let style = if bar.up() { up } else { down };
                     put(buf, inner, inner.x + 1, y, &said, inner.width, style);
