@@ -318,7 +318,7 @@ Some Ctrl keys send the same byte as another key. A terminal without the kitty k
 
 | write | not | byte |
 |---|---|---|
-| `Ctrl+space` | `Ctrl+at` | 0x00 |
+| `Ctrl+space` | `Ctrl+at`, `Ctrl+2` | 0x00 |
 | `Tab` | `Ctrl+i` | 0x09 |
 | `Return` | `Ctrl+m` | 0x0D |
 | `Escape` | `Ctrl+bracketleft` | 0x1B |

@@ -228,7 +228,7 @@ pub const LEGACY_CONTROLS: &[LegacyControl] = &[
         byte: 0x00,
         key: Key::Space,
         ctrl: true,
-        aliases: &['@'],
+        aliases: &['@', '2'],
     },
     LegacyControl {
         byte: 0x09,
@@ -434,7 +434,24 @@ impl Chord {
         // Before and after: `$mod+Ctrl+@` is NUL before `$mod` makes `@`
         // a digit, and `Ctrl+Shift+2` only after Shift makes it `@`.
         let chord = self.legacy_alias().unwrap_or(self).normal_char();
-        chord.legacy_alias().unwrap_or(chord)
+        if let Some(alias) = chord.legacy_alias() {
+            return alias;
+        }
+        // `$mod` keeps Shift with a digit, `$mod+Ctrl+Shift+2`, but the
+        // terminal sends the byte of what's over it: `@`, so NUL.
+        if chord.shift
+            && let Key::Char(c) = chord.key
+            && let Some(over) = shifted_char(c)
+            && let Some(alias) = (Self {
+                shift: false,
+                key: Key::Char(over),
+                ..chord
+            })
+            .legacy_alias()
+        {
+            return alias;
+        }
+        chord
     }
 
     /// [`Self::normal`] but for the control bytes.
@@ -733,6 +750,9 @@ mod tests {
             ("Ctrl+Shift+minus", "Ctrl+underscore"),
             ("Ctrl+at", "Ctrl+space"),
             ("Ctrl+Shift+2", "Ctrl+space"),
+            ("Ctrl+2", "Ctrl+space"),
+            ("$mod+Ctrl+Shift+2", "$mod+Ctrl+space"),
+            ("$mod+Ctrl+at", "$mod+Ctrl+space"),
             ("$mod+Ctrl+5", "$mod+Ctrl+bracketright"),
             ("Alt+Ctrl+i", "Alt+Tab"),
             ("Shift+W", "W"),

@@ -9,7 +9,7 @@
 - `Ladder::source(feed)` is now `Ladder::feed(feed)`. `Ladder::source` takes a source's name.
 - `keys simple` binds i3's Alt keys again: `Alt+h j k l` focus, `Alt+b` splits, `Alt+f` goes full screen, `Alt+c` opens the pane's settings, `Alt+d` the launcher. A shell pane keeps readline's Alt keys while you type in it instead: `Alt+b f d Backspace . u l c t y`. From a shell, move the focus with `Alt+arrows`, and reach the rest with `Ctrl+]` or `Alt+o`. `keys i3` works the same way in INPUT. A kind of pane's own block takes a key back: `pane "terminal" { bindsym $mod+f fullscreen toggle }`.
 - `SHELL_KEYS_LEFT` and `I3_SHELL_KEYS` are gone. `SHELL_ALT_KEYS` lists the keys a shell pane keeps.
-- `Ctrl+4`, `Ctrl+5`, `Ctrl+6`, `Ctrl+7`, `Ctrl+/` and `Ctrl+@` read as `Ctrl+\`, `Ctrl+]`, `Ctrl+^`, `Ctrl+_`, `Ctrl+_` and `Ctrl+Space`, the keys that send the same byte. A line that binds one of the first spellings is listed in `:config issues`. `Alt+Ctrl+i`, `m` and `[` read as `Alt+Tab`, `Alt+Return` and `Alt+Escape`.
+- `Ctrl+4`, `Ctrl+5`, `Ctrl+6`, `Ctrl+7`, `Ctrl+/`, `Ctrl+@` and `Ctrl+2` read as `Ctrl+\`, `Ctrl+]`, `Ctrl+^`, `Ctrl+_`, `Ctrl+_`, `Ctrl+Space` and `Ctrl+Space`, the keys that send the same byte. A line that binds one of the first spellings is listed in `:config issues`. `Alt+Ctrl+i`, `m` and `[` read as `Alt+Tab`, `Alt+Return` and `Alt+Escape`.
 - `KeyCode` has an `Insert` key. A `match` on `KeyCode` with no `_` arm needs one for it.
 
 ### Changes
