@@ -2,6 +2,7 @@
 
 use crate::shape::now;
 use i3tui_tiles::INPUT_MODE;
+use i3tui_tiles::testing::Driver as _;
 
 use crate::support::{manager, ok, plain_manager, press, screen};
 
@@ -90,20 +91,20 @@ fn another_view_s_keys_leave_this_one_s_input_mode_alone() {
 fn a_one_a_session_pane_opened_again_is_gone_to_in_input_from_any_view() {
     let mut m = manager();
     m.set_person(true);
-    ok(m.command("open desk"), "the desk opens");
+    ok(m.run("open desk"), "the desk opens");
     assert_eq!(m.mode(), INPUT_MODE, "typed into as it opens");
     let desk = m.tree().focused();
-    ok(m.command("mode default"), "out of INPUT");
+    ok(m.run("mode default"), "out of INPUT");
     press(&mut m, "$mod+Return");
     // Opened again: the one open, focused and typed into; no second.
-    ok(m.command("open desk"), "the desk again");
+    ok(m.run("open desk"), "the desk again");
     assert_eq!(m.tree().focused(), desk);
     assert_eq!(m.mode(), INPUT_MODE);
     assert_eq!(m.all_panes().len(), 2);
     // From another view, which does not show it: brought there.
     let mut other = m.new_view();
     m.swap_view(&mut other);
-    ok(m.command("open desk"), "the desk in the other view");
+    ok(m.run("open desk"), "the desk in the other view");
     assert_eq!(m.tree().focused(), desk);
     assert_eq!(m.mode(), INPUT_MODE);
     assert_eq!(m.all_panes().len(), 2);
@@ -113,13 +114,13 @@ fn a_one_a_session_pane_opened_again_is_gone_to_in_input_from_any_view() {
 fn a_script_opening_a_one_a_session_pane_leaves_the_person_where_they_are() {
     let mut m = manager();
     m.set_person(true);
-    ok(m.command("open desk"), "the desk opens");
-    ok(m.command("mode default"), "out of INPUT");
+    ok(m.run("open desk"), "the desk opens");
+    ok(m.run("mode default"), "out of INPUT");
     press(&mut m, "$mod+Return");
     m.set_person(false);
     let here = m.tree().focused();
     // A script's `open desk`: the desk is open; the person stays.
-    ok(m.command("open desk"), "a script's");
+    ok(m.run("open desk"), "a script's");
     assert_eq!(m.tree().focused(), here);
     assert_ne!(m.mode(), INPUT_MODE);
 }
@@ -134,7 +135,7 @@ fn a_pane_refused_for_room_in_one_view_stays_open_in_the_others() {
     let mut other = m.new_view();
     m.swap_view(&mut other);
     for _ in 0..40 {
-        let _ = m.command("open");
+        let _ = m.run("open");
         let _ = screen(&mut m, 24, 6);
     }
     let _ = screen(&mut m, 24, 6);

@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::rc::Rc;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Component, Components, Manager, PaneView, Progress};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -139,12 +140,12 @@ fn six_jobs(config: &str, going: &Rc<Cell<Option<Progress>>>) -> Manager {
         panic!("the config reads");
     };
     let mut m = Manager::new(config, Box::new(Parts(Rc::clone(going))));
-    let _ = m.command("open");
-    let _ = m.command("split vertical");
+    let _ = m.run("open");
+    let _ = m.run("split vertical");
     for _ in 0..5 {
-        let _ = m.command("open");
+        let _ = m.run("open");
     }
-    let _ = m.command("nop");
+    let _ = m.run("nop");
     assert_eq!(m.shown(Rect::new(0, 0, 80, 12)).len(), 6, "six panes");
     m
 }
@@ -178,7 +179,7 @@ fn panes_too_small_to_use_are_compact_and_the_focused_one_opens() {
         "{rows:#?}"
     );
     // A description is what the strip says.
-    let _ = m.command("describe building the docs");
+    let _ = m.run("describe building the docs");
     press(&mut m, "$mod+k");
     let (rows, _) = drawn(&mut m);
     assert!(
@@ -187,7 +188,7 @@ fn panes_too_small_to_use_are_compact_and_the_focused_one_opens() {
         "{rows:#?}"
     );
     // Off: every pane drawn whole, none compact.
-    let _ = m.command("set compact off");
+    let _ = m.run("set compact off");
     let (rows, _) = drawn(&mut m);
     assert!(
         !rows.iter().any(|row| row.contains("building the docs")),
@@ -221,7 +222,7 @@ fn a_compact_pane_s_strip_is_its_progress_bar() {
 fn the_monitor_lists_every_pane_in_progress_and_a_click_reaches_one() {
     let going = Rc::new(Cell::new(None));
     let mut m = six_jobs("", &going);
-    let _ = m.command("monitor");
+    let _ = m.run("monitor");
     let (rows, _) = drawn(&mut m);
     assert!(rows[1].contains("Monitor · 0 in progress"), "{rows:#?}");
     assert!(rows[2].contains("nothing in progress"), "{rows:#?}");
@@ -235,15 +236,15 @@ fn the_monitor_lists_every_pane_in_progress_and_a_click_reaches_one() {
     // A click on the first row (the focus on the last pane) reaches it.
     let first = m.shown(Rect::new(0, 0, 80, 12))[0].0;
     assert_ne!(m.tree().focused(), Some(first));
-    m.update(i3tui_tiles::Event::Mouse(MouseEvent {
+    m.mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: 79,
         row: 2,
         modifiers: KeyModifiers::NONE,
-    }));
+    });
     assert_eq!(m.tree().focused(), Some(first), "reached");
     // Hidden again.
-    let _ = m.command("monitor");
+    let _ = m.run("monitor");
     let (rows, _) = drawn(&mut m);
     assert!(!rows.iter().any(|row| row.contains("Monitor")), "{rows:#?}");
 }
@@ -252,7 +253,7 @@ fn the_monitor_lists_every_pane_in_progress_and_a_click_reaches_one() {
 fn the_monitor_lists_the_host_s_tasks_under_the_panes() {
     let going = Rc::new(Cell::new(None));
     let mut m = six_jobs("", &going);
-    let _ = m.command("monitor");
+    let _ = m.run("monitor");
     let task = |chip: &str, text: &str, progress| i3tui_tiles::Task {
         chip: chip.to_owned(),
         text: text.to_owned(),
@@ -293,14 +294,14 @@ fn panes_split_below_one_inside_another_are_each_shown_compact() {
         crate::support::i3_config(),
         Box::new(Parts(Rc::clone(&going))),
     );
-    let _ = m.command("open");
-    let _ = m.command("label j0");
+    let _ = m.run("open");
+    let _ = m.run("label j0");
     for n in 1..10 {
-        let _ = m.command("split vertical");
-        let _ = m.command("open");
-        let _ = m.command(&format!("label j{n}"));
+        let _ = m.run("split vertical");
+        let _ = m.run("open");
+        let _ = m.run(&format!("label j{n}"));
     }
-    let _ = m.command("nop");
+    let _ = m.run("nop");
     let shown = m.shown(Rect::new(0, 0, 120, 34));
     let (rows, _) = {
         let area = Rect::new(0, 0, 120, 34);

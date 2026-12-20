@@ -2,6 +2,7 @@
 //! 2026-11-28 found and that is fixed, its comment saying what went wrong.
 
 use i3tui_tiles::ops::Shape;
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Dimension, Direction, Layout, LayoutArg, Note, Tree};
 
 use crate::shape::{now, open, opened};
@@ -316,9 +317,9 @@ fn map_escape_through_the_manager() {
     let _second = m
         .open_saved("table", &serde_json::Value::Null)
         .unwrap_or_else(|| panic!("b"));
-    let _ = m.command("fullscreen toggle");
+    let _ = m.run("fullscreen toggle");
     let before = now(m.tree());
-    let _ = m.command("map");
+    let _ = m.run("map");
     assert!(m.overlay_open(), "the map is open");
     let _ = m.open_saved_beside("table", &serde_json::Value::Null, first);
     let during = now(m.tree());
@@ -346,10 +347,10 @@ fn map_escape_after_a_pane_before_the_fullscreen_one_ended() {
     let _c = m
         .open_saved("table", &serde_json::Value::Null)
         .unwrap_or_else(|| panic!("c"));
-    let _ = m.command("focus left");
-    let _ = m.command("fullscreen toggle");
+    let _ = m.run("focus left");
+    let _ = m.run("fullscreen toggle");
     let before = now(m.tree());
-    let _ = m.command("map");
+    let _ = m.run("map");
     assert!(m.overlay_open(), "the map is open");
     assert!(m.kill_pane(first));
     let during = now(m.tree());
@@ -439,6 +440,7 @@ mod hiding {
     use std::collections::BTreeSet;
     use std::rc::Rc;
 
+    use i3tui_tiles::testing::Driver as _;
     use i3tui_tiles::{Component, Components, Manager, PaneView};
     use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
@@ -485,9 +487,9 @@ mod hiding {
             Box::new(Parts(Rc::clone(&hidden), 0)),
         );
         crate::support::press(&mut m, "Return Return");
-        let _ = m.command("layout tabbed");
-        let _ = m.command("focus left");
-        let _ = m.command("fullscreen toggle");
+        let _ = m.run("layout tabbed");
+        let _ = m.run("focus left");
+        let _ = m.run("fullscreen toggle");
         assert_eq!(shape(m.tree(), 1), "h[t[1*! 2]]");
         crate::support::press(&mut m, "$mod+2 Return");
         // Pane 1 has nothing to show now; the screen is drawn.
@@ -511,9 +513,9 @@ fn a_pane_ending_in_a_lone_tab_moves_the_focus() {
     crate::support::press(&mut m, "Return Return Return");
     let first = m.tree().panes()[0];
     assert!(m.focus_pane(first));
-    let _ = m.command("split v");
-    let _ = m.command("layout tabbed");
-    let _ = m.command("focus right");
+    let _ = m.run("split v");
+    let _ = m.run("layout tabbed");
+    let _ = m.run("focus right");
     assert_eq!(now(m.tree()), "h[t[1] 2* 3]");
     m.close_pane(first);
     assert_eq!(now(m.tree()), "h[2* 3]", "the focus kept on 2");

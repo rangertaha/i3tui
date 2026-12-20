@@ -3,6 +3,7 @@
 //! saying what went wrong.
 
 use i3tui_tiles::persist::{Loaded, load};
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Manager, PaneId, State};
 use serde_json::Value;
 
@@ -131,7 +132,7 @@ fn counts_near_the_top_of_u32_do_not_panic_the_stats() {
 fn a_stats_pane_scrolled_to_the_end_of_usize_does_not_panic() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("stats").is_ok());
+    assert!(m.run("stats").is_ok());
     let stats = focused(&m);
     let read = edited(&m, |json| {
         json["panes"][stats.get().to_string()]["state"]["top"] = Value::from(u64::MAX);
@@ -173,7 +174,7 @@ fn restoring_directly_takes_the_offer_away() {
 
 /// Runs `line` as the command line would.
 fn run(m: &mut i3tui_tiles::Manager, line: &str) {
-    let _ = m.command(line);
+    let _ = m.run(line);
 }
 
 #[test]
@@ -339,12 +340,12 @@ fn labels(m: &i3tui_tiles::Manager) -> Vec<String> {
 fn undo_brings_a_closed_container_back_whole() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+v $mod+Return $mod+a");
-    ok(m.command("label logs"), "label");
+    ok(m.run("label logs"), "label");
     // i3's `layout` lays out the focused node's container: from a pane
     // in it.
-    ok(m.command("focus child"), "into it");
-    ok(m.command("layout tabbed"), "tabbed");
-    ok(m.command("focus parent"), "the container again");
+    ok(m.run("focus child"), "into it");
+    ok(m.run("layout tabbed"), "tabbed");
+    ok(m.run("focus parent"), "the container again");
     assert_eq!(labels(&m), ["logs"]);
     press(&mut m, "$mod+Shift+q");
     assert_eq!(labels(&m), Vec::<String>::new());
@@ -379,7 +380,7 @@ fn a_session_stored_with_a_locked_root_by_an_older_build_still_loads() {
 fn a_save_with_the_map_open_stores_where_the_focus_is_not_where_the_map_browsed() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+3");
-    ok(m.command("map"), "map");
+    ok(m.run("map"), "map");
     press(&mut m, "Up");
     let state = m.state();
     let mut again = manager();
@@ -395,8 +396,8 @@ fn a_save_with_the_map_open_stores_where_the_focus_is_not_where_the_map_browsed(
 fn a_layout_added_comes_whole_and_minimal() {
     let mut src = manager();
     press(&mut src, "$mod+Return $mod+Return $mod+a");
-    ok(src.command("layout tabbed"), "tabbed");
-    ok(src.command("label logs"), "label");
+    ok(src.run("layout tabbed"), "tabbed");
+    ok(src.run("label logs"), "label");
     let state = src.state();
     let mut m = manager();
     press(&mut m, "$mod+Return");
@@ -410,7 +411,7 @@ fn a_layout_added_comes_whole_and_minimal() {
 fn a_layout_added_keeps_its_fullscreen_pane() {
     let mut src = manager();
     press(&mut src, "$mod+Return $mod+Return");
-    ok(src.command("fullscreen toggle"), "fullscreen");
+    ok(src.run("fullscreen toggle"), "fullscreen");
     let state = src.state();
     let mut m = manager();
     press(&mut m, "$mod+Return");
@@ -446,11 +447,11 @@ fn a_restored_unshown_pane_s_id_is_never_given_again() {
 #[test]
 fn a_restore_draws_the_restored_panes_not_the_replaced_ones_kept_cells() {
     let mut m = manager();
-    ok(m.command("open still"), "a still pane");
+    ok(m.run("open still"), "a still pane");
     let _ = crate::support::screen(&mut m, 80, 24);
     let _ = crate::support::screen(&mut m, 100, 24);
     let mut other = manager();
-    ok(other.command("open still"), "a still pane");
+    ok(other.run("open still"), "a still pane");
     ok(m.restore(other.state()), "restores");
     let new = crate::support::screen(&mut m, 100, 24);
     assert!(
@@ -468,7 +469,7 @@ fn a_pane_closed_by_a_program_closes_as_kill_does() {
     m.close_pane(first);
     assert!(!m.all_panes().contains(&first));
     assert_eq!(m.tree().focused(), Some(focused), "the focus stays");
-    ok(m.command("undo"), "undo");
+    ok(m.run("undo"), "undo");
     assert_eq!(m.all_panes().len(), 2, "undo brings it back");
 }
 
@@ -476,8 +477,8 @@ fn a_pane_closed_by_a_program_closes_as_kill_does() {
 fn a_refusal_fails_the_call_that_asked() {
     let (mut m, _) = beside_a_locked_group();
     // In the locked group: split refused, and the call told.
-    let _ = m.command("focus down");
-    let _ = m.command("split h");
+    let _ = m.run("focus down");
+    let _ = m.run("split h");
     let said = m.message().map(str::to_owned);
     assert!(
         said.as_deref()
@@ -489,7 +490,7 @@ fn a_refusal_fails_the_call_that_asked() {
     let mut m = crate::support::plain_manager();
     press(&mut m, "Return Return");
     run(&mut m, "lock");
-    let _ = m.command("move container to workspace 3");
+    let _ = m.run("move container to workspace 3");
     assert!(
         m.message().is_some_and(|s| s.starts_with("locked")),
         "{:?}",
@@ -501,7 +502,7 @@ fn a_refusal_fails_the_call_that_asked() {
     );
     // No room: refused and failed.
     let _ = crate::support::screen(&mut m, 8, 4);
-    let _ = m.command("open");
+    let _ = m.run("open");
     if m.message() == Some("refused: no room") {
         assert!(m.take_failure().is_some(), "failed, not only said");
     }
@@ -514,7 +515,7 @@ fn a_pane_closed_by_a_program_moves_nothing_else() {
     press(&mut m, "$mod+Return $mod+Return");
     let panes = m.all_panes();
     assert!(m.focus_pane(panes[0]));
-    ok(m.command("fullscreen toggle"), "fullscreen");
+    ok(m.run("fullscreen toggle"), "fullscreen");
     m.close_pane(panes[1]);
     let n = m.tree().current();
     assert_eq!(some(m.tree().workspace(n), "ws").fullscreen, Some(panes[0]));
@@ -534,7 +535,7 @@ fn a_pane_closed_by_a_program_moves_nothing_else() {
 fn a_view_swapped_out_with_its_map_open_is_read_as_its_map_would_leave_it() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+3");
-    ok(m.command("map"), "map");
+    ok(m.run("map"), "map");
     press(&mut m, "Up");
     let mut other = m.new_view();
     m.swap_view(&mut other);
@@ -565,7 +566,7 @@ fn room_as_tabs_leaves_a_pane_shown_fullscreen_so_and_focused() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
     let full = focused(&m);
-    let _ = m.command("fullscreen toggle");
+    let _ = m.run("fullscreen toggle");
     let _ = crate::support::screen(&mut m, 60, 16);
     let opened = m.open_saved_as_tabs("table", &Value::Null, None);
     assert!(opened.is_some(), "{:?}", m.take_failure());
@@ -601,7 +602,7 @@ fn room_as_tabs_refused_leaves_the_tree_exactly_as_it_was() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
     let first = focused(&m);
-    let _ = m.command("layout cards");
+    let _ = m.run("layout cards");
     let _ = crate::support::screen(&mut m, 60, 16);
     // Filled, one above another, until even tabs are refused: the tabs'
     // line wants a row no pane has to spare.
@@ -659,7 +660,7 @@ fn a_pane_laid_out_by_name_leaves_the_focus_and_fullscreen() {
     let named = focused(&m);
     press(&mut m, "$mod+Return");
     let full = focused(&m);
-    let _ = m.command("fullscreen toggle");
+    let _ = m.run("fullscreen toggle");
     let _ = crate::support::screen(&mut m, 60, 16);
     ok(
         m.lay_out_pane(named, i3tui_tiles::Layout::Cards),
@@ -714,7 +715,7 @@ fn closing_a_pane_by_hand_asks_y_closes_n_and_esc_keep_it() {
     assert_eq!(m.tree().panes(), Vec::<i3tui_tiles::PaneId>::new());
     // A script's kill never asks.
     press(&mut m, "$mod+Return");
-    assert!(m.command("kill").is_ok());
+    assert!(m.run("kill").is_ok());
     assert_eq!(m.tree().panes(), Vec::<i3tui_tiles::PaneId>::new());
 }
 
@@ -738,7 +739,7 @@ fn y_closes_only_the_pane_asked_about() {
     press(&mut m, "$mod+Shift+q");
     assert!(m.overlay_open());
     // The focus moves under the question (a pane ended, a popup).
-    assert!(m.command("focus left").is_ok());
+    assert!(m.run("focus left").is_ok());
     assert_ne!(m.tree().focused(), asked);
     press(&mut m, "y");
     assert_eq!(
@@ -770,11 +771,11 @@ fn a_chain_with_a_kill_is_asked_about_whole_and_run_whole_on_y() {
 fn the_question_counts_the_locked_group_a_kill_closes_whole() {
     let mut m = crate::support::manager_with("confirm_kill on");
     press(&mut m, "$mod+Return $mod+Return");
-    assert!(m.command("split v").is_ok());
+    assert!(m.run("split v").is_ok());
     press(&mut m, "$mod+Return");
-    assert!(m.command("focus parent").is_ok());
-    assert!(m.command("lock").is_ok());
-    assert!(m.command("focus child").is_ok());
+    assert!(m.run("focus parent").is_ok());
+    assert!(m.run("lock").is_ok());
+    assert!(m.run("focus child").is_ok());
     press(&mut m, "$mod+Shift+q");
     let shown = crate::support::screen(&mut m, 80, 24);
     assert!(shown.contains("Close 2 panes? y/n"), "{shown}");

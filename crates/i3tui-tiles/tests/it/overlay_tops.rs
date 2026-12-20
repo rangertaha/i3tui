@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use i3tui_tiles::config::Rgb;
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{
     Act, Bind, ChannelLook, Choice, ChooserSource, Component, Components, Keymaps, Manager,
     ModeMap, Outcome, PaneCtx, PaneView,
@@ -50,7 +51,7 @@ fn steady_below(
     size: (u16, u16),
     below: &str,
 ) {
-    assert!(m.command(open).is_ok(), "{open}");
+    assert!(m.run(open).is_ok(), "{open}");
     let first = screen(m, size.0, size.1);
     for _ in 0..30 {
         press(m, far);
@@ -89,7 +90,7 @@ fn the_picker_keeps_its_top() {
 fn the_menu_s_finder_keeps_its_top() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("menu").is_ok());
+    assert!(m.run("menu").is_ok());
     press(&mut m, "/");
     // Its rows run up from the prompt.
     steady(&mut m, "nop", "Up", "Down", (50, 16));
@@ -110,7 +111,7 @@ fn the_map_keeps_its_top() {
     }
     // It opens on the focused pane, the last: up to the first, then
     // down. Browsing moves the focus, so the tiling above it changes.
-    assert!(m.command("map").is_ok());
+    assert!(m.run("map").is_ok());
     let _ = screen(&mut m, 100, 30);
     press(&mut m, "g g");
     steady_below(&mut m, "nop", ("j", "k"), (100, 30), "─ Map");
@@ -120,7 +121,7 @@ fn the_map_keeps_its_top() {
 fn the_colours_tab_keeps_its_top() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("settings").is_ok());
+    assert!(m.run("settings").is_ok());
     press(&mut m, "Tab");
     steady(&mut m, "nop", "j", "k", (80, 14));
 }
@@ -259,7 +260,7 @@ fn a_chooser_over_the_tiling_keeps_its_top() {
 #[test]
 fn a_pane_s_command_box_keeps_its_top() {
     let mut m = busy();
-    assert!(m.command("pane-cmdline").is_ok());
+    assert!(m.run("pane-cmdline").is_ok());
     // The completions over the line typed in, a row each.
     let shown = |m: &mut Manager| -> Vec<String> {
         screen(m, 40, 8)
@@ -291,7 +292,7 @@ fn the_channel_list_keeps_its_top() {
             .collect(),
     );
     press(&mut m, "$mod+Return");
-    assert!(m.command("settings").is_ok());
+    assert!(m.run("settings").is_ok());
     press(&mut m, "j Return");
     steady(&mut m, "nop", "j", "k", (80, 10));
 }
@@ -300,7 +301,7 @@ fn the_channel_list_keeps_its_top() {
 fn the_card_of_what_changed_while_away_keeps_its_top() {
     let mut before = busy();
     for n in 2..=10 {
-        let went = before.command(&format!("workspace {n}"));
+        let went = before.run(&format!("workspace {n}"));
         assert!(went.is_ok(), "{went:?}");
         assert!(before.open(Some("busy")).is_some());
     }

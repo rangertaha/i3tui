@@ -5,6 +5,7 @@
 //! (`r`) is the config's own. The `$mod` layer is
 //! i3's keys, from any mode.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Chord, DEFAULT_MODE, INPUT_MODE, VISUAL_MODE};
 
 use crate::support::{keys_of, plain_manager, press, some};
@@ -18,7 +19,7 @@ fn chord(text: &str) -> Chord {
 fn command_is_where_it_starts_and_where_escape_comes_back_to() {
     let mut m = plain_manager();
     assert_eq!((m.mode(), m.chip().as_str()), (DEFAULT_MODE, "COMMAND"));
-    assert!(m.command("open").is_ok());
+    assert!(m.run("open").is_ok());
     press(&mut m, "v");
     assert_eq!((m.mode(), m.chip().as_str()), (VISUAL_MODE, "VISUAL"));
     press(&mut m, "Escape");
@@ -29,7 +30,7 @@ fn command_is_where_it_starts_and_where_escape_comes_back_to() {
     assert_eq!(m.mode(), DEFAULT_MODE);
     // `mode command` is COMMAND, as `mode default` is.
     press(&mut m, "v");
-    assert!(m.command("mode command").is_ok());
+    assert!(m.run("mode command").is_ok());
     assert_eq!(m.mode(), DEFAULT_MODE);
 }
 
@@ -206,7 +207,7 @@ fn put_with_nothing_yanked_says_so() {
 #[test]
 fn mod_b_and_mod_v_say_where_the_next_pane_opens_and_open_none() {
     let mut m = plain_manager();
-    assert!(m.command("open").is_ok());
+    assert!(m.run("open").is_ok());
     // Below first, so beside after it is a change the tree shows.
     press(&mut m, "$mod+v");
     assert_eq!(m.tree().panes().len(), 1, "no pane opened");
@@ -214,7 +215,7 @@ fn mod_b_and_mod_v_say_where_the_next_pane_opens_and_open_none() {
         m.message(),
         Some("Split vertical: the next pane opens below")
     );
-    assert!(m.command("open").is_ok());
+    assert!(m.run("open").is_ok());
     assert_eq!(crate::shape::now(m.tree()), "v[1 2*]", "the next below");
     press(&mut m, "$mod+b");
     assert_eq!(m.tree().panes().len(), 2, "no pane opened");
@@ -222,7 +223,7 @@ fn mod_b_and_mod_v_say_where_the_next_pane_opens_and_open_none() {
         m.message(),
         Some("Split horizontal: the next pane opens to the right")
     );
-    assert!(m.command("open").is_ok());
+    assert!(m.run("open").is_ok());
     assert_eq!(
         crate::shape::now(m.tree()),
         "v[1 h[2 3*]]",
@@ -238,7 +239,7 @@ fn shift_n_turns_the_focused_pane_s_line_numbers_on_and_off() {
     assert_eq!(m.message(), Some("line numbers on"));
     press(&mut m, "v Shift+n");
     assert_eq!(m.message(), Some("line numbers off"), "in VISUAL too");
-    assert!(m.command("numbers on").is_ok());
+    assert!(m.run("numbers on").is_ok());
     assert_eq!(m.message(), Some("line numbers on"));
 }
 
@@ -321,10 +322,10 @@ fn command_s_vim_keys_fold_walk_and_move_the_tree_s_nodes() {
     assert_eq!(after(&mut m, "x"), "h[h[4 5*] 1 3 2]");
     // A locked group is never folded by zM, nor what is in it.
     press(&mut m, "a");
-    let _ = m.command("lock");
-    let _ = m.command("focus right");
-    let _ = m.command("split v");
-    let _ = m.command("open");
+    let _ = m.run("lock");
+    let _ = m.run("focus right");
+    let _ = m.run("split v");
+    let _ = m.run("open");
     assert_eq!(after(&mut m, "z Shift+m"), "h[t[h[4 5] t[1 7*] 3 2]]");
 }
 
@@ -381,17 +382,17 @@ fn the_map_s_delete_takes_a_locked_group_whole_and_leaves_a_pane_locked_in_place
     press(&mut m, "$mod+Return $mod+Return o");
     assert_eq!(crate::shape::now(m.tree()), "h[1 v[2 3*]]");
     press(&mut m, "a");
-    let _ = m.command("lock");
-    let _ = m.command("focus child");
-    let _ = m.command("map");
+    let _ = m.run("lock");
+    let _ = m.run("focus child");
+    let _ = m.run("map");
     press(&mut m, "d");
     assert_eq!(m.tree().panes().len(), 1, "{}", crate::shape::now(m.tree()));
     press(&mut m, "Escape");
 
     let mut m = crate::support::manager();
     press(&mut m, "$mod+Return $mod+Return");
-    let _ = m.command("lock");
-    let _ = m.command("map");
+    let _ = m.run("lock");
+    let _ = m.run("map");
     press(&mut m, "d");
     assert_eq!(m.tree().panes().len(), 2, "locked in its place: it stays");
 }
@@ -402,11 +403,11 @@ fn the_map_s_delete_takes_a_locked_group_whole_and_leaves_a_pane_locked_in_place
 fn undo_puts_a_pane_beside_a_group_locked_since_never_in_it() {
     let mut m = crate::support::manager();
     press(&mut m, "$mod+Return $mod+Return o");
-    let _ = m.command("kill");
+    let _ = m.run("kill");
     let before = crate::shape::now(m.tree());
     press(&mut m, "a");
-    let _ = m.command("lock");
-    let _ = m.command("undo");
+    let _ = m.run("lock");
+    let _ = m.run("undo");
     let after = crate::shape::now(m.tree());
     assert_eq!(m.tree().panes().len(), 3, "{before} → {after}");
     assert_eq!(m.tree().check(), Ok(()));

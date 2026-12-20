@@ -1,6 +1,7 @@
 //! A config read again while an overlay is open: what it says holds once
 //! the overlay is gone.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Config, Theme};
 
 use crate::support::{manager, press, screen};
@@ -16,7 +17,7 @@ fn amber() -> Config {
 fn a_theme_read_while_the_colours_tab_is_open_stays_when_it_closes() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    let _ = m.command("settings");
+    let _ = m.run("settings");
     press(&mut m, "Tab");
     let shown = screen(&mut m, 120, 24);
     assert!(shown.contains("[Colours]"), "{shown}");
@@ -31,7 +32,7 @@ fn a_theme_read_while_the_colours_tab_is_open_stays_when_it_closes() {
 fn a_change_in_the_colours_tab_after_a_reload_is_over_the_new_theme() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    let _ = m.command("settings");
+    let _ = m.run("settings");
     press(&mut m, "Tab");
     m.set_config(amber());
     let read = *m.theme();

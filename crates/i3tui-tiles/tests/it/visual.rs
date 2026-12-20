@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{
     Act, Bind, Chord, Component, Components, DEFAULT_MODE, INPUT_MODE, Keymaps, Manager, ModeMap,
     Outcome, PaneCtx, PaneView, VISUAL_MODE,
@@ -165,7 +166,7 @@ fn a_pane_going_into_its_reading_mode_on_its_own_is_in_visual_and_back_after() {
     let (mut m, _) = reader();
     // From INPUT, as the wheel or `pane scroll` takes a terminal there.
     press(&mut m, "i");
-    assert!(m.command("pane scroll").is_ok());
+    assert!(m.run("pane scroll").is_ok());
     assert_eq!(m.mode(), VISUAL_MODE);
     press(&mut m, "Escape");
     assert_eq!(m.mode(), INPUT_MODE, "back where it was from");

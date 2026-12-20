@@ -3,10 +3,10 @@
 
 use std::borrow::Cow;
 
-use i3tui_tiles::testing::key_event;
+use i3tui_tiles::testing::{Driver, key_event};
 use i3tui_tiles::{
-    Act, Bind, Chord, Component, Components, Config, Effect, Event, Key, Keymaps, Manager, ModeMap,
-    Outcome, PaneCtx, PaneView,
+    Act, Bind, Chord, Component, Components, Config, Key, Keymaps, Manager, ModeMap, Outcome,
+    PaneCtx, PaneView,
 };
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -586,20 +586,13 @@ pub(crate) fn simple_manager() -> Manager {
 /// Presses the keys `keys` names, separated by spaces and written as a
 /// binding writes them (`$mod+Shift+h`, `Return`, `j`), and gives every
 /// effect asked for.
-pub(crate) fn press(manager: &mut Manager, keys: &str) -> Vec<Effect> {
-    let mut effects = Vec::new();
-    for text in keys.split_whitespace() {
-        let Ok(chord) = text.parse::<Chord>() else {
-            panic!("{text} is a key");
-        };
-        effects.extend(manager.update(Event::Key(key_event(chord))));
-    }
-    effects
+pub(crate) fn press<D: Driver>(driver: &mut D, keys: &str) -> Vec<D::Effect> {
+    driver.press(keys)
 }
 
 /// The keys the component of pane `id` was handed, joined.
-pub(crate) fn keys_of(manager: &Manager, id: i3tui_tiles::PaneId) -> String {
-    manager
+pub(crate) fn keys_of<D: Driver>(driver: &D, id: i3tui_tiles::PaneId) -> String {
+    driver
         .state()
         .panes
         .get(&id)
@@ -613,7 +606,7 @@ pub(crate) fn keys_of(manager: &Manager, id: i3tui_tiles::PaneId) -> String {
 pub(crate) use i3tui_tiles::testing::close_overlays;
 
 /// Types `text`, a key a character.
-pub(crate) fn type_in(manager: &mut Manager, text: &str) {
+pub(crate) fn type_in<D: Driver>(driver: &mut D, text: &str) {
     for c in text.chars() {
         let key = if c == ' ' {
             Key::Space
@@ -622,25 +615,15 @@ pub(crate) fn type_in(manager: &mut Manager, text: &str) {
         };
         let mut chord = Chord::plain(key);
         chord.shift = c.is_ascii_uppercase();
-        manager.update(Event::Key(key_event(chord)));
+        driver.key(key_event(chord));
     }
 }
 
-/// The screen `manager` draws on a terminal of `width` by `height`, a
+/// The screen `driver` draws on a terminal of `width` by `height`, a
 /// line of text a row.
-pub(crate) fn screen(manager: &mut Manager, width: u16, height: u16) -> String {
-    let terminal = terminal(manager, width, height);
-    let buffer = terminal.backend().buffer();
-    (0..height)
-        .map(|y| {
-            (0..width)
-                .map(|x| buffer[(x, y)].symbol())
-                .collect::<String>()
-                .trim_end()
-                .to_owned()
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+pub(crate) fn screen<D: Driver>(driver: &mut D, width: u16, height: u16) -> String {
+    driver.resize(width, height);
+    driver.screen()
 }
 
 /// A test terminal of `width` by `height` that `manager` has drawn on.

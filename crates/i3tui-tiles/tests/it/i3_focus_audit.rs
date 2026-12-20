@@ -2,6 +2,7 @@
 //! language differ from i3 4.25. Each test asserts i3's behaviour; one
 //! ignored names the phase that ports it.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Chord, Command, DEFAULT_MODE, Key};
 
 use crate::shape::{now, opened};
@@ -100,10 +101,10 @@ fn focus_down_at_the_edge_wraps_in_the_inner_column() {
     // i3's default; i3tui's is `focus_wrapping no`.
     let mut m = manager_with("focus_wrapping yes\n");
     press(&mut m, "$mod+Return $mod+Return");
-    let _ = m.command("split v");
+    let _ = m.run("split v");
     press(&mut m, "$mod+Return");
     assert_eq!(now(m.tree()), "h[1 v[2 3*]]");
-    let _ = m.command("focus down");
+    let _ = m.run("focus down");
     assert_eq!(now(m.tree()), "h[1 v[2* 3]]");
 }
 
@@ -113,14 +114,14 @@ fn focus_down_at_the_edge_wraps_in_the_inner_column() {
 fn focus_left_on_a_float_goes_to_the_other_float() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+Return");
-    let _ = m.command("floating toggle");
+    let _ = m.run("floating toggle");
     let panes = m.tree().panes();
     assert!(m.focus_pane(panes[1]));
-    let _ = m.command("floating toggle");
+    let _ = m.run("floating toggle");
     // floats 3 and 2 now; 2 focused (last floated).
     let before = m.tree().focused();
     assert_eq!(now(m.tree()), "h[1] ~3 ~2*", "setup");
-    let _ = m.command("focus left");
+    let _ = m.run("focus left");
     assert_ne!(m.tree().focused(), before, "focus moves to the other float");
     assert!(
         m.tree()
@@ -141,10 +142,10 @@ fn focus_next_follows_the_parent_orientation() {
     ] {
         let mut m = manager_with(config);
         press(&mut m, "$mod+Return $mod+Return");
-        let _ = m.command("split v");
+        let _ = m.run("split v");
         press(&mut m, "$mod+Return");
         assert_eq!(now(m.tree()), "h[1 v[2 3*]]");
-        let _ = m.command("focus next");
+        let _ = m.run("focus next");
         assert_eq!(now(m.tree()), after, "{config}");
     }
 }
@@ -179,9 +180,9 @@ fn focus_floating_and_tiling_parse() {
 fn workspace_n_on_itself_stays() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    let _ = m.command("workspace 2");
+    let _ = m.run("workspace 2");
     press(&mut m, "$mod+Return");
-    let _ = m.command("workspace 2");
+    let _ = m.run("workspace 2");
     assert_eq!(m.tree().current(), 2);
 }
 
@@ -191,9 +192,9 @@ fn workspace_n_on_itself_stays() {
 fn back_and_forth_returns_to_an_empty_workspace_left() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    let _ = m.command("workspace 2");
-    let _ = m.command("workspace 1");
-    let _ = m.command("workspace back_and_forth");
+    let _ = m.run("workspace 2");
+    let _ = m.run("workspace 1");
+    let _ = m.run("workspace back_and_forth");
     assert_eq!(m.tree().current(), 2);
 }
 
@@ -202,11 +203,11 @@ fn back_and_forth_returns_to_an_empty_workspace_left() {
 fn a_named_empty_workspace_is_removed_when_left() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    let _ = m.command("workspace 2");
+    let _ = m.run("workspace 2");
     // Made with a pane of its own: closed, the workspace is empty.
-    let _ = m.command("kill");
-    let _ = m.command("rename workspace to mail");
-    let _ = m.command("workspace 1");
+    let _ = m.run("kill");
+    let _ = m.run("rename workspace to mail");
+    let _ = m.run("workspace 1");
     assert!(m.tree().workspace(2).is_none());
 }
 
@@ -265,17 +266,17 @@ fn rename_workspace_forms_parse() {
 fn move_to_workspace_lands_after_the_target_s_focused_window() {
     let mut m = manager();
     // workspace 2: h[1 v[2* 3]] (its first pane its own, made with it)
-    let _ = m.command("workspace 2");
+    let _ = m.run("workspace 2");
     press(&mut m, "$mod+Return");
-    let _ = m.command("split v");
+    let _ = m.run("split v");
     press(&mut m, "$mod+Return");
     let panes = m.tree().panes();
     assert!(m.focus_pane(panes[1]));
     assert_eq!(now(m.tree()), "h[1 v[2* 3]]");
     // Workspace 1, empty and so gone, made again with pane 4.
-    let _ = m.command("workspace 1");
-    let _ = m.command("move container to workspace 2");
-    let _ = m.command("workspace 2");
+    let _ = m.run("workspace 1");
+    let _ = m.run("move container to workspace 2");
+    let _ = m.run("workspace 2");
     assert_eq!(now(m.tree()), "h[1 v[2 4* 3]]");
 }
 
@@ -563,12 +564,12 @@ fn focus_follows_the_mouse() {
     press(&mut m, "$mod+Return $mod+Return");
     assert_eq!(now(m.tree()), "h[1 2*]");
     let _ = crate::support::terminal(&mut m, 80, 24);
-    m.update(i3tui_tiles::Event::Mouse(MouseEvent {
+    m.mouse(MouseEvent {
         kind: MouseEventKind::Moved,
         column: 5,
         row: 5,
         modifiers: KeyModifiers::NONE,
-    }));
+    });
     assert_eq!(now(m.tree()), "h[1* 2]");
 }
 
@@ -620,9 +621,9 @@ fn i3_key_names_read() {
 fn move_the_whole_workspace_to_another() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
-    let _ = m.command("focus parent");
+    let _ = m.run("focus parent");
     assert_eq!(now(m.tree()), "^h[1 2*]");
-    let _ = m.command("move container to workspace 2");
+    let _ = m.run("move container to workspace 2");
     assert!(
         m.tree()
             .workspace(2)
@@ -641,7 +642,7 @@ fn move_to_workspace_leaves_focus_on_the_one_focused_before() {
     assert!(m.focus_pane(panes[1]));
     // focus history: 2, then 1, then 3
     assert_eq!(now(m.tree()), "h[1 2* 3]");
-    let _ = m.command("move container to workspace 2");
+    let _ = m.run("move container to workspace 2");
     assert_eq!(now(m.tree()), "h[1* 3]");
 }
 
@@ -651,7 +652,7 @@ fn move_to_workspace_leaves_focus_on_the_one_focused_before() {
 fn rename_to_a_numbered_name_renumbers() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    let _ = m.command("rename workspace to \"5: mail\"");
+    let _ = m.run("rename workspace to \"5: mail\"");
     assert_eq!(m.tree().current(), 5);
 }
 

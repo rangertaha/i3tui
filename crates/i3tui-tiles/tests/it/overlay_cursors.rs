@@ -2,6 +2,7 @@
 //! under it leave it on what it was on, and Enter or a click acts on the
 //! row drawn as the one on.
 
+use i3tui_tiles::testing::Driver as _;
 use ratatui::crossterm::event::{MouseButton, MouseEventKind};
 
 use crate::support::{manager, press, screen};
@@ -12,7 +13,7 @@ fn picker_on_the_third() -> (i3tui_tiles::Manager, Vec<i3tui_tiles::PaneId>) {
     press(&mut m, "$mod+Return $mod+Return $mod+Return $mod+Return");
     let panes = m.tree().panes();
     assert_eq!(panes.len(), 4);
-    assert!(m.command("picker open").is_ok());
+    assert!(m.run("picker open").is_ok());
     // The rows run up from the prompt, the first pane by it.
     press(&mut m, "Up Up");
     let _ = screen(&mut m, 80, 24);
@@ -43,16 +44,14 @@ fn a_click_on_a_picker_row_picks_the_pane_drawn_there() {
     };
     // The first pane goes before the click lands: no draw between.
     assert!(m.kill_pane(panes[0]));
-    let click = |kind| {
-        i3tui_tiles::Event::Mouse(ratatui::crossterm::event::MouseEvent {
-            kind,
-            column: row.x + 2,
-            row: row.y,
-            modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
-        })
+    let click = |kind| ratatui::crossterm::event::MouseEvent {
+        kind,
+        column: row.x + 2,
+        row: row.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
     };
-    let _ = m.update(click(MouseEventKind::Down(MouseButton::Left)));
-    let _ = m.update(click(MouseEventKind::Up(MouseButton::Left)));
+    let _ = m.mouse(click(MouseEventKind::Down(MouseButton::Left)));
+    let _ = m.mouse(click(MouseEventKind::Up(MouseButton::Left)));
     assert_eq!(m.tree().focused(), Some(panes[1]), "the pane drawn there");
 }
 
@@ -123,7 +122,7 @@ fn the_map_stays_on_its_node_when_a_pane_above_it_closes() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+Return $mod+Return");
     let panes = m.tree().panes();
-    assert!(m.command("map").is_ok());
+    assert!(m.run("map").is_ok());
     // It opens on the focused pane, the fourth: up one to the third.
     press(&mut m, "k");
     let _ = screen(&mut m, 80, 30);
@@ -143,8 +142,9 @@ mod random {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    use i3tui_tiles::Manager;
+    use i3tui_tiles::testing::Driver as _;
     use i3tui_tiles::testing::{check_cursor, check_hits, check_pool, check_row_on, draw};
-    use i3tui_tiles::{Event, Manager};
     use proptest::prelude::*;
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     use ratatui::layout::Rect;
@@ -265,18 +265,18 @@ mod random {
                     picked: Rc::default(),
                 })),
                 command => {
-                    let _ = self.m.command(command);
+                    let _ = self.m.run(command);
                 }
             }
         }
 
         fn mouse(&mut self, kind: MouseEventKind, at: (u16, u16)) {
-            let _ = self.m.update(Event::Mouse(MouseEvent {
+            let _ = self.m.mouse(MouseEvent {
                 kind,
                 column: at.0,
                 row: at.1,
                 modifiers: KeyModifiers::NONE,
-            }));
+            });
         }
 
         fn run(&mut self, step: &Step) {

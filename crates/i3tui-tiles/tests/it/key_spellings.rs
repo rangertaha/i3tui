@@ -8,7 +8,8 @@
 //! that read keys its own way would fail here for some pair, as Shift
 //! with a digit once did on four paths in turn.
 
-use i3tui_tiles::{Event, Manager};
+use i3tui_tiles::Manager;
+use i3tui_tiles::testing::Driver as _;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::support::{keys_of, manager_with, press};
@@ -192,7 +193,7 @@ fn config_for(path: Path, written: &str, first: &str) -> String {
 }
 
 fn send(m: &mut Manager, (code, mods): (KeyCode, KeyModifiers)) {
-    m.update(Event::Key(KeyEvent::new(code, mods)));
+    m.key(KeyEvent::new(code, mods));
 }
 
 /// Whether pressing `reported` after binding `written` on `path` fired.
@@ -208,19 +209,19 @@ fn fires(
         spelling.config,
         config_for(path, written, first)
     ));
-    assert!(m.command("open").is_ok());
+    assert!(m.run("open").is_ok());
     let Some(pane) = m.tree().focused() else {
         panic!("a pane is open");
     };
     if let Path::Bind = path {
         assert!(
-            m.command(&format!("bind {written} workspace 3")).is_ok(),
+            m.run(&format!("bind {written} workspace 3")).is_ok(),
             "bind {written}"
         );
     }
     let modded = written.contains("$mod") || written.contains("Alt");
     if matches!(path, Path::Bindsym | Path::Sequence) && !modded {
-        assert!(m.command("mode x").is_ok());
+        assert!(m.run("mode x").is_ok());
     }
     if let Path::Leader = path {
         press(&mut m, "space");
@@ -275,8 +276,8 @@ fn a_key_that_arrives_as_another_is_refused_on_every_path() {
             );
         }
         let mut m = manager_with("");
-        assert!(m.command("open").is_ok());
-        let _ = m.command(&format!("bind {written} workspace 3"));
+        assert!(m.run("open").is_ok());
+        let _ = m.run(&format!("bind {written} workspace 3"));
         assert!(
             m.message()
                 .is_some_and(|said| said.contains("no terminal sends")),

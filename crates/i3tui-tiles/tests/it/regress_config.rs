@@ -2,7 +2,8 @@
 //! bug the bug hunt of 2026-11-28 found and that is fixed, its comment
 //! saying what went wrong.
 
-use i3tui_tiles::{Chord, Command, Config, DEFAULT_MODE, Event, Key, Leader};
+use i3tui_tiles::testing::Driver as _;
+use i3tui_tiles::{Chord, Command, Config, DEFAULT_MODE, Key, Leader};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::support::{manager_with, press};
@@ -51,10 +52,7 @@ fn upper_case_leader_key_does_not_replace_the_find_group() {
 #[test]
 fn non_ascii_upper_case_key_can_fire() {
     let mut m = manager_with("bindsym $mod+É mode \"resize\"\n");
-    m.update(Event::Key(KeyEvent::new(
-        KeyCode::Char('É'),
-        KeyModifiers::ALT,
-    )));
+    m.key(KeyEvent::new(KeyCode::Char('É'), KeyModifiers::ALT));
     assert_eq!(m.mode(), "resize");
 }
 
@@ -197,7 +195,7 @@ fn mod1_binding_replaces_the_default_mod_binding() {
 fn a_config_put_in_place_renames_only_what_it_changed() {
     let mut m = crate::support::manager_with("workspace 1 one\nworkspace 2 two\n");
     crate::support::press(&mut m, "$mod+Return");
-    let _ = m.command("rename workspace to mine");
+    let _ = m.run("rename workspace to mine");
     let name = |m: &i3tui_tiles::Manager, n: u16| m.tree().workspace(n).map(|ws| ws.name.clone());
     // The same config again (a key bound by a program): the rename kept.
     m.set_config(m.config().clone());
@@ -209,7 +207,7 @@ fn a_config_put_in_place_renames_only_what_it_changed() {
     m.set_config(config);
     assert_eq!(name(&m, 1).as_deref(), Some("mine"));
     // Workspace 2 is made when gone to (empty, it went), named so.
-    let _ = m.command("workspace 2");
+    let _ = m.run("workspace 2");
     assert_eq!(name(&m, 2).as_deref(), Some("deux"));
     // Its line gone, a name the config gave goes with it.
     m.set_config(crate::support::i3_config());

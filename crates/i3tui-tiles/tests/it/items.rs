@@ -4,6 +4,8 @@
 //! to the pane and `$mod+Shift+a` takes it back down; `lock` locks what
 //! the scope is on, and a locked container is no level of its own.
 
+use i3tui_tiles::testing::Driver as _;
+
 use crate::shape::now;
 use crate::support::{manager, manager_with, ok, press, screen};
 
@@ -24,7 +26,7 @@ fn list_line(m: &mut i3tui_tiles::Manager) -> String {
 fn table_and_list() -> i3tui_tiles::Manager {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    ok(m.command("open list"), "a list opens");
+    ok(m.run("open list"), "a list opens");
     m
 }
 
@@ -109,9 +111,9 @@ fn a_locked_container_is_no_level_of_its_own() {
 /// Two lists as tabs, the second focused.
 fn tabbed_lists() -> i3tui_tiles::Manager {
     let mut m = manager();
-    ok(m.command("open list"), "a list opens");
-    ok(m.command("open list"), "a second list opens");
-    ok(m.command("layout tabbed"), "they are tabs");
+    ok(m.run("open list"), "a list opens");
+    ok(m.run("open list"), "a second list opens");
+    ok(m.run("layout tabbed"), "they are tabs");
     m
 }
 
@@ -246,7 +248,7 @@ fn parts_line(m: &mut i3tui_tiles::Manager) -> String {
 #[test]
 fn a_stack_s_parts_are_items_moved_locked_and_saved() {
     let mut m = manager();
-    ok(m.command("open stack"), "a stack opens");
+    ok(m.run("open stack"), "a stack opens");
     assert_eq!(m.scoped_item().as_deref(), Some("part 1"));
     press(&mut m, "$mod+l");
     assert_eq!(m.scoped_item().as_deref(), Some("part 2"));
@@ -312,7 +314,7 @@ fn vertical_tabs_are_a_column_at_the_left_j_and_k_along_it() {
 #[test]
 fn a_tabs_widget_in_a_column_goes_along_it_with_j_and_k() {
     let mut m = manager();
-    ok(m.command("open vtabs"), "vertical tabs open");
+    ok(m.run("open vtabs"), "vertical tabs open");
     let shown = screen(&mut m, 60, 8);
     let row = |shown: &str, at: usize| shown.lines().nth(at).unwrap_or_default().to_owned();
     // A tab a row down the left, the shown part beside the first.
@@ -348,6 +350,6 @@ fn a_scope_on_a_container_holding_a_locked_group_kills_it_all() {
     press(&mut m, "$mod+a");
     assert_eq!(now(m.tree()), "^h[1 v[2 3*]]");
     // The scope's container goes whole, not the group alone.
-    ok(m.command("kill"), "kill");
+    ok(m.run("kill"), "kill");
     assert_eq!(now(m.tree()), "h[]");
 }

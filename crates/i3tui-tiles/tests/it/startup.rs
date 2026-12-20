@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Component, Components, Manager, PaneView};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -71,12 +72,12 @@ fn manager_in(ran: &Ran, dir: Option<std::path::PathBuf>) -> Manager {
 /// Two panes: `dev` with a startup script, `logs` without.
 fn two_panes(ran: &Ran) -> Manager {
     let mut m = manager(ran);
-    ok(m.command("open"), "open");
-    ok(m.command("label dev"), "label");
-    ok(m.command("describe the dev server"), "describe");
-    ok(m.command("startup ~/bin/dev.sh"), "startup");
-    ok(m.command("open"), "open");
-    ok(m.command("label logs"), "label");
+    ok(m.run("open"), "open");
+    ok(m.run("label dev"), "label");
+    ok(m.run("describe the dev server"), "describe");
+    ok(m.run("startup ~/bin/dev.sh"), "startup");
+    ok(m.run("open"), "open");
+    ok(m.run("label logs"), "label");
     m
 }
 
@@ -101,8 +102,8 @@ fn a_startup_script_is_kept_and_runs_when_its_session_loads() {
     ok(again.restore(state), "restored");
     assert_eq!(*ran_again.borrow(), vec!["~/bin/dev.sh".to_owned()]);
     // Taken away: nothing runs.
-    let _ = again.command("focus left");
-    ok(again.command("startup"), "startup cleared");
+    let _ = again.run("focus left");
+    ok(again.run("startup"), "startup cleared");
     let cleared = Ran::default();
     ok(manager(&cleared).restore(again.state()), "restored");
     assert!(cleared.borrow().is_empty(), "{:?}", cleared.borrow());
@@ -128,7 +129,7 @@ fn a_layout_carries_names_descriptions_and_scripts_not_what_was_learned() {
     let read = ok(i3tui_tiles::State::from_json(&json), "the layout reads");
     let added = Ran::default();
     let mut other = manager(&added);
-    ok(other.command("open"), "open");
+    ok(other.run("open"), "open");
     let made = ok(other.add_layout(&read), "added");
     assert_eq!(made, vec![2]);
     assert_eq!(*added.borrow(), vec!["~/bin/dev.sh".to_owned()]);
@@ -159,7 +160,7 @@ fn a_layout_pane_not_made_is_left_out_and_the_rest_run_their_scripts() {
     let read = ok(i3tui_tiles::State::from_json(&json), "the layout reads");
     let added = Ran::default();
     let mut other = manager(&added);
-    ok(other.command("open"), "open");
+    ok(other.run("open"), "open");
     let made = ok(other.add_layout(&read), "added");
     assert_eq!(made, vec![2]);
     assert_eq!(*added.borrow(), vec!["~/bin/dev.sh".to_owned()]);
@@ -173,9 +174,9 @@ fn a_relative_script_path_is_kept_whole_so_a_cd_never_loses_it() {
     let _ = std::fs::write(dir.join("dev.sh"), "echo hi\n");
     let ran = Ran::default();
     let mut m = manager_in(&ran, Some(dir.clone()));
-    ok(m.command("open"), "open");
+    ok(m.run("open"), "open");
     // A file in the pane's folder: kept as its whole path.
-    ok(m.command("startup dev.sh"), "startup");
+    ok(m.run("startup dev.sh"), "startup");
     let stored = |m: &Manager| {
         m.state()
             .panes
@@ -185,9 +186,9 @@ fn a_relative_script_path_is_kept_whole_so_a_cd_never_loses_it() {
     };
     assert_eq!(stored(&m), dir.join("dev.sh").display().to_string());
     // No such file, or lines: kept as they are.
-    ok(m.command("startup make dev"), "startup");
+    ok(m.run("startup make dev"), "startup");
     assert_eq!(stored(&m), "make dev");
-    ok(m.command("startup none.sh"), "startup");
+    ok(m.run("startup none.sh"), "startup");
     assert_eq!(stored(&m), "none.sh");
     let _ = std::fs::remove_dir_all(&dir);
 }

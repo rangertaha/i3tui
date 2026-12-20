@@ -9,8 +9,9 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{
-    Chord, Component, Components, Config, Event, Manager, Outcome, PaneCtx, PaneView, trace,
+    Chord, Component, Components, Config, Manager, Outcome, PaneCtx, PaneView, trace,
 };
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -70,7 +71,7 @@ fn manager_with_terminal() -> (Manager, Rc<RefCell<Vec<String>>>) {
     let config = Config::parse("keys i3").unwrap_or_else(|err| panic!("{err}"));
     let mut m = Manager::new(config, Box::new(Parts(Rc::clone(&seen))));
     for code in [KeyCode::Enter, KeyCode::Char('i')] {
-        m.update(Event::Key(KeyEvent::from(code)));
+        m.key(KeyEvent::from(code));
     }
     assert_eq!(m.mode(), "input");
     (m, seen)
@@ -85,10 +86,10 @@ fn spans_carry_no_text_a_person_typed_or_sent() {
 
     // A key typed in INPUT (a `read -s` password's): handed on, not kept.
     for c in "hunter2".chars() {
-        m.update(Event::Key(KeyEvent::from(KeyCode::Char(c))));
+        m.key(KeyEvent::from(KeyCode::Char(c)));
     }
     // A command's arguments: `pane send …`.
-    m.command("pane send s3cr3t-text")
+    m.run("pane send s3cr3t-text")
         .unwrap_or_else(|err| panic!("{err}"));
 
     let (spans, _) = trace::drain();

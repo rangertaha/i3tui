@@ -3,6 +3,7 @@
 //! `$mod` key; `$mod+Space` is the menu; the shell's own Alt keys are left
 //! to it; `keys i3` gives i3's keys back.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Config, INPUT_MODE};
 
 use crate::support::{press, simple_manager};
@@ -164,9 +165,9 @@ fn home_is_no_mode_of_a_config_s_own() {
 #[test]
 fn the_tour_ends_on_the_menu() {
     let mut m = simple_manager();
-    assert!(m.command("tour").is_ok());
+    assert!(m.run("tour").is_ok());
     press(&mut m, "$mod+Return");
-    assert!(m.command("split v").is_ok());
+    assert!(m.run("split v").is_ok());
     press(&mut m, "$mod+Return $mod+Up $mod+2 $mod+1");
     assert_eq!(m.tour(), Some(4), "the last step");
     press(&mut m, "$mod+space");

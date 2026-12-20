@@ -2,6 +2,8 @@
 //! same: drawn again for a new key, a new area, the focus, an overlay
 //! closed over it leaving no trace.
 
+use i3tui_tiles::testing::Driver as _;
+
 use crate::support::{manager, ok, press, screen};
 
 /// The still pane's count of draws, as the screen shows it.
@@ -17,7 +19,7 @@ fn draws(shown: &str) -> u64 {
 #[test]
 fn a_pane_keeps_its_cells_until_what_it_draws_at_changes() {
     let mut m = manager();
-    ok(m.command("open still"), "a still pane");
+    ok(m.run("open still"), "a still pane");
     let first = draws(&screen(&mut m, 80, 24));
     let again = screen(&mut m, 80, 24);
     assert_eq!(draws(&again), first, "kept: not drawn again");
@@ -40,7 +42,7 @@ fn a_pane_keeps_its_cells_until_what_it_draws_at_changes() {
 #[test]
 fn an_overlay_over_a_kept_pane_leaves_no_trace_when_it_closes() {
     let mut m = manager();
-    ok(m.command("open still"), "a still pane");
+    ok(m.run("open still"), "a still pane");
     let before = screen(&mut m, 80, 24);
     // The help over it, then gone: the pane's cells as they were.
     press(&mut m, "?");

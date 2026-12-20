@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use i3tui_tiles::config::{Lines, Rgb};
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::testing::{draw, tagged};
 use i3tui_tiles::{
     Config, Glyphs, HostLook, Manager, Picks, Role, Source, THEMES, Theme, ThemeInputs, View,
@@ -484,7 +485,7 @@ fn run(m: &mut Manager, other: &mut View, model: &mut Model, step: &Step) {
                 model.kept = Chosen::default();
                 model.palette = None;
             }
-            assert!(m.command(&format!("set {name} {value}")).is_ok());
+            assert!(m.run(&format!("set {name} {value}")).is_ok());
         }
         Step::HandIn(at, ascii, plain) => {
             let mut theme = THEMES

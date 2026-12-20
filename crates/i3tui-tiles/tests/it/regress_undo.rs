@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 
 use i3tui_tiles::ops::Shape;
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Manager, State, Tree};
 use proptest::prelude::*;
 
@@ -104,7 +105,7 @@ proptest! {
         let mut done = Vec::new();
         for line in &lines {
             done.push(*line);
-            let _ = m.command(line);
+            let _ = m.run(line);
             crate::support::close_overlays(&mut m);
             prop_assert_eq!(m.tree().check(), Ok(()), "after {:?}: {}", done, all(&m));
             prop_assert!(m.tree().is_minimal(), "not minimal after {:?}: {}", done, all(&m));
@@ -130,7 +131,7 @@ proptest! {
         // A split waiting for its second pane is not kept by an undo
         // (an owner's question): none made here.
         for line in lines.iter().filter(|l| !l.starts_with("split") && !matches!(**l, "vs" | "sp")) {
-            let _ = m.command(line);
+            let _ = m.run(line);
             crate::support::close_overlays(&mut m);
         }
         if m.tree().panes().is_empty() {
@@ -150,11 +151,11 @@ proptest! {
         }
         let before_labels = labels(&m);
         let what = if close { "close workspace" } else { "kill" };
-        let _ = m.command(what);
+        let _ = m.run(what);
         if m.tree().panes().len() == before_labels.len() {
             return Ok(());
         }
-        let _ = m.command("undo");
+        let _ = m.run("undo");
         prop_assert_eq!(m.tree().check(), Ok(()));
         let strip = |s: String| s.replace(['!', '^', '*'], "");
         prop_assert_eq!(strip(all(&m)), strip(before), "{} then undo after {:?}", what, lines);
@@ -167,7 +168,7 @@ fn killing_the_tiled_pane_leaves_the_float_unfocused() {
     let mut m = manager();
     m.start();
     for line in ["open", "floating toggle", "open", "kill"] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     assert!(
         m.tree().focused().is_some(),
@@ -175,18 +176,18 @@ fn killing_the_tiled_pane_leaves_the_float_unfocused() {
         all(&m)
     );
     // The next kill closes it, the float having the focus.
-    let _ = m.command("kill");
+    let _ = m.run("kill");
     assert!(m.tree().panes().is_empty(), "{}", all(&m));
 }
 
 #[test]
 fn a_layout_added_never_makes_a_workspace_past_the_last() {
     let mut saved = manager();
-    let _ = saved.command("open");
+    let _ = saved.run("open");
     let state = saved.state();
     let mut m = manager();
-    let _ = m.command("workspace 10");
-    let _ = m.command("open");
+    let _ = m.run("workspace 10");
+    let _ = m.run("open");
     let made = m.add_layout(&state);
     assert!(made.is_ok_and(|made| made.iter().all(|n| *n <= i3tui_tiles::Tree::WORKSPACES)));
     assert!(
@@ -203,12 +204,12 @@ fn a_layout_added_never_makes_a_workspace_past_the_last() {
 fn deleted_panes_survive_a_restore_but_cannot_be_put() {
     let mut m = manager();
     for line in ["open", "open", "delete"] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     let state = m.state();
     let mut again = manager();
     assert!(again.restore(state).is_ok());
-    let _ = again.command("put");
+    let _ = again.run("put");
     assert_eq!(
         again.tree().panes().len(),
         2,
@@ -220,9 +221,9 @@ fn deleted_panes_survive_a_restore_but_cannot_be_put() {
 fn undoing_close_workspace_leaves_kill_closing_one_pane() {
     let mut m = manager();
     for line in ["open", "open", "close workspace", "undo"] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
-    let _ = m.command("kill");
+    let _ = m.run("kill");
     assert_eq!(
         m.tree().panes().len(),
         1,
@@ -235,7 +236,7 @@ fn undoing_close_workspace_leaves_kill_closing_one_pane() {
 fn undoing_the_kill_of_a_fullscreen_pane() {
     let mut m = manager();
     for line in ["open", "open", "fullscreen toggle", "kill", "undo"] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     assert_eq!(all(&m), "cur=1 1:\"\"=h[1 2*!] | ");
 }
@@ -246,12 +247,12 @@ fn undoing_the_kill_of_a_fullscreen_pane() {
 fn undoing_a_kill_beside_a_container_that_took_the_root_splits_it_again() {
     let mut m = manager();
     for line in ["open", "open", "open", "open", "move down"] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     let before = all(&m);
     assert_eq!(before, "cur=1 1:\"\"=v[h[1 2 3] 4*] | ");
-    let _ = m.command("kill");
-    let _ = m.command("undo");
+    let _ = m.run("kill");
+    let _ = m.run("undo");
     assert_eq!(all(&m), before);
 }
 
@@ -262,7 +263,7 @@ fn undoing_a_kill_beside_a_container_that_took_the_root_splits_it_again() {
 #[test]
 fn a_session_stored_with_workspace_11_still_reads() {
     let mut m = manager();
-    let _ = m.command("open");
+    let _ = m.run("open");
     let mut state = m.state();
     let mut tree = Tree::new();
     let pane = tree.new_pane();
@@ -284,7 +285,7 @@ fn a_session_stored_with_workspace_11_still_reads() {
 fn a_pane_deleted_in_one_view_and_shown_in_another_saves_a_readable_layout() {
     let mut m = manager();
     for line in ["open", "open"] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     let shared = crate::support::some(m.tree().focused(), "pane 2");
     // Bob's view brings pane 2 in.
@@ -293,7 +294,7 @@ fn a_pane_deleted_in_one_view_and_shown_in_another_saves_a_readable_layout() {
     assert!(m.bring_into_view(shared).is_ok());
     m.swap_view(&mut other);
     // Alice deletes it from hers.
-    let _ = m.command("delete");
+    let _ = m.run("delete");
     assert!(m.tree().leaf(shared).is_none());
     // As server.rs layout() builds what it saves.
     let mut state = m.state();
@@ -312,13 +313,13 @@ fn a_pane_deleted_in_one_view_and_shown_in_another_saves_a_readable_layout() {
 fn undo_of_a_hidden_pane_closed_keeps_the_fullscreen() {
     let mut m = manager();
     for line in ["open", "open", "fullscreen toggle"] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     assert_eq!(now(m.tree()), "h[1 2*!]");
     let first = m.tree().tiled(1)[0];
     m.close_pane(first);
     assert_eq!(now(m.tree()), "h[2*!]");
-    let _ = m.command("undo");
+    let _ = m.run("undo");
     assert_eq!(now(m.tree()), "h[1 2*!]");
 }
 /// A config naming its workspaces (i3 style: all ten named): an empty
@@ -326,7 +327,7 @@ fn undo_of_a_hidden_pane_closed_keeps_the_fullscreen() {
 #[test]
 fn a_layout_added_with_every_workspace_named_and_empty() {
     let mut saved = manager();
-    let _ = saved.command("open");
+    let _ = saved.run("open");
     let state = saved.state();
     let mut names = String::new();
     for n in 1..=10 {
@@ -334,7 +335,7 @@ fn a_layout_added_with_every_workspace_named_and_empty() {
     }
     let mut m = crate::support::manager_with(&names);
     m.start();
-    let _ = m.command("open");
+    let _ = m.run("open");
     let made = m.add_layout(&state);
     assert!(
         made.is_ok(),
@@ -355,11 +356,11 @@ fn a_workspace_closed_then_undone_puts_back_a_pane_its_place_still_shows() {
         "put",
         "move container to workspace 3",
     ] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     let before = all(&m);
-    let _ = m.command("close workspace");
-    let _ = m.command("undo");
+    let _ = m.run("close workspace");
+    let _ = m.run("undo");
     let strip = |s: String| s.replace(['!', '^', '*'], "");
     assert_eq!(strip(all(&m)), strip(before));
 }
@@ -384,12 +385,12 @@ fn undoing_a_kill_keeps_the_split_around_a_lone_container() {
         "move left",
         "move container to workspace 2",
     ] {
-        let _ = m.command(line);
+        let _ = m.run(line);
         crate::support::close_overlays(&mut m);
     }
     let before = all(&m);
-    let _ = m.command("kill");
-    let _ = m.command("undo");
+    let _ = m.run("kill");
+    let _ = m.run("undo");
     assert_eq!(m.tree().check(), Ok(()));
     let strip = |s: String| s.replace(['!', '^', '*'], "");
     assert_eq!(strip(all(&m)), strip(before));

@@ -13,7 +13,8 @@ use std::time::Duration;
 use i3tui_components::Input;
 use i3tui_kernel::{Cx, Element, Handled, Text, component};
 use i3tui_theme::{Role, use_theme};
-use i3tui_tiles::{Component, ComponentPane, Components, Event, Manager, Theme};
+use i3tui_tiles::testing::Driver as _;
+use i3tui_tiles::{Component, ComponentPane, Components, Manager, Theme};
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -98,12 +99,12 @@ fn the_mouse_comes_from_the_pane_s_own_top_left() {
     let _ = terminal(&mut m, 60, 12);
     let area = inside(&m);
     assert!(area.x > 0 || area.y > 0, "the pane is inset: {area:?}");
-    m.update(Event::Mouse(MouseEvent {
+    m.mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: area.x + 2,
         row: area.y,
         modifiers: KeyModifiers::NONE,
-    }));
+    });
     assert_eq!(*clicks.borrow(), [(2, 0)]);
 }
 
@@ -363,12 +364,12 @@ fn click(m: &mut Manager, x: u16, y: u16) {
         MouseEventKind::Down(MouseButton::Left),
         MouseEventKind::Up(MouseButton::Left),
     ] {
-        m.update(Event::Mouse(MouseEvent {
+        m.mouse(MouseEvent {
             kind,
             column: x,
             row: y,
             modifiers: KeyModifiers::NONE,
-        }));
+        });
     }
 }
 
@@ -454,12 +455,12 @@ fn the_wheel_over_a_pane_you_had_left_turns_what_is_under_it() {
         .map(|(_, area)| area)
         .min_by_key(|area| area.x)
         .unwrap_or_else(|| panic!("two panes"));
-    m.update(Event::Mouse(MouseEvent {
+    m.mouse(MouseEvent {
         kind: MouseEventKind::ScrollDown,
         column: left.x + 1,
         row: left.y + 1,
         modifiers: KeyModifiers::NONE,
-    }));
+    });
     let drawn = screen(&mut m, 60, 12);
     let starts = |n: usize, text: &str| drawn.lines().nth(n).is_some_and(|l| l.starts_with(text));
     assert!(starts(1, "top 0") && !starts(2, "bottom 0"), "{drawn}");

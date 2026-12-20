@@ -3,6 +3,7 @@
 
 use i3tui_tiles::StateError;
 use i3tui_tiles::persist::{LARGEST, Loaded, load, save};
+use i3tui_tiles::testing::Driver as _;
 
 use crate::shape::now;
 use crate::support::{manager, press};
@@ -178,7 +179,7 @@ fn a_restored_session_keeps_the_layout_set_on_an_empty_workspace() {
     let config = "workspace_layout tabbed\n";
     let mut m = crate::support::manager_with(config);
     m.start();
-    let _ = m.command("split h");
+    let _ = m.run("split h");
     let Some(text) = m.state().to_json() else {
         panic!("a session is JSON");
     };
@@ -187,8 +188,8 @@ fn a_restored_session_keeps_the_layout_set_on_an_empty_workspace() {
     };
     let mut again = crate::support::manager_with(config);
     assert!(again.restore(read).is_ok());
-    let _ = m.command("open");
-    let _ = again.command("open");
+    let _ = m.run("open");
+    let _ = again.run("open");
     assert_eq!(now(again.tree()), now(m.tree()));
 }
 
@@ -197,7 +198,7 @@ fn a_session_that_deletes_a_pane_twice_does_not_read() {
     // Put would show the pane twice, and the next save would not read.
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+Return");
-    let _ = m.command("delete");
+    let _ = m.run("delete");
     let Some(text) = m.state().to_json() else {
         panic!("a session is JSON");
     };
@@ -230,8 +231,8 @@ fn sessions() -> Vec<serde_json::Value> {
     .map(|keys| {
         let mut m = manager();
         press(&mut m, keys);
-        let _ = m.command("label mine");
-        let _ = m.command("layout tabbed");
+        let _ = m.run("label mine");
+        let _ = m.run("layout tabbed");
         let text = m.state().to_json().unwrap_or_default();
         serde_json::from_str(&text).unwrap_or_default()
     })

@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Manager, PaneId, State, View};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -88,7 +89,7 @@ fn a_restore_says_the_channels_it_changed() {
     m.set_pane_channel(one, Some(red()));
     assert_eq!(m.take_channel_changes(), vec![(one, Some(red()))]);
     ok(m.offer(saved), "offered");
-    let _ = ok(m.command("restore"), "restored");
+    let _ = ok(m.run("restore"), "restored");
     assert_eq!(m.pane_channel(one), None);
     assert_eq!(m.take_channel_changes(), vec![(one, None)]);
 }
@@ -98,7 +99,7 @@ fn settings_close_when_a_host_kills_their_pane() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
     let two = some(m.tree().focused(), "a pane");
-    let _ = ok(m.command("settings"), "opened");
+    let _ = ok(m.run("settings"), "opened");
     assert!(m.overlay_open());
     assert!(m.kill_pane(two));
     assert!(!m.overlay_open(), "closed with its pane, no key needed");
@@ -190,7 +191,7 @@ fn step(m: &mut Manager, other: &mut View, dice: &mut Dice, saved: &mut Option<S
     match dice.roll(20) {
         0..=9 => {
             let command = COMMANDS[dice.roll(COMMANDS.len())];
-            let _ = m.command(command);
+            let _ = m.run(command);
             command.to_owned()
         }
         10 => {
@@ -245,7 +246,7 @@ fn step(m: &mut Manager, other: &mut View, dice: &mut Dice, saved: &mut Option<S
             "add layout".to_owned()
         }
         18 => {
-            let _ = m.command("settings");
+            let _ = m.run("settings");
             if dice.roll(2) == 0 {
                 press(m, "Escape");
             }

@@ -2,6 +2,7 @@
 //! read from its source (con.c, tree.c, move.c). The i3 baseline grows
 //! here as each difference is taken away.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Direction, Layout, Tree};
 
 use crate::shape::{now, open, opened};
@@ -118,7 +119,7 @@ fn move_to_workspace_leaves_focus_on_the_one_focused_before() {
     assert!(m.focus_pane(panes[1]));
     // focus history: 2, then 1, then 3
     assert_eq!(now(m.tree()), "h[1 2* 3]");
-    let _ = m.command("move container to workspace 2");
+    let _ = m.run("move container to workspace 2");
     assert_eq!(now(m.tree()), "h[1* 3]");
 }
 

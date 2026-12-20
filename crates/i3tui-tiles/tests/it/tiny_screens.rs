@@ -4,6 +4,7 @@
 
 use std::borrow::Cow;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::testing::{MARK, check_clipped, check_cursor, check_hits};
 use i3tui_tiles::{
     Act, Component, Components, Config, Keymaps, Manager, Outcome, PaneCtx, PaneView,
@@ -86,7 +87,7 @@ fn build(shape: &Shape) -> Manager {
     };
     let mut m = Manager::new(config, Box::new(Scribbles));
     for step in &shape.steps {
-        let _ = m.command(STEPS[*step]);
+        let _ = m.run(STEPS[*step]);
     }
     match OVERLAYS[shape.overlay] {
         None => {}
@@ -94,10 +95,10 @@ fn build(shape: &Shape) -> Manager {
             press(&mut m, "Ctrl+o");
         }
         Some("@kill") => {
-            let _ = m.command("kill");
+            let _ = m.run("kill");
         }
         Some(command) => {
-            let _ = m.command(command);
+            let _ = m.run(command);
         }
     }
     m

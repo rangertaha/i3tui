@@ -1,6 +1,8 @@
 //! Places: a pane the map's `y` then `p` shows again elsewhere, the same
 //! pane (a pointer), never a copy.
 
+use i3tui_tiles::testing::Driver as _;
+
 use crate::support::{keys_of, ok, plain_manager, press, screen, some};
 use i3tui_tiles::{Manager, PaneId};
 
@@ -153,7 +155,7 @@ fn an_undone_place_s_pane_still_ends_with_its_last_place() {
     assert!(m.focus_pane(place), "focus the place");
     press(&mut m, "Shift+q y");
     assert!(!m.all_panes().contains(&pane), "ended with its last place");
-    ok(m.command("undo"), "undo");
+    ok(m.run("undo"), "undo");
     assert_eq!(m.tree().panes(), [place]);
     assert!(m.focus_pane(place), "focus the place");
     press(&mut m, "Shift+q y");
@@ -225,7 +227,7 @@ fn a_deleted_pane_runs_on_when_its_place_closes_again_after_an_undo() {
     let mut m = plain_manager();
     let (pane, place) = deleted_with_a_place(&mut m);
     press(&mut m, "Shift+q y");
-    ok(m.command("undo"), "undo");
+    ok(m.run("undo"), "undo");
     assert!(m.focus_pane(place), "focus the place");
     press(&mut m, "Shift+q y");
     assert!(m.all_panes().contains(&pane), "held deleted, it runs on");
@@ -458,11 +460,11 @@ impl i3tui_tiles::Components for BadgedParts {
 fn a_workspace_shown_by_a_place_alone_has_its_pane_s_badge() {
     let mut m = Manager::new(crate::support::i3_config(), Box::new(BadgedParts));
     let (pane, place) = pane_and_place(&mut m);
-    let _ = m.command("move container to workspace 2");
+    let _ = m.run("move container to workspace 2");
     assert_eq!(m.tree().workspace_of(place), Some(2));
     assert!(m.focus_pane(pane), "focus the pane");
     press(&mut m, "Shift+q y");
-    let _ = m.command("workspace 3");
+    let _ = m.run("workspace 3");
     assert!(m.workspace_has_new(2), "a dot on 2");
     assert_eq!(m.workspace_badges(2).len(), 1);
 }
@@ -522,7 +524,7 @@ fn an_undo_refused_for_room_never_ends_a_pane_another_view_shows() {
     // Room for one pane alone: the place cannot come back. Refused, the
     // undo let the pane go with the place it had made again.
     let _ = screen(&mut m, 3, 24);
-    ok(m.command("undo"), "undo");
+    ok(m.run("undo"), "undo");
     assert_eq!(m.message(), Some("refused: no room"));
     assert!(m.all_panes().contains(&pane), "bob still shows it");
     m.swap_view(&mut bob);
@@ -534,13 +536,13 @@ fn a_wide_glyph_cut_by_a_smaller_place_s_edge_never_spills_over_its_border() {
     let mut m = plain_manager();
     let (_, place) = pane_and_place(&mut m);
     ok(
-        m.command("label 世界世界世界世界世界世界世界世界世界世界"),
+        m.run("label 世界世界世界世界世界世界世界世界世界世界"),
         "label",
     );
     press(&mut m, "Return");
     assert!(m.focus_pane(place));
     for _ in 0..3 {
-        ok(m.command("resize grow width"), "grow");
+        ok(m.run("resize grow width"), "grow");
     }
     let area = ratatui::layout::Rect::new(0, 0, 120, 8);
     let mut buf = ratatui::buffer::Buffer::empty(area);

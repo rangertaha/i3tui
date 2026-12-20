@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::testing::draw;
 use i3tui_tiles::{Glyphs, HostLook, Manager, Theme};
 use ratatui::style::Color;
@@ -72,7 +73,7 @@ fn the_host_s_look_survives_every_rebuild_of_the_config() {
         "set theme light",
         "set os win",
     ] {
-        assert!(m.command(set).is_ok(), "{set}");
+        assert!(m.run(set).is_ok(), "{set}");
         check(&mut m, look, set);
     }
 
@@ -85,7 +86,7 @@ fn the_host_s_look_survives_every_rebuild_of_the_config() {
 fn the_config_s_glyphs_draw_when_the_host_says_none() {
     let mut m = manager();
     assert_eq!(m.theme().glyphs, Glyphs::UNICODE);
-    assert!(m.command("set glyphs ascii").is_ok());
+    assert!(m.run("set glyphs ascii").is_ok());
     assert_eq!(m.theme().glyphs, Glyphs::ASCII);
     m.set_config(i3_config());
     assert_eq!(m.theme().glyphs, Glyphs::UNICODE, "the file's again");
@@ -103,7 +104,7 @@ fn a_theme_the_host_picks_at_run_time_keeps_no_colour_and_the_config_s_glyphs() 
     };
     m.set_theme(light);
     assert!(m.theme().no_colour, "still no colour");
-    assert!(m.command("set glyphs ascii").is_ok());
+    assert!(m.run("set glyphs ascii").is_ok());
     assert_eq!(m.theme().glyphs, Glyphs::ASCII, "the config's glyphs");
     assert!(m.theme().no_colour, "no colour after a setting");
 
@@ -139,7 +140,7 @@ fn the_theme_drawn_handed_back_changes_nothing() {
                     let mut m = manager();
                     m.set_host_look(host);
                     for set in [format!("set glyphs {glyphs}"), format!("set lines {lines}")] {
-                        assert!(m.command(&set).is_ok(), "{set}");
+                        assert!(m.run(&set).is_ok(), "{set}");
                     }
                     m
                 };
@@ -149,7 +150,7 @@ fn the_theme_drawn_handed_back_changes_nothing() {
                 assert_eq!(handed.theme(), plain.theme(), "{said}");
                 assert_eq!(handed.host_look(), plain.host_look(), "{said}");
                 for set in later {
-                    assert!(handed.command(set).is_ok() && plain.command(set).is_ok());
+                    assert!(handed.run(set).is_ok() && plain.run(set).is_ok());
                     assert_eq!(handed.theme(), plain.theme(), "{said}, then {set}");
                 }
             }
@@ -163,8 +164,8 @@ fn the_theme_drawn_handed_back_changes_nothing() {
 #[test]
 fn a_palette_picked_keeps_the_config_s_glyphs_and_lines() {
     let mut m = manager();
-    assert!(m.command("set glyphs ascii").is_ok());
-    assert!(m.command("set lines middle").is_ok());
+    assert!(m.run("set glyphs ascii").is_ok());
+    assert!(m.run("set lines middle").is_ok());
     let Some(light) = Theme::named("light") else {
         panic!("the light theme");
     };

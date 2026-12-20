@@ -1,7 +1,8 @@
 //! The menu by the keyboard: across the drop-downs both ways, Up and
 //! Down on its bar, and its letters underlined where they are drawn.
 
-use i3tui_tiles::{Component, Components, Event, Manager, MenuEntry};
+use i3tui_tiles::testing::Driver as _;
+use i3tui_tiles::{Component, Components, Manager, MenuEntry};
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::style::Modifier;
 
@@ -9,12 +10,12 @@ use crate::support::{Registry, manager, press, screen, terminal};
 
 fn click(m: &mut Manager, column: u16, row: u16) {
     let _ = terminal(m, 80, 24);
-    m.update(Event::Mouse(MouseEvent {
+    m.mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column,
         row,
         modifiers: KeyModifiers::NONE,
-    }));
+    });
 }
 
 /// Where `text` is on the screen, in cells: its column and row.

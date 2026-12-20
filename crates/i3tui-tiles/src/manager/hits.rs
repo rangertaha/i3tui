@@ -378,6 +378,21 @@ impl<A: App> Manager<A> {
         self.hits.at(at).map(|target| format!("{target:?}"))
     }
 
+    /// The screen the last draw drew on, or the one [`Manager::resize_screen`]
+    /// set since.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn drawn_screen(&self) -> Rect {
+        self.hits.screen
+    }
+
+    /// Takes `screen` as the size the next draw is on, the way a terminal
+    /// resize does. What was hit stays until that draw.
+    #[doc(hidden)]
+    pub fn resize_screen(&mut self, screen: Rect) {
+        self.hits.screen = screen;
+    }
+
     /// Pane `pane`'s inside as the last draw drew it.
     #[doc(hidden)]
     #[must_use]

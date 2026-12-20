@@ -4,6 +4,8 @@
 
 use i3tui_text::cells::{CellStr, width};
 
+use i3tui_tiles::testing::Driver as _;
+
 use crate::shape::now;
 use crate::support::{manager, manager_with, press, screen, terminal, type_in};
 
@@ -82,7 +84,7 @@ fn hunt_every_overlay_on_every_tiny_screen() {
             for h in 0..=6 {
                 let mut m = manager();
                 press(&mut m, "$mod+Return $mod+Return $mod+w");
-                assert!(m.command(&format!("label 日本{HEART}語")).is_ok());
+                assert!(m.run(&format!("label 日本{HEART}語")).is_ok());
                 m.set_status(format!("時計{HEART}"));
                 m.set_clock(format!("時計{HEART}"));
                 press(&mut m, open);
@@ -201,8 +203,8 @@ fn last_digit_at(screen: &str, what: &str) -> Option<usize> {
 fn metrics_keeps_its_columns_under_a_wide_pane_name() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("label 日本語の表").is_ok());
-    assert!(m.command("metrics").is_ok());
+    assert!(m.run("label 日本語の表").is_ok());
+    assert!(m.run("metrics").is_ok());
     for _ in 0..3 {
         let _ = screen(&mut m, 160, 50);
     }
@@ -284,7 +286,7 @@ fn hosted() -> i3tui_tiles::Manager {
 #[test]
 fn help_lines_up_what_a_wide_mark_means() {
     let mut m = hosted();
-    assert!(m.command("help").is_ok());
+    assert!(m.run("help").is_ok());
     type_in(&mut m, "burning");
     let shown = screen(&mut m, 100, 30);
     let at = |what: &str| {
@@ -301,7 +303,7 @@ fn help_lines_up_what_a_wide_mark_means() {
 #[test]
 fn the_menu_draws_huge_host_titles() {
     let mut m = hosted();
-    assert!(m.command("menu").is_ok());
+    assert!(m.run("menu").is_ok());
     let shown = screen(&mut m, 80, 24);
     assert!(shown.contains("ZZZ"), "{shown}");
 }
@@ -340,8 +342,8 @@ fn a_finder_draws_a_huge_tab_label() {
 #[test]
 fn an_open_stats_pane_takes_a_theme_chosen_after_it() {
     let mut m = manager();
-    let _ = m.command("open");
-    let _ = m.command("stats");
+    let _ = m.run("open");
+    let _ = m.run("stats");
     let Some(tron) = i3tui_tiles::Theme::named("tron") else {
         panic!("tron is a theme");
     };
@@ -372,7 +374,7 @@ fn an_open_stats_pane_takes_a_theme_chosen_after_it() {
 fn the_menu_s_teaching_line_has_its_own_ground_on_a_one_row_screen() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    let _ = m.command("menu");
+    let _ = m.run("menu");
     for width in [10, 18, 40] {
         let (buf, _) = i3tui_tiles::testing::draw(&mut m, width, 1);
         let faint = i3tui_tiles::testing::faint_text(&buf, m.theme());
@@ -389,7 +391,7 @@ fn a_label_or_a_hex_typed_in_settings_holds_the_cursor_to_its_row() {
     for keys in ["Return", "Tab Return"] {
         let mut m = manager();
         press(&mut m, "$mod+Return");
-        let _ = m.command("settings");
+        let _ = m.run("settings");
         press(&mut m, keys);
         for (width, height) in [(60, 20), (10, 2)] {
             let (_, cursor) = i3tui_tiles::testing::draw(&mut m, width, height);
@@ -412,9 +414,9 @@ fn a_label_or_a_hex_typed_in_settings_holds_the_cursor_to_its_row() {
 fn a_mode_letter_beside_a_compact_pane_reads() {
     let mut m = manager_with("mode_chip on");
     press(&mut m, "$mod+Return $mod+Return");
-    let _ = m.command("split v");
-    let _ = m.command("open");
-    let _ = m.command("focus down");
+    let _ = m.run("split v");
+    let _ = m.run("open");
+    let _ = m.run("focus down");
     // Narrow enough that the first pane is compact, a column or two.
     let (buf, _) = i3tui_tiles::testing::draw(&mut m, 20, 16);
     let faint = i3tui_tiles::testing::faint_text(&buf, m.theme());
@@ -429,7 +431,7 @@ fn the_colours_tab_shows_a_theme_set_while_it_is_open() {
     use i3tui_tiles::testing::{colours, draw, stale_cells, tagged};
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    let _ = m.command("settings");
+    let _ = m.run("settings");
     press(&mut m, "Tab");
     let _ = draw(&mut m, 60, 20);
     m.set_theme(tagged(3));
@@ -481,7 +483,7 @@ fn hunt_two_panes_of_one_name_are_told_apart_after_a_close() {
         let panes = m.tree().panes();
         for pane in &panes[1..] {
             assert!(m.focus_pane(*pane));
-            assert!(m.command("label dup").is_ok());
+            assert!(m.run("label dup").is_ok());
         }
         assert!(m.focus_pane(panes[0]));
         press(&mut m, "colon");

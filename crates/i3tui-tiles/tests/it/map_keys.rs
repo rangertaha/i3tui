@@ -1,6 +1,7 @@
 //! The map's page keys.
 
 use i3tui_tiles::Manager;
+use i3tui_tiles::testing::Driver as _;
 
 use crate::support::{manager, press, screen};
 
@@ -10,7 +11,7 @@ fn map() -> Manager {
     for _ in 0..40 {
         let _ = m.open_saved("table", &serde_json::Value::Null);
     }
-    let _ = m.command("map");
+    let _ = m.run("map");
     assert!(m.overlay_open(), "the map is open");
     let _ = screen(&mut m, 100, 30);
     press(&mut m, "g g");

@@ -1,6 +1,7 @@
 //! The chrome, driven by keys: the picker, the command line, the leader,
 //! settings, help, the map and the stats pane.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Effect, Focus, MapNode, PaneId, STATS};
 
 use crate::shape::{now, shape};
@@ -462,7 +463,7 @@ fn enter_in_the_map_stays_on_the_node_and_remembers_where_it_came_from() {
         steps + 2,
         "one step: from where the map opened to where it closed"
     );
-    assert!(m.command("workspace back_and_forth").is_ok());
+    assert!(m.run("workspace back_and_forth").is_ok());
     assert_eq!(m.tree().current(), 2);
 }
 
@@ -627,8 +628,8 @@ fn stats_opens_the_model_in_a_floating_pane_or_goes_to_the_one_open() {
         shown.contains("Alt+h"),
         "keys are named with the real modifier: {shown}"
     );
-    assert!(m.command("focus mode_toggle").is_ok(), "back to the tiling");
-    assert!(m.command("stats").is_ok());
+    assert!(m.run("focus mode_toggle").is_ok(), "back to the tiling");
+    assert!(m.run("stats").is_ok());
     assert_eq!(now(m.tree()), "h[1 2] ~3*", "the one open gets the focus");
     assert_eq!(m.message(), Some("Stats"));
     press(&mut m, "$mod+Shift+Space");
@@ -828,7 +829,7 @@ fn enter_on_nothing_found_in_the_menu_closes_it_as_every_finder() {
 fn the_map_previews_a_container_and_names_its_send_keys_as_bound() {
     let mut m = manager_with("set $mod Ctrl+a\n");
     press(&mut m, "Ctrl+a Return Ctrl+a Return");
-    assert!(m.command("map").is_ok());
+    assert!(m.run("map").is_ok());
     // Up to the workspace row, first: what it holds.
     press(&mut m, "g g");
     let shown = screen(&mut m, 120, 30);
@@ -973,7 +974,7 @@ fn an_overlay_opened_over_another_closes_it_as_any_way_out_would() {
     assert_eq!(m.tree().current(), 1, "browsed to workspace 1");
     // Help opened from outside (a program's command) over the map: the
     // map closed as Escape closes it, the focus back where it opened.
-    assert!(m.command("help").is_ok());
+    assert!(m.run("help").is_ok());
     assert_eq!(
         (m.tree().current(), now(m.tree())),
         (2, "h[4*]".to_owned()),
@@ -985,9 +986,9 @@ fn an_overlay_opened_over_another_closes_it_as_any_way_out_would() {
 #[test]
 fn nothing_opens_over_the_timer() {
     let mut m = two_workspaces();
-    assert!(m.command("timer 5m").is_ok());
+    assert!(m.run("timer 5m").is_ok());
     let chip = m.chip();
-    let _ = m.command("help");
+    let _ = m.run("help");
     assert_eq!(m.chip(), chip, "the timer still holds the screen");
     // Nor does a restore close it: it is no view of the session replaced.
     let state = m.state();
@@ -1015,7 +1016,7 @@ fn settings_change_a_locked_container_no_more_than_its_commands_do() {
 fn tab_narrows_help_s_search_to_a_tab() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("help").is_ok());
+    assert!(m.run("help").is_ok());
     type_in(&mut m, "a");
     let every = screen(&mut m, 100, 40);
     press(&mut m, "Tab");
@@ -1027,7 +1028,7 @@ fn tab_narrows_help_s_search_to_a_tab() {
 fn tab_completes_a_pane_s_own_command_to_its_name_whatever_it_runs() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("define tq cmdline timer").is_ok());
+    assert!(m.run("define tq cmdline timer").is_ok());
     press(&mut m, ":");
     type_in(&mut m, "tq");
     press(&mut m, "Tab");
@@ -1062,7 +1063,7 @@ fn the_menus_current_workspace_does_nothing() {
     let mut m = crate::support::manager();
     crate::support::press(&mut m, "$mod+Return $mod+2 $mod+Return $mod+1");
     assert_eq!(m.tree().current(), 1);
-    let _ = m.command("menu workspace");
+    let _ = m.run("menu workspace");
     crate::support::press(&mut m, "Return");
     assert_eq!(m.tree().current(), 1, "still on the one showing");
 }
@@ -1150,7 +1151,7 @@ fn the_workspace_showing_stays_on_a_crowded_bar() {
     for n in 1..=9 {
         press(&mut m, &format!("$mod+{n} $mod+Return"));
         assert!(
-            m.command(&format!("rename workspace to mail and more {n}"))
+            m.run(&format!("rename workspace to mail and more {n}"))
                 .is_ok()
         );
     }
@@ -1170,7 +1171,7 @@ fn enter_on_an_empty_command_line_runs_nothing() {
     press(&mut m, "$mod+Return $mod+Return $mod+Return");
     // Opening is learned as what follows, so it tops the empty line's list.
     for _ in 0..3 {
-        assert!(m.command("kill").is_ok());
+        assert!(m.run("kill").is_ok());
         press(&mut m, "$mod+Return");
     }
     assert_eq!(m.tree().panes().len(), 3);
@@ -1203,7 +1204,7 @@ fn tab_after_recalling_a_line_steps_the_completions() {
 fn set_theme_after_colours_kept_shows_that_theme() {
     let mut m = manager();
     press(&mut m, "$mod+Return Space s comma Tab t Ctrl+s");
-    assert!(m.command("set theme light").is_ok());
+    assert!(m.run("set theme light").is_ok());
     let light = crate::support::some(i3tui_tiles::Theme::named("light"), "the light theme");
     assert_eq!(m.theme().ground, light.ground);
     assert_eq!(m.theme().text, light.text);
@@ -1305,8 +1306,8 @@ fn a_theme_kept_from_the_colours_tab_is_the_one_it_showed() {
 fn a_wide_menu_label_stays_inside_its_box() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("rename workspace to 日本語日本語日本語").is_ok());
-    let _ = m.command("menu workspace");
+    assert!(m.run("rename workspace to 日本語日本語日本語").is_ok());
+    let _ = m.run("menu workspace");
     let terminal = crate::support::terminal(&mut m, 80, 24);
     let buffer = terminal.backend().buffer();
     let row = |y: u16| {
@@ -1348,8 +1349,8 @@ fn a_bad_colour_s_reason_shows_once_after_the_typing() {
             .to_owned()
     };
     let mut m = manager();
-    assert!(m.command("open table").is_ok());
-    assert!(m.command("settings").is_ok());
+    assert!(m.run("open table").is_ok());
+    assert!(m.run("settings").is_ok());
     press(&mut m, "Tab Return");
     press(&mut m, &["BackSpace"; 10].join(" "));
     press(&mut m, "Return");
@@ -1385,15 +1386,15 @@ fn the_first_tab_after_a_setting_s_name_gives_a_value() {
 fn a_paste_types_into_a_label_or_a_colour_being_edited() {
     let mut m = manager();
     press(&mut m, "$mod+Return Space t l Ctrl+u");
-    m.update(i3tui_tiles::Event::Paste("work".to_owned()));
+    m.paste("work");
     press(&mut m, "Return");
     assert_eq!(m.pane_name(focused(&m)), "work");
     // On the rows, a character is a key: a paste does nothing there.
     press(&mut m, "Space s comma");
-    m.update(i3tui_tiles::Event::Paste("q".to_owned()));
+    m.paste("q");
     assert!(m.overlay_open(), "not q pressed");
     press(&mut m, "Tab Return Ctrl+u");
-    m.update(i3tui_tiles::Event::Paste("transparent".to_owned()));
+    m.paste("transparent");
     press(&mut m, "Return");
     assert_eq!(
         m.theme().colour(i3tui_tiles::Role::Focused),

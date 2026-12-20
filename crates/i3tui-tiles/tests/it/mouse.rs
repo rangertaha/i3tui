@@ -2,7 +2,7 @@
 //! overlap, a tab, or a workspace on the bar; the wheel scrolls the pane
 //! under it without focusing it.
 
-use i3tui_tiles::Event;
+use i3tui_tiles::testing::Driver as _;
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use crate::shape::now;
@@ -31,7 +31,7 @@ fn click(m: &mut i3tui_tiles::Manager, column: u16, row: u16) {
         row,
         modifiers: KeyModifiers::NONE,
     };
-    m.update(Event::Mouse(mouse));
+    m.mouse(mouse);
 }
 
 /// A turn of the wheel at `column`, `row`.
@@ -57,7 +57,7 @@ fn wheel_effects(
         row,
         modifiers: KeyModifiers::NONE,
     };
-    m.update(Event::Mouse(mouse))
+    m.mouse(mouse)
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_click_on_a_tab_shows_it_and_on_a_floating_pane_takes_the_one_on_top() {
         "the third tab, on the tabs' line"
     );
     press(&mut m, "Space s s");
-    assert!(m.command("focus mode_toggle").is_ok(), "back to the tiling");
+    assert!(m.run("focus mode_toggle").is_ok(), "back to the tiling");
     assert_eq!(now(m.tree()), "h[t[1 2 3*]] ~4");
     click(&mut m, 60, 10);
     assert_eq!(
@@ -201,7 +201,7 @@ fn a_click_on_a_floating_pane_over_a_tabs_line_takes_the_floating_pane() {
     assert_eq!(now(m.tree()), "v[1 t[2 3]] ~4*");
     // The tabs' line runs under the floating pane; a click there, within
     // the floating pane, is on it and not on the tab beneath.
-    assert!(m.command("focus mode_toggle").is_ok(), "back to the tiling");
+    assert!(m.run("focus mode_toggle").is_ok(), "back to the tiling");
     assert_eq!(now(m.tree()), "v[1 t[2 3*]] ~4");
     click(&mut m, 38, 12);
     assert_eq!(
@@ -322,9 +322,9 @@ fn close_workspace_closes_every_pane_of_the_one_showing() {
     press(&mut m, "$mod+Return $mod+Return Space s s $mod+2");
     // Workspace 2 made with a pane of its own; back by name (`$mod+1`
     // straight after `$mod+2` would walk down its tree).
-    ok(m.command("workspace 1"), "back");
+    ok(m.run("workspace 1"), "back");
     assert_eq!(m.tree().panes().len(), 4);
-    ok(m.command("close workspace"), "it runs");
+    ok(m.run("close workspace"), "it runs");
     assert_eq!(m.tree().panes().len(), 1, "workspace 2's pane alone");
     assert_eq!(m.message(), Some("workspace 1 closed"));
 }
@@ -414,11 +414,11 @@ fn a_floating_pane_is_dragged_by_its_mode_letter_and_moved_by_keys() {
     // The mode's letter shown: the grip a pane is moved by. The tiling's
     // 23 rows under the bar alone: no status line of the screen's own.
     let mut m = crate::support::plain_manager();
-    assert!(m.command("set statusbars off").is_ok());
+    assert!(m.run("set statusbars off").is_ok());
     press(&mut m, "$mod+Return $mod+Return");
-    assert!(m.command("floating toggle").is_ok());
+    assert!(m.run("floating toggle").is_ok());
     // Named, so its top line has a title to find it by.
-    assert!(m.command("label Float").is_ok());
+    assert!(m.run("label Float").is_ok());
     let pane = m
         .tree()
         .focused()
@@ -447,16 +447,16 @@ fn a_floating_pane_is_dragged_by_its_mode_letter_and_moved_by_keys() {
         row,
         modifiers: KeyModifiers::NONE,
     };
-    m.update(Event::Mouse(held(
+    m.mouse(held(
         MouseEventKind::Drag(MouseButton::Left),
         column + 8,
         row + 4,
-    )));
-    m.update(Event::Mouse(held(
+    ));
+    m.mouse(held(
         MouseEventKind::Up(MouseButton::Left),
         column + 8,
         row + 4,
-    )));
+    ));
     let dragged = m
         .tree()
         .float_of(pane)
@@ -541,7 +541,7 @@ fn the_menu_is_searched_with_a_slash_and_enter_runs_the_one_found() {
 #[test]
 fn the_menu_s_keys_list_every_key_by_mode_and_task() {
     let mut m = crate::support::plain_manager();
-    assert!(m.command("open").is_ok());
+    assert!(m.run("open").is_ok());
     let _ = crate::support::screen(&mut m, 100, 40);
     click(&mut m, 1, 0);
     let mut shown = crate::support::screen(&mut m, 100, 40);
@@ -609,12 +609,12 @@ fn undo_brings_back_every_pane_of_a_closed_workspace_however_many() {
     // undo left them out.
     let mut m = manager();
     for _ in 0..24 {
-        ok(m.command("open"), "a pane");
+        ok(m.run("open"), "a pane");
     }
     let before = m.tree().panes().len();
     assert!(before > 20, "{before}");
-    ok(m.command("close workspace"), "it runs");
-    ok(m.command("undo"), "undone");
+    ok(m.run("close workspace"), "it runs");
+    ok(m.run("undo"), "undone");
     assert_eq!(m.tree().panes().len(), before, "every one back");
 }
 
@@ -629,8 +629,8 @@ fn a_drag_in_a_pane_with_no_room_inside_does_nothing() {
         row: 1,
         modifiers: KeyModifiers::NONE,
     };
-    m.update(Event::Mouse(at(MouseEventKind::Down(MouseButton::Left), 5)));
-    m.update(Event::Mouse(at(MouseEventKind::Drag(MouseButton::Left), 6)));
+    m.mouse(at(MouseEventKind::Down(MouseButton::Left), 5));
+    m.mouse(at(MouseEventKind::Drag(MouseButton::Left), 6));
     let _ = terminal(&mut m, 80, 2);
 }
 
@@ -638,9 +638,9 @@ fn a_drag_in_a_pane_with_no_room_inside_does_nothing() {
 fn a_pane_s_action_from_the_menu_does_what_its_key_does() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
-    ok(m.command("layout tabbed"), "tabbed");
+    ok(m.run("layout tabbed"), "tabbed");
     // On the first tab: a next one to go to (i3's siblings do not wrap).
-    ok(m.command("focus left"), "the first tab");
+    ok(m.run("focus left"), "the first tab");
     let first = crate::support::some(m.tree().focused(), "a focused pane");
     let _ = crate::support::screen(&mut m, 100, 30);
     // The menu's search finds the action gt runs: the next tab.
@@ -664,7 +664,8 @@ mod gestures {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use i3tui_tiles::{Component, Components, Event, Manager, PaneView};
+    use i3tui_tiles::testing::Driver as _;
+    use i3tui_tiles::{Component, Components, Manager, PaneView};
     use ratatui::buffer::Buffer;
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     use ratatui::layout::Rect;
@@ -765,12 +766,12 @@ mod gestures {
 
     fn mouse(m: &mut Manager, kind: MouseEventKind, column: u16, row: u16) {
         let _ = terminal(m, 80, 24);
-        m.update(Event::Mouse(MouseEvent {
+        m.mouse(MouseEvent {
             kind,
             column,
             row,
             modifiers: KeyModifiers::NONE,
-        }));
+        });
     }
 
     fn kinds(seen: &Rc<RefCell<Seen>>) -> Vec<MouseEventKind> {
@@ -802,15 +803,15 @@ mod gestures {
         let (mut m, seen) = prog_manager();
         press(&mut m, "Return Return");
         assert_eq!(now(m.tree()), "h[1 2*]");
-        let _ = m.command("mode \"default\"");
+        let _ = m.run("mode \"default\"");
         assert_ne!(m.mode(), "input");
         let _ = terminal(&mut m, 80, 24);
-        let effects = m.update(Event::Mouse(MouseEvent {
+        let effects = m.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 60,
             row: 10,
             modifiers: KeyModifiers::NONE,
-        }));
+        });
         assert_eq!(kinds(&seen).len(), 1, "the program's press");
         assert_eq!(m.mode(), "input");
         assert!(
@@ -906,7 +907,7 @@ mod gestures {
         seen.borrow_mut().no_mouse = true;
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 60, 10);
         mouse(&mut m, MouseEventKind::Drag(MouseButton::Left), 62, 10);
-        let _ = m.command("menu");
+        let _ = m.run("menu");
         let _ = terminal(&mut m, 80, 24);
         mouse(&mut m, MouseEventKind::Up(MouseButton::Left), 62, 10);
         assert_eq!(seen.borrow().released, vec![2]);
@@ -920,7 +921,7 @@ mod gestures {
         seen.borrow_mut().no_mouse = true;
         // Pane 1's program does not take the mouse; i3tui's click.
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 10, 10);
-        let _ = m.command("kill");
+        let _ = m.run("kill");
         assert_eq!(now(m.tree()), "h[2*]");
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 10, 10);
         let clicks = seen.borrow().clicks.clone();
@@ -951,7 +952,7 @@ mod gestures {
         press(&mut m, "Return Return");
         assert_eq!(now(m.tree()), "h[1 2*]");
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 60, 10);
-        let _ = m.command("menu");
+        let _ = m.run("menu");
         let _ = terminal(&mut m, 80, 24);
         mouse(&mut m, MouseEventKind::Up(MouseButton::Left), 60, 10);
         assert_eq!(
@@ -971,7 +972,7 @@ mod gestures {
         let (mut m, seen) = prog_manager();
         press(&mut m, "Return Return");
         mouse(&mut m, MouseEventKind::Down(MouseButton::Left), 60, 10);
-        let _ = m.command("workspace 2");
+        let _ = m.run("workspace 2");
         let _ = terminal(&mut m, 80, 24);
         mouse(&mut m, MouseEventKind::Up(MouseButton::Left), 60, 10);
         assert_eq!(
@@ -995,7 +996,7 @@ mod gestures {
         mouse(&mut m, MouseEventKind::Drag(MouseButton::Left), 12, 10);
         let picks_before = seen.borrow().picks.len();
         assert!(picks_before > 0, "i3tui's drag picks in pane 1");
-        let _ = m.command("menu");
+        let _ = m.run("menu");
         let _ = terminal(&mut m, 80, 24);
         mouse(&mut m, MouseEventKind::Up(MouseButton::Left), 12, 10);
         // A click far from the menu closes it; the button held, dragged.
@@ -1050,7 +1051,7 @@ fn explode_outlines_each_group_with_a_gap_and_a_click_on_it_selects_it() {
     press(&mut m, "$mod+j a");
     assert!(m.tree().scoped_container().is_some());
     // Imploded: as it was.
-    assert!(m.command("implode").is_ok());
+    assert!(m.run("implode").is_ok());
     press(&mut m, "A $mod+semicolon");
     assert_eq!(tiling(crate::support::screen(&mut m, 80, 24)), flat);
 }
@@ -1062,8 +1063,8 @@ fn a_click_runs_a_waiting_sequence_s_first_key_where_the_focus_was() {
         "timeoutlen 0\nbindsym bracketright focus right\nbindsym bracketright e kill\n",
     );
     press(&mut m, "$mod+Return $mod+Return $mod+Return");
-    ok(m.command("focus left"), "focus left");
-    ok(m.command("focus left"), "focus left");
+    ok(m.run("focus left"), "focus left");
+    ok(m.run("focus left"), "focus left");
     let (one, two) = (pane(&m, 1), pane(&m, 2));
     assert_eq!(m.tree().focused(), Some(one));
     press(&mut m, "bracketright");
@@ -1099,14 +1100,8 @@ fn a_drag_on_the_line_between_panes_resizes_them_past_their_minimums() {
         row: 12,
         modifiers: KeyModifiers::NONE,
     };
-    m.update(Event::Mouse(held(
-        MouseEventKind::Drag(MouseButton::Left),
-        59,
-    )));
-    m.update(Event::Mouse(held(
-        MouseEventKind::Up(MouseButton::Left),
-        59,
-    )));
+    m.mouse(held(MouseEventKind::Drag(MouseButton::Left), 59));
+    m.mouse(held(MouseEventKind::Up(MouseButton::Left), 59));
     let _ = terminal(&mut m, 80, 24);
     let after = widths(&m);
     assert_eq!(after[0], 60, "the line where the mouse let go: {after:?}");
@@ -1133,18 +1128,9 @@ fn a_drag_on_the_line_between_panes_resizes_them_past_their_minimums() {
         row,
         modifiers: KeyModifiers::NONE,
     };
-    m.update(Event::Mouse(held(
-        MouseEventKind::Down(MouseButton::Right),
-        lower.y,
-    )));
-    m.update(Event::Mouse(held(
-        MouseEventKind::Drag(MouseButton::Right),
-        lower.y + 4,
-    )));
-    m.update(Event::Mouse(held(
-        MouseEventKind::Up(MouseButton::Right),
-        lower.y + 4,
-    )));
+    m.mouse(held(MouseEventKind::Down(MouseButton::Right), lower.y));
+    m.mouse(held(MouseEventKind::Drag(MouseButton::Right), lower.y + 4));
+    m.mouse(held(MouseEventKind::Up(MouseButton::Right), lower.y + 4));
     assert!(!m.overlay_open(), "a right press on a line opens no menu");
     let _ = terminal(&mut m, 80, 24);
     let moved = m
@@ -1177,30 +1163,22 @@ fn a_pane_dragged_by_its_mode_letter_floats_and_follows_the_mouse() {
         modifiers: KeyModifiers::NONE,
     };
     // Pressed and let go where it went down: a click, nothing floats.
-    m.update(Event::Mouse(at(
+    m.mouse(at(
         MouseEventKind::Down(MouseButton::Left),
         lower.x,
         lower.y,
-    )));
-    m.update(Event::Mouse(at(
-        MouseEventKind::Up(MouseButton::Left),
-        lower.x,
-        lower.y,
-    )));
+    ));
+    m.mouse(at(MouseEventKind::Up(MouseButton::Left), lower.x, lower.y));
     let _ = terminal(&mut m, 80, 24);
     assert_eq!(now(m.tree()), "v[1 2*]");
     // Dragged: out of the tiling, floating, its corner where the mouse
     // went, and on with it.
-    m.update(Event::Mouse(at(
+    m.mouse(at(
         MouseEventKind::Down(MouseButton::Left),
         lower.x,
         lower.y,
-    )));
-    m.update(Event::Mouse(at(
-        MouseEventKind::Drag(MouseButton::Left),
-        30,
-        6,
-    )));
+    ));
+    m.mouse(at(MouseEventKind::Drag(MouseButton::Left), 30, 6));
     let _ = terminal(&mut m, 80, 24);
     let float = |m: &i3tui_tiles::Manager| {
         m.tree()
@@ -1209,16 +1187,8 @@ fn a_pane_dragged_by_its_mode_letter_floats_and_follows_the_mouse() {
             .unwrap_or_else(|| panic!("the pane floats: {}", now(m.tree())))
     };
     let first = float(&m);
-    m.update(Event::Mouse(at(
-        MouseEventKind::Drag(MouseButton::Left),
-        40,
-        10,
-    )));
-    m.update(Event::Mouse(at(
-        MouseEventKind::Up(MouseButton::Left),
-        40,
-        10,
-    )));
+    m.mouse(at(MouseEventKind::Drag(MouseButton::Left), 40, 10));
+    m.mouse(at(MouseEventKind::Up(MouseButton::Left), 40, 10));
     let _ = terminal(&mut m, 80, 24);
     let moved = float(&m);
     assert!(
@@ -1264,14 +1234,14 @@ fn a_left_drag_on_any_line_but_the_mode_letter_sizes_the_pane() {
         (MouseEventKind::Drag(MouseButton::Left), before.y - 4),
         (MouseEventKind::Up(MouseButton::Left), before.y - 4),
     ] {
-        m.update(Event::Mouse(at(kind, 3, row)));
+        m.mouse(at(kind, 3, row));
     }
     let _ = terminal(&mut m, 80, 24);
     assert_eq!(now(m.tree()), "v[1 2*]", "still tiled");
     assert_eq!(lower(&m).y, before.y - 4, "its line moved up");
 
     // Floating: its bottom right corner dragged out, its left edge in.
-    assert!(m.command("floating toggle").is_ok());
+    assert!(m.run("floating toggle").is_ok());
     let _ = terminal(&mut m, 80, 24);
     let pane = m.tree().focused().unwrap_or_else(|| panic!("a pane"));
     let was = m
@@ -1295,7 +1265,7 @@ fn a_left_drag_on_any_line_but_the_mode_letter_sizes_the_pane() {
             (right + 8, bottom + 2),
         ),
     ] {
-        m.update(Event::Mouse(at(kind, x, y)));
+        m.mouse(at(kind, x, y));
     }
     let grown = m
         .tree()
@@ -1315,7 +1285,7 @@ fn a_left_drag_on_any_line_but_the_mode_letter_sizes_the_pane() {
         (MouseEventKind::Drag(MouseButton::Left), placed.x + 8),
         (MouseEventKind::Up(MouseButton::Left), placed.x + 8),
     ] {
-        m.update(Event::Mouse(at(kind, x, middle)));
+        m.mouse(at(kind, x, middle));
     }
     let narrowed = m
         .tree()
@@ -1336,7 +1306,7 @@ fn a_double_click_on_a_floating_pane_s_mode_letter_puts_it_back_where_it_was() {
     let mut m = crate::support::plain_manager();
     press(&mut m, "$mod+Return $mod+Return $mod+Return $mod+h");
     assert_eq!(now(m.tree()), "h[1 2* 3]");
-    assert!(m.command("floating toggle").is_ok());
+    assert!(m.run("floating toggle").is_ok());
     // Focus elsewhere, so `floating toggle` alone would tile it after 3.
     press(&mut m, "$mod+space $mod+l");
     let area = ratatui::layout::Rect::new(0, 0, 80, 24);
@@ -1359,8 +1329,8 @@ fn a_double_click_on_a_floating_pane_s_mode_letter_puts_it_back_where_it_was() {
         modifiers: KeyModifiers::NONE,
     };
     for _ in 0..2 {
-        m.update(Event::Mouse(at(MouseEventKind::Down(MouseButton::Left))));
-        m.update(Event::Mouse(at(MouseEventKind::Up(MouseButton::Left))));
+        m.mouse(at(MouseEventKind::Down(MouseButton::Left)));
+        m.mouse(at(MouseEventKind::Up(MouseButton::Left)));
     }
     assert_eq!(now(m.tree()), "h[1 2* 3]");
 }
@@ -1371,7 +1341,7 @@ fn a_double_click_on_a_floating_pane_s_mode_letter_puts_it_back_where_it_was() {
 fn a_right_drag_on_a_floating_pane_s_line_sizes_it() {
     let mut m = crate::support::plain_manager();
     press(&mut m, "$mod+Return $mod+Return");
-    assert!(m.command("floating toggle").is_ok());
+    assert!(m.run("floating toggle").is_ok());
     let area = ratatui::layout::Rect::new(0, 0, 80, 24);
     let _ = terminal(&mut m, 80, 24);
     let pane = m.tree().focused().unwrap_or_else(|| panic!("a pane"));
@@ -1396,12 +1366,12 @@ fn a_right_drag_on_a_floating_pane_s_line_sizes_it() {
             (right + 6, bottom + 2),
         ),
     ] {
-        m.update(Event::Mouse(MouseEvent {
+        m.mouse(MouseEvent {
             kind,
             column: x,
             row: y,
             modifiers: KeyModifiers::NONE,
-        }));
+        });
     }
     let grown = m
         .tree()
@@ -1433,21 +1403,9 @@ fn a_click_soon_after_a_lift_leaves_the_pane_floating() {
         modifiers: KeyModifiers::NONE,
     };
     let (x, y) = (lower.x, lower.y);
-    m.update(Event::Mouse(at(
-        MouseEventKind::Down(MouseButton::Left),
-        x,
-        y,
-    )));
-    m.update(Event::Mouse(at(
-        MouseEventKind::Drag(MouseButton::Left),
-        x + 1,
-        y - 1,
-    )));
-    m.update(Event::Mouse(at(
-        MouseEventKind::Up(MouseButton::Left),
-        x + 1,
-        y - 1,
-    )));
+    m.mouse(at(MouseEventKind::Down(MouseButton::Left), x, y));
+    m.mouse(at(MouseEventKind::Drag(MouseButton::Left), x + 1, y - 1));
+    m.mouse(at(MouseEventKind::Up(MouseButton::Left), x + 1, y - 1));
     let pane = m.tree().focused().unwrap_or_else(|| panic!("a pane"));
     assert!(
         m.tree().float_of(pane).is_some(),
@@ -1460,16 +1418,16 @@ fn a_click_soon_after_a_lift_leaves_the_pane_floating() {
         .iter()
         .find(|(id, _)| *id == pane)
         .map_or_else(|| panic!("shown"), |(_, area)| *area);
-    m.update(Event::Mouse(at(
+    m.mouse(at(
         MouseEventKind::Down(MouseButton::Left),
         corner.x,
         corner.y,
-    )));
-    m.update(Event::Mouse(at(
+    ));
+    m.mouse(at(
         MouseEventKind::Up(MouseButton::Left),
         corner.x,
         corner.y,
-    )));
+    ));
     assert!(
         m.tree().float_of(pane).is_some(),
         "still floating: {}",
@@ -1481,7 +1439,7 @@ fn a_click_soon_after_a_lift_leaves_the_pane_floating() {
 fn a_workspace_named_with_a_control_character_leaves_the_chips_after_it_where_drawn() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("rename workspace to \"a\u{7}b\"").is_ok());
+    assert!(m.run("rename workspace to \"a\u{7}b\"").is_ok());
     press(&mut m, "$mod+2 $mod+Return");
     let shown = crate::support::screen(&mut m, 80, 24);
     let bar = shown.lines().next().unwrap_or_default();
@@ -1499,7 +1457,7 @@ fn a_workspace_named_with_a_control_character_leaves_the_chips_after_it_where_dr
 fn a_tab_labelled_with_a_control_character_leaves_the_tabs_after_it_where_drawn() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+w $mod+h");
-    assert!(m.command("label \"a\u{7}b\"").is_ok());
+    assert!(m.run("label \"a\u{7}b\"").is_ok());
     let shown = crate::support::screen(&mut m, 80, 24);
     let Some(line) = shown.lines().find(|line| line.contains(" ab ")) else {
         panic!("the label drawn without the bell: {shown}");
@@ -1521,7 +1479,7 @@ fn a_tab_labelled_with_a_control_character_leaves_the_tabs_after_it_where_drawn(
 fn a_workspace_named_with_lam_alef_is_clicked_where_drawn() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("rename workspace to \"\u{644}\u{627}\"").is_ok());
+    assert!(m.run("rename workspace to \"\u{644}\u{627}\"").is_ok());
     press(&mut m, "$mod+2 $mod+Return");
     let shown = crate::support::screen(&mut m, 80, 24);
     let bar = shown.lines().next().unwrap_or_default();
@@ -1539,7 +1497,7 @@ fn a_workspace_named_with_lam_alef_is_clicked_where_drawn() {
 fn a_tab_labelled_with_lam_alef_is_clicked_where_drawn() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+w $mod+h");
-    assert!(m.command("label \"\u{644}\u{627}\"").is_ok());
+    assert!(m.run("label \"\u{644}\u{627}\"").is_ok());
     let shown = crate::support::screen(&mut m, 80, 24);
     let label = " \u{644}\u{627} ";
     let Some(line) = shown.lines().find(|line| line.contains(label)) else {
@@ -1565,7 +1523,7 @@ fn exploded_a_click_on_a_pane_inside_a_group_focuses_the_pane() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+v $mod+Return");
     assert_eq!(now(m.tree()), "h[1 v[2 3*]]");
-    assert!(m.command("explode").is_ok());
+    assert!(m.run("explode").is_ok());
     let shown = crate::support::screen(&mut m, 80, 24);
     let rows: Vec<&str> = shown.lines().collect();
     // Pane 2, the top one of the group on the right: in from its corner.
@@ -1596,12 +1554,12 @@ fn drag_line(m: &mut i3tui_tiles::Manager, from: (u16, u16), to: (u16, u16)) {
         MouseEventKind::Drag(MouseButton::Left),
         MouseEventKind::Up(MouseButton::Left),
     ] {
-        m.update(Event::Mouse(MouseEvent {
+        m.mouse(MouseEvent {
             kind,
             column: to.0,
             row: to.1,
             modifiers: KeyModifiers::NONE,
-        }));
+        });
     }
     let _ = terminal(m, 80, 24);
 }
@@ -1622,8 +1580,8 @@ fn a_line_beside_a_tabbed_container_goes_where_the_mouse_lets_go() {
     press(&mut m, "$mod+Return $mod+Return");
     let _ = terminal(&mut m, 80, 24);
     click(&mut m, 5, 5);
-    ok(m.command("split h"), "split");
-    ok(m.command("layout tabbed left"), "tabbed left");
+    ok(m.run("split h"), "split");
+    ok(m.run("layout tabbed left"), "tabbed left");
     press(&mut m, "$mod+Return");
     let _ = terminal(&mut m, 80, 24);
     let line = at(&m, 3).right() - 1;
@@ -1634,8 +1592,8 @@ fn a_line_beside_a_tabbed_container_goes_where_the_mouse_lets_go() {
     press(&mut m, "$mod+Return $mod+Return");
     let _ = terminal(&mut m, 80, 24);
     click(&mut m, 5, 5);
-    ok(m.command("split h"), "split");
-    ok(m.command("layout tabbed right"), "tabbed right");
+    ok(m.run("split h"), "split");
+    ok(m.run("layout tabbed right"), "tabbed right");
     press(&mut m, "$mod+Return");
     let _ = terminal(&mut m, 80, 24);
     let was = at(&m, 2).x;

@@ -3,6 +3,7 @@
 //! weighing its pane until seen; `notices` lists them, Enter goes to one.
 
 use i3tui_tiles::Level;
+use i3tui_tiles::testing::Driver as _;
 
 use crate::support::{plain_manager, press, screen, some, type_in};
 
@@ -155,7 +156,7 @@ fn notices_go_to_a_hidden_pane_brings_it_into_view() {
         Some(two),
         "test",
     );
-    assert!(m.command(&format!("notices go {id}")).is_ok());
+    assert!(m.run(&format!("notices go {id}")).is_ok());
     assert_eq!(m.tree().focused(), Some(two), "{:?}", m.message());
 }
 

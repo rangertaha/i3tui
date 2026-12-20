@@ -1,6 +1,7 @@
 //! A config with lines it does not use says so once, as a notice, and
 //! `config issues` lists each line with its number and why.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Config, Level, Manager};
 
 use crate::support::{Registry, press, screen, type_in};
@@ -62,8 +63,8 @@ fn a_config_put_in_place_says_its_issues_once() {
 fn a_setting_changed_at_run_time_keeps_the_config_s_issues_unsaid_again() {
     let mut m = loaded("hints on\nnope\n");
     assert_eq!(m.notices().len(), 1);
-    let _ = m.command("set hints off");
-    let _ = m.command("bind $mod+u kill");
+    let _ = m.run("set hints off");
+    let _ = m.run("bind $mod+u kill");
     assert_eq!(m.notices().len(), 1, "{:?}", m.notices());
     assert_eq!(m.config().issues().len(), 1, "{:?}", m.config().issues());
 }
@@ -84,6 +85,6 @@ fn config_issues_lists_each_line_with_its_number_and_why() {
 #[test]
 fn config_issues_with_none_says_so() {
     let mut m = loaded("hints on\n");
-    let _ = m.command("config issues");
+    let _ = m.run("config issues");
     assert_eq!(m.message(), Some("every config line is used"));
 }

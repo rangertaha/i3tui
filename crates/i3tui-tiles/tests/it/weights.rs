@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Component, Components, Manager, PaneView};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -76,7 +77,7 @@ fn jobs(config: &str) -> (Manager, Counts) {
     };
     let mut m = Manager::new(config, Box::new(Parts(Rc::clone(&counts))));
     press(&mut m, "Return Return 2 1");
-    assert!(m.command("focus left").is_ok());
+    assert!(m.run("focus left").is_ok());
     assert_eq!(counts.borrow().len(), 3, "three panes");
     (m, counts)
 }
@@ -203,7 +204,7 @@ fn a_failing_pane_s_lines_take_its_weight_s_colour_up_to_the_workspace_s_edge() 
 #[test]
 fn a_watch_marks_the_panes_whose_output_matches_until_they_are_seen() {
     let (mut m, counts) = jobs("");
-    assert!(m.command("/ ERROR").is_ok(), "the command line's / watches");
+    assert!(m.run("/ ERROR").is_ok(), "the command line's / watches");
     assert!(
         m.message().is_some_and(|said| said.contains("/ERROR/")),
         "{:?}",
@@ -221,7 +222,7 @@ fn a_watch_marks_the_panes_whose_output_matches_until_they_are_seen() {
     assert_eq!(m.workspace_weight(2, i3tui_tiles::Signal::Matches), 0);
     assert_eq!(m.workspace_errors(2), 1, "errors stay until cleared");
     // `:/` alone: nothing watched.
-    assert!(m.command("/").is_ok());
+    assert!(m.run("/").is_ok());
     counts.borrow()[0].set(5);
     assert_eq!(m.workspace_weight(1, i3tui_tiles::Signal::Matches), 0);
 }
@@ -231,10 +232,10 @@ fn rank_keys_walk_the_panes_by_use_and_the_ranking_holds_while_walking() {
     let (mut m, _) = jobs("");
     // Pane 2 used most here, then pane 1.
     let _ = m.focus_pane(pane(&m, 2));
-    let _ = m.command("nop");
+    let _ = m.run("nop");
     std::thread::sleep(std::time::Duration::from_millis(600));
     let _ = m.focus_pane(pane(&m, 1));
-    let _ = m.command("nop");
+    let _ = m.run("nop");
     assert!(m.pane_usage(pane(&m, 2)) > m.pane_usage(pane(&m, 1)));
     assert_eq!(m.ranked(Some(1)).first(), Some(&pane(&m, 2)));
     // From pane 1, the more used is pane 2; less from there, round to 1:
@@ -276,8 +277,7 @@ fn rank_keys_walk_the_panes_by_use_and_the_ranking_holds_while_walking() {
 fn a_container_weighs_a_pane_and_its_place_once() {
     let mut m = crate::support::manager();
     for line in ["open", "open", "yank", "put"] {
-        m.command(line)
-            .unwrap_or_else(|err| panic!("{line}: {err}"));
+        m.run(line).unwrap_or_else(|err| panic!("{line}: {err}"));
     }
     let two = pane(&m, 2);
     m.notify(

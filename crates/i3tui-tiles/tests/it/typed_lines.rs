@@ -9,6 +9,7 @@
 
 use std::borrow::Cow;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{
     Act, Component, Components, Keymaps, LineState, Manager, ModeMap, Outcome, PaneCtx, PaneView,
 };
@@ -97,7 +98,7 @@ impl Line {
             Self::PaneBox => "pane-cmdline",
             Self::Finder => "picker",
         };
-        assert!(m.command(command).is_ok(), "{command}");
+        assert!(m.run(command).is_ok(), "{command}");
     }
 
     /// The keys that step back and forth through its history.
@@ -382,12 +383,12 @@ fn an_edit_after_tab_completes_from_the_edited_line() {
 
 fn click_at(m: &mut Manager, at: ratatui::layout::Position) {
     use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-    let _ = m.update(i3tui_tiles::Event::Mouse(MouseEvent {
+    let _ = m.mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: at.x,
         row: at.y,
         modifiers: KeyModifiers::NONE,
-    }));
+    });
 }
 
 /// The area the last draw recorded for `target`, as debug text.
@@ -448,7 +449,7 @@ fn a_click_on_a_pane_box_s_completion_puts_it_in_the_line() {
 #[test]
 fn a_pane_box_on_a_floating_pane_is_inside_its_lines() {
     let mut m = build(Line::PaneBox, &[]);
-    assert!(m.command("floating toggle").is_ok());
+    assert!(m.run("floating toggle").is_ok());
     let _ = crate::support::screen(&mut m, 60, 20);
     let Some(pane) = m.tree().focused() else {
         panic!("a pane focused");

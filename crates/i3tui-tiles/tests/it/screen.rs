@@ -2,6 +2,7 @@
 //! that tell the focused pane and the focused container.
 
 use i3tui_tiles::Theme;
+use i3tui_tiles::testing::Driver as _;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 
@@ -63,7 +64,7 @@ fn a_carousel_shows_one_pane_between_its_neighbours_titles() {
     let mut m = manager();
     // Four panes, a carousel of them, the second open.
     press(&mut m, "$mod+Return $mod+Return $mod+Return $mod+Return");
-    assert!(m.command("layout carousel").is_ok());
+    assert!(m.run("layout carousel").is_ok());
     press(&mut m, "$mod+h $mod+h");
     snapshot("carousel", &mut m);
     // It turns: right twice, the fourth open; its left column holds the
@@ -77,7 +78,7 @@ fn a_carousels_open_card_is_boxed_all_round() {
     for config in ["", "focus_border box"] {
         let mut m = manager_with(config);
         press(&mut m, "$mod+Return $mod+Return $mod+Return $mod+Return");
-        assert!(m.command("layout carousel").is_ok());
+        assert!(m.run("layout carousel").is_ok());
         press(&mut m, "$mod+h $mod+h");
         let rows: Vec<Vec<char>> = crate::support::screen(&mut m, 80, 14)
             .lines()
@@ -110,7 +111,7 @@ fn a_long_pane_name_stops_short_of_its_top_right_corner() {
         ] {
             let mut m = manager_with(config);
             press(&mut m, "$mod+Return $mod+Return $mod+h");
-            ok(m.command(&format!("label {label}")), "a label");
+            ok(m.run(&format!("label {label}")), "a label");
             // Two panes side by side, 25 wide each: the left one's top
             // right corner at 24.
             let terminal = terminal(&mut m, 50, 10);
@@ -127,7 +128,7 @@ fn a_long_pane_name_stops_short_of_its_top_right_corner() {
 fn a_timer_counts_over_the_whole_screen() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("timer -10m ./script.sh").is_ok());
+    assert!(m.run("timer -10m ./script.sh").is_ok());
     snapshot("timer", &mut m);
 }
 
@@ -465,15 +466,15 @@ fn tabs_go_at_the_top_left_bottom_or_right() {
     ] {
         let mut m = manager();
         press(&mut m, "$mod+Return $mod+Return $mod+Return");
-        assert!(m.command(&format!("layout tabbed {side}")).is_ok());
+        assert!(m.run(&format!("layout tabbed {side}")).is_ok());
         snapshot(name, &mut m);
     }
     // top and left: the tabbed and tabbed v there were.
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
-    assert!(m.command("layout tabbed top").is_ok());
+    assert!(m.run("layout tabbed top").is_ok());
     assert_eq!(crate::shape::now(m.tree()), "h[t[1 2*]]");
-    assert!(m.command("layout tabbed left").is_ok());
+    assert!(m.run("layout tabbed left").is_ok());
     assert_eq!(crate::shape::now(m.tree()), "h[T[1 2*]]");
 }
 
@@ -679,7 +680,7 @@ fn the_tour_goes_a_step_at_a_time_as_each_is_done() {
 #[test]
 fn a_step_that_did_nothing_leaves_the_tour_where_it_is() {
     let mut m = manager();
-    assert!(m.command("tour").is_ok());
+    assert!(m.run("tour").is_ok());
     press(&mut m, "$mod+Return $mod+v");
     assert_eq!(m.tour(), Some(2));
     press(&mut m, "$mod+k");
@@ -705,9 +706,9 @@ fn every_pane_holds_its_status_line_s_row_whether_it_says_anything_or_not() {
     // A pane's size never hangs on what it says or on the focus: a
     // terminal is never resized by either.
     let mut quiet = manager();
-    ok(quiet.command("open rows"), "a quiet pane");
+    ok(quiet.run("open rows"), "a quiet pane");
     let mut saying = manager();
-    ok(saying.command("open rows-saying"), "a pane with a status");
+    ok(saying.run("open rows-saying"), "a pane with a status");
     let (Some(quiet_rows), Some(saying_rows)) = (rows_drawn(&mut quiet), rows_drawn(&mut saying))
     else {
         panic!("both panes drew");
@@ -774,7 +775,7 @@ fn a_layout_takes_the_container_in_scope_only() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+v $mod+Return");
     let before = screen(&mut m, 80, 24);
-    ok(m.command("layout carousel"), "a carousel");
+    ok(m.run("layout carousel"), "a carousel");
     let after = screen(&mut m, 80, 24);
     let left = |shown: &str| -> Vec<String> {
         shown
@@ -788,7 +789,7 @@ fn a_layout_takes_the_container_in_scope_only() {
     assert_ne!(before, after, "the right half changed: {after}");
     // Climbed to the h container: the carousel there takes the whole.
     press(&mut m, "$mod+a $mod+a");
-    ok(m.command("layout carousel"), "a carousel of the whole");
+    ok(m.run("layout carousel"), "a carousel of the whole");
     let whole = screen(&mut m, 80, 24);
     assert_ne!(left(&after), left(&whole), "now pane 1's half too: {whole}");
 }
@@ -851,8 +852,8 @@ fn an_overlay_over_an_empty_workspace_is_drawn_inside_a_smaller_screen() {
     press(&mut m, "$mod+Return");
     let _ = screen(&mut m, 80, 24);
     // The pane gone: its line was the last frame's, far down.
-    ok(m.command("kill"), "kill");
-    ok(m.command("menu"), "menu");
+    ok(m.run("kill"), "kill");
+    ok(m.run("menu"), "menu");
     let shown = screen(&mut m, 40, 10);
     assert!(
         shown.lines().count() <= 10,
@@ -884,7 +885,7 @@ fn every_overlay_s_chip_is_in_the_indicator_whatever_its_word() {
         let mut m = manager();
         m.set_theme(theme);
         press(&mut m, "$mod+Return");
-        assert!(m.command(command).is_ok(), "{command}");
+        assert!(m.run(command).is_ok(), "{command}");
         assert_eq!(m.chip(), word, "{command}");
         // The command line takes the status line's place: no chip there.
         if command == "cmdline" {
@@ -915,10 +916,10 @@ fn every_overlay_s_chip_is_in_the_indicator_whatever_its_word() {
 fn an_edge_lit_when_the_last_pane_closes_stops_drawing_again() {
     let mut m = crate::support::manager();
     crate::support::press(&mut m, "$mod+Return");
-    let _ = m.command("focus left");
+    let _ = m.run("focus left");
     let _ = crate::support::screen(&mut m, 80, 24);
     assert!(m.animating(), "the edge lit");
-    let _ = m.command("kill");
+    let _ = m.run("kill");
     std::thread::sleep(i3tui_tiles::EDGE_FLASH + std::time::Duration::from_millis(50));
     let _ = crate::support::screen(&mut m, 80, 24);
     assert!(!m.animating(), "no pane left to light");
@@ -928,7 +929,7 @@ fn an_edge_lit_when_the_last_pane_closes_stops_drawing_again() {
 fn an_edge_lit_past_its_time_asks_for_the_frame_that_clears_it() {
     let mut m = crate::support::manager();
     crate::support::press(&mut m, "$mod+Return");
-    let _ = m.command("focus left");
+    let _ = m.run("focus left");
     assert!(crate::support::screen(&mut m, 80, 24).contains('\u{258f}'));
     std::thread::sleep(i3tui_tiles::EDGE_FLASH + std::time::Duration::from_millis(50));
     assert!(m.animating(), "still on the screen");
@@ -991,7 +992,7 @@ fn focus_border_box_closes_every_pane_and_the_focused_one_s_box_is_whole() {
     let mut m = manager_with("focus_border box\n");
     press(&mut m, "$mod+Return");
     // Nothing said: the tiling shows through the command line's row.
-    let _ = m.command("nop");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     assert_eq!(symbol_at(&mut m, 0, 1), "╭", "{shown}");
     assert_eq!(symbol_at(&mut m, 79, 1), "╮", "{shown}");
@@ -1005,7 +1006,7 @@ fn focus_border_box_closes_every_pane_and_the_focused_one_s_box_is_whole() {
     // h[1* 2]: pane 1's box in the accent, the line it shares with pane 2
     // one line, joined to the tiling's top and foot.
     press(&mut m, "$mod+Return $mod+h");
-    let _ = m.command("nop");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     let Some(x) = shown
         .lines()
@@ -1031,7 +1032,7 @@ fn focus_border_box_closes_every_pane_and_the_focused_one_s_box_is_whole() {
     );
     // The focus moving resizes nothing: the lines stay where they are.
     press(&mut m, "$mod+l");
-    let _ = m.command("nop");
+    let _ = m.run("nop");
     let moved = screen(&mut m, 80, 24);
     assert_eq!(symbol_at(&mut m, x, 10), "│", "{moved}");
     assert_eq!(
@@ -1081,10 +1082,10 @@ fn the_focused_pane_s_title_is_a_chip_in_its_mode_s_colour_the_others_plain() {
     // A title shows a name given (`label`), never the program's.
     let mut m = manager_with("focus_border box\n");
     press(&mut m, "$mod+Return");
-    ok(m.command("label alpha"), "label alpha");
+    ok(m.run("label alpha"), "label alpha");
     press(&mut m, "$mod+Return");
-    ok(m.command("label beta"), "label beta");
-    let _ = m.command("nop");
+    ok(m.run("label beta"), "label beta");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     let row = shown.lines().nth(1).unwrap_or_default();
     let at = |name: &str| {
@@ -1122,7 +1123,7 @@ fn a_pane_with_no_top_line_shows_the_mode_s_letter_on_the_line_left_of_it() {
     let mut m = manager_with("mode_chip on\n");
     press(&mut m, "$mod+Return");
     press(&mut m, "$mod+Return");
-    let _ = m.command("nop");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     let row: Vec<char> = shown.lines().nth(1).unwrap_or_default().chars().collect();
     let line = shown
@@ -1141,8 +1142,8 @@ fn a_pane_with_no_top_line_shows_the_mode_s_letter_on_the_line_left_of_it() {
         Some(Theme::default().focused.colour()),
         "the focused pane's a chip: {shown}"
     );
-    ok(m.command("set mode_chip off"), "set mode_chip off");
-    let _ = m.command("nop");
+    ok(m.run("set mode_chip off"), "set mode_chip off");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     assert!(
         !shown.lines().nth(1).unwrap_or_default().contains('C'),
@@ -1156,10 +1157,10 @@ fn each_pane_s_corner_shows_the_mode_s_letter_and_mode_chip_off_none() {
     // h[alpha beta*], boxed so both have a top line.
     let mut m = manager_with("focus_border box\nmode_chip on\n");
     press(&mut m, "$mod+Return");
-    ok(m.command("label alpha"), "label alpha");
+    ok(m.run("label alpha"), "label alpha");
     press(&mut m, "$mod+Return");
-    ok(m.command("label beta"), "label beta");
-    let _ = m.command("nop");
+    ok(m.run("label beta"), "label beta");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     let row = shown.lines().nth(1).unwrap_or_default();
     // COMMAND's C in each pane's top left corner, its name right of it.
@@ -1180,8 +1181,8 @@ fn each_pane_s_corner_shows_the_mode_s_letter_and_mode_chip_off_none() {
         "{shown}"
     );
     // Off: the corner and the name back where they were.
-    ok(m.command("set mode_chip off"), "set mode_chip off");
-    let _ = m.command("nop");
+    ok(m.run("set mode_chip off"), "set mode_chip off");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     assert!(
         shown
@@ -1197,15 +1198,15 @@ fn each_pane_s_corner_shows_the_mode_s_letter_and_mode_chip_off_none() {
 fn name_chip_off_shows_no_pane_s_name() {
     let mut m = manager_with("focus_border box\n");
     press(&mut m, "$mod+Return");
-    ok(m.command("label alpha"), "label alpha");
-    let _ = m.command("nop");
+    ok(m.run("label alpha"), "label alpha");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     assert!(
         shown.lines().nth(1).unwrap_or_default().contains("alpha"),
         "{shown}"
     );
-    ok(m.command("set name_chip off"), "set name_chip off");
-    let _ = m.command("nop");
+    ok(m.run("set name_chip off"), "set name_chip off");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     assert!(
         !shown.lines().nth(1).unwrap_or_default().contains("alpha"),
@@ -1235,10 +1236,10 @@ fn a_pane_under_tabs_shows_the_mode_s_letter_in_its_own_corner() {
     // h[1 t[2 3*]]: 3 under its tabs, right of 1.
     let mut m = manager_with("mode_chip on\n");
     press(&mut m, "$mod+Return $mod+Return");
-    ok(m.command("split h"), "split h");
+    ok(m.run("split h"), "split h");
     press(&mut m, "$mod+Return");
-    ok(m.command("layout tabbed"), "layout tabbed");
-    let _ = m.command("nop");
+    ok(m.run("layout tabbed"), "layout tabbed");
+    let _ = m.run("nop");
     let shown = screen(&mut m, 80, 24);
     assert_eq!(crate::shape::now(m.tree()), "h[1 t[2 3*]]");
     // Its top line, under the tabs: the letter in its own corner, the
@@ -1283,7 +1284,7 @@ fn a_stats_pane_narrower_than_its_values_never_writes_past_its_edge() {
     for _ in 0..5 {
         press(&mut m, "$mod+Return");
     }
-    ok(m.command("stats"), "stats");
+    ok(m.run("stats"), "stats");
     press(&mut m, "$mod+Shift+space");
     // In the middle: a pane beside it on its right.
     press(&mut m, "$mod+Shift+h $mod+Shift+h $mod+Shift+h");
@@ -1318,7 +1319,7 @@ fn a_stats_pane_narrower_than_its_values_never_writes_past_its_edge() {
 fn a_floating_pane_s_grip_is_a_blank_chip_and_no_corner_says_the_mode() {
     let mut m = crate::support::plain_manager();
     press(&mut m, "$mod+Return $mod+Return $mod+Shift+f");
-    assert!(m.command("label Float").is_ok());
+    assert!(m.run("label Float").is_ok());
     let terminal = terminal(&mut m, 80, 24);
     let buffer = terminal.backend().buffer();
     let shown = screen(&mut m, 80, 24);
@@ -1421,7 +1422,7 @@ fn an_overlay_on_a_tiny_screen_gives_no_cursor_off_it() {
         ("picker commands", 3, 30),
     ] {
         let mut m = manager();
-        let _ = m.command(command);
+        let _ = m.run(command);
         let cursor = draw(&mut m, width, height);
         assert!(
             cursor.is_none_or(|at| at.x < width && at.y < height),

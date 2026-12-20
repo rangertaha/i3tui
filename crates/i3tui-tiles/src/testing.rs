@@ -10,15 +10,18 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
+use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Color, Modifier};
 
 use crate::component::{MenuEntry, Pick, Progress, Subject};
 use crate::{
-    Act, App, Bg, Chord, Component, Fg, Key, Keymaps, Manager, NoApp, Outcome, PaneCtx, PaneView,
-    Stroke, Theme, contrast,
+    Act, App, Bg, Chord, CommandError, Component, Effect, Fg, Key, Keymaps, Manager, NoApp,
+    Outcome, PaneCtx, PaneView, State, Stroke, Theme, contrast,
 };
 
 /// What a fenced pane writes on every cell of its buffer past its area.
@@ -73,6 +76,142 @@ pub fn key_event(chord: Chord) -> KeyEvent {
         Key::F(n) => KeyCode::F(n),
     };
     KeyEvent::new(code, mods)
+}
+
+/// What a test drives the tiling with: keys, the mouse, pastes and
+/// command lines in, the screen, the cursor, the hit map and the session
+/// out. Tests written against it run on any tiling that implements it.
+pub trait Driver {
+    /// What an event asks of the host.
+    type Effect;
+
+    /// Sends one key.
+    fn key(&mut self, key: KeyEvent) -> Vec<Self::Effect>;
+
+    /// Presses the keys `keys` names, separated by spaces and written as a
+    /// binding writes them (`$mod+Shift+h`, `Return`, `j`).
+    ///
+    /// # Panics
+    ///
+    /// When a word isn't a key.
+    fn press(&mut self, keys: &str) -> Vec<Self::Effect> {
+        let mut effects = Vec::new();
+        for text in keys.split_whitespace() {
+            let Ok(chord) = text.parse::<Chord>() else {
+                panic!("{text} is a key");
+            };
+            effects.extend(self.key(key_event(chord)));
+        }
+        effects
+    }
+
+    /// Sends one mouse event.
+    fn mouse(&mut self, mouse: MouseEvent) -> Vec<Self::Effect>;
+
+    /// A left button press at `column`, `row`. What's there comes from
+    /// the last frame drawn.
+    fn click(&mut self, column: u16, row: u16) -> Vec<Self::Effect> {
+        self.mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        })
+    }
+
+    /// Pastes `text`, as a bracketed paste.
+    fn paste(&mut self, text: &str) -> Vec<Self::Effect>;
+
+    /// Makes the screen `width` by `height` for the frames after.
+    fn resize(&mut self, width: u16, height: u16);
+
+    /// Draws a frame and gives the buffer and the cursor.
+    fn frame(&mut self) -> (Buffer, Option<Position>);
+
+    /// Draws a frame on a terminal and gives its text, a line a row with
+    /// the spaces at the end cut.
+    fn screen(&mut self) -> String;
+
+    /// Draws a frame and gives where the cursor is.
+    fn cursor(&mut self) -> Option<Position> {
+        self.frame().1
+    }
+
+    /// What a click at `at` reaches, as debug text, from the last frame.
+    fn hit_at(&self, at: Position) -> Option<String>;
+
+    /// The session as it would be stored.
+    fn state(&self) -> State;
+
+    /// Runs a command line, as `:` runs it.
+    ///
+    /// # Errors
+    ///
+    /// When the line doesn't read as a command.
+    fn run(&mut self, line: &str) -> Result<Vec<Self::Effect>, CommandError>;
+}
+
+impl<A: App> Driver for Manager<A> {
+    type Effect = Effect<A>;
+
+    fn key(&mut self, key: KeyEvent) -> Vec<Effect<A>> {
+        self.update(crate::Event::Key(key))
+    }
+
+    fn mouse(&mut self, mouse: MouseEvent) -> Vec<Effect<A>> {
+        self.update(crate::Event::Mouse(mouse))
+    }
+
+    fn paste(&mut self, text: &str) -> Vec<Effect<A>> {
+        self.update(crate::Event::Paste(text.to_owned()))
+    }
+
+    fn resize(&mut self, width: u16, height: u16) {
+        self.resize_screen(Rect::new(0, 0, width, height));
+    }
+
+    fn frame(&mut self) -> (Buffer, Option<Position>) {
+        let (width, height) = driven_size(self.drawn_screen());
+        draw(self, width, height)
+    }
+
+    fn screen(&mut self) -> String {
+        let (width, height) = driven_size(self.drawn_screen());
+        let Ok(mut terminal) = ratatui::Terminal::new(TestBackend::new(width, height));
+        assert!(terminal.draw(|frame| self.view(frame)).is_ok());
+        let buffer = terminal.backend().buffer();
+        (0..height)
+            .map(|y| {
+                (0..width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+                    .trim_end()
+                    .to_owned()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn hit_at(&self, at: Position) -> Option<String> {
+        Manager::hit_at(self, at)
+    }
+
+    fn state(&self) -> State {
+        Manager::state(self)
+    }
+
+    fn run(&mut self, line: &str) -> Result<Vec<Effect<A>>, CommandError> {
+        self.command(line)
+    }
+}
+
+/// The size a driver draws at: the screen's, 80 by 24 before any.
+fn driven_size(screen: Rect) -> (u16, u16) {
+    if screen.is_empty() {
+        (80, 24)
+    } else {
+        (screen.width, screen.height)
+    }
 }
 
 /// Closes what overlay is open as a person would, with Escape, and a

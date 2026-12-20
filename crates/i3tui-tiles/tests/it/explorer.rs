@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use i3tui_tiles::testing::Driver as _;
+
 use crate::support::{manager, press, screen, type_in};
 
 /// A folder `proj` with files in it, beside a folder `beside`.
@@ -195,10 +197,10 @@ fn a_paste_goes_into_the_filter_being_typed() {
     let (_dir, root) = files();
     let mut m = explorer(&root);
     // In the list, a character is a key: a paste does nothing there.
-    m.update(i3tui_tiles::Event::Paste("q".to_owned()));
+    m.paste("q");
     assert!(m.overlay_open(), "not q pressed");
     press(&mut m, "slash");
-    m.update(i3tui_tiles::Event::Paste("main".to_owned()));
+    m.paste("main");
     assert!(screen(&mut m, 80, 24).contains("> main"));
 }
 

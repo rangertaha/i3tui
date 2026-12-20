@@ -2,6 +2,7 @@
 //! bar, read through its keymap, back to the default when the pane loses
 //! the focus, and the person's `map` lines over its keys.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Manager, PaneId};
 
 use crate::support::{keys_of, manager, manager_with, press, screen, some, type_in};
@@ -305,13 +306,13 @@ fn an_undo_with_no_room_is_refused_and_kept() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return $mod+Return $mod+Return");
     let _ = screen(&mut m, 8, 8);
-    let _ = m.command("kill");
+    let _ = m.run("kill");
     // Its room taken since.
     press(&mut m, "$mod+Return");
-    let _ = m.command("label two");
+    let _ = m.run("label two");
     let open = focused(&m);
     assert_eq!(m.tree().panes().len(), 4);
-    let _ = m.command("undo");
+    let _ = m.run("undo");
     assert_eq!(m.message(), Some("refused: no room"));
     assert_eq!(m.tree().panes().len(), 4);
     assert_eq!(
@@ -319,9 +320,9 @@ fn an_undo_with_no_room_is_refused_and_kept() {
         Some("two"),
         "every open pane as it was"
     );
-    let _ = m.command("kill");
-    let _ = m.command("kill");
-    let _ = m.command("undo");
+    let _ = m.run("kill");
+    let _ = m.run("kill");
+    let _ = m.run("undo");
     assert_eq!(m.message(), Some("Undid: kill the pane"));
 }
 
@@ -421,7 +422,7 @@ fn a_size_chosen_in_one_view_is_kept_when_another_view_resizes() {
     assert_eq!(narrowest(&m), kept, "the size chosen here, kept");
     // A pane opened here fits beside it, as it did before bob resized:
     // the size chosen here is this view's minimum, never reset by his.
-    assert!(m.command("split h").is_ok());
+    assert!(m.run("split h").is_ok());
     press(&mut m, "$mod+Return");
     assert_ne!(m.message(), Some("refused: no room"));
     assert_eq!(m.tree().panes().len(), 3);

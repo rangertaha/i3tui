@@ -1,5 +1,6 @@
 //! The tree's commands other than moves, on worked examples.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Dimension, Direction, Focus, Layout, LayoutArg, Note, Resized, ScopeStep, Tree};
 
 use crate::shape::{now, open, opened, shape};
@@ -512,13 +513,13 @@ fn a_pop_out_goes_toward_its_side_beside_or_in_a_wrap() {
 fn expand_all_gives_the_workspace_its_panes_back_as_expand_does() {
     let mut m = crate::support::manager();
     crate::support::press(&mut m, "$mod+Return $mod+Return");
-    assert!(m.command("collapse").is_ok());
+    assert!(m.run("collapse").is_ok());
     let folded = crate::shape::now(m.tree());
-    assert!(m.command("expand").is_ok());
+    assert!(m.run("expand").is_ok());
     let by_one = crate::shape::now(m.tree());
-    assert!(m.command("collapse").is_ok());
+    assert!(m.run("collapse").is_ok());
     assert_eq!(crate::shape::now(m.tree()), folded);
-    assert!(m.command("expand all").is_ok());
+    assert!(m.run("expand all").is_ok());
     assert_eq!(crate::shape::now(m.tree()), by_one, "no level left over");
     valid(m.tree());
 }
@@ -595,13 +596,13 @@ fn resize_even_on_a_focused_container_evens_its_children() {
 fn collapse_all_folds_a_flat_workspace_as_collapse_does() {
     let mut m = crate::support::manager();
     crate::support::press(&mut m, "$mod+Return $mod+Return $mod+Return");
-    assert!(m.command("collapse").is_ok());
+    assert!(m.run("collapse").is_ok());
     let folded = crate::shape::now(m.tree());
-    assert!(m.command("expand").is_ok());
+    assert!(m.run("expand").is_ok());
     let flat = crate::shape::now(m.tree());
-    assert!(m.command("collapse all").is_ok());
+    assert!(m.run("collapse all").is_ok());
     assert_eq!(crate::shape::now(m.tree()), folded);
-    assert!(m.command("expand all").is_ok());
+    assert!(m.run("expand all").is_ok());
     assert_eq!(crate::shape::now(m.tree()), flat);
     valid(m.tree());
 }
@@ -631,15 +632,15 @@ fn next_and_prev_never_go_back_and_forth() {
 fn workspace_new_fills_the_empty_one_showing_when_the_rest_are_in_use() {
     let mut m = crate::support::manager_with("");
     for n in 2..=10 {
-        let _ = m.command(&format!("workspace {n}"));
-        let _ = m.command("open table");
+        let _ = m.run(&format!("workspace {n}"));
+        let _ = m.run("open table");
     }
-    let _ = m.command("workspace 1");
+    let _ = m.run("workspace 1");
     while !m.tree().tiled(1).is_empty() {
-        let _ = m.command("kill");
+        let _ = m.run("kill");
     }
     assert_eq!(m.tree().current(), 1, "the last pane on 1 closed, 1 shows");
-    let _ = m.command("workspace new");
+    let _ = m.run("workspace new");
     assert_eq!(m.tree().current(), 1);
     assert_eq!(m.tree().tiled(1).len(), 1, "a pane opened on 1");
     assert_ne!(m.message(), Some("Every workspace is in use"));

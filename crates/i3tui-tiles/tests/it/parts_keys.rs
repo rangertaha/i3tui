@@ -4,9 +4,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::widget::{Axis, Stack, Tabs, Widget, WidgetPane};
 use i3tui_tiles::{
-    Act, Bind, Component, Components, Config, Event, Keymaps, Manager, ModeMap, Outcome, PaneCtx,
+    Act, Bind, Component, Components, Config, Keymaps, Manager, ModeMap, Outcome, PaneCtx,
     PaneView, Theme,
 };
 use ratatui::buffer::Buffer;
@@ -198,12 +199,12 @@ fn mode(m: &Manager) -> String {
 /// A left click at `column`, `row`, on what was last drawn.
 fn click(m: &mut Manager, column: u16, row: u16) {
     let _ = terminal(m, 80, 24);
-    m.update(Event::Mouse(MouseEvent {
+    m.mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column,
         row,
         modifiers: KeyModifiers::NONE,
-    }));
+    });
 }
 
 #[test]

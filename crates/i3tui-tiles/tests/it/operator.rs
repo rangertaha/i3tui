@@ -2,6 +2,8 @@
 //! command line runs counts as their action, taken that way; what is
 //! typed into a program never does. `operator off` learns nothing.
 
+use i3tui_tiles::testing::Driver as _;
+
 use crate::support::{manager_with, plain_manager, press, type_in};
 
 fn report(m: &i3tui_tiles::Manager) -> serde_json::Value {
@@ -95,7 +97,7 @@ fn operator_off_learns_nothing() {
 fn a_pick_in_the_picker_counts_as_a_finder_s_not_the_line_s() {
     let mut m = plain_manager();
     press(&mut m, "Return");
-    assert!(m.command("picker commands").is_ok());
+    assert!(m.run("picker commands").is_ok());
     assert!(m.overlay_open());
     type_in(&mut m, "stats");
     press(&mut m, "Return");
@@ -141,6 +143,6 @@ fn an_esc_release_is_no_second_slip() {
         kind: KeyEventKind::Release,
         state: KeyEventState::NONE,
     };
-    m.update(i3tui_tiles::Event::Key(release));
+    m.key(release);
     assert_eq!(report(&m)["slips"]["esc"], 1, "{}", report(&m));
 }

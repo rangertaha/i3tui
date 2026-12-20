@@ -1,5 +1,6 @@
 //! The manager, driven by keys as a host drives it.
 
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Effect, Focus, Note, PaneId, STATS, State, StateError};
 
 use crate::shape::{now, shape};
@@ -135,7 +136,7 @@ fn a_mode_with_a_timeout_ends_by_itself_and_colours_the_bar() {
         "mode \"quick\" --timeout 100ms --colour #e0a030 {\n  bindsym q mode \"default\"\n}\n\
          mode \"slow\" {\n  bindsym q mode \"default\"\n}\n",
     );
-    assert!(m.command("mode quick").is_ok());
+    assert!(m.run("mode quick").is_ok());
     assert_eq!(m.mode(), "quick");
     assert_eq!(
         m.mode_colour(),
@@ -146,7 +147,7 @@ fn a_mode_with_a_timeout_ends_by_itself_and_colours_the_bar() {
     assert!(m.expire_mode());
     assert_eq!(m.mode(), "default");
     // A mode without one stays until it is left.
-    assert!(m.command("mode slow").is_ok());
+    assert!(m.run("mode slow").is_ok());
     std::thread::sleep(std::time::Duration::from_millis(150));
     assert!(!m.expire_mode());
     assert_eq!((m.mode(), m.mode_colour()), ("slow", None));
@@ -155,7 +156,7 @@ fn a_mode_with_a_timeout_ends_by_itself_and_colours_the_bar() {
 #[test]
 fn an_unknown_mode_is_refused_by_name() {
     let mut m = manager();
-    assert!(m.command("mode sideways").is_ok());
+    assert!(m.run("mode sideways").is_ok());
     assert_eq!(
         (m.mode(), m.message()),
         ("default", Some("No mode sideways"))
@@ -229,13 +230,13 @@ fn workspaces_are_gone_to_sent_to_and_named() {
         Some("mail")
     );
     press(&mut m, "$mod+3");
-    assert!(m.command("rename workspace to the wire").is_ok());
+    assert!(m.run("rename workspace to the wire").is_ok());
     assert_eq!(
         m.tree().workspace(3).map(|ws| ws.name.as_str()),
         Some("the wire")
     );
     // Back to the one shown before, 2, made again (i3 keeps its name).
-    assert!(m.command("workspace back_and_forth").is_ok());
+    assert!(m.run("workspace back_and_forth").is_ok());
     assert_eq!(m.tree().current(), 2);
 }
 
@@ -244,15 +245,15 @@ fn a_label_names_the_focused_pane_or_container() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
     assert_eq!(m.pane_name(focused(&m)), "Table 2");
-    assert!(m.command("label the wire").is_ok());
+    assert!(m.run("label the wire").is_ok());
     assert_eq!(m.pane_name(focused(&m)), "the wire");
     press(&mut m, "$mod+a");
-    assert!(m.command("label desk").is_ok());
+    assert!(m.run("label desk").is_ok());
     let Some(Focus::Node(root)) = m.tree().scope() else {
         panic!("the root is the focused node");
     };
     assert_eq!(m.container_name(root), "desk hsplit (2)");
-    assert!(m.command("label").is_ok());
+    assert!(m.run("label").is_ok());
     // Named by typing: Enter names it and closes, as the command line.
     assert!(m.overlay_open(), "the label to type");
     press(&mut m, "Ctrl+u");
@@ -266,8 +267,8 @@ fn a_label_names_the_focused_pane_or_container() {
 fn exit_asks_the_host_to_end() {
     let mut m = manager();
     assert!(press(&mut m, "$mod+Shift+e").contains(&Effect::Exit));
-    assert_eq!(m.command("qa"), Ok(vec![Effect::Exit, Effect::Save]));
-    assert!(m.command("frobnicate").is_err());
+    assert_eq!(m.run("qa"), Ok(vec![Effect::Exit, Effect::Save]));
+    assert!(m.run("frobnicate").is_err());
 }
 
 #[test]
@@ -313,7 +314,7 @@ fn the_chain_of_commands_is_the_person_s_alone() {
     press(&mut m, "$mod+Return $mod+Return $mod+h $mod+l");
     // A script's or a client's commands: used, not the person's steps.
     for i in 0..20 {
-        m.command(&format!("rename workspace to w{i}"))
+        m.run(&format!("rename workspace to w{i}"))
             .unwrap_or_else(|err| panic!("{err}"));
     }
     let model = m.model();
@@ -447,7 +448,7 @@ fn a_session_is_stored_and_restored_with_what_each_component_saved() {
         &mut m,
         "$mod+Return $mod+v $mod+Return i a b $mod+Escape $mod+Shift+Space $mod+2 $mod+Return",
     );
-    assert!(m.command("label the wire").is_ok());
+    assert!(m.run("label the wire").is_ok());
     let stored = m.state();
     let Some(text) = stored.to_json() else {
         panic!("a session is JSON");
@@ -488,10 +489,10 @@ fn the_last_session_is_offered_and_restored_only_when_asked() {
         Vec::new(),
         "and nothing is saved over it while nothing is open"
     );
-    assert_eq!(next.command("restore"), Ok(vec![Effect::Save]));
+    assert_eq!(next.run("restore"), Ok(vec![Effect::Save]));
     assert_eq!(now(next.tree()), "h[1 2*]");
     assert_eq!(next.message(), Some("Restored the last session"));
-    assert!(next.command("restore").is_ok());
+    assert!(next.run("restore").is_ok());
     assert_eq!(next.message(), Some("Nothing saved yet"));
     let mut killed = manager();
     press(&mut killed, "$mod+Return $mod+Shift+q");
@@ -514,7 +515,7 @@ fn a_session_that_cannot_be_restored_stays_offered() {
     }
     let mut next = manager();
     assert_eq!(next.offer(stored), Ok(()));
-    let Ok(effects) = next.command("restore") else {
+    let Ok(effects) = next.run("restore") else {
         panic!("restore runs");
     };
     assert_eq!(
@@ -652,29 +653,29 @@ fn neovim_s_commands_run_as_their_like_here() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
     // :vs, :sp: a pane beside, a pane below.
-    assert!(m.command("vs").is_ok());
-    assert!(m.command("sp").is_ok());
+    assert!(m.run("vs").is_ok());
+    assert!(m.run("sp").is_ok());
     assert_eq!(m.tree().panes().len(), 3);
     // :bp, :bn: the pane before, after.
     let on = focused(&m);
-    assert!(m.command("bp").is_ok());
+    assert!(m.run("bp").is_ok());
     assert_ne!(focused(&m), on);
-    assert!(m.command("bn").is_ok());
+    assert!(m.run("bn").is_ok());
     assert_eq!(focused(&m), on);
     // :tabnew, :tabp, :tabn: workspaces, a pane in the new one.
-    assert!(m.command("tabnew").is_ok());
+    assert!(m.run("tabnew").is_ok());
     assert_eq!(m.tree().current(), 2);
     assert_eq!(m.tree().panes().len(), 4);
-    assert!(m.command("tabp").is_ok());
+    assert!(m.run("tabp").is_ok());
     assert_eq!(m.tree().current(), 1);
-    assert!(m.command("tabn").is_ok());
+    assert!(m.run("tabn").is_ok());
     assert_eq!(m.tree().current(), 2);
-    assert!(m.command("tabn").is_ok());
+    assert!(m.run("tabn").is_ok());
     assert_eq!(m.tree().current(), 1, "after the last, the first");
     // :q closes the pane, as vim closes a window.
-    assert!(m.command("q").is_ok());
+    assert!(m.run("q").is_ok());
     assert_eq!(m.tree().panes().len(), 3);
-    assert_eq!(m.command("qa"), Ok(vec![Effect::Exit, Effect::Save]));
+    assert_eq!(m.run("qa"), Ok(vec![Effect::Exit, Effect::Save]));
 }
 
 #[test]
@@ -720,7 +721,7 @@ fn mod_digits_walk_down_the_tree_and_tree_mode_moves_as_vim() {
     press(&mut m, "$mod+2");
     assert_eq!(m.tree().current(), 2);
     // Made with a pane of its own: `$mod+1` now would walk down its tree.
-    assert!(m.command("workspace 1").is_ok());
+    assert!(m.run("workspace 1").is_ok());
     // VISUAL: h up to the column, k to its sibling (pane 1), g, digits.
     press(&mut m, "v");
     assert_eq!(m.mode(), "visual");
@@ -738,7 +739,7 @@ fn mod_digits_walk_down_the_tree_and_tree_mode_moves_as_vim() {
 fn a_timer_takes_the_whole_screen_and_every_key_then_runs_its_line() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("timer -1s ./done.sh").is_ok());
+    assert!(m.run("timer -1s ./done.sh").is_ok());
     assert!(m.overlay_open());
     assert_eq!(m.chip(), "TIMER");
     let shown = crate::support::screen(&mut m, 80, 24);
@@ -766,10 +767,10 @@ fn a_timer_takes_the_whole_screen_and_every_key_then_runs_its_line() {
     );
     assert!(!m.overlay_open(), "done: the screen back");
     // The unlock key stops one early; so does `timer cancel`.
-    assert!(m.command("timer +10m").is_ok());
+    assert!(m.run("timer +10m").is_ok());
     press(&mut m, "Ctrl+Alt+u");
     assert!(!m.overlay_open());
-    assert!(m.command("timer").is_ok());
+    assert!(m.run("timer").is_ok());
     assert_eq!(
         crate::support::screen(&mut m, 80, 24)
             .lines()
@@ -778,7 +779,7 @@ fn a_timer_takes_the_whole_screen_and_every_key_then_runs_its_line() {
         5,
         "the config's default, 25:00, in big digits"
     );
-    assert!(m.command("timer cancel").is_ok());
+    assert!(m.run("timer cancel").is_ok());
     assert!(!m.overlay_open());
     assert_eq!(
         m.tick(),
@@ -788,7 +789,7 @@ fn a_timer_takes_the_whole_screen_and_every_key_then_runs_its_line() {
     // With a prefix for `$mod`, the prefix then Ctrl+u.
     let mut m = manager_with("set $mod Ctrl+a\n");
     press(&mut m, "Ctrl+a Return");
-    assert!(m.command("timer -5m").is_ok());
+    assert!(m.run("timer -5m").is_ok());
     press(&mut m, "Ctrl+u");
     assert!(m.overlay_open(), "Ctrl+u alone holds");
     press(&mut m, "Ctrl+a Ctrl+u");
@@ -796,7 +797,7 @@ fn a_timer_takes_the_whole_screen_and_every_key_then_runs_its_line() {
     // `unlock none`: no key stops it.
     let mut m = manager_with("timer {\n  unlock none\n  text \"deep work\"\n}\n");
     press(&mut m, "$mod+Return");
-    assert!(m.command("timer -5m").is_ok());
+    assert!(m.run("timer -5m").is_ok());
     press(&mut m, "Ctrl+Alt+u");
     assert!(m.overlay_open(), "held");
     let shown = crate::support::screen(&mut m, 80, 24);
@@ -897,12 +898,12 @@ fn a_host_command_that_takes_text_takes_the_rest_of_the_line() {
     press(&mut m, "$mod+Return $mod+Return");
     // `q` after the `;` is the message's, not a close.
     assert_eq!(
-        m.command("say ok; q"),
+        m.run("say ok; q"),
         Ok(vec![Effect::Host("say ok; q".to_owned()), Effect::Save])
     );
     assert_eq!(m.tree().panes().len(), 2, "no pane closed");
     // After a command of i3tui's, it still takes all that follows it.
-    let effects = m.command("split v; say a; b").unwrap_or_default();
+    let effects = m.run("split v; say a; b").unwrap_or_default();
     assert!(
         effects.contains(&Effect::Host("say a; b".to_owned())),
         "{effects:?}"
@@ -948,18 +949,18 @@ fn undo_puts_back_what_was_closed_and_keeps_every_change_since() {
         "workspace 3",
         "open",
     ] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     let before_undo = ["2", "3"].map(|n| {
-        let _ = m.command(&format!("workspace {n}"));
+        let _ = m.run(&format!("workspace {n}"));
         now(m.tree())
     });
-    let _ = m.command("workspace 3");
+    let _ = m.run("workspace 3");
     press(&mut m, "u");
     assert_eq!(m.message(), Some("Undid: kill the pane"));
     assert_eq!(now(m.tree()), "h[1 2*]", "back beside 1, on workspace 1");
     let after = ["2", "3"].map(|n| {
-        let _ = m.command(&format!("workspace {n}"));
+        let _ = m.run(&format!("workspace {n}"));
         now(m.tree())
     });
     assert_eq!(after, before_undo, "the other workspaces as they were");
@@ -977,16 +978,16 @@ fn inside_a_locked_group_collapse_expand_and_put_leave_it_as_it_is() {
         "lock",
         "focus child",
     ] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     let locked = now(m.tree());
     for line in ["collapse", "expand"] {
-        let _ = m.command(line);
+        let _ = m.run(line);
         assert_eq!(now(m.tree()), locked, "{line}");
     }
     // The group yanked whole, its copy put beside it, never into it.
-    let _ = m.command("yank");
-    let _ = m.command("put");
+    let _ = m.run("yank");
+    let _ = m.run("put");
     assert_eq!(now(m.tree()), "h[1 v[2 3] v[4* 5]]");
 }
 
@@ -995,7 +996,7 @@ fn undo_puts_a_pane_back_in_the_split_it_was_in_beside_either_neighbour_and_outs
     let run = |lines: &[&str]| {
         let mut m = manager();
         for line in lines {
-            let _ = m.command(line);
+            let _ = m.run(line);
         }
         now(m.tree())
     };
@@ -1065,7 +1066,7 @@ fn a_gather_neither_takes_from_a_locked_group_nor_builds_inside_one() {
         "lock",
         "focus child",
     ] {
-        let _ = m.command(line);
+        let _ = m.run(line);
     }
     let locked = now(m.tree());
     let panes = m.tree().panes();
@@ -1107,14 +1108,14 @@ fn a_restore_closes_the_overlay_open_over_the_session_it_replaces() {
     let stored = m.state();
     let mut next = manager();
     press(&mut next, "$mod+Return $mod+Return $mod+Return");
-    assert!(next.command("focus left").is_ok());
-    assert!(next.command("focus left").is_ok());
+    assert!(next.run("focus left").is_ok());
+    assert!(next.run("focus left").is_ok());
     assert_eq!(now(next.tree()), "h[1* 2 3]");
     assert_eq!(next.offer(stored), Ok(()));
-    assert!(next.command("map").is_ok());
+    assert!(next.run("map").is_ok());
     press(&mut next, "Down");
     assert_eq!(now(next.tree()), "h[1 2* 3]", "the map browses");
-    assert!(next.command("restore").is_ok());
+    assert!(next.run("restore").is_ok());
     press(&mut next, "Escape");
     assert_eq!(
         now(next.tree()),
@@ -1185,7 +1186,7 @@ fn containers_nest_ten_deep_at_most() {
     for turn in 0..14 {
         let split = if turn % 2 == 0 { "split v" } else { "split h" };
         let before = m.tree().nesting();
-        let _ = m.command(split);
+        let _ = m.run(split);
         press(&mut m, "$mod+Return");
         assert!(
             m.tree().nesting() <= i3tui_tiles::tree::MAX_NESTING,
@@ -1196,7 +1197,7 @@ fn containers_nest_ten_deep_at_most() {
         }
     }
     assert_eq!(m.tree().nesting(), i3tui_tiles::tree::MAX_NESTING);
-    let _ = m.command("split v");
+    let _ = m.run("split v");
     assert_eq!(m.message(), Some("containers nest 10 deep at most"));
 }
 
@@ -1204,7 +1205,7 @@ fn containers_nest_ten_deep_at_most() {
 /// a person sees them: each may be refused.
 fn run_drawn(m: &mut i3tui_tiles::Manager, commands: &[&str]) {
     for command in commands {
-        let _ = m.command(command);
+        let _ = m.run(command);
         let _ = crate::support::screen(m, 200, 60);
     }
 }
@@ -1232,7 +1233,7 @@ fn a_put_refused_for_nesting_puts_back_all_it_changed() {
     }
     let before = m.state();
     assert!(!before.deleted.is_empty(), "{}", now(m.tree()));
-    let _ = m.command("put");
+    let _ = m.run("put");
     assert_eq!(m.message(), Some("containers nest 10 deep at most"));
     let after = m.state();
     assert_eq!(after.deleted, before.deleted, "still deleted, to put");
@@ -1258,7 +1259,7 @@ fn a_put_of_a_yank_refused_for_nesting_leaves_no_place_behind() {
         run_drawn(&mut m, &["split h", "layout tabbed", "open"]);
     }
     let before = m.state();
-    let _ = m.command("put");
+    let _ = m.run("put");
     assert_eq!(m.message(), Some("containers nest 10 deep at most"));
     let after = m.state();
     assert_eq!(after.places, before.places, "{:?}", after.places);
@@ -1269,10 +1270,10 @@ fn a_put_of_a_yank_refused_for_nesting_leaves_no_place_behind() {
 fn restoring_a_deep_session_never_splits_tree_from_panes() {
     let mut a = manager();
     a.start();
-    crate::support::ok(a.command("open"), "open");
+    crate::support::ok(a.run("open"), "open");
     for _ in 0..10 {
         for c in ["split h", "layout tabbed", "open"] {
-            crate::support::ok(a.command(c), c);
+            crate::support::ok(a.run(c), c);
         }
     }
     let mut saved = a.state();
@@ -1282,10 +1283,10 @@ fn restoring_a_deep_session_never_splits_tree_from_panes() {
     let mut b = manager();
     b.start();
     for c in ["open", "open"] {
-        crate::support::ok(b.command(c), c);
+        crate::support::ok(b.run(c), c);
     }
     crate::support::ok(b.offer(saved), "offer");
-    crate::support::ok(b.command("restore"), "restore");
+    crate::support::ok(b.run("restore"), "restore");
     let shown: std::collections::BTreeSet<_> = b.tree().panes().into_iter().collect();
     assert!(
         b.state().panes.keys().all(|p| shown.contains(p)),
@@ -1300,7 +1301,7 @@ fn a_pane_s_description_is_kept_and_read_but_never_shown() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
     let pane = focused(&m);
-    assert!(m.command("describe tails the build's logs").is_ok());
+    assert!(m.run("describe tails the build's logs").is_ok());
     assert_eq!(
         m.pane_description(pane).as_deref(),
         Some("tails the build's logs")
@@ -1321,7 +1322,7 @@ fn a_pane_s_description_is_kept_and_read_but_never_shown() {
         Some("tails the build's logs")
     );
     // Taken away by describe alone.
-    assert!(m.command("describe").is_ok());
+    assert!(m.run("describe").is_ok());
     assert_eq!(m.pane_description(pane), None);
 }
 
@@ -1330,19 +1331,19 @@ fn set_changes_a_setting_here_and_asks_the_host_to_keep_it() {
     let mut m = manager();
     assert!(!m.config().hints, "off by default");
     // A name alone: its value now, and what it takes.
-    assert!(m.command("set hints").is_ok());
+    assert!(m.run("set hints").is_ok());
     assert_eq!(m.message(), Some("hints off (on, off)"));
     // A name and a value: set here, handed to the host to keep.
-    let effects = m.command("set hints on").unwrap_or_default();
+    let effects = m.run("set hints on").unwrap_or_default();
     assert!(m.config().hints);
     assert!(
         effects.contains(&Effect::Host("setting hints on".to_owned())),
         "{effects:?}"
     );
-    let _ = m.command("set lines middle");
+    let _ = m.run("set lines middle");
     assert_eq!(m.config().lines, i3tui_tiles::config::Lines::Middle);
     // Refused, as the config refuses it: nothing set, nothing kept.
-    let effects = m.command("set lines thick").unwrap_or_default();
+    let effects = m.run("set lines thick").unwrap_or_default();
     assert!(
         !effects
             .iter()
@@ -1352,7 +1353,7 @@ fn set_changes_a_setting_here_and_asks_the_host_to_keep_it() {
         m.message()
             .is_some_and(|said| said.contains("rounded, middle or edge"))
     );
-    let _ = m.command("set nosuch on");
+    let _ = m.run("set nosuch on");
     assert!(
         m.message()
             .is_some_and(|said| said.starts_with("no setting nosuch: theme, statusbars")),
@@ -1380,7 +1381,7 @@ fn set_changes_a_setting_here_and_asks_the_host_to_keep_it() {
 fn a_workspace_made_by_going_to_it_starts_with_a_pane() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    assert!(m.command("workspace 2").is_ok());
+    assert!(m.run("workspace 2").is_ok());
     assert_eq!(
         m.tree().tiled(2).len(),
         1,
@@ -1394,15 +1395,15 @@ fn a_workspace_made_by_going_to_it_starts_with_a_pane() {
         "focused"
     );
     // Back to one that is there: nothing more opened, on either.
-    assert!(m.command("workspace 1").is_ok());
-    assert!(m.command("workspace 2").is_ok());
+    assert!(m.run("workspace 1").is_ok());
+    assert!(m.run("workspace 2").is_ok());
     assert_eq!(m.tree().tiled(1).len(), 1);
     assert_eq!(m.tree().tiled(2).len(), 1);
     // `workspace new` opens its one pane, not two.
-    assert!(m.command("workspace new").is_ok());
+    assert!(m.run("workspace new").is_ok());
     assert_eq!(m.tree().tiled(3).len(), 1);
     // A pane sent to a workspace makes it without opening another.
-    assert!(m.command("move container to workspace 5").is_ok());
+    assert!(m.run("move container to workspace 5").is_ok());
     assert_eq!(m.tree().tiled(5).len(), 1);
 }
 
@@ -1411,8 +1412,7 @@ fn rank_walks_no_ranking_with_a_closed_pane_in_it() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+Return");
     let ok = |m: &mut i3tui_tiles::Manager, line: &str| {
-        m.command(line)
-            .unwrap_or_else(|err| panic!("{line}: {err}"));
+        m.run(line).unwrap_or_else(|err| panic!("{line}: {err}"));
     };
     ok(&mut m, "rank less");
     let first = m.tree().focused();
@@ -1435,14 +1435,14 @@ fn rank_walks_no_ranking_with_a_closed_pane_in_it() {
 fn workspace_auto_back_and_forth_is_a_setting() {
     let mut m = manager_with("workspace_auto_back_and_forth yes\n");
     press(&mut m, "$mod+Return $mod+2 $mod+Return");
-    assert!(m.command("workspace 2").is_ok());
+    assert!(m.run("workspace 2").is_ok());
     assert_eq!(
         m.tree().current(),
         1,
         "asked for the one showing, it goes back"
     );
-    assert!(m.command("set workspace_auto_back_and_forth no").is_ok());
-    assert!(m.command("workspace 1").is_ok());
+    assert!(m.run("set workspace_auto_back_and_forth no").is_ok());
+    assert!(m.run("workspace 1").is_ok());
     assert_eq!(m.tree().current(), 1, "off, it stays");
     let off = manager_with("");
     assert!(
@@ -1457,11 +1457,11 @@ fn workspace_auto_back_and_forth_is_a_setting() {
 fn with_auto_back_and_forth_a_move_to_the_workspace_showing_goes_to_the_one_before() {
     let mut m = manager_with("workspace_auto_back_and_forth yes\n");
     press(&mut m, "$mod+Return $mod+2 $mod+Return $mod+Return");
-    assert!(m.command("move container to workspace 2").is_ok());
+    assert!(m.run("move container to workspace 2").is_ok());
     assert_eq!(m.tree().current(), 2, "the focus stays");
     assert_eq!(crate::shape::shape(m.tree(), 1), "h[1 4]", "sent to 1");
-    assert!(m.command("set workspace_auto_back_and_forth no").is_ok());
-    assert!(m.command("move container to workspace 2").is_ok());
+    assert!(m.run("set workspace_auto_back_and_forth no").is_ok());
+    assert!(m.run("move container to workspace 2").is_ok());
     assert_eq!(m.message(), Some("Already on workspace 2"));
 }
 
@@ -1470,7 +1470,7 @@ fn a_setting_kept_in_the_config_file_wins_over_an_os_block_on_the_next_start() {
     let file = "os nix {\nhints on\n}\nos mac {\nhints on\n}\nos win {\nhints on\n}\n";
     let mut m = manager_with(file);
     assert!(m.config().hints);
-    let effects = m.command("set hints off").unwrap_or_default();
+    let effects = m.run("set hints off").unwrap_or_default();
     let Some(kept) = effects.iter().find_map(|effect| match effect {
         Effect::Host(line) if line.starts_with("setting ") => Some(line.clone()),
         _ => None,
@@ -1490,9 +1490,9 @@ fn a_setting_kept_in_the_config_file_wins_over_an_os_block_on_the_next_start() {
 fn closing_a_workspace_counts_no_kills() {
     let mut m = manager();
     for _ in 0..3 {
-        assert!(m.command("open").is_ok());
+        assert!(m.run("open").is_ok());
     }
-    assert!(m.command("close workspace").is_ok());
+    assert!(m.run("close workspace").is_ok());
     assert!(m.tree().panes().is_empty(), "every pane closed");
     let report = m.usage_report();
     let commands = report["commands"].as_array().cloned().unwrap_or_default();
@@ -1509,10 +1509,10 @@ fn closing_a_workspace_counts_no_kills() {
 #[test]
 fn closing_metrics_from_another_workspace_stays_there() {
     let mut m = manager();
-    assert!(m.command("open").is_ok());
-    assert!(m.command("metrics").is_ok());
-    assert!(m.command("workspace 2").is_ok());
-    assert!(m.command("metrics").is_ok());
+    assert!(m.run("open").is_ok());
+    assert!(m.run("metrics").is_ok());
+    assert!(m.run("workspace 2").is_ok());
+    assert!(m.run("metrics").is_ok());
     assert_eq!(m.tree().current(), 2);
     assert!(
         m.tree()
@@ -1529,8 +1529,7 @@ fn closing_metrics_from_another_workspace_stays_there() {
 fn rank_walks_on_past_a_floating_pane() {
     let mut m = manager();
     let ok = |m: &mut i3tui_tiles::Manager, line: &str| {
-        m.command(line)
-            .unwrap_or_else(|err| panic!("{line}: {err}"));
+        m.run(line).unwrap_or_else(|err| panic!("{line}: {err}"));
     };
     for line in [
         "open",

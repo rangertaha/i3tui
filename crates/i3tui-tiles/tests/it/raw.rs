@@ -6,7 +6,8 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use i3tui_tiles::{Chord, Component, Components, Event, Manager, Outcome, PaneCtx, PaneView};
+use i3tui_tiles::testing::Driver as _;
+use i3tui_tiles::{Chord, Component, Components, Manager, Outcome, PaneCtx, PaneView};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -320,17 +321,17 @@ fn pasted_text_and_pane_lines_reach_the_pane() {
     let (mut m, seen) = raw_manager();
     press(&mut m, "Return");
     // Pasting is typing: in INPUT only.
-    m.update(Event::Paste("echo no".to_owned()));
+    m.paste("echo no");
     assert_eq!(seen.borrow().pasted, "");
     press(&mut m, "i");
-    m.update(Event::Paste("echo hi".to_owned()));
+    m.paste("echo hi");
     assert_eq!(seen.borrow().pasted, "echo hi");
     // Text a command puts in is pasted, but is not the person's.
     let focused = some(m.tree().focused(), "a pane has the focus");
     assert!(m.paste_into(focused, " && ls"));
     assert_eq!(seen.borrow().pasted, "echo hi && ls");
     assert_eq!(seen.borrow().by_person, "echo hi");
-    let _ = some(m.command("pane scroll").ok(), "pane is a command");
+    let _ = some(m.run("pane scroll").ok(), "pane is a command");
     assert_eq!(seen.borrow().lines, ["scroll"]);
 }
 
@@ -339,7 +340,7 @@ fn pasted_text_goes_into_the_command_line_open() {
     let (mut m, seen) = raw_manager();
     press(&mut m, "Return colon");
     // The first line only: a paste never presses Enter for the person.
-    m.update(Event::Paste("workspace 3\nworkspace 5".to_owned()));
+    m.paste("workspace 3\nworkspace 5");
     assert_eq!(seen.borrow().pasted, "", "not the pane's");
     assert!(m.overlay_open(), "the line stays open");
     press(&mut m, "Return");
@@ -394,11 +395,11 @@ fn the_status_line_says_input_the_idle_command_line_is_empty_and_the_mouse_is_th
         row: inside.y + 3,
         modifiers,
     };
-    m.update(Event::Mouse(click(KeyModifiers::NONE)));
+    m.mouse(click(KeyModifiers::NONE));
     let mice = seen.borrow().mice.clone();
     assert_eq!(mice.len(), 1, "{mice:?}");
     // Shift keeps the mouse i3tui's.
-    m.update(Event::Mouse(click(KeyModifiers::SHIFT)));
+    m.mouse(click(KeyModifiers::SHIFT));
     assert_eq!(seen.borrow().mice.len(), 1);
 }
 
@@ -409,10 +410,7 @@ fn the_host_s_menu_is_in_the_one_menu_beside_the_pane_s() {
     let bar = screen(&mut m, 90, 20);
     let first = bar.lines().next().unwrap_or_default();
     assert!(first.starts_with("IMUX "), "the host's name first: {bar}");
-    let _ = some(
-        m.command("menu workspace").ok(),
-        "menu workspace is a command",
-    );
+    let _ = some(m.run("menu workspace").ok(), "menu workspace is a command");
     let shown = screen(&mut m, 90, 20);
     assert!(
         shown.contains("WORKSPACES") && shown.contains("SESSION"),
@@ -421,7 +419,7 @@ fn the_host_s_menu_is_in_the_one_menu_beside_the_pane_s() {
     // Opened on WORKSPACES: its items show.
     assert!(shown.contains("Explorer"), "{shown}");
     press(&mut m, "Escape Escape Escape");
-    let _ = some(m.command("menu").ok(), "menu is a command");
+    let _ = some(m.run("menu").ok(), "menu is a command");
     let shown = screen(&mut m, 90, 20);
     assert!(
         shown.contains("PANE") && shown.contains("SESSION"),
@@ -449,13 +447,13 @@ fn the_keys_menu_shows_command_s_plain_keys_as_running_in_a_terminal_pane() {
 fn the_command_line_runs_the_focused_pane_s_own_commands_after_ctm_s() {
     let (mut m, seen) = raw_manager();
     press(&mut m, "Return");
-    assert!(m.command("zap 3").is_ok());
+    assert!(m.run("zap 3").is_ok());
     assert_eq!(seen.borrow().lines, ["zap 3"]);
     // A name of i3tui's is i3tui's: the pane is split, not handed `split`.
-    assert!(m.command("split v").is_ok());
+    assert!(m.run("split v").is_ok());
     assert_eq!(seen.borrow().lines, ["zap 3"]);
     // One neither knows is refused.
-    assert!(m.command("frobnicate").is_err());
+    assert!(m.run("frobnicate").is_err());
     // Typed on the line, its argument and all: run as typed, never the
     // first fuzzy row in its place.
     press(&mut m, "colon z a p space 4 Return");
@@ -476,7 +474,7 @@ fn a_reload_leaves_the_mode_as_it_was_while_the_config_has_it() {
     let read = crate::support::parse_i3("mode \"mine\" {\nbindsym x nop\n}\n");
     let mine = crate::support::some(read.ok(), "the config reads");
     m.set_config(mine.clone());
-    let _ = m.command("mode mine");
+    let _ = m.run("mode mine");
     assert_eq!(m.mode(), "mine");
     m.set_config(crate::support::i3_config());
     assert_eq!(m.mode(), "default");
@@ -487,7 +485,7 @@ fn an_ended_floating_pane_leaves_the_view_and_the_pool_together() {
     let (mut m, _seen) = raw_manager();
     press(&mut m, "Return Return");
     let float = some(m.tree().focused(), "a pane has the focus");
-    let _ = m.command("floating toggle");
+    let _ = m.run("floating toggle");
     assert!(m.tree().float(float).is_some(), "it floats");
     assert!(m.reap_these(vec![float]));
     assert!(m.tree().float(float).is_none(), "its float gone too");
@@ -508,7 +506,7 @@ fn tab_completes_a_pane_command_that_takes_more_to_its_name_never_its_usage() {
 fn a_pane_s_command_box_closes_with_its_pane() {
     let (mut m, seen) = raw_manager();
     press(&mut m, "Return");
-    ok(m.command("pane-cmdline"), "the pane's box");
+    ok(m.run("pane-cmdline"), "the pane's box");
     assert!(m.overlay_open(), "open over the pane");
     seen.borrow_mut().ended = true;
     assert!(m.reap());
@@ -547,14 +545,14 @@ fn tab_after_recalling_a_line_in_the_pane_box_steps_the_completions() {
     let (mut m, seen) = raw_manager();
     press(&mut m, "Return");
     for line in ["zap 1", "split"] {
-        assert!(m.command("pane-cmdline").is_ok());
+        assert!(m.run("pane-cmdline").is_ok());
         type_in(&mut m, line);
         press(&mut m, "Return");
     }
     assert_eq!(seen.borrow().lines, ["zap 1", "split"]);
     // `split` recalled, then Tab: Down is the next completion, not a step
     // back to the empty line the recall started from.
-    assert!(m.command("pane-cmdline").is_ok());
+    assert!(m.run("pane-cmdline").is_ok());
     press(&mut m, "Up Tab Down Return");
     assert_eq!(seen.borrow().lines, ["zap 1", "split", "split"]);
 }
@@ -563,7 +561,7 @@ fn tab_after_recalling_a_line_in_the_pane_box_steps_the_completions() {
 fn help_on_a_pane_with_no_keys_of_its_own_opens_on_keys_there_are() {
     let (mut m, _) = raw_manager();
     press(&mut m, "Return");
-    assert!(m.command("help").is_ok());
+    assert!(m.run("help").is_ok());
     let shown = screen(&mut m, 100, 30);
     assert!(!shown.contains("nothing matches"), "{shown}");
     assert!(!shown.contains("0 / 0"), "{shown}");

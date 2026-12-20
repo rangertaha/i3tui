@@ -2,6 +2,7 @@
 //! container giving way or an operation tidying halfway.
 
 use i3tui_tiles::ops::{Owns, Shape};
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::{Layout, Tree};
 
 use crate::shape::now;
@@ -77,15 +78,15 @@ fn map_escape_after_a_split_dissolved_puts_focus_back_plain() {
 fn map_escape_through_the_manager_after_a_split_dissolved() {
     let mut m = crate::support::manager();
     crate::support::press(&mut m, "Return Return");
-    let _ = m.command("split v");
+    let _ = m.run("split v");
     crate::support::press(&mut m, "Return");
     let panes = m.tree().panes();
     let (a, p, q) = (panes[0], panes[1], panes[2]);
     assert!(m.focus_pane(p));
-    let _ = m.command("fullscreen toggle");
+    let _ = m.run("fullscreen toggle");
     let before = now(m.tree());
     assert_eq!(before, "h[1 v[2*! 3]]");
-    let _ = m.command("map");
+    let _ = m.run("map");
     assert!(m.overlay_open());
     // Browse to pane 1 (the row after the workspace's).
     for _ in 0..8 {
@@ -132,9 +133,9 @@ fn moving_the_fullscreen_pane_down_keeps_fullscreen() {
     crate::support::press(&mut m, "Return Return Return");
     let p = m.tree().panes()[1];
     assert!(m.focus_pane(p));
-    let _ = m.command("fullscreen toggle");
+    let _ = m.run("fullscreen toggle");
     assert_eq!(now(m.tree()), "h[1 2*! 3]");
-    let _ = m.command("move down");
+    let _ = m.run("move down");
     assert_eq!(now(m.tree()), "h[1 2*! 3]", "still in place, fullscreen");
 }
 
@@ -157,7 +158,7 @@ fn focus_back_after_a_kill_skips_the_pane_already_focused() {
     let mut m = crate::support::manager();
     crate::support::press(&mut m, "$mod+Return $mod+Return $mod+Return");
     let first = m.tree().panes()[0];
-    let _ = m.command("kill");
-    let _ = m.command("focus back");
+    let _ = m.run("kill");
+    let _ = m.run("focus back");
     assert_eq!(m.tree().focused(), Some(first));
 }

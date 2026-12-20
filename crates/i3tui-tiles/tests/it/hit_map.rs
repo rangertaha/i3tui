@@ -8,8 +8,9 @@
 
 use std::path::Path;
 
+use i3tui_tiles::Manager;
+use i3tui_tiles::testing::Driver as _;
 use i3tui_tiles::testing::check_hits;
-use i3tui_tiles::{Event, Manager};
 use proptest::prelude::*;
 use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
@@ -105,7 +106,7 @@ pub(crate) fn shape() -> impl Strategy<Value = Shape> {
 pub(crate) fn build(shape: &Shape) -> Manager {
     let mut m = manager_with(&shape.config);
     for step in &shape.steps {
-        let _ = m.command(STEPS[*step]);
+        let _ = m.run(STEPS[*step]);
     }
     match OVERLAYS[shape.overlay] {
         None => {}
@@ -113,10 +114,10 @@ pub(crate) fn build(shape: &Shape) -> Manager {
             press(&mut m, "Ctrl+o");
         }
         Some("@kill") => {
-            let _ = m.command("kill");
+            let _ = m.run("kill");
         }
         Some(command) => {
-            let _ = m.command(command);
+            let _ = m.run(command);
         }
     }
     m
@@ -133,13 +134,13 @@ pub(crate) fn cases(default: u32) -> u32 {
         .unwrap_or(default)
 }
 
-fn press_at(at: Position) -> Event {
-    Event::Mouse(MouseEvent {
+fn press_at(at: Position) -> MouseEvent {
+    MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: at.x,
         row: at.y,
         modifiers: KeyModifiers::NONE,
-    })
+    }
 }
 
 /// Every area on the screen, and at each corner the one drawn on top
@@ -173,7 +174,7 @@ fn check(shape: &Shape, width: u16, height: u16) -> Result<(), TestCaseError> {
             }
             let mut again = build(shape);
             let _ = draw(&mut again, width, height);
-            let _ = again.update(press_at(corner));
+            let _ = again.mouse(press_at(corner));
             prop_assert_eq!(again.tree().focused(), hit.pane, "a click at {:?}", corner);
         }
     }
@@ -197,7 +198,7 @@ proptest! {
 }
 
 /// A mouse event of kind `kind` (0 to 6) at `at`.
-fn mouse_event(kind: u8, at: Position, shift: bool) -> Event {
+fn mouse_event(kind: u8, at: Position, shift: bool) -> MouseEvent {
     let kind = match kind {
         0 => MouseEventKind::Down(MouseButton::Left),
         1 => MouseEventKind::Down(MouseButton::Right),
@@ -212,12 +213,12 @@ fn mouse_event(kind: u8, at: Position, shift: bool) -> Event {
     } else {
         KeyModifiers::NONE
     };
-    Event::Mouse(MouseEvent {
+    MouseEvent {
         kind,
         column: at.x,
         row: at.y,
         modifiers,
-    })
+    }
 }
 
 proptest! {
@@ -239,7 +240,7 @@ proptest! {
         let _ = draw(&mut m, width, height);
         for (kind, x, y, shift) in events {
             let at = Position::new(x % width, y % height);
-            let _ = m.update(mouse_event(kind, at, shift));
+            let _ = m.mouse(mouse_event(kind, at, shift));
             let _ = draw(&mut m, width, height);
         }
         if let Err(why) = m.check_consistent() {
@@ -261,9 +262,9 @@ fn a_line_beside_tabs_moves_with_the_mouse() {
         "layout tabbed",
         "focus parent",
     ] {
-        let _ = m.command(command);
+        let _ = m.run(command);
     }
-    let _ = m.command("focus left");
+    let _ = m.run("focus left");
     let _ = draw(&mut m, 80, 20);
     let borders: Vec<_> = m
         .hit_areas()
@@ -273,13 +274,13 @@ fn a_line_beside_tabs_moves_with_the_mouse() {
     assert!(!borders.is_empty(), "a line down between the two");
     let line = borders[0].area;
     let from = Position::new(line.x, line.y + line.height / 2);
-    let _ = m.update(press_at(from));
-    let _ = m.update(Event::Mouse(MouseEvent {
+    let _ = m.mouse(press_at(from));
+    let _ = m.mouse(MouseEvent {
         kind: MouseEventKind::Drag(MouseButton::Left),
         column: from.x + 10,
         row: from.y,
         modifiers: KeyModifiers::NONE,
-    }));
+    });
     let _ = draw(&mut m, 80, 20);
     let moved = m
         .hit_areas()
@@ -304,7 +305,7 @@ fn a_floating_pane_over_an_exploded_outline_takes_the_click() {
         "open",
         "floating toggle",
     ] {
-        let _ = m.command(command);
+        let _ = m.run(command);
     }
     let float = some(m.tree().focused(), "the floating pane");
     let target = format!("Pane({float:?})");
@@ -326,9 +327,9 @@ fn a_floating_pane_over_an_exploded_outline_takes_the_click() {
     else {
         panic!("an outline under the floating pane's inside");
     };
-    let _ = m.command("focus left");
+    let _ = m.run("focus left");
     let _ = draw(&mut m, 60, 20);
-    let _ = m.update(press_at(at));
+    let _ = m.mouse(press_at(at));
     assert_eq!(m.tree().focused(), Some(float), "the click at {at:?}");
 }
 
@@ -466,7 +467,7 @@ fn click_bodies(text: &str) -> Vec<String> {
 fn a_click_on_the_map_s_preview_keeps_the_map_open() {
     let mut m = manager_with("");
     for command in ["open", "open", "split v", "open", "map"] {
-        let _ = m.command(command);
+        let _ = m.run(command);
     }
     let _ = draw(&mut m, 80, 30);
     let top = Position::new(10, 3);
@@ -476,7 +477,7 @@ fn a_click_on_the_map_s_preview_keeps_the_map_open() {
         "{:?}",
         m.hit_areas()
     );
-    let _ = m.update(press_at(top));
+    let _ = m.mouse(press_at(top));
     assert!(m.overlay_open(), "the map stays open");
 }
 
@@ -485,7 +486,7 @@ fn a_click_on_the_map_s_preview_keeps_the_map_open() {
 #[test]
 fn the_bar_and_the_status_line_are_recorded_where_drawn() {
     let mut m = manager_with("statusbars screen");
-    let _ = m.command("open");
+    let _ = m.run("open");
     let _ = draw(&mut m, 60, 20);
     assert_eq!(m.hit_at(Position::new(40, 0)).as_deref(), Some("Bar"));
     assert_eq!(m.hit_at(Position::new(0, 0)).as_deref(), Some("Menu"));
