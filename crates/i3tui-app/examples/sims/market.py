@@ -259,7 +259,7 @@ class Market:
     def headline(self):
         traded = [i for i, h in enumerate(HEADLINES) if self.find(h[3]) is not None]
         candidates = traded or list(range(len(HEADLINES)))
-        at = candidates[self.rng.below(len(candidates))]
+        at = candidates[(self.next_news - 1) % len(candidates)]
         sentiment = min(100, max(-100, HEADLINES[at][2] + self.rng.between(-10, 10)))
         self.news.append([self.next_news, at, sentiment, self.now])
         self.next_news += 1

@@ -179,7 +179,10 @@ fn desk_view(cx: &mut Cx, s: &Sources) -> Element {
         .id("watchlist")
         .show("symbol")
         .title("Watchlist");
-    let news = List::feed(s.news.clone()).show("headline").title("News");
+    let news = List::feed(s.news.clone())
+        .id("news")
+        .show("headline")
+        .title("News");
     let quotes = Table::new(quote_columns())
         .with_feed(s.quotes.clone())
         .id("quotes")
@@ -308,32 +311,54 @@ fn order_toast(sent: bool, what: &str) -> Toast {
         .source("orders")
 }
 
-/// Puts what the broker answers up as toasts: each order's row, filled
-/// or rejected. It draws nothing, and with no broker it reads nothing.
+/// Puts what the broker answers up as toasts: an order filled, part
+/// filled, cancelled or rejected, and an amend or a cancel it refused.
+/// It draws nothing, and with no broker it reads nothing.
 // A component gets its props by reference whatever their size.
 #[allow(clippy::ref_option)]
 fn fills_view(cx: &mut Cx, orders: &Option<String>) -> Element {
     let toasts = use_toasts(cx);
-    let lines = cx.use_lines(orders.as_deref().unwrap_or(""));
+    let topic = orders
+        .as_ref()
+        .map_or_else(String::new, |o| format!("{o}/orders"));
+    let lines = cx.use_lines(&topic);
     for line in lines {
-        let rows = line["upsert"].as_array().cloned().unwrap_or_default();
-        for row in rows {
-            let status = row["status"].as_str().unwrap_or("");
-            let variant = if status == "filled" {
-                Variant::Success
-            } else {
-                Variant::Warning
-            };
-            let what = format!(
-                "{status} {} {} {}",
-                row["side"].as_str().unwrap_or(""),
-                row["qty"],
-                row["symbol"].as_str().unwrap_or("")
-            );
-            toasts.push(Toast::new(what).variant(variant).source("broker"));
+        if let Some(text) = line["alert"]["text"].as_str() {
+            toasts.push(Toast::new(text).variant(Variant::Warning).source("broker"));
+        }
+        for row in line["upsert"].as_array().into_iter().flatten() {
+            if let Some(toast) = order_status(row) {
+                toasts.push(toast.source("broker"));
+            }
         }
     }
     Stack::new().into()
+}
+
+/// An order's row from the broker as a toast, `None` for one that's only
+/// working.
+fn order_status(row: &Value) -> Option<Toast> {
+    let what = format!(
+        "{} {} {}",
+        row["side"].as_str().unwrap_or(""),
+        row["qty"],
+        row["symbol"].as_str().unwrap_or("")
+    );
+    let avg = row["avg"].as_f64().unwrap_or_default();
+    let filled = row["filled"].as_u64().unwrap_or_default();
+    Some(match row["status"].as_str()? {
+        "filled" => Toast::new(format!("Filled: {what} @ {avg:.2}")).variant(Variant::Success),
+        "part-filled" => {
+            Toast::new(format!("Part filled: {filled} of {what}")).variant(Variant::Info)
+        }
+        "cancelled" => Toast::new(format!("Cancelled: {what}")).variant(Variant::Info),
+        "rejected" => Toast::new(format!(
+            "Rejected: {}",
+            row["reason"].as_str().unwrap_or("")
+        ))
+        .variant(Variant::Warning),
+        _ => return None,
+    })
 }
 
 /// An `fdc3.order` context in words: `buy 100 NVDA @ 120.63`, `stop`

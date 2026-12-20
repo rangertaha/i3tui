@@ -3,12 +3,13 @@
 //! as toasts the notification centre keeps. Pick a symbol in the
 //! watchlist, the quotes, the news or the tape and every pane turns to it.
 //!
-//! The quotes, the book and the candles come from the `market` source in
-//! `trading.toml`, a stand-in program that writes Table changes as JSON
-//! lines, and each pane names the source in its own section. Orders from
-//! the ladder and the ticket go down the `broker` source, a socket, and
-//! its fills come back as toasts. The news, the alerts and the clock are
-//! simulated here, on a thread of their own.
+//! Everything live comes from two simulators named in `trading.toml`:
+//! the `market` source sends quotes, the book, candles, news and alerts,
+//! and the `broker` source takes the ladder's and the ticket's orders
+//! and sends back their status, fills and positions. Each pane names its
+//! source in its own section. They're the Python simulators in
+//! `examples/sims`, run as services, or the same ones built in, as
+//! `rust:market` and `rust:broker`.
 //!
 //! `Alt+1` to `Alt+6` focus a pane, `Tab` goes round them, `Enter` or a
 //! click picks a row. On the ladder `b` and `s` buy and sell at the
@@ -17,31 +18,29 @@
 //! quits, asking first while a script runs.
 //!
 //! The sources, services, scripts and plug-ins in `trading.toml` run as
-//! units: the market, the broker and its exchange start with the desk,
-//! and the rest start from the units panel.
+//! units: the simulators and their sources start with the desk, and the
+//! rest start from the units panel.
 
 mod desk;
-// The docs' picture reads the rest: a snapshot of every feed.
+// The docs' picture feeds the desk from its own market, in market.rs.
 #[allow(dead_code, reason = "the docs' picture reads the rest")]
 mod market;
 mod units;
 
-use std::io::{self, Write};
+use std::io;
 use std::sync::{Arc, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use i3tui_app::App;
 use i3tui_components::{Feed, Notifications, Overlays, RuntimeUi};
 use i3tui_fdc3::{Channel, Fdc3};
-use i3tui_runtime::Runtime;
-use serde_json::{Value, json};
+use i3tui_runtime::{Incoming, Runtime};
+use i3tui_sims::{BrokerPlugin, Config, MarketPlugin};
+use serde_json::Value;
 
 use desk::{Alerts, Shared, Sources};
-use market::Market;
-
-/// How often the market moves.
-const STEP: Duration = Duration::from_millis(200);
+use market::Alert;
 
 fn main() {
     if let Err(why) = run() {
@@ -51,16 +50,20 @@ fn main() {
 }
 
 fn run() -> io::Result<()> {
-    let seed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(1, |d| d.as_secs());
-    let market = Market::new(seed, chrono::Local::now().naive_local());
     let board: Shared = Arc::default();
     let alerts: Alerts = Arc::default();
     let rt = Runtime::new();
-    quotes_to_board(&rt, &board);
+    // The simulators built in, for `rust:market` and `rust:broker` in
+    // trading.toml. They load only when a source names them, and they
+    // match the Python ones' flags there.
+    let sims = Config {
+        seed: 7,
+        ..Config::default()
+    };
+    rt.offer("market", MarketPlugin::new(sims.clone()));
+    rt.offer("broker", BrokerPlugin::new(sims));
+    market_to_board(&rt, &board, &alerts);
 
-    let (news, writer) = io::pipe()?;
     // Left as no rows, a pane is fed by the source its section names.
     let sources = Sources {
         watch: Feed::rows([]),
@@ -69,13 +72,12 @@ fn run() -> io::Result<()> {
         ticket: Feed::rows([]),
         depth: Feed::rows([]),
         candles: Feed::rows([]),
-        news: Feed::json_lines(news),
+        news: Feed::rows([]),
         orders: Some("broker".to_owned()),
         board: Arc::clone(&board),
         alerts: Arc::clone(&alerts),
         symbol: "NVDA".to_owned(),
     };
-    thread::spawn(move || trade(market, writer, &board, &alerts));
 
     App::builder()
         .runtime(rt)
@@ -93,71 +95,83 @@ fn run() -> io::Result<()> {
         .map_err(io::Error::other)
 }
 
-/// Keeps the bar's prices up from the market's quotes, on a thread that
-/// reads the source as any pane does.
-fn quotes_to_board(rt: &Runtime, board: &Shared) {
+/// Keeps the bar up from the market: each symbol's quote, the clock, and
+/// the alerts, which go up as toasts. It reads the source on a thread of
+/// its own, as any pane does.
+fn market_to_board(rt: &Runtime, board: &Shared, alerts: &Alerts) {
     rt.register_user("market", "bar");
-    let quotes = rt.source("market/quotes").subscribe();
-    let board = Arc::clone(board);
+    let lines = rt.source("market").subscribe();
+    let (board, alerts) = (Arc::clone(board), Arc::clone(alerts));
     thread::spawn(move || {
         loop {
-            let Some(item) = quotes.recv_timeout(Duration::from_secs(1)) else {
+            let Some(item) = lines.recv_timeout(Duration::from_secs(1)) else {
                 continue;
             };
-            let Some(Ok(change)) = quotes.read(item) else {
+            // Read whole: a subscriber's read takes the topic out.
+            let Incoming::Line(text) = item else {
                 continue;
             };
-            let rows = change["rows"].as_array().or(change["upsert"].as_array());
-            let mut board = board.lock().unwrap_or_else(PoisonError::into_inner);
-            for row in rows.into_iter().flatten() {
-                let number = |key: &str| {
-                    row[key]
-                        .as_str()
-                        .and_then(|n| n.parse().ok())
-                        .unwrap_or_default()
-                };
-                if let Some(symbol) = row["symbol"].as_str() {
-                    let name = row["name"].as_str().unwrap_or(symbol).to_owned();
-                    board
-                        .quotes
-                        .insert(symbol.to_owned(), (name, number("last"), number("change")));
+            let Ok(line) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            match line["topic"].as_str() {
+                Some("quotes") => {
+                    let mut board = board.lock().unwrap_or_else(PoisonError::into_inner);
+                    let rows = line["rows"].as_array().or(line["upsert"].as_array());
+                    for row in rows.into_iter().flatten() {
+                        take_quote(&mut board, row);
+                    }
                 }
+                Some("clock") => {
+                    let time = line["time"].as_str().unwrap_or("");
+                    let clock = time.split_once('T').map_or(time, |(_, t)| t);
+                    clock.clone_into(
+                        &mut board.lock().unwrap_or_else(PoisonError::into_inner).clock,
+                    );
+                }
+                Some("alerts") => {
+                    let alert = &line["alert"];
+                    let level = match alert["level"].as_str() {
+                        Some("error") => "error",
+                        Some("warn") => "warn",
+                        _ => "info",
+                    };
+                    let text = alert["text"].as_str().unwrap_or("").to_owned();
+                    board.lock().unwrap_or_else(PoisonError::into_inner).alerts += 1;
+                    alerts
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push(Alert {
+                            level,
+                            symbol: "",
+                            text,
+                        });
+                }
+                _ => {}
             }
         }
     });
 }
 
-/// Runs the news, the alerts and the clock until the app goes and the
-/// news pipe closes.
-fn trade(
-    mut market: Market,
-    mut news: io::PipeWriter,
-    board: &Shared,
-    alerts: &Alerts,
-) -> io::Result<()> {
-    let mut send = |change: &Value| writeln!(news, "{change}");
-    send(&Market::news_schema())?;
-    send(&market.news())?;
-    let mut last = Instant::now();
-    loop {
-        thread::sleep(STEP);
-        let dt = last.elapsed().as_secs_f64();
-        last = Instant::now();
-        let moves = market.step(dt);
-        if !moves.news.is_empty() {
-            send(&json!({"upsert": moves.news}))?;
-        }
-        if !moves.old_news.is_empty() {
-            send(&json!({"remove": moves.old_news}))?;
-        }
-        {
-            let mut board = board.lock().unwrap_or_else(PoisonError::into_inner);
-            board.clock = market.now().format("%H:%M:%S").to_string();
-            board.alerts += moves.alerts.len();
-        }
-        alerts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend(moves.alerts);
+/// One quote row into the board. An upsert carries no name, so the one
+/// the snapshot gave stays.
+fn take_quote(board: &mut market::Board, row: &Value) {
+    let number = |key: &str| {
+        row[key]
+            .as_str()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_default()
+    };
+    let Some(symbol) = row["key"].as_str() else {
+        return;
+    };
+    let entry = board
+        .quotes
+        .entry(symbol.to_owned())
+        .or_insert_with(|| (symbol.to_owned(), 0.0, 0.0));
+    if let Some(name) = row["name"].as_str() {
+        name.clone_into(&mut entry.0);
     }
+    entry.1 = number("last");
+    entry.2 = number("change");
 }

@@ -129,7 +129,31 @@ fn script(config: &Config, events: u64) -> String {
         .map(|s| (s.symbol.clone(), s.last))
         .collect();
     let mut rng = SplitMix64::new(0x5EED);
+    // One of each reject first, whatever the draws below give.
     let mut out = String::new();
+    let (symbol, open) = opens[0].clone();
+    #[allow(clippy::cast_precision_loss, reason = "small numbers")]
+    let at = |ticks: i64| ticks as f64 / 100.0;
+    for (k, v) in [
+        ("symbol", json!("ZZZZ")),
+        ("side", json!("hold")),
+        ("type", json!("peg")),
+        ("tif", json!("gtd")),
+        ("qty", json!(0)),
+        ("qty", json!(200_000)),
+        ("price", json!(-1.0)),
+        ("price", json!(at(open) + 0.005)),
+        ("price", json!(at(open * 2))),
+        ("qty", json!(100_000)),
+    ] {
+        let mut event = json!({"event": "order", "symbol": symbol, "side": "buy", "qty": 100, "type": "limit", "price": at(open), "step": 1});
+        event[k] = v;
+        out.push_str(&write(&event));
+        out.push('\n');
+    }
+    let stop = json!({"event": "order", "symbol": symbol, "side": "buy", "qty": 100, "type": "stop", "price": at(open * 95 / 100), "step": 1});
+    out.push_str(&write(&stop));
+    out.push('\n');
     let mut step = 1;
     let mut orders = 0;
     for _ in 0..events {
@@ -208,7 +232,7 @@ fn random_event(rng: &mut SplitMix64, opens: &[(String, i64)], orders: u64) -> V
     let side = *pick(rng, &["buy", "sell", "buy", "sell", "hold"]);
     let kind = *pick(rng, &["limit", "limit", "market", "stop", "peg"]);
     let tif = *pick(rng, &["day", "day", "gtc", "ioc", "fok", "gtd"]);
-    let qty = if rng.chance(900) {
+    let qty = if rng.chance(850) {
         json!(rng.between(1, 30) * 100)
     } else {
         pick(

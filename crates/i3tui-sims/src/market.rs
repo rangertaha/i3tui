@@ -459,9 +459,9 @@ impl Market {
         } else {
             traded
         };
-        let len = u64::try_from(candidates.len()).unwrap_or(1);
-        let pick = usize::try_from(self.rng.below(len)).unwrap_or(0);
-        let at = candidates[pick];
+        // In turn, so the headlines kept are all different.
+        let turn = usize::try_from(self.next_news - 1).unwrap_or(0);
+        let at = candidates[turn % candidates.len()];
         let sentiment = (HEADLINES[at].2 + self.rng.between(-10, 10)).clamp(-100, 100);
         self.news.push_back(News {
             n: self.next_news,

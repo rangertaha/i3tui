@@ -44,11 +44,16 @@ data = "${XDG_DATA_HOME:-~/.local/share}/i3tui/${app}"
 # section below, and `market/quotes` is the market's lines on the quotes
 # topic.
 #
-# The market and the broker here are stand-ins until the real simulators
-# land.
+# Both are simulators, written to one spec in docs/extend/simulators.md.
+# Here they're the Python ones, as services the desk starts below. The
+# same simulators are built into the desk too. To use those, take these
+# two lines instead and set `start = false` on the two services:
+#
+#   market = "rust:market"
+#   broker = "rust:broker"
 [sources]
-market = "exec:python3 ../sims/standin.py --seed 7 --speed 5"
-broker = { address = "tcp://127.0.0.1:7002", description = "Orders go here, fills come back" }
+market = { address = "tcp://127.0.0.1:7001", description = "Quotes, the book, candles, news and alerts" }
+broker = { address = "tcp://127.0.0.1:7002", description = "Orders go here, statuses, fills and positions come back" }
 
 # Programs that run while the desk is open, started as a path and its
 # arguments with no shell, restarted with backoff when they fail, and
@@ -63,21 +68,34 @@ broker = { address = "tcp://127.0.0.1:7002", description = "Orders go here, fill
 #   idle_safe    false when quitting while it runs should ask first
 #   log_lines    how many lines of its output are kept
 #   description  a line about it for the units panel
-[services.exchange]
+#
+# The broker fills against its own copy of the market, so give both the
+# same --seed, --symbols and --volatility. --speed runs the clock faster.
+# A simulator whose port is taken leaves it to whoever has it, so
+# `make services` and a desk that starts its own share one pair.
+[services.market-sim]
 run = "python3"
-args = ["../sims/standin.py", "--broker", "--port", "7002"]
+args = ["../sims/market.py", "--listen", "tcp:7001", "--seed", "7"]
 cwd = "."
 start = true
 restart = "on-failure"
-description = "A stand-in broker on port 7002, for the broker source"
+description = "The Python market, for the market source"
+
+[services.broker-sim]
+run = "python3"
+args = ["../sims/broker.py", "--listen", "tcp:7002", "--seed", "7"]
+cwd = "."
+start = true
+restart = "on-failure"
+description = "The Python broker, for the broker source"
 
 # Programs run to the end, from the units panel. A script shows its
 # progress when it prints {"progress": 0.4} lines.
 [scripts.close]
 run = "python3"
-args = ["../sims/standin.py", "--close", "--steps", "10"]
+args = ["close.py", "--broker", "tcp:127.0.0.1:7002"]
 cwd = "."
-description = "End of day: prints its progress and ends"
+description = "End of day: each position's P&L, then the day's"
 
 # Plug-ins loaded in the desk: rust:NAME is a module built into the app.
 [plugins]
@@ -126,13 +144,11 @@ lot = 100
 
 [components.news]
 title = "News"
+source = "market/news"
 show = "headline"
 # Headlines kept.
 kept = 18
 
-[components.tape]
-# Milliseconds between the market's moves.
-step = 200
 
 # Which pane goes where, and the tabs it falls back to on a narrow
 # terminal. Panes are named by their ids above.

@@ -59,6 +59,9 @@ i3tui-num.workspace = true
 i3tui-content.workspace = true
 # The trading example's panes follow one FDC3 channel.
 i3tui-fdc3 = { workspace = true, features = ["kernel"] }
+# The trading example's simulators, built in for rust:market and
+# rust:broker.
+i3tui-sims.workspace = true
 # The gallery's parts, snapshot-tested.
 insta.workspace = true
 # A folder to save a session in, for the tests.

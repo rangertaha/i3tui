@@ -196,9 +196,9 @@ The headlines are a fixed list, in this order. Sentiment is in hundredths, from 
 
 The candidates are the headlines about a symbol being traded, in list order, or the whole list when none are. Then:
 
-1. the headline is `candidates[below(len)]`
-2. its sentiment is its own plus `between(-10, 10)`, held from -100 to 100
-3. its key is `n` and a count from 1: `n1`, `n2`, …
+1. its key is `n` and a count from 1: `n1`, `n2`, …
+2. headline `n` is `candidates[(n - 1) mod len]`, so they come in turn and the 18 kept are all different
+3. its sentiment is its own plus `between(-10, 10)`, held from -100 to 100
 
 The market keeps 18 headlines. Past that the oldest goes.
 
