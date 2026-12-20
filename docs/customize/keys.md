@@ -59,7 +59,7 @@ These are i3's keys, the same as its default config with vim's `h j k l`, plus a
 | `Alt+x`, `Alt+Shift+q` | `kill`, `kill` | close the pane (it asks) |
 | `Alt+Shift+e` | `exit` | leave |
 
-On Windows, `os win` adds `Alt+t` for a new pane, since Windows Terminal takes `Alt+Return`.
+On Windows, `os win` adds `Alt+t` for a new pane, since Windows Terminal takes `Alt+Return`. It works from a terminal pane too, through the block `pane "terminal" { bindsym $mod+t open }` inside `os win`, so a shell there doesn't keep it as transpose words.
 
 If i3 is on Mod1 too, it gets these keys first and i3tui never sees them. `:config issues` tells you which, see [i3 and tmux](#i3-and-tmux).
 

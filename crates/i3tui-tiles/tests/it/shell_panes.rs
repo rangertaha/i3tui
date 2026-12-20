@@ -134,6 +134,43 @@ fn an_app_key_with_alt_opens_the_leader_with_mod_on_alt() {
     assert!(typed(&seen).is_empty(), "{:?}", typed(&seen));
 }
 
+/// Terminal panes, as a host names its shells.
+struct Terminals(Rc<RefCell<Vec<String>>>);
+
+impl Components for Terminals {
+    fn names(&self) -> Vec<String> {
+        vec!["terminal".to_owned()]
+    }
+
+    fn default_name(&self) -> String {
+        "terminal".to_owned()
+    }
+
+    fn title(&self, _: &str) -> Option<String> {
+        Some("Terminal".to_owned())
+    }
+
+    fn create(&mut self, _: &str, _: Option<&serde_json::Value>) -> Option<Box<dyn Component>> {
+        Some(Box::new(Shell(Rc::clone(&self.0))))
+    }
+}
+
+#[test]
+fn on_windows_mod_t_opens_a_pane_from_a_terminal() {
+    let mut config = Config::default();
+    if let Err(err) = config.extend("setting os win\n") {
+        panic!("{err}");
+    }
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let mut m = Manager::new(config, Box::new(Terminals(Rc::clone(&seen))));
+    press(&mut m, "$mod+Return");
+    assert_eq!(m.mode(), "input");
+    let before = m.tree().focused();
+    press(&mut m, "$mod+t");
+    assert_ne!(m.tree().focused(), before, "a new pane");
+    assert!(typed(&seen).is_empty(), "{:?}", typed(&seen));
+}
+
 #[test]
 fn a_prefix_pressed_twice_is_the_program_s_once() {
     let (mut m, seen) = shells("set $mod Ctrl+bracketright\n");
