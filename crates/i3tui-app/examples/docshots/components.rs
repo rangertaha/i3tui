@@ -2259,25 +2259,17 @@ fn kbd() -> Element {
     ];
     let mut card = Card::new().title("shortcuts");
     for (does, keys) in rows {
-        card = card.child(line([
-            Text::new(format!("{does:<18}")).into(), // ascii: sample names
-            Cap::of(24, Kbd::new(keys).into()),
-            muted(keys),
-        ]));
+        // Spans, so the caps and the spelling line up in columns. The
+        // widest caps, `Alt + Space  Space`, take 24 of the 5 spans' 28.
+        card = card.child(
+            Row::new()
+                .gutter(1, 0)
+                .child(Col::new(4).child(Text::new(does)))
+                .child(Col::new(5).child(Kbd::new(keys)))
+                .child(Col::new(3).child(muted(keys))),
+        );
     }
     card.into()
-}
-
-/// `child` in a cell `cells` wide.
-struct Cap;
-
-impl Cap {
-    fn of(cells: u16, child: Element) -> Element {
-        Row::new()
-            .child(Col::auto().child(child))
-            .child(Col::auto().child(Text::new(" ".repeat(usize::from(cells)))))
-            .into()
-    }
 }
 
 fn qr_code() -> Element {
