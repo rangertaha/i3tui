@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use i3tui_kernel::{Callback, Element, State, element};
+use i3tui_text::bounded::ByteBudget;
 use serde::{Deserialize, Serialize};
 
 use crate::base::{Common, common_options};
@@ -314,8 +315,20 @@ fn keep(
         let oldest = now.saturating_sub(i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
         entries.retain(|e| e.at >= oldest);
     }
-    entries.truncate(limit);
+    // In the limit and in [`HISTORY_BYTES`], the newest always kept.
+    let mut budget = ByteBudget::new(HISTORY_BYTES);
+    let fit = entries
+        .iter()
+        .take(limit)
+        .position(|e| budget.try_charge(e.text.len()).is_err())
+        .unwrap_or(limit)
+        .max(1);
+    entries.truncate(fit);
 }
+
+/// The most bytes of text a history keeps, whatever its limit. Past it
+/// the oldest go.
+pub const HISTORY_BYTES: usize = 16 << 20;
 
 impl From<History> for Element {
     fn from(history: History) -> Self {
@@ -819,5 +832,27 @@ mod imp {
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_mouse(move |mouse: &MouseEvent| ctl.mouse(mouse))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Entry, HISTORY_BYTES, Kind, keep};
+
+    /// Big pastes fill the history's bytes before its limit, and the
+    /// newest always stays.
+    #[test]
+    fn a_flood_of_big_pastes_stays_in_its_bytes() {
+        let mut entries = Vec::new();
+        for n in 0..200 {
+            let text = format!("{n}{}", "x".repeat(1 << 20));
+            keep(&mut entries, Entry::new(Kind::Paste, text), 10_000, None, true, 0);
+            let bytes: usize = entries.iter().map(|e| e.text.len()).sum();
+            assert!(bytes <= HISTORY_BYTES, "{bytes} bytes kept");
+        }
+        assert!(entries[0].text.starts_with("199"));
+        let huge = "y".repeat(HISTORY_BYTES + 1);
+        keep(&mut entries, Entry::new(Kind::Paste, huge), 10_000, None, true, 0);
+        assert_eq!(entries.len(), 1, "the newest stays, alone");
     }
 }

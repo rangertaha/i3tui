@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use i3tui_components::{Toast, ToastQueue, Toasts, use_toasts};
+use i3tui_components::{MOST_TOASTS, Toast, ToastQueue, Toasts, use_toasts};
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{Cx, Element, Text, component};
 
@@ -85,4 +85,24 @@ fn with_no_toasts_above_a_push_goes_nowhere() {
     queue().push(Toast::new("lost"));
     assert!(queue().is_empty());
     assert_eq!(t.screen(), "page");
+}
+
+/// A flood of sticky toasts keeps the newest, and the oldest are
+/// dismissed as they go, so each one's `on_dismiss` still runs.
+#[test]
+fn a_flood_of_sticky_toasts_keeps_the_newest_and_dismisses_the_rest() {
+    let mut t = app();
+    let dismissed = Rc::new(Cell::new(0));
+    for n in 0..MOST_TOASTS * 10 {
+        let seen = Rc::clone(&dismissed);
+        queue().push(
+            Toast::new(format!("t{n}"))
+                .sticky(true)
+                .on_dismiss(move || seen.set(seen.get() + 1)),
+        );
+    }
+    t.frame();
+    assert_eq!(queue().len(), MOST_TOASTS);
+    assert_eq!(dismissed.get(), MOST_TOASTS * 9);
+    assert!(t.screen().contains(&format!("t{}", MOST_TOASTS * 10 - 1)), "{}", t.screen());
 }

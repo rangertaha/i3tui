@@ -2,7 +2,7 @@
 //! once applied, and exports of the rows as they are.
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::pin::Pin;
 use std::rc::Rc;
@@ -12,6 +12,7 @@ use std::task::{Context, Poll, Waker};
 use futures_core::Stream;
 use i3tui_kernel::Callback;
 use i3tui_rows::{Model, Row};
+use i3tui_text::bounded::Queue;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -261,12 +262,23 @@ fn csv_line<'a>(w: &mut dyn Write, fields: impl Iterator<Item = &'a str>) -> io:
 const MOST_WAITING: usize = 4096;
 
 /// One subscriber's changes waiting to be read.
-#[derive(Default)]
 struct Pipe {
-    waiting: VecDeque<Value>,
+    /// Past [`MOST_WAITING`] a change is refused, and the backlog is
+    /// swapped for a snapshot.
+    waiting: Queue<Value>,
     waker: Option<Waker>,
     /// The List went, nothing more comes.
     closed: bool,
+}
+
+impl Default for Pipe {
+    fn default() -> Self {
+        Self {
+            waiting: Queue::new(MOST_WAITING),
+            waker: None,
+            closed: false,
+        }
+    }
 }
 
 fn lock(pipe: &Mutex<Pipe>) -> MutexGuard<'_, Pipe> {
@@ -283,7 +295,7 @@ impl Stream for Changes {
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Value>> {
         let mut pipe = lock(&self.0);
-        if let Some(change) = pipe.waiting.pop_front() {
+        if let Some(change) = pipe.waiting.pop() {
             return Poll::Ready(Some(change));
         }
         if pipe.closed {
@@ -305,7 +317,11 @@ impl Outlets {
     pub(crate) fn adopt(&mut self, taps: &Taps, first: &[Value]) {
         let waiting = std::mem::take(&mut *taps.0.borrow_mut());
         for pipe in waiting {
-            lock(&pipe).waiting.extend(first.iter().cloned());
+            let mut pipe_now = lock(&pipe);
+            for change in first {
+                let _ = pipe_now.waiting.push(change.clone());
+            }
+            drop(pipe_now);
             self.0.push(pipe);
         }
     }
@@ -319,12 +335,12 @@ impl Outlets {
         let mut fresh: Option<Vec<Value>> = None;
         for pipe in &self.0 {
             let mut pipe = lock(pipe);
-            if pipe.waiting.len() >= MOST_WAITING {
+            if pipe.waiting.push(change.clone()).is_err() {
                 pipe.waiting.clear();
-                pipe.waiting
-                    .extend(fresh.get_or_insert_with(|| snapshot(model)).iter().cloned());
-            } else {
-                pipe.waiting.push_back(change.clone());
+                // A schema and its rows: two changes, never past the cap.
+                for change in fresh.get_or_insert_with(|| snapshot(model)) {
+                    let _ = pipe.waiting.push(change.clone());
+                }
             }
             if let Some(waker) = pipe.waker.take() {
                 waker.wake();

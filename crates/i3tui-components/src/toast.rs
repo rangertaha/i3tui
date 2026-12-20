@@ -8,6 +8,7 @@ use std::time::Duration;
 use i3tui_kernel::{
     Callback, Children, Cx, Element, Layout, Limits, Setter, Size, StoreProvider, element,
 };
+use i3tui_text::bounded::Ring;
 use i3tui_theme::Variant;
 use ratatui_core::layout::Rect;
 
@@ -105,11 +106,25 @@ struct Entry {
     toast: Toast,
 }
 
+/// The most toasts showing or waiting. Past it the oldest is dismissed,
+/// so a flood of sticky ones can't grow without end.
+pub const MOST_TOASTS: usize = 100;
+
 /// The toasts a [`Toasts`] shows, its store's value.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Shown {
-    entries: Vec<Entry>,
+    /// The last [`MOST_TOASTS`].
+    entries: Ring<Entry>,
     next: u64,
+}
+
+impl Default for Shown {
+    fn default() -> Self {
+        Self {
+            entries: Ring::new(MOST_TOASTS),
+            next: 0,
+        }
+    }
 }
 
 impl PartialEq for Shown {
@@ -160,20 +175,24 @@ impl ToastQueue {
         if !queue.notices.borrow().push(&notice) {
             return;
         }
+        let mut gone = Vec::new();
         queue.set.update(|shown| {
             shown.next += 1;
-            shown.entries.push(Entry {
+            gone = shown.entries.push_out(Entry {
                 id: shown.next,
                 toast,
             });
         });
+        for f in gone.into_iter().filter_map(|entry| entry.toast.on_dismiss) {
+            f.call(());
+        }
     }
 
     /// Dismisses the newest toast.
     pub fn dismiss(&self) {
         let Some(queue) = &self.0 else { return };
         let mut gone = None;
-        queue.set.update(|shown| gone = shown.entries.pop());
+        queue.set.update(|shown| gone = shown.entries.pop_back());
         if let Some(f) = gone.and_then(|entry| entry.toast.on_dismiss) {
             f.call(());
         }

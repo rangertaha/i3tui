@@ -113,7 +113,7 @@ pub use file_viewer::{FileViewer, Followed};
 pub use form::{Field, FieldValue, Form, FormLayout, FormState, UseForm, validate};
 pub use graph::Graph;
 pub use heatmap::{DayPicked, DaySelected, Heatmap, Steps};
-pub use history::{Entry, History, HistoryForgot, HistoryPicked, How, Kind};
+pub use history::{Entry, HISTORY_BYTES, History, HistoryForgot, HistoryPicked, How, Kind};
 #[cfg(feature = "images")]
 pub use i3tui_content::image::Picture;
 pub use i3tui_content::log::Level;
@@ -126,7 +126,7 @@ pub use kbd::{Kbd, KbdClicked, ModKey, use_mod_key};
 pub use ladder::Ladder;
 pub use layer::{Edge, Layers, Overlays, Placement};
 pub use list::{Dir, List, ListItem, Numbers};
-pub use log_view::{Levels, LogLine, LogView};
+pub use log_view::{LONGEST_LOG_LINE, Levels, LogLine, LogView};
 pub use markdown::Markdown;
 pub use modal::{Answer, Modal, ModalSize};
 pub use navbar::Navbar;
@@ -157,7 +157,7 @@ pub use ticker_tape::{
 };
 pub use timeline::{Span, Timeline};
 pub use timer::Timer;
-pub use toast::{Corner, Toast, ToastQueue, Toasts, use_toasts};
+pub use toast::{Corner, MOST_TOASTS, Toast, ToastQueue, Toasts, use_toasts};
 pub use tooltip::{CloseReason, Opens, Popover, Tooltip, WithTooltip};
 pub use tree::Tree;
 pub use treemap::{GroupClosed, GroupOpened, Scale, TilePicked, TileSelected, Treemap};

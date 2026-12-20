@@ -17,7 +17,7 @@ pub(crate) use engine::{
     Ctl, Filter, Found, Host, Kept, Placed, Shown, Widths, Wiring, facts, find, on_channel, settle,
     shown_order, use_rows,
 };
-pub(crate) use feed::{Fed, LineRead, read_line, use_feed};
+pub(crate) use feed::{Fed, LineRead, use_feed};
 pub use feed::{Feed, FeedSource, SourceFeed};
 pub(crate) use levels::{Levels, Took, own_field, render_levels};
 pub(crate) use marks::{

@@ -258,6 +258,11 @@ impl From<LogView> for Element {
     }
 }
 
+/// The longest line a log view keeps, from a reader or a stream. A
+/// longer one is dropped and says so, so the lines kept cost at most
+/// this many bytes each.
+pub const LONGEST_LOG_LINE: usize = 64 << 10;
+
 /// Where the lines are read from.
 enum Inner {
     Stream(FeedSource<Pin<Box<dyn Stream<Item = String> + Send>>>),
@@ -323,6 +328,9 @@ impl Stream for Lines {
         }
         if let Some(stream) = this.stream.as_mut() {
             return match stream.as_mut().poll_next(cx) {
+                Poll::Ready(Some(line)) if line.len() > LONGEST_LOG_LINE => {
+                    Poll::Ready(Some(this.take("[a line too long to keep was dropped]")))
+                }
                 Poll::Ready(Some(line)) => Poll::Ready(Some(this.take(&line))),
                 Poll::Ready(None) => Poll::Ready(None),
                 Poll::Pending => Poll::Pending,
@@ -331,7 +339,7 @@ impl Stream for Lines {
         if let Some(reader) = this.reader.as_mut() {
             // This runs on the feed's own thread, so a read may block.
             let mut line = Vec::new();
-            return match crate::rows::read_line(reader.as_mut(), &mut line) {
+            return match i3tui_text::line::read_line(reader.as_mut(), &mut line, LONGEST_LOG_LINE) {
                 Ok(crate::rows::LineRead::End) | Err(_) => Poll::Ready(None),
                 Ok(crate::rows::LineRead::TooLong) => {
                     Poll::Ready(Some(this.take("[a line too long to keep was dropped]")))
