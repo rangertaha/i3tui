@@ -16,6 +16,8 @@
 //!
 //! [`testing`] is the headless harness for an application's tests: keys
 //! handed over, the screen as text at a size, waits on what it shows.
+//! Its [`testing::Terminal`] runs an app in the runner's own loop, so a
+//! click or a key goes the way a terminal's does.
 #![cfg_attr(
     test,
     allow(clippy::disallowed_methods, reason = "tests write as they like")

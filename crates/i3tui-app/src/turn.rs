@@ -259,6 +259,11 @@ impl Queue {
         flags
     }
 
+    /// How many inputs wait to be handed.
+    pub(crate) fn waiting(&self) -> usize {
+        self.lock().input.len()
+    }
+
     /// What it holds: input waiting, and each flag set.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {

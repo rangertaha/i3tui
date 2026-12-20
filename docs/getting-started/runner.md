@@ -343,6 +343,42 @@ fn opens_people<T: Application>(app: &mut T) {
 `until` waits on what the test checks, not on one draw, so a pane fed
 in the background has time to fill.
 
+### A terminal for tests
+
+`testing::Terminal` goes further: it runs the app in the runner's own
+loop. Each event goes into the loop's queue as the terminal's reader puts
+it there, so a click takes the same way a real one does, through the
+app, the kernel or the tiles, to the component under it. Each call runs
+the loop until it has handed everything over and drawn.
+
+| method | does |
+|---|---|
+| `Terminal::app(builder, width, height)` | an `App::builder()` app, its config read with no flags |
+| `Terminal::tiled(app, width, height)` | a tiled `Application` |
+| `click(x, y)`, `right_click(x, y)` | a press and a release, cells from 0 at the top left |
+| `wheel(x, y, down)` | one turn of the wheel |
+| `key(code, mods)`, `send(events)` | a key, or any crossterm events in order |
+| `screen()`, `screen_marked()` | the screen as text, as `draw` and `draw_marked` give it |
+| `until(ready)` | runs the loop until `ready` holds of the screen, for up to `PATIENCE` |
+
+```rust
+use i3tui_app::App;
+use i3tui_app::testing::Terminal;
+use i3tui_kernel::{Element, Text};
+
+fn a_click_reaches_the_page() {
+    let page: Element = Text::new("hello").into();
+    let Ok(mut terminal) = Terminal::app(App::builder().root(page), 40, 5) else {
+        return;
+    };
+    terminal.click(1, 0);
+    assert!(terminal.screen().contains("hello"));
+}
+```
+
+Dropping it saves the app and stops what it started, as the runner does
+at its end.
+
 ## The examples
 
 The crate's examples are i3tui's: `make examples-list` lists them, and

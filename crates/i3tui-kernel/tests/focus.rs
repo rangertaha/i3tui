@@ -1547,3 +1547,50 @@ fn nothing_behind_an_open_modal_captures_keys() {
     t.press(KeyCode::Char('w'));
     assert_eq!(take_log(), ["behind captured w"]);
 }
+
+/// What a closed modal or panel renders: a component with nothing in it.
+fn closed(_: &mut Cx, _: &()) -> Element {
+    Element::from(Stack::new()).hidden(true)
+}
+
+#[test]
+fn a_click_goes_through_a_later_sibling_that_draws_nothing() {
+    let under = || {
+        Element::from(Text::new("under")).on_click(|_| {
+            log("under");
+            Handled::Yes
+        })
+    };
+    // Closed things on top, an empty stack among them: the click is the
+    // page's.
+    let mut t = TestApp::new(
+        Stack::new()
+            .child(under())
+            .child(component(closed, ()))
+            .child(Stack::new())
+            .into(),
+    )
+    .size(10, 2);
+    t.click(1, 0);
+    assert_eq!(take_log(), ["under"]);
+
+    // A sibling on top that draws takes it.
+    let mut t =
+        TestApp::new(Stack::new().child(under()).child(Text::new("over")).into()).size(10, 2);
+    t.click(1, 0);
+    assert_eq!(take_log(), Vec::<String>::new());
+
+    // So does one that only listens.
+    let mut t = TestApp::new(
+        Stack::new()
+            .child(under())
+            .child(Element::from(Stack::new()).on_click(|_| {
+                log("over");
+                Handled::Yes
+            }))
+            .into(),
+    )
+    .size(10, 2);
+    t.click(1, 0);
+    assert_eq!(take_log(), ["over"]);
+}

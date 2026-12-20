@@ -169,10 +169,20 @@ impl Builder {
     /// There's no root, the theme can't be had, a module is refused,
     /// standard input or output isn't a terminal, or the terminal fails.
     pub fn run(self) -> Result<(), Error> {
+        let mut hosted = self.host(None)?;
+        crate::run::run_turned(&mut hosted)?;
+        Ok(())
+    }
+
+    /// The app ready for the loop. `None` is the terminal: its size, and
+    /// the command line's flags for the config. `Some` is a size for a
+    /// test, with no terminal and no flags.
+    pub(crate) fn host(self, size: Option<(u16, u16)>) -> Result<Hosted, Error> {
         let root = self.root.ok_or(Error::NoRoot)?;
-        let config = self
-            .config
-            .map(|lookup| Config::load(lookup.args(std::env::args_os().skip(1))));
+        let config = self.config.map(|lookup| match size {
+            None => Config::load(lookup.args(std::env::args_os().skip(1))),
+            Some(_) => Config::load(lookup),
+        });
         let theme = match self.theme.clone() {
             None => config
                 .as_ref()
@@ -182,7 +192,7 @@ impl Builder {
             Some(Pick::Named(name)) => Theme::named(&name).ok_or(Error::NoTheme(name))?,
             Some(Pick::File(path)) => Theme::from_file(path)?,
         };
-        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        if size.is_none() && (!io::stdin().is_terminal() || !io::stdout().is_terminal()) {
             return Err(RunError::NotATerminal.into());
         }
         let mut kernel = Kernel::new();
@@ -210,12 +220,11 @@ impl Builder {
             },
             theme,
         );
-        let (width, height) = ratatui::crossterm::terminal::size().unwrap_or((80, 24));
+        let (width, height) =
+            size.unwrap_or_else(|| ratatui::crossterm::terminal::size().unwrap_or((80, 24)));
         let viewport = Viewport::new(width, height);
         let view = kernel.add_view(root, viewport);
-        let mut hosted = Hosted::new(kernel, view, viewport, quit, self.runtime);
-        crate::run::run_turned(&mut hosted)?;
-        Ok(())
+        Ok(Hosted::new(kernel, view, viewport, quit, self.runtime))
     }
 }
 

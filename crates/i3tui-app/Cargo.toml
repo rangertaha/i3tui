@@ -68,6 +68,10 @@ insta.workspace = true
 tempfile.workspace = true
 # The loop's rules, run against random input and a made-up clock.
 proptest.workspace = true
+# A click's bytes written to the runner through a pty, and the screen
+# it draws read back.
+portable-pty.workspace = true
+vt100.workspace = true
 
 # Its test draws every picture twice and compares the bytes.
 [[example]]
