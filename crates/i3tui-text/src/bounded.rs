@@ -231,6 +231,30 @@ impl<T> Ring<T> {
         }
     }
 
+    /// Changes every item `f` is handed, their weights taken again
+    /// after, and the oldest dropped when they grew past the byte cap.
+    pub fn update(&mut self, mut f: impl FnMut(&mut T)) {
+        let weigh = self.bytes.as_ref().map(|(_, w)| *w);
+        let mut bytes = 0;
+        for item in &mut self.items {
+            f(item);
+            bytes += weigh.map_or(0, |w| w(item));
+        }
+        if let Some((budget, _)) = &mut self.bytes {
+            budget.clear();
+            budget.charge(bytes);
+        }
+        self.trim();
+    }
+
+    /// Takes every item out, the oldest first. Not counted as dropped.
+    pub fn take_all(&mut self) -> Vec<T> {
+        if let Some((budget, _)) = &mut self.bytes {
+            budget.clear();
+        }
+        self.items.drain(..).collect()
+    }
+
     /// How many items were dropped at the cap, in all.
     #[must_use]
     pub const fn dropped(&self) -> u64 {
@@ -320,6 +344,15 @@ impl<T: PartialEq> PartialEq for Ring<T> {
 }
 
 impl<T: Eq> Eq for Ring<T> {}
+
+impl<T> std::ops::Index<usize> for Ring<T> {
+    type Output = T;
+
+    /// The item `at` places from the oldest.
+    fn index(&self, at: usize) -> &T {
+        &self.items[at]
+    }
+}
 
 impl<'a, T> IntoIterator for &'a Ring<T> {
     type Item = &'a T;
@@ -736,6 +769,8 @@ mod tests {
         Grow(String),
         Most(usize),
         Clear,
+        Update(String),
+        TakeAll,
     }
 
     fn ops() -> impl Strategy<Value = Vec<Op>> {
@@ -747,6 +782,8 @@ mod tests {
                 1 => "[a-z]{0,6}".prop_map(Op::Grow),
                 1 => (1usize..8).prop_map(Op::Most),
                 1 => Just(Op::Clear),
+                1 => "[a-z]{0,3}".prop_map(Op::Update),
+                1 => Just(Op::TakeAll),
             ],
             0..200,
         )
@@ -773,6 +810,13 @@ mod tests {
                     Op::Grow(s) => { ring.with_back(|b| b.push_str(&s)); }
                     Op::Most(n) => { ring.set_most(n); }
                     Op::Clear => { taken += ring.len() as u64; ring.clear(); }
+                    Op::Update(s) => {
+                        let before = ring.len() as u64;
+                        ring.update(|b| b.push_str(&s));
+                        // Grown items push the oldest out, counted.
+                        prop_assert!(ring.len() as u64 <= before);
+                    }
+                    Op::TakeAll => taken += ring.take_all().len() as u64,
                 }
                 prop_assert!(ring.len() <= ring.most());
                 prop_assert_eq!(ring.bytes(), ring.iter().map(String::len).sum::<usize>());

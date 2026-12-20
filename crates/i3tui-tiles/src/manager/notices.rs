@@ -17,10 +17,11 @@ use crate::command::{Level, NoticesArg};
 use crate::component::{Choice, ChooserSource, Outcome};
 use crate::tree::PaneId;
 use i3tui_core::usage::now_ms;
+use i3tui_text::bounded::Ring;
 
 /// The notices kept, and the most posted waiting for the host; the
 /// oldest go first.
-const KEPT: usize = 200;
+pub(crate) const KEPT: usize = 200;
 
 /// The longest text a notice keeps, in bytes; past it, cut with `…`.
 const TEXT_MOST: usize = 4096;
@@ -135,26 +136,20 @@ impl<A: App> Manager<A> {
         };
         // Both bounded, each notice's cost the same however many came:
         // the host not taking them (a turn's flood) loses the oldest.
-        if self.notices.len() >= KEPT {
-            self.notices.pop_front();
-        }
-        if self.posted.len() >= KEPT {
-            self.posted.pop_front();
-        }
-        self.posted.push_back(notice.clone());
-        self.notices.push_back(notice);
+        self.posted.push(notice.clone());
+        self.notices.push(notice);
         self.notice_id
     }
 
     /// The notices kept, the oldest first.
     #[must_use]
-    pub const fn notices(&self) -> &std::collections::VecDeque<Notice> {
+    pub const fn notices(&self) -> &Ring<Notice> {
         &self.notices
     }
 
     /// The notices posted since the host last took them.
     pub fn take_posted(&mut self) -> Vec<Notice> {
-        std::mem::take(&mut self.posted).into()
+        self.posted.take_all()
     }
 
     /// The notices not seen: how many, and the most urgent's level.
@@ -188,11 +183,11 @@ impl<A: App> Manager<A> {
     pub(crate) fn see_notices(&mut self, id: PaneId) {
         let panes = &self.panes;
         let id = panes.pane_of(id);
-        for notice in &mut self.notices {
+        self.notices.update(|notice| {
             if notice.pane.is_some_and(|pane| panes.pane_of(pane) == id) {
                 notice.seen = true;
             }
-        }
+        });
     }
 
     /// Pane `id`'s progress, as its program says.
@@ -265,9 +260,7 @@ impl<A: App> Manager<A> {
             }
             Some(NoticesArg::Clear) => {
                 let count = self.notices.iter().filter(|notice| !notice.seen).count();
-                for notice in &mut self.notices {
-                    notice.seen = true;
-                }
+                self.notices.update(|notice| notice.seen = true);
                 self.message = Some(format!(
                     "{count} notice{} seen",
                     if count == 1 { "" } else { "s" }
@@ -294,10 +287,8 @@ impl<A: App> Manager<A> {
                     self.message = Some(format!("{line} (its pane is gone)"));
                     true
                 };
-                if reached
-                    && let Some(notice) = self.notices.iter_mut().find(|notice| notice.id == n)
-                {
-                    notice.seen = true;
+                if reached {
+                    self.notices.update(|notice| notice.seen |= notice.id == n);
                 }
             }
         }

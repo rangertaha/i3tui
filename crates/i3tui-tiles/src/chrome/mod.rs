@@ -224,7 +224,7 @@ impl Query {
     pub(crate) fn key<A: App>(&mut self, chord: Chord, manager: &Manager<A>) -> bool {
         if let Some(back) = i3tui_core::line::Recall::key_of(chord) {
             let before = (*self.line).clone();
-            self.line.step(back, manager.history(&self.what));
+            self.line.step(back, &manager.history(&self.what));
             return *self.line != before;
         }
         self.line.key(chord)
@@ -280,7 +280,7 @@ impl Query {
     /// Where its line is, as a test reads it ([`Overlay::line_state`]).
     pub(crate) fn state<A: App>(&self, manager: &Manager<A>) -> typed::LineState {
         self.line
-            .state(&self.what, manager.history(&self.what), Vec::new())
+            .state(&self.what, &manager.history(&self.what), Vec::new())
     }
 
     /// The key its history and picks are kept under.

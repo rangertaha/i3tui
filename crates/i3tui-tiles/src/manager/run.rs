@@ -1,6 +1,8 @@
 //! Running a [`Command`]: the one place a command's name becomes what
 //! it does.
 
+use i3tui_text::bounded::Ring;
+
 use super::{Acting, Effect, Manager, Pane, Undo};
 use crate::app::App;
 use crate::chrome::cmdline::CmdLine;
@@ -606,7 +608,7 @@ impl<A: App> Manager<A> {
             .map(|pane| self.panes.pane_of(*pane))
             .filter(|of| !held.contains(of))
             .collect();
-        let kept = std::mem::take(&mut self.undo);
+        let kept = std::mem::replace(&mut self.undo, Ring::new(Self::UNDO_DEPTH));
         for _ in 0..=count {
             let pane = self.tree.workspace(n).and_then(|ws| {
                 ws.floating
@@ -646,9 +648,6 @@ impl<A: App> Manager<A> {
                 closed,
                 whole: true,
             });
-            if self.undo.len() > Self::UNDO_DEPTH {
-                self.undo.remove(0);
-            }
         }
         self.message = Some(format!("workspace {n} closed"));
     }
@@ -1464,9 +1463,6 @@ impl<A: App> Manager<A> {
                 closed,
                 whole: *container,
             });
-            if self.undo.len() > Self::UNDO_DEPTH {
-                self.undo.remove(0);
-            }
         }
         Some(note)
     }
@@ -1477,7 +1473,7 @@ impl<A: App> Manager<A> {
     /// its component, its model and its place hold now, and no pane id
     /// is given twice.
     fn undo(&mut self) {
-        let Some(undo) = self.undo.pop() else {
+        let Some(undo) = self.undo.pop_back() else {
             self.message = Some("Nothing to undo".to_owned());
             return;
         };

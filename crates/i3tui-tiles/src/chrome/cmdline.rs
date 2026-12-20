@@ -419,7 +419,7 @@ impl<A: App> Overlay<A> for CmdLine {
 
     fn line_state(&self, manager: &Manager<A>) -> Option<super::typed::LineState> {
         let rows = completions(&self.matches(manager));
-        let mut state = self.text.state(":", manager.command_history(), rows);
+        let mut state = self.text.state(":", &manager.command_history(), rows);
         state.keeps = self.would_keep(manager);
         Some(state)
     }
@@ -444,7 +444,7 @@ impl<A: App> Overlay<A> for CmdLine {
             }
             // On an empty line, or one stepped to: the lines run before.
             (Key::Up | Key::Down, false, _) if self.text.is_empty() || self.text.browsing() => {
-                let history = manager.command_history().to_vec();
+                let history = manager.command_history();
                 self.text.step(chord.key == Key::Up, &history);
                 return Flow::Stay;
             }

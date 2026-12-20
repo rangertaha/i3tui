@@ -11,8 +11,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use i3tui_text::bounded::Ring;
+
 use super::{HintsKey, Hits, Jumps, Manager, Shown, Undo};
 use crate::App;
+use crate::app::NoApp;
 use crate::keymap::Reader;
 use crate::tree::{PaneId, Tree};
 
@@ -23,7 +26,7 @@ pub struct View<A: App = crate::NoApp> {
     pub(super) prefix_pending: bool,
     pub(super) message: Option<String>,
     pub(super) mouse_held: Option<super::Gesture>,
-    pub(super) undo: Vec<Undo>,
+    pub(super) undo: Ring<Undo>,
     pub(super) overlay: Option<Box<dyn crate::chrome::Overlay<A>>>,
     pub(super) last_click: Option<(std::time::Instant, PaneId, ratatui::layout::Position)>,
     pub(super) jumps: Jumps,
@@ -116,7 +119,7 @@ impl<A: App> Manager<A> {
             prefix_pending: false,
             message: None,
             mouse_held: None,
-            undo: Vec::new(),
+            undo: Ring::new(Manager::<NoApp>::UNDO_DEPTH),
             overlay: None,
             last_click: None,
             jumps: Jumps::default(),

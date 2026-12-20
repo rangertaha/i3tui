@@ -57,6 +57,7 @@ pub use weights::Signal;
 
 use std::collections::{BTreeMap, HashMap};
 
+use i3tui_text::bounded::{BoundedMap, Evict, Ring};
 use ratatui::crossterm::event::{KeyEvent, KeyModifiers, MouseEvent};
 use ratatui::layout::{Position, Rect};
 
@@ -478,6 +479,10 @@ pub(crate) struct Once {
 /// How many columns a step of the wheel pans a place along.
 const PAN_STEP: u16 = 4;
 
+/// The most lines with a history of their own kept: `:`, the finders,
+/// the pane kinds' boxes.
+const HISTORIES: usize = 64;
+
 /// The tile manager.
 #[expect(
     clippy::struct_excessive_bools,
@@ -502,7 +507,8 @@ pub struct Manager<A: App = NoApp> {
     /// Who took the mouse's button down, until it comes up: the drag and
     /// release are theirs alone, wherever they fall.
     mouse_held: Option<Gesture>,
-    undo: Vec<Undo>,
+    /// The last [`Self::UNDO_DEPTH`] kills.
+    undo: Ring<Undo>,
     /// The undo entry an `undo` running now took: given back when the
     /// nesting gate puts the session back ([`Manager::run`]), never lost
     /// with the change it refused.
@@ -652,18 +658,22 @@ pub struct Manager<A: App = NoApp> {
     /// The host's own levels for `stats`.
     host_stats: Vec<i3tui_core::model::LevelStats>,
     /// The notices posted, the oldest first, and the last one's number.
-    notices: std::collections::VecDeque<Notice>,
+    /// The last [`notices::KEPT`].
+    notices: Ring<Notice>,
     notice_id: u64,
     /// The notices posted since the host last took them.
-    posted: std::collections::VecDeque<Notice>,
+    /// The last [`notices::KEPT`] the host hasn't taken.
+    posted: Ring<Notice>,
     /// The second the screen was last drawn in: a running command's
     /// time on its title moves on with each.
     pub(crate) running_drawn: std::cell::Cell<u64>,
     /// When the mode that is on last took a key (or was entered): one
     /// with a `--timeout` ends that long after.
     pub(crate) mode_since: std::time::Instant,
-    /// The lines run in panes' command boxes, by the panes' kind.
-    histories: BTreeMap<String, Vec<String>>,
+    /// The lines typed into each line with a history: `:`, a finder, a
+    /// pane kind's box. The kinds a session file names are as many as it
+    /// likes, so past [`HISTORIES`] the one used longest ago goes.
+    histories: BoundedMap<String, Ring<String>>,
     /// The groups each pane shows beside it, in the order opened: one a
     /// row (a detail each), while open.
     beside: BTreeMap<PaneId, Vec<Shown>>,
@@ -742,7 +752,7 @@ impl<A: App> Manager<A> {
             message: None,
             failure: None,
             mouse_held: None,
-            undo: Vec::new(),
+            undo: Ring::new(Self::UNDO_DEPTH),
             undoing: None,
             offered: None,
             action: None,
@@ -794,11 +804,11 @@ impl<A: App> Manager<A> {
             tip: None,
             speculation: operator::Speculation::default(),
             host_stats: Vec::new(),
-            notices: std::collections::VecDeque::new(),
+            notices: Ring::new(notices::KEPT),
             notice_id: 0,
-            posted: std::collections::VecDeque::new(),
+            posted: Ring::new(notices::KEPT),
             running_drawn: std::cell::Cell::new(0),
-            histories: BTreeMap::new(),
+            histories: BoundedMap::new(HISTORIES, Evict::LeastRecent),
             beside: BTreeMap::new(),
             panel_since: None,
             edge_flash: None,
@@ -3985,10 +3995,7 @@ impl<A: App> Manager<A> {
 
     /// The lines run in panes of `id`'s kind, the newest last.
     pub(crate) fn pane_history(&self, id: PaneId) -> Vec<String> {
-        self.histories
-            .get(&self.pane_kind(id))
-            .cloned()
-            .unwrap_or_default()
+        self.history(&self.pane_kind(id))
     }
 
     /// The value under pane `id`'s cursor, for `Ctrl+r`.
@@ -4298,7 +4305,7 @@ impl<A: App> Manager<A> {
     }
 
     /// The command line's history, the oldest first.
-    pub(crate) fn command_history(&self) -> &[String] {
+    pub(crate) fn command_history(&self) -> Vec<String> {
         self.history(":")
     }
 
@@ -4310,8 +4317,11 @@ impl<A: App> Manager<A> {
     /// The lines typed into `what` (`:` the command line, `find:help` a
     /// finder's query, a pane kind its box), the oldest first: kept with
     /// the session.
-    pub(crate) fn history(&self, what: &str) -> &[String] {
-        self.histories.get(what).map_or(&[], Vec::as_slice)
+    pub(crate) fn history(&self, what: &str) -> Vec<String> {
+        self.histories
+            .get(&what.to_owned())
+            .map(|past| past.iter().cloned().collect())
+            .unwrap_or_default()
     }
 
     /// The open overlay's typed line, as a test reads it.
@@ -4326,7 +4336,7 @@ impl<A: App> Manager<A> {
     #[doc(hidden)]
     #[must_use]
     pub fn typed_history(&self, what: &str) -> Vec<String> {
-        self.history(what).to_vec()
+        self.history(what)
     }
 
     /// `name` picked in finder `what`: counted, as frecency.
@@ -4343,7 +4353,14 @@ impl<A: App> Manager<A> {
         if line.trim().is_empty() {
             return;
         }
-        crate::chrome::typed::record(self.histories.entry(what.to_owned()).or_default(), line);
+        let what = what.to_owned();
+        if let Some(past) = self.histories.get_mut(&what) {
+            crate::chrome::typed::record(past, line);
+        } else {
+            let mut past = crate::chrome::typed::history();
+            crate::chrome::typed::record(&mut past, line);
+            self.histories.insert(what, past);
+        }
     }
 
     /// Runs `line` typed in pane `id`'s box, kept in its kind's history:
@@ -4530,7 +4547,11 @@ impl<A: App> Manager<A> {
                 })
                 .collect(),
             model: self.model.clone(),
-            histories: self.histories.clone(),
+            histories: self
+                .histories
+                .iter()
+                .map(|(what, past)| (what.clone(), past.iter().cloned().collect()))
+                .collect(),
             view: None,
             home: None,
             views: BTreeMap::new(),
@@ -4657,12 +4678,13 @@ impl<A: App> Manager<A> {
         self.model = state.model;
         // Held to the rules a line typed now is kept by: a file from an
         // older build, or edited, may hold a line twice or too many.
-        self.histories = state
-            .histories
-            .iter()
-            .map(|(what, past)| (what.clone(), crate::chrome::typed::tidy(past)))
-            .filter(|(_, past)| !past.is_empty())
-            .collect();
+        self.histories.clear();
+        for (what, past) in &state.histories {
+            let past = crate::chrome::typed::tidy(past);
+            if !past.is_empty() {
+                self.histories.insert(what.clone(), past);
+            }
+        }
         self.model.begin_session();
         // The session restored is no longer offered: `restore` would bring
         // the file back over the live one.

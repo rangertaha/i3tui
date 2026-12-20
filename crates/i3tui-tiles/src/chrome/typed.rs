@@ -15,31 +15,42 @@
 //! as gone: a stale step or completion can't be acted on, whichever path
 //! changed the line.
 
+use i3tui_text::bounded::Ring;
+
 use super::Input;
 use crate::keys::Chord;
 
 /// How many lines a history keeps.
 pub(crate) const CAP: usize = 50;
 
+/// The most bytes of lines a history keeps. Past it the oldest go.
+pub(crate) const HISTORY_BYTES: usize = 64 << 10;
+
+/// The longest line a history keeps. A longer one, a paste say, isn't
+/// kept.
+pub(crate) const LONGEST: usize = 4096;
+
+/// An empty history: at most [`CAP`] lines and [`HISTORY_BYTES`].
+pub(crate) fn history() -> Ring<String> {
+    Ring::with_bytes(CAP, HISTORY_BYTES, String::len)
+}
+
 /// `line` kept last in `past`, trimmed: once (an older copy goes), a
-/// blank line never, the oldest let go past [`CAP`].
-pub(crate) fn record(past: &mut Vec<String>, line: &str) {
+/// blank line or one past [`LONGEST`] never, the oldest let go past the
+/// history's caps.
+pub(crate) fn record(past: &mut Ring<String>, line: &str) {
     let line = line.trim();
-    if line.is_empty() {
+    if line.is_empty() || line.len() > LONGEST {
         return;
     }
     past.retain(|old| old != line);
     past.push(line.to_owned());
-    if past.len() > CAP {
-        let over = past.len() - CAP;
-        past.drain(..over);
-    }
 }
 
 /// `past` as [`record`] would have kept it: a history read back from a
 /// session file is held to the same rules.
-pub(crate) fn tidy(past: &[String]) -> Vec<String> {
-    let mut kept = Vec::new();
+pub(crate) fn tidy(past: &[String]) -> Ring<String> {
+    let mut kept = history();
     for line in past {
         record(&mut kept, line);
     }
@@ -436,21 +447,31 @@ mod tests {
         assert_eq!(typed.completed_row(&left), None);
     }
 
+    fn kept(past: &Ring<String>) -> Vec<String> {
+        past.iter().cloned().collect()
+    }
+
     #[test]
     fn a_history_keeps_each_line_once_trimmed_and_at_most_its_cap() {
-        let mut past = Vec::new();
+        let mut past = history();
         record(&mut past, " ls ");
         record(&mut past, "   ");
         record(&mut past, "cd");
         record(&mut past, "ls");
-        assert_eq!(past, lines(&["cd", "ls"]));
+        record(&mut past, &"x".repeat(LONGEST + 1));
+        assert_eq!(kept(&past), lines(&["cd", "ls"]));
         for n in 0..CAP + 5 {
             record(&mut past, &n.to_string());
         }
         assert_eq!(past.len(), CAP);
-        assert_eq!(past.last().map(String::as_str), Some("54"));
+        assert_eq!(past.back().map(String::as_str), Some("54"));
         let read = tidy(&lines(&["a", "b", "a", " ", "c "]));
-        assert_eq!(read, lines(&["b", "a", "c"]));
+        assert_eq!(kept(&read), lines(&["b", "a", "c"]));
+        // Long lines fill its bytes before its count.
+        for n in 0..CAP {
+            record(&mut past, &format!("{n}{}", "y".repeat(LONGEST - 8)));
+        }
+        assert!(past.bytes() <= HISTORY_BYTES);
     }
 
     #[test]
