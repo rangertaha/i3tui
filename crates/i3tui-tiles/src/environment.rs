@@ -1,7 +1,7 @@
 //! What's around i3tui on Linux, looked at once at start: the window
-//! manager's Alt keys (i3 or sway, asked over its IPC socket) and tmux's
-//! Esc delay and extended keys. Each finding is one line of `:config
-//! issues`, with the line that fixes it.
+//! manager's Alt keys (i3 or sway, asked over its IPC socket), and tmux's
+//! Esc delay, extended keys and the Alt keys it binds at its root. Each
+//! finding is one line of `:config issues`, with the line that fixes it.
 //!
 //! Nothing here blocks or fails. It runs on a thread of its own, and a
 //! missing socket, a tmux that doesn't answer or a reply that doesn't
@@ -53,6 +53,9 @@ pub struct Tmux {
     pub extended_keys: Option<String>,
     /// `extended-keys-format` (3.5 on): xterm or csi-u.
     pub extended_format: Option<String>,
+    /// The Alt keys its root table binds, which it takes before any pane
+    /// sees them, as i3tui's `$mod` chords ([`tmux_root_alt_keys`]).
+    pub root_alt_keys: Vec<Chord>,
 }
 
 impl Environment {
@@ -87,6 +90,7 @@ impl Environment {
         }
         if let Some(tmux) = &self.tmux {
             issues.extend(tmux.issues());
+            issues.extend(tmux.alt_issue(config));
         }
         issues
     }
@@ -96,18 +100,7 @@ impl Wm {
     /// The keys it takes that i3tui binds, said once with the two fixes.
     /// None while i3tui's `$mod` is a prefix, which takes no Alt key.
     fn issue(&self, config: &Config) -> Option<String> {
-        if config.modkey != ModKey::Alt {
-            return None;
-        }
-        let mut lost: Vec<Chord> = Vec::new();
-        for chord in &self.alt_keys {
-            let bound = config
-                .mode_binding(INPUT_MODE, chord)
-                .is_some_and(|command| *command != crate::command::Command::Nop);
-            if bound && !lost.contains(chord) {
-                lost.push(*chord);
-            }
-        }
+        let lost = lost(config, &self.alt_keys);
         if lost.is_empty() {
             return None;
         }
@@ -125,6 +118,24 @@ impl Wm {
     }
 }
 
+/// Which of `taken` i3tui binds while `$mod` is Alt: none while it's a
+/// prefix, which takes no Alt key.
+fn lost(config: &Config, taken: &[Chord]) -> Vec<Chord> {
+    if config.modkey != ModKey::Alt {
+        return Vec::new();
+    }
+    let mut lost: Vec<Chord> = Vec::new();
+    for chord in taken {
+        let bound = config
+            .mode_binding(INPUT_MODE, chord)
+            .is_some_and(|command| *command != crate::command::Command::Nop);
+        if bound && !lost.contains(chord) {
+            lost.push(*chord);
+        }
+    }
+    lost
+}
+
 /// A `$mod` chord as `Alt+` writes it.
 fn shown(chord: Chord) -> String {
     Chord {
@@ -139,8 +150,8 @@ impl Tmux {
     /// Asks the tmux i3tui runs in for its options, through the one
     /// place a program starts. A question it doesn't answer is none.
     fn ask() -> Self {
-        let show = |option: &str| tmux(&["show", "-gv", option]);
-        let version = tmux(&["-V"]).and_then(|said| tmux_version(&said));
+        let show = |option: &str| tmux(&["show", "-gv", option], 4096);
+        let version = tmux(&["-V"], 4096).and_then(|said| tmux_version(&said));
         Self {
             escape_ms: show("escape-time").and_then(|ms| ms.trim().parse().ok()),
             version,
@@ -149,7 +160,28 @@ impl Tmux {
                 .filter(|version| *version >= (3, 5))
                 .and_then(|_| show("extended-keys-format"))
                 .map(|said| said.trim().to_owned()),
+            root_alt_keys: tmux(&["list-keys", "-T", "root"], ROOT_KEYS)
+                .map(|said| tmux_root_alt_keys(&said))
+                .unwrap_or_default(),
         }
+    }
+
+    /// The Alt keys it binds at its root that i3tui binds too, said once
+    /// with the two fixes, the fixes first as there may be many keys.
+    /// None while i3tui's `$mod` is a prefix.
+    fn alt_issue(&self, config: &Config) -> Option<String> {
+        let lost = lost(config, &self.root_alt_keys);
+        let first = lost.first()?;
+        let keys: Vec<String> = lost.iter().map(|chord| shown(*chord)).collect();
+        Some(format!(
+            "tmux binds {} of i3tui's Alt keys at its root, so they never get here. \
+             Fix: put i3tui on the Ctrl+] prefix with `set $mod Ctrl+bracketright` in \
+             i3tui's config, or unbind them in tmux for i3tui's panes, `unbind -n {}` say. \
+             The keys: {}",
+            lost.len(),
+            tmux_key(*first),
+            keys.join(", ")
+        ))
     }
 
     /// Esc's delay over 50 ms, and extended keys off where the version
@@ -182,10 +214,14 @@ impl Tmux {
     }
 }
 
-/// What `tmux` says to `args`, none when it fails.
-fn tmux(args: &[&str]) -> Option<String> {
+/// The most of `tmux list-keys -T root` that's read: a config that binds
+/// every Alt key is a few kilobytes.
+const ROOT_KEYS: usize = 256 << 10;
+
+/// What `tmux` says to `args`, up to `most` bytes, none when it fails.
+fn tmux(args: &[&str], most: usize) -> Option<String> {
     let program = i3tui_runtime::Program::new("tmux").args(args.iter().copied());
-    let (out, exit) = i3tui_runtime::output(&program, 4096, WITHIN).ok()?;
+    let (out, exit) = i3tui_runtime::output(&program, most, WITHIN).ok()?;
     exit.ok()
         .then(|| String::from_utf8_lossy(&out).into_owned())
 }
@@ -199,6 +235,132 @@ pub fn tmux_version(said: &str) -> Option<(u32, u32)> {
     let (major, rest) = number.split_once('.')?;
     let minor: String = rest.chars().take_while(char::is_ascii_digit).collect();
     Some((major.parse().ok()?, minor.parse().ok()?))
+}
+
+/// The Alt keys `tmux list-keys -T root` lists, as i3tui's `$mod`
+/// chords: `bind-key -T root M-h select-pane -L` is `$mod+h`, and `M-H`
+/// or `M-!` is the key with Shift. A key with no Alt, a mouse key or a
+/// key i3tui has no name for is left out.
+#[must_use]
+pub fn tmux_root_alt_keys(text: &str) -> Vec<Chord> {
+    let mut found = Vec::new();
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        if words.next() != Some("bind-key") {
+            continue;
+        }
+        // Flags such as `-r` come before the table.
+        if !words.by_ref().any(|word| word == "-T") || words.next() != Some("root") {
+            continue;
+        }
+        let Some(key) = words.next() else {
+            continue;
+        };
+        if let Some(chord) = tmux_alt_chord(key)
+            && !found.contains(&chord)
+        {
+            found.push(chord);
+        }
+    }
+    found
+}
+
+/// A tmux key as `list-keys` writes it (`M-h`, `C-M-Left`, `"M-#"`, `M-\;`)
+/// as i3tui's `$mod` chord, when it has Meta.
+fn tmux_alt_chord(written: &str) -> Option<Chord> {
+    let unquoted = written
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .or_else(|| {
+            written
+                .strip_prefix('\'')
+                .and_then(|rest| rest.strip_suffix('\''))
+        })
+        .unwrap_or(written);
+    let (mut alt, mut ctrl, mut shift) = (false, false, false);
+    let mut key = unquoted;
+    loop {
+        if let Some(rest) = held(key, "M-") {
+            alt = true;
+            key = rest;
+        } else if let Some(rest) = held(key, "C-") {
+            ctrl = true;
+            key = rest;
+        } else if let Some(rest) = held(key, "S-") {
+            shift = true;
+            key = rest;
+        } else {
+            break;
+        }
+    }
+    // tmux escapes a key that means something in its config: `M-\;`.
+    let key = key
+        .strip_prefix('\\')
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(key);
+    if !alt {
+        return None;
+    }
+    let name = match key {
+        "Enter" => "Return",
+        "Space" => "space",
+        "BSpace" => "BackSpace",
+        "DC" => "Delete",
+        "IC" => "Insert",
+        "PPage" | "PageUp" => "Prior",
+        "NPage" | "PageDown" => "Next",
+        "+" => "plus",
+        other => other,
+    };
+    let mut written = vec!["$mod"];
+    if ctrl {
+        written.push("Ctrl");
+    }
+    if shift {
+        written.push("Shift");
+    }
+    written.push(name);
+    let chord: Chord = written.join("+").parse().ok()?;
+    Some(chord.normal())
+}
+
+/// `key` after a tmux modifier `prefix` (`M-`), when a key follows it:
+/// `-` in `M--` is the key, not a prefix.
+fn held<'a>(key: &'a str, prefix: &str) -> Option<&'a str> {
+    key.strip_prefix(prefix).filter(|rest| !rest.is_empty())
+}
+
+/// A `$mod` chord as tmux writes the key with Meta, quoted for its
+/// config: `'M-h'`, `'M-Enter'`, `'M-!'`.
+fn tmux_key(chord: Chord) -> String {
+    use crate::keys::Key;
+
+    let typed = chord.as_typed();
+    let mut key = String::from("M-");
+    if typed.ctrl {
+        key.push_str("C-");
+    }
+    let name = match typed.key {
+        Key::Char(c) if typed.shift => c.to_uppercase().collect(),
+        Key::Char(c) => c.to_string(),
+        other => {
+            if typed.shift {
+                key.push_str("S-");
+            }
+            match other {
+                Key::Enter => "Enter".to_owned(),
+                Key::Space => "Space".to_owned(),
+                Key::Backspace => "BSpace".to_owned(),
+                Key::Delete => "DC".to_owned(),
+                Key::Insert => "IC".to_owned(),
+                Key::PageUp => "PPage".to_owned(),
+                Key::PageDown => "NPage".to_owned(),
+                other => other.to_string(),
+            }
+        }
+    };
+    key.push_str(&name);
+    format!("'{key}'")
 }
 
 /// The config the window manager at `socket` last loaded, asked with
@@ -480,6 +642,7 @@ bindsym $mod+r mode \"resize\"
             version: Some((3, 4)),
             extended_keys: Some("off".to_owned()),
             extended_format: None,
+            root_alt_keys: Vec::new(),
         };
         let issues = old.issues();
         assert_eq!(issues.len(), 2, "{issues:?}");
@@ -499,6 +662,7 @@ bindsym $mod+r mode \"resize\"
             version: Some((3, 5)),
             extended_keys: Some("on".to_owned()),
             extended_format: Some("xterm".to_owned()),
+            root_alt_keys: Vec::new(),
         };
         let issues = new.issues();
         assert_eq!(issues.len(), 1, "{issues:?}");
@@ -519,5 +683,108 @@ bindsym $mod+r mode \"resize\"
             ..Tmux::default()
         };
         assert_eq!(older.issues(), Vec::<String>::new());
+    }
+
+    /// `tmux list-keys -T root` from a tmux.conf that puts i3's keys on
+    /// Alt, as tmux 3.2 lists them, with a few more ways a key is written.
+    const LIST_KEYS: &str = r##"bind-key -T root C-h                  if-shell "ps -o state= -t '#{pane_tty}'" "send-keys C-h" "select-pane -L"
+bind-key -T root MouseDown1Pane       select-pane -t = \; send-keys -M
+bind-key -T root WheelUpPane          if-shell -F "#{||:#{pane_in_mode},#{mouse_any_flag}}" "send -M" "copy-mode -e"
+bind-key -T root M-Enter              split-window -c "#{pane_current_path}"
+bind-key -T root M-Space              next-layout
+bind-key -T root M-!                  if-shell "tmux list-windows" "join-pane -t :1" "break-pane -d -t :1"
+bind-key -T root "M-#"                if-shell "tmux list-windows" "join-pane -t :3" "break-pane -d -t :3"
+bind-key -T root M-1                  if-shell "tmux select-window -t :1" '' "new-window -t :1"
+bind-key -T root M-2                  if-shell "tmux select-window -t :2" '' "new-window -t :2"
+bind-key -T root M-H                  swap-pane -s "{left-of}"
+bind-key -T root M-Q                  kill-pane
+bind-key -T root M-f                  resize-pane -Z
+bind-key -T root M-g                  split-window -h
+bind-key -T root M-h                  select-pane -L
+bind-key -T root M-j                  select-pane -D
+bind-key -T root M-v                  split-window -v
+bind-key -T root M-\;                 last-pane
+bind-key -r -T root C-M-Left          resize-pane -L 5
+bind-key -T prefix M-k                select-pane -U
+bind-key -T resize M-r                switch-client -T root
+"##;
+
+    #[test]
+    fn tmux_s_root_alt_keys_are_read_as_mod_chords() {
+        assert_eq!(
+            tmux_root_alt_keys(LIST_KEYS),
+            chords(&[
+                "$mod+Return",
+                "$mod+space",
+                "$mod+Shift+1",
+                "$mod+Shift+3",
+                "$mod+1",
+                "$mod+2",
+                "$mod+Shift+h",
+                "$mod+Shift+q",
+                "$mod+f",
+                "$mod+g",
+                "$mod+h",
+                "$mod+j",
+                "$mod+v",
+                "$mod+semicolon",
+                "$mod+Ctrl+Left",
+            ])
+        );
+        assert_eq!(tmux_root_alt_keys("no keys\n"), Vec::new());
+    }
+
+    #[test]
+    fn the_alt_keys_tmux_binds_at_its_root_that_i3tui_binds_are_one_issue() {
+        let found = Environment {
+            wm: None,
+            tmux: Some(Tmux {
+                escape_ms: Some(0),
+                root_alt_keys: tmux_root_alt_keys(LIST_KEYS),
+                ..Tmux::default()
+            }),
+        };
+        let issues = found.issues(&Config::default());
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        let issue = &issues[0];
+        for said in [
+            "tmux binds 13 of i3tui's Alt keys at its root",
+            "Alt+Return",
+            "Alt+h",
+            "Alt+j",
+            "Alt+Shift+h",
+            "Alt+1",
+            "Alt+!",
+            "Alt+f",
+            "set $mod Ctrl+bracketright",
+            "unbind -n 'M-Enter'",
+        ] {
+            assert!(issue.contains(said), "{said}: {issue}");
+        }
+        // Alt+; is no key of i3tui's, and a key bound in another table
+        // isn't taken.
+        assert!(!issue.contains("Alt+;"), "{issue}");
+        assert!(!issue.contains("Alt+k"), "{issue}");
+        // On the prefix, nothing clashes.
+        let Ok(prefixed) = Config::parse("set $mod Ctrl+bracketright\n") else {
+            panic!("reads");
+        };
+        assert_eq!(found.issues(&prefixed), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_tmux_key_is_written_as_tmux_reads_it() {
+        for (chord, key) in [
+            ("$mod+h", "'M-h'"),
+            ("$mod+Shift+h", "'M-H'"),
+            ("$mod+Shift+1", "'M-!'"),
+            ("$mod+Return", "'M-Enter'"),
+            ("$mod+Ctrl+Left", "'M-C-Left'"),
+        ] {
+            let Ok(chord) = chord.parse::<Chord>() else {
+                panic!("{chord} reads");
+            };
+            assert_eq!(tmux_key(chord.normal()), key);
+        }
     }
 }

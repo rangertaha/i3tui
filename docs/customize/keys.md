@@ -152,7 +152,7 @@ or put i3tui on the `Ctrl+]` prefix, in i3tui's config, so `Ctrl+] h` is `$mod+h
 set $mod Ctrl+bracketright
 ```
 
-tmux: when `$TMUX` is set, i3tui reads `escape-time` (`tmux show -gv escape-time`), the extended keys options and `tmux -V`. If tmux holds `Esc` for more than 50 ms before passing it on, every `Esc` lags. Put this in your tmux.conf:
+tmux: when `$TMUX` is set, i3tui reads `escape-time` (`tmux show -gv escape-time`), the extended keys options, the root key table and `tmux -V`. If tmux holds `Esc` for more than 50 ms before passing it on, every `Esc` lags. Put this in your tmux.conf:
 
 ```text
 set -sg escape-time 10
@@ -169,6 +169,12 @@ For tmux 3.2 to 3.4:
 
 ```text
 set -s extended-keys on
+```
+
+tmux binds keys at its root with `bind-key -n`, and takes them before any pane sees them. i3tui reads that table (`tmux list-keys -T root`), and if it holds Alt keys i3tui binds too, the issue lists them. A tmux.conf that puts i3's keys on Alt (`bind-key -n M-h select-pane -L` and the like) takes most of them. Put i3tui on the `Ctrl+]` prefix as above, or unbind them in tmux for the panes you run i3tui in:
+
+```text
+unbind -n M-h
 ```
 
 ## COMMAND mode
