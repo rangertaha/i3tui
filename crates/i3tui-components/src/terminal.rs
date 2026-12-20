@@ -658,8 +658,9 @@ mod imp {
                 let mut parser = lock(&screen_k);
                 let back = parser.screen().scrollback_len();
                 let total = back + rows_n;
-                // `$mod+Esc` leaves terminal mode; other `$mod` keys are the app's.
-                if m.held(key) {
+                // `$mod+Esc` leaves terminal mode, keys handed on or not;
+                // other `$mod` keys are the app's.
+                if m.held(key) || (key.code == KeyCode::Esc && m.with(key)) {
                     if key.code == KeyCode::Esc && look.mode == Mode::Terminal {
                         let (r, c) = parser.screen().cursor_position();
                         look.mode = Mode::Command;

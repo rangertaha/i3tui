@@ -464,3 +464,17 @@ fn the_wheel_over_a_pane_you_had_left_turns_what_is_under_it() {
     let starts = |n: usize, text: &str| drawn.lines().nth(n).is_some_and(|l| l.starts_with(text));
     assert!(starts(1, "top 0") && !starts(2, "bottom 0"), "{drawn}");
 }
+
+/// Says whether the keys that reach it were handed on.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn handed_word(cx: &mut Cx, (): &()) -> Element {
+    let handed = cx.use_context::<i3tui_kernel::HandedKeys>().is_some();
+    Text::new(if handed { "handed" } else { "own" }).into()
+}
+
+#[test]
+fn a_hosted_tree_is_told_tiling_kept_its_own_keys() {
+    let mut m = hosting(|| ComponentPane::new("keys", component(handed_word, ())));
+    let drawn = screen(&mut m, 60, 12);
+    assert!(drawn.contains("handed"), "{drawn}");
+}

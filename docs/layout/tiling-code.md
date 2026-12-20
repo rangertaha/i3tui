@@ -30,7 +30,7 @@ Its pure half, the tree, the commands, the keys and the config, is
 | `Manager` | what a program holds: it takes events, draws the screen (`Manager::view`), runs commands (`Manager::command`) and gives back `Effect`s |
 | `Component` | a pane's content: what it draws, its keys, what it asks for |
 | `Components` | the registry: the components a program can open, by name |
-| `ComponentPane` | a tree of kernel [components](../components/index.md) in a pane: it hands the tree the pane's keys, mouse, focus, size, theme and clock |
+| `ComponentPane` | a tree of kernel [components](../components/index.md) in a pane: it hands the tree the pane's keys, mouse, focus, size, theme and clock, and gives it `HandedKeys`, as the keys that come are past tiling's own |
 | `Outcome` | what a component asks for from a key or a click |
 | `Effect` | what the manager asks of the program |
 | `Theme` | the colours, by role, from `i3tui-theme`'s built-in themes; `THEMES` names them |

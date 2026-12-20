@@ -65,3 +65,31 @@ fn a_dropped_terminal_ends_what_its_program_started() {
         "the program's child outlived its Terminal"
     );
 }
+
+/// Under a host that kept its own keys, a key held with Alt reaches the
+/// program as a terminal sends it: Alt+b is ESC b, a shell's word back.
+#[test]
+fn a_handed_alt_key_reaches_the_program() {
+    use i3tui_kernel::testing::Step;
+    use i3tui_kernel::{HandedKeys, KeyCode, Mods};
+    let term = Terminal::command(
+        "/bin/sh",
+        ["-c", "stty raw -echo; echo ready; od -An -c -N2; sleep 5"],
+    );
+    let mut t = app(Provider::new(HandedKeys).child(term));
+    let shows = |t: &mut TestApp, what: &str| {
+        let end = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < end {
+            t.frame();
+            if t.screen().contains(what) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
+    };
+    assert!(shows(&mut t, "ready"), "{}", t.screen());
+    t.apply(Step::Key(KeyCode::Tab, Mods::NONE));
+    t.apply(Step::Key(KeyCode::Char('b'), Mods::ALT));
+    assert!(shows(&mut t, "033   b"), "{}", t.screen());
+}

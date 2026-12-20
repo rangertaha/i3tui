@@ -1,7 +1,7 @@
 //! Key cap: keys drawn as small chips, a chord's joined by `+` and a
 //! sequence's steps apart. See docs/components/kbd.md.
 
-use i3tui_kernel::{Cx, Element, KeyEvent, Mods, element};
+use i3tui_kernel::{Cx, Element, HandedKeys, KeyEvent, Mods, element};
 
 use crate::base::{Common, common_options};
 
@@ -10,6 +10,8 @@ use crate::base::{Common, common_options};
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ModKey {
     written: String,
+    /// Whether whatever owns `$mod` took its keys before they got here.
+    handed: bool,
 }
 
 impl Default for ModKey {
@@ -24,7 +26,17 @@ impl ModKey {
     pub fn new(written: impl Into<String>) -> Self {
         Self {
             written: written.into(),
+            handed: false,
         }
+    }
+
+    /// Says the keys that come here were handed on by what owns `$mod`,
+    /// a tiling pane's manager say, which kept its own: a key held with
+    /// `$mod` is then the component's, Alt+b a shell's word back.
+    #[must_use]
+    pub const fn handed(mut self) -> Self {
+        self.handed = true;
+        self
     }
 
     /// How it's written.
@@ -54,15 +66,28 @@ impl ModKey {
         (!mods.is_empty()).then_some(mods)
     }
 
-    /// Whether `key` is held with `$mod`.
+    /// Whether `key` is held with `$mod` and so not this component's: never
+    /// once the keys were [handed](Self::handed) on.
     pub(crate) fn held(&self, key: &KeyEvent) -> bool {
+        !self.handed && self.with(key)
+    }
+
+    /// Whether `key` is held with `$mod`, handed on or not: for the one
+    /// key a component keeps whoever sent it, a terminal's `$mod+Esc`.
+    pub(crate) fn with(&self, key: &KeyEvent) -> bool {
         self.mods().is_some_and(|mods| key.mods.contains(mods))
     }
 }
 
-/// The nearest provided [`ModKey`], else `Alt`.
+/// The nearest provided [`ModKey`], else `Alt`, [handed](ModKey::handed)
+/// under a host that gives [`HandedKeys`].
 pub fn use_mod_key(cx: &mut Cx) -> ModKey {
-    cx.use_context::<ModKey>().unwrap_or_default()
+    let m = cx.use_context::<ModKey>().unwrap_or_default();
+    if cx.use_context::<HandedKeys>().is_some() {
+        m.handed()
+    } else {
+        m
+    }
 }
 
 /// A `.clickable(true)` cap was clicked.

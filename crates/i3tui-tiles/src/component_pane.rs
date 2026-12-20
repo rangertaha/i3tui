@@ -31,8 +31,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use i3tui_kernel::{
-    CursorShape, Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, MouseButton, MouseEvent,
-    MouseKind, Sender, ViewId, Viewport, component,
+    CursorShape, Cx, Element, Event, HandedKeys, Kernel, KeyCode, KeyEvent, Mods, MouseButton,
+    MouseEvent, MouseKind, Provider, Sender, ViewId, Viewport, component,
 };
 use i3tui_theme::{Rgb, Source, ThemeProvider};
 use ratatui::buffer::Buffer;
@@ -360,7 +360,10 @@ fn themed(cx: &mut Cx, props: &Themed) -> Element {
         *props.slot.root.borrow_mut() = Some(cx.sender());
     }
     let theme = props.slot.theme.borrow().clone().unwrap_or_default();
-    Element::from(ThemeProvider::new(theme).child((*props.child).clone())).transparent()
+    // Tiling kept the keys that are its own before it sends one here,
+    // so a key held with `$mod` is the tree's: a shell's Alt+b say.
+    let keys = Provider::new(HandedKeys).child((*props.child).clone());
+    Element::from(ThemeProvider::new(theme).child(keys)).transparent()
 }
 
 /// The tiling theme as the kernel's: each role in the colour tiling draws

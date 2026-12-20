@@ -394,6 +394,8 @@ In terminal mode every key goes to the program, except `$mod` keys:
 | `$mod+Esc` | command mode |
 | other `$mod` keys | the app's, as everywhere |
 
+In a tiling pane ([`ComponentPane`](../layout/tiling-code.md)) tiling keeps its own `$mod` keys before a key gets here, and the pane gives the tree `HandedKeys`, so every key that comes, Alt held or not, is the program's: `Alt+b` is a shell's word back. `$mod+Esc` still leaves terminal mode.
+
 In command mode:
 
 | keys | does |

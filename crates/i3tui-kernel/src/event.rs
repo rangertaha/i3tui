@@ -112,6 +112,12 @@ pub enum KeyCode {
     F(u8),
 }
 
+/// Given with a [`Provider`](crate::Provider) by a host that keeps its own
+/// keys before it sends one on, a tiling pane's manager say: a key that
+/// gets here, Alt held or not, is the tree's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct HandedKeys;
+
 /// A key press.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct KeyEvent {

@@ -66,7 +66,9 @@ pub use draw::{Draw, DrawCx, Text, leaf};
 pub use effect::Cleanup;
 pub use element::{Element, Fragment, Key, Stack};
 pub use emit::{Coalesce, Emitter};
-pub use event::{Event, Handled, KeyCode, KeyEvent, Mods, MouseButton, MouseEvent, MouseKind};
+pub use event::{
+    Event, HandedKeys, Handled, KeyCode, KeyEvent, Mods, MouseButton, MouseEvent, MouseKind,
+};
 pub use focus::Focus;
 pub use height_index::HeightIndex;
 pub use hooks::{Dispatch, Ref, State};
