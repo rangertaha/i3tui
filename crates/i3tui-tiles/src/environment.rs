@@ -269,8 +269,10 @@ pub fn wm_alt_keys(text: &str) -> Vec<Chord> {
         match words.as_slice() {
             ["set", name, value, ..] if name.starts_with('$') => {
                 vars.push(((*name).to_owned(), (*value).to_owned()));
-                // The longest name first, so `$mod` never eats `$mods`.
-                vars.sort_by_key(|(name, _)| std::cmp::Reverse(name.chars().count()));
+                // The longest name first, so `$mod` never eats `$mods`. Bytes
+                // are enough here: it only orders names that share a start.
+                #[allow(clippy::disallowed_methods)]
+                vars.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
             }
             ["bindsym", rest @ ..] if depth == 0 => {
                 let Some(key) = rest.iter().find(|word| !word.starts_with("--")) else {

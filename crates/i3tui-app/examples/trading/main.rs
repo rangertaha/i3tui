@@ -36,7 +36,7 @@ use i3tui_app::App;
 use i3tui_components::{Feed, Notifications, Overlays, RuntimeUi};
 use i3tui_fdc3::{Channel, Fdc3};
 use i3tui_runtime::{Incoming, Runtime};
-use i3tui_sims::{BrokerPlugin, Config, MarketPlugin};
+use i3tui_sims::{BrokerPlugin, Config as SimConfig, MarketPlugin};
 use serde_json::Value;
 
 use desk::{Alerts, Shared, Sources};
@@ -56,9 +56,9 @@ fn run() -> io::Result<()> {
     // The simulators built in, for `rust:market` and `rust:broker` in
     // trading.toml. They load only when a source names them, and they
     // match the Python ones' flags there.
-    let sims = Config {
+    let sims = SimConfig {
         seed: 7,
-        ..Config::default()
+        ..SimConfig::default()
     };
     rt.offer("market", MarketPlugin::new(sims.clone()));
     rt.offer("broker", BrokerPlugin::new(sims));
