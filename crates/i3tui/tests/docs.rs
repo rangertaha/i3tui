@@ -464,28 +464,61 @@ fn table_rows(text: &str, header: &str) -> Vec<(Vec<String>, Vec<String>)> {
     rows
 }
 
-/// The keys page's tables say what the default config binds, both ways:
-/// every Alt key and leader key it has, and nothing it hasn't.
-#[test]
-fn the_keys_page_s_tables_are_the_default_config_s() {
-    use i3tui_core::command::Command;
-    use i3tui_core::config::{Config, DEFAULT_MODE, Leader};
-    use i3tui_core::keys::{Chord, Key};
-    use std::collections::BTreeMap;
-
+/// The keys page and the default config on Linux: `os win` adds Alt+t,
+/// which the page says in words.
+fn keys_page() -> (String, i3tui_core::config::Config) {
     let Ok(text) = fs::read_to_string(docs().join("customize/keys.md")) else {
         panic!("customize/keys.md reads");
     };
-    let mut config = Config::default();
-    // Linux's keys: `os win` adds Alt+t, which the page says in words.
+    let mut config = i3tui_core::config::Config::default();
     assert!(config.extend("os nix\n").is_ok());
-    let command = |text: &str| match text.parse::<Command>() {
+    (text, config)
+}
+
+/// A command the keys page names.
+fn page_command(text: &str) -> i3tui_core::command::Command {
+    match text.parse() {
         Ok(command) => command,
         Err(err) => panic!("`{text}` on the keys page is no command: {err}"),
-    };
-    let mut wrong = Vec::new();
+    }
+}
 
-    // The Alt keys: the `$mod` layer, `$mod` as Alt.
+/// Every key under the leader, by its path (`l v`), with what it runs or
+/// its group as `+name`.
+fn leader_paths(
+    at: &str,
+    keys: &std::collections::BTreeMap<i3tui_core::keys::Key, i3tui_core::config::Leader>,
+    all: &mut Vec<(String, String)>,
+) {
+    use i3tui_core::config::Leader;
+    for (key, leader) in keys {
+        let path = if at.is_empty() {
+            key.to_string()
+        } else {
+            format!("{at} {key}")
+        };
+        match leader {
+            Leader::Group(name, under) => {
+                all.push((
+                    path.clone(),
+                    format!("+{}", name.clone().unwrap_or_default()),
+                ));
+                leader_paths(&path, under, all);
+            }
+            Leader::Run(command) => all.push((path, command.to_string())),
+        }
+    }
+}
+
+/// The keys page's Alt keys are the default config's `$mod` layer, both
+/// ways: every key it binds, and nothing it doesn't.
+#[test]
+fn the_keys_page_s_alt_keys_are_the_default_config_s() {
+    use i3tui_core::command::Command;
+    use i3tui_core::config::DEFAULT_MODE;
+    use i3tui_core::keys::Chord;
+
+    let (text, config) = keys_page();
     let bound: Vec<(Chord, Command)> = config
         .modes
         .get(DEFAULT_MODE)
@@ -502,9 +535,10 @@ fn the_keys_page_s_tables_are_the_default_config_s() {
             let Ok(chord) = written.parse::<Chord>() else {
                 panic!("`{key}` on the keys page is no key");
             };
-            shown.push((chord.normal(), command(said)));
+            shown.push((chord.normal(), page_command(said)));
         }
     }
+    let mut wrong = Vec::new();
     for (chord, command) in &bound {
         if !shown.contains(&(*chord, command.clone())) {
             wrong.push(format!("the Alt keys' table lacks {chord} `{command}`"));
@@ -517,29 +551,21 @@ fn the_keys_page_s_tables_are_the_default_config_s() {
             ));
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // The app key, as the page gives it.
+    let app = config.app_key.map(|chord| chord.to_string());
+    assert_eq!(app.as_deref(), Some("Ctrl+]"), "the default app key");
+    assert!(text.contains("app_key Ctrl+bracketright   # the default"));
+}
 
-    // The leader's keys, a group as `+name`.
-    fn walk(at: &str, keys: &BTreeMap<Key, Leader>, all: &mut Vec<(String, String)>) {
-        for (key, leader) in keys {
-            let path = if at.is_empty() {
-                key.to_string()
-            } else {
-                format!("{at} {key}")
-            };
-            match leader {
-                Leader::Group(name, under) => {
-                    all.push((
-                        path.clone(),
-                        format!("+{}", name.clone().unwrap_or_default()),
-                    ));
-                    walk(&path, under, all);
-                }
-                Leader::Run(command) => all.push((path, command.to_string())),
-            }
-        }
-    }
+/// The keys page's leader table is the default config's leader, both ways.
+#[test]
+fn the_keys_page_s_leader_keys_are_the_default_config_s() {
+    use i3tui_core::keys::Key;
+
+    let (text, config) = keys_page();
     let mut tree = Vec::new();
-    walk("", &config.leader, &mut tree);
+    leader_paths("", &config.leader, &mut tree);
     let mut listed = Vec::new();
     for (keys, commands) in table_rows(&text, "| leader key |") {
         assert_eq!(keys.len(), commands.len(), "{keys:?} and {commands:?}");
@@ -547,7 +573,7 @@ fn the_keys_page_s_tables_are_the_default_config_s() {
             let said = if said.starts_with('+') {
                 said.clone()
             } else {
-                command(said).to_string()
+                page_command(said).to_string()
             };
             let path: Vec<String> = path
                 .split(' ')
@@ -559,6 +585,7 @@ fn the_keys_page_s_tables_are_the_default_config_s() {
             listed.push((path.join(" "), said));
         }
     }
+    let mut wrong = Vec::new();
     for found in &tree {
         if !listed.contains(found) {
             wrong.push(format!(
@@ -572,10 +599,5 @@ fn the_keys_page_s_tables_are_the_default_config_s() {
             wrong.push(format!("the leader has no {} `{}`", found.0, found.1));
         }
     }
-
-    // The app key.
-    let app = config.app_key.map(|chord| chord.to_string());
-    assert_eq!(app.as_deref(), Some("Ctrl+]"), "the default app key");
-    assert!(text.contains("app_key Ctrl+bracketright   # the default"));
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

@@ -2671,6 +2671,18 @@ impl<A: App> Manager<A> {
         }
     }
 
+    /// After `pass`: this key is the program's as typed, whatever it is.
+    /// Whether it was.
+    fn passed(&mut self, chord: Chord) -> bool {
+        if !std::mem::take(&mut self.pass_next) {
+            return false;
+        }
+        self.reader.reset();
+        self.hand_typed(chord);
+        self.after();
+        true
+    }
+
     /// The app key (`app_key`, `Ctrl+]`): it opens the leader from any
     /// mode, before a terminal or an overlay sees it. Pressed again with
     /// the leader open, the focused pane gets it as typed, as tmux's
@@ -2697,6 +2709,22 @@ impl<A: App> Manager<A> {
         true
     }
 
+    /// A shell pane keeps readline's Alt keys (Alt+b, Alt+f) while you
+    /// type in it, before the `$mod` layer; INPUT's own way out wins.
+    /// Whether `chord` was one, handed to it as typed.
+    fn shell_key(&mut self, chord: Chord) -> bool {
+        let kept = chord.modifier
+            && self.mode == INPUT_MODE
+            && self.focused_takes_raw()
+            && self.config.shell_keeps(&chord)
+            && self.config.binding(INPUT_MODE, &chord).is_none();
+        if kept {
+            self.reader.reset();
+            self.hand_typed(chord);
+        }
+        kept
+    }
+
     fn read_key(&mut self, raw: Chord) {
         if self.overlay.as_ref().is_some_and(|overlay| overlay.locks()) {
             self.locked_key(raw);
@@ -2705,14 +2733,7 @@ impl<A: App> Manager<A> {
         let Some(chord) = self.resolve_mod(raw) else {
             return;
         };
-        // After `pass`: this key is the program's as typed, whatever it is.
-        if std::mem::take(&mut self.pass_next) {
-            self.reader.reset();
-            self.hand_typed(chord);
-            self.after();
-            return;
-        }
-        if self.app_key(chord) {
+        if self.passed(chord) || self.app_key(chord) {
             return;
         }
         if chord.modifier {
@@ -2768,16 +2789,7 @@ impl<A: App> Manager<A> {
             self.after();
             return;
         }
-        // A shell pane keeps readline's Alt keys (Alt+b, Alt+f) while you
-        // type in it, before the `$mod` layer. INPUT's own way out wins.
-        if chord.modifier
-            && self.mode == INPUT_MODE
-            && self.focused_takes_raw()
-            && self.config.shell_keeps(&chord)
-            && self.config.binding(INPUT_MODE, &chord).is_none()
-        {
-            self.reader.reset();
-            self.hand_typed(chord);
+        if self.shell_key(chord) {
             return;
         }
         // A pane that takes every key (a terminal) has each but `$mod`'s

@@ -270,7 +270,7 @@ pub fn wm_alt_keys(text: &str) -> Vec<Chord> {
             ["set", name, value, ..] if name.starts_with('$') => {
                 vars.push(((*name).to_owned(), (*value).to_owned()));
                 // The longest name first, so `$mod` never eats `$mods`.
-                vars.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+                vars.sort_by_key(|(name, _)| std::cmp::Reverse(name.chars().count()));
             }
             ["bindsym", rest @ ..] if depth == 0 => {
                 let Some(key) = rest.iter().find(|word| !word.starts_with("--")) else {
