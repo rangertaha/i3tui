@@ -30,6 +30,10 @@
 //! not at all. [`mod@line`] reads lines from a source you don't trust, never
 //! more than a cap held.
 //!
+//! [`bounded`] holds what's fed from outside: a ring, a queue, a byte
+//! budget and a map, each with a cap it names. [`render`] is the debug
+//! check that no file is read or program started while a frame is made.
+//!
 //! ```
 //! use i3tui_text::{Editor, KeyName, Press};
 //!
@@ -48,9 +52,11 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod auth;
+pub mod bounded;
 mod editor;
 pub mod file;
 pub mod line;
+pub mod render;
 pub mod save;
 mod textarea;
 

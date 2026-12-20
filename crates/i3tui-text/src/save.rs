@@ -29,7 +29,9 @@ static WRITES: AtomicU64 = AtomicU64::new(0);
 ///
 /// The folder or the file can't be written. Nothing half-written is left
 /// beside it.
+#[track_caller]
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    crate::render::check_no_io("a file write");
     if let Some(folder) = path
         .parent()
         .filter(|folder| !folder.as_os_str().is_empty())

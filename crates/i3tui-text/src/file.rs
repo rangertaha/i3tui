@@ -34,13 +34,16 @@ use std::path::Path;
 /// # Errors
 ///
 /// It isn't there, it isn't a file, or it can't be opened.
+#[track_caller]
 pub fn open(path: &Path) -> io::Result<(File, u64)> {
     open_between(path, || {})
 }
 
 /// [`open`], with `between` run after the look and before the open, so a
 /// test can swap what's there.
+#[track_caller]
 fn open_between(path: &Path, between: impl FnOnce()) -> io::Result<(File, u64)> {
+    crate::render::check_no_io("a file read");
     let meta = fs::metadata(path)?;
     if meta.is_dir() {
         return Err(io::Error::new(
@@ -112,6 +115,7 @@ fn open_pinned(path: &Path, options: &fs::OpenOptions) -> io::Result<File> {
 /// # Errors
 ///
 /// As [`open`], or reading failed.
+#[track_caller]
 pub fn head(path: &Path, most: u64) -> io::Result<(Vec<u8>, u64)> {
     let (file, len) = open(path)?;
     let mut bytes = Vec::with_capacity(usize::try_from(most.min(len).min(64 * 1024)).unwrap_or(0));
@@ -126,6 +130,7 @@ pub fn head(path: &Path, most: u64) -> io::Result<(Vec<u8>, u64)> {
 ///
 /// As [`open`], reading failed, or it's over `most` bytes
 /// ([`io::ErrorKind::FileTooLarge`]).
+#[track_caller]
 pub fn read(path: &Path, most: u64) -> io::Result<Vec<u8>> {
     let (file, len) = open(path)?;
     let too_big = || {
@@ -150,6 +155,7 @@ pub fn read(path: &Path, most: u64) -> io::Result<Vec<u8>> {
 /// # Errors
 ///
 /// As [`read`], or it isn't UTF-8 ([`io::ErrorKind::InvalidData`]).
+#[track_caller]
 pub fn read_text(path: &Path, most: u64) -> io::Result<String> {
     String::from_utf8(read(path, most)?)
         .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err.utf8_error()))
